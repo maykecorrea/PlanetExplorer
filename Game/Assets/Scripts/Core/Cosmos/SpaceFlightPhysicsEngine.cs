@@ -745,8 +745,12 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             // 3. Cinturão de Asteroides Físicos (ancorado além do apoastro do planeta mais externo)
+            // Agrupado deterministicamente em 6 bolsões densos + 12 rochas conectoras para evitar espalhamento uniforme vazio,
+            // mantendo exatamente 84 asteroides, folga orbital segura (>= outerPlanetR + 3500m) e 3ª Lei de Kepler exata.
             var rng = new Random(seed ^ 0x5A3F1);
             const int asteroidCount = 84;
+            const int clusterCount = 6;
+            const int clusteredPerPocket = 12; // 6 * 12 = 72 em bolsões densos + 12 rochas de transição ao longo do anel
             float outerPlanetR = 0f;
             for (int bi = 0; bi < Bodies.Count; bi++)
             {
@@ -755,11 +759,46 @@ namespace PlanetDiscover.Core.Cosmos
                 if (!bp.IsStar && bp.SemiMajorAxis > 0f)
                     outerPlanetR = Math.Max(outerPlanetR, bp.SemiMajorAxis * (1f + bp.Eccentricity));
             }
+            float beltInnerR = outerPlanetR + 3500f;
+            float beltWidthR = 2500f;
+            float beltMaxY = 96.0f * CosmicSystemGrowth;
+
+            var clusterRadii = new float[clusterCount];
+            var clusterAngles = new float[clusterCount];
+            var clusterY = new float[clusterCount];
+            float sectorStep = (float)(Math.PI * 2.0 / clusterCount);
+            for (int c = 0; c < clusterCount; c++)
+            {
+                clusterRadii[c] = beltInnerR + 340f + (float)rng.NextDouble() * (beltWidthR - 680f);
+                clusterAngles[c] = c * sectorStep + (float)((rng.NextDouble() * 2.0 - 1.0) * 0.28);
+                clusterY[c] = (float)((rng.NextDouble() * 2.0 - 1.0) * 52.0) * CosmicSystemGrowth;
+            }
+
             for (int i = 0; i < asteroidCount; i++)
             {
-                float r = outerPlanetR + 3500f + (float)rng.NextDouble() * 2500f;
-                float ang = (float)(rng.NextDouble() * Math.PI * 2.0);
-                float yOff = (float)((rng.NextDouble() * 2.0 - 1.0) * 96.0) * CosmicSystemGrowth;
+                float r;
+                float ang;
+                float yOff;
+                if (i < clusterCount * clusteredPerPocket)
+                {
+                    int c = i % clusterCount;
+                    // Distribuição concentrada (média de 2 uniformes) criando núcleos densos naturais sem colisão inicial exata
+                    float radialJitter = (float)(rng.NextDouble() + rng.NextDouble() - 1.0) * 420f;
+                    float angleJitter = (float)(rng.NextDouble() + rng.NextDouble() - 1.0) * 0.088f;
+                    float yJitter = (float)(rng.NextDouble() + rng.NextDouble() - 1.0) * 42.0f * CosmicSystemGrowth;
+                    r = Math.Max(beltInnerR, Math.Min(beltInnerR + beltWidthR, clusterRadii[c] + radialJitter));
+                    ang = clusterAngles[c] + angleJitter;
+                    yOff = Math.Max(-beltMaxY, Math.Min(beltMaxY, clusterY[c] + yJitter));
+                }
+                else
+                {
+                    int shepherdIdx = i - clusterCount * clusteredPerPocket;
+                    r = beltInnerR + (float)rng.NextDouble() * beltWidthR;
+                    ang = ((shepherdIdx + 0.5f) / (asteroidCount - clusterCount * clusteredPerPocket)) * (float)(Math.PI * 2.0)
+                        + (float)((rng.NextDouble() * 2.0 - 1.0) * 0.18);
+                    yOff = (float)((rng.NextDouble() * 2.0 - 1.0) * 96.0) * CosmicSystemGrowth;
+                }
+
                 float rad = (1.6f + (float)rng.NextDouble() * 3.4f) * 4f; // t689u: rochas 4x maiores p/ o cinturão ficar denso no mapa 5x
                 float omega = PlanetOrbitalPhysicsCatalog.ComputeUnifiedAngularSpeedRadPerSec(
                     SunGravitationalParam,

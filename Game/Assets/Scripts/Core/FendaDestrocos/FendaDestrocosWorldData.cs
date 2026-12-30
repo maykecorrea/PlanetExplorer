@@ -594,7 +594,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
 
             AddSlot("NPC_KieranAshvale", FendaDestrocosAssetCategory.Npc,
                 "NPCs/npc_fenda_kieran_ashvale", "Models/Characters/Legendaries/Legendary_07_KieranAshvale",
-                KieranNpcX, KieranNpcZ, -135f, 1.0f, 1.88f, 1.0f, solid: false,
+                KieranNpcX, KieranNpcZ, -71f, 1.0f, 1.88f, 1.0f, solid: false,
                 FendaDestrocosInteractKind.KieranCompanion, FendaDestrocosIds.KieranHeroKey, 5.0f,
                 "Conversar com Kieran Ashvale (Mercenario Dimensional)", "Speak with Kieran Ashvale (Dimensional Mercenary)");
 
@@ -670,20 +670,25 @@ namespace PlanetDiscover.Core.FendaDestrocos
             // =========================================================================
             AddSlot("Landmark_DarkCruiser_Colossus", FendaDestrocosAssetCategory.Wreckage,
                 "Wreckage/ship_dark_cruiser_stern", "Models/AureaNexo/Ships/ship_imperial_merchant_frigate",
-                432f, 432f, -135f, 92f, 48f, 148f, solid: false, yOverride: 6f);
+                432f, 432f, -135f, 92f, 56f, 148f, solid: false,
+                yOverride: FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(432f, 432f) - 4.5f);
 
             AddSlot("Wreck_CrashedHull_SW", FendaDestrocosAssetCategory.Wreckage,
                 "Wreckage/wreck_hull_sw", "Models/KharDun/crashed_ship_anu",
-                -452f, -310f, 34f, 42f, 18f, 32f, solid: false, yOverride: -4f);
+                -468f, -296f, 34f, 42f, 26f, 32f, solid: false,
+                yOverride: FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(-468f, -296f) - 2.5f);
             AddSlot("Wreck_Frigate_South_W", FendaDestrocosAssetCategory.Wreckage,
                 "Wreckage/wreck_frigate_sw", "Models/AureaNexo/Ships/ship_imperial_cargo_freighter",
-                -152f, -432f, 18f, 46f, 20f, 30f, solid: false, yOverride: -3f);
+                -152f, -432f, 18f, 46f, 22f, 30f, solid: false,
+                yOverride: FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(-152f, -432f) - 2.5f);
             AddSlot("Wreck_Frigate_South_E", FendaDestrocosAssetCategory.Wreckage,
                 "Wreckage/wreck_hull_se", "Models/AureaNexo/Ships/ship_imperial_merchant_frigate",
-                85f, -425f, -24f, 52f, 22f, 32f, solid: false, yOverride: -4f);
+                85f, -425f, -24f, 52f, 24f, 32f, solid: false,
+                yOverride: FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(85f, -425f) - 2.5f);
             AddSlot("Wreck_Cargo_SE_Outer", FendaDestrocosAssetCategory.Wreckage,
                 "Wreckage/wreck_cargo_se", "Models/AureaNexo/Ships/ship_imperial_cargo_freighter",
-                432f, -280f, -110f, 48f, 22f, 30f, solid: false, yOverride: -3f);
+                432f, -280f, -110f, 48f, 24f, 30f, solid: false,
+                yOverride: FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(432f, -280f) - 2.5f);
             AddSlot("Wreck_Tugboat_Vex", FendaDestrocosAssetCategory.Wreckage,
                 "Wreckage/wreck_vex_tug", "Models/Hangar/Props/hangar_starfighter_light",
                 -392f, 56f, 72f, 14f, 6.2f, 12f, solid: true);
@@ -774,10 +779,13 @@ namespace PlanetDiscover.Core.FendaDestrocos
             };
             for (int i = 0; i < singularityCoords.GetLength(0); i++)
             {
+                float px = singularityCoords[i, 0];
+                float pz = singularityCoords[i, 1];
                 AddSlot($"Prop_SingularityPylon_{i + 1:00}", FendaDestrocosAssetCategory.Prop,
                     "Props/prop_singularity_mine", "Models/Stage01Props/base_singularity_mine",
-                    singularityCoords[i, 0], singularityCoords[i, 1], singularityCoords[i, 2],
-                    16f, 20f, 16f, solid: false, yOverride: -4f);
+                    px, pz, singularityCoords[i, 2],
+                    16f, 20f, 16f, solid: false,
+                    yOverride: FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(px, pz) - 1.8f);
             }
 
             float[,] holoCoords =
@@ -801,10 +809,13 @@ namespace PlanetDiscover.Core.FendaDestrocos
             };
             for (int i = 0; i < rockCoords.GetLength(0); i++)
             {
+                float rx = rockCoords[i, 0];
+                float rz = rockCoords[i, 1];
                 AddSlot($"Rock_AsteroidBlock_{i + 1:00}", FendaDestrocosAssetCategory.Prop,
                     "Props/prop_asteroid", "Models/KharDun/prop_fissured_cliff_block",
-                    rockCoords[i, 0], rockCoords[i, 1], rockCoords[i, 2],
-                    24f, 28f, 24f, solid: false, yOverride: -6f);
+                    rx, rz, rockCoords[i, 2],
+                    24f, 28f, 24f, solid: false,
+                    yOverride: FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(rx, rz) - 3.5f);
             }
 
             return list;

@@ -186,7 +186,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 4px;
-    background-color: rgba(12, 22, 42, 0.72);
+    background-color: rgba(21, 21, 21, 0.72);
     border-width: 1px;
     border-color: rgba(224, 197, 136, 0.34);
     transition-property: background-color, border-color, scale;
@@ -195,14 +195,14 @@
 
 .pd-cm-close-btn:hover,
 .pd-cm-root Button.pd-cm-close-btn:hover {
-    background-color: rgba(28, 52, 86, 0.92);
+    background-color: rgba(49, 49, 49, 0.92);
     border-color: rgba(73, 222, 248, 0.78);
     scale: 1.06 1.06;
 }
 
 .pd-cm-close-btn:active,
 .pd-cm-root Button.pd-cm-close-btn:active {
-    background-color: rgba(16, 36, 64, 0.96);
+    background-color: rgba(34, 34, 34, 0.96);
     scale: 0.94 0.94;
 }
 
@@ -401,7 +401,7 @@
 }
 
 .pd-cm-status-pill--victory {
-    background-color: rgba(16, 62, 60, 0.85);
+    background-color: rgba(52, 52, 52, 0.85);
     border-left-width: 2.5px;
     border-left-color: #4de6b5;
 }
@@ -858,14 +858,14 @@
 
 .pd-cm-btn-cyan,
 .pd-cm-root Button.pd-cm-btn-cyan {
-    background-color: rgba(14, 58, 88, 0.92);
+    background-color: rgba(51, 51, 51, 0.92);
     border-color: rgba(73, 222, 248, 0.80);
     color: #f2efe6;
 }
 
 .pd-cm-btn-cyan:hover,
 .pd-cm-root Button.pd-cm-btn-cyan:hover {
-    background-color: rgba(22, 86, 128, 0.98);
+    background-color: rgba(75, 75, 75, 0.98);
     border-color: #b4f4ff;
     translate: 0 -1px;
     scale: 1.025 1.025;
@@ -873,14 +873,14 @@
 
 .pd-cm-btn-cyan:active,
 .pd-cm-root Button.pd-cm-btn-cyan:active {
-    background-color: rgba(12, 48, 76, 1.0);
+    background-color: rgba(42, 42, 42, 1.0);
     translate: 0 1px;
     scale: 0.975 0.975;
 }
 
 .pd-cm-btn-slate,
 .pd-cm-root Button.pd-cm-btn-slate {
-    background-color: rgba(18, 28, 48, 0.88);
+    background-color: rgba(27, 27, 27, 0.88);
     border-color: rgba(224, 197, 136, 0.36);
     color: #dcd7c9;
     min-width: 128px;
@@ -888,7 +888,7 @@
 
 .pd-cm-btn-slate:hover,
 .pd-cm-root Button.pd-cm-btn-slate:hover {
-    background-color: rgba(30, 46, 74, 0.95);
+    background-color: rgba(45, 45, 45, 0.95);
     border-color: rgba(242, 221, 168, 0.72);
     translate: 0 -1px;
     scale: 1.02 1.02;

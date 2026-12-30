@@ -255,7 +255,7 @@
     border-radius: 9px;
     border-width: 1.5px;
     border-color: #4CE0FF;
-    background-color: rgba(12, 50, 78, 0.92);
+    background-color: rgba(44, 44, 44, 0.92);
     color: #DCF8FF;
     font-size: 12px;
     -unity-font-style: bold;

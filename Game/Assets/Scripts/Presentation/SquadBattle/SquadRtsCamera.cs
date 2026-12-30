@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -53,6 +54,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
             rig.MapSize = mapSize;
             rig.Apply();
             return rig;
+        }
+
+        public void SetClearColor(Color color)
+        {
+            if (Cam == null) return;
+            color.a = 1f;
+            Cam.backgroundColor = color;
+        }
+
+        public void SetSkyboxMode(bool useSkybox)
+        {
+            if (Cam == null) return;
+            Cam.clearFlags = useSkybox ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
         }
 
         public void SetFollowHero(Func<Vector3?> posProvider, bool enabled = true)
@@ -214,7 +228,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         /// <summary>Volume global de pós-processamento AAA (bloom, tonemapping ACES, cor, vinheta).</summary>
-        public static Volume CreatePostVolume(Transform parent)
+        public static Volume CreatePostVolume(Transform parent) => CreatePostVolume(parent, null);
+
+        /// <summary>Volume global de pós-processamento guiado pelo teatro/bioma ativo (cor, contraste, exposição, bloom e split-tone).</summary>
+        public static Volume CreatePostVolume(Transform parent, SquadPlanetTheaterSpec theater)
         {
             var go = new GameObject("SquadPostVolume");
             go.transform.SetParent(parent, false);
@@ -222,16 +239,93 @@ namespace PlanetDiscover.Presentation.SquadBattle
             vol.isGlobal = true;
             vol.priority = 50f;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+
+            var layout = theater != null ? theater.LayoutKind : SquadTheaterLayoutKind.FendaDeAurora;
+            float bloomIntensity = 0.44f;
+            float bloomThreshold = 1.06f;
+            float bloomScatter = 0.58f;
+            float postExposure = 0.14f;
+            float contrast = 12f;
+            float saturation = 10f;
+            float vigIntensity = 0.20f;
+            float temperature = -2f;
+            Color shadowTone = new Color(0.32f, 0.40f, 0.46f, 1f);
+            Color highlightTone = new Color(1.00f, 0.96f, 0.88f, 1f);
+            Color vigColor = new Color(0.04f, 0.06f, 0.08f, 1f);
+            float splitBalance = 0f;
+
+            switch (layout)
+            {
+                case SquadTheaterLayoutKind.ArquipelagoAbissal:
+                    bloomIntensity = 0.48f; bloomThreshold = 1.05f;
+                    postExposure = 0.12f; contrast = 13f; saturation = 10f;
+                    vigIntensity = 0.22f; temperature = -12f;
+                    shadowTone = new Color(0.24f, 0.40f, 0.48f, 1f);
+                    highlightTone = new Color(0.86f, 0.98f, 1.00f, 1f);
+                    vigColor = new Color(0.02f, 0.07f, 0.11f, 1f);
+                    splitBalance = -4f;
+                    break;
+                case SquadTheaterLayoutKind.CaldeiraVulcanica:
+                    bloomIntensity = 0.56f; bloomThreshold = 1.02f;
+                    postExposure = 0.08f; contrast = 16f; saturation = 12f;
+                    vigIntensity = 0.26f; temperature = 14f;
+                    shadowTone = new Color(0.34f, 0.24f, 0.30f, 1f);
+                    highlightTone = new Color(1.00f, 0.82f, 0.62f, 1f);
+                    vigColor = new Color(0.10f, 0.03f, 0.02f, 1f);
+                    splitBalance = 6f;
+                    break;
+                case SquadTheaterLayoutKind.LabirintoPrismas:
+                    bloomIntensity = 0.58f; bloomThreshold = 1.04f;
+                    postExposure = 0.12f; contrast = 14f; saturation = 13f;
+                    vigIntensity = 0.22f; temperature = -8f;
+                    shadowTone = new Color(0.28f, 0.28f, 0.48f, 1f);
+                    highlightTone = new Color(0.92f, 0.94f, 1.00f, 1f);
+                    vigColor = new Color(0.05f, 0.04f, 0.12f, 1f);
+                    splitBalance = -2f;
+                    break;
+                case SquadTheaterLayoutKind.CanyonDunas:
+                    bloomIntensity = 0.38f; bloomThreshold = 1.12f;
+                    postExposure = 0.10f; contrast = 13f; saturation = 9f;
+                    vigIntensity = 0.18f; temperature = 10f;
+                    shadowTone = new Color(0.42f, 0.32f, 0.28f, 1f);
+                    highlightTone = new Color(1.00f, 0.94f, 0.78f, 1f);
+                    vigColor = new Color(0.09f, 0.06f, 0.03f, 1f);
+                    splitBalance = 5f;
+                    break;
+                case SquadTheaterLayoutKind.CidadelaEclipse:
+                    bloomIntensity = 0.54f; bloomThreshold = 1.02f;
+                    postExposure = 0.06f; contrast = 16f; saturation = 11f;
+                    vigIntensity = 0.27f; temperature = -4f;
+                    shadowTone = new Color(0.32f, 0.20f, 0.34f, 1f);
+                    highlightTone = new Color(1.00f, 0.86f, 0.68f, 1f);
+                    vigColor = new Color(0.07f, 0.02f, 0.06f, 1f);
+                    splitBalance = -2f;
+                    break;
+            }
+
+            if (theater?.Palette != null)
+            {
+                var p = theater.Palette;
+                var palShadow = new Color(p.Fog.R, p.Fog.G, p.Fog.B, 1f);
+                var palLight = new Color(p.Light.R, p.Light.G, p.Light.B, 1f);
+                shadowTone = Color.Lerp(shadowTone, palShadow, 0.35f);
+                highlightTone = Color.Lerp(highlightTone, palLight, 0.30f);
+            }
+
             var bloom = profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.9f); bloom.threshold.Override(1.0f); bloom.scatter.Override(0.65f);
+            bloom.intensity.Override(bloomIntensity); bloom.threshold.Override(bloomThreshold); bloom.scatter.Override(bloomScatter);
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(0.25f); color.contrast.Override(14f); color.saturation.Override(12f);
+            color.postExposure.Override(postExposure); color.contrast.Override(contrast); color.saturation.Override(saturation);
+            var split = profile.Add<SplitToning>(true);
+            split.shadows.Override(shadowTone);
+            split.highlights.Override(highlightTone);
+            split.balance.Override(splitBalance);
             var vig = profile.Add<Vignette>(true);
-            vig.intensity.Override(0.26f); vig.smoothness.Override(0.45f);
+            vig.intensity.Override(vigIntensity); vig.smoothness.Override(0.45f); vig.color.Override(vigColor);
             var wb = profile.Add<WhiteBalance>(true);
-            wb.temperature.Override(-6f);
+            wb.temperature.Override(temperature);
             vol.sharedProfile = profile;
             var cleanup = go.AddComponent<SquadPostVolumeOwner>();
             cleanup.OwnedProfile = profile;

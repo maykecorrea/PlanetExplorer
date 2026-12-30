@@ -880,6 +880,41 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                     duneShardCoords[i, 0], duneShardCoords[i, 1], duneShardCoords[i, 2], 18f, 34f + (i % 3) * 8f, 18f, solid: false, yOverride: -6.2f);
             }
 
+            // Bancos de marmore dedicados (Claustro, Oasis e Atracadouro SO)
+            float[,] benchCoords =
+            {
+                { -352f, -350f, 45f },  { -328f, -352f, -35f },
+                { -14f, 12f, 135f },    { 14f, -10f, -45f },
+                { -318f, 68f, 120f },   { -352f, 80f, 90f }
+            };
+            for (int i = 0; i < benchCoords.GetLength(0); i++)
+            {
+                AddSlot($"Prop_MarbleBench_{i + 1:00}", MiragemAssetCategory.Prop,
+                    "Props/prop_miragem_marble_bench", "Models/AureaNexo/Props/prop_imperial_crystal_bench",
+                    benchCoords[i, 0], benchCoords[i, 1], benchCoords[i, 2], 2.4f, 1.1f, 1.0f, solid: true);
+            }
+
+            // Atrios/leitoris do Oraculo dedicados (Claustro, Oasis e Atracadouro SO)
+            float[,] lecternCoords =
+            {
+                { -344f, 102f, 145f },  { -318f, 100f, -140f },
+                { 0f, 34f, 180f },      { -326f, -318f, -135f }
+            };
+            for (int i = 0; i < lecternCoords.GetLength(0); i++)
+            {
+                AddSlot($"Prop_OracleLectern_{i + 1:00}", MiragemAssetCategory.Prop,
+                    "Props/prop_miragem_oracle_lectern", "Models/KharDun/prop_crystal_pedestal",
+                    lecternCoords[i, 0], lecternCoords[i, 1], lecternCoords[i, 2], 1.2f, 1.5f, 1.0f, solid: true);
+            }
+
+            // Marcos de ruinas submersas nos cantos mortos do Mar de Vidro (NO e SE)
+            AddSlot("Spire_SunkenRuin_NW", MiragemAssetCategory.Structure,
+                "Architecture/arch_miragem_mirror_spire", "Models/AureaNexo/Buildings/building_noble_spire_house2",
+                -340f, 340f, 28f, 38f, 52f, 38f, solid: false, yOverride: -14.5f);
+            AddSlot("Spire_SunkenRuin_SE", MiragemAssetCategory.Structure,
+                "Architecture/arch_miragem_mirror_spire", "Models/AureaNexo/Buildings/building_noble_spire_house2",
+                340f, -340f, -142f, 38f, 52f, 38f, solid: false, yOverride: -14.5f);
+
             return list;
         }
 

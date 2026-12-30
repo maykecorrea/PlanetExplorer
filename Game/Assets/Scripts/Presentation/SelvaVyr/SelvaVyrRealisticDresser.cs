@@ -163,6 +163,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     heightScaleMin: 0.85f, heightScaleMax: 1.35f, embedMeters: 0.10f, maxTiltDeg: 5f);
             }
 
+            // Core understory pocket (respects keepClear around spawn/NPC/chest/shrine)
+            ScatterIslandCoreUnderstory(host, cx, cz, 18f, 52f, 16, 60109, floorY, keepClear);
+
             // Scenic root tunnel & mossy stone arch framing the delta waterfall approach (off walkable path)
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_cave_root_tunnel", out PlanetaryDriveAssetSpec tunnelSpec))
             {
@@ -197,10 +200,6 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             {
                 SpawnOrbit(host, shelfSpec, cx, cz, 78f, new[] { 205f, 250f, 305f, 348f, 34f }, floorY, 3.8f, 0.14f, faceCenter: false);
             }
-            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vm_vine_hanging", out PlanetaryDriveAssetSpec vineSpec))
-            {
-                SpawnOrbit(host, vineSpec, cx, cz, 84f, new[] { 230f, 286f, 336f, 26f }, floorY, 8.5f, 0.2f, faceCenter: true);
-            }
 
             IReadOnlyList<PlanetaryDriveAssetSpec> swampFlora = SelvaVyrPhase6DriveAssetCatalog.GetMany(
                 "vy_tropical_plants_pack",
@@ -211,14 +210,14 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (swampFlora.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, swampFlora, cx, cz, 56f, 95f, 30, 60201, floorY, keepClear,
+                    host, swampFlora, cx, cz, 56f, 95f, 34, 60201, floorY, keepClear,
                     heightScaleMin: 0.85f, heightScaleMax: 1.40f, embedMeters: 0.12f, maxTiltDeg: 6f);
             }
+            ScatterIslandCoreUnderstory(host, cx, cz, 18f, 54f, 16, 60209, floorY, keepClear);
 
-            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_venom_waterfall_a", out PlanetaryDriveAssetSpec fallSpec))
-            {
-                SpawnExplicit(host, fallSpec, 192f, -138f, terrainY, -35f, 36.0f, 1.4f);
-            }
+            // Lagoon rim SE waterfall seated cleanly into the turquoise basin with cliff & root backing
+            SpawnLagoonRimWaterfall(host, "SE", 90.3f, -202.8f, -24f, 34f, terrainY);
+
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_mossy_stone_arch_bridge", out PlanetaryDriveAssetSpec archBridgeSpec))
             {
                 SpawnExplicit(host, archBridgeSpec, cx + 108f, cz - 88f, terrainY, -28f, 13.0f, 1.3f);
@@ -266,18 +265,18 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (shroomFlora.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, shroomFlora, cx, cz, 48f, 88f, 32, 60301, floorY, keepClear,
+                    host, shroomFlora, cx, cz, 48f, 88f, 36, 60301, floorY, keepClear,
                     heightScaleMin: 0.85f, heightScaleMax: 1.45f, embedMeters: 0.08f, maxTiltDeg: 5f);
             }
+            ScatterIslandCoreUnderstory(host, cx, cz, 16f, 48f, 16, 60309, floorY, keepClear);
 
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_cave_root_tunnel", out PlanetaryDriveAssetSpec tunnelSpec))
             {
                 SpawnExplicit(host, tunnelSpec, cx - 108f, cz + 68f, terrainY, 74f, 21.0f, 2.0f);
             }
-            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_venom_waterfall_a", out PlanetaryDriveAssetSpec fallSpec))
-            {
-                SpawnExplicit(host, fallSpec, -202f, -162f, terrainY, 38f, 38.0f, 1.4f);
-            }
+
+            // Lagoon rim SW waterfall seated cleanly into the turquoise basin with cliff & root backing
+            SpawnLagoonRimWaterfall(host, "SW", -90.3f, -202.8f, 24f, 34f, terrainY);
         }
 
         /// <summary>
@@ -319,11 +318,57 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 SpawnOrbit(host, featherSpec, 0f, 0f, 112.5f, new[] { 30f, 60f, 120f, 150f, 210f, 240f, 290f, 330f }, canopyY, 15.5f, 0.24f, faceCenter: false);
             }
 
-            // Hanging vines draping off the elevated rim
+            // Hanging vines anchored strictly BENEATH the elevated canopy rim, central sanctum, spokes & high SkyRamps
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vm_vine_hanging", out PlanetaryDriveAssetSpec vineSpec))
             {
-                SpawnOrbit(host, vineSpec, 0f, 0f, 83.2f, new[] { 30f, 60f, 120f, 150f, 210f, 240f, 300f, 330f }, canopyY, 10.5f, 6.2f, faceCenter: true);
-                SpawnOrbit(host, vineSpec, 0f, 0f, 113.2f, new[] { 32f, 58f, 112f, 152f, 202f, 248f, 294f, 344f }, canopyY, 12.0f, 7.5f, faceCenter: false);
+                float undersideY = SelvaVyrWorldData.CanopyElevationY - 1.15f;
+                float[] innerAngles = { 30f, 60f, 120f, 150f, 210f, 240f, 300f, 330f };
+                for (int i = 0; i < innerAngles.Length; i++)
+                {
+                    float rad = innerAngles[i] * Mathf.Deg2Rad;
+                    float vx = Mathf.Cos(rad) * 83.2f;
+                    float vz = Mathf.Sin(rad) * 83.2f;
+                    SpawnHangingUnder(host, vineSpec, vx, vz, undersideY, innerAngles[i] + 180f, 10.5f + (i % 3) * 1.4f, 0.35f);
+                }
+                float[] outerAngles = { 32f, 58f, 112f, 152f, 202f, 248f, 294f, 344f };
+                for (int i = 0; i < outerAngles.Length; i++)
+                {
+                    float rad = outerAngles[i] * Mathf.Deg2Rad;
+                    float vx = Mathf.Cos(rad) * 112.8f;
+                    float vz = Mathf.Sin(rad) * 112.8f;
+                    SpawnHangingUnder(host, vineSpec, vx, vz, undersideY, outerAngles[i], 11.5f + (i % 3) * 1.6f, 0.35f);
+                }
+                // Central SkySanctum underside rim
+                float[] sanctumAngles = { 28f, 118f, 158f, 224f, 292f, 332f };
+                for (int i = 0; i < sanctumAngles.Length; i++)
+                {
+                    float rad = sanctumAngles[i] * Mathf.Deg2Rad;
+                    float vx = Mathf.Cos(rad) * 42.2f;
+                    float vz = Mathf.Sin(rad) * 42.2f;
+                    SpawnHangingUnder(host, vineSpec, vx, vz, undersideY, sanctumAngles[i] + 90f, 9.2f + (i % 2) * 1.8f, 0.35f);
+                }
+                // Hanging vines beneath the elevated sides of the 6 SkyRamp bridges
+                var highRamps = new (float Ax, float Az, float Bx, float Bz, float Ya, float Yb)[]
+                {
+                    (-246f, -298f, -72f, -68f, 0.0f, SelvaVyrWorldData.CanopyElevationY),
+                    ( 206f, -220f,  72f, -68f, 1.2f, SelvaVyrWorldData.CanopyElevationY),
+                    (-266f,   26f, -98f,  10f, 2.0f, SelvaVyrWorldData.CanopyElevationY),
+                    ( 258f,   60f,  98f,  22f, 2.6f, SelvaVyrWorldData.CanopyElevationY),
+                    (-212f,  244f, -66f,  76f, 3.2f, SelvaVyrWorldData.CanopyElevationY),
+                    (  44f,  218f,  22f,  96f, 4.0f, SelvaVyrWorldData.CanopyElevationY),
+                };
+                for (int r = 0; r < highRamps.Length; r++)
+                {
+                    var rm = highRamps[r];
+                    Vector2 dir = new Vector2(rm.Bx - rm.Ax, rm.Bz - rm.Az).normalized;
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    float t = 0.78f;
+                    float mx = Mathf.Lerp(rm.Ax, rm.Bx, t);
+                    float mz = Mathf.Lerp(rm.Az, rm.Bz, t);
+                    float deckUnderside = Mathf.Lerp(rm.Ya, rm.Yb, t) - 1.10f;
+                    SpawnHangingUnder(host, vineSpec, mx + perp.x * 13.5f, mz + perp.y * 13.5f, deckUnderside, r * 55f, 8.2f, 0.35f);
+                    SpawnHangingUnder(host, vineSpec, mx - perp.x * 13.5f, mz - perp.y * 13.5f, deckUnderside, r * 55f + 180f, 9.4f, 0.35f);
+                }
             }
 
             // Spore lanterns, amber sap & bioluminescent flowers along the elevated sanctuary edge
@@ -344,7 +389,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_rock_boulder_mossy", out PlanetaryDriveAssetSpec rockSpec))
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, new[] { rockSpec }, 0f, 0f, 128f, 185f, 18, 60401, terrainY, keepClear,
+                    host, new[] { rockSpec }, 0f, 0f, 128f, 185f, 22, 60401, terrainY, keepClear,
                     heightScaleMin: 1.4f, heightScaleMax: 2.6f, embedMeters: 1.2f, maxTiltDeg: 8f);
             }
         }
@@ -384,14 +429,21 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 }
             }
 
-            // Radiant flora & hanging vines framing the stained-glass sanctuary arches
+            // Radiant flora framing the stained-glass sanctuary arches
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_aetheris_feathertree", out PlanetaryDriveAssetSpec featherSpec))
             {
                 SpawnOrbit(host, featherSpec, cx, cz, 82f, new[] { 12f, 58f, 118f, 232f, 314f }, floorY, 16.0f, 0.25f, faceCenter: true);
             }
+            // Delicate vines hanging strictly under the upper side lintels of the 3 stained-glass nursery arches
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vm_vine_hanging", out PlanetaryDriveAssetSpec vineSpec))
             {
-                SpawnOrbit(host, vineSpec, cx, cz, 78f, new[] { 24f, 136f, 246f, 326f }, floorY, 9.5f, 0.2f, faceCenter: true);
+                float archTopY = floorY(cx, cz) + 10.6f;
+                SpawnHangingUnder(host, vineSpec, 288f, 75.2f, archTopY, 90f, 3.2f, 0.25f);
+                SpawnHangingUnder(host, vineSpec, 288f, 84.8f, archTopY, 90f, 3.6f, 0.25f);
+                SpawnHangingUnder(host, vineSpec, 335.2f, 136f, archTopY, 180f, 3.2f, 0.25f);
+                SpawnHangingUnder(host, vineSpec, 344.8f, 136f, archTopY, 180f, 3.5f, 0.25f);
+                SpawnHangingUnder(host, vineSpec, 335.2f, 24f, archTopY, 0f, 3.3f, 0.25f);
+                SpawnHangingUnder(host, vineSpec, 344.8f, 24f, archTopY, 0f, 3.5f, 0.25f);
             }
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_flower_spore_lantern", out PlanetaryDriveAssetSpec lanternSpec))
             {
@@ -406,14 +458,13 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (nurseryFlora.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, nurseryFlora, cx, cz, 40f, 86f, 28, 60501, floorY, keepClear,
+                    host, nurseryFlora, cx, cz, 40f, 86f, 32, 60501, floorY, keepClear,
                     heightScaleMin: 0.85f, heightScaleMax: 1.35f, embedMeters: 0.08f, maxTiltDeg: 4f);
             }
+            ScatterIslandCoreUnderstory(host, cx, cz, 18f, 44f, 14, 60509, floorY, keepClear);
 
-            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_venom_waterfall_a", out PlanetaryDriveAssetSpec fallSpec))
-            {
-                SpawnExplicit(host, fallSpec, 214f, 128f, terrainY, -32f, 40.0f, 1.5f);
-            }
+            // Lagoon rim NE waterfall seated cleanly into the turquoise basin with cliff & root backing
+            SpawnLagoonRimWaterfall(host, "NE", 181.2f, 131.7f, -126f, 36f, terrainY);
         }
 
         /// <summary>
@@ -453,14 +504,14 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (springFlora.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, springFlora, cx, cz, 44f, 84f, 26, 60601, floorY, keepClear,
+                    host, springFlora, cx, cz, 44f, 84f, 30, 60601, floorY, keepClear,
                     heightScaleMin: 0.85f, heightScaleMax: 1.35f, embedMeters: 0.08f, maxTiltDeg: 5f);
             }
+            ScatterIslandCoreUnderstory(host, cx, cz, 16f, 44f, 14, 60609, floorY, keepClear);
 
-            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_venom_waterfall_a", out PlanetaryDriveAssetSpec fallSpec))
-            {
-                SpawnExplicit(host, fallSpec, -196f, 152f, terrainY, 25f, 40.0f, 1.5f);
-            }
+            // Lagoon rim NW waterfall seated cleanly into the turquoise basin with cliff & root backing
+            SpawnLagoonRimWaterfall(host, "NW", -90.3f, 202.8f, 156f, 36f, terrainY);
+
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_mossy_stone_arch_bridge", out PlanetaryDriveAssetSpec archBridgeSpec))
             {
                 SpawnExplicit(host, archBridgeSpec, cx - 102f, cz + 74f, terrainY, -42f, 13.5f, 1.3f);
@@ -491,10 +542,6 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             {
                 SpawnOrbit(host, rockSpec, cx, cz, 45f, new[] { 15f, 165f, 210f, 330f }, floorY, 4.8f, 0.35f, faceCenter: true);
             }
-            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vm_vine_hanging", out PlanetaryDriveAssetSpec vineSpec))
-            {
-                SpawnOrbit(host, vineSpec, cx, cz, 44f, new[] { 25f, 155f }, floorY, 7.8f, 0.2f, faceCenter: true);
-            }
 
             IReadOnlyList<PlanetaryDriveAssetSpec> rimFlora = SelvaVyrPhase6DriveAssetCatalog.GetMany(
                 "vy_grass_jungle_fern",
@@ -503,7 +550,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (rimFlora.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, rimFlora, cx, cz, 34f, 47f, 14, 60701, floorY, keepClear,
+                    host, rimFlora, cx, cz, 34f, 47f, 16, 60701, floorY, keepClear,
                     heightScaleMin: 0.85f, heightScaleMax: 1.25f, embedMeters: 0.08f, maxTiltDeg: 5f);
             }
         }
@@ -544,6 +591,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             {
                 SpawnOrbit(host, banyanSpec, ax, az, 98f, new[] { 35f, 145f, 195f, 345f }, terrainY, 24.0f, 1.2f, faceCenter: true, bypassBlockingCheck: true);
             }
+            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_aetheris_feathertree", out PlanetaryDriveAssetSpec featherSpec))
+            {
+                SpawnOrbit(host, featherSpec, ax, az, 112f, new[] { 18f, 68f, 112f, 162f, 212f, 328f }, terrainY, 22.0f, 1.1f, faceCenter: true, bypassBlockingCheck: true);
+            }
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_crystal_amber_sap", out PlanetaryDriveAssetSpec sapSpec))
             {
                 SpawnOrbit(host, sapSpec, ax, az, 64f, new[] { 30f, 150f, 215f, 325f }, floorY, 5.2f, 0.25f, faceCenter: true, bypassBlockingCheck: true);
@@ -551,7 +602,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         }
 
         /// <summary>
-        /// Outer 1000m jungle vista ring framing the open horizon across sculpted wetlands.
+        /// Dense 1000m jungle vista ring (~4x denser canopy wall, mid-ring gap trees &amp; fern understory).
         /// </summary>
         private static void DressOuterJungleVistaRing(
             Transform root,
@@ -567,9 +618,15 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 "vy_mushroom_shelf_cluster");
             if (vistaTrees.Count > 0)
             {
+                // Outer dense canopy wall (R = 360..485m)
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, vistaTrees, 0f, 0f, 385f, 472f, 34, 60801, terrainY, keepClear,
-                    heightScaleMin: 1.25f, heightScaleMax: 1.95f, embedMeters: 1.1f, maxTiltDeg: 4f);
+                    host, vistaTrees, 0f, 0f, 360f, 485f, 115, 60801, terrainY, keepClear,
+                    heightScaleMin: 1.25f, heightScaleMax: 2.05f, embedMeters: 1.2f, maxTiltDeg: 4f, minSpacing: 7.5f);
+
+                // Mid-ring jungle pockets bridging inter-island horizon gaps (R = 242..375m)
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, vistaTrees, 0f, 0f, 242f, 375f, 55, 60803, terrainY, keepClear,
+                    heightScaleMin: 1.05f, heightScaleMax: 1.75f, embedMeters: 1.0f, maxTiltDeg: 5f, minSpacing: 6.5f);
             }
 
             IReadOnlyList<PlanetaryDriveAssetSpec> vistaRocksAndFlora = SelvaVyrPhase6DriveAssetCatalog.GetMany(
@@ -581,9 +638,123 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (vistaRocksAndFlora.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, vistaRocksAndFlora, 0f, 0f, 255f, 455f, 42, 60802, terrainY, keepClear,
-                    heightScaleMin: 1.05f, heightScaleMax: 1.75f, embedMeters: 0.55f, maxTiltDeg: 6f);
+                    host, vistaRocksAndFlora, 0f, 0f, 240f, 470f, 165, 60802, terrainY, keepClear,
+                    heightScaleMin: 1.05f, heightScaleMax: 1.85f, embedMeters: 0.55f, maxTiltDeg: 6f, minSpacing: 4.0f);
             }
+        }
+
+        private static void ScatterIslandCoreUnderstory(
+            Transform parent,
+            float centerX,
+            float centerZ,
+            float minRadius,
+            float maxRadius,
+            int count,
+            int seed,
+            Func<float, float, float> floorY,
+            Func<float, float, bool> keepClear)
+        {
+            IReadOnlyList<PlanetaryDriveAssetSpec> understory = SelvaVyrPhase6DriveAssetCatalog.GetMany(
+                "vy_grass_jungle_fern",
+                "vm_fern_02",
+                "vy_moss_01",
+                "vy_flower_cluster_bio");
+            if (understory.Count > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    parent, understory, centerX, centerZ, minRadius, maxRadius, count, seed, floorY, keepClear,
+                    heightScaleMin: 0.72f, heightScaleMax: 1.18f, embedMeters: 0.06f, maxTiltDeg: 4f, minSpacing: 2.8f);
+            }
+        }
+
+        private static void SpawnLagoonRimWaterfall(
+            Transform host,
+            string tag,
+            float x,
+            float z,
+            float yawDeg,
+            float targetHeight,
+            Func<float, float, float> terrainY)
+        {
+            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_venom_waterfall_a", out PlanetaryDriveAssetSpec fallSpec))
+            {
+                // Anchor base just under lagoon water surface (-3.7m) so it plunges cleanly into the lagoon
+                PlanetaryDriveKitDresserBase.SpawnFitted(
+                    host, fallSpec, x, z, (_, __) => -3.7f, yawDeg, targetHeight,
+                    embedMeters: 0.4f, emissiveClamp: DefaultEmissiveClamp);
+            }
+
+            Vector2 outDir = new Vector2(x, z).normalized;
+            Vector2 sideDir = new Vector2(-outDir.y, outDir.x);
+
+            // Root tunnel + mossy cliff rock backing radially behind the waterfall (no floating slab in mid-air!)
+            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_cave_root_tunnel", out PlanetaryDriveAssetSpec tunnelSpec))
+            {
+                float bx = x + outDir.x * 13f;
+                float bz = z + outDir.y * 13f;
+                PlanetaryDriveKitDresserBase.SpawnFitted(
+                    host, tunnelSpec, bx, bz, terrainY, yawDeg, targetHeight * 0.92f,
+                    embedMeters: 2.2f, emissiveClamp: DefaultEmissiveClamp);
+            }
+            if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_rock_boulder_mossy", out PlanetaryDriveAssetSpec rockSpec))
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float rx = x + outDir.x * 10f + sideDir.x * (side * 12f);
+                    float rz = z + outDir.y * 10f + sideDir.y * (side * 12f);
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        host, rockSpec, rx, rz, terrainY, yawDeg + side * 28f, targetHeight * 0.72f,
+                        embedMeters: 2.4f, emissiveClamp: DefaultEmissiveClamp);
+                }
+            }
+
+            // Plunge pool splash mist particles at lagoon level
+            var splashGo = new GameObject($"WaterfallSplashMist_{tag}");
+            splashGo.transform.SetParent(host, false);
+            splashGo.transform.position = new Vector3(x - outDir.x * 5f, -2.8f, z - outDir.y * 5f);
+            var ps = splashGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 4.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 4.8f);
+            main.maxParticles = 65;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.32f, 0.98f, 0.88f, 0.34f),
+                new Color(0.76f, 1.00f, 0.96f, 0.24f));
+            var em = ps.emission;
+            em.rateOverTime = 16f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(14f, 1.5f, 8f);
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.y = new ParticleSystem.MinMaxCurve(0.6f, 1.8f);
+            var ren = splashGo.GetComponent<ParticleSystemRenderer>();
+            if (ren != null)
+            {
+                var mat = BiomeVisualPolishUtility.CreateSoftParticleMaterial($"MAT_SelvaVyr_WaterfallSplash_{tag}", new Color(0.54f, 0.98f, 0.92f, 0.34f), additive: false);
+                if (mat != null) ren.sharedMaterial = mat;
+                ren.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        private static GameObject SpawnHangingUnder(
+            Transform parent,
+            PlanetaryDriveAssetSpec spec,
+            float x,
+            float z,
+            float anchorUndersideY,
+            float yawDeg,
+            float targetHeight,
+            float anchorEmbedMeters)
+        {
+            // Place mesh TOP at anchorUndersideY + anchorEmbedMeters so vines strictly hang downward beneath overhead structures
+            float bottomY = anchorUndersideY - targetHeight + anchorEmbedMeters;
+            return PlanetaryDriveKitDresserBase.SpawnFitted(
+                parent, spec, x, z, (_, __) => bottomY, yawDeg, targetHeight,
+                embedMeters: 0f, emissiveClamp: DefaultEmissiveClamp);
         }
 
         private static Transform EnsureSubGroup(Transform parent, string name)

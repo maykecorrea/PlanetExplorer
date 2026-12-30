@@ -270,7 +270,8 @@ namespace PlanetDiscover.Presentation
             if (UpgradeCharacterSkinnedRenderers(root, modelHint))
                 return;
 
-            string rootLower = (root.name + " " + (modelHint ?? "")).ToLowerInvariant();
+            string rootRaw = root.name + " " + (modelHint ?? "");
+            string rootLower = rootRaw.ToLowerInvariant();
             if (rootLower.Contains("heroplayer") || rootLower.Contains("hero_male_base") || rootLower.Contains("hero_female_base"))
                 return;
 
@@ -287,12 +288,12 @@ namespace PlanetDiscover.Presentation
                 if (shared == null || shared.Length == 0) continue;
 
                 var upgraded = new Material[shared.Length];
-                string meshName = mr.gameObject.name.ToLowerInvariant();
+                string meshNameRaw = mr.gameObject.name ?? "";
 
                 for (int mIdx = 0; mIdx < shared.Length; mIdx++)
                 {
-                    string matName = shared[mIdx] != null ? shared[mIdx].name.ToLowerInvariant() : "";
-                    upgraded[mIdx] = ResolveAAAMaterialForSubmesh(rootLower, meshName, matName);
+                    string matNameRaw = shared[mIdx] != null ? (shared[mIdx].name ?? "") : "";
+                    upgraded[mIdx] = ResolveAAAMaterialForSubmesh(rootRaw, meshNameRaw, matNameRaw);
                 }
                 mr.sharedMaterials = upgraded;
             }
@@ -649,7 +650,7 @@ namespace PlanetDiscover.Presentation
             {
                 mat.SetTexture("_MetallicGlossMap", metallicSmoothness);
                 mat.SetFloat("_Metallic", 1.0f);
-                mat.SetFloat("_Smoothness", 0.94f);
+                mat.SetFloat("_Smoothness", 0.68f);
                 if (mat.HasProperty("_SmoothnessTextureChannel"))
                     mat.SetFloat("_SmoothnessTextureChannel", 0f);
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
@@ -689,6 +690,8 @@ namespace PlanetDiscover.Presentation
                     emGain = 0.78f;
                 else if (charKey.IndexOf("ValeriusKorr", StringComparison.OrdinalIgnoreCase) >= 0)
                     emGain = 0.88f;
+                else if (charKey.IndexOf("Class_20_Holografico", StringComparison.OrdinalIgnoreCase) >= 0)
+                    emGain = 0.72f;
                 mat.SetColor("_EmissionColor", new Color(emGain, emGain, emGain, 1f));
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
@@ -997,12 +1000,58 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
+        private static bool HasAnyWordToken(string text, params string[] tokens)
+        {
+            if (string.IsNullOrEmpty(text) || tokens == null) return false;
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                if (HasWordToken(text, tokens[i]))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool HasWordToken(string text, string token)
+        {
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(token)) return false;
+            int tLen = token.Length;
+            int searchFrom = 0;
+            while (searchFrom <= text.Length - tLen)
+            {
+                int idx = text.IndexOf(token, searchFrom, StringComparison.OrdinalIgnoreCase);
+                if (idx < 0) return false;
+
+                int end = idx + tLen;
+                bool startOk = idx == 0 || IsTokenBoundaryBefore(text[idx - 1], text[idx]);
+                bool endOk = end == text.Length || IsTokenBoundaryAfter(text[end - 1], text[end]);
+                if (startOk && endOk)
+                    return true;
+
+                searchFrom = idx + 1;
+            }
+            return false;
+        }
+
+        private static bool IsTokenBoundaryBefore(char prev, char cur)
+        {
+            if (!char.IsLetter(prev)) return true;
+            return char.IsLower(prev) && char.IsUpper(cur);
+        }
+
+        private static bool IsTokenBoundaryAfter(char cur, char next)
+        {
+            if (!char.IsLetter(next)) return true;
+            return char.IsLower(cur) && char.IsUpper(next);
+        }
+
         private static Material ResolveAAAMaterialForSubmesh(string rootHint, string meshName, string matName)
         {
-            // Prioridade 1 e 2 usam APENAS o material e sub-mesh (localKey) para evitar que o nome do prédio
+            // Prioridade 1 e 2 usam APENAS o material e sub-mesh (localKey/localRaw) para evitar que o nome do prédio
             // (rootHint) atropele neons, telhados, pisos ou janelas de outras construções!
-            string localKey = $"{matName} {meshName}".ToLowerInvariant();
-            string rootKey = (rootHint ?? "").ToLowerInvariant();
+            string localRaw = $"{matName} {meshName}";
+            string rootRaw = rootHint ?? "";
+            string localKey = localRaw.ToLowerInvariant();
+            string rootKey = rootRaw.ToLowerInvariant();
 
             // --- NÍVEL 0A: NAVE ACIDENTADA ANU, OS 7 CRISTAIS DO DESTINO + BAÚS DO TESOURO (PBR DEDICADO) ---
             var crashedShipMat = TryResolveCrashedShipMaterial(localKey, rootKey);
@@ -1119,7 +1168,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // --- NÍVEL 1: EMISSIVOS E NEONS PADRONIZADOS (sempre preservados em todas as construções!) ---
-            if (localKey.Contains("amber") || localKey.Contains("orange") || localKey.Contains("furnace"))
+            if (HasWordToken(localRaw, "amber") || localKey.Contains("orange") || localKey.Contains("furnace"))
             {
                 return GetOrCreateNeonMaterial("Neon_Amber", new Color(1.00f, 0.50f, 0.06f), 2.2f);
             }
@@ -1133,8 +1182,8 @@ namespace PlanetDiscover.Presentation
             }
             if (localKey.Contains("crystal") || localKey.Contains("quartz") || localKey.Contains("plasma")
                 || localKey.Contains("cyan") || localKey.Contains("laser") || localKey.Contains("holo")
-                || localKey.Contains("biocore") || localKey.Contains("sphere") || localKey.Contains("welder")
-                || localKey.Contains("aether") || localKey.Contains("teal") || localKey.Contains("turquoise")
+                || localKey.Contains("biocore") || HasAnyWordToken(localRaw, "sphere", "spheres") || localKey.Contains("welder")
+                || localKey.Contains("aether") || HasWordToken(localRaw, "teal") || localKey.Contains("turquoise")
                 || localKey.Contains("cerulean") || localKey.Contains("ion light") || localKey.Contains("star opal")
                 || localKey.Contains("white fire"))
             {
@@ -1154,8 +1203,15 @@ namespace PlanetDiscover.Presentation
 
             // --- NÍVEL 2: SUPERFÍCIES ARQUITETÔNICAS EXATAS DO SUB-MESH ---
             // 2.1 Árvores
+            bool isNonFoliageGreen = HasAnyWordToken(
+                localRaw,
+                "armor", "armour", "suit", "cape", "cloth", "fabric", "pants", "shirt",
+                "boot", "boots", "glove", "gloves", "helm", "helmet", "ring", "rings",
+                "gem", "gems", "emerald", "crystal", "neon", "glow", "led", "glass",
+                "metal", "steel", "gold", "screen", "panel", "hud", "ui");
             if (localKey.Contains("foliage") || localKey.Contains("needle") || localKey.Contains("canopy")
-                || localKey.Contains("leaf") || localKey.Contains("moss") || localKey.Contains("green"))
+                || localKey.Contains("leaf") || localKey.Contains("moss")
+                || (HasWordToken(localRaw, "green") && !isNonFoliageGreen))
             {
                 return GetOrCreatePbrMaterial(
                     "Tree_LushNeedles",
@@ -1238,7 +1294,12 @@ namespace PlanetDiscover.Presentation
             }
 
             // 2.4 Ouro Solar / Anéis / Pistões / Minério Dourado
-            if (localKey.Contains("gold") || localKey.Contains("brass") || localKey.Contains("ring")
+            bool isGemOrEnergyRing = HasAnyWordToken(
+                localRaw,
+                "emerald", "ruby", "sapphire", "amethyst", "opal", "jade", "diamond",
+                "gem", "gems", "topaz", "quartz", "crystal", "bio", "energy", "holo");
+            if (localKey.Contains("gold") || localKey.Contains("brass")
+                || (HasAnyWordToken(localRaw, "ring", "rings") && !isGemOrEnergyRing)
                 || localKey.Contains("piston") || localKey.Contains("ribs") || localKey.Contains("wreckagearmor")
                 || localKey.Contains("ingot") || localKey.Contains("metals_vein")
                 || localKey.Contains("electrum") || localKey.Contains("champagne") || localKey.Contains("sun script"))
@@ -1315,8 +1376,8 @@ namespace PlanetDiscover.Presentation
             // 2.9 Aço Gunmetal / Braços Mecânicos / Trilhos / Chassi Escuro
             if (localKey.Contains("obsidian") || localKey.Contains("gunmetal") || localKey.Contains("dark")
                 || localKey.Contains("steel") || localKey.Contains("slate") || localKey.Contains("deck")
-                || localKey.Contains("frame") || localKey.Contains("rail") || localKey.Contains("cart")
-                || localKey.Contains("wheel") || localKey.Contains("leg") || localKey.Contains("exhaust")
+                || localKey.Contains("frame") || HasAnyWordToken(localRaw, "rail", "rails") || HasAnyWordToken(localRaw, "cart", "carts")
+                || localKey.Contains("wheel") || HasAnyWordToken(localRaw, "leg", "legs") || localKey.Contains("exhaust")
                 || localKey.Contains("nacelle") || localKey.Contains("mech")
                 || localKey.Contains("onyx") || localKey.Contains("spinel") || localKey.Contains("zirconium")
                 || localKey.Contains("graphite") || localKey.Contains("hematite") || localKey.Contains("shadow plane"))
@@ -1344,13 +1405,29 @@ namespace PlanetDiscover.Presentation
                     tiling: new Vector2(1.4f, 1.4f));
             }
 
+            bool isMetalHullContext = HasAnyWordToken(
+                rootRaw,
+                "hull", "ship", "titanium", "titanio", "hangar", "station",
+                "base", "citadel", "crucible", "pad", "mine", "tower");
+            if (isMetalHullContext)
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_PearlTitaniumHull",
+                    "mat_titanium_hull",
+                    new Color(0.86f, 0.91f, 0.97f),
+                    metallic: 0.68f,
+                    smoothness: 0.72f,
+                    bumpScale: 1.05f,
+                    tiling: new Vector2(1.4f, 1.4f));
+            }
+
             return GetOrCreatePbrMaterial(
-                "Arch_PearlTitaniumHull",
+                "Arch_SatinCompositeFallback",
                 "mat_titanium_hull",
-                new Color(0.86f, 0.91f, 0.97f),
-                metallic: 0.68f,
-                smoothness: 0.72f,
-                bumpScale: 1.05f,
+                new Color(0.82f, 0.85f, 0.89f),
+                metallic: 0.30f,
+                smoothness: 0.44f,
+                bumpScale: 0.95f,
                 tiling: new Vector2(1.4f, 1.4f));
         }
     }

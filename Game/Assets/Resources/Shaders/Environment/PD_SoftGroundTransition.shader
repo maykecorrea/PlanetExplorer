@@ -167,6 +167,7 @@ Shader "PlanetDiscover/Environment/SoftGroundTransition"
                     // Soften when viewed straight down so player feet stay sharp
                     float grazing = lerp(0.55, 1.0, saturate(1.0 - abs(viewDir.y)));
                     half alpha = saturate(radial * smoothstep(0.22, 0.88, wisp) * grazing * _Opacity * i.color.a);
+                    mistCol = lerp(mistCol, MixFog(mistCol, i.fogFactor), 0.65h);
                     return half4(mistCol, alpha);
                 }
                 else
@@ -181,6 +182,7 @@ Shader "PlanetDiscover/Environment/SoftGroundTransition"
                     float lum = dot(cloudTex, half3(0.299h, 0.587h, 0.114h));
                     float verticalMask = smoothstep(0.0, 0.18, i.uv.y) * (1.0 - smoothstep(0.62, 1.0, i.uv.y));
                     half alpha = saturate(verticalMask * lerp(0.35, 1.0, saturate(lum * 1.15)) * _Opacity * i.color.a);
+                    col = lerp(col, MixFog(col, i.fogFactor), 0.42h);
                     return half4(col, alpha);
                 }
             }

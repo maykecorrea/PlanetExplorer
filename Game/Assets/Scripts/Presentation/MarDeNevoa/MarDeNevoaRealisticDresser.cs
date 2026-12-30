@@ -9,7 +9,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 {
     /// <summary>
     /// Strictly idempotent DriveKit environment dresser for <b>Fase 9 -- Mar de Nevoa Omega</b>.
-    /// Explicitly populates all 19 assets from <see cref="MarDeNevoaPhase9DriveAssetCatalog"/>
+    /// Explicitly populates all 18 assets from <see cref="MarDeNevoaPhase9DriveAssetCatalog"/>
     /// across all 7 habitats (Proa, West Reef, South Convoy, Lighthouse Eye, East Turbines,
     /// Sextant Corsair Deck, and Imperial Dreadnought Arena perimeter outside R = 56m) plus the
     /// outer ionic storm horizon ring, keeping walkable decks, bridges, spawn, NPCs,
@@ -159,14 +159,30 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
                 TrySpawn(convoyHost, "f9_industrial_overhead_crane", -364f, 128f, deckOrSeaY, 90f, 10.5f, 0.14f);
                 TrySpawn(convoyHost, "f9_industrial_heavy_compressor", -264f, -112f, deckOrSeaY, 0f, 3.8f, 0.10f);
-                TrySpawn(convoyHost, "f9_modular_industrial_pipes", -138f, -94f, deckOrSeaY, 90f, 4.2f, 0.12f);
+                TrySpawn(convoyHost, "f9_modular_industrial_pipes", -138f, -104f, deckOrSeaY, 90f, 4.2f, 0.12f);
                 TrySpawn(convoyHost, "f9_modular_industrial_pipes", -362f, -116f, deckOrSeaY, 0f, 4.2f, 0.12f);
-                TrySpawn(convoyHost, "f9_industrial_hazard_barrel", -228f, 124f, deckOrSeaY, 35f, 1.5f, 0.08f);
-                TrySpawn(convoyHost, "f9_industrial_flood_lights", -136f, 118f, deckOrSeaY, -90f, 4.6f, 0.10f);
+                TrySpawn(convoyHost, "f9_industrial_hazard_barrel", -228f, 138f, deckOrSeaY, 35f, 1.5f, 0.08f);
+                TrySpawn(convoyHost, "f9_industrial_flood_lights", -136f, 94f, deckOrSeaY, -90f, 4.6f, 0.10f);
                 TrySpawn(convoyHost, "f7_broken_deck_walkway_4m", -292f, -126f, seaY, 8f, 3.2f, 0.55f);
                 TrySpawn(convoyHost, "vm_wooden_pier", -292f, 140f, seaY, -6f, 3.4f, 0.45f);
                 TrySpawn(convoyHost, "vm_harbor_lantern", -366f, 88f, deckOrSeaY, 0f, 4.0f, 0.10f);
                 TrySpawn(convoyHost, "vm_harbor_lantern", -224f, -38f, deckOrSeaY, 0f, 4.0f, 0.10f);
+
+                // Dead-zone cargo & storm beacon clusters on parallel Freighter 1/2/3 decks
+                TrySpawn(convoyHost, "f9_industrial_hazard_barrel", -364f, -46f, deckOrSeaY, 18f, 1.5f, 0.08f);
+                TrySpawn(convoyHost, "f9_industrial_heavy_compressor", -316f, -42f, deckOrSeaY, 90f, 3.6f, 0.10f);
+                TrySpawn(convoyHost, "vm_harbor_lantern", -362f, -62f, deckOrSeaY, 0f, 3.8f, 0.10f);
+                TrySpawn(convoyHost, "f9_modular_industrial_pipes", -364f, 58f, deckOrSeaY, 0f, 4.0f, 0.12f);
+                TrySpawn(convoyHost, "f9_industrial_flood_lights", -316f, 64f, deckOrSeaY, -90f, 4.4f, 0.10f);
+                TrySpawn(convoyHost, "f9_industrial_hazard_barrel", -266f, -24f, deckOrSeaY, 64f, 1.5f, 0.08f);
+                TrySpawn(convoyHost, "f9_industrial_heavy_compressor", -266f, 62f, deckOrSeaY, 0f, 3.6f, 0.10f);
+                TrySpawn(convoyHost, "f9_chained_column_sconce", -228f, 60f, deckOrSeaY, -90f, 4.8f, 0.12f);
+                TrySpawn(convoyHost, "f9_chained_column_sconce", -228f, -32f, deckOrSeaY, -90f, 4.8f, 0.12f);
+                TrySpawn(convoyHost, "f9_industrial_hazard_barrel", -138f, -50f, deckOrSeaY, 22f, 1.5f, 0.08f);
+                TrySpawn(convoyHost, "f9_industrial_heavy_compressor", -138f, 62f, deckOrSeaY, 180f, 3.6f, 0.10f);
+                TrySpawn(convoyHost, "vm_harbor_lantern", -174f, 58f, deckOrSeaY, 0f, 3.8f, 0.10f);
+                TrySpawn(convoyHost, "f9_industrial_hazard_barrel", -176f, -108f, deckOrSeaY, 48f, 1.5f, 0.08f);
+                TrySpawn(convoyHost, "f9_industrial_flood_lights", -222f, -108f, deckOrSeaY, 0f, 4.4f, 0.10f);
 
                 IReadOnlyList<PlanetaryDriveAssetSpec> convoyScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                     "f9_custom_refugee_cargo_pontoon",
@@ -231,11 +247,11 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             TrySpawn(host, "f9_living_sextant_beacon", 74f, 74f, deckOrSeaY, -135f, 9.6f, 0.18f);
             TrySpawn(host, "f9_living_sextant_beacon", -38f, 82f, deckOrSeaY, 145f, 8.8f, 0.18f);
 
-            TrySpawn(host, "f9_ionic_maelstrom_mast", 96f, 64f, seaY, -60f, 14.5f, 0.8f);
+            TrySpawn(host, "f9_ionic_maelstrom_mast", 96f, 64f, deckOrSeaY, -60f, 14.5f, 0.22f);
             TrySpawn(host, "f9_obelisk_of_xulazar", -56f, 78f, seaY, 45f, 10.5f, 0.6f);
             TrySpawn(host, "f9_chained_column_sconce", -20f, -46f, deckOrSeaY, 20f, 5.4f, 0.12f);
             TrySpawn(host, "f9_chained_column_sconce", 60f, -46f, deckOrSeaY, -20f, 5.4f, 0.12f);
-            TrySpawn(host, "f9_industrial_flood_lights", 88f, 44f, deckOrSeaY, -90f, 4.6f, 0.10f);
+            TrySpawn(host, "f9_industrial_flood_lights", 84f, 56f, deckOrSeaY, -90f, 4.6f, 0.10f);
             TrySpawn(host, "vm_harbor_lantern", 58f, 78f, deckOrSeaY, 0f, 4.0f, 0.10f);
             TrySpawn(host, "vm_harbor_lantern", -16f, 78f, deckOrSeaY, 0f, 4.0f, 0.10f);
             TrySpawn(host, "f7_broken_deck_walkway_4m", -82f, -42f, seaY, 34f, 3.2f, 0.55f);
@@ -270,13 +286,13 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (host == null) return;
 
             TrySpawn(host, "f9_custom_wrecked_turbine_hull", 386f, -38f, deckOrSeaY, -110f, 12.2f, 0.30f);
-            TrySpawn(host, "f9_custom_wrecked_turbine_hull", 392f, 52f, seaY, -68f, 13.8f, 1.10f);
+            TrySpawn(host, "f9_custom_wrecked_turbine_hull", 392f, 52f, deckOrSeaY, -68f, 13.8f, 0.30f);
             TrySpawn(host, "f9_custom_wrecked_turbine_hull", 224f, -66f, seaY, 42f, 11.4f, 0.95f);
 
             TrySpawn(host, "f9_industrial_heavy_compressor", 374f, -22f, deckOrSeaY, -90f, 4.4f, 0.12f);
             TrySpawn(host, "f9_industrial_overhead_crane", 232f, 68f, deckOrSeaY, 90f, 11.2f, 0.16f);
             TrySpawn(host, "f9_modular_industrial_pipes", 316f, 94f, deckOrSeaY, 0f, 4.6f, 0.12f);
-            TrySpawn(host, "f9_industrial_hazard_barrel", 342f, -72f, deckOrSeaY, 18f, 1.5f, 0.08f);
+            TrySpawn(host, "f9_industrial_hazard_barrel", 362f, -62f, deckOrSeaY, 18f, 1.5f, 0.08f);
             TrySpawn(host, "f9_industrial_flood_lights", 384f, -4f, deckOrSeaY, -90f, 4.6f, 0.10f);
             TrySpawn(host, "f7_broken_deck_walkway_4m", 326f, 152f, seaY, 90f, 3.2f, 0.55f);
             TrySpawn(host, "aq_shipwreck_ribs_anchor", 424f, 96f, seaY, -52f, 14.5f, 1.2f);
@@ -317,6 +333,14 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             TrySpawn(host, "f9_industrial_hazard_barrel", -298f, 358f, deckOrSeaY, 42f, 1.5f, 0.08f);
             TrySpawn(host, "f9_industrial_flood_lights", -128f, 268f, deckOrSeaY, -90f, 4.4f, 0.10f);
 
+            // Dead-zone cargo & storm beacons across Corsair flank deck
+            TrySpawn(host, "f9_industrial_heavy_compressor", -312f, 270f, deckOrSeaY, 18f, 3.6f, 0.10f);
+            TrySpawn(host, "f9_industrial_hazard_barrel", -362f, 266f, deckOrSeaY, 28f, 1.5f, 0.08f);
+            TrySpawn(host, "f9_modular_industrial_pipes", -212f, 356f, deckOrSeaY, 90f, 4.2f, 0.12f);
+            TrySpawn(host, "vm_harbor_lantern", -272f, 352f, deckOrSeaY, 0f, 3.8f, 0.10f);
+            TrySpawn(host, "f9_industrial_hazard_barrel", -146f, 340f, deckOrSeaY, -16f, 1.5f, 0.08f);
+            TrySpawn(host, "f9_industrial_flood_lights", -378f, 320f, deckOrSeaY, 90f, 4.4f, 0.10f);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> corsairScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                 "f9_custom_ionic_salt_reef_spire",
                 "aq_shipwreck_ribs_anchor",
@@ -344,19 +368,19 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             float cx = MarDeNevoaWorldData.ArenaCenterX;
             float cz = MarDeNevoaWorldData.ArenaCenterZ;
 
-            // Hero flanking obelisks outside ArenaClearRadius (60.5m)
+            // Hero flanking obelisks outside ArenaClearRadius (60.5m) seated on deckOrSeaY
             if (MarDeNevoaPhase9DriveAssetCatalog.TryGet("f9_obelisk_of_xulazar", out PlanetaryDriveAssetSpec obeliskSpec))
             {
                 float[] obeliskAngles = { 18f, 64f, 116f, -14f, -86f };
                 for (int i = 0; i < obeliskAngles.Length; i++)
-                    SpawnArenaPolar(host, obeliskSpec, cx, cz, 69f, obeliskAngles[i], seaY, 12.6f, 0.8f);
+                    SpawnArenaPolar(host, obeliskSpec, cx, cz, 69f, obeliskAngles[i], deckOrSeaY, 12.6f, 0.25f);
             }
 
             if (MarDeNevoaPhase9DriveAssetCatalog.TryGet("f9_ionic_maelstrom_mast", out PlanetaryDriveAssetSpec mastSpec))
             {
                 float[] mastAngles = { 42f, 138f, -32f, -108f };
                 for (int i = 0; i < mastAngles.Length; i++)
-                    SpawnArenaPolar(host, mastSpec, cx, cz, 76f, mastAngles[i], seaY, 16.0f, 1.0f);
+                    SpawnArenaPolar(host, mastSpec, cx, cz, 76f, mastAngles[i], deckOrSeaY, 16.0f, 0.28f);
             }
 
             if (MarDeNevoaPhase9DriveAssetCatalog.TryGet("f9_chained_column_sconce", out PlanetaryDriveAssetSpec sconceSpec))
@@ -375,9 +399,9 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
             if (MarDeNevoaPhase9DriveAssetCatalog.TryGet("f9_custom_ionic_salt_reef_spire", out PlanetaryDriveAssetSpec spireSpec))
             {
-                float[] spireAngles = { 54f, 102f, -46f, -124f };
+                float[] spireAngles = { 54f, 102f, -58f, -124f };
                 for (int i = 0; i < spireAngles.Length; i++)
-                    SpawnArenaPolar(host, spireSpec, cx, cz, 86f, spireAngles[i], seaY, 14.2f, 0.9f);
+                    SpawnArenaPolar(host, spireSpec, cx, cz, 86f, spireAngles[i], deckOrSeaY, 14.2f, 0.30f);
             }
 
             if (MarDeNevoaPhase9DriveAssetCatalog.TryGet("aq_shipwreck_ribs_anchor", out PlanetaryDriveAssetSpec ribsSpec))
@@ -386,9 +410,9 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 SpawnArenaPolar(host, ribsSpec, cx, cz, 90f, 144f, seaY, 16.0f, 1.2f);
             }
 
-            // Broadside outer support gantry and pipes well outside R = 56m
+            // Broadside outer support gantry and pipes well outside R = 56m and bridge corridors
             TrySpawn(host, "f9_industrial_overhead_crane", 14f, 368f, deckOrSeaY, 180f, 12.2f, 0.16f);
-            TrySpawn(host, "f9_modular_industrial_pipes", 18f, 244f, deckOrSeaY, 0f, 4.6f, 0.12f);
+            TrySpawn(host, "f9_modular_industrial_pipes", 64f, 244f, deckOrSeaY, 0f, 4.6f, 0.12f);
             TrySpawn(host, "f7_broken_deck_walkway_4m", 82f, 232f, deckOrSeaY, 12f, 3.2f, 0.12f);
         }
 

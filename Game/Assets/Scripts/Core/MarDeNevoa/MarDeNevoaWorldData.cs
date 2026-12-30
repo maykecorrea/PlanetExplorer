@@ -661,34 +661,34 @@ namespace PlanetDiscover.Core.MarDeNevoa
                 "Reivindicar Reliquia: Sextante Vivo", "Claim Relic: Living Sextant");
 
             // 2. ARQUITETURA AERONAVAL E MARCOS CENICOS (1000m x 1000m)
-            // 3 Cargueiros Civis paralelos no flanco Oeste/Centro-Oeste
+            // 3 Cargueiros Civis paralelos no flanco Oeste/Centro-Oeste (quilhas assentadas na linha do mar de nuvens)
             AddSlot("Landmark_Freighter_01", MarDeNevoaAssetCategory.ShipDeck,
                 "Ships/ship_civil_freighter", "Models/AureaNexo/Ships/ship_imperial_cargo_freighter",
-                -340f, 178f, 0f, 34f, 18f, 56f, solid: false, yOverride: 10f);
+                -340f, 178f, 0f, 34f, 18f, 56f, solid: false, yOverride: -3.5f);
             AddSlot("Landmark_Freighter_02", MarDeNevoaAssetCategory.ShipDeck,
                 "Ships/ship_civil_freighter", "Models/AureaNexo/Ships/ship_imperial_cargo_freighter",
-                -245f, 174f, 5f, 34f, 18f, 56f, solid: false, yOverride: 14f);
+                -245f, 174f, 5f, 34f, 18f, 56f, solid: false, yOverride: -2.8f);
             AddSlot("Landmark_Freighter_03", MarDeNevoaAssetCategory.ShipDeck,
                 "Ships/ship_civil_freighter", "Models/AureaNexo/Ships/ship_imperial_cargo_freighter",
-                -155f, 168f, -6f, 32f, 16f, 52f, solid: false, yOverride: 12f);
+                -155f, 168f, -6f, 32f, 16f, 52f, solid: false, yOverride: -3.2f);
 
             // Encouracado Imperial monumental ao fundo da Arena Norte
             AddSlot("Landmark_ImperialDreadnought_Hull", MarDeNevoaAssetCategory.ShipDeck,
                 "Ships/ship_imperial_dreadnought", "Models/Ships/Armada/ship_archon_siege_dreadnought",
-                ArenaCenterX, 438f, 180f, 78f, 44f, 120f, solid: false, yOverride: 18f);
+                ArenaCenterX, 438f, 180f, 78f, 44f, 120f, solid: false, yOverride: -2.0f);
 
             // Escolta Imperial na linha de horizonte Leste/Norte
             AddSlot("Landmark_Escort_Lance", MarDeNevoaAssetCategory.ShipDeck,
                 "Ships/ship_escort_lance", "Models/Ships/Armada/ship_archon_lightning_lance",
-                365f, 290f, -155f, 28f, 16f, 52f, solid: false, yOverride: 14f);
+                365f, 290f, -155f, 28f, 16f, 52f, solid: false, yOverride: -3.0f);
             AddSlot("Landmark_Escort_Scythe", MarDeNevoaAssetCategory.ShipDeck,
                 "Ships/ship_escort_scythe", "Models/Ships/Armada/ship_archon_void_scythe",
-                -85f, 425f, 160f, 26f, 15f, 48f, solid: false, yOverride: 16f);
+                -85f, 425f, 160f, 26f, 15f, 48f, solid: false, yOverride: -2.5f);
 
             // Popa da fragata Mare-Sem-Mapa ao Sul da proa
             AddSlot("Landmark_UnmappedTide_Stern", MarDeNevoaAssetCategory.ShipDeck,
                 "Ships/ship_unmapped_tide", "Models/AureaNexo/Ships/ship_imperial_merchant_frigate",
-                -350f, -432f, 12f, 46f, 26f, 68f, solid: false, yOverride: 4f);
+                -350f, -432f, 12f, 46f, 26f, 68f, solid: false, yOverride: -4.5f);
 
             // Turbinas quebradas no Cemiterio de Turbinas (Leste)
             float[,] turbines =

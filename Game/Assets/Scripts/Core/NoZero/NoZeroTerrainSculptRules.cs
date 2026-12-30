@@ -9,10 +9,10 @@ namespace PlanetDiscover.Core.NoZero
     /// </summary>
     public static class NoZeroTerrainSculptRules
     {
-        // Off-path concentric orbital terrace parameters
-        private const float AbyssTerraceAmp = 2.05f;
-        private const float AbyssFbmAmp = 1.05f;
-        private const float AbyssSpokeRibAmp = 0.55f;
+        // Off-path concentric orbital terrace parameters (steep dramatic basalt cliffs)
+        private const float AbyssTerraceAmp = 6.50f;
+        private const float AbyssFbmAmp = 2.00f;
+        private const float AbyssSpokeRibAmp = 1.00f;
 
         // Habitat centers matching NoZeroWorldData.GetPlanetaryHabitats()
         private const float MemoryDockX = -300f;
@@ -46,16 +46,16 @@ namespace PlanetDiscover.Core.NoZero
             float r = (float)Math.Sqrt(sx * sx + sz * sz);
             double angle = Math.Atan2(sz, sx);
 
-            // Subtle stepped concentric orbital terraces across the abyss floor
+            // Steep stepped concentric orbital basalt terraces across the abyss floor
             double phase = r * 0.068;
             float ringWave = (float)Math.Sin(phase);
-            float terracedWave = (float)Math.Tanh(ringWave * 2.15f) * 0.72f + ringWave * 0.28f;
+            float terracedWave = (float)Math.Tanh(ringWave * 3.4f) * 0.78f + ringWave * 0.22f;
 
-            // Gentle organic/quantum bedrock relief using deterministic FBM
+            // Organic/quantum bedrock cliff relief using deterministic FBM
             float fbm = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.014f, sz * 0.014f, seed: 4049, octaves: 3);
             float fbmDelta = (fbm - 0.5f) * 2.0f * AbyssFbmAmp;
 
-            // Subtle 8-spoke gyroscopic sub-structure ribs radiating between rings
+            // 8-spoke gyroscopic sub-structure ribs radiating between rings
             float spokeRib = (float)Math.Cos(angle * 8.0) * AbyssSpokeRibAmp * Smoothstep(78f, 128f, r) * (1f - Smoothstep(420f, 472f, r));
 
             // Keep outer horizon abyss strictly open (< -18m) beyond R = 470m
@@ -63,7 +63,9 @@ namespace PlanetDiscover.Core.NoZero
             float sculptDelta = (terracedWave * AbyssTerraceAmp + fbmDelta + spokeRib) * offPathMask * outerAtten;
 
             float y = baseY + sculptDelta;
-            if (r >= 470f)
+            if (r < 470f)
+                y = Math.Min(y, -2.5f); // Stay safely below OuterRing underside (Y = -1.4m)
+            else
                 y = Math.Min(y, -18.5f - Math.Max(0f, r - 440f) * 0.0195f);
 
             return SafeFinite(y, baseY);
@@ -112,43 +114,44 @@ namespace PlanetDiscover.Core.NoZero
                 1f - Smoothstep(14f, 34f, Math.Abs(sz)));
             cardinalAxisMask *= 1f - Smoothstep(420f, 470f, r);
 
-            // L0: Dark Obsidian Asphalt (deep abyss base and neutral floor)
-            float w0 = 0.72f + (1f - fbmMacro) * 0.45f + Smoothstep(430f, 495f, r) * 0.65f;
+            // L0: Dark Obsidian Asphalt (deep charcoal basalt abyss base)
+            float w0 = 0.78f + (1f - fbmMacro) * 0.58f + Smoothstep(430f, 495f, r) * 0.85f;
 
-            // L1: Slate Armor Plating (structural rings, spokes, dock & server sub-decks)
-            float w1 = armorBand * 0.95f
-                     + cardinalAxisMask * 0.52f
-                     + dockMask * 0.48f
-                     + loopMask * 0.36f
-                     + metronomeMask * 0.42f;
-
-            // L2: Sovereign Plaza Marble (prestigious sanctuary, Solenne, dock & plaza accents)
-            float w2 = sanctuaryMask * 1.15f
-                     + solenneMask * 0.85f
+            // L1: Wet Slate Armor Plating (structural rings, spokes, dock & server sub-decks)
+            float w1 = armorBand * 0.98f
+                     + cardinalAxisMask * 0.58f
                      + dockMask * 0.52f
-                     + gardenMask * 0.30f;
+                     + loopMask * 0.34f
+                     + metronomeMask * 0.48f;
 
-            // L3: Basalt Cliff Ore (strongly slope-driven for shader triplanar projection)
-            float w3 = Smoothstep(0.16f, 0.52f, slope) * 2.45f
-                     + Smoothstep(0.08f, 0.25f, slope) * 0.45f * fbmMacro;
+            // L2: Pale Warm Marble (prestigious sanctuary, Solenne, dock & plaza accents)
+            float w2 = sanctuaryMask * 1.45f
+                     + solenneMask * 1.05f
+                     + dockMask * 0.46f
+                     + gardenMask * 0.22f;
 
-            // L4: Crystal Vein Bedrock (temporal rifts, Server Archive NE, quantum seams)
+            // L3: Basalt Cliff Ore (strongly slope-driven for shader triplanar projection starting near 0.14)
+            float w3 = Smoothstep(0.09f, 0.34f, slope) * 3.40f
+                     + Smoothstep(0.05f, 0.16f, slope) * 0.55f * fbmMacro;
+
+            // L4: Magenta Rift Crystal Bedrock (temporal rifts, loop district, hologram edges, quantum seams)
             float riftMask = NoZeroWorldData.IsTemporalRiftVoid(sx, sz) ? 1f : 0f;
-            float seamMask = Smoothstep(0.50f, 0.78f, fbmVein);
-            float w4 = riftMask * 0.58f
-                     + archiveMask * 0.95f
-                     + seamMask * 0.62f
-                     + loopMask * 0.28f;
+            float seamMask = Smoothstep(0.48f, 0.76f, fbmVein);
+            float w4 = riftMask * 0.82f
+                     + loopMask * 0.48f
+                     + gardenMask * 0.34f
+                     + seamMask * 0.78f
+                     + archiveMask * 0.40f;
 
-            // L5: Quantum Ice / Glass Shards (Hologram Gardens SE, crests, mirrored scatter)
-            float crestMask = Smoothstep(-13.8f, -10.2f, h);
-            float w5 = gardenMask * 0.88f
-                     + loopMask * 0.42f
-                     + solenneMask * 0.36f
-                     + crestMask * 0.55f * fbmVein;
+            // L5: Icy Cyan Glass Shards (Server Archive NE, crests, hologram refraction, mirrored scatter)
+            float crestMask = Smoothstep(-13.8f, -8.5f, h);
+            float w5 = archiveMask * 0.96f
+                     + gardenMask * 0.58f
+                     + solenneMask * 0.30f
+                     + crestMask * 0.82f * fbmVein;
 
-            // Suppress flat marble/armor heavily on steep cliff faces so basalt triplanar stays crisp
-            float flatKeep = 1f - Smoothstep(0.32f, 0.64f, slope) * 0.78f;
+            // Suppress flat marble/armor/glass sharply on basalt cliff faces so triplanar basalt stays crisp
+            float flatKeep = 1f - Smoothstep(0.14f, 0.42f, slope) * 0.88f;
             w0 *= flatKeep;
             w1 *= flatKeep;
             w2 *= flatKeep;

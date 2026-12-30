@@ -3,6 +3,7 @@ Shader "PlanetDiscover/Environment/PlanetAtmosphere"
     Properties
     {
         [HDR] _AtmosphereColor ("Atmosphere Halo Color", Color) = (0.32, 0.72, 1.0, 1.0)
+        _BaseColor ("Optional Soft Tint", Color) = (1.0, 1.0, 1.0, 1.0)
         _FresnelPower ("Halo Falloff Power", Range(1.5, 8.0)) = 4.0
         _Intensity ("Halo Intensity", Range(0.0, 3.0)) = 1.1
         _SunWorldPos ("Sun World Position (XYZ)", Vector) = (0.0, 0.0, 0.0, 1.0)
@@ -48,6 +49,7 @@ Shader "PlanetDiscover/Environment/PlanetAtmosphere"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _AtmosphereColor;
+                half4 _BaseColor;
                 half _FresnelPower;
                 half _Intensity;
                 float4 _SunWorldPos;
@@ -71,12 +73,19 @@ Shader "PlanetDiscover/Environment/PlanetAtmosphere"
                 float3 toSun = _SunWorldPos.xyz - IN.posWS;
                 float3 L = dot(toSun, toSun) > 0.001 ? normalize(toSun) : normalize(float3(0.75, 0.42, 0.52));
 
-                half ndv = saturate(dot(N, V));
-                // Peaks softly near limb and fades cleanly at the extreme silhouette edge
-                half rim = pow(max(1.0h - ndv, 0.0001h), _FresnelPower) * smoothstep(0.0h, 0.24h, ndv);
-                half sunSide = saturate(dot(N, L) * 0.72h + 0.36h);
+                half ndv = saturate((half)dot(N, V));
+                // Dual-zone limb feathering: silky zero fade at silhouette edge with no hard ring knee.
+                half limbOuter = smoothstep(0.0h, 0.30h, ndv);
+                half limbSoft = smoothstep(0.0h, 0.52h, ndv);
+                half fresnel = pow(max(1.0h - ndv, 0.0001h), max(_FresnelPower, 1.0h));
+                half rim = fresnel * limbOuter * lerp(0.55h, 1.0h, limbSoft) * 1.45h;
+
+                half sunDot = (half)dot(N, L);
+                half sunSide = lerp(0.18h, 1.0h, smoothstep(-0.45h, 0.65h, sunDot));
+                // White default stays neutral; low _BaseColor.a won't erase halo alpha.
+                half3 haloTint = _AtmosphereColor.rgb * lerp(half3(1.0h, 1.0h, 1.0h), _BaseColor.rgb, saturate(_BaseColor.a) * 0.5h);
                 half alpha = saturate(rim * sunSide * _Intensity * _AtmosphereColor.a);
-                return half4(_AtmosphereColor.rgb * _Intensity, alpha);
+                return half4(haloTint * _Intensity, alpha);
             }
             ENDHLSL
         }

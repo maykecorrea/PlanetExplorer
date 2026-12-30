@@ -20,6 +20,72 @@ namespace PlanetDiscover.Presentation.NoZero
         private const float DefaultEmissiveClamp = 1.95f;
         private const float ArenaClearRadius = NoZeroWorldData.ArenaRadius + 4.5f;
 
+        private static readonly PlanetaryDriveAssetSpec s_specMirrorFrame = new PlanetaryDriveAssetSpec(
+            "nz_custom_mirror_frame",
+            "Models/NoZero/Architecture/arch_nozero_mirror_frame",
+            "arch_nozero_mirror_frame",
+            PlanetaryDriveAssetCategory.Architecture,
+            8.5f,
+            isCustomSculpt: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_specMirrorPillar = new PlanetaryDriveAssetSpec(
+            "nz_custom_mirror_prism_pillar",
+            "Models/NoZero/Architecture/mirror_nozero_prism_pillar",
+            "mirror_nozero_prism_pillar",
+            PlanetaryDriveAssetCategory.Architecture,
+            6.8f,
+            isCustomSculpt: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_specPrismPedestal = new PlanetaryDriveAssetSpec(
+            "nz_custom_pedestal_prism_ring",
+            "Models/NoZero/Architecture/pedestal_nozero_prism_ring",
+            "pedestal_nozero_prism_ring",
+            PlanetaryDriveAssetCategory.Architecture,
+            3.4f,
+            isCustomSculpt: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_specFloatingShardObelisk = new PlanetaryDriveAssetSpec(
+            "nz_custom_floating_shard_obelisk",
+            "Models/NoZero/Props/prop_nozero_floating_shard_obelisk",
+            "prop_nozero_floating_shard_obelisk",
+            PlanetaryDriveAssetCategory.Crystal,
+            9.5f,
+            isCustomSculpt: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_specQuantumNode = new PlanetaryDriveAssetSpec(
+            "nz_custom_quantum_node",
+            "Models/NoZero/Props/prop_nozero_quantum_node",
+            "prop_nozero_quantum_node",
+            PlanetaryDriveAssetCategory.PropClutter,
+            3.6f,
+            isCustomSculpt: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_specFiberLoom = new PlanetaryDriveAssetSpec(
+            "nz_custom_fiber_loom",
+            "Models/NoZero/Tech/arm_nozero_fiber_loom",
+            "arm_nozero_fiber_loom",
+            PlanetaryDriveAssetCategory.WreckIndustrial,
+            4.8f,
+            isCustomSculpt: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_specMemoryCell = new PlanetaryDriveAssetSpec(
+            "nz_custom_memory_cell",
+            "Models/NoZero/Tech/rack_nozero_memory_cell",
+            "rack_nozero_memory_cell",
+            PlanetaryDriveAssetCategory.WreckIndustrial,
+            4.4f,
+            isCustomSculpt: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_specChronosRelay = new PlanetaryDriveAssetSpec(
+            "nz_custom_chronos_relay",
+            "Models/NoZero/Tech/scanner_nozero_chronos_relay",
+            "scanner_nozero_chronos_relay",
+            PlanetaryDriveAssetCategory.Landmark,
+            4.6f,
+            isCustomSculpt: true);
+
+        private static Material s_noZeroObsidianFallbackMat;
+
         private struct KeepClearPoint
         {
             public float X;
@@ -62,6 +128,8 @@ namespace PlanetDiscover.Presentation.NoZero
             DressMemoryDock(root, deckY, keepClear);
             DressLoop1100District(root, deckY, keepClear);
             DressMetronomeAvenue(root, deckY, abyssY, keepClear);
+            DressMiddleRingArcs(root, deckY, keepClear);
+            DressOuterRingRampApproaches(root, deckY, keepClear);
             DressAbyssScenicRing(root, abyssY, keepClear);
         }
 
@@ -74,11 +142,13 @@ namespace PlanetDiscover.Presentation.NoZero
             Transform host = EnsureSubGroup(root, "Habitat_CentralSanctuary");
             if (host == null) return;
 
-            // Flanking Metronome ring gates framing the northern sanctuary horizon behind the boss altar
+            // Flanking Metronome ring gates framing both northern and mirrored southern sanctuary horizons
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_boss_metronome_ring_gate", out PlanetaryDriveAssetSpec gateSpec))
             {
                 SpawnPolar(host, gateSpec, 65.5f, 58f, deckY, faceCenter: true, targetHeight: 15.0f, embed: 0.25f);
                 SpawnPolar(host, gateSpec, 65.5f, 122f, deckY, faceCenter: true, targetHeight: 15.0f, embed: 0.25f);
+                SpawnPolar(host, gateSpec, 65.5f, 232f, deckY, faceCenter: true, targetHeight: 15.0f, embed: 0.25f);
+                SpawnPolar(host, gateSpec, 65.5f, 308f, deckY, faceCenter: true, targetHeight: 15.0f, embed: 0.25f);
             }
 
             // Flanking loop server cores along the 4 outer diagonal quadrants (strictly outside ArenaClearRadius)
@@ -92,13 +162,22 @@ namespace PlanetDiscover.Presentation.NoZero
             }
 
             // Perimeter chrono spires accenting the sanctuary silhouette outside the combat disc
+            // Southern spires re-angled 246/294 -> 238/302 at R=68m to clear SentinelGuard statues cleanly
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_crystal_chrono_spire", out PlanetaryDriveAssetSpec spireSpec))
             {
-                float[] spireAngles = { 66f, 114f, 246f, 294f };
+                float[] spireAngles = { 66f, 114f, 238f, 302f };
+                float[] spireRadii = { 67.5f, 67.5f, 68.0f, 68.0f };
                 for (int i = 0; i < spireAngles.Length; i++)
                 {
-                    SpawnPolar(host, spireSpec, 67.5f, spireAngles[i], deckY, faceCenter: false, targetHeight: 6.2f, embed: 0.12f, yawOffset: i * 57f);
+                    SpawnPolar(host, spireSpec, spireRadii[i], spireAngles[i], deckY, faceCenter: false, targetHeight: 6.2f, embed: 0.12f, yawOffset: i * 57f);
                 }
+            }
+
+            // Radial prism ring pedestals framing the outer sanctuary quadrants cleanly off bridge axes
+            float[] pedestalAngles = { 36f, 144f, 216f, 324f };
+            for (int i = 0; i < pedestalAngles.Length; i++)
+            {
+                SpawnPolar(host, s_specPrismPedestal, 68.5f, pedestalAngles[i], deckY, faceCenter: true, targetHeight: 3.4f, embed: 0.10f);
             }
 
             // Subtle fiber blade tufts hugging the very outer edge of the disc
@@ -128,6 +207,17 @@ namespace PlanetDiscover.Presentation.NoZero
                 SpawnPolar(host, archSpec, 437f, -58f, deckY, faceCenter: true, targetHeight: 9.5f, embed: 0.16f);
                 SpawnPolar(host, archSpec, 396f, -31f, deckY, faceCenter: false, targetHeight: 9.0f, embed: 0.16f, yawOffset: 15f);
             }
+
+            // Refractive prism pillars, pedestals, and floating shard obelisks distinct to the gardens
+            float[] prismPillarAngles = { -64f, -43f, -25f };
+            for (int i = 0; i < prismPillarAngles.Length; i++)
+            {
+                SpawnPolar(host, s_specMirrorPillar, 439.5f, prismPillarAngles[i], deckY, faceCenter: true, targetHeight: 7.2f, embed: 0.14f);
+            }
+            SpawnPolar(host, s_specPrismPedestal, 396f, -56f, deckY, faceCenter: true, targetHeight: 3.4f, embed: 0.10f);
+            SpawnPolar(host, s_specPrismPedestal, 438f, -28f, deckY, faceCenter: true, targetHeight: 3.4f, embed: 0.10f);
+            SpawnPolar(host, s_specFloatingShardObelisk, 393f, -44f, deckY, faceCenter: false, targetHeight: 8.6f, embed: 0.0f, yawOffset: 25f);
+            SpawnPolar(host, s_specFloatingShardObelisk, 441f, -39f, deckY, faceCenter: false, targetHeight: 9.8f, embed: 0.0f, yawOffset: 140f);
 
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_tree_circuit_bonsai", out PlanetaryDriveAssetSpec treeSpec))
             {
@@ -174,6 +264,14 @@ namespace PlanetDiscover.Presentation.NoZero
                 SpawnPolar(host, stageSpec, 259.5f, -10.5f, deckY, faceCenter: true, targetHeight: 6.4f, embed: 0.14f);
             }
 
+            // Mirror amphitheater arches, prism pillars, and plinths framing Solenne's golden-rose chamber
+            SpawnPolar(host, s_specMirrorFrame, 260.0f, 20f, deckY, faceCenter: true, targetHeight: 8.6f, embed: 0.16f);
+            SpawnPolar(host, s_specMirrorFrame, 260.0f, -22f, deckY, faceCenter: true, targetHeight: 8.6f, embed: 0.16f);
+            SpawnPolar(host, s_specMirrorPillar, 219.5f, 18f, deckY, faceCenter: true, targetHeight: 6.4f, embed: 0.12f);
+            SpawnPolar(host, s_specMirrorPillar, 219.5f, -20f, deckY, faceCenter: true, targetHeight: 6.4f, embed: 0.12f);
+            SpawnPolar(host, s_specPrismPedestal, 219.5f, 29f, deckY, faceCenter: true, targetHeight: 3.2f, embed: 0.08f);
+            SpawnPolar(host, s_specPrismPedestal, 219.5f, -31f, deckY, faceCenter: true, targetHeight: 3.2f, embed: 0.08f);
+
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_crystal_chrono_spire", out PlanetaryDriveAssetSpec spireSpec))
             {
                 float[] outerAngles = { 14f, 24f, -18f, -29f };
@@ -215,6 +313,16 @@ namespace PlanetDiscover.Presentation.NoZero
                 }
             }
 
+            // Custom memory cell racks, optic-fiber loom arms, and quantum nodes unique to the Server Archive
+            float[] cellAngles = { 22f, 40f, 49f, 68f };
+            for (int i = 0; i < cellAngles.Length; i++)
+            {
+                SpawnPolar(host, s_specMemoryCell, 393.5f, cellAngles[i], deckY, faceCenter: true, targetHeight: 4.5f, embed: 0.10f);
+                SpawnPolar(host, s_specFiberLoom, 440.5f, cellAngles[i] + 2f, deckY, faceCenter: true, targetHeight: 5.2f, embed: 0.12f);
+            }
+            SpawnPolar(host, s_specQuantumNode, 394.0f, 45f, deckY, faceCenter: true, targetHeight: 3.8f, embed: 0.08f);
+            SpawnPolar(host, s_specQuantumNode, 439.0f, 44f, deckY, faceCenter: true, targetHeight: 3.8f, embed: 0.08f);
+
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_scifi_holoboard", out PlanetaryDriveAssetSpec holoSpec))
             {
                 SpawnPolar(host, holoSpec, 395f, 28f, deckY, faceCenter: true, targetHeight: 5.4f, embed: 0.12f);
@@ -251,6 +359,7 @@ namespace PlanetDiscover.Presentation.NoZero
 
         /// <summary>
         /// Memory Dock (SW Outer Ring, centered around -300, -295, Y = 0m).
+        /// Distinct harbor-telemetry identity using chronos relays, memory cell banks, and quantum nodes.
         /// </summary>
         private static void DressMemoryDock(
             Transform root,
@@ -265,23 +374,16 @@ namespace PlanetDiscover.Presentation.NoZero
                 SpawnPolar(host, blastSpec, 439f, -153f, deckY, faceCenter: true, targetHeight: 8.6f, embed: 0.16f);
             }
 
-            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_scifi_portal_cyan", out PlanetaryDriveAssetSpec portalSpec))
+            // Dock arrival telemetry scanners, moored memory cell banks, and quantum anchors
+            float[] relayAngles = { -162f, -142f, -126f, -110f };
+            for (int i = 0; i < relayAngles.Length; i++)
             {
-                SpawnPolar(host, portalSpec, 394f, -118f, deckY, faceCenter: true, targetHeight: 7.4f, embed: 0.14f);
+                SpawnPolar(host, s_specChronosRelay, 440f, relayAngles[i], deckY, faceCenter: true, targetHeight: 4.8f, embed: 0.10f);
             }
-
-            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_scifi_shield_generator", out PlanetaryDriveAssetSpec shieldSpec))
-            {
-                SpawnPolar(host, shieldSpec, 395f, -150f, deckY, faceCenter: true, targetHeight: 5.4f, embed: 0.12f);
-                SpawnPolar(host, shieldSpec, 439f, -120f, deckY, faceCenter: true, targetHeight: 5.4f, embed: 0.12f);
-            }
-
-            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_tree_circuit_bonsai", out PlanetaryDriveAssetSpec treeSpec))
-            {
-                float[] angles = { -160f, -148f, -124f, -112f };
-                for (int i = 0; i < angles.Length; i++)
-                    SpawnPolar(host, treeSpec, 394f, angles[i], deckY, faceCenter: false, targetHeight: 5.8f + (i % 2) * 1.2f, embed: 0.12f, yawOffset: i * 67f);
-            }
+            SpawnPolar(host, s_specMemoryCell, 394f, -156f, deckY, faceCenter: true, targetHeight: 4.4f, embed: 0.10f);
+            SpawnPolar(host, s_specMemoryCell, 394f, -138f, deckY, faceCenter: true, targetHeight: 4.4f, embed: 0.10f);
+            SpawnPolar(host, s_specQuantumNode, 394.5f, -128f, deckY, faceCenter: true, targetHeight: 3.6f, embed: 0.08f);
+            SpawnPolar(host, s_specQuantumNode, 439.5f, -114f, deckY, faceCenter: true, targetHeight: 3.6f, embed: 0.08f);
 
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_grass_fiber_blades", out PlanetaryDriveAssetSpec grassSpec))
             {
@@ -291,6 +393,7 @@ namespace PlanetDiscover.Presentation.NoZero
 
         /// <summary>
         /// 11:00 Loop Residential District (NW Outer Ring, centered around -300, 295, Y = 0m).
+        /// Distinct frozen-mirror identity using mirror frames, prism pillars, and plinths.
         /// </summary>
         private static void DressLoop1100District(
             Transform root,
@@ -300,25 +403,28 @@ namespace PlanetDiscover.Presentation.NoZero
             Transform host = EnsureSubGroup(root, "Habitat_Loop1100District");
             if (host == null) return;
 
-            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_scifi_blast_gate", out PlanetaryDriveAssetSpec blastSpec))
-            {
-                SpawnPolar(host, blastSpec, 439f, 118f, deckY, faceCenter: true, targetHeight: 8.6f, embed: 0.16f);
-            }
-
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_scifi_portal_cyan", out PlanetaryDriveAssetSpec portalSpec))
             {
                 SpawnPolar(host, portalSpec, 395f, 154f, deckY, faceCenter: true, targetHeight: 7.4f, embed: 0.14f);
             }
 
-            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_scifi_shield_generator", out PlanetaryDriveAssetSpec shieldSpec))
+            // Frozen mirror colonnade & prism pillars unique to the 11:00 Loop District
+            float[] frameAngles = { 114f, 130f, 146f, 162f };
+            for (int i = 0; i < frameAngles.Length; i++)
             {
-                SpawnPolar(host, shieldSpec, 395f, 120f, deckY, faceCenter: true, targetHeight: 5.4f, embed: 0.12f);
-                SpawnPolar(host, shieldSpec, 439f, 152f, deckY, faceCenter: true, targetHeight: 5.4f, embed: 0.12f);
+                SpawnPolar(host, s_specMirrorFrame, 439.5f, frameAngles[i], deckY, faceCenter: true, targetHeight: 8.8f, embed: 0.16f);
             }
+            float[] pillarAngles = { 118f, 128f, 144f, 158f };
+            for (int i = 0; i < pillarAngles.Length; i++)
+            {
+                SpawnPolar(host, s_specMirrorPillar, 394.5f, pillarAngles[i], deckY, faceCenter: true, targetHeight: 6.8f, embed: 0.12f);
+            }
+            SpawnPolar(host, s_specPrismPedestal, 439f, 122f, deckY, faceCenter: true, targetHeight: 3.4f, embed: 0.10f);
+            SpawnPolar(host, s_specPrismPedestal, 394f, 136f, deckY, faceCenter: true, targetHeight: 3.4f, embed: 0.10f);
 
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_tree_circuit_bonsai", out PlanetaryDriveAssetSpec treeSpec))
             {
-                float[] angles = { 112f, 126f, 146f, 160f };
+                float[] angles = { 110f, 124f, 150f, 164f };
                 for (int i = 0; i < angles.Length; i++)
                     SpawnPolar(host, treeSpec, 440f, angles[i], deckY, faceCenter: false, targetHeight: 6.2f + (i % 2) * 1.4f, embed: 0.12f, yawOffset: i * 83f);
             }
@@ -353,6 +459,14 @@ namespace PlanetDiscover.Presentation.NoZero
                 SpawnPolar(host, shieldSpec, 219f, -152f, deckY, faceCenter: true, targetHeight: 5.0f, embed: 0.12f);
             }
 
+            // Chronometric tuning relays, quantum nodes, and fiber looms framing Metronome Avenue
+            SpawnPolar(host, s_specChronosRelay, 260f, 154f, deckY, faceCenter: true, targetHeight: 4.8f, embed: 0.10f);
+            SpawnPolar(host, s_specChronosRelay, 260f, -154f, deckY, faceCenter: true, targetHeight: 4.8f, embed: 0.10f);
+            SpawnPolar(host, s_specFiberLoom, 219f, 158f, deckY, faceCenter: true, targetHeight: 5.0f, embed: 0.12f);
+            SpawnPolar(host, s_specFiberLoom, 219f, -158f, deckY, faceCenter: true, targetHeight: 5.0f, embed: 0.12f);
+            SpawnPolar(host, s_specQuantumNode, 260f, 148f, deckY, faceCenter: true, targetHeight: 3.6f, embed: 0.08f);
+            SpawnPolar(host, s_specQuantumNode, 260f, -148f, deckY, faceCenter: true, targetHeight: 3.6f, embed: 0.08f);
+
             if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_wall_console", out PlanetaryDriveAssetSpec consoleSpec))
             {
                 SpawnPolar(host, consoleSpec, 260.5f, 166f, deckY, faceCenter: true, targetHeight: 2.6f, embed: 0.08f);
@@ -379,8 +493,115 @@ namespace PlanetDiscover.Presentation.NoZero
         }
 
         /// <summary>
-        /// Distant scenic obsidian vaults, crystal spires, and fiber flora scattered around
-        /// the off-path concentric abyssal rings between walkable decks.
+        /// Dresses the previously empty North &amp; South Middle Ring arcs (34..146 deg and 214..326 deg)
+        /// with mirror arches, prism pillars, pedestals, quantum nodes, relays, and flora while keeping
+        /// cardinal ramp mouths (82..98, 262..278) and center lane (R=224..256m) unobstructed.
+        /// </summary>
+        private static void DressMiddleRingArcs(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_MiddleRingArcs");
+            if (host == null) return;
+
+            float[][] arcRanges =
+            {
+                new[] { 38f, 76f },
+                new[] { 104f, 142f },
+                new[] { 218f, 256f },
+                new[] { 284f, 322f }
+            };
+
+            PlanetaryDriveAssetSpec[] innerCycle =
+            {
+                s_specMirrorPillar,
+                s_specQuantumNode,
+                s_specPrismPedestal,
+                s_specChronosRelay
+            };
+            PlanetaryDriveAssetSpec[] outerCycle =
+            {
+                s_specMirrorFrame,
+                s_specFloatingShardObelisk,
+                s_specMirrorPillar,
+                s_specFiberLoom
+            };
+
+            for (int seg = 0; seg < arcRanges.Length; seg++)
+            {
+                float a0 = arcRanges[seg][0];
+                float a1 = arcRanges[seg][1];
+                const int steps = 4;
+                for (int i = 0; i < steps; i++)
+                {
+                    float t = (i + 0.5f) / steps;
+                    float ang = Mathf.Lerp(a0, a1, t);
+                    PlanetaryDriveAssetSpec inSpec = innerCycle[(seg + i) % innerCycle.Length];
+                    PlanetaryDriveAssetSpec outSpec = outerCycle[(seg + i) % outerCycle.Length];
+                    float embedIn = inSpec.Id == s_specFloatingShardObelisk.Id ? 0f : 0.12f;
+                    float embedOut = outSpec.Id == s_specFloatingShardObelisk.Id ? 0f : 0.14f;
+                    SpawnPolar(host, inSpec, 219.5f, ang, deckY, faceCenter: true, targetHeight: inSpec.NominalHeightMeters, embed: embedIn);
+                    SpawnPolar(host, outSpec, 260.5f, ang, deckY, faceCenter: true, targetHeight: outSpec.NominalHeightMeters, embed: embedOut);
+                }
+            }
+
+            IReadOnlyList<PlanetaryDriveAssetSpec> flora = NoZeroPhase4DriveAssetCatalog.GetMany(
+                "nz_flower_prism_bloom",
+                "nz_grass_fiber_blades");
+            if (flora != null && flora.Count > 0)
+            {
+                ScatterArc(host, flora, 216f, 222f, 36f, 78f, 10, 40801, deckY, keepClear, 0.85f, 1.35f, 0.05f);
+                ScatterArc(host, flora, 258f, 264f, 102f, 144f, 10, 40802, deckY, keepClear, 0.85f, 1.35f, 0.05f);
+                ScatterArc(host, flora, 216f, 222f, 216f, 258f, 10, 40803, deckY, keepClear, 0.85f, 1.35f, 0.05f);
+                ScatterArc(host, flora, 258f, 264f, 282f, 324f, 10, 40804, deckY, keepClear, 0.85f, 1.35f, 0.05f);
+            }
+        }
+
+        /// <summary>
+        /// Dresses the 4 Outer Ring cardinal ramp approaches (+/-18 deg around N/S/E/W, leaving
+        /// +/-7 deg ramp mouths wide open) so transitions off the outer ring feel monumental.
+        /// </summary>
+        private static void DressOuterRingRampApproaches(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_OuterRingRampApproaches");
+            if (host == null) return;
+
+            float[] approaches = { -17f, -9f, 9f, 17f, 73f, 81f, 99f, 107f, 163f, 171f, 189f, 197f, -107f, -99f, -81f, -73f };
+            PlanetaryDriveAssetSpec[] outerProps = { s_specMirrorFrame, s_specChronosRelay, s_specMirrorPillar, s_specMemoryCell };
+            PlanetaryDriveAssetSpec[] innerProps = { s_specPrismPedestal, s_specQuantumNode, s_specChronosRelay, s_specFloatingShardObelisk };
+
+            for (int i = 0; i < approaches.Length; i++)
+            {
+                float ang = approaches[i];
+                PlanetaryDriveAssetSpec outSpec = outerProps[i % outerProps.Length];
+                PlanetaryDriveAssetSpec inSpec = innerProps[i % innerProps.Length];
+                SpawnPolar(host, outSpec, 439.5f, ang, deckY, faceCenter: true, targetHeight: outSpec.NominalHeightMeters, embed: 0.14f);
+                SpawnPolar(host, inSpec, 394.0f, ang, deckY, faceCenter: true, targetHeight: inSpec.NominalHeightMeters, embed: inSpec.Id == s_specFloatingShardObelisk.Id ? 0f : 0.10f);
+            }
+
+            IReadOnlyList<PlanetaryDriveAssetSpec> rimFlora = NoZeroPhase4DriveAssetCatalog.GetMany(
+                "nz_flower_prism_bloom",
+                "nz_grass_fiber_blades");
+            if (rimFlora != null && rimFlora.Count > 0)
+            {
+                ScatterArc(host, rimFlora, 390f, 397f, -18f, -6f, 6, 40901, deckY, keepClear, 0.85f, 1.3f, 0.05f);
+                ScatterArc(host, rimFlora, 390f, 397f, 6f, 18f, 6, 40902, deckY, keepClear, 0.85f, 1.3f, 0.05f);
+                ScatterArc(host, rimFlora, 435f, 443f, 72f, 84f, 6, 40903, deckY, keepClear, 0.85f, 1.3f, 0.05f);
+                ScatterArc(host, rimFlora, 435f, 443f, 96f, 108f, 6, 40904, deckY, keepClear, 0.85f, 1.3f, 0.05f);
+                ScatterArc(host, rimFlora, 390f, 397f, 162f, 174f, 6, 40905, deckY, keepClear, 0.85f, 1.3f, 0.05f);
+                ScatterArc(host, rimFlora, 390f, 397f, 186f, 198f, 6, 40906, deckY, keepClear, 0.85f, 1.3f, 0.05f);
+                ScatterArc(host, rimFlora, 435f, 443f, -108f, -96f, 6, 40907, deckY, keepClear, 0.85f, 1.3f, 0.05f);
+                ScatterArc(host, rimFlora, 435f, 443f, -84f, -72f, 6, 40908, deckY, keepClear, 0.85f, 1.3f, 0.05f);
+            }
+        }
+
+        /// <summary>
+        /// Distant scenic obsidian vaults, chrono-obelisks, floating shard obelisks, and mirror arches
+        /// layered across the off-path concentric abyssal rings (tripled from 32 -> 96 props).
         /// </summary>
         private static void DressAbyssScenicRing(
             Transform root,
@@ -390,49 +611,93 @@ namespace PlanetDiscover.Presentation.NoZero
             Transform host = EnsureSubGroup(root, "Abyss_ScenicRing");
             if (host == null) return;
 
-            IReadOnlyList<PlanetaryDriveAssetSpec> abyssSpires = NoZeroPhase4DriveAssetCatalog.GetMany(
-                "nz_crystal_chrono_spire",
-                "nz_cave_obsidian_vault");
-            if (abyssSpires != null && abyssSpires.Count > 0)
+            var innerSpecs = new List<PlanetaryDriveAssetSpec>();
+            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_crystal_chrono_spire", out var spireSpec)) innerSpecs.Add(spireSpec);
+            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_cave_obsidian_vault", out var vaultSpec)) innerSpecs.Add(vaultSpec);
+            innerSpecs.Add(s_specFloatingShardObelisk);
+            innerSpecs.Add(s_specMirrorPillar);
+
+            if (innerSpecs.Count > 0)
             {
-                PlanetaryDriveKitDresserBase.ScatterRing(
-                    host,
-                    abyssSpires,
-                    0f,
-                    0f,
-                    118f,
-                    174f,
-                    14,
-                    40701,
-                    abyssY,
-                    keepClear,
-                    heightScaleMin: 1.35f,
-                    heightScaleMax: 2.35f,
-                    embedMeters: 1.4f,
-                    maxTiltDeg: 4f);
+                ScatterAbyssRing(
+                    host, innerSpecs,
+                    108f, 184f, 42, 40701, abyssY, keepClear,
+                    heightScaleMin: 1.40f, heightScaleMax: 2.60f,
+                    embedMeters: 1.8f, maxTiltDeg: 4.0f, minSpacing: 10.0f);
             }
 
-            IReadOnlyList<PlanetaryDriveAssetSpec> outerRimSpires = NoZeroPhase4DriveAssetCatalog.GetMany(
-                "nz_crystal_chrono_spire",
-                "nz_tree_circuit_bonsai");
-            if (outerRimSpires != null && outerRimSpires.Count > 0)
+            var outerSpecs = new List<PlanetaryDriveAssetSpec>();
+            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_crystal_chrono_spire", out var outerSpire)) outerSpecs.Add(outerSpire);
+            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_cave_obsidian_vault", out var outerVault)) outerSpecs.Add(outerVault);
+            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_tree_circuit_bonsai", out var outerTree)) outerSpecs.Add(outerTree);
+            outerSpecs.Add(s_specFloatingShardObelisk);
+            outerSpecs.Add(s_specMirrorFrame);
+
+            if (outerSpecs.Count > 0)
             {
-                PlanetaryDriveKitDresserBase.ScatterRing(
-                    host,
-                    outerRimSpires,
-                    0f,
-                    0f,
-                    294f,
-                    362f,
-                    18,
-                    40702,
-                    abyssY,
-                    keepClear,
-                    heightScaleMin: 1.4f,
-                    heightScaleMax: 2.4f,
-                    embedMeters: 0.9f,
-                    maxTiltDeg: 3f);
+                ScatterAbyssRing(
+                    host, outerSpecs,
+                    286f, 372f, 54, 40702, abyssY, keepClear,
+                    heightScaleMin: 1.45f, heightScaleMax: 2.65f,
+                    embedMeters: 1.4f, maxTiltDeg: 3.5f, minSpacing: 12.0f);
             }
+        }
+
+        private static int ScatterAbyssRing(
+            Transform parent,
+            IReadOnlyList<PlanetaryDriveAssetSpec> specs,
+            float minRadius,
+            float maxRadius,
+            int count,
+            int seed,
+            Func<float, float, float> sampleY,
+            Func<float, float, bool> keepClear,
+            float heightScaleMin,
+            float heightScaleMax,
+            float embedMeters,
+            float maxTiltDeg,
+            float minSpacing)
+        {
+            if (parent == null || specs == null || specs.Count == 0 || count <= 0)
+                return 0;
+
+            float rMinSq = minRadius * minRadius;
+            float rMaxSq = maxRadius * maxRadius;
+            float minSpacingSq = minSpacing * minSpacing;
+            var placed = new List<Vector2>();
+            PlanetaryDriveKitDresserBase.CollectExistingSpawnPositions(parent, placed);
+
+            var rng = new System.Random(seed);
+            int spawned = 0;
+            int maxAttempts = count * 16;
+            for (int attempt = 0; attempt < maxAttempts && spawned < count; attempt++)
+            {
+                float r = Mathf.Sqrt(rMinSq + (rMaxSq - rMinSq) * (float)rng.NextDouble());
+                float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float x = Mathf.Cos(ang) * r;
+                float z = Mathf.Sin(ang) * r;
+                if (keepClear != null && keepClear(x, z))
+                    continue;
+                if (PlanetaryDriveKitDresserBase.IsTooCloseToAny(x, z, placed, minSpacingSq))
+                    continue;
+
+                PlanetaryDriveAssetSpec spec = specs[rng.Next(specs.Count)];
+                float hMul = heightScaleMin + (heightScaleMax - heightScaleMin) * (float)rng.NextDouble();
+                float yaw = (float)rng.NextDouble() * 360f;
+                float pitch = maxTiltDeg > 0f ? ((float)rng.NextDouble() * 2f - 1f) * maxTiltDeg : 0f;
+                float roll = maxTiltDeg > 0f ? ((float)rng.NextDouble() * 2f - 1f) * maxTiltDeg : 0f;
+                GameObject go = PlanetaryDriveKitDresserBase.SpawnFitted(
+                    parent, spec, x, z, sampleY, yaw,
+                    spec.NominalHeightMeters * hMul, embedMeters: embedMeters,
+                    pitchDeg: pitch, rollDeg: roll, emissiveClamp: DefaultEmissiveClamp);
+                if (go != null)
+                {
+                    EnsureCustomNoZeroMaterialsSafe(go, spec);
+                    placed.Add(new Vector2(x, z));
+                    spawned++;
+                }
+            }
+            return spawned;
         }
 
         private static Transform EnsureSubGroup(Transform parent, string name)
@@ -461,7 +726,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 ? Mathf.Atan2(-x, -z) * Mathf.Rad2Deg + yawOffset
                 : angleDeg + yawOffset;
 
-            return PlanetaryDriveKitDresserBase.SpawnFitted(
+            GameObject go = PlanetaryDriveKitDresserBase.SpawnFitted(
                 parent,
                 spec,
                 x,
@@ -471,6 +736,57 @@ namespace PlanetDiscover.Presentation.NoZero
                 targetHeight,
                 embedMeters: embed,
                 emissiveClamp: DefaultEmissiveClamp);
+            if (go != null)
+                EnsureCustomNoZeroMaterialsSafe(go, spec);
+            return go;
+        }
+
+        private static void EnsureCustomNoZeroMaterialsSafe(GameObject go, PlanetaryDriveAssetSpec spec)
+        {
+            if (go == null || string.IsNullOrEmpty(spec.ResourcePath))
+                return;
+            if (!spec.ResourcePath.StartsWith("Models/NoZero/", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            if (s_noZeroObsidianFallbackMat == null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/Lit")
+                    ?? Shader.Find("Universal Render Pipeline/Simple Lit")
+                    ?? Shader.Find("Standard");
+                s_noZeroObsidianFallbackMat = new Material(shader) { name = "MAT_NoZero_CustomFallback" };
+                if (s_noZeroObsidianFallbackMat.HasProperty("_BaseColor"))
+                    s_noZeroObsidianFallbackMat.SetColor("_BaseColor", new Color(0.16f, 0.16f, 0.24f, 1f));
+                if (s_noZeroObsidianFallbackMat.HasProperty("_Metallic"))
+                    s_noZeroObsidianFallbackMat.SetFloat("_Metallic", 0.72f);
+                if (s_noZeroObsidianFallbackMat.HasProperty("_Smoothness"))
+                    s_noZeroObsidianFallbackMat.SetFloat("_Smoothness", 0.68f);
+            }
+
+            Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                Renderer ren = renderers[r];
+                if (ren == null) continue;
+                Material[] mats = ren.sharedMaterials;
+                if (mats == null || mats.Length == 0)
+                {
+                    ren.sharedMaterial = s_noZeroObsidianFallbackMat;
+                    continue;
+                }
+                bool dirty = false;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material mat = mats[m];
+                    if (mat == null || mat.shader == null || !mat.shader.isSupported
+                        || string.Equals(mat.shader.name, "Hidden/InternalErrorShader", StringComparison.OrdinalIgnoreCase))
+                    {
+                        mats[m] = s_noZeroObsidianFallbackMat;
+                        dirty = true;
+                    }
+                }
+                if (dirty) ren.sharedMaterials = mats;
+            }
+            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(go, spec.Id);
         }
 
         private static void ScatterArc(

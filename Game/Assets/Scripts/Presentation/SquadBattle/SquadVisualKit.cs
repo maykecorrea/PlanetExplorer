@@ -388,45 +388,382 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         // ── Terreno ──────────────────────────────────────────────────
 
-        /// <summary>Textura procedural do planalto de Terra Nova: grama alienígena turquesa, terra ocre, veios de cristal e trilhas.</summary>
+        private struct GroundBiomeColors
+        {
+            public Color GroundA;
+            public Color GroundB;
+            public Color Road;
+            public Color RoadShoulder;
+            public Color Rock;
+            public Color Basin;
+            public Color AnuDust;
+            public Color VoidDust;
+            public Color AccentFleck;
+        }
+
+        private struct GroundCrater
+        {
+            public Vector2 Center;
+            public float Radius;
+            public float Depth;
+        }
+
+        private static Color ToUnityColor(SquadRgbFloat rgb) => new Color(rgb.R, rgb.G, rgb.B, 1f);
+
+        private static int StableGroundSeed(SquadBattleSim sim, SquadMapLayout map)
+        {
+            string key = (sim?.ActiveTheater?.PlanetId ?? "default") + "_" + (sim?.ActiveTheater?.LayoutKind.ToString() ?? "Fenda");
+            unchecked
+            {
+                uint h = 2166136261u;
+                for (int i = 0; i < key.Length; i++) { h ^= key[i]; h *= 16777619u; }
+                h ^= (uint)Mathf.RoundToInt(map != null ? map.WorldSize : 168f) * 397u;
+                return (int)(h & 0x7FFFFFFFu);
+            }
+        }
+
+        private static GroundBiomeColors ResolveGroundBiomeColors(SquadPlanetTheaterSpec theater)
+        {
+            var layout = theater != null ? theater.LayoutKind : SquadTheaterLayoutKind.FendaDeAurora;
+            var p = theater != null ? theater.Palette : null;
+            Color ga = p != null ? ToUnityColor(p.Ground) : new Color(0.18f, 0.31f, 0.25f);
+            Color gb = p != null ? ToUnityColor(p.GroundAlt) : new Color(0.26f, 0.40f, 0.28f);
+            Color rock = p != null ? ToUnityColor(p.Rock) : new Color(0.25f, 0.26f, 0.29f);
+            Color crys = p != null ? ToUnityColor(p.Crystal) : new Color(0.30f, 0.78f, 0.80f);
+            Color fog = p != null ? ToUnityColor(p.Fog) : new Color(0.16f, 0.24f, 0.26f);
+            Color light = p != null ? ToUnityColor(p.Light) : new Color(0.95f, 0.94f, 0.86f);
+
+            Color road;
+            Color basin;
+            Color accent = crys;
+            switch (layout)
+            {
+                case SquadTheaterLayoutKind.ArquipelagoAbissal:
+                    road = Color.Lerp(rock, new Color(0.46f, 0.56f, 0.58f), 0.52f);
+                    basin = Color.Lerp(fog, crys, 0.42f) * 0.72f;
+                    break;
+                case SquadTheaterLayoutKind.CaldeiraVulcanica:
+                    road = Color.Lerp(rock, new Color(0.36f, 0.26f, 0.22f), 0.50f);
+                    basin = Color.Lerp(new Color(0.10f, 0.06f, 0.06f), crys, 0.24f);
+                    accent = new Color(1.00f, 0.38f, 0.14f);
+                    break;
+                case SquadTheaterLayoutKind.LabirintoPrismas:
+                    road = Color.Lerp(rock, light, 0.34f);
+                    basin = Color.Lerp(fog, crys, 0.22f) * 0.65f;
+                    break;
+                case SquadTheaterLayoutKind.CanyonDunas:
+                    road = Color.Lerp(gb, new Color(0.68f, 0.54f, 0.36f), 0.58f);
+                    basin = Color.Lerp(gb, rock, 0.55f) * 0.74f;
+                    break;
+                case SquadTheaterLayoutKind.CidadelaEclipse:
+                    road = Color.Lerp(rock, new Color(0.30f, 0.26f, 0.36f), 0.45f);
+                    basin = Color.Lerp(fog, new Color(0.24f, 0.10f, 0.22f), 0.55f) * 0.68f;
+                    accent = new Color(0.86f, 0.24f, 0.44f);
+                    break;
+                default: // FendaDeAurora
+                    road = Color.Lerp(new Color(0.44f, 0.35f, 0.25f), gb, 0.24f);
+                    basin = Color.Lerp(ga, fog, 0.48f) * 0.70f;
+                    break;
+            }
+
+            return new GroundBiomeColors
+            {
+                GroundA = ga,
+                GroundB = gb,
+                Road = road,
+                RoadShoulder = Color.Lerp(road, rock, 0.52f) * 0.88f,
+                Rock = rock,
+                Basin = basin,
+                AnuDust = Color.Lerp(crys, new Color(0.34f, 0.66f, 0.76f), 0.40f),
+                VoidDust = Color.Lerp(new Color(0.34f, 0.14f, 0.36f), rock, 0.30f),
+                AccentFleck = accent
+            };
+        }
+
+        private static List<(Vector2 A, Vector2 B)> BuildRoadSegments(SquadBattleSim sim, SquadMapLayout map)
+        {
+            var segs = new List<(Vector2, Vector2)>(48);
+            if (map == null) return segs;
+            float w = map.WorldSize;
+            var a = new Vector2(map.ExpeditionStart.X, map.ExpeditionStart.Z);
+            var b = new Vector2(map.VoidStart.X, map.VoidStart.Z);
+            var mid = new Vector2(w * 0.5f, w * 0.5f);
+
+            void AddQuadratic(Vector2 p0, Vector2 ctrl, Vector2 p2, int steps)
+            {
+                Vector2 prev = p0;
+                for (int i = 1; i <= steps; i++)
+                {
+                    float t = i / (float)steps;
+                    float u = 1f - t;
+                    Vector2 cur = u * u * p0 + 2f * u * t * ctrl + t * t * p2;
+                    segs.Add((prev, cur));
+                    prev = cur;
+                }
+            }
+
+            // Estrada central ligeiramente curvada ligando as bases reais
+            Vector2 midBias = new Vector2((b.y - a.y), -(b.x - a.x)).normalized * (w * 0.03f);
+            AddQuadratic(a, mid + midBias, b, 14);
+
+            // Estradas laterais em spline passando pelas coordenadas REAIS dos relés
+            bool usedRelays = false;
+            if (sim != null && sim.Relays != null && sim.Relays.Count > 0)
+            {
+                for (int i = 0; i < sim.Relays.Count; i++)
+                {
+                    var r = sim.Relays[i];
+                    if (r == null) continue;
+                    usedRelays = true;
+                    var rp = new Vector2(r.Pos.X, r.Pos.Z);
+                    Vector2 outDir = (rp - mid).sqrMagnitude > 1f ? (rp - mid).normalized : Vector2.up;
+                    Vector2 ctrlA = Vector2.Lerp(a, rp, 0.5f) + outDir * (w * 0.06f);
+                    Vector2 ctrlB = Vector2.Lerp(rp, b, 0.5f) + outDir * (w * 0.06f);
+                    AddQuadratic(a, ctrlA, rp, 10);
+                    AddQuadratic(rp, ctrlB, b, 10);
+                }
+            }
+
+            if (!usedRelays)
+            {
+                Vector2 left = new Vector2(w * 0.20f, w * 0.78f);
+                Vector2 right = new Vector2(w * 0.78f, w * 0.20f);
+                AddQuadratic(a, Vector2.Lerp(a, left, 0.5f) + new Vector2(-w * 0.05f, w * 0.04f), left, 8);
+                AddQuadratic(left, Vector2.Lerp(left, b, 0.5f) + new Vector2(-w * 0.04f, w * 0.05f), b, 8);
+                AddQuadratic(a, Vector2.Lerp(a, right, 0.5f) + new Vector2(w * 0.04f, -w * 0.05f), right, 8);
+                AddQuadratic(right, Vector2.Lerp(right, b, 0.5f) + new Vector2(w * 0.05f, -w * 0.04f), b, 8);
+            }
+            return segs;
+        }
+
+        private static float[] BuildRoadDistanceGrid(List<(Vector2 A, Vector2 B)> segs, float worldSize, int gridRes)
+        {
+            var grid = new float[gridRes * gridRes];
+            for (int y = 0; y < gridRes; y++)
+            {
+                float wz = (y + 0.5f) / gridRes * worldSize;
+                for (int x = 0; x < gridRes; x++)
+                {
+                    float wx = (x + 0.5f) / gridRes * worldSize;
+                    var p = new Vector2(wx, wz);
+                    float minD = 9999f;
+                    for (int i = 0; i < segs.Count; i++)
+                    {
+                        float d = DistToSegment(p, segs[i].A, segs[i].B);
+                        if (d < minD) minD = d;
+                    }
+                    grid[y * gridRes + x] = minD;
+                }
+            }
+            return grid;
+        }
+
+        private static float SampleGridBilinear(float[] grid, int res, float u, float v)
+        {
+            float fx = Mathf.Clamp(u * res - 0.5f, 0f, res - 1.001f);
+            float fy = Mathf.Clamp(v * res - 0.5f, 0f, res - 1.001f);
+            int x0 = (int)fx, y0 = (int)fy;
+            int x1 = Mathf.Min(res - 1, x0 + 1), y1 = Mathf.Min(res - 1, y0 + 1);
+            float tx = fx - x0, ty = fy - y0;
+            float a = Mathf.Lerp(grid[y0 * res + x0], grid[y0 * res + x1], tx);
+            float b = Mathf.Lerp(grid[y1 * res + x0], grid[y1 * res + x1], tx);
+            return Mathf.Lerp(a, b, ty);
+        }
+
+        private static List<GroundCrater> BuildGroundCraters(SquadMapLayout map, int seed)
+        {
+            var list = new List<GroundCrater>(7);
+            if (map == null) return list;
+            float w = map.WorldSize;
+            var a = new Vector2(map.ExpeditionStart.X, map.ExpeditionStart.Z);
+            var b = new Vector2(map.VoidStart.X, map.VoidStart.Z);
+            var rng = new System.Random(seed ^ 0x51C39);
+            int attempts = 0;
+            while (list.Count < 7 && attempts++ < 80)
+            {
+                var c = new Vector2(
+                    Mathf.Lerp(w * 0.14f, w * 0.86f, (float)rng.NextDouble()),
+                    Mathf.Lerp(w * 0.14f, w * 0.86f, (float)rng.NextDouble()));
+                if (Vector2.Distance(c, a) < 26f || Vector2.Distance(c, b) < 26f) continue;
+                list.Add(new GroundCrater
+                {
+                    Center = c,
+                    Radius = Mathf.Lerp(6.5f, 13.5f, (float)rng.NextDouble()),
+                    Depth = Mathf.Lerp(0.45f, 0.90f, (float)rng.NextDouble())
+                });
+            }
+            return list;
+        }
+
+        private static float SampleCraterDelta(List<GroundCrater> craters, Vector2 p, out float rimMask, out float basinMask)
+        {
+            float delta = 0f;
+            rimMask = 0f;
+            basinMask = 0f;
+            for (int i = 0; i < craters.Count; i++)
+            {
+                var cr = craters[i];
+                float d = Vector2.Distance(p, cr.Center) / cr.Radius;
+                if (d >= 1.45f) continue;
+                float pit = Mathf.Clamp01(1f - d * d);
+                float rim = Mathf.Exp(-Mathf.Pow((d - 1.0f) / 0.22f, 2f));
+                delta += (-pit * cr.Depth + rim * cr.Depth * 0.42f);
+                if (pit > basinMask) basinMask = pit;
+                if (rim > rimMask) rimMask = rim;
+            }
+            return delta;
+        }
+
+        private static float Fbm3(float x, float y, float seedOffset)
+        {
+            float a = Mathf.PerlinNoise(x + seedOffset, y + seedOffset * 0.37f);
+            float b = Mathf.PerlinNoise(x * 2.13f + 19.7f + seedOffset, y * 2.13f + 7.3f);
+            float c = Mathf.PerlinNoise(x * 4.7f + 53.1f, y * 4.7f + 31.9f + seedOffset);
+            return a * 0.56f + b * 0.30f + c * 0.14f;
+        }
+
+        /// <summary>
+        /// Textura procedural multi-tom guiada pela paleta real do bioma/teatro ativo:
+        /// estradas em spline usando bases e relés reais, variação de crateras/rochas/estratos e contraste PBR.
+        /// </summary>
         public static Texture2D BuildGroundTexture(SquadBattleSim sim, SquadMapLayout map, int size = 1024)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "SquadGround", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
             var px = new Color32[size * size];
-            float world = map.WorldSize;
-            var grassA = new Color(0.16f, 0.30f, 0.27f);
-            var grassB = new Color(0.24f, 0.40f, 0.30f);
-            var dirt = new Color(0.42f, 0.33f, 0.24f);
-            var rock = new Color(0.22f, 0.21f, 0.24f);
-            var crystalDust = new Color(0.30f, 0.52f, 0.62f);
-            var voidDust = new Color(0.30f, 0.16f, 0.36f);
-            var a = map.ExpeditionStart; var b = map.VoidStart;
+            float world = map != null ? map.WorldSize : 168f;
+            int seed = StableGroundSeed(sim, map);
+            float seedOff = (seed % 1000) * 0.17f;
+
+            var cols = ResolveGroundBiomeColors(sim?.ActiveTheater);
+            var segs = BuildRoadSegments(sim, map);
+            const int distRes = 192;
+            var distGrid = BuildRoadDistanceGrid(segs, world, distRes);
+            var craters = BuildGroundCraters(map, seed);
+
+            var a = map != null ? new Vector2(map.ExpeditionStart.X, map.ExpeditionStart.Z) : new Vector2(24f, 24f);
+            var b = map != null ? new Vector2(map.VoidStart.X, map.VoidStart.Z) : new Vector2(world - 24f, world - 24f);
+
             for (int y = 0; y < size; y++)
             {
+                float v = (y + 0.5f) / size;
+                float wz = v * world;
                 for (int x = 0; x < size; x++)
                 {
-                    float wx = (x + 0.5f) / size * world, wz = (y + 0.5f) / size * world;
-                    float n1 = Mathf.PerlinNoise(wx * 0.045f, wz * 0.045f);
-                    float n2 = Mathf.PerlinNoise(wx * 0.18f + 31f, wz * 0.18f + 7f);
-                    float n3 = Mathf.PerlinNoise(wx * 0.9f + 5f, wz * 0.9f + 13f);
-                    var c = Color.Lerp(grassA, grassB, n1 * 0.8f + n2 * 0.2f);
-                    // Trilha principal diagonal (base a base) + trilhas laterais
-                    float dDiag = DistToSegment(new Vector2(wx, wz), new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
-                    float dLeft = Mathf.Min(DistToSegment(new Vector2(wx, wz), new Vector2(a.X, a.Z), new Vector2(30f, 130f)), DistToSegment(new Vector2(wx, wz), new Vector2(30f, 130f), new Vector2(b.X, b.Z)));
-                    float dRight = Mathf.Min(DistToSegment(new Vector2(wx, wz), new Vector2(a.X, a.Z), new Vector2(130f, 30f)), DistToSegment(new Vector2(wx, wz), new Vector2(130f, 30f), new Vector2(b.X, b.Z)));
-                    float path = Mathf.Clamp01(1f - (Mathf.Min(dDiag, Mathf.Min(dLeft, dRight)) - 2.5f + (n2 - 0.5f) * 5f) / 4f);
-                    c = Color.Lerp(c, dirt * (0.85f + n3 * 0.3f), path * 0.85f);
-                    // Pátios das bases
-                    float da = Vector2.Distance(new Vector2(wx, wz), new Vector2(a.X, a.Z));
-                    float db = Vector2.Distance(new Vector2(wx, wz), new Vector2(b.X, b.Z));
-                    c = Color.Lerp(c, crystalDust * (0.8f + n3 * 0.3f), Mathf.Clamp01(1f - (da - 10f + n2 * 6f) / 8f) * 0.55f);
-                    c = Color.Lerp(c, voidDust * (0.8f + n3 * 0.3f), Mathf.Clamp01(1f - (db - 10f + n2 * 6f) / 8f) * 0.65f);
-                    // Rochas / bloqueios
-                    int tx = sim.Grid.TileX(wx), tz = sim.Grid.TileZ(wz);
-                    if (sim.Grid.IsTerrainBlocked(tx, tz)) c = Color.Lerp(c, rock * (0.7f + n3 * 0.5f), 0.55f);
-                    c *= 0.88f + n3 * 0.22f;
+                    float u = (x + 0.5f) / size;
+                    float wx = u * world;
+                    var wp = new Vector2(wx, wz);
+
+                    float warpX = (Mathf.PerlinNoise(wx * 0.032f + seedOff, wz * 0.032f) - 0.5f) * 9.0f;
+                    float warpZ = (Mathf.PerlinNoise(wx * 0.032f + 41.3f, wz * 0.032f + seedOff) - 0.5f) * 9.0f;
+                    float macro = Fbm3((wx + warpX) * 0.038f, (wz + warpZ) * 0.038f, seedOff);
+                    float detail = Fbm3(wx * 0.22f, wz * 0.22f, seedOff + 13.7f);
+                    float micro = Mathf.PerlinNoise(wx * 0.95f + 5.1f, wz * 0.95f + 17.3f);
+                    float strata = 0.5f + 0.5f * Mathf.Sin((wx * 0.11f + wz * 0.09f) + macro * 6.0f);
+
+                    var c = Color.Lerp(cols.GroundA, cols.GroundB, Mathf.Clamp01(macro * 0.78f + detail * 0.22f));
+                    c = Color.Lerp(c, cols.Rock * (0.85f + strata * 0.28f), Mathf.Clamp01((detail - 0.58f) * 1.45f));
+
+                    // Crateras / bacias com borda esculpida
+                    SampleCraterDelta(craters, wp, out float rimMask, out float basinMask);
+                    c = Color.Lerp(c, cols.Basin, basinMask * 0.58f);
+                    c = Color.Lerp(c, cols.Rock * 1.18f, rimMask * 0.42f);
+
+                    // Estradas em spline ligando bases e relés reais
+                    float roadDist = SampleGridBilinear(distGrid, distRes, u, v) + (detail - 0.5f) * 2.4f;
+                    float shoulder = Mathf.Clamp01(1f - (roadDist - 4.2f) / 3.4f);
+                    float roadCore = Mathf.Clamp01(1f - (roadDist - 2.1f) / 2.2f);
+                    c = Color.Lerp(c, cols.RoadShoulder * (0.86f + micro * 0.24f), shoulder * 0.55f);
+                    c = Color.Lerp(c, cols.Road * (0.88f + micro * 0.22f), roadCore * 0.86f);
+
+                    // Pátios das bases ANU / Arconde
+                    float da = Vector2.Distance(wp, a);
+                    float db = Vector2.Distance(wp, b);
+                    float anuPad = Mathf.Clamp01(1f - (da - 10.5f + detail * 5.2f) / 9.5f);
+                    float voidPad = Mathf.Clamp01(1f - (db - 10.5f + detail * 5.2f) / 9.5f);
+                    c = Color.Lerp(c, cols.AnuDust * (0.82f + micro * 0.28f), anuPad * 0.58f);
+                    c = Color.Lerp(c, cols.VoidDust * (0.82f + micro * 0.28f), voidPad * 0.65f);
+
+                    // Fendas minerais sutis e rochas / bloqueios do terreno
+                    float vein = Mathf.Clamp01(1f - Mathf.Abs(detail - 0.50f) / 0.032f) * Mathf.Clamp01((macro - 0.46f) * 3.0f);
+                    c = Color.Lerp(c, cols.AccentFleck * 0.90f, vein * 0.22f);
+
+                    if (sim?.Grid != null)
+                    {
+                        int tx = sim.Grid.TileX(wx), tz = sim.Grid.TileZ(wz);
+                        if (sim.Grid.IsTerrainBlocked(tx, tz))
+                            c = Color.Lerp(c, cols.Rock * (0.68f + strata * 0.35f + micro * 0.20f), 0.68f);
+                    }
+
+                    // Vinheta sutil nas bordas para casar com penhascos e névoa perimetral
+                    float edgeDist = Mathf.Min(Mathf.Min(wx, world - wx), Mathf.Min(wz, world - wz));
+                    float borderShade = Mathf.Clamp01(edgeDist / 12f);
+                    c *= Mathf.Lerp(0.70f, 1.0f, borderShade);
+
+                    c *= 0.90f + micro * 0.18f;
                     c.a = 1f;
                     px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true, false);
+            return tex;
+        }
+
+        /// <summary>Mapa normal em espaço tangente coerente com as estradas, crateras e afloramentos rochosos do terreno RTS.</summary>
+        public static Texture2D BuildGroundNormalMap(SquadBattleSim sim, SquadMapLayout map, int size = 512, float strength = 2.4f)
+        {
+            float world = map != null ? map.WorldSize : 168f;
+            int seed = StableGroundSeed(sim, map);
+            float seedOff = (seed % 1000) * 0.17f;
+
+            var segs = BuildRoadSegments(sim, map);
+            const int distRes = 128;
+            var distGrid = BuildRoadDistanceGrid(segs, world, distRes);
+            var craters = BuildGroundCraters(map, seed);
+            var height = new float[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = (y + 0.5f) / size;
+                float wz = v * world;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size;
+                    float wx = u * world;
+                    float macro = Fbm3(wx * 0.042f, wz * 0.042f, seedOff);
+                    float micro = Mathf.PerlinNoise(wx * 0.65f + 11f, wz * 0.65f + 23f);
+                    float h = macro * 0.65f + micro * 0.18f;
+                    h += SampleCraterDelta(craters, new Vector2(wx, wz), out _, out _);
+
+                    float roadDist = SampleGridBilinear(distGrid, distRes, u, v);
+                    float roadPress = Mathf.Clamp01(1f - (roadDist - 2.4f) / 2.6f);
+                    h -= roadPress * 0.28f;
+
+                    if (sim?.Grid != null && sim.Grid.IsTerrainBlocked(sim.Grid.TileX(wx), sim.Grid.TileZ(wz)))
+                        h += 0.45f + micro * 0.25f;
+
+                    height[y * size + x] = h;
+                }
+            }
+
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, linear: true) { name = "SquadGroundNormal", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                int ym = Mathf.Max(0, y - 1);
+                int yp = Mathf.Min(size - 1, y + 1);
+                for (int x = 0; x < size; x++)
+                {
+                    int xm = Mathf.Max(0, x - 1);
+                    int xp = Mathf.Min(size - 1, x + 1);
+                    float dx = (height[y * size + xp] - height[y * size + xm]) * strength;
+                    float dy = (height[yp * size + x] - height[ym * size + x]) * strength;
+                    var n = new Vector3(-dx, -dy, 1f).normalized;
+                    px[y * size + x] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt((n.x * 0.5f + 0.5f) * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt((n.y * 0.5f + 0.5f) * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt((n.z * 0.5f + 0.5f) * 255f), 0, 255),
+                        255);
                 }
             }
             tex.SetPixels32(px);
@@ -601,6 +938,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public static void FitToHeight(Transform t, float targetHeight)
         {
+            Vector3 anchor = t.parent != null ? t.parent.position : t.position;
+            FitToHeightAt(t, anchor, targetHeight);
+        }
+
+        public static void FitToHeightAt(Transform t, Vector3 targetPos, float targetHeight)
+        {
             var rs = t.GetComponentsInChildren<Renderer>();
             if (rs.Length == 0) return;
             var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
@@ -608,7 +951,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             t.localScale *= k;
             rs = t.GetComponentsInChildren<Renderer>();
             b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-            t.position += new Vector3(t.parent.position.x - b.center.x, t.parent.position.y - b.min.y, t.parent.position.z - b.center.z);
+            t.position += new Vector3(targetPos.x - b.center.x, targetPos.y - b.min.y, targetPos.z - b.center.z);
         }
 
         private const string PcIconsDir = "Textures/UI/PlanetaryConquest/Icons/";

@@ -32,6 +32,14 @@ Shader "PlanetDiscover/VFX/HangarMoltenLava"
         _SplashCollarHeight ("Impact Splash Collar Height", Range(0.1, 1.0)) = 0.42
         _Smoothness ("Molten Specular Smoothness", Range(0.1, 0.95)) = 0.68
         _FresnelStrength ("Rim Heat Fresnel", Range(0.0, 2.0)) = 0.75
+
+        [Header(Optional World Space Flow Mode)]
+        _UseWorldFlow ("Use World-Space River/Fall Flow (0=Hangar Crucible)", Range(0.0, 1.0)) = 0.0
+        _WorldFlowDir ("World Flow Direction (XY = XZ)", Vector) = (0.72, -0.32, 0, 0)
+        _WorldFlowScale ("World Flow Tiling (1/m)", Float) = 0.055
+        _WorldFlowSpeed ("World Flow Speed", Range(0.05, 3.0)) = 0.35
+        _CrustMap ("Crust Albedo Alias (World Flow)", 2D) = "black" {}
+        [Normal] _NormalMap ("Crust Normal Alias (World Flow)", 2D) = "bump" {}
     }
 
     SubShader
@@ -51,6 +59,8 @@ Shader "PlanetDiscover/VFX/HangarMoltenLava"
             float4 _BaseMap_ST;
             float4 _BumpMap_ST;
             float4 _HeatFlowMap_ST;
+            float4 _CrustMap_ST;
+            float4 _NormalMap_ST;
             float4 _ForgeCenterXZ;
             float  _PoolSurfaceY;
             float  _PoolRadius;
@@ -72,11 +82,18 @@ Shader "PlanetDiscover/VFX/HangarMoltenLava"
             float  _SplashCollarHeight;
             half   _Smoothness;
             float  _FresnelStrength;
+            float  _UseWorldFlow;
+            float4 _WorldFlowDir;
+            float  _WorldFlowScale;
+            float  _WorldFlowSpeed;
         CBUFFER_END
 
         // Shared physical wave displacement so ForwardLit, ShadowCaster, DepthOnly & DepthNormals align perfectly.
         inline float3 DisplaceMoltenVertexWS(float3 posWS, float3 normalWS)
         {
+            if (_UseWorldFlow > 0.5)
+                return posWS;
+
             float t = _Time.y;
             float2 relXZ = posWS.xz - _ForgeCenterXZ.xy;
             float distXZ = length(relXZ);
@@ -129,6 +146,8 @@ Shader "PlanetDiscover/VFX/HangarMoltenLava"
             TEXTURE2D(_BaseMap);     SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);     SAMPLER(sampler_BumpMap);
             TEXTURE2D(_HeatFlowMap); SAMPLER(sampler_HeatFlowMap);
+            TEXTURE2D(_CrustMap);
+            TEXTURE2D(_NormalMap);
 
             struct Attributes
             {
@@ -158,6 +177,20 @@ Shader "PlanetDiscover/VFX/HangarMoltenLava"
                 c = lerp(c, _MidLavaColor.rgb, smoothstep(0.40h, 0.72h, h));
                 c = lerp(c, _HotCoreColor.rgb, smoothstep(0.70h, 0.96h, h));
                 return c;
+            }
+
+            inline half3 SampleLavaAlbedoAlias(float2 uv)
+            {
+                half3 b = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
+                half3 c = SAMPLE_TEXTURE2D(_CrustMap, sampler_BaseMap, uv).rgb;
+                return max(b, c);
+            }
+
+            inline half3 SampleLavaNormalAlias(float2 uv, float scale)
+            {
+                half3 nb = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uv), scale);
+                half3 nn = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalMap, sampler_BumpMap, uv), scale);
+                return dot(nb.xy, nb.xy) >= dot(nn.xy, nn.xy) ? nb : nn;
             }
 
             Varyings vert(Attributes IN)
@@ -198,90 +231,151 @@ Shader "PlanetDiscover/VFX/HangarMoltenLava"
                 float normDist = saturate(distXZ / max(0.25, _PoolRadius));
                 float2 radialDir = distXZ > 0.0005 ? (relXZ / distXZ) : float2(1.0, 0.0);
 
-                // Classify pouring vertical lava column vs horizontal crucible pool
-                float poolMask = smoothstep(0.42, 0.76, abs(nWS.y))
-                               * (1.0 - smoothstep(_PoolSurfaceY + 0.08, _PoolSurfaceY + 0.34, posWS.y));
-                float streamMask = 1.0 - poolMask;
+                half3 finalAlbTex;
+                half3 finalNormTS;
+                half finalHeat;
+                half finalCrust;
+                float streamMask;
 
-                // =============================================================
-                // A. POURING VERTICAL STREAM (cylindrical seamless flow -Y)
-                // =============================================================
-                float cylAngle = atan2(relXZ.y, relXZ.x) / 6.2831853 + 0.5;
-                // Gravity accelerates liquid slightly as it falls from spout down into crucible
-                float fallProgress = saturate((_SpoutTopY - posWS.y) / max(0.5, _SpoutTopY - _PoolSurfaceY));
-                float2 streamUV1 = float2(cylAngle * _StreamTiling.x, posWS.y * _StreamTiling.y + t * _StreamFlowSpeed);
-                float2 streamUV2 = float2(cylAngle * (_StreamTiling.x * 1.55) + 0.37, posWS.y * (_StreamTiling.y * 1.45) + t * (_StreamFlowSpeed * 1.52));
+                UNITY_BRANCH if (_UseWorldFlow > 0.5)
+                {
+                    // World-space molten rivers, caldera basins & vertical waterfalls (no Hangar crucible clamp).
+                    float wPoolMask = smoothstep(0.35, 0.65, abs(nWS.y));
+                    streamMask = 1.0 - wPoolMask;
+                    float wScale = max(_WorldFlowScale, 0.005);
+                    float2 flowDir = length(_WorldFlowDir.xy) > 0.001 ? normalize(_WorldFlowDir.xy) : float2(0.85, -0.52);
 
-                half4 sFlow1 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, streamUV1);
-                half4 sFlow2 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, streamUV2);
-                float2 sWarp = float2(sFlow1.g - 0.5h, sFlow2.g - 0.5h) * 0.14;
+                    // Horizontal river / basin dual-phase advection
+                    float phase0 = frac(t * (_WorldFlowSpeed * 0.28));
+                    float phase1 = frac(t * (_WorldFlowSpeed * 0.28) + 0.5);
+                    float flowBlend = abs(phase0 * 2.0 - 1.0);
+                    float2 baseUV = posWS.xz * wScale;
+                    float2 wWarpUV = baseUV * 0.62 - flowDir * (t * _WorldFlowSpeed * 0.14);
+                    half2 wWarp = (SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, wWarpUV).rg - 0.5h) * 0.16h;
+                    float2 rUV0 = baseUV - flowDir * (phase0 * 0.85) + float2(wWarp.x, wWarp.y);
+                    float2 rUV1 = baseUV - flowDir * (phase1 * 0.85) + float2(wWarp.y, -wWarp.x) + float2(0.41, 0.27);
 
-                half3 sAlb = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, streamUV1 + sWarp).rgb;
-                half4 sHeatSample = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, streamUV2 - sWarp * 0.8);
-                half3 sNormTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, streamUV1 + sWarp), _BumpScale * 0.75);
+                    half3 rAlb = lerp(SampleLavaAlbedoAlias(rUV0), SampleLavaAlbedoAlias(rUV1), (half)flowBlend);
+                    half4 rFlow = lerp(
+                        SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, rUV0),
+                        SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, rUV1),
+                        (half)flowBlend);
+                    half3 rNorm = normalize(lerp(
+                        SampleLavaNormalAlias(rUV0, _BumpScale),
+                        SampleLavaNormalAlias(rUV1, _BumpScale),
+                        (half)flowBlend));
+                    half rBlisterWave = (half)(0.5 + 0.5 * sin(t * 2.8 + rFlow.b * 12.566 + (posWS.x + posWS.z) * 0.12));
+                    half rBlisters = pow(saturate(rFlow.b * rBlisterWave), 2.0h) * (half)_BlisterStrength;
+                    half rCracks = saturate(rFlow.r * 1.25h + rFlow.a * 0.18h);
+                    half rCrust = saturate((1.0h - rCracks * 1.15h) * (half)(_CrustStrength * 0.72));
+                    half rHeat = saturate(0.24h + rCracks * 0.88h + rBlisters * 0.45h + (1.0h - rCrust) * 0.18h);
 
-                // Vertical bright white-hot core veins + stretched molten ribbons
-                half streamVeins = saturate(sFlow1.r * 0.55h + sHeatSample.r * 0.65h + sFlow2.b * 0.25h);
-                // Impact splash collar churning fiercely right where the stream slams into the pool
-                float collarZone = 1.0 - smoothstep(0.0, _SplashCollarHeight, abs(posWS.y - (_PoolSurfaceY + 0.04)));
-                float collarChurn = 0.5 + 0.5 * sin(cylAngle * 37.699 + t * 9.5 + sFlow1.g * 6.0);
-                half streamHeat = saturate(0.56h + streamVeins * 0.42h + (half)(fallProgress * 0.08 + collarZone * (0.28 + 0.22 * collarChurn)));
+                    // Vertical waterfall dual-planar seamless cascade (-Y flow without cylindrical warp)
+                    float horizBlend = (nWS.z * nWS.z) / max(nWS.x * nWS.x + nWS.z * nWS.z, 0.0001);
+                    float fallHoriz = lerp(posWS.z, posWS.x, horizBlend);
+                    float2 wfUV1 = float2(fallHoriz * wScale * 1.4, posWS.y * wScale * 0.85 + t * (_WorldFlowSpeed * 1.45));
+                    float2 wfUV2 = float2(fallHoriz * wScale * 2.1 + 0.37, posWS.y * wScale * 1.3 + t * (_WorldFlowSpeed * 2.1));
+                    half4 wfFlow1 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, wfUV1);
+                    half4 wfFlow2 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, wfUV2);
+                    float2 wfWarp = float2(wfFlow1.g - 0.5h, wfFlow2.g - 0.5h) * 0.14;
+                    half3 wfAlb = SampleLavaAlbedoAlias(wfUV1 + wfWarp);
+                    half3 wfNorm = SampleLavaNormalAlias(wfUV1 + wfWarp, _BumpScale * 0.75);
+                    half wfVeins = saturate(wfFlow1.r * 0.6h + wfFlow2.r * 0.55h + wfFlow2.b * 0.25h);
+                    half wfHeat = saturate(0.55h + wfVeins * 0.48h);
+                    half wfCrust = saturate(0.14h * (1.0h - wfVeins));
 
-                // =============================================================
-                // B. HORIZONTAL CRUCIBLE POOL (radial outward advection + basalt crust)
-                // =============================================================
-                // Dual-phase radial flow pushing crust plates outward from impact center without UV stretching
-                float phase0 = frac(t * _PoolFlowSpeed);
-                float phase1 = frac(t * _PoolFlowSpeed + 0.5);
-                float flowBlend = abs(phase0 * 2.0 - 1.0);
+                    finalAlbTex = lerp(wfAlb, rAlb, (half)wPoolMask);
+                    finalNormTS = normalize(lerp(wfNorm, rNorm, (half)wPoolMask));
+                    finalHeat = lerp(wfHeat, rHeat, (half)wPoolMask);
+                    finalCrust = lerp(wfCrust, rCrust, (half)wPoolMask);
+                }
+                else
+                {
+                    // Classify pouring vertical lava column vs horizontal crucible pool
+                    float poolMask = smoothstep(0.42, 0.76, abs(nWS.y))
+                                   * (1.0 - smoothstep(_PoolSurfaceY + 0.08, _PoolSurfaceY + 0.34, posWS.y));
+                    streamMask = 1.0 - poolMask;
 
-                float2 basePoolUV = relXZ * _CrustTiling;
-                float2 warpSampleUV = relXZ * (_CrustTiling * 0.62) - radialDir * (t * 0.14);
-                half2 poolWarpVec = (SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, warpSampleUV).rg - 0.5h) * 0.16h;
+                    // =============================================================
+                    // A. POURING VERTICAL STREAM (cylindrical seamless flow -Y)
+                    // =============================================================
+                    float cylAngle = atan2(relXZ.y, relXZ.x) / 6.2831853 + 0.5;
+                    // Gravity accelerates liquid slightly as it falls from spout down into crucible
+                    float fallProgress = saturate((_SpoutTopY - posWS.y) / max(0.5, _SpoutTopY - _PoolSurfaceY));
+                    float2 streamUV1 = float2(cylAngle * _StreamTiling.x, posWS.y * _StreamTiling.y + t * _StreamFlowSpeed);
+                    float2 streamUV2 = float2(cylAngle * (_StreamTiling.x * 1.55) + 0.37, posWS.y * (_StreamTiling.y * 1.45) + t * (_StreamFlowSpeed * 1.52));
 
-                float2 poolUV0 = basePoolUV - radialDir * (phase0 * 0.42) + float2(poolWarpVec.x, poolWarpVec.y);
-                float2 poolUV1 = basePoolUV - radialDir * (phase1 * 0.42) + float2(poolWarpVec.y, -poolWarpVec.x) + float2(0.41, 0.27);
+                    half4 sFlow1 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, streamUV1);
+                    half4 sFlow2 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, streamUV2);
+                    float2 sWarp = float2(sFlow1.g - 0.5h, sFlow2.g - 0.5h) * 0.14;
 
-                half3 pAlb0 = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, poolUV0).rgb;
-                half3 pAlb1 = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, poolUV1).rgb;
-                half3 pAlb = lerp(pAlb0, pAlb1, (half)flowBlend);
+                    half3 sAlb = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, streamUV1 + sWarp).rgb;
+                    half4 sHeatSample = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, streamUV2 - sWarp * 0.8);
+                    half3 sNormTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, streamUV1 + sWarp), _BumpScale * 0.75);
 
-                half4 pFlow0 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, poolUV0);
-                half4 pFlow1 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, poolUV1);
-                half4 pFlow = lerp(pFlow0, pFlow1, (half)flowBlend);
+                    // Vertical bright white-hot core veins + stretched molten ribbons
+                    half streamVeins = saturate(sFlow1.r * 0.55h + sHeatSample.r * 0.65h + sFlow2.b * 0.25h);
+                    // Impact splash collar churning fiercely right where the stream slams into the pool
+                    float collarZone = 1.0 - smoothstep(0.0, _SplashCollarHeight, abs(posWS.y - (_PoolSurfaceY + 0.04)));
+                    float collarChurn = 0.5 + 0.5 * sin(cylAngle * 37.699 + t * 9.5 + sFlow1.g * 6.0);
+                    half streamHeat = saturate(0.56h + streamVeins * 0.42h + (half)(fallProgress * 0.08 + collarZone * (0.28 + 0.22 * collarChurn)));
 
-                half3 pNorm0 = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, poolUV0), _BumpScale);
-                half3 pNorm1 = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, poolUV1), _BumpScale);
-                half3 pNormTS = normalize(lerp(pNorm0, pNorm1, (half)flowBlend));
+                    // =============================================================
+                    // B. HORIZONTAL CRUCIBLE POOL (radial outward advection + basalt crust)
+                    // =============================================================
+                    // Dual-phase radial flow pushing crust plates outward from impact center without UV stretching
+                    float phase0 = frac(t * _PoolFlowSpeed);
+                    float phase1 = frac(t * _PoolFlowSpeed + 0.5);
+                    float flowBlend = abs(phase0 * 2.0 - 1.0);
 
-                // Boiling magma blisters pulsing & popping across the pool
-                float blisterWave = 0.5 + 0.5 * sin(t * 4.2 + pFlow.b * 12.566 + distXZ * 5.0);
-                half blisters = pow(saturate(pFlow.b * (half)blisterWave), 2.2h) * (half)_BlisterStrength;
+                    float2 basePoolUV = relXZ * _CrustTiling;
+                    float2 warpSampleUV = relXZ * (_CrustTiling * 0.62) - radialDir * (t * 0.14);
+                    half2 poolWarpVec = (SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, warpSampleUV).rg - 0.5h) * 0.16h;
 
-                // Concentric fiery impact rings radiating from the pouring stream center
-                float impactCore = exp(-distXZ * distXZ * 4.2);
-                float rippleRing = pow(saturate(0.5 + 0.5 * sin(distXZ * 18.0 - t * 6.8 + pFlow.g * 3.0)), 3.0)
-                                 * exp(-distXZ * 1.45);
+                    float2 poolUV0 = basePoolUV - radialDir * (phase0 * 0.42) + float2(poolWarpVec.x, poolWarpVec.y);
+                    float2 poolUV1 = basePoolUV - radialDir * (phase1 * 0.42) + float2(poolWarpVec.y, -poolWarpVec.x) + float2(0.41, 0.27);
 
-                // Cooling gradient: fiery molten center -> dark cracked basalt crust plates near iron crucible wall
-                half rimCooling = smoothstep(0.18h, 0.96h, (half)normDist) * (half)_CrustStrength;
-                half cracksHeat = saturate(pFlow.r * 1.25h + pFlow.a * 0.18h);
-                half crustMask = saturate((1.0h - cracksHeat * 1.18h) * rimCooling * (1.0h - (half)impactCore * 0.92h));
+                    half3 pAlb0 = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, poolUV0).rgb;
+                    half3 pAlb1 = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, poolUV1).rgb;
+                    half3 pAlb = lerp(pAlb0, pAlb1, (half)flowBlend);
 
-                half poolHeat = saturate(
-                    cracksHeat * (1.05h - rimCooling * 0.42h)
-                    + (half)(impactCore * 0.78 + rippleRing * 0.46)
-                    + blisters * 0.55h
-                    + (1.0h - crustMask) * 0.22h
-                );
+                    half4 pFlow0 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, poolUV0);
+                    half4 pFlow1 = SAMPLE_TEXTURE2D(_HeatFlowMap, sampler_HeatFlowMap, poolUV1);
+                    half4 pFlow = lerp(pFlow0, pFlow1, (half)flowBlend);
 
-                // =============================================================
-                // C. BLEND STREAM + POOL, PBR LIGHTING ON CRUST + HDR BLACKBODY EMISSION
-                // =============================================================
-                half3 finalAlbTex = lerp(sAlb, pAlb, (half)poolMask);
-                half3 finalNormTS = normalize(lerp(sNormTS, pNormTS, (half)poolMask));
-                half finalHeat = lerp(streamHeat, poolHeat, (half)poolMask);
-                half finalCrust = lerp(0.12h * (1.0h - streamVeins), crustMask, (half)poolMask);
+                    half3 pNorm0 = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, poolUV0), _BumpScale);
+                    half3 pNorm1 = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, poolUV1), _BumpScale);
+                    half3 pNormTS = normalize(lerp(pNorm0, pNorm1, (half)flowBlend));
+
+                    // Boiling magma blisters pulsing & popping across the pool
+                    float blisterWave = 0.5 + 0.5 * sin(t * 4.2 + pFlow.b * 12.566 + distXZ * 5.0);
+                    half blisters = pow(saturate(pFlow.b * (half)blisterWave), 2.2h) * (half)_BlisterStrength;
+
+                    // Concentric fiery impact rings radiating from the pouring stream center
+                    float impactCore = exp(-distXZ * distXZ * 4.2);
+                    float rippleRing = pow(saturate(0.5 + 0.5 * sin(distXZ * 18.0 - t * 6.8 + pFlow.g * 3.0)), 3.0)
+                                     * exp(-distXZ * 1.45);
+
+                    // Cooling gradient: fiery molten center -> dark cracked basalt crust plates near iron crucible wall
+                    half rimCooling = smoothstep(0.18h, 0.96h, (half)normDist) * (half)_CrustStrength;
+                    half cracksHeat = saturate(pFlow.r * 1.25h + pFlow.a * 0.18h);
+                    half crustMask = saturate((1.0h - cracksHeat * 1.18h) * rimCooling * (1.0h - (half)impactCore * 0.92h));
+
+                    half poolHeat = saturate(
+                        cracksHeat * (1.05h - rimCooling * 0.42h)
+                        + (half)(impactCore * 0.78 + rippleRing * 0.46)
+                        + blisters * 0.55h
+                        + (1.0h - crustMask) * 0.22h
+                    );
+
+                    // =============================================================
+                    // C. BLEND STREAM + POOL, PBR LIGHTING ON CRUST + HDR BLACKBODY EMISSION
+                    // =============================================================
+                    finalAlbTex = lerp(sAlb, pAlb, (half)poolMask);
+                    finalNormTS = normalize(lerp(sNormTS, pNormTS, (half)poolMask));
+                    finalHeat = lerp(streamHeat, poolHeat, (half)poolMask);
+                    finalCrust = lerp(0.12h * (1.0h - streamVeins), crustMask, (half)poolMask);
+                }
 
                 // Reconstruct world-space perturbed normal cleanly (robust even without mesh tangents)
                 float3 tWS = length(IN.tangentWS) > 0.01 ? normalize(IN.tangentWS) : normalize(cross(abs(nWS.y) > 0.9 ? float3(1, 0, 0) : float3(0, 1, 0), nWS));
@@ -332,10 +426,12 @@ Shader "PlanetDiscover/VFX/HangarMoltenLava"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
             float3 _LightDirection;
+            float3 _LightPosition;
 
             struct ShadowAttr
             {
@@ -358,7 +454,12 @@ Shader "PlanetDiscover/VFX/HangarMoltenLava"
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
                 float3 normWS = normalize(TransformObjectToWorldNormal(IN.normalOS));
                 posWS = DisplaceMoltenVertexWS(posWS, normWS);
-                OUT.positionCS = TransformWorldToHClip(ApplyShadowBias(posWS, normWS, _LightDirection));
+            #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 lightDirectionWS = normalize(_LightPosition - posWS);
+            #else
+                float3 lightDirectionWS = _LightDirection;
+            #endif
+                OUT.positionCS = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(posWS, normWS, lightDirectionWS)));
                 return OUT;
             }
 

@@ -150,6 +150,12 @@ namespace PlanetDiscover.Presentation
         private Light _forgeGlowLight;
         private Light _forgeUpperFillLight;
         private Light _tacticalCyanLight;
+        private Transform _heroPadContactAo;
+        private bool _savedFogEnv;
+        private bool _prevFogEnabled;
+        private FogMode _prevFogMode;
+        private Color _prevFogColor;
+        private float _prevFogDensity;
         private HangarForgeLavaVfxController _forgeLavaVfx;
         private HangarTacticalConsoleLiveController _tacticalConsoleLive;
         private readonly List<Material> _runtimeMaterials = new List<Material>();
@@ -216,12 +222,14 @@ namespace PlanetDiscover.Presentation
             GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, false);
             if (Application.isPlaying)
                 GameCursorTheme.SetSoftwareCursorDesired(false);
+            RestoreHangarFogState();
         }
 
         private void OnDestroy()
         {
             CleanupUnifiedHangarHudSubscriptions();
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+            RestoreHangarFogState();
             _worldPrompt.Dispose();
             ClearCustomPadShip();
             for (int i = 0; i < _runtimeMaterials.Count; i++)
@@ -231,6 +239,16 @@ namespace PlanetDiscover.Presentation
                 else DestroyImmediate(_runtimeMaterials[i]);
             }
             _runtimeMaterials.Clear();
+        }
+
+        private void RestoreHangarFogState()
+        {
+            if (!_savedFogEnv) return;
+            RenderSettings.fog = _prevFogEnabled;
+            RenderSettings.fogMode = _prevFogMode;
+            RenderSettings.fogColor = _prevFogColor;
+            RenderSettings.fogDensity = _prevFogDensity;
+            _savedFogEnv = false;
         }
 
         private void OnModalUnitEquipmentChanged(CombatUnitState unit)
@@ -499,7 +517,18 @@ namespace PlanetDiscover.Presentation
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = Vfx.HangarShipStudioEnvironment.GetOrCreateHangarStudioCubemap();
             RenderSettings.reflectionIntensity = 1.45f;
-            RenderSettings.fog = false;
+            if (!_savedFogEnv)
+            {
+                _prevFogEnabled = RenderSettings.fog;
+                _prevFogMode = RenderSettings.fogMode;
+                _prevFogColor = RenderSettings.fogColor;
+                _prevFogDensity = RenderSettings.fogDensity;
+                _savedFogEnv = true;
+            }
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.055f, 0.082f, 0.125f, 1f);
+            RenderSettings.fogDensity = 0.011f;
 
             _lightsAndFxRoot = GameObject.Find("Hangar360_LightsAndVfx");
             if (_lightsAndFxRoot == null)
@@ -560,11 +589,14 @@ namespace PlanetDiscover.Presentation
             var rigRoot = new GameObject("Hangar_HeroShipShowcaseRig");
             rigRoot.transform.SetParent(_lightsAndFxRoot.transform, false);
 
-            // 1) Key Spot superior destacando fuselagem, asas e derivas
+            // 1) Key Spot superior com sombra suave destacando fuselagem, asas e derivas no pad
             var keySpot = AddSpotLight(rigRoot.transform, "L_HeroPadKeySpot",
                 padCenter + new Vector3(1.6f, 8.2f, 2.4f), padCenter,
-                new Color(0.92f, 0.96f, 1.00f), intensity: 46f, range: 22f, spotAngle: 62f, shadows: false);
+                new Color(0.92f, 0.96f, 1.00f), intensity: 46f, range: 22f, spotAngle: 62f, shadows: true);
             keySpot.innerSpotAngle = 28f;
+            keySpot.shadowStrength = 0.72f;
+            keySpot.shadowBias = 0.03f;
+            keySpot.shadowNormalBias = 0.25f;
 
             // 2) Rim traseiro frio destacando os bocais de turbina e o contorno da asa
             var rearRim = AddSpotLight(rigRoot.transform, "L_HeroPadRearRimSpot",
@@ -584,7 +616,7 @@ namespace PlanetDiscover.Presentation
             AddChildPointLight(rigRoot.transform, "L_HeroPadUnderBounce",
                 padCenter + new Vector3(0.0f, -1.35f, -0.6f), new Color(0.55f, 0.72f, 0.92f), 4.4f, 9.5f);
 
-            // 6) Sombra de contato AO suave plantando fisicamente a aeronave no piso metálico
+            // 6) Sombra de contato AO suave plantando fisicamente a aeronave no piso metálico (reajustada em SyncActiveShipOnHangarPad)
             Shader fbUnlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
             if (fbUnlit != null)
             {
@@ -610,6 +642,7 @@ namespace PlanetDiscover.Presentation
                 aoMr.sharedMaterial = aoMat;
                 aoMr.shadowCastingMode = ShadowCastingMode.Off;
                 aoMr.receiveShadows = false;
+                _heroPadContactAo = aoGo.transform;
             }
 
             // 7) Feixes volumétricos suaves da claraboia central descendo sobre o pad da nave
@@ -638,6 +671,92 @@ namespace PlanetDiscover.Presentation
                 smr.sharedMaterial = shaftMat;
                 smr.shadowCastingMode = ShadowCastingMode.Off;
                 smr.receiveShadows = false;
+            }
+
+            // 8) Poeira atmosférica sutil flutuando dentro do cone de luz da claraboia
+            BuildSkylightDustMotes(rigRoot.transform, padCenter);
+
+            // Sincroniza o AO imediatamente com a nave que já foi colocada no pad durante o bootstrap
+            if (_padCustomShipGo != null)
+            {
+                var active = _session != null ? _session.GetActivePilotShip() : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
+                UpdateHeroPadContactAo(_padCustomShipGo.transform, active != null ? active.HangarPadScaleMeters : 4.65f, 35f);
+            }
+            else if (_roomRoot != null)
+            {
+                foreach (Transform t in _roomRoot.GetComponentsInChildren<Transform>(true))
+                {
+                    if (string.Equals(t.name, "Hangar_Starfighter_14", StringComparison.OrdinalIgnoreCase) && t.gameObject.activeSelf)
+                    {
+                        UpdateHeroPadContactAo(t, 4.70f, 35f);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void BuildSkylightDustMotes(Transform parent, Vector3 padCenter)
+        {
+            Shader dustShader = Resources.Load<Shader>("Shaders/VFX/PD_SoftSteamParticle")
+                             ?? Shader.Find("PlanetDiscover/VFX/SoftSteamParticle")
+                             ?? Shader.Find("Sprites/Default");
+            if (dustShader == null) return;
+
+            var dustMat = new Material(dustShader) { name = "Mat_HangarSkylightDustMotes" };
+            if (dustMat.HasProperty("_BaseMap")) dustMat.SetTexture("_BaseMap", Texture2D.whiteTexture);
+            if (dustMat.HasProperty("_BaseColor")) dustMat.SetColor("_BaseColor", new Color(0.84f, 0.93f, 1.00f, 0.42f));
+            if (dustMat.HasProperty("_Softness")) dustMat.SetFloat("_Softness", 2.6f);
+            if (dustMat.HasProperty("_WispStrength")) dustMat.SetFloat("_WispStrength", 0f);
+            dustMat.renderQueue = (int)RenderQueue.Transparent + 18;
+            _runtimeMaterials.Add(dustMat);
+
+            var go = new GameObject("Hangar_SkylightDustMotes");
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(padCenter.x, 5.2f, padCenter.z);
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.prewarm = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(5.5f, 9.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.12f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.024f, 0.064f);
+            main.maxParticles = 68;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.76f, 0.90f, 1.00f, 0.65f),
+                new Color(1.00f, 0.92f, 0.78f, 0.45f));
+
+            var em = ps.emission;
+            em.rateOverTime = 9f;
+
+            var sh = ps.shape;
+            sh.enabled = true;
+            sh.shapeType = ParticleSystemShapeType.Box;
+            sh.scale = new Vector3(6.2f, 7.2f, 6.6f);
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+            vel.y = new ParticleSystem.MinMaxCurve(-0.05f, 0.09f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0.75f, 0.75f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                psr.sharedMaterial = dustMat;
+                psr.renderMode = ParticleSystemRenderMode.Billboard;
+                psr.shadowCastingMode = ShadowCastingMode.Off;
+                psr.receiveShadows = false;
             }
         }
 
@@ -969,6 +1088,7 @@ namespace PlanetDiscover.Presentation
                     }
                     if (_builtInFalconIdleTurbines != null)
                         _builtInFalconIdleTurbines.gameObject.SetActive(true);
+                    UpdateHeroPadContactAo(builtInFighter, active.HangarPadScaleMeters, 35f);
                 }
                 return;
             }
@@ -977,7 +1097,10 @@ namespace PlanetDiscover.Presentation
                 _builtInFalconIdleTurbines.gameObject.SetActive(false);
 
             if (_padCustomShipGo != null && string.Equals(_padCustomShipId, active.ShipId, StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateHeroPadContactAo(_padCustomShipGo.transform, active.HangarPadScaleMeters, _padCustomShipGo.transform.eulerAngles.y);
                 return;
+            }
 
             ClearCustomPadShip();
             _padCustomShipId = active.ShipId;
@@ -1015,6 +1138,80 @@ namespace PlanetDiscover.Presentation
                 globalIntensity: 1.0f);
 
             _padCustomShipGo = padRoot;
+            UpdateHeroPadContactAo(padRoot.transform, active.HangarPadScaleMeters, padRoot.transform.eulerAngles.y);
+        }
+
+        private void UpdateHeroPadContactAo(Transform shipRoot, float fallbackRadiusMeters, float yawDeg)
+        {
+            if (_heroPadContactAo == null)
+            {
+                var foundAo = GameObject.Find("Hangar_HeroShipContactAO");
+                if (foundAo != null) _heroPadContactAo = foundAo.transform;
+            }
+            if (_heroPadContactAo == null || shipRoot == null) return;
+
+            float rad = yawDeg * Mathf.Deg2Rad;
+            Vector3 rightAxis = new Vector3(Mathf.Cos(rad), 0f, -Mathf.Sin(rad));
+            Vector3 fwdAxis = new Vector3(Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+
+            float minR = float.PositiveInfinity, maxR = float.NegativeInfinity;
+            float minF = float.PositiveInfinity, maxF = float.NegativeInfinity;
+            int samples = 0;
+
+            var mfs = shipRoot.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var mf = mfs[i];
+                if (mf == null || mf.sharedMesh == null || !mf.gameObject.activeInHierarchy) continue;
+                var r = mf.GetComponent<Renderer>();
+                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                Bounds lb = mf.sharedMesh.bounds;
+                if (lb.size.sqrMagnitude < 1e-6f) continue;
+
+                Matrix4x4 l2w = mf.transform.localToWorldMatrix;
+                Vector3 c = lb.center;
+                Vector3 e = lb.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 wp = l2w.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                    float pr = Vector3.Dot(wp, rightAxis);
+                    float pf = Vector3.Dot(wp, fwdAxis);
+                    if (pr < minR) minR = pr;
+                    if (pr > maxR) maxR = pr;
+                    if (pf < minF) minF = pf;
+                    if (pf > maxF) maxF = pf;
+                    samples++;
+                }
+            }
+
+            float aoWidth;
+            float aoLength;
+            float centerX;
+            float centerZ;
+            if (samples > 0 && maxR > minR && maxF > minF)
+            {
+                aoWidth = Mathf.Clamp((maxR - minR) * 1.12f, 4.4f, 14.8f);
+                aoLength = Mathf.Clamp((maxF - minF) * 1.12f, 5.2f, 16.5f);
+                float midR = 0.5f * (minR + maxR);
+                float midF = 0.5f * (minF + maxF);
+                Vector3 centerWorld = rightAxis * midR + fwdAxis * midF;
+                centerX = centerWorld.x;
+                centerZ = centerWorld.z;
+            }
+            else
+            {
+                float scaleFactor = Mathf.Clamp(fallbackRadiusMeters / 4.70f, 0.75f, 1.65f);
+                aoWidth = 8.2f * scaleFactor;
+                aoLength = 9.6f * scaleFactor;
+                centerX = shipRoot.position.x;
+                centerZ = shipRoot.position.z;
+            }
+
+            _heroPadContactAo.position = new Vector3(centerX, HangarInteriorGridData.FlightDaisFloorY + 0.018f, centerZ);
+            _heroPadContactAo.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+            _heroPadContactAo.localScale = new Vector3(aoWidth, 1f, aoLength);
         }
 
         private void ClearCustomPadShip()

@@ -367,10 +367,10 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             if (hasBrazier)
             {
-                SpawnCleared(host, brazier, -44f, -38f, deckY, 45f, 3.3f, 0.08f);
+                SpawnCleared(host, brazier, -64f, -34f, deckY, 45f, 3.3f, 0.08f);
                 SpawnCleared(host, brazier, 44f, -38f, deckY, -45f, 3.3f, 0.08f);
                 SpawnCleared(host, brazier, -44f, 44f, deckY, 135f, 3.3f, 0.08f);
-                SpawnCleared(host, brazier, 44f, 44f, deckY, -135f, 3.3f, 0.08f);
+                SpawnCleared(host, brazier, 66f, 34f, deckY, -135f, 3.3f, 0.08f);
             }
 
             IReadOnlyList<PlanetaryDriveAssetSpec> penumbraFlora = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
@@ -512,8 +512,11 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_nebula_waterfall_a", out PlanetaryDriveAssetSpec waterfall))
             {
-                SpawnCleared(host, waterfall, 198f, -46f, groundY, 90f, 19.5f, 2.2f);
-                SpawnCleared(host, waterfall, 196f, 82f, groundY, 90f, 18.0f, 2.0f);
+                Func<float, float, float> catacombShelfY = (_, _) => 2.6f;
+                SpawnStonePlinth(host, "Plinth_CatacombsWaterfall_1", 198f, -46f, 2.6f, -16f, 5.2f, solarAccent: false);
+                SpawnCleared(host, waterfall, 198f, -46f, catacombShelfY, 90f, 19.5f, 0.6f);
+                SpawnStonePlinth(host, "Plinth_CatacombsWaterfall_2", 222f, 82f, 2.6f, -16f, 5.2f, solarAccent: false);
+                SpawnCleared(host, waterfall, 222f, 82f, catacombShelfY, 90f, 18.0f, 0.6f);
             }
 
             IReadOnlyList<PlanetaryDriveAssetSpec> obsScatter = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
@@ -534,25 +537,31 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             Transform host = EnsureSubGroup(root, "Gate_ObsidianNorth");
             if (host == null) return;
 
+            Func<float, float, float> gatePlinthY = (_, _) => 4.4f;
+
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_monolith_gate", out PlanetaryDriveAssetSpec monoGate))
             {
-                SpawnCleared(host, monoGate, -44f, 282f, groundY, 18f, 14.5f, 0.85f);
-                SpawnCleared(host, monoGate, 44f, 282f, groundY, -18f, 14.5f, 0.85f);
+                SpawnStonePlinth(host, "Plinth_ObsidianMonolithGate_L", -44f, 282f, 4.4f, -18f, 5.4f, solarAccent: true);
+                SpawnCleared(host, monoGate, -44f, 282f, gatePlinthY, 18f, 14.5f, 0.16f);
+                SpawnStonePlinth(host, "Plinth_ObsidianMonolithGate_R", 44f, 282f, 4.4f, -18f, 5.4f, solarAccent: false);
+                SpawnCleared(host, monoGate, 44f, 282f, gatePlinthY, -18f, 14.5f, 0.16f);
             }
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_custom_penumbra_ridge_obelisk", out PlanetaryDriveAssetSpec ridgeObelisk))
             {
-                SpawnCleared(host, ridgeObelisk, -72f, 232f, deckY, 24f, 13.8f, 0.28f, DefaultEmissiveClamp);
-                SpawnCleared(host, ridgeObelisk, 72f, 232f, deckY, -24f, 13.8f, 0.28f, DefaultEmissiveClamp);
+                SpawnStonePlinth(host, "Plinth_GateRidgeObelisk_L", -90f, 282f, 4.4f, -18f, 4.4f, solarAccent: true);
+                SpawnCleared(host, ridgeObelisk, -90f, 282f, gatePlinthY, 24f, 13.8f, 0.18f, DefaultEmissiveClamp);
+                SpawnStonePlinth(host, "Plinth_GateRidgeObelisk_R", 90f, 282f, 4.4f, -18f, 4.4f, solarAccent: false);
+                SpawnCleared(host, ridgeObelisk, 90f, 282f, gatePlinthY, -24f, 13.8f, 0.18f, DefaultEmissiveClamp);
             }
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_penumbra_engine_altar", out PlanetaryDriveAssetSpec engineAltar))
-                SpawnCleared(host, engineAltar, -58f, 256f, deckY, 90f, 6.2f, 0.14f, DefaultEmissiveClamp);
+                SpawnCleared(host, engineAltar, -56f, 218f, deckY, 90f, 6.2f, 0.14f, DefaultEmissiveClamp);
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_sanctuary_stone_braziers", out PlanetaryDriveAssetSpec brazier))
             {
-                SpawnCleared(host, brazier, -28f, 266f, deckY, 0f, 3.6f, 0.08f);
-                SpawnCleared(host, brazier, 28f, 266f, deckY, 0f, 3.6f, 0.08f);
+                SpawnCleared(host, brazier, -28f, 276f, deckY, 0f, 3.6f, 0.08f);
+                SpawnCleared(host, brazier, 28f, 276f, deckY, 0f, 3.6f, 0.08f);
             }
 
             IReadOnlyList<PlanetaryDriveAssetSpec> gatePrisms = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
@@ -591,9 +600,17 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_sanctuary_stone_braziers", out PlanetaryDriveAssetSpec brazier))
             {
+                Func<float, float, float> arenaPlinthY = (_, _) => 5.0f;
                 float[] ringAngs = { 35f, 145f, 215f, 325f };
                 for (int i = 0; i < ringAngs.Length; i++)
-                    SpawnPolar(host, brazier, ax, az, 64f, ringAngs[i], groundY, faceCenter: true, 4.8f, 0.45f);
+                {
+                    float rad = ringAngs[i] * Mathf.Deg2Rad;
+                    float px = ax + Mathf.Cos(rad) * 64f;
+                    float pz = az + Mathf.Sin(rad) * 64f;
+                    bool solarSide = px < 0f;
+                    SpawnStonePlinth(host, $"Plinth_CathedralBrazier_{i + 1:00}", px, pz, 5.0f, -18f, 2.6f, solarSide);
+                    SpawnPolar(host, brazier, ax, az, 64f, ringAngs[i], arenaPlinthY, faceCenter: true, 4.8f, 0.10f);
+                }
             }
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_nebula_waterfall_a", out PlanetaryDriveAssetSpec waterfall))
@@ -659,6 +676,109 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         private static Transform EnsureSubGroup(Transform parent, string name)
         {
             return PlanetaryDriveKitDresserBase.EnsureChildRoot(parent, name, out _);
+        }
+
+        private static Material s_plinthBasaltMat;
+        private static Material s_plinthGoldTrimMat;
+        private static Material s_plinthVioletTrimMat;
+
+        private static Material GetPlinthMaterial(ref Material cache, string name, Color albedo, float metallic, float smoothness, Color? emission, string texPath)
+        {
+            if (cache != null) return cache;
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit")
+                     ?? Shader.Find("Universal Render Pipeline/Simple Lit")
+                     ?? Shader.Find("Standard");
+            var mat = sh != null ? new Material(sh) : new Material(Shader.Find("Sprites/Default"));
+            mat.name = name;
+            mat.hideFlags = HideFlags.DontSave;
+            if (!string.IsNullOrEmpty(texPath))
+            {
+                Texture2D tex = Resources.Load<Texture2D>(texPath);
+                if (tex != null)
+                {
+                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                    if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+                }
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", albedo);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", albedo);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (emission.HasValue && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emission.Value);
+            }
+            cache = mat;
+            return mat;
+        }
+
+        private static void SpawnStonePlinth(
+            Transform parent,
+            string name,
+            float x,
+            float z,
+            float topY,
+            float bottomY,
+            float radius,
+            bool solarAccent)
+        {
+            if (parent == null || topY <= bottomY + 0.1f) return;
+
+            var bodyMat = GetPlinthMaterial(
+                ref s_plinthBasaltMat,
+                "MAT_EclipseDresser_PlinthBasalt",
+                new Color(0.16f, 0.14f, 0.22f, 1f),
+                0.28f,
+                0.42f,
+                null,
+                "Textures/PBR/mat_basalt_ore");
+            var trimMat = solarAccent
+                ? GetPlinthMaterial(
+                    ref s_plinthGoldTrimMat,
+                    "MAT_EclipseDresser_PlinthGold",
+                    new Color(0.96f, 0.78f, 0.34f, 1f),
+                    0.72f,
+                    0.78f,
+                    new Color(0.88f, 0.64f, 0.20f) * 0.65f,
+                    null)
+                : GetPlinthMaterial(
+                    ref s_plinthVioletTrimMat,
+                    "MAT_EclipseDresser_PlinthViolet",
+                    new Color(0.58f, 0.30f, 0.94f, 1f),
+                    0.46f,
+                    0.78f,
+                    new Color(0.56f, 0.26f, 0.96f) * 0.85f,
+                    null);
+
+            float height = topY - bottomY;
+            float midY = (topY + bottomY) * 0.5f;
+
+            var pier = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pier.name = name;
+            var pCol = pier.GetComponent<Collider>();
+            if (pCol != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(pCol);
+                else UnityEngine.Object.DestroyImmediate(pCol);
+            }
+            pier.transform.SetParent(parent, false);
+            pier.transform.position = new Vector3(x, midY, z);
+            pier.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
+            pier.GetComponent<MeshRenderer>().sharedMaterial = bodyMat;
+
+            var cap = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cap.name = name + "_Cap";
+            var cCol = cap.GetComponent<Collider>();
+            if (cCol != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(cCol);
+                else UnityEngine.Object.DestroyImmediate(cCol);
+            }
+            cap.transform.SetParent(parent, false);
+            cap.transform.position = new Vector3(x, topY - 0.18f, z);
+            cap.transform.localScale = new Vector3(radius * 2.18f, 0.20f, radius * 2.18f);
+            cap.GetComponent<MeshRenderer>().sharedMaterial = trimMat;
         }
 
         private static float SampleDeckOrSculptedY(float x, float z)

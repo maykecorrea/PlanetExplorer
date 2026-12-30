@@ -89,14 +89,87 @@ namespace PlanetDiscover.Presentation.Environment
             }
         }
 
+        private readonly struct MaterialVariantKey : IEquatable<MaterialVariantKey>
+        {
+            public readonly int SrcInstanceId;
+            public readonly int TintKey;
+            public readonly int ClampKey;
+
+            public MaterialVariantKey(int srcInstanceId, int tintKey, int clampKey)
+            {
+                SrcInstanceId = srcInstanceId;
+                TintKey = tintKey;
+                ClampKey = clampKey;
+            }
+
+            public bool Equals(MaterialVariantKey other)
+            {
+                return SrcInstanceId == other.SrcInstanceId
+                    && TintKey == other.TintKey
+                    && ClampKey == other.ClampKey;
+            }
+
+            public override bool Equals(object obj) => obj is MaterialVariantKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int h = SrcInstanceId;
+                    h = (h * 397) ^ TintKey;
+                    h = (h * 397) ^ ClampKey;
+                    return h;
+                }
+            }
+        }
+
+        private readonly struct MaterialVariantOrigin
+        {
+            public readonly Material Source;
+            public readonly int TintKey;
+            public readonly int ClampKey;
+            public readonly Color Tint;
+            public readonly float ClampValue;
+
+            public MaterialVariantOrigin(Material source, int tintKey, int clampKey, Color tint, float clampValue)
+            {
+                Source = source;
+                TintKey = tintKey;
+                ClampKey = clampKey;
+                Tint = tint;
+                ClampValue = clampValue;
+            }
+        }
+
         private static readonly Dictionary<string, Dictionary<string, Material>> s_envKitMatCache =
             new Dictionary<string, Dictionary<string, Material>>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<MaterialVariantKey, Material> s_variantMatCache =
+            new Dictionary<MaterialVariantKey, Material>();
+        private static readonly Dictionary<int, MaterialVariantOrigin> s_variantOrigins =
+            new Dictionary<int, MaterialVariantOrigin>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticCaches()
+        {
+            ClearCache();
+        }
 
         /// <summary>
-        /// Clears cached Resources prefabs, measured native bounds, and missing-asset tracking.
+        /// Clears cached Resources prefabs, measured native bounds, missing-asset tracking,
+        /// and disposes cached tinted/clamped DriveKit material clones.
         /// </summary>
         public static void ClearCache()
         {
+            foreach (var kv in s_variantMatCache)
+            {
+                Material m = kv.Value;
+                if (m == null) continue;
+                if (Application.isPlaying) Object.Destroy(m);
+                else Object.DestroyImmediate(m);
+            }
+            s_variantMatCache.Clear();
+            s_variantOrigins.Clear();
+
             s_prefabCache.Clear();
             s_boundsCache.Clear();
             s_missingPaths.Clear();
@@ -156,21 +229,32 @@ namespace PlanetDiscover.Presentation.Environment
             float safeX = SafeFinite(x, 0f);
             float safeZ = SafeFinite(z, 0f);
             float safeEmbed = SafeFinite(embedMeters, 0f);
+            float safePitch = SafeFinite(pitchDeg, 0f);
+            float safeYaw = SafeFinite(yawDeg, 0f);
+            float safeRoll = SafeFinite(rollDeg, 0f);
             float groundY = sampleGroundY != null ? SafeFinite(sampleGroundY(safeX, safeZ), 0f) : 0f;
-            float groundedY = groundY - safeEmbed - bounds.MinLocalY * scale;
 
             go.transform.localScale = Vector3.one * scale;
-            go.transform.rotation = Quaternion.Euler(
-                SafeFinite(pitchDeg, 0f),
-                SafeFinite(yawDeg, 0f),
-                SafeFinite(rollDeg, 0f));
+            go.transform.rotation = Quaternion.Euler(safePitch, safeYaw, safeRoll);
+
+            float groundedY;
+            if (Mathf.Abs(safePitch) > 0.01f || Mathf.Abs(safeRoll) > 0.01f)
+            {
+                go.transform.position = new Vector3(safeX, groundY, safeZ);
+                float rotatedMinLocalY = MeasureWorldMinY(go) - groundY;
+                groundedY = float.IsNaN(rotatedMinLocalY) || float.IsInfinity(rotatedMinLocalY)
+                    ? (groundY - safeEmbed - bounds.MinLocalY * scale)
+                    : (groundY - safeEmbed - rotatedMinLocalY);
+            }
+            else
+            {
+                groundedY = groundY - safeEmbed - bounds.MinLocalY * scale;
+            }
             go.transform.position = new Vector3(safeX, groundedY, safeZ);
 
-            if (tint.HasValue)
-                TintInstanceMaterials(go, tint.Value);
-
-            if (emissiveClamp >= 0f && !float.IsNaN(emissiveClamp) && !float.IsInfinity(emissiveClamp))
-                ClampEmission(go, emissiveClamp);
+            bool hasClamp = emissiveClamp >= 0f && !float.IsNaN(emissiveClamp) && !float.IsInfinity(emissiveClamp);
+            if (tint.HasValue || hasClamp)
+                ApplyMaterialVariants(go, tint, hasClamp ? emissiveClamp : -1f);
 
             if (disableShadowsOnSmallFlora && spec.IsSmallFlora)
             {
@@ -187,6 +271,7 @@ namespace PlanetDiscover.Presentation.Environment
         }
 
         public const float DefaultScatterMinSpacing = 2.6f;
+        public const float DefaultEmissiveClamp = 1.95f;
 
         /// <summary>
         /// Deterministically scatters up to <paramref name="count"/> DriveKit instances in a ring annulus
@@ -210,7 +295,8 @@ namespace PlanetDiscover.Presentation.Environment
             float embedMeters = 0.08f,
             float maxTiltDeg = 6f,
             Color? tint = null,
-            float minSpacing = DefaultScatterMinSpacing)
+            float minSpacing = DefaultScatterMinSpacing,
+            float emissiveClamp = DefaultEmissiveClamp)
         {
             if (parent == null || specs == null || specs.Count == 0 || count <= 0)
                 return 0;
@@ -271,7 +357,8 @@ namespace PlanetDiscover.Presentation.Environment
                     embedMeters,
                     pitch,
                     roll,
-                    tint);
+                    tint,
+                    emissiveClamp: emissiveClamp);
 
                 if (instance != null)
                 {
@@ -458,17 +545,39 @@ namespace PlanetDiscover.Presentation.Environment
 
         /// <summary>
         /// Softly multiplies instance material <c>_BaseColor</c> / <c>_Color</c> RGB channels by
-        /// <paramref name="tint"/> (preserving alpha) without ever mutating shared prefab materials.
-        /// Safe in both EditMode and PlayMode.
+        /// <paramref name="tint"/> (preserving alpha) using a shared variant cache keyed by
+        /// <c>(src.GetInstanceID(), tintKey, clampKey)</c> without mutating shared prefab materials.
         /// </summary>
         public static void TintInstanceMaterials(GameObject go, Color tint)
+        {
+            ApplyMaterialVariants(go, tint, -1f);
+        }
+
+        /// <summary>
+        /// Clamps <c>_EmissionColor</c> peak RGB intensity to <paramref name="maxIntensity"/> using a
+        /// shared variant cache keyed by <c>(src.GetInstanceID(), tintKey, clampKey)</c> without mutating
+        /// shared prefab materials.
+        /// </summary>
+        public static void ClampEmission(GameObject go, float maxIntensity)
+        {
+            float maxVal = Mathf.Max(0f, SafeFinite(maxIntensity, 0f));
+            ApplyMaterialVariants(go, null, maxVal);
+        }
+
+        private static void ApplyMaterialVariants(GameObject go, Color? requestedTint, float requestedClamp)
         {
             if (go == null)
                 return;
 
-            Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
-            Dictionary<Material, Material> cloned = null;
+            bool applyTint = requestedTint.HasValue;
+            bool applyClamp = requestedClamp >= 0f && !float.IsNaN(requestedClamp) && !float.IsInfinity(requestedClamp);
+            if (!applyTint && !applyClamp)
+                return;
 
+            Color tintVal = applyTint ? requestedTint.Value : Color.white;
+            float clampVal = applyClamp ? Mathf.Max(0f, SafeFinite(requestedClamp, 0f)) : -1f;
+
+            Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
@@ -484,33 +593,61 @@ namespace PlanetDiscover.Presentation.Environment
 
                 for (int m = 0; m < shared.Length; m++)
                 {
-                    Material src = shared[m];
-                    if (src == null)
+                    Material current = shared[m];
+                    if (current == null)
                         continue;
 
-                    bool hasBase = src.HasProperty(PropBaseColor);
-                    bool hasColor = src.HasProperty(PropColor);
-                    if (!hasBase && !hasColor)
+                    Material rootSrc = current;
+                    int effTintKey = 0;
+                    Color effTint = Color.white;
+                    int effClampKey = -1;
+                    float effClamp = -1f;
+
+                    if (s_variantOrigins.TryGetValue(current.GetInstanceID(), out MaterialVariantOrigin origin) && origin.Source != null)
+                    {
+                        rootSrc = origin.Source;
+                        effTintKey = origin.TintKey;
+                        effTint = origin.Tint;
+                        effClampKey = origin.ClampKey;
+                        effClamp = origin.ClampValue;
+                    }
+
+                    if (applyTint)
+                    {
+                        bool hasBase = rootSrc.HasProperty(PropBaseColor);
+                        bool hasColor = rootSrc.HasProperty(PropColor);
+                        if (hasBase || hasColor)
+                        {
+                            effTint = effTintKey != 0 ? MultiplyRgbPreserveAlpha(effTint, tintVal) : tintVal;
+                            effTintKey = QuantizeTintKey(effTint);
+                        }
+                    }
+
+                    if (applyClamp && rootSrc.HasProperty(PropEmissionColor))
+                    {
+                        Color em = rootSrc.GetColor(PropEmissionColor);
+                        float peak = Mathf.Max(em.r, Mathf.Max(em.g, em.b));
+                        if (!float.IsNaN(peak) && !float.IsInfinity(peak) && peak > clampVal)
+                        {
+                            if (effClampKey < 0 || clampVal < effClamp)
+                            {
+                                effClamp = clampVal;
+                                effClampKey = QuantizeClampKey(clampVal);
+                            }
+                        }
+                    }
+
+                    if (effTintKey == 0 && effClampKey < 0)
                         continue;
 
-                    if (cloned == null)
-                        cloned = new Dictionary<Material, Material>();
+                    var key = new MaterialVariantKey(rootSrc.GetInstanceID(), effTintKey, effClampKey);
+                    Material variant = GetOrCreateVariantMaterial(rootSrc, key, effTint, effClamp);
+                    if (variant == current)
+                        continue;
+
                     if (replacement == null)
                         replacement = (Material[])shared.Clone();
-
-                    Material inst = GetOrCloneMaterial(src, cloned);
-                    if (hasBase)
-                    {
-                        Color orig = inst.GetColor(PropBaseColor);
-                        inst.SetColor(PropBaseColor, MultiplyRgbPreserveAlpha(orig, tint));
-                    }
-                    if (hasColor)
-                    {
-                        Color orig = inst.GetColor(PropColor);
-                        inst.SetColor(PropColor, MultiplyRgbPreserveAlpha(orig, tint));
-                    }
-
-                    replacement[m] = inst;
+                    replacement[m] = variant;
                     modified = true;
                 }
 
@@ -519,72 +656,77 @@ namespace PlanetDiscover.Presentation.Environment
             }
         }
 
-        /// <summary>
-        /// Clamps <c>_EmissionColor</c> peak RGB intensity to <paramref name="maxIntensity"/> on any
-        /// emissive instance material without mutating shared prefab materials.
-        /// Safe in both EditMode and PlayMode.
-        /// </summary>
-        public static void ClampEmission(GameObject go, float maxIntensity)
+        private static Material GetOrCreateVariantMaterial(Material rootSrc, MaterialVariantKey key, Color effTint, float effClamp)
         {
-            if (go == null)
-                return;
+            if (s_variantMatCache.TryGetValue(key, out Material cached) && cached != null)
+                return cached;
 
-            float maxVal = Mathf.Max(0f, SafeFinite(maxIntensity, 0f));
-            Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
-            Dictionary<Material, Material> cloned = null;
-
-            for (int i = 0; i < renderers.Length; i++)
+            var inst = new Material(rootSrc)
             {
-                Renderer r = renderers[i];
-                if (r == null)
-                    continue;
+                name = rootSrc.name + "_DKInst",
+                hideFlags = HideFlags.DontSave
+            };
 
-                Material[] shared = r.sharedMaterials;
-                if (shared == null || shared.Length == 0)
-                    continue;
-
-                bool modified = false;
-                Material[] replacement = null;
-
-                for (int m = 0; m < shared.Length; m++)
+            if (key.TintKey != 0)
+            {
+                if (inst.HasProperty(PropBaseColor))
                 {
-                    Material src = shared[m];
-                    if (src == null || !src.HasProperty(PropEmissionColor))
-                        continue;
+                    Color orig = inst.GetColor(PropBaseColor);
+                    inst.SetColor(PropBaseColor, MultiplyRgbPreserveAlpha(orig, effTint));
+                }
+                if (inst.HasProperty(PropColor))
+                {
+                    Color orig = inst.GetColor(PropColor);
+                    inst.SetColor(PropColor, MultiplyRgbPreserveAlpha(orig, effTint));
+                }
+            }
 
-                    Color em = src.GetColor(PropEmissionColor);
-                    float peak = Mathf.Max(em.r, Mathf.Max(em.g, em.b));
-                    if (float.IsNaN(peak) || float.IsInfinity(peak))
-                        continue;
-                    if (peak <= maxVal)
-                        continue;
-
-                    if (cloned == null)
-                        cloned = new Dictionary<Material, Material>();
-                    if (replacement == null)
-                        replacement = (Material[])shared.Clone();
-
-                    Material inst = GetOrCloneMaterial(src, cloned);
-                    if (maxVal <= 0f)
+            if (key.ClampKey >= 0 && inst.HasProperty(PropEmissionColor))
+            {
+                Color em = inst.GetColor(PropEmissionColor);
+                float peak = Mathf.Max(em.r, Mathf.Max(em.g, em.b));
+                if (!float.IsNaN(peak) && !float.IsInfinity(peak) && peak > effClamp)
+                {
+                    if (effClamp <= 0f)
                     {
                         inst.SetColor(PropEmissionColor, Color.black);
                         inst.DisableKeyword("_EMISSION");
                     }
                     else
                     {
-                        float factor = maxVal / peak;
+                        float factor = effClamp / peak;
                         inst.SetColor(
                             PropEmissionColor,
                             new Color(em.r * factor, em.g * factor, em.b * factor, em.a));
                     }
-
-                    replacement[m] = inst;
-                    modified = true;
                 }
-
-                if (modified)
-                    r.sharedMaterials = replacement;
             }
+
+            s_variantMatCache[key] = inst;
+            s_variantOrigins[inst.GetInstanceID()] = new MaterialVariantOrigin(rootSrc, key.TintKey, key.ClampKey, effTint, effClamp);
+            return inst;
+        }
+
+        private static int QuantizeTintKey(Color c)
+        {
+            unchecked
+            {
+                int r = Mathf.Clamp(Mathf.RoundToInt(SafeFinite(c.r, 1f) * 100f), 0, 1000);
+                int g = Mathf.Clamp(Mathf.RoundToInt(SafeFinite(c.g, 1f) * 100f), 0, 1000);
+                int b = Mathf.Clamp(Mathf.RoundToInt(SafeFinite(c.b, 1f) * 100f), 0, 1000);
+                if (r == 100 && g == 100 && b == 100) return 0;
+                uint h = 2166136261u;
+                h = (h ^ (uint)r) * 16777619u;
+                h = (h ^ (uint)g) * 16777619u;
+                h = (h ^ (uint)b) * 16777619u;
+                int key = (int)(h & 0x7FFFFFFFu);
+                return key == 0 ? 1 : key;
+            }
+        }
+
+        private static int QuantizeClampKey(float maxIntensity)
+        {
+            return Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0f, SafeFinite(maxIntensity, 0f)) * 1000f), 0, 100000);
         }
 
         private static GameObject LoadPrefabCached(string resourcePath)
@@ -616,6 +758,38 @@ namespace PlanetDiscover.Presentation.Environment
             CachedPrefabBounds measured = MeasureLocalBounds(instance);
             s_boundsCache[resourcePath] = measured;
             return measured;
+        }
+
+        private static float MeasureWorldMinY(GameObject root)
+        {
+            bool hasBounds = false;
+            float minY = 0f;
+            float maxY = 0f;
+
+            MeshFilter[] filters = root.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                MeshFilter mf = filters[i];
+                if (mf == null || mf.sharedMesh == null)
+                    continue;
+
+                EncapsulateMeshBounds(mf.sharedMesh.bounds, mf.transform.localToWorldMatrix, ref hasBounds, ref minY, ref maxY);
+            }
+
+            if (!hasBounds)
+            {
+                SkinnedMeshRenderer[] skinned = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                for (int i = 0; i < skinned.Length; i++)
+                {
+                    SkinnedMeshRenderer smr = skinned[i];
+                    if (smr == null || smr.sharedMesh == null)
+                        continue;
+
+                    EncapsulateMeshBounds(smr.sharedMesh.bounds, smr.transform.localToWorldMatrix, ref hasBounds, ref minY, ref maxY);
+                }
+            }
+
+            return hasBounds ? SafeFinite(minY, float.NaN) : float.NaN;
         }
 
         private static CachedPrefabBounds MeasureLocalBounds(GameObject root)
@@ -707,19 +881,6 @@ namespace PlanetDiscover.Presentation.Environment
                     if (p.y > maxY) maxY = p.y;
                 }
             }
-        }
-
-        private static Material GetOrCloneMaterial(Material src, Dictionary<Material, Material> cloned)
-        {
-            if (cloned.TryGetValue(src, out Material existing))
-                return existing;
-
-            var inst = new Material(src)
-            {
-                name = src.name + "_DKInst"
-            };
-            cloned[src] = inst;
-            return inst;
         }
 
         private static Color MultiplyRgbPreserveAlpha(Color orig, Color tint)

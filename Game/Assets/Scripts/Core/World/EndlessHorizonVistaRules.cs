@@ -239,6 +239,7 @@ namespace PlanetDiscover.Core.World
     public static class EndlessHorizonVistaRules
     {
         public const float MinFarClipMeters = 3600f;
+        public const float VisualSkirtInnerRadiusMeters = 494f;
         public const float MaxGroundMistOpacity = 0.42f;
         public const float MaxCloudVeilOpacity = 0.62f;
         public const string PanoramicCloudsTextureResource = "Textures/Environment/HorizonAAA/tex_aaa_ethereal_horizon_clouds";
@@ -519,7 +520,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase1_KharDunSteppe,
             ExpanseStyle = VistaExpanseStyle.DrySteppePlain,
-            ExpanseInnerRadiusMeters = 540f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2800f,
             ExpanseBaseYOffsetMeters = -0.35f,
             ExpanseColor = new VistaRgba(0.28f, 0.22f, 0.18f),
@@ -530,7 +531,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(1.26f, 1.14f, 0.98f),
             CloudShadow = new VistaRgba(0.50f, 0.50f, 0.62f),
             MoonTint = new VistaRgba(0.86f, 0.84f, 0.96f),
-            EmberAccent = new VistaRgba(4.0f, 1.3f, 0.35f),
+            EmberAccent = new VistaRgba(2.20f, 0.72f, 0.19f),
             SkyFillColor = new VistaRgba(0.58f, 0.70f, 1.0f),
             SkyFillIntensity = 0.24f,
             CloudCover = 0.42f,
@@ -557,7 +558,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase2_VaelMoraEmeraldValley,
             ExpanseStyle = VistaExpanseStyle.ShimmeringLakeValley,
-            ExpanseInnerRadiusMeters = 560f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2900f,
             ExpanseBaseYOffsetMeters = -1.15f, // Continua o espelho d'agua turquesa-esmeralda alem das margens
             ExpanseColor = new VistaRgba(0.20f, 0.36f, 0.38f),
@@ -595,7 +596,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase3_FerrumIXVolcanicHorizon,
             ExpanseStyle = VistaExpanseStyle.MoltenAshSea,
-            ExpanseInnerRadiusMeters = 550f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2850f,
             ExpanseBaseYOffsetMeters = -3.6f,
             ExpanseColor = new VistaRgba(0.22f, 0.13f, 0.10f),
@@ -606,7 +607,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(1.24f, 0.76f, 0.46f),
             CloudShadow = new VistaRgba(0.28f, 0.18f, 0.20f),
             MoonTint = new VistaRgba(0.96f, 0.74f, 0.58f),
-            EmberAccent = new VistaRgba(4.2f, 1.35f, 0.28f),
+            EmberAccent = new VistaRgba(2.20f, 0.71f, 0.15f),
             SkyFillColor = new VistaRgba(0.96f, 0.56f, 0.34f),
             SkyFillIntensity = 0.24f,
             CloudCover = 0.52f,
@@ -633,7 +634,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase4_NoZeroChronoHorizon,
             ExpanseStyle = VistaExpanseStyle.ChronoCloudAbyss,
-            ExpanseInnerRadiusMeters = 550f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2900f,
             ExpanseBaseYOffsetMeters = -8.0f,
             ExpanseColor = new VistaRgba(0.08f, 0.07f, 0.18f),
@@ -644,7 +645,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(0.76f, 0.66f, 1.18f),
             CloudShadow = new VistaRgba(0.16f, 0.14f, 0.34f),
             MoonTint = new VistaRgba(0.56f, 0.90f, 1.00f),
-            EmberAccent = new VistaRgba(0.35f, 2.2f, 2.8f),
+            EmberAccent = new VistaRgba(0.28f, 1.73f, 2.20f),
             SkyFillColor = new VistaRgba(0.52f, 0.68f, 1.00f),
             SkyFillIntensity = 0.26f,
             CloudCover = 0.46f,
@@ -671,7 +672,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase5_MiragemMirrorHorizon,
             ExpanseStyle = VistaExpanseStyle.MirrorGlassDesert,
-            ExpanseInnerRadiusMeters = 550f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2880f,
             ExpanseBaseYOffsetMeters = -2.2f,
             ExpanseColor = new VistaRgba(0.32f, 0.54f, 0.60f),
@@ -682,7 +683,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(1.22f, 1.12f, 1.02f),
             CloudShadow = new VistaRgba(0.38f, 0.56f, 0.68f),
             MoonTint = new VistaRgba(0.74f, 0.98f, 1.00f),
-            EmberAccent = new VistaRgba(0.50f, 2.25f, 2.15f),
+            EmberAccent = new VistaRgba(0.49f, 2.20f, 2.10f),
             SkyFillColor = new VistaRgba(0.56f, 0.88f, 0.92f),
             SkyFillIntensity = 0.28f,
             CloudCover = 0.44f,
@@ -709,7 +710,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase6_SelvaVyrCanopyHorizon,
             ExpanseStyle = VistaExpanseStyle.MistyRainforestBasin,
-            ExpanseInnerRadiusMeters = 550f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2860f,
             ExpanseBaseYOffsetMeters = -3.0f,
             ExpanseColor = new VistaRgba(0.10f, 0.24f, 0.20f),
@@ -758,7 +759,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(1.22f, 1.10f, 1.16f),
             CloudShadow = new VistaRgba(0.36f, 0.40f, 0.60f),
             MoonTint = new VistaRgba(0.84f, 0.90f, 1.00f),
-            EmberAccent = new VistaRgba(0.90f, 1.55f, 2.40f),
+            EmberAccent = new VistaRgba(0.83f, 1.42f, 2.20f),
             SkyFillColor = new VistaRgba(0.66f, 0.78f, 1.00f),
             SkyFillIntensity = 0.28f,
             CloudCover = 0.55f,
@@ -785,7 +786,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase7_FendaDestrocosRiftHorizon,
             ExpanseStyle = VistaExpanseStyle.ChronoCloudAbyss,
-            ExpanseInnerRadiusMeters = 560f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2920f,
             ExpanseBaseYOffsetMeters = -9.5f,
             ExpanseColor = new VistaRgba(0.05f, 0.09f, 0.17f),
@@ -796,7 +797,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(0.72f, 0.88f, 1.12f),
             CloudShadow = new VistaRgba(0.10f, 0.18f, 0.32f),
             MoonTint = new VistaRgba(0.74f, 0.90f, 1.00f),
-            EmberAccent = new VistaRgba(0.35f, 1.85f, 2.60f),
+            EmberAccent = new VistaRgba(0.30f, 1.57f, 2.20f),
             SkyFillColor = new VistaRgba(0.52f, 0.74f, 1.00f),
             SkyFillIntensity = 0.24f,
             CloudCover = 0.48f,
@@ -823,7 +824,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase8_EclipsePerpetuoTwinSunHorizon,
             ExpanseStyle = VistaExpanseStyle.AstralMistSea,
-            ExpanseInnerRadiusMeters = 560f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2940f,
             ExpanseBaseYOffsetMeters = -4.2f,
             ExpanseColor = new VistaRgba(0.14f, 0.12f, 0.22f),
@@ -834,7 +835,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(1.22f, 0.92f, 0.64f),
             CloudShadow = new VistaRgba(0.22f, 0.14f, 0.34f),
             MoonTint = new VistaRgba(0.88f, 0.72f, 1.00f),
-            EmberAccent = new VistaRgba(3.40f, 1.80f, 0.45f),
+            EmberAccent = new VistaRgba(2.20f, 1.16f, 0.29f),
             SkyFillColor = new VistaRgba(0.74f, 0.58f, 0.92f),
             SkyFillIntensity = 0.26f,
             CloudCover = 0.48f,
@@ -861,7 +862,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase9_MarDeNevoaIonicHorizon,
             ExpanseStyle = VistaExpanseStyle.ShimmeringLakeValley,
-            ExpanseInnerRadiusMeters = 560f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2920f,
             ExpanseBaseYOffsetMeters = -2.4f,
             ExpanseColor = new VistaRgba(0.08f, 0.18f, 0.26f),
@@ -872,7 +873,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(0.84f, 1.04f, 1.12f),
             CloudShadow = new VistaRgba(0.14f, 0.28f, 0.38f),
             MoonTint = new VistaRgba(0.66f, 0.96f, 1.00f),
-            EmberAccent = new VistaRgba(0.40f, 2.35f, 2.45f),
+            EmberAccent = new VistaRgba(0.36f, 2.11f, 2.20f),
             SkyFillColor = new VistaRgba(0.42f, 0.78f, 0.88f),
             SkyFillIntensity = 0.26f,
             CloudCover = 0.58f,
@@ -899,7 +900,7 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Phase10_CoracaoAnuFracturedHorizon,
             ExpanseStyle = VistaExpanseStyle.ChronoCloudAbyss,
-            ExpanseInnerRadiusMeters = 560f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2940f,
             ExpanseBaseYOffsetMeters = -7.5f,
             ExpanseColor = new VistaRgba(0.16f, 0.12f, 0.24f),
@@ -910,7 +911,7 @@ namespace PlanetDiscover.Core.World
             CloudLit = new VistaRgba(1.18f, 0.96f, 0.72f),
             CloudShadow = new VistaRgba(0.26f, 0.16f, 0.38f),
             MoonTint = new VistaRgba(0.96f, 0.84f, 1.00f),
-            EmberAccent = new VistaRgba(3.60f, 2.20f, 0.55f),
+            EmberAccent = new VistaRgba(2.20f, 1.34f, 0.34f),
             SkyFillColor = new VistaRgba(0.76f, 0.62f, 0.94f),
             SkyFillIntensity = 0.28f,
             CloudCover = 0.52f,
@@ -937,29 +938,29 @@ namespace PlanetDiscover.Core.World
         {
             Biome = EndlessHorizonBiome.Epilogue_PortoLivreGoldenHorizon,
             ExpanseStyle = VistaExpanseStyle.ShimmeringLakeValley,
-            ExpanseInnerRadiusMeters = 560f,
+            ExpanseInnerRadiusMeters = 520f,
             ExpanseOuterRadiusMeters = 2940f,
-            ExpanseBaseYOffsetMeters = -1.6f,
-            ExpanseColor = new VistaRgba(0.18f, 0.42f, 0.58f),
-            SkyZenith = new VistaRgba(0.22f, 0.46f, 0.78f),
-            SkyHorizonCool = new VistaRgba(0.62f, 0.78f, 0.92f),
-            SkyHorizonWarm = new VistaRgba(1.28f, 0.98f, 0.64f),
-            SkyBelow = new VistaRgba(0.40f, 0.56f, 0.68f),
-            CloudLit = new VistaRgba(1.28f, 1.16f, 0.98f),
-            CloudShadow = new VistaRgba(0.46f, 0.56f, 0.72f),
-            MoonTint = new VistaRgba(0.98f, 0.92f, 0.80f),
-            EmberAccent = new VistaRgba(2.80f, 1.90f, 0.85f),
-            SkyFillColor = new VistaRgba(0.68f, 0.82f, 0.96f),
+            ExpanseBaseYOffsetMeters = -2.2f,
+            ExpanseColor = new VistaRgba(0.32f, 0.30f, 0.38f),
+            SkyZenith = new VistaRgba(0.18f, 0.24f, 0.48f),
+            SkyHorizonCool = new VistaRgba(0.76f, 0.56f, 0.52f),
+            SkyHorizonWarm = new VistaRgba(1.24f, 0.78f, 0.44f),
+            SkyBelow = new VistaRgba(0.44f, 0.32f, 0.34f),
+            CloudLit = new VistaRgba(1.26f, 0.90f, 0.62f),
+            CloudShadow = new VistaRgba(0.42f, 0.34f, 0.46f),
+            MoonTint = new VistaRgba(1.00f, 0.86f, 0.66f),
+            EmberAccent = new VistaRgba(2.20f, 1.38f, 0.56f),
+            SkyFillColor = new VistaRgba(0.96f, 0.72f, 0.56f),
             SkyFillIntensity = 0.30f,
-            CloudCover = 0.40f,
-            SkyExposure = 1.06f,
+            CloudCover = 0.42f,
+            SkyExposure = 1.04f,
             LandmarkAngleRad = 0.74f,
             Layers = new[]
             {
-                new VistaLayerProfile("PL_Vista_1_CoastalHeadlands", VistaSilhouetteStyle.RollingHills, 790f, 16f, 64f, 1.50f, new VistaRgba(0.20f, 0.34f, 0.28f), 0.22f, 0.14f, 320, 1.9f),
-                new VistaLayerProfile("PL_Vista_2_EmeraldTerraces", VistaSilhouetteStyle.GiantCanopyRidges, 1240f, 36f, 148f, 1.10f, new VistaRgba(0.22f, 0.38f, 0.36f), 0.42f, 0.34f, 400, 5.8f),
-                new VistaLayerProfile("PL_Vista_3_HarborMesas", VistaSilhouetteStyle.MesaPlateaus, 1830f, 70f, 265f, 0.68f, new VistaRgba(0.36f, 0.44f, 0.50f), 0.58f, 0.54f, 480, 9.0f),
-                new VistaLayerProfile("PL_Vista_4_DawnPeaks", VistaSilhouetteStyle.AlpinePeaks, 2560f, 118f, 400f, 0.98f, new VistaRgba(0.46f, 0.56f, 0.68f), 0.74f, 0.74f, 520, 4.2f),
+                new VistaLayerProfile("PL_Vista_1_CoastalHeadlands", VistaSilhouetteStyle.RollingHills, 790f, 16f, 64f, 1.50f, new VistaRgba(0.24f, 0.24f, 0.22f), 0.22f, 0.14f, 320, 1.9f),
+                new VistaLayerProfile("PL_Vista_2_EmeraldTerraces", VistaSilhouetteStyle.GiantCanopyRidges, 1240f, 36f, 148f, 1.10f, new VistaRgba(0.30f, 0.28f, 0.30f), 0.42f, 0.34f, 400, 5.8f),
+                new VistaLayerProfile("PL_Vista_3_HarborMesas", VistaSilhouetteStyle.MesaPlateaus, 1830f, 70f, 265f, 0.68f, new VistaRgba(0.44f, 0.34f, 0.36f), 0.58f, 0.54f, 480, 9.0f),
+                new VistaLayerProfile("PL_Vista_4_DawnPeaks", VistaSilhouetteStyle.AlpinePeaks, 2560f, 118f, 400f, 0.98f, new VistaRgba(0.56f, 0.42f, 0.44f), 0.74f, 0.74f, 520, 4.2f),
             },
             MistBands = new[]
             {
@@ -967,8 +968,8 @@ namespace PlanetDiscover.Core.World
                 new VistaMistBandSpec(1530f, 118f, 0.38f, 0.014f),
                 new VistaMistBandSpec(2180f, 174f, 0.32f, 0.018f),
             },
-            GroundMist = new VistaGroundMistBlanketSpec(495f, 1340f, 0.9f, 0.24f, 0.012f, new VistaRgba(0.68f, 0.80f, 0.92f), new VistaRgba(1.24f, 0.96f, 0.68f)),
-            CloudVeil = new VistaCloudVeilSpec(2880f, -32f, 600f, 0.46f, 0.004f, 3f, new VistaRgba(0.76f, 0.86f, 0.96f), new VistaRgba(1.28f, 1.02f, 0.76f)),
+            GroundMist = new VistaGroundMistBlanketSpec(495f, 1340f, 0.4f, 0.26f, 0.012f, new VistaRgba(0.78f, 0.58f, 0.50f), new VistaRgba(1.20f, 0.82f, 0.48f)),
+            CloudVeil = new VistaCloudVeilSpec(2880f, -32f, 600f, 0.48f, 0.004f, 3f, new VistaRgba(0.72f, 0.54f, 0.56f), new VistaRgba(1.22f, 0.84f, 0.52f)),
         };
 
         // ------------------------------------------------------------------ Matemática determinística pura

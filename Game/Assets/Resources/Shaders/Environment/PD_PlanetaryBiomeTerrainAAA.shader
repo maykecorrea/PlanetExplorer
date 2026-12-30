@@ -72,11 +72,18 @@ Shader "PlanetDiscover/Environment/PlanetaryBiomeTerrainAAA"
         _TriplanarSharpness("Triplanar Projection Sharpness", Range(1.0, 12.0)) = 4.0
 
         [Header(Wetness And Emissive Veins)]
-        _WetSmoothness("Wet Smoothness Target", Range(0, 1)) = 0.88
+        _WetSmoothness("Wet Smoothness Target", Range(0, 1)) = 0.72
         _WetDarken("Wet Albedo Darken", Range(0, 0.7)) = 0.30
         _EmissiveColor("Emissive Vein Color", Color) = (0, 0, 0, 1)
         _EmissiveIntensity("Emissive Vein Intensity", Range(0, 8)) = 0.0
         _EmissivePulseSpeed("Emissive Pulse Speed", Range(0, 10)) = 1.6
+
+        [Header(Height Mist Blend)]
+        _HeightMistStrength("Height Mist Strength", Range(0, 1)) = 0.16
+        _HeightMistBaseY("Height Mist Base Y (m)", Float) = -12.0
+        _HeightMistTopY("Height Mist Top Y (m)", Float) = 16.0
+        _HeightMistStartDist("Height Mist Start Distance (m)", Float) = 65.0
+        _HeightMistEndDist("Height Mist End Distance (m)", Float) = 380.0
     }
 
     SubShader
@@ -145,6 +152,12 @@ Shader "PlanetDiscover/Environment/PlanetaryBiomeTerrainAAA"
             half4  _EmissiveColor;
             half   _EmissiveIntensity;
             half   _EmissivePulseSpeed;
+
+            half   _HeightMistStrength;
+            float  _HeightMistBaseY;
+            float  _HeightMistTopY;
+            float  _HeightMistStartDist;
+            float  _HeightMistEndDist;
         CBUFFER_END
         ENDHLSL
 
@@ -390,10 +403,6 @@ Shader "PlanetDiscover/Environment/PlanetaryBiomeTerrainAAA"
                 alb[4] *= _Layer4Tint.rgb;
                 alb[5] *= _Layer5Tint.rgb;
 
-                // Subtle fallback read of _BaseMap UV transform so main texture metadata stays valid.
-                float2 baseCompatUV = TRANSFORM_TEX(input.uv, _BaseMap);
-                half3 baseTint = lerp(half3(1.0h, 1.0h, 1.0h), SAMPLE_TEXTURE2D(_BaseMap, sampler_Layer0, baseCompatUV).rgb, 0.0h);
-
                 [unroll]
                 for (int i = 0; i < 6; i++)
                     lum[i] = PBLuma(alb[i]);
@@ -429,7 +438,7 @@ Shader "PlanetDiscover/Environment/PlanetaryBiomeTerrainAAA"
 
                 // Macro tonal variation without distorting biome palette.
                 half macroVal = lerp(1.0h - _MacroStrength, 1.0h + _MacroStrength, macroN);
-                albedo *= macroVal * _BaseColor.rgb * baseTint;
+                albedo *= macroVal * _BaseColor.rgb;
 
                 // Combine planar tangent-space normals (L0,L1,L2,L4,L5) with triplanar world-space cliff normal (L3).
                 half planarWeightSum = max(b0.x + b0.y + b0.z + b1.x + b1.y, 0.0001h);
@@ -446,11 +455,12 @@ Shader "PlanetDiscover/Environment/PlanetaryBiomeTerrainAAA"
                     _Layer0Smoothness * b0.x + _Layer1Smoothness * b0.y + _Layer2Smoothness * b0.z + _Layer3Smoothness * b0.w
                   + _Layer4Smoothness * b1.x + _Layer5Smoothness * b1.y;
 
-                // Wetness / mirror glaze driven by _Control1.b.
+                // Wetness / glaze driven by _Control1.b, capped at 0.72 so non-water terrain avoids plastic sheen.
                 half wetMask = rawCtrl1.b;
                 albedo *= lerp(1.0h, 1.0h - saturate(_WetDarken), wetMask);
                 worldNormal = NormalizeNormalPerPixel(lerp(worldNormal, nWS, wetMask * 0.65h));
-                smoothness = saturate(lerp(smoothness, max(smoothness, _WetSmoothness), wetMask));
+                half wetSmoothTarget = min(_WetSmoothness, 0.72h);
+                smoothness = saturate(lerp(smoothness, max(smoothness, wetSmoothTarget), wetMask));
 
                 // Gently pulsing emissive veins driven by _Control1.a.
                 half emissiveMask = rawCtrl1.a;
@@ -490,6 +500,16 @@ Shader "PlanetDiscover/Environment/PlanetaryBiomeTerrainAAA"
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
+            #if defined(FOG_LINEAR) || defined(FOG_EXP) || defined(FOG_EXP2)
+                if (_HeightMistStrength > 0.001h)
+                {
+                    float camDist = distance(_WorldSpaceCameraPos, input.positionWS);
+                    half distMask = (half)smoothstep(_HeightMistStartDist, max(_HeightMistEndDist, _HeightMistStartDist + 1.0), camDist);
+                    half heightMask = 1.0h - (half)smoothstep(_HeightMistBaseY, max(_HeightMistTopY, _HeightMistBaseY + 1.0), input.positionWS.y);
+                    half mistAmount = saturate(heightMask * distMask * _HeightMistStrength);
+                    color.rgb = lerp(color.rgb, unity_FogColor.rgb, mistAmount);
+                }
+            #endif
                 color.a = 1.0h;
                 return color;
             }

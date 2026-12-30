@@ -191,6 +191,7 @@ namespace PlanetDiscover.Core.ArchonBase
         public string DescriptionEn;
         public string PrimaryModelResourcePath;
         public string FallbackModelResourcePath;
+        public string AttachToBuildingAssetKey;
         public float PosX;
         public float PosZ;
         public float YawDegrees;
@@ -466,8 +467,9 @@ namespace PlanetDiscover.Core.ArchonBase
                     DescriptionEn = "Inspect the War Council and review the dossier of all 6 Archon Generals.",
                     PrimaryModelResourcePath = "Models/ArchonBase/" + KeyGeneralsAltar,
                     FallbackModelResourcePath = "Models/TerraNova/tn_rts_faction_plinth",
+                    AttachToBuildingAssetKey = KeyGeneralsAltar,
                     PosX = AltarCenterX, PosZ = AltarCenterZ, YawDegrees = 180f,
-                    TargetHeightMeters = 6.2f, SearchRadiusMeters = 7.2f, SolidCollider = false
+                    TargetHeightMeters = 8.5f, SearchRadiusMeters = 8.2f, SolidCollider = false
                 },
                 new ArchonBaseInteractableSpec
                 {
@@ -494,8 +496,9 @@ namespace PlanetDiscover.Core.ArchonBase
                     DescriptionEn = "Monitors Archon extraction and displays the plug-and-play status of Models/ArchonBase/.",
                     PrimaryModelResourcePath = "Models/ArchonBase/" + KeyDarkExtractor,
                     FallbackModelResourcePath = "Models/TerraNova/tn_collector_rig",
+                    AttachToBuildingAssetKey = KeyDarkExtractor,
                     PosX = DarkExtractorX, PosZ = DarkExtractorZ, YawDegrees = -135f,
-                    TargetHeightMeters = 9.0f, SearchRadiusMeters = 7.0f, SolidCollider = false
+                    TargetHeightMeters = 10.5f, SearchRadiusMeters = 8.0f, SolidCollider = false
                 },
                 new ArchonBaseInteractableSpec
                 {
@@ -516,7 +519,7 @@ namespace PlanetDiscover.Core.ArchonBase
 
         public static IReadOnlyList<ArchonBasePropSpec> GetScenicProps()
         {
-            var list = new List<ArchonBasePropSpec>(72);
+            var list = new List<ArchonBasePropSpec>(78);
             void Add(string id, string path, float x, float z, float yaw, float height, bool solid = true, bool tint = false, float yOverride = float.NaN, bool floatingShip = false)
             {
                 float y = float.IsNaN(yOverride) ? SampleTerrainVisualY(x, z) : yOverride;
@@ -559,8 +562,8 @@ namespace PlanetDiscover.Core.ArchonBase
             Add("Bridge_SouthCauseway", "Models/ArchonBase/Props/archon_bridge", 0f, -116f, 90f, 3.8f, solid: false);
             Add("Bridge_CitadelRamp", "Models/ArchonBase/Props/archon_bridge", 0f, 84f, 90f, 4.4f, solid: false);
 
-            // 4. Lajes de piso ornamentadas da avenida e do Conselho de Guerra
-            float[] floorZ = { -142f, -94f, -58f, 0f, 58f };
+            // 4. Lajes de piso ornamentadas da avenida (sem sobrepor CouncilDais z=32 r=34 nem pontes -116/84)
+            float[] floorZ = { -178f, -142f, -128f, -100f, -74f, -56f, -42f, -14f, 70f, 98f, 122f };
             for (int i = 0; i < floorZ.Length; i++)
             {
                 Add($"FloorTile_Avenue_{i}", "Models/ArchonBase/Props/archon_floor_tile", 0f, floorZ[i], 0f, 0.26f, solid: false);

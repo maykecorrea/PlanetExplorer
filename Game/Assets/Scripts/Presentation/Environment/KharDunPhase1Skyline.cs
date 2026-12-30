@@ -30,6 +30,12 @@ namespace PlanetDiscover.Presentation
         private readonly List<Object> _owned = new List<Object>(16);
         private readonly List<Material> _hazeMats = new List<Material>(8);
         private readonly List<Volume> _volumes = new List<Volume>(4);
+        private readonly List<GameObject> _panoramaFogVeilGos = new List<GameObject>(4);
+        private readonly List<GameObject> _legacyMistGos = new List<GameObject>(4);
+        private GameObject _perimeterCollidersRoot;
+        private GameObject _nearSkirtGo;
+        private bool _frontierCompatApplied;
+        private bool _duplicateVeilsPruned;
         private KharDunZoneAtmosphere _zone;
         private KharDunSceneRuntimeController _runtime;
         private Material _skyMat;
@@ -81,6 +87,69 @@ namespace PlanetDiscover.Presentation
             SetupSunAndFill();
             CleanPost(true);
             BuildHorizonAtmosphericVeilsAndGroundCarpet();
+            if (IsFrontierActive())
+                ApplyFrontierCompatibilityMode();
+            PruneDuplicateFogVeilsIfVistaActive();
+        }
+
+        private bool IsFrontierActive()
+        {
+            var ext = FindFirstObjectByType<KharDunOpenFrontierExtension>();
+            return ext != null && (!gameObject.scene.IsValid() || ext.gameObject.scene == gameObject.scene);
+        }
+
+        /// <summary>
+        /// Desliga colisores/malhas legadas que cortam ou bloqueiam a Fronteira 1000×1000 m quando ativa:
+        /// ZA_Limites_Invisiveis, ZA_Planicie_Perto (y=-3.5m) e HorizonCloud_01..06.
+        /// </summary>
+        public void ApplyFrontierCompatibilityMode()
+        {
+            if (_perimeterCollidersRoot == null)
+            {
+                var found = transform.Find("ZA_Limites_Invisiveis");
+                if (found != null) _perimeterCollidersRoot = found.gameObject;
+            }
+            if (_perimeterCollidersRoot != null)
+            {
+                foreach (var col in _perimeterCollidersRoot.GetComponentsInChildren<Collider>(true))
+                    if (col != null) col.enabled = false;
+                _perimeterCollidersRoot.SetActive(false);
+            }
+
+            if (_nearSkirtGo == null)
+            {
+                var found = transform.Find("ZA_Planicie_Perto");
+                if (found != null) _nearSkirtGo = found.gameObject;
+            }
+            if (_nearSkirtGo != null)
+                _nearSkirtGo.SetActive(false);
+
+            var scene = gameObject.scene;
+            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                var tr = allTransforms[i];
+                if (tr == null || (scene.IsValid() && tr.gameObject.scene != scene)) continue;
+                if (tr.name.StartsWith("HorizonCloud_", System.StringComparison.OrdinalIgnoreCase))
+                    tr.gameObject.SetActive(false);
+            }
+
+            _frontierCompatApplied = true;
+            PruneDuplicateFogVeilsIfVistaActive();
+        }
+
+        private void PruneDuplicateFogVeilsIfVistaActive()
+        {
+            bool vistaActive = AtmosphericVeils != null
+                || FindFirstObjectByType<EndlessHorizonVistaController>() != null;
+            if (!vistaActive) return;
+
+            for (int i = 0; i < _panoramaFogVeilGos.Count; i++)
+                if (_panoramaFogVeilGos[i] != null) _panoramaFogVeilGos[i].SetActive(false);
+            for (int i = 0; i < _legacyMistGos.Count; i++)
+                if (_legacyMistGos[i] != null) _legacyMistGos[i].SetActive(false);
+
+            _duplicateVeilsPruned = true;
         }
 
         /// <summary>
@@ -342,6 +411,7 @@ namespace PlanetDiscover.Presentation
                 mr.sharedMaterial = groundMat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = true;
+                _nearSkirtGo = go;
             }
             var far = BuildSkirtMesh("ZoneA_Skirt_Far", c, reach, farD, seg, false);
             var fgo = new GameObject("ZA_Planicie_Longe");
@@ -538,7 +608,7 @@ namespace PlanetDiscover.Presentation
                 {
                     Name = "ZA_Panorama_4_BrumaMedia",
                     ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil",
-                    Radius = 900f, BottomY = -18f, TopY = 185f, Parallax = 0.36f,
+                    Radius = 1020f, BottomY = -18f, TopY = 185f, Parallax = 0.36f,
                     TileU = 4f, OffsetU = 0.48f, ScrollSpeed = -0.0072f, WaveAmp = 0.018f, WaveSpeed = 0.35f,
                     HazeBlend = 0.40f, SunRim = 0.38f, BottomFade = 0.16f, TopFade = 0.22f,
                     BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.36f,
@@ -551,7 +621,7 @@ namespace PlanetDiscover.Presentation
             {
                 Name = "ZA_Panorama_5_Dunas",
                 ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_near_dunes",
-                Radius = 720f, BottomY = -12f, TopY = 128f, Parallax = 0.20f,
+                Radius = 920f, BottomY = -12f, TopY = 128f, Parallax = 0.20f,
                 TileU = 4f, OffsetU = 0.18f, ScrollSpeed = 0f, WaveAmp = 0f, WaveSpeed = 0f,
                 HazeBlend = 0.08f, SunRim = 0.18f, BottomFade = 0f, TopFade = 0.02f,
                 BottomMistHeight = 0.18f, BottomMistStrength = 0.20f, Opacity = 1.0f,
@@ -608,6 +678,8 @@ namespace PlanetDiscover.Presentation
                 mr.lightProbeUsage = LightProbeUsage.Off;
                 mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 _parallax.Add(new ParallaxLayer { T = go.transform, Factor = spec.Parallax });
+                if (spec.Name.IndexOf("Bruma", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    _panoramaFogVeilGos.Add(go);
             }
 
             LayerCount = rings.Count;
@@ -815,6 +887,7 @@ namespace PlanetDiscover.Presentation
                 mr.receiveShadows = false;
                 float f = Mathf.Lerp(specs[Mathf.Min(b, specs.Length - 1)].Parallax, specs[Mathf.Min(b + 1, specs.Length - 1)].Parallax, 0.5f);
                 _parallax.Add(new ParallaxLayer { T = go.transform, Factor = f });
+                _legacyMistGos.Add(go);
             }
         }
 
@@ -824,6 +897,7 @@ namespace PlanetDiscover.Presentation
             var root = new GameObject("ZA_Limites_Invisiveis");
             root.transform.SetParent(transform, false);
             root.layer = 2; // Ignore Raycast: não pega clique, câmera nem raycast de chão
+            _perimeterCollidersRoot = root;
             float w = KharDunPhase1SkylineRules.MapWidth, h = KharDunPhase1SkylineRules.MapHeight;
             const float pad = 2.5f, thick = 4f, height = 40f;
             void Wall(string n, Vector3 center, Vector3 size)
@@ -952,10 +1026,14 @@ namespace PlanetDiscover.Presentation
         private void BuildHorizonAtmosphericVeilsAndGroundCarpet()
         {
             Vector2 c = KharDunPhase1SkylineRules.MapCenter;
-            AtmosphericVeils = EndlessHorizonVistaController.AttachAtmosphericVeilsOnly(
-                transform,
-                EndlessHorizonBiome.Phase1_KharDunSteppe,
-                new Vector3(c.x, 0f, c.y));
+            var existingVista = FindFirstObjectByType<EndlessHorizonVistaController>();
+            AtmosphericVeils = existingVista != null
+                ? existingVista
+                : EndlessHorizonVistaController.AttachAtmosphericVeilsOnly(
+                    transform,
+                    EndlessHorizonBiome.Phase1_KharDunSteppe,
+                    new Vector3(c.x, 0f, c.y));
+            PruneDuplicateFogVeilsIfVistaActive();
 
             var grid = KharDunCenarioAGridData.Build();
             var keepOutSockets = new List<Vector3>(grid.Sockets.Count);
@@ -1068,6 +1146,10 @@ namespace PlanetDiscover.Presentation
 
         private void LateUpdate()
         {
+            if (!_frontierCompatApplied && IsFrontierActive())
+                ApplyFrontierCompatibilityMode();
+            else if (!_duplicateVeilsPruned)
+                PruneDuplicateFogVeilsIfVistaActive();
             UpdateSunDependents();
             CleanPost(false);
         }

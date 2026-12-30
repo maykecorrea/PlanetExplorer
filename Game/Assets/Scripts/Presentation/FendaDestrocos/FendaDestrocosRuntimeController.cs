@@ -61,7 +61,10 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         private Vector3 _moveTargetPos;
 
         private Transform _kieranFollowActor;
+        private HeroAnimationController _kieranAnimCtrl;
+        private float _kieranFootOffsetY;
         private float _kieranSkillCooldown;
+        private float _bossRevealTimer;
 
         private FendaDestrocosInteractableStation _nearestStation;
         private HabitatLoreShrineStation _nearestShrine;
@@ -359,11 +362,60 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             var prefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_07_KieranAshvale");
             if (prefab == null) return;
 
-            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(FendaDestrocosWorldData.DefaultSpawnX + 2f, 0f, FendaDestrocosWorldData.DefaultSpawnZ - 2f);
+            Vector3 spawnFallback = new Vector3(FendaDestrocosWorldData.DefaultSpawnX + 2f, 0f, FendaDestrocosWorldData.DefaultSpawnZ - 2f);
+            Vector3 desiredPos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : spawnFallback;
+            float gy = FendaDestrocosWorldData.SampleWalkableFloorY(desiredPos.x, desiredPos.z, out bool ok);
+            desiredPos.y = ok ? gy : _floorY;
+
             var go = Instantiate(prefab);
             go.name = "Companion_KieranAshvale";
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
-            go.transform.position = pos;
+
+            var loader = new FendaDestrocosAssetSlotLoader();
+            loader.SanitizeAndFixMaterials(go, new FendaDestrocosAssetSlotSpec
+            {
+                SlotId = "Companion_KieranAshvale",
+                Category = FendaDestrocosAssetCategory.Npc
+            });
+
+            // Normalize companion scale to heroic height (~1.88m) and ground feet cleanly
+            const float targetHeight = 1.88f;
+            float minLocalY = 0f;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length > 0)
+            {
+                Bounds b = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++)
+                    if (renderers[i] != null) b.Encapsulate(renderers[i].bounds);
+                float h = Mathf.Max(0.1f, b.size.y);
+                float s = Mathf.Clamp(targetHeight / h, 0.25f, 4.0f);
+                go.transform.localScale = Vector3.one * s;
+                minLocalY = b.min.y * s;
+            }
+            _kieranFootOffsetY = -minLocalY;
+            go.transform.position = new Vector3(desiredPos.x, desiredPos.y + _kieranFootOffsetY, desiredPos.z);
+
+            if (_heroActor != null)
+            {
+                Vector3 toHero = _heroActor.position - go.transform.position;
+                toHero.y = 0f;
+                if (toHero.sqrMagnitude > 0.01f)
+                    go.transform.rotation = Quaternion.LookRotation(toHero.normalized, Vector3.up);
+            }
+
+            _kieranAnimCtrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(
+                go, HeroMotionState.IdleOrStop, 0.25f, combatStance: true, optionalProfileId: "party_kieran");
+
+            var auraGo = new GameObject("KieranRiftAura");
+            auraGo.transform.SetParent(go.transform, false);
+            auraGo.transform.localPosition = new Vector3(0f, 1.55f, 0f);
+            var auraLight = auraGo.AddComponent<Light>();
+            auraLight.type = LightType.Point;
+            auraLight.color = new Color(0.32f, 0.86f, 1.00f, 1f);
+            auraLight.intensity = 2.6f;
+            auraLight.range = 12f;
+            auraLight.shadows = LightShadows.None;
+
             _kieranFollowActor = go.transform;
         }
 
@@ -371,6 +423,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         {
             if (_world == null) return;
             float t = Time.time;
+            if (_bossRevealTimer > 0f)
+                _bossRevealTimer = Mathf.Max(0f, _bossRevealTimer - dt);
 
             if (_habitatDirector?.CurrentHabitat != null && _world.KeyDirectionalLight != null)
             {
@@ -387,14 +441,26 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 d.Body.Rotate(Vector3.up, d.RotSpeed * dt, Space.Self);
             }
 
-            float pulse = 0.85f + 0.25f * Mathf.Sin(t * 2.1f);
-            for (int i = 0; i < _world.PulsingRiftMaterials.Count; i++)
+            float pulse = 0.86f + 0.22f * Mathf.Sin(t * 2.1f);
+            if (_world.PulsingRiftColors.Count > 0)
             {
-                var mat = _world.PulsingRiftMaterials[i];
-                if (mat != null && mat.HasProperty("_EmissionColor"))
+                for (int i = 0; i < _world.PulsingRiftColors.Count; i++)
                 {
-                    Color baseCol = i == 0 ? new Color(0.18f, 0.56f, 1.00f) : new Color(0.68f, 0.22f, 1.00f);
-                    mat.SetColor("_EmissionColor", baseCol * (1.75f * pulse));
+                    var entry = _world.PulsingRiftColors[i];
+                    if (entry.Mat != null && entry.Mat.HasProperty(entry.ColorPropId))
+                        entry.Mat.SetColor(entry.ColorPropId, entry.BaseColor * pulse);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < _world.PulsingRiftMaterials.Count; i++)
+                {
+                    var mat = _world.PulsingRiftMaterials[i];
+                    if (mat != null && mat.HasProperty("_EmissionColor"))
+                    {
+                        Color baseCol = mat.GetColor("_EmissionColor");
+                        mat.SetColor("_EmissionColor", baseCol);
+                    }
                 }
             }
         }
@@ -596,12 +662,19 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
             Vector3 delta = desired - _kieranFollowActor.position;
             delta.y = 0f;
+            float moveNorm = 0f;
             if (delta.magnitude > 1.35f)
             {
+                moveNorm = Mathf.Clamp01(delta.magnitude / 4.0f);
                 Vector3 next = _kieranFollowActor.position + delta.normalized * Mathf.Min(delta.magnitude, HeroMoveSpeed * 1.18f * dt);
                 float fy = FendaDestrocosWorldData.SampleWalkableFloorY(next.x, next.z, out bool okStep);
-                if (okStep) _kieranFollowActor.position = new Vector3(next.x, fy, next.z);
+                if (okStep) _kieranFollowActor.position = new Vector3(next.x, fy + _kieranFootOffsetY, next.z);
                 _kieranFollowActor.rotation = Quaternion.Slerp(_kieranFollowActor.rotation, Quaternion.LookRotation(delta.normalized, Vector3.up), 10f * dt);
+            }
+            if (_kieranAnimCtrl != null)
+            {
+                float groundY = _kieranFollowActor.position.y - _kieranFootOffsetY;
+                _kieranAnimCtrl.SetExplorationLocomotion(moveNorm > 0.05f ? Mathf.Max(0.45f, moveNorm) : 0f, moveNorm > 0.85f, groundY, dt);
             }
 
             _kieranSkillCooldown -= dt;
@@ -922,6 +995,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
             _progress.CruiserAirlockOpened = true;
             SetCruiserAirlockVisualOpen(true);
+            if (Application.isPlaying) _bossRevealTimer = 2.4f;
             PersistProgress();
             ShowToast("✦ ECLUSA DO CRUZADOR ABERTA! Enfrente o Comandante do Cruzador Sombrio (Lv. 82)!", 4.6f);
         }
@@ -1181,7 +1255,14 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             Vector3 camPos = fullLen > 0.05f ? pivot + (delta / fullLen) * Mathf.Min(_smartCamDist, fullLen) : effFullPos;
             if (camPos.y < floorMinY) camPos.y = floorMinY;
             MainCamera.transform.position = camPos;
-            MainCamera.transform.LookAt(pivot);
+            Vector3 lookTarget = pivot;
+            if (_bossRevealTimer > 0f)
+            {
+                float w = Mathf.Sin(Mathf.Clamp01(_bossRevealTimer / 2.4f) * Mathf.PI) * 0.65f;
+                Vector3 bossFocus = new Vector3(346f, 8.2f, 346f);
+                lookTarget = Vector3.Lerp(pivot, bossFocus, w);
+            }
+            MainCamera.transform.LookAt(lookTarget);
             _smartOccluderFader.Update(MainCamera, feet, pivot, _camIgnore);
         }
 

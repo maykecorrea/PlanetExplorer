@@ -1180,6 +1180,7 @@ namespace PlanetDiscover.Presentation
                 ApplySmartSolidPropCollider(inst, spec.Role, activePath);
                 AttachCavernLightPillarTipLightIfNeeded(inst, activePath, spec.ColorVariant);
                 AttachCrystalLanternCageInnerLightIfNeeded(inst, activePath, spec.ColorVariant);
+                AttachCrystalBounceLightIfNeeded(inst, activePath, spec.ColorVariant);
 
                 if (activePath.IndexOf("door_cosmic_portal_arch", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
@@ -1373,13 +1374,16 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
+            var placedCrystalLights = new List<Vector3>(32);
+            const float minStructuralVeinLightDistSq = 11.0f * 11.0f;
+
             const int w = KharDunCenarioCGridData.Width;
             const int h = KharDunCenarioCGridData.Height;
             for (int x = 3; x < w - 3; x += 4)
             for (int y = 3; y < h - 3; y += 4)
             {
                 if (!grid.Walkable[x, y]) continue;
-                if (KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x, y)) continue;
+                bool inLegacyEast = KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x, y);
                 if (!IsClearOfSocketsAndBossCenter(x, y, 3.0f)) continue;
                 if (!IsClearOfEpicPropsAndBossGatePylons(x, y)) continue;
 
@@ -1389,6 +1393,10 @@ namespace PlanetDiscover.Presentation
                 bool rockS = grid.Kinds[x, y + 1] == KharDunCenarioCTileKind.CavernRock;
                 int rockCount = (rockW ? 1 : 0) + (rockE ? 1 : 0) + (rockN ? 1 : 0) + (rockS ? 1 : 0);
                 if (rockCount == 0) continue;
+
+                // Nos setores leste (Salão dos Ecos / Loops E1..E5 onde baked props foram aposentados),
+                // evita estreitar passagens opostas estreitas (parede nos dois lados).
+                if (inLegacyEast && ((rockW && rockE) || (rockN && rockS))) continue;
 
                 float yaw;
                 if (rockN && rockW) yaw = 135f;
@@ -1400,33 +1408,64 @@ namespace PlanetDiscover.Presentation
                 else if (rockW) yaw = 90f;
                 else yaw = 270f;
 
-                // Encosta o módulo contra a face de CavernRock (sem invadir o centro da passagem)
+                int hash = ((x * 73856093) ^ (y * 19349663)) & 0x7FFFFFFF;
+                float jScale = 0.80f + ((hash >> 8) % 401) / 1000f;          // ±20% determinístico
+                float jSlide = (((hash >> 14) % 1001) / 1000f - 0.5f) * 0.52f; // ±0.26 tile tangente
+                float jYawWall = (((hash >> 20) % 1001) / 1000f - 0.5f) * 16f; // ±8°
+                float jYawAccent = (((hash >> 20) % 1001) / 1000f - 0.5f) * 48f; // ±24°
+                float jYawFree = ((hash >> 16) % 360) - 180f;
+
+                // Encosta o módulo contra a face de CavernRock (com leve deslize tangente para quebrar a grade stride-4)
                 float nudgeX = (rockE ? 1f : 0f) - (rockW ? 1f : 0f);
                 float nudgeY = (rockS ? 1f : 0f) - (rockN ? 1f : 0f);
                 float nudgeMag = (Mathf.Abs(nudgeX) > 0.01f && Mathf.Abs(nudgeY) > 0.01f) ? 0.28f : 0.40f;
-                float spawnGx = x + nudgeX * nudgeMag;
-                float spawnGy = y + nudgeY * nudgeMag;
+                float slideX = (rockCount == 1 && (rockN || rockS)) ? jSlide : 0f;
+                float slideY = (rockCount == 1 && (rockW || rockE)) ? jSlide : 0f;
+                float spawnGx = Mathf.Clamp(x + nudgeX * nudgeMag + slideX, 2f, w - 3f);
+                float spawnGy = Mathf.Clamp(y + nudgeY * nudgeMag + slideY, 2f, h - 3f);
+
+                if (!grid.Walkable[Mathf.RoundToInt(spawnGx), Mathf.RoundToInt(spawnGy)])
+                {
+                    spawnGx = x + nudgeX * nudgeMag;
+                    spawnGy = y + nudgeY * nudgeMag;
+                }
 
                 if (!IsClearOfSocketsAndBossCenter(spawnGx, spawnGy, 3.0f)) continue;
                 if (!IsClearOfEpicPropsAndBossGatePylons(spawnGx, spawnGy)) continue;
 
-                int hash = ((x * 73856093) ^ (y * 19349663)) & 0x7FFFFFFF;
-                if (rockCount >= 2)
+                if (inLegacyEast)
+                {
+                    // No leste (paredes expostas aposentadas), favorece peças baixas/orgânicas junto à parede
+                    int rollEast = hash % 3;
+                    if (rollEast == 0)
+                        SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 2.2f * jScale, -0.14f, baseTileX: x, baseTileY: y);
+                    else if (rollEast == 1)
+                    {
+                        var vein = SpawnDrivePiece("cav_crystal_wall_vein", $"CavVein_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 3.8f * jScale, -0.12f, baseTileX: x, baseTileY: y);
+                        TryAttachMergedStructuralCrystalLight(vein, placedCrystalLights, minStructuralVeinLightDistSq, "cyan");
+                    }
+                    else
+                        SpawnDrivePiece("cav_wall_straight_4m", $"CavWall_{x}_{y}", spawnGx, spawnGy, yaw + jYawWall, 5.4f * jScale, -0.18f, baseTileX: x, baseTileY: y);
+                }
+                else if (rockCount >= 2)
                 {
                     if ((hash & 1) == 0)
-                        SpawnDrivePiece("cav_wall_corner_4m", $"CavCorner_{x}_{y}", spawnGx, spawnGy, yaw, 5.6f, -0.18f, baseTileX: x, baseTileY: y);
+                        SpawnDrivePiece("cav_wall_corner_4m", $"CavCorner_{x}_{y}", spawnGx, spawnGy, yaw + jYawWall, 5.6f * jScale, -0.18f, baseTileX: x, baseTileY: y);
                     else
-                        SpawnDrivePiece("cav_pillar_stalactite_col", $"CavStalCol_{x}_{y}", spawnGx, spawnGy, yaw, 8.2f, -0.18f, baseTileX: x, baseTileY: y);
+                        SpawnDrivePiece("cav_pillar_stalactite_col", $"CavStalCol_{x}_{y}", spawnGx, spawnGy, jYawFree, 8.2f * jScale, -0.18f, baseTileX: x, baseTileY: y);
                 }
                 else
                 {
                     int roll = hash % 3;
                     if (roll == 0)
-                        SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", spawnGx, spawnGy, yaw, 2.2f, -0.14f, baseTileX: x, baseTileY: y);
+                        SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 2.2f * jScale, -0.14f, baseTileX: x, baseTileY: y);
                     else if (roll == 1)
-                        SpawnDrivePiece("cav_crystal_wall_vein", $"CavVein_{x}_{y}", spawnGx, spawnGy, yaw, 3.8f, -0.12f, baseTileX: x, baseTileY: y);
+                    {
+                        var vein = SpawnDrivePiece("cav_crystal_wall_vein", $"CavVein_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 3.8f * jScale, -0.12f, baseTileX: x, baseTileY: y);
+                        TryAttachMergedStructuralCrystalLight(vein, placedCrystalLights, minStructuralVeinLightDistSq, spawnGx < 72f ? "violet" : "cyan");
+                    }
                     else
-                        SpawnDrivePiece("cav_wall_straight_4m", $"CavWall_{x}_{y}", spawnGx, spawnGy, yaw, 5.4f, -0.18f, baseTileX: x, baseTileY: y);
+                        SpawnDrivePiece("cav_wall_straight_4m", $"CavWall_{x}_{y}", spawnGx, spawnGy, yaw + jYawWall, 5.4f * jScale, -0.18f, baseTileX: x, baseTileY: y);
                 }
             }
 
@@ -2449,6 +2488,102 @@ namespace PlanetDiscover.Presentation
             env.CullDistance = 30f;
         }
 
+        private static bool IsCrystalBounceAssetPath(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return false;
+            return resourcePath.IndexOf("prop_crystal_cluster", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("kd_crystal_iridescent", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("kd_crystal_violet", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("kd_crystal_amber", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("kd_crystal_anu_prism", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("cav_crystal_wall_vein", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("prop_orange_crystal_", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static Color ResolveCrystalBounceColor(string resourcePath, string variant)
+        {
+            if (string.Equals(variant, "violet", StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrEmpty(resourcePath) && resourcePath.IndexOf("kd_crystal_violet", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return new Color(0.72f, 0.42f, 1.00f);
+            }
+            if (string.Equals(variant, "amber", StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrEmpty(resourcePath)
+                    && (resourcePath.IndexOf("kd_crystal_amber", StringComparison.OrdinalIgnoreCase) >= 0
+                        || resourcePath.IndexOf("prop_orange_crystal_", StringComparison.OrdinalIgnoreCase) >= 0)))
+            {
+                return new Color(1.00f, 0.56f, 0.22f);
+            }
+            if (!string.IsNullOrEmpty(resourcePath)
+                && (resourcePath.IndexOf("kd_crystal_iridescent", StringComparison.OrdinalIgnoreCase) >= 0
+                    || resourcePath.IndexOf("kd_crystal_anu_prism", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return new Color(0.48f, 0.86f, 1.00f);
+            }
+            return new Color(0.36f, 0.86f, 1.00f);
+        }
+
+        private static void AttachCrystalBounceLightIfNeeded(
+            GameObject inst,
+            string resourcePath,
+            string variant,
+            float intensity = 6.2f,
+            float range = 13.0f,
+            float priority = 1.55f,
+            float cullDistance = 32f)
+        {
+            if (inst == null || !IsCrystalBounceAssetPath(resourcePath)) return;
+            if (PerformanceProfile.IsLowSpec) return;
+            if (inst.transform.Find("Light_CrystalBounce") != null) return;
+            if (!TryComputeRendererBounds(inst.transform, out Bounds b)) return;
+
+            var lg = new GameObject("Light_CrystalBounce");
+            lg.transform.SetParent(inst.transform, true);
+            lg.transform.position = new Vector3(b.center.x, Mathf.Max(b.center.y, b.min.y + 1.45f), b.center.z);
+
+            var light = lg.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = ResolveCrystalBounceColor(resourcePath, variant);
+            light.intensity = intensity;
+            light.range = range;
+            light.shadows = LightShadows.None;
+
+            var env = lg.AddComponent<KharDunEnvLight>();
+            env.LightMode = KharDunEnvLight.Mode.CrystalPulse;
+            env.BaseIntensity = intensity;
+            env.BaseRange = range;
+            env.PulseAmount = 0.14f;
+            env.PulseAnchor = inst.transform;
+            env.Priority = priority;
+            env.AllowShadows = false;
+            env.CullDistance = cullDistance;
+        }
+
+        private static void TryAttachMergedStructuralCrystalLight(
+            GameObject inst,
+            List<Vector3> placedCrystalLights,
+            float minDistSq,
+            string variant)
+        {
+            if (inst == null || PerformanceProfile.IsLowSpec) return;
+            Vector3 p = inst.transform.position;
+            for (int i = 0; i < placedCrystalLights.Count; i++)
+            {
+                float dx = p.x - placedCrystalLights[i].x;
+                float dz = p.z - placedCrystalLights[i].z;
+                if (dx * dx + dz * dz < minDistSq) return;
+            }
+            placedCrystalLights.Add(p);
+            AttachCrystalBounceLightIfNeeded(
+                inst,
+                "cav_crystal_wall_vein",
+                variant,
+                intensity: 4.5f,
+                range: 10.5f,
+                priority: 1.25f,
+                cullDistance: 30f);
+        }
+
         private Material ResolveKharDunNativePropPbr(string assetFileName)
         {
             string key = "kd_" + assetFileName;
@@ -2721,6 +2856,10 @@ namespace PlanetDiscover.Presentation
             var nrm = Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_floor_stone_normal");
             var strataAlb = Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_wall_strata_albedo");
             var strataNrm = Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_wall_strata_normal");
+            var mossAlb = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_aaa_mossy_shore_earth");
+            var mossNrm = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_aaa_mossy_shore_earth_normal");
+            var scorchAlb = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_aaa_volcanic_slag_ash");
+            var scorchNrm = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_aaa_volcanic_slag_ash_normal");
 
             if (alb != null)
             {
@@ -2728,36 +2867,53 @@ namespace PlanetDiscover.Presentation
                 if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", alb);
                 if (mat.HasProperty("_DryStoneMap")) mat.SetTexture("_DryStoneMap", alb);
             }
-            if (nrm != null)
+            if (nrm != null && mat.HasProperty("_DryStoneNormal"))
+                mat.SetTexture("_DryStoneNormal", nrm);
+
+            var resolvedMossAlb = mossAlb ?? alb;
+            var resolvedMossNrm = mossNrm ?? nrm;
+            if (resolvedMossAlb != null && mat.HasProperty("_WetMossMap"))
+                mat.SetTexture("_WetMossMap", resolvedMossAlb);
+            if (resolvedMossNrm != null && mat.HasProperty("_WetMossNormal"))
+                mat.SetTexture("_WetMossNormal", resolvedMossNrm);
+
+            var resolvedRubbleAlb = strataAlb ?? alb;
+            var resolvedRubbleNrm = strataNrm ?? nrm;
+            if (resolvedRubbleAlb != null && mat.HasProperty("_RubbleMap"))
+                mat.SetTexture("_RubbleMap", resolvedRubbleAlb);
+            if (resolvedRubbleNrm != null && mat.HasProperty("_RubbleNormal"))
+                mat.SetTexture("_RubbleNormal", resolvedRubbleNrm);
+
+            var resolvedScorchAlb = scorchAlb ?? strataAlb ?? alb;
+            var resolvedScorchNrm = scorchNrm ?? strataNrm ?? nrm;
+            if (resolvedScorchAlb != null && mat.HasProperty("_ScorchMap"))
+                mat.SetTexture("_ScorchMap", resolvedScorchAlb);
+            if (resolvedScorchNrm != null && mat.HasProperty("_ScorchNormal"))
+                mat.SetTexture("_ScorchNormal", resolvedScorchNrm);
+
+            Color tint = new Color(0.84f, 0.86f, 0.92f, 1f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            if (usedCustomShader)
             {
-                if (mat.HasProperty("_BumpMap"))
+                if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", Color.white);
+                if (mossAlb != null && mat.HasProperty("_WetMossTint"))
+                    mat.SetColor("_WetMossTint", new Color(0.76f, 0.88f, 0.72f, 1f));
+                if (scorchAlb != null && mat.HasProperty("_ScorchTint"))
+                    mat.SetColor("_ScorchTint", new Color(0.86f, 0.80f, 0.84f, 1f));
+                if (mat.HasProperty("_PuddleMaxY")) mat.SetFloat("_PuddleMaxY", 0.56f);
+            }
+            else
+            {
+                if (nrm != null && mat.HasProperty("_BumpMap"))
                 {
                     mat.SetTexture("_BumpMap", nrm);
                     if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.35f);
                     mat.EnableKeyword("_NORMALMAP");
                 }
-                if (mat.HasProperty("_DryStoneNormal")) mat.SetTexture("_DryStoneNormal", nrm);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.34f);
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.08f);
             }
-            if (strataAlb != null)
-            {
-                if (mat.HasProperty("_RubbleMap")) mat.SetTexture("_RubbleMap", strataAlb);
-                if (mat.HasProperty("_WetMossMap")) mat.SetTexture("_WetMossMap", alb ?? strataAlb);
-                if (mat.HasProperty("_ScorchMap")) mat.SetTexture("_ScorchMap", strataAlb);
-            }
-            if (strataNrm != null)
-            {
-                if (mat.HasProperty("_RubbleNormal")) mat.SetTexture("_RubbleNormal", strataNrm);
-                if (mat.HasProperty("_ScorchNormal")) mat.SetTexture("_ScorchNormal", strataNrm);
-            }
-            if (nrm != null && mat.HasProperty("_WetMossNormal"))
-                mat.SetTexture("_WetMossNormal", nrm);
-
-            Color tint = new Color(0.84f, 0.86f, 0.92f, 1f);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
-            if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", Color.white);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.34f);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.08f);
             return mat;
         }
 
@@ -2768,9 +2924,18 @@ namespace PlanetDiscover.Presentation
             Color tint = new Color(0.80f, 0.74f, 0.88f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
-            if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", Color.white);
-            if (mat.HasProperty("_MineralGlowColor")) mat.SetColor("_MineralGlowColor", new Color(0.88f, 0.34f, 0.22f, 1f));
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.42f);
+            if (usedCustomShader)
+            {
+                if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", Color.white);
+                if (mat.HasProperty("_MineralGlowColor")) mat.SetColor("_MineralGlowColor", new Color(0.92f, 0.34f, 0.16f, 1f));
+                if (mat.HasProperty("_MineralGlowStrength")) mat.SetFloat("_MineralGlowStrength", 0.62f);
+                if (mat.HasProperty("_ScorchSmoothness")) mat.SetFloat("_ScorchSmoothness", 0.40f);
+                if (mat.HasProperty("_PuddleStrength")) mat.SetFloat("_PuddleStrength", 0.46f);
+            }
+            else
+            {
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.42f);
+            }
             return mat;
         }
 

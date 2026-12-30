@@ -650,7 +650,7 @@ namespace PlanetDiscover.Presentation.Vfx
             tsa.numTilesX = 4;
             tsa.numTilesY = 4;
             tsa.animation = ParticleSystemAnimationType.WholeSheet;
-            tsa.frameOverTime = new ParticleSystem.MinMaxCurve(0f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 1f)));
+            tsa.frameOverTime = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 1f)));
             tsa.startFrame = new ParticleSystem.MinMaxCurve(0f, 1f);
             tsa.cycleCount = 1;
 
@@ -777,7 +777,7 @@ namespace PlanetDiscover.Presentation.Vfx
             tsa.numTilesX = 4;
             tsa.numTilesY = 4;
             tsa.animation = ParticleSystemAnimationType.WholeSheet;
-            tsa.frameOverTime = new ParticleSystem.MinMaxCurve(0f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 1f)));
+            tsa.frameOverTime = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 1f)));
             tsa.cycleCount = 1;
 
             var sol = ps.sizeOverLifetime;

@@ -209,7 +209,7 @@
 }
 
 .pd-st-branch-pane--vazio {
-    background-color: rgba(14, 5, 24, 0.44);
+    background-color: rgba(8, 8, 8, 0.44);
     border-color: rgba(196, 92, 255, 0.36);
 }
 #skill_tree_sanctum_root Label.pd-st-branch-title--vazio {
@@ -218,7 +218,7 @@
 }
 #skill_tree_sanctum_root Label.pd-st-branch-pts--vazio {
     color: #ebc2ff;
-    background-color: rgba(28, 10, 44, 0.94);
+    background-color: rgba(16, 16, 16, 0.94);
     border-color: rgba(196, 92, 255, 0.64);
 }
 .pd-st-branch-progress-track--vazio {
@@ -229,7 +229,7 @@
 }
 
 .pd-st-branch-pane--eterno {
-    background-color: rgba(4, 14, 24, 0.44);
+    background-color: rgba(13, 13, 13, 0.44);
     border-color: rgba(76, 238, 255, 0.36);
 }
 #skill_tree_sanctum_root Label.pd-st-branch-title--eterno {
@@ -238,7 +238,7 @@
 }
 #skill_tree_sanctum_root Label.pd-st-branch-pts--eterno {
     color: #a6f7ff;
-    background-color: rgba(6, 24, 38, 0.94);
+    background-color: rgba(21, 21, 21, 0.94);
     border-color: rgba(76, 238, 255, 0.64);
 }
 .pd-st-branch-progress-track--eterno {

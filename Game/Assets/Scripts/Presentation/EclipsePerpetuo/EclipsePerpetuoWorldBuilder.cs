@@ -46,6 +46,8 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         public readonly List<(Transform Body, Vector3 BasePos, float Phase, float BobAmp, float RotSpeed)> OrbitingShards =
             new List<(Transform, Vector3, float, float, float)>();
         public readonly List<Material> PulsingPolarityMaterials = new List<Material>();
+        public readonly List<(Light Light, float BaseIntensity, float Phase, float Speed)> FlickerLights =
+            new List<(Light, float, float, float)>();
     }
 
     /// <summary>
@@ -107,6 +109,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             WireInteractablesAndLandmarks(result);
             EclipsePerpetuoRealisticDresser.EnsureDressed(result);
+            AttachDressedLivingFlamesAndVfx(result);
             return result;
         }
 
@@ -195,7 +198,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             var umbralFillGo = new GameObject("EclipsePerpetuo_UmbralFillLight");
             umbralFillGo.transform.SetParent(root, false);
-            umbralFillGo.transform.rotation = Quaternion.Euler(-18f, 128f, 0f);
+            umbralFillGo.transform.rotation = Quaternion.Euler(28f, 128f, 0f);
             var fill = umbralFillGo.AddComponent<Light>();
             fill.type = LightType.Directional;
             fill.color = new Color(0.56f, 0.36f, 0.96f, 1f);
@@ -203,16 +206,16 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             fill.shadows = LightShadows.None;
             built.UmbralFillDirectionalLight = fill;
 
-            AddPointLight(root, "Light_00_SouthGate", new Vector3(0f, 16f, -390f), new Color(0.98f, 0.84f, 0.64f), 3.4f, 110f);
-            AddPointLight(root, "Light_01_SolarCourtyard", new Vector3(-240f, 18f, -260f), new Color(1.00f, 0.84f, 0.38f), 3.8f, 128f);
-            AddPointLight(root, "Light_02_SolarColonnades", new Vector3(-335f, 20f, 10f), new Color(1.00f, 0.80f, 0.28f), 4.0f, 140f);
-            AddPointLight(root, "Light_03_OrlaGardens", new Vector3(-225f, 18f, 250f), new Color(1.00f, 0.88f, 0.56f), 3.6f, 125f);
-            AddPointLight(root, "Light_04_PenumbraRidge", new Vector3(0f, 20f, 10f), new Color(0.96f, 0.82f, 0.72f), 3.4f, 128f);
-            AddPointLight(root, "Light_05_NightGroves", new Vector3(240f, 18f, -250f), new Color(0.54f, 0.36f, 0.96f), 3.6f, 128f);
-            AddPointLight(root, "Light_06_ObsidianCatacombs", new Vector3(335f, 20f, 25f), new Color(0.60f, 0.26f, 1.00f), 4.2f, 140f);
-            AddPointLight(root, "Light_07_RingCathedral", new Vector3(EclipsePerpetuoWorldData.ArenaCenterX, 26f, EclipsePerpetuoWorldData.ArenaCenterZ), new Color(0.94f, 0.68f, 0.94f), 4.4f, 140f);
+            AddPointLight(root, "Light_00_SouthGate", new Vector3(0f, 11f, -390f), new Color(0.98f, 0.80f, 0.52f), 2.8f, 42f);
+            AddPointLight(root, "Light_01_SolarCourtyard", new Vector3(-240f, 12f, -260f), new Color(1.00f, 0.82f, 0.34f), 3.4f, 48f);
+            AddPointLight(root, "Light_02_SolarColonnades", new Vector3(-335f, 13f, 10f), new Color(1.00f, 0.76f, 0.24f), 3.6f, 52f);
+            AddPointLight(root, "Light_03_OrlaGardens", new Vector3(-225f, 12f, 250f), new Color(1.00f, 0.86f, 0.50f), 3.2f, 46f);
+            AddPointLight(root, "Light_04_PenumbraRidge", new Vector3(0f, 12f, 10f), new Color(0.94f, 0.74f, 0.78f), 2.6f, 38f);
+            AddPointLight(root, "Light_05_NightGroves", new Vector3(240f, 12f, -250f), new Color(0.48f, 0.34f, 0.98f), 3.4f, 48f);
+            AddPointLight(root, "Light_06_ObsidianCatacombs", new Vector3(335f, 13f, 25f), new Color(0.58f, 0.24f, 1.00f), 3.8f, 52f);
+            AddPointLight(root, "Light_07_RingCathedral", new Vector3(EclipsePerpetuoWorldData.ArenaCenterX, 16f, EclipsePerpetuoWorldData.ArenaCenterZ), new Color(0.94f, 0.64f, 0.90f), 4.0f, 54f);
 
-            BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "EclipsePerpetuo_BiomePostVolume", BiomePostPreset.AureaNexo);
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "EclipsePerpetuo_BiomePostVolume", BiomePostPreset.EclipsePerpetuo);
         }
 
         private void BuildMarbleAndObsidianDecks(Transform root)
@@ -279,6 +282,10 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             CreateEllipseDeck(decks.transform, "Deck_NorthAntechamber", new Vector3(0f, 3.85f, 245f), 84f, 40f, 1.1f, obsidianMat, violetTrimMat);
             CreateBridge(decks.transform, "Bridge_ObsidianGate_Viaduct", new Vector3(0f, 4.4f, 262f), new Vector3(0f, 5.0f, 304f), 42f, marbleMat, goldTrimMat);
             CreateEllipseDeck(decks.transform, "Deck_07_RingCathedralArena", new Vector3(EclipsePerpetuoWorldData.ArenaCenterX, 4.45f, EclipsePerpetuoWorldData.ArenaCenterZ), EclipsePerpetuoWorldData.ArenaRadius, EclipsePerpetuoWorldData.ArenaRadius, 1.1f, obsidianMat, goldTrimMat);
+
+            // 6. Pedestais monumentais para ancorar Prop_PendulumCore_North (0,418,Y=10m) e Landmark_EclipseCitadel (0,452,Y=-2m)
+            CreateSteppedStonePedestal(decks.transform, "Pedestal_PendulumCore_North", 0f, 418f, topY: 10.2f, bottomY: -18f, topRadius: 11.5f, obsidianMat, goldTrimMat);
+            CreateSteppedStonePedestal(decks.transform, "Pedestal_EclipseCitadel_North", 0f, 452f, topY: -1.8f, bottomY: -18f, topRadius: 44f, obsidianMat, violetTrimMat);
         }
 
         private void BuildPolarityChasmsAndHazards(Transform root, EclipsePerpetuoBuiltWorld built)
@@ -320,9 +327,20 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 "EclipseDarkMoon", new Color(0.05f, 0.04f, 0.08f, 1f), 0.3f, 0.5f,
                 new Color(0.18f, 0.08f, 0.30f) * 0.6f);
 
-            // Grande Sol Eclipsado no horizonte Norte + Sol Dourado Oeste / Lua Umbral Leste
-            CreateSkyOrb(skyHost.transform, "EclipseSunCorona", new Vector3(0f, 238f, 680f), 112f, coronaMat);
-            CreateSkyOrb(skyHost.transform, "EclipseUmbralMoon", new Vector3(0f, 238f, 658f), 94f, darkDiscMat);
+            // Grande Sol Eclipsado no horizonte Norte enquadrando a Catedral desde o spawn
+            CreateSkyOrb(skyHost.transform, "EclipseSunCorona", new Vector3(0f, 125f, 680f), 126f, coronaMat);
+            CreateSkyOrb(skyHost.transform, "EclipseUmbralMoon", new Vector3(0f, 125f, 658f), 104f, darkDiscMat);
+
+            EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_crystal_anu_prism", out PlanetaryDriveAssetSpec solarPrismSpec);
+            EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_shard_cluster_hero", out PlanetaryDriveAssetSpec umbralShardSpec);
+            EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("ice_crystal_spire_cluster", out PlanetaryDriveAssetSpec frostSpireSpec);
+
+            GameObject solarPrismPrefab = !string.IsNullOrEmpty(solarPrismSpec.ResourcePath)
+                ? Resources.Load<GameObject>(solarPrismSpec.ResourcePath) : null;
+            GameObject umbralShardPrefab = !string.IsNullOrEmpty(umbralShardSpec.ResourcePath)
+                ? Resources.Load<GameObject>(umbralShardSpec.ResourcePath) : null;
+            GameObject frostSpirePrefab = !string.IsNullOrEmpty(frostSpireSpec.ResourcePath)
+                ? Resources.Load<GameObject>(frostSpireSpec.ResourcePath) : null;
 
             for (int i = 0; i < 20; i++)
             {
@@ -330,15 +348,48 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 float rad = 165f + (i % 3) * 95f;
                 float h = 28f + (i % 4) * 14f;
                 Vector3 bp = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
+                bool solarWest = Mathf.Cos(ang) < 0f;
+                float targetH = 8.6f + (i % 3) * 2.6f;
 
-                var monolith = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-                monolith.name = $"OrbitingPolarityMonolith_{i + 1:00}";
-                DestroySafe(monolith.GetComponent<Collider>());
-                monolith.transform.SetParent(skyHost.transform, false);
-                monolith.transform.position = bp;
-                monolith.transform.localScale = new Vector3(2.4f, 8.6f + (i % 3) * 2.6f, 2.4f);
-                monolith.GetComponent<MeshRenderer>().sharedMaterial = (Mathf.Cos(ang) < 0f) ? coronaMat : darkDiscMat;
-                monolith.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                GameObject selectedPrefab = solarWest
+                    ? solarPrismPrefab
+                    : ((i % 2 == 0) ? umbralShardPrefab : frostSpirePrefab);
+                string selectedPath = solarWest
+                    ? solarPrismSpec.ResourcePath
+                    : ((i % 2 == 0) ? umbralShardSpec.ResourcePath : frostSpireSpec.ResourcePath);
+
+                GameObject monolith;
+                if (selectedPrefab != null)
+                {
+                    monolith = UnityEngine.Object.Instantiate(selectedPrefab, skyHost.transform, false);
+                    monolith.name = $"OrbitingPolarityMonolith_{i + 1:00}";
+                    foreach (var c in monolith.GetComponentsInChildren<Collider>(true))
+                        DestroySafe(c);
+                    PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(monolith, selectedPath);
+                    monolith.transform.localScale = Vector3.one;
+                    monolith.transform.position = Vector3.zero;
+                    monolith.transform.rotation = Quaternion.Euler((i % 3 - 1) * 8f, i * 37f, (i % 2 == 0 ? 6f : -6f));
+                    if (TryComputeRendererBounds(monolith, out Bounds b) && b.size.y > 0.05f)
+                    {
+                        float s = Mathf.Clamp(targetH / b.size.y, 0.08f, 16f);
+                        monolith.transform.localScale = Vector3.one * s;
+                    }
+                    monolith.transform.position = bp;
+                    var rends = monolith.GetComponentsInChildren<Renderer>(true);
+                    for (int r = 0; r < rends.Length; r++)
+                        if (rends[r] != null) rends[r].shadowCastingMode = ShadowCastingMode.Off;
+                }
+                else
+                {
+                    monolith = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                    monolith.name = $"OrbitingPolarityMonolith_{i + 1:00}";
+                    DestroySafe(monolith.GetComponent<Collider>());
+                    monolith.transform.SetParent(skyHost.transform, false);
+                    monolith.transform.position = bp;
+                    monolith.transform.localScale = new Vector3(2.4f, targetH, 2.4f);
+                    monolith.GetComponent<MeshRenderer>().sharedMaterial = solarWest ? coronaMat : darkDiscMat;
+                    monolith.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                }
 
                 built.OrbitingShards.Add((monolith.transform, bp, i * 0.68f, 2.0f + (i % 3) * 0.9f, 10f + (i % 3) * 4.5f));
             }
@@ -346,32 +397,105 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
         private static void BuildTwilightMotesParticles(Transform root)
         {
-            var go = new GameObject("Vfx_EclipsePerpetuo_TwilightMotes");
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(0f, 8f, 0f);
-            var ps = go.AddComponent<ParticleSystem>();
-            var main = ps.main;
-            main.loop = true;
-            main.playOnAwake = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(5.0f, 9.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 2.2f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.24f, 0.58f);
-            main.maxParticles = 380;
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1.00f, 0.86f, 0.42f, 0.90f),
-                new Color(0.66f, 0.34f, 1.00f, 0.86f));
-            var emission = ps.emission;
-            emission.rateOverTime = 44f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(920f, 36f, 920f);
+            var vfxHost = new GameObject("EclipsePerpetuo_NarrativeVfx");
+            vfxHost.transform.SetParent(root, false);
 
-            var ren = go.GetComponent<ParticleSystemRenderer>();
-            if (ren != null)
+            // Subtle central twilight motes bridging the sanctuary
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_EclipsePerpetuo_TwilightMotes",
+                new Vector3(0f, 8f, 0f),
+                new Vector3(360f, 24f, 680f),
+                new Color(1.00f, 0.86f, 0.42f, 0.72f),
+                new Color(0.66f, 0.34f, 1.00f, 0.68f),
+                rate: 28f, maxParticles: 240, minSize: 0.20f, maxSize: 0.48f,
+                minLife: 4.5f, maxLife: 8.5f, minSpeed: 0.4f, maxSpeed: 1.4f,
+                gravity: -0.02f, additive: true);
+
+            // Solar West golden drifting petals (Orla Gardens, Courtyard, Colonnades)
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_SolarGardenPetals",
+                new Vector3(-225f, 10.5f, 250f),
+                new Vector3(175f, 14f, 150f),
+                new Color(1.00f, 0.88f, 0.46f, 0.92f),
+                new Color(1.00f, 0.72f, 0.38f, 0.84f),
+                rate: 26f, maxParticles: 220, minSize: 0.22f, maxSize: 0.44f,
+                minLife: 5.5f, maxLife: 9.5f, minSpeed: 0.5f, maxSpeed: 1.6f,
+                gravity: 0.06f, additive: false);
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_SolarCourtyardPetals",
+                new Vector3(-240f, 8.0f, -260f),
+                new Vector3(170f, 12f, 140f),
+                new Color(1.00f, 0.86f, 0.40f, 0.86f),
+                new Color(1.00f, 0.78f, 0.48f, 0.76f),
+                rate: 16f, maxParticles: 140, minSize: 0.20f, maxSize: 0.38f,
+                minLife: 5.0f, maxLife: 8.5f, minSpeed: 0.4f, maxSpeed: 1.3f,
+                gravity: 0.05f, additive: false);
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_SolarColonnadesMotes",
+                new Vector3(-335f, 9.5f, 10f),
+                new Vector3(155f, 14f, 195f),
+                new Color(1.00f, 0.84f, 0.34f, 0.88f),
+                new Color(1.00f, 0.68f, 0.24f, 0.78f),
+                rate: 20f, maxParticles: 160, minSize: 0.18f, maxSize: 0.42f,
+                minLife: 4.5f, maxLife: 8.0f, minSpeed: 0.5f, maxSpeed: 1.7f,
+                gravity: -0.04f, additive: true);
+
+            // Umbral East violet frost-ash (Night Grove) & rising ash/embers (Obsidian Catacombs)
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_NightGroveFrostAsh",
+                new Vector3(240f, 9.5f, -250f),
+                new Vector3(180f, 14f, 150f),
+                new Color(0.72f, 0.62f, 1.00f, 0.86f),
+                new Color(0.56f, 0.76f, 1.00f, 0.74f),
+                rate: 24f, maxParticles: 200, minSize: 0.18f, maxSize: 0.42f,
+                minLife: 5.5f, maxLife: 9.5f, minSpeed: 0.4f, maxSpeed: 1.5f,
+                gravity: 0.05f, additive: true);
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_CatacombsUmbralAsh",
+                new Vector3(335f, 8.5f, 25f),
+                new Vector3(165f, 14f, 200f),
+                new Color(0.68f, 0.32f, 1.00f, 0.90f),
+                new Color(0.40f, 0.24f, 0.82f, 0.76f),
+                rate: 26f, maxParticles: 220, minSize: 0.20f, maxSize: 0.46f,
+                minLife: 4.5f, maxLife: 8.5f, minSpeed: 0.6f, maxSpeed: 1.9f,
+                gravity: -0.08f, additive: true);
+
+            // S-curve Penumbra seam starlight motes marking the twilight boundary
+            float[] seamZ = { -240f, -120f, 0f, 120f, 210f };
+            for (int i = 0; i < seamZ.Length; i++)
             {
-                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_Eclipse_TwilightMotes", new Color(0.95f, 0.84f, 0.68f, 0.82f), additive: true);
-                if (m != null) ren.sharedMaterial = m;
+                float z = seamZ[i];
+                float rx = EclipsePerpetuoWorldData.SamplePenumbraRidgeCenterX(z);
+                float ry = Mathf.Lerp(2.2f, 6.2f, Mathf.InverseLerp(-355f, 238f, z));
+                CreateBoxParticleEmitter(
+                    vfxHost.transform,
+                    $"Vfx_Eclipse_PenumbraSeamStarlight_{i + 1:00}",
+                    new Vector3(rx, ry + 3.0f, z),
+                    new Vector3(44f, 9f, 64f),
+                    new Color(1.00f, 0.92f, 0.68f, 0.92f),
+                    new Color(0.76f, 0.56f, 1.00f, 0.88f),
+                    rate: 12f, maxParticles: 110, minSize: 0.16f, maxSize: 0.36f,
+                    minLife: 3.8f, maxLife: 7.2f, minSpeed: 0.3f, maxSpeed: 1.2f,
+                    gravity: -0.04f, additive: true);
             }
+
+            // North Cathedral Arena eclipse vortex motes
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_CathedralRingMotes",
+                new Vector3(EclipsePerpetuoWorldData.ArenaCenterX, 10.5f, EclipsePerpetuoWorldData.ArenaCenterZ),
+                new Vector3(135f, 16f, 135f),
+                new Color(1.00f, 0.82f, 0.36f, 0.92f),
+                new Color(0.68f, 0.30f, 1.00f, 0.92f),
+                rate: 28f, maxParticles: 240, minSize: 0.22f, maxSize: 0.52f,
+                minLife: 4.0f, maxLife: 7.8f, minSpeed: 0.5f, maxSpeed: 1.8f,
+                gravity: -0.05f, additive: true);
         }
 
         private void WireInteractablesAndLandmarks(EclipsePerpetuoBuiltWorld built)
@@ -399,6 +523,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 if (spec.SlotId == "NPC_NoxianVaelor_Static")
                 {
                     built.NoxianNpcStaticRoot = pop.RootObject;
+                    AddPointLight(pop.RootObject.transform, "TwinsHalo", new Vector3(0f, 2.0f, 0f), new Color(0.62f, 0.36f, 1.00f), 2.4f, 14f);
                     continue;
                 }
 
@@ -511,6 +636,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             Vector3 delta = end - start;
             float len = delta.magnitude;
             if (len < 0.1f) return;
+            float deckLen = len + 10.0f;
             Vector3 mid = (start + end) * 0.5f - new Vector3(0f, 0.5f, 0f);
             Quaternion rot = Quaternion.LookRotation(delta.normalized, Vector3.up);
 
@@ -518,19 +644,399 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             deck.name = name;
             deck.transform.SetParent(parent, false);
             deck.transform.SetPositionAndRotation(mid, rot);
-            deck.transform.localScale = new Vector3(width, 1.0f, len + 10.0f);
+            deck.transform.localScale = new Vector3(width, 1.0f, deckLen);
             deck.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
+
+            float safeW = Mathf.Max(1f, width);
+            float safeL = Mathf.Max(1f, deckLen);
+            float curbScaleX = Mathf.Min(0.0085f, 0.62f / safeW);
+            float railScaleX = Mathf.Min(0.0055f, 0.40f / safeW);
+            float postScaleX = Mathf.Min(0.0065f, 0.44f / safeW);
+            float postScaleZ = 0.44f / safeL;
+            int postCount = Mathf.Clamp(Mathf.RoundToInt(deckLen / 10f), 3, 12);
 
             for (int side = -1; side <= 1; side += 2)
             {
+                string tag = side < 0 ? "L" : "R";
+
+                var curb = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                curb.name = $"{name}_Curb{tag}";
+                DestroySafe(curb.GetComponent<Collider>());
+                curb.transform.SetParent(deck.transform, false);
+                curb.transform.localPosition = new Vector3(side * (0.5f - curbScaleX * 0.5f - 0.002f), 0.67f, 0f);
+                curb.transform.localScale = new Vector3(curbScaleX, 0.34f, 1.0f);
+                curb.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
+
                 var rail = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-                rail.name = $"{name}_Rail{(side < 0 ? "L" : "R")}";
+                rail.name = $"{name}_Rail{tag}";
                 DestroySafe(rail.GetComponent<Collider>());
                 rail.transform.SetParent(deck.transform, false);
-                rail.transform.localPosition = new Vector3(side * 0.48f, 0.95f, 0f);
-                rail.transform.localScale = new Vector3(0.030f, 1.15f, 1.0f);
+                rail.transform.localPosition = new Vector3(side * (0.5f - curbScaleX * 0.5f - 0.002f), 1.38f, 0f);
+                rail.transform.localScale = new Vector3(railScaleX, 0.16f, 1.0f);
                 rail.GetComponent<MeshRenderer>().sharedMaterial = railMat;
+
+                for (int p = 0; p < postCount; p++)
+                {
+                    float tz = postCount == 1 ? 0f : Mathf.Lerp(-0.46f, 0.46f, (float)p / (postCount - 1));
+                    var post = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                    post.name = $"{name}_Post{tag}_{p + 1:00}";
+                    DestroySafe(post.GetComponent<Collider>());
+                    post.transform.SetParent(deck.transform, false);
+                    post.transform.localPosition = new Vector3(side * (0.5f - curbScaleX * 0.5f - 0.002f), 1.08f, tz);
+                    post.transform.localScale = new Vector3(postScaleX, 0.66f, postScaleZ);
+                    post.GetComponent<MeshRenderer>().sharedMaterial = railMat;
+                }
             }
+        }
+
+        private static void CreateSteppedStonePedestal(
+            Transform parent,
+            string name,
+            float x,
+            float z,
+            float topY,
+            float bottomY,
+            float topRadius,
+            Material bodyMat,
+            Material trimMat)
+        {
+            if (parent == null || topY <= bottomY + 0.5f) return;
+
+            var host = new GameObject(name);
+            host.transform.SetParent(parent, false);
+            host.transform.position = new Vector3(x, 0f, z);
+
+            float totalH = topY - bottomY;
+            float baseH = Mathf.Max(2.0f, totalH - 3.6f);
+            float baseMidY = bottomY + baseH * 0.5f;
+
+            var baseTier = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+            baseTier.name = name + "_BaseTier";
+            DestroySafe(baseTier.GetComponent<Collider>());
+            baseTier.transform.SetParent(host.transform, false);
+            baseTier.transform.position = new Vector3(x, baseMidY, z);
+            baseTier.transform.localScale = new Vector3(topRadius * 2.90f, baseH * 0.5f, topRadius * 2.90f);
+            baseTier.GetComponent<MeshRenderer>().sharedMaterial = bodyMat;
+
+            var midTier = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+            midTier.name = name + "_MidTier";
+            DestroySafe(midTier.GetComponent<Collider>());
+            midTier.transform.SetParent(host.transform, false);
+            midTier.transform.position = new Vector3(x, topY - 2.4f, z);
+            midTier.transform.localScale = new Vector3(topRadius * 2.42f, 1.4f, topRadius * 2.42f);
+            midTier.GetComponent<MeshRenderer>().sharedMaterial = bodyMat;
+
+            var crownTier = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+            crownTier.name = name + "_Crown";
+            DestroySafe(crownTier.GetComponent<Collider>());
+            crownTier.transform.SetParent(host.transform, false);
+            crownTier.transform.position = new Vector3(x, topY - 0.65f, z);
+            crownTier.transform.localScale = new Vector3(topRadius * 2.0f, 0.65f, topRadius * 2.0f);
+            crownTier.GetComponent<MeshRenderer>().sharedMaterial = bodyMat;
+
+            var collar = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+            collar.name = name + "_TrimCollar";
+            DestroySafe(collar.GetComponent<Collider>());
+            collar.transform.SetParent(host.transform, false);
+            collar.transform.position = new Vector3(x, topY - 0.20f, z);
+            collar.transform.localScale = new Vector3(topRadius * 2.12f, 0.22f, topRadius * 2.12f);
+            collar.GetComponent<MeshRenderer>().sharedMaterial = trimMat;
+        }
+
+        private static void AttachDressedLivingFlamesAndVfx(EclipsePerpetuoBuiltWorld built)
+        {
+            if (built?.WorldRoot == null) return;
+            Transform dressedRoot = built.WorldRoot.transform.Find(EclipsePerpetuoRealisticDresser.DressedRootName);
+            if (dressedRoot == null) return;
+
+            Material warmFlameMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_Eclipse_BrazierFlameWarm", new Color(1.00f, 0.72f, 0.28f, 0.90f), additive: true);
+            Material demonFlameMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_Eclipse_AltarFlameDemon", new Color(0.86f, 0.34f, 0.96f, 0.88f), additive: true);
+            Material penumbraFlameMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_Eclipse_AltarFlamePenumbra", new Color(1.00f, 0.84f, 0.56f, 0.90f), additive: true);
+            Material mistMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_Eclipse_WaterfallMist", new Color(0.76f, 0.86f, 1.00f, 0.42f), additive: false);
+            Material lotusSparkMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_Eclipse_LotusStarlight", new Color(1.00f, 0.92f, 0.66f, 0.88f), additive: true);
+
+            var vfxHostGo = new GameObject("EclipsePerpetuo_LivingFlameVfx");
+            vfxHostGo.transform.SetParent(built.WorldRoot.transform, false);
+            Transform vfxHost = vfxHostGo.transform;
+
+            var boostedMats = new Dictionary<Material, Material>();
+            int lotusVfxCount = 0;
+            const int maxLotusVfx = 14;
+            int flameIdx = 0;
+
+            for (int g = 0; g < dressedRoot.childCount; g++)
+            {
+                Transform group = dressedRoot.GetChild(g);
+                if (group == null) continue;
+
+                for (int i = 0; i < group.childCount; i++)
+                {
+                    Transform prop = group.GetChild(i);
+                    if (prop == null) continue;
+                    string n = prop.name;
+
+                    if (n == "DK_f8_sanctuary_stone_braziers")
+                    {
+                        if (!TryComputeRendererBounds(prop.gameObject, out Bounds b)) continue;
+                        Vector3 flamePos = new Vector3(b.center.x, b.max.y - 0.32f, b.center.z);
+                        BoostNamedFlameMaterials(prop.gameObject, new Color(1.00f, 0.62f, 0.18f) * 2.8f, boostedMats);
+                        CreateFlameAndEmberEmitter(
+                            vfxHost, $"Vfx_BrazierFlame_{flameIdx + 1:00}", flamePos,
+                            new Color(1.00f, 0.82f, 0.32f, 0.95f),
+                            new Color(1.00f, 0.38f, 0.08f, 0.85f),
+                            warmFlameMat, rate: 16f, radius: 0.42f, minSize: 0.32f, maxSize: 0.68f, speed: 1.55f);
+                        var l = AddPointLight(vfxHost, $"BrazierFlameLight_{flameIdx + 1:00}", flamePos + Vector3.up * 0.65f,
+                            new Color(1.00f, 0.68f, 0.28f), 2.2f, 14f);
+                        built.FlickerLights.Add((l, 2.2f, flameIdx * 1.13f, 5.2f + (flameIdx % 4) * 0.75f));
+                        flameIdx++;
+                    }
+                    else if (n == "DK_f8_eclipse_ritual_altar")
+                    {
+                        if (!TryComputeRendererBounds(prop.gameObject, out Bounds b)) continue;
+                        Vector3 flamePos = new Vector3(b.center.x, b.min.y + b.size.y * 0.72f, b.center.z);
+                        BoostNamedFlameMaterials(prop.gameObject, new Color(1.00f, 0.72f, 0.26f) * 3.0f, boostedMats);
+                        CreateFlameAndEmberEmitter(
+                            vfxHost, $"Vfx_RitualAltarCandles_{flameIdx + 1:00}", flamePos,
+                            new Color(1.00f, 0.88f, 0.44f, 0.95f),
+                            new Color(1.00f, 0.50f, 0.14f, 0.84f),
+                            warmFlameMat, rate: 18f, radius: 0.75f, minSize: 0.24f, maxSize: 0.54f, speed: 1.35f);
+                        var l = AddPointLight(vfxHost, $"RitualAltarGlow_{flameIdx + 1:00}", flamePos + Vector3.up * 0.8f,
+                            new Color(1.00f, 0.76f, 0.36f), 2.4f, 16f);
+                        built.FlickerLights.Add((l, 2.4f, flameIdx * 1.37f, 4.4f + (flameIdx % 3) * 0.6f));
+                        flameIdx++;
+                    }
+                    else if (n == "DK_f8_eclipse_demon_altar")
+                    {
+                        if (!TryComputeRendererBounds(prop.gameObject, out Bounds b)) continue;
+                        Vector3 flamePos = new Vector3(b.center.x, b.min.y + b.size.y * 0.76f, b.center.z);
+                        BoostNamedFlameMaterials(prop.gameObject, new Color(0.78f, 0.28f, 1.00f) * 2.6f, boostedMats);
+                        CreateFlameAndEmberEmitter(
+                            vfxHost, $"Vfx_DemonAltarFlames_{flameIdx + 1:00}", flamePos,
+                            new Color(0.92f, 0.38f, 0.98f, 0.92f),
+                            new Color(0.56f, 0.16f, 0.96f, 0.84f),
+                            demonFlameMat, rate: 18f, radius: 0.70f, minSize: 0.26f, maxSize: 0.58f, speed: 1.55f);
+                        var l = AddPointLight(vfxHost, $"DemonAltarGlow_{flameIdx + 1:00}", flamePos + Vector3.up * 0.8f,
+                            new Color(0.78f, 0.32f, 1.00f), 2.4f, 16f);
+                        built.FlickerLights.Add((l, 2.4f, flameIdx * 1.29f, 4.8f + (flameIdx % 3) * 0.7f));
+                        flameIdx++;
+                    }
+                    else if (n == "DK_f8_penumbra_engine_altar")
+                    {
+                        if (!TryComputeRendererBounds(prop.gameObject, out Bounds b)) continue;
+                        Vector3 flamePos = new Vector3(b.center.x, b.min.y + b.size.y * 0.78f, b.center.z);
+                        BoostNamedFlameMaterials(prop.gameObject, new Color(1.00f, 0.78f, 0.52f) * 2.6f, boostedMats);
+                        CreateFlameAndEmberEmitter(
+                            vfxHost, $"Vfx_PenumbraAltarEmbers_{flameIdx + 1:00}", flamePos,
+                            new Color(1.00f, 0.86f, 0.42f, 0.95f),
+                            new Color(0.72f, 0.38f, 1.00f, 0.90f),
+                            penumbraFlameMat, rate: 20f, radius: 0.85f, minSize: 0.24f, maxSize: 0.54f, speed: 1.6f);
+                        var l = AddPointLight(vfxHost, $"PenumbraAltarGlow_{flameIdx + 1:00}", flamePos + Vector3.up * 0.85f,
+                            new Color(0.96f, 0.74f, 0.86f), 2.5f, 16f);
+                        built.FlickerLights.Add((l, 2.5f, flameIdx * 1.51f, 4.2f + (flameIdx % 3) * 0.5f));
+                        flameIdx++;
+                    }
+                    else if (n == "DK_eg_nebula_waterfall_a")
+                    {
+                        if (!TryComputeRendererBounds(prop.gameObject, out Bounds b)) continue;
+                        Vector3 mistPos = new Vector3(b.center.x, b.min.y + 1.8f, b.center.z);
+                        CreateMistPlumeEmitter(vfxHost, "Vfx_WaterfallMist", mistPos, mistMat,
+                            new Color(0.84f, 0.90f, 1.00f, 0.46f),
+                            new Color(0.66f, 0.56f, 0.98f, 0.34f));
+                    }
+                    else if (n == "DK_eg_flower_starlight_lotus" && lotusVfxCount < maxLotusVfx)
+                    {
+                        if ((i % 4) != 0) continue;
+                        if (!TryComputeRendererBounds(prop.gameObject, out Bounds b)) continue;
+                        Vector3 sparkPos = new Vector3(b.center.x, b.max.y + 0.15f, b.center.z);
+                        CreateFlameAndEmberEmitter(
+                            vfxHost, $"Vfx_LotusStarlight_{lotusVfxCount + 1:00}", sparkPos,
+                            new Color(1.00f, 0.94f, 0.68f, 0.92f),
+                            new Color(0.76f, 0.56f, 1.00f, 0.86f),
+                            lotusSparkMat, rate: 4.5f, radius: 0.65f, minSize: 0.14f, maxSize: 0.28f, speed: 0.65f);
+                        lotusVfxCount++;
+                    }
+                }
+            }
+        }
+
+        private static void BoostNamedFlameMaterials(GameObject go, Color emissionColor, Dictionary<Material, Material> cache)
+        {
+            if (go == null) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                var ren = renderers[r];
+                if (ren == null) continue;
+                var mats = ren.sharedMaterials;
+                bool dirty = false;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    Material src = mats[m];
+                    if (src == null) continue;
+                    string mn = src.name;
+                    if (mn.IndexOf("candle_flame", StringComparison.OrdinalIgnoreCase) < 0
+                        && mn.IndexOf("blazier", StringComparison.OrdinalIgnoreCase) < 0
+                        && mn.IndexOf("brazier", StringComparison.OrdinalIgnoreCase) < 0
+                        && mn.IndexOf("flame", StringComparison.OrdinalIgnoreCase) < 0)
+                        continue;
+
+                    if (!cache.TryGetValue(src, out Material inst) || inst == null)
+                    {
+                        inst = new Material(src)
+                        {
+                            name = src.name + "_EclipseLit",
+                            hideFlags = HideFlags.DontSave
+                        };
+                        if (inst.HasProperty("_EmissionColor"))
+                        {
+                            inst.EnableKeyword("_EMISSION");
+                            inst.SetColor("_EmissionColor", emissionColor);
+                        }
+                        cache[src] = inst;
+                    }
+                    mats[m] = inst;
+                    dirty = true;
+                }
+                if (dirty) ren.sharedMaterials = mats;
+            }
+        }
+
+        private static void CreateBoxParticleEmitter(
+            Transform parent,
+            string name,
+            Vector3 position,
+            Vector3 boxScale,
+            Color colorA,
+            Color colorB,
+            float rate,
+            int maxParticles,
+            float minSize,
+            float maxSize,
+            float minLife,
+            float maxLife,
+            float minSpeed,
+            float maxSpeed,
+            float gravity,
+            bool additive)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(minLife, maxLife);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(minSpeed, maxSpeed);
+            main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
+            main.maxParticles = maxParticles;
+            main.gravityModifier = new ParticleSystem.MinMaxCurve(gravity);
+            main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
+            var emission = ps.emission;
+            emission.rateOverTime = rate;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = boxScale;
+
+            var ren = go.GetComponent<ParticleSystemRenderer>();
+            if (ren != null)
+            {
+                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_" + name, colorA, additive);
+                if (m != null) ren.sharedMaterial = m;
+            }
+        }
+
+        private static void CreateFlameAndEmberEmitter(
+            Transform parent,
+            string name,
+            Vector3 worldPos,
+            Color colorA,
+            Color colorB,
+            Material mat,
+            float rate,
+            float radius,
+            float minSize,
+            float maxSize,
+            float speed)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = worldPos;
+            go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.35f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.65f, speed * 1.25f);
+            main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
+            main.maxParticles = Mathf.Max(16, Mathf.CeilToInt(rate * 1.6f));
+            main.gravityModifier = new ParticleSystem.MinMaxCurve(-0.18f);
+            main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
+            var emission = ps.emission;
+            emission.rateOverTime = rate;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 18f;
+            shape.radius = radius;
+
+            var ren = go.GetComponent<ParticleSystemRenderer>();
+            if (ren != null && mat != null)
+                ren.sharedMaterial = mat;
+        }
+
+        private static void CreateMistPlumeEmitter(
+            Transform parent,
+            string name,
+            Vector3 worldPos,
+            Material mat,
+            Color colorA,
+            Color colorB)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = worldPos;
+            go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.9f, 2.1f);
+            main.startSize = new ParticleSystem.MinMaxCurve(2.4f, 4.6f);
+            main.maxParticles = 42;
+            main.gravityModifier = new ParticleSystem.MinMaxCurve(0.02f);
+            main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
+            var emission = ps.emission;
+            emission.rateOverTime = 12f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 2.6f;
+
+            var ren = go.GetComponent<ParticleSystemRenderer>();
+            if (ren != null && mat != null)
+                ren.sharedMaterial = mat;
+        }
+
+        private static bool TryComputeRendererBounds(GameObject go, out Bounds bounds)
+        {
+            bounds = default;
+            if (go == null) return false;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            bool has = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || !r.enabled) continue;
+                if (!has) { bounds = r.bounds; has = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            return has;
         }
 
         private static void CreateGlowSlab(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
@@ -575,7 +1081,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             mr.receiveShadows = false;
         }
 
-        private static void AddPointLight(Transform parent, string name, Vector3 pos, Color col, float intensity, float range)
+        private static Light AddPointLight(Transform parent, string name, Vector3 pos, Color col, float intensity, float range)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -586,6 +1092,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             l.intensity = intensity;
             l.range = range;
             l.shadows = LightShadows.None;
+            return l;
         }
 
         private static void DestroySafe(UnityEngine.Object obj)

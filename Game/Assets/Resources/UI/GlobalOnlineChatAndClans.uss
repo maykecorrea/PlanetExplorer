@@ -9,7 +9,6 @@
     right: 0;
     top: 0;
     bottom: 0;
-    picking-mode: ignore;
 }
 
 /* ============================================================================
@@ -249,7 +248,7 @@
 }
 
 .pd-chat-tab--active-chat {
-    background-color: rgba(14, 68, 92, 0.48);
+    background-color: rgba(58, 58, 58, 0.48);
     border-bottom-color: rgb(66, 245, 255);
     color: rgb(232, 254, 255);
 }
@@ -261,7 +260,7 @@
 }
 
 .pd-chat-tab--active-clan {
-    background-color: rgba(66, 30, 112, 0.52);
+    background-color: rgba(44, 44, 44, 0.52);
     border-bottom-color: rgb(202, 146, 255);
     color: rgb(246, 234, 255);
 }
@@ -282,7 +281,7 @@
     padding-left: 7px;
     padding-right: 7px;
     border-radius: 5px;
-    background-color: rgba(8, 28, 22, 0.44);
+    background-color: rgba(23, 23, 23, 0.44);
     border-width: 1px;
     border-color: rgba(74, 242, 158, 0.34);
     flex-shrink: 0;
@@ -389,19 +388,19 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(130, 195, 245, 0.24);
-    background-color: rgba(8, 15, 28, 0.44);
+    background-color: rgba(14, 14, 14, 0.44);
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
 .pd-icon-tool-btn:hover {
-    background-color: rgba(24, 52, 86, 0.78);
+    background-color: rgba(49, 49, 49, 0.78);
     border-color: rgba(120, 230, 255, 0.78);
 }
 
 .pd-icon-tool-btn--active {
-    background-color: rgba(16, 68, 96, 0.68);
+    background-color: rgba(59, 59, 59, 0.68);
     border-color: rgba(66, 245, 255, 0.82);
 }
 
@@ -422,14 +421,14 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(130, 195, 245, 0.24);
-    background-color: rgba(8, 15, 28, 0.44);
+    background-color: rgba(14, 14, 14, 0.44);
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
 .pd-collapse-btn:hover {
-    background-color: rgba(24, 52, 86, 0.78);
+    background-color: rgba(49, 49, 49, 0.78);
     border-color: rgba(120, 230, 255, 0.82);
 }
 
@@ -899,7 +898,7 @@
     border-radius: 7px;
     border-width: 1px;
     border-color: rgba(66, 245, 255, 0.62);
-    background-color: rgba(12, 68, 92, 0.68);
+    background-color: rgba(58, 58, 58, 0.68);
     color: rgb(238, 253, 255);
     font-size: 11px;
     -unity-font-style: bold;
@@ -929,7 +928,7 @@
 
 .pd-chat-dock--clan .pd-chat-send-btn {
     border-color: rgba(198, 146, 255, 0.72);
-    background-color: rgba(72, 34, 120, 0.72);
+    background-color: rgba(48, 48, 48, 0.72);
     color: rgb(246, 236, 255);
 }
 
@@ -943,7 +942,7 @@
     margin-top: 12px;
     padding: 14px 12px;
     border-radius: 8px;
-    background-color: rgba(22, 14, 46, 0.54);
+    background-color: rgba(18, 18, 18, 0.54);
     border-width: 1px;
     border-color: rgba(190, 136, 255, 0.42);
     align-items: center;
@@ -1134,7 +1133,7 @@
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(186, 154, 92, 0.28);
-    background-color: rgba(10, 16, 30, 0.78);
+    background-color: rgba(16, 16, 16, 0.78);
     color: rgba(206, 220, 238, 0.88);
     font-size: 12px;
     -unity-font-style: bold;
@@ -1147,13 +1146,13 @@
 }
 
 .pd-clan-nav-btn:hover {
-    background-color: rgba(22, 34, 58, 0.92);
+    background-color: rgba(33, 33, 33, 0.92);
     border-color: rgba(232, 194, 106, 0.68);
     color: rgb(255, 248, 224);
 }
 
 .pd-clan-nav-btn--active {
-    background-color: rgba(14, 42, 62, 0.92);
+    background-color: rgba(37, 37, 37, 0.92);
     border-width: 0;
     color: rgb(255, 244, 204);
     -unity-slice-left: 72;
@@ -1173,7 +1172,7 @@
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(160, 186, 218, 0.28);
-    background-color: rgba(9, 15, 28, 0.84);
+    background-color: rgba(15, 15, 15, 0.84);
     color: rgba(196, 214, 236, 0.88);
     font-size: 11px;
     -unity-font-style: bold;
@@ -1188,7 +1187,7 @@
 }
 
 .pd-clan-chip--active {
-    background-color: rgba(18, 64, 88, 0.94);
+    background-color: rgba(56, 56, 56, 0.94);
     border-color: rgba(88, 232, 255, 0.88);
     color: rgb(236, 253, 255);
 }
@@ -1554,7 +1553,7 @@
 }
 
 .pd-clan-perk-row--unlocked {
-    background-color: rgba(10, 32, 28, 0.86);
+    background-color: rgba(27, 27, 27, 0.86);
     border-color: rgba(78, 226, 168, 0.36);
     border-left-color: rgb(88, 242, 178);
 }
@@ -1589,7 +1588,7 @@
 
 .pd-clan-role-badge--officer {
     color: rgb(224, 196, 255);
-    background-color: rgba(58, 28, 102, 0.86);
+    background-color: rgba(40, 40, 40, 0.86);
     border-color: rgba(186, 138, 255, 0.78);
 }
 
@@ -1675,7 +1674,7 @@
     border-radius: 5px;
     border-width: 1.5px;
     border-color: rgba(82, 234, 255, 0.80);
-    background-color: rgba(14, 66, 94, 0.92);
+    background-color: rgba(57, 57, 57, 0.92);
     color: rgb(232, 253, 255);
     font-size: 11px;
     -unity-font-style: bold;
@@ -1728,7 +1727,7 @@
     border-radius: 5px;
     align-items: center;
     justify-content: center;
-    background-color: rgba(10, 48, 38, 0.94);
+    background-color: rgba(39, 39, 39, 0.94);
     border-width: 1px;
     border-color: rgba(78, 238, 168, 0.62);
     color: rgb(218, 255, 238);
@@ -1786,7 +1785,7 @@
     border-radius: 4px;
     border-width: 1px;
     border-color: rgba(78, 242, 168, 0.78);
-    background-color: rgba(12, 58, 44, 0.90);
+    background-color: rgba(47, 47, 47, 0.90);
     color: rgb(168, 255, 218);
     font-size: 10.5px;
     -unity-font-style: bold;

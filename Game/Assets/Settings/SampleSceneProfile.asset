@@ -71,13 +71,13 @@ MonoBehaviour:
     m_Value: 3
   m_Intensity:
     m_OverrideState: 1
-    m_Value: 0.28
+    m_Value: 0.42
   m_Radius:
     m_OverrideState: 1
     m_Value: 0.35
   m_DirectLightingStrength:
     m_OverrideState: 1
-    m_Value: 0.06
+    m_Value: 0.14
   m_FalloffDistance:
     m_OverrideState: 1
     m_Value: 90
@@ -323,7 +323,7 @@ MonoBehaviour:
   active: 1
   postExposure:
     m_OverrideState: 1
-    m_Value: 0.16
+    m_Value: 0.14
   contrast:
     m_OverrideState: 1
     m_Value: 8

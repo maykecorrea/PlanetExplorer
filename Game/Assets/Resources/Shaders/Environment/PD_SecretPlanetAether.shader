@@ -232,6 +232,125 @@ Shader "PlanetDiscover/Environment/SecretPlanetAether"
             }
             ENDHLSL
         }
+
+        // SRP-Batcher-safe passes sharing identical UnityPerMaterial CBUFFER (avoids FallBack URP/Lit mismatch).
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex PDShadowVert
+            #pragma fragment PDDepthFragEmpty
+            #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct PDShadowAttributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct PDShadowVaryings { float4 positionCS : SV_POSITION; };
+
+            PDShadowVaryings PDShadowVert(PDShadowAttributes input)
+            {
+                PDShadowVaryings o = (PDShadowVaryings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+            #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 lightDirectionWS = normalize(_LightPosition - positionWS);
+            #else
+                float3 lightDirectionWS = _LightDirection;
+            #endif
+                o.positionCS = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS)));
+                return o;
+            }
+            half4 PDDepthFragEmpty(PDShadowVaryings input) : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex PDDepthVert
+            #pragma fragment PDDepthFrag
+            #pragma multi_compile_instancing
+
+            struct PDDepthAttributes { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct PDDepthVaryings { float4 positionCS : SV_POSITION; };
+
+            PDDepthVaryings PDDepthVert(PDDepthAttributes input)
+            {
+                PDDepthVaryings o = (PDDepthVaryings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                o.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                return o;
+            }
+            half PDDepthFrag(PDDepthVaryings input) : SV_Target { return input.positionCS.z; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            ZWrite On
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex PDDepthNormalsVert
+            #pragma fragment PDDepthNormalsFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma multi_compile_fragment _ _WRITE_RENDERING_LAYERS
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
+
+            struct PDDNAttributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct PDDNVaryings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
+
+            PDDNVaryings PDDepthNormalsVert(PDDNAttributes input)
+            {
+                PDDNVaryings o = (PDDNVaryings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                o.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                return o;
+            }
+
+            void PDDepthNormalsFrag(PDDNVaryings input, out half4 outNormalWS : SV_Target0
+            #ifdef _WRITE_RENDERING_LAYERS
+                , out uint outRenderingLayers : SV_Target1
+            #endif
+            )
+            {
+            #if defined(_GBUFFER_NORMALS_OCT)
+                float3 n = normalize(input.normalWS + float3(0.0, 1e-5, 0.0));
+                float2 oct = PackNormalOctQuadEncode(n);
+                float2 remapped = saturate(oct * 0.5 + 0.5);
+                outNormalWS = half4(PackFloat2To888(remapped), 0.0);
+            #else
+                outNormalWS = half4(NormalizeNormalPerPixel(input.normalWS + float3(0.0, 1e-5, 0.0)), 0.0);
+            #endif
+            #ifdef _WRITE_RENDERING_LAYERS
+                outRenderingLayers = EncodeMeshRenderingLayer();
+            #endif
+            }
+            ENDHLSL
+        }
     }
     FallBack "Universal Render Pipeline/Lit"
 }

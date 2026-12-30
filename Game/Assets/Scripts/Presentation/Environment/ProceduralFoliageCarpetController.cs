@@ -36,6 +36,7 @@ namespace PlanetDiscover.Presentation
         private readonly List<PropBatchType> _types = new List<PropBatchType>(4);
         private readonly List<Object> _ownedAssets = new List<Object>(16);
         private readonly Plane[] _frustumPlanes = new Plane[6];
+        private Bounds _worldBounds = new Bounds(Vector3.zero, new Vector3(1000f, 100f, 1000f));
         private bool _isVisible = true;
 
         public GroundCarpetBiome Biome { get; private set; }
@@ -130,27 +131,42 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < 4; i++) buckets[i] = new Dictionary<long, List<Matrix4x4>>(64);
 
             float step = Mathf.Max(1.25f, pal.GrassCellSpacingMeters);
-            // Garante cobertura equilibrada sem estourar orçamento mesmo em mapas 500x500m
+            // Garante cobertura equilibrada sem estourar orçamento mesmo em mapas 1000x1000m
             float approxCells = (worldBounds.size.x / step) * (worldBounds.size.z / step);
             float expectedRatio = pal.GrassCoverageChance * 0.65f + pal.FernChance * 0.7f + pal.RockChance + pal.PebbleChance;
             if (approxCells * expectedRatio > maxTotalInstances * 1.15f)
             {
                 float scaleStep = Mathf.Sqrt((approxCells * expectedRatio) / Mathf.Max(1000f, maxTotalInstances));
-                step *= Mathf.Clamp(scaleStep, 1f, 2.2f);
+                step *= Mathf.Clamp(scaleStep, 1f, 3.0f);
             }
+            float jitterStepScale = Mathf.Clamp(step / Mathf.Max(0.5f, pal.GrassCellSpacingMeters), 1f, 1.8f);
 
             int minCx = Mathf.FloorToInt(worldBounds.min.x / step);
             int maxCx = Mathf.CeilToInt(worldBounds.max.x / step);
             int minCz = Mathf.FloorToInt(worldBounds.min.z / step);
             int maxCz = Mathf.CeilToInt(worldBounds.max.z / step);
+            int numX = Mathf.Max(1, maxCx - minCx + 1);
+            int numZ = Mathf.Max(1, maxCz - minCz + 1);
+            long totalGridCells = (long)numX * numZ;
+
+            // Permutação determinística por passo áureo coprimo: distribui o orçamento uniformemente em X e Z
+            // em vez de esgotar o limite em ordem linha-por-linha e deixar a faixa norte (+Z) vazia.
+            long stride = Math.Max(1L, (long)(totalGridCells * 0.618033988749895));
+            while (stride < totalGridCells && Gcd(stride, totalGridCells) != 1L)
+                stride++;
+            if (stride >= totalGridCells)
+                stride = 1L;
+            long startOffset = (totalGridCells > 1L) ? (Math.Abs((long)biome * 97L + 31L) % totalGridCells) : 0L;
 
             int grassCount = 0, fernCount = 0, rockCount = 0, pebbleCount = 0;
             int totalPlaced = 0;
             const float probe = 0.65f;
 
-            for (int cz = minCz; cz <= maxCz && totalPlaced < maxTotalInstances; cz++)
+            for (long k = 0; k < totalGridCells && totalPlaced < maxTotalInstances; k++)
             {
-                for (int cx = minCx; cx <= maxCx && totalPlaced < maxTotalInstances; cx++)
+                long flatIdx = (startOffset + ((k % totalGridCells) * stride) % totalGridCells) % totalGridCells;
+                int cz = minCz + (int)(flatIdx / numX);
+                int cx = minCx + (int)(flatIdx % numX);
                 {
                     float wx = cx * step;
                     float wz = cz * step;
@@ -172,8 +188,8 @@ namespace PlanetDiscover.Presentation
                     var sample = GroundFoliageAndRockRules.EvaluateCell(biome, cx, cz, wx, wz, slopeDeg, boost);
                     if (sample.Kind == GroundDetailPropKind.None) continue;
 
-                    float px = wx + sample.JitterX;
-                    float pz = wz + sample.JitterZ;
+                    float px = wx + sample.JitterX * jitterStepScale;
+                    float pz = wz + sample.JitterZ * jitterStepScale;
                     if (isExcluded != null && isExcluded(px, pz)) continue;
 
                     bool nearMono = false;
@@ -221,6 +237,8 @@ namespace PlanetDiscover.Presentation
             }
 
             int totalChunks = 0;
+            bool hasWorldBounds = false;
+            Bounds combinedWorldBounds = default;
             for (int t = 0; t < 4; t++)
             {
                 var batch = _types[t];
@@ -249,9 +267,31 @@ namespace PlanetDiscover.Presentation
                     var b = new Bounds();
                     b.SetMinMax(mn - Vector3.one * 1.8f, mx + Vector3.one * 1.8f);
                     chunk.Bounds = b;
+                    if (!hasWorldBounds)
+                    {
+                        combinedWorldBounds = b;
+                        hasWorldBounds = true;
+                    }
+                    else
+                    {
+                        combinedWorldBounds.Encapsulate(b);
+                    }
                     batch.Chunks.Add(chunk);
                     totalChunks++;
                 }
+            }
+
+            if (hasWorldBounds)
+            {
+                combinedWorldBounds.Expand(4f);
+                _worldBounds = combinedWorldBounds;
+            }
+            else
+            {
+                _worldBounds = new Bounds(worldBounds.center, new Vector3(
+                    Mathf.Max(1f, worldBounds.size.x),
+                    Mathf.Max(4f, worldBounds.size.y),
+                    Mathf.Max(1f, worldBounds.size.z)));
             }
 
             TotalGrassInstances = grassCount;
@@ -259,6 +299,17 @@ namespace PlanetDiscover.Presentation
             TotalRockInstances = rockCount;
             TotalPebbleInstances = pebbleCount;
             ChunkCount = totalChunks;
+        }
+
+        private static long Gcd(long a, long b)
+        {
+            while (b != 0L)
+            {
+                long t = a % b;
+                a = b;
+                b = t;
+            }
+            return a < 0L ? -a : a;
         }
 
         // ------------------------------------------------------------------ Malhas 3D AAA (curvas, orgânicas, com AO na raiz)
@@ -593,11 +644,11 @@ namespace PlanetDiscover.Presentation
                     layer = gameObject.layer,
                     shadowCastingMode = batch.CastShadows && qp.ShadowsEnabled ? ShadowCastingMode.On : ShadowCastingMode.Off,
                     receiveShadows = true,
-                    worldBounds = new Bounds(Vector3.zero, Vector3.one * 1e5f),
+                    worldBounds = _worldBounds,
                 };
 
                 float far = batch.DrawDistance * distScale;
-                float full = batch.FullDensityDistance * distScale;
+                float full = Mathf.Min(batch.FullDensityDistance * distScale, far * 0.68f);
                 for (int c = 0; c < batch.Chunks.Count; c++)
                 {
                     var chunk = batch.Chunks[c];
@@ -605,7 +656,13 @@ namespace PlanetDiscover.Presentation
                     if (d > far) continue;
                     if (!GeometryUtility.TestPlanesAABB(_frustumPlanes, chunk.Bounds)) continue;
 
-                    float frac = d <= full ? 1f : Mathf.Lerp(1f, 0.28f, (d - full) / Mathf.Max(1f, far - full));
+                    float frac = 1f;
+                    if (d > full)
+                    {
+                        float tNorm = Mathf.Clamp01((d - full) / Mathf.Max(1f, far - full));
+                        float smooth = tNorm * tNorm * (3f - 2f * tNorm);
+                        frac = Mathf.Lerp(1f, 0.08f, smooth);
+                    }
                     int count = Mathf.Clamp(Mathf.CeilToInt(chunk.Matrices.Length * frac * densScale), 1, chunk.Matrices.Length);
                     Graphics.RenderMeshInstanced(rp, batch.Mesh, 0, chunk.Matrices, count);
                 }
@@ -615,6 +672,8 @@ namespace PlanetDiscover.Presentation
         private Material CreateInstancedMaterial(string name, Shader shader, float windStrength, float windSpeed, float translucency, float aoBase, float fadeStart, float fadeEnd)
         {
             var mat = Own(new Material(shader) { name = name, enableInstancing = true });
+            float safeEnd = Mathf.Max(fadeStart + 6f, fadeEnd);
+            float safeStart = Mathf.Min(fadeStart, safeEnd * 0.72f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
             if (mat.HasProperty("_WindStrength")) mat.SetFloat("_WindStrength", windStrength);
             if (mat.HasProperty("_WindSpeed")) mat.SetFloat("_WindSpeed", windSpeed);
@@ -622,8 +681,8 @@ namespace PlanetDiscover.Presentation
             if (mat.HasProperty("_Translucency")) mat.SetFloat("_Translucency", translucency);
             if (mat.HasProperty("_Wrap")) mat.SetFloat("_Wrap", 0.45f);
             if (mat.HasProperty("_AOBase")) mat.SetFloat("_AOBase", aoBase);
-            if (mat.HasProperty("_FadeStart")) mat.SetFloat("_FadeStart", fadeStart);
-            if (mat.HasProperty("_FadeEnd")) mat.SetFloat("_FadeEnd", fadeEnd);
+            if (mat.HasProperty("_FadeStart")) mat.SetFloat("_FadeStart", safeStart);
+            if (mat.HasProperty("_FadeEnd")) mat.SetFloat("_FadeEnd", safeEnd);
             return mat;
         }
 

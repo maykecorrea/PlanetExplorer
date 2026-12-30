@@ -73,6 +73,19 @@ namespace PlanetDiscover.Presentation
         private float _pollTimer;
         private bool _hasTargetFog;
         private Color _targetFogColor;
+        private float _targetFogDensity;
+        private Color _targetAmbientSky;
+        private Color _targetAmbientEquator;
+        private Color _targetAmbientGround;
+        private Color _targetSunColor;
+        private bool _hasCapturedBaseline;
+        private Color _baselineFogColor;
+        private float _baselineFogDensity;
+        private Color _baselineAmbientSky;
+        private Color _baselineAmbientEquator;
+        private Color _baselineAmbientGround;
+        private Light _baselineSunLight;
+        private Color _baselineSunColor;
         private bool _initialized;
 
         private readonly List<HabitatLoreShrineStation> _shrineStations = new List<HabitatLoreShrineStation>();
@@ -106,6 +119,7 @@ namespace PlanetDiscover.Presentation
             Func<float, float, float> sampleGroundY = null)
         {
             ClearSpawnedShrines();
+            CaptureBaselineAtmosphereIfNeeded();
 
             _session = session;
             _planetKey = planetKey ?? string.Empty;
@@ -133,15 +147,50 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void CaptureBaselineAtmosphereIfNeeded()
+        {
+            if (_hasCapturedBaseline) return;
+            _hasCapturedBaseline = true;
+            _baselineFogColor = RenderSettings.fogColor;
+            _baselineFogDensity = RenderSettings.fogDensity > 0.0001f ? RenderSettings.fogDensity : 0.0012f;
+            _baselineAmbientSky = RenderSettings.ambientSkyColor;
+            _baselineAmbientEquator = RenderSettings.ambientEquatorColor;
+            _baselineAmbientGround = RenderSettings.ambientGroundColor;
+            if (RenderSettings.sun != null && RenderSettings.sun.type == LightType.Directional)
+            {
+                _baselineSunLight = RenderSettings.sun;
+                _baselineSunColor = _baselineSunLight.color;
+            }
+        }
+
+        private void RestoreBaselineAtmosphere()
+        {
+            if (!_hasCapturedBaseline) return;
+            RenderSettings.fogColor = _baselineFogColor;
+            RenderSettings.fogDensity = _baselineFogDensity;
+            RenderSettings.ambientSkyColor = _baselineAmbientSky;
+            RenderSettings.ambientEquatorColor = _baselineAmbientEquator;
+            RenderSettings.ambientGroundColor = _baselineAmbientGround;
+            if (_baselineSunLight != null)
+                _baselineSunLight.color = _baselineSunColor;
+            _hasCapturedBaseline = false;
+        }
+
         private void Update()
         {
             if (!_initialized) return;
 
-            float dt = Time.unscaledDeltaTime;
+            float dt = Mathf.Min(0.1f, Mathf.Max(0f, Time.unscaledDeltaTime));
             if (_hasTargetFog)
             {
-                float k = 1f - Mathf.Exp(-FogLerpSpeed * Mathf.Max(0f, dt));
+                float k = 1f - Mathf.Exp(-FogLerpSpeed * dt);
                 RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, _targetFogColor, k);
+                RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, _targetFogDensity, k);
+                RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, _targetAmbientSky, k);
+                RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, _targetAmbientEquator, k);
+                RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, _targetAmbientGround, k);
+                if (_baselineSunLight != null)
+                    _baselineSunLight.color = Color.Lerp(_baselineSunLight.color, _targetSunColor, k);
             }
 
             _pollTimer -= dt;
@@ -238,10 +287,33 @@ namespace PlanetDiscover.Presentation
             bool habitatChanged = CurrentHabitat == null || !string.Equals(CurrentHabitat.Id, next.Id, StringComparison.Ordinal);
             CurrentHabitat = next;
 
-            _targetFogColor = new Color(next.FogTintRgb.R, next.FogTintRgb.G, next.FogTintRgb.B, 1f);
+            Color baseFogTint = new Color(next.FogTintRgb.R, next.FogTintRgb.G, next.FogTintRgb.B, 1f);
+            bool hasGroundTint = IsNonZeroRgb(next.GroundTintRgb);
+            bool hasLightTint = IsNonZeroRgb(next.LightTintRgb);
+            Color groundCol = hasGroundTint ? new Color(next.GroundTintRgb.R, next.GroundTintRgb.G, next.GroundTintRgb.B, 1f) : baseFogTint;
+            Color lightCol = hasLightTint ? new Color(next.LightTintRgb.R, next.LightTintRgb.G, next.LightTintRgb.B, 1f) : baseFogTint;
+
+            _targetFogColor = hasGroundTint ? Color.Lerp(baseFogTint, groundCol, 0.12f) : baseFogTint;
+            _targetFogDensity = ComputeTargetFogDensity(_baselineFogDensity, next.EnvironmentEffect);
+            _targetAmbientSky = hasLightTint ? Color.Lerp(_baselineAmbientSky, lightCol * 0.45f, 0.22f) : _baselineAmbientSky;
+            _targetAmbientEquator = (hasLightTint || hasGroundTint)
+                ? Color.Lerp(_baselineAmbientEquator, Color.Lerp(groundCol, lightCol, 0.5f) * 0.36f, 0.18f)
+                : _baselineAmbientEquator;
+            _targetAmbientGround = hasGroundTint ? Color.Lerp(_baselineAmbientGround, groundCol * 0.30f, 0.26f) : _baselineAmbientGround;
+            _targetSunColor = (_baselineSunLight != null && hasLightTint)
+                ? Color.Lerp(_baselineSunColor, lightCol, 0.18f)
+                : _baselineSunColor;
             _hasTargetFog = true;
             if (snapFog)
+            {
                 RenderSettings.fogColor = _targetFogColor;
+                RenderSettings.fogDensity = _targetFogDensity;
+                RenderSettings.ambientSkyColor = _targetAmbientSky;
+                RenderSettings.ambientEquatorColor = _targetAmbientEquator;
+                RenderSettings.ambientGroundColor = _targetAmbientGround;
+                if (_baselineSunLight != null)
+                    _baselineSunLight.color = _targetSunColor;
+            }
 
             if (DiscoveryProgress == null) DiscoveryProgress = new HabitatDiscoveryProgress();
             int xp = Mathf.Max(0, next.ExplorerXpReward);
@@ -654,8 +726,43 @@ namespace PlanetDiscover.Presentation
             _ownedMaterials.Clear();
         }
 
+        private static bool IsNonZeroRgb(HabitatRgb c)
+        {
+            return (c.R + c.G + c.B) > 0.02f;
+        }
+
+        private static float ComputeTargetFogDensity(float baselineDensity, HabitatEnvironmentEffect effect)
+        {
+            float baseD = Mathf.Clamp(baselineDensity > 0.0001f ? baselineDensity : 0.0012f, 0.0008f, 0.009f);
+            float factor;
+            switch (effect)
+            {
+                case HabitatEnvironmentEffect.IonicStormSquall:
+                case HabitatEnvironmentEffect.AcidSporeMist:
+                case HabitatEnvironmentEffect.SandstormGust:
+                    factor = 1.38f;
+                    break;
+                case HabitatEnvironmentEffect.GeothermalUpdraft:
+                case HabitatEnvironmentEffect.ChronoEchoField:
+                case HabitatEnvironmentEffect.UmbralChillPolarity:
+                    factor = 1.18f;
+                    break;
+                case HabitatEnvironmentEffect.PenumbraHarmony:
+                case HabitatEnvironmentEffect.AnuLivingAura:
+                case HabitatEnvironmentEffect.MirageRefraction:
+                case HabitatEnvironmentEffect.ZeroGLowGravity:
+                    factor = 1.08f;
+                    break;
+                default:
+                    factor = 0.92f;
+                    break;
+            }
+            return Mathf.Clamp(baseD * factor, 0.0006f, 0.011f);
+        }
+
         private void OnDestroy()
         {
+            RestoreBaselineAtmosphere();
             ClearSpawnedShrines();
         }
 

@@ -416,11 +416,17 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             for (int i = 0; i < _world.PulsingVenomMaterials.Count; i++)
             {
                 var mat = _world.PulsingVenomMaterials[i];
-                if (mat != null && mat.HasProperty("_EmissionColor"))
+                if (mat == null) continue;
+                if (mat.HasProperty("_EmissionColor"))
                 {
                     Color baseCol = i == 0 ? new Color(0.12f, 0.82f, 0.68f) : new Color(0.64f, 0.20f, 0.98f);
                     mat.SetColor("_EmissionColor", baseCol * (1.75f * pulse));
                 }
+                Vector2 scroll = i == 0
+                    ? new Vector2(t * 0.018f, t * 0.012f)
+                    : new Vector2(Mathf.Sin(t * 0.35f) * 0.06f + t * 0.025f, Mathf.Cos(t * 0.28f) * 0.06f + t * 0.032f);
+                if (mat.HasProperty("_BaseMap")) mat.SetTextureOffset("_BaseMap", scroll);
+                if (mat.HasProperty("_MainTex")) mat.SetTextureOffset("_MainTex", scroll);
             }
         }
 
@@ -607,7 +613,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 bool inDeepLagoon = SelvaVyrWorldData.IsVenomLagoonOrGorge(cur.x, cur.z);
                 float checkY = SelvaVyrWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool onDeck);
                 bool acidMitigated = _world?.HabitatDirector != null && _world.HabitatDirector.IsAcidMitigated;
-                bool exposedToVenom = !acidMitigated && ((inSurfacePool && _floorY < 1.75f && cur.y <= _floorY + 0.65f)
+                bool exposedToVenom = !acidMitigated && ((inSurfacePool && cur.y <= _floorY + 0.65f)
                                    || (inDeepLagoon && !onDeck && cur.y <= checkY + 0.5f));
                 if (exposedToVenom)
                 {

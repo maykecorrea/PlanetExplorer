@@ -224,6 +224,7 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraAbyssRockAAA"
                 float3 posWS,
                 half3 triWeights,
                 float metersPerTile,
+                half antiTileBlend,
                 half normalScale,
                 out half3 albedo,
                 out half3 normalWSOffset)
@@ -232,15 +233,18 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraAbyssRockAAA"
                 float2 uvX = posWS.zy * invS;
                 float2 uvY = posWS.xz * invS;
                 float2 uvZ = posWS.xy * invS;
+                float2 uvXB = float2(uvX.x * 0.81915 - uvX.y * 0.57358, uvX.x * 0.57358 + uvX.y * 0.81915) * 0.43 + float2(0.29, 0.63);
+                float2 uvYB = float2(uvY.x * 0.81915 - uvY.y * 0.57358, uvY.x * 0.57358 + uvY.y * 0.81915) * 0.43 + float2(0.37, 0.61);
+                float2 uvZB = float2(uvZ.x * 0.81915 - uvZ.y * 0.57358, uvZ.x * 0.57358 + uvZ.y * 0.81915) * 0.43 + float2(0.53, 0.19);
 
-                half3 cx = SAMPLE_TEXTURE2D(albedoTex, smp, uvX).rgb;
-                half3 cy = SAMPLE_TEXTURE2D(albedoTex, smp, uvY).rgb;
-                half3 cz = SAMPLE_TEXTURE2D(albedoTex, smp, uvZ).rgb;
+                half3 cx = lerp(SAMPLE_TEXTURE2D(albedoTex, smp, uvX).rgb, SAMPLE_TEXTURE2D(albedoTex, smp, uvXB).rgb, antiTileBlend);
+                half3 cy = lerp(SAMPLE_TEXTURE2D(albedoTex, smp, uvY).rgb, SAMPLE_TEXTURE2D(albedoTex, smp, uvYB).rgb, antiTileBlend);
+                half3 cz = lerp(SAMPLE_TEXTURE2D(albedoTex, smp, uvZ).rgb, SAMPLE_TEXTURE2D(albedoTex, smp, uvZB).rgb, antiTileBlend);
                 albedo = cx * triWeights.x + cy * triWeights.y + cz * triWeights.z;
 
-                half3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvX), normalScale);
-                half3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvY), normalScale);
-                half3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvZ), normalScale);
+                half3 nx = lerp(UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvX), normalScale), UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvXB), normalScale), antiTileBlend);
+                half3 ny = lerp(UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvY), normalScale), UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvYB), normalScale), antiTileBlend);
+                half3 nz = lerp(UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvZ), normalScale), UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvZB), normalScale), antiTileBlend);
 
                 // Tangent-free world-space normal perturbation blended by triplanar weights
                 half3 offX = half3(0.0h, nx.y, nx.x);
@@ -310,10 +314,14 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraAbyssRockAAA"
                 half3 off[4];
                 half  lum[4];
 
-                SampleTriplanarAbyssLayer(TEXTURE2D_ARGS(_Layer0Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer0Normal, sampler_Layer0Map), input.positionWS, triW, _Layer0Scale, _NormalStrength, alb[0], off[0]);
-                SampleTriplanarAbyssLayer(TEXTURE2D_ARGS(_Layer1Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer1Normal, sampler_Layer0Map), input.positionWS, triW, _Layer1Scale, _NormalStrength, alb[1], off[1]);
-                SampleTriplanarAbyssLayer(TEXTURE2D_ARGS(_Layer2Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer2Normal, sampler_Layer0Map), input.positionWS, triW, _Layer2Scale, _NormalStrength, alb[2], off[2]);
-                SampleTriplanarAbyssLayer(TEXTURE2D_ARGS(_Layer3Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer3Normal, sampler_Layer0Map), input.positionWS, triW, _Layer3Scale, _NormalStrength, alb[3], off[3]);
+                half macroAntiA = NoiseAbyss(input.positionWS.xy * 0.065 + input.positionWS.z * 0.045);
+                half macroAntiB = NoiseAbyss(input.positionWS.xz * 0.052 + 11.7);
+                half antiTile = 0.42h * smoothstep(0.20h, 0.80h, saturate(macroAntiA * 0.6h + macroAntiB * 0.4h));
+
+                SampleTriplanarAbyssLayer(TEXTURE2D_ARGS(_Layer0Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer0Normal, sampler_Layer0Map), input.positionWS, triW, _Layer0Scale, antiTile, _NormalStrength, alb[0], off[0]);
+                SampleTriplanarAbyssLayer(TEXTURE2D_ARGS(_Layer1Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer1Normal, sampler_Layer0Map), input.positionWS, triW, _Layer1Scale, antiTile, _NormalStrength, alb[1], off[1]);
+                SampleTriplanarAbyssLayer(TEXTURE2D_ARGS(_Layer2Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer2Normal, sampler_Layer0Map), input.positionWS, triW, _Layer2Scale, antiTile, _NormalStrength, alb[2], off[2]);
+                SampleTriplanarAbyssLayer(TEXTURE2D_ARGS(_Layer3Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer3Normal, sampler_Layer0Map), input.positionWS, triW, _Layer3Scale, antiTile, _NormalStrength, alb[3], off[3]);
 
                 alb[0] *= _Layer0Tint.rgb;
                 alb[1] *= _Layer1Tint.rgb;
@@ -350,10 +358,13 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraAbyssRockAAA"
                     _Layer0Smoothness * b.x + _Layer1Smoothness * b.y + _Layer2Smoothness * b.z + _Layer3Smoothness * b.w;
                 smoothness = saturate(smoothness + _WetSmoothnessBoost * (1.0h - b.z * 0.6h));
 
-                // Animated dual-wave caustics projected onto upward-facing normals (with gentle ledge wrap)
-                half upFacing = smoothstep(0.05h, 0.72h, worldNormal.y);
-                half causticsDepthAtten = lerp(1.0h, 0.32h, depth01);
-                half caustics = SampleDualWaveCaustics(input.positionWS.xz + input.positionWS.y * 0.18, _Time.y * _CausticsSpeed);
+                // Animated dual-wave caustics projected across ledges and steep 2.5D vertical walls
+                half wallWrap = saturate(abs(worldNormal.y) + 0.35h * abs(worldNormal.x) + 0.22h * abs(worldNormal.z));
+                half topBias = lerp(0.58h, 1.0h, saturate(worldNormal.y * 0.5h + 0.5h));
+                half upFacing = smoothstep(0.05h, 0.85h, wallWrap) * topBias;
+                half causticsDepthAtten = lerp(1.0h, 0.35h, depth01);
+                float2 causticsProj = input.positionWS.xz + input.positionWS.y * (0.18 + 0.42 * abs(worldNormal.x) + 0.32 * abs(worldNormal.z));
+                half caustics = SampleDualWaveCaustics(causticsProj, _Time.y * _CausticsSpeed);
                 half3 causticsLight = _CausticsColor.rgb * (caustics * upFacing * causticsDepthAtten * _CausticsIntensity);
 
                 // Bioluminescent teal/emerald Fresnel rim glow + pulsing algae veins

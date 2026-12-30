@@ -104,7 +104,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             DressSouthCivicDomeSW(h5, groundY, keepClear, keepClearNonWalkableAllowed, basaltTint, ashFloraTint);
             DressExcavationPitsS(h6, groundY, keepClear, basaltTint, sootTint);
             DressKargosMagmaCalderaSE(h7, groundY, keepClear, basaltTint);
-            DressOuterCalderaHorizon(outerRim, groundY, keepClear, basaltTint, ashFloraTint);
+            DressOuterCalderaHorizon(outerRim, groundY, keepClear, basaltTint, sootTint, ashFloraTint);
 
             // Final safety pass: guarantee zero colliders exist anywhere under the DriveKit root
             PlanetaryDriveKitDresserBase.StripColliders(driveRoot.gameObject);
@@ -183,7 +183,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             // Signature custom Pressure Valve Manifolds encircling the Manometer steam grid
             float[,] valveCoords =
             {
-                { 208f, 344f, 9.2f, 135f },
+                { 204f, 366f, 9.2f, 135f },
                 { 288f, 368f, 10.4f, 180f },
                 { 386f, 328f, 9.8f, -125f },
                 { 404f, 232f, 10.2f, -90f },
@@ -209,7 +209,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             // Tall conduit arches flanking the outer edge of the steam towers
             SpawnIfFound(parent, IdConduitArch, 202f, 286f, groundY, 68f, 13.5f, 0.30f, sootTint);
-            SpawnIfFound(parent, IdConduitArch, 386f, 268f, groundY, -90f, 13.5f, 0.30f, sootTint);
+            SpawnIfFound(parent, IdConduitArch, 406f, 270f, groundY, -90f, 13.5f, 0.30f, sootTint);
 
             ScatterGroup(parent, new[] { IdSulfurCrystal, IdSlagRock },
                 300f, 260f, 102f, 165f, 26, 3301, groundY, keepClear, 0.82f, 1.32f, 0.10f, 7f, sootTint);
@@ -388,8 +388,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             SpawnAtY(parent, IdSlagWaterfallPipe, 296f, -150f, -1.0f, -176f, 19.0f, 0.0f, null);
             SpawnAtY(parent, IdSlagWaterfallPipe, 392f, -242f, -1.0f, -90f, 19.0f, 0.0f, null);
 
-            // Volcanic cliff amphitheater behind the lava moat (skips refinery citadel at (372,-310) & approach ramp)
-            float[] cliffDeg = { -135f, -92f, -45f, -10f, 38f, 82f, 118f };
+            // Volcanic cliff amphitheater behind the lava moat (skips refinery citadel at (391,-179) & approach ramp)
+            float[] cliffDeg = { -135f, -92f, -45f, 38f, 82f, 118f };
             for (int i = 0; i < cliffDeg.Length; i++)
             {
                 float ang = baseAngleRad + cliffDeg[i] * Mathf.Deg2Rad;
@@ -403,20 +403,87 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
         }
 
-        // ------------------------------------------------------------------ Global Outer Rim Horizon Framing
+        // ------------------------------------------------------------------ Global Outer Rim Horizon Framing & Dead-Zone Industrial Dressing
         private static void DressOuterCalderaHorizon(
             Transform parent,
             Func<float, float, float> groundY,
             Func<float, float, bool> keepClear,
             Color basaltTint,
+            Color sootTint,
             Color ashFloraTint)
         {
+            // 2.5-3x denser caldera horizon rock, slag, crystal, spire & ash-fern scatter
             ScatterGroup(parent, new[] { IdCanyonCliff, IdRockMesa },
-                0f, 0f, 290f, 465f, 18, 3701, groundY, keepClear, 0.90f, 1.40f, 1.5f, 3f, basaltTint);
-            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal },
-                0f, 0f, 180f, 445f, 48, 3702, groundY, keepClear, 0.85f, 1.45f, 0.14f, 8f, basaltTint);
+                0f, 0f, 240f, 470f, 52, 3701, groundY, keepClear, 0.90f, 1.48f, 1.5f, 3f, basaltTint);
+            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal, IdMagneticSpire },
+                0f, 0f, 150f, 460f, 136, 3702, groundY, keepClear, 0.80f, 1.48f, 0.16f, 8f, basaltTint);
             ScatterGroup(parent, new[] { IdAshFern },
-                0f, 0f, 160f, 420f, 24, 3703, groundY, keepClear, 0.80f, 1.30f, 0.08f, 6f, ashFloraTint);
+                0f, 0f, 150f, 430f, 64, 3703, groundY, keepClear, 0.80f, 1.35f, 0.08f, 6f, ashFloraTint);
+
+            DressDeadZoneIndustrialPerimeters(parent, groundY, keepClear, basaltTint, sootTint);
+        }
+
+        private static void DressDeadZoneIndustrialPerimeters(
+            Transform parent,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear,
+            Color basaltTint,
+            Color sootTint)
+        {
+            void SafeSpawn(string id, float x, float z, float yaw, float height, float embed, Color? tint)
+            {
+                if (keepClear(x, z)) return;
+                SpawnIfFound(parent, id, x, z, groundY, yaw, height, embed, tint);
+            }
+
+            // Center-East dead zone (0..200, -100..50): slag spires, derelict tanks, pipe runs & valve manifold
+            SafeSpawn(IdIndustrialSilo, 14f, -44f, 22f, 24f, 0.35f, sootTint);
+            SafeSpawn(IdTanksKit, 70f, -35f, -35f, 13.5f, 0.25f, sootTint);
+            SafeSpawn(IdSphericalTank, 126f, -56f, 60f, 16.5f, 0.35f, sootTint);
+            SafeSpawn(IdFactoryPipe, 168f, -82f, 18f, 9.2f, 0.25f, sootTint);
+            SafeSpawn(IdPressureValve, 46f, 24f, 115f, 9.4f, 0.25f, null);
+            SafeSpawn(IdMagneticSpire, 114f, -14f, -40f, 14.0f, 0.30f, null);
+            SafeSpawn(IdSlagRock, 184f, -12f, 75f, 9.5f, 0.35f, basaltTint);
+            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal, IdMagneticSpire },
+                95f, -30f, 18f, 108f, 24, 3711, groundY, keepClear, 0.78f, 1.38f, 0.16f, 8f, basaltTint);
+
+            // West strip dead zone (-450..-300, -100..150): derelict refinery corridor & basalt escarpments
+            SafeSpawn(IdIndustrialSilo, -362f, 118f, 84f, 26f, 0.35f, sootTint);
+            SafeSpawn(IdCanyonCliff, -418f, 96f, 95f, 28f, 1.2f, basaltTint);
+            SafeSpawn(IdTanksKit, -356f, 24f, 14f, 13.5f, 0.25f, sootTint);
+            SafeSpawn(IdSphericalTank, -424f, 14f, -20f, 17f, 0.35f, sootTint);
+            SafeSpawn(IdFactoryPipe, -364f, -56f, 92f, 9.5f, 0.25f, sootTint);
+            SafeSpawn(IdPressureValve, -424f, -74f, 55f, 9.6f, 0.25f, null);
+            SafeSpawn(IdMagneticSpire, -358f, -110f, 140f, 13.8f, 0.30f, null);
+            SafeSpawn(IdRockMesa, -436f, -128f, 62f, 30f, 1.3f, basaltTint);
+            ScatterGroup(parent, new[] { IdSlagRock, IdAshFern, IdMagneticSpire },
+                -392f, 8f, 20f, 128f, 28, 3712, groundY, keepClear, 0.76f, 1.36f, 0.14f, 8f, basaltTint);
+
+            // Outer 4 corners (±370..465, ±345..460): terraced basalt cliffs, spires & tank farms
+            SafeSpawn(IdRockMesa, -445f, 435f, 42f, 34f, 1.5f, basaltTint);
+            SafeSpawn(IdMagneticSpire, -385f, 455f, 110f, 15.0f, 0.35f, null);
+            SafeSpawn(IdCanyonCliff, -464f, 396f, 135f, 30f, 1.4f, basaltTint);
+
+            SafeSpawn(IdRockMesa, 436f, 424f, -130f, 34f, 1.5f, basaltTint);
+            SafeSpawn(IdIndustrialSilo, 376f, 444f, 25f, 27f, 0.35f, sootTint);
+            SafeSpawn(IdCanyonCliff, 458f, 356f, -95f, 30f, 1.4f, basaltTint);
+
+            SafeSpawn(IdRockMesa, -444f, -434f, 22f, 36f, 1.5f, basaltTint);
+            SafeSpawn(IdTanksKit, -376f, -448f, 65f, 14.0f, 0.25f, sootTint);
+            SafeSpawn(IdCanyonCliff, -464f, -396f, 18f, 31f, 1.4f, basaltTint);
+
+            SafeSpawn(IdRockMesa, 440f, -420f, -48f, 36f, 1.5f, basaltTint);
+            SafeSpawn(IdMagneticSpire, 370f, -444f, -85f, 15.2f, 0.35f, null);
+            SafeSpawn(IdCanyonCliff, 458f, -346f, -112f, 32f, 1.4f, basaltTint);
+
+            // Extra East / North / South rim anchors
+            SafeSpawn(IdIndustrialSilo, 426f, 126f, -18f, 26f, 0.35f, sootTint);
+            SafeSpawn(IdSphericalTank, 444f, 40f, 45f, 17f, 0.35f, sootTint);
+            SafeSpawn(IdTanksKit, 434f, -154f, -80f, 13.5f, 0.25f, sootTint);
+            SafeSpawn(IdMagneticSpire, -240f, 460f, 28f, 14.5f, 0.35f, null);
+            SafeSpawn(IdCanyonCliff, 240f, 450f, -38f, 30f, 1.4f, basaltTint);
+            SafeSpawn(IdTanksKit, -210f, -454f, 120f, 13.5f, 0.25f, sootTint);
+            SafeSpawn(IdMagneticSpire, 240f, -440f, -22f, 14.2f, 0.35f, null);
         }
 
         // ------------------------------------------------------------------ Keep-Clear & Spawn Helpers
@@ -435,8 +502,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             // South Civic Dome central sanctuary interior (Dr. Neda, workers, shelters, medic pod)
             zones.Add(new KeepClearZone(-320f, -280f, 28f));
 
-            // Refinery Citadel tower footprint so cliffs do not clip it
-            zones.Add(new KeepClearZone(372f, -310f, 34f));
+            // Refinery Citadel tower footprint aligned behind Throne axis so cliffs do not clip it
+            zones.Add(new KeepClearZone(391f, -179f, 36f));
 
             // All interactable asset slots (checkpoints, beacon, Dante, Neda, medic, manometers, blast gate, altar, chests)
             var slots = FerrumIXWorldData.GetWorldAssetSlots();

@@ -343,12 +343,26 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             bool isBrutal = choice == EclipsePerpetuoDilemmaChoice.CompassionFullEclipse;
 
             Vector3 center = _heroActor != null ? _heroActor.position : new Vector3(EclipsePerpetuoWorldData.IrmaOrlaNpcX, 3.4f, EclipsePerpetuoWorldData.IrmaOrlaNpcZ);
+            const float orlaDeckCenterX = -225f;
+            const float orlaDeckCenterZ = 250f;
             for (int i = 0; i < count; i++)
             {
                 float angle = (i / (float)count) * Mathf.PI * 2f;
                 float radius = isBrutal ? 12f + (i % 2) * 4f : 11f;
-                float px = Mathf.Clamp(center.x + Mathf.Cos(angle) * radius, 102f, 168f);
-                float pz = Mathf.Clamp(center.z + Mathf.Sin(angle) * radius, -48f, 52f);
+                float px = Mathf.Clamp(center.x + Mathf.Cos(angle) * radius, -310f, -140f);
+                float pz = Mathf.Clamp(center.z + Mathf.Sin(angle) * radius, 182f, 318f);
+                EclipsePerpetuoWorldData.SampleWalkableFloorY(px, pz, out bool spawnWalkable);
+                if (!spawnWalkable)
+                {
+                    px = Mathf.Lerp(px, orlaDeckCenterX, 0.55f);
+                    pz = Mathf.Lerp(pz, orlaDeckCenterZ, 0.55f);
+                    EclipsePerpetuoWorldData.SampleWalkableFloorY(px, pz, out spawnWalkable);
+                    if (!spawnWalkable)
+                    {
+                        px = orlaDeckCenterX + Mathf.Cos(angle) * 8f;
+                        pz = orlaDeckCenterZ + Mathf.Sin(angle) * 8f;
+                    }
+                }
                 bool isInq = (i % 2) == 1;
 
                 var sp = new EclipsePerpetuoEnemySpawnSpec
@@ -359,7 +373,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                         : (isBrutal ? "Vanguarda da Horda do Eclipse" : "Sentinela da Polaridade"),
                     DisplayNameEn = isEliteWave ? "Elite Penumbra Guardian"
                         : (isBrutal ? "Eclipse Horde Vanguard" : "Polarity Sentinel"),
-                    Zone = EclipsePerpetuoZoneId.Zone08c_AlaAbissal,
+                    Zone = EclipsePerpetuoZoneId.Zone08b_AlaSolar,
                     Level = isEliteWave ? 88 : (isBrutal ? 87 : 85),
                     IsMiniBoss = isEliteWave && i == 0,
                     IsDilemmaWave = true,

@@ -520,9 +520,9 @@ namespace PlanetDiscover.Core.CoracaoAnu
             Add("Crane_East_02", "Models/Hangar/Props/hangar_gantry_crane", 242f, 44f, 180f, 10f, 14f, 8f);
             Add("Crate_East_01", "Models/Hangar/Props/hangar_cargo_crate", 262f, -36f, 15f, 3.8f, 3.0f, 3.8f);
             Add("Crate_East_02", "Models/Hangar/Props/hangar_cargo_crate", 272f, -36f, -10f, 3.8f, 3.0f, 3.8f);
-            Add("DockedShip_East", "Models/AureaNexo/Ships/ship_imperial_cargo_freighter", 442f, 10f, -95f, 28f, 16f, 46f, solid: false, yOverride: 4.5f);
-            Add("DockedShip_West", "Models/AureaNexo/Ships/ship_imperial_merchant_frigate", -442f, -16f, 82f, 28f, 16f, 46f, solid: false, yOverride: 4.5f);
-            Add("DockedShip_South", "Models/Ships/Armada/ship_anu_astrolabe_frigate", 98f, -445f, 15f, 28f, 18f, 52f, solid: false, yOverride: 6.0f);
+            Add("DockedShip_East", "Models/AureaNexo/Ships/ship_imperial_cargo_freighter", 442f, 10f, -95f, 28f, 16f, 46f, solid: false, yOverride: -2.1f);
+            Add("DockedShip_West", "Models/AureaNexo/Ships/ship_imperial_merchant_frigate", -442f, -16f, 82f, 28f, 16f, 46f, solid: false, yOverride: -2.1f);
+            Add("DockedShip_South", "Models/Ships/Armada/ship_anu_astrolabe_frigate", 98f, -445f, 15f, 28f, 18f, 52f, solid: false, yOverride: -2.1f);
 
             // Jardim Vivo da Copa-Mae de Nyra (SO)
             Add("Tree_Canopy_SW1", "Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01", -255f, -210f, 25f, 16f, 24f, 16f);

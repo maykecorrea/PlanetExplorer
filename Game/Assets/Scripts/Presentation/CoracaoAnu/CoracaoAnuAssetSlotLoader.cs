@@ -31,7 +31,16 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
     {
         private readonly Dictionary<string, Material> _matCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
 
-        public Material GetOrCreateMaterial(string key, Color color, float metallic, float smoothness, Color? emission = null, string albedoTexPath = null)
+        public Material GetOrCreateMaterial(
+            string key,
+            Color color,
+            float metallic,
+            float smoothness,
+            Color? emission = null,
+            string albedoTexPath = null,
+            string normalTexPath = null,
+            Vector2? textureScale = null,
+            float bumpScale = 1.0f)
         {
             if (_matCache.TryGetValue(key, out var cached) && cached != null)
                 return cached;
@@ -50,6 +59,35 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
                     if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
                 }
+
+                string resolvedNormalPath = !string.IsNullOrEmpty(normalTexPath)
+                    ? normalTexPath
+                    : albedoTexPath + "_normal";
+                var normTex = Resources.Load<Texture2D>(resolvedNormalPath);
+                if (normTex != null && mat.HasProperty("_BumpMap"))
+                {
+                    mat.SetTexture("_BumpMap", normTex);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+            }
+            else if (!string.IsNullOrEmpty(normalTexPath))
+            {
+                var normTex = Resources.Load<Texture2D>(normalTexPath);
+                if (normTex != null && mat.HasProperty("_BumpMap"))
+                {
+                    mat.SetTexture("_BumpMap", normTex);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+            }
+
+            if (textureScale.HasValue)
+            {
+                Vector2 sc = textureScale.Value;
+                if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", sc);
+                if (mat.HasProperty("_MainTex")) mat.SetTextureScale("_MainTex", sc);
+                if (mat.HasProperty("_BumpMap")) mat.SetTextureScale("_BumpMap", sc);
             }
 
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);

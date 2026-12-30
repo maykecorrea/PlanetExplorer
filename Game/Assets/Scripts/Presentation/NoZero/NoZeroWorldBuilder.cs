@@ -45,6 +45,7 @@ namespace PlanetDiscover.Presentation.NoZero
         public readonly List<(Transform Ship, float Angle, float Radius, float Height, float Speed)> SkyPatrolShips =
             new List<(Transform, float, float, float, float)>();
         public readonly List<Material> PulsingEnergyMaterials = new List<Material>();
+        public Transform LocalMoteCloud;
     }
 
     /// <summary>
@@ -80,7 +81,7 @@ namespace PlanetDiscover.Presentation.NoZero
             BuildConcentricRingDecksAndBridges(root.transform);
             BuildTemporalRiftStreamsAndMirrorCanopy(root.transform, result);
             BuildConcentricGyroRingsAndPatrolShips(root.transform, result);
-            BuildTemporalLoopPrismParticles(root.transform);
+            result.LocalMoteCloud = BuildTemporalLoopPrismParticles(root.transform);
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.NoZeroQuantumMoss,
@@ -88,7 +89,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 (x, z) => NoZeroTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
-                    if (NoZeroWorldData.IsTemporalRiftVoid(x, z) || NoZeroWorldData.IsOpticFiberTrench(x, z)) return true;
+                    if (NoZeroWorldData.IsOpticFiberTrench(x, z)) return true;
                     NoZeroWorldData.SampleWalkableFloorY(x, z, out bool walkable);
                     return walkable;
                 },
@@ -107,20 +108,21 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.06f, 0.06f, 0.17f, 1f);
-            RenderSettings.fogDensity = 0.00125f;
+            RenderSettings.fogColor = new Color(0.04f, 0.05f, 0.11f, 1f);
+            RenderSettings.fogDensity = 0.00105f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.28f, 0.22f, 0.50f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.14f, 0.30f, 0.48f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.07f, 0.05f, 0.15f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.24f, 0.22f, 0.34f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.12f, 0.24f, 0.36f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.06f, 0.04f, 0.09f, 1f);
 
+            // Warm amber-ivory key contrasting cool teal/indigo bounce and district pools
             var starGo = new GameObject("NoZero_StarlightDirectional");
             starGo.transform.SetParent(root, false);
             starGo.transform.rotation = Quaternion.Euler(38f, -32f, 0f);
             var star = starGo.AddComponent<Light>();
             star.type = LightType.Directional;
-            star.color = new Color(0.78f, 0.86f, 1.00f, 1f);
-            star.intensity = 1.55f;
+            star.color = new Color(1.00f, 0.86f, 0.66f, 1f);
+            star.intensity = 1.70f;
             star.shadows = LightShadows.Soft;
 
             var neonGo = new GameObject("NoZero_VioletRiftBounceLight");
@@ -128,32 +130,41 @@ namespace PlanetDiscover.Presentation.NoZero
             neonGo.transform.rotation = Quaternion.Euler(-24f, 148f, 0f);
             var neon = neonGo.AddComponent<Light>();
             neon.type = LightType.Directional;
-            neon.color = new Color(0.76f, 0.32f, 1.00f, 1f);
-            neon.intensity = 0.72f;
+            neon.color = new Color(0.26f, 0.56f, 0.92f, 1f);
+            neon.intensity = 0.48f;
             neon.shadows = LightShadows.None;
 
-            // Luzes pontuais nos 7 habitats dos anéis giroscópicos
-            AddPointLight(root, "Light_MemoryDock_SW", new Vector3(-300f, 14f, -295f), new Color(0.42f, 0.78f, 1.00f), 3.4f, 110f);
-            AddPointLight(root, "Light_Loop1100_NW", new Vector3(-300f, 14f, 295f), new Color(0.74f, 0.44f, 1.00f), 3.4f, 110f);
-            AddPointLight(root, "Light_HologramGardens_SE", new Vector3(300f, 14f, -295f), new Color(0.86f, 0.40f, 1.00f), 3.4f, 110f);
-            AddPointLight(root, "Light_ServerArchive_NE", new Vector3(300f, 14f, 295f), new Color(0.20f, 0.94f, 1.00f), 3.6f, 115f);
-            AddPointLight(root, "Light_MetronomeAve_W", new Vector3(-240f, 22f, 0f), new Color(0.48f, 0.72f, 1.00f), 3.4f, 110f);
-            AddPointLight(root, "Light_SolenneChamber_E", new Vector3(240f, 22f, 0f), new Color(0.92f, 0.50f, 1.00f), 3.8f, 115f);
-            AddPointLight(root, "Light_CentralSanctuary", new Vector3(0f, 38f, 0f), new Color(0.98f, 0.78f, 0.38f), 4.6f, 125f);
+            // Grounded 28-42m pools separating warm amber Sanctuary/Solenne from cool teal-cyan Archive & magenta Gardens
+            AddPointLight(root, "Light_MemoryDock_Landing", new Vector3(-300f, 5.5f, -295f), new Color(0.24f, 0.76f, 1.00f), 3.8f, 36f);
+            AddPointLight(root, "Light_MemoryDock_Rhea", new Vector3(-284f, 4.5f, -288f), new Color(1.00f, 0.78f, 0.46f), 2.8f, 28f);
+
+            AddPointLight(root, "Light_Loop1100_Clock", new Vector3(-306f, 6.5f, 306f), new Color(0.76f, 0.30f, 1.00f), 4.0f, 36f);
+            AddPointLight(root, "Light_Loop1100_Gate", new Vector3(-320f, 5.0f, 282f), new Color(0.52f, 0.58f, 1.00f), 3.0f, 28f);
+
+            AddPointLight(root, "Light_HologramGardens_Center", new Vector3(300f, 5.5f, -295f), new Color(0.96f, 0.24f, 0.78f), 4.0f, 38f);
+            AddPointLight(root, "Light_HologramGardens_Prism", new Vector3(282f, 5.0f, -310f), new Color(1.00f, 0.32f, 0.68f), 3.2f, 28f);
+
+            AddPointLight(root, "Light_ServerArchive_Core", new Vector3(300f, 5.5f, 295f), new Color(0.10f, 0.94f, 0.96f), 4.2f, 38f);
+            AddPointLight(root, "Light_ServerArchive_Tower", new Vector3(312f, 6.0f, 276f), new Color(0.14f, 0.86f, 1.00f), 3.4f, 30f);
+
+            AddPointLight(root, "Light_MetronomeAve_Tower", new Vector3(-240f, 15.5f, 0f), new Color(0.26f, 0.74f, 1.00f), 3.8f, 36f);
+            AddPointLight(root, "Light_MetronomeAve_Gyro", new Vector3(-240f, 14.5f, -34f), new Color(0.32f, 0.62f, 1.00f), 3.2f, 30f);
+
+            AddPointLight(root, "Light_SolenneChamber_Stage", new Vector3(240f, 14.5f, 4f), new Color(1.00f, 0.66f, 0.46f), 4.2f, 36f);
+            AddPointLight(root, "Light_SolenneChamber_Fountain", new Vector3(240f, 14.0f, -18f), new Color(1.00f, 0.78f, 0.44f), 3.4f, 28f);
+
+            AddPointLight(root, "Light_CentralSanctuary_Core", new Vector3(0f, 28.0f, 0f), new Color(1.00f, 0.82f, 0.46f), 4.4f, 42f);
+            AddPointLight(root, "Light_CentralSanctuary_Altar", new Vector3(0f, 27.5f, 36f), new Color(1.00f, 0.76f, 0.32f), 4.8f, 40f);
+            AddPointLight(root, "Light_CentralSanctuary_GateS", new Vector3(0f, 26.5f, -74f), new Color(1.00f, 0.72f, 0.30f), 3.6f, 32f);
 
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "NoZero_BiomePostVolume", BiomePostPreset.NoZero);
+            // Boss Sentinel Arena (R <= 56m) kept 100% clear; holoboards relocated to Server Archive & Metronome Avenue
             BiomeVisualPolishUtility.PlaceDecorativeProps(root, "NoZero_CentralTemporalProps", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_crystal_chrono_spire", new Vector3(-28f, 22f, 28f), 20f, 7.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_crystal_chrono_spire", new Vector3(28f, 22f, 28f), 160f, 7.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(-20f, 22f, -14f), 0f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(20f, 22f, -14f), 180f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(-20f, 22f, 14f), 0f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(20f, 22f, 14f), 180f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_portal_cyan", new Vector3(-34f, 22f, 0f), 45f, 6.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_portal_cyan", new Vector3(34f, 22f, 0f), 225f, 6.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_tree_circuit_bonsai", new Vector3(-28f, 22f, -28f), 30f, 4.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_shield_generator", new Vector3(28f, 22f, -28f), 150f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(342f, 0f, 276f), -135f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(268f, 0f, 336f), -45f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(-254f, 10f, 38f), 90f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(-254f, 10f, -38f), 90f, 4.4f),
                 new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_server_rack", new Vector3(-284f, 0f, -310f), 10f, 3.8f),
                 new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_server_rack", new Vector3(284f, 0f, 284f), 170f, 3.8f),
             }, "NoZero");
@@ -184,25 +195,25 @@ namespace PlanetDiscover.Presentation.NoZero
                 },
                 LayerTints = new[]
                 {
-                    new Color(0.56f, 0.58f, 0.78f, 1f),
-                    new Color(0.62f, 0.68f, 0.88f, 1f),
-                    new Color(0.76f, 0.74f, 0.96f, 1f),
-                    new Color(0.60f, 0.56f, 0.78f, 1f),
-                    new Color(0.68f, 0.62f, 0.98f, 1f),
-                    new Color(0.72f, 0.88f, 1.00f, 1f)
+                    new Color(0.28f, 0.28f, 0.32f, 1f), // L0: deep charcoal basalt
+                    new Color(0.46f, 0.50f, 0.58f, 1f), // L1: wet cool slate (~0.48)
+                    new Color(0.92f, 0.89f, 0.84f, 1f), // L2: pale warm marble (~0.92)
+                    new Color(0.24f, 0.25f, 0.30f, 1f), // L3: stark triplanar cliff basalt
+                    new Color(0.88f, 0.34f, 0.96f, 1f), // L4: magenta rift crystal
+                    new Color(0.32f, 0.90f, 1.00f, 1f)  // L5: icy cyan glass
                 },
                 LayerScales = new[] { 9.0f, 11.0f, 10.0f, 12.0f, 10.0f, 8.0f },
-                LayerSmoothness = new[] { 0.48f, 0.66f, 0.78f, 0.36f, 0.62f, 0.88f },
+                LayerSmoothness = new[] { 0.32f, 0.72f, 0.84f, 0.24f, 0.68f, 0.94f },
                 EmissiveColor = new Color(0.14f, 0.86f, 1.0f, 1f),
-                EmissiveIntensity = 1.55f,
+                EmissiveIntensity = 1.65f,
                 EmissivePulseSpeed = 1.65f,
-                WetSmoothness = 0.90f,
-                WetDarken = 0.28f,
-                MacroStrength = 0.24f,
-                HeightBlendContrast = 1.75f,
-                TriplanarStartSlope = 0.32f,
-                TriplanarSharpness = 4.5f,
-                NormalStrength = 1.15f,
+                WetSmoothness = 0.94f,
+                WetDarken = 0.38f,
+                MacroStrength = 0.42f,
+                HeightBlendContrast = 2.40f,
+                TriplanarStartSlope = 0.14f,
+                TriplanarSharpness = 6.0f,
+                NormalStrength = 1.30f,
                 SplatResolution = 512,
                 WorldSizeMeters = NoZeroWorldData.HalfExtentMeters * 2f
             };
@@ -301,13 +312,32 @@ namespace PlanetDiscover.Presentation.NoZero
             built.PulsingEnergyMaterials.Add(violetStreamMat);
             built.PulsingEnergyMaterials.Add(cyanStreamMat);
 
-            // Anéis luminosos flutuando no abismo entre os decks
-            CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Inner", 142f, -8.5f, 10f, 48, cyanStreamMat);
-            CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Outer", 326f, -11.5f, 12f, 56, violetStreamMat);
+            // Anéis luminosos flutuando acima dos terraços abissais mais íngremes
+            CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Inner", 142f, -5.2f, 10f, 48, cyanStreamMat);
+            CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Outer", 326f, -5.8f, 12f, 56, violetStreamMat);
 
             // Feixes horizontais cruzando os 4 eixos cardeais acima das pontes
             CreateEnergyBeam(riftHost.transform, "OpticRibbon_NorthSouth", new Vector3(0f, 42f, 0f), new Vector3(1.1f, 1.1f, 880f), 0f, violetStreamMat);
             CreateEnergyBeam(riftHost.transform, "OpticRibbon_EastWest", new Vector3(0f, 42f, 0f), new Vector3(880f, 1.1f, 1.1f), 0f, cyanStreamMat);
+
+            // Overhead chrono rings framing the Boss Sentinel arena monumentally without blocking combat
+            var chronoRingsPrefab = Resources.Load<GameObject>("Models/VFX/vfx_chrono_rings");
+            if (chronoRingsPrefab != null)
+            {
+                var chronoRings = UnityEngine.Object.Instantiate(chronoRingsPrefab, riftHost.transform);
+                chronoRings.name = "Vfx_BossSentinel_ChronoRings";
+                foreach (var c in chronoRings.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
+                chronoRings.transform.position = new Vector3(0f, 54f, 14f);
+                chronoRings.transform.rotation = Quaternion.Euler(10f, 0f, -6f);
+                chronoRings.transform.localScale = Vector3.one * 8.5f;
+                foreach (var r in chronoRings.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
+                built.ConcentricGyroRings.Add(chronoRings.transform);
+            }
 
             // Cúpula prismática translúcida sobre a Câmara da Violinista Solenne (Anel Médio Leste)
             var domeGo = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Sphere);
@@ -320,10 +350,10 @@ namespace PlanetDiscover.Presentation.NoZero
             var sh = Resources.Load<Shader>("Shaders/Environment/PD_PlanetAtmosphere")
                   ?? Shader.Find("Universal Render Pipeline/Unlit");
             var smat = new Material(sh) { name = "MAT_NoZero_SolenneCanopy" };
-            if (smat.HasProperty("_AtmosphereColor")) smat.SetColor("_AtmosphereColor", new Color(0.74f, 0.36f, 1.00f, 0.42f));
+            if (smat.HasProperty("_AtmosphereColor")) smat.SetColor("_AtmosphereColor", new Color(0.96f, 0.56f, 0.34f, 0.38f));
             if (smat.HasProperty("_FresnelPower")) smat.SetFloat("_FresnelPower", 2.9f);
-            if (smat.HasProperty("_Intensity")) smat.SetFloat("_Intensity", 0.82f);
-            if (smat.HasProperty("_BaseColor")) smat.SetColor("_BaseColor", new Color(0.68f, 0.30f, 1.00f, 0.14f));
+            if (smat.HasProperty("_Intensity")) smat.SetFloat("_Intensity", 0.78f);
+            if (smat.HasProperty("_BaseColor")) smat.SetColor("_BaseColor", new Color(0.96f, 0.58f, 0.38f, 0.12f));
             smat.renderQueue = (int)RenderQueue.Transparent + 4;
             mr.sharedMaterial = smat;
             mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -351,30 +381,60 @@ namespace PlanetDiscover.Presentation.NoZero
             built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Inner", new Vector3(0f, 185f, 0f), 260f, 14f, 9f, Quaternion.Euler(14f, 0f, -11f), cyanRingMat));
             built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Middle", new Vector3(0f, 225f, 0f), 410f, 18f, 11f, Quaternion.Euler(-16f, 18f, 13f), obsidianRingMat));
             built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Outer", new Vector3(0f, 275f, 0f), 560f, 22f, 13f, Quaternion.Euler(11f, -14f, -8f), obsidianRingMat));
-            built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_MetronomeVertical", new Vector3(0f, 195f, 440f), 175f, 14f, 9f, Quaternion.Euler(86f, 0f, 0f), obsidianRingMat));
+            // Lifted to Y=245m, Z=560m so vertical ring cleanly clears Citadel_MetronomeSpire_North (Z=470m, Y=-8..102m)
+            built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_MetronomeVertical", new Vector3(0f, 245f, 560f), 175f, 14f, 9f, Quaternion.Euler(86f, 0f, 0f), obsidianRingMat));
 
-            var shardMat = _loader.GetOrCreateCyberMaterial(
+            const string shardResourcePath = "Models/EnvironmentKit/Phase4/nz_crystal_chrono_spire";
+            var shardPrefab = Resources.Load<GameObject>(shardResourcePath);
+            float shardBaseHeight = 1f;
+            if (shardPrefab != null)
+            {
+                var probe = UnityEngine.Object.Instantiate(shardPrefab, skyHost.transform);
+                if (TryComputeRendererHeight(probe, out float hNative) && hNative > 0.05f)
+                    shardBaseHeight = hNative;
+                DestroySafe(probe);
+            }
+            var shardFallbackMat = shardPrefab == null ? _loader.GetOrCreateCyberMaterial(
                 "FloatingGlassShard",
                 new Color(0.55f, 0.82f, 1.00f, 1f),
                 0.35f, 0.95f,
                 new Color(0.32f, 0.74f, 1.00f) * 0.85f,
-                "Textures/PBR/mat_crystal_energy");
+                "Textures/PBR/mat_crystal_energy") : null;
+
             for (int i = 0; i < 20; i++)
             {
                 float ang = (i / 20f) * Mathf.PI * 2f;
                 float rad = 140f + (i % 4) * 95f;
                 float h = 38f + (i % 5) * 18f;
-                var shard = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-                shard.name = $"FloatingGlassShard_{i + 1:00}";
-                DestroySafe(shard.GetComponent<Collider>());
-                shard.transform.SetParent(skyHost.transform, false);
+                float targetH = 14f + (i % 4) * 5.0f;
                 Vector3 basePos = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
+                GameObject shard;
+                if (shardPrefab != null)
+                {
+                    shard = UnityEngine.Object.Instantiate(shardPrefab, skyHost.transform);
+                    shard.name = $"FloatingGlassShard_{i + 1:00}";
+                    foreach (var c in shard.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
+                    PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(shard, shardResourcePath);
+                    float s = Mathf.Clamp(targetH / shardBaseHeight, 0.1f, 25f);
+                    shard.transform.localScale = Vector3.one * s;
+                    foreach (var smr in shard.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (smr != null) smr.shadowCastingMode = ShadowCastingMode.Off;
+                    }
+                }
+                else
+                {
+                    shard = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                    shard.name = $"FloatingGlassShard_{i + 1:00}";
+                    DestroySafe(shard.GetComponent<Collider>());
+                    shard.transform.SetParent(skyHost.transform, false);
+                    shard.transform.localScale = new Vector3(3.0f + (i % 3), targetH, 2.2f + (i % 2));
+                    var smr = shard.GetComponent<MeshRenderer>();
+                    smr.sharedMaterial = shardFallbackMat;
+                    smr.shadowCastingMode = ShadowCastingMode.Off;
+                }
                 shard.transform.position = basePos;
-                shard.transform.rotation = Quaternion.Euler(18f * (i % 3), ang * Mathf.Rad2Deg, 22f * ((i + 1) % 3));
-                shard.transform.localScale = new Vector3(3.0f + (i % 3), 14f + (i % 4) * 5.0f, 2.2f + (i % 2));
-                var mr = shard.GetComponent<MeshRenderer>();
-                mr.sharedMaterial = shardMat;
-                mr.shadowCastingMode = ShadowCastingMode.Off;
+                shard.transform.rotation = Quaternion.Euler(14f * (i % 3), ang * Mathf.Rad2Deg, 16f * ((i + 1) % 3));
                 built.FloatingCrystalShards.Add((shard.transform, basePos, i * 0.65f, 2.2f + (i % 3) * 0.9f));
             }
 
@@ -406,37 +466,110 @@ namespace PlanetDiscover.Presentation.NoZero
             }
         }
 
-        private static void BuildTemporalLoopPrismParticles(Transform root)
+        private static Transform BuildTemporalLoopPrismParticles(Transform root)
         {
-            var go = new GameObject("Vfx_NoZero_TemporalLoopPrisms");
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(0f, 12f, 0f);
+            // Dense camera/hero-following 60x18x60m glitch-dust & chrono-mote cloud
+            var localGo = CreateMoteEmitter(
+                root,
+                "Vfx_NoZero_TemporalLoopPrisms",
+                new Vector3(NoZeroWorldData.DefaultSpawnX, 6f, NoZeroWorldData.DefaultSpawnZ),
+                new Vector3(60f, 18f, 60f),
+                maxParticles: 620,
+                rateOverTime: 78f,
+                colA: new Color(0.28f, 0.92f, 1.00f, 0.92f),
+                colB: new Color(0.96f, 0.72f, 0.36f, 0.84f),
+                minSize: 0.16f,
+                maxSize: 0.44f,
+                worldSpace: true);
+
+            // Per-district temperature-matched atmospheric mote plumes
+            var districts = new (string Name, Vector3 Pos, Color A, Color B)[]
+            {
+                ("Vfx_DistrictMotes_MemoryDock", new Vector3(-300f, 5f, -295f), new Color(0.24f, 0.78f, 1.00f, 0.85f), new Color(0.68f, 0.92f, 1.00f, 0.75f)),
+                ("Vfx_DistrictMotes_Loop1100", new Vector3(-300f, 5f, 295f), new Color(0.76f, 0.34f, 1.00f, 0.85f), new Color(0.46f, 0.62f, 1.00f, 0.75f)),
+                ("Vfx_DistrictMotes_HologramGardens", new Vector3(300f, 5f, -295f), new Color(0.98f, 0.24f, 0.76f, 0.88f), new Color(1.00f, 0.56f, 0.84f, 0.78f)),
+                ("Vfx_DistrictMotes_ServerArchive", new Vector3(300f, 5f, 295f), new Color(0.10f, 0.96f, 0.96f, 0.90f), new Color(0.24f, 0.72f, 1.00f, 0.78f)),
+                ("Vfx_DistrictMotes_MetronomeAve", new Vector3(-240f, 15f, 0f), new Color(0.28f, 0.74f, 1.00f, 0.86f), new Color(0.56f, 0.46f, 1.00f, 0.76f)),
+                ("Vfx_DistrictMotes_SolenneChamber", new Vector3(240f, 15f, 0f), new Color(1.00f, 0.68f, 0.40f, 0.88f), new Color(1.00f, 0.84f, 0.58f, 0.78f)),
+                ("Vfx_DistrictMotes_CentralSanctuary", new Vector3(0f, 28f, 0f), new Color(1.00f, 0.78f, 0.32f, 0.92f), new Color(1.00f, 0.90f, 0.56f, 0.82f)),
+            };
+            var districtsHost = new GameObject("Vfx_NoZero_DistrictMotes");
+            districtsHost.transform.SetParent(root, false);
+            for (int i = 0; i < districts.Length; i++)
+            {
+                var d = districts[i];
+                CreateMoteEmitter(
+                    districtsHost.transform, d.Name, d.Pos, new Vector3(18f, 12f, 18f),
+                    maxParticles: 64, rateOverTime: 9f, colA: d.A, colB: d.B,
+                    minSize: 0.20f, maxSize: 0.48f, worldSpace: true);
+            }
+
+            return localGo != null ? localGo.transform : null;
+        }
+
+        private static GameObject CreateMoteEmitter(
+            Transform parent,
+            string name,
+            Vector3 pos,
+            Vector3 boxScale,
+            int maxParticles,
+            float rateOverTime,
+            Color colA,
+            Color colB,
+            float minSize,
+            float maxSize,
+            bool worldSpace)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
             var ps = go.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(5.0f, 9.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.8f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.54f);
-            main.maxParticles = 420;
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.24f, 0.94f, 1.00f, 0.92f),
-                new Color(0.82f, 0.34f, 1.00f, 0.88f));
+            main.simulationSpace = worldSpace ? ParticleSystemSimulationSpace.World : ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(4.2f, 7.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 2.0f);
+            main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
+            main.maxParticles = maxParticles;
+            main.startColor = new ParticleSystem.MinMaxGradient(colA, colB);
             var emission = ps.emission;
-            emission.rateOverTime = 56f;
+            emission.rateOverTime = rateOverTime;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(960f, 44f, 960f);
+            shape.scale = boxScale;
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
-            vel.y = new ParticleSystem.MinMaxCurve(1.0f, 2.5f);
+            vel.y = new ParticleSystem.MinMaxCurve(0.7f, 1.9f);
 
             var ren = go.GetComponent<ParticleSystemRenderer>();
             if (ren != null)
             {
-                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_NoZero_TemporalPrisms", new Color(0.56f, 0.82f, 1.0f, 0.88f), additive: true);
+                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_" + name, colA, additive: true);
                 if (m != null) ren.sharedMaterial = m;
             }
+            return go;
+        }
+
+        private static bool TryComputeRendererHeight(GameObject root, out float height)
+        {
+            height = 0f;
+            if (root == null) return false;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            bool has = false;
+            Bounds bounds = default;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var b = r.bounds;
+                if (b.size.sqrMagnitude < 1e-6f) continue;
+                if (!has) { bounds = b; has = true; }
+                else bounds.Encapsulate(b);
+            }
+            if (!has) return false;
+            height = bounds.size.y;
+            return height > 0.01f;
         }
 
         private void WireInteractablesAndLandmarks(NoZeroBuiltWorld built)
@@ -557,28 +690,34 @@ namespace PlanetDiscover.Presentation.NoZero
 
             for (int i = 0; i < segments; i++)
             {
+                bool isOdd = (i & 1) == 1;
+                float yOff = isOdd ? -0.020f : 0f;
+                float wInset = isOdd ? -0.018f : 0f;
+                float tInset = isOdd ? -0.008f : 0f;
                 float ang = (i / (float)segments) * Mathf.PI * 2f;
-                Vector3 pos = new Vector3(Mathf.Cos(ang) * midR, topY - thickness * 0.5f, Mathf.Sin(ang) * midR);
+                Vector3 pos = new Vector3(Mathf.Cos(ang) * midR, topY - thickness * 0.5f + yOff, Mathf.Sin(ang) * midR);
                 Quaternion rot = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);
 
                 var seg = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                 seg.name = $"Seg_{i:00}";
                 seg.transform.SetParent(ringRoot.transform, false);
                 seg.transform.SetPositionAndRotation(pos, rot);
-                seg.transform.localScale = new Vector3(width, thickness, segArc);
+                seg.transform.localScale = new Vector3(width + wInset, thickness + tInset, segArc);
                 var mr = seg.GetComponent<MeshRenderer>();
                 mr.sharedMaterial = deckMat;
                 mr.receiveShadows = true;
 
-                // Filetes neon nas bordas interna e externa
+                // Filetes neon nas bordas interna e externa com inset/offset alternado para eliminar Z-fighting
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var rim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                     rim.name = $"Rim_{(side < 0 ? "In" : "Out")}_{i:00}";
                     DestroySafe(rim.GetComponent<Collider>());
                     rim.transform.SetParent(seg.transform, false);
-                    rim.transform.localPosition = new Vector3(side * 0.49f, 0.54f, 0f);
-                    rim.transform.localScale = new Vector3(0.025f, 0.12f, 1.0f);
+                    float rimX = side * (isOdd ? 0.487f : 0.491f);
+                    float rimY = isOdd ? 0.556f : 0.540f;
+                    rim.transform.localPosition = new Vector3(rimX, rimY, 0f);
+                    rim.transform.localScale = new Vector3(0.024f, isOdd ? 0.112f : 0.120f, 1.0f);
                     var rmr = rim.GetComponent<MeshRenderer>();
                     rmr.sharedMaterial = trimMat;
                     rmr.shadowCastingMode = ShadowCastingMode.Off;
@@ -594,14 +733,15 @@ namespace PlanetDiscover.Presentation.NoZero
             float segLen = (2f * Mathf.PI * radius / segments) * 1.08f;
             for (int i = 0; i < segments; i++)
             {
+                bool isOdd = (i & 1) == 1;
                 float ang = (i / (float)segments) * Mathf.PI * 2f;
                 var seg = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                 seg.name = $"Seg_{i:00}";
                 DestroySafe(seg.GetComponent<Collider>());
                 seg.transform.SetParent(ringRoot.transform, false);
-                seg.transform.localPosition = new Vector3(Mathf.Cos(ang) * radius, 0f, Mathf.Sin(ang) * radius);
+                seg.transform.localPosition = new Vector3(Mathf.Cos(ang) * radius, isOdd ? -0.024f : 0f, Mathf.Sin(ang) * radius);
                 seg.transform.localRotation = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);
-                seg.transform.localScale = new Vector3(width, 0.4f, segLen);
+                seg.transform.localScale = new Vector3(width + (isOdd ? -0.06f : 0f), 0.4f, segLen);
                 var mr = seg.GetComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -681,14 +821,15 @@ namespace PlanetDiscover.Presentation.NoZero
             float segLen = (2f * Mathf.PI * radius / segments) * 1.08f;
             for (int i = 0; i < segments; i++)
             {
+                bool isOdd = (i & 1) == 1;
                 float ang = (i / (float)segments) * Mathf.PI * 2f;
                 var seg = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                 seg.name = $"Seg_{i:00}";
                 DestroySafe(seg.GetComponent<Collider>());
                 seg.transform.SetParent(ringRoot.transform, false);
-                seg.transform.localPosition = new Vector3(Mathf.Cos(ang) * radius, 0f, Mathf.Sin(ang) * radius);
+                seg.transform.localPosition = new Vector3(Mathf.Cos(ang) * radius, isOdd ? -0.04f : 0f, Mathf.Sin(ang) * radius);
                 seg.transform.localRotation = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);
-                seg.transform.localScale = new Vector3(width, thickness, segLen);
+                seg.transform.localScale = new Vector3(width + (isOdd ? -0.12f : 0f), thickness + (isOdd ? -0.04f : 0f), segLen);
                 var mr = seg.GetComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;

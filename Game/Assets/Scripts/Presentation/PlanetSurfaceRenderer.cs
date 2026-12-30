@@ -256,6 +256,11 @@ namespace PlanetDiscover.Presentation
         private Color _targetSurfaceFogColor;
         private float _targetSurfaceFogDensity;
         private float _surfaceHabitatPollTimer;
+        private EndlessHorizonVistaController _horizonVista;
+        private EndlessHorizonBiome _horizonVistaBiome;
+        private bool _hasHorizonVista;
+        private OpenWorldTerrainBuildResult _outerChunkedTerrain;
+        private string _outerTerrainPlanetKey;
         private PlanetDiscover.Presentation.UI.CombatFloatingFeedbackController _cachedFeedbackController;
         private bool _didSearchFeedbackController;
 
@@ -625,10 +630,13 @@ namespace PlanetDiscover.Presentation
                     _mothershipController.SetVisible(false);
                 }
                 if (isWhitebox && _petController != null) _petController.SetVisible(false);
+                _horizonVista?.SetVistaVisible(false);
+                if (_outerChunkedTerrain?.Root != null) _outerChunkedTerrain.Root.SetActive(false);
                 ClearDynamicObjects();
             }
             else
             {
+                EnsureExplorationHorizonAndOuterTerrain(session, grid);
                 var needed = new HashSet<TileCoord>();
                 for (int dz = -ViewRadius; dz <= ViewRadius; dz++)
                 {
@@ -663,15 +671,14 @@ namespace PlanetDiscover.Presentation
                         if (cell.Crop != null && cell.Crop.HasSeed)
                         {
                             var tex = _art.GetCropTexture(cell.Crop.CropId, cell.Crop.VisualStage);
-                            SpawnModelOrBillboard($"Crop_{coord.X}_{coord.Z}", $"Models/crop_{cell.Crop.CropId}_{cell.Crop.VisualStage}", tex, TileToWorldPos(coord.X, coord.Z, surfY), 0.95f);
+                            string cropFallbackPath = ResolveCropFallbackModelPath(cell.Crop.VisualStage);
+                            SpawnModelOrBillboard($"Crop_{coord.X}_{coord.Z}", $"Models/crop_{cell.Crop.CropId}_{cell.Crop.VisualStage}", tex, TileToWorldPos(coord.X, coord.Z, surfY), 0.95f, cropFallbackPath);
                         }
                         else if (cell.ResourceNode != ResourceNodeType.None && cell.ResourceUses > 0)
                         {
                             var tex = _art.GetStructureOrResourceTexture(cell.ResourceNode.ToString());
-                            string resModelPath = cell.ResourceNode == ResourceNodeType.OreVein
-                                ? TnOreCrystalNodePath
-                                : $"Models/{cell.ResourceNode}";
-                            SpawnModelOrBillboard($"Res_{coord.X}_{coord.Z}", resModelPath, tex, TileToWorldPos(coord.X, coord.Z, surfY), 1.05f);
+                            ResolveResourceModelPaths(cell.ResourceNode, grid.Biome, out string resModelPath, out string resFallbackPath);
+                            SpawnModelOrBillboard($"Res_{coord.X}_{coord.Z}", resModelPath, tex, TileToWorldPos(coord.X, coord.Z, surfY), 1.05f, resFallbackPath);
                         }
                         else if (cell.Structure != null)
                         {
@@ -693,17 +700,16 @@ namespace PlanetDiscover.Presentation
                                     bool isBaseBuilding = BaseBuildingCatalog.TryGet(cell.Structure.BuildingId, out var baseDef);
                                     bool isInteractiveBuilding = isBaseBuilding
                                         || string.Equals(cell.Structure.BuildingId, "kitchen_building", StringComparison.OrdinalIgnoreCase);
+                                    string fallbackStructPath = null;
                                     string modelResourcePath = isBaseBuilding
                                         ? baseDef.ModelResourcePath
-                                        : (string.Equals(cell.Structure.BuildingId, "rock_pillar", StringComparison.OrdinalIgnoreCase)
-                                            ? TnBoulderClusterPath
-                                            : $"Models/{cell.Structure.BuildingId}");
+                                        : ResolveStructureModelPath(cell.Structure.BuildingId, grid.Biome, origin.X, origin.Z, out fallbackStructPath);
                                     var tex = _art.GetStructureOrResourceTexture(cell.Structure.BuildingId);
                                     float scale = isBaseBuilding
                                         ? baseDef.ModelScale
                                         : Mathf.Max(cell.Structure.Width, cell.Structure.Height) * 1.45f;
                                     Vector3 structWorldPos = TileToWorldPos(cx, cz, originY + 0.015f);
-                                    var spawned = SpawnModelOrBillboard($"Struct_{cell.Structure.BuildingId}", modelResourcePath, tex, structWorldPos, scale);
+                                    var spawned = SpawnModelOrBillboard($"Struct_{cell.Structure.BuildingId}", modelResourcePath, tex, structWorldPos, scale, fallbackStructPath);
                                     if (spawned != null && cell.Structure.RotationQuarterTurns != 0)
                                         spawned.transform.rotation = Quaternion.Euler(0f, 90f * cell.Structure.RotationQuarterTurns, 0f) * spawned.transform.rotation;
                                     if (spawned != null && isInteractiveBuilding)
@@ -755,7 +761,8 @@ namespace PlanetDiscover.Presentation
                         {
                             float ay = GetWorldSurfaceY(grid, ax, az);
                             var tex = _art.GetAnimalTexture(animal.Species);
-                            SpawnModelOrBillboard($"Animal_{animal.Name}", $"Models/animal_{animal.Species}", tex, TileToWorldPos(ax, az, ay), 0.95f);
+                            string animalFallback = ResolveLivestockFallbackModelPath(animal.Species);
+                            SpawnModelOrBillboard($"Animal_{animal.Name}", $"Models/animal_{animal.Species}", tex, TileToWorldPos(ax, az, ay), 0.95f, animalFallback);
                         }
                     }
                 }
@@ -1002,6 +1009,247 @@ namespace PlanetDiscover.Presentation
                 if (kv.Value == null) continue;
                 var mr = kv.Value.GetComponent<MeshRenderer>();
                 if (mr != null) mr.enabled = false;
+            }
+        }
+
+        private static EndlessHorizonBiome ResolveHorizonBiome(PlanetBiome biome)
+        {
+            switch (biome)
+            {
+                case PlanetBiome.Oceanic: return EndlessHorizonBiome.Phase9_MarDeNevoaIonicHorizon;
+                case PlanetBiome.Volcanic: return EndlessHorizonBiome.Phase3_FerrumIXVolcanicHorizon;
+                case PlanetBiome.Crystalline: return EndlessHorizonBiome.Phase5_MiragemMirrorHorizon;
+                case PlanetBiome.Arid: return EndlessHorizonBiome.Phase1_KharDunSteppe;
+                default: return EndlessHorizonBiome.Phase2_VaelMoraEmeraldValley;
+            }
+        }
+
+        private void EnsureExplorationHorizonAndOuterTerrain(GameSession session, WorldGrid3D grid)
+        {
+            if (grid == null || _worldRoot == null) return;
+
+            EndlessHorizonBiome desiredBiome = ResolveHorizonBiome(grid.Biome);
+            if (_horizonVista == null || !_hasHorizonVista || _horizonVistaBiome != desiredBiome)
+            {
+                if (_horizonVista != null) SafeDestroy(_horizonVista.gameObject);
+                _horizonVista = EndlessHorizonVistaController.Attach(_worldRoot, desiredBiome, Vector3.zero, applySkybox: true, addSkyFillLight: true);
+                _horizonVistaBiome = desiredBiome;
+                _hasHorizonVista = true;
+            }
+            else
+            {
+                _horizonVista.SetVistaVisible(true);
+            }
+
+            bool isTerraNovaBase = session?.ActivePlanet != null
+                                && session.CurrentMode != GameModeState.PvPArena
+                                && PlanetDiscover.Core.Cosmos.TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(session.ActivePlanet.PlanetId);
+            string planetId = session?.ActivePlanet?.PlanetId ?? $"seed_{grid.Seed}";
+            string outerKey = $"{planetId}:{grid.Seed}:{(int)grid.Biome}:{(isTerraNovaBase ? "tnb" : "col")}";
+
+            if (_outerChunkedTerrain?.Root == null || !string.Equals(_outerTerrainPlanetKey, outerKey, StringComparison.Ordinal))
+            {
+                if (_outerChunkedTerrain?.Root != null)
+                    SafeDestroy(_outerChunkedTerrain.Root);
+
+                _outerTerrainPlanetKey = outerKey;
+                int seed = grid.Seed;
+                PlanetBiome biome = grid.Biome;
+                float worldSpanMeters = PlanetSurfaceGenerator.OpenWorldHalfTiles * 2f * TileScale; // 800m x 800m aligned to TileScale=1.60f
+
+                string albedoTex = biome == PlanetBiome.Arid ? "Textures/PBR/ground_sand"
+                                 : biome == PlanetBiome.Volcanic ? "Textures/PBR/mat_basalt_ore"
+                                 : biome == PlanetBiome.Crystalline ? "Textures/PBR/ground_crystal"
+                                 : "Textures/PBR/ground_grass";
+                string normalTex = albedoTex + "_normal";
+
+                _outerChunkedTerrain = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+                    parent: _worldRoot,
+                    namePrefix: $"OuterPlanet_{planetId}",
+                    sizeMeters: worldSpanMeters,
+                    sampleVisualY: (wx, wz) => SampleOuterWorldTerrainY(wx, wz, seed, biome, isTerraNovaBase),
+                    sampleVertexColor: (wx, wz) => SampleOuterWorldVertexColor(wx, wz, seed, biome),
+                    uvMetersPerTile: 16f,
+                    albedoTexPath: albedoTex,
+                    normalTexPath: normalTex,
+                    metallic: biome == PlanetBiome.Crystalline ? 0.14f : 0.04f,
+                    smoothness: biome == PlanetBiome.Crystalline ? 0.54f : 0.24f,
+                    tint: Color.white,
+                    skipChunkPredicate: null,
+                    chunksPerSide: 8,
+                    quadsPerChunk: 24,
+                    addMeshColliders: false,
+                    originOffsetX: 0f,
+                    originOffsetZ: 0f);
+            }
+            else if (!_outerChunkedTerrain.Root.activeSelf)
+            {
+                _outerChunkedTerrain.Root.SetActive(true);
+            }
+        }
+
+        private static float SampleOuterWorldTerrainY(float wx, float wz, int seed, PlanetBiome biome, bool isTerraNovaBase)
+        {
+            int tx = Mathf.RoundToInt(wx / TileScale);
+            int tz = Mathf.RoundToInt(wz / TileScale);
+            var cell = PlanetSurfaceGenerator.GenerateCell(tx, tz, seed, biome);
+            float tileTopY = (cell.Ground == GroundType.Water || cell.Ground == GroundType.LavaCrust)
+                ? 0.02f
+                : Mathf.Max(0.25f, cell.Height * HeightStep) - 0.18f;
+
+            // Suaviza o relevo macro para a paisagem distante fluir naturalmente até o horizonte sem escadas
+            float macroHill = (PlanetSurfaceGenerator.Fbm2D(wx * 0.012f, wz * 0.012f, seed + 307) - 0.5f) * 2.4f;
+            float distEdge = Mathf.Max(Mathf.Abs(wx), Mathf.Abs(wz));
+
+            if (isTerraNovaBase)
+            {
+                // Mantém tnb_world.json intacto: mergulha suavemente o terreno externo sob a borda ±61..68m da base autoral
+                if (distEdge < 61f)
+                    return -1.8f;
+                float t = Mathf.Clamp01((distEdge - 61f) / 14f);
+                float smooth = t * t * (3f - 2f * t);
+                float targetY = tileTopY + macroHill * Mathf.Clamp01((distEdge - 72f) / 90f);
+                return Mathf.Lerp(-1.8f, targetY, smooth);
+            }
+
+            // Nas demais colônias, fica -0.18m abaixo dos blocos ativos para evitar Z-fighting e cobre todo o horizonte 800x800m
+            return tileTopY + macroHill * Mathf.Clamp01((distEdge - 28f) / 80f);
+        }
+
+        private static Color SampleOuterWorldVertexColor(float wx, float wz, int seed, PlanetBiome biome)
+        {
+            int tx = Mathf.RoundToInt(wx / TileScale);
+            int tz = Mathf.RoundToInt(wz / TileScale);
+            var cell = PlanetSurfaceGenerator.GenerateCell(tx, tz, seed, biome);
+            var habitat = PlanetSurfaceGenerator.ClassifySurfaceHabitat(tx, tz, seed, biome);
+
+            if (cell.Ground == GroundType.Water)
+                return new Color(0.16f, 0.42f, 0.62f, 1f);
+            if (cell.Ground == GroundType.LavaCrust)
+                return new Color(0.84f, 0.28f, 0.12f, 1f);
+
+            switch (habitat)
+            {
+                case PlanetarySurfaceHabitatKind.CrystalVeinRidge:
+                    return new Color(0.56f, 0.84f, 1.00f, 1f);
+                case PlanetarySurfaceHabitatKind.AncientAnuRuins:
+                    return new Color(0.88f, 0.78f, 0.60f, 1f);
+                case PlanetarySurfaceHabitatKind.ApexPredatorBasin:
+                    return biome == PlanetBiome.Volcanic
+                        ? new Color(0.58f, 0.30f, 0.24f, 1f)
+                        : new Color(0.76f, 0.58f, 0.46f, 1f);
+                case PlanetarySurfaceHabitatKind.GeothermalOrTidalBasin:
+                    return biome == PlanetBiome.Oceanic
+                        ? new Color(0.46f, 0.78f, 0.76f, 1f)
+                        : new Color(0.60f, 0.52f, 0.46f, 1f);
+                case PlanetarySurfaceHabitatKind.HorizonOverlook:
+                    return new Color(0.94f, 0.90f, 0.84f, 1f);
+                default:
+                    return Color.white;
+            }
+        }
+
+        private static string ResolveCropFallbackModelPath(int visualStage)
+        {
+            if (visualStage < 0) return "Models/EnvironmentKit/Phase1/kd_grass_dry_tuft";
+            if (visualStage == 0) return "Models/EnvironmentKit/Phase2/vm_moss_carpet";
+            if (visualStage == 1) return "Models/EnvironmentKit/Phase2/vm_fern_clump";
+            if (visualStage == 2) return "Models/EnvironmentKit/Phase2/vm_lupine_bush";
+            return "Models/EnvironmentKit/Phase2/vm_flower_glass_lily";
+        }
+
+        private static void ResolveResourceModelPaths(ResourceNodeType node, PlanetBiome biome, out string primary, out string fallback)
+        {
+            switch (node)
+            {
+                case ResourceNodeType.OreVein:
+                    primary = TnOreCrystalNodePath;
+                    fallback = "Models/Props/CrystalCluster";
+                    break;
+                case ResourceNodeType.CrystalCluster:
+                    primary = "Models/Props/CrystalCluster";
+                    fallback = TnOreCrystalNodePath;
+                    break;
+                case ResourceNodeType.WildHerb:
+                    if (biome == PlanetBiome.Arid)
+                    {
+                        primary = "Models/EnvironmentKit/Phase1/kd_flower_gazania";
+                        fallback = "Models/EnvironmentKit/Phase1/kd_grass_dry_tuft";
+                    }
+                    else if (biome == PlanetBiome.Volcanic)
+                    {
+                        primary = "Models/EnvironmentKit/Phase3/fx_plant_ash_fern";
+                        fallback = "Models/EnvironmentKit/Phase1/kd_flower_ember_lotus";
+                    }
+                    else if (biome == PlanetBiome.Crystalline)
+                    {
+                        primary = "Models/EnvironmentKit/Phase5/mv_flower_quartz_sun";
+                        fallback = "Models/EnvironmentKit/Phase5/mv_grass_crystal_dune";
+                    }
+                    else
+                    {
+                        primary = "Models/EnvironmentKit/Phase2/vm_fern_clump";
+                        fallback = "Models/Stage01Props/prop_flower_alien_01";
+                    }
+                    break;
+                case ResourceNodeType.FallenMeteor:
+                    primary = "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster";
+                    fallback = "Models/Stage01Props/prop_basalt_boulder";
+                    break;
+                default:
+                    primary = $"Models/{node}";
+                    fallback = TnBoulderClusterPath;
+                    break;
+            }
+        }
+
+        private static string ResolveStructureModelPath(string buildingId, PlanetBiome biome, int tx, int tz, out string fallback)
+        {
+            fallback = null;
+            if (string.Equals(buildingId, "rock_pillar", StringComparison.OrdinalIgnoreCase))
+            {
+                int variant = Mathf.Abs(tx * 17 + tz * 31) % 3;
+                fallback = TnBoulderClusterPath;
+                if (variant == 1) return "Models/Stage01Props/prop_basalt_boulder";
+                if (variant == 2) return "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02";
+                return TnBoulderClusterPath;
+            }
+            if (string.Equals(buildingId, "tree", StringComparison.OrdinalIgnoreCase))
+            {
+                int variant = Mathf.Abs(tx * 13 + tz * 29) % 4;
+                fallback = "Models/Props/tree";
+                switch (biome)
+                {
+                    case PlanetBiome.Oceanic:
+                        if (variant == 0) return "Models/EnvironmentKit/Phase2/vm_island_tree_01";
+                        if (variant == 1) return "Models/EnvironmentKit/Phase2/vm_willow_tree";
+                        if (variant == 2) return "Models/EnvironmentKit/Phase2/vm_banyan_tree";
+                        return "Models/Props/tree";
+                    case PlanetBiome.Crystalline:
+                        if (variant == 0 || variant == 1) return "Models/EnvironmentKit/Phase2/vm_tree_willow_glass";
+                        return "Models/EnvironmentKit/Phase5/mv_tree_glass_palm";
+                    case PlanetBiome.Volcanic:
+                    case PlanetBiome.Arid:
+                        return variant % 2 == 0
+                            ? "Models/EnvironmentKit/Phase1/kd_old_gnarled_tree"
+                            : "Models/EnvironmentKit/Phase1/kd_dead_tree_trunk";
+                    default:
+                        if (variant == 1) return "Models/Stage01Props/prop_tree_lush_01";
+                        if (variant == 2) return "Models/Stage01Props/prop_tree_lush_02";
+                        if (variant == 3) return "Models/EnvironmentKit/Phase2/vm_jacaranda_tree";
+                        return "Models/Props/tree";
+                }
+            }
+            return $"Models/{buildingId}";
+        }
+
+        private static string ResolveLivestockFallbackModelPath(AnimalSpecies species)
+        {
+            switch (species)
+            {
+                case AnimalSpecies.Moowarp: return "Models/Pets/pet_t1_tatu_ferrugem";
+                case AnimalSpecies.CrystalHen: return "Models/Pets/pet_t1_coruja_polen";
+                default: return "Models/Pets/pet_t1_lebre_sucata";
             }
         }
 
@@ -1324,25 +1572,32 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private GameObject SpawnModelOrBillboard(string objName, string resourceModelPath, Texture2D fallbackTex, Vector3 groundPos, float scale)
+        private GameObject SpawnModelOrBillboard(string objName, string resourceModelPath, Texture2D fallbackTex, Vector3 groundPos, float scale, string fallbackModelPath = null)
         {
             var blenderPrefab = Resources.Load<GameObject>(resourceModelPath)
                                 ?? Resources.Load<GameObject>(resourceModelPath.Replace("Models/", "Models/Buildings/"))
                                 ?? Resources.Load<GameObject>(resourceModelPath.Replace("Models/", "Models/Props/"));
+            string loadedPath = resourceModelPath;
+            if (blenderPrefab == null && !string.IsNullOrEmpty(fallbackModelPath))
+            {
+                blenderPrefab = Resources.Load<GameObject>(fallbackModelPath);
+                if (blenderPrefab != null)
+                    loadedPath = fallbackModelPath;
+            }
             if (blenderPrefab != null)
             {
                 // Preserva a rotação nativa do Prefab FBX (evita derrubar modelos 1-mesh do Blender a 90° no chão!)
                 Quaternion nativeRot = blenderPrefab.transform.localRotation;
                 var inst = Instantiate(blenderPrefab, groundPos, nativeRot, _entitiesRoot);
                 inst.name = "Blender_" + objName;
-                float worldScale = AAAVisualMaterialUpgrader.GetRecommendedWorldScale(objName, resourceModelPath);
+                float worldScale = AAAVisualMaterialUpgrader.GetRecommendedWorldScale(objName, loadedPath);
                 if (!Mathf.Approximately(worldScale, 1.0f))
                     inst.transform.localScale = Vector3.Scale(blenderPrefab.transform.localScale, Vector3.one * worldScale);
 
-                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, resourceModelPath);
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, loadedPath);
 
-                // Alinha automaticamente a base da malha (Bounds.min.y) exatamente no piso da laje para prédios e recursos!
-                if (objName.StartsWith("Struct_") || objName.StartsWith("Res_"))
+                // Alinha automaticamente a base da malha (Bounds.min.y) exatamente no piso da laje para prédios, cultivos, animais e recursos!
+                if (objName.StartsWith("Struct_") || objName.StartsWith("Res_") || objName.StartsWith("Crop_") || objName.StartsWith("Animal_"))
                 {
                     var rends = inst.GetComponentsInChildren<Renderer>(true);
                     if (rends.Length > 0)
@@ -1354,9 +1609,12 @@ namespace PlanetDiscover.Presentation
                             inst.transform.position += new Vector3(0f, dy, 0f);
                     }
 
-                    var motion = inst.GetComponent<BaseBuildingMotionAndPileController>() ?? inst.AddComponent<BaseBuildingMotionAndPileController>();
-                    motion.BuildingId = objName.Replace("Struct_", "").Replace("Res_", "");
-                    motion.BindSubMeshes();
+                    if (objName.StartsWith("Struct_") || objName.StartsWith("Res_"))
+                    {
+                        var motion = inst.GetComponent<BaseBuildingMotionAndPileController>() ?? inst.AddComponent<BaseBuildingMotionAndPileController>();
+                        motion.BuildingId = objName.Replace("Struct_", "").Replace("Res_", "");
+                        motion.BindSubMeshes();
+                    }
                 }
                 _dynamicObjects.Add(inst);
                 return inst;

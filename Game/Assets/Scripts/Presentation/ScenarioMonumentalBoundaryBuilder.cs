@@ -246,8 +246,9 @@ namespace PlanetDiscover.Presentation
             if (_rockWallMat == null)
             {
                 _rockWallMat = new Material(lit);
-                var stoneTex = Resources.Load<Texture2D>("Textures/PBR/stone_basalt_albedo")
-                    ?? Resources.Load<Texture2D>("Textures/PBR/rock_cliff_albedo");
+                var stoneTex = Resources.Load<Texture2D>("Textures/EnvironmentKit/Phase1/kd_basalt_column_wall_albedo")
+                    ?? Resources.Load<Texture2D>("Textures/EnvironmentKit/Phase1/kd_cliff_mountainside_albedo")
+                    ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock");
                 if (stoneTex != null)
                 {
                     if (_rockWallMat.HasProperty("_BaseMap")) _rockWallMat.SetTexture("_BaseMap", stoneTex);

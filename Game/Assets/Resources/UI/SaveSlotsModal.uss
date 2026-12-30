@@ -702,7 +702,7 @@
 }
 
 .pd-save-crest-pill--active {
-    background-color: rgba(10, 48, 52, 0.94);
+    background-color: rgba(40, 40, 40, 0.94);
     border-width: 1px;
     border-color: rgba(74, 244, 206, 0.82);
 }
@@ -844,13 +844,13 @@
 .pd-save-btn--save {
     width: 122px;
     margin-right: 8px;
-    background-color: rgba(14, 62, 54, 0.94);
+    background-color: rgba(51, 51, 51, 0.94);
     border-color: rgba(74, 232, 186, 0.72);
     color: #e6fff7;
 }
 
 .pd-save-btn--save:hover {
-    background-color: rgba(20, 96, 80, 0.98);
+    background-color: rgba(79, 79, 79, 0.98);
     border-color: #ffe394;
     color: #ffffff;
     scale: 1.03 1.03;
@@ -863,13 +863,13 @@
 .pd-save-btn--load {
     width: 122px;
     margin-right: 8px;
-    background-color: rgba(18, 42, 82, 0.94);
+    background-color: rgba(40, 40, 40, 0.94);
     border-color: rgba(96, 196, 255, 0.72);
     color: #e4f6ff;
 }
 
 .pd-save-btn--load:hover {
-    background-color: rgba(28, 66, 126, 0.98);
+    background-color: rgba(62, 62, 62, 0.98);
     border-color: #90f0ff;
     color: #ffffff;
     scale: 1.03 1.03;
@@ -882,14 +882,14 @@
 .pd-save-btn--disabled {
     width: 122px;
     margin-right: 8px;
-    background-color: rgba(14, 18, 28, 0.70);
+    background-color: rgba(18, 18, 18, 0.70);
     border-color: rgba(88, 102, 124, 0.30);
-    color: rgba(132, 148, 170, 0.52);
+    color: rgba(152, 156, 162, 0.72);
     text-shadow: none;
 }
 
 .pd-save-btn--disabled:hover {
-    background-color: rgba(18, 22, 34, 0.76);
+    background-color: rgba(22, 22, 22, 0.76);
     border-color: rgba(102, 118, 142, 0.38);
     scale: 1 1;
 }
@@ -918,9 +918,9 @@
 .pd-save-btn--delete-disabled {
     width: 36px;
     padding: 0;
-    background-color: rgba(14, 18, 28, 0.56);
+    background-color: rgba(18, 18, 18, 0.56);
     border-color: rgba(88, 102, 124, 0.24);
-    color: rgba(132, 148, 170, 0.36);
+    color: rgba(148, 152, 158, 0.68);
     font-size: 12.5px;
     letter-spacing: 0;
     text-shadow: none;
@@ -1144,13 +1144,13 @@
 }
 
 .pd-save-confirm-btn--yes {
-    background-color: rgba(16, 76, 56, 0.95);
+    background-color: rgba(62, 62, 62, 0.95);
     border-color: #5ef2be;
     color: #ebfff7;
 }
 
 .pd-save-confirm-btn--yes:hover {
-    background-color: rgba(24, 112, 82, 0.98);
+    background-color: rgba(91, 91, 91, 0.98);
     border-color: #ffe394;
     color: #ffffff;
     scale: 1.04 1.04;
@@ -1170,13 +1170,13 @@
 }
 
 .pd-save-confirm-btn--no {
-    background-color: rgba(34, 42, 66, 0.94);
+    background-color: rgba(42, 42, 42, 0.94);
     border-color: rgba(146, 178, 224, 0.62);
     color: #e6f0ff;
 }
 
 .pd-save-confirm-btn--no:hover {
-    background-color: rgba(52, 64, 98, 0.98);
+    background-color: rgba(64, 64, 64, 0.98);
     border-color: #90d8ff;
     color: #ffffff;
     scale: 1.04 1.04;

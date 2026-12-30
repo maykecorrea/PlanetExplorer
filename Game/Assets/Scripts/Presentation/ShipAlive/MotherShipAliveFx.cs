@@ -34,6 +34,10 @@ namespace PlanetDiscover.Presentation.ShipAlive
         private BridgeSpaceWindowVideoFx _spaceWindow;
         private MotherShipCrewDirector _crew;
         private GameObject _fxRoot;
+        private GameObject _deck3VfxRoot;
+        private Light _deck3KitchenGlowLight;
+        private readonly List<Material> _ownedMaterials = new List<Material>();
+        private static readonly Dictionary<MotherShipDeckLevel, Cubemap> _cachedDeckCubemaps = new Dictionary<MotherShipDeckLevel, Cubemap>();
         private bool _built;
         private readonly StringBuilder _log = new StringBuilder();
 
@@ -170,6 +174,21 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
             try { _crew = new MotherShipCrewDirector(_fxRoot.transform, session, ctrl, forceAllCrew, _log); }
             catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] tripulação: " + ex); _log.AppendLine("crew FAIL " + ex.Message); }
+
+            try
+            {
+                if (deck1 != null)
+                    AttachDeckReflectionProbe(deck1.transform, MotherShipDeckLevel.Level1_Cockpit, new Vector3(MotherShipInteriorGridData.Deck1OffsetX, 2.8f, 0.0f), new Vector3(18f, 8f, 20f), 1.45f);
+                if (deck2 != null)
+                    AttachDeckReflectionProbe(deck2.transform, MotherShipDeckLevel.Level2_EngineRoom, new Vector3(MotherShipInteriorGridData.Deck2OffsetX, 3.0f, 5.5f), new Vector3(13f, 9f, 34f), 1.55f);
+                if (deck3 != null)
+                {
+                    AttachDeckReflectionProbe(deck3.transform, MotherShipDeckLevel.Level3_CrewQuarters, new Vector3(MotherShipInteriorGridData.Deck3OffsetX, 2.8f, 1.5f), new Vector3(13f, 8f, 26f), 1.35f);
+                    BuildDeck3CozyLifeFx(deck3.transform);
+                }
+                _log.AppendLine("deckProbes+deck3Vfx ok");
+            }
+            catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] deckProbes/deck3Vfx: " + ex); }
 
             if (cp != null) RegisterCheckpointBlocker(cp);
 
@@ -538,6 +557,330 @@ namespace PlanetDiscover.Presentation.ShipAlive
             }
             if (_checkpointEnergyLight != null)
                 _checkpointEnergyLight.intensity = 2.8f + Mathf.Sin(t * 3.2f) * 0.75f;
+            if (_deck3VfxRoot != null)
+            {
+                bool showDeck3 = capture || deck == MotherShipDeckLevel.Level3_CrewQuarters;
+                if (_deck3VfxRoot.activeSelf != showDeck3)
+                    _deck3VfxRoot.SetActive(showDeck3);
+            }
+            if (_deck3KitchenGlowLight != null)
+                _deck3KitchenGlowLight.intensity = 3.2f + Mathf.Sin(t * 2.1f) * 0.30f;
+        }
+
+        // ---------------- IBL Metálico por Deck & Vida do Deck 3 ----------------
+
+        public static ReflectionProbe AttachDeckReflectionProbe(
+            Transform parent,
+            MotherShipDeckLevel deck,
+            Vector3 worldPos,
+            Vector3 boxSize,
+            float intensity)
+        {
+            if (parent == null) return null;
+            string probeName = $"Deck{(int)deck}_ReflectionProbe";
+            Transform existing = parent.Find(probeName);
+            ReflectionProbe probe;
+            if (existing != null)
+            {
+                probe = existing.GetComponent<ReflectionProbe>() ?? existing.gameObject.AddComponent<ReflectionProbe>();
+            }
+            else
+            {
+                var go = new GameObject(probeName);
+                go.transform.SetParent(parent, false);
+                probe = go.AddComponent<ReflectionProbe>();
+            }
+
+            probe.transform.position = worldPos;
+            probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Custom;
+            probe.customBakedTexture = GetOrCreateDeckCubemap(deck);
+            probe.size = boxSize;
+            probe.intensity = intensity;
+            probe.boxProjection = true;
+            probe.importance = 5;
+            probe.blendDistance = 1.5f;
+            return probe;
+        }
+
+        public static Cubemap GetOrCreateDeckCubemap(MotherShipDeckLevel deck)
+        {
+            if (_cachedDeckCubemaps.TryGetValue(deck, out var cached) && cached != null)
+                return cached;
+
+            const int size = 64;
+            TextureFormat fmt = SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf)
+                ? TextureFormat.RGBAHalf
+                : TextureFormat.RGBA32;
+
+            var cube = new Cubemap(size, fmt, mipChain: true)
+            {
+                name = $"MotherShip_Deck{(int)deck}_MetallicCubemap",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+
+            var pixels = new Color[size * size];
+            for (int f = 0; f < 6; f++)
+            {
+                var face = (CubemapFace)f;
+                for (int y = 0; y < size; y++)
+                {
+                    float v = ((y + 0.5f) / size) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = ((x + 0.5f) / size) * 2f - 1f;
+                        Vector3 dir = CubeFaceDirection(face, u, v).normalized;
+                        pixels[y * size + x] = EvaluateDeckRadiance(deck, dir);
+                    }
+                }
+                cube.SetPixels(pixels, face);
+            }
+
+            cube.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            _cachedDeckCubemaps[deck] = cube;
+            return cube;
+        }
+
+        private static Vector3 CubeFaceDirection(CubemapFace face, float u, float v)
+        {
+            float vy = -v;
+            switch (face)
+            {
+                case CubemapFace.PositiveX: return new Vector3(1f, vy, -u);
+                case CubemapFace.NegativeX: return new Vector3(-1f, vy, u);
+                case CubemapFace.PositiveY: return new Vector3(u, 1f, v);
+                case CubemapFace.NegativeY: return new Vector3(u, -1f, -v);
+                case CubemapFace.PositiveZ: return new Vector3(u, vy, 1f);
+                default:                    return new Vector3(-u, vy, -1f);
+            }
+        }
+
+        private static Color EvaluateDeckRadiance(MotherShipDeckLevel deck, Vector3 d)
+        {
+            if (deck == MotherShipDeckLevel.Level1_Cockpit)
+            {
+                Color zenith = new Color(0.10f, 0.17f, 0.28f, 1f);
+                Color horizon = new Color(0.08f, 0.13f, 0.20f, 1f);
+                Color nadir = new Color(0.03f, 0.06f, 0.10f, 1f);
+                Color col = d.y >= 0f
+                    ? Color.Lerp(horizon, zenith, Mathf.Pow(d.y, 0.65f))
+                    : Color.Lerp(horizon, nadir, Mathf.Pow(-d.y, 0.55f));
+
+                // Faixas frias branco-ciano do teto da Ponte
+                if (d.y > 0.50f)
+                {
+                    float strip = SmoothDeckBand(Mathf.Abs(d.x), 0.14f, 0.06f) * SmoothDeckBand(Mathf.Abs(d.z), 0.90f, 0.20f);
+                    col += new Color(1.85f, 2.35f, 3.00f, 0f) * strip * Mathf.Clamp01((d.y - 0.50f) / 0.24f) * 0.72f;
+                }
+                // Brilho ciano do mapa holográfico no centro e janela estelar em +X
+                float winDot = Mathf.Clamp01(Vector3.Dot(d, new Vector3(0.95f, 0.08f, 0.0f).normalized));
+                col += new Color(0.32f, 0.96f, 1.85f, 0f) * Mathf.Pow(winDot, 4.5f) * 0.65f;
+                float holoDot = Mathf.Clamp01(Vector3.Dot(d, new Vector3(0.0f, -0.35f, -0.94f).normalized));
+                col += new Color(0.24f, 1.45f, 1.95f, 0f) * Mathf.Pow(holoDot, 6.0f) * 0.58f;
+                col.a = 1f;
+                return col;
+            }
+
+            if (deck == MotherShipDeckLevel.Level2_EngineRoom)
+            {
+                Color zenith = new Color(0.09f, 0.14f, 0.21f, 1f);
+                Color horizon = new Color(0.08f, 0.11f, 0.16f, 1f);
+                Color nadir = new Color(0.03f, 0.05f, 0.08f, 1f);
+                Color col = d.y >= 0f
+                    ? Color.Lerp(horizon, zenith, Mathf.Pow(d.y, 0.65f))
+                    : Color.Lerp(horizon, nadir, Mathf.Pow(-d.y, 0.55f));
+
+                if (d.y > 0.48f)
+                {
+                    float stripL = SmoothDeckBand(Mathf.Abs(d.x + 0.35f), 0.10f, 0.05f);
+                    float stripR = SmoothDeckBand(Mathf.Abs(d.x - 0.35f), 0.10f, 0.05f);
+                    col += new Color(1.75f, 2.25f, 2.85f, 0f) * Mathf.Clamp01(stripL + stripR) * Mathf.Clamp01((d.y - 0.48f) / 0.24f) * 0.68f;
+                }
+                // Núcleo ciano do reator em -Z e rebote quente da forja do anão em -X
+                float reactorDot = Mathf.Clamp01(Vector3.Dot(d, new Vector3(0.0f, 0.02f, -1.0f)));
+                col += new Color(0.32f, 1.85f, 2.55f, 0f) * Mathf.Pow(reactorDot, 5.0f) * 0.90f;
+                float forgeDot = Mathf.Clamp01(Vector3.Dot(d, new Vector3(-0.96f, -0.05f, 0.25f).normalized));
+                col += new Color(2.15f, 1.05f, 0.34f, 0f) * Mathf.Pow(forgeDot, 6.0f) * 0.68f;
+                col.a = 1f;
+                return col;
+            }
+
+            // Deck 3: Cozinha, Refeitório e Cabines — reflexo metálico quente e aconchegante
+            {
+                Color zenith = new Color(0.18f, 0.15f, 0.13f, 1f);
+                Color horizon = new Color(0.13f, 0.11f, 0.10f, 1f);
+                Color nadir = new Color(0.06f, 0.05f, 0.05f, 1f);
+                Color col = d.y >= 0f
+                    ? Color.Lerp(horizon, zenith, Mathf.Pow(d.y, 0.65f))
+                    : Color.Lerp(horizon, nadir, Mathf.Pow(-d.y, 0.55f));
+
+                if (d.y > 0.50f)
+                {
+                    float pendant = SmoothDeckBand(Mathf.Abs(d.x), 0.22f, 0.10f);
+                    col += new Color(2.35f, 1.80f, 1.12f, 0f) * pendant * Mathf.Clamp01((d.y - 0.50f) / 0.26f) * 0.72f;
+                }
+                // Bancada iluminada quente em +X e cabines calmas em -X
+                float kitchenDot = Mathf.Clamp01(Vector3.Dot(d, new Vector3(0.95f, -0.02f, 0.28f).normalized));
+                col += new Color(2.10f, 1.38f, 0.68f, 0f) * Mathf.Pow(kitchenDot, 4.5f) * 0.62f;
+                float cabinDot = Mathf.Clamp01(Vector3.Dot(d, new Vector3(-0.95f, 0.05f, -0.22f).normalized));
+                col += new Color(0.65f, 0.78f, 1.05f, 0f) * Mathf.Pow(cabinDot, 5.0f) * 0.28f;
+                col.a = 1f;
+                return col;
+            }
+        }
+
+        private static float SmoothDeckBand(float dist, float halfWidth, float softness)
+        {
+            float t = Mathf.Clamp01((halfWidth + softness - dist) / Mathf.Max(0.001f, softness));
+            return t * t * (3f - 2f * t);
+        }
+
+        private void BuildDeck3CozyLifeFx(Transform deck3Parent)
+        {
+            if (deck3Parent == null) return;
+            Transform existing = deck3Parent.Find("Deck3_CozyLifeVfx");
+            if (existing != null)
+            {
+                _deck3VfxRoot = existing.gameObject;
+                return;
+            }
+
+            var root = new GameObject("Deck3_CozyLifeVfx");
+            root.transform.SetParent(deck3Parent, false);
+            _deck3VfxRoot = root;
+            float d3X = MotherShipInteriorGridData.Deck3OffsetX;
+
+            Shader softShader = Resources.Load<Shader>("Shaders/VFX/PD_SoftSteamParticle")
+                             ?? Shader.Find("PlanetDiscover/VFX/SoftSteamParticle")
+                             ?? Shader.Find("Sprites/Default");
+
+            if (softShader != null)
+            {
+                // 1) Vapor quente suave da ilha da cozinha (Deck3_KitchenCounterIsland em local X 2.05..4.40, Z 4.45..8.10)
+                var steamMat = new Material(softShader) { name = "Mat_Deck3_KitchenSteam" };
+                if (steamMat.HasProperty("_BaseMap")) steamMat.SetTexture("_BaseMap", Texture2D.whiteTexture);
+                if (steamMat.HasProperty("_BaseColor")) steamMat.SetColor("_BaseColor", new Color(1.00f, 0.94f, 0.86f, 0.26f));
+                if (steamMat.HasProperty("_Softness")) steamMat.SetFloat("_Softness", 2.0f);
+                if (steamMat.HasProperty("_WispStrength")) steamMat.SetFloat("_WispStrength", 1.0f);
+                steamMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 16;
+                _ownedMaterials.Add(steamMat);
+
+                CreateDeck3SteamEmitter(root.transform, "Deck3_KitchenSteamPrimary", new Vector3(d3X + 3.15f, 1.18f, 6.15f), 7.5f, 0.36f, steamMat);
+                CreateDeck3SteamEmitter(root.transform, "Deck3_KitchenSteamSecondary", new Vector3(d3X + 3.35f, 1.18f, 7.15f), 4.5f, 0.24f, steamMat);
+
+                // 2) Poeira dourada aconchegante flutuando pelo refeitório/lounge
+                var moteMat = new Material(softShader) { name = "Mat_Deck3_LoungeDustMotes" };
+                if (moteMat.HasProperty("_BaseMap")) moteMat.SetTexture("_BaseMap", Texture2D.whiteTexture);
+                if (moteMat.HasProperty("_BaseColor")) moteMat.SetColor("_BaseColor", new Color(1.00f, 0.90f, 0.68f, 0.44f));
+                if (moteMat.HasProperty("_Softness")) moteMat.SetFloat("_Softness", 2.6f);
+                if (moteMat.HasProperty("_WispStrength")) moteMat.SetFloat("_WispStrength", 0f);
+                moteMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 18;
+                _ownedMaterials.Add(moteMat);
+
+                var moteGo = new GameObject("Deck3_LoungeDustMotesPs");
+                moteGo.transform.SetParent(root.transform, false);
+                moteGo.transform.position = new Vector3(d3X + 0.20f, 2.50f, 1.80f);
+                var motePs = moteGo.AddComponent<ParticleSystem>();
+                var mm = motePs.main;
+                mm.loop = true;
+                mm.playOnAwake = true;
+                mm.prewarm = true;
+                mm.simulationSpace = ParticleSystemSimulationSpace.World;
+                mm.startLifetime = new ParticleSystem.MinMaxCurve(6.0f, 11.0f);
+                mm.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.11f);
+                mm.startSize = new ParticleSystem.MinMaxCurve(0.022f, 0.058f);
+                mm.maxParticles = Tier == ShipAliveTier.Low ? 32 : 64;
+                mm.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(1.00f, 0.90f, 0.68f, 0.65f),
+                    new Color(1.00f, 0.80f, 0.56f, 0.42f));
+                var me = motePs.emission;
+                me.rateOverTime = Tier == ShipAliveTier.Low ? 4.0f : 7.5f;
+                var ms = motePs.shape;
+                ms.enabled = true;
+                ms.shapeType = ParticleSystemShapeType.Box;
+                ms.scale = new Vector3(8.6f, 3.8f, 14.5f);
+                var mv = motePs.velocityOverLifetime;
+                mv.enabled = true;
+                mv.x = new ParticleSystem.MinMaxCurve(-0.06f, 0.06f);
+                mv.y = new ParticleSystem.MinMaxCurve(-0.04f, 0.07f);
+                mv.z = new ParticleSystem.MinMaxCurve(-0.06f, 0.06f);
+                var mc = motePs.colorOverLifetime;
+                mc.enabled = true;
+                var mg = new Gradient();
+                mg.SetKeys(
+                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.25f), new GradientAlphaKey(0.70f, 0.78f), new GradientAlphaKey(0f, 1f) });
+                mc.color = mg;
+                var mpsr = moteGo.GetComponent<ParticleSystemRenderer>();
+                if (mpsr != null)
+                {
+                    mpsr.sharedMaterial = moteMat;
+                    mpsr.renderMode = ParticleSystemRenderMode.Billboard;
+                    mpsr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mpsr.receiveShadows = false;
+                }
+            }
+
+            // 3) Luz quente sutil sobre a bancada da cozinha dando contraste acogedor ao inox/metais
+            var glowGo = new GameObject("Deck3_KitchenWarmGlow");
+            glowGo.transform.SetParent(root.transform, false);
+            glowGo.transform.position = new Vector3(d3X + 3.05f, 2.05f, 6.10f);
+            _deck3KitchenGlowLight = glowGo.AddComponent<Light>();
+            _deck3KitchenGlowLight.type = LightType.Point;
+            _deck3KitchenGlowLight.color = new Color(1.00f, 0.78f, 0.48f);
+            _deck3KitchenGlowLight.intensity = 3.2f;
+            _deck3KitchenGlowLight.range = 7.5f;
+            _deck3KitchenGlowLight.shadows = LightShadows.None;
+        }
+
+        private void CreateDeck3SteamEmitter(Transform parent, string objName, Vector3 worldPos, float rate, float radius, Material mat)
+        {
+            var go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            go.transform.position = worldPos;
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.prewarm = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.6f, 4.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.14f, 0.30f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.26f, 0.54f);
+            main.gravityModifier = -0.025f;
+            main.maxParticles = Tier == ShipAliveTier.Low ? 14 : 28;
+            main.startColor = Color.white;
+
+            var em = ps.emission;
+            em.rateOverTime = Tier == ShipAliveTier.Low ? rate * 0.55f : rate;
+
+            var sh = ps.shape;
+            sh.enabled = true;
+            sh.shapeType = ParticleSystemShapeType.Circle;
+            sh.radius = radius;
+            sh.rotation = new Vector3(-90f, 0f, 0f);
+
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.45f), new Keyframe(0.45f, 1.32f), new Keyframe(1f, 1.90f)));
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(new Color(1.00f, 0.96f, 0.90f), 0f), new GradientColorKey(new Color(0.95f, 0.90f, 0.85f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.55f, 0.22f), new GradientAlphaKey(0.28f, 0.65f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                psr.sharedMaterial = mat;
+                psr.renderMode = ParticleSystemRenderMode.Billboard;
+                psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                psr.receiveShadows = false;
+            }
         }
 
         private Vector3 ResolveCameraPos()
@@ -552,6 +895,13 @@ namespace PlanetDiscover.Presentation.ShipAlive
         {
             _spaceWindow?.Dispose();
             _reactor?.RestoreCrystalMaterials();
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+            {
+                if (_ownedMaterials[i] == null) continue;
+                if (Application.isPlaying) Destroy(_ownedMaterials[i]);
+                else DestroyImmediate(_ownedMaterials[i]);
+            }
+            _ownedMaterials.Clear();
             MotherShipRuntimeBlockers.ClearOwnerPrefix(MotherShipCrewDirector.BlockerOwnerPrefix);
             if (_last == this) _last = null;
         }

@@ -198,7 +198,8 @@ namespace PlanetDiscover.Core.Monsters
     /// </summary>
     public static class MonsterBestiaryCodex
     {
-        public const string UnknownSilhouettePath = "Textures/UI/Bestiary/bestiary_unknown_silhouette";
+        // Fallback para ícone real importado enquanto silhueta genérica dedicada não existir no projeto.
+        public const string UnknownSilhouettePath = "Textures/UI/Bestiary/icon_bestiary_book";
         public const string BestiaryBookIconPath = "Textures/UI/Bestiary/icon_bestiary_book";
 
         private static readonly List<BestiaryMonsterEntry> _entries = new List<BestiaryMonsterEntry>();

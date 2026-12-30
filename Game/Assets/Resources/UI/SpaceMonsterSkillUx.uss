@@ -117,7 +117,7 @@
 }
 
 .sm-tier-badge--apex {
-    background-color: #FF4D6D;
+    background-color: #B0183A;
     color: #FFF4F6;
 }
 
@@ -294,7 +294,7 @@
     right: 0px;
     padding: 0px 3px;
     border-radius: 3px;
-    background-color: #FF4D6D;
+    background-color: #B0183A;
     border-width: 1px;
     border-color: #FFE199;
     font-size: 9px;
@@ -429,7 +429,7 @@
 }
 
 .sm-telegraph-alert-tag--ult {
-    background-color: #FF4D6D;
+    background-color: #B0183A;
     color: #FFFFFF;
 }
 

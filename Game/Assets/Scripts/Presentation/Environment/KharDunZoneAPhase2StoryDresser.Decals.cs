@@ -199,7 +199,7 @@ namespace PlanetDiscover.Presentation
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
-                mr.receiveShadows = false;
+                mr.receiveShadows = true;
                 mr.lightProbeUsage = LightProbeUsage.Off;
                 mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             }
@@ -221,8 +221,8 @@ namespace PlanetDiscover.Presentation
             var cols = new List<Color32>(specs.Count * vertsPerDecal);
             var tris = new List<int>(specs.Count * trisPerDecal);
 
-            // Altura discreta por camada para evitar z-fighting entre decals sobrepostos
-            float yLift = 0.045f + (int)kind * 0.010f;
+            // Altura discreta por camada (0.014m..0.025m) para evitar flutuação e z-fighting entre decals sobrepostos
+            float yLift = 0.014f + (int)kind * 0.0022f;
             const float normEps = 0.25f;
 
             for (int d = 0; d < specs.Count; d++)

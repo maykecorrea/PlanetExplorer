@@ -50,6 +50,10 @@ namespace PlanetDiscover.Editor
             RenderSettings.ambientSkyColor = new Color(0.24f, 0.30f, 0.44f);
             RenderSettings.ambientEquatorColor = new Color(0.20f, 0.22f, 0.28f);
             RenderSettings.ambientGroundColor = new Color(0.08f, 0.14f, 0.20f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.075f, 0.105f, 0.165f);
+            RenderSettings.fogDensity = 0.0012f;
 
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -58,7 +62,7 @@ namespace PlanetDiscover.Editor
             cam.backgroundColor = new Color(0.012f, 0.018f, 0.040f, 1f);
             cam.fieldOfView = 56f;
             cam.nearClipPlane = 0.12f;
-            cam.farClipPlane = 2400f;
+            cam.farClipPlane = 2600f;
             camGo.AddComponent<AudioListener>();
             var urpCam = camGo.AddComponent<UniversalAdditionalCameraData>();
             urpCam.renderPostProcessing = true;
@@ -71,7 +75,18 @@ namespace PlanetDiscover.Editor
             sun.color = new Color(1.00f, 0.94f, 0.84f);
             sun.intensity = 2.4f;
             sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.82f;
+            sun.shadowBias = 0.04f;
+            sun.shadowNormalBias = 0.35f;
             sunGo.transform.rotation = Quaternion.Euler(44f, -34f, 0f);
+
+            var fillGo = new GameObject("Fill_AureaNexo_MoonSilver");
+            var fill = fillGo.AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.color = new Color(0.84f, 0.88f, 1.00f);
+            fill.intensity = 0.42f;
+            fill.shadows = LightShadows.None;
+            fillGo.transform.rotation = Quaternion.Euler(28f, 146f, 0f);
 
             UguiEventSystemBootstrap.Ensure();
 

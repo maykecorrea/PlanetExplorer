@@ -391,6 +391,38 @@ namespace PlanetDiscover.Core.World
                     FloorY = AureaNexoWorldData.SampleWalkableFloorY(-99.8f, -12.6f, out _),
                     District = AureaNexoDistrict.LiceuAstralArquivo
                 },
+                // Banco Quântico (NE) — praça frontal livre entre fonte, porta e waypoint (eixo diagonal caminhável)
+                new AureaNexoChatSpot
+                {
+                    SpotId = "Chat_Bank_Terrace",
+                    Ax = 73.5f, Az = 78.5f, Bx = 74.6f, Bz = 79.4f,
+                    FloorY = AureaNexoWorldData.DiagonalDistrictFloorY,
+                    District = AureaNexoDistrict.BancoCofreQuantico
+                },
+                // Botica Cósmica (NW) — esplanada livre da botica
+                new AureaNexoChatSpot
+                {
+                    SpotId = "Chat_Apothecary_Terrace",
+                    Ax = -71.5f, Az = 89.5f, Bx = -72.8f, Bz = 88.9f,
+                    FloorY = AureaNexoWorldData.DiagonalDistrictFloorY,
+                    District = AureaNexoDistrict.BoticaReliquiasCosmicas
+                },
+                // Taverna & Termas Imperiais (SW) — pátio frontal da taverna
+                new AureaNexoChatSpot
+                {
+                    SpotId = "Chat_Tavern_Terrace",
+                    Ax = -71.5f, Az = -89.5f, Bx = -72.8f, Bz = -88.9f,
+                    FloorY = AureaNexoWorldData.DiagonalDistrictFloorY,
+                    District = AureaNexoDistrict.TavernaTermasImperiais
+                },
+                // Forja Estaleiro Aether (SE) — pátio lateral da forja
+                new AureaNexoChatSpot
+                {
+                    SpotId = "Chat_Forge_Terrace",
+                    Ax = 70.0f, Az = -85.0f, Bx = 71.3f, Bz = -84.4f,
+                    FloorY = AureaNexoWorldData.DiagonalDistrictFloorY,
+                    District = AureaNexoDistrict.ForjaEstaleiroAether
+                },
             };
             return list;
         }
@@ -405,7 +437,7 @@ namespace PlanetDiscover.Core.World
                 return (float)(Math.Atan2(tx - fx, tz - fz) * Rad2Deg);
             }
 
-            var spawns = new List<AureaNexoCitizenSpawnSpec>(22);
+            var spawns = new List<AureaNexoCitizenSpawnSpec>(30);
 
             void AddChatPair(string idA, int archA, string idB, int archB, int spotIdx, int fallbackWp, float scaleA = 1f, float scaleB = 1f, float seed = 0f)
             {
@@ -471,6 +503,11 @@ namespace PlanetDiscover.Core.World
             AddChatPair("Citizen_Contracts_Solara", 5, "Citizen_Contracts_Nyra", 7, 5, 70, 0.98f, 1.00f, 16.0f);
             // 6. Liceu Astral (Oeste) — 2 conversando (criança curiosa ouvindo a musicista)
             AddChatPair("Citizen_Lyceum_Lythra", 6, "Citizen_Lyceum_KidLumenari", 1, 6, 65, 1.00f, 1.01f, 18.2f);
+            // 7. Distritos Diagonais (NE Banco, NW Botica, SW Taverna, SE Forja) — 4 pares vivos!
+            AddChatPair("Citizen_Bank_Vespera", 8, "Citizen_Bank_Nyra", 7, 7, 72, 1.00f, 0.99f, 20.5f);
+            AddChatPair("Citizen_Apothecary_Solara", 5, "Citizen_Apothecary_KidVeridiana", 3, 8, 74, 0.99f, 1.01f, 22.7f);
+            AddChatPair("Citizen_Tavern_Lythra", 6, "Citizen_Tavern_KidCelestino", 4, 9, 76, 1.01f, 0.98f, 24.9f);
+            AddChatPair("Citizen_Forge_Nyra", 7, "Citizen_Forge_Vespera", 8, 10, 78, 0.98f, 1.00f, 27.1f);
 
             return spawns;
         }

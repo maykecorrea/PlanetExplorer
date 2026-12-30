@@ -694,7 +694,7 @@ namespace PlanetDiscover.Core.FerrumIX
                 -140f, -180f, 25f, 42f, 76f, 42f, solid: false, yOverride: -6f);
             AddSlot("Tower_RefineryCore_SE", FerrumIXAssetCategory.Structure,
                 "Architecture/arch_ferrum_refinery_citadel", "Models/AureaNexo/Macro/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire",
-                372f, -310f, -135f, 58f, 108f, 58f, solid: false, yOverride: -4f);
+                391f, -179f, -121f, 58f, 108f, 58f, solid: false, yOverride: -4f);
 
             // Cúpula Civil da Cúpula Sul (SO)
             AddSlot("Dome_SouthCivic_Shell", FerrumIXAssetCategory.Dome,
@@ -741,10 +741,10 @@ namespace PlanetDiscover.Core.FerrumIX
                 -102f, 58f, -35f, 9f, 8f, 9f, solid: true);
             AddSlot("Crucible_Arena_NW", FerrumIXAssetCategory.Machinery,
                 "Machinery/mach_ferrum_slag_crucible", "Models/Hangar/Props/hangar_ship_forge",
-                258f, -206f, 135f, 10f, 9f, 10f, solid: true);
+                235f, -203f, 125f, 10f, 9f, 10f, solid: true, yOverride: -6.0f);
             AddSlot("Crucible_Arena_SW", FerrumIXAssetCategory.Machinery,
                 "Machinery/mach_ferrum_slag_crucible", "Models/Hangar/Props/hangar_ship_forge",
-                326f, -274f, -45f, 10f, 9f, 10f, solid: true);
+                297f, -306f, -35f, 10f, 9f, 10f, solid: true, yOverride: -6.0f);
 
             // Braços Robóticos de Solda & Dutos
             AddSlot("RobotArm_Grid_01", FerrumIXAssetCategory.Machinery,

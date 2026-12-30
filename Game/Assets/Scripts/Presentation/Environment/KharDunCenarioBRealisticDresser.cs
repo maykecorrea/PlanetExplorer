@@ -490,16 +490,54 @@ namespace PlanetDiscover.Presentation
 
                 float wx = KharDunCenarioBGridData.GridToWorldX(p.GridX);
                 float wz = KharDunCenarioBGridData.GridToWorldZ(p.GridY);
+                bool lockTransform = IsSymmetryLockedProp(p.AssetId);
+                bool organicTilt = IsOrganicTiltProp(p.AssetId);
+
+                int h = ComputeDeterministicPropHash(p.InstanceId, i);
+                float u0 = (h & 0xFF) / 255f;
+                float u1 = ((h >> 8) & 0xFF) / 255f;
+                float u2 = ((h >> 16) & 0xFF) / 255f;
+                float u3 = ((h >> 24) & 0x7F) / 127f;
+
+                float scaleJitter = lockTransform ? 1f : Mathf.Lerp(0.84f, 1.16f, u0); // ±16%
+                float yawJitter = lockTransform ? 0f : Mathf.Lerp(-12f, 12f, u1);
+                float tiltMax = lockTransform ? 0f : (organicTilt ? 6f : 2f); // ±6° em orgânicos/rochas/cristais
+                float pitch = Mathf.Lerp(-tiltMax, tiltMax, u2);
+                float roll = Mathf.Lerp(-tiltMax, tiltMax, u3);
+
+                if (!lockTransform)
+                {
+                    float jx = Mathf.Lerp(-0.28f, 0.28f, ((h >> 4) & 0xFF) / 255f);
+                    float jz = Mathf.Lerp(-0.28f, 0.28f, ((h >> 12) & 0xFF) / 255f);
+                    float candX = wx + jx;
+                    float candZ = wz + jz;
+                    float candGx = candX / KharDunCenarioBGridData.TileSizeMeters - 0.5f;
+                    float candGy = (KharDunCenarioBGridData.Height - 1) - (candZ / KharDunCenarioBGridData.TileSizeMeters - 0.5f);
+                    int cgx = Mathf.Clamp(Mathf.RoundToInt(candGx), 0, KharDunCenarioBGridData.Width - 1);
+                    int cgy = Mathf.Clamp(Mathf.RoundToInt(candGy), 0, KharDunCenarioBGridData.Height - 1);
+                    var ck = grid.Kinds[cgx, cgy];
+                    bool tileValid = ck != KharDunCenarioBTileKind.CrystalBridge
+                        && ck != KharDunCenarioBTileKind.AbyssPrecipice
+                        && ck != KharDunCenarioBTileKind.CavernWall;
+                    if (tileValid && (p.SkipSocketClearance || !IsTooCloseToAnySocket(grid, candGx, candGy, 1.85f)))
+                    {
+                        wx = candX;
+                        wz = candZ;
+                        gx = cgx;
+                        gy = cgy;
+                    }
+                }
+
                 float floorY = SampleSculptedFloorY(wx, wz, grid.GetWorldYAt(gx, gy));
                 var pos = new Vector3(wx, floorY + p.VerticalOffsetMeters, wz);
 
-                var inst = Instantiate(prefab, pos, Quaternion.Euler(0f, p.YawDeg, 0f), propsRoot);
+                var inst = Instantiate(prefab, pos, Quaternion.Euler(pitch, p.YawDeg + yawJitter, roll), propsRoot);
                 inst.name = p.InstanceId;
 
                 // Remove colisores importados do FBX visual; colisores fisicos reais ficam em CavB_DrivePropColliders (Layer 6).
                 StripCollidersSafe(inst);
                 UpgradeMaterialsIfNeeded(inst, resolvedPath);
-                ScaleAndGround(inst.transform, floorY + p.VerticalOffsetMeters, p.TargetHeightMeters);
+                ScaleAndGround(inst.transform, floorY + p.VerticalOffsetMeters, p.TargetHeightMeters * scaleJitter);
 
                 bool isSolid = KharDunPhase1DriveAssetCatalog.TryGet(p.AssetId, out var entry)
                                && entry != null && entry.IsSolidProp;
@@ -517,7 +555,7 @@ namespace PlanetDiscover.Presentation
                 {
                     var lg = new GameObject($"Light_{p.InstanceId}");
                     lg.transform.SetParent(inst.transform, true);
-                    lg.transform.position = new Vector3(wx, floorY + Mathf.Min(2.4f, p.TargetHeightMeters * 0.9f), wz);
+                    lg.transform.position = new Vector3(wx, floorY + Mathf.Min(2.4f, p.TargetHeightMeters * scaleJitter * 0.9f), wz);
                     var l = lg.AddComponent<Light>();
                     l.type = LightType.Point;
                     l.color = p.LightColor;
@@ -538,6 +576,40 @@ namespace PlanetDiscover.Presentation
 
             DistinctPropCount = distinctIds.Count;
             Physics.SyncTransforms();
+        }
+
+        private static bool IsSymmetryLockedProp(string assetId)
+        {
+            return string.Equals(assetId, "eg_cave_sanctuary_arch", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "int_ritual_altar_dais", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "int_wall_carved_4m", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsOrganicTiltProp(string assetId)
+        {
+            if (string.IsNullOrEmpty(assetId)) return false;
+            return assetId.IndexOf("rubble", StringComparison.OrdinalIgnoreCase) >= 0
+                || assetId.IndexOf("boulder", StringComparison.OrdinalIgnoreCase) >= 0
+                || assetId.IndexOf("stalactite", StringComparison.OrdinalIgnoreCase) >= 0
+                || assetId.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0
+                || assetId.IndexOf("mushroom", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static int ComputeDeterministicPropHash(string id, int index)
+        {
+            unchecked
+            {
+                int hash = 23 + index * 37;
+                if (!string.IsNullOrEmpty(id))
+                {
+                    for (int i = 0; i < id.Length; i++)
+                        hash = hash * 31 + id[i];
+                }
+                hash ^= hash << 13;
+                hash ^= hash >> 17;
+                hash ^= hash << 5;
+                return hash & 0x7FFFFFFF;
+            }
         }
 
         /// <summary>Snapshot somente-leitura das posições Drive planejadas (usado pelos testes EditMode de integridade).</summary>
@@ -639,7 +711,27 @@ namespace PlanetDiscover.Presentation
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_NW1", AssetId = "kd_boulder_namaq_05", GridX = 12.8f, GridY = 8.0f, YawDeg = 74f, TargetHeightMeters = 0.82f, VerticalOffsetMeters = -0.24f },
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_SW1", AssetId = "kd_boulder_namaq_02", GridX = 12.8f, GridY = 23.0f, YawDeg = 212f, TargetHeightMeters = 0.80f, VerticalOffsetMeters = -0.24f },
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_OuterN", AssetId = "kd_boulder_namaq_02", GridX = 26.8f, GridY = 7.4f, YawDeg = 118f, TargetHeightMeters = 0.88f, VerticalOffsetMeters = -0.28f },
-                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_OuterS", AssetId = "kd_boulder_namaq_05", GridX = 26.6f, GridY = 23.6f, YawDeg = 265f, TargetHeightMeters = 0.86f, VerticalOffsetMeters = -0.28f }
+                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_OuterS", AssetId = "kd_boulder_namaq_05", GridX = 26.6f, GridY = 23.6f, YawDeg = 265f, TargetHeightMeters = 0.86f, VerticalOffsetMeters = -0.28f },
+
+                // --- Painéis esculpidos (int_wall_carved_4m, antes não usado) emoldurando entradas e arcos internos ---
+                new DrivePropPlacement { InstanceId = "CavB_CarvedWall_North", AssetId = "int_wall_carved_4m", GridX = 20.2f, GridY = 3.2f, YawDeg = 180f, TargetHeightMeters = 4.2f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_CarvedWall_South", AssetId = "int_wall_carved_4m", GridX = 20.8f, GridY = 27.8f, YawDeg = 0f, TargetHeightMeters = 4.2f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_CarvedWall_EntryN", AssetId = "int_wall_carved_4m", GridX = 40.3f, GridY = 13.0f, YawDeg = 180f, TargetHeightMeters = 3.9f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CarvedWall_EntryS", AssetId = "int_wall_carved_4m", GridX = 40.7f, GridY = 18.0f, YawDeg = 0f, TargetHeightMeters = 3.9f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CarvedWall_PortalN", AssetId = "int_wall_carved_4m", GridX = 4.6f, GridY = 12.1f, YawDeg = 180f, TargetHeightMeters = 4.0f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CarvedWall_PortalS", AssetId = "int_wall_carved_4m", GridX = 4.8f, GridY = 18.9f, YawDeg = 0f, TargetHeightMeters = 4.0f, VerticalOffsetMeters = -0.08f },
+
+                // --- Transição parede→piso extra com clt_wall_rubble_skirt_4m ---
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_N1", AssetId = "clt_wall_rubble_skirt_4m", GridX = 14.0f, GridY = 4.4f, YawDeg = 172f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_N2", AssetId = "clt_wall_rubble_skirt_4m", GridX = 23.0f, GridY = 3.5f, YawDeg = 186f, TargetHeightMeters = 1.55f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_S1", AssetId = "clt_wall_rubble_skirt_4m", GridX = 14.0f, GridY = 26.6f, YawDeg = 8f, TargetHeightMeters = 1.70f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_S2", AssetId = "clt_wall_rubble_skirt_4m", GridX = 27.0f, GridY = 26.4f, YawDeg = -10f, TargetHeightMeters = 1.60f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_E1", AssetId = "clt_wall_rubble_skirt_4m", GridX = 35.8f, GridY = 12.2f, YawDeg = -125f, TargetHeightMeters = 1.50f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_E2", AssetId = "clt_wall_rubble_skirt_4m", GridX = 35.8f, GridY = 18.8f, YawDeg = -55f, TargetHeightMeters = 1.55f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_W1", AssetId = "clt_wall_rubble_skirt_4m", GridX = 7.8f, GridY = 10.6f, YawDeg = 128f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_W2", AssetId = "clt_wall_rubble_skirt_4m", GridX = 7.8f, GridY = 20.4f, YawDeg = 52f, TargetHeightMeters = 1.60f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_NE", AssetId = "clt_wall_rubble_skirt_4m", GridX = 32.4f, GridY = 7.6f, YawDeg = -148f, TargetHeightMeters = 1.55f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallRubble_SE", AssetId = "clt_wall_rubble_skirt_4m", GridX = 32.4f, GridY = 23.4f, YawDeg = -32f, TargetHeightMeters = 1.60f, VerticalOffsetMeters = -0.10f }
             };
         }
 
@@ -877,6 +969,7 @@ namespace PlanetDiscover.Presentation
             }
 
             float inset = (string.Equals(assetId, "cav_rubble_cavein_skirt", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(assetId, "clt_wall_rubble_skirt_4m", StringComparison.OrdinalIgnoreCase)
                            || string.Equals(assetId, "cav_crystal_wall_vein", StringComparison.OrdinalIgnoreCase))
                 ? 0.82f
                 : 0.86f;
@@ -1022,6 +1115,14 @@ namespace PlanetDiscover.Presentation
             var strataAlb = Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_wall_strata_albedo");
             var strataNrm = Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_wall_strata_normal");
 
+            // Texturas PBR distintas verificadas em Resources/Textures/ (fallback seguro para stone/strata se ausentes)
+            var mossAlb = Resources.Load<Texture2D>("Textures/VaelMoraMap/T_Map_Layer_moss") ?? stoneAlb ?? strataAlb;
+            var mossNrm = Resources.Load<Texture2D>("Textures/VaelMoraMap/T_Map_Layer_moss_N") ?? stoneNrm ?? strataNrm;
+            var rubbleAlb = Resources.Load<Texture2D>("Textures/ScenarioPhase1/sand_rocks_small_01_diff_2k") ?? strataAlb;
+            var rubbleNrm = Resources.Load<Texture2D>("Textures/ScenarioPhase1/sand_rocks_small_01_nor_gl_2k") ?? strataNrm;
+            var scorchAlb = Resources.Load<Texture2D>("Textures/KharDun/ZoneA/zoneA_ash_albedo") ?? strataAlb;
+            var scorchNrm = Resources.Load<Texture2D>("Textures/KharDun/ZoneA/zoneA_ash_normal") ?? strataNrm;
+
             if (stoneAlb != null)
             {
                 if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", stoneAlb);
@@ -1038,19 +1139,18 @@ namespace PlanetDiscover.Presentation
                 }
                 if (mat.HasProperty("_DryStoneNormal")) mat.SetTexture("_DryStoneNormal", stoneNrm);
             }
-            if (strataAlb != null)
-            {
-                if (mat.HasProperty("_RubbleMap")) mat.SetTexture("_RubbleMap", strataAlb);
-                if (mat.HasProperty("_WetMossMap")) mat.SetTexture("_WetMossMap", stoneAlb ?? strataAlb);
-                if (mat.HasProperty("_ScorchMap")) mat.SetTexture("_ScorchMap", strataAlb);
-            }
-            if (strataNrm != null)
-            {
-                if (mat.HasProperty("_RubbleNormal")) mat.SetTexture("_RubbleNormal", strataNrm);
-                if (mat.HasProperty("_ScorchNormal")) mat.SetTexture("_ScorchNormal", strataNrm);
-            }
-            if (stoneNrm != null && mat.HasProperty("_WetMossNormal"))
-                mat.SetTexture("_WetMossNormal", stoneNrm);
+            if (rubbleAlb != null && mat.HasProperty("_RubbleMap"))
+                mat.SetTexture("_RubbleMap", rubbleAlb);
+            if (mossAlb != null && mat.HasProperty("_WetMossMap"))
+                mat.SetTexture("_WetMossMap", mossAlb);
+            if (scorchAlb != null && mat.HasProperty("_ScorchMap"))
+                mat.SetTexture("_ScorchMap", scorchAlb);
+            if (rubbleNrm != null && mat.HasProperty("_RubbleNormal"))
+                mat.SetTexture("_RubbleNormal", rubbleNrm);
+            if (mossNrm != null && mat.HasProperty("_WetMossNormal"))
+                mat.SetTexture("_WetMossNormal", mossNrm);
+            if (scorchNrm != null && mat.HasProperty("_ScorchNormal"))
+                mat.SetTexture("_ScorchNormal", scorchNrm);
 
             Color tint = new Color(0.84f, 0.88f, 0.96f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);

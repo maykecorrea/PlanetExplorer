@@ -246,8 +246,8 @@ namespace PlanetDiscover.Core.CoracaoAnu
 
         private static bool IsInsideProtectedFlatZone(float x, float z)
         {
-            // All 7 habitat cores
-            if (InCircle(x, z, CentralPlazaCenterX, CentralPlazaCenterZ, 96f)) return true;
+            // All 7 habitat cores (CentralPlaza widened 96m -> 112m covering Lyceum NW & Contracts NE)
+            if (InCircle(x, z, CentralPlazaCenterX, CentralPlazaCenterZ, 112f)) return true;
             if (InCircle(x, z, OpenQuayCenterX, OpenQuayCenterZ, 76f)) return true;
             if (InCircle(x, z, MemorialGardenCenterX, MemorialGardenCenterZ, 74f)) return true;
             if (InCircle(x, z, SurvivorsVillageCenterX, SurvivorsVillageCenterZ, 82f)) return true;
@@ -272,7 +272,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
         private static float ComputeClearZoneFade(float x, float z)
         {
             float f = 1f;
-            f = Math.Min(f, Smoothstep(96f, 132f, Distance2(x, z, CentralPlazaCenterX, CentralPlazaCenterZ)));
+            f = Math.Min(f, Smoothstep(112f, 148f, Distance2(x, z, CentralPlazaCenterX, CentralPlazaCenterZ)));
             f = Math.Min(f, Smoothstep(76f, 112f, Distance2(x, z, OpenQuayCenterX, OpenQuayCenterZ)));
             f = Math.Min(f, Smoothstep(74f, 108f, Distance2(x, z, MemorialGardenCenterX, MemorialGardenCenterZ)));
             f = Math.Min(f, Smoothstep(82f, 118f, Distance2(x, z, SurvivorsVillageCenterX, SurvivorsVillageCenterZ)));

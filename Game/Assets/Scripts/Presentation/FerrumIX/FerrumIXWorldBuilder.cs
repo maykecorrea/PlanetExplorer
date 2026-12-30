@@ -74,10 +74,19 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 Vector3.zero,
                 applySkybox: true,
                 addSkyFillLight: true);
+            if (result.HorizonVista != null)
+            {
+                var skyFillTr = result.HorizonVista.transform.Find("Vista_SkyFillLight");
+                if (skyFillTr != null)
+                {
+                    var skyFillLight = skyFillTr.GetComponent<Light>();
+                    if (skyFillLight != null) skyFillLight.intensity = 0.12f;
+                }
+            }
             BuildVolcanicCanyonTerrain(root.transform, result);
             BuildWalkableSteelDecksAndBridges(root.transform);
             BuildMoltenIronRiversAndWaterfalls(root.transform, result);
-            BuildAcidTrenchesAndSouthDomeShield(root.transform);
+            BuildAcidTrenchesAndSouthDomeShield(root.transform, result);
             BuildColossalOrbitalSkyRingsAndFreighters(root.transform, result);
             BuildVolcanicEmbersAndAshParticles(root.transform);
             BuildVolcanicFoliageAndTimberAprons(root.transform, result);
@@ -149,12 +158,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.32f, 0.17f, 0.10f, 1f);
-            RenderSettings.fogDensity = 0.00145f;
+            RenderSettings.fogColor = new Color(0.26f, 0.13f, 0.08f, 1f);
+            RenderSettings.fogDensity = 0.0022f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.46f, 0.29f, 0.18f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.55f, 0.28f, 0.12f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.32f, 0.12f, 0.05f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.32f, 0.19f, 0.12f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.27f, 0.14f, 0.06f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.22f, 0.08f, 0.03f, 1f);
 
             var sunGo = new GameObject("FerrumIX_SunLight");
             sunGo.transform.SetParent(root, false);
@@ -162,7 +171,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1.00f, 0.72f, 0.44f, 1f);
-            sun.intensity = 1.65f;
+            sun.intensity = 1.85f;
             sun.shadows = LightShadows.Soft;
 
             var bounceGo = new GameObject("FerrumIX_MoltenBounceLight");
@@ -170,34 +179,36 @@ namespace PlanetDiscover.Presentation.FerrumIX
             bounceGo.transform.rotation = Quaternion.Euler(-22f, 145f, 0f);
             var bounce = bounceGo.AddComponent<Light>();
             bounce.type = LightType.Directional;
-            bounce.color = new Color(1.00f, 0.44f, 0.14f, 1f);
-            bounce.intensity = 0.65f;
+            bounce.color = new Color(1.00f, 0.42f, 0.12f, 1f);
+            bounce.intensity = 0.48f;
             bounce.shadows = LightShadows.None;
 
-            // Luzes pontuais nos 7 habitats da espiral descendente
-            AddPointLight(root, "Light_SmokePlatform_NW", new Vector3(-360f, 34f, 340f), new Color(1.00f, 0.68f, 0.34f), 3.0f, 90f);
-            AddPointLight(root, "Light_AshDesert_N", new Vector3(20f, 32f, 380f), new Color(0.95f, 0.64f, 0.36f), 2.8f, 105f);
-            AddPointLight(root, "Light_PressureGrid_NE", new Vector3(300f, 32f, 260f), new Color(1.00f, 0.56f, 0.22f), 3.4f, 105f);
-            AddPointLight(root, "Light_IronAqueducts_WC", new Vector3(-160f, 26f, 40f), new Color(1.00f, 0.48f, 0.18f), 3.2f, 100f);
-            AddPointLight(root, "Light_SouthDomeCivic_SW", new Vector3(-320f, 26f, -280f), new Color(0.36f, 0.88f, 1.00f), 3.8f, 110f);
-            AddPointLight(root, "Light_ExcavationPits_S", new Vector3(60f, 18f, -360f), new Color(0.68f, 0.90f, 0.26f), 3.0f, 100f);
-            AddPointLight(root, "Light_KargosCaldera_SE", new Vector3(FerrumIXWorldData.ArenaCenterX, 18f, FerrumIXWorldData.ArenaCenterZ), new Color(1.00f, 0.42f, 0.12f), 4.6f, 125f);
+            // Luzes pontuais nos 7 habitats da espiral descendente (alcances mais enxutos para alto contraste chiaroscuro)
+            AddPointLight(root, "Light_SmokePlatform_NW", new Vector3(-360f, 34f, 340f), new Color(1.00f, 0.68f, 0.34f), 3.2f, 78f);
+            AddPointLight(root, "Light_AshDesert_N", new Vector3(20f, 32f, 380f), new Color(0.95f, 0.64f, 0.36f), 2.8f, 92f);
+            AddPointLight(root, "Light_PressureGrid_NE", new Vector3(300f, 32f, 260f), new Color(1.00f, 0.56f, 0.22f), 3.5f, 92f);
+            AddPointLight(root, "Light_IronAqueducts_WC", new Vector3(-160f, 26f, 40f), new Color(1.00f, 0.48f, 0.16f), 3.4f, 88f);
+            AddPointLight(root, "Light_SouthDomeCivic_SW", new Vector3(-320f, 26f, -280f), new Color(0.32f, 0.88f, 1.00f), 4.0f, 96f);
+            AddPointLight(root, "Light_ExcavationPits_S", new Vector3(60f, 18f, -360f), new Color(0.68f, 0.92f, 0.24f), 3.2f, 88f);
+            AddPointLight(root, "Light_KargosCaldera_SE", new Vector3(FerrumIXWorldData.ArenaCenterX, 18f, FerrumIXWorldData.ArenaCenterZ), new Color(1.00f, 0.38f, 0.10f), 4.8f, 110f);
 
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "FerrumIX_BiomePostVolume", BiomePostPreset.FerrumIX);
+
+            Vector3 GroundAt(float x, float z) => new Vector3(x, FerrumIXTerrainSculptRules.SampleTerrainSculptedY(x, z) - 0.35f, z);
             BiomeVisualPolishUtility.PlaceDecorativeProps(root, "FerrumIX_CentralIndustrialProps", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_rock_slag_cluster", new Vector3(-190f, 14f, 70f), 25f, 10.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_rock_slag_cluster", new Vector3(-120f, 14f, 10f), 160f, 10.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/sec_forge_plasma_crucible", new Vector3(-175f, 14f, 48f), 40f, 4.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/sec_forge_plasma_crucible", new Vector3(-140f, 14f, 30f), 210f, 4.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_tanks_kit", new Vector3(-348f, 24f, 326f), 15f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_tanks_kit", new Vector3(282f, 18f, 294f), 195f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_silo", new Vector3(4f, 20f, 396f), 12f, 2.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_silo", new Vector3(36f, 20f, 366f), 102f, 2.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_custom_pressure_valve_manifold", new Vector3(284f, 18f, 238f), 70f, 5.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_custom_pressure_valve_manifold", new Vector3(322f, 18f, 274f), 250f, 5.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_factory_pipe_kit", new Vector3(26f, 6f, -340f), 90f, 6.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_factory_pipe_kit", new Vector3(92f, 6f, -340f), -90f, 6.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_rock_slag_cluster", GroundAt(-292f, 82f), 25f, 10.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_rock_slag_cluster", GroundAt(-38f, -4f), 160f, 10.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/sec_forge_plasma_crucible", GroundAt(-282f, 34f), 40f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/sec_forge_plasma_crucible", GroundAt(-42f, 34f), 210f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_tanks_kit", GroundAt(-394f, 422f), 15f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_tanks_kit", GroundAt(346f, 398f), 195f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_silo", GroundAt(-58f, 466f), 12f, 2.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_silo", GroundAt(108f, 462f), 102f, 2.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_custom_pressure_valve_manifold", GroundAt(258f, 398f), 70f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_custom_pressure_valve_manifold", GroundAt(388f, 186f), 250f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_factory_pipe_kit", GroundAt(-106f, -402f), 90f, 6.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_factory_pipe_kit", GroundAt(166f, -422f), -90f, 6.2f),
             }, "FerrumIX");
         }
 
@@ -267,58 +278,98 @@ namespace PlanetDiscover.Presentation.FerrumIX
             var decksHost = new GameObject("FerrumIX_SteelDecksAndBridges");
             decksHost.transform.SetParent(root, false);
 
-            var deckMat = _loader.GetOrCreateIndustrialMaterial(
-                "DeckSteel", new Color(0.56f, 0.53f, 0.54f, 1f), 0.34f, 0.44f, null,
-                "Textures/Hangar/hangar_deck_floor_albedo");
-            var girderMat = _loader.GetOrCreateIndustrialMaterial(
-                "SteelGirder", new Color(0.22f, 0.21f, 0.23f, 1f), 0.80f, 0.34f, null,
-                "Textures/Hangar/hangar_steel_rib_albedo");
-            var hazardMat = _loader.GetOrCreateIndustrialMaterial(
-                "HazardOchre", new Color(0.92f, 0.64f, 0.16f, 1f), 0.45f, 0.42f, null,
-                "Textures/Hangar/hangar_hazard_ochre_albedo");
+            var skirtMat = _loader.GetOrCreateWorldTiledIndustrialMaterial(
+                "DeckRetainingSkirt", new Vector2(18f, 18f), 6f,
+                new Color(0.24f, 0.22f, 0.22f, 1f), 0.72f, 0.58f, null,
+                "Textures/Hangar/hangar_armored_wall_albedo",
+                "Textures/Hangar/hangar_armored_wall_normal",
+                "Textures/Hangar/hangar_armored_wall_metallic",
+                bumpScale: 1.25f);
+            var pierMat = _loader.GetOrCreateWorldTiledIndustrialMaterial(
+                "ViaductPierSteel", new Vector2(8f, 16f), 4f,
+                new Color(0.20f, 0.19f, 0.20f, 1f), 0.80f, 0.64f, null,
+                "Textures/Hangar/hangar_steel_rib_albedo",
+                "Textures/Hangar/hangar_steel_rib_normal",
+                "Textures/Hangar/hangar_steel_rib_metallic",
+                bumpScale: 1.25f);
+
+            Material DeckMatFor(float w, float l) => _loader.GetOrCreateWorldTiledIndustrialMaterial(
+                "DeckSteel", new Vector2(w, l), 4f,
+                new Color(0.54f, 0.51f, 0.52f, 1f), 0.34f, 0.85f, null,
+                "Textures/Hangar/hangar_deck_floor_albedo",
+                "Textures/Hangar/hangar_deck_floor_normal",
+                "Textures/Hangar/hangar_deck_floor_metallic",
+                bumpScale: 1.25f);
+
+            Material GirderMatFor(float len) => _loader.GetOrCreateWorldTiledIndustrialMaterial(
+                "SteelGirder", new Vector2(len, 4f), 4f,
+                new Color(0.24f, 0.22f, 0.23f, 1f), 0.80f, 0.80f, null,
+                "Textures/Hangar/hangar_steel_rib_albedo",
+                "Textures/Hangar/hangar_steel_rib_normal",
+                "Textures/Hangar/hangar_steel_rib_metallic",
+                bumpScale: 1.20f);
+
+            Material HazardMatFor(float w, float l) => _loader.GetOrCreateWorldTiledIndustrialMaterial(
+                "HazardOchre", new Vector2(w, l), 4f,
+                new Color(0.92f, 0.64f, 0.16f, 1f), 0.45f, 0.78f, null,
+                "Textures/Hangar/hangar_hazard_ochre_albedo",
+                "Textures/Hangar/hangar_hazard_ochre_normal",
+                "Textures/Hangar/hangar_hazard_ochre_metallic",
+                bumpScale: 1.15f);
 
             // 7 Plateaus dos Habitats + Antecâmara SE (100% sincronizado com FerrumIXWorldData!)
-            CreateEllipseDeck(decksHost.transform, "Deck_H1_SmokePlatform_NW", new Vector3(-360f, 23.4f, 340f), 74f, 74f, 1.2f, deckMat, hazardMat);
-            CreateEllipseDeck(decksHost.transform, "Deck_H2_AshDesert_N", new Vector3(20f, 19.4f, 380f), 128f, 78f, 1.2f, deckMat, hazardMat);
-            CreateEllipseDeck(decksHost.transform, "Deck_H3_PressureGrid_NE", new Vector3(300f, 17.4f, 260f), 94f, 94f, 1.2f, deckMat, hazardMat);
-            CreateEllipseDeck(decksHost.transform, "Deck_H4_IronAqueducts_WC", new Vector3(-160f, 13.4f, 40f), 110f, 84f, 1.2f, deckMat, hazardMat);
-            CreateEllipseDeck(decksHost.transform, "Deck_H5_SouthDome_SW", new Vector3(-320f, 11.4f, -280f), 92f, 92f, 1.2f, deckMat, hazardMat);
-            CreateEllipseDeck(decksHost.transform, "Deck_H6_ExcavationPits_S", new Vector3(60f, 5.4f, -360f), 114f, 78f, 1.2f, deckMat, hazardMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_H1_SmokePlatform_NW", new Vector3(-360f, 23.4f, 340f), 74f, 74f, 1.2f, DeckMatFor(148f, 148f), HazardMatFor(152f, 152f), skirtMat, pierMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_H2_AshDesert_N", new Vector3(20f, 19.4f, 380f), 128f, 78f, 1.2f, DeckMatFor(256f, 156f), HazardMatFor(262f, 160f), skirtMat, pierMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_H3_PressureGrid_NE", new Vector3(300f, 17.4f, 260f), 94f, 94f, 1.2f, DeckMatFor(188f, 188f), HazardMatFor(192f, 192f), skirtMat, pierMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_H4_IronAqueducts_WC", new Vector3(-160f, 13.4f, 40f), 110f, 84f, 1.2f, DeckMatFor(220f, 168f), HazardMatFor(226f, 172f), skirtMat, pierMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_H5_SouthDome_SW", new Vector3(-320f, 11.4f, -280f), 92f, 92f, 1.2f, DeckMatFor(184f, 184f), HazardMatFor(188f, 188f), skirtMat, pierMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_H6_ExcavationPits_S", new Vector3(60f, 5.4f, -360f), 114f, 78f, 1.2f, DeckMatFor(228f, 156f), HazardMatFor(234f, 160f), skirtMat, pierMat);
             CreateEllipseDeck(decksHost.transform, "Deck_H6b_Antechamber_SE",
                 new Vector3(FerrumIXWorldData.AntechamberCenterX, FerrumIXWorldData.AntechamberY - 0.6f, FerrumIXWorldData.AntechamberCenterZ),
-                48f, 44f, 1.2f, deckMat, hazardMat);
+                48f, 44f, 1.2f, DeckMatFor(96f, 88f), HazardMatFor(98f, 90f), skirtMat, pierMat);
             CreateEllipseDeck(decksHost.transform, "Deck_H7_KargosCaldera_SE",
                 new Vector3(FerrumIXWorldData.ArenaCenterX, -0.6f, FerrumIXWorldData.ArenaCenterZ),
-                FerrumIXWorldData.ArenaRadius, FerrumIXWorldData.ArenaRadius, 1.2f, deckMat, hazardMat);
+                FerrumIXWorldData.ArenaRadius, FerrumIXWorldData.ArenaRadius, 1.2f,
+                DeckMatFor(FerrumIXWorldData.ArenaRadius * 2f, FerrumIXWorldData.ArenaRadius * 2f),
+                HazardMatFor(FerrumIXWorldData.ArenaRadius * 2.05f, FerrumIXWorldData.ArenaRadius * 2.05f),
+                skirtMat, pierMat);
 
             // Estradas espirais descendentes e viadutos contínuos sobre lava
-            CreateRampDeck(decksHost.transform, "Road_1to2_A", new Vector3(-332f, 24f, 344f), new Vector3(-152f, 22f, 372f), 58f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Road_1to2_B", new Vector3(-152f, 22f, 372f), new Vector3(20f, 20f, 380f), 58f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Road_2to3_A", new Vector3(92f, 20f, 368f), new Vector3(206f, 19f, 326f), 58f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Road_2to3_B", new Vector3(206f, 19f, 326f), new Vector3(300f, 18f, 260f), 58f, deckMat, girderMat);
+            void Ramp(string name, Vector3 a, Vector3 b, float w, bool hazardRail = false)
+            {
+                float len = Vector3.Distance(a, b) + 2.5f;
+                var dMat = DeckMatFor(w, len);
+                var rMat = hazardRail ? HazardMatFor(len, 4f) : GirderMatFor(len);
+                CreateRampDeck(decksHost.transform, name, a, b, w, dMat, rMat, pierMat);
+            }
 
-            CreateRampDeck(decksHost.transform, "Road_1to4_A", new Vector3(-346f, 24f, 294f), new Vector3(-254f, 19f, 166f), 54f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Road_1to4_B", new Vector3(-254f, 19f, 166f), new Vector3(-160f, 14f, 40f), 54f, deckMat, girderMat);
+            Ramp("Road_1to2_A", new Vector3(-332f, 24f, 344f), new Vector3(-152f, 22f, 372f), 58f);
+            Ramp("Road_1to2_B", new Vector3(-152f, 22f, 372f), new Vector3(20f, 20f, 380f), 58f);
+            Ramp("Road_2to3_A", new Vector3(92f, 20f, 368f), new Vector3(206f, 19f, 326f), 58f);
+            Ramp("Road_2to3_B", new Vector3(206f, 19f, 326f), new Vector3(300f, 18f, 260f), 58f);
 
-            CreateRampDeck(decksHost.transform, "Viaduct_3to4_A", new Vector3(226f, 18f, 224f), new Vector3(30f, 16f, 130f), 50f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Viaduct_3to4_B", new Vector3(30f, 16f, 130f), new Vector3(-160f, 14f, 40f), 50f, deckMat, girderMat);
+            Ramp("Road_1to4_A", new Vector3(-346f, 24f, 294f), new Vector3(-254f, 19f, 166f), 54f);
+            Ramp("Road_1to4_B", new Vector3(-254f, 19f, 166f), new Vector3(-160f, 14f, 40f), 54f);
 
-            CreateRampDeck(decksHost.transform, "Road_4to5_A", new Vector3(-208f, 14f, -20f), new Vector3(-268f, 13f, -154f), 54f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Road_4to5_B", new Vector3(-268f, 13f, -154f), new Vector3(-320f, 12f, -280f), 54f, deckMat, girderMat);
+            Ramp("Viaduct_3to4_A", new Vector3(226f, 18f, 224f), new Vector3(30f, 16f, 130f), 50f);
+            Ramp("Viaduct_3to4_B", new Vector3(30f, 16f, 130f), new Vector3(-160f, 14f, 40f), 50f);
 
-            CreateRampDeck(decksHost.transform, "Road_5to6_A", new Vector3(-244f, 12f, -298f), new Vector3(-92f, 9f, -344f), 54f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Road_5to6_B", new Vector3(-92f, 9f, -344f), new Vector3(60f, 6f, -360f), 54f, deckMat, girderMat);
+            Ramp("Road_4to5_A", new Vector3(-208f, 14f, -20f), new Vector3(-268f, 13f, -154f), 54f);
+            Ramp("Road_4to5_B", new Vector3(-268f, 13f, -154f), new Vector3(-320f, 12f, -280f), 54f);
 
-            CreateRampDeck(decksHost.transform, "Viaduct_4to6_A", new Vector3(-98f, 14f, -18f), new Vector3(-18f, 10f, -192f), 46f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Viaduct_4to6_B", new Vector3(-18f, 10f, -192f), new Vector3(60f, 6f, -360f), 46f, deckMat, girderMat);
+            Ramp("Road_5to6_A", new Vector3(-244f, 12f, -298f), new Vector3(-92f, 9f, -344f), 54f);
+            Ramp("Road_5to6_B", new Vector3(-92f, 9f, -344f), new Vector3(60f, 6f, -360f), 54f);
 
-            CreateRampDeck(decksHost.transform, "Road_3toAntechamber_A", new Vector3(302f, 18f, 174f), new Vector3(292f, 12f, 28f), 46f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Road_3toAntechamber_B", new Vector3(292f, 12f, 28f), new Vector3(224f, 7f, -148f), 46f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Road_3toAntechamber_C", new Vector3(224f, 7f, -148f), new Vector3(175f, 3f, -310f), 46f, deckMat, girderMat);
+            Ramp("Viaduct_4to6_A", new Vector3(-98f, 14f, -18f), new Vector3(-18f, 10f, -192f), 46f);
+            Ramp("Viaduct_4to6_B", new Vector3(-18f, 10f, -192f), new Vector3(60f, 6f, -360f), 46f);
 
-            CreateRampDeck(decksHost.transform, "Road_6toAntechamber", new Vector3(112f, 6f, -340f), new Vector3(175f, 3f, -310f), 58f, deckMat, girderMat);
-            CreateRampDeck(decksHost.transform, "Bridge_RefineryGateToArena_A", new Vector3(175f, 3f, -310f), new Vector3(258f, 0f, -258f), 50f, deckMat, hazardMat);
-            CreateRampDeck(decksHost.transform, "Bridge_RefineryGateToArena_B", new Vector3(258f, 0f, -258f), new Vector3(290f, 0f, -240f), 54f, deckMat, hazardMat);
+            Ramp("Road_3toAntechamber_A", new Vector3(302f, 18f, 174f), new Vector3(292f, 12f, 28f), 46f);
+            Ramp("Road_3toAntechamber_B", new Vector3(292f, 12f, 28f), new Vector3(224f, 7f, -148f), 46f);
+            Ramp("Road_3toAntechamber_C", new Vector3(224f, 7f, -148f), new Vector3(175f, 3f, -310f), 46f);
+
+            Ramp("Road_6toAntechamber", new Vector3(112f, 6f, -340f), new Vector3(175f, 3f, -310f), 58f);
+            Ramp("Bridge_RefineryGateToArena_A", new Vector3(175f, 3f, -310f), new Vector3(258f, 0f, -258f), 50f, hazardRail: true);
+            Ramp("Bridge_RefineryGateToArena_B", new Vector3(258f, 0f, -258f), new Vector3(290f, 0f, -240f), 54f, hazardRail: true);
         }
 
         private void BuildMoltenIronRiversAndWaterfalls(Transform root, FerrumIXBuiltWorld built)
@@ -329,57 +380,141 @@ namespace PlanetDiscover.Presentation.FerrumIX
             var lavaShader = Resources.Load<Shader>("Shaders/VFX/VFX_HangarMoltenLava")
                           ?? Resources.Load<Shader>("Shaders/Environment/PD_KharDunMagma")
                           ?? Shader.Find("Universal Render Pipeline/Lit");
-            Material lavaMat;
-            if (lavaShader != null && lavaShader.isSupported && lavaShader.name.Contains("MoltenLava"))
+            var crust = Resources.Load<Texture2D>("Textures/Hangar/ForgeVfx/hangar_lava_crust_albedo");
+            var norm = Resources.Load<Texture2D>("Textures/Hangar/ForgeVfx/hangar_lava_crust_normal");
+            var flow = Resources.Load<Texture2D>("Textures/Hangar/ForgeVfx/hangar_lava_heat_flow");
+
+            Material CreateMoltenMat(string matName, bool isWaterfall)
             {
-                lavaMat = new Material(lavaShader) { name = "MAT_FerrumIX_MoltenIron" };
-                var crust = Resources.Load<Texture2D>("Textures/Hangar/ForgeVfx/hangar_lava_crust_albedo");
-                var norm = Resources.Load<Texture2D>("Textures/Hangar/ForgeVfx/hangar_lava_crust_normal");
-                var flow = Resources.Load<Texture2D>("Textures/Hangar/ForgeVfx/hangar_lava_heat_flow");
-                if (crust != null) lavaMat.SetTexture("_CrustMap", crust);
-                if (norm != null) lavaMat.SetTexture("_NormalMap", norm);
-                if (flow != null) lavaMat.SetTexture("_HeatFlowMap", flow);
-                built.AnimatedLavaMaterials.Add(lavaMat);
-            }
-            else
-            {
-                lavaMat = _loader.GetOrCreateIndustrialMaterial(
-                    "MoltenIronFallback",
+                if (lavaShader != null && lavaShader.isSupported && lavaShader.name.Contains("MoltenLava"))
+                {
+                    var m = new Material(lavaShader) { name = matName };
+                    // Bind real VFX_HangarMoltenLava properties + defensive legacy aliases if shader exposes them.
+                    if (crust != null)
+                    {
+                        if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", crust);
+                        m.mainTexture = crust;
+                        if (m.HasProperty("_CrustMap")) m.SetTexture("_CrustMap", crust);
+                    }
+                    if (norm != null)
+                    {
+                        if (m.HasProperty("_BumpMap")) m.SetTexture("_BumpMap", norm);
+                        if (m.HasProperty("_NormalMap")) m.SetTexture("_NormalMap", norm);
+                    }
+                    if (flow != null && m.HasProperty("_HeatFlowMap"))
+                        m.SetTexture("_HeatFlowMap", flow);
+
+                    if (m.HasProperty("_UseWorldFlow")) m.SetFloat("_UseWorldFlow", 1f);
+                    if (m.HasProperty("_WorldFlowDir")) m.SetVector("_WorldFlowDir", new Vector4(0.95f, -0.32f, 0f, 0f));
+                    if (m.HasProperty("_WorldFlowScale")) m.SetFloat("_WorldFlowScale", isWaterfall ? 0.085f : 0.055f);
+                    if (m.HasProperty("_WorldFlowSpeed")) m.SetFloat("_WorldFlowSpeed", isWaterfall ? 0.92f : 0.42f);
+                    if (m.HasProperty("_ForgeCenterXZ")) m.SetVector("_ForgeCenterXZ", new Vector4(FerrumIXWorldData.ArenaCenterX, FerrumIXWorldData.ArenaCenterZ, 0f, 0f));
+                    if (m.HasProperty("_PoolSurfaceY")) m.SetFloat("_PoolSurfaceY", -6.2f);
+                    if (m.HasProperty("_PoolRadius")) m.SetFloat("_PoolRadius", 420f);
+                    if (m.HasProperty("_SpoutTopY")) m.SetFloat("_SpoutTopY", 58f);
+                    if (m.HasProperty("_CrustTiling")) m.SetFloat("_CrustTiling", 0.065f);
+                    if (m.HasProperty("_CrustStrength")) m.SetFloat("_CrustStrength", isWaterfall ? 0.36f : 0.62f);
+                    if (m.HasProperty("_BlisterStrength")) m.SetFloat("_BlisterStrength", isWaterfall ? 0.72f : 1.08f);
+                    if (m.HasProperty("_EmissionBoost")) m.SetFloat("_EmissionBoost", isWaterfall ? 2.05f : 1.75f);
+                    if (m.HasProperty("_PoolFlowSpeed")) m.SetFloat("_PoolFlowSpeed", 0.16f);
+                    if (m.HasProperty("_StreamFlowSpeed")) m.SetFloat("_StreamFlowSpeed", 0.88f);
+                    if (m.HasProperty("_StreamTiling")) m.SetVector("_StreamTiling", new Vector4(3.2f, 0.14f, 0f, 0f));
+                    if (m.HasProperty("_PoolDisplacement")) m.SetFloat("_PoolDisplacement", isWaterfall ? 0f : 0.05f);
+                    if (m.HasProperty("_StreamDisplacement")) m.SetFloat("_StreamDisplacement", isWaterfall ? 0.06f : 0f);
+                    if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", 1.45f);
+                    return m;
+                }
+
+                if (lavaShader != null && lavaShader.isSupported && lavaShader.name.Contains("Magma"))
+                {
+                    var m = new Material(lavaShader) { name = matName };
+                    if (crust != null && m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", crust);
+                    if (m.HasProperty("_NoiseScale")) m.SetFloat("_NoiseScale", 0.08f);
+                    if (m.HasProperty("_MoltenAmount")) m.SetFloat("_MoltenAmount", isWaterfall ? 0.72f : 0.56f);
+                    return m;
+                }
+
+                return _loader.GetOrCreateWorldTiledIndustrialMaterial(
+                    matName, new Vector2(180f, 60f), 12f,
                     new Color(1.00f, 0.48f, 0.10f, 1f),
                     0.10f, 0.85f,
-                    new Color(1.00f, 0.42f, 0.08f) * 2.8f,
-                    "Textures/Hangar/hangar_forge_molten_albedo");
+                    new Color(1.00f, 0.42f, 0.08f) * 2.6f,
+                    "Textures/Hangar/hangar_forge_molten_albedo",
+                    "Textures/Hangar/ForgeVfx/hangar_lava_crust_normal",
+                    null,
+                    "Textures/Hangar/hangar_forge_molten_emissive");
             }
 
+            var lavaRiverMat = CreateMoltenMat("MAT_FerrumIX_MoltenIronRiver", isWaterfall: false);
+            var lavaFallMat = CreateMoltenMat("MAT_FerrumIX_MoltenIronFall", isWaterfall: true);
+            built.AnimatedLavaMaterials.Add(lavaRiverMat);
+            built.AnimatedLavaMaterials.Add(lavaFallMat);
+
             // Grande rio de ferro líquido central + garganta sul + bacia de magma sob a Caldeira SE
-            CreateLavaSegment(lavaHost.transform, "LavaRiver_Main_W", new Vector3(-260f, -6.5f, 215f), new Vector3(185f, -6.5f, 65f), 58f, lavaMat);
-            CreateLavaSegment(lavaHost.transform, "LavaRiver_Main_E", new Vector3(185f, -6.5f, 65f), new Vector3(390f, -6.5f, -60f), 54f, lavaMat);
-            CreateLavaSegment(lavaHost.transform, "LavaRiver_SouthGorge", new Vector3(-120f, -6.5f, -150f), new Vector3(210f, -6.5f, -195f), 64f, lavaMat);
-            CreateLavaPlane(lavaHost.transform, "LavaBasin_KargosCaldera", new Vector3(FerrumIXWorldData.ArenaCenterX, -6.2f, FerrumIXWorldData.ArenaCenterZ), new Vector3(230f, 0.45f, 230f), lavaMat);
+            CreateLavaSegment(lavaHost.transform, "LavaRiver_Main_W", new Vector3(-260f, -6.5f, 215f), new Vector3(185f, -6.5f, 65f), 58f, lavaRiverMat);
+            CreateLavaSegment(lavaHost.transform, "LavaRiver_Main_E", new Vector3(185f, -6.5f, 65f), new Vector3(390f, -6.5f, -60f), 54f, lavaRiverMat);
+            CreateLavaSegment(lavaHost.transform, "LavaRiver_SouthGorge", new Vector3(-120f, -6.5f, -150f), new Vector3(210f, -6.5f, -195f), 64f, lavaRiverMat);
+            CreateLavaPlane(lavaHost.transform, "LavaBasin_KargosCaldera", new Vector3(FerrumIXWorldData.ArenaCenterX, -6.2f, FerrumIXWorldData.ArenaCenterZ), new Vector3(230f, 0.45f, 230f), lavaRiverMat);
 
             // 4 Cascatas monumentais de lava saindo das torres de fundição
-            CreateLavaWaterfall(lavaHost.transform, "LavaWaterfall_NW", new Vector3(-205f, 20f, 235f), new Vector3(12f, 54f, 3.6f), 35f, lavaMat);
-            CreateLavaWaterfall(lavaHost.transform, "LavaWaterfall_N", new Vector3(120f, 24f, 182f), new Vector3(13f, 62f, 3.8f), -20f, lavaMat);
-            CreateLavaWaterfall(lavaHost.transform, "LavaWaterfall_E", new Vector3(350f, 26f, 56f), new Vector3(14f, 64f, 3.8f), -45f, lavaMat);
-            CreateLavaWaterfall(lavaHost.transform, "LavaWaterfall_SW", new Vector3(-126f, 22f, -172f), new Vector3(12f, 58f, 3.6f), 25f, lavaMat);
+            CreateLavaWaterfall(lavaHost.transform, "LavaWaterfall_NW", new Vector3(-205f, 20f, 235f), new Vector3(12f, 54f, 3.6f), 35f, lavaFallMat);
+            CreateLavaWaterfall(lavaHost.transform, "LavaWaterfall_N", new Vector3(120f, 24f, 182f), new Vector3(13f, 62f, 3.8f), -20f, lavaFallMat);
+            CreateLavaWaterfall(lavaHost.transform, "LavaWaterfall_E", new Vector3(350f, 26f, 56f), new Vector3(14f, 64f, 3.8f), -45f, lavaFallMat);
+            CreateLavaWaterfall(lavaHost.transform, "LavaWaterfall_SW", new Vector3(-126f, 22f, -172f), new Vector3(12f, 58f, 3.6f), 25f, lavaFallMat);
         }
 
-        private void BuildAcidTrenchesAndSouthDomeShield(Transform root)
+        private void BuildAcidTrenchesAndSouthDomeShield(Transform root, FerrumIXBuiltWorld built)
         {
             var acidHost = new GameObject("FerrumIX_SouthDomeAcidAndShield");
             acidHost.transform.SetParent(root, false);
 
-            var acidMat = _loader.GetOrCreateIndustrialMaterial(
-                "AcidTrench",
-                new Color(0.28f, 0.84f, 0.22f, 1f),
-                0.08f, 0.90f,
-                new Color(0.24f, 0.88f, 0.18f) * 1.9f);
+            var acidShader = Resources.Load<Shader>("Shaders/VaelMoraMap/VM_AcidRiver");
+            Material acidMat;
+            if (acidShader != null && acidShader.isSupported)
+            {
+                acidMat = new Material(acidShader) { name = "MAT_FerrumIX_AcidSludge_Toxic" };
+                var acidNorm = Resources.Load<Texture2D>("Textures/EnvironmentKit/Phase2/vm_acid_waterfall_a_0_mat_vm_acidflow_normal")
+                            ?? Resources.Load<Texture2D>("Textures/PBR/ground_water_normal");
+                var acidTex = Resources.Load<Texture2D>("Textures/EnvironmentKit/Phase2/vm_acid_waterfall_a_0_mat_vm_acidflow_albedo")
+                           ?? Resources.Load<Texture2D>("Textures/PBR/ground_crystal");
+                if (acidNorm != null && acidMat.HasProperty("_NormalMap")) acidMat.SetTexture("_NormalMap", acidNorm);
+                if (acidTex != null && acidMat.HasProperty("_CausticsTex")) acidMat.SetTexture("_CausticsTex", acidTex);
+                if (acidMat.HasProperty("_ShallowColor")) acidMat.SetColor("_ShallowColor", new Color(0.38f, 0.94f, 0.16f, 0.84f));
+                if (acidMat.HasProperty("_DeepColor")) acidMat.SetColor("_DeepColor", new Color(0.05f, 0.24f, 0.04f, 0.96f));
+                if (acidMat.HasProperty("_FoamColor")) acidMat.SetColor("_FoamColor", new Color(0.76f, 1.00f, 0.34f, 0.90f));
+                if (acidMat.HasProperty("_FresnelColor")) acidMat.SetColor("_FresnelColor", new Color(0.56f, 0.98f, 0.26f, 1.00f));
+                if (acidMat.HasProperty("_CausticColor")) acidMat.SetColor("_CausticColor", new Color(0.68f, 1.95f, 0.26f, 1.00f));
+                if (acidMat.HasProperty("_ScatterColor")) acidMat.SetColor("_ScatterColor", new Color(0.42f, 1.50f, 0.18f, 1.00f));
+                if (acidMat.HasProperty("_WaveAmp")) acidMat.SetFloat("_WaveAmp", 0.30f);
+                if (acidMat.HasProperty("_FoamDepth")) acidMat.SetFloat("_FoamDepth", 1.15f);
+                if (acidMat.HasProperty("_NormalStrength")) acidMat.SetFloat("_NormalStrength", 1.15f);
+                if (acidMat.HasProperty("_CausticScale")) acidMat.SetFloat("_CausticScale", 0.26f);
+                if (acidMat.HasProperty("_Tiling")) acidMat.SetVector("_Tiling", new Vector4(0.14f, 0.14f, 0f, 0f));
+                if (acidMat.HasProperty("_FlowDir")) acidMat.SetVector("_FlowDir", new Vector4(0.95f, 0.15f, 0.52f, 0f));
+                if (acidMat.HasProperty("_WaveSpeed")) acidMat.SetVector("_WaveSpeed", new Vector4(0.055f, 0.036f, -0.042f, 0.062f));
+                if (acidMat.HasProperty("_UseEdgeMask")) acidMat.SetFloat("_UseEdgeMask", 0f);
+                acidMat.renderQueue = (int)RenderQueue.Transparent - 10;
+            }
+            else
+            {
+                acidMat = _loader.GetOrCreateWorldTiledIndustrialMaterial(
+                    "AcidTrenchBubblingFallback", new Vector2(160f, 40f), 8f,
+                    new Color(0.38f, 0.96f, 0.20f, 1f),
+                    0.08f, 0.88f,
+                    new Color(0.42f, 1.65f, 0.18f),
+                    "Textures/EnvironmentKit/Phase2/vm_acid_waterfall_a_0_mat_vm_acidflow_albedo",
+                    "Textures/EnvironmentKit/Phase2/vm_acid_waterfall_a_0_mat_vm_acidflow_normal",
+                    null,
+                    "Textures/EnvironmentKit/Phase2/vm_acid_waterfall_a_0_mat_vm_acidflow_emissive",
+                    bumpScale: 1.35f);
+                built.AnimatedLavaMaterials.Add(acidMat);
+            }
 
-            CreateLavaSegment(acidHost.transform, "AcidTrench_North", new Vector3(-445f, -3.5f, -185f), new Vector3(-205f, -3.5f, -165f), 36f, acidMat);
-            CreateLavaSegment(acidHost.transform, "AcidTrench_South", new Vector3(-445f, -3.5f, -370f), new Vector3(-185f, -3.5f, -395f), 36f, acidMat);
-            CreateLavaPlane(acidHost.transform, "AcidPit_South", new Vector3(-40f, -3.2f, -430f), new Vector3(148f, 0.4f, 44f), acidMat);
+            CreateSubdividedAcidSegment(acidHost.transform, "AcidTrench_North", new Vector3(-445f, -3.5f, -185f), new Vector3(-205f, -3.5f, -165f), 36f, acidMat);
+            CreateSubdividedAcidSegment(acidHost.transform, "AcidTrench_South", new Vector3(-445f, -3.5f, -370f), new Vector3(-185f, -3.5f, -395f), 36f, acidMat);
+            CreateSubdividedAcidEllipse(acidHost.transform, "AcidPit_South", new Vector3(-40f, -3.2f, -430f), 74f, 22f, acidMat);
 
-            // Cúpula Holográfica Translúcida protegendo a Cúpula Sul (-320, 12, -280)
+            // Cúpula Holográfica Dupla-Face protegendo a Cúpula Sul (-320, 12, -280)
             var shieldGo = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Sphere);
             shieldGo.name = "Vfx_SouthCivicDomeEnergyShield";
             DestroySafe(shieldGo.GetComponent<Collider>());
@@ -387,13 +522,30 @@ namespace PlanetDiscover.Presentation.FerrumIX
             shieldGo.transform.position = new Vector3(-320f, 12f, -280f);
             shieldGo.transform.localScale = new Vector3(156f, 88f, 156f);
             var mr = shieldGo.GetComponent<MeshRenderer>();
-            var sh = Resources.Load<Shader>("Shaders/Environment/PD_PlanetAtmosphere")
+            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_EnergyFresnel")
+                  ?? Resources.Load<Shader>("Shaders/Environment/PD_PlanetAtmosphere")
                   ?? Shader.Find("Universal Render Pipeline/Unlit");
             var smat = new Material(sh) { name = "MAT_FerrumIX_SouthDomeShield" };
-            if (smat.HasProperty("_AtmosphereColor")) smat.SetColor("_AtmosphereColor", new Color(0.22f, 0.86f, 1.00f, 0.45f));
-            if (smat.HasProperty("_FresnelPower")) smat.SetFloat("_FresnelPower", 2.8f);
-            if (smat.HasProperty("_Intensity")) smat.SetFloat("_Intensity", 0.78f);
-            if (smat.HasProperty("_BaseColor")) smat.SetColor("_BaseColor", new Color(0.22f, 0.86f, 1.00f, 0.14f));
+            if (sh != null && sh.name.Contains("EnergyFresnel"))
+            {
+                var noise = Resources.Load<Texture2D>("Textures/PBR/ground_crystal");
+                if (noise != null && smat.HasProperty("_NoiseTex")) smat.SetTexture("_NoiseTex", noise);
+                if (smat.HasProperty("_Color")) smat.SetColor("_Color", new Color(0.18f, 0.84f, 1.00f, 0.42f));
+                if (smat.HasProperty("_RimColor")) smat.SetColor("_RimColor", new Color(0.56f, 1.85f, 2.35f, 1.00f));
+                if (smat.HasProperty("_FresnelPower")) smat.SetFloat("_FresnelPower", 2.5f);
+                if (smat.HasProperty("_EmissionPower")) smat.SetFloat("_EmissionPower", 1.25f);
+                if (smat.HasProperty("_Alpha")) smat.SetFloat("_Alpha", 0.44f);
+                if (smat.HasProperty("_Tiling")) smat.SetVector("_Tiling", new Vector4(3.2f, 2.2f, 0f, 0f));
+                if (smat.HasProperty("_ScrollSpeed")) smat.SetVector("_ScrollSpeed", new Vector4(0.03f, 0.05f, -0.025f, 0.04f));
+            }
+            else
+            {
+                if (smat.HasProperty("_AtmosphereColor")) smat.SetColor("_AtmosphereColor", new Color(0.22f, 0.86f, 1.00f, 0.45f));
+                if (smat.HasProperty("_FresnelPower")) smat.SetFloat("_FresnelPower", 2.8f);
+                if (smat.HasProperty("_Intensity")) smat.SetFloat("_Intensity", 0.78f);
+                if (smat.HasProperty("_BaseColor")) smat.SetColor("_BaseColor", new Color(0.22f, 0.86f, 1.00f, 0.14f));
+                if (smat.HasProperty("_SunWorldPos")) smat.SetVector("_SunWorldPos", new Vector4(-1800f, 1200f, -1400f, 1f));
+            }
             smat.renderQueue = (int)RenderQueue.Transparent + 4;
             mr.sharedMaterial = smat;
             mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -408,9 +560,10 @@ namespace PlanetDiscover.Presentation.FerrumIX
             var ringMat = _loader.GetOrCreateIndustrialMaterial(
                 "OrbitalRingSteel",
                 new Color(0.30f, 0.25f, 0.22f, 1f),
-                0.85f, 0.42f,
+                0.85f, 0.46f,
                 new Color(0.45f, 0.26f, 0.10f) * 0.45f,
-                "Textures/PBR/mat_gunmetal_steel");
+                "Textures/PBR/mat_gunmetal_steel",
+                "Textures/PBR/mat_gunmetal_steel_normal");
 
             built.OrbitalRings.Add(CreateOrbitalRing(skyHost.transform, "OrbitalRing_Inner", new Vector3(0f, 240f, 0f), 430f, 18f, 12f, Quaternion.Euler(14f, 0f, -12f), ringMat));
             built.OrbitalRings.Add(CreateOrbitalRing(skyHost.transform, "OrbitalRing_Middle", new Vector3(0f, 285f, 0f), 545f, 22f, 14f, Quaternion.Euler(18f, 12f, -15f), ringMat));
@@ -522,34 +675,130 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private static void BuildVolcanicEmbersAndAshParticles(Transform root)
         {
-            var go = new GameObject("Vfx_FerrumIX_VolcanicEmbers");
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(0f, 12f, 0f);
-            var ps = go.AddComponent<ParticleSystem>();
-            var main = ps.main;
-            main.loop = true;
-            main.playOnAwake = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 8.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(2.0f, 5.2f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.24f, 0.56f);
-            main.maxParticles = 420;
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1.00f, 0.68f, 0.24f, 0.92f),
-                new Color(1.00f, 0.34f, 0.06f, 0.85f));
-            var emission = ps.emission;
-            emission.rateOverTime = 56f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(960f, 44f, 960f);
-            var vel = ps.velocityOverLifetime;
-            vel.enabled = true;
-            vel.y = new ParticleSystem.MinMaxCurve(1.4f, 3.4f);
+            var vfxHost = new GameObject("Vfx_FerrumIX_HabitatLocalSuite");
+            vfxHost.transform.SetParent(root, false);
 
-            var ren = go.GetComponent<ParticleSystemRenderer>();
-            if (ren != null)
+            var emberMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_FerrumIX_Embers", new Color(1.00f, 0.56f, 0.14f, 0.94f), additive: true);
+            var sparkMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_FerrumIX_WeldingSparks", new Color(1.00f, 0.78f, 0.30f, 0.96f), additive: true);
+            var smogMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_FerrumIX_FoundrySmog", new Color(0.18f, 0.12f, 0.10f, 0.52f), additive: false);
+            var steamMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_FerrumIX_SteamVent", new Color(0.84f, 0.80f, 0.76f, 0.36f), additive: false);
+            var acidMistMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                "MAT_FerrumIX_AcidVapor", new Color(0.42f, 0.92f, 0.22f, 0.30f), additive: false);
+
+            void AddBoxVfx(string name, Vector3 pos, Vector3 scale, float rate, int maxParts,
+                Vector2 life, Vector2 speed, Vector2 size, Vector2 riseY,
+                Color colA, Color colB, Material mat)
             {
-                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_FerrumIX_Embers", new Color(1.0f, 0.58f, 0.16f, 0.92f), additive: true);
-                if (m != null) ren.sharedMaterial = m;
+                var go = new GameObject(name);
+                go.transform.SetParent(vfxHost.transform, false);
+                go.transform.position = pos;
+                var ps = go.AddComponent<ParticleSystem>();
+                var main = ps.main;
+                main.loop = true;
+                main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(life.x, life.y);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(speed.x, speed.y);
+                main.startSize = new ParticleSystem.MinMaxCurve(size.x, size.y);
+                main.maxParticles = maxParts;
+                main.startColor = new ParticleSystem.MinMaxGradient(colA, colB);
+                var em = ps.emission;
+                em.rateOverTime = rate;
+                var sh = ps.shape;
+                sh.shapeType = ParticleSystemShapeType.Box;
+                sh.scale = scale;
+                var vel = ps.velocityOverLifetime;
+                vel.enabled = true;
+                vel.y = new ParticleSystem.MinMaxCurve(riseY.x, riseY.y);
+                var ren = go.GetComponent<ParticleSystemRenderer>();
+                if (ren != null && mat != null) ren.sharedMaterial = mat;
+            }
+
+            // 1. Brasas e cinzas locais de alta densidade nos habitats vulcânicos ativos (substitui caixa rasa de 960m)
+            var brightEmber = new Color(1.00f, 0.72f, 0.24f, 0.94f);
+            var deepEmber = new Color(1.00f, 0.30f, 0.06f, 0.86f);
+            AddBoxVfx("Vfx_Embers_H1_SmokePlatform", new Vector3(-360f, 30f, 340f), new Vector3(130f, 22f, 130f), 26f, 140,
+                new Vector2(3.5f, 6.2f), new Vector2(1.4f, 3.6f), new Vector2(0.20f, 0.44f), new Vector2(1.5f, 3.2f), brightEmber, deepEmber, emberMat);
+            AddBoxVfx("Vfx_Embers_H2_AshDesert", new Vector3(20f, 26f, 380f), new Vector3(190f, 22f, 130f), 30f, 160,
+                new Vector2(3.8f, 6.8f), new Vector2(2.2f, 5.2f), new Vector2(0.22f, 0.48f), new Vector2(1.2f, 2.8f), brightEmber, deepEmber, emberMat);
+            AddBoxVfx("Vfx_Embers_H4_IronAqueducts", new Vector3(-160f, 18f, 40f), new Vector3(180f, 26f, 150f), 34f, 180,
+                new Vector2(3.6f, 6.5f), new Vector2(1.8f, 4.2f), new Vector2(0.22f, 0.52f), new Vector2(1.8f, 4.0f), brightEmber, deepEmber, emberMat);
+            AddBoxVfx("Vfx_Embers_H7_KargosCaldera", new Vector3(FerrumIXWorldData.ArenaCenterX, 8f, FerrumIXWorldData.ArenaCenterZ), new Vector3(150f, 28f, 150f), 44f, 220,
+                new Vector2(3.2f, 6.0f), new Vector2(2.2f, 5.4f), new Vector2(0.24f, 0.56f), new Vector2(2.2f, 4.8f), brightEmber, deepEmber, emberMat);
+
+            // 2. Plumas de fuligem/smog subindo das chaminés das 5 torres de fundição e cidadela
+            Vector3[] chimneys =
+            {
+                new Vector3(-220f, 62f, 250f),
+                new Vector3(120f, 68f, 200f),
+                new Vector3(368f, 72f, 60f),
+                new Vector3(-140f, 66f, -180f),
+                new Vector3(391f, 96f, -179f),
+            };
+            for (int i = 0; i < chimneys.Length; i++)
+            {
+                AddBoxVfx($"Vfx_SmogPlume_Tower_{i + 1:00}", chimneys[i], new Vector3(10f, 4f, 10f), 14f, 110,
+                    new Vector2(6.0f, 9.5f), new Vector2(1.6f, 3.2f), new Vector2(9.0f, 18.0f), new Vector2(5.0f, 9.5f),
+                    new Color(0.22f, 0.14f, 0.11f, 0.55f), new Color(0.08f, 0.06f, 0.06f, 0.18f), smogMat);
+            }
+
+            // 3. Jatos de vapor industrial nas válvulas de pressão (H3 Malha de Pressão NE)
+            Vector3[] steamVents =
+            {
+                new Vector3(204f, FerrumIXTerrainSculptRules.SampleTerrainSculptedY(204f, 366f) + 6.5f, 366f),
+                new Vector3(288f, FerrumIXTerrainSculptRules.SampleTerrainSculptedY(288f, 368f) + 7.5f, 368f),
+                new Vector3(386f, FerrumIXTerrainSculptRules.SampleTerrainSculptedY(386f, 328f) + 7.0f, 328f),
+                new Vector3(404f, FerrumIXTerrainSculptedY(404f, 232f) + 7.2f, 232f),
+            };
+            for (int i = 0; i < steamVents.Length; i++)
+            {
+                AddBoxVfx($"Vfx_SteamVent_H3_{i + 1:00}", steamVents[i], new Vector3(2.8f, 1.5f, 2.8f), 18f, 80,
+                    new Vector2(2.6f, 4.4f), new Vector2(2.4f, 4.8f), new Vector2(3.2f, 6.8f), new Vector2(4.2f, 8.2f),
+                    new Color(0.88f, 0.84f, 0.78f, 0.42f), new Color(0.56f, 0.52f, 0.50f, 0.10f), steamMat);
+            }
+
+            // 4. Faíscas de forja e solda próximas aos guindastes, cadinhos e recanto de forja
+            Vector3[] sparkSources =
+            {
+                new Vector3(-314f, 30f, 344f),
+                new Vector3(-204f, 20f, 74f),
+                new Vector3(300f, 24f, 260f),
+                new Vector3(-262f, 14f, -250f),
+            };
+            for (int i = 0; i < sparkSources.Length; i++)
+            {
+                AddBoxVfx($"Vfx_ForgeSparks_{i + 1:00}", sparkSources[i], new Vector3(5f, 2f, 5f), 20f, 70,
+                    new Vector2(1.4f, 2.8f), new Vector2(2.6f, 6.8f), new Vector2(0.16f, 0.34f), new Vector2(-1.6f, 2.4f),
+                    new Color(1.00f, 0.86f, 0.42f, 0.96f), new Color(1.00f, 0.42f, 0.10f, 0.82f), sparkMat);
+            }
+
+            // 5. Vapor tóxico borbulhando sobre as trincheiras ácidas e fossa sul
+            AddBoxVfx("Vfx_AcidVapor_North", new Vector3(-325f, -1.6f, -175f), new Vector3(210f, 3.5f, 28f), 26f, 110,
+                new Vector2(3.2f, 5.4f), new Vector2(0.8f, 1.8f), new Vector2(3.8f, 7.2f), new Vector2(1.2f, 2.8f),
+                new Color(0.48f, 0.96f, 0.22f, 0.34f), new Color(0.22f, 0.68f, 0.12f, 0.10f), acidMistMat);
+            AddBoxVfx("Vfx_AcidVapor_South", new Vector3(-315f, -1.6f, -382f), new Vector3(225f, 3.5f, 28f), 26f, 110,
+                new Vector2(3.2f, 5.4f), new Vector2(0.8f, 1.8f), new Vector2(3.8f, 7.2f), new Vector2(1.2f, 2.8f),
+                new Color(0.48f, 0.96f, 0.22f, 0.34f), new Color(0.22f, 0.68f, 0.12f, 0.10f), acidMistMat);
+            AddBoxVfx("Vfx_AcidVapor_Pit", new Vector3(-40f, -1.2f, -430f), new Vector3(120f, 3.5f, 32f), 20f, 90,
+                new Vector2(3.0f, 5.0f), new Vector2(0.7f, 1.8f), new Vector2(3.6f, 6.8f), new Vector2(1.4f, 3.0f),
+                new Color(0.54f, 0.98f, 0.24f, 0.36f), new Color(0.22f, 0.68f, 0.12f, 0.10f), acidMistMat);
+
+            // 6. Respingos incandescentes na base das 4 cascatas de ferro fundido
+            Vector3[] splashBases =
+            {
+                new Vector3(-205f, -5.6f, 235f),
+                new Vector3(120f, -5.6f, 182f),
+                new Vector3(350f, -5.6f, 56f),
+                new Vector3(-126f, -5.6f, -172f),
+            };
+            for (int i = 0; i < splashBases.Length; i++)
+            {
+                AddBoxVfx($"Vfx_LavaSplash_{i + 1:00}", splashBases[i], new Vector3(14f, 2.5f, 6f), 24f, 90,
+                    new Vector2(1.2f, 2.6f), new Vector2(3.0f, 6.8f), new Vector2(0.55f, 1.35f), new Vector2(3.6f, 7.6f),
+                    new Color(1.00f, 0.78f, 0.26f, 0.92f), new Color(1.00f, 0.32f, 0.06f, 0.74f), emberMat);
             }
         }
 
@@ -612,7 +861,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         barrier.name = "RefineryBlastGate_EnergyLock";
                         barrier.transform.SetParent(pop.RootObject.transform, false);
                         barrier.transform.localPosition = new Vector3(0f, 4.5f, 0f);
-                        barrier.transform.localScale = new Vector3(48f, 9.2f, 1.4f);
+                        barrier.transform.localScale = new Vector3(14.2f, 9.2f, 1.4f);
                         var bmr = barrier.GetComponent<MeshRenderer>();
                         bmr.sharedMaterial = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
                             "MAT_FerrumIX_BlastGateLock",
@@ -646,7 +895,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
         }
 
-        private static void CreateEllipseDeck(Transform parent, string name, Vector3 center, float rx, float rz, float height, Material deckMat, Material hazardMat)
+        private static void CreateEllipseDeck(
+            Transform parent,
+            string name,
+            Vector3 center,
+            float rx,
+            float rz,
+            float height,
+            Material deckMat,
+            Material hazardMat,
+            Material skirtMat,
+            Material pierMat)
         {
             var cyl = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
             cyl.name = name;
@@ -663,9 +922,66 @@ namespace PlanetDiscover.Presentation.FerrumIX
             rim.transform.position = center - new Vector3(0f, 0.06f, 0f);
             rim.transform.localScale = new Vector3(rx * 2.025f, height * 0.48f, rz * 2.025f);
             rim.GetComponent<MeshRenderer>().sharedMaterial = hazardMat;
+
+            // Saias de contenção escuras e pilares de sustentação até o terreno esculpido (zero placas flutuantes!)
+            float deckBottomY = center.y - height * 0.5f;
+            float minTerrainY = FerrumIXTerrainSculptRules.SampleTerrainSculptedY(center.x, center.z);
+            const int sampleCount = 12;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float ang = (i / (float)sampleCount) * Mathf.PI * 2f;
+                float sx = center.x + Mathf.Cos(ang) * rx * 0.90f;
+                float sz = center.z + Mathf.Sin(ang) * rz * 0.90f;
+                float sy = FerrumIXTerrainSculptRules.SampleTerrainSculptedY(sx, sz);
+                if (sy < minTerrainY) minTerrainY = sy;
+            }
+            float skirtBottomY = minTerrainY - 2.5f;
+            float skirtHeight = deckBottomY - skirtBottomY;
+            if (skirtHeight > 0.6f)
+            {
+                var skirt = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+                skirt.name = name + "_RetainingSkirt";
+                DestroySafe(skirt.GetComponent<Collider>());
+                skirt.transform.SetParent(parent, false);
+                skirt.transform.position = new Vector3(center.x, (deckBottomY + skirtBottomY) * 0.5f, center.z);
+                skirt.transform.localScale = new Vector3(rx * 1.92f, skirtHeight * 0.5f, rz * 1.92f);
+                var smr = skirt.GetComponent<MeshRenderer>();
+                smr.sharedMaterial = skirtMat;
+                smr.receiveShadows = true;
+            }
+
+            const int pierCount = 8;
+            for (int i = 0; i < pierCount; i++)
+            {
+                float ang = (i / (float)pierCount) * Mathf.PI * 2f + 0.25f;
+                float px = center.x + Mathf.Cos(ang) * rx * 0.96f;
+                float pz = center.z + Mathf.Sin(ang) * rz * 0.96f;
+                float pBot = FerrumIXTerrainSculptRules.SampleTerrainSculptedY(px, pz) - 2.5f;
+                float pTop = deckBottomY + 0.1f;
+                float pH = pTop - pBot;
+                if (pH <= 0.8f) continue;
+
+                var pier = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                pier.name = $"{name}_Buttress_{i + 1:00}";
+                DestroySafe(pier.GetComponent<Collider>());
+                pier.transform.SetParent(parent, false);
+                pier.transform.SetPositionAndRotation(
+                    new Vector3(px, (pTop + pBot) * 0.5f, pz),
+                    Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f));
+                pier.transform.localScale = new Vector3(5.2f, pH, 3.8f);
+                pier.GetComponent<MeshRenderer>().sharedMaterial = pierMat;
+            }
         }
 
-        private static void CreateRampDeck(Transform parent, string name, Vector3 start, Vector3 end, float width, Material deckMat, Material girderMat)
+        private static void CreateRampDeck(
+            Transform parent,
+            string name,
+            Vector3 start,
+            Vector3 end,
+            float width,
+            Material deckMat,
+            Material girderMat,
+            Material pierMat)
         {
             Vector3 delta = end - start;
             float len = delta.magnitude;
@@ -690,6 +1006,192 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 rail.transform.localScale = new Vector3(0.025f, 1.25f, 1.0f);
                 rail.GetComponent<MeshRenderer>().sharedMaterial = girderMat;
             }
+
+            // Barriga estrutural escura sob a pista
+            var belly = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+            belly.name = name + "_UnderBelly";
+            DestroySafe(belly.GetComponent<Collider>());
+            belly.transform.SetParent(parent, false);
+            belly.transform.SetPositionAndRotation(mid - new Vector3(0f, 1.05f, 0f), rot);
+            belly.transform.localScale = new Vector3(width * 0.90f, 1.2f, len + 2.0f);
+            belly.GetComponent<MeshRenderer>().sharedMaterial = pierMat;
+
+            // Pares de pilares de sustentação e travessas nos vãos elevados sobre lava/terreno
+            Vector3 right = Vector3.Cross(Vector3.up, delta.normalized).normalized;
+            int pierRows = Mathf.Max(2, Mathf.FloorToInt(len / 52f));
+            for (int r = 1; r < pierRows; r++)
+            {
+                float t = r / (float)pierRows;
+                Vector3 rowCenter = Vector3.Lerp(start, end, t);
+                bool anyTall = false;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 p = rowCenter + right * (side * width * 0.39f);
+                    float pBot = FerrumIXTerrainSculptRules.SampleTerrainSculptedY(p.x, p.z) - 2.5f;
+                    float pTop = rowCenter.y - 1.15f;
+                    float pH = pTop - pBot;
+                    if (pH <= 0.9f) continue;
+                    anyTall = true;
+
+                    var pier = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                    pier.name = $"{name}_Pier_{r}_{(side < 0 ? "L" : "R")}";
+                    DestroySafe(pier.GetComponent<Collider>());
+                    pier.transform.SetParent(parent, false);
+                    pier.transform.SetPositionAndRotation(new Vector3(p.x, (pTop + pBot) * 0.5f, p.z), rot);
+                    pier.transform.localScale = new Vector3(3.6f, pH, 3.6f);
+                    pier.GetComponent<MeshRenderer>().sharedMaterial = pierMat;
+                }
+                if (anyTall)
+                {
+                    var beam = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                    beam.name = $"{name}_CrossBeam_{r}";
+                    DestroySafe(beam.GetComponent<Collider>());
+                    beam.transform.SetParent(parent, false);
+                    beam.transform.SetPositionAndRotation(new Vector3(rowCenter.x, rowCenter.y - 1.95f, rowCenter.z), rot);
+                    beam.transform.localScale = new Vector3(width * 0.84f, 1.5f, 2.8f);
+                    beam.GetComponent<MeshRenderer>().sharedMaterial = pierMat;
+                }
+            }
+        }
+
+        private static void CreateSubdividedAcidSegment(Transform parent, string name, Vector3 start, Vector3 end, float width, Material mat)
+        {
+            Vector3 delta = end - start;
+            float len = delta.magnitude;
+            if (len < 0.1f) return;
+            Vector3 mid = (start + end) * 0.5f;
+            float extLen = len + width * 0.35f;
+
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(mid, Quaternion.LookRotation(delta.normalized, Vector3.up));
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = BuildSubdividedRectMesh(name + "_Mesh", width, extLen, segX: 8, segZ: 24, metersPerTile: 8f);
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        private static void CreateSubdividedAcidEllipse(Transform parent, string name, Vector3 center, float rx, float rz, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = center;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = BuildSubdividedEllipseMesh(name + "_Mesh", rx, rz, rings: 8, segments: 28, metersPerTile: 8f);
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        private static Mesh BuildSubdividedRectMesh(string meshName, float width, float length, int segX, int segZ, float metersPerTile)
+        {
+            int cols = segX + 1;
+            int rows = segZ + 1;
+            var verts = new Vector3[cols * rows];
+            var norms = new Vector3[cols * rows];
+            var uvs = new Vector2[cols * rows];
+            var tris = new int[segX * segZ * 6];
+            float invTile = 1f / Mathf.Max(0.5f, metersPerTile);
+
+            for (int iz = 0; iz < rows; iz++)
+            {
+                float vz = iz / (float)segZ;
+                float pz = (vz - 0.5f) * length;
+                for (int ix = 0; ix < cols; ix++)
+                {
+                    float vx = ix / (float)segX;
+                    float px = (vx - 0.5f) * width;
+                    int idx = iz * cols + ix;
+                    verts[idx] = new Vector3(px, 0f, pz);
+                    norms[idx] = Vector3.up;
+                    uvs[idx] = new Vector2(px * invTile, pz * invTile);
+                }
+            }
+            int ti = 0;
+            for (int iz = 0; iz < segZ; iz++)
+            {
+                for (int ix = 0; ix < segX; ix++)
+                {
+                    int i0 = iz * cols + ix;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + cols;
+                    int i3 = i2 + 1;
+                    tris[ti++] = i0; tris[ti++] = i2; tris[ti++] = i1;
+                    tris[ti++] = i1; tris[ti++] = i2; tris[ti++] = i3;
+                }
+            }
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildSubdividedEllipseMesh(string meshName, float rx, float rz, int rings, int segments, float metersPerTile)
+        {
+            int vertCount = 1 + rings * segments;
+            var verts = new Vector3[vertCount];
+            var norms = new Vector3[vertCount];
+            var uvs = new Vector2[vertCount];
+            var tris = new int[segments * 3 + (rings - 1) * segments * 6];
+            float invTile = 1f / Mathf.Max(0.5f, metersPerTile);
+
+            verts[0] = Vector3.zero;
+            norms[0] = Vector3.up;
+            uvs[0] = Vector2.zero;
+
+            for (int r = 1; r <= rings; r++)
+            {
+                float frac = r / (float)rings;
+                for (int s = 0; s < segments; s++)
+                {
+                    float ang = (s / (float)segments) * Mathf.PI * 2f;
+                    float px = Mathf.Cos(ang) * rx * frac;
+                    float pz = Mathf.Sin(ang) * rz * frac;
+                    int idx = 1 + (r - 1) * segments + s;
+                    verts[idx] = new Vector3(px, 0f, pz);
+                    norms[idx] = Vector3.up;
+                    uvs[idx] = new Vector2(px * invTile, pz * invTile);
+                }
+            }
+
+            int ti = 0;
+            for (int s = 0; s < segments; s++)
+            {
+                int next = (s + 1) % segments;
+                tris[ti++] = 0;
+                tris[ti++] = 1 + next;
+                tris[ti++] = 1 + s;
+            }
+            for (int r = 1; r < rings; r++)
+            {
+                int curBase = 1 + (r - 1) * segments;
+                int nxtBase = 1 + r * segments;
+                for (int s = 0; s < segments; s++)
+                {
+                    int next = (s + 1) % segments;
+                    int a = curBase + s;
+                    int b = curBase + next;
+                    int c = nxtBase + s;
+                    int d = nxtBase + next;
+                    tris[ti++] = a; tris[ti++] = b; tris[ti++] = c;
+                    tris[ti++] = b; tris[ti++] = d; tris[ti++] = c;
+                }
+            }
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static void CreateLavaSegment(Transform parent, string name, Vector3 start, Vector3 end, float width, Material mat)

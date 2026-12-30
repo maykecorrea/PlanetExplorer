@@ -37,10 +37,10 @@ namespace PlanetDiscover.Presentation
     {
         public const string SwordCursorPath = "Textures/UI/panels/icon_cursor_sword";
         public const string ArrowCursorPath = "Textures/UI/panels/icon_cursor_arrow";
-        public const string MoveCursorPath = "Textures/UI/panels/icon_cursor_move";
+        public const string MoveCursorPath = "Textures/UI/panels/icon_cursor_arrow";
         public const string HandCursorPath = "Textures/UI/panels/icon_cursor_hand";
         public const string HandGrabCursorPath = "Textures/UI/panels/icon_cursor_hand_grab";
-        public const string InteractCursorPath = "Textures/UI/panels/icon_cursor_interact";
+        public const string InteractCursorPath = "Textures/UI/panels/icon_cursor_hand";
         public const string AuraShaderPath = "Shaders/UI/UI_CelestialManaCursor";
         public const string AuraShaderName = "UI/CelestialManaCursor";
 
@@ -55,7 +55,7 @@ namespace PlanetDiscover.Presentation
         public static void PrewarmCursorTextures()
         {
             if (CursorPrewarm.Count > 0 || !Application.isPlaying) return;
-            foreach (var path in new[] { SwordCursorPath, ArrowCursorPath, MoveCursorPath, HandCursorPath, HandGrabCursorPath, InteractCursorPath })
+            foreach (var path in new[] { SwordCursorPath, ArrowCursorPath, HandCursorPath, HandGrabCursorPath })
                 CursorPrewarm.Add(Resources.LoadAsync<Texture2D>(path));
         }
 

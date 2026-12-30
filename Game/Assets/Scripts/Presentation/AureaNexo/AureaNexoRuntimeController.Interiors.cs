@@ -54,6 +54,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
             public readonly List<Transform> NpcBodyTransforms = new List<Transform>();
             public readonly List<AureaNexoStaticNpcLivingDriver> NpcDrivers = new List<AureaNexoStaticNpcLivingDriver>();
             public readonly List<Light> RoomLights = new List<Light>();
+            public ReflectionProbe WaterReflectionProbe;
+            public bool HasWater;
+            public bool ReflectionRendered;
         }
 
         public bool IsInsideInterior => _activeInteriorSpec != null && !_observatoryTempOverviewActive;
@@ -439,6 +442,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (_dropInSlotsRoot != null) _dropInSlotsRoot.SetActive(false);
             if (_crowdController != null) _crowdController.SetCrowdVisible(false);
             if (_cosmosBackdropRoot != null) _cosmosBackdropRoot.SetActive(false);
+            if (_plazaReflectionProbe != null) _plazaReflectionProbe.enabled = false;
 
             if (_exteriorSunLight != null)
             {
@@ -446,10 +450,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _exteriorSunLight.intensity = _savedSunIntensity * mult;
                 _exteriorSunLight.enabled = mult > 0.01f;
             }
+            Color baseAmb = new Color(spec.AmbientR, spec.AmbientG, spec.AmbientB, 1f);
+            Color keyCol = new Color(spec.KeyLightR, spec.KeyLightG, spec.KeyLightB, 1f);
+            float ambScale = Mathf.Max(0.25f, spec.AmbientIntensity);
             RenderSettings.fog = false;
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(spec.AmbientR, spec.AmbientG, spec.AmbientB, 1f);
-            RenderSettings.ambientIntensity = Mathf.Max(0.25f, spec.AmbientIntensity);
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Color.Lerp(baseAmb, keyCol, 0.38f) * (ambScale * 1.15f);
+            RenderSettings.ambientEquatorColor = baseAmb * ambScale;
+            RenderSettings.ambientGroundColor = Color.Lerp(baseAmb * 0.48f, new Color(0.06f, 0.08f, 0.12f, 1f), 0.35f) * ambScale;
+            RenderSettings.ambientIntensity = ambScale;
         }
 
         private void RestoreExteriorRootsAndEnvironment()
@@ -460,6 +469,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (_dropInSlotsRoot != null) _dropInSlotsRoot.SetActive(_savedDropInActive);
             if (_crowdController != null) _crowdController.SetCrowdVisible(_savedDropInActive);
             if (_cosmosBackdropRoot != null) _cosmosBackdropRoot.SetActive(_savedCosmosBackdropActive);
+            if (_plazaReflectionProbe != null) _plazaReflectionProbe.enabled = true;
 
             if (_exteriorSunLight != null)
             {
@@ -538,6 +548,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
             room.RootGo.SetActive(true);
             _activeInteriorSpec = spec;
             _activeInteriorRoom = room;
+            if (Application.isPlaying && room.WaterReflectionProbe != null && !room.ReflectionRendered)
+            {
+                room.ReflectionRendered = true;
+                room.WaterReflectionProbe.RenderProbe();
+            }
 
             // Determina spawn local dentro da Pocket Room
             float spawnLocalX = spec.EntrySpawnX;
@@ -679,13 +694,17 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (_loader == null)
                 _loader = new AureaNexoAssetSlotLoader();
             _loader.ApplyInteriorMaterials(modelInst, spec.AssetFileName, InteriorManifestPath);
-            ConfigureInteriorSubmeshPhysicsAndFlags(modelInst);
+            bool hasWater = ConfigureInteriorSubmeshPhysicsAndFlags(modelInst);
+            room.HasWater = hasWater;
 
             // 2) Colisores simples BoxCollider para piso, paredes de limite e teto (Layer 0 -> CameraCollisionRules encosta na parede sem atravessar!)
             BuildInteriorBoundaryColliders(roomGo.transform, spec);
 
-            // 3) Luzes internas tematicas sem custo de shadow map
+            // 3) Luzes internas tematicas sem custo de shadow map + ReflectionProbe em salas com agua + VFX ambiente
             BuildInteriorLights(room, spec);
+            if (hasWater)
+                BuildInteriorWaterReflectionProbe(room, spec);
+            BuildInteriorAmbientVfx(room, spec);
 
             // 4) Interagiveis 3D reais (100% compativeis com InteractableVisualGuard)
             BuildInteriorInteractables(room, spec);
@@ -694,10 +713,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
             return room;
         }
 
-        private void ConfigureInteriorSubmeshPhysicsAndFlags(GameObject modelRoot)
+        private bool ConfigureInteriorSubmeshPhysicsAndFlags(GameObject modelRoot)
         {
-            if (modelRoot == null) return;
+            if (modelRoot == null) return false;
             Transform stopAt = modelRoot.transform;
+            bool hasWater = false;
 
             // Desliga/remove colisores em Backdrop_* e Water_*, e evita MeshColliders frageis em Shell_*/Prop_*
             var existingColliders = modelRoot.GetComponentsInChildren<Collider>(true);
@@ -726,11 +746,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 }
                 else if (HasAncestorPrefix(r.transform, stopAt, "Water_"))
                 {
+                    hasWater = true;
                     r.shadowCastingMode = ShadowCastingMode.Off;
                     r.receiveShadows = true;
                     EnsureWaterMaterialSmoothness(r);
                 }
             }
+            return hasWater;
         }
 
         private readonly Dictionary<Material, Material> _waterMaterialClones = new Dictionary<Material, Material>();
@@ -843,6 +865,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 new Vector3(spec.ConsolePosX, Mathf.Clamp(spec.FloorY + 3.2f, spec.FloorY + 2.4f, mainY), spec.ConsolePosZ),
                 keyColor, Mathf.Max(0.9f, spec.KeyLightIntensity * 0.52f), Mathf.Max(10f, spec.KeyLightRange * 0.60f));
             room.RoomLights.Add(focalLight);
+
+            var npcAccentColor = Color.Lerp(keyColor, Color.white, 0.35f);
+            var npcLight = CreateRoomPointLight(lightsGo.transform, "InteriorAccentLight_Npc",
+                new Vector3(spec.NpcPosX, Mathf.Clamp(spec.FloorY + 2.9f, spec.FloorY + 2.2f, mainY), spec.NpcPosZ),
+                npcAccentColor, Mathf.Max(0.65f, spec.KeyLightIntensity * 0.34f), 10f);
+            room.RoomLights.Add(npcLight);
         }
 
         private static Light CreateRoomPointLight(Transform parent, string name, Vector3 localPos, Color color, float intensity, float range)
@@ -856,7 +884,200 @@ namespace PlanetDiscover.Presentation.AureaNexo
             lt.intensity = intensity;
             lt.range = range;
             lt.shadows = LightShadows.None;
+            lt.renderMode = LightRenderMode.Auto;
             return lt;
+        }
+
+        private static void BuildInteriorWaterReflectionProbe(InteriorRoomInstance room, AureaNexoInteriorSpec spec)
+        {
+            float width = Mathf.Max(4f, spec.WalkMaxX - spec.WalkMinX);
+            float depth = Mathf.Max(4f, spec.WalkMaxZ - spec.WalkMinZ);
+            float height = Mathf.Max(3.6f, spec.CeilingY - spec.FloorY);
+            float cx = (spec.WalkMinX + spec.WalkMaxX) * 0.5f;
+            float cz = (spec.WalkMinZ + spec.WalkMaxZ) * 0.5f;
+
+            var probeGo = new GameObject($"InteriorWaterReflectionProbe_{spec.InteriorId}");
+            probeGo.transform.SetParent(room.RootGo.transform, false);
+            probeGo.transform.localPosition = new Vector3(cx, spec.FloorY + Mathf.Min(2.4f, height * 0.45f), cz);
+
+            var probe = probeGo.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            probe.resolution = 128;
+            probe.size = new Vector3(width + 4f, height + 2f, depth + 4f);
+            probe.center = Vector3.zero;
+            probe.hdr = true;
+            probe.intensity = 0.95f;
+            probe.blendDistance = 2f;
+            probe.importance = 2;
+            probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
+            probe.backgroundColor = new Color(spec.AmbientR * 0.6f, spec.AmbientG * 0.6f, spec.AmbientB * 0.6f, 1f);
+            probe.farClipPlane = Mathf.Max(width, depth) + 28f;
+
+            room.WaterReflectionProbe = probe;
+            room.ReflectionRendered = false;
+        }
+
+        private static void BuildInteriorAmbientVfx(InteriorRoomInstance room, AureaNexoInteriorSpec spec)
+        {
+            if (room?.RootGo == null || spec == null) return;
+            float width = Mathf.Max(3f, spec.WalkMaxX - spec.WalkMinX);
+            float depth = Mathf.Max(3f, spec.WalkMaxZ - spec.WalkMinZ);
+            float cx = (spec.WalkMinX + spec.WalkMaxX) * 0.5f;
+            float cz = (spec.WalkMinZ + spec.WalkMaxZ) * 0.5f;
+
+            if (string.Equals(spec.InteriorId, "termas_imperiais", StringComparison.OrdinalIgnoreCase))
+            {
+                // Vapor suave termal subindo da piscina das Termas Imperiais
+                BuildInteriorParticleEmitter(
+                    room.RootGo.transform,
+                    "VfxInterior_TermasSteam",
+                    new Vector3(cx, spec.FloorY + 0.35f, cz),
+                    new Vector3(width * 0.72f, 0.45f, depth * 0.68f),
+                    maxParticles: 60,
+                    rateOverTime: 14f,
+                    lifeMin: 3.5f, lifeMax: 6.2f,
+                    speedMin: 0.25f, speedMax: 0.55f,
+                    sizeMin: 0.95f, sizeMax: 2.15f,
+                    colorA: new Color(0.76f, 0.94f, 0.96f, 0.24f),
+                    colorB: new Color(0.92f, 0.96f, 1.00f, 0.16f),
+                    gravityModifier: -0.02f,
+                    noiseStrength: 0.28f,
+                    microMode: 0,
+                    additive: false);
+            }
+            else if (string.Equals(spec.InteriorId, "forja_aether", StringComparison.OrdinalIgnoreCase))
+            {
+                // Brasas dourado-alaranjadas ascendentes da Forja Aether
+                BuildInteriorParticleEmitter(
+                    room.RootGo.transform,
+                    "VfxInterior_ForgeEmbers",
+                    new Vector3(spec.ConsolePosX * 0.65f, spec.FloorY + 0.75f, spec.ConsolePosZ * 0.65f),
+                    new Vector3(width * 0.62f, 1.1f, depth * 0.55f),
+                    maxParticles: 80,
+                    rateOverTime: 24f,
+                    lifeMin: 1.8f, lifeMax: 3.6f,
+                    speedMin: 0.60f, speedMax: 1.60f,
+                    sizeMin: 0.05f, sizeMax: 0.13f,
+                    colorA: new Color(1.00f, 0.56f, 0.18f, 0.92f),
+                    colorB: new Color(1.00f, 0.84f, 0.36f, 0.85f),
+                    gravityModifier: -0.06f,
+                    noiseStrength: 0.45f,
+                    microMode: 1,
+                    additive: true);
+            }
+            else if (string.Equals(spec.InteriorId, "liceu_astral", StringComparison.OrdinalIgnoreCase))
+            {
+                // Poeira dourada flutuando nos feixes de luz do Liceu Astral
+                BuildInteriorParticleEmitter(
+                    room.RootGo.transform,
+                    "VfxInterior_LyceumGoldenDust",
+                    new Vector3(cx, spec.FloorY + 2.8f, cz),
+                    new Vector3(width * 0.78f, 3.8f, depth * 0.72f),
+                    maxParticles: 70,
+                    rateOverTime: 16f,
+                    lifeMin: 4.5f, lifeMax: 8.0f,
+                    speedMin: 0.04f, speedMax: 0.14f,
+                    sizeMin: 0.04f, sizeMax: 0.12f,
+                    colorA: new Color(1.00f, 0.88f, 0.48f, 0.52f),
+                    colorB: new Color(0.95f, 0.78f, 0.38f, 0.35f),
+                    gravityModifier: 0f,
+                    noiseStrength: 0.18f,
+                    microMode: 0,
+                    additive: true);
+            }
+            else if (string.Equals(spec.InteriorId, "botica_cosmica", StringComparison.OrdinalIgnoreCase))
+            {
+                // Bolhas ciano-esmeralda suaves subindo ao redor do caldeirão da Botica Cósmica
+                BuildInteriorParticleEmitter(
+                    room.RootGo.transform,
+                    "VfxInterior_ApothecaryBubbles",
+                    new Vector3(spec.ConsolePosX * 0.65f, spec.FloorY + 0.95f, spec.ConsolePosZ * 0.65f),
+                    new Vector3(width * 0.55f, 0.8f, depth * 0.55f),
+                    maxParticles: 55,
+                    rateOverTime: 14f,
+                    lifeMin: 2.6f, lifeMax: 4.8f,
+                    speedMin: 0.18f, speedMax: 0.42f,
+                    sizeMin: 0.06f, sizeMax: 0.18f,
+                    colorA: new Color(0.34f, 0.96f, 0.88f, 0.48f),
+                    colorB: new Color(0.42f, 0.92f, 0.72f, 0.38f),
+                    gravityModifier: -0.025f,
+                    noiseStrength: 0.24f,
+                    microMode: 0,
+                    additive: true);
+            }
+        }
+
+        private static void BuildInteriorParticleEmitter(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            Vector3 boxSize,
+            int maxParticles,
+            float rateOverTime,
+            float lifeMin,
+            float lifeMax,
+            float speedMin,
+            float speedMax,
+            float sizeMin,
+            float sizeMax,
+            Color colorA,
+            Color colorB,
+            float gravityModifier,
+            float noiseStrength,
+            int microMode,
+            bool additive)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            // Rotaciona shape/eixo de velocidade para emitir para cima (+Y no espaco da sala)
+            go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.prewarm = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = maxParticles;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(lifeMin, lifeMax);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
+            main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
+            main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
+            main.gravityModifier = gravityModifier;
+
+            var em = ps.emission;
+            em.rateOverTime = rateOverTime;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            // Como o emissor foi rotacionado -90 em X, o eixo Y local do Box vira Z da sala e Z vira Y da sala
+            shape.scale = new Vector3(boxSize.x, boxSize.z, boxSize.y);
+
+            var noise = ps.noise;
+            noise.enabled = noiseStrength > 0.001f;
+            noise.strength = noiseStrength;
+            noise.frequency = 0.45f;
+            noise.scrollSpeed = 0.25f;
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.22f), new GradientAlphaKey(1f, 0.72f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            psr.sharedMaterial = additive
+                ? (VfxObjectPoolAndLibrary.GetMicroParticleMaterial(microMode)
+                    ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true))
+                : SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: false);
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            ps.Play();
         }
 
         private void BuildInteriorInteractables(InteriorRoomInstance room, AureaNexoInteriorSpec spec)
@@ -1033,6 +1254,70 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     },
                     fallbackMatKey: "cyan_crystal");
             }
+
+            // 6) NPCs ambientes extras usando os 5 FBXs ociosos (nao-interagiveis; preserva regra de 14 NPCs no WorldData)
+            BuildAmbientInteriorNpcIfMapped(room, host.transform, spec);
+        }
+
+        private void BuildAmbientInteriorNpcIfMapped(InteriorRoomInstance room, Transform parent, AureaNexoInteriorSpec spec)
+        {
+            if (room == null || parent == null || spec == null) return;
+            string assetFileName;
+            float localX;
+            float localZ;
+            float yawDeg;
+            switch ((spec.InteriorId ?? string.Empty).ToLowerInvariant())
+            {
+                case "botica_cosmica":
+                    assetFileName = "npc_aether_apothecary";
+                    localX = 3.4f; localZ = 6.2f; yawDeg = 210f;
+                    break;
+                case "banco_quantico":
+                    assetFileName = "npc_archon_banker";
+                    localX = -2.4f; localZ = -1.2f; yawDeg = 135f;
+                    break;
+                case "camara_contratos":
+                    assetFileName = "npc_guild_contractor";
+                    localX = 2.3f; localZ = 3.6f; yawDeg = 205f;
+                    break;
+                case "bolsa_prismatica":
+                    assetFileName = "npc_prismatic_broker";
+                    localX = 5.4f; localZ = -2.8f; yawDeg = 245f;
+                    break;
+                case "taverna_gale":
+                    assetFileName = "npc_star_tavern_keeper";
+                    localX = -3.2f; localZ = -2.0f; yawDeg = 145f;
+                    break;
+                default:
+                    return;
+            }
+
+            string resourcePath = $"Models/AureaNexo/NPCs/{assetFileName}";
+            var prefab = Resources.Load<GameObject>(resourcePath)
+                      ?? Resources.Load<GameObject>($"Models/AureaNexo/{assetFileName}");
+            if (prefab == null) return;
+
+            AureaNexoInteriorCatalog.ClampInteriorLocal(spec, ref localX, ref localZ, 0.9f);
+            var slotRoot = new GameObject($"AmbientNpc_{assetFileName}");
+            slotRoot.transform.SetParent(parent, false);
+            slotRoot.transform.localPosition = new Vector3(localX, spec.FloorY, localZ);
+            slotRoot.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            var inst = Instantiate(prefab, slotRoot.transform);
+            inst.name = assetFileName;
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            _loader.ApplyAssetMaterials(inst, assetFileName);
+            float fittedHeight = FitAndGroundInteriorProp(inst, slotRoot.transform.position.y, maxHeightClamp: 0f);
+
+            float npcHeight = fittedHeight > 0.25f ? Mathf.Clamp(fittedHeight, 0.8f, 3.5f) : 1.85f;
+            var driver = AureaNexoStaticNpcLivingDriver.Attach(slotRoot, assetFileName, yawDeg, npcHeight);
+            if (driver != null)
+            {
+                driver.SetHeroTarget(_heroActor != null ? _heroActor.transform : null);
+                room.NpcDrivers.Add(driver);
+            }
+            room.NpcBodyTransforms.Add(slotRoot.transform);
         }
 
         private GameObject AddInteriorStationProp(

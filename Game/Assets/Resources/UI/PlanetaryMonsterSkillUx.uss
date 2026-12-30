@@ -120,7 +120,7 @@
 }
 
 .pm-tier-badge--apex {
-    background-color: #FF4060;
+    background-color: #B0183A;
     color: #FFF4F6;
 }
 
@@ -441,7 +441,7 @@
 }
 
 .pm-telegraph-alert-tag--ult {
-    background-color: #FF3B5C;
+    background-color: #B0183A;
     color: #FFFFFF;
 }
 

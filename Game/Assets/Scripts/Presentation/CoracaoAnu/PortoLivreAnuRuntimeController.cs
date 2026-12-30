@@ -137,6 +137,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         private PlanetaryHabitatRuntimeDirector _habitatDirector;
         private ProceduralFoliageCarpetController _foliageCarpet;
         private Transform _shrinesHost;
+        private Material _fallbackSeaScrollMat;
 
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
@@ -178,7 +179,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
             MainCamera.farClipPlane = Mathf.Max(EndlessHorizonVistaRules.MinFarClipMeters, 3600f);
             MainCamera.clearFlags = CameraClearFlags.Skybox;
-            MainCamera.backgroundColor = new Color(0.24f, 0.36f, 0.56f, 1f);
+            MainCamera.backgroundColor = new Color(0.72f, 0.48f, 0.40f, 1f);
         }
 
         private void Start() => InitializeRuntime();
@@ -260,47 +261,39 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             var root = new GameObject("PortoLivreAnu_World3D");
             root.transform.SetParent(transform, false);
 
-            // Iluminacao solar acolhedora de alvorada pos-Noite Eterna
+            // Iluminacao dourada de por do sol quente (epilogo cinematografico pos-Noite Eterna)
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.56f, 0.72f, 0.88f, 1f);
-            RenderSettings.fogDensity = 0.0009f;
+            RenderSettings.fogColor = new Color(0.86f, 0.58f, 0.44f, 1f);
+            RenderSettings.fogDensity = 0.00105f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.66f, 0.78f, 0.94f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.84f, 0.76f, 0.62f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.42f, 0.40f, 0.36f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.82f, 0.58f, 0.52f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.96f, 0.66f, 0.42f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.42f, 0.28f, 0.22f, 1f);
 
-            var sunGo = new GameObject("PortoLivre_DawnSun");
+            var sunGo = new GameObject("PortoLivre_SunsetSun");
             sunGo.transform.SetParent(root.transform, false);
-            sunGo.transform.rotation = Quaternion.Euler(28f, -35f, 0f);
+            sunGo.transform.rotation = Quaternion.Euler(13f, 155f, 0f);
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = new Color(1.00f, 0.94f, 0.80f, 1f);
-            sun.intensity = 1.75f;
+            sun.color = new Color(1.00f, 0.68f, 0.38f, 1f);
+            sun.intensity = 1.95f;
+            sun.shadowStrength = 0.78f;
             sun.shadows = LightShadows.Soft;
 
             EndlessHorizonVistaController.Attach(root.transform, EndlessHorizonBiome.Epilogue_PortoLivreGoldenHorizon, Vector3.zero, true, true);
-            BiomeVisualPolishUtility.EnsureBiomePostVolume(root.transform, "PortoLivre_PostVolume", BiomePostPreset.AureaNexo);
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(root.transform, "PortoLivre_PostVolume", BiomePostPreset.PortoLivreSunset);
 
             // Terreno costeiro 1000m x 1000m esculpido AAA em chunks 6x6 (48x48 quads/chunk)
             _terrainResult = BuildPortoLivreSculptedTerrain(root.transform);
 
-            // Mar dourado aberto cercando o porto ate o horizonte
-            var seaGo = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Plane);
-            seaGo.name = "PortoLivre_GoldenHarborSea";
-            Destroy(seaGo.GetComponent<Collider>());
-            seaGo.transform.SetParent(root.transform, false);
-            seaGo.transform.position = new Vector3(0f, PortoLivreAnuWorldData.SeaLevelY, 0f);
-            seaGo.transform.localScale = new Vector3(360f, 1f, 360f);
-            var seaMat = _loader.GetOrCreateMaterial(
-                "HarborGoldenSea", new Color(0.18f, 0.50f, 0.68f, 1f), 0.25f, 0.88f,
-                new Color(0.24f, 0.56f, 0.72f) * 0.22f, "Textures/PBR/ground_water");
-            if (seaMat.HasProperty("_BaseMap")) seaMat.SetTextureScale("_BaseMap", new Vector2(48f, 48f));
-            var seaMr = seaGo.GetComponent<MeshRenderer>();
-            seaMr.sharedMaterial = seaMat;
-            seaMr.shadowCastingMode = ShadowCastingMode.Off;
+            // Oceano realista com ondas de Gerstner, espuma costeira e reflexo dourado do por do sol
+            BuildSunsetHarborOcean(root.transform);
 
-            // Tapete procedural AAA 1000m (excluindo mar e o centro de marmore do monumento)
+            // Petaladas douradas suaves flutuando na brisa do entardecer
+            BuildGoldenSunsetPetals(root.transform);
+
+            // Tapete procedural AAA 1000m (excluindo mar, avenidas e pisos de pedra do Centro/Cais/Estaleiro/Pinaculo/Memorial)
             _foliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.VaelMoraEmerald,
@@ -310,8 +303,24 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 {
                     float y = PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY(x, z);
                     if (y < 0.0f) return true;
-                    float r = Mathf.Sqrt(x * x + z * z);
-                    if (r < 95f) return true;
+                    // Praca Central
+                    if (x * x + z * z < 98f * 98f) return true;
+                    // Cais Sul (0, -310)
+                    float qdx = x - PortoLivreAnuTerrainSculptRules.OpenQuayCenterX;
+                    float qdz = z - PortoLivreAnuTerrainSculptRules.OpenQuayCenterZ;
+                    if (qdx * qdx + qdz * qdz < 82f * 82f) return true;
+                    // Estaleiro de Dante & Vex (280, 0)
+                    float sdx = x - PortoLivreAnuTerrainSculptRules.ShipyardCenterX;
+                    float sdz = z - PortoLivreAnuTerrainSculptRules.ShipyardCenterZ;
+                    if (sdx * sdx + sdz * sdz < 88f * 88f) return true;
+                    // Pinaculo Astral (0, 340)
+                    float pdx = x - PortoLivreAnuTerrainSculptRules.AstralPinnacleCenterX;
+                    float pdz = z - PortoLivreAnuTerrainSculptRules.AstralPinnacleCenterZ;
+                    if (pdx * pdx + pdz * pdz < 82f * 82f) return true;
+                    // Nucleo de pedra do Memorial (NO -240, 225)
+                    float mdx = x - PortoLivreAnuTerrainSculptRules.MemorialGardenCenterX;
+                    float mdz = z - PortoLivreAnuTerrainSculptRules.MemorialGardenCenterZ;
+                    if (mdx * mdx + mdz * mdz < 46f * 46f) return true;
                     // Mantem avenidas cardinais limpas
                     if (Mathf.Abs(x) < 28f && z > -390f && z < 380f) return true;
                     if (Mathf.Abs(z) < 28f && x > -380f && x < 380f) return true;
@@ -416,6 +425,95 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             shrinesHostGo.transform.SetParent(root.transform, false);
             _shrinesHost = shrinesHostGo.transform;
             _habitatDirector = root.AddComponent<PlanetaryHabitatRuntimeDirector>();
+        }
+
+        private void BuildSunsetHarborOcean(Transform root)
+        {
+            var seaGo = new GameObject("PortoLivre_GoldenHarborSea");
+            seaGo.transform.SetParent(root, false);
+            seaGo.transform.position = new Vector3(0f, PortoLivreAnuWorldData.SeaLevelY, 0f);
+            seaGo.layer = 4; // Water
+
+            RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(MainCamera);
+            var mf = seaGo.AddComponent<MeshFilter>();
+            var mr = seaGo.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+
+            if (RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null)
+            {
+                // Subdivided ocean grid for real 3D Gerstner waves + Beer-Lambert depth + shoreline foam
+                mf.sharedMesh = RealisticWaterSurfaceLibrary.CreateSubdividedWaterMesh(
+                    "PortoLivre_HarborOceanMesh", 2400f, 2400f, 128, 128);
+                var seaMat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+                    RealisticWaterPreset.OceanCrystalBlue, "PortoLivre_SunsetHarborSea");
+                // Shift water chromatic palette gently toward warm sunset reflections while keeping standard Gerstner physics
+                if (seaMat.HasProperty("_ShallowColor")) seaMat.SetColor("_ShallowColor", new Color(0.18f, 0.44f, 0.52f, 0.62f));
+                if (seaMat.HasProperty("_DeepColor")) seaMat.SetColor("_DeepColor", new Color(0.05f, 0.12f, 0.24f, 0.92f));
+                if (seaMat.HasProperty("_FoamColor")) seaMat.SetColor("_FoamColor", new Color(1.00f, 0.88f, 0.72f, 0.88f));
+                if (seaMat.HasProperty("_FresnelColor")) seaMat.SetColor("_FresnelColor", new Color(1.00f, 0.68f, 0.42f, 1.00f));
+                if (seaMat.HasProperty("_CausticColor")) seaMat.SetColor("_CausticColor", new Color(1.00f, 0.76f, 0.46f, 1.00f));
+                if (seaMat.HasProperty("_ScatterColor")) seaMat.SetColor("_ScatterColor", new Color(0.84f, 0.52f, 0.36f, 1.00f));
+                mr.sharedMaterial = seaMat;
+                mr.receiveShadows = false;
+                _fallbackSeaScrollMat = null;
+            }
+            else
+            {
+                // Safe normal-mapped animated Fresnel fallback if PD_RealisticWater is unavailable
+                mf.sharedMesh = RealisticWaterSurfaceLibrary.CreateSubdividedWaterMesh(
+                    "PortoLivre_HarborOceanFallbackMesh", 2400f, 2400f, 48, 48);
+                var seaMat = _loader.GetOrCreateMaterial(
+                    "HarborSunsetSeaFallback",
+                    new Color(0.16f, 0.36f, 0.48f, 0.88f),
+                    0.32f, 0.90f,
+                    new Color(0.62f, 0.36f, 0.22f) * 0.28f,
+                    "Textures/PBR/ground_water",
+                    "Textures/PBR/ground_water_normal",
+                    new Vector2(64f, 64f),
+                    0.95f);
+                mr.sharedMaterial = seaMat;
+                mr.receiveShadows = true;
+                _fallbackSeaScrollMat = seaMat;
+            }
+        }
+
+        private static void BuildGoldenSunsetPetals(Transform root)
+        {
+            var go = new GameObject("Vfx_PortoLivre_GoldenSunsetPetals");
+            go.transform.SetParent(root, false);
+            go.transform.position = new Vector3(0f, 14f, 0f);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(8f, 14f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.46f);
+            main.gravityModifier = 0.03f;
+            main.maxParticles = 380;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.00f, 0.80f, 0.42f, 0.90f),
+                new Color(1.00f, 0.62f, 0.46f, 0.84f));
+            var em = ps.emission;
+            em.rateOverTime = 42f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(880f, 24f, 880f);
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = new ParticleSystem.MinMaxCurve(0.4f, 1.2f);
+            vel.y = new ParticleSystem.MinMaxCurve(-0.8f, -0.25f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.4f, 0.5f);
+            var ren = go.GetComponent<ParticleSystemRenderer>();
+            if (ren != null)
+            {
+                var mat = BiomeVisualPolishUtility.CreateSoftParticleMaterial(
+                    "MAT_PortoLivre_SunsetPetals",
+                    new Color(1.00f, 0.78f, 0.44f, 0.88f),
+                    additive: false);
+                if (mat != null) ren.sharedMaterial = mat;
+                ren.shadowCastingMode = ShadowCastingMode.Off;
+            }
         }
 
         private static OpenWorldTerrainBuildResult BuildPortoLivreSculptedTerrain(Transform root)
@@ -597,6 +695,13 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private void Update()
         {
+            if (_fallbackSeaScrollMat != null)
+            {
+                float t = Time.time;
+                Vector2 off = new Vector2(t * 0.018f, t * 0.011f);
+                if (_fallbackSeaScrollMat.HasProperty("_BaseMap")) _fallbackSeaScrollMat.SetTextureOffset("_BaseMap", off);
+                if (_fallbackSeaScrollMat.HasProperty("_BumpMap")) _fallbackSeaScrollMat.SetTextureOffset("_BumpMap", -off * 0.7f);
+            }
             if (_heroActor == null) return;
             float dt = Mathf.Min(0.05f, Time.deltaTime);
             TickToast(dt);
