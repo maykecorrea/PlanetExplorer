@@ -254,7 +254,7 @@ namespace PlanetDiscover.Presentation.Vfx
             for (int i = 0; i < n.Length; i++)
                 hash = hash * 31 + n[i];
 
-            uint unsignedHash = (uint)(hash == 0 ? 0x9E3779B9 : hash);
+            uint unsignedHash = hash == 0 ? 0x9E3779B9u : unchecked((uint)hash);
             _phaseOffset = (unsignedHash % 1000u) / 1000f * (Mathf.PI * 2f);
             if (_rngState == 0u)
                 _rngState = unsignedHash ^ 0xA511E9B3u;

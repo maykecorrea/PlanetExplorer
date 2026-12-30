@@ -199,6 +199,12 @@ namespace PlanetDiscover.Presentation.Combat
         public int MaxActivePerPhase => _maxActivePerPhase;
         public bool IsInitialized => _initialized && !_disposed;
 
+        /// <summary>
+        /// Disparado uma unica vez ao entrar em estado de morte para um monstro em campo
+        /// (apos marcar estado morto, desativar colisor e iniciar animacao de morte).
+        /// </summary>
+        public event Action<string, DriveMonsterDef, Vector3> OnMonsterDefeated;
+
         public int AliveCount
         {
             get
@@ -428,6 +434,24 @@ namespace PlanetDiscover.Presentation.Combat
                 && slot.Alive
                 && !slot.IsDying
                 && !slot.IsRespawning;
+        }
+
+        /// <summary>
+        /// Consulta o HP atual e maximo do monstro no slot ativo. Retorna true com hp=0
+        /// quando o monstro esta morto, morrendo ou em respawn; false se desconhecido ou inativo.
+        /// </summary>
+        public bool TryGetMonsterHp(string monsterId, out float hp, out float maxHp)
+        {
+            hp = 0f;
+            maxHp = 0f;
+            if (!_initialized || _disposed || string.IsNullOrWhiteSpace(monsterId))
+                return false;
+            if (!_slotByMonsterId.TryGetValue(monsterId.Trim(), out MonsterSlotRuntime slot) || slot == null)
+                return false;
+
+            hp = (slot.Alive && !slot.IsDying && !slot.IsRespawning) ? Mathf.Max(0f, slot.CurrentHp) : 0f;
+            maxHp = Mathf.Max(0f, slot.MaxHp);
+            return true;
         }
 
         /// <summary>
@@ -1457,6 +1481,11 @@ namespace PlanetDiscover.Presentation.Combat
 
             slot.AnimDriver?.SetMoving(false);
             slot.AnimDriver?.TriggerDeath(DeathLingerSeconds);
+
+            OnMonsterDefeated?.Invoke(
+                slot.MonsterId,
+                slot.Def,
+                slot.Root != null ? slot.Root.position : slot.AnchorPos);
         }
 
         private void TickDyingSlot(MonsterSlotRuntime slot, float dt)
@@ -2209,6 +2238,7 @@ namespace PlanetDiscover.Presentation.Combat
         {
             if (_disposed) return;
             _disposed = true;
+            OnMonsterDefeated = null;
 
             if (ActiveDirectors.TryGetValue(_phaseId, out DriveMonsterFieldDirector current)
                 && ReferenceEquals(current, this))

@@ -195,6 +195,7 @@ namespace PlanetDiscover.Presentation.Dream
         private CompactSceneVitalsAndClassBarHud _dreamCompactHud;
         private KharDunHudMinimap _dreamMinimap;
         private DreamMinimapSceneSource _dreamMinimapSource;
+        public WalkGridNavGraph Nav => _dreamMinimapSource?.Nav;
         private HudQuestTrackerCard _dreamQuestTracker;
         private HudSideItemsDock _dreamItemsDock;
         private HudPartyFrame _dreamPartyFrame;
@@ -720,7 +721,7 @@ namespace PlanetDiscover.Presentation.Dream
                         {
                             PotionId = buffId,
                             Name = !string.IsNullOrWhiteSpace(slot.DisplayName) ? slot.DisplayName : slot.ShortLabel,
-                            Category = PotionBuffCategory.Fury,
+                            Category = PotionBuffCategory.CosmicElixir,
                             Tier = 1
                         };
                         hero.ActivePotionBuffs.Add(buff);

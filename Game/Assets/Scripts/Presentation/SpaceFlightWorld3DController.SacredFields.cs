@@ -414,7 +414,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            float maxShieldCap = CurrentStats != null ? CurrentStats.MaxShieldHp : 0f;
+            float maxShieldCap = CurrentStats.MaxShieldHp;
             float lowShieldRatio = maxShieldCap > 1f
                 ? Mathf.Clamp01(1f - CombatState.CurrentShieldHp / maxShieldCap)
                 : 0f;

@@ -231,7 +231,7 @@ namespace PlanetDiscover.Presentation.Combat
             uint qb = (uint)(c32.b >> 2);
             uint qa = (uint)(c32.a >> 2);
             ulong colorKey = (qr << 18) | (qg << 12) | (qb << 6) | qa;
-            ulong cacheKey = ((ulong)(uint)sh.GetInstanceID() << 32) | colorKey;
+            ulong cacheKey = ((ulong)(uint)Unity67IdCompat.LegacyInstanceId(sh) << 32) | colorKey;
 
             if (_telegraphMatCache.TryGetValue(cacheKey, out Material cached) && cached != null)
                 return cached;

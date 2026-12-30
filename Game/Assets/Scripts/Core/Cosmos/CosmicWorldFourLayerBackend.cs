@@ -22,6 +22,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         public static CosmicVec3 Zero => new CosmicVec3(0f, 0f, 0f);
         public static CosmicVec3 Forward => new CosmicVec3(0f, 0f, 1f);
+        public static CosmicVec3 Up => new CosmicVec3(0f, 1f, 0f);
 
         public float SqrMagnitude => X * X + Y * Y + Z * Z;
         public float Magnitude => (float)Math.Sqrt(SqrMagnitude);
@@ -38,6 +39,7 @@ namespace PlanetDiscover.Core.Cosmos
         public static CosmicVec3 operator +(CosmicVec3 a, CosmicVec3 b) => new CosmicVec3(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
         public static CosmicVec3 operator -(CosmicVec3 a, CosmicVec3 b) => new CosmicVec3(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
         public static CosmicVec3 operator *(CosmicVec3 a, float d) => new CosmicVec3(a.X * d, a.Y * d, a.Z * d);
+        public static CosmicVec3 operator /(CosmicVec3 a, float d) => new CosmicVec3(a.X / d, a.Y / d, a.Z / d);
 
         public static float Distance(CosmicVec3 a, CosmicVec3 b) => (a - b).Magnitude;
 

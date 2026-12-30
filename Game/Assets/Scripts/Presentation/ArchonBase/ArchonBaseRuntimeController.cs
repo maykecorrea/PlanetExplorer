@@ -2206,7 +2206,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
         {
             if (tex == null) return null;
             int borderKey = Mathf.Max(0, Mathf.RoundToInt(border));
-            var key = (tex.GetInstanceID(), borderKey);
+            var key = (Unity67IdCompat.LegacyInstanceId(tex), borderKey);
             if (_runtimeSprites.TryGetValue(key, out var cached) && cached != null)
                 return cached;
 
