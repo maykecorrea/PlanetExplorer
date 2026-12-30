@@ -959,7 +959,8 @@ namespace PlanetDiscover.Presentation.NoZero
                 }));
             }
 
-            OpenNarrativeModal(NoZeroDialogueCatalog.GetSolenneTitle(en), NoZeroDialogueCatalog.GetSolenneBody(_progress, en), buttons);
+            // No dedicated portrait exists for Solenne in CharacterPortraitCatalog / Textures/UI/Portraits/.
+            OpenNarrativeModal(NoZeroDialogueCatalog.GetSolenneTitle(en), NoZeroDialogueCatalog.GetSolenneBody(_progress, en), buttons, portraitKey: "");
         }
 
         private readonly NoZeroHarmonicEnigma _harmonicEnigma = new NoZeroHarmonicEnigma();

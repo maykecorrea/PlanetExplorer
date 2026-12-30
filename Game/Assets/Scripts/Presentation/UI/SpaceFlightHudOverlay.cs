@@ -2150,79 +2150,12 @@ namespace PlanetDiscover.Presentation.UI
         private void RefreshSpaceMonsterDebuffScreenFx(bool suppressed)
         {
             if (_smDebuffScreenFx == null) return;
-            if (suppressed || _flightCtrl == null)
-            {
-                if (_smDebuffScreenFx.style.display != DisplayStyle.None)
-                    _smDebuffScreenFx.style.display = DisplayStyle.None;
-                return;
-            }
-
-            var debuffs = _flightCtrl.ActiveSpaceMonsterDebuffs;
-            bool hasInkBlind = false;
-            bool hasEmpDisrupt = false;
-            float inkStrength = 0f;
-            float empStrength = 0f;
-            if (debuffs != null)
-            {
-                for (int i = 0; i < debuffs.Count; i++)
-                {
-                    var d = debuffs[i];
-                    float frac = d.DurationSeconds > 0.01f ? Mathf.Clamp01(d.RemainingSeconds / d.DurationSeconds) : 0f;
-                    if (d.Effect == SpaceMonsterStatusEffect.InkBlind && d.RemainingSeconds > 0f)
-                    {
-                        hasInkBlind = true;
-                        inkStrength = Mathf.Max(inkStrength, Mathf.Clamp01(0.45f + frac * 0.55f));
-                    }
-                    else if (d.Effect == SpaceMonsterStatusEffect.EmpDisrupt && d.RemainingSeconds > 0f)
-                    {
-                        hasEmpDisrupt = true;
-                        empStrength = Mathf.Max(empStrength, Mathf.Clamp01(0.40f + frac * 0.60f));
-                    }
-                }
-            }
-
-            if (!hasInkBlind && !hasEmpDisrupt)
-            {
-                if (_smDebuffScreenFx.style.display != DisplayStyle.None)
-                    _smDebuffScreenFx.style.display = DisplayStyle.None;
-                return;
-            }
-
-            _smDebuffScreenFx.style.display = DisplayStyle.Flex;
-            float t = Mathf.Repeat(Time.unscaledTime, 60f);
-            if (hasInkBlind)
-            {
-                float pulse = 0.86f + 0.14f * Mathf.Sin(t * 4.5f);
-                _smDebuffScreenFx.style.backgroundColor = new Color(0.03f, 0.01f, 0.10f, 0.30f * inkStrength * pulse);
-                float bw = 82f * inkStrength;
-                _smDebuffScreenFx.style.borderTopWidth = bw;
-                _smDebuffScreenFx.style.borderBottomWidth = bw;
-                _smDebuffScreenFx.style.borderLeftWidth = bw;
-                _smDebuffScreenFx.style.borderRightWidth = bw;
-                Color rim = new Color(0.05f, 0.02f, 0.16f, 0.66f * inkStrength * pulse);
-                _smDebuffScreenFx.style.borderTopColor = rim;
-                _smDebuffScreenFx.style.borderBottomColor = rim;
-                _smDebuffScreenFx.style.borderLeftColor = rim;
-                _smDebuffScreenFx.style.borderRightColor = rim;
-            }
-            else
-            {
-                float flicker = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t * 17f));
-                _smDebuffScreenFx.style.backgroundColor = new Color(0.18f, 0.06f, 0.34f, 0.09f * empStrength * flicker);
-                float bw = 5f;
-                _smDebuffScreenFx.style.borderTopWidth = bw;
-                _smDebuffScreenFx.style.borderBottomWidth = bw;
-                _smDebuffScreenFx.style.borderLeftWidth = bw;
-                _smDebuffScreenFx.style.borderRightWidth = bw;
-                Color rim = Color.Lerp(
-                    new Color(0.22f, 0.90f, 1.00f, 0.62f * empStrength * flicker),
-                    new Color(0.86f, 0.28f, 1.00f, 0.58f * empStrength * flicker),
-                    0.5f + 0.5f * Mathf.Sin(t * 11f));
-                _smDebuffScreenFx.style.borderTopColor = rim;
-                _smDebuffScreenFx.style.borderBottomColor = rim;
-                _smDebuffScreenFx.style.borderLeftColor = rim;
-                _smDebuffScreenFx.style.borderRightColor = rim;
-            }
+            // Fullscreen debuff washes and thick borders are disabled so gameplay stays unobstructed.
+            // Active debuffs remain shown in the compact debuff pills row.
+            _smDebuffScreenFx.style.backgroundColor = Color.clear;
+            SetBorder(_smDebuffScreenFx, 0f, Color.clear);
+            if (_smDebuffScreenFx.style.display != DisplayStyle.None)
+                _smDebuffScreenFx.style.display = DisplayStyle.None;
         }
 
         private void OnDestroy()
@@ -4054,6 +3987,8 @@ namespace PlanetDiscover.Presentation.UI
             _smDebuffScreenFx.style.top = 0;
             _smDebuffScreenFx.style.bottom = 0;
             _smDebuffScreenFx.style.display = DisplayStyle.None;
+            _smDebuffScreenFx.style.backgroundColor = Color.clear;
+            SetBorder(_smDebuffScreenFx, 0f, Color.clear);
             _container.Add(_smDebuffScreenFx);
             if (smRoot != null && smRoot.parent == _container)
                 _smDebuffScreenFx.PlaceBehind(smRoot);
@@ -5894,79 +5829,8 @@ namespace PlanetDiscover.Presentation.UI
 
             private void OnGenerateVisualContent(MeshGenerationContext ctx)
             {
-                if (Intensity <= 0.02f) return;
-                float w = contentRect.width;
-                float h = contentRect.height;
-                if (w < 80f || h < 80f) return;
-
-                var p = ctx.painter2D;
-                float cx = w * 0.5f;
-                float cy = h * 0.46f; // ligeiramente centrado na nave
-                float minDim = Mathf.Min(w, h);
-                float k = Mathf.Clamp01(Intensity);
-                float t = Phase;
-
-                Color cyan = new Color(0.28f, 0.94f, 1.00f, k * 0.24f);
-                Color violet = new Color(0.68f, 0.36f, 1.00f, k * 0.19f);
-                Color gold = new Color(1.00f, 0.82f, 0.34f, k * 0.16f);
-
-                // 1. Arcos temporais contra-rotativos sutis ao redor da nave (centro 100% livre!)
-                float rInner = minDim * (0.20f + 0.015f * Mathf.Sin(t * 2.2f));
-                float rOuter = minDim * (0.31f + 0.025f * Mathf.Cos(t * 1.6f));
-                for (int i = 0; i < 3; i++)
-                {
-                    float a0 = i * 120f + t * 34f;
-                    p.lineWidth = 1.6f;
-                    p.strokeColor = i == 0 ? cyan : violet;
-                    p.BeginPath();
-                    p.Arc(new Vector2(cx, cy), rInner, a0, a0 + 52f);
-                    p.Stroke();
-
-                    float b0 = -t * 22f + i * 120f + 35f;
-                    p.lineWidth = 1.2f;
-                    p.strokeColor = i == 2 ? gold : cyan;
-                    p.BeginPath();
-                    p.Arc(new Vector2(cx, cy), rOuter, b0, b0 + 38f);
-                    p.Stroke();
-                }
-
-                // 2. 12 marcações discretas de relógio/astrolábio temporal na órbita média
-                for (int tick = 0; tick < 12; tick++)
-                {
-                    float a = (tick / 12f) * Mathf.PI * 2f + t * 0.22f;
-                    float pulse = 0.55f + 0.45f * Mathf.Sin(t * 4.5f + tick * 0.85f);
-                    float r0 = rOuter + 6f;
-                    float r1 = r0 + (tick % 3 == 0 ? 14f : 7f);
-                    p.lineWidth = tick % 3 == 0 ? 1.5f : 1.0f;
-                    p.strokeColor = new Color(
-                        tick % 3 == 0 ? gold.r : cyan.r,
-                        tick % 3 == 0 ? gold.g : cyan.g,
-                        tick % 3 == 0 ? gold.b : cyan.b,
-                        k * (tick % 3 == 0 ? 0.22f : 0.12f) * pulse);
-                    p.BeginPath();
-                    p.MoveTo(new Vector2(cx + Mathf.Cos(a) * r0, cy + Mathf.Sin(a) * r0));
-                    p.LineTo(new Vector2(cx + Mathf.Cos(a) * r1, cy + Mathf.Sin(a) * r1));
-                    p.Stroke();
-                }
-
-                // 3. Linhas finas periféricas de cisalhamento tempo-velocidade saindo das bordas
-                float diag = Mathf.Sqrt(w * w + h * h) * 0.5f;
-                for (int s = 0; s < 14; s++)
-                {
-                    float a = (s / 14f) * Mathf.PI * 2f + Mathf.Sin(t * 0.7f + s) * 0.08f;
-                    float prog = Mathf.Repeat(t * 1.45f + s * 0.27f, 1f);
-                    float startR = Mathf.Lerp(diag * 0.54f, diag * 0.94f, prog);
-                    float len = Mathf.Lerp(18f, 64f, prog) * k;
-                    float sa = Mathf.Sin(prog * Mathf.PI) * k * 0.22f;
-                    p.lineWidth = 1.4f;
-                    p.strokeColor = (s % 2 == 0)
-                        ? new Color(0.45f, 0.94f, 1.00f, sa)
-                        : new Color(0.76f, 0.48f, 1.00f, sa * 0.85f);
-                    p.BeginPath();
-                    p.MoveTo(new Vector2(cx + Mathf.Cos(a) * startR, cy + Mathf.Sin(a) * startR));
-                    p.LineTo(new Vector2(cx + Mathf.Cos(a) * (startR + len), cy + Mathf.Sin(a) * (startR + len)));
-                    p.Stroke();
-                }
+                // Fullscreen turbo lens rings/ticks disabled so gameplay stays completely unobstructed.
+                return;
             }
         }
 
@@ -6000,11 +5864,25 @@ namespace PlanetDiscover.Presentation.UI
             _wormholeChromaticCyan = new VisualElement { name = "WormholeChromaticCyan" };
             _wormholeChromaticCyan.pickingMode = PickingMode.Ignore;
             _wormholeChromaticCyan.AddToClassList("wormhole-chromatic-frame");
+            _wormholeChromaticCyan.style.left = 0;
+            _wormholeChromaticCyan.style.right = 0;
+            _wormholeChromaticCyan.style.top = 0;
+            _wormholeChromaticCyan.style.bottom = 0;
+            SetBorder(_wormholeChromaticCyan, 4f, new Color(34f / 255f, 224f / 255f, 255f / 255f, 0.34f));
+            _wormholeChromaticCyan.style.display = DisplayStyle.None;
+            _wormholeChromaticCyan.style.opacity = 0f;
             _wormholeFxRoot.Add(_wormholeChromaticCyan);
 
             _wormholeChromaticViolet = new VisualElement { name = "WormholeChromaticViolet" };
             _wormholeChromaticViolet.pickingMode = PickingMode.Ignore;
             _wormholeChromaticViolet.AddToClassList("wormhole-chromatic-frame-violet");
+            _wormholeChromaticViolet.style.left = 0;
+            _wormholeChromaticViolet.style.right = 0;
+            _wormholeChromaticViolet.style.top = 0;
+            _wormholeChromaticViolet.style.bottom = 0;
+            SetBorder(_wormholeChromaticViolet, 4f, new Color(180f / 255f, 74f / 255f, 255f / 255f, 0.36f));
+            _wormholeChromaticViolet.style.display = DisplayStyle.None;
+            _wormholeChromaticViolet.style.opacity = 0f;
             _wormholeFxRoot.Add(_wormholeChromaticViolet);
 
             _wormholePortalPulseEl = new VisualElement { name = "WormholePortalPulse" };
@@ -6012,11 +5890,15 @@ namespace PlanetDiscover.Presentation.UI
             _wormholePortalPulseEl.AddToClassList("wormhole-portal-pulse");
             if (horizonTex != null)
                 _wormholePortalPulseEl.style.backgroundImage = new StyleBackground(horizonTex);
+            _wormholePortalPulseEl.style.display = DisplayStyle.None;
+            _wormholePortalPulseEl.style.opacity = 0f;
             _wormholeFxRoot.Add(_wormholePortalPulseEl);
 
             _wormholeLightFlashEl = new VisualElement { name = "WormholeLightFlash" };
             _wormholeLightFlashEl.pickingMode = PickingMode.Ignore;
             _wormholeLightFlashEl.AddToClassList("wormhole-light-flash");
+            _wormholeLightFlashEl.style.display = DisplayStyle.None;
+            _wormholeLightFlashEl.style.opacity = 0f;
             _wormholeFxRoot.Add(_wormholeLightFlashEl);
 
             _wormholeBannerWrap = new VisualElement { name = "WormholeTelemetryBannerWrap" };
@@ -6071,52 +5953,51 @@ namespace PlanetDiscover.Presentation.UI
 
             float intensity = _flightCtrl.WormholeVisualIntensity01;
             float flash = _flightCtrl.WormholeLightFlash01;
-            float portalPulse = _flightCtrl.WormholePortalPulse01;
-            float turbo = _flightCtrl.TurboVisualIntensity01;
             bool active = tel.WarpActive || intensity > 0.01f || flash > 0.01f;
 
-            // Camada periférica sutil de distorção do tempo na visão do usuário durante Turbo (oculta em Dobra total e em repouso)
+            // Keep fullscreen turbo distortion canvas, portal pulse ring, and whiteout flash permanently disabled.
             if (_turboTimeCanvas != null)
             {
-                bool showTurboLens = !active && turbo > 0.02f;
-                _turboTimeCanvas.style.display = showTurboLens ? DisplayStyle.Flex : DisplayStyle.None;
-                if (showTurboLens)
-                {
-                    _turboTimeCanvas.Intensity = turbo;
-                    _turboTimeCanvas.Phase = Time.unscaledTime;
-                    _turboTimeCanvas.MarkDirtyRepaint();
-                }
+                _turboTimeCanvas.Intensity = 0f;
+                if (_turboTimeCanvas.style.display != DisplayStyle.None)
+                    _turboTimeCanvas.style.display = DisplayStyle.None;
+            }
+            if (_wormholePortalPulseEl != null)
+            {
+                _wormholePortalPulseEl.style.opacity = 0f;
+                if (_wormholePortalPulseEl.style.display != DisplayStyle.None)
+                    _wormholePortalPulseEl.style.display = DisplayStyle.None;
+            }
+            if (_wormholeLightFlashEl != null)
+            {
+                _wormholeLightFlashEl.style.opacity = 0f;
+                if (_wormholeLightFlashEl.style.display != DisplayStyle.None)
+                    _wormholeLightFlashEl.style.display = DisplayStyle.None;
             }
 
-            // Borda cromática ultra-leve durante Turbo mesmo sem Dobra completa
+            // Hide all fullscreen wormhole/chromatic layers during normal flight and normal turbo.
             if (!active)
             {
-                if (_wormholeLightFlashEl != null) _wormholeLightFlashEl.style.opacity = 0f;
-                if (_wormholePortalPulseEl != null) _wormholePortalPulseEl.style.opacity = 0f;
-
-                bool showTurboEdge = turbo > 0.08f;
-                _wormholeFxRoot.EnableInClassList("wormhole-fx-root--active", showTurboEdge);
+                _wormholeFxRoot.EnableInClassList("wormhole-fx-root--active", false);
                 _wormholeStreaksPrimary?.EnableInClassList("wormhole-streaks-layer--active", false);
                 _wormholeStreaksSecondary?.EnableInClassList("wormhole-streaks-layer-secondary--active", false);
-                _wormholeChromaticCyan?.EnableInClassList("wormhole-chromatic-frame--active", showTurboEdge);
-                _wormholeChromaticViolet?.EnableInClassList("wormhole-chromatic-frame-violet--active", showTurboEdge);
+                _wormholeChromaticCyan?.EnableInClassList("wormhole-chromatic-frame--active", false);
+                _wormholeChromaticViolet?.EnableInClassList("wormhole-chromatic-frame-violet--active", false);
                 _wormholeBannerWrap?.EnableInClassList("wormhole-banner-wrap--active", false);
 
-                if (showTurboEdge)
+                if (_wormholeStreaksPrimary != null) _wormholeStreaksPrimary.style.opacity = 0f;
+                if (_wormholeStreaksSecondary != null) _wormholeStreaksSecondary.style.opacity = 0f;
+                if (_wormholeChromaticCyan != null)
                 {
-                    float tt = Time.unscaledTime;
-                    if (_wormholeStreaksPrimary != null) _wormholeStreaksPrimary.style.opacity = 0f;
-                    if (_wormholeStreaksSecondary != null) _wormholeStreaksSecondary.style.opacity = 0f;
-                    if (_wormholeChromaticCyan != null)
-                    {
-                        _wormholeChromaticCyan.style.translate = new Translate(Mathf.Sin(tt * 14f) * 2.2f * turbo, Mathf.Cos(tt * 11f) * 1.6f * turbo, 0f);
-                        _wormholeChromaticCyan.style.opacity = turbo * 0.28f;
-                    }
-                    if (_wormholeChromaticViolet != null)
-                    {
-                        _wormholeChromaticViolet.style.translate = new Translate(-Mathf.Sin(tt * 16f) * 2.6f * turbo, -Mathf.Cos(tt * 13f) * 1.8f * turbo, 0f);
-                        _wormholeChromaticViolet.style.opacity = turbo * 0.22f;
-                    }
+                    _wormholeChromaticCyan.style.opacity = 0f;
+                    if (_wormholeChromaticCyan.style.display != DisplayStyle.None)
+                        _wormholeChromaticCyan.style.display = DisplayStyle.None;
+                }
+                if (_wormholeChromaticViolet != null)
+                {
+                    _wormholeChromaticViolet.style.opacity = 0f;
+                    if (_wormholeChromaticViolet.style.display != DisplayStyle.None)
+                        _wormholeChromaticViolet.style.display = DisplayStyle.None;
                 }
                 return;
             }
@@ -6131,60 +6012,38 @@ namespace PlanetDiscover.Presentation.UI
             float t = Time.unscaledTime;
             float pulse = 0.5f + 0.5f * Mathf.Sin(t * 14f);
 
-            // Feixes radiais de hipervelocidade girando e pulsando em paralaxe contra-rotativa
+            // Subtle capped warp streaks (max opacity <= 0.18) so center visibility remains crisp.
             if (_wormholeStreaksPrimary != null)
             {
-                float s1 = Mathf.Lerp(0.84f, 1.14f, intensity) + Mathf.Sin(t * 11f) * 0.045f * intensity + flash * 0.22f;
+                float s1 = Mathf.Lerp(0.84f, 1.14f, intensity) + Mathf.Sin(t * 11f) * 0.045f * intensity;
                 _wormholeStreaksPrimary.style.scale = new Scale(new Vector3(s1, s1, 1f));
                 _wormholeStreaksPrimary.style.rotate = new Rotate(Angle.Degrees((t * 18f) % 360f));
-                _wormholeStreaksPrimary.style.opacity = Mathf.Clamp01(intensity * 0.92f + flash * 0.22f);
+                _wormholeStreaksPrimary.style.opacity = Mathf.Min(0.18f, Mathf.Clamp01(intensity * 0.18f));
             }
             if (_wormholeStreaksSecondary != null)
             {
                 float s2 = Mathf.Lerp(0.95f, 1.24f, intensity) + Mathf.Cos(t * 9f) * 0.055f * intensity;
                 _wormholeStreaksSecondary.style.scale = new Scale(new Vector3(s2, s2, 1f));
                 _wormholeStreaksSecondary.style.rotate = new Rotate(Angle.Degrees((-t * 26f) % 360f));
-                _wormholeStreaksSecondary.style.opacity = Mathf.Clamp01(intensity * 0.68f);
+                _wormholeStreaksSecondary.style.opacity = Mathf.Min(0.12f, Mathf.Clamp01(intensity * 0.12f));
             }
 
-            // Cisalhamento cromático dinâmico nas bordas da tela
+            // Ultra-subtle thin chromatic edge tint during warp only (opacity <= 0.10).
             if (_wormholeChromaticCyan != null)
             {
-                float shearX = Mathf.Sin(t * 21f) * 4.5f * intensity;
-                float shearY = Mathf.Cos(t * 17f) * 3.5f * intensity;
+                _wormholeChromaticCyan.style.display = DisplayStyle.Flex;
+                float shearX = Mathf.Sin(t * 21f) * 2.0f * intensity;
+                float shearY = Mathf.Cos(t * 17f) * 1.5f * intensity;
                 _wormholeChromaticCyan.style.translate = new Translate(shearX, shearY, 0f);
-                _wormholeChromaticCyan.style.opacity = Mathf.Clamp01(intensity * (0.48f + pulse * 0.35f) + flash * 0.38f);
+                _wormholeChromaticCyan.style.opacity = Mathf.Min(0.10f, Mathf.Clamp01(intensity * (0.06f + pulse * 0.04f)));
             }
             if (_wormholeChromaticViolet != null)
             {
-                float shearX = -Mathf.Sin(t * 23f) * 5.0f * intensity;
-                float shearY = -Mathf.Cos(t * 19f) * 4.0f * intensity;
+                _wormholeChromaticViolet.style.display = DisplayStyle.Flex;
+                float shearX = -Mathf.Sin(t * 23f) * 2.2f * intensity;
+                float shearY = -Mathf.Cos(t * 19f) * 1.6f * intensity;
                 _wormholeChromaticViolet.style.translate = new Translate(shearX, shearY, 0f);
-                _wormholeChromaticViolet.style.opacity = Mathf.Clamp01(intensity * (0.42f + (1f - pulse) * 0.35f) + flash * 0.30f);
-            }
-
-            // Anel central de horizonte de eventos expandindo na entrada/saída
-            if (_wormholePortalPulseEl != null)
-            {
-                float pScale = Mathf.Lerp(2.35f, 0.38f, Mathf.Clamp01(portalPulse));
-                _wormholePortalPulseEl.style.scale = new Scale(new Vector3(pScale, pScale, 1f));
-                _wormholePortalPulseEl.style.rotate = new Rotate(Angle.Degrees((t * 115f) % 360f));
-                _wormholePortalPulseEl.style.opacity = Mathf.Clamp01(portalPulse * 0.78f);
-            }
-
-            // "O mundo vira luz": clarão ciano-dourado curto e impactante sem lavar a tela em branco
-            if (_wormholeLightFlashEl != null)
-            {
-                float flashOpacity = Mathf.Pow(Mathf.Clamp01(flash), 1.65f) * 0.52f;
-                _wormholeLightFlashEl.style.opacity = flashOpacity;
-                bool isBase = !tel.IsDirectionalWarp && _flightCtrl.IsWormholeBaseReturn;
-                Color flashTintA = isBase
-                    ? new Color(1.00f, 0.86f, 0.44f, 1f)
-                    : new Color(0.56f, 0.94f, 1.00f, 1f);
-                Color flashTintB = isBase
-                    ? new Color(1.00f, 0.97f, 0.84f, 1f)
-                    : new Color(0.96f, 0.99f, 1.00f, 1f);
-                _wormholeLightFlashEl.style.backgroundColor = Color.Lerp(flashTintA, flashTintB, Mathf.Clamp01(flash * 1.15f));
+                _wormholeChromaticViolet.style.opacity = Mathf.Min(0.08f, Mathf.Clamp01(intensity * (0.05f + (1f - pulse) * 0.03f)));
             }
 
             // Banner de telemetria relativística (velocidade crescente ao infinito + Combustível de Dobra finito)
@@ -6260,84 +6119,49 @@ namespace PlanetDiscover.Presentation.UI
             _solarLensFlareEl.AddToClassList("solar-lens-flare-bloom");
             if (flareTex != null)
                 _solarLensFlareEl.style.backgroundImage = new StyleBackground(flareTex);
+            _solarLensFlareEl.style.display = DisplayStyle.None;
+            _solarLensFlareEl.style.opacity = 0f;
             _solarCssRoot.Add(_solarLensFlareEl);
 
             _solarHeatRimOuter = new VisualElement { name = "SolarHeatRimOuter" };
             _solarHeatRimOuter.pickingMode = PickingMode.Ignore;
             _solarHeatRimOuter.AddToClassList("solar-heat-rim-outer");
+            _solarHeatRimOuter.style.display = DisplayStyle.None;
+            _solarHeatRimOuter.style.opacity = 0f;
             _solarCssRoot.Add(_solarHeatRimOuter);
 
             _solarHeatRimInner = new VisualElement { name = "SolarHeatRimInner" };
             _solarHeatRimInner.pickingMode = PickingMode.Ignore;
             _solarHeatRimInner.AddToClassList("solar-heat-rim-inner");
+            _solarHeatRimInner.style.display = DisplayStyle.None;
+            _solarHeatRimInner.style.opacity = 0f;
             _solarCssRoot.Add(_solarHeatRimInner);
         }
 
         private void RefreshSolarCssOverlay(SpaceFlightTelemetry tel)
         {
-            if (_solarCssRoot == null || _flightCtrl == null || _flightCtrl.PhysicsWorld == null) return;
-
-            // Durante o Buraco de Minhoca suprime o brilho solar para não competir com o túnel espaço-tempo
-            float wormholeSuppress = 1f - Mathf.Clamp01(_flightCtrl.WormholeVisualIntensity01 * 1.4f);
-            if (wormholeSuppress <= 0.02f)
-            {
-                _solarCssRoot.EnableInClassList("solar-css-root--active", false);
-                return;
-            }
-
-            var pw = _flightCtrl.PhysicsWorld;
-            var sun = pw.Bodies.Count > 0 ? pw.Bodies[0] : null;
-            float distSun = sun != null ? CosmicVec3.Distance(pw.Ship.Position, sun.Position) : 9999f;
-
-            // 1. Proximidade térmica do Sol gigante (acende aura âmbar/dourada abaixo de 320 m, intensifica na corona)
-            float heatProx = Mathf.Clamp01(1f - (distSun - 95f) / 225f);
-            if (tel.IsInSolarHeatZone) heatProx = Mathf.Max(heatProx, 0.85f);
-
-            // 2. Projeção do Sol na tela para brilho anamórfico suave quando olhando na direção da estrela
-            float lookGlow = 0f;
-            Camera cam = _flightCtrl.FlightCamera;
-            if (cam != null && _solarLensFlareEl != null)
-            {
-                Vector3 vp = cam.WorldToViewportPoint(_flightCtrl.CentralSunWorldPosition);
-                if (vp.z > 1f)
-                {
-                    float dx = vp.x - 0.5f;
-                    float dy = vp.y - 0.5f;
-                    float edgeDist = Mathf.Sqrt(dx * dx + dy * dy);
-                    if (edgeDist < 0.82f)
-                    {
-                        float centerWeight = Mathf.Clamp01(1f - edgeDist / 0.82f);
-                        float distWeight = Mathf.Lerp(0.22f, 0.92f, Mathf.Clamp01(1f - (distSun - 140f) / 2800f));
-                        lookGlow = centerWeight * distWeight * wormholeSuppress;
-
-                        float panelW = _container.resolvedStyle.width > 10f ? _container.resolvedStyle.width : 1920f;
-                        float panelH = _container.resolvedStyle.height > 10f ? _container.resolvedStyle.height : 1080f;
-                        _solarLensFlareEl.style.left = vp.x * panelW;
-                        _solarLensFlareEl.style.top = (1f - vp.y) * panelH;
-                        float flareScale = Mathf.Lerp(0.68f, 1.55f, Mathf.Clamp01(1f - (distSun - 120f) / 2200f));
-                        _solarLensFlareEl.style.scale = new Scale(new Vector3(flareScale, flareScale, 1f));
-                        _solarLensFlareEl.style.rotate = new Rotate(Angle.Degrees((Time.unscaledTime * 6.5f) % 360f));
-                    }
-                }
-            }
-
-            bool showAny = (heatProx * wormholeSuppress > 0.02f) || (lookGlow > 0.02f);
-            _solarCssRoot.EnableInClassList("solar-css-root--active", showAny);
-
-            float t = Time.unscaledTime;
-            float shimmer = 0.86f + 0.14f * Mathf.Sin(t * 4.2f);
-
+            if (_solarCssRoot == null) return;
+            // Solar lens flare bloom and heat rim splashes are disabled so facing the Sun never blinds gameplay.
+            _solarCssRoot.EnableInClassList("solar-css-root--active", false);
             if (_solarLensFlareEl != null)
-                _solarLensFlareEl.style.opacity = Mathf.Clamp01(lookGlow * 0.36f * shimmer);
-
+            {
+                _solarLensFlareEl.style.opacity = 0f;
+                if (_solarLensFlareEl.style.display != DisplayStyle.None)
+                    _solarLensFlareEl.style.display = DisplayStyle.None;
+            }
             if (_solarHeatRimOuter != null)
             {
-                _solarHeatRimOuter.EnableInClassList("solar-heat-rim-outer--hot", tel.IsInSolarHeatZone);
-                _solarHeatRimOuter.style.opacity = Mathf.Clamp01((heatProx * 0.72f + lookGlow * 0.18f) * wormholeSuppress * shimmer);
+                _solarHeatRimOuter.EnableInClassList("solar-heat-rim-outer--hot", false);
+                _solarHeatRimOuter.style.opacity = 0f;
+                if (_solarHeatRimOuter.style.display != DisplayStyle.None)
+                    _solarHeatRimOuter.style.display = DisplayStyle.None;
             }
-
             if (_solarHeatRimInner != null)
-                _solarHeatRimInner.style.opacity = Mathf.Clamp01((heatProx * 0.58f + lookGlow * 0.14f) * wormholeSuppress * (1.0f - (shimmer - 0.86f)));
+            {
+                _solarHeatRimInner.style.opacity = 0f;
+                if (_solarHeatRimInner.style.display != DisplayStyle.None)
+                    _solarHeatRimInner.style.display = DisplayStyle.None;
+            }
         }
 
         private void BuildBlackHoleAndMagneticOverlay()
@@ -6350,21 +6174,41 @@ namespace PlanetDiscover.Presentation.UI
             _magStormRimOuter = new VisualElement { name = "SpaceMagneticStormRimOuter" };
             _magStormRimOuter.pickingMode = PickingMode.Ignore;
             _magStormRimOuter.AddToClassList("mag-storm-rim-outer");
+            _magStormRimOuter.style.left = 0;
+            _magStormRimOuter.style.right = 0;
+            _magStormRimOuter.style.top = 0;
+            _magStormRimOuter.style.bottom = 0;
+            SetBorder(_magStormRimOuter, 4f, new Color(56f / 255f, 226f / 255f, 1f, 0.34f));
             _bhMagOverlayRoot.Add(_magStormRimOuter);
 
             _magStormRimInner = new VisualElement { name = "SpaceMagneticStormRimInner" };
             _magStormRimInner.pickingMode = PickingMode.Ignore;
             _magStormRimInner.AddToClassList("mag-storm-rim-inner");
+            _magStormRimInner.style.left = 0;
+            _magStormRimInner.style.right = 0;
+            _magStormRimInner.style.top = 0;
+            _magStormRimInner.style.bottom = 0;
+            SetBorder(_magStormRimInner, 2f, new Color(114f / 255f, 245f / 255f, 1f, 0.26f));
             _bhMagOverlayRoot.Add(_magStormRimInner);
 
             _bhLensVignetteOuter = new VisualElement { name = "SpaceBlackHoleLensOuter" };
             _bhLensVignetteOuter.pickingMode = PickingMode.Ignore;
             _bhLensVignetteOuter.AddToClassList("bh-lens-vignette-outer");
+            _bhLensVignetteOuter.style.left = 0;
+            _bhLensVignetteOuter.style.right = 0;
+            _bhLensVignetteOuter.style.top = 0;
+            _bhLensVignetteOuter.style.bottom = 0;
+            SetBorder(_bhLensVignetteOuter, 4f, new Color(116f / 255f, 28f / 255f, 224f / 255f, 0.62f));
             _bhMagOverlayRoot.Add(_bhLensVignetteOuter);
 
             _bhLensVignetteInner = new VisualElement { name = "SpaceBlackHoleLensInner" };
             _bhLensVignetteInner.pickingMode = PickingMode.Ignore;
             _bhLensVignetteInner.AddToClassList("bh-lens-vignette-inner");
+            _bhLensVignetteInner.style.left = 0;
+            _bhLensVignetteInner.style.right = 0;
+            _bhLensVignetteInner.style.top = 0;
+            _bhLensVignetteInner.style.bottom = 0;
+            SetBorder(_bhLensVignetteInner, 2f, new Color(1f, 178f / 255f, 72f / 255f, 0.52f));
             _bhMagOverlayRoot.Add(_bhLensVignetteInner);
 
             _bhEscapeBannerWrap = new VisualElement { name = "SpaceBlackHoleEscapeBanner" };
@@ -6417,25 +6261,25 @@ namespace PlanetDiscover.Presentation.UI
 
             float t = Time.unscaledTime;
             float magPulse = 0.78f + 0.22f * Mathf.Sin(t * 7.2f);
-            float magOp = showMagStorm ? Mathf.Clamp01(tel.MagneticFieldNormalized01 * 0.85f) * wormholeSuppress * magPulse : 0f;
+            float magOp = showMagStorm ? Mathf.Clamp(tel.MagneticFieldNormalized01 * 0.16f, 0f, 0.16f) * wormholeSuppress * magPulse : 0f;
 
             if (_magStormRimOuter != null)
             {
                 _magStormRimOuter.EnableInClassList("mag-storm-rim-outer--solar", tel.IsInSolarMagneticStorm && !tel.IsNearBlackHole);
-                _magStormRimOuter.style.opacity = magOp;
+                _magStormRimOuter.style.opacity = Mathf.Clamp(magOp, 0f, 0.16f);
             }
             if (_magStormRimInner != null)
-                _magStormRimInner.style.opacity = magOp * 0.72f;
+                _magStormRimInner.style.opacity = Mathf.Clamp(magOp * 0.72f, 0f, 0.12f);
 
             float bhPulse = 0.80f + 0.20f * Mathf.Sin(t * (tel.IsTrappedInBlackHole ? 11.5f : 5.2f));
-            float bhOp = showBhLens ? Mathf.Clamp01(tel.BlackHoleCaptureIntensity01) * wormholeSuppress * bhPulse : 0f;
+            float bhOp = showBhLens ? Mathf.Clamp(tel.BlackHoleCaptureIntensity01 * 0.16f, 0f, 0.16f) * wormholeSuppress * bhPulse : 0f;
             if (_bhLensVignetteOuter != null)
             {
                 _bhLensVignetteOuter.EnableInClassList("bh-lens-vignette-outer--trapped", tel.IsTrappedInBlackHole);
-                _bhLensVignetteOuter.style.opacity = bhOp;
+                _bhLensVignetteOuter.style.opacity = Mathf.Clamp(bhOp, 0f, 0.16f);
             }
             if (_bhLensVignetteInner != null)
-                _bhLensVignetteInner.style.opacity = bhOp * (tel.IsTrappedInBlackHole ? 0.88f : 0.42f);
+                _bhLensVignetteInner.style.opacity = Mathf.Clamp(bhOp * (tel.IsTrappedInBlackHole ? 0.80f : 0.42f), 0f, 0.13f);
 
             if (_bhEscapeBannerWrap != null)
             {
@@ -6464,16 +6308,22 @@ namespace PlanetDiscover.Presentation.UI
             _mineBlastVignette = new VisualElement { name = "SpaceMineBlastVignette" };
             _mineBlastVignette.pickingMode = PickingMode.Ignore;
             _mineBlastVignette.AddToClassList("mine-blast-vignette");
+            _mineBlastVignette.style.display = DisplayStyle.None;
+            _mineBlastVignette.style.opacity = 0f;
             _mineBlastFxRoot.Add(_mineBlastVignette);
 
             _mineBlastRingOuter = new VisualElement { name = "SpaceMineBlastRingOuter" };
             _mineBlastRingOuter.pickingMode = PickingMode.Ignore;
             _mineBlastRingOuter.AddToClassList("mine-blast-ring-outer");
+            _mineBlastRingOuter.style.display = DisplayStyle.None;
+            _mineBlastRingOuter.style.opacity = 0f;
             _mineBlastFxRoot.Add(_mineBlastRingOuter);
 
             _mineBlastRingInner = new VisualElement { name = "SpaceMineBlastRingInner" };
             _mineBlastRingInner.pickingMode = PickingMode.Ignore;
             _mineBlastRingInner.AddToClassList("mine-blast-ring-inner");
+            _mineBlastRingInner.style.display = DisplayStyle.None;
+            _mineBlastRingInner.style.opacity = 0f;
             _mineBlastFxRoot.Add(_mineBlastRingInner);
 
             _mineBlastBanner = new VisualElement { name = "SpaceMineBlastBanner" };
@@ -6543,12 +6393,11 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // 2. Camada CSS/USS orgânica da Explosão Cromática (Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some)
+            // 2. Keep only the compact banner pill; giant mine blast rings and fullscreen vignette are disabled.
             if (_mineBlastFxRoot == null) return;
             bool hasExplosion = _flightCtrl.HasActiveMineExplosion;
             bool showBanner = _flightCtrl.LastMineExplosionBannerTimer > 0.01f && !string.IsNullOrEmpty(_flightCtrl.LastMineExplosionBannerText);
-            bool anyFx = hasExplosion || showBanner;
-            _mineBlastFxRoot.EnableInClassList("mine-blast-fx-root--active", anyFx);
+            _mineBlastFxRoot.EnableInClassList("mine-blast-fx-root--active", showBanner);
 
             if (_mineBlastBanner != null)
             {
@@ -6568,109 +6417,23 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            if (!hasExplosion)
-            {
-                if (_mineBlastVignette != null) _mineBlastVignette.style.opacity = 0f;
-                if (_mineBlastRingOuter != null) _mineBlastRingOuter.style.opacity = 0f;
-                if (_mineBlastRingInner != null) _mineBlastRingInner.style.opacity = 0f;
-                return;
-            }
-
-            float p = Mathf.Clamp01(_flightCtrl.LatestMineExplosionProgress01);
-            float t = Time.unscaledTime;
-            Color colNow = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(p);
-            Color colLead = SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(Mathf.Clamp01(p + 0.14f));
-
-            // Projeta o ponto da explosão 3D na tela (fallback seguro para o centro do cockpit)
-            float panelW = _container.resolvedStyle.width > 10f ? _container.resolvedStyle.width : 1920f;
-            float panelH = _container.resolvedStyle.height > 10f ? _container.resolvedStyle.height : 1080f;
-            Vector2 blastCenter = new Vector2(panelW * 0.5f, panelH * 0.46f);
-            Camera cam = _flightCtrl.FlightCamera;
-            if (cam != null && TryProjectWorldToPanel(cam, _flightCtrl.LatestMineExplosionWorldPos, out Vector2 projected))
-                blastCenter = projected;
-
-            // Oscilação orgânica suave (evita sensação mecânica/robótica!)
-            float organicWave = 1f + Mathf.Sin(t * 21f + p * 14f) * 0.045f + Mathf.Cos(t * 13f) * 0.03f;
-
-            // Vinheta periférica cromática (pulsa forte em Vermelho/Verde/Roxo e dissolve suavemente no Roxo Escuro -> Preto)
             if (_mineBlastVignette != null)
             {
-                float vigAlpha = p < 0.72f
-                    ? Mathf.Sin(Mathf.Clamp01(p / 0.72f) * Mathf.PI) * 0.56f
-                    : Mathf.Lerp(0.18f, 0f, (p - 0.72f) / 0.28f);
-                Color vigCol = new Color(colNow.r, colNow.g, colNow.b, Mathf.Clamp01(vigAlpha * 1.15f));
-                _mineBlastVignette.style.borderTopColor = vigCol;
-                _mineBlastVignette.style.borderBottomColor = vigCol;
-                _mineBlastVignette.style.borderLeftColor = vigCol;
-                _mineBlastVignette.style.borderRightColor = vigCol;
-                _mineBlastVignette.style.opacity = Mathf.Clamp01(vigAlpha * organicWave);
+                _mineBlastVignette.style.opacity = 0f;
+                if (_mineBlastVignette.style.display != DisplayStyle.None)
+                    _mineBlastVignette.style.display = DisplayStyle.None;
             }
-
-            // Onda externa expansiva: Vermelho -> Verde -> Roxo -> dissipa no Roxo Escuro
             if (_mineBlastRingOuter != null)
             {
-                float outerExpand = Mathf.Lerp(0.20f, 1.92f, 1f - Mathf.Pow(1f - p, 2.3f)) * organicWave;
-                float outerOpacity = p < 0.78f
-                    ? Mathf.Clamp01(Mathf.Sin(Mathf.Clamp01(p / 0.78f) * Mathf.PI) * 0.74f)
-                    : 0f;
-                Color outerRim = new Color(colNow.r, colNow.g, colNow.b, 0.90f);
-                _mineBlastRingOuter.style.left = blastCenter.x;
-                _mineBlastRingOuter.style.top = blastCenter.y;
-                _mineBlastRingOuter.style.scale = new Scale(new Vector3(outerExpand, outerExpand * (0.94f + 0.06f * Mathf.Sin(t * 16f)), 1f));
-                _mineBlastRingOuter.style.rotate = new Rotate(Angle.Degrees((p * 110f + t * 28f) % 360f));
-                _mineBlastRingOuter.style.borderTopColor = outerRim;
-                _mineBlastRingOuter.style.borderBottomColor = outerRim;
-                _mineBlastRingOuter.style.borderLeftColor = outerRim;
-                _mineBlastRingOuter.style.borderRightColor = outerRim;
-                _mineBlastRingOuter.style.opacity = outerOpacity;
+                _mineBlastRingOuter.style.opacity = 0f;
+                if (_mineBlastRingOuter.style.display != DisplayStyle.None)
+                    _mineBlastRingOuter.style.display = DisplayStyle.None;
             }
-
-            // Núcleo interno orgânico: expande (Vermelho -> Verde -> Roxo), contrai (Roxo Escuro) em bolinha PRETA pequena e some!
             if (_mineBlastRingInner != null)
             {
-                float innerScale;
-                if (p < 0.44f)
-                {
-                    float u = p / 0.44f;
-                    innerScale = Mathf.Lerp(0.16f, 1.18f, Mathf.Sin(u * Mathf.PI * 0.5f));
-                }
-                else if (p < 0.84f)
-                {
-                    float u = (p - 0.44f) / 0.40f;
-                    innerScale = Mathf.Lerp(1.18f, 0.14f, u * u);
-                }
-                else
-                {
-                    float u = (p - 0.84f) / 0.16f;
-                    innerScale = Mathf.Lerp(0.14f, 0.03f, u);
-                }
-
-                float innerOpacity = p < 0.88f
-                    ? Mathf.Clamp01(Mathf.SmoothStep(0f, 0.10f, p) * 0.84f)
-                    : Mathf.Lerp(0.84f, 0f, (p - 0.88f) / 0.12f);
-
-                // No colapso (Roxo Escuro -> Preto Pequeno), o miolo enche de preto profundo antes de evaporar
-                float blackFillA = p < 0.60f
-                    ? 0.06f
-                    : (p < 0.90f
-                        ? Mathf.Lerp(0.18f, 0.94f, (p - 0.60f) / 0.30f)
-                        : Mathf.Lerp(0.94f, 0f, (p - 0.90f) / 0.10f));
-                Color innerFill = Color.Lerp(
-                    new Color(colLead.r * 0.25f, colLead.g * 0.25f, colLead.b * 0.25f, blackFillA),
-                    new Color(0.015f, 0.005f, 0.025f, blackFillA),
-                    Mathf.SmoothStep(0.55f, 0.85f, p));
-
-                Color innerRim = new Color(colLead.r, colLead.g, colLead.b, Mathf.Lerp(0.92f, 0.45f, Mathf.SmoothStep(0.75f, 1.0f, p)));
-                _mineBlastRingInner.style.left = blastCenter.x;
-                _mineBlastRingInner.style.top = blastCenter.y;
-                _mineBlastRingInner.style.scale = new Scale(new Vector3(innerScale * organicWave, innerScale / organicWave, 1f));
-                _mineBlastRingInner.style.rotate = new Rotate(Angle.Degrees((-p * 140f - t * 36f) % 360f));
-                _mineBlastRingInner.style.backgroundColor = innerFill;
-                _mineBlastRingInner.style.borderTopColor = innerRim;
-                _mineBlastRingInner.style.borderBottomColor = innerRim;
-                _mineBlastRingInner.style.borderLeftColor = innerRim;
-                _mineBlastRingInner.style.borderRightColor = innerRim;
-                _mineBlastRingInner.style.opacity = innerOpacity;
+                _mineBlastRingInner.style.opacity = 0f;
+                if (_mineBlastRingInner.style.display != DisplayStyle.None)
+                    _mineBlastRingInner.style.display = DisplayStyle.None;
             }
         }
 
@@ -6802,7 +6565,7 @@ namespace PlanetDiscover.Presentation.UI
             float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * pulseSpeed);
 
             if (_rwrVignetteImg != null)
-                _rwrVignetteImg.style.opacity = Mathf.Lerp(0.14f, 0.56f, wave);
+                _rwrVignetteImg.style.opacity = Mathf.Lerp(0.04f, 0.14f, wave);
 
             if (_rwrBanner != null)
             {
@@ -6833,7 +6596,7 @@ namespace PlanetDiscover.Presentation.UI
             _shipCollisionFlashBorder.style.bottom = 0;
             _shipCollisionFlashBorder.style.opacity = 0f;
             _shipCollisionFlashBorder.style.display = DisplayStyle.None;
-            _shipCollisionFlashBorder.style.backgroundColor = new Color(220f / 255f, 42f / 255f, 34f / 255f, 0.11f);
+            _shipCollisionFlashBorder.style.backgroundColor = new Color(220f / 255f, 42f / 255f, 34f / 255f, 0.04f);
             SetBorder(_shipCollisionFlashBorder, 0f, Color.clear);
             _container.Add(_shipCollisionFlashBorder);
         }
@@ -6863,7 +6626,7 @@ namespace PlanetDiscover.Presentation.UI
             float fade = Mathf.Pow(t01, 0.85f);
             float pulse = 0.84f + 0.16f * Mathf.Sin(Time.unscaledTime * 18f);
             float intensity = Mathf.Clamp01(fade * pulse);
-            float borderWidth = Mathf.Lerp(5f, 22f, fade);
+            float borderWidth = Mathf.Lerp(2f, 6f, fade);
 
             Color crimson = new Color(220f / 255f, 42f / 255f, 34f / 255f, 0.80f);
             Color amber = new Color(1.00f, 0.56f, 0.20f, 0.88f);

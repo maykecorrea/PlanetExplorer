@@ -220,10 +220,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(3, linesPt.Count, $"Diálogo PT de {spec.SlotId} deve ter 3 falas.");
                 Assert.AreEqual(3, linesEn.Count, $"Diálogo EN de {spec.SlotId} deve ter 3 falas.");
 
-                Assert.AreEqual(PartyDialogueBoxPanel.ValeriusStoryPortraitKey, linesPt[0].PortraitKey);
+                Assert.AreEqual(portraitId, linesPt[0].PortraitKey);
                 Assert.AreEqual("hero", linesPt[1].PortraitKey);
                 Assert.AreEqual("Kael", linesPt[1].Speaker);
-                Assert.AreEqual(PartyDialogueBoxPanel.ValeriusStoryPortraitKey, linesPt[2].PortraitKey);
+                Assert.AreEqual(portraitId, linesPt[2].PortraitKey);
 
                 for (int i = 0; i < 3; i++)
                 {

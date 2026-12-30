@@ -22,9 +22,19 @@ namespace PlanetDiscover.Presentation
         public const string SunCoronaFlareTexResource = "Textures/VFX/vfx_solar_corona_flare";
         public const string SolarCssUssResource = "UI/SpaceSolarAtmosphere";
 
+        private const float SunInnerCoronaBaseAlpha = 0.24f;
+        private const float SunOuterCoronaBaseAlpha = 0.10f;
+        private const float SunFlareBillboardBaseScale = 1.40f;
+        private const float SunFlareBillboardBaseAlpha = 0.18f;
+        private const float SunPointLightBaseIntensity = 3.4f;
+        private static readonly Color SunFlareBillboardBaseTint = new Color(0.95f, 0.72f, 0.42f, SunFlareBillboardBaseAlpha);
+
         private Transform _sunCoreTransform;
         private Transform _sunCoronaOuter;
         private Transform _sunFlareBillboard;
+        private MeshRenderer _sunCoronaInnerRenderer;
+        private MeshRenderer _sunCoronaOuterRenderer;
+        private MeshRenderer _sunFlareRenderer;
         private Material _sunSurfaceMat;
         private Material _sunCoronaInnerMat;
         private Material _sunCoronaOuterMat;
@@ -104,16 +114,17 @@ namespace PlanetDiscover.Presentation
             var innerMr = innerCoronaGo.AddComponent<MeshRenderer>();
             innerMr.shadowCastingMode = ShadowCastingMode.Off;
             innerMr.receiveShadows = false;
+            _sunCoronaInnerRenderer = innerMr;
             _sunCoronaInnerMat = CreateSolarCoronaMaterial(coronaShader, turbulenceTex,
                 "Mat_SunChromosphereInner",
-                innerHdr: new Color(2.90f, 1.52f, 0.24f, 1f),
-                outerHdr: new Color(1.95f, 0.44f, 0.05f, 1f),
-                tiling: 2.35f, flowSpeed: 0.085f, edgeFalloff: 3.4f, rimPeak: 1.55f, intensity: 1.18f, alpha: 0.84f,
+                innerHdr: new Color(1.12f, 0.59f, 0.10f, 1f),
+                outerHdr: new Color(0.95f, 0.22f, 0.03f, 1f),
+                tiling: 2.35f, flowSpeed: 0.085f, edgeFalloff: 3.4f, rimPeak: 1.55f, intensity: 0.85f, alpha: SunInnerCoronaBaseAlpha,
                 innerRadiusRatio: 1f / innerCoronaScale, streamerStrength: 0.95f, prominenceStrength: 1.25f);
             innerMr.sharedMaterial = _sunCoronaInnerMat;
             _sunCorona = innerCoronaGo.transform;
 
-            // 3. Coroa Solar Externa Fluida (helmet streamers radiais + contra-rotação suave)
+            // 3. Coroa Solar Externa Fluida (helmet streamers radiais + contra-rotacao suave)
             const float outerCoronaScale = 1.44f;
             var outerCoronaGo = new GameObject("SunPlasmaCoronaOuter");
             outerCoronaGo.transform.SetParent(sunGo.transform, false);
@@ -123,36 +134,37 @@ namespace PlanetDiscover.Presentation
             var outerMr = outerCoronaGo.AddComponent<MeshRenderer>();
             outerMr.shadowCastingMode = ShadowCastingMode.Off;
             outerMr.receiveShadows = false;
+            _sunCoronaOuterRenderer = outerMr;
             _sunCoronaOuterMat = CreateSolarCoronaMaterial(coronaShader, turbulenceTex,
                 "Mat_SunCoronaOuter",
-                innerHdr: new Color(2.35f, 0.96f, 0.14f, 1f),
-                outerHdr: new Color(1.35f, 0.24f, 0.02f, 1f),
-                tiling: 1.75f, flowSpeed: -0.055f, edgeFalloff: 4.2f, rimPeak: 1.85f, intensity: 0.94f, alpha: 0.58f,
+                innerHdr: new Color(0.96f, 0.42f, 0.07f, 1f),
+                outerHdr: new Color(0.72f, 0.14f, 0.02f, 1f),
+                tiling: 1.75f, flowSpeed: -0.055f, edgeFalloff: 4.2f, rimPeak: 1.85f, intensity: 0.65f, alpha: SunOuterCoronaBaseAlpha,
                 innerRadiusRatio: 1f / outerCoronaScale, streamerStrength: 1.45f, prominenceStrength: 0.72f);
             outerMr.sharedMaterial = _sunCoronaOuterMat;
             _sunCoronaOuter = outerCoronaGo.transform;
 
-            // 4. Billboard Radial de Proeminências & Raios da Coroa (ZTest LEqual -> Sol 3D oclui o centro, proeminências abraçam o limbo!)
+            // 4. Billboard Radial de Proeminencias & Raios da Coroa (compacto e sutil para nao ofuscar a tela)
             _sunFlareMat = CreateAdditiveSolarBillboardMaterial(coronaFlareTex);
             var flareGo = CreateMeshVisualObject("SunRadialCoronaBillboard", sunGo.transform, GetOrCreateUnitQuadMesh(), _sunFlareMat);
             flareGo.transform.localPosition = Vector3.zero;
-            // Calibrado sobre o raio normalizado 0.350 do anel de raízes de proeminências em vfx_solar_corona_flare.png (1 / 0.350 ≈ 2.86)
-            flareGo.transform.localScale = Vector3.one * 2.86f;
+            flareGo.transform.localScale = Vector3.one * SunFlareBillboardBaseScale;
             _sunFlareBillboard = flareGo.transform;
+            _sunFlareRenderer = flareGo.GetComponent<MeshRenderer>();
 
-            // 5. Partículas 3D de Erupções & Proeminências na Superfície do Sol
+            // 5. Particulas 3D de Erupcoes & Proeminencias na Superficie do Sol
             _sunProminenceParticles = CreateSolarProminenceParticles(sunGo.transform);
 
-            // 6. Partículas 3D de Vento Solar & Faíscas da Coroa
+            // 6. Particulas 3D de Vento Solar & Faiscas da Coroa
             _sunWindParticles = CreateSolarWindParticles(sunGo.transform);
 
-            // 7. Luz Principal Estelar do Sistema (escala coerente com o sistema 5x e sem wash-out perto do Sol)
+            // 7. Luz Principal Estelar do Sistema (intensidade contida para evitar estourar a tela)
             var lightGo = new GameObject("SolarPointLight");
             lightGo.transform.SetParent(sunGo.transform, false);
             _sunPointLight = lightGo.AddComponent<Light>();
             _sunPointLight.type = LightType.Point;
             _sunPointLight.color = new Color(1.00f, 0.91f, 0.74f);
-            _sunPointLight.intensity = 6.2f;
+            _sunPointLight.intensity = SunPointLightBaseIntensity;
             _sunPointLight.range = 160000f;
             _sunPointLight.shadows = LightShadows.None;
         }
@@ -183,7 +195,7 @@ namespace PlanetDiscover.Presentation
 
             var fallback = CreateAdditiveSolarBillboardMaterial(CreateSoftSpaceDustTexture());
             fallback.name = matName;
-            if (fallback.HasProperty("_BaseColor")) fallback.SetColor("_BaseColor", new Color(1.00f, 0.56f, 0.12f, 0.28f));
+            if (fallback.HasProperty("_BaseColor")) fallback.SetColor("_BaseColor", new Color(0.95f, 0.56f, 0.16f, alpha));
             return fallback;
         }
 
@@ -198,7 +210,7 @@ namespace PlanetDiscover.Presentation
                 mat.mainTexture = tex;
                 if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
             }
-            Color hdrTint = new Color(1.35f, 0.96f, 0.52f, 0.92f);
+            Color hdrTint = SunFlareBillboardBaseTint;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", hdrTint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", hdrTint);
             if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
@@ -359,11 +371,24 @@ namespace PlanetDiscover.Presentation
             if (_sunCoronaOuter != null)
                 _sunCoronaOuter.Rotate(new Vector3(-0.14f, -1f, 0.12f).normalized, 3.1f * dt, Space.Self);
 
-            // Orienta suavemente o billboard radial da coroa solar para a câmera com giro orgânico dos raios
+            // Suprime coroas e billboard suavemente quando a camera chega perto do Sol (< 2.2x raio)
+            Camera cam = FlightCamera;
+            float coronaNearFade = 1f;
+            if (cam != null)
+            {
+                float sunRadius = Mathf.Max(1f, _sunCoreTransform.lossyScale.x * 0.5f);
+                float camDist = Vector3.Distance(cam.transform.position, _sunCoreTransform.position);
+                float t = Mathf.InverseLerp(sunRadius * 1.25f, sunRadius * 2.2f, camDist);
+                coronaNearFade = t * t * (3f - 2f * t);
+            }
+            ApplyCoronaMaterialFade(_sunCoronaInnerMat, _sunCoronaInnerRenderer, SunInnerCoronaBaseAlpha * coronaNearFade);
+            ApplyCoronaMaterialFade(_sunCoronaOuterMat, _sunCoronaOuterRenderer, SunOuterCoronaBaseAlpha * coronaNearFade);
+            ApplyBillboardMaterialFade(_sunFlareMat, _sunFlareRenderer, SunFlareBillboardBaseAlpha * coronaNearFade);
+
+            // Orienta suavemente o billboard radial da coroa solar para a camera com giro organico dos raios
             if (_sunFlareBillboard != null)
             {
                 _sunFlareRollDeg = (_sunFlareRollDeg + 3.2f * dt) % 360f;
-                Camera cam = FlightCamera;
                 if (cam != null)
                 {
                     Vector3 toCam = (cam.transform.position - _sunFlareBillboard.position);
@@ -374,14 +399,41 @@ namespace PlanetDiscover.Presentation
                     }
                 }
                 float breathe = 1.0f + Mathf.Sin(Time.time * 1.45f) * 0.035f;
-                _sunFlareBillboard.localScale = Vector3.one * (2.86f * breathe);
+                _sunFlareBillboard.localScale = Vector3.one * (SunFlareBillboardBaseScale * breathe);
             }
 
-            // Respiração sutil da luminosidade solar
+            // Respiracao sutil da luminosidade solar (teto estrito em 3.4)
             if (_sunPointLight != null)
             {
-                _sunPointLight.intensity = 6.15f + Mathf.Sin(Time.time * 1.9f) * 0.34f;
+                _sunPointLight.intensity = (SunPointLightBaseIntensity - 0.12f) + Mathf.Sin(Time.time * 1.9f) * 0.12f;
             }
+        }
+
+        private static void ApplyCoronaMaterialFade(Material mat, MeshRenderer renderer, float alpha)
+        {
+            if (renderer != null)
+                renderer.enabled = alpha > 0.001f;
+            if (mat == null) return;
+            if (mat.HasProperty("_Alpha"))
+            {
+                mat.SetFloat("_Alpha", alpha);
+            }
+            else
+            {
+                Color tint = new Color(0.95f, 0.56f, 0.16f, alpha);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            }
+        }
+
+        private static void ApplyBillboardMaterialFade(Material mat, MeshRenderer renderer, float alpha)
+        {
+            if (renderer != null)
+                renderer.enabled = alpha > 0.001f;
+            if (mat == null) return;
+            Color tint = new Color(SunFlareBillboardBaseTint.r, SunFlareBillboardBaseTint.g, SunFlareBillboardBaseTint.b, alpha);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
         }
 
         /// <summary>

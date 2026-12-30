@@ -232,7 +232,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             if (!string.IsNullOrWhiteSpace(slotId) && NpcDialogueCatalog.TryGetValue(slotId.Trim(), out var entry))
                 return entry.PortraitId;
-            return "fd78da61";
+            return "";
         }
 
         public static List<Chapter01DialogueLine> BuildNpcDialogueLines(
@@ -251,12 +251,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (spec != null && !string.IsNullOrWhiteSpace(spec.SlotId) &&
                 NpcDialogueCatalog.TryGetValue(spec.SlotId.Trim(), out var entry))
             {
+                string npcPortraitKey = entry.PortraitId ?? "";
                 return new List<Chapter01DialogueLine>(3)
                 {
                     new Chapter01DialogueLine
                     {
                         Speaker = npcSpeaker,
-                        PortraitKey = PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                        PortraitKey = npcPortraitKey,
                         Text = LocalizationCatalog.T(entry.GreetingPt, entry.GreetingEn, lang),
                         VideoCueId = null
                     },
@@ -270,13 +271,14 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     new Chapter01DialogueLine
                     {
                         Speaker = npcSpeaker,
-                        PortraitKey = PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                        PortraitKey = npcPortraitKey,
                         Text = LocalizationCatalog.T(entry.ClosingPt, entry.ClosingEn, lang),
                         VideoCueId = null
                     }
                 };
             }
 
+            string fallbackPortraitKey = ResolveNpcPortraitId(spec != null ? spec.SlotId : null);
             string fallbackPt = spec != null && !string.IsNullOrWhiteSpace(spec.NpcDialoguePt)
                 ? spec.NpcDialoguePt
                 : "Bem-vindo aos 9 distritos estelares de Áurea-Nexo.";
@@ -289,7 +291,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 new Chapter01DialogueLine
                 {
                     Speaker = npcSpeaker,
-                    PortraitKey = PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                    PortraitKey = fallbackPortraitKey,
                     Text = LocalizationCatalog.T(fallbackPt, fallbackEn, lang),
                     VideoCueId = null
                 },
@@ -303,7 +305,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 new Chapter01DialogueLine
                 {
                     Speaker = npcSpeaker,
-                    PortraitKey = PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                    PortraitKey = fallbackPortraitKey,
                     Text = LocalizationCatalog.T("Que a luz dos oito obeliscos guie sua jornada.", "May the light of the eight obelisks guide your journey.", lang),
                     VideoCueId = null
                 }
@@ -518,13 +520,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
 
             string portraitId = ResolveNpcPortraitId(st.Spec.SlotId);
-            Texture2D npcTex = CharacterPortraitView.LoadPreferred(portraitId);
+            Texture2D npcTex = string.IsNullOrEmpty(portraitId) ? null : CharacterPortraitView.LoadPreferred(portraitId);
             Texture2D heroTex = LoadHeroPortrait2DForDialogue();
             string heroName = ResolveHeroDisplayNameForDialogue();
             GameLanguage lang = ResolveCityLanguage();
 
             panel.SetLanguage(lang);
-            panel.SetPortraits(npcTex, heroTex, heroName);
+            panel.SetPortraits(npcTex, heroTex, heroName, portraitId);
             _activeNpcDialogueStation = st;
             _activeNpcDialogueLines = BuildNpcDialogueLines(st.Spec, heroName, lang);
             _activeNpcDialogueIndex = 0;

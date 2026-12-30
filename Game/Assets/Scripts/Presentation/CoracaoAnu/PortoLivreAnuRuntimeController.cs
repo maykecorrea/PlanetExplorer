@@ -30,6 +30,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         public string DisplayNameEn = "";
         public string DialogueBodyPt = "";
         public string DialogueBodyEn = "";
+        public string PortraitKey = "";
         public float SearchRadiusMeters = 4.6f;
         public float VisualSearchRadiusMeters => Mathf.Max(0.8f, SearchRadiusMeters);
     }
@@ -350,7 +351,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 $"Monumento: {PortoLivreAnuWorldData.GetMonumentTitlePt(ActiveMonumentId)}",
                 $"Monument: {PortoLivreAnuWorldData.GetMonumentTitleEn(ActiveMonumentId)}",
                 CoracaoAnuDialogueCatalog.GetMonumentDescription(ActiveMonumentId, false),
-                CoracaoAnuDialogueCatalog.GetMonumentDescription(ActiveMonumentId, true), 6.8f);
+                CoracaoAnuDialogueCatalog.GetMonumentDescription(ActiveMonumentId, true), 6.8f,
+                portraitKey: "cronicas_de_anu");
             AddPointLight(monGo.transform, "MonumentGlow", new Vector3(0f, 5.2f, 0f),
                 ActiveMonumentId == CoracaoAnuIds.MonumentVyrFlowerId ? new Color(0.32f, 0.98f, 0.68f) : new Color(1.00f, 0.86f, 0.36f), 4.4f, 40f);
 
@@ -359,14 +361,16 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             float memY = PortoLivreAnuWorldData.SampleTerrainVisualY(memX, memZ);
             var memGo = _loader.SpawnStandaloneModel(root.transform, "MemorialPedraAnu", "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk", new Vector3(memX, memY, memZ), 25f, 7.2f, true, true);
             AddStation(memGo, PortoLivreInteractKind.StoneMemorial, "memorial_anu",
-                "Memorial de Pedra de ANU (Epitafios)", "Stone Memorial of ANU (Epitaphs)", "", "", 5.8f);
+                "Memorial de Pedra de ANU (Epitafios)", "Stone Memorial of ANU (Epitaphs)", "", "", 5.8f,
+                portraitKey: "cronicas_de_anu");
 
             // 3. Pinaculo Astral: Portal Pos-Jogo das 22 Supremas Divindades (Norte)
             float dX = 0f, dZ = 360f;
             float dY = PortoLivreAnuWorldData.SampleTerrainVisualY(dX, dZ);
             var deitiesGo = _loader.SpawnStandaloneModel(root.transform, "Portal_22SupremasDivindades", "Models/AureaNexo/Architecture/door_cosmic_portal_arch", new Vector3(dX, dY, dZ), 180f, 10.5f, true, true);
             AddStation(deitiesGo, PortoLivreInteractKind.SupremeDeitiesPortal, "portal_22_deities",
-                "Portal Pos-Jogo: 22 Supremas Divindades", "Post-Game Portal: 22 Supreme Deities", "", "", 6.8f);
+                "Portal Pos-Jogo: 22 Supremas Divindades", "Post-Game Portal: 22 Supreme Deities", "", "", 6.8f,
+                portraitKey: "cronicas_de_anu");
             PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(deitiesGo, EtherealMistTheme.CosmicPortal, 1.35f, 0.95f);
 
             // 4. Cais Sul: Portal de retorno a Nave-Mae
@@ -404,7 +408,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 var hGo = _loader.SpawnStandaloneModel(crewHost.transform, "Crew_" + h.HeroKey, h.ModelResourcePath, new Vector3(h.PosX, hy, h.PosZ), h.YawDegrees, 1.85f, false, true);
                 AddStation(hGo, PortoLivreInteractKind.CrewHero, h.HeroKey,
                     $"{h.DisplayNamePt} ({h.RolePt})", $"{h.DisplayNameEn} ({h.RoleEn})",
-                    h.EpilogueLinePt, h.EpilogueLineEn, 4.2f);
+                    h.EpilogueLinePt, h.EpilogueLineEn, 4.2f,
+                    portraitKey: h.HeroKey);
             }
 
             // 7. NPCs Ancora Vivos - spawnados dinamicamente SOMENTE para os salvos!
@@ -610,18 +615,21 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 float ny = PortoLivreAnuWorldData.SampleTerrainVisualY(spec.PosX, spec.PosZ);
                 var npcGo = _loader.SpawnStandaloneModel(host.transform, "SavedAnchor_" + spec.AnchorNpcId, spec.ModelResourcePath, new Vector3(spec.PosX, ny, spec.PosZ), spec.YawDegrees, 1.85f, false, true);
                 string note = !string.IsNullOrWhiteSpace(rec.NoteOrEpitaph) ? rec.NoteOrEpitaph : $"{spec.DisplayNamePt} vive livre no Porto de ANU.";
+                // Leave PortraitKey empty so LoadForDialogueSpeaker is not shadowed by cronicas_de_anu.
                 AddStation(npcGo, PortoLivreInteractKind.SavedAnchorNpc, spec.AnchorNpcId,
-                    $"{spec.DisplayNamePt} (Salvo)", $"{spec.DisplayNameEn} (Saved)", note, note, 4.2f);
+                    $"{spec.DisplayNamePt} (Salvo)", $"{spec.DisplayNameEn} (Saved)", note, note, 4.2f,
+                    portraitKey: "");
                 SpawnedSavedAnchorCount++;
             }
         }
 
-        private void AddStation(GameObject go, PortoLivreInteractKind kind, string refId, string namePt, string nameEn, string bodyPt, string bodyEn, float radius)
+        private void AddStation(GameObject go, PortoLivreInteractKind kind, string refId, string namePt, string nameEn, string bodyPt, string bodyEn, float radius, string portraitKey = "")
         {
             var st = go.AddComponent<PortoLivreInteractableStation>();
             st.Kind = kind; st.RefId = refId;
             st.DisplayNamePt = namePt; st.DisplayNameEn = nameEn;
             st.DialogueBodyPt = bodyPt; st.DialogueBodyEn = bodyEn;
+            st.PortraitKey = portraitKey ?? "";
             st.SearchRadiusMeters = radius;
             _interactables.Add(st);
         }
@@ -874,9 +882,19 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     ActivateCheckpoint(st.RefId, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt);
                     break;
                 case PortoLivreInteractKind.MonumentInspect:
+                    OpenModal(
+                        IsEnglish ? st.DisplayNameEn : st.DisplayNamePt,
+                        IsEnglish ? st.DialogueBodyEn : st.DialogueBodyPt,
+                        null,
+                        portraitKey: "cronicas_de_anu");
+                    break;
                 case PortoLivreInteractKind.CrewHero:
                 case PortoLivreInteractKind.SavedAnchorNpc:
-                    OpenModal(IsEnglish ? st.DisplayNameEn : st.DisplayNamePt, IsEnglish ? st.DialogueBodyEn : st.DialogueBodyPt, null);
+                    OpenModal(
+                        IsEnglish ? st.DisplayNameEn : st.DisplayNamePt,
+                        IsEnglish ? st.DialogueBodyEn : st.DialogueBodyPt,
+                        null,
+                        portraitKey: st.PortraitKey);
                     break;
                 case PortoLivreInteractKind.StoneMemorial:
                     OpenStoneMemorialModal();
@@ -916,7 +934,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             OpenModal(
                 LocalizationCatalog.T("Memorial de Pedra de ANU", "Stone Memorial of ANU"),
                 sb.ToString(),
-                null);
+                null,
+                portraitKey: "cronicas_de_anu");
         }
 
         private void OpenSupremeDeitiesPortalModal()
@@ -981,7 +1000,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             OpenModal(
                 LocalizationCatalog.T("✦ Portal Pos-Jogo - 22 Supremas Divindades", "✦ Post-Game Portal - 22 Supreme Deities"),
                 sb.ToString(),
-                btns);
+                btns,
+                portraitKey: "cronicas_de_anu");
         }
 
         private void ActivateCheckpoint(string cpId, string label)
@@ -1162,7 +1182,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             });
         }
 
-        private void OpenModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "cronicas_de_anu")
+        private void OpenModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             if (_dialogueModal == null)
             {
@@ -1171,7 +1191,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
             _modalOpen = true;
             UIInputBlocker.SetModalOpen("porto_livre_modal", true);
-            _dialogueModal.ShowInteractiveDialogue(title, portraitKey, body, buttons ?? new List<(string, Action)>(), () =>
+            _dialogueModal.ShowInteractiveDialogue(title, portraitKey ?? "", body, buttons ?? new List<(string, Action)>(), () =>
             {
                 _modalOpen = false;
                 UIInputBlocker.SetModalOpen("porto_livre_modal", false);

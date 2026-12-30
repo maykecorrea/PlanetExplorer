@@ -179,6 +179,8 @@ namespace PlanetDiscover.Presentation
             public Color EndColor;
             public bool FaceCamera;
             public float LightStartIntensity;
+            public Renderer CachedRenderer;
+            public bool RendererResolved;
         }
 
         private sealed class ScheduledPhaseFx
@@ -781,25 +783,25 @@ namespace PlanetDiscover.Presentation
             _cameraShakeTimer = 0.28f;
             _cameraShakePower = 0.28f;
 
-            // Fase 2: Abertura da Fenda Quântica diante da proa
+            // Fase 2: Abertura sutil da Fenda Quântica diante da proa (sem cegar a tela)
             SchedulePhaseFx(0.10f, () =>
             {
                 if (_shipRoot == null) return;
                 Transform t = _shipRoot.transform;
                 SpawnSpaceShockwaveRing(t.position + t.forward * 9.5f, t.rotation,
-                    new Color(0.76f, 0.36f, 1.00f), 1.8f, 20.0f, 0.62f);
-                SpawnStarFlash(t.position + t.forward * 9.5f, new Color(1.00f, 0.84f, 0.36f), 6.5f, 0.32f, lightIntensity: 7.0f);
+                    new Color(0.76f, 0.36f, 1.00f), 0.9f, 3.8f, 0.42f, maxAlpha: 0.22f);
+                SpawnStarFlash(t.position + t.forward * 9.5f, new Color(1.00f, 0.84f, 0.36f), 2.8f, 0.22f, lightIntensity: 1.8f, maxAlpha: 0.22f);
             });
 
-            // Fase 4: Salto & Onda de Distorção Dupla
+            // Fase 4: Salto & Onda de Distorção Dupla compacta
             SchedulePhaseFx(0.26f, () =>
             {
                 if (_shipRoot == null) return;
                 Transform t = _shipRoot.transform;
                 SpawnSpaceShockwaveRing(t.position - t.forward * 3.0f, t.rotation,
-                    new Color(0.22f, 0.94f, 1.00f), 1.5f, 16.5f, 0.50f);
+                    new Color(0.22f, 0.94f, 1.00f), 0.8f, 3.6f, 0.36f, maxAlpha: 0.22f);
                 SpawnSpaceShockwaveRing(t.position, t.rotation,
-                    new Color(1.00f, 0.76f, 0.24f), 1.2f, 13.0f, 0.42f);
+                    new Color(1.00f, 0.76f, 0.24f), 0.6f, 3.2f, 0.32f, maxAlpha: 0.20f);
             });
         }
 
@@ -4515,15 +4517,29 @@ namespace PlanetDiscover.Presentation
                 _impactStarTex = Resources.Load<Texture2D>("Textures/VFX/vfx_07_impact_star") ?? CreateSoftSpaceDustTexture();
         }
 
-        private void SpawnSpaceShockwaveRing(Vector3 worldPos, Quaternion rot, Color color, float startScale, float endScale, float duration)
+        private static float ComputeVfxCameraFade(Camera cam, Vector3 worldPos)
+        {
+            if (cam == null) return 1f;
+            float camDist = Vector3.Distance(cam.transform.position, worldPos);
+            return Mathf.Clamp01((camDist - 18f) / 24f);
+        }
+
+        private void SpawnSpaceShockwaveRing(Vector3 worldPos, Quaternion rot, Color color, float startScale, float endScale, float duration, float maxAlpha = 0.30f)
         {
             if (_worldRoot == null) return;
             EnsureSpaceCombatTextures();
-            var mat = CreateBillboardAdditiveMat(_shockwaveRingTex, color * 2.2f);
+            float clampedAlpha = Mathf.Clamp(maxAlpha, 0f, 0.32f);
+            float camFade = ComputeVfxCameraFade(FlightCamera, worldPos);
+            Color startCol = new Color(color.r * 1.18f, color.g * 1.18f, color.b * 1.18f, clampedAlpha);
+            Color matCol = new Color(startCol.r, startCol.g, startCol.b, clampedAlpha * camFade);
+            var mat = CreateBillboardAdditiveMat(_shockwaveRingTex, matCol);
             var quad = CreateMeshVisualObject("SpaceShockwaveRingVfx", _worldRoot, GetOrCreateUnitQuadMesh(), mat);
             quad.transform.position = worldPos;
             quad.transform.rotation = rot;
             quad.transform.localScale = Vector3.one * startScale;
+            Renderer cachedRenderer = quad.GetComponent<Renderer>();
+            if (cachedRenderer != null)
+                cachedRenderer.enabled = camFade > 0.02f;
 
             _transientVfx.Add(new TransientSpaceVfx
             {
@@ -4533,29 +4549,42 @@ namespace PlanetDiscover.Presentation
                 Duration = Mathf.Max(0.08f, duration),
                 StartScale = startScale,
                 EndScale = endScale,
-                StartColor = new Color(color.r * 2.4f, color.g * 2.4f, color.b * 2.4f, 0.95f),
-                EndColor = new Color(color.r, color.g, color.b, 0f),
-                FaceCamera = rot == Quaternion.identity
+                StartColor = startCol,
+                EndColor = new Color(color.r * 0.7f, color.g * 0.7f, color.b * 0.7f, 0f),
+                FaceCamera = rot == Quaternion.identity,
+                CachedRenderer = cachedRenderer,
+                RendererResolved = true
             });
         }
 
-        private void SpawnStarFlash(Vector3 worldPos, Color color, float scale, float duration, float lightIntensity)
+        private void SpawnStarFlash(Vector3 worldPos, Color color, float scale, float duration, float lightIntensity, float maxAlpha = 0.42f)
         {
             if (_worldRoot == null) return;
             EnsureSpaceCombatTextures();
-            var mat = CreateBillboardAdditiveMat(_impactStarTex, color * 2.8f);
+            float clampedAlpha = Mathf.Clamp(maxAlpha, 0f, 0.48f);
+            float clampedScale = Mathf.Max(0.1f, scale);
+            float endScale = Mathf.Min(clampedScale * 1.35f, 4.2f);
+            float startScale = Mathf.Min(clampedScale * 0.45f, endScale * 0.55f);
+            float clampedLight = Mathf.Min(Mathf.Max(0f, lightIntensity), 3.0f);
+            float camFade = ComputeVfxCameraFade(FlightCamera, worldPos);
+            Color startCol = new Color(color.r * 1.25f, color.g * 1.25f, color.b * 1.25f, clampedAlpha);
+            Color matCol = new Color(startCol.r, startCol.g, startCol.b, clampedAlpha * camFade);
+            var mat = CreateBillboardAdditiveMat(_impactStarTex, matCol);
             var quad = CreateMeshVisualObject("SpaceStarFlashVfx", _worldRoot, GetOrCreateUnitQuadMesh(), mat);
             quad.transform.position = worldPos;
-            quad.transform.localScale = Vector3.one * (scale * 0.45f);
+            quad.transform.localScale = Vector3.one * startScale;
+            Renderer cachedRenderer = quad.GetComponent<Renderer>();
+            if (cachedRenderer != null)
+                cachedRenderer.enabled = camFade > 0.02f;
 
             Light pt = null;
-            if (lightIntensity > 0.05f)
+            if (clampedLight > 0.05f)
             {
                 pt = quad.AddComponent<Light>();
                 pt.type = LightType.Point;
                 pt.color = color;
-                pt.intensity = lightIntensity;
-                pt.range = Mathf.Max(14f, scale * 6f);
+                pt.intensity = clampedLight * camFade;
+                pt.range = Mathf.Min(Mathf.Max(8f, clampedScale * 4f), 20f);
                 pt.shadows = LightShadows.None;
             }
 
@@ -4564,14 +4593,16 @@ namespace PlanetDiscover.Presentation
                 Go = quad,
                 Mat = mat,
                 FlashLight = pt,
-                LightStartIntensity = lightIntensity,
+                LightStartIntensity = clampedLight,
                 Age = 0f,
                 Duration = Mathf.Max(0.06f, duration),
-                StartScale = scale * 0.45f,
-                EndScale = scale * 1.45f,
-                StartColor = new Color(color.r * 3.0f, color.g * 3.0f, color.b * 3.0f, 1f),
-                EndColor = new Color(color.r, color.g, color.b, 0f),
-                FaceCamera = true
+                StartScale = startScale,
+                EndScale = endScale,
+                StartColor = startCol,
+                EndColor = new Color(color.r * 0.8f, color.g * 0.8f, color.b * 0.8f, 0f),
+                FaceCamera = true,
+                CachedRenderer = cachedRenderer,
+                RendererResolved = true
             });
         }
 
@@ -4653,36 +4684,51 @@ namespace PlanetDiscover.Presentation
             EnsureSpaceCombatTextures();
             Mesh sphereMesh = GetOrCreateCachedSmoothSphereMesh(20, 14);
             Texture2D softTex = CreateSoftSpaceDustTexture();
+            float camFade = ComputeVfxCameraFade(FlightCamera, worldPos);
+            bool showRenderers = camFade > 0.02f;
 
-            // 1A. Núcleo branco-quente de detonação (flash térmico ultrarrápido!)
-            var hotCoreMat = CreateBillboardAdditiveMat(softTex, new Color(4.6f, 4.0f, 2.4f, 1f));
+            // 1A. Núcleo quente compacto e suave (sem cegar a tela)
+            Color hotStartCol = new Color(1.38f, 1.22f, 0.78f, 0.46f);
+            Color hotMatCol = new Color(hotStartCol.r, hotStartCol.g, hotStartCol.b, hotStartCol.a * camFade);
+            var hotCoreMat = CreateBillboardAdditiveMat(softTex, hotMatCol);
             var hotCoreGo = CreateMeshVisualObject("SpaceExplosionHotCore", _worldRoot, sphereMesh, hotCoreMat);
             hotCoreGo.transform.position = worldPos;
-            hotCoreGo.transform.localScale = Vector3.one * (0.45f * scale);
+            hotCoreGo.transform.localScale = Vector3.one * (0.32f * scale);
+            Renderer hotCoreRenderer = hotCoreGo.GetComponent<Renderer>();
+            if (hotCoreRenderer != null)
+                hotCoreRenderer.enabled = showRenderers;
             _transientVfx.Add(new TransientSpaceVfx
             {
                 Go = hotCoreGo,
                 Mat = hotCoreMat,
                 Age = 0f,
-                Duration = isBossExplosion ? 0.34f : 0.22f,
-                StartScale = 0.45f * scale,
-                EndScale = 3.2f * scale,
-                StartColor = new Color(4.8f, 4.3f, 2.8f, 1f),
-                EndColor = new Color(2.6f, 1.1f, 0.25f, 0f),
-                FaceCamera = false
+                Duration = isBossExplosion ? 0.24f : 0.18f,
+                StartScale = 0.32f * scale,
+                EndScale = (isBossExplosion ? 1.55f : 1.30f) * scale,
+                StartColor = hotStartCol,
+                EndColor = new Color(1.0f, 0.45f, 0.10f, 0f),
+                FaceCamera = false,
+                CachedRenderer = hotCoreRenderer,
+                RendererResolved = true
             });
 
-            // 1B. Bola de fogo expansiva ouro -> laranja ígneo -> brasa escura (camada volumétrica principal)
-            var fireMat = CreateBillboardAdditiveMat(softTex, new Color(3.6f, 2.0f, 0.6f, 1f));
+            // 1B. Bola de fogo expansiva compacta e translúcida
+            Color fireStartCol = new Color(1.18f, 0.76f, 0.26f, 0.35f);
+            Color fireMatCol = new Color(fireStartCol.r, fireStartCol.g, fireStartCol.b, fireStartCol.a * camFade);
+            var fireMat = CreateBillboardAdditiveMat(softTex, fireMatCol);
             var coreSphere = CreateMeshVisualObject("SpaceExplosionCore", _worldRoot, sphereMesh, fireMat);
             coreSphere.transform.position = worldPos;
-            coreSphere.transform.localScale = Vector3.one * (0.8f * scale);
+            coreSphere.transform.localScale = Vector3.one * (0.48f * scale);
+            Renderer coreRenderer = coreSphere.GetComponent<Renderer>();
+            if (coreRenderer != null)
+                coreRenderer.enabled = showRenderers;
 
+            float lightStart = isBossExplosion ? 3.2f : 2.1f;
             var flashLight = coreSphere.AddComponent<Light>();
             flashLight.type = LightType.Point;
             flashLight.color = isBossExplosion ? new Color(1.00f, 0.62f, 0.24f) : new Color(1.00f, 0.74f, 0.28f);
-            flashLight.intensity = isBossExplosion ? 12f : 7.0f;
-            flashLight.range = 38f * scale;
+            flashLight.intensity = lightStart * camFade;
+            flashLight.range = 18f * scale;
             flashLight.shadows = LightShadows.None;
 
             _transientVfx.Add(new TransientSpaceVfx
@@ -4690,33 +4736,35 @@ namespace PlanetDiscover.Presentation
                 Go = coreSphere,
                 Mat = fireMat,
                 FlashLight = flashLight,
-                LightStartIntensity = flashLight.intensity,
+                LightStartIntensity = lightStart,
                 Age = 0f,
-                Duration = isBossExplosion ? 0.92f : 0.60f,
-                StartScale = 0.8f * scale,
-                EndScale = (isBossExplosion ? 7.4f : 6.4f) * scale,
-                StartColor = new Color(3.8f, 2.6f, 0.95f, 1f),
-                EndColor = new Color(1.1f, 0.18f, 0.03f, 0f),
-                FaceCamera = false
+                Duration = isBossExplosion ? 0.64f : 0.46f,
+                StartScale = 0.48f * scale,
+                EndScale = (isBossExplosion ? 2.75f : 2.35f) * scale,
+                StartColor = fireStartCol,
+                EndColor = new Color(0.55f, 0.10f, 0.02f, 0f),
+                FaceCamera = false,
+                CachedRenderer = coreRenderer,
+                RendererResolved = true
             });
 
-            // 2. Clarão estrela central
-            SpawnStarFlash(worldPos, new Color(1.00f, 0.86f, 0.40f), 5.8f * scale, 0.34f, 0f);
+            // 2. Clarão estrela central compacto (<= 2.2 * scale, HDR <= 1.3)
+            SpawnStarFlash(worldPos, new Color(1.00f, 0.84f, 0.42f), 1.45f * scale, 0.22f, 0f, maxAlpha: 0.36f);
 
-            // 3. Ondas de choque em camadas (equatorial + inclinada + onda terciária para Boss/Apex!)
-            SpawnSpaceShockwaveRing(worldPos, Quaternion.identity, new Color(1.00f, 0.68f, 0.18f), 1.0f * scale, 13.8f * scale, 0.58f);
-            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(68f, -32f, 14f), new Color(1.00f, 0.42f, 0.16f), 0.75f * scale, 10.6f * scale, 0.46f);
+            // 3. Ondas de choque em camadas compactas e translúcidas (<= 6.0 * scale, alpha <= 0.32)
+            SpawnSpaceShockwaveRing(worldPos, Quaternion.identity, new Color(1.00f, 0.68f, 0.18f), 0.75f * scale, 5.4f * scale, 0.44f, maxAlpha: 0.30f);
+            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(68f, -32f, 14f), new Color(1.00f, 0.42f, 0.16f), 0.60f * scale, 4.4f * scale, 0.38f, maxAlpha: 0.26f);
             if (isBossExplosion)
             {
                 SchedulePhaseFx(0.14f, () =>
                 {
-                    SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(75f, 25f, 0f), new Color(1.00f, 0.24f, 0.66f), 1.5f * scale, 19.8f * scale, 0.74f);
-                    SpawnSparkBurst(worldPos, new Color(1.00f, 0.80f, 0.26f), 46, speed: 36f * Mathf.Clamp(scale * 0.5f, 0.8f, 1.8f));
+                    SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(75f, 25f, 0f), new Color(1.00f, 0.24f, 0.66f), 0.90f * scale, 5.9f * scale, 0.56f, maxAlpha: 0.30f);
+                    SpawnSparkBurst(worldPos, new Color(1.00f, 0.80f, 0.26f), 28, speed: 30f * Mathf.Clamp(scale * 0.5f, 0.8f, 1.5f));
                 });
             }
 
-            // 4. Rajada radial de faíscas incandescentes e estilhaços em chamas (Stretched Billboard)
-            SpawnSparkBurst(worldPos, new Color(1.00f, 0.68f, 0.20f), isBossExplosion ? 52 : 34, speed: 28f * scale);
+            // 4. Rajada radial de faíscas incandescentes e estilhaços (Stretched Billboard)
+            SpawnSparkBurst(worldPos, new Color(1.00f, 0.68f, 0.20f), isBossExplosion ? 36 : 24, speed: 24f * scale);
 
             // 5. Áudio espacial atenuado por distância e travado por cooldown (variante pesada para Boss/Apex!)
             PlaySpaceExplosionSfx(worldPos, isBossExplosion);
@@ -4856,6 +4904,7 @@ namespace PlanetDiscover.Presentation
         private void TickTransientSpaceVfx(float dt)
         {
             Camera cam = FlightCamera;
+            Vector3 camPos = cam != null ? cam.transform.position : Vector3.zero;
             for (int i = _transientVfx.Count - 1; i >= 0; i--)
             {
                 var fx = _transientVfx[i];
@@ -4868,6 +4917,21 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
+                float camFade = 1f;
+                if (cam != null)
+                {
+                    float camDist = Vector3.Distance(camPos, fx.Go.transform.position);
+                    camFade = Mathf.Clamp01((camDist - 18f) / 24f);
+                }
+
+                if (!fx.RendererResolved)
+                {
+                    fx.CachedRenderer = fx.Go.GetComponent<Renderer>();
+                    fx.RendererResolved = true;
+                }
+                if (fx.CachedRenderer != null)
+                    fx.CachedRenderer.enabled = camFade > 0.02f;
+
                 float t = Mathf.Clamp01(fx.Age / fx.Duration);
                 float easeOut = 1f - (1f - t) * (1f - t);
                 if (Mathf.Abs(fx.EndScale - fx.StartScale) > 0.001f)
@@ -4877,12 +4941,13 @@ namespace PlanetDiscover.Presentation
                 if (fx.Mat != null)
                 {
                     Color c = Color.Lerp(fx.StartColor, fx.EndColor, t);
+                    c.a *= camFade;
                     if (fx.Mat.HasProperty("_BaseColor")) fx.Mat.SetColor("_BaseColor", c);
                     if (fx.Mat.HasProperty("_Color")) fx.Mat.SetColor("_Color", c);
                     if (fx.Mat.HasProperty("_TintColor")) fx.Mat.SetColor("_TintColor", c);
                 }
                 if (fx.FlashLight != null)
-                    fx.FlashLight.intensity = Mathf.Lerp(fx.LightStartIntensity, 0f, t);
+                    fx.FlashLight.intensity = Mathf.Lerp(fx.LightStartIntensity, 0f, t) * camFade;
             }
         }
 

@@ -133,6 +133,14 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Indica se a oficina do Anão foi aberta a partir da Nave-Mãe (habilita tutorial e replay "?").</summary>
         public bool OpenedFromShip { get; private set; }
         private string _forgeBackdropOverridePath;
+        private string _vendorNpcId;
+        private string _vendorDisplayName;
+        private string _vendorSubtitle;
+        private string _vendorPortraitPath;
+        private string _vendorPortraitKey;
+        private Func<NpcMerchantShop> _vendorShopProvider;
+        private UniversalShopThemeSpec _vendorThemeOverride;
+        private const string KoorDwarfNpcId = "npc_koor_dwarf_merchant";
         private const string ShipDwarfTutorialIconPath = "Textures/UI/Tutorial/icon_tut_manual_grid";
         private float _gwArtTime;
         private IVisualElementScheduledItem _gwArtTicker;
@@ -323,7 +331,8 @@ namespace PlanetDiscover.Presentation.UI
             if (markAsSeen)
                 PlayerPrefs.SetInt(SeenEnchantGuidePrefKey, 1);
 
-            if (_session?.Journey != null
+            if (IsActiveVendorDwarf()
+                && _session?.Journey != null
                 && _session.Journey.Chapter02Completed
                 && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn)
             {
@@ -333,6 +342,78 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             if (IsOpen) RebuildView();
+        }
+
+        private bool IsActiveVendorDwarf()
+        {
+            if (!string.IsNullOrWhiteSpace(_vendorNpcId))
+            {
+                return string.Equals(_vendorNpcId, KoorDwarfNpcId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(_vendorNpcId, "koor_dwarf", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(_vendorNpcId, "gurim_korr", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return _vendorShopProvider == null
+                && string.IsNullOrWhiteSpace(_vendorDisplayName)
+                && string.IsNullOrWhiteSpace(_vendorPortraitPath)
+                && string.IsNullOrWhiteSpace(_vendorPortraitKey)
+                && _vendorThemeOverride == null;
+        }
+
+        private NpcMerchantShop ResolveActiveMerchantShop()
+        {
+            if (_vendorShopProvider != null)
+                return _vendorShopProvider.Invoke();
+
+            if (string.IsNullOrWhiteSpace(_vendorNpcId)
+                || string.Equals(_vendorNpcId, KoorDwarfNpcId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(_vendorNpcId, "koor_dwarf", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(_vendorNpcId, "gurim_korr", StringComparison.OrdinalIgnoreCase))
+            {
+                return _session?.KoorDwarfMerchant;
+            }
+
+            return null;
+        }
+
+        private Texture2D ResolveActiveVendorPortrait()
+        {
+            if (!string.IsNullOrWhiteSpace(_vendorPortraitPath))
+            {
+                var explicitTex = Resources.Load<Texture2D>(_vendorPortraitPath);
+                if (explicitTex != null)
+                    return explicitTex;
+            }
+
+            string keyToLoad = !string.IsNullOrWhiteSpace(_vendorPortraitKey) ? _vendorPortraitKey : _vendorNpcId;
+            if (!string.IsNullOrWhiteSpace(keyToLoad))
+            {
+                var keyedTex = CharacterPortraitView.LoadForCharacter(keyToLoad);
+                if (keyedTex != null)
+                    return keyedTex;
+            }
+
+            if (IsActiveVendorDwarf())
+            {
+                return Resources.Load<Texture2D>(OfficialDwarfPortraitResourcePath)
+                    ?? CharacterPortraitView.LoadForCharacter("koor_dwarf");
+            }
+
+            return null;
+        }
+
+        private string ResolveActiveVendorDisplayName()
+        {
+            if (!string.IsNullOrWhiteSpace(_vendorDisplayName))
+                return _vendorDisplayName;
+            return IsActiveVendorDwarf() ? "O Anão" : "Artífice";
+        }
+
+        private string ResolveActiveVendorSubtitle()
+        {
+            if (!string.IsNullOrWhiteSpace(_vendorSubtitle))
+                return _vendorSubtitle;
+            return IsActiveVendorDwarf() ? "Mestre Mercador & Ferreiro" : "Oficina & Comércio";
         }
 
         public void Initialize(UIThemeAndPanelManager uiManager, GameSession session, CombatFloatingFeedbackController feedback = null)
@@ -351,16 +432,39 @@ namespace PlanetDiscover.Presentation.UI
             if (IsOpen) RebuildView();
         }
 
-        public void Open(DwarfModalView startView = DwarfModalView.ChoiceHub, bool openedFromShip = false, string forgeBackdropOverridePath = null)
+        public void Open(
+            DwarfModalView startView = DwarfModalView.ChoiceHub,
+            bool openedFromShip = false,
+            string forgeBackdropOverridePath = null,
+            string vendorNpcId = null,
+            string vendorDisplayName = null,
+            string vendorSubtitle = null,
+            string vendorPortraitPath = null,
+            string vendorPortraitKey = null,
+            Func<NpcMerchantShop> vendorShopProvider = null,
+            UniversalShopThemeSpec vendorThemeOverride = null)
         {
             OpenedFromShip = openedFromShip;
             _forgeBackdropOverridePath = string.IsNullOrWhiteSpace(forgeBackdropOverridePath) ? null : forgeBackdropOverridePath;
-            if (_session?.KoorDwarfMerchant != null && _session.KoorDwarfMerchant.IsPresentInShipEngineRoom)
+            _vendorNpcId = string.IsNullOrWhiteSpace(vendorNpcId) ? null : vendorNpcId;
+            _vendorDisplayName = string.IsNullOrWhiteSpace(vendorDisplayName) ? null : vendorDisplayName;
+            _vendorSubtitle = string.IsNullOrWhiteSpace(vendorSubtitle) ? null : vendorSubtitle;
+            _vendorPortraitPath = string.IsNullOrWhiteSpace(vendorPortraitPath) ? null : vendorPortraitPath;
+            _vendorPortraitKey = string.IsNullOrWhiteSpace(vendorPortraitKey) ? null : vendorPortraitKey;
+            _vendorShopProvider = vendorShopProvider;
+            _vendorThemeOverride = vendorThemeOverride;
+
+            bool isDwarfVendor = IsActiveVendorDwarf();
+            if (!isDwarfVendor)
+                _activeDwarfSpeech = null;
+
+            if (isDwarfVendor && _session?.KoorDwarfMerchant != null && _session.KoorDwarfMerchant.IsPresentInShipEngineRoom)
                 _session.SyncDwarfShipEquipmentStock();
 
-            _session?.Journey?.EnsureDwarfForgeMissionStartedAfterChapter02();
+            if (isDwarfVendor)
+                _session?.Journey?.EnsureDwarfForgeMissionStartedAfterChapter02();
             bool missionChanged = false;
-            if (_session?.Journey != null && _session.Journey.IsDwarfForgeMissionActive)
+            if (isDwarfVendor && _session?.Journey != null && _session.Journey.IsDwarfForgeMissionActive)
             {
                 _activeDwarfSpeech = null;
                 if (startView == DwarfModalView.ChoiceHub && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.TalkToDwarfOnShip)
@@ -389,7 +493,8 @@ namespace PlanetDiscover.Presentation.UI
             RebuildView();
             if (missionChanged)
                 OnMissionProgressChanged?.Invoke();
-            OpenShipDwarfTutorialIfEligible(force: false);
+            if (isDwarfVendor)
+                OpenShipDwarfTutorialIfEligible(force: false);
         }
 
         private const string ForgeFocal3DOwnerKey = "BlacksmithForgeFocal";
@@ -401,6 +506,14 @@ namespace PlanetDiscover.Presentation.UI
             Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists("UniversalShopInspector");
             _forgeBackdropOverridePath = null;
+            _vendorNpcId = null;
+            _vendorDisplayName = null;
+            _vendorSubtitle = null;
+            _vendorPortraitPath = null;
+            _vendorPortraitKey = null;
+            _vendorShopProvider = null;
+            _vendorThemeOverride = null;
+            _activeDwarfSpeech = null;
             _showEnchantGlowGuidePopup = false;
             _dismantleResultPopup = null;
             _enchantResultModal = null;
@@ -507,6 +620,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_view != DwarfModalView.ChoiceHub)
                 {
                     if (_view == DwarfModalView.MerchantShop
+                        && IsActiveVendorDwarf()
                         && _session?.Journey != null
                         && _session.Journey.IsDwarfForgeMissionActive
                         && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn)
@@ -551,7 +665,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (DesktopInputRouter.WasDigitPressed(1) || DesktopInputRouter.WasTabPrevPressed())
                 {
-                    if (_session?.Journey != null
+                    if (IsActiveVendorDwarf()
+                        && _session?.Journey != null
                         && _session.Journey.IsDwarfForgeMissionActive
                         && _session.Journey.DwarfForgeMission < DwarfForgeMissionStage.GoToForgeAndLearn)
                     {
@@ -565,7 +680,8 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _view = DwarfModalView.BlacksmithForge;
                     _forgeTab = BlacksmithSubTab.EnhanceWeapon;
-                    bool forceGuideForMission = _session?.Journey != null
+                    bool forceGuideForMission = IsActiveVendorDwarf()
+                        && _session?.Journey != null
                         && _session.Journey.IsDwarfForgeMissionActive
                         && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
                     if (forceGuideForMission || PlayerPrefs.GetInt(SeenEnchantGuidePrefKey, 0) == 0)
@@ -802,19 +918,25 @@ namespace PlanetDiscover.Presentation.UI
             safeContent.AddToClassList("pd-dh-safe-content");
             root.Add(safeContent);
 
-            // ---- Santuário de Retrato & Diálogo do Anão (100% abaixo do brasão superior, com botão FECHAR limpo) ----
-            bool present = _session?.KoorDwarfMerchant != null && _session.KoorDwarfMerchant.IsPresentInShipEngineRoom;
-            bool bitter = present && _session.KoorDwarfMerchant.SurvivedAloneWithoutRescue && !_session.KoorDwarfMerchant.IsRescuedToShipEngineRoom;
-            int surchargePct = _session?.KoorDwarfMerchant?.AffinitySurchargePercent ?? 0;
-            int affinityLevel = _session?.KoorDwarfMerchant?.AffinityLevel ?? 1;
+            // ---- Santuário de Retrato & Diálogo do Vendedor (100% abaixo do brasão superior, com botão FECHAR limpo) ----
+            bool isDwarfVendor = IsActiveVendorDwarf();
+            var activeShop = ResolveActiveMerchantShop();
+            bool present = isDwarfVendor
+                ? (_session?.KoorDwarfMerchant != null && _session.KoorDwarfMerchant.IsPresentInShipEngineRoom)
+                : (activeShop != null || !string.IsNullOrWhiteSpace(_vendorDisplayName) || !string.IsNullOrWhiteSpace(_vendorNpcId));
+            bool bitter = isDwarfVendor
+                && present
+                && _session.KoorDwarfMerchant.SurvivedAloneWithoutRescue
+                && !_session.KoorDwarfMerchant.IsRescuedToShipEngineRoom;
+            int surchargePct = activeShop?.AffinitySurchargePercent ?? 0;
+            int affinityLevel = activeShop?.AffinityLevel ?? 1;
 
             var npcBanner = new VisualElement { name = "dwarf_hub_npc_banner" };
             npcBanner.AddToClassList("pd-dh-npc-banner");
-            if (!present || bitter)
+            if (!present || bitter || surchargePct > 0)
                 npcBanner.AddToClassList("pd-dh-npc-banner--bitter");
 
-            var portraitTex = Resources.Load<Texture2D>(OfficialDwarfPortraitResourcePath)
-                              ?? CharacterPortraitView.LoadForCharacter("koor_dwarf");
+            var portraitTex = ResolveActiveVendorPortrait();
             if (portraitTex != null)
             {
                 var pWrap = new VisualElement();
@@ -831,11 +953,21 @@ namespace PlanetDiscover.Presentation.UI
             var topNpcRow = new VisualElement();
             topNpcRow.AddToClassList("pd-dh-npc-top-row");
 
-            string npcTitleText = !present
-                ? "Baía da Oficina Vazia"
-                : (bitter
+            string npcTitleText;
+            if (!present)
+            {
+                npcTitleText = isDwarfVendor ? "Baía da Oficina Vazia" : "Oficina Indisponível";
+            }
+            else if (isDwarfVendor)
+            {
+                npcTitleText = bitter
                     ? "O Anão — Sobrevivente Ressentido"
-                    : "O Anão — Mestre Mercador & Ferreiro");
+                    : "O Anão — Mestre Mercador & Ferreiro";
+            }
+            else
+            {
+                npcTitleText = $"{ResolveActiveVendorDisplayName()} — {ResolveActiveVendorSubtitle()}";
+            }
             var npcTitle = new Label(npcTitleText);
             npcTitle.AddToClassList("pd-dh-npc-name");
             ApplyHubFont(npcTitle, bodyFont);
@@ -843,13 +975,13 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!present)
             {
-                var lockChip = new Label("CONCLUA KHAR-DÛN");
+                var lockChip = new Label(isDwarfVendor ? "CONCLUA KHAR-DÛN" : "INDISPONÍVEL");
                 lockChip.AddToClassList("pd-dh-status-chip");
                 lockChip.AddToClassList("pd-dh-status-chip--warn");
                 ApplyHubFont(lockChip, bodyFont);
                 topNpcRow.Add(lockChip);
             }
-            else if (bitter)
+            else if (bitter || surchargePct > 0)
             {
                 var warnChip = new Label($"+{surchargePct}% JUROS");
                 warnChip.AddToClassList("pd-dh-status-chip");
@@ -865,20 +997,26 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var okChip = new Label("0% JUROS · NAVE-MÃE");
+                string okLabel = isDwarfVendor
+                    ? "0% JUROS · NAVE-MÃE"
+                    : $"0% JUROS · {ResolveActiveVendorSubtitle().ToUpperInvariant()}";
+                var okChip = new Label(okLabel);
                 okChip.AddToClassList("pd-dh-status-chip");
                 ApplyHubFont(okChip, bodyFont);
                 topNpcRow.Add(okChip);
 
-                var affChip = new Label($"AFINIDADE NV. {affinityLevel}");
-                affChip.AddToClassList("pd-dh-status-chip");
-                affChip.AddToClassList("pd-dh-status-chip--gold");
-                ApplyHubFont(affChip, bodyFont);
-                topNpcRow.Add(affChip);
+                if (isDwarfVendor || activeShop != null)
+                {
+                    var affChip = new Label($"AFINIDADE NV. {affinityLevel}");
+                    affChip.AddToClassList("pd-dh-status-chip");
+                    affChip.AddToClassList("pd-dh-status-chip--gold");
+                    ApplyHubFont(affChip, bodyFont);
+                    topNpcRow.Add(affChip);
+                }
             }
             speechCol.Add(topNpcRow);
 
-            var missionActive = _session?.Journey != null && _session.Journey.IsDwarfForgeMissionActive;
+            var missionActive = isDwarfVendor && _session?.Journey != null && _session.Journey.IsDwarfForgeMissionActive;
             var missionStage = missionActive ? _session.Journey.DwarfForgeMission : DwarfForgeMissionStage.Completed;
 
             string missionSpeech = null;
@@ -889,16 +1027,21 @@ namespace PlanetDiscover.Presentation.UI
                     : "\"Parabéns por concluir Vael-Mora! Primeiro, clique em '1º · VENDA & COMPRA DE ITENS' para conhecer o Shopping de Itens — logo depois vamos para a minha Forja!\"";
             }
 
-            string currentLine = !string.IsNullOrEmpty(_activeDwarfSpeech)
+            string defaultVendorLine = isDwarfVendor
+                ? DwarfLiveTalkLines[_dwarfTalkIndex % DwarfLiveTalkLines.Length]
+                : $"\"Bem-vindo à {ResolveActiveVendorSubtitle()}! Traga suas armas, gemas ou peças para aprimorar e negociar.\"";
+            string currentLine = (isDwarfVendor && !string.IsNullOrEmpty(_activeDwarfSpeech))
                 ? _activeDwarfSpeech
                 : (!string.IsNullOrEmpty(missionSpeech)
                     ? missionSpeech
                     : (bitter
                         ? "\"Você me largou pra morrer naquela caverna depois de derrubar tudo em cima da gente. Sobrevivi pelas minhas próprias mãos — agora paga mais caro em tudo!\""
-                        : DwarfLiveTalkLines[_dwarfTalkIndex % DwarfLiveTalkLines.Length]));
+                        : defaultVendorLine));
             var speech = new Label(present
                 ? currentLine
-                : "Conclua o Capítulo I em Khar-Dûn para liberar a oficina do Anão na Nave-Mãe.");
+                : (isDwarfVendor
+                    ? "Conclua o Capítulo I em Khar-Dûn para liberar a oficina do Anão na Nave-Mãe."
+                    : "Esta oficina ainda não está disponível."));
             speech.AddToClassList("pd-dh-speech-text");
             ApplyHubFont(speech, bodyFont);
             speechCol.Add(speech);
@@ -907,7 +1050,7 @@ namespace PlanetDiscover.Presentation.UI
             var npcActions = new VisualElement { name = "dwarf_hub_npc_actions" };
             npcActions.AddToClassList("pd-dh-npc-actions");
 
-            if (present)
+            if (present && isDwarfVendor)
             {
                 var talkBtn = new Button(() =>
                 {
@@ -926,7 +1069,7 @@ namespace PlanetDiscover.Presentation.UI
                 npcActions.Add(talkBtn);
             }
 
-            if (OpenedFromShip)
+            if (OpenedFromShip && isDwarfVendor)
                 npcActions.Add(CreateShipDwarfTutorialReplayButton(height: 36f, marginRight: 10f, font: bodyFont));
 
             var closeBtn = new Button(Close) { name = "btn_dwarf_hub_close", text = "FECHAR [ESC]" };
@@ -970,7 +1113,7 @@ namespace PlanetDiscover.Presentation.UI
                 cardName: "portal_card_merchant_shop",
                 ctaName: "btn_enter_merchant_shop",
                 keyBadge: "[1]  ·  EMPÓRIO",
-                topTag: bitter ? $"+{surchargePct}% JUROS" : "0% JUROS NA NAVE",
+                topTag: (bitter || surchargePct > 0) ? $"+{surchargePct}% JUROS" : (isDwarfVendor ? "0% JUROS NA NAVE" : "0% JUROS"),
                 title: "1º · VENDA & COMPRA DE ITENS",
                 subtitle: "Loja Universal de poções, armas, armaduras e recompra instantânea com busca e filtros.",
                 chips: new[] { "Comprar & Vender 25%", "Buy Back +5%", "Vender Sucata", "Afinidade" },
@@ -980,7 +1123,8 @@ namespace PlanetDiscover.Presentation.UI
                 isCyanTheme: false,
                 onClick: () =>
                 {
-                    if (_session?.Journey != null
+                    if (isDwarfVendor
+                        && _session?.Journey != null
                         && _session.Journey.IsDwarfForgeMissionActive
                         && _session.Journey.DwarfForgeMission < DwarfForgeMissionStage.GoToForgeAndLearn)
                     {
@@ -1008,7 +1152,8 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _view = DwarfModalView.BlacksmithForge;
                     _forgeTab = BlacksmithSubTab.EnhanceWeapon;
-                    bool forceGuideForMission = _session?.Journey != null
+                    bool forceGuideForMission = isDwarfVendor
+                        && _session?.Journey != null
                         && _session.Journey.IsDwarfForgeMissionActive
                         && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
                     if (forceGuideForMission || PlayerPrefs.GetInt(SeenEnchantGuidePrefKey, 0) == 0)
@@ -1157,7 +1302,9 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private void BuildMerchantShopView(VisualElement root)
         {
-            bool isForgeMissionStep = _session?.Journey != null
+            bool isDwarfVendor = IsActiveVendorDwarf();
+            bool isForgeMissionStep = isDwarfVendor
+                && _session?.Journey != null
                 && _session.Journey.IsDwarfForgeMissionActive
                 && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
 
@@ -1200,7 +1347,7 @@ namespace PlanetDiscover.Presentation.UI
                 infoCol.Add(stepDesc);
                 missionStrip.Add(infoCol);
 
-                if (OpenedFromShip)
+                if (OpenedFromShip && isDwarfVendor)
                     missionStrip.Add(CreateShipDwarfTutorialReplayButton(height: 36f, marginRight: 8f));
 
                 var goForgeBtn = new Button(EnterForgeWithTutorialGuide)
@@ -1223,7 +1370,7 @@ namespace PlanetDiscover.Presentation.UI
                 shopHost.style.flexDirection = FlexDirection.Column;
                 root.Add(shopHost);
             }
-            else if (OpenedFromShip)
+            else if (OpenedFromShip && isDwarfVendor)
             {
                 var shipTutorialBar = new VisualElement { name = "merchant_shop_ship_tutorial_bar" };
                 shipTutorialBar.style.flexDirection = FlexDirection.Row;
@@ -1241,14 +1388,48 @@ namespace PlanetDiscover.Presentation.UI
                 root.Add(shopHost);
             }
 
+            UniversalShopThemeSpec shopTheme = _vendorThemeOverride
+                ?? (isDwarfVendor
+                    ? UniversalShopThemeSpec.CreateMotherShipDwarf()
+                    : new UniversalShopThemeSpec
+                    {
+                        VendorDisplayName = ResolveActiveVendorDisplayName().ToUpperInvariant(),
+                        VendorSubtitle = ResolveActiveVendorSubtitle(),
+                        VendorPortraitResourcePath = _vendorPortraitPath ?? "",
+                        FallbackPortraitKey = _vendorPortraitKey ?? _vendorNpcId ?? "",
+                        BackdropResourcePath = _forgeBackdropOverridePath ?? "",
+                        MarkupReasonText = "Acréscimo Local",
+                        ZeroMarkupReasonText = "0% Juros · " + ResolveActiveVendorSubtitle(),
+                        ShowBuyBackTab = true,
+                        ShowJunkSellButton = true,
+                        ShowBackToHubLabel = true,
+                        IdleQuotes = new[]
+                        {
+                            "\"Confira os suprimentos disponíveis nesta oficina.\""
+                        },
+                        BuyQuotes = new[]
+                        {
+                            "\"Negócio fechado! Volte sempre que precisar.\""
+                        },
+                        SellQuotes = new[]
+                        {
+                            "\"SOB creditados. Obrigado pela negociação.\""
+                        },
+                        ErrorQuotes = new[]
+                        {
+                            "\"SOB curtos ou mochila sem espaço.\""
+                        }
+                    });
+
             _merchantShopView = new UniversalNpcShopView(
                 host: shopHost,
                 sessionProvider: () => _session,
-                shopProvider: () => _session?.KoorDwarfMerchant,
-                theme: UniversalShopThemeSpec.CreateMotherShipDwarf(),
+                shopProvider: ResolveActiveMerchantShop,
+                theme: shopTheme,
                 onCloseOrBack: () =>
                 {
-                    bool goDirectToForge = _session?.Journey != null
+                    bool goDirectToForge = isDwarfVendor
+                        && _session?.Journey != null
                         && _session.Journey.IsDwarfForgeMissionActive
                         && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
                     if (goDirectToForge)
@@ -1349,14 +1530,47 @@ namespace PlanetDiscover.Presentation.UI
             titleWrap.style.flexShrink = 1;
             titleWrap.style.minWidth = 0;
 
-            var titleMain = new Label("OFICINA DO FERREIRO");
+            bool isDwarfVendor = IsActiveVendorDwarf();
+            var forgeVendorPortrait = ResolveActiveVendorPortrait();
+            if (forgeVendorPortrait != null)
+            {
+                var pWrap = new VisualElement { name = "forge_vendor_portrait_wrap", pickingMode = PickingMode.Ignore };
+                pWrap.style.width = 34;
+                pWrap.style.height = 34;
+                pWrap.style.marginRight = 10;
+                pWrap.style.flexShrink = 0;
+                pWrap.style.overflow = Overflow.Hidden;
+                SetForgeBorder(pWrap, 1.4f, new Color(0.84f, 0.70f, 0.36f, 0.85f), 17f);
+                var pImg = new Image
+                {
+                    name = "forge_vendor_portrait",
+                    image = forgeVendorPortrait,
+                    scaleMode = ScaleMode.ScaleAndCrop,
+                    pickingMode = PickingMode.Ignore
+                };
+                pImg.style.width = Length.Percent(100);
+                pImg.style.height = Length.Percent(100);
+                pWrap.Add(pImg);
+                titleWrap.Add(pWrap);
+            }
+
+            string forgeTitle = isDwarfVendor
+                ? "OFICINA DO FERREIRO"
+                : (!string.IsNullOrWhiteSpace(_vendorSubtitle)
+                    ? _vendorSubtitle.ToUpperInvariant()
+                    : "OFICINA DE FORJA");
+            string forgeSub = isDwarfVendor
+                ? "— MAESTRIA & FORJA (+0→+17) · GEMAS · DESMONTAR"
+                : $"— {ResolveActiveVendorDisplayName().ToUpperInvariant()} · FORJA (+0→+17) · GEMAS · DESMONTAR";
+
+            var titleMain = new Label(forgeTitle);
             titleMain.style.fontSize = 18;
             titleMain.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleMain.style.color = new Color(0.98f, 0.90f, 0.66f);
             titleMain.style.marginRight = 10;
             titleWrap.Add(titleMain);
 
-            var titleSub = new Label("— MAESTRIA & FORJA (+0→+17) · GEMAS · DESMONTAR");
+            var titleSub = new Label(forgeSub);
             titleSub.style.fontSize = 12;
             titleSub.style.color = new Color(0.72f, 0.78f, 0.86f);
             titleWrap.Add(titleSub);
@@ -3364,7 +3578,9 @@ namespace PlanetDiscover.Presentation.UI
             var bodyFont = PartyUiKit.BodyFont;
 
             var card = new VisualElement();
-            bool isMissionActive = _session?.Journey != null
+            bool isDwarfVendor = IsActiveVendorDwarf();
+            bool isMissionActive = isDwarfVendor
+                && _session?.Journey != null
                 && _session.Journey.Chapter02Completed
                 && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
 
@@ -3390,7 +3606,8 @@ namespace PlanetDiscover.Presentation.UI
             ApplyHubFont(title, titleFont);
             card.Add(title);
 
-            var quote = new Label("\"Simples e direto na bigorna: traga os 4 itens necessários, veja sua Probabilidade de Sucesso e clique em ENCANTAR ARMA! Cada falha aumenta +10% na próxima chance pelo Fervor da Bigorna!\" — O Anão Ferreiro");
+            string quoteAuthor = isDwarfVendor ? "O Anão Ferreiro" : ResolveActiveVendorDisplayName();
+            var quote = new Label($"\"Simples e direto na bigorna: traga os 4 itens necessários, veja sua Probabilidade de Sucesso e clique em ENCANTAR ARMA! Cada falha aumenta +10% na próxima chance pelo Fervor da Bigorna!\" — {quoteAuthor}");
             quote.style.fontSize = 12;
             quote.style.color = new Color(0.84f, 0.92f, 0.98f);
             quote.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -4956,7 +5173,7 @@ namespace PlanetDiscover.Presentation.UI
             float prevMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(prevLv);
             var targetDef = ItemCatalog.Get(_selectedForgeWeaponId);
 
-            var res = _session.TryEnhanceWeaponAtBlacksmith(_selectedForgeWeaponId, forcedSuccessRoll, forcedRegressionRoll);
+            var res = _session.TryEnhanceWeaponAtBlacksmith(_selectedForgeWeaponId, forcedSuccessRoll, forcedRegressionRoll, ResolveActiveMerchantShop());
             _forgeStatusMessage = res?.Message ?? "Não foi possível realizar o encantamento da arma.";
             _forgeStatusIsSuccess = res != null && res.Ok;
             _forgeStatusWeaponId = _selectedForgeWeaponId;
@@ -5253,7 +5470,7 @@ namespace PlanetDiscover.Presentation.UI
 
             for (int i = 0; i < count; i++)
             {
-                var res = _session.TryDismantleEquipmentAtBlacksmith(itemId);
+                var res = _session.TryDismantleEquipmentAtBlacksmith(itemId, ResolveActiveMerchantShop());
                 if (!res.Ok)
                 {
                     lastError = res.Message;
@@ -5930,9 +6147,13 @@ namespace PlanetDiscover.Presentation.UI
 
             var titleStack = new VisualElement();
             titleStack.AddToClassList("pd-gw-topbar-titles");
-            var kicker = new Label(GemVenue == GemWorkbenchVenue.DwarfWorkshop
-                ? "OFICINA DO ANÃO · SALA DE MÁQUINAS · DECK 02"
-                : "MENU DO HERÓI · ENGASTE REMOTO");
+            bool isDwarfVendor = IsActiveVendorDwarf();
+            string gemKicker = GemVenue == GemWorkbenchVenue.DwarfWorkshop
+                ? (isDwarfVendor
+                    ? "OFICINA DO ANÃO · SALA DE MÁQUINAS · DECK 02"
+                    : $"{ResolveActiveVendorDisplayName().ToUpperInvariant()} · {ResolveActiveVendorSubtitle().ToUpperInvariant()}")
+                : "MENU DO HERÓI · ENGASTE REMOTO";
+            var kicker = new Label(gemKicker);
             kicker.AddToClassList("pd-gw-kicker");
             ApplyHubFont(kicker, bodyFont);
             titleStack.Add(kicker);
@@ -5954,7 +6175,9 @@ namespace PlanetDiscover.Presentation.UI
             string accessClass;
             if (GemVenue == GemWorkbenchVenue.DwarfWorkshop)
             {
-                accessText = PlayerEntitlements.IsPremium ? "◆ PREMIUM · ANÃO" : "◆ ANÃO · ACESSO LIVRE";
+                accessText = isDwarfVendor
+                    ? (PlayerEntitlements.IsPremium ? "◆ PREMIUM · ANÃO" : "◆ ANÃO · ACESSO LIVRE")
+                    : (PlayerEntitlements.IsPremium ? "◆ PREMIUM · OFICINA" : "◆ OFICINA · ACESSO LIVRE");
                 accessClass = "pd-gw-top-chip--ok";
             }
             else if (!menuLocked)

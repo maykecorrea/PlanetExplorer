@@ -50,6 +50,9 @@ namespace PlanetDiscover.Presentation
             public float DotDamagePerSec;
             public float DotTickAccum;
             public PolarityShieldMode ShotPolarity = PolarityShieldMode.None;
+            public bool ApplyCameraFade;
+            public bool RenderersCached;
+            public readonly List<Renderer> CachedRenderers = new List<Renderer>(6);
             public readonly List<UniqueVfxMaterialEntry> OwnedMaterialEntries = new List<UniqueVfxMaterialEntry>(6);
         }
 
@@ -192,9 +195,31 @@ namespace PlanetDiscover.Presentation
                     if (node.SpinEulerPerSec.sqrMagnitude > 0.001f)
                         node.Root.transform.Rotate(node.SpinEulerPerSec * dt, Space.Self);
 
-                    // Fade suave quadrático nos últimos 30% da vida preservando o alpha inicial de cada camada (ex.: domo Aegis 0.28)
+                    float camFade = 1f;
+                    if (node.ApplyCameraFade)
+                    {
+                        if (!camResolved)
+                        {
+                            activeCam = _flightCamera != null ? _flightCamera : Camera.main;
+                            camResolved = true;
+                        }
+                        camFade = ComputeVfxCameraFade(activeCam, node.Root.transform.position);
+                        if (!node.RenderersCached)
+                        {
+                            node.CachedRenderers.Clear();
+                            var foundRenderers = node.Root.GetComponentsInChildren<Renderer>(true);
+                            for (int r = 0; r < foundRenderers.Length; r++)
+                                if (foundRenderers[r] != null) node.CachedRenderers.Add(foundRenderers[r]);
+                            node.RenderersCached = true;
+                        }
+                        bool showRenderers = camFade > 0.02f;
+                        for (int r = 0; r < node.CachedRenderers.Count; r++)
+                            if (node.CachedRenderers[r] != null) node.CachedRenderers[r].enabled = showRenderers;
+                    }
+
+                    // Fade suave quadrático nos últimos 30% da vida preservando o alpha inicial reduzido de cada camada
                     float tailU = u > 0.70f ? Mathf.Clamp01((u - 0.70f) / 0.30f) : 0f;
-                    float fade = (1f - tailU) * (1f - tailU);
+                    float fade = (1f - tailU) * (1f - tailU) * camFade;
                     for (int m = 0; m < node.OwnedMaterialEntries.Count; m++)
                     {
                         var entry = node.OwnedMaterialEntries[m];
@@ -218,6 +243,12 @@ namespace PlanetDiscover.Presentation
                                 Color c = mat.GetColor("_Color");
                                 c.a = targetAlpha;
                                 mat.SetColor("_Color", c);
+                            }
+                            if (mat.HasProperty("_TintColor"))
+                            {
+                                Color c = mat.GetColor("_TintColor");
+                                c.a = targetAlpha;
+                                mat.SetColor("_TintColor", c);
                             }
                         }
                     }
@@ -1622,12 +1653,12 @@ namespace PlanetDiscover.Presentation
                 ApplyFallbackAdditiveBeamMaterial(arcGo, arcTex ?? plasmaTex, Color.Lerp(primary, secondary, 0.5f), 1.15f, 0.36f, node);
             }
 
-            // 4. Flares sutis de bocal e impacto (fora do BeamBody para não achatar durante o afinamento radial)
+            // 4. Flares sutis de bocal e impacto (compactos <= 3.2m, HDR <= 1.2)
             Texture2D muzzleTex = LoadLaserTextureCached(UniqueLaserMuzzleFlareTexPath, ref _cachedUniqueLaserMuzzleFlareTex);
             if (muzzleTex != null)
             {
-                float muzzleSize = Mathf.Clamp(coreRadius * 4.2f, 1.8f, 8.5f);
-                var muzzleGo = CreateBeamFlareObject("BeamMuzzleFlare", node.Root.transform, Vector3.zero, muzzleSize, muzzleTex, Color.Lerp(primary, Color.white, 0.45f), 1.55f, 0.78f, node);
+                float muzzleSize = Mathf.Clamp(coreRadius * 2.2f, 0.9f, 2.8f);
+                var muzzleGo = CreateBeamFlareObject("BeamMuzzleFlare", node.Root.transform, Vector3.zero, muzzleSize, muzzleTex, Color.Lerp(primary, Color.white, 0.35f), 1.15f, 0.38f, node);
                 if (muzzleGo != null)
                 {
                     node.MuzzleFlareTr = muzzleGo.transform;
@@ -1638,8 +1669,8 @@ namespace PlanetDiscover.Presentation
             Texture2D impactTex = LoadLaserTextureCached(UniqueLaserImpactBurstTexPath, ref _cachedUniqueLaserImpactBurstTex);
             if (impactTex != null)
             {
-                float impactSize = Mathf.Clamp(coreRadius * 5.2f, 2.2f, 10.5f);
-                var impactGo = CreateBeamFlareObject("BeamImpactFlare", node.Root.transform, new Vector3(0f, 0f, len), impactSize, impactTex, Color.Lerp(secondary, Color.white, 0.35f), 1.65f, 0.82f, node);
+                float impactSize = Mathf.Clamp(coreRadius * 2.6f, 1.1f, 3.2f);
+                var impactGo = CreateBeamFlareObject("BeamImpactFlare", node.Root.transform, new Vector3(0f, 0f, len), impactSize, impactTex, Color.Lerp(secondary, Color.white, 0.30f), 1.18f, 0.42f, node);
                 if (impactGo != null)
                 {
                     node.ImpactFlareTr = impactGo.transform;
@@ -1651,38 +1682,96 @@ namespace PlanetDiscover.Presentation
             _activeUniqueSkillVfx.Add(node);
         }
 
+        private void ApplyInitialUniqueVfxCameraFade(ActiveUniqueSkillVfxNode node)
+        {
+            if (node == null || node.Root == null) return;
+            node.ApplyCameraFade = true;
+            Camera cam = _flightCamera != null ? _flightCamera : Camera.main;
+            float camFade = ComputeVfxCameraFade(cam, node.Root.transform.position);
+            node.CachedRenderers.Clear();
+            var foundRenderers = node.Root.GetComponentsInChildren<Renderer>(true);
+            bool showRenderers = camFade > 0.02f;
+            for (int r = 0; r < foundRenderers.Length; r++)
+            {
+                if (foundRenderers[r] != null)
+                {
+                    node.CachedRenderers.Add(foundRenderers[r]);
+                    foundRenderers[r].enabled = showRenderers;
+                }
+            }
+            node.RenderersCached = true;
+            for (int m = 0; m < node.OwnedMaterialEntries.Count; m++)
+            {
+                var entry = node.OwnedMaterialEntries[m];
+                var mat = entry.Material;
+                if (mat == null) continue;
+                float targetAlpha = Mathf.Clamp01(entry.BaseAlpha * camFade);
+                if (entry.UsesAlphaProperty && mat.HasProperty("_Alpha"))
+                {
+                    mat.SetFloat("_Alpha", targetAlpha);
+                }
+                else
+                {
+                    if (mat.HasProperty("_BaseColor"))
+                    {
+                        Color c = mat.GetColor("_BaseColor");
+                        c.a = targetAlpha;
+                        mat.SetColor("_BaseColor", c);
+                    }
+                    if (mat.HasProperty("_Color"))
+                    {
+                        Color c = mat.GetColor("_Color");
+                        c.a = targetAlpha;
+                        mat.SetColor("_Color", c);
+                    }
+                    if (mat.HasProperty("_TintColor"))
+                    {
+                        Color c = mat.GetColor("_TintColor");
+                        c.a = targetAlpha;
+                        mat.SetColor("_TintColor", c);
+                    }
+                }
+            }
+        }
+
         private void SpawnUniqueRingWaveVfx(Vector3 centerW, Color col, float startRad, float endRad, float duration)
         {
             if (_worldRoot == null) return;
+            float clampedStart = Mathf.Clamp(startRad, 0.6f, 8.0f);
+            float clampedEnd = Mathf.Clamp(endRad, 1.8f, 18.0f);
             var node = new ActiveUniqueSkillVfxNode
             {
                 Root = new GameObject("UniqueSkillRingVfx"),
-                StartScale = new Vector3(startRad, startRad * 0.18f, startRad),
-                EndScale = new Vector3(endRad, endRad * 0.08f, endRad),
+                StartScale = new Vector3(clampedStart, clampedStart * 0.12f, clampedStart),
+                EndScale = new Vector3(clampedEnd, clampedEnd * 0.05f, clampedEnd),
                 SpinEulerPerSec = new Vector3(0f, 95f, 0f),
-                Duration = Mathf.Max(0.35f, duration)
+                Duration = Mathf.Max(0.35f, duration),
+                ApplyCameraFade = true
             };
             node.Root.transform.SetParent(_worldRoot, false);
             node.Root.transform.position = centerW;
 
             var disc = InstantiateUniqueSkillProp("Models/SpaceProps/space_starmap_warp_ring", "RingWaveDisc", node.Root.transform);
             disc.transform.localScale = new Vector3(2.0f, 1.0f, 2.0f);
-            ApplyUniqueVfxMat(disc, col, 2.4f, node, alpha: 0.78f, additive: true, noiseTex: LoadLaserTextureCached(UniqueCausticsTexPath, ref _cachedUniqueCausticsTex));
+            ApplyUniqueVfxMat(disc, col, 1.15f, node, alpha: 0.20f, additive: true, noiseTex: LoadLaserTextureCached(UniqueCausticsTexPath, ref _cachedUniqueCausticsTex));
 
+            ApplyInitialUniqueVfxCameraFade(node);
             _activeUniqueSkillVfx.Add(node);
         }
 
         private void SpawnUniqueDomeVfx(Transform followTarget, Color primary, Color secondary, float radius, float duration)
         {
             if (_worldRoot == null || followTarget == null) return;
+            float clampedRadius = Mathf.Clamp(radius, 3.0f, 10.5f);
             var node = new ActiveUniqueSkillVfxNode
             {
                 Root = new GameObject("UniqueSkillDomeVfx"),
                 FollowTarget = followTarget,
-                StartScale = Vector3.one * (radius * 0.35f),
-                EndScale = Vector3.one * radius,
+                StartScale = Vector3.one * (clampedRadius * 0.45f),
+                EndScale = Vector3.one * clampedRadius,
                 SpinEulerPerSec = new Vector3(18f, 65f, 12f),
-                Duration = Mathf.Max(1.0f, duration)
+                Duration = Mathf.Max(1.0f, duration),
+                ApplyCameraFade = true
             };
             node.Root.transform.SetParent(_worldRoot, false);
             node.Root.transform.position = followTarget.position;
@@ -1695,29 +1784,30 @@ namespace PlanetDiscover.Presentation
                 var domeMat = new Material(sacredSh) { name = "Mat_UniqueAegisSacredDome" };
                 Texture2D shieldTex = LoadLaserTextureCached(UniqueSacredShieldTexPath, ref _cachedUniqueSacredShieldTex);
                 if (shieldTex != null && domeMat.HasProperty("_SacredTex")) domeMat.SetTexture("_SacredTex", shieldTex);
-                if (domeMat.HasProperty("_PrimaryColor")) domeMat.SetColor("_PrimaryColor", primary * 1.45f);
-                if (domeMat.HasProperty("_AccentGoldColor")) domeMat.SetColor("_AccentGoldColor", secondary * 1.75f);
-                if (domeMat.HasProperty("_ImpactColor")) domeMat.SetColor("_ImpactColor", Color.Lerp(secondary, Color.white, 0.5f) * 2.0f);
+                if (domeMat.HasProperty("_PrimaryColor")) domeMat.SetColor("_PrimaryColor", primary * 1.05f);
+                if (domeMat.HasProperty("_AccentGoldColor")) domeMat.SetColor("_AccentGoldColor", secondary * 1.15f);
+                if (domeMat.HasProperty("_ImpactColor")) domeMat.SetColor("_ImpactColor", Color.Lerp(secondary, Color.white, 0.3f) * 1.2f);
                 if (domeMat.HasProperty("_FieldMode")) domeMat.SetFloat("_FieldMode", 0f);
                 if (domeMat.HasProperty("_FlatMandalaMode")) domeMat.SetFloat("_FlatMandalaMode", 0f);
-                if (domeMat.HasProperty("_Alpha")) domeMat.SetFloat("_Alpha", 0.58f);
+                if (domeMat.HasProperty("_Alpha")) domeMat.SetFloat("_Alpha", 0.12f);
                 AssignSharedMaterialToObject(dome, domeMat);
                 node.OwnedMaterialEntries.Add(new UniqueVfxMaterialEntry
                 {
                     Material = domeMat,
-                    BaseAlpha = 0.58f,
+                    BaseAlpha = 0.12f,
                     UsesAlphaProperty = true
                 });
             }
             else
             {
-                ApplyUniqueVfxMat(dome, primary, 1.8f, node, alpha: 0.34f, additive: true, noiseTex: LoadLaserTextureCached(UniqueVoronoiNoiseTexPath, ref _cachedUniqueVoronoiTex));
+                ApplyUniqueVfxMat(dome, primary, 1.05f, node, alpha: 0.12f, additive: true, noiseTex: LoadLaserTextureCached(UniqueVoronoiNoiseTexPath, ref _cachedUniqueVoronoiTex));
             }
 
             var halo = InstantiateUniqueSkillProp("Models/SpaceProps/space_starmap_warp_ring", "AegisDomeHalo", node.Root.transform);
-            halo.transform.localScale = new Vector3(2.35f, 0.45f, 2.35f);
-            ApplyUniqueVfxMat(halo, secondary, 2.6f, node, alpha: 0.68f, additive: true, noiseTex: LoadLaserTextureCached(UniqueCausticsTexPath, ref _cachedUniqueCausticsTex));
+            halo.transform.localScale = new Vector3(1.55f, 0.28f, 1.55f);
+            ApplyUniqueVfxMat(halo, secondary, 1.15f, node, alpha: 0.18f, additive: true, noiseTex: LoadLaserTextureCached(UniqueCausticsTexPath, ref _cachedUniqueCausticsTex));
 
+            ApplyInitialUniqueVfxCameraFade(node);
             _activeUniqueSkillVfx.Add(node);
         }
 
@@ -1735,8 +1825,8 @@ namespace PlanetDiscover.Presentation
             var node = new ActiveUniqueSkillVfxNode
             {
                 Root = new GameObject("UniqueSkillStasisLensVfx"),
-                StartScale = Vector3.one * 4f,
-                EndScale = Vector3.one * Mathf.Clamp(radius * 0.24f, 18f, 46f),
+                StartScale = Vector3.one * 2.5f,
+                EndScale = Vector3.one * Mathf.Clamp(radius * 0.14f, 6f, 16f),
                 SpinEulerPerSec = new Vector3(12f, 88f, -18f),
                 Duration = Mathf.Max(2.0f, duration),
                 PullsHostiles = false,
@@ -1744,19 +1834,21 @@ namespace PlanetDiscover.Presentation
                 SlowStrength01 = Mathf.Clamp01(slowStrength01),
                 PullRadius = radius,
                 DotDamagePerSec = dps,
-                ShotPolarity = shotPolarity
+                ShotPolarity = shotPolarity,
+                ApplyCameraFade = true
             };
             node.Root.transform.SetParent(_worldRoot, false);
             node.Root.transform.position = centerW;
 
             var dome = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_aegis_dome", "StasisLensShell", node.Root.transform);
             dome.transform.localScale = Vector3.one * 1.9f;
-            ApplyUniqueVfxMat(dome, primary, 1.9f, node, alpha: 0.46f, additive: true, noiseTex: LoadLaserTextureCached(UniqueCausticsTexPath, ref _cachedUniqueCausticsTex));
+            ApplyUniqueVfxMat(dome, primary, 1.05f, node, alpha: 0.12f, additive: true, noiseTex: LoadLaserTextureCached(UniqueCausticsTexPath, ref _cachedUniqueCausticsTex));
 
             var ring = InstantiateUniqueSkillProp("Models/SpaceProps/space_starmap_warp_ring", "StasisLensRing", node.Root.transform);
-            ring.transform.localScale = new Vector3(2.8f, 0.35f, 2.8f);
-            ApplyUniqueVfxMat(ring, secondary, 2.5f, node, alpha: 0.70f, additive: true, noiseTex: LoadLaserTextureCached(UniqueVoronoiNoiseTexPath, ref _cachedUniqueVoronoiTex));
+            ring.transform.localScale = new Vector3(1.85f, 0.22f, 1.85f);
+            ApplyUniqueVfxMat(ring, secondary, 1.15f, node, alpha: 0.19f, additive: true, noiseTex: LoadLaserTextureCached(UniqueVoronoiNoiseTexPath, ref _cachedUniqueVoronoiTex));
 
+            ApplyInitialUniqueVfxCameraFade(node);
             _activeUniqueSkillVfx.Add(node);
         }
 
@@ -1773,32 +1865,34 @@ namespace PlanetDiscover.Presentation
             var node = new ActiveUniqueSkillVfxNode
             {
                 Root = new GameObject("UniqueSkillSingularityVfx"),
-                StartScale = Vector3.one * 4f,
-                EndScale = Vector3.one * Mathf.Clamp(radius * 0.22f, 16f, 44f),
+                StartScale = Vector3.one * 2.2f,
+                EndScale = Vector3.one * Mathf.Clamp(radius * 0.12f, 5.5f, 14f),
                 SpinEulerPerSec = new Vector3(22f, 140f, -36f),
                 Duration = Mathf.Max(1.8f, duration),
                 PullsHostiles = true,
                 PullRadius = radius,
                 DotDamagePerSec = dps,
-                ShotPolarity = shotPolarity
+                ShotPolarity = shotPolarity,
+                ApplyCameraFade = true
             };
             node.Root.transform.SetParent(_worldRoot, false);
             node.Root.transform.position = centerW;
 
             var core = InstantiateUniqueSkillProp("Models/SpaceProps/space_gravity_well_core", "SingularityCore", node.Root.transform);
-            core.transform.localScale = Vector3.one * 0.9f;
-            ApplyUniqueVfxMat(core, new Color(0.04f, 0.01f, 0.08f, 1f), 0.1f, node, alpha: 0.96f, additive: false);
+            core.transform.localScale = Vector3.one * 0.55f;
+            ApplyUniqueVfxMat(core, new Color(0.04f, 0.01f, 0.08f, 1f), 0.1f, node, alpha: 0.55f, additive: false);
 
             Texture2D swirlTex = LoadLaserTextureCached(UniqueVortexSwirlTexPath, ref _cachedUniqueVortexSwirlTex);
             var accretion = InstantiateUniqueSkillProp("Models/SpaceProps/space_starmap_warp_ring", "SingularityAccretion", node.Root.transform);
-            accretion.transform.localScale = new Vector3(2.8f, 0.40f, 2.8f);
-            ApplyUniqueVfxMat(accretion, primary, 2.8f, node, alpha: 0.78f, additive: true, noiseTex: swirlTex);
+            accretion.transform.localScale = new Vector3(1.85f, 0.24f, 1.85f);
+            ApplyUniqueVfxMat(accretion, primary, 1.20f, node, alpha: 0.20f, additive: true, noiseTex: swirlTex);
 
             var outerRing = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_field_emitter", "SingularityOuterRing", node.Root.transform);
             outerRing.transform.localRotation = Quaternion.Euler(55f, 0f, 35f);
-            outerRing.transform.localScale = new Vector3(3.4f, 0.35f, 3.4f);
-            ApplyUniqueVfxMat(outerRing, secondary, 2.3f, node, alpha: 0.62f, additive: true, noiseTex: LoadLaserTextureCached(UniqueVoronoiNoiseTexPath, ref _cachedUniqueVoronoiTex));
+            outerRing.transform.localScale = new Vector3(2.15f, 0.22f, 2.15f);
+            ApplyUniqueVfxMat(outerRing, secondary, 1.10f, node, alpha: 0.17f, additive: true, noiseTex: LoadLaserTextureCached(UniqueVoronoiNoiseTexPath, ref _cachedUniqueVoronoiTex));
 
+            ApplyInitialUniqueVfxCameraFade(node);
             _activeUniqueSkillVfx.Add(node);
         }
 

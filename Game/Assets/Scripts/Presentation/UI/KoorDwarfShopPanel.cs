@@ -130,6 +130,7 @@ namespace PlanetDiscover.Presentation.UI
                 RebuildShopView();
                 PanelTransitionAnimator.Show(_overlay);
                 bool shouldShowTutorial = _overrideShop == null &&
+                                          UniversalShopThemeSpec.IsDwarfTheme(_theme) &&
                                           _session?.Chapter01Trilogy != null &&
                                           !_session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted &&
                                           (_session.CenarioCBossDilemma == null || !_session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk);
@@ -394,7 +395,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void OpenShopTutorial()
         {
-            if (_overrideShop != null) return;
+            if (_overrideShop != null || !UniversalShopThemeSpec.IsDwarfTheme(_theme)) return;
             if (_tutorialOverlay == null) BuildShopTutorialOverlay();
             if (_tutorialOverlay == null) return;
             _tutorialStepIndex = 0;
@@ -431,7 +432,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Reproduz novamente a fala atual de Gurim Korr no tutorial da loja.</summary>
         public void ReplayCurrentTutorialVoice()
         {
-            if (!_isTutorialOpen || _overrideShop != null) return;
+            if (!_isTutorialOpen || _overrideShop != null || !UniversalShopThemeSpec.IsDwarfTheme(_theme)) return;
             _lastTutorialVoiceKey = null;
             RefreshShopTutorialContent(playVoice: true);
         }
@@ -443,7 +444,7 @@ namespace PlanetDiscover.Presentation.UI
             InvulnerabilityGuard.Release(InvulnerableOwnerId);
             if (wasTutorialOpen)
                 LastClosedFrame = Time.frameCount;
-            if (_overrideShop != null) return;
+            if (_overrideShop != null || !UniversalShopThemeSpec.IsDwarfTheme(_theme)) return;
             if (_shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
             {
                 _suppressShopEventAdvance = true;
@@ -1227,7 +1228,7 @@ namespace PlanetDiscover.Presentation.UI
                 ScheduleTutorialSpotlightSync(targetEl);
             }
 
-            if (playVoice && _overrideShop == null)
+            if (playVoice && _overrideShop == null && UniversalShopThemeSpec.IsDwarfTheme(_theme))
             {
                 string voiceKey = $"{lang}:{step.AudioId}";
                 if (!string.Equals(_lastTutorialVoiceKey, voiceKey, StringComparison.Ordinal))
@@ -1468,7 +1469,9 @@ namespace PlanetDiscover.Presentation.UI
             _shopView = new UniversalNpcShopView(
                 host: _windowHost,
                 sessionProvider: () => _session,
-                shopProvider: () => _overrideShop ?? _session?.KoorDwarfMerchant,
+                shopProvider: () => _overrideShop != null
+                    ? _overrideShop
+                    : (UniversalShopThemeSpec.IsDwarfTheme(_theme) ? _session?.KoorDwarfMerchant : null),
                 theme: _theme ?? UniversalShopThemeSpec.CreateKoorCavernDwarf(),
                 onCloseOrBack: Close,
                 onTradeCompleted: HandleShopTradeCompleted,

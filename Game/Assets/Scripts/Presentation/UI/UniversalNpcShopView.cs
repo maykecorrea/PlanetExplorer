@@ -173,18 +173,25 @@ namespace PlanetDiscover.Presentation.UI
             string vendorSubtitle,
             string portraitResourcePath = null,
             string backdropResourcePath = null,
-            bool showBuyBack = true)
+            bool showBuyBack = true,
+            string fallbackPortraitKey = null)
         {
             return new UniversalShopThemeSpec
             {
                 VendorDisplayName = string.IsNullOrWhiteSpace(vendorName) ? "MERCADOR" : vendorName.ToUpperInvariant(),
                 VendorSubtitle = string.IsNullOrWhiteSpace(vendorSubtitle) ? "Comerciante Estelar" : vendorSubtitle,
                 VendorPortraitResourcePath = string.IsNullOrWhiteSpace(portraitResourcePath)
-                    ? "Textures/UI/Shop/shop_portrait_gurim_korr"
+                    ? string.Empty
                     : portraitResourcePath,
+                FallbackPortraitKey = string.IsNullOrWhiteSpace(fallbackPortraitKey)
+                    ? string.Empty
+                    : fallbackPortraitKey,
                 BackdropResourcePath = string.IsNullOrWhiteSpace(backdropResourcePath)
                     ? "Textures/UI/Shop/shop_bg_dwarf_workshop"
                     : backdropResourcePath,
+                BackdropTint = new Color(0f, 0f, 0f, 0.96f),
+                CardBg = new Color(0.028f, 0.028f, 0.028f, 0.90f),
+                CardSelectedBg = new Color(0.068f, 0.068f, 0.068f, 0.92f),
                 ShowBuyBackTab = showBuyBack,
                 ShowJunkSellButton = true,
                 ShowBackToHubLabel = false
@@ -527,6 +534,143 @@ namespace PlanetDiscover.Presentation.UI
                         "\"تعذرت تسوية هذه الشحنة الآن. عدل الكمية وحاول مرة أخرى.\"")
                 }
             };
+        }
+
+        public static UniversalShopThemeSpec CreateAureaAetherForge(GameLanguage lang = GameLanguage.BR)
+        {
+            return new UniversalShopThemeSpec
+            {
+                VendorDisplayName = PickLang(lang,
+                    "ARTÍFICE SOLON",
+                    "ARTÍFICE SOLON",
+                    "ARTIFICER SOLON",
+                    "ARTIFICE SOLON",
+                    "KUNSTSCHMIED SOLON",
+                    "工匠索伦",
+                    "الصانع سولون"),
+                VendorSubtitle = PickLang(lang,
+                    "Forja Aether · Áurea-Nexo",
+                    "Forja Aether · Áurea-Nexo",
+                    "Aether Forge · Aurea-Nexo",
+                    "Forge Aether · Aurea-Nexo",
+                    "Aether-Schmiede · Aurea-Nexo",
+                    "以太锻造坊 · 奥雷亚枢纽",
+                    "مسبك الأثير · أوريا نيكسو"),
+                VendorPortraitResourcePath = "Textures/UI/Portraits/Characters/char_portrait_eab84204",
+                FallbackPortraitKey = "npc_aurea_artifice_solon",
+                BackdropResourcePath = "Textures/UI/AureaNexo/Modals/bg_aurea_forge",
+                PerimeterFrameResourcePath = "Textures/UI/AureaNexo/Shops/frame_aurea_modal_perimeter",
+                PortraitRingResourcePath = "Textures/UI/AureaNexo/Shops/frame_aurea_portrait_ring",
+                TabBannerActivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_active",
+                TabBannerInactivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_idle",
+                MedallionRingActivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring",
+                MedallionRingInactivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring",
+                BuyMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_buy",
+                SellMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_sell",
+                CloseMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_close",
+                SquareButtonFramePath = string.Empty,
+                PerimeterSliceLeft = 192,
+                PerimeterSliceRight = 192,
+                PerimeterSliceTop = 112,
+                PerimeterSliceBottom = 112,
+                PerimeterSliceScale = 0.42f,
+                PerimeterContentPaddingHorizontal = 32f,
+                PerimeterContentPaddingVertical = 28f,
+                TabBannerSliceLeft = 128,
+                TabBannerSliceRight = 128,
+                TabBannerSliceTop = 38,
+                TabBannerSliceBottom = 38,
+                TabBannerSliceScale = 0.24f,
+                AccentGold = new Color(0.95f, 0.80f, 0.45f, 1f),
+                AccentCyan = new Color(0.98f, 0.86f, 0.54f, 1f),
+                BronzeBorder = new Color(0.56f, 0.46f, 0.28f, 0.88f),
+                BackdropTint = new Color(0f, 0f, 0f, 0.96f),
+                CardBg = new Color(0.028f, 0.028f, 0.028f, 0.90f),
+                CardSelectedBg = new Color(0.068f, 0.068f, 0.068f, 0.92f),
+                MarkupReasonText = PickLang(lang,
+                    "Tarifa de Forja",
+                    "Tarifa de Forja",
+                    "Forge Rate",
+                    "Tarif de Forge",
+                    "Schmiedesatz",
+                    "锻造费率",
+                    "تعرفة المسبك"),
+                ZeroMarkupReasonText = PickLang(lang,
+                    "Preço Direto · Forja Aether",
+                    "Preço Direto · Forja Aether",
+                    "Direct Rate · Aether Forge",
+                    "Tarif Direct · Forge Aether",
+                    "Direktpreis · Aether-Schmiede",
+                    "直供价 · 以太锻造坊",
+                    "سعر مباشر · مسبك الأثير"),
+                ShowBuyBackTab = true,
+                ShowJunkSellButton = true,
+                ShowBackToHubLabel = false,
+                StringsAlreadyLocalized = true,
+                IdleQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Cada liga aqui foi temperada sob o núcleo Aether de Áurea-Nexo.\"",
+                        "\"Cada liga aqui foi temperada sob o núcleo Aether de Áurea-Nexo.\"",
+                        "\"Every alloy here was tempered beneath the Aether core of Aurea-Nexo.\"",
+                        "\"Chaque alliage ici a été trempé sous le cœur Aether d'Aurea-Nexo.\"",
+                        "\"Jede Legierung hier wurde unter dem Aether-Kern von Aurea-Nexo gehärtet.\"",
+                        "\"这里的每一块合金都在奥雷亚枢纽的以太核心下淬炼而成。\"",
+                        "\"كل سبيكة هنا صقلت تحت نواة الأثير في أوريا نيكسو.\""),
+                    PickLang(lang,
+                        "\"Traga minérios raros ou garanta componentes para fortalecer sua armadura.\"",
+                        "\"Traga minérios raros ou garanta componentes para fortalecer sua armadura.\"",
+                        "\"Bring rare ores or secure components to reinforce your gear.\"",
+                        "\"Apportez des minerais rares ou prenez des composants pour renforcer votre équipement.\"",
+                        "\"Bringt seltene Erze oder sichert Euch Bauteile für Eure Ausrüstung.\"",
+                        "\"带来稀有矿石，或挑选强化装备所需的材料。\"",
+                        "\"أحضر الخامات النادرة أو احصل على مكونات لتقوية عتادك.\"")
+                },
+                BuyQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Têmpera certificada! Esse material aguenta qualquer travessia orbital.\"",
+                        "\"Têmpera certificada! Esse material aguenta qualquer travessia orbital.\"",
+                        "\"Certified temper! This stock will endure any orbital crossing.\"",
+                        "\"Trempe certifiée ! Ce matériau résistera à toute traversée orbitale.\"",
+                        "\"Geprüfte Härtung! Dieses Material übersteht jede Umlaufbahn.\"",
+                        "\"认证淬火品质！这批材料足以承受任何轨道航行。\"",
+                        "\"جودة مصدقة! ستصمد هذه المواد أمام أي عبور مداري.\"")
+                },
+                SellQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Bom minério para alimentar os cadinhos. Soberanos creditados!\"",
+                        "\"Bom minério para alimentar os cadinhos. Soberanos creditados!\"",
+                        "\"Fine ore to feed the crucibles. Sovereigns credited!\"",
+                        "\"Bon minerai pour nos creusets. Souverains crédités !\"",
+                        "\"Gutes Erz für die Tiegel. Souveräne gutgeschrieben!\"",
+                        "\"适合投入坩埚的好矿石，主权币已入账！\"",
+                        "\"خام ممتاز لتغذية البوتقات. تم تحويل عملاتك!\"")
+                },
+                ErrorQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"A forja não libera o lote sem Soberanos suficientes ou espaço na mochila.\"",
+                        "\"A forja não libera o lote sem Soberanos suficientes ou espaço na mochila.\"",
+                        "\"The forge cannot release this lot without sufficient Sovereigns or pack space.\"",
+                        "\"La forge ne libère pas ce lot sans Souverains suffisants ni place.\"",
+                        "\"Die Schmiede gibt das Los nicht ohne genug Souveräne oder Platz frei.\"",
+                        "\"没有足够的主权币或背包空间，锻造坊无法交付这批材料。\"",
+                        "\"لا يسلم المسبك هذه الشحنة دون عملات كافية أو مساحة في حقيبتك.\"")
+                }
+            };
+        }
+
+        public static bool IsDwarfTheme(UniversalShopThemeSpec theme)
+        {
+            if (theme == null) return true;
+            if (string.Equals(theme.FallbackPortraitKey, "koor_dwarf", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(theme.FallbackPortraitKey, KoorDwarfMerchantSystem.MerchantNpcId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(theme.FallbackPortraitKey, "gurim_korr", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return !string.IsNullOrWhiteSpace(theme.VendorDisplayName)
+                   && theme.VendorDisplayName.IndexOf("GURIM KORR", StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 
@@ -1292,6 +1436,13 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int netMarkup = Math.Max(0, rawMarkupPct - discountPct);
                 buyBadge = netMarkup > 0 ? $"[+{netMarkup}%]" : "[0%]";
+            }
+            else if (discountPct < 0)
+            {
+                int surchargePct = shop != null && shop.AffinitySurchargePercent > 0
+                    ? shop.AffinitySurchargePercent
+                    : -discountPct;
+                buyBadge = $"[+{surchargePct}%]";
             }
             else
             {
@@ -2451,15 +2602,26 @@ namespace PlanetDiscover.Presentation.UI
             mask.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
             SetRadius(mask, innerSize * 0.5f);
 
+            var activeShop = ResolveShop();
             var portraitTex = LoadTex(_theme.VendorPortraitResourcePath)
-                              ?? LoadTex("Textures/UI/panels/npc_dwarf_blacksmith_portrait")
-                              ?? CharacterPortraitView.LoadForCharacter(_theme.FallbackPortraitKey);
+                              ?? CharacterPortraitView.LoadForCharacter(_theme.FallbackPortraitKey)
+                              ?? (activeShop != null ? CharacterPortraitView.LoadForCharacter(activeShop.NpcId) : null)
+                              ?? (IsDwarfShop(activeShop) ? LoadTex("Textures/UI/panels/npc_dwarf_blacksmith_portrait") : null);
             if (portraitTex != null)
             {
                 var img = new Image { image = portraitTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
                 img.style.width = Length.Percent(100);
                 img.style.height = Length.Percent(100);
                 mask.Add(img);
+            }
+            else if (!string.IsNullOrWhiteSpace(_theme.VendorDisplayName))
+            {
+                string initial = _theme.VendorDisplayName.Trim().Substring(0, 1).ToUpperInvariant();
+                var initialLbl = ShopUi.MakeLabel(initial, 42f, _theme.AccentGold, true, TextAnchor.MiddleCenter);
+                initialLbl.pickingMode = PickingMode.Ignore;
+                mask.style.alignItems = Align.Center;
+                mask.style.justifyContent = Justify.Center;
+                mask.Add(initialLbl);
             }
             container.Add(mask);
 
@@ -2504,12 +2666,16 @@ namespace PlanetDiscover.Presentation.UI
                 float pct = shop != null ? shop.GetAffinityProgress01() : 0f;
                 bool pt = ShopText.IsPt;
 
+                var profile = shop?.AffinityProfile;
+                string specialty = profile != null ? (pt ? profile.SpecialtyLabelPt : profile.SpecialtyLabelEn) : string.Empty;
+                string hintText;
+
                 if (lv < 0)
                 {
                     ShopUi.SetText(_affinityLabel, ShopText.AffinityHostile(lv));
                     _affinityLabel.style.color = new Color(0.98f, 0.38f, 0.38f);
                     ShopUi.SetText(_affinityXpLabel, string.Empty);
-                    ShopUi.SetText(_affinityHintLabel, ShopText.AffinityHostileHint(surcharge));
+                    hintText = ShopText.AffinityHostileHint(surcharge);
                     _affinityFillClip.style.width = Length.Percent(0f);
                 }
                 else if (lv >= NpcMerchantShop.MaxAffinityLevel)
@@ -2517,7 +2683,7 @@ namespace PlanetDiscover.Presentation.UI
                     ShopUi.SetText(_affinityLabel, ShopText.AffinityMax(lv));
                     _affinityLabel.style.color = _theme.AccentGold;
                     ShopUi.SetText(_affinityXpLabel, MerchantAffinityRules.FormatXp(shop != null ? shop.AffinityXp : 0f, pt) + " XP");
-                    ShopUi.SetText(_affinityHintLabel, ShopText.AffinityMaxHint(curDisc));
+                    hintText = ShopText.AffinityMaxHint(curDisc);
                     _affinityFillClip.style.width = Length.Percent(100f);
                 }
                 else
@@ -2527,9 +2693,13 @@ namespace PlanetDiscover.Presentation.UI
                     float into = shop != null ? shop.AffinityXpIntoLevel : 0f;
                     float span = shop != null ? shop.AffinityXpSpanForNextLevel : 100f;
                     ShopUi.SetText(_affinityXpLabel, MerchantAffinityRules.FormatXp(into, pt) + " / " + ShopLayoutMath.FormatAmount(Mathf.RoundToInt(span), pt) + " XP");
-                    ShopUi.SetText(_affinityHintLabel, ShopText.AffinityNextHint(nextDisc, lv + 1));
+                    hintText = ShopText.AffinityNextHint(nextDisc, lv + 1);
                     _affinityFillClip.style.width = Length.Percent(pct > 0.001f ? Mathf.Clamp(pct * 100f, 4f, 100f) : 0f);
                 }
+
+                if (!string.IsNullOrWhiteSpace(specialty))
+                    hintText = hintText + " · " + specialty;
+                ShopUi.SetText(_affinityHintLabel, hintText);
             }
         }
 
@@ -3357,6 +3527,17 @@ namespace PlanetDiscover.Presentation.UI
             return loaded;
         }
 
+        private bool IsDwarfShop(NpcMerchantShop shop)
+        {
+            if (shop != null && !string.IsNullOrWhiteSpace(shop.NpcId))
+            {
+                return string.Equals(shop.NpcId, KoorDwarfMerchantSystem.MerchantNpcId, StringComparison.OrdinalIgnoreCase)
+                       || string.Equals(shop.NpcId, "koor_dwarf", StringComparison.OrdinalIgnoreCase)
+                       || string.Equals(shop.NpcId, "gurim_korr", StringComparison.OrdinalIgnoreCase);
+            }
+            return UniversalShopThemeSpec.IsDwarfTheme(_theme);
+        }
+
         private NpcMerchantShop ResolveShop()
         {
             if (_shopProvider != null)
@@ -3364,7 +3545,9 @@ namespace PlanetDiscover.Presentation.UI
                 var provided = _shopProvider();
                 if (provided != null) return provided;
             }
-            return _sessionProvider?.Invoke()?.KoorDwarfMerchant;
+            if (UniversalShopThemeSpec.IsDwarfTheme(_theme))
+                return _sessionProvider?.Invoke()?.KoorDwarfMerchant;
+            return null;
         }
 
         private string PickQuote(string[] pool, string fallback)

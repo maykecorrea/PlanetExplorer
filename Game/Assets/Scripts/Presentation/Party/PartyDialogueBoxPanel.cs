@@ -76,6 +76,8 @@ namespace PlanetDiscover.Presentation.Party
         private float _fade;
         private string _heroName = "Kael";
         private Texture _valeriusTex, _heroTex;
+        private string _valeriusTexKey = "";
+        private string _heroTexKey = "";
 
         public void Build(Transform host)
         {
@@ -476,9 +478,26 @@ namespace PlanetDiscover.Presentation.Party
 
         public void SetPortraits(Texture valerius, Texture hero, string heroName)
         {
+            SetPortraits(valerius, hero, heroName, null);
+        }
+
+        public void SetPortraits(Texture valerius, Texture hero, string heroName, string valeriusPortraitKey)
+        {
             _valeriusTex = valerius;
+            _valeriusTexKey = valerius != null && !string.IsNullOrWhiteSpace(valeriusPortraitKey)
+                ? valeriusPortraitKey.Trim()
+                : "";
             _heroTex = hero;
+            _heroTexKey = hero != null ? "hero" : "";
             if (!string.IsNullOrWhiteSpace(heroName)) _heroName = heroName;
+        }
+
+        public void ClearPortraits()
+        {
+            _valeriusTex = null;
+            _valeriusTexKey = "";
+            _heroTex = null;
+            _heroTexKey = "";
         }
 
         private float _openedAt;
@@ -503,6 +522,7 @@ namespace PlanetDiscover.Presentation.Party
         public void Close()
         {
             ClearQuickAction();
+            ClearPortraits();
             _languageOverride = null;
             if (!IsOpen) return;
             IsOpen = false;
@@ -550,6 +570,7 @@ namespace PlanetDiscover.Presentation.Party
         {
             if (!IsOpen) Open();
             ClearQuickAction();
+            ClearPortraits();
             EnsureChoicesRoot();
             ClearChoices();
 
@@ -811,26 +832,42 @@ namespace PlanetDiscover.Presentation.Party
             _visibleChars = 0f;
             _counterText.text = total > 0 ? $"{index + 1}/{total}" : "";
 
+            string portraitKey = (line.PortraitKey ?? "").Trim();
             bool narrator = string.Equals(line.Speaker, "Crônicas de ANU", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(line.Speaker, "Chronicles of ANU", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(line.PortraitKey, "narrator", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(portraitKey, "narrator", StringComparison.OrdinalIgnoreCase)
                 || string.IsNullOrWhiteSpace(line.Speaker);
             bool isValerius = IsValeriusLine(line);
             bool isHero = !narrator && IsHeroLine(line, _heroName);
             bool isNpcLeft = !narrator && !isHero;
+            bool isHeroKey = string.Equals(portraitKey, "hero", StringComparison.OrdinalIgnoreCase);
 
-            Texture leftTex = isNpcLeft
-                ? (isValerius && _valeriusTex != null
-                    ? _valeriusTex
-                    : CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false))
-                : null;
+            bool canReuseCachedLeft = _valeriusTex != null
+                && !string.IsNullOrEmpty(portraitKey)
+                && !isHeroKey
+                && (string.Equals(_valeriusTexKey, portraitKey, StringComparison.OrdinalIgnoreCase)
+                    || (string.IsNullOrEmpty(_valeriusTexKey)
+                        && string.Equals(portraitKey, ValeriusStoryPortraitKey, StringComparison.OrdinalIgnoreCase)));
+
+            Texture leftTex = null;
+            if (isNpcLeft)
+            {
+                if (canReuseCachedLeft)
+                    leftTex = _valeriusTex;
+                else if (!string.IsNullOrEmpty(portraitKey) && !isHeroKey)
+                    leftTex = CharacterPortraitView.LoadForDialogueSpeaker(portraitKey, line.Speaker, fallbackToHero: false);
+                else if (!string.IsNullOrWhiteSpace(line.Speaker))
+                    leftTex = CharacterPortraitView.LoadForDialogueSpeaker(null, line.Speaker, fallbackToHero: false);
+            }
             Texture rightTex = isHero
-                ? (CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false) ?? _heroTex ?? CharacterPortraitView.LoadPreferred("hero"))
+                ? (CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false)
+                    ?? (_heroTexKey == "hero" ? _heroTex : null)
+                    ?? CharacterPortraitView.LoadPreferred("hero"))
                 : null;
 
             _leftPortrait.gameObject.SetActive(isNpcLeft);
             _rightPortrait.gameObject.SetActive(isHero);
-            string npcInit = !string.IsNullOrWhiteSpace(CurrentSpeaker) ? CurrentSpeaker.Trim().Substring(0, 1).ToUpperInvariant() : "V";
+            string npcInit = !string.IsNullOrWhiteSpace(CurrentSpeaker) ? CurrentSpeaker.Trim().Substring(0, 1).ToUpperInvariant() : "?";
             ApplyPortrait(_leftRaw, _leftFallback, leftTex, npcInit);
             ApplyPortrait(_rightRaw, _rightFallback, rightTex, string.IsNullOrEmpty(_heroName) ? "K" : _heroName.Substring(0, 1));
 
@@ -886,7 +923,10 @@ namespace PlanetDiscover.Presentation.Party
             if (Application.isPlaying)
             {
                 bool heroIsFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
-                string charId = VoiceLineService.ResolveCharacterId(line.Speaker, line.PortraitKey, heroIsFemale);
+                string voiceKey = !string.IsNullOrEmpty(portraitKey) && !isHero
+                    ? portraitKey
+                    : (isValerius ? ValeriusStoryPortraitKey : line.Speaker);
+                string charId = VoiceLineService.ResolveCharacterId(line.Speaker, voiceKey, heroIsFemale);
                 VoiceLineService.EnsureGlobal()?.PlayLine(charId, line.Text, line.VideoCueId);
             }
         }
@@ -968,6 +1008,7 @@ namespace PlanetDiscover.Presentation.Party
         private void OnDisable()
         {
             ClearQuickAction();
+            ClearPortraits();
             _languageOverride = null;
             if (IsOpen)
             {

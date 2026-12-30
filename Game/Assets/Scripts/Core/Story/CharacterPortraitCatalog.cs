@@ -167,6 +167,20 @@ namespace PlanetDiscover.Core.Story
                 case "cibermonge_companion": return "Cibermonge";
                 case "aria": return "Aria";
                 case "koor_dwarf": return "Anão de Koor";
+                case "npc_aurea_chanceler_aurelius": return "Chanceler Aurelius";
+                case "npc_aurea_arauto_valerius": return "Arauto Valerius";
+                case "npc_aurea_corretor_valen": return "Mestre-Corretor Valen";
+                case "npc_aurea_almirante_kora": return "Almirante Kora";
+                case "npc_aurea_arquivista_selene": return "Arquivista-Chefe Selene";
+                case "npc_aurea_magistrada_lyra": return "Magistrada Lyra";
+                case "npc_aurea_magister_orion": return "Magister Orion";
+                case "npc_aurea_alquimista_lyria": return "Alquimista Lyria";
+                case "npc_aurea_mestre_cuca_thalor": return "Mestre-Cuca Thalor";
+                case "npc_aurea_artifice_solon": return "Artífice Solon";
+                case "npc_aurea_mercador_emporio": return "Mercador do Grande Empório";
+                case "npc_cosmic_imperial_scholar": return "Cronista de Áurea-Nexo";
+                case "npc_aurea_erudito_observatorio": return "Erudito do Arquivo Vivo";
+                case "npc_citadel_sentinel": return "Sentinela da Trégua Cósmica";
                 default: return key.Replace('_', ' ');
             }
         }
@@ -199,6 +213,8 @@ namespace PlanetDiscover.Core.Story
 
             if (_fixedAssignments.TryGetValue(key, out string asset))
                 return asset;
+            if (_npcPortraitAliases.TryGetValue(key, out string npcAlias))
+                return npcAlias;
             if (_namedCharacters.TryGetValue(key, out string named))
                 return named;
 
@@ -348,7 +364,43 @@ namespace PlanetDiscover.Core.Story
             { "aurelia", "char_portrait_8f9d1436" },
             { "cibermonge_companion", "char_portrait_196cdaef" },
             { "aria", "char_portrait_8622c235" },
-            { "koor_dwarf", "portrait_npc_koor_dwarf" }
+            { "koor_dwarf", "portrait_npc_koor_dwarf" },
+            { "npc_aurea_chanceler_aurelius", "char_portrait_d2a2143b" },
+            { "npc_aurea_arauto_valerius", "char_portrait_a28c0157" },
+            { "npc_aurea_corretor_valen", "char_portrait_a9961265" },
+            { "npc_aurea_almirante_kora", "char_portrait_96560f61" },
+            { "npc_aurea_arquivista_selene", "char_portrait_a6c27b70" },
+            { "npc_aurea_magistrada_lyra", "char_portrait_ae48e026" },
+            { "npc_aurea_magister_orion", "char_portrait_329c3cdc" },
+            { "npc_aurea_alquimista_lyria", "char_portrait_7a454c5f" },
+            { "npc_aurea_mestre_cuca_thalor", "char_portrait_b706f29c" },
+            { "npc_aurea_artifice_solon", "char_portrait_eab84204" },
+            { "npc_aurea_mercador_emporio", "char_portrait_4758318f" },
+            { "npc_cosmic_imperial_scholar", "char_portrait_fd78da61" },
+            { "npc_aurea_erudito_observatorio", "char_portrait_f37b024a" },
+            { "npc_citadel_sentinel", "char_portrait_23196c21" }
+        };
+
+        // Aliases de slots de cena e lojas de Áurea-Nexo -> asset canônico (fora de _namedCharacters para não duplicar na validação 1:1).
+        private static readonly Dictionary<string, string> _npcPortraitAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "npc_chancellor_conclave", "char_portrait_d2a2143b" },
+            { "npc_clan_herald", "char_portrait_a28c0157" },
+            { "npc_masterbroker_exchange", "char_portrait_a9961265" },
+            { "npc_dockadmiral_starport", "char_portrait_96560f61" },
+            { "npc_archivist_lyceum", "char_portrait_a6c27b70" },
+            { "npc_magistrate_contracts", "char_portrait_ae48e026" },
+            { "npc_bank_magister_ne", "char_portrait_329c3cdc" },
+            { "npc_apothecary_alchemist_nw", "char_portrait_7a454c5f" },
+            { "aurea_cosmic_apothecary", "char_portrait_7a454c5f" },
+            { "npc_tavern_master_sw", "char_portrait_b706f29c" },
+            { "npc_forge_artificer_se", "char_portrait_eab84204" },
+            { "aurea_aether_forge", "char_portrait_eab84204" },
+            { "npc_plaza_merchant_w", "char_portrait_4758318f" },
+            { "aurea_grand_emporium", "char_portrait_4758318f" },
+            { "npc_plaza_guide_e", "char_portrait_fd78da61" },
+            { "npc_lyceum_scholar_01", "char_portrait_f37b024a" },
+            { "npc_plaza_sentinel_n", "char_portrait_23196c21" }
         };
 
         private static readonly HashSet<string> _playerKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

@@ -25,10 +25,8 @@
 }
 
 .sm-sigil-img {
-    position: absolute;
-    width: 480px;
-    height: 480px;
-    opacity: 0.34;
+    display: none;
+    opacity: 0;
 }
 
 /* ---- Top-Center Locked Space Monster 3-Skill Tactical Card (720 x 180, exact 4:1) ---- */

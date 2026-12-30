@@ -955,7 +955,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 }));
             }
 
-            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetCriaAlbinaTitle(en), SelvaVyrDialogueCatalog.GetCriaAlbinaBody(_progress, en), buttons);
+            // No dedicated portrait exists for Cria Albina in CharacterPortraitCatalog / Textures/UI/Portraits/.
+            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetCriaAlbinaTitle(en), SelvaVyrDialogueCatalog.GetCriaAlbinaBody(_progress, en), buttons, portraitKey: "");
         }
 
         private void ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice choice)
