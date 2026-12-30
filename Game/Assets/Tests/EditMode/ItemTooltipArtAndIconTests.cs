@@ -84,30 +84,62 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var session = new GameSession(9302);
                 session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
-                session.Inventory.AddItem("relic_cristal_genese_viva", 1);
-                session.Inventory.AddItem("pot_fury_t1", 1);
+                float weightBeforeRelic = session.Inventory.CurrentWeight;
+                Assert.IsTrue(session.Inventory.AddItem("relic_cristal_genese_viva", 1));
+                Assert.AreEqual(weightBeforeRelic, session.Inventory.CurrentWeight, 0.0001f,
+                    "Item histórico não deve contribuir peso em CurrentWeight.");
+
+                var relicDef = ItemCatalog.Get("relic_cristal_genese_viva");
+                Assert.IsNotNull(relicDef);
+                Assert.AreEqual(0f, relicDef.Weight, 0.0001f, "Relíquia histórica deve ter Weight == 0f.");
+                Assert.IsNull(session.Inventory.GridPlacements.Find(p => p.ItemId == "relic_cristal_genese_viva"),
+                    "Item histórico não deve entrar em GridPlacements.");
+                Assert.IsNotNull(session.Inventory.HistoricalStacks.Find(s => s.ItemId == "relic_cristal_genese_viva"),
+                    "Item histórico deve viver em HistoricalStacks.");
+
+                Assert.IsTrue(session.Inventory.AddItem("ore_iron", 1));
+                Assert.IsTrue(session.Inventory.AddItem("pot_fury_t1", 1));
                 var ui = holder.AddComponent<UIThemeAndPanelManager>();
                 ui.EnsureInitialized();
                 var modal = holder.AddComponent<SplitCharacterModalPanel>();
                 modal.Initialize(ui, starterUnit: session.PlayerSquad[0], inventory: session.Inventory, medicalBackpack: session.MedicalBackpack);
                 modal.Open(CharacterModalTab.Inventory);
 
-                var relic = session.Inventory.GridPlacements.Find(p => p.ItemId == "relic_cristal_genese_viva");
-                modal.OpenItemContextMenuForPlacement(relic, new Vector2(400f, 300f));
+                var ore = session.Inventory.GridPlacements.Find(p => p.ItemId == "ore_iron");
+                Assert.IsNotNull(ore);
+                modal.OpenItemContextMenuForPlacement(ore, new Vector2(400f, 300f));
                 var menu = modal.ItemContextMenuElement;
-                Assert.IsNull(menu.Q<Button>("ctx_btn_use"), "Relíquia não utilizável não mostra 'Utilizar' apagado.");
-                Assert.IsNull(menu.Q<Button>("ctx_btn_quick_use"), "Relíquia não utilizável não mostra 'Uso Rápido' apagado.");
+                Assert.IsNull(menu.Q<Button>("ctx_btn_use"), "Minério não utilizável não mostra 'Utilizar' apagado.");
+                Assert.IsNull(menu.Q<Button>("ctx_btn_quick_use"), "Minério não utilizável não mostra 'Uso Rápido' apagado.");
                 var discard = menu.Q<Button>("ctx_btn_discard");
                 Assert.IsNotNull(discard);
                 StringAssert.StartsWith("1.", CosmicUi.ButtonText(discard));
 
                 modal.CloseItemContextMenu();
                 var pot = session.Inventory.GridPlacements.Find(p => p.ItemId == "pot_fury_t1");
+                Assert.IsNotNull(pot);
                 modal.OpenItemContextMenuForPlacement(pot, new Vector2(400f, 300f));
                 menu = modal.ItemContextMenuElement;
                 Assert.IsNotNull(menu.Q<Button>("ctx_btn_use"));
                 Assert.IsNotNull(menu.Q<Button>("ctx_btn_quick_use"));
                 StringAssert.StartsWith("3.", CosmicUi.ButtonText(menu.Q<Button>("ctx_btn_discard")));
+                modal.CloseItemContextMenu();
+
+                modal.ShowHoverComparisonForItem(relicDef, 1, new Vector2(600f, 400f));
+                var tip = modal.HoverCompareTooltipElement;
+                Assert.IsNotNull(tip);
+                var titleLbl = tip.Q<Label>("hover_tooltip_title");
+                Assert.IsNotNull(titleLbl);
+                Color titleColor = titleLbl.style.color.value;
+                Assert.AreEqual(HistoricalItemRules.ColorR, titleColor.r, 0.005f);
+                Assert.AreEqual(HistoricalItemRules.ColorG, titleColor.g, 0.005f);
+                Assert.AreEqual(HistoricalItemRules.ColorB, titleColor.b, 0.005f);
+                Assert.IsNotNull(tip.Q("item_historical_seal"), "Tooltip de item histórico deve exibir item_historical_seal.");
+                var metaLbl = tip.Q<Label>("hover_tooltip_meta");
+                Assert.IsNotNull(metaLbl);
+                StringAssert.DoesNotContain("Venda", metaLbl.text, "Item histórico não exibe preço de venda.");
+                StringAssert.DoesNotContain("SOB", metaLbl.text, "Item histórico não exibe preço de venda em SOB.");
+                Assert.AreEqual(0, ItemHoverComparisonEngine.BuildComparison(relicDef, session.PlayerSquad[0], 1).SellPriceSovereigns);
             }
             finally { UnityEngine.Object.DestroyImmediate(holder); }
         }

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using PlanetDiscover.Backend;
@@ -25,12 +26,19 @@ namespace PlanetDiscover.Tests
         [Test]
         public void Catalog_MarksHistoricalItems_AndAllPetsAreProtected()
         {
-            foreach (var cd in DestinyCrystalCatalog.All) Assert.IsTrue(ItemCatalog.Get(cd.CrystalId).IsHistorical, cd.CrystalId);
+            foreach (var cd in DestinyCrystalCatalog.All)
+            {
+                var c = ItemCatalog.Get(cd.CrystalId);
+                Assert.IsNotNull(c, cd.CrystalId);
+                Assert.IsTrue(c.IsHistorical && c.IsSellProtected && !c.CanSell && !c.CanDiscard, cd.CrystalId);
+                Assert.AreEqual(0f, c.Weight, 0.0001f, cd.CrystalId);
+            }
             foreach (var id in HistoricalSample)
             {
                 var d = ItemCatalog.Get(id);
                 Assert.IsNotNull(d, id);
                 Assert.IsTrue(d.IsHistorical && d.IsSellProtected && !d.CanSell && !d.CanDiscard, id);
+                Assert.AreEqual(0f, d.Weight, 0.0001f, id);
             }
             Assert.GreaterOrEqual(PetIds.Length, 4);
             CollectionAssert.IsSubsetOf(new[] { "pet_pug", "pet_roundrover", "pet_spacesgip" }, PetIds);
@@ -43,7 +51,63 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(ItemCatalog.Get("gem_rubi_t1").CanSell);
             Assert.AreEqual("HISTÓRICO / ÚNICO", HistoricalItemRules.TierLabel(true));
             Assert.AreEqual("HISTORICAL / UNIQUE", HistoricalItemRules.TierLabel(false));
+            Assert.AreEqual("HISTORISCH / EINZIGARTIG", HistoricalItemRules.TierLabel(PlanetDiscover.Core.GameLanguage.AL));
             Assert.AreEqual("Não pode ser vendido ou descartado", HistoricalItemRules.NoSellNote(true));
+        }
+
+        [Test]
+        public void HistoricalSignatureColor_IsAstralRose_StrictlyDifferentFromOldTealAndNormalCyan()
+        {
+            Assert.AreEqual(1.00f, HistoricalItemRules.ColorR, 0.001f);
+            Assert.AreEqual(0.47f, HistoricalItemRules.ColorG, 0.001f);
+            Assert.AreEqual(0.78f, HistoricalItemRules.ColorB, 0.001f);
+            Assert.AreEqual("#FF78C8", HistoricalItemRules.HexPrimary);
+
+            var signature = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            var oldTeal = new Color(0.18f, 0.90f, 0.79f, 1f);
+            var normalCyan = new Color(0.24f, 0.88f, 1.00f, 1f);
+
+            Assert.AreNotEqual(oldTeal, signature, "Cor histórica não pode permanecer no antigo verde-azulado.");
+            Assert.AreNotEqual(normalCyan, signature, "Cor histórica deve ser distinta do ciano comum.");
+
+            float distOldTeal = Vector3.Distance(
+                new Vector3(signature.r, signature.g, signature.b),
+                new Vector3(oldTeal.r, oldTeal.g, oldTeal.b));
+            float distNormalCyan = Vector3.Distance(
+                new Vector3(signature.r, signature.g, signature.b),
+                new Vector3(normalCyan.r, normalCyan.g, normalCyan.b));
+
+            Assert.Greater(distOldTeal, 0.50f, "Cor assinatura deve se destacar fortemente do antigo teal.");
+            Assert.Greater(distNormalCyan, 0.50f, "Cor assinatura deve se destacar fortemente do ciano comum.");
+        }
+
+        [Test]
+        public void HistoricalItems_AddIntoZeroSlotZeroWeightInventory_IntoHistoricalStacksOnly()
+        {
+            var inv = new InventorySystem { MaxSlots = 0, MaxWeight = 0f };
+            var allHistoricalIds = HistoricalSample
+                .Concat(DestinyCrystalCatalog.All.Select(c => c.CrystalId))
+                .Concat(HistoricalItemRules.FixedHistoricalIds)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            foreach (var id in allHistoricalIds)
+            {
+                bool added = inv.TryAddItemWithReason(id, 1, out InventoryRejectReason reason);
+                Assert.IsTrue(added, $"Item histórico '{id}' deve entrar com MaxSlots=0 e MaxWeight=0: {reason}");
+                Assert.AreEqual(InventoryRejectReason.None, reason, id);
+                Assert.AreEqual(1, inv.GetCount(id), id);
+                Assert.AreEqual(1, inv.GetHistoricalCount(id), id);
+                Assert.IsTrue(
+                    inv.HistoricalStacks.Any(s => string.Equals(s.ItemId, id, StringComparison.OrdinalIgnoreCase) && s.Quantity == 1),
+                    $"Item histórico '{id}' deve residir em HistoricalStacks.");
+            }
+
+            Assert.AreEqual(allHistoricalIds.Length, inv.HistoricalStacks.Count);
+            Assert.AreEqual(0, inv.Stacks.Count, "Itens históricos não podem entrar em Stacks da mochila.");
+            Assert.AreEqual(0, inv.GridPlacements.Count, "Itens históricos não podem ocupar GridPlacements.");
+            Assert.AreEqual(0, inv.UsedGridCells, "Itens históricos devem ocupar 0 células da grade.");
+            Assert.AreEqual(0f, inv.CurrentWeight, 0.0001f, "Itens históricos devem somar 0 kg na mochila.");
         }
 
         private static InventorySystem BagWithProtectedAndJunk()
@@ -135,7 +199,7 @@ namespace PlanetDiscover.Tests
                 }
                 Assert.IsTrue(modal.DiscardInventoryItem("gem_rubi_t1", out _), "itens comuns seguem descartáveis");
             }
-            finally { Object.DestroyImmediate(host); }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
         }
 
         [Test]
