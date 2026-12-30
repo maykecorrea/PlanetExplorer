@@ -200,9 +200,9 @@ namespace PlanetDiscover.Core.SelvaVyr
         {
             if (InCircle(x, z, 260f, -252f, 12.0f)) return true;
             if (InCircle(x, z, 322f, -318f, 11.5f)) return true;
-            if (InCircle(x, z, -384f, -296f, 10.5f)) return true;
+            if (InCircle(x, z, -318f, -302f, 9.5f)) return true;
             if (InCircle(x, z, -398f, 22f, 11.0f)) return true;
-            if (InCircle(x, z, 26f, 286f, 9.5f)) return true;
+            if (InCircle(x, z, 60f, 242f, 7.5f)) return true;
             if (InCircle(x, z, 304f, 122f, 9.5f)) return true;
             return false;
         }
@@ -852,6 +852,65 @@ namespace PlanetDiscover.Core.SelvaVyr
                     "Props/prop_vyr_ravine_cliff", "Models/KharDun/prop_basalt_columns",
                     cliffCoords[i, 0], cliffCoords[i, 1], cliffCoords[i, 2],
                     28f, 38f + (i % 3) * 8f, 28f, solid: false, yOverride: -4.5f);
+            }
+
+            // 5. Understory de esporos (Delta, Cogumelos e Fonte), ninho da Cria Albina e storytelling queimado da Draga
+            float[,] sporeBedCoords =
+            {
+                { -358f, -378f, 18f }, { -286f, -396f, 132f }, { -366f, -342f, 245f },
+                { -382f, -16f, 40f },  { -328f, -28f, 195f },  { -388f, 92f, 285f }, { -326f, 86f, 75f },
+                { -296f, 266f, 15f },  { -256f, 356f, 118f },  { -326f, 326f, 224f }
+            };
+            for (int i = 0; i < sporeBedCoords.GetLength(0); i++)
+            {
+                AddSlot($"Flora_SporeBed_{i + 1:00}", SelvaVyrAssetCategory.Flora,
+                    "Flora/flora_vyr_spore_bed", "Models/EnvironmentKit/Phase6/vy_mushroom_shelf_cluster",
+                    sporeBedCoords[i, 0], sporeBedCoords[i, 1], sporeBedCoords[i, 2],
+                    3.8f, 1.55f + (i % 3) * 0.25f, 3.8f, solid: false);
+            }
+
+            float[] nurseryPlanterAngles = { 18f, 72f, 128f, 228f, 288f, 336f };
+            for (int i = 0; i < nurseryPlanterAngles.Length; i++)
+            {
+                double rad = nurseryPlanterAngles[i] * Math.PI / 180.0;
+                float px = 344f + (float)Math.Cos(rad) * 11.5f;
+                float pz = 72f + (float)Math.Sin(rad) * 11.5f;
+                float faceCriaYaw = (float)(Math.Atan2(344f - px, 72f - pz) * 180.0 / Math.PI);
+                AddSlot($"Prop_NurseryNestPlanter_{i + 1:00}", SelvaVyrAssetCategory.Prop,
+                    "Props/prop_vyr_nursery_nest_planter", "Models/AureaNexo/Props/prop_crystal_flora_planter",
+                    px, pz, faceCriaYaw,
+                    2.8f, 1.85f, 2.8f, solid: false);
+            }
+
+            // Storytelling queimado vs selva na Antecamara e perimetro da Arena da Draga Incendiaria
+            float[,] scorchedTreeCoords =
+            {
+                { 22f, 246f, 25f },   { 98f, 246f, -32f },
+                { 28f, 282f, 140f },  { 92f, 282f, -145f },
+                { -32f, 344f, 68f },  { 152f, 344f, -68f },
+                { -28f, 416f, 118f }, { 148f, 416f, -118f }
+            };
+            for (int i = 0; i < scorchedTreeCoords.GetLength(0); i++)
+            {
+                AddSlot($"Flora_ScorchedRootTree_{i + 1:00}", SelvaVyrAssetCategory.Flora,
+                    "Flora/flora_vyr_scorched_root_tree", "Models/Stage01Props/prop_tree_ancient_dead",
+                    scorchedTreeCoords[i, 0], scorchedTreeCoords[i, 1], scorchedTreeCoords[i, 2],
+                    9.0f, 13.5f + (i % 3) * 2.2f, 9.0f, solid: false);
+            }
+
+            float[,] canisterCoords =
+            {
+                { 26f, 268f, 15f },  { 94f, 268f, -15f },
+                { 36f, 294f, 45f },  { 84f, 294f, -45f },
+                { 22f, 358f, 90f },  { 98f, 358f, -90f },
+                { 22f, 386f, 125f }, { 98f, 386f, -125f }
+            };
+            for (int i = 0; i < canisterCoords.GetLength(0); i++)
+            {
+                AddSlot($"Prop_IncendiaryCanister_{i + 1:00}", SelvaVyrAssetCategory.DredgeMachinery,
+                    "Props/prop_vyr_incendiary_canister", "Models/Hangar/Props/hangar_cargo_crate",
+                    canisterCoords[i, 0], canisterCoords[i, 1], canisterCoords[i, 2],
+                    1.6f, 2.35f + (i % 2) * 0.25f, 1.6f, solid: false);
             }
 
             return list;

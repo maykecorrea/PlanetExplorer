@@ -328,6 +328,283 @@ namespace PlanetDiscover.Presentation
                 atmo.layer = pivot.gameObject.layer;
                 atmo.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
             }
+
+            BuildPlanetaryRingLayer(layerParent, body, idx, profile);
+        }
+
+        private static Texture2D _cachedPlanetRingTex;
+        private static Mesh _cachedPlanetRingWideMesh;
+        private static Mesh _cachedPlanetRingNarrowMesh;
+
+        private struct PlanetRingVisualSpec
+        {
+            public bool HasRing;
+            public bool WideBand;
+            public float OuterRadiusMult;
+            public Color Tint;
+            public float Opacity;
+        }
+
+        /// <summary>
+        /// Alinha a seleção de planetas anelados com <c>StarMapHologramFx.ShouldHavePlanetaryRings</c>
+        /// e estende anéis esculpidos estilo Saturno aos gigantes gasosos/gelo do cosmos extra.
+        /// </summary>
+        private static PlanetRingVisualSpec ResolvePlanetRingSpec(CelestialBodyPhysicsState body, int idx, SpacePlanetVisualProfile profile)
+        {
+            if (body == null || string.IsNullOrEmpty(body.BodyId))
+                return default;
+
+            string id = body.BodyId;
+            if (string.Equals(id, "planet_cristal", System.StringComparison.OrdinalIgnoreCase))
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = true, OuterRadiusMult = 2.45f, Tint = new Color(0.76f, 0.90f, 1.00f, 1f), Opacity = 0.80f };
+            if (string.Equals(id, "planet_duna", System.StringComparison.OrdinalIgnoreCase))
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = true, OuterRadiusMult = 2.55f, Tint = new Color(0.96f, 0.84f, 0.62f, 1f), Opacity = 0.84f };
+            if (string.Equals(id, "planet_fenda", System.StringComparison.OrdinalIgnoreCase))
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = false, OuterRadiusMult = 2.28f, Tint = new Color(0.58f, 0.88f, 0.92f, 1f), Opacity = 0.66f };
+            if (string.Equals(id, "planet_eclipse", System.StringComparison.OrdinalIgnoreCase))
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = true, OuterRadiusMult = 2.38f, Tint = new Color(0.78f, 0.74f, 0.68f, 1f), Opacity = 0.72f };
+            if (string.Equals(id, "planet_anu_core", System.StringComparison.OrdinalIgnoreCase))
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = false, OuterRadiusMult = 2.32f, Tint = new Color(0.98f, 0.88f, 0.58f, 1f), Opacity = 0.76f };
+
+            if (string.Equals(id, "cosmos_planet_22", System.StringComparison.OrdinalIgnoreCase)) // Aurelia Nova
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = true, OuterRadiusMult = 2.62f, Tint = new Color(0.98f, 0.86f, 0.74f, 1f), Opacity = 0.82f };
+            if (string.Equals(id, "cosmos_planet_25", System.StringComparison.OrdinalIgnoreCase)) // Trono das Estrelas
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = true, OuterRadiusMult = 2.58f, Tint = new Color(0.84f, 0.72f, 1.00f, 1f), Opacity = 0.78f };
+            if (string.Equals(id, "cosmos_planet_jupiter", System.StringComparison.OrdinalIgnoreCase)) // Júpiter Titã
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = true, OuterRadiusMult = 2.38f, Tint = new Color(0.94f, 0.80f, 0.58f, 1f), Opacity = 0.62f };
+            if (string.Equals(id, "cosmos_planet_13", System.StringComparison.OrdinalIgnoreCase)) // Kaelor Abissal
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = false, OuterRadiusMult = 2.26f, Tint = new Color(0.62f, 0.82f, 1.00f, 1f), Opacity = 0.64f };
+            if (string.Equals(id, "cosmos_planet_17", System.StringComparison.OrdinalIgnoreCase)) // Nébula Draconis
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = false, OuterRadiusMult = 2.30f, Tint = new Color(0.95f, 0.64f, 0.44f, 1f), Opacity = 0.62f };
+            if (string.Equals(id, "cosmos_planet_18", System.StringComparison.OrdinalIgnoreCase)) // Tálassa Gelada
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = false, OuterRadiusMult = 2.20f, Tint = new Color(0.74f, 0.94f, 1.00f, 1f), Opacity = 0.54f };
+            if (string.Equals(id, "cosmos_planet_24", System.StringComparison.OrdinalIgnoreCase)) // Horizonte Cinza
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = false, OuterRadiusMult = 2.28f, Tint = new Color(0.78f, 0.84f, 0.92f, 1f), Opacity = 0.58f };
+
+            // Espelha a regra de índice (planetIndex % 4 == 2) de StarMapHologramFx para planetas de campanha
+            if (idx >= 1 && idx <= 11 && ((idx - 1) % 4 == 2))
+            {
+                Color blended = Color.Lerp(new Color(0.88f, 0.86f, 0.82f, 1f), profile.AtmosphereColor, 0.38f);
+                blended.a = 1f;
+                return new PlanetRingVisualSpec { HasRing = true, WideBand = false, OuterRadiusMult = 2.24f, Tint = blended, Opacity = 0.60f };
+            }
+
+            return default;
+        }
+
+        private void BuildPlanetaryRingLayer(Transform layerParent, CelestialBodyPhysicsState body, int idx, SpacePlanetVisualProfile profile)
+        {
+            var spec = ResolvePlanetRingSpec(body, idx, profile);
+            if (!spec.HasRing || layerParent == null) return;
+
+            Shader ringShader = Shader.Find("Universal Render Pipeline/Unlit")
+                             ?? Shader.Find("Sprites/Default")
+                             ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (ringShader == null) return;
+
+            var ringTex = GetOrCreatePlanetaryRingTexture();
+            var rmat = new Material(ringShader) { name = $"Mat_PlanetRing_{body.BodyId}" };
+            Color baseCol = new Color(spec.Tint.r, spec.Tint.g, spec.Tint.b, spec.Opacity);
+            if (rmat.HasProperty("_BaseMap")) rmat.SetTexture("_BaseMap", ringTex);
+            if (rmat.HasProperty("_MainTex")) rmat.SetTexture("_MainTex", ringTex);
+            if (rmat.HasProperty("_BaseColor")) rmat.SetColor("_BaseColor", baseCol);
+            if (rmat.HasProperty("_Color")) rmat.SetColor("_Color", baseCol);
+            if (rmat.HasProperty("_Surface")) rmat.SetFloat("_Surface", 1f);
+            if (rmat.HasProperty("_Blend")) rmat.SetFloat("_Blend", 0f);
+            if (rmat.HasProperty("_SrcBlend")) rmat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (rmat.HasProperty("_DstBlend")) rmat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            if (rmat.HasProperty("_ZWrite")) rmat.SetInt("_ZWrite", 0);
+            if (rmat.HasProperty("_Cull")) rmat.SetInt("_Cull", (int)CullMode.Off);
+            rmat.SetOverrideTag("RenderType", "Transparent");
+            rmat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            rmat.DisableKeyword("_ALPHATEST_ON");
+            rmat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            rmat.SetShaderPassEnabled("DepthOnly", false);
+            rmat.SetShaderPassEnabled("SHADOWCASTER", false);
+            rmat.renderQueue = (int)RenderQueue.Transparent + 6;
+            _spaceWorldOwnedMats.Add(rmat);
+
+            Mesh ringMesh = spec.WideBand
+                ? GetOrCreatePlanetaryRingMesh(ref _cachedPlanetRingWideMesh, innerRatio: 0.56f, radialSegments: 128, name: "PD_SaturnRingWideMesh")
+                : GetOrCreatePlanetaryRingMesh(ref _cachedPlanetRingNarrowMesh, innerRatio: 0.67f, radialSegments: 112, name: "PD_SaturnRingNarrowMesh");
+
+            var ringGo = CreateMeshVisualObject($"PlanetRing_{body.BodyId}", layerParent, ringMesh, rmat);
+            ringGo.transform.localPosition = Vector3.zero;
+            ringGo.transform.localRotation = Quaternion.identity;
+            ringGo.transform.localScale = Vector3.one * (body.SurfaceRadius * spec.OuterRadiusMult);
+            ringGo.layer = layerParent.gameObject.layer;
+
+            var mr = ringGo.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.allowOcclusionWhenDynamic = false;
+            }
+        }
+
+        private static Texture2D GetOrCreatePlanetaryRingTexture()
+        {
+            if (_cachedPlanetRingTex != null) return _cachedPlanetRingTex;
+
+            const int width = 512;
+            const int height = 32;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: true)
+            {
+                name = "PD_SaturnPlanetaryRingTex",
+                wrapModeU = TextureWrapMode.Clamp,
+                wrapModeV = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear
+            };
+
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                float angle = (y / (float)height) * Mathf.PI * 2f;
+                float azimuthMod = 0.94f + 0.04f * Mathf.Sin(angle * 3f + 0.5f) + 0.02f * Mathf.Cos(angle * 7f - 1.1f);
+                for (int x = 0; x < width; x++)
+                {
+                    float t = x / (float)(width - 1);
+                    float edgeFade = Mathf.SmoothStep(0f, 1f, t / 0.045f) * Mathf.SmoothStep(0f, 1f, (1f - t) / 0.045f);
+
+                    // Perfil radial estilo Saturno: Anel C translúcido, Anel B denso, Divisão de Cassini, Anel A + fenda de Encke, Anel F fino
+                    float density;
+                    float brightness;
+                    float warmth;
+                    if (t < 0.22f)
+                    {
+                        float ct = Mathf.InverseLerp(0.03f, 0.22f, t);
+                        density = Mathf.Lerp(0.08f, 0.34f, ct);
+                        brightness = 0.72f + 0.14f * Mathf.Sin(t * 95f);
+                        warmth = 0.15f;
+                    }
+                    else if (t < 0.56f)
+                    {
+                        float bt = Mathf.InverseLerp(0.22f, 0.56f, t);
+                        float fine = 0.86f + 0.14f * Mathf.Sin(t * 190f + 0.4f) * Mathf.Cos(t * 67f);
+                        density = (0.72f + 0.24f * Mathf.Sin(bt * Mathf.PI)) * fine;
+                        brightness = (0.94f + 0.10f * Mathf.Sin(t * 120f)) * Mathf.Lerp(0.92f, 1.06f, bt);
+                        warmth = 0.55f + 0.25f * Mathf.Sin(bt * Mathf.PI);
+                    }
+                    else if (t < 0.635f)
+                    {
+                        // Divisão de Cassini bem definida e translúcida
+                        float distEdge = Mathf.Min(t - 0.56f, 0.635f - t);
+                        float softGap = Mathf.Clamp01(distEdge / 0.014f);
+                        density = Mathf.Lerp(0.32f, 0.035f, softGap);
+                        brightness = 0.52f;
+                        warmth = 0.0f;
+                    }
+                    else if (t < 0.895f)
+                    {
+                        float at = Mathf.InverseLerp(0.635f, 0.895f, t);
+                        float ringlets = 0.88f + 0.12f * Mathf.Sin(t * 230f - 0.8f);
+                        density = Mathf.Lerp(0.66f, 0.42f, at * 0.7f) * ringlets;
+                        brightness = 0.88f + 0.08f * Mathf.Cos(t * 145f);
+                        warmth = 0.25f;
+                        // Fenda estreita de Encke no Anel A
+                        if (t > 0.805f && t < 0.826f)
+                        {
+                            float ed = Mathf.Min(t - 0.805f, 0.826f - t);
+                            density *= Mathf.Lerp(0.85f, 0.08f, Mathf.Clamp01(ed / 0.004f));
+                        }
+                    }
+                    else if (t >= 0.925f && t <= 0.955f)
+                    {
+                        float ft = Mathf.InverseLerp(0.925f, 0.955f, t);
+                        density = Mathf.Sin(ft * Mathf.PI) * 0.42f;
+                        brightness = 1.02f;
+                        warmth = 0.40f;
+                    }
+                    else
+                    {
+                        density = 0.02f;
+                        brightness = 0.68f;
+                        warmth = 0.10f;
+                    }
+
+                    float alpha = Mathf.Clamp01(density * edgeFade * azimuthMod);
+                    float r = Mathf.Clamp01(brightness * (0.94f + 0.09f * warmth));
+                    float g = Mathf.Clamp01(brightness * (0.93f + 0.03f * warmth));
+                    float b = Mathf.Clamp01(brightness * (0.98f - 0.08f * warmth));
+
+                    pixels[y * width + x] = new Color32(
+                        (byte)Mathf.RoundToInt(r * 255f),
+                        (byte)Mathf.RoundToInt(g * 255f),
+                        (byte)Mathf.RoundToInt(b * 255f),
+                        (byte)Mathf.RoundToInt(alpha * 255f));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            _cachedPlanetRingTex = tex;
+            return tex;
+        }
+
+        private static Mesh GetOrCreatePlanetaryRingMesh(ref Mesh cacheSlot, float innerRatio, int radialSegments, string name)
+        {
+            if (cacheSlot != null) return cacheSlot;
+
+            int ringVerts = (radialSegments + 1) * 2;
+            // Face superior (+Y) + face inferior (-Y) para visibilidade garantida mesmo sob fallback com Cull Back
+            var verts = new Vector3[ringVerts * 2];
+            var norms = new Vector3[ringVerts * 2];
+            var uvs = new Vector2[ringVerts * 2];
+            var cols = new Color32[ringVerts * 2];
+            var tris = new int[radialSegments * 12];
+            var white = new Color32(255, 255, 255, 255);
+
+            for (int i = 0; i <= radialSegments; i++)
+            {
+                float v = i / (float)radialSegments;
+                float a = v * Mathf.PI * 2f;
+                float c = Mathf.Cos(a);
+                float s = Mathf.Sin(a);
+
+                Vector3 pIn = new Vector3(c * innerRatio, 0f, s * innerRatio);
+                Vector3 pOut = new Vector3(c, 0f, s);
+
+                int topIn = i * 2;
+                int topOut = topIn + 1;
+                verts[topIn] = pIn; norms[topIn] = Vector3.up; uvs[topIn] = new Vector2(0f, v); cols[topIn] = white;
+                verts[topOut] = pOut; norms[topOut] = Vector3.up; uvs[topOut] = new Vector2(1f, v); cols[topOut] = white;
+
+                int botIn = ringVerts + topIn;
+                int botOut = botIn + 1;
+                verts[botIn] = pIn; norms[botIn] = Vector3.down; uvs[botIn] = new Vector2(0f, v); cols[botIn] = white;
+                verts[botOut] = pOut; norms[botOut] = Vector3.down; uvs[botOut] = new Vector2(1f, v); cols[botOut] = white;
+            }
+
+            int ti = 0;
+            for (int i = 0; i < radialSegments; i++)
+            {
+                int a = i * 2;
+                int b = a + 1;
+                int c = a + 2;
+                int d = a + 3;
+                // Superior (+Y)
+                tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
+                tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
+
+                // Inferior (-Y)
+                int ba = ringVerts + a;
+                int bb = ringVerts + b;
+                int bc = ringVerts + c;
+                int bd = ringVerts + d;
+                tris[ti++] = ba; tris[ti++] = bb; tris[ti++] = bc;
+                tris[ti++] = bb; tris[ti++] = bd; tris[ti++] = bc;
+            }
+
+            var mesh = new Mesh { name = name };
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.colors32 = cols;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            cacheSlot = mesh;
+            return mesh;
         }
 
         /// <summary>Nuvens giram de forma diferencial (sempre mais rápido que a superfície, no mesmo sentido e eixo inclinado).</summary>

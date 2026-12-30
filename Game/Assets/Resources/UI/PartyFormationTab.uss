@@ -251,7 +251,7 @@
     padding-left: 6px;
     padding-right: 6px;
     border-radius: 4px;
-    background-color: rgba(20, 48, 78, 0.96);
+    background-color: rgba(44, 44, 44, 0.96);
     color: #8ee6ff;
     margin-left: 5px;
     flex-shrink: 0;
@@ -449,13 +449,13 @@
 }
 
 #party_management_root Label.pd-party-status-pill--active {
-    background-color: rgba(10, 56, 54, 0.94);
+    background-color: rgba(46, 46, 46, 0.94);
     border-color: #4ae8b0;
     color: #b4ffdf;
 }
 
 #party_management_root Label.pd-party-status-pill--reserve {
-    background-color: rgba(66, 26, 86, 0.94);
+    background-color: rgba(39, 39, 39, 0.94);
     border-color: #d088ff;
     color: #f0d4ff;
 }
@@ -622,7 +622,7 @@
 #party_management_root Button.pd-party-action-btn--activate {
     flex-grow: 1;
     height: 34px;
-    background-color: rgba(12, 68, 52, 0.98);
+    background-color: rgba(55, 55, 55, 0.98);
     border-width: 1.8px;
     border-color: #4ef2a8;
     color: #d6ffec;
@@ -632,7 +632,7 @@
 }
 
 #party_management_root Button.pd-party-action-btn--activate:hover {
-    background-color: rgba(18, 94, 72, 0.98);
+    background-color: rgba(76, 76, 76, 0.98);
     border-color: #84ffca;
     color: #ffffff;
 }
@@ -762,7 +762,7 @@
     padding-left: 10px;
     padding-right: 10px;
     border-radius: 999px;
-    background-color: rgba(12, 34, 58, 0.94);
+    background-color: rgba(31, 31, 31, 0.94);
     border-width: 1px;
     border-color: rgba(92, 214, 255, 0.48);
 }
@@ -975,7 +975,7 @@
 }
 
 .pd-party-map-pin--selected {
-    background-color: rgba(18, 48, 76, 0.98);
+    background-color: rgba(44, 44, 44, 0.98);
     border-width: 2.2px;
     border-color: #ffffff;
     scale: 1.06 1.06;
@@ -992,7 +992,7 @@
     border-radius: 999px;
     margin-right: 6px;
     flex-shrink: 0;
-    background-color: rgba(18, 52, 86, 0.96);
+    background-color: rgba(47, 47, 47, 0.96);
     border-width: 1px;
     border-color: #78e2ff;
     color: #e8f8ff;
@@ -1064,7 +1064,7 @@
     padding-right: 12px;
     margin-bottom: 9px;
     border-radius: 10px;
-    background-color: rgba(8, 38, 30, 0.88);
+    background-color: rgba(31, 31, 31, 0.88);
     border-width: 1.4px;
     border-color: rgba(68, 234, 154, 0.56);
     flex-direction: column;
@@ -1419,7 +1419,7 @@
     padding-left: 8px;
     padding-right: 8px;
     border-radius: 999px;
-    background-color: rgba(12, 34, 58, 0.94);
+    background-color: rgba(31, 31, 31, 0.94);
     border-width: 1px;
     border-color: rgba(92, 214, 255, 0.48);
 }
@@ -1480,7 +1480,8 @@
     flex-shrink: 0;
 }
 #party_management_root .pd-pi-form-card Label.pd-party-form-active-ribbon {
-    font-size: 7.5px;
+    font-size: 9.5px;
+    letter-spacing: 0.2px;
     padding-top: 1px;
     padding-bottom: 1px;
     padding-left: 3px;

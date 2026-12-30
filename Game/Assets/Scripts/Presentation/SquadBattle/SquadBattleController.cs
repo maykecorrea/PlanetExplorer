@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.UI.PlanetaryConquest;
 using UnityEngine;
 
@@ -52,6 +53,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public MeshRenderer RingRenderer;
             public MeshRenderer ProgressRenderer;
             public Transform ProgressTransform;
+            public Light BeaconLight;
             public Material PillarMat;
             public Material RingMat;
             public Material ProgressMat;
@@ -67,8 +69,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private SquadFogAndMinimap _fog;
         private Transform _world, _unitsRoot, _fxRoot, _decorRoot;
         private Texture2D _groundTex;
+        private Texture2D _groundNormalTex;
         private bool _ownsGroundTex;
         private Material _groundMat;
+        private Material _ownedSkyboxMat;
+        private Material _prevSkyboxMat;
+        private bool _hadPrevSkybox;
+        private bool _hasBiomeSkybox;
+        private Color _biomeClearColor = new Color(0.05f, 0.08f, 0.12f, 1f);
+        private bool _anuPerimeterPropsSpawned;
+        private int _localLightCount;
+        private const int MaxPooledDecorPointLights = 10;
+        private readonly List<(string Kind, Vector2 Pos)> _placedDecor = new List<(string, Vector2)>();
         private readonly Dictionary<int, SquadEntityView> _views = new Dictionary<int, SquadEntityView>();
         private readonly List<SquadEntityView> _dying = new List<SquadEntityView>();
         private readonly List<(GameObject go, int tx, int tz)> _decor = new List<(GameObject, int, int)>();
@@ -217,7 +229,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var start = ActiveMap.ExpeditionStart;
             _cam = SquadRtsCamera.Create(transform, new Vector3(start.X + 8f, 0f, start.Z + 8f), ActiveMap.WorldSize);
             _cam.Cam.cullingMask = 1 << WorldLayer;
-            SquadRtsCamera.CreatePostVolume(transform);
+            _cam.SetClearColor(_biomeClearColor);
+            _cam.SetSkyboxMode(_hasBiomeSkybox);
+            SquadRtsCamera.CreatePostVolume(transform, Sim.ActiveTheater);
             EnsureEventSystem();
             _hud = SquadHud.Create(transform);
             _conquestModal = PlanetaryConquestBaseUpgradeModalView.Create(transform);
@@ -420,6 +434,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             _groundTex = null;
             _ownsGroundTex = false;
+            if (_groundNormalTex != null)
+            {
+                SquadVisualKit.SafeDestroy(_groundNormalTex);
+                _groundNormalTex = null;
+            }
+            if (_ownedSkyboxMat != null)
+            {
+                if (_hadPrevSkybox && RenderSettings.skybox == _ownedSkyboxMat)
+                    RenderSettings.skybox = _prevSkyboxMat;
+                SquadVisualKit.SafeDestroy(_ownedSkyboxMat);
+                _ownedSkyboxMat = null;
+            }
+            _hadPrevSkybox = false;
+            _prevSkyboxMat = null;
         }
 
         private static void EnsureEventSystem()
@@ -439,29 +467,379 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static Color ToColor(SquadRgbFloat rgb, float a = 1f) => new Color(rgb.R, rgb.G, rgb.B, a);
 
+        private sealed class BiomeEnvironmentKitPaths
+        {
+            public string[] Trees;
+            public string[] Cliffs;
+            public string[] Rocks;
+            public string[] Crystals;
+            public string[] GroundCover;
+        }
+
+        private static BiomeEnvironmentKitPaths GetBiomeEnvironmentKit(SquadTheaterLayoutKind layout, PlanetBiome biome)
+        {
+            switch (layout)
+            {
+                case SquadTheaterLayoutKind.ArquipelagoAbissal:
+                    return new BiomeEnvironmentKitPaths
+                    {
+                        Trees = new[]
+                        {
+                            "Models/EnvironmentKit/Phase2/aq_kelp_anemone_column",
+                            "Models/EnvironmentKit/Phase2/vm_tree_willow_glass",
+                            "Models/EnvironmentKit/Phase2/vm_banyan_tree"
+                        },
+                        Cliffs = new[]
+                        {
+                            "Models/EnvironmentKit/Phase2/aq_coral_reef_cluster_hero",
+                            "Models/EnvironmentKit/Phase2/vm_mossy_cliff_wall",
+                            TnRtsCliffRidgePath
+                        },
+                        Rocks = new[]
+                        {
+                            "Models/EnvironmentKit/Phase2/vm_rock_09",
+                            "Models/EnvironmentKit/Phase2/aq_coral_reef_cluster_hero",
+                            TnRtsBoulderClusterPath
+                        },
+                        Crystals = new[]
+                        {
+                            "Models/EnvironmentKit/Phase9/f9_custom_ionic_salt_reef_spire",
+                            "Models/EnvironmentKit/Phase2/vm_crystal_cluster_teal",
+                            "Models/Props/CrystalCluster"
+                        },
+                        GroundCover = new[]
+                        {
+                            "Models/EnvironmentKit/Phase2/vm_grass_acid_reed",
+                            "Models/EnvironmentKit/Phase2/vm_flower_glass_lily",
+                            "Models/EnvironmentKit/Phase2/vm_fern_02"
+                        }
+                    };
+                case SquadTheaterLayoutKind.CaldeiraVulcanica:
+                    return new BiomeEnvironmentKitPaths
+                    {
+                        Trees = new[]
+                        {
+                            "Models/EnvironmentKit/Phase1/kd_dead_tree_trunk",
+                            "Models/EnvironmentKit/Phase1/kd_old_gnarled_tree",
+                            "Models/EnvironmentKit/Phase3/fx_custom_magnetic_ash_spire"
+                        },
+                        Cliffs = new[]
+                        {
+                            "Models/EnvironmentKit/Phase1/kd_basalt_column_wall",
+                            "Models/EnvironmentKit/Phase1/kd_canyon_cliff_01",
+                            "Models/EnvironmentKit/Phase1/kd_canyon_cliff_02",
+                            TnRtsCliffRidgePath
+                        },
+                        Rocks = new[]
+                        {
+                            "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster",
+                            "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02",
+                            TnRtsBoulderClusterPath
+                        },
+                        Crystals = new[]
+                        {
+                            "Models/EnvironmentKit/Phase3/fx_crystal_sulfur_amber",
+                            SquadVisualKit.ArchonCrimsonCrystalNodePath
+                        },
+                        GroundCover = new[]
+                        {
+                            "Models/EnvironmentKit/Phase3/fx_plant_ash_fern",
+                            "Models/EnvironmentKit/Phase1/kd_flower_ember_lotus",
+                            "Models/EnvironmentKit/Phase1/kd_grass_dry_tuft"
+                        }
+                    };
+                case SquadTheaterLayoutKind.LabirintoPrismas:
+                    return new BiomeEnvironmentKitPaths
+                    {
+                        Trees = new[]
+                        {
+                            "Models/EnvironmentKit/Phase4/nz_tree_circuit_bonsai",
+                            "Models/EnvironmentKit/Phase8/eg_tree_eclipse_silhouette"
+                        },
+                        Cliffs = new[]
+                        {
+                            "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster",
+                            "Models/EnvironmentKit/Phase8/sec_obs_shard_cluster_hero",
+                            "Models/EnvironmentKit/Phase1/kd_layered_rock_01",
+                            TnRtsCliffRidgePath
+                        },
+                        Rocks = new[]
+                        {
+                            "Models/EnvironmentKit/Phase1/kd_layered_rock_01",
+                            "Models/EnvironmentKit/Phase8/sec_obs_shard_cluster_hero",
+                            TnRtsBoulderClusterPath
+                        },
+                        Crystals = new[]
+                        {
+                            "Models/EnvironmentKit/Phase4/nz_crystal_chrono_spire",
+                            "Models/EnvironmentKit/Phase8/eg_crystal_anu_prism",
+                            "Models/EnvironmentKit/Phase1/kd_crystal_violet"
+                        },
+                        GroundCover = new[]
+                        {
+                            "Models/EnvironmentKit/Phase4/nz_grass_fiber_blades",
+                            "Models/EnvironmentKit/Phase4/nz_flower_prism_bloom",
+                            "Models/EnvironmentKit/Phase8/eg_flower_starlight_lotus"
+                        }
+                    };
+                case SquadTheaterLayoutKind.CanyonDunas:
+                    return new BiomeEnvironmentKitPaths
+                    {
+                        Trees = new[]
+                        {
+                            "Models/EnvironmentKit/Phase5/mv_tree_glass_palm",
+                            "Models/EnvironmentKit/Phase5/mv_quiver_tree",
+                            "Models/EnvironmentKit/Phase5/mv_palm_pack"
+                        },
+                        Cliffs = new[]
+                        {
+                            "Models/EnvironmentKit/Phase1/kd_rock_spire_mesa",
+                            "Models/EnvironmentKit/Phase1/kd_canyon_cliff_01",
+                            "Models/EnvironmentKit/Phase1/kd_canyon_cliff_02",
+                            TnRtsCliffRidgePath
+                        },
+                        Rocks = new[]
+                        {
+                            "Models/EnvironmentKit/Phase1/kd_layered_rock_02",
+                            "Models/EnvironmentKit/Phase1/kd_boulder_namaq_05",
+                            TnRtsBoulderClusterPath
+                        },
+                        Crystals = new[]
+                        {
+                            "Models/EnvironmentKit/Phase5/mv_crystal_turquoise_geode",
+                            "Models/EnvironmentKit/Phase5/mv_iridescent_crystal",
+                            "Models/EnvironmentKit/Phase1/kd_crystal_amber"
+                        },
+                        GroundCover = new[]
+                        {
+                            "Models/EnvironmentKit/Phase5/mv_grass_crystal_dune",
+                            "Models/EnvironmentKit/Phase5/mv_flower_quartz_sun",
+                            "Models/EnvironmentKit/Phase1/kd_desert_shrub_thorn"
+                        }
+                    };
+                case SquadTheaterLayoutKind.CidadelaEclipse:
+                    return new BiomeEnvironmentKitPaths
+                    {
+                        Trees = new[]
+                        {
+                            "Models/EnvironmentKit/Phase8/eg_tree_eclipse_silhouette",
+                            "Models/EnvironmentKit/Phase8/f8_custom_penumbra_ridge_obelisk"
+                        },
+                        Cliffs = new[]
+                        {
+                            "Models/EnvironmentKit/Phase8/sec_obs_shard_cluster_hero",
+                            "Models/EnvironmentKit/Phase8/f8_eclipse_abyssal_wing_pillar",
+                            "Models/EnvironmentKit/Phase1/kd_basalt_column_wall",
+                            TnRtsCliffRidgePath
+                        },
+                        Rocks = new[]
+                        {
+                            "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster",
+                            "Models/EnvironmentKit/Phase8/sec_obs_shard_cluster_hero",
+                            TnRtsBoulderClusterPath
+                        },
+                        Crystals = new[]
+                        {
+                            "Models/EnvironmentKit/Phase8/eg_crystal_anu_prism",
+                            SquadVisualKit.ArchonCrimsonCrystalNodePath,
+                            "Models/EnvironmentKit/Phase1/kd_crystal_violet"
+                        },
+                        GroundCover = new[]
+                        {
+                            "Models/EnvironmentKit/Phase8/eg_flower_starlight_lotus",
+                            "Models/EnvironmentKit/Phase3/fx_plant_ash_fern"
+                        }
+                    };
+                default:
+                    if (biome == PlanetBiome.Oceanic)
+                        return GetBiomeEnvironmentKit(SquadTheaterLayoutKind.ArquipelagoAbissal, biome);
+                    if (biome == PlanetBiome.Volcanic)
+                        return GetBiomeEnvironmentKit(SquadTheaterLayoutKind.CaldeiraVulcanica, biome);
+                    if (biome == PlanetBiome.Crystalline)
+                        return GetBiomeEnvironmentKit(SquadTheaterLayoutKind.LabirintoPrismas, biome);
+                    if (biome == PlanetBiome.Arid)
+                        return GetBiomeEnvironmentKit(SquadTheaterLayoutKind.CanyonDunas, biome);
+                    return new BiomeEnvironmentKitPaths
+                    {
+                        Trees = new[]
+                        {
+                            "Models/EnvironmentKit/Phase2/vm_island_tree_01",
+                            "Models/EnvironmentKit/Phase2/vm_jacaranda_tree",
+                            "Models/EnvironmentKit/Phase2/vm_willow_tree",
+                            "Models/EnvironmentKit/Phase6/vy_aetheris_feathertree",
+                            "Models/Props/tree"
+                        },
+                        Cliffs = new[]
+                        {
+                            "Models/EnvironmentKit/Phase2/vm_mossy_cliff_wall",
+                            "Models/EnvironmentKit/Phase2/vm_rock_moss_set",
+                            TnRtsCliffRidgePath
+                        },
+                        Rocks = new[]
+                        {
+                            "Models/EnvironmentKit/Phase6/vy_rock_boulder_mossy",
+                            "Models/EnvironmentKit/Phase2/vm_rock_07",
+                            TnRtsBoulderClusterPath
+                        },
+                        Crystals = new[]
+                        {
+                            "Models/EnvironmentKit/Phase2/vm_crystal_cluster_teal",
+                            "Models/Props/CrystalCluster"
+                        },
+                        GroundCover = new[]
+                        {
+                            "Models/EnvironmentKit/Phase2/vm_fern_clump",
+                            "Models/EnvironmentKit/Phase2/vm_lupine_bush",
+                            "Models/EnvironmentKit/Phase6/vy_grass_jungle_fern",
+                            "Models/EnvironmentKit/Phase2/vm_grass_medium_01"
+                        }
+                    };
+            }
+        }
+
+        private int ComputeDecorSeed()
+        {
+            string key = (Sim?.ActiveTheater?.PlanetId ?? "default") + "_" + (Sim?.ActiveTheater?.LayoutKind.ToString() ?? "Fenda");
+            unchecked
+            {
+                uint h = 2166136261u;
+                for (int i = 0; i < key.Length; i++) { h ^= key[i]; h *= 16777619u; }
+                return (int)(h & 0x7FFFFFFFu);
+            }
+        }
+
+        private static GameObject LoadPrefabCached(Dictionary<string, GameObject> cache, string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (!cache.TryGetValue(path, out var pf))
+            {
+                pf = Resources.Load<GameObject>(path);
+                cache[path] = pf;
+            }
+            return pf;
+        }
+
+        private static GameObject PickPrefab(Dictionary<string, GameObject> cache, string[] paths, System.Random rng)
+        {
+            if (paths == null || paths.Length == 0) return null;
+            int start = rng.Next(paths.Length);
+            for (int i = 0; i < paths.Length; i++)
+            {
+                var pf = LoadPrefabCached(cache, paths[(start + i) % paths.Length]);
+                if (pf != null) return pf;
+            }
+            return null;
+        }
+
+        private void ApplyBiomeSkyboxAndClearColor(SquadTheaterPalette palette, Color fogCol)
+        {
+            Color skyTint = palette != null ? Color.Lerp(ToColor(palette.Light), ToColor(palette.Crystal), 0.25f) : new Color(0.45f, 0.58f, 0.72f);
+            Color groundCol = palette != null ? ToColor(palette.Fog) * 0.65f : new Color(0.10f, 0.13f, 0.17f);
+            _biomeClearColor = Color.Lerp(fogCol, skyTint, 0.28f);
+            _biomeClearColor.a = 1f;
+
+            _hasBiomeSkybox = false;
+            var skyShader = Shader.Find("Skybox/Procedural");
+            if (skyShader != null && !InteractableVisualGuard.IsErrorShader(skyShader))
+            {
+                if (!_hadPrevSkybox)
+                {
+                    _prevSkyboxMat = RenderSettings.skybox;
+                    _hadPrevSkybox = true;
+                }
+                if (_ownedSkyboxMat != null) SquadVisualKit.SafeDestroy(_ownedSkyboxMat);
+                _ownedSkyboxMat = new Material(skyShader) { name = "SquadBiomeSkybox" };
+                if (_ownedSkyboxMat.HasProperty("_SkyTint")) _ownedSkyboxMat.SetColor("_SkyTint", skyTint);
+                if (_ownedSkyboxMat.HasProperty("_GroundColor")) _ownedSkyboxMat.SetColor("_GroundColor", groundCol);
+                if (_ownedSkyboxMat.HasProperty("_AtmosphereThickness")) _ownedSkyboxMat.SetFloat("_AtmosphereThickness", 0.92f);
+                if (_ownedSkyboxMat.HasProperty("_Exposure")) _ownedSkyboxMat.SetFloat("_Exposure", 0.68f);
+                if (_ownedSkyboxMat.HasProperty("_SunSize")) _ownedSkyboxMat.SetFloat("_SunSize", 0.035f);
+                RenderSettings.skybox = _ownedSkyboxMat;
+                _hasBiomeSkybox = true;
+            }
+            else
+            {
+                RenderSettings.skybox = null;
+            }
+        }
+
+        private Light AddLocalPointLight(Transform parent, string name, Vector3 localPos, Color color, float intensity, float range, bool countTowardDecorBudget = true)
+        {
+            if (parent == null) return null;
+            if (countTowardDecorBudget)
+            {
+                if (_localLightCount >= MaxPooledDecorPointLights) return null;
+                _localLightCount++;
+            }
+            var lGo = new GameObject(name);
+            lGo.transform.SetParent(parent, false);
+            lGo.transform.localPosition = localPos;
+            var l = lGo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = color;
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
+            l.cullingMask = 1 << WorldLayer;
+            lGo.layer = WorldLayer;
+            return l;
+        }
+
+        private bool HasBuiltPrimaryCitadel(SquadFaction faction)
+        {
+            if (Sim == null || Sim.Entities == null) return false;
+            for (int i = 0; i < Sim.Entities.Count; i++)
+            {
+                var e = Sim.Entities[i];
+                if (e != null && e.Alive && e.IsBuilding && e.Faction == faction && e.IsPrimaryCitadel && !e.UnderConstruction)
+                    return true;
+            }
+            return false;
+        }
+
         private void BuildWorld()
         {
             _world = new GameObject("World").transform; _world.SetParent(transform, false);
             _unitsRoot = new GameObject("Entities").transform; _unitsRoot.SetParent(_world, false);
             _fxRoot = new GameObject("Fx").transform; _fxRoot.SetParent(_world, false);
             _decorRoot = new GameObject("Decor").transform; _decorRoot.SetParent(_world, false);
-            float size = ActiveMap.WorldSize;
-            var palette = Sim.ActiveTheater != null ? Sim.ActiveTheater.Palette : null;
+            _placedDecor.Clear();
+            _localLightCount = 0;
+            _anuPerimeterPropsSpawned = false;
 
-            // Terreno: textura dedicada se existir (Resources/Textures/SquadBattle/Ground_FendaDeAurora), senão procedural,
-            // tingida com a paleta cromática do SquadPlanetTheaterSpec para diferenciar cada bioma/teatro.
+            float size = ActiveMap.WorldSize;
+            var theater = Sim.ActiveTheater;
+            var palette = theater != null ? theater.Palette : null;
+            var layoutKind = theater != null ? theater.LayoutKind : SquadTheaterLayoutKind.FendaDeAurora;
+            var biome = theater != null ? theater.Biome : PlanetBiome.Temperate;
+
+            // Terreno esculpido: textura dedicada se existir, senão procedural multi-tom guiada pela paleta e relés reais + normal map
             var custom = Resources.Load<Texture2D>("Textures/SquadBattle/Ground_FendaDeAurora");
             _groundTex = BuildGroundTextureSafe(custom, out _ownsGroundTex);
+            if (_groundNormalTex != null) SquadVisualKit.SafeDestroy(_groundNormalTex);
+            _groundNormalTex = custom == null ? SquadVisualKit.BuildGroundNormalMap(Sim, ActiveMap, 512, 2.35f) : null;
+
             _groundMat = new Material(SquadVisualKit.LitShader) { name = "SquadGround" };
             var groundTexToUse = custom != null ? custom : _groundTex;
             _groundMat.SetTexture("_BaseMap", groundTexToUse);
             _groundMat.mainTexture = groundTexToUse;
-            Color groundTint = palette != null
+            if (_groundNormalTex != null && _groundMat.HasProperty("_BumpMap"))
+            {
+                _groundMat.SetTexture("_BumpMap", _groundNormalTex);
+                if (_groundMat.HasProperty("_BumpScale")) _groundMat.SetFloat("_BumpScale", 1.15f);
+                _groundMat.EnableKeyword("_NORMALMAP");
+            }
+            // Textura procedural já aplica a paleta completa do bioma (evita lavar/escurecer duplamente)
+            Color groundTint = (custom != null && palette != null)
                 ? Color.Lerp(Color.white, ToColor(palette.Ground) * 1.65f, 0.52f)
                 : Color.white;
             groundTint.a = 1f;
             _groundMat.SetColor("_BaseColor", groundTint);
-            if (_groundMat.HasProperty("_Smoothness")) _groundMat.SetFloat("_Smoothness", 0.12f);
+            float groundSmooth = (layoutKind == SquadTheaterLayoutKind.ArquipelagoAbissal || layoutKind == SquadTheaterLayoutKind.LabirintoPrismas)
+                ? 0.24f
+                : (layoutKind == SquadTheaterLayoutKind.CaldeiraVulcanica || layoutKind == SquadTheaterLayoutKind.CidadelaEclipse ? 0.18f : 0.14f);
+            if (_groundMat.HasProperty("_Smoothness")) _groundMat.SetFloat("_Smoothness", groundSmooth);
+            if (_groundMat.HasProperty("_Metallic")) _groundMat.SetFloat("_Metallic", 0.04f);
             SquadVisualKit.CreateQuadObject(
                 "Ground",
                 _world,
@@ -472,77 +850,89 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 castShadows: false,
                 receiveShadows: true);
 
-            // Saia escura além do mapa
-            Color skirtColor = palette != null ? ToColor(palette.Fog) * 0.45f : new Color(0.05f, 0.07f, 0.08f);
+            // Saia perimetral em tom de rocha/névoa do bioma (sem recorte abrupto contra o vazio)
+            Color skirtColor = palette != null ? Color.Lerp(ToColor(palette.Rock), ToColor(palette.Fog), 0.55f) * 0.58f : new Color(0.08f, 0.10f, 0.12f);
             skirtColor.a = 1f;
             SquadVisualKit.CreateQuadObject(
                 "Skirt",
                 _world,
-                new Vector3(size * 0.5f, -0.05f, size * 0.5f),
+                new Vector3(size * 0.5f, -0.06f, size * 0.5f),
                 Quaternion.Euler(90f, 0f, 0f),
                 new Vector3(size * 4f, size * 4f, 1f),
-                SquadVisualKit.Lit(skirtColor, 0f, 0.05f),
+                SquadVisualKit.Lit(skirtColor, 0.02f, 0.10f),
                 castShadows: false,
                 receiveShadows: false);
 
             // Lajes de estrada AAA (tn_rts_lane_tile, topo rigorosamente em Y <= 0.00m para nunca ocluir anéis Y=0.04m nem névoa Y=0.35m)
             SpawnRtsLaneFlagstones();
 
-            // Luz e atmosfera guiadas pela paleta do teatro planetário
+            // Luz, atmosfera e skybox suave guiados pela paleta do teatro planetário
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.transform.SetParent(_world, false);
             sun.type = LightType.Directional;
             sun.color = palette != null ? Color.Lerp(new Color(1f, 0.93f, 0.82f), ToColor(palette.Light), 0.72f) : new Color(1f, 0.93f, 0.82f);
-            sun.intensity = 1.35f;
+            sun.intensity = 1.38f;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.75f;
+            sun.shadowStrength = 0.76f;
             sun.cullingMask = 1 << WorldLayer;
             sun.transform.rotation = Quaternion.Euler(52f, 28f, 0f);
             var rim = new GameObject("Rim").AddComponent<Light>();
             rim.transform.SetParent(_world, false);
             rim.type = LightType.Directional;
-            rim.color = palette != null ? Color.Lerp(new Color(0.45f, 0.6f, 1f), ToColor(palette.Crystal), 0.40f) : new Color(0.45f, 0.6f, 1f);
-            rim.intensity = 0.35f;
+            rim.color = palette != null ? Color.Lerp(new Color(0.45f, 0.6f, 1f), ToColor(palette.Crystal), 0.42f) : new Color(0.45f, 0.6f, 1f);
+            rim.intensity = 0.36f;
             rim.shadows = LightShadows.None;
             rim.cullingMask = 1 << WorldLayer;
             rim.transform.rotation = Quaternion.Euler(30f, 220f, 0f);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = palette != null ? Color.Lerp(new Color(0.42f, 0.5f, 0.62f), ToColor(palette.Light), 0.40f) : new Color(0.42f, 0.5f, 0.62f);
-            RenderSettings.ambientEquatorColor = palette != null ? Color.Lerp(new Color(0.32f, 0.36f, 0.38f), ToColor(palette.Fog), 0.50f) : new Color(0.32f, 0.36f, 0.38f);
+            RenderSettings.ambientEquatorColor = palette != null ? Color.Lerp(new Color(0.30f, 0.34f, 0.36f), ToColor(palette.Fog), 0.50f) : new Color(0.30f, 0.34f, 0.36f);
             RenderSettings.ambientGroundColor = palette != null ? Color.Lerp(new Color(0.14f, 0.13f, 0.14f), ToColor(palette.Ground), 0.45f) : new Color(0.14f, 0.13f, 0.14f);
+            Color fogCol = palette != null ? ToColor(palette.Fog) : new Color(0.10f, 0.14f, 0.19f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = palette != null ? ToColor(palette.Fog) : new Color(0.05f, 0.07f, 0.11f);
-            RenderSettings.fogStartDistance = 120f;
-            RenderSettings.fogEndDistance = 285f;
-            RenderSettings.skybox = null;
+            RenderSettings.fogColor = fogCol;
+            RenderSettings.fogStartDistance = 112f;
+            RenderSettings.fogEndDistance = 265f;
+            ApplyBiomeSkyboxAndClearColor(palette, fogCol);
 
-            // Decoração AAA (árvores, cordilheiras, ruínas, anéis de creep, muralhas/portões/pontes/estátuas ANU e Arconde)
-            var tree = Resources.Load<GameObject>("Models/Props/tree");
-            var crystal = Resources.Load<GameObject>("Models/Props/CrystalCluster");
-            var cliffPrefab = Resources.Load<GameObject>(TnRtsCliffRidgePath);
-            var boulderPrefab = Resources.Load<GameObject>(TnRtsBoulderClusterPath);
-            var ruinPrefab = Resources.Load<GameObject>(SquadVisualKit.PropRuinedMonolithPath);
-            var creepRingPrefab = Resources.Load<GameObject>(SquadVisualKit.PropCreepCampRingPath);
-            var sporeNodePrefab = Resources.Load<GameObject>(SquadVisualKit.ResourceOrganicSporeNodePath);
+            // Decoração AAA guiada pelo EnvironmentKit do bioma (sem tree.fbx único nem paredões uniformes)
+            var prefabCache = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+            var envKit = GetBiomeEnvironmentKit(layoutKind, biome);
+            var rng = new System.Random(ComputeDecorSeed());
+
+            var ruinPrefab = LoadPrefabCached(prefabCache, SquadVisualKit.PropRuinedMonolithPath);
+            var creepRingPrefab = LoadPrefabCached(prefabCache, SquadVisualKit.PropCreepCampRingPath);
+            var sporeNodePrefab = LoadPrefabCached(prefabCache, SquadVisualKit.ResourceOrganicSporeNodePath);
             Color rockCol = palette != null ? ToColor(palette.Rock) : new Color(0.24f, 0.23f, 0.27f);
+            Color crysCol = palette != null ? ToColor(palette.Crystal) : new Color(0.36f, 0.86f, 1f);
             var rockMat = SquadVisualKit.Lit(rockCol, 0.05f, 0.18f);
             var existingCreepRingPositions = new List<Vector2>();
             bool hasRuinDecor = false;
             int k = 0;
+
             foreach (var d in ActiveMap.Decor)
             {
                 bool isVoidSide = IsNearVoidBase(d.Pos);
                 string kind = d.Kind ?? "rock";
                 GameObject go = null;
 
-                if (kind == "tree" && tree != null)
+                if (kind == "tree")
                 {
-                    go = Instantiate(tree, _decorRoot);
-                    foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                    go.transform.position = new Vector3(d.Pos.X, 0f, d.Pos.Z);
-                    go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
-                    SquadVisualKit.FitToHeight(go.transform, 5.5f * d.Scale);
+                    var treePf = PickPrefab(prefabCache, envKit.Trees, rng) ?? LoadPrefabCached(prefabCache, "Models/Props/tree");
+                    if (treePf != null)
+                    {
+                        go = Instantiate(treePf, _decorRoot);
+                        go.name = "BiomeTree_" + (++k);
+                        foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                        go.transform.position = new Vector3(d.Pos.X, -0.08f, d.Pos.Z);
+                        float tx = (float)(rng.NextDouble() - 0.5) * 7f;
+                        float tz = (float)(rng.NextDouble() - 0.5) * 7f;
+                        float yaw = d.YawDeg + (float)(rng.NextDouble() - 0.5) * 40f;
+                        go.transform.rotation = Quaternion.Euler(tx, yaw, tz);
+                        float scaleJitter = Mathf.Lerp(0.84f, 1.24f, (float)rng.NextDouble());
+                        SquadVisualKit.FitToHeightAt(go.transform, new Vector3(d.Pos.X, -0.08f, d.Pos.Z), 5.2f * d.Scale * scaleJitter);
+                    }
                 }
                 else if (kind == "creep_ring" && creepRingPrefab != null)
                 {
@@ -561,7 +951,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 else if (kind == "wall" || kind == "wall_tower" || kind == "gate" || kind == "bridge" || kind == "banner" || kind == "brazier" || kind == "statue" || kind == "barricade" || kind == "floor_tile" || kind == "spire" || kind == "shrine")
                 {
                     string path = ResolveFactionDecorPath(kind, isVoidSide);
-                    var dp = !string.IsNullOrEmpty(path) ? Resources.Load<GameObject>(path) : null;
+                    var dp = LoadPrefabCached(prefabCache, path);
                     if (dp != null)
                     {
                         float yaw = kind == "bridge" ? d.YawDeg + 90f : d.YawDeg;
@@ -570,22 +960,38 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         float h = DecorTargetHeight(kind) * Mathf.Clamp(d.Scale, 0.7f, 1.6f);
                         float fp = kind == "bridge" ? Mathf.Max(9.5f, 11.5f * d.Scale) : isFloorTile ? Mathf.Max(4.2f, 5.2f * d.Scale) : 0f;
                         go = SpawnDecorPrefab(dp, kind + "_" + (++k), d.Pos, yaw, y, h, fp, clampTopZero: isFloorTile);
+                        if (kind == "brazier" || kind == "shrine" || kind == "spire")
+                        {
+                            Color lCol = kind == "shrine"
+                                ? crysCol
+                                : (isVoidSide ? new Color(1.00f, 0.30f, 0.24f) : new Color(0.36f, 0.88f, 1.00f));
+                            AddLocalPointLight(go.transform, $"DecorLight_{kind}_{k}", new Vector3(0f, Mathf.Max(1.6f, h * 0.72f), 0f), lCol, 2.2f, 12.5f);
+                        }
                     }
                 }
 
                 if (go == null)
                 {
                     k++;
-                    var propPrefab = kind == "cliff" ? (cliffPrefab ?? boulderPrefab) : (boulderPrefab ?? cliffPrefab);
+                    var propPrefab = kind == "cliff"
+                        ? PickPrefab(prefabCache, envKit.Cliffs, rng)
+                        : PickPrefab(prefabCache, envKit.Rocks, rng);
                     if (propPrefab != null)
                     {
                         go = Instantiate(propPrefab, _decorRoot);
                         go.name = kind + "_" + k;
                         foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                        go.transform.position = new Vector3(d.Pos.X, 0f, d.Pos.Z);
-                        go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
-                        float targetH = (kind == "cliff" ? 3.8f : 2.0f) * Mathf.Clamp(d.Scale, 0.6f, 2.2f);
-                        SquadVisualKit.FitToHeight(go.transform, targetH);
+                        float sinkY = kind == "cliff" ? -0.32f : -0.10f;
+                        go.transform.position = new Vector3(d.Pos.X, sinkY, d.Pos.Z);
+                        float yawJ = d.YawDeg + (float)(rng.NextDouble() - 0.5) * (kind == "cliff" ? 56f : 90f);
+                        float tiltX = (float)(rng.NextDouble() - 0.5) * (kind == "cliff" ? 12f : 14f);
+                        float tiltZ = (float)(rng.NextDouble() - 0.5) * (kind == "cliff" ? 12f : 14f);
+                        go.transform.rotation = Quaternion.Euler(tiltX, yawJ, tiltZ);
+                        float scaleVar = kind == "cliff"
+                            ? Mathf.Lerp(0.72f, 1.52f, (float)rng.NextDouble())
+                            : Mathf.Lerp(0.76f, 1.38f, (float)rng.NextDouble());
+                        float targetH = (kind == "cliff" ? 3.9f : 2.1f) * Mathf.Clamp(d.Scale * scaleVar, 0.6f, 2.6f);
+                        SquadVisualKit.FitToHeightAt(go.transform, new Vector3(d.Pos.X, sinkY, d.Pos.Z), targetH);
                     }
                     else
                     {
@@ -599,22 +1005,43 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
                     }
 
-                    if (kind == "cliff" && crystal != null && (k % 3 == 0))
+                    if (kind == "cliff" && rng.NextDouble() < 0.36)
                     {
-                        var c = Instantiate(crystal, go.transform);
-                        foreach (var col in c.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                        c.transform.localPosition = new Vector3(0.45f, 0.45f, -0.35f);
-                        SquadVisualKit.FitToHeight(c.transform, 1.6f);
+                        var crysPf = PickPrefab(prefabCache, envKit.Crystals, rng);
+                        if (crysPf != null)
+                        {
+                            var c = Instantiate(crysPf, go.transform);
+                            foreach (var col in c.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                            c.transform.localPosition = new Vector3((float)(rng.NextDouble() - 0.5) * 1.1f, 0.25f, (float)(rng.NextDouble() - 0.5) * 1.1f);
+                            c.transform.localRotation = Quaternion.Euler((float)(rng.NextDouble() - 0.5) * 18f, (float)rng.NextDouble() * 360f, (float)(rng.NextDouble() - 0.5) * 18f);
+                            SquadVisualKit.FitToHeightAt(c.transform, c.transform.position, Mathf.Lerp(1.3f, 2.4f, (float)rng.NextDouble()));
+                        }
+                    }
+                    else if (kind == "rock" && rng.NextDouble() < 0.42)
+                    {
+                        var gcPf = PickPrefab(prefabCache, envKit.GroundCover, rng);
+                        if (gcPf != null)
+                        {
+                            var gc = Instantiate(gcPf, go.transform);
+                            foreach (var col in gc.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                            gc.transform.localPosition = new Vector3((float)(rng.NextDouble() - 0.5) * 1.4f, 0f, (float)(rng.NextDouble() - 0.5) * 1.4f);
+                            gc.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                            SquadVisualKit.FitToHeightAt(gc.transform, gc.transform.position, Mathf.Lerp(0.75f, 1.45f, (float)rng.NextDouble()));
+                        }
                     }
                 }
+                _placedDecor.Add((kind, new Vector2(d.Pos.X, d.Pos.Z)));
                 SetLayerRecursive(go, WorldLayer);
                 _decor.Add((go, Sim.Grid.TileX(d.Pos.X), Sim.Grid.TileZ(d.Pos.Z)));
             }
 
-            // Enriquecimento visual com todos os novos FBXs Drive (aneis de creep, muralhas, estatuas, braseiros, estandartes, santuarios e ruinas)
+            // Anel monumental de penhascos, árvores e cristais do bioma ao redor das 4 bordas da arena (sempre visível)
+            SpawnPerimeterBorderCliffs(prefabCache, envKit, rng, size);
+
+            // Enriquecimento visual com gate por IsPrimaryCitadel e checagem de sobreposição/deduplicação
             SpawnFactionPropsAndCampRings(creepRingPrefab, ruinPrefab, existingCreepRingPositions, hasRuinDecor);
 
-            // Relés Táticos 3D (anu_relay_beacon com fallback) + telegraph de Perigo de Bioma
+            // Relés Táticos 3D (anu_relay_beacon com luz dinâmica por facção) + telegraph de Perigo de Bioma
             BuildRelayVisuals();
             BuildBiomeHazardTelegraphVisual();
 
@@ -633,6 +1060,57 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             SetLayerRecursive(_rallyMarker, WorldLayer);
             _rallyMarker.SetActive(false);
+        }
+
+        private void SpawnPerimeterBorderCliffs(Dictionary<string, GameObject> prefabCache, BiomeEnvironmentKitPaths envKit, System.Random rng, float world)
+        {
+            var borderRoot = new GameObject("PerimeterBorderCliffs").transform;
+            borderRoot.SetParent(_world, false);
+
+            int countPerSide = Mathf.Clamp(Mathf.RoundToInt(world / 12.5f), 10, 18);
+            int idx = 0;
+            for (int side = 0; side < 4; side++)
+            {
+                for (int i = 0; i <= countPerSide; i++)
+                {
+                    float t = i / (float)countPerSide;
+                    float along = Mathf.Lerp(-6f, world + 6f, t);
+                    float outDist = Mathf.Lerp(2.4f, 11.5f, (float)rng.NextDouble());
+                    float x, z;
+                    switch (side)
+                    {
+                        case 0: x = along; z = -outDist; break;
+                        case 1: x = along; z = world + outDist; break;
+                        case 2: x = -outDist; z = along; break;
+                        default: x = world + outDist; z = along; break;
+                    }
+
+                    double roll = rng.NextDouble();
+                    bool isCorner = (i == 0 || i == countPerSide);
+                    string[] pool = isCorner || roll < 0.60
+                        ? envKit.Cliffs
+                        : (roll < 0.84 ? envKit.Trees : (roll < 0.94 ? envKit.Rocks : envKit.Crystals));
+                    var pf = PickPrefab(prefabCache, pool, rng);
+                    if (pf == null) continue;
+
+                    var go = Instantiate(pf, borderRoot);
+                    go.name = $"BorderProp_{side}_{++idx}";
+                    foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                    var targetPos = new Vector3(x, -0.55f, z);
+                    go.transform.position = targetPos;
+                    go.transform.rotation = Quaternion.Euler(
+                        (float)(rng.NextDouble() - 0.5) * 14f,
+                        (float)rng.NextDouble() * 360f,
+                        (float)(rng.NextDouble() - 0.5) * 14f);
+                    float targetH = isCorner
+                        ? Mathf.Lerp(9.5f, 15.0f, (float)rng.NextDouble())
+                        : (pool == envKit.Cliffs ? Mathf.Lerp(5.8f, 11.5f, (float)rng.NextDouble())
+                        : (pool == envKit.Trees ? Mathf.Lerp(6.2f, 10.5f, (float)rng.NextDouble())
+                        : Mathf.Lerp(3.2f, 6.4f, (float)rng.NextDouble())));
+                    SquadVisualKit.FitToHeightAt(go.transform, targetPos, targetH);
+                    SetLayerRecursive(go, WorldLayer);
+                }
+            }
         }
 
         private bool IsNearVoidBase(Vec2 pos)
@@ -715,9 +1193,87 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             else if (targetHeight > 0.05f)
             {
-                SquadVisualKit.FitToHeight(go.transform, targetHeight);
+                SquadVisualKit.FitToHeightAt(go.transform, new Vector3(pos.X, y, pos.Z), targetHeight);
             }
             return go;
+        }
+
+        private bool IsDecorSlotBlocked(string kind, Vec2 pos, float clearRadius = 2.4f)
+        {
+            var p = new Vector2(pos.X, pos.Z);
+            // Evita duplicar portões e props semelhantes já criados por SquadMapCatalog.Decor
+            float dedupDist = kind == "gate" ? 16f : 4.2f;
+            for (int i = 0; i < _placedDecor.Count; i++)
+            {
+                var pd = _placedDecor[i];
+                if (pd.Kind == "floor_tile" || pd.Kind == "creep_ring") continue;
+                float minD = pd.Kind == kind ? dedupDist : Mathf.Max(2.6f, clearRadius);
+                if ((pd.Pos - p).sqrMagnitude < minD * minD)
+                    return true;
+            }
+            if (Sim != null && Sim.Entities != null)
+            {
+                for (int i = 0; i < Sim.Entities.Count; i++)
+                {
+                    var e = Sim.Entities[i];
+                    if (e == null || !e.Alive) continue;
+                    if (e.IsBuilding)
+                    {
+                        float halfExtent = e.Footprint * SquadGrid.TileSize * 0.56f + clearRadius;
+                        if (Mathf.Abs(pos.X - e.Pos.X) < halfExtent && Mathf.Abs(pos.Z - e.Pos.Z) < halfExtent)
+                            return true;
+                    }
+                    else if (e.IsResource)
+                    {
+                        float rDist = clearRadius + 1.8f;
+                        var ep = new Vector2(e.Pos.X, e.Pos.Z);
+                        if ((ep - p).sqrMagnitude < rDist * rDist)
+                            return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private GameObject PlaceFactionPropSafe(string kind, string path, string name, Vec2 pos, float yaw, float targetH, Color? lightCol = null, float clearRadius = 2.2f, float y = 0f)
+        {
+            if (ActiveMap == null) return null;
+            float world = ActiveMap.WorldSize;
+            pos.X = Mathf.Clamp(pos.X, 4f, world - 4f);
+            pos.Z = Mathf.Clamp(pos.Z, 4f, world - 4f);
+            if (IsDecorSlotBlocked(kind, pos, clearRadius)) return null;
+            var pf = Resources.Load<GameObject>(path);
+            if (pf == null) return null;
+            var go = SpawnDecorPrefab(pf, name, pos, yaw, y, targetH);
+            if (lightCol.HasValue)
+                AddLocalPointLight(go.transform, name + "_Light", new Vector3(0f, Mathf.Max(1.6f, targetH * 0.72f), 0f), lightCol.Value, 2.3f, 13.5f);
+            SetLayerRecursive(go, WorldLayer);
+            _placedDecor.Add((kind, new Vector2(pos.X, pos.Z)));
+            _decor.Add((go, Sim.Grid.TileX(pos.X), Sim.Grid.TileZ(pos.Z)));
+            return go;
+        }
+
+        private void TrySpawnAnuPerimeterProps()
+        {
+            if (_anuPerimeterPropsSpawned || ActiveMap == null || !HasBuiltPrimaryCitadel(SquadFaction.Expedition))
+                return;
+            _anuPerimeterPropsSpawned = true;
+
+            var a = ActiveMap.ExpeditionStart;
+            Color anuGlow = new Color(0.36f, 0.88f, 1.00f);
+            PlaceFactionPropSafe("wall", SquadVisualKit.AnuWallStraightPath, "AnuPerimeterWall_A", new Vec2(a.X - 18f, a.Z - 9f), 0f, 3.0f);
+            PlaceFactionPropSafe("wall", SquadVisualKit.AnuWallStraightPath, "AnuPerimeterWall_B", new Vec2(a.X - 9f, a.Z - 18f), 90f, 3.0f);
+            PlaceFactionPropSafe("wall_tower", SquadVisualKit.AnuWallCornerTowerPath, "AnuPerimeterTower_SW", new Vec2(a.X - 18f, a.Z - 18f), 45f, 5.0f);
+            PlaceFactionPropSafe("gate", SquadVisualKit.AnuGatehousePath, "AnuBaseGate", new Vec2(a.X + 18f, a.Z + 18f), 45f, 5.2f);
+            PlaceFactionPropSafe("statue", SquadVisualKit.AnuGuardianStatuePath, "AnuStatue_L", new Vec2(a.X + 13.5f, a.Z + 21.5f), 45f, 3.4f);
+            PlaceFactionPropSafe("statue", SquadVisualKit.AnuGuardianStatuePath, "AnuStatue_R", new Vec2(a.X + 21.5f, a.Z + 13.5f), 45f, 3.4f);
+            PlaceFactionPropSafe("brazier", SquadVisualKit.AnuCrystalBrazierPath, "AnuBrazier_L", new Vec2(a.X + 10.5f, a.Z + 19.5f), 0f, 2.0f, anuGlow);
+            PlaceFactionPropSafe("brazier", SquadVisualKit.AnuCrystalBrazierPath, "AnuBrazier_R", new Vec2(a.X + 19.5f, a.Z + 10.5f), 0f, 2.0f, anuGlow);
+            PlaceFactionPropSafe("banner", SquadVisualKit.AnuWarBannerPath, "AnuBanner_L", new Vec2(a.X - 15f, a.Z + 11f), 45f, 3.1f);
+            PlaceFactionPropSafe("banner", SquadVisualKit.AnuWarBannerPath, "AnuBanner_R", new Vec2(a.X + 11f, a.Z - 15f), 45f, 3.1f);
+            PlaceFactionPropSafe("barricade", SquadVisualKit.AnuBarricadePath, "AnuBarricade_1", new Vec2(a.X + 17f, a.Z + 11f), 45f, 1.7f);
+            PlaceFactionPropSafe("spire", SquadVisualKit.AnuSpireTowerPath, "AnuSpireDecor", new Vec2(a.X - 17f, a.Z + 14f), 25f, 6.2f, anuGlow);
+            PlaceFactionPropSafe("shrine", SquadVisualKit.AnuAstralShrinePath, "AnuShrineDecor", new Vec2(a.X + 14f, a.Z - 17f), 45f, 4.4f, anuGlow);
         }
 
         private void SpawnFactionPropsAndCampRings(GameObject creepRingPrefab, GameObject ruinPrefab, List<Vector2> existingRings, bool hasRuinDecor)
@@ -749,53 +1305,34 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
             }
 
-            // Enquadramento cenografico perimetral da Base ANU (SO) e Fortaleza Arconde (NE) sem bloquear rotas
-            void PlaceSafe(string path, string name, Vec2 pos, float yaw, float targetH, float footprintMax = 0f, float y = 0f)
+            // Props perimetrais ANU: somente quando a Cidadela ANU primaria ja estiver construida!
+            TrySpawnAnuPerimeterProps();
+
+            // Props perimetrais Arconde: verificam Cidadela primaria Void e deduplicam contra m.Decor / edificios
+            if (HasBuiltPrimaryCitadel(SquadFaction.Void))
             {
-                pos.X = Mathf.Clamp(pos.X, 4f, world - 4f);
-                pos.Z = Mathf.Clamp(pos.Z, 4f, world - 4f);
-                var pf = Resources.Load<GameObject>(path);
-                if (pf == null) return;
-                var go = SpawnDecorPrefab(pf, name, pos, yaw, y, targetH, footprintMax);
-                SetLayerRecursive(go, WorldLayer);
-                _decor.Add((go, Sim.Grid.TileX(pos.X), Sim.Grid.TileZ(pos.Z)));
+                var v = ActiveMap.VoidStart;
+                Color archonGlow = new Color(1.00f, 0.28f, 0.30f);
+                PlaceFactionPropSafe("wall", SquadVisualKit.ArchonWallStraightPath, "ArchonPerimeterWall_A", new Vec2(v.X + 18f, v.Z + 9f), 0f, 3.2f);
+                PlaceFactionPropSafe("wall", SquadVisualKit.ArchonWallStraightPath, "ArchonPerimeterWall_B", new Vec2(v.X + 9f, v.Z + 18f), 90f, 3.2f);
+                PlaceFactionPropSafe("wall_tower", SquadVisualKit.ArchonWallTowerPath, "ArchonPerimeterTower_NE", new Vec2(v.X + 18f, v.Z + 18f), 225f, 5.4f);
+                PlaceFactionPropSafe("spire", SquadVisualKit.ArchonDarkCitadelSpirePath, "ArchonCitadelSpire_NE", new Vec2(v.X + 17f, v.Z - 14f), 225f, 6.6f, archonGlow);
+                PlaceFactionPropSafe("statue", SquadVisualKit.ArchonGuardianStatuePath, "ArchonStatue_L", new Vec2(v.X - 13.5f, v.Z - 21.5f), 225f, 3.6f);
+                PlaceFactionPropSafe("statue", SquadVisualKit.ArchonGuardianStatuePath, "ArchonStatue_R", new Vec2(v.X - 21.5f, v.Z - 13.5f), 225f, 3.6f);
+                PlaceFactionPropSafe("brazier", SquadVisualKit.ArchonCrimsonBrazierPath, "ArchonBrazier_L", new Vec2(v.X - 10.5f, v.Z - 19.5f), 0f, 2.1f, archonGlow);
+                PlaceFactionPropSafe("brazier", SquadVisualKit.ArchonCrimsonBrazierPath, "ArchonBrazier_R", new Vec2(v.X - 19.5f, v.Z - 10.5f), 0f, 2.1f, archonGlow);
+                PlaceFactionPropSafe("banner", SquadVisualKit.ArchonWarBannerPath, "ArchonBanner_L", new Vec2(v.X + 15f, v.Z - 11f), 225f, 3.2f);
+                PlaceFactionPropSafe("banner", SquadVisualKit.ArchonWarBannerPath, "ArchonBanner_R", new Vec2(v.X - 11f, v.Z + 15f), 225f, 3.2f);
+                PlaceFactionPropSafe("barricade", SquadVisualKit.ArchonBarricadePath, "ArchonBarricade_1", new Vec2(v.X - 17f, v.Z - 11f), 225f, 1.8f);
+                PlaceFactionPropSafe("spire", SquadVisualKit.ArchonDefenseTurretPath, "ArchonTurretDecor", new Vec2(v.X - 18f, v.Z + 12f), 210f, 4.4f);
+                PlaceFactionPropSafe("gate", SquadVisualKit.ArchonCitadelPortalPath, "ArchonPortalDecor", new Vec2(v.X - 18f, v.Z - 18f), 225f, 5.2f);
+                PlaceFactionPropSafe("brazier", SquadVisualKit.ArchonDockBeaconPath, "ArchonDockBeaconDecor", new Vec2(v.X - 11f, v.Z + 18f), 225f, 4.2f, new Color(0.75f, 0.36f, 1.00f));
             }
-
-            var a = ActiveMap.ExpeditionStart;
-            PlaceSafe(SquadVisualKit.AnuWallStraightPath, "AnuPerimeterWall_A", new Vec2(a.X - 13f, a.Z - 4f), 0f, 3.0f);
-            PlaceSafe(SquadVisualKit.AnuWallStraightPath, "AnuPerimeterWall_B", new Vec2(a.X - 4f, a.Z - 13f), 90f, 3.0f);
-            PlaceSafe(SquadVisualKit.AnuWallCornerTowerPath, "AnuPerimeterTower_SW", new Vec2(a.X - 13f, a.Z - 13f), 45f, 5.0f);
-            PlaceSafe(SquadVisualKit.AnuGatehousePath, "AnuBaseGate", new Vec2(a.X + 11f, a.Z + 11f), 45f, 5.2f);
-            PlaceSafe(SquadVisualKit.AnuGuardianStatuePath, "AnuStatue_L", new Vec2(a.X + 8.5f, a.Z + 12.5f), 45f, 3.4f);
-            PlaceSafe(SquadVisualKit.AnuGuardianStatuePath, "AnuStatue_R", new Vec2(a.X + 12.5f, a.Z + 8.5f), 45f, 3.4f);
-            PlaceSafe(SquadVisualKit.AnuCrystalBrazierPath, "AnuBrazier_L", new Vec2(a.X + 6f, a.Z + 11.5f), 0f, 2.0f);
-            PlaceSafe(SquadVisualKit.AnuCrystalBrazierPath, "AnuBrazier_R", new Vec2(a.X + 11.5f, a.Z + 6f), 0f, 2.0f);
-            PlaceSafe(SquadVisualKit.AnuWarBannerPath, "AnuBanner_L", new Vec2(a.X - 8f, a.Z + 8f), 45f, 3.1f);
-            PlaceSafe(SquadVisualKit.AnuWarBannerPath, "AnuBanner_R", new Vec2(a.X + 8f, a.Z - 8f), 45f, 3.1f);
-            PlaceSafe(SquadVisualKit.AnuBarricadePath, "AnuBarricade_1", new Vec2(a.X + 15f, a.Z + 7f), 45f, 1.7f);
-            PlaceSafe(SquadVisualKit.AnuSpireTowerPath, "AnuSpireDecor", new Vec2(a.X - 11f, a.Z + 6f), 25f, 6.2f);
-            PlaceSafe(SquadVisualKit.AnuAstralShrinePath, "AnuShrineDecor", new Vec2(a.X + 6f, a.Z - 11f), 45f, 4.4f);
-
-            var v = ActiveMap.VoidStart;
-            PlaceSafe(SquadVisualKit.ArchonWallStraightPath, "ArchonPerimeterWall_A", new Vec2(v.X + 13f, v.Z + 4f), 0f, 3.2f);
-            PlaceSafe(SquadVisualKit.ArchonWallStraightPath, "ArchonPerimeterWall_B", new Vec2(v.X + 4f, v.Z + 13f), 90f, 3.2f);
-            PlaceSafe(SquadVisualKit.ArchonWallTowerPath, "ArchonPerimeterTower_NE", new Vec2(v.X + 13f, v.Z + 13f), 225f, 5.4f);
-            PlaceSafe(SquadVisualKit.ArchonDarkCitadelSpirePath, "ArchonCitadelSpire_NE", new Vec2(v.X + 11f, v.Z - 8f), 225f, 6.6f);
-            PlaceSafe(SquadVisualKit.ArchonGuardianStatuePath, "ArchonStatue_L", new Vec2(v.X - 8.5f, v.Z - 12.5f), 225f, 3.6f);
-            PlaceSafe(SquadVisualKit.ArchonGuardianStatuePath, "ArchonStatue_R", new Vec2(v.X - 12.5f, v.Z - 8.5f), 225f, 3.6f);
-            PlaceSafe(SquadVisualKit.ArchonCrimsonBrazierPath, "ArchonBrazier_L", new Vec2(v.X - 6f, v.Z - 11.5f), 0f, 2.1f);
-            PlaceSafe(SquadVisualKit.ArchonCrimsonBrazierPath, "ArchonBrazier_R", new Vec2(v.X - 11.5f, v.Z - 6f), 0f, 2.1f);
-            PlaceSafe(SquadVisualKit.ArchonWarBannerPath, "ArchonBanner_L", new Vec2(v.X + 8f, v.Z - 8f), 225f, 3.2f);
-            PlaceSafe(SquadVisualKit.ArchonWarBannerPath, "ArchonBanner_R", new Vec2(v.X - 8f, v.Z + 8f), 225f, 3.2f);
-            PlaceSafe(SquadVisualKit.ArchonBarricadePath, "ArchonBarricade_1", new Vec2(v.X - 15f, v.Z - 7f), 225f, 1.8f);
-            PlaceSafe(SquadVisualKit.ArchonDefenseTurretPath, "ArchonTurretDecor", new Vec2(v.X - 11f, v.Z + 6f), 210f, 4.4f);
-            PlaceSafe(SquadVisualKit.ArchonCitadelPortalPath, "ArchonPortalDecor", new Vec2(v.X + 8f, v.Z + 8f), 225f, 5.2f);
-            PlaceSafe(SquadVisualKit.ArchonDockBeaconPath, "ArchonDockBeaconDecor", new Vec2(v.X - 6f, v.Z + 12f), 225f, 4.2f);
 
             if (!hasRuinDecor && ruinPrefab != null)
             {
-                PlaceSafe(SquadVisualKit.PropRuinedMonolithPath, "RuinedMonolith_MidW", new Vec2(world * 0.28f, world * 0.62f), 32f, 3.8f);
-                PlaceSafe(SquadVisualKit.PropRuinedMonolithPath, "RuinedMonolith_MidE", new Vec2(world * 0.72f, world * 0.38f), 215f, 3.8f);
+                PlaceFactionPropSafe("ruin", SquadVisualKit.PropRuinedMonolithPath, "RuinedMonolith_MidW", new Vec2(world * 0.28f, world * 0.62f), 32f, 3.8f);
+                PlaceFactionPropSafe("ruin", SquadVisualKit.PropRuinedMonolithPath, "RuinedMonolith_MidE", new Vec2(world * 0.72f, world * 0.38f), 215f, 3.8f);
             }
         }
 
@@ -856,6 +1393,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var progMat = SquadVisualKit.CreateOwnedTransparent(new Color(neutralCol.r, neutralCol.g, neutralCol.b, 0.90f), SquadVisualKit.RingTexture, true, 13);
                 var progGo = SquadVisualKit.GroundQuad("CaptureProgressRing", root.transform, 1f, progMat, 0.055f);
                 progGo.transform.localScale = new Vector3(2f, 2f, 1f);
+                var beaconLight = AddLocalPointLight(root.transform, $"RelayLight_{r.Id}", new Vector3(0f, 3.4f, 0f), neutralCol, 2.8f, 17f, countTowardDecorBudget: false);
 
                 SetLayerRecursive(root, WorldLayer);
                 _relayVisuals.Add(new RelayVisual
@@ -866,6 +1404,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     RingRenderer = ringGo.GetComponent<MeshRenderer>(),
                     ProgressRenderer = progGo.GetComponent<MeshRenderer>(),
                     ProgressTransform = progGo.transform,
+                    BeaconLight = beaconLight,
                     PillarMat = pillarMat,
                     RingMat = ringMat,
                     ProgressMat = progMat,
@@ -945,6 +1484,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 rv.RingMat.SetColor("_BaseColor", new Color(targetCol.r, targetCol.g, targetCol.b, relay.Contested ? 0.90f : 0.62f));
                 rv.ProgressMat.SetColor("_BaseColor", new Color(targetCol.r, targetCol.g, targetCol.b, 0.92f));
+                if (rv.BeaconLight != null)
+                {
+                    rv.BeaconLight.color = targetCol;
+                    rv.BeaconLight.intensity = relay.Contested
+                        ? 3.2f + 0.9f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 8f))
+                        : (relay.Owner != SquadFaction.Neutral ? 3.1f : 2.5f);
+                }
 
                 float progDiameter = Mathf.Lerp(2.4f, Mathf.Max(4f, relay.CaptureRadius * 2f), Mathf.Clamp01(relay.CaptureProgress01));
                 float pulse = relay.Contested ? (1f + 0.08f * Mathf.Sin(Time.unscaledTime * 10f)) : 1f;
@@ -1076,6 +1622,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var v = SquadEntityView.Create(e, _unitsRoot, nearVoid);
             v.SetViewerFaction(Human);
             if (v.Anim != null) v.Anim.UseUnscaledTime = true;
+            if (e.IsBuilding && e.IsPrimaryCitadel)
+            {
+                Color cCol = e.Faction == SquadFaction.Void
+                    ? new Color(0.96f, 0.26f, 0.42f)
+                    : new Color(0.38f, 0.86f, 1.00f);
+                AddLocalPointLight(v.transform, "CitadelLandmarkLight", new Vector3(0f, 5.8f, 0f), cCol, 3.1f, 24f, countTowardDecorBudget: false);
+            }
             SetLayerRecursive(v.gameObject, WorldLayer);
             _views[e.Id] = v;
             return v;
@@ -1338,6 +1891,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (ev.Faction == Human) _hud.PushAlert("" + ev.Text, new Color(0.55f, 0.96f, 1f));
                     break;
                 case SquadEventType.BuildingComplete:
+                    TrySpawnAnuPerimeterProps();
                     if (ev.Faction == Human) _hud.PushAlert("Construção concluída: " + ev.Text, new Color(0.6f, 1f, 0.75f));
                     break;
                 case SquadEventType.ResearchComplete:

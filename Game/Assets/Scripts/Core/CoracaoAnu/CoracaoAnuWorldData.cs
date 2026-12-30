@@ -402,6 +402,9 @@ namespace PlanetDiscover.Core.CoracaoAnu
             // 7) Norte - Arena Circular do Trono da Convergencia (Y = 5.6m)
             if (InCircle(x, z, ArenaCenterX, ArenaCenterZ, ArenaRadius))
                 TryPlate(5.6f);
+            // Apse Norte do Trono (suporta dais @ (0,436) e assentos celestiais @ (±34,434))
+            if (InEllipse(x, z, ArenaCenterX, ArenaCenterZ + 52f, 56f, 38f))
+                TryPlate(5.6f);
 
             walkable = found;
             return found ? bestY : SampleAbyssFloorY(x, z);

@@ -26,7 +26,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private const string ShaderAcidResource = "Shaders/VaelMoraMap/VM_AcidRiver";
         private const string ShaderGodRayResource = "Shaders/VaelMoraMap/VM_GodRay";
         private const string LayerDir = "Textures/VaelMoraMap/T_Map_Layer_";
-        private const int SplatMapResolution = 512;
+        private const int SplatMapResolution = 1024;
 
         private Texture2D _control0Tex;
         private Texture2D _control1Tex;
@@ -127,12 +127,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (mat.HasProperty(prefix + "Smoothness")) mat.SetFloat(prefix + "Smoothness", smoothness);
             }
 
-            BindLayer(0, mossTex,        mossN,        new Color(0.44f, 0.74f, 0.45f, 1f), 5.5f, 0.16f); // Emerald Moss
-            BindLayer(1, sandTex,        sandN,        new Color(0.80f, 0.74f, 0.60f, 1f), 5.0f, 0.18f); // Wreckage Sand / Coastal Gravel
-            BindLayer(2, stoneTex,       stoneN,       new Color(0.76f, 0.74f, 0.68f, 1f), 4.6f, 0.28f); // Ancient Anu Flagstone
-            BindLayer(3, basaltTex,      basaltN,      new Color(0.32f, 0.35f, 0.38f, 1f), 6.8f, 0.36f); // Wet Dark Basalt (triplanar)
-            BindLayer(4, acidMudTex,     acidMudN,     new Color(0.22f, 0.38f, 0.31f, 1f), 4.8f, 0.66f); // Iridescent Acid Mud
-            BindLayer(5, crystalLeafTex, crystalLeafN, new Color(0.36f, 0.82f, 0.76f, 1f), 4.2f, 0.42f); // Crystal Leaf Litter
+            BindLayer(0, mossTex,        mossN,        new Color(0.36f, 0.52f, 0.34f, 1f), 5.5f, 0.16f); // Emerald Moss (desaturated for warm/cool contrast)
+            BindLayer(1, sandTex,        sandN,        new Color(0.84f, 0.73f, 0.54f, 1f), 5.0f, 0.18f); // Wreckage Sand / Coastal Gravel (warm ochre)
+            BindLayer(2, stoneTex,       stoneN,       new Color(0.80f, 0.75f, 0.64f, 1f), 4.6f, 0.28f); // Ancient Anu Flagstone (warm limestone)
+            BindLayer(3, basaltTex,      basaltN,      new Color(0.32f, 0.35f, 0.38f, 1f), 6.8f, 0.36f); // Wet Dark Basalt (triplanar + dual-scale)
+            BindLayer(4, acidMudTex,     acidMudN,     new Color(0.22f, 0.38f, 0.31f, 1f), 4.8f, 0.50f); // Iridescent Acid Mud (capped <= 0.62)
+            BindLayer(5, crystalLeafTex, crystalLeafN, new Color(0.30f, 0.66f, 0.64f, 1f), 4.2f, 0.42f); // Crystal Leaf Litter
 
             if (mat.HasProperty("_AcidLevelY")) mat.SetFloat("_AcidLevelY", VaelMoraWorldBuilder.AcidSurfaceY);
             if (mat.HasProperty("_VertexTintStrength")) mat.SetFloat("_VertexTintStrength", 0.16f);
@@ -654,14 +654,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             // 4) Clareira Ancestral (110, 524) + borda rochosa da ravina ClearingChasm (x≈186 e x≈214)
             var clareira = VaelMoraLayout.GiantTreeArena;
             Scatter("04_Clareira", new[] { "vm_banyan_tree", "vm_willow_tree", "vm_tree_willow_glass" }, clareira, 28f, 68f, 14, 1.0f, 1.45f, embed: 0.15f, minGolden: 6.5f);
-            Scatter("04_Clareira", new[] { "vm_fern_02", "vm_flower_glass_lily", "vm_rock_moss_set", "vm_vine_hanging" }, clareira, 24f, 66f, 24, 0.85f, 1.35f, embed: 0.08f);
+            Scatter("04_Clareira", new[] { "vm_fern_02", "vm_flower_glass_lily", "vm_rock_moss_set" }, clareira, 24f, 66f, 24, 0.85f, 1.35f, embed: 0.08f);
             Spawn("04_Clareira", "vm_waterfall_cascade", 48f, 542f, 90f, 1.35f, embed: 0.35f);
-            for (float cz = 140f; cz <= 880f; cz += 52f)
+            for (float cz = 40f; cz <= 960f; cz += 52f)
             {
                 if (Mathf.Abs(cz - 516f) < 34f) continue; // mantém livre a Ponte Colossal de Raízes
-                Spawn("04_ChasmRim", "vm_mossy_cliff_wall", 184f + R(-2f, 1f), cz,  90f + R(-14f, 14f), R(1.1f, 1.65f), embed: 0.65f, allowChasmRim: true, minGolden: 8f);
-                Spawn("04_ChasmRim", "vm_rock_09",          216f + R(-1f, 2f), cz + 18f, R(0f, 360f),      R(1.2f, 2.0f),  embed: 0.50f, allowChasmRim: true, minGolden: 8f);
-                Spawn("04_ChasmRim", "vm_rock_moss_set",    185f + R(-2f, 1f), cz + 26f, R(0f, 360f),      R(1.0f, 1.6f),  embed: 0.35f, allowChasmRim: true, minGolden: 8f);
+                Spawn("04_ChasmRim", "vm_mossy_cliff_wall", 184f + R(-2f, 1f), cz,        90f + R(-14f, 14f), R(1.1f, 1.65f), embed: 0.65f, allowChasmRim: true, minGolden: 8f);
+                Spawn("04_ChasmRim", "vm_rock_09",          216f + R(-1f, 2f), cz + 18f,  R(0f, 360f),        R(1.2f, 2.0f),  embed: 0.50f, allowChasmRim: true, minGolden: 8f);
+                Spawn("04_ChasmRim", "vm_rock_moss_set",    185f + R(-2f, 1f), cz + 26f,  R(0f, 360f),        R(1.0f, 1.6f),  embed: 0.35f, allowChasmRim: true, minGolden: 8f);
+                if (cz < 160f || cz > 860f)
+                    Spawn("04_ChasmRim", "vm_mossy_cliff_wall", 218f + R(-1f, 2f), cz + 10f, 270f + R(-14f, 14f), R(1.05f, 1.5f), embed: 0.60f, allowChasmRim: true, minGolden: 8f);
             }
 
             // 5) Ruínas Afundadas (704, 504) — rotunda, astrolábio, grelhas, arcos musgosos e falésias
@@ -673,9 +675,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             Spawn("05_Ruinas", "vm_mossy_arch_bridge",  664f, 536f,  35f, 0.90f, embed: 0.12f, minGolden: 6f);
             Spawn("05_Ruinas", "vm_rustic_lantern",     624f, 506f,   0f, 1.05f, embed: 0.05f);
             Scatter("05_Ruinas", new[] { "vm_mossy_cliff_wall", "vm_rock_moss_set" }, ruinas, 36f, 92f, 14, 0.95f, 1.55f, embed: 0.45f);
-            Scatter("05_Ruinas", new[] { "vm_vine_hanging", "vm_fern_clump", "vm_flower_periwinkle" }, ruinas, 16f, 88f, 26, 0.9f, 1.4f, embed: 0.05f);
+            Scatter("05_Ruinas", new[] { "vm_fern_clump", "vm_flower_periwinkle", "vm_lupine_bush" }, ruinas, 16f, 88f, 26, 0.9f, 1.4f, embed: 0.05f);
 
-            // 6) Templo do Pêndulo (500, 864) — arcos externos, rotunda, astrolábio, cascatas e trepadeiras
+            // 6) Templo do Pêndulo (500, 864) — arcos externos, rotunda, astrolábio, cascatas e flora periwinkle/lupine
             var templo = VaelMoraLayout.TempleHallCenter;
             Spawn("06_Templo", "vm_ancient_rotunda",    446f, 898f,  45f, 1.10f, embed: 0.18f, minGolden: 7f);
             Spawn("06_Templo", "vm_astrolabe_pedestal", 548f, 836f, 210f, 1.10f, embed: 0.06f, minGolden: 6f);
@@ -684,12 +686,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             Spawn("06_Templo", "vm_mossy_arch_bridge",  500f, 804f,   0f, 0.95f, embed: 0.10f, minGolden: 0f, forceY: VaelMoraWorldBuilder.TerrainHeight(500f, 804f) - 0.12f);
             Spawn("06_Templo", "vm_harbor_lantern",     488f, 822f,   0f, 1.10f, embed: 0.05f, minGolden: 3.5f);
             Spawn("06_Templo", "vm_harbor_lantern",     512f, 822f, 180f, 1.10f, embed: 0.05f, minGolden: 3.5f);
-            Scatter("06_Templo", new[] { "vm_vine_hanging", "vm_flower_periwinkle", "vm_lupine_bush", "vm_moss_carpet" }, templo, 38f, 76f, 26, 0.9f, 1.4f, embed: 0.06f);
+            Scatter("06_Templo", new[] { "vm_flower_periwinkle", "vm_lupine_bush", "vm_moss_carpet", "vm_fern_02" }, templo, 38f, 76f, 26, 0.9f, 1.4f, embed: 0.06f);
 
             // 7) Covil da Serpente (856, 796) — apenas encosta basáltica externa (NUNCA dentro do santuário plano!)
             var covil = new VmVec2(856f, 796f);
             Scatter("07_CovilOuter", new[] { "vm_mossy_cliff_wall", "vm_rock_09", "vm_rock_07" }, covil, 82f, 148f, 18, 1.15f, 1.85f, embed: 0.65f, minGolden: 6.5f);
-            Scatter("07_CovilOuter", new[] { "vm_vine_hanging" }, covil, 78f, 130f, 10, 1.0f, 1.45f, embed: 0.10f);
             Spawn("07_CovilOuter", "vm_cave_grotto_arch", 792f, 676f,  29f, 1.35f, embed: 0.35f, minGolden: 4.5f);
             Spawn("07_CovilOuter", "vm_acid_waterfall_a", 928f, 728f, 240f, 1.25f, embed: 0.30f);
 
@@ -729,7 +730,37 @@ namespace PlanetDiscover.Presentation.VaelMora
             Scatter("11_Delta", new[] { "vm_grass_acid_reed", "vm_crystal_cluster_teal", "vm_flower_bio", "vm_flower_glass_lily", "vm_fern_clump" }, delta, 16f, 82f, 32, 0.9f, 1.5f, embed: 0.06f, allowWater: true);
             Scatter("11_Delta", new[] { "vm_rock_moss_set" }, delta, 26f, 80f, 10, 0.9f, 1.5f, embed: 0.25f);
 
-            Log.Add($"drivekit superficie: {DriveSurfacePropsSpawned} props nos 10 habitats");
+            // 12) Faixas inter-habitat e anel perimetral (elimina os vazios de 61% com clusters orgânicos de rocha/árvore/ruína/flora)
+            string[] bandTrees = { "vm_island_tree_01", "vm_jacaranda_tree", "vm_banyan_tree", "vm_willow_tree", "vm_tree_willow_glass" };
+            string[] bandRocks = { "vm_rock_moss_set", "vm_rock_07", "vm_rock_09", "vm_mossy_cliff_wall" };
+            string[] bandRuins = { "vm_ancient_rotunda", "vm_astrolabe_pedestal", "vm_mossy_arch_bridge", "vm_rustic_lantern" };
+            string[] bandFlora = { "vm_fern_02", "vm_fern_clump", "vm_lupine_bush", "vm_flower_periwinkle", "vm_flower_bio", "vm_grass_medium_01", "vm_moss_carpet" };
+            VmVec2[] bandHubs =
+            {
+                // Faixas oeste (Atol <-> Clareira <-> Fiorde)
+                new VmVec2(100f, 340f), new VmVec2(105f, 700f), new VmVec2(60f, 295f), new VmVec2(60f, 665f), new VmVec2(62f, 445f),
+                // Faixas sul (Atol <-> Margem <-> Abismo/Delta)
+                new VmVec2(335f, 128f), new VmVec2(335f, 275f), new VmVec2(672f, 128f), new VmVec2(656f, 282f),
+                // Anel costeiro sul e norte
+                new VmVec2(316f, 52f), new VmVec2(500f, 48f), new VmVec2(698f, 54f), new VmVec2(320f, 944f), new VmVec2(680f, 944f),
+                // Flancos inter-habitat centrais (longe das estradas douradas e pontes)
+                new VmVec2(342f, 350f), new VmVec2(658f, 350f), new VmVec2(352f, 682f), new VmVec2(648f, 682f),
+                // Faixas norte (Fiorde <-> Templo <-> Covil)
+                new VmVec2(328f, 862f), new VmVec2(316f, 748f), new VmVec2(676f, 892f), new VmVec2(692f, 744f),
+                // Perímetro leste (Abismo <-> Ruínas <-> Covil)
+                new VmVec2(905f, 365f), new VmVec2(912f, 505f), new VmVec2(908f, 625f), new VmVec2(944f, 272f), new VmVec2(946f, 442f), new VmVec2(946f, 588f),
+            };
+            for (int h = 0; h < bandHubs.Length; h++)
+            {
+                var hub = bandHubs[h];
+                if (h % 3 == 0)
+                    Spawn("12_PerimeterBands", bandRuins[(h / 3) % bandRuins.Length], hub.X, hub.Z, R(0f, 360f), R(0.85f, 1.15f), embed: 0.16f, minGolden: 7.5f);
+                Scatter("12_PerimeterBands", bandTrees, hub, 10f, 58f, 3, 0.90f, 1.38f, embed: 0.14f, minGolden: 7.5f);
+                Scatter("12_PerimeterBands", bandRocks, hub, 8f, 62f, 3, 0.90f, 1.55f, embed: 0.35f, minGolden: 7.5f);
+                Scatter("12_PerimeterBands", bandFlora, hub, 6f, 56f, 5, 0.88f, 1.42f, embed: 0.04f, minGolden: 7.0f);
+            }
+
+            Log.Add($"drivekit superficie: {DriveSurfacePropsSpawned} props nos 10 habitats + faixas perimetrais");
         }
 
         private void OnDestroy()

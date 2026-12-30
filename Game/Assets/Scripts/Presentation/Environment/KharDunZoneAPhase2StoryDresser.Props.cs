@@ -447,7 +447,7 @@ namespace PlanetDiscover.Presentation
                     Mesh = part.Mesh,
                     SubMeshIndex = part.SubMeshIndex,
                     Material = part.Material,
-                    CastShadows = string.Equals(kv.Key.key, "prop_basalt_columns", StringComparison.Ordinal)
+                    CastShadows = ShouldPropCastShadows(kv.Key.key)
                 };
 
                 foreach (var chKv in kv.Value)
@@ -575,6 +575,19 @@ namespace PlanetDiscover.Presentation
         private static bool IsSolidBasaltColumnAsset(string assetKey) =>
             !string.IsNullOrEmpty(assetKey) &&
             assetKey.IndexOf("column", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static bool ShouldPropCastShadows(string assetKey)
+        {
+            if (string.IsNullOrEmpty(assetKey)) return false;
+            return string.Equals(assetKey, "prop_basalt_columns", StringComparison.Ordinal)
+                || string.Equals(assetKey, "prop_basalt_boulder", StringComparison.Ordinal)
+                || string.Equals(assetKey, "prop_rock_cluster", StringComparison.Ordinal)
+                || string.Equals(assetKey, "prop_sword_rock_a", StringComparison.Ordinal)
+                || string.Equals(assetKey, "prop_sword_rock_b", StringComparison.Ordinal)
+                || string.Equals(assetKey, "prop_tree_ancient_dead", StringComparison.Ordinal)
+                || string.Equals(assetKey, "prop_stalagmite_a", StringComparison.Ordinal)
+                || string.Equals(assetKey, "prop_stalagmite_b", StringComparison.Ordinal);
+        }
 
         private static bool IsFiniteVector(Vector3 v) =>
             !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) &&
@@ -796,9 +809,7 @@ namespace PlanetDiscover.Presentation
                 enableInstancing = true
             };
 
-            // O albedo original de prop_basalt_columns é carvão (RGB médio ~33,34,37) em atlas UV próprio
-            // (incompatível com kd_basalt_column_wall_albedo); elevamos _BaseColor para arenito-basalto quente
-            // (~74,65,57 sRGB efetivo, max < 1 linear) para evitar colunas chapadas quase pretas na sombra.
+            // Normalizado para conservação de energia PBR (canais <= 1.0 linear), mantendo o tom arenito-basalto quente.
             Color baseTint = isOrangeCrystal
                 ? new Color(1.00f, 0.66f, 0.24f, 1f)
                 : isCyanCrystal
@@ -806,7 +817,7 @@ namespace PlanetDiscover.Presentation
                     : isTree
                         ? new Color(0.76f, 0.66f, 0.56f, 1f)
                         : isBasaltColumns && albedo != null
-                            ? new Color(1.90f, 1.68f, 1.44f, 1f)
+                            ? new Color(1.00f, 0.88f, 0.76f, 1f)
                             : albedo != null
                                 ? new Color(0.88f, 0.80f, 0.72f, 1f)
                                 : new Color(0.42f, 0.35f, 0.30f, 1f);

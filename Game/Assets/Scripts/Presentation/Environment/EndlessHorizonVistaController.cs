@@ -36,6 +36,9 @@ namespace PlanetDiscover.Presentation
         private Material _skyMat;
         private Material _previousSkybox;
         private Light _fillLight;
+        private Light _cachedSunLight;
+        private float _nextSunSearchTime;
+        private const float SunSearchRetrySeconds = 1.0f;
         private bool _applySkybox;
         private bool _isVisible = true;
 
@@ -173,7 +176,7 @@ namespace PlanetDiscover.Presentation
         {
             if (shader == null) return;
             const int segments = 160;
-            float innerR = _spec.ExpanseInnerRadiusMeters;
+            float innerR = Mathf.Min(_spec.ExpanseInnerRadiusMeters, EndlessHorizonVistaRules.VisualSkirtInnerRadiusMeters);
             float outerR = _spec.ExpanseOuterRadiusMeters;
             float[] tRings = { 0f, 0.04f, 0.11f, 0.22f, 0.38f, 0.58f, 0.78f, 1.0f };
             int rings = tRings.Length;
@@ -301,7 +304,7 @@ namespace PlanetDiscover.Presentation
                 bottomFade: 0f, topFade: 0.02f,
                 bottomMistHeight: 0.18f, bottomMistStrength: 0.22f,
                 opacity: 1.0f, pulseAmp: 0f, pulseSpeed: 0f,
-                emberGlow: 0f, renderQueue: 2960,
+                emberGlow: 0f, fogMix: 0.28f, renderQueue: 2960,
                 tint: new Color(1.00f, 0.98f, 0.96f, 1f));
             builtCount++;
 
@@ -317,7 +320,7 @@ namespace PlanetDiscover.Presentation
                     bottomFade: 0.16f, topFade: 0.22f,
                     bottomMistHeight: 0f, bottomMistStrength: 0f,
                     opacity: 0.36f, pulseAmp: 0.16f, pulseSpeed: 0.36f,
-                    emberGlow: 0f, renderQueue: 2950,
+                    emberGlow: 0f, fogMix: 0.34f, renderQueue: 2950,
                     tint: new Color(1.04f, 0.98f, 0.94f, 1f));
                 builtCount++;
             }
@@ -332,7 +335,7 @@ namespace PlanetDiscover.Presentation
                 bottomFade: 0f, topFade: 0.02f,
                 bottomMistHeight: 0.24f, bottomMistStrength: 0.30f,
                 opacity: 1.0f, pulseAmp: 0f, pulseSpeed: 0f,
-                emberGlow: 0f, renderQueue: 2940,
+                emberGlow: 0f, fogMix: 0.35f, renderQueue: 2940,
                 tint: new Color(1.00f, 0.97f, 0.94f, 1f));
             builtCount++;
 
@@ -348,7 +351,7 @@ namespace PlanetDiscover.Presentation
                     bottomFade: 0.16f, topFade: 0.22f,
                     bottomMistHeight: 0f, bottomMistStrength: 0f,
                     opacity: 0.40f, pulseAmp: 0.14f, pulseSpeed: 0.28f,
-                    emberGlow: 0f, renderQueue: 2930,
+                    emberGlow: 0f, fogMix: 0.40f, renderQueue: 2930,
                     tint: new Color(1.04f, 0.98f, 0.94f, 1f));
                 builtCount++;
             }
@@ -363,7 +366,7 @@ namespace PlanetDiscover.Presentation
                 bottomFade: 0f, topFade: 0.02f,
                 bottomMistHeight: 0.28f, bottomMistStrength: 0.38f,
                 opacity: 0.98f, pulseAmp: 0f, pulseSpeed: 0f,
-                emberGlow: pano.EmberGlow, renderQueue: 2920,
+                emberGlow: pano.EmberGlow, fogMix: 0.42f, renderQueue: 2920,
                 tint: new Color(0.96f, 0.96f, 1.00f, 1f));
             builtCount++;
 
@@ -405,6 +408,7 @@ namespace PlanetDiscover.Presentation
             float pulseAmp,
             float pulseSpeed,
             float emberGlow,
+            float fogMix,
             int renderQueue,
             Color tint)
         {
@@ -438,7 +442,7 @@ namespace PlanetDiscover.Presentation
             mat.SetFloat("_PulseAmp", pulseAmp);
             mat.SetFloat("_PulseSpeed", pulseSpeed);
             mat.SetFloat("_EmberGlow", emberGlow);
-            mat.SetFloat("_FogMix", 0f);
+            mat.SetFloat("_FogMix", Mathf.Clamp(fogMix, 0.28f, 0.42f));
             _hazeMaterials.Add(mat);
 
             mr.sharedMaterial = mat;
@@ -741,6 +745,7 @@ namespace PlanetDiscover.Presentation
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             var mat = Own(new Material(softShader) { name = "MAT_VistaGroundMist_" + _spec.Biome });
+            mat.renderQueue = 2965;
             mat.SetFloat("_Mode", 1f);
             mat.SetColor("_BaseColor", ToColor(gm.CoolColor));
             mat.SetColor("_WarmColor", ToColor(gm.WarmRimColor));
@@ -817,6 +822,7 @@ namespace PlanetDiscover.Presentation
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             var mat = Own(new Material(softShader) { name = "MAT_VistaCloudVeil_" + _spec.Biome });
+            mat.renderQueue = 2905;
             mat.SetFloat("_Mode", 2f);
             if (cloudTex != null) mat.SetTexture("_BaseMap", cloudTex);
             mat.SetColor("_BaseColor", ToColor(cv.CoolTint));
@@ -891,17 +897,32 @@ namespace PlanetDiscover.Presentation
         private void UpdateSunUniforms()
         {
             Light sun = RenderSettings.sun;
-            if (sun == null)
+            if (sun != null && sun != _fillLight && sun.type == LightType.Directional && sun.enabled)
             {
+                _cachedSunLight = sun;
+            }
+            else if (_cachedSunLight != null && _cachedSunLight != _fillLight && _cachedSunLight.type == LightType.Directional && _cachedSunLight.enabled && _cachedSunLight.gameObject.activeInHierarchy)
+            {
+                sun = _cachedSunLight;
+            }
+            else if (!Application.isPlaying || Time.unscaledTime >= _nextSunSearchTime)
+            {
+                _nextSunSearchTime = Application.isPlaying ? Time.unscaledTime + SunSearchRetrySeconds : 0f;
+                sun = null;
                 var lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
                 for (int i = 0; i < lights.Length; i++)
                 {
                     if (lights[i] != null && lights[i] != _fillLight && lights[i].type == LightType.Directional && lights[i].enabled)
                     {
                         sun = lights[i];
+                        _cachedSunLight = sun;
                         break;
                     }
                 }
+            }
+            else
+            {
+                sun = null;
             }
             if (sun == null) return;
             Vector3 f = sun.transform.forward;
@@ -982,216 +1003,9 @@ namespace PlanetDiscover.Presentation
 
         private static VistaBiomeSpec ResolveBiomeSpec(EndlessHorizonBiome biome)
         {
-            var spec = EndlessHorizonVistaRules.GetSpec(biome);
-            if (spec != null && spec.Biome == biome)
-                return spec;
-
-            switch (biome)
-            {
-                case EndlessHorizonBiome.Phase7_FendaDestrocosRiftHorizon:
-                    return BuildPhase7FendaDestrocos();
-                case EndlessHorizonBiome.Phase8_EclipsePerpetuoTwinSunHorizon:
-                    return BuildPhase8EclipsePerpetuo();
-                case EndlessHorizonBiome.Phase9_MarDeNevoaIonicHorizon:
-                    return BuildPhase9MarDeNevoa();
-                case EndlessHorizonBiome.Phase10_CoracaoAnuFracturedHorizon:
-                    return BuildPhase10CoracaoAnu();
-                case EndlessHorizonBiome.Epilogue_PortoLivreGoldenHorizon:
-                    return BuildEpiloguePortoLivre();
-                default:
-                    return spec ?? EndlessHorizonVistaRules.GetSpec(EndlessHorizonBiome.DreamWorld_AstralHorizon);
-            }
+            return EndlessHorizonVistaRules.GetSpec(biome)
+                ?? EndlessHorizonVistaRules.GetSpec(EndlessHorizonBiome.DreamWorld_AstralHorizon);
         }
-
-        private static VistaBiomeSpec BuildPhase7FendaDestrocos() => new VistaBiomeSpec
-        {
-            Biome = EndlessHorizonBiome.Phase7_FendaDestrocosRiftHorizon,
-            ExpanseStyle = VistaExpanseStyle.ChronoCloudAbyss,
-            ExpanseInnerRadiusMeters = 520f,
-            ExpanseOuterRadiusMeters = 2150f,
-            ExpanseBaseYOffsetMeters = -18.0f,
-            ExpanseColor = new VistaRgba(0.10f, 0.13f, 0.22f),
-            SkyZenith = new VistaRgba(0.04f, 0.06f, 0.14f),
-            SkyHorizonCool = new VistaRgba(0.24f, 0.34f, 0.54f),
-            SkyHorizonWarm = new VistaRgba(0.96f, 0.62f, 0.38f),
-            SkyBelow = new VistaRgba(0.06f, 0.08f, 0.16f),
-            CloudLit = new VistaRgba(0.84f, 0.78f, 0.96f),
-            CloudShadow = new VistaRgba(0.16f, 0.20f, 0.34f),
-            MoonTint = new VistaRgba(0.68f, 0.88f, 1.00f),
-            EmberAccent = new VistaRgba(2.6f, 1.15f, 0.42f),
-            SkyFillColor = new VistaRgba(0.56f, 0.72f, 0.96f),
-            SkyFillIntensity = 0.26f,
-            CloudCover = 0.42f,
-            SkyExposure = 1.02f,
-            LandmarkAngleRad = 1.12f,
-            Layers = new[]
-            {
-                new VistaLayerProfile("FD_Vista_1_WreckSpurs", VistaSilhouetteStyle.MegaSpireArray, 680f, 18f, 74f, 0.40f, new VistaRgba(0.14f, 0.16f, 0.24f), 0.24f, 0.14f, 320, 3.1f),
-                new VistaLayerProfile("FD_Vista_2_HulkRibs", VistaSilhouetteStyle.MesaPlateaus, 980f, 34f, 128f, 0.55f, new VistaRgba(0.18f, 0.22f, 0.32f), 0.44f, 0.34f, 400, 6.7f),
-                new VistaLayerProfile("FD_Vista_3_DriftShards", VistaSilhouetteStyle.CrystalSpires, 1360f, 56f, 196f, 0.92f, new VistaRgba(0.24f, 0.30f, 0.44f), 0.62f, 0.54f, 480, 2.3f),
-                new VistaLayerProfile("FD_Vista_4_RiftHorizon", VistaSilhouetteStyle.AlpinePeaks, 1820f, 82f, 260f, 1.05f, new VistaRgba(0.32f, 0.36f, 0.54f), 0.78f, 0.74f, 520, 8.9f),
-            },
-            MistBands = new[]
-            {
-                new VistaMistBandSpec(820f, 54f, 0.44f, 0.012f),
-                new VistaMistBandSpec(1180f, 88f, 0.38f, 0.016f),
-                new VistaMistBandSpec(1580f, 124f, 0.34f, 0.020f),
-            },
-            GroundMist = new VistaGroundMistBlanketSpec(480f, 1080f, -6.0f, 0.30f, 0.014f, new VistaRgba(0.30f, 0.40f, 0.62f), new VistaRgba(0.98f, 0.64f, 0.40f)),
-            CloudVeil = new VistaCloudVeilSpec(1960f, -32f, 420f, 0.48f, 0.005f, 3f, new VistaRgba(0.40f, 0.48f, 0.74f), new VistaRgba(1.02f, 0.76f, 0.58f)),
-        };
-
-        private static VistaBiomeSpec BuildPhase8EclipsePerpetuo() => new VistaBiomeSpec
-        {
-            Biome = EndlessHorizonBiome.Phase8_EclipsePerpetuoTwinSunHorizon,
-            ExpanseStyle = VistaExpanseStyle.MirrorGlassDesert,
-            ExpanseInnerRadiusMeters = 520f,
-            ExpanseOuterRadiusMeters = 2150f,
-            ExpanseBaseYOffsetMeters = -4.5f,
-            ExpanseColor = new VistaRgba(0.22f, 0.16f, 0.24f),
-            SkyZenith = new VistaRgba(0.08f, 0.06f, 0.18f),
-            SkyHorizonCool = new VistaRgba(0.34f, 0.24f, 0.48f),
-            SkyHorizonWarm = new VistaRgba(1.24f, 0.80f, 0.42f),
-            SkyBelow = new VistaRgba(0.18f, 0.12f, 0.26f),
-            CloudLit = new VistaRgba(1.18f, 0.86f, 0.66f),
-            CloudShadow = new VistaRgba(0.22f, 0.14f, 0.34f),
-            MoonTint = new VistaRgba(0.96f, 0.82f, 0.58f),
-            EmberAccent = new VistaRgba(3.2f, 1.85f, 0.48f),
-            SkyFillColor = new VistaRgba(0.72f, 0.58f, 0.88f),
-            SkyFillIntensity = 0.26f,
-            CloudCover = 0.46f,
-            SkyExposure = 1.04f,
-            LandmarkAngleRad = 0.0f,
-            Layers = new[]
-            {
-                new VistaLayerProfile("EP_Vista_1_ShadowDunes", VistaSilhouetteStyle.RollingHills, 680f, 16f, 52f, 1.50f, new VistaRgba(0.18f, 0.13f, 0.20f), 0.24f, 0.14f, 320, 4.4f),
-                new VistaLayerProfile("EP_Vista_2_EclipseSpires", VistaSilhouetteStyle.CrystalSpires, 990f, 34f, 122f, 0.72f, new VistaRgba(0.26f, 0.18f, 0.32f), 0.44f, 0.34f, 400, 1.5f),
-                new VistaLayerProfile("EP_Vista_3_TwinSunPeaks", VistaSilhouetteStyle.AlpinePeaks, 1380f, 58f, 200f, 0.94f, new VistaRgba(0.32f, 0.24f, 0.38f), 0.62f, 0.54f, 480, 7.3f),
-                new VistaLayerProfile("EP_Vista_4_PenumbraRim", VistaSilhouetteStyle.CrystalSpires, 1840f, 84f, 270f, 1.02f, new VistaRgba(0.40f, 0.32f, 0.48f), 0.78f, 0.74f, 520, 5.1f),
-            },
-            MistBands = new[]
-            {
-                new VistaMistBandSpec(840f, 50f, 0.48f, 0.011f),
-                new VistaMistBandSpec(1200f, 84f, 0.42f, 0.016f),
-                new VistaMistBandSpec(1600f, 120f, 0.36f, 0.020f),
-            },
-            GroundMist = new VistaGroundMistBlanketSpec(480f, 1080f, -1.5f, 0.32f, 0.014f, new VistaRgba(0.36f, 0.26f, 0.50f), new VistaRgba(1.18f, 0.80f, 0.44f)),
-            CloudVeil = new VistaCloudVeilSpec(1960f, -24f, 400f, 0.50f, 0.005f, 3f, new VistaRgba(0.44f, 0.34f, 0.62f), new VistaRgba(1.22f, 0.88f, 0.54f)),
-        };
-
-        private static VistaBiomeSpec BuildPhase9MarDeNevoa() => new VistaBiomeSpec
-        {
-            Biome = EndlessHorizonBiome.Phase9_MarDeNevoaIonicHorizon,
-            ExpanseStyle = VistaExpanseStyle.AstralMistSea,
-            ExpanseInnerRadiusMeters = 520f,
-            ExpanseOuterRadiusMeters = 2150f,
-            ExpanseBaseYOffsetMeters = -8.0f,
-            ExpanseColor = new VistaRgba(0.14f, 0.26f, 0.36f),
-            SkyZenith = new VistaRgba(0.06f, 0.14f, 0.28f),
-            SkyHorizonCool = new VistaRgba(0.34f, 0.62f, 0.78f),
-            SkyHorizonWarm = new VistaRgba(0.76f, 0.88f, 1.04f),
-            SkyBelow = new VistaRgba(0.16f, 0.28f, 0.40f),
-            CloudLit = new VistaRgba(0.92f, 1.04f, 1.18f),
-            CloudShadow = new VistaRgba(0.20f, 0.34f, 0.48f),
-            MoonTint = new VistaRgba(0.62f, 0.94f, 1.00f),
-            EmberAccent = new VistaRgba(0.45f, 2.25f, 2.95f),
-            SkyFillColor = new VistaRgba(0.54f, 0.82f, 0.96f),
-            SkyFillIntensity = 0.28f,
-            CloudCover = 0.58f,
-            SkyExposure = 1.02f,
-            LandmarkAngleRad = 2.35f,
-            Layers = new[]
-            {
-                new VistaLayerProfile("MN_Vista_1_StormReefs", VistaSilhouetteStyle.MesaPlateaus, 680f, 16f, 56f, 0.85f, new VistaRgba(0.14f, 0.26f, 0.34f), 0.26f, 0.14f, 320, 2.8f),
-                new VistaLayerProfile("MN_Vista_2_CloudStacks", VistaSilhouetteStyle.RollingHills, 980f, 32f, 118f, 1.25f, new VistaRgba(0.22f, 0.36f, 0.48f), 0.46f, 0.34f, 400, 6.1f),
-                new VistaLayerProfile("MN_Vista_3_IonicSpurs", VistaSilhouetteStyle.AlpinePeaks, 1380f, 56f, 194f, 0.90f, new VistaRgba(0.28f, 0.44f, 0.58f), 0.64f, 0.54f, 480, 9.4f),
-                new VistaLayerProfile("MN_Vista_4_TempestWall", VistaSilhouetteStyle.CrystalSpires, 1840f, 82f, 265f, 1.02f, new VistaRgba(0.38f, 0.54f, 0.70f), 0.80f, 0.74f, 520, 3.7f),
-            },
-            MistBands = new[]
-            {
-                new VistaMistBandSpec(820f, 58f, 0.54f, 0.015f),
-                new VistaMistBandSpec(1190f, 92f, 0.48f, 0.020f),
-                new VistaMistBandSpec(1600f, 128f, 0.42f, 0.024f),
-            },
-            GroundMist = new VistaGroundMistBlanketSpec(470f, 1120f, -2.5f, 0.36f, 0.020f, new VistaRgba(0.42f, 0.68f, 0.84f), new VistaRgba(0.84f, 0.94f, 1.12f)),
-            CloudVeil = new VistaCloudVeilSpec(1960f, -28f, 430f, 0.56f, 0.008f, 3f, new VistaRgba(0.48f, 0.72f, 0.88f), new VistaRgba(0.92f, 1.00f, 1.18f)),
-        };
-
-        private static VistaBiomeSpec BuildPhase10CoracaoAnu() => new VistaBiomeSpec
-        {
-            Biome = EndlessHorizonBiome.Phase10_CoracaoAnuFracturedHorizon,
-            ExpanseStyle = VistaExpanseStyle.AstralMistSea,
-            ExpanseInnerRadiusMeters = 520f,
-            ExpanseOuterRadiusMeters = 2150f,
-            ExpanseBaseYOffsetMeters = -12.0f,
-            ExpanseColor = new VistaRgba(0.10f, 0.18f, 0.34f),
-            SkyZenith = new VistaRgba(0.05f, 0.10f, 0.28f),
-            SkyHorizonCool = new VistaRgba(0.28f, 0.58f, 0.88f),
-            SkyHorizonWarm = new VistaRgba(1.16f, 0.96f, 0.62f),
-            SkyBelow = new VistaRgba(0.12f, 0.22f, 0.40f),
-            CloudLit = new VistaRgba(1.14f, 1.12f, 0.98f),
-            CloudShadow = new VistaRgba(0.20f, 0.30f, 0.56f),
-            MoonTint = new VistaRgba(0.82f, 0.96f, 1.00f),
-            EmberAccent = new VistaRgba(1.45f, 2.55f, 2.95f),
-            SkyFillColor = new VistaRgba(0.58f, 0.86f, 1.00f),
-            SkyFillIntensity = 0.30f,
-            CloudCover = 0.48f,
-            SkyExposure = 1.08f,
-            LandmarkAngleRad = 1.57f,
-            Layers = new[]
-            {
-                new VistaLayerProfile("CA_Vista_1_CoreShards", VistaSilhouetteStyle.CrystalSpires, 680f, 20f, 76f, 0.55f, new VistaRgba(0.14f, 0.26f, 0.44f), 0.24f, 0.14f, 320, 1.2f),
-                new VistaLayerProfile("CA_Vista_2_AnuPylons", VistaSilhouetteStyle.MegaSpireArray, 990f, 36f, 134f, 0.42f, new VistaRgba(0.20f, 0.34f, 0.56f), 0.44f, 0.34f, 400, 5.6f),
-                new VistaLayerProfile("CA_Vista_3_HarmonicWings", VistaSilhouetteStyle.CrystalSpires, 1380f, 60f, 210f, 0.90f, new VistaRgba(0.28f, 0.42f, 0.66f), 0.62f, 0.54f, 480, 8.2f),
-                new VistaLayerProfile("CA_Vista_4_CelestialMantle", VistaSilhouetteStyle.AlpinePeaks, 1840f, 88f, 280f, 1.08f, new VistaRgba(0.38f, 0.50f, 0.74f), 0.78f, 0.74f, 520, 4.9f),
-            },
-            MistBands = new[]
-            {
-                new VistaMistBandSpec(840f, 56f, 0.48f, 0.012f),
-                new VistaMistBandSpec(1200f, 92f, 0.42f, 0.017f),
-                new VistaMistBandSpec(1600f, 128f, 0.36f, 0.021f),
-            },
-            GroundMist = new VistaGroundMistBlanketSpec(480f, 1100f, -4.0f, 0.34f, 0.016f, new VistaRgba(0.36f, 0.66f, 0.92f), new VistaRgba(1.16f, 0.96f, 0.64f)),
-            CloudVeil = new VistaCloudVeilSpec(1960f, -26f, 430f, 0.52f, 0.006f, 3f, new VistaRgba(0.46f, 0.72f, 0.96f), new VistaRgba(1.22f, 1.02f, 0.76f)),
-        };
-
-        private static VistaBiomeSpec BuildEpiloguePortoLivre() => new VistaBiomeSpec
-        {
-            Biome = EndlessHorizonBiome.Epilogue_PortoLivreGoldenHorizon,
-            ExpanseStyle = VistaExpanseStyle.ShimmeringLakeValley,
-            ExpanseInnerRadiusMeters = 520f,
-            ExpanseOuterRadiusMeters = 2150f,
-            ExpanseBaseYOffsetMeters = -2.0f,
-            ExpanseColor = new VistaRgba(0.18f, 0.44f, 0.54f),
-            SkyZenith = new VistaRgba(0.16f, 0.38f, 0.66f),
-            SkyHorizonCool = new VistaRgba(0.58f, 0.78f, 0.90f),
-            SkyHorizonWarm = new VistaRgba(1.24f, 0.96f, 0.68f),
-            SkyBelow = new VistaRgba(0.34f, 0.54f, 0.62f),
-            CloudLit = new VistaRgba(1.28f, 1.16f, 0.98f),
-            CloudShadow = new VistaRgba(0.42f, 0.52f, 0.68f),
-            MoonTint = new VistaRgba(0.96f, 0.94f, 0.86f),
-            EmberAccent = new VistaRgba(1.85f, 1.55f, 0.65f),
-            SkyFillColor = new VistaRgba(0.68f, 0.86f, 0.98f),
-            SkyFillIntensity = 0.30f,
-            CloudCover = 0.40f,
-            SkyExposure = 1.06f,
-            LandmarkAngleRad = 0.78f,
-            Layers = new[]
-            {
-                new VistaLayerProfile("PL_Vista_1_CoastalHeadlands", VistaSilhouetteStyle.RollingHills, 700f, 14f, 44f, 1.60f, new VistaRgba(0.20f, 0.34f, 0.28f), 0.22f, 0.14f, 320, 3.5f),
-                new VistaLayerProfile("PL_Vista_2_GreenIsles", VistaSilhouetteStyle.GiantCanopyRidges, 1020f, 24f, 84f, 1.25f, new VistaRgba(0.24f, 0.38f, 0.38f), 0.42f, 0.34f, 400, 7.2f),
-                new VistaLayerProfile("PL_Vista_3_FarSeaMountains", VistaSilhouetteStyle.AlpinePeaks, 1420f, 48f, 154f, 0.95f, new VistaRgba(0.34f, 0.46f, 0.58f), 0.60f, 0.54f, 480, 1.6f),
-                new VistaLayerProfile("PL_Vista_4_GoldenPeaks", VistaSilhouetteStyle.AlpinePeaks, 1880f, 70f, 215f, 1.08f, new VistaRgba(0.46f, 0.56f, 0.68f), 0.76f, 0.74f, 520, 6.8f),
-            },
-            MistBands = new[]
-            {
-                new VistaMistBandSpec(860f, 40f, 0.42f, 0.009f),
-                new VistaMistBandSpec(1240f, 66f, 0.38f, 0.013f),
-                new VistaMistBandSpec(1660f, 96f, 0.32f, 0.017f),
-            },
-            GroundMist = new VistaGroundMistBlanketSpec(480f, 1080f, 0.2f, 0.24f, 0.011f, new VistaRgba(0.68f, 0.84f, 0.92f), new VistaRgba(1.22f, 0.98f, 0.72f)),
-            CloudVeil = new VistaCloudVeilSpec(1960f, -18f, 380f, 0.44f, 0.004f, 3f, new VistaRgba(0.76f, 0.86f, 0.96f), new VistaRgba(1.26f, 1.04f, 0.80f)),
-        };
 
         private static Shader LoadShader(string resourcePath, string shaderName)
         {

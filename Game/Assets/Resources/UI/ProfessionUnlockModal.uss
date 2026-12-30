@@ -129,7 +129,7 @@
     -unity-font-style: bold;
     letter-spacing: 1.2px;
     color: #9be8ff;
-    background-color: rgba(12, 30, 56, 0.90);
+    background-color: rgba(28, 28, 28, 0.90);
     border-width: 1px;
     border-color: rgba(98, 210, 255, 0.48);
     border-radius: 999px;
@@ -393,7 +393,7 @@
 }
 
 .pd-profunlock-req-card--done {
-    background-color: rgba(10, 38, 30, 0.88);
+    background-color: rgba(31, 31, 31, 0.88);
     border-color: rgba(78, 230, 158, 0.56);
 }
 
@@ -422,7 +422,7 @@
 }
 
 #profession_unlock_popup_overlay .pd-profunlock-req-card--done Label.pd-profunlock-req-orb {
-    background-color: rgba(14, 72, 48, 0.96);
+    background-color: rgba(58, 58, 58, 0.96);
     border-color: #54f0a8;
     color: #b4ffdc;
 }
@@ -455,7 +455,7 @@
 }
 
 #profession_unlock_popup_overlay .pd-profunlock-req-card--done Label.pd-profunlock-req-state {
-    background-color: rgba(14, 68, 46, 0.90);
+    background-color: rgba(55, 55, 55, 0.90);
     border-color: rgba(84, 240, 168, 0.56);
     color: #9effcf;
 }

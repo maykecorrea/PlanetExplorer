@@ -250,34 +250,36 @@ namespace PlanetDiscover.Core.Cosmos
             if (spec == null) return 0f;
 
             float r = (float)Math.Sqrt(x * x + z * z);
+            float rimStart = Math.Max(92f, spec.WorldHalfExtentMeters - 24f);
+            float warp = (float)(Math.Sin(x * 0.037 + z * 0.029) * Math.Cos(x * 0.023 - z * 0.041));
             float baseUndulation;
             switch (spec.Atmosphere)
             {
                 case SecretPlanetAtmosphereKind.AetherSanctum:
-                    baseUndulation = (float)(Math.Sin(x * 0.055) * Math.Cos(z * 0.055)) * 1.15f;
+                    baseUndulation = (float)(Math.Sin(x * 0.055) * Math.Cos(z * 0.055)) * 1.15f + warp * 0.65f;
                     if (r > 52f) baseUndulation += (r - 52f) * 0.085f;
-                    if (r > 96f) baseUndulation -= (r - 96f) * 0.28f;
+                    if (r > rimStart) baseUndulation -= (r - rimStart) * 0.28f;
                     break;
                 case SecretPlanetAtmosphereKind.VolcanicCaldera:
-                    baseUndulation = (float)(Math.Sin(x * 0.07 + 0.4) * Math.Cos(z * 0.065)) * 1.55f;
-                    if (r > 46f && r < 92f) baseUndulation += (float)Math.Sin((r - 46f) / 46f * Math.PI) * 8.2f;
-                    else if (r >= 92f) baseUndulation -= (r - 92f) * 0.26f;
+                    baseUndulation = (float)(Math.Sin(x * 0.07 + 0.4) * Math.Cos(z * 0.065)) * 1.55f + warp * 1.1f;
+                    if (r > 46f && r < rimStart - 4f) baseUndulation += (float)Math.Sin((r - 46f) / Math.Max(10f, rimStart - 50f) * Math.PI) * 8.4f;
+                    else if (r >= rimStart - 4f) baseUndulation -= (r - (rimStart - 4f)) * 0.26f;
                     break;
                 case SecretPlanetAtmosphereKind.DraconicCitadel:
-                    baseUndulation = (float)(Math.Sin(x * 0.05) * Math.Sin(z * 0.06)) * 1.6f;
+                    baseUndulation = (float)(Math.Sin(x * 0.05) * Math.Sin(z * 0.06)) * 1.6f + warp * 1.25f;
                     if (r > 50f) baseUndulation += (r - 50f) * 0.11f;
-                    if (r > 98f) baseUndulation -= (r - 98f) * 0.30f;
+                    if (r > rimStart + 2f) baseUndulation -= (r - (rimStart + 2f)) * 0.30f;
                     break;
                 case SecretPlanetAtmosphereKind.EtherForge:
                     // Terraços industriais suaves em degraus
                     float radialTerrace = (r > 32f && r < 68f) ? 1.8f : (r >= 68f ? 3.8f : 0f);
-                    baseUndulation = radialTerrace + (float)(Math.Cos(x * 0.08) * Math.Sin(z * 0.08)) * 0.42f;
-                    if (r > 100f) baseUndulation -= (r - 100f) * 0.25f;
+                    baseUndulation = radialTerrace + (float)(Math.Cos(x * 0.08) * Math.Sin(z * 0.08)) * 0.45f + warp * 0.38f;
+                    if (r > rimStart + 4f) baseUndulation -= (r - (rimStart + 4f)) * 0.25f;
                     break;
                 case SecretPlanetAtmosphereKind.CelestialThrone:
-                    baseUndulation = (float)(Math.Sin(x * 0.045) * Math.Cos(z * 0.045)) * 0.72f;
+                    baseUndulation = (float)(Math.Sin(x * 0.045) * Math.Cos(z * 0.045)) * 0.72f + warp * 0.52f;
                     if (r > 48f) baseUndulation += (float)Math.Sin((r - 48f) * 0.05) * 2.4f;
-                    if (r > 96f) baseUndulation -= (r - 96f) * 0.22f;
+                    if (r > rimStart) baseUndulation -= (r - rimStart) * 0.22f;
                     break;
                 default:
                     baseUndulation = 0f;
@@ -285,7 +287,8 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             // Nivelar suavemente a arena central e o corredor até o portal/portão
-            float flatten = SmoothStep01(24f, 52f, r);
+            float centerDist = Dist2D(x, z, spec.AltarX, spec.AltarZ);
+            float flatten = SmoothStep01(24f, 52f, centerDist);
             float portalDist = Dist2D(x, z, spec.OrbitalPortalX, spec.OrbitalPortalZ);
             float gateDist = spec.SupportsPlanetaryConquestRts ? Dist2D(x, z, spec.ConquestGateX, spec.ConquestGateZ) : 999f;
             float spawnDist = Dist2D(x, z, spec.SpawnX, spec.SpawnZ);
@@ -298,34 +301,59 @@ namespace PlanetDiscover.Core.Cosmos
 
         public static PlanetarySoilSample ComputeSoilWeights(SecretPlanetSceneSpec spec, float x, float z, float y, float slope)
         {
-            float r = (float)Math.Sqrt(x * x + z * z);
+            float dx = spec != null ? x - spec.AltarX : x;
+            float dz = spec != null ? z - spec.AltarZ : z;
+            int seed = spec != null ? (int)spec.Atmosphere * 13 + 7 : 7;
+            float fbmA = (float)(Math.Sin(x * 0.061 + seed) * Math.Cos(z * 0.053 - seed * 0.7)) * 0.5f +
+                         (float)(Math.Sin((x + z) * 0.029 + seed * 1.3)) * 0.5f;
+            float fbmB = (float)(Math.Cos(x * 0.044 - z * 0.039 + seed * 0.5)) * 0.5f + 0.5f;
+            float warpRadius = (float)Math.Sqrt(dx * dx + dz * dz) + fbmA * 11.5f;
+
+            float innerR = 20f;
+            float midR = 52f;
+            if (spec != null)
+            {
+                switch (spec.Atmosphere)
+                {
+                    case SecretPlanetAtmosphereKind.VolcanicCaldera: innerR = 17f; midR = 46f; break;
+                    case SecretPlanetAtmosphereKind.DraconicCitadel: innerR = 24f; midR = 60f; break;
+                    case SecretPlanetAtmosphereKind.EtherForge: innerR = 19f; midR = 56f; break;
+                    case SecretPlanetAtmosphereKind.CelestialThrone: innerR = 26f; midR = 58f; break;
+                }
+            }
+
             float w0 = 0f, w1 = 0f, w2 = 0f, w3 = 0f, w4 = 0f, w5 = 0f;
             float em = 0f;
             float wet = 0f;
 
-            if (r < 22f)
+            if (warpRadius < innerR)
             {
-                w2 = 1.0f;
-                em = 0.28f * (1f - r / 22f);
+                float t = Math.Max(0f, warpRadius / Math.Max(1f, innerR));
+                w2 = 0.78f + 0.22f * (1f - t);
+                w0 = fbmB * 0.28f;
+                em = (spec != null && spec.Atmosphere == SecretPlanetAtmosphereKind.VolcanicCaldera ? 0.36f : 0.26f) * (1f - t * 0.7f);
             }
-            else if (r < 54f)
+            else if (warpRadius < midR)
             {
-                float t = (r - 22f) / 32f;
-                w0 = 0.55f * (1f - t) + 0.25f;
-                w1 = 0.35f * t + 0.15f;
-                w2 = 0.25f * (1f - t);
-                em = spec != null && spec.Atmosphere == SecretPlanetAtmosphereKind.EtherForge ? 0.32f : 0.10f;
+                float t = (warpRadius - innerR) / Math.Max(1f, midR - innerR);
+                w0 = 0.45f * (1f - t) + 0.22f * fbmB;
+                w1 = 0.42f * t + 0.24f * (1f - fbmB);
+                w2 = 0.24f * (1f - t);
+                w4 = fbmA > 0.25f ? 0.26f : 0f;
+                em = spec != null && (spec.Atmosphere == SecretPlanetAtmosphereKind.EtherForge || spec.Atmosphere == SecretPlanetAtmosphereKind.VolcanicCaldera)
+                    ? 0.30f * (0.4f + 0.6f * fbmB)
+                    : 0.12f * (1f - t * 0.5f);
             }
             else
             {
-                w3 = 0.55f + Math.Min(0.4f, slope);
-                w4 = 0.30f;
-                w5 = y < -1.5f ? 0.45f : 0.08f;
-                if (y < 0f) wet = Math.Min(1f, -y * 0.25f);
+                w3 = 0.46f + Math.Min(0.45f, slope) + 0.18f * (1f - fbmB);
+                w4 = 0.26f + 0.22f * fbmB;
+                w5 = y < -1.2f ? 0.52f : (fbmA > 0.38f ? 0.22f : 0.06f);
+                if (y < 0.2f) wet = Math.Min(1f, Math.Max(0f, (0.2f - y) * 0.30f));
             }
 
-            if (slope > 0.32f)
-                w3 += (slope - 0.32f) * 2.2f;
+            if (slope > 0.30f)
+                w3 += (slope - 0.30f) * 2.4f;
 
             return PlanetarySoilSample.CreateNormalized(w0, w1, w2, w3, w4, w5, wet, em);
         }
@@ -392,6 +420,60 @@ namespace PlanetDiscover.Core.Cosmos
             return list;
         }
 
+        private static SecretPlanetPropPlacement[] BuildPerimeterClusterProps(
+            string prefix,
+            string[] modelPaths,
+            int count,
+            float minRadius,
+            float maxRadius,
+            float minHeight,
+            float maxHeight,
+            int seed,
+            float excludeX = 0f,
+            float excludeZ = -38f)
+        {
+            var list = new List<SecretPlanetPropPlacement>(count);
+            for (int i = 0; i < count; i++)
+            {
+                float h1 = Hash01(i * 17 + seed * 31);
+                float h2 = Hash01(i * 29 + seed * 47 + 13);
+                float h3 = Hash01(i * 43 + seed * 19 + 7);
+                float angle = (i / (float)Math.Max(1, count)) * (float)(Math.PI * 2.0) + (h1 - 0.5f) * 0.45f;
+                float r = minRadius + (maxRadius - minRadius) * h2;
+                float px = (float)Math.Cos(angle) * r;
+                float pz = (float)Math.Sin(angle) * r;
+                if (Dist2D(px, pz, excludeX, excludeZ) < 10f)
+                {
+                    px += (px >= 0f ? 12f : -12f);
+                }
+                string model = modelPaths[(i + seed) % modelPaths.Length];
+                string fallback = modelPaths[(i + seed + 1) % modelPaths.Length];
+                float targetH = minHeight + (maxHeight - minHeight) * h3;
+                float yaw = h1 * 360f;
+                list.Add(new SecretPlanetPropPlacement(
+                    $"{prefix}_{i + 1:00}",
+                    model,
+                    fallback,
+                    px,
+                    pz,
+                    yaw,
+                    targetH,
+                    solidCollider: false));
+            }
+            return list.ToArray();
+        }
+
+        private static float Hash01(int n)
+        {
+            unchecked
+            {
+                uint x = (uint)(n * 747796405 + 2891336453u);
+                x = ((x >> (int)((x >> 28) + 4)) ^ x) * 277803737u;
+                x ^= x >> 22;
+                return (x & 0xFFFFFFu) / (float)0x1000000u;
+            }
+        }
+
         private static SecretPlanetPropPlacement[] ConcatProps(params SecretPlanetPropPlacement[][] groups)
         {
             int total = 0;
@@ -424,12 +506,23 @@ namespace PlanetDiscover.Core.Cosmos
                 "AetherPillar",
                 "Models/SpaceProps/space_sanctum_crystal_pillar",
                 "Models/EnvironmentKit/Phase7/sec_aether_plasma_spire",
-                6, 20f, 10.5f, 0f, true);
+                6, 20.5f, 10.5f, 12f, true);
             var outerSpires = BuildRingProps(
                 "AetherOuterSpire",
                 "Models/EnvironmentKit/Phase7/sec_aether_plasma_spire",
                 "Models/SpaceProps/space_sanctum_crystal_pillar",
-                6, 44f, 14.5f, 0f, false);
+                6, 46f, 15.2f, 28f, false);
+            var perimeterFlora = BuildPerimeterClusterProps(
+                "AetherPerimeter",
+                new[]
+                {
+                    "Models/EnvironmentKit/Phase1/kd_crystal_violet",
+                    "Models/EnvironmentKit/Phase2/vm_flower_glass_lily",
+                    "Models/EnvironmentKit/Phase7/fd_rock_floating_shard",
+                    "Models/EnvironmentKit/Phase2/vm_lupine_bush",
+                    "Models/EnvironmentKit/Phase8/eg_crystal_anu_prism"
+                },
+                14, 28f, 68f, 2.2f, 6.2f, seed: 11, excludeX: 0f, excludeZ: -38f);
             var extras = new[]
             {
                 new SecretPlanetPropPlacement("AetherPlatform", "Models/SpaceProps/space_sanctum_platform", "Models/EnvironmentKit/Phase7/sec_aether_fractured_floor_4m", 0f, 0f, 0f, 2.0f, false),
@@ -491,16 +584,16 @@ namespace PlanetDiscover.Core.Cosmos
                 TerrainLayerScales = new[] { 12f, 10f, 11f, 16f, 9f, 10f },
                 TerrainLayerSmoothness = new[] { 0.42f, 0.76f, 0.68f, 0.34f, 0.82f, 0.86f },
 
-                FogColor = new SecretPlanetRgb(0.14f, 0.08f, 0.24f),
-                FogDensity = 0.0020f,
-                SkyColor = new SecretPlanetRgb(0.08f, 0.04f, 0.16f),
-                AmbientSkyColor = new SecretPlanetRgb(0.48f, 0.32f, 0.68f),
-                AmbientEquatorColor = new SecretPlanetRgb(0.36f, 0.24f, 0.44f),
-                AmbientGroundColor = new SecretPlanetRgb(0.14f, 0.10f, 0.22f),
-                SunColor = new SecretPlanetRgb(0.98f, 0.86f, 1.00f),
-                SunIntensity = 1.68f,
-                SunPitchDeg = 42f,
-                SunYawDeg = -32f,
+                FogColor = new SecretPlanetRgb(0.14f, 0.08f, 0.25f),
+                FogDensity = 0.0019f,
+                SkyColor = new SecretPlanetRgb(0.06f, 0.03f, 0.14f),
+                AmbientSkyColor = new SecretPlanetRgb(0.50f, 0.34f, 0.72f),
+                AmbientEquatorColor = new SecretPlanetRgb(0.32f, 0.20f, 0.42f),
+                AmbientGroundColor = new SecretPlanetRgb(0.09f, 0.06f, 0.15f),
+                SunColor = new SecretPlanetRgb(1.00f, 0.86f, 1.00f),
+                SunIntensity = 2.05f,
+                SunPitchDeg = 38f,
+                SunYawDeg = -34f,
                 AccentColor = new SecretPlanetRgb(0.84f, 0.44f, 1.00f),
                 SecondaryAccentColor = new SecretPlanetRgb(1.00f, 0.84f, 0.38f),
                 SeaOrLavaColor = new SecretPlanetRgb(0.28f, 0.10f, 0.46f),
@@ -554,7 +647,7 @@ namespace PlanetDiscover.Core.Cosmos
                 RewardTitlePt = "Classe Secreta: Arconte do Éter (arconte_eter)",
                 RewardTitleEn = "Secret Class: Aether Archon (arconte_eter)",
 
-                ScenicProps = ConcatProps(pillars, outerSpires, extras)
+                ScenicProps = ConcatProps(pillars, outerSpires, extras, perimeterFlora)
             };
         }
 
@@ -564,12 +657,23 @@ namespace PlanetDiscover.Core.Cosmos
                 "ObsShard",
                 "Models/EnvironmentKit/Phase8/sec_obs_shard_cluster_hero",
                 "Models/Stage01Props/prop_basalt_boulder",
-                6, 22f, 9.2f, 0f, true);
+                6, 23f, 9.6f, 22f, true);
             var boulders = BuildRingProps(
                 "ObsBoulder",
                 "Models/Stage01Props/prop_basalt_boulder",
                 "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster",
-                8, 42f, 6.8f, 15f, false);
+                8, 45f, 7.2f, 38f, false);
+            var perimeterVolcanic = BuildPerimeterClusterProps(
+                "ObsPerimeter",
+                new[]
+                {
+                    "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster",
+                    "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02",
+                    "Models/EnvironmentKit/Phase1/kd_flower_ember_lotus",
+                    "Models/EnvironmentKit/Phase3/fx_plant_ash_fern",
+                    "Models/EnvironmentKit/Phase1/kd_crystal_amber"
+                },
+                16, 28f, 72f, 2.0f, 6.8f, seed: 23, excludeX: -12f, excludeZ: -40f);
             var extras = new[]
             {
                 new SecretPlanetPropPlacement("ObsCraterCenter", "Models/EnvironmentKit/Phase8/sec_obs_crater_floor_4m", "Models/Stage01Props/prop_basalt_boulder", 0f, 0f, 0f, 1.5f, false),
@@ -635,36 +739,36 @@ namespace PlanetDiscover.Core.Cosmos
                 TerrainLayerScales = new[] { 12f, 14f, 10f, 12f, 15f, 9f },
                 TerrainLayerSmoothness = new[] { 0.38f, 0.24f, 0.56f, 0.30f, 0.44f, 0.80f },
 
-                FogColor = new SecretPlanetRgb(0.24f, 0.08f, 0.05f),
-                FogDensity = 0.0024f,
-                SkyColor = new SecretPlanetRgb(0.14f, 0.04f, 0.03f),
-                AmbientSkyColor = new SecretPlanetRgb(0.56f, 0.24f, 0.16f),
-                AmbientEquatorColor = new SecretPlanetRgb(0.46f, 0.20f, 0.12f),
-                AmbientGroundColor = new SecretPlanetRgb(0.18f, 0.08f, 0.06f),
-                SunColor = new SecretPlanetRgb(1.00f, 0.62f, 0.36f),
-                SunIntensity = 1.85f,
-                SunPitchDeg = 32f,
-                SunYawDeg = -48f,
+                FogColor = new SecretPlanetRgb(0.26f, 0.08f, 0.04f),
+                FogDensity = 0.0023f,
+                SkyColor = new SecretPlanetRgb(0.12f, 0.03f, 0.02f),
+                AmbientSkyColor = new SecretPlanetRgb(0.56f, 0.22f, 0.14f),
+                AmbientEquatorColor = new SecretPlanetRgb(0.42f, 0.16f, 0.09f),
+                AmbientGroundColor = new SecretPlanetRgb(0.10f, 0.04f, 0.03f),
+                SunColor = new SecretPlanetRgb(1.00f, 0.58f, 0.30f),
+                SunIntensity = 2.25f,
+                SunPitchDeg = 28f,
+                SunYawDeg = -56f,
                 AccentColor = new SecretPlanetRgb(1.00f, 0.36f, 0.12f),
                 SecondaryAccentColor = new SecretPlanetRgb(1.00f, 0.72f, 0.24f),
                 SeaOrLavaColor = new SecretPlanetRgb(0.92f, 0.26f, 0.06f),
                 SeaOrLavaLevelY = -3.8f,
                 HasSeaOrLavaPlane = true,
 
-                WorldHalfExtentMeters = 120f,
-                SpawnX = 0f,
-                SpawnZ = -24f,
-                AltarX = 0f,
-                AltarZ = 0f,
+                WorldHalfExtentMeters = 128f,
+                SpawnX = -3f,
+                SpawnZ = -26f,
+                AltarX = -2f,
+                AltarZ = 2f,
                 AltarHeightMeters = 4.6f,
-                GuardianX = 0f,
-                GuardianZ = 10f,
+                GuardianX = 3f,
+                GuardianZ = 11f,
                 GuardianHeightMeters = 4.8f,
-                OrbitalPortalX = -10f,
-                OrbitalPortalZ = -38f,
+                OrbitalPortalX = -13f,
+                OrbitalPortalZ = -40f,
                 OrbitalPortalHeightMeters = 7.0f,
-                ConquestGateX = 18f,
-                ConquestGateZ = -18f,
+                ConquestGateX = 21f,
+                ConquestGateZ = -16f,
                 ConquestGateHeightMeters = 7.8f,
 
                 AltarModelPath = "Models/EnvironmentKit/Phase8/sec_obs_hex_basalt_throne",
@@ -698,7 +802,7 @@ namespace PlanetDiscover.Core.Cosmos
                 RewardTitlePt = "Núcleo de Obsidiana (+320 Metais · +240 Minerais)",
                 RewardTitleEn = "Obsidian Core (+320 Metals · +240 Minerals)",
 
-                ScenicProps = ConcatProps(shards, boulders, extras)
+                ScenicProps = ConcatProps(shards, boulders, extras, perimeterVolcanic)
             };
         }
 
@@ -708,16 +812,27 @@ namespace PlanetDiscover.Core.Cosmos
                 "DracVentSpire",
                 "Models/EnvironmentKit/Phase10/sec_drac_nebula_vent_spire",
                 "Models/EnvironmentKit/Phase8/f8_eclipse_abyssal_wing_pillar",
-                6, 23f, 12.8f, 0f, true);
+                6, 25f, 13.4f, -18f, true);
             var mesas = BuildRingProps(
                 "DracScaleMesa",
                 "Models/EnvironmentKit/Phase10/sec_drac_floating_scale_mesa",
                 "Models/Stage01Props/prop_basalt_boulder",
-                5, 46f, 9.5f, 18f, false);
+                5, 49f, 10.2f, 34f, false);
+            var perimeterDrac = BuildPerimeterClusterProps(
+                "DracPerimeter",
+                new[]
+                {
+                    "Models/EnvironmentKit/Phase1/kd_crystal_iridescent",
+                    "Models/EnvironmentKit/Phase7/fd_void_spore_tendril",
+                    "Models/EnvironmentKit/Phase8/eg_flower_starlight_lotus",
+                    "Models/EnvironmentKit/Phase7/fd_rock_floating_shard",
+                    "Models/EnvironmentKit/Phase1/kd_old_gnarled_tree"
+                },
+                16, 30f, 76f, 2.4f, 7.6f, seed: 37, excludeX: -12f, excludeZ: -41f);
             var extras = new[]
             {
-                new SecretPlanetPropPlacement("DracCathedralArch", "Models/EnvironmentKit/Phase10/sec_drac_ribcage_cathedral_arch", "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 0f, 24f, 0f, 14.5f, false),
-                new SecretPlanetPropPlacement("DracCompanionStatue", "Models/Monsters/monster_mechanical_dragon", "Models/Monsters/monster_crystal_wyvern", -16f, 16f, 145f, 5.6f, false),
+                new SecretPlanetPropPlacement("DracCathedralArch", "Models/EnvironmentKit/Phase10/sec_drac_ribcage_cathedral_arch", "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 0f, 26f, 8f, 14.8f, false),
+                new SecretPlanetPropPlacement("DracCompanionStatue", "Models/Monsters/monster_mechanical_dragon", "Models/Monsters/monster_crystal_wyvern", -17f, 16f, 145f, 5.6f, false),
                 new SecretPlanetPropPlacement("DracEggCluster_E", "Models/EnvironmentKit/Phase10/sec_drac_star_egg_nest", "Models/EnvironmentKit/Phase10/f10_ritual_altar_dais", 16f, 12f, -35f, 3.2f, false)
             };
 
@@ -779,36 +894,36 @@ namespace PlanetDiscover.Core.Cosmos
                 TerrainLayerScales = new[] { 12f, 11f, 10f, 14f, 15f, 9f },
                 TerrainLayerSmoothness = new[] { 0.40f, 0.48f, 0.72f, 0.36f, 0.28f, 0.84f },
 
-                FogColor = new SecretPlanetRgb(0.24f, 0.09f, 0.18f),
-                FogDensity = 0.0021f,
-                SkyColor = new SecretPlanetRgb(0.14f, 0.04f, 0.12f),
-                AmbientSkyColor = new SecretPlanetRgb(0.62f, 0.28f, 0.42f),
-                AmbientEquatorColor = new SecretPlanetRgb(0.48f, 0.22f, 0.32f),
-                AmbientGroundColor = new SecretPlanetRgb(0.18f, 0.08f, 0.14f),
-                SunColor = new SecretPlanetRgb(1.00f, 0.70f, 0.58f),
-                SunIntensity = 1.82f,
-                SunPitchDeg = 35f,
-                SunYawDeg = -40f,
+                FogColor = new SecretPlanetRgb(0.25f, 0.08f, 0.19f),
+                FogDensity = 0.0020f,
+                SkyColor = new SecretPlanetRgb(0.12f, 0.03f, 0.11f),
+                AmbientSkyColor = new SecretPlanetRgb(0.64f, 0.28f, 0.46f),
+                AmbientEquatorColor = new SecretPlanetRgb(0.44f, 0.19f, 0.30f),
+                AmbientGroundColor = new SecretPlanetRgb(0.10f, 0.04f, 0.09f),
+                SunColor = new SecretPlanetRgb(1.00f, 0.68f, 0.54f),
+                SunIntensity = 2.18f,
+                SunPitchDeg = 34f,
+                SunYawDeg = -22f,
                 AccentColor = new SecretPlanetRgb(1.00f, 0.28f, 0.46f),
                 SecondaryAccentColor = new SecretPlanetRgb(1.00f, 0.78f, 0.34f),
                 SeaOrLavaColor = new SecretPlanetRgb(0.56f, 0.10f, 0.28f),
                 SeaOrLavaLevelY = -4.0f,
                 HasSeaOrLavaPlane = true,
 
-                WorldHalfExtentMeters = 120f,
-                SpawnX = 0f,
-                SpawnZ = -24f,
-                AltarX = 0f,
-                AltarZ = 0f,
+                WorldHalfExtentMeters = 136f,
+                SpawnX = 2f,
+                SpawnZ = -27f,
+                AltarX = 2f,
+                AltarZ = 2f,
                 AltarHeightMeters = 4.4f,
-                GuardianX = 0f,
-                GuardianZ = 10.5f,
+                GuardianX = -3f,
+                GuardianZ = 12f,
                 GuardianHeightMeters = 6.2f,
-                OrbitalPortalX = -10f,
-                OrbitalPortalZ = -38f,
+                OrbitalPortalX = -12f,
+                OrbitalPortalZ = -41f,
                 OrbitalPortalHeightMeters = 7.2f,
-                ConquestGateX = 18f,
-                ConquestGateZ = -18f,
+                ConquestGateX = 22f,
+                ConquestGateZ = -19f,
                 ConquestGateHeightMeters = 8.4f,
 
                 AltarModelPath = "Models/EnvironmentKit/Phase10/sec_drac_star_egg_nest",
@@ -842,7 +957,7 @@ namespace PlanetDiscover.Core.Cosmos
                 RewardTitlePt = "Relíquia Draconis (+5200 Soberanos · +300 Poeira)",
                 RewardTitleEn = "Draconis Relic (+5200 Sovereigns · +300 Dust)",
 
-                ScenicProps = ConcatProps(vents, mesas, extras)
+                ScenicProps = ConcatProps(vents, mesas, extras, perimeterDrac)
             };
         }
 
@@ -852,12 +967,23 @@ namespace PlanetDiscover.Core.Cosmos
                 "ForgeConduitArch",
                 "Models/EnvironmentKit/Phase3/sec_forge_conduit_arch_4m",
                 "Models/TerraNova/tn_rts_ascension_pillar",
-                6, 22f, 9.5f, 0f, true);
+                6, 23.5f, 9.5f, 30f, true);
             var tanks = BuildRingProps(
                 "ForgeTank",
                 "Models/EnvironmentKit/Phase3/fx_industrial_tanks_kit",
                 "Models/EnvironmentKit/Phase3/fx_crystal_sulfur_amber",
-                4, 42f, 8.6f, 45f, false);
+                4, 44f, 8.8f, 18f, false);
+            var perimeterForge = BuildPerimeterClusterProps(
+                "ForgePerimeter",
+                new[]
+                {
+                    "Models/EnvironmentKit/Phase3/fx_crystal_sulfur_amber",
+                    "Models/EnvironmentKit/Phase3/fx_plant_ash_fern",
+                    "Models/EnvironmentKit/Phase3/fx_custom_magnetic_ash_spire",
+                    "Models/EnvironmentKit/Phase1/kd_boulder_namaq_05",
+                    "Models/EnvironmentKit/Phase7/fd_crystal_rift_electric"
+                },
+                15, 29f, 70f, 2.2f, 7.2f, seed: 53, excludeX: -11f, excludeZ: -39f);
             var extras = new[]
             {
                 new SecretPlanetPropPlacement("ForgeAnvilHero", "Models/EnvironmentKit/Phase3/sec_forge_ether_anvil_hero", "Models/EnvironmentKit/Phase3/sec_forge_plasma_crucible", -9f, 4f, 35f, 4.4f, true),
@@ -924,36 +1050,36 @@ namespace PlanetDiscover.Core.Cosmos
                 TerrainLayerScales = new[] { 10f, 12f, 11f, 13f, 9f, 10f },
                 TerrainLayerSmoothness = new[] { 0.62f, 0.38f, 0.42f, 0.56f, 0.78f, 0.86f },
 
-                FogColor = new SecretPlanetRgb(0.14f, 0.11f, 0.22f),
-                FogDensity = 0.0022f,
-                SkyColor = new SecretPlanetRgb(0.08f, 0.06f, 0.14f),
-                AmbientSkyColor = new SecretPlanetRgb(0.36f, 0.44f, 0.64f),
-                AmbientEquatorColor = new SecretPlanetRgb(0.44f, 0.28f, 0.24f),
-                AmbientGroundColor = new SecretPlanetRgb(0.16f, 0.12f, 0.18f),
-                SunColor = new SecretPlanetRgb(0.98f, 0.78f, 0.58f),
-                SunIntensity = 1.76f,
-                SunPitchDeg = 36f,
-                SunYawDeg = -28f,
+                FogColor = new SecretPlanetRgb(0.13f, 0.11f, 0.22f),
+                FogDensity = 0.0021f,
+                SkyColor = new SecretPlanetRgb(0.06f, 0.05f, 0.13f),
+                AmbientSkyColor = new SecretPlanetRgb(0.36f, 0.46f, 0.68f),
+                AmbientEquatorColor = new SecretPlanetRgb(0.42f, 0.24f, 0.19f),
+                AmbientGroundColor = new SecretPlanetRgb(0.09f, 0.06f, 0.12f),
+                SunColor = new SecretPlanetRgb(1.00f, 0.76f, 0.52f),
+                SunIntensity = 2.15f,
+                SunPitchDeg = 35f,
+                SunYawDeg = -46f,
                 AccentColor = new SecretPlanetRgb(0.24f, 0.88f, 1.00f),
                 SecondaryAccentColor = new SecretPlanetRgb(1.00f, 0.56f, 0.20f),
                 SeaOrLavaColor = new SecretPlanetRgb(0.18f, 0.62f, 0.82f),
                 SeaOrLavaLevelY = -4.2f,
                 HasSeaOrLavaPlane = true,
 
-                WorldHalfExtentMeters = 120f,
-                SpawnX = 0f,
-                SpawnZ = -24f,
-                AltarX = 0f,
-                AltarZ = 0f,
+                WorldHalfExtentMeters = 128f,
+                SpawnX = -2f,
+                SpawnZ = -25f,
+                AltarX = -1f,
+                AltarZ = -1f,
                 AltarHeightMeters = 4.8f,
-                GuardianX = 0f,
+                GuardianX = 2f,
                 GuardianZ = 10f,
                 GuardianHeightMeters = 5.0f,
-                OrbitalPortalX = -10f,
-                OrbitalPortalZ = -38f,
+                OrbitalPortalX = -11f,
+                OrbitalPortalZ = -39f,
                 OrbitalPortalHeightMeters = 7.0f,
-                ConquestGateX = 18f,
-                ConquestGateZ = -18f,
+                ConquestGateX = 20f,
+                ConquestGateZ = -17f,
                 ConquestGateHeightMeters = 7.6f,
 
                 AltarModelPath = "Models/EnvironmentKit/Phase3/sec_forge_plasma_crucible",
@@ -987,7 +1113,7 @@ namespace PlanetDiscover.Core.Cosmos
                 RewardTitlePt = "Ligas do Cadinho (+420 Metais · +220 Poeira)",
                 RewardTitleEn = "Crucible Alloys (+420 Metals · +220 Dust)",
 
-                ScenicProps = ConcatProps(arches, tanks, extras)
+                ScenicProps = ConcatProps(arches, tanks, extras, perimeterForge)
             };
         }
 
@@ -997,18 +1123,29 @@ namespace PlanetDiscover.Core.Cosmos
                 "ThroneStarPillar",
                 "Models/EnvironmentKit/Phase10/sec_throne_star_pillar_tall",
                 "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk",
-                6, 22f, 13.5f, 0f, true);
+                6, 24f, 14.0f, 15f, true);
             var obelisks = BuildRingProps(
                 "ThroneCrystalObelisk",
                 "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk",
                 "Models/EnvironmentKit/Phase10/sec_throne_star_pillar_tall",
-                6, 44f, 11.2f, 0f, false);
+                6, 48f, 11.8f, -15f, false);
+            var perimeterThrone = BuildPerimeterClusterProps(
+                "ThronePerimeter",
+                new[]
+                {
+                    "Models/EnvironmentKit/Phase8/eg_flower_starlight_lotus",
+                    "Models/EnvironmentKit/Phase5/mv_crystal_turquoise_geode",
+                    "Models/EnvironmentKit/Phase5/mv_iridescent_crystal",
+                    "Models/EnvironmentKit/Phase2/vm_tree_willow_glass",
+                    "Models/EnvironmentKit/Phase8/eg_crystal_anu_prism"
+                },
+                16, 30f, 78f, 2.5f, 8.2f, seed: 71, excludeX: -12f, excludeZ: -42f);
             var extras = new[]
             {
                 new SecretPlanetPropPlacement("ThroneZodiacFloor", "Models/EnvironmentKit/Phase10/sec_throne_zodiac_floor_4m", "Models/SpaceProps/space_sanctum_platform", 0f, 0f, 0f, 1.3f, false),
                 new SecretPlanetPropPlacement("ThroneWingedGuard_W", "Models/AureaNexo/Props/prop_winged_guardian_statue", "Models/EnvironmentKit/Phase10/sec_throne_star_pillar_tall", -10f, 8f, 145f, 6.2f, true),
                 new SecretPlanetPropPlacement("ThroneWingedGuard_E", "Models/AureaNexo/Props/prop_winged_guardian_statue", "Models/EnvironmentKit/Phase10/sec_throne_star_pillar_tall", 10f, 8f, -145f, 6.2f, true),
-                new SecretPlanetPropPlacement("ThroneNorthArch", "Models/EnvironmentKit/Phase10/sec_throne_constellation_arch", "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 0f, 24f, 0f, 13.8f, false)
+                new SecretPlanetPropPlacement("ThroneNorthArch", "Models/EnvironmentKit/Phase10/sec_throne_constellation_arch", "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 0f, 26f, 0f, 13.8f, false)
             };
 
             return new SecretPlanetSceneSpec
@@ -1069,36 +1206,36 @@ namespace PlanetDiscover.Core.Cosmos
                 TerrainLayerScales = new[] { 12f, 11f, 10f, 14f, 10f, 9f },
                 TerrainLayerSmoothness = new[] { 0.68f, 0.76f, 0.82f, 0.52f, 0.88f, 0.85f },
 
-                FogColor = new SecretPlanetRgb(0.08f, 0.14f, 0.30f),
-                FogDensity = 0.0017f,
-                SkyColor = new SecretPlanetRgb(0.04f, 0.08f, 0.22f),
-                AmbientSkyColor = new SecretPlanetRgb(0.48f, 0.64f, 0.94f),
-                AmbientEquatorColor = new SecretPlanetRgb(0.56f, 0.60f, 0.78f),
-                AmbientGroundColor = new SecretPlanetRgb(0.18f, 0.22f, 0.38f),
-                SunColor = new SecretPlanetRgb(0.94f, 0.96f, 1.00f),
-                SunIntensity = 1.90f,
-                SunPitchDeg = 46f,
-                SunYawDeg = -22f,
+                FogColor = new SecretPlanetRgb(0.07f, 0.13f, 0.29f),
+                FogDensity = 0.0016f,
+                SkyColor = new SecretPlanetRgb(0.03f, 0.07f, 0.20f),
+                AmbientSkyColor = new SecretPlanetRgb(0.50f, 0.68f, 0.98f),
+                AmbientEquatorColor = new SecretPlanetRgb(0.50f, 0.56f, 0.76f),
+                AmbientGroundColor = new SecretPlanetRgb(0.11f, 0.14f, 0.28f),
+                SunColor = new SecretPlanetRgb(0.96f, 0.97f, 1.00f),
+                SunIntensity = 2.28f,
+                SunPitchDeg = 44f,
+                SunYawDeg = -18f,
                 AccentColor = new SecretPlanetRgb(0.48f, 0.88f, 1.00f),
                 SecondaryAccentColor = new SecretPlanetRgb(1.00f, 0.88f, 0.46f),
                 SeaOrLavaColor = new SecretPlanetRgb(0.18f, 0.46f, 0.78f),
                 SeaOrLavaLevelY = -4.2f,
                 HasSeaOrLavaPlane = true,
 
-                WorldHalfExtentMeters = 120f,
+                WorldHalfExtentMeters = 140f,
                 SpawnX = 0f,
-                SpawnZ = -24f,
+                SpawnZ = -28f,
                 AltarX = 0f,
-                AltarZ = 0f,
+                AltarZ = 2f,
                 AltarHeightMeters = 5.4f,
                 GuardianX = 0f,
-                GuardianZ = 10.5f,
+                GuardianZ = 12.5f,
                 GuardianHeightMeters = 5.6f,
-                OrbitalPortalX = -10f,
-                OrbitalPortalZ = -38f,
+                OrbitalPortalX = -12f,
+                OrbitalPortalZ = -42f,
                 OrbitalPortalHeightMeters = 7.2f,
-                ConquestGateX = 18f,
-                ConquestGateZ = -18f,
+                ConquestGateX = 21f,
+                ConquestGateZ = -20f,
                 ConquestGateHeightMeters = 8.4f,
 
                 AltarModelPath = "Models/EnvironmentKit/Phase10/sec_throne_celestial_seat",
@@ -1132,7 +1269,7 @@ namespace PlanetDiscover.Core.Cosmos
                 RewardTitlePt = "Bênção Estelar (+6800 Soberanos · +420 Poeira)",
                 RewardTitleEn = "Stellar Blessing (+6800 Sovereigns · +420 Dust)",
 
-                ScenicProps = ConcatProps(pillars, obelisks, extras)
+                ScenicProps = ConcatProps(pillars, obelisks, extras, perimeterThrone)
             };
         }
     }

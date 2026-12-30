@@ -188,13 +188,17 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
         private GameSession _session;
         private readonly Dictionary<string, Material> _matCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<Material, Material> _tintedMatCache = new Dictionary<Material, Material>();
         private readonly List<Material> _runtimeMaterials = new List<Material>();
         private readonly Dictionary<(int TexId, int BorderPx), Sprite> _runtimeSprites = new Dictionary<(int, int), Sprite>();
+        private readonly Dictionary<string, GameObject> _buildingObjects = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
         private readonly List<ArchonBaseInteractableStation> _interactables = new List<ArchonBaseInteractableStation>();
         private readonly List<(Transform Tr, Vector3 BasePos, float Phase, float Amp, float Speed)> _floatingShips =
             new List<(Transform, Vector3, float, float, float)>();
         private readonly List<(Transform Tr, Vector3 Center, float Radius, float Speed, float Phase)> _patrolSentinels =
             new List<(Transform, Vector3, float, float, float)>();
+        private readonly List<(Transform Tr, Vector3 Center, float Radius, float HoverHeight, float Speed, float Phase)> _dronePatrols =
+            new List<(Transform, Vector3, float, float, float, float)>();
         private readonly Dictionary<string, bool> _manifestLoadStatus = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
@@ -306,7 +310,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 Vector3.zero,
                 applySkybox: true,
                 addSkyFillLight: true);
-            BiomeVisualPolishUtility.EnsureBiomePostVolume(root.transform, "ArchonBase_PostVolume", BiomePostPreset.FerrumIX);
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(root.transform, "ArchonBase_PostVolume", BiomePostPreset.ArchonImperial);
 
             BuildFortressTerrain(root.transform);
             BuildAvenueRunesAndDecorRings(root.transform);
@@ -314,6 +318,8 @@ namespace PlanetDiscover.Presentation.ArchonBase
             BuildGeneralCouncilPedestals(root.transform);
             BuildCanonicalInteractables(root.transform);
             BuildScenicProps(root.transform);
+            BuildEntranceColonnade(root.transform);
+            BuildOuterCalderaDressing(root.transform);
             BuildAmbientVoidPatrols(root.transform);
             BuildCrimsonEmberParticles(root.transform, "Embers_Altar", new Vector3(ArchonBaseWorldData.AltarCenterX, 3.0f, ArchonBaseWorldData.AltarCenterZ), 6.0f);
             BuildCrimsonEmberParticles(root.transform, "Embers_WarTable", new Vector3(ArchonBaseWorldData.WarTableX, 2.2f, ArchonBaseWorldData.WarTableZ), 4.0f);
@@ -324,8 +330,8 @@ namespace PlanetDiscover.Presentation.ArchonBase
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.11f, 0.05f, 0.09f, 1f);
-            RenderSettings.fogDensity = 0.0018f;
+            RenderSettings.fogColor = new Color(0.12f, 0.045f, 0.095f, 1f);
+            RenderSettings.fogDensity = 0.0024f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.24f, 0.14f, 0.28f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.32f, 0.14f, 0.18f, 1f);
@@ -383,11 +389,11 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     new Color(0.18f, 0.11f, 0.13f, 1f)
                 },
                 LayerScales = new[] { 14.0f, 12.0f, 10.0f, 12.0f, 11.0f, 13.0f },
-                LayerSmoothness = new[] { 0.28f, 0.36f, 0.62f, 0.72f, 0.44f, 0.22f },
+                LayerSmoothness = new[] { 0.28f, 0.32f, 0.38f, 0.42f, 0.34f, 0.28f },
                 EmissiveColor = new Color(0.95f, 0.16f, 0.24f, 1f),
                 EmissiveIntensity = 0.92f,
                 EmissivePulseSpeed = 0.85f,
-                WetSmoothness = 0.82f,
+                WetSmoothness = 0.42f,
                 WetDarken = 0.26f,
                 MacroStrength = 0.28f,
                 HeightBlendContrast = 1.65f,
@@ -415,12 +421,12 @@ namespace PlanetDiscover.Presentation.ArchonBase
             var crimsonGlowMat = GetOrCreateMaterial(
                 "ArchonCrimsonGlow",
                 new Color(0.92f, 0.14f, 0.24f, 1f),
-                0.35f, 0.88f,
+                0.08f, 0.42f,
                 new Color(1.00f, 0.16f, 0.26f) * 2.2f);
             var obsidianRingMat = GetOrCreateMaterial(
                 "ArchonObsidianSlab",
                 new Color(0.11f, 0.09f, 0.14f, 1f),
-                0.58f, 0.72f,
+                0.14f, 0.36f,
                 null,
                 "Textures/PBR/mat_slate_armor");
 
@@ -455,6 +461,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
         {
             var host = new GameObject("ArchonBase_NineBuildings_PlugAndPlay");
             host.transform.SetParent(root, false);
+            _buildingObjects.Clear();
 
             var buildings = ArchonBaseWorldData.GetBuildings();
             for (int i = 0; i < buildings.Count; i++)
@@ -475,6 +482,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     applyObsidianTintOnFallback: true,
                     out bool usedDropIn);
 
+                _buildingObjects[b.AssetKey] = go;
                 _manifestLoadStatus[b.AssetKey] = usedDropIn;
                 AddPointLight(
                     go.transform,
@@ -494,13 +502,13 @@ namespace PlanetDiscover.Presentation.ArchonBase
             var pedMat = GetOrCreateMaterial(
                 "ArchonGeneralPedestal",
                 new Color(0.14f, 0.11f, 0.18f, 1f),
-                0.65f, 0.72f,
+                0.16f, 0.38f,
                 new Color(0.32f, 0.06f, 0.10f),
                 "Textures/PBR/mat_basalt_ore");
             var ringMat = GetOrCreateMaterial(
                 "ArchonPedestalRing",
                 new Color(0.94f, 0.18f, 0.28f, 1f),
-                0.3f, 0.9f,
+                0.10f, 0.42f,
                 new Color(1.00f, 0.18f, 0.26f) * 2.0f);
 
             for (int i = 0; i < _generals.Count; i++)
@@ -568,6 +576,15 @@ namespace PlanetDiscover.Presentation.ArchonBase
             for (int i = 0; i < specs.Count; i++)
             {
                 var st = specs[i];
+                // Reaproveita o predio ja instanciado para eliminar Z-fighting/malha duplicada (ex.: Altar e Extrator)
+                if (!string.IsNullOrEmpty(st.AttachToBuildingAssetKey)
+                    && _buildingObjects.TryGetValue(st.AttachToBuildingAssetKey, out var existingBuilding)
+                    && existingBuilding != null)
+                {
+                    AddStation(existingBuilding, st.Kind, st.RefId, st.DisplayNamePt, st.DisplayNameEn, st.DescriptionPt, st.DescriptionEn, st.SearchRadiusMeters);
+                    continue;
+                }
+
                 float y = ArchonBaseWorldData.SampleTerrainVisualY(st.PosX, st.PosZ);
                 var go = SpawnPlugAndPlayModel(
                     host.transform,
@@ -622,6 +639,222 @@ namespace PlanetDiscover.Presentation.ArchonBase
             }
         }
 
+        private void BuildEntranceColonnade(Transform root)
+        {
+            var host = new GameObject("ArchonBase_EntranceColonnade");
+            host.transform.SetParent(root, false);
+
+            var prefabCache = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+            void Place(string path, string name, float x, float z, float yaw, float height, bool solid)
+            {
+                if (!prefabCache.TryGetValue(path, out var pf))
+                {
+                    pf = Resources.Load<GameObject>(path);
+                    prefabCache[path] = pf;
+                }
+                if (pf == null) return;
+                float y = ArchonBaseWorldData.SampleTerrainVisualY(x, z);
+                SpawnCalderaProp(host.transform, pf, name, new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f), height, solid);
+            }
+
+            // Colunata imperial emoldurando o spawn (0, -188) rumo ao Portao Sul
+            Place("Models/ArchonBase/Props/archon_guardian_statue", "EntryStatue_SW", -12.0f, -196.0f, 58f, 6.8f, true);
+            Place("Models/ArchonBase/Props/archon_guardian_statue", "EntryStatue_SE", 12.0f, -196.0f, -58f, 6.8f, true);
+            Place("Models/ArchonBase/Props/archon_guardian_statue", "EntryStatue_NW", -10.5f, -180.5f, 92f, 7.6f, true);
+            Place("Models/ArchonBase/Props/archon_guardian_statue", "EntryStatue_NE", 10.5f, -180.5f, -92f, 7.6f, true);
+
+            Place("Models/ArchonBase/Props/archon_war_banner", "EntryBanner_W", -13.8f, -176.0f, 90f, 7.4f, false);
+            Place("Models/ArchonBase/Props/archon_war_banner", "EntryBanner_E", 13.8f, -176.0f, -90f, 7.4f, false);
+
+            float[] brazierZ = { -184.5f, -173.0f };
+            for (int i = 0; i < brazierZ.Length; i++)
+            {
+                float bz = brazierZ[i];
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float bx = side * 7.8f;
+                    float by = ArchonBaseWorldData.SampleTerrainVisualY(bx, bz);
+                    Place("Models/ArchonBase/Props/archon_crimson_brazier", $"EntryBrazier_{i}_{(side < 0 ? "W" : "E")}", bx, bz, 0f, 3.1f, false);
+                    if (i == 0)
+                    {
+                        AddPointLight(host.transform, $"EntryBrazierLight_{(side < 0 ? "W" : "E")}",
+                            new Vector3(bx, by + 3.0f, bz), new Color(1.00f, 0.28f, 0.22f), 2.8f, 16f);
+                        BuildCrimsonEmberParticles(host.transform, $"Embers_Entry_{(side < 0 ? "W" : "E")}",
+                            new Vector3(bx, by + 2.4f, bz), 1.0f);
+                    }
+                }
+            }
+        }
+
+        private void BuildOuterCalderaDressing(Transform root)
+        {
+            var host = new GameObject("ArchonBase_OuterCalderaDressing");
+            host.transform.SetParent(root, false);
+
+            string[] midPaths =
+            {
+                "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster",
+                "Models/EnvironmentKit/Phase8/sec_obs_shard_cluster_hero",
+                "Models/ArchonBase/Props/archon_crimson_crystal_node",
+                "Models/EnvironmentKit/Phase3/fx_plant_ash_fern",
+                "Models/EnvironmentKit/Phase8/eg_tree_eclipse_silhouette"
+            };
+            string[] ridgePaths =
+            {
+                "Models/EnvironmentKit/Phase8/f8_custom_penumbra_ridge_obelisk",
+                "Models/EnvironmentKit/Phase3/fx_custom_magnetic_ash_spire",
+                "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster",
+                "Models/EnvironmentKit/Phase8/f8_eclipse_abyssal_wing_pillar",
+                "Models/ArchonBase/Props/prop_ruined_monolith"
+            };
+            string[] rimPaths =
+            {
+                "Models/EnvironmentKit/Phase8/sec_obs_monolith_gate",
+                "Models/EnvironmentKit/Phase8/f8_custom_penumbra_ridge_obelisk",
+                "Models/EnvironmentKit/Phase3/fx_custom_magnetic_ash_spire",
+                "Models/EnvironmentKit/Phase8/sec_obs_shard_cluster_hero"
+            };
+            const string brazierPoolPath = "Models/EnvironmentKit/Phase8/f8_sanctuary_stone_braziers";
+
+            var prefabCache = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+            GameObject LoadCached(string path)
+            {
+                if (!prefabCache.TryGetValue(path, out var pf))
+                {
+                    pf = Resources.Load<GameObject>(path);
+                    prefabCache[path] = pf;
+                }
+                return pf;
+            }
+
+            bool IsClearOfApproachAndShips(float x, float z)
+            {
+                if (Mathf.Abs(x) < 34f && z < -180f && z > -280f) return false;
+                if ((new Vector2(x - 232f, z + 38f)).sqrMagnitude < 900f) return false;
+                if ((new Vector2(x - 184f, z + 92f)).sqrMagnitude < 700f) return false;
+                if ((new Vector2(x - 196f, z - 18f)).sqrMagnitude < 700f) return false;
+                return true;
+            }
+
+            var rng = new System.Random(88421);
+
+            // Anel 1 (r=225..290m): rochas de escoria, fragmentos obsidiana, fetos de cinza e arvores eclipse
+            for (int i = 0; i < 36; i++)
+            {
+                float ang = (i / 36f) * Mathf.PI * 2f + (float)(rng.NextDouble() - 0.5) * 0.12f;
+                float r = Mathf.Lerp(225f, 290f, (float)rng.NextDouble());
+                float x = Mathf.Cos(ang) * r;
+                float z = Mathf.Sin(ang) * r;
+                if (!IsClearOfApproachAndShips(x, z)) continue;
+
+                string path = midPaths[rng.Next(midPaths.Length)];
+                var pf = LoadCached(path);
+                if (pf == null) continue;
+                float h = path.Contains("fern") ? Mathf.Lerp(3.2f, 5.4f, (float)rng.NextDouble())
+                        : path.Contains("tree") ? Mathf.Lerp(11f, 18f, (float)rng.NextDouble())
+                        : Mathf.Lerp(7f, 16f, (float)rng.NextDouble());
+                float y = ArchonBaseWorldData.SampleTerrainVisualY(x, z) - 0.35f;
+                var rot = Quaternion.Euler((float)(rng.NextDouble() - 0.5) * 10f, (float)rng.NextDouble() * 360f, (float)(rng.NextDouble() - 0.5) * 10f);
+                SpawnCalderaProp(host.transform, pf, $"CalderaMid_{i}", new Vector3(x, y, z), rot, h, false);
+            }
+
+            // 6 Pocos de Braseiros Rituais na borda da caldeira (r=238..268m)
+            var brazierPrefab = LoadCached(brazierPoolPath);
+            var poolGlowMat = GetOrCreateMaterial(
+                "ArchonCalderaMagmaPool",
+                new Color(0.72f, 0.11f, 0.14f, 1f),
+                0.08f, 0.38f,
+                new Color(1.00f, 0.20f, 0.14f) * 1.45f);
+            float[] poolAnglesDeg = { 18f, 68f, 128f, 178f, 226f, 326f };
+            for (int i = 0; i < poolAnglesDeg.Length; i++)
+            {
+                float rad = poolAnglesDeg[i] * Mathf.Deg2Rad;
+                float r = 248f + (i % 2) * 16f;
+                float x = Mathf.Cos(rad) * r;
+                float z = Mathf.Sin(rad) * r;
+                if (!IsClearOfApproachAndShips(x, z)) continue;
+
+                float y = ArchonBaseWorldData.SampleTerrainVisualY(x, z);
+                var poolDisc = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+                poolDisc.name = $"CalderaBrazierPool_{i}";
+                DestroySafe(poolDisc.GetComponent<Collider>());
+                poolDisc.transform.SetParent(host.transform, false);
+                poolDisc.transform.position = new Vector3(x, y + 0.08f, z);
+                poolDisc.transform.localScale = new Vector3(13f, 0.18f, 13f);
+                poolDisc.GetComponent<MeshRenderer>().sharedMaterial = poolGlowMat;
+
+                if (brazierPrefab != null)
+                {
+                    SpawnCalderaProp(host.transform, brazierPrefab, $"CalderaBrazier_{i}", new Vector3(x, y, z),
+                        Quaternion.Euler(0f, poolAnglesDeg[i] + 90f, 0f), 6.4f, false);
+                }
+                AddPointLight(host.transform, $"CalderaPoolLight_{i}", new Vector3(x, y + 4.8f, z),
+                    new Color(1.00f, 0.28f, 0.18f), 2.8f, 28f);
+                BuildCrimsonEmberParticles(host.transform, $"Embers_CalderaPool_{i}", new Vector3(x, y + 1.8f, z), 4.5f);
+            }
+
+            // Anel 2 (r=295..385m): obeliscos de penumbra e espirais magneticas de cinza
+            for (int i = 0; i < 36; i++)
+            {
+                float ang = (i / 36f) * Mathf.PI * 2f + (float)(rng.NextDouble() - 0.5) * 0.14f;
+                float r = Mathf.Lerp(295f, 385f, (float)rng.NextDouble());
+                float x = Mathf.Cos(ang) * r;
+                float z = Mathf.Sin(ang) * r;
+                string path = ridgePaths[rng.Next(ridgePaths.Length)];
+                var pf = LoadCached(path);
+                if (pf == null) continue;
+                float y = ArchonBaseWorldData.SampleTerrainVisualY(x, z) - 0.6f;
+                float h = Mathf.Lerp(16f, 34f, (float)rng.NextDouble());
+                var rot = Quaternion.Euler((float)(rng.NextDouble() - 0.5) * 10f, (float)rng.NextDouble() * 360f, (float)(rng.NextDouble() - 0.5) * 10f);
+                SpawnCalderaProp(host.transform, pf, $"CalderaRidge_{i}", new Vector3(x, y, z), rot, h, false);
+            }
+
+            // Anel 3 (r=390..460m): megalitos monumentais na crista da caldeira
+            for (int i = 0; i < 24; i++)
+            {
+                float ang = (i / 24f) * Mathf.PI * 2f + (float)(rng.NextDouble() - 0.5) * 0.10f;
+                float r = Mathf.Lerp(390f, 460f, (float)rng.NextDouble());
+                float x = Mathf.Cos(ang) * r;
+                float z = Mathf.Sin(ang) * r;
+                string path = rimPaths[rng.Next(rimPaths.Length)];
+                var pf = LoadCached(path);
+                if (pf == null) continue;
+                float y = ArchonBaseWorldData.SampleTerrainVisualY(x, z) - 1.2f;
+                float h = Mathf.Lerp(24f, 46f, (float)rng.NextDouble());
+                float yawToCenter = Mathf.Atan2(-x, -z) * Mathf.Rad2Deg + (float)(rng.NextDouble() - 0.5) * 40f;
+                var rot = Quaternion.Euler((float)(rng.NextDouble() - 0.5) * 8f, yawToCenter, (float)(rng.NextDouble() - 0.5) * 8f);
+                SpawnCalderaProp(host.transform, pf, $"CalderaRim_{i}", new Vector3(x, y, z), rot, h, false);
+            }
+        }
+
+        private void SpawnCalderaProp(Transform parent, GameObject prefab, string name, Vector3 pos, Quaternion rot, float targetHeight, bool solidCollider)
+        {
+            if (prefab == null) return;
+            var inst = Instantiate(prefab, parent);
+            inst.name = name;
+            inst.transform.position = pos;
+            inst.transform.rotation = rot;
+            inst.transform.localScale = Vector3.one;
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                DestroySafe(col);
+            SanitizeAndTintMaterials(inst, name, applyObsidianTint: false);
+            if (TryComputeCombinedBounds(inst, out var bounds))
+            {
+                float curH = Mathf.Max(0.05f, bounds.size.y);
+                float scale = targetHeight > 0.1f ? (targetHeight / curH) : 1f;
+                inst.transform.localScale = Vector3.one * Mathf.Clamp(scale, 0.01f, 60f);
+                if (TryComputeCombinedBounds(inst, out var scaledBounds))
+                    inst.transform.position += new Vector3(0f, pos.y - scaledBounds.min.y, 0f);
+            }
+            if (solidCollider)
+            {
+                var box = inst.AddComponent<BoxCollider>();
+                float width = Mathf.Clamp(targetHeight * 0.52f, 1.2f, 8f);
+                box.center = new Vector3(0f, targetHeight * 0.45f, 0f);
+                box.size = new Vector3(width, Mathf.Max(1.4f, targetHeight), width);
+            }
+        }
+
         private void BuildAmbientVoidPatrols(Transform root)
         {
             var host = new GameObject("ArchonBase_PatrolSentinels");
@@ -629,6 +862,14 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
             SpawnPatrol(host.transform, "Patrol_VoidBeetle", "Models/Monsters/monster_void_beetle", new Vector3(-28f, 0f, -92f), 14f, 0.34f, 0f, 2.15f);
             SpawnPatrol(host.transform, "Patrol_ObsidianHound", "Models/Monsters/monster_obsidian_hound", new Vector3(28f, 0f, -92f), 14f, 0.42f, Mathf.PI, 1.85f);
+
+            // Patrulha aerea de void_drone (Models/ArchonBase/Units/void_drone.fbx)
+            const string dronePath = "Models/ArchonBase/Units/void_drone";
+            SpawnDronePatrol(host.transform, "Patrol_VoidDrone_EntryW", dronePath, new Vector3(-18f, 0f, -148f), 9.5f, 3.2f, 0.55f, 0.0f, 1.65f);
+            SpawnDronePatrol(host.transform, "Patrol_VoidDrone_EntryE", dronePath, new Vector3(18f, 0f, -148f), 9.5f, 3.4f, -0.52f, Mathf.PI, 1.65f);
+            SpawnDronePatrol(host.transform, "Patrol_VoidDrone_WarTable", dronePath, new Vector3(ArchonBaseWorldData.WarTableX, 0f, ArchonBaseWorldData.WarTableZ), 15.0f, 3.8f, 0.38f, 0.8f, 1.75f);
+            SpawnDronePatrol(host.transform, "Patrol_VoidDrone_DockA", dronePath, new Vector3(ArchonBaseWorldData.StarshipDockX - 10f, 0f, ArchonBaseWorldData.StarshipDockZ), 18.0f, 4.6f, 0.44f, 2.1f, 1.85f);
+            SpawnDronePatrol(host.transform, "Patrol_VoidDrone_Citadel", dronePath, new Vector3(ArchonBaseWorldData.CitadelPortalX, 0f, ArchonBaseWorldData.CitadelPortalZ - 6f), 20.0f, 5.2f, 0.32f, 4.2f, 1.90f);
         }
 
         private void SpawnPatrol(Transform parent, string name, string path, Vector3 center, float radius, float speed, float phase, float height)
@@ -639,6 +880,16 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 new Vector3(center.x + radius, cy, center.z),
                 0f, height, solidCollider: false, isInteractable: false, applyObsidianTintOnFallback: false, out _);
             _patrolSentinels.Add((go.transform, center, radius, speed, phase));
+        }
+
+        private void SpawnDronePatrol(Transform parent, string name, string path, Vector3 center, float radius, float hoverHeight, float speed, float phase, float height)
+        {
+            float cy = ArchonBaseWorldData.SampleTerrainVisualY(center.x, center.z);
+            var go = SpawnPlugAndPlayModel(
+                parent, name, path, "Models/Props/collector_concept_02_hover_drone", null,
+                new Vector3(center.x + radius, cy + hoverHeight, center.z),
+                0f, height, solidCollider: false, isInteractable: false, applyObsidianTintOnFallback: false, out _);
+            _dronePatrols.Add((go.transform, center, radius, hoverHeight, speed, phase));
         }
 
         private void BuildCrimsonEmberParticles(Transform parent, string name, Vector3 pos, float radius)
@@ -770,7 +1021,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             var fallbackObsidian = GetOrCreateMaterial(
                 "ArchonObsidianFallback",
                 new Color(0.16f, 0.12f, 0.20f, 1f),
-                0.62f, 0.68f,
+                0.12f, 0.34f,
                 new Color(0.42f, 0.08f, 0.14f),
                 "Textures/PBR/mat_basalt_ore");
 
@@ -798,16 +1049,25 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     }
                     else if (applyObsidianTint)
                     {
-                        var cloned = new Material(mat) { name = mat.name + "_ArchonTint" };
-                        Color baseTint = new Color(0.42f, 0.30f, 0.40f, 1f);
-                        if (cloned.HasProperty("_BaseColor"))
-                            cloned.SetColor("_BaseColor", cloned.GetColor("_BaseColor") * baseTint);
-                        if (cloned.HasProperty("_Color"))
-                            cloned.SetColor("_Color", cloned.GetColor("_Color") * baseTint);
-                        if (cloned.HasProperty("_EmissionColor"))
+                        if (!_tintedMatCache.TryGetValue(mat, out var cloned) || cloned == null)
                         {
-                            cloned.EnableKeyword("_EMISSION");
-                            cloned.SetColor("_EmissionColor", new Color(0.48f, 0.06f, 0.12f, 1f));
+                            cloned = new Material(mat) { name = mat.name + "_ArchonTint", hideFlags = HideFlags.DontSave };
+                            Color baseTint = new Color(0.42f, 0.30f, 0.40f, 1f);
+                            if (cloned.HasProperty("_BaseColor"))
+                                cloned.SetColor("_BaseColor", cloned.GetColor("_BaseColor") * baseTint);
+                            if (cloned.HasProperty("_Color"))
+                                cloned.SetColor("_Color", cloned.GetColor("_Color") * baseTint);
+                            if (cloned.HasProperty("_Metallic"))
+                                cloned.SetFloat("_Metallic", Mathf.Clamp(cloned.GetFloat("_Metallic"), 0.05f, 0.18f));
+                            if (cloned.HasProperty("_Smoothness"))
+                                cloned.SetFloat("_Smoothness", Mathf.Clamp(cloned.GetFloat("_Smoothness"), 0.28f, 0.42f));
+                            if (cloned.HasProperty("_EmissionColor"))
+                            {
+                                cloned.EnableKeyword("_EMISSION");
+                                cloned.SetColor("_EmissionColor", new Color(0.48f, 0.06f, 0.12f, 1f));
+                            }
+                            _tintedMatCache[mat] = cloned;
+                            _runtimeMaterials.Add(cloned);
                         }
                         mats[m] = cloned;
                         dirty = true;
@@ -846,13 +1106,13 @@ namespace PlanetDiscover.Presentation.ArchonBase
             var obsMat = GetOrCreateMaterial(
                 "ArchonProceduralObsidian",
                 new Color(0.14f, 0.10f, 0.18f, 1f),
-                0.70f, 0.65f,
+                0.18f, 0.40f,
                 new Color(0.20f, 0.04f, 0.08f),
                 "Textures/PBR/mat_gunmetal_steel");
             var crimMat = GetOrCreateMaterial(
                 "ArchonProceduralCrimson",
                 new Color(0.92f, 0.14f, 0.24f, 1f),
-                0.4f, 0.9f,
+                0.12f, 0.42f,
                 new Color(1.00f, 0.14f, 0.24f) * 2.1f);
 
             WorldSculptedPrimitiveUtility.CreateLocalColumn(
@@ -941,6 +1201,8 @@ namespace PlanetDiscover.Presentation.ArchonBase
             for (int i = 0; i < _runtimeMaterials.Count; i++)
                 DestroySafe(_runtimeMaterials[i]);
             _runtimeMaterials.Clear();
+            _tintedMatCache.Clear();
+            _buildingObjects.Clear();
             foreach (var mat in _matCache.Values)
                 DestroySafe(mat);
             _matCache.Clear();
@@ -1004,6 +1266,21 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 p.Tr.position = nextPos;
                 if (dir.sqrMagnitude > 0.001f)
                     p.Tr.rotation = Quaternion.LookRotation(dir, Vector3.up);
+            }
+
+            for (int i = 0; i < _dronePatrols.Count; i++)
+            {
+                var d = _dronePatrols[i];
+                if (d.Tr == null) continue;
+                float ang = t * d.Speed + d.Phase;
+                float dx = d.Center.x + Mathf.Cos(ang) * d.Radius;
+                float dz = d.Center.z + Mathf.Sin(ang) * d.Radius;
+                float dy = ArchonBaseWorldData.SampleTerrainVisualY(dx, dz) + d.HoverHeight + Mathf.Sin(t * 2.1f + d.Phase) * 0.45f;
+                d.Tr.position = new Vector3(dx, dy, dz);
+                float sign = d.Speed >= 0f ? 1f : -1f;
+                Vector3 dir = new Vector3(-Mathf.Sin(ang) * sign, 0f, Mathf.Cos(ang) * sign);
+                if (dir.sqrMagnitude > 0.001f)
+                    d.Tr.rotation = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(0f, 0f, -10f * sign);
             }
         }
 

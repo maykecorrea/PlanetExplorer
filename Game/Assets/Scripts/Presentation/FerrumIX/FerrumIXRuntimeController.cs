@@ -424,8 +424,14 @@ namespace PlanetDiscover.Presentation.FerrumIX
             for (int i = 0; i < _world.AnimatedLavaMaterials.Count; i++)
             {
                 var m = _world.AnimatedLavaMaterials[i];
-                if (m != null && m.HasProperty("_FlowTime"))
-                    m.SetFloat("_FlowTime", t);
+                if (m == null || m.shader == null) continue;
+                // VFX_HangarMoltenLava e VM_AcidRiver já animam via _Time.y na GPU.
+                if (m.shader.name.Contains("MoltenLava") || m.shader.name.Contains("AcidRiver"))
+                    continue;
+                Vector2 scroll = new Vector2(t * 0.045f, Mathf.Sin(t * 0.35f + i) * 0.025f);
+                if (m.HasProperty("_BaseMap")) m.SetTextureOffset("_BaseMap", scroll);
+                if (m.HasProperty("_BumpMap")) m.SetTextureOffset("_BumpMap", new Vector2(-scroll.x * 0.72f, t * 0.032f));
+                if (m.HasProperty("_EmissionMap")) m.SetTextureOffset("_EmissionMap", scroll * 1.15f);
             }
         }
 

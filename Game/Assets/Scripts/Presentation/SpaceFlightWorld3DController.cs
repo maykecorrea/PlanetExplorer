@@ -121,6 +121,9 @@ namespace PlanetDiscover.Presentation
         private readonly Dictionary<string, GameObject> _planetDockRings = new Dictionary<string, GameObject>();
         private readonly List<Transform> _asteroidTransforms = new List<Transform>();
         private readonly List<Material> _spaceWorldOwnedMats = new List<Material>(96);
+        private Transform _spaceKeyLightTransform;
+        private Transform _spaceRimLightTransform;
+        private readonly List<(Transform tr, Vector3 axis, float degPerSec)> _ambientPropRotators = new List<(Transform, Vector3, float)>();
 
         private Material _litTemplate;
         private bool _ownsLitTemplate;
@@ -647,6 +650,7 @@ namespace PlanetDiscover.Presentation
             _planetDockRings.Clear();
             _planetCloudLayers.Clear();
             _asteroidTransforms.Clear();
+            _ambientPropRotators.Clear();
             _spawnedMagneticDistortionShellCount = 0;
 
             var rootGo = new GameObject("SpaceFlight3DWorldRoot");
@@ -664,6 +668,7 @@ namespace PlanetDiscover.Presentation
             BuildEnemyPlanetGuards();
             BuildSpaceMonsters();
             BuildAsteroidBelt();
+            BuildAmbientOrbitalLandmarksAndNebulae();
             BuildCosmicComets();
             BuildSpaceDebrisPool();
             BuildPlayerMothership();
@@ -1778,39 +1783,317 @@ namespace PlanetDiscover.Presentation
             var beltRoot = new GameObject("AsteroidBelt3D").transform;
             beltRoot.SetParent(_worldRoot, false);
 
-            var astMat = new Material(_litTemplate);
-            astMat.SetColor("_BaseColor", new Color(0.36f, 0.33f, 0.31f));
-            astMat.SetFloat("_Smoothness", 0.18f);
-            _spaceWorldOwnedMats.Add(astMat);
-
-            Mesh asteroidRockMesh = null;
-            var rockPrefab = Resources.Load<GameObject>("Models/SpaceCombat/space_comet_black_rock")
-                          ?? Resources.Load<GameObject>("Models/Stage01Props/prop_basalt_boulder");
-            if (rockPrefab != null)
+            var variants = BuildAsteroidPbrVariants();
+            if (variants.Count == 0)
             {
-                var mfSrc = rockPrefab.GetComponentInChildren<MeshFilter>(true);
-                if (mfSrc != null && mfSrc.sharedMesh != null)
-                    asteroidRockMesh = mfSrc.sharedMesh;
+                var fallbackMat = new Material(_litTemplate);
+                fallbackMat.SetColor("_BaseColor", new Color(0.36f, 0.33f, 0.31f));
+                fallbackMat.SetFloat("_Smoothness", 0.18f);
+                fallbackMat.enableInstancing = true;
+                _spaceWorldOwnedMats.Add(fallbackMat);
+                variants.Add((GetOrCreateCachedSmoothSphereMesh(12, 8), fallbackMat, 1f));
             }
-            if (asteroidRockMesh == null)
-                asteroidRockMesh = GetOrCreateCachedSmoothSphereMesh(12, 8);
 
             var rng = new System.Random(91337);
             for (int i = 0; i < PhysicsWorld.Asteroids.Count; i++)
             {
                 var ast = PhysicsWorld.Asteroids[i];
-                var go = CreateMeshVisualObject($"Asteroid_{ast.AsteroidId}", beltRoot, asteroidRockMesh, astMat);
+                var v = variants[i % variants.Count];
+                var go = CreateMeshVisualObject($"Asteroid_{ast.AsteroidId}", beltRoot, v.mesh, v.mat);
+                var mr = go.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                    mr.allowOcclusionWhenDynamic = false;
+                }
                 go.transform.localPosition = ToV3(ast.Position);
-                // Forma irregular rochosa não-esférica
+                // Normaliza pelo raio real do FBX escolhido para manter proporção física consistente entre variantes
+                float baseScale = ast.Radius * v.invMaxExtent;
                 go.transform.localScale = new Vector3(
-                    ast.Radius * (1.5f + (float)rng.NextDouble() * 0.65f),
-                    ast.Radius * (1.2f + (float)rng.NextDouble() * 0.55f),
-                    ast.Radius * (1.4f + (float)rng.NextDouble() * 0.65f));
+                    baseScale * (1.20f + (float)rng.NextDouble() * 0.65f),
+                    baseScale * (0.95f + (float)rng.NextDouble() * 0.55f),
+                    baseScale * (1.15f + (float)rng.NextDouble() * 0.65f));
                 go.transform.localRotation = Quaternion.Euler(
                     (float)rng.NextDouble() * 360f,
                     (float)rng.NextDouble() * 360f,
                     (float)rng.NextDouble() * 360f);
                 _asteroidTransforms.Add(go.transform);
+            }
+        }
+
+        private List<(Mesh mesh, Material mat, float invMaxExtent)> BuildAsteroidPbrVariants()
+        {
+            var variants = new List<(Mesh mesh, Material mat, float invMaxExtent)>(7);
+            Shader litShader = Shader.Find("Universal Render Pipeline/Lit")
+                            ?? _litTemplate?.shader
+                            ?? Shader.Find("Standard");
+
+            // Variante 0: rocha vulcânica escura texturizada com normal map real (GPU Instancing ativo)
+            var rockPrefab = Resources.Load<GameObject>("Models/SpaceCombat/space_comet_black_rock")
+                          ?? Resources.Load<GameObject>("Models/Stage01Props/prop_basalt_boulder");
+            if (rockPrefab != null && TryExtractPrimaryMesh(rockPrefab, out Mesh rockMesh, out float rockInvExt))
+            {
+                var rockMat = CreateAsteroidInstancedPbrMaterial(
+                    litShader,
+                    "Mat_BeltRock_Obsidian",
+                    Resources.Load<Texture2D>("Textures/VFX/vfx_comet_black_rock_albedo"),
+                    Resources.Load<Texture2D>("Textures/VFX/vfx_comet_black_rock_normal"),
+                    null,
+                    new Color(0.62f, 0.58f, 0.56f, 1f),
+                    metallic: 0.08f,
+                    smoothness: 0.24f,
+                    bumpScale: 1.35f);
+                if (rockMat != null)
+                    variants.Add((rockMesh, rockMat, rockInvExt));
+            }
+
+            // Variantes 1..6: destroços e fragmentos rochosos/metálicos PBR reais (space_debris_10..20)
+            int[] debrisIds = { 10, 12, 14, 16, 18, 20 };
+            Color[] debrisTints =
+            {
+                new Color(0.76f, 0.72f, 0.68f, 1f),
+                new Color(0.64f, 0.68f, 0.74f, 1f),
+                new Color(0.80f, 0.68f, 0.58f, 1f),
+                new Color(0.60f, 0.64f, 0.70f, 1f),
+                new Color(0.74f, 0.68f, 0.64f, 1f),
+                new Color(0.68f, 0.72f, 0.78f, 1f)
+            };
+
+            for (int idx = 0; idx < debrisIds.Length; idx++)
+            {
+                int idNum = debrisIds[idx];
+                var prefab = Resources.Load<GameObject>($"Models/SpaceCombat/Debris/space_debris_{idNum:00}");
+                if (prefab == null || !TryExtractPrimaryMesh(prefab, out Mesh debrisMesh, out float invExt))
+                    continue;
+
+                string texBase = $"Textures/SpaceCombat/Debris/space_debris_{idNum:00}";
+                var mat = CreateAsteroidInstancedPbrMaterial(
+                    litShader,
+                    $"Mat_BeltDebris_{idNum:00}",
+                    Resources.Load<Texture2D>($"{texBase}_albedo"),
+                    Resources.Load<Texture2D>($"{texBase}_normal"),
+                    Resources.Load<Texture2D>($"{texBase}_metallic_smoothness"),
+                    debrisTints[idx],
+                    metallic: 0.42f,
+                    smoothness: 0.46f,
+                    bumpScale: 1.15f);
+                if (mat != null)
+                    variants.Add((debrisMesh, mat, invExt));
+            }
+
+            return variants;
+        }
+
+        private static bool TryExtractPrimaryMesh(GameObject prefab, out Mesh mesh, out float invMaxExtent)
+        {
+            mesh = null;
+            invMaxExtent = 1f;
+            if (prefab == null) return false;
+
+            Mesh bestMesh = null;
+            float bestExtent = 0f;
+            var mfs = prefab.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var candidate = mfs[i] != null ? mfs[i].sharedMesh : null;
+                if (candidate == null) continue;
+                var ext = candidate.bounds.extents;
+                float maxExt = Mathf.Max(ext.x, Mathf.Max(ext.y, ext.z));
+                if (maxExt > bestExtent)
+                {
+                    bestExtent = maxExt;
+                    bestMesh = candidate;
+                }
+            }
+
+            if (bestMesh == null || bestExtent <= 0.0001f) return false;
+            mesh = bestMesh;
+            invMaxExtent = Mathf.Clamp(1.0f / bestExtent, 0.02f, 200f);
+            return true;
+        }
+
+        private Material CreateAsteroidInstancedPbrMaterial(
+            Shader litShader,
+            string matName,
+            Texture2D albedo,
+            Texture2D normal,
+            Texture2D metalSmooth,
+            Color tint,
+            float metallic,
+            float smoothness,
+            float bumpScale)
+        {
+            if (litShader == null) return null;
+            var mat = new Material(litShader) { name = matName, enableInstancing = true };
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (metalSmooth != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.SetTexture("_MetallicGlossMap", metalSmooth);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            _spaceWorldOwnedMats.Add(mat);
+            return mat;
+        }
+
+        private void BuildAmbientOrbitalLandmarksAndNebulae()
+        {
+            var ambientRoot = new GameObject("AmbientCosmicLandmarks3D").transform;
+            ambientRoot.SetParent(_worldRoot, false);
+
+            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit")
+                              ?? Shader.Find("Sprites/Default")
+                              ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
+
+            // 1) Nebulosas 3D distantes sutis (camada de profundidade espacial sem saturar bloom)
+            var nebulaPrefab = Resources.Load<GameObject>("Models/Cosmic/cosmic_nebula_3d");
+            if (nebulaPrefab != null && unlitShader != null)
+            {
+                Color[] nebulaColors =
+                {
+                    new Color(0.20f, 0.48f, 0.85f, 0.085f),
+                    new Color(0.46f, 0.24f, 0.78f, 0.075f),
+                    new Color(0.16f, 0.62f, 0.72f, 0.080f),
+                    new Color(0.76f, 0.42f, 0.22f, 0.065f),
+                    new Color(0.28f, 0.36f, 0.82f, 0.080f),
+                    new Color(0.58f, 0.26f, 0.68f, 0.070f)
+                };
+
+                var nebRng = new System.Random(51903);
+                for (int i = 0; i < nebulaColors.Length; i++)
+                {
+                    float ang = (i / (float)nebulaColors.Length) * Mathf.PI * 2f + 0.35f;
+                    float dist = 14200f + (float)nebRng.NextDouble() * 5200f;
+                    float y = ((i % 2 == 0) ? 1f : -1f) * (1200f + (float)nebRng.NextDouble() * 2400f);
+                    var go = Instantiate(nebulaPrefab, ambientRoot);
+                    go.name = $"AmbientNebula_{i:00}";
+                    go.transform.localPosition = new Vector3(Mathf.Cos(ang) * dist, y, Mathf.Sin(ang) * dist);
+                    go.transform.localRotation = Quaternion.Euler(
+                        (float)nebRng.NextDouble() * 60f - 30f,
+                        (float)nebRng.NextDouble() * 360f,
+                        (float)nebRng.NextDouble() * 40f - 20f);
+                    float scale = 1900f + (float)nebRng.NextDouble() * 1400f;
+                    go.transform.localScale = Vector3.one * scale;
+                    foreach (var c in go.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
+
+                    var nMat = CreateAdditiveAmbientPropMaterial(unlitShader, $"Mat_AmbientNebula_{i:00}", nebulaColors[i]);
+                    ApplyAmbientPropMaterial(go, nMat);
+                    _ambientPropRotators.Add((go.transform, Vector3.up, 0.35f + (i % 3) * 0.18f));
+                }
+            }
+
+            // 2) Marcos orbitais sutis nos vãos abertos entre órbitas planetárias (cristais de névoa e sifões quânticos)
+            var mistPrefab = Resources.Load<GameObject>("Models/SpaceProps/space_crystal_mist_emitter");
+            var siphonPrefab = Resources.Load<GameObject>("Models/SpaceProps/space_quantum_siphon");
+            if ((mistPrefab != null || siphonPrefab != null) && unlitShader != null)
+            {
+                var orbitRadii = new List<float>(PhysicsWorld.Bodies.Count + (PhysicsWorld.OrbitalHubs != null ? PhysicsWorld.OrbitalHubs.Count : 0));
+                for (int i = 0; i < PhysicsWorld.Bodies.Count; i++)
+                {
+                    var b = PhysicsWorld.Bodies[i];
+                    if (b != null && !b.IsStar && b.SemiMajorAxis > 0f) orbitRadii.Add(b.SemiMajorAxis);
+                }
+                if (PhysicsWorld.OrbitalHubs != null)
+                {
+                    for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
+                    {
+                        var h = PhysicsWorld.OrbitalHubs[i];
+                        if (h != null && h.SemiMajorAxis > 0f) orbitRadii.Add(h.SemiMajorAxis);
+                    }
+                }
+                orbitRadii.Sort();
+
+                var mistMat = mistPrefab != null
+                    ? CreateAdditiveAmbientPropMaterial(unlitShader, "Mat_AmbientCrystalMistGap", new Color(0.24f, 0.88f, 0.96f, 0.14f))
+                    : null;
+                var siphonMat = siphonPrefab != null
+                    ? CreateAdditiveAmbientPropMaterial(unlitShader, "Mat_AmbientQuantumSiphonGap", new Color(0.46f, 0.68f, 1.00f, 0.24f))
+                    : null;
+
+                var gapRng = new System.Random(62819);
+                int placed = 0;
+                for (int g = 0; g + 1 < orbitRadii.Count && placed < 8; g++)
+                {
+                    float gap = orbitRadii[g + 1] - orbitRadii[g];
+                    if (gap < 480f) continue;
+
+                    float midR = 0.5f * (orbitRadii[g] + orbitRadii[g + 1]);
+                    float ang = (placed * 1.93f) + (float)(gapRng.NextDouble() * 0.45);
+                    float y = ((placed % 2 == 0) ? 1f : -1f) * (120f + (float)gapRng.NextDouble() * 240f);
+                    bool useMist = (placed % 2 == 0 && mistPrefab != null) || siphonPrefab == null;
+                    var prefab = useMist ? mistPrefab : siphonPrefab;
+                    if (prefab == null) continue;
+
+                    var anchor = new GameObject(useMist ? $"OrbitalGapCrystalMist_{placed:00}" : $"OrbitalGapQuantumSiphon_{placed:00}");
+                    anchor.transform.SetParent(ambientRoot, false);
+                    anchor.transform.localPosition = new Vector3(Mathf.Cos(ang) * midR, y, Mathf.Sin(ang) * midR);
+                    anchor.transform.localRotation = Quaternion.Euler(
+                        (float)gapRng.NextDouble() * 30f - 15f,
+                        (float)gapRng.NextDouble() * 360f,
+                        (float)gapRng.NextDouble() * 30f - 15f);
+
+                    var prop = Instantiate(prefab, anchor.transform);
+                    prop.name = "Mesh";
+                    prop.transform.localPosition = Vector3.zero;
+                    prop.transform.localRotation = Quaternion.identity;
+                    foreach (var c in prop.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
+
+                    float targetRadius = useMist ? (46f + (float)gapRng.NextDouble() * 32f) : (28f + (float)gapRng.NextDouble() * 18f);
+                    FitAndCenterVisualModel(prop, targetRadius);
+                    ApplyAmbientPropMaterial(prop, useMist ? mistMat : siphonMat);
+                    _ambientPropRotators.Add((anchor.transform, new Vector3(0.15f, 1f, 0.1f).normalized, useMist ? 2.6f : 5.2f));
+                    placed++;
+                }
+            }
+        }
+
+        private Material CreateAdditiveAmbientPropMaterial(Shader shader, string name, Color tintAlpha)
+        {
+            var mat = new Material(shader) { name = name };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tintAlpha);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tintAlpha);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.One);
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.SetShaderPassEnabled("DepthOnly", false);
+            mat.SetShaderPassEnabled("SHADOWCASTER", false);
+            mat.renderQueue = (int)RenderQueue.Transparent + 2;
+            _spaceWorldOwnedMats.Add(mat);
+            return mat;
+        }
+
+        private static void ApplyAmbientPropMaterial(GameObject root, Material mat)
+        {
+            if (root == null || mat == null) return;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                r.allowOcclusionWhenDynamic = false;
             }
         }
 
@@ -1847,7 +2130,7 @@ namespace PlanetDiscover.Presentation
 
         private void BuildSpaceLighting()
         {
-            // Luz direcional solar principal para destacar relevo PBR 3D nos 26 planetas e nas naves
+            // Luz direcional solar principal alinhada dinamicamente à direção real do Sol em SyncAllVisuals
             var keyGo = new GameObject("SpaceDirectionalKeyLight");
             keyGo.transform.SetParent(_worldRoot, false);
             keyGo.transform.localRotation = Quaternion.Euler(28f, -35f, 0f);
@@ -1856,6 +2139,7 @@ namespace PlanetDiscover.Presentation
             key.color = new Color(1.00f, 0.96f, 0.88f);
             key.intensity = 1.65f;
             key.shadows = LightShadows.None;
+            _spaceKeyLightTransform = keyGo.transform;
 
             // Luz de contorno fria cósmica no lado oposto para silhuetas nítidas das naves e planetas
             var rimGo = new GameObject("SpaceDirectionalRimLight");
@@ -1866,6 +2150,7 @@ namespace PlanetDiscover.Presentation
             rim.color = new Color(0.42f, 0.68f, 1.00f);
             rim.intensity = 0.65f;
             rim.shadows = LightShadows.None;
+            _spaceRimLightTransform = rimGo.transform;
         }
 
         private void BuildDeepStarfield()
@@ -2736,6 +3021,44 @@ namespace PlanetDiscover.Presentation
 
             SyncCosmicCometVisuals(dt);
             SyncBlackHolesAndMagnetospheres(dt);
+
+            // Alinha a luz direcional principal ao vetor real Sol -> Câmera/Nave (sombreamento solar coerente no sistema inteiro)
+            if (_spaceKeyLightTransform != null)
+            {
+                Vector3 sunPos = _sunCoreTransform != null
+                    ? _sunCoreTransform.position
+                    : (_worldRoot != null ? _worldRoot.position : SpaceOriginOffset);
+                Vector3 refPos = _flightCamera != null
+                    ? _flightCamera.transform.position
+                    : (_shipRoot != null ? _shipRoot.transform.position : sunPos + Vector3.back * 100f);
+                Vector3 fromSun = refPos - sunPos;
+                if (fromSun.sqrMagnitude > 1.0f)
+                {
+                    Vector3 sunRayDir = fromSun.normalized;
+                    Quaternion targetKeyRot = Quaternion.LookRotation(sunRayDir, Vector3.up);
+                    _spaceKeyLightTransform.rotation = dt > 0f
+                        ? Quaternion.Slerp(_spaceKeyLightTransform.rotation, targetKeyRot, Mathf.Clamp01(dt * 4.5f))
+                        : targetKeyRot;
+                    if (_spaceRimLightTransform != null)
+                    {
+                        Vector3 rimDir = (-sunRayDir + Vector3.up * 0.25f).normalized;
+                        Quaternion targetRimRot = Quaternion.LookRotation(rimDir, Vector3.up);
+                        _spaceRimLightTransform.rotation = dt > 0f
+                            ? Quaternion.Slerp(_spaceRimLightTransform.rotation, targetRimRot, Mathf.Clamp01(dt * 4.5f))
+                            : targetRimRot;
+                    }
+                }
+            }
+
+            if (dt != 0f)
+            {
+                for (int i = 0; i < _ambientPropRotators.Count; i++)
+                {
+                    var item = _ambientPropRotators[i];
+                    if (item.tr != null)
+                        item.tr.Rotate(item.axis, item.degPerSec * dt, Space.Self);
+                }
+            }
 
             if (_shipRoot != null)
             {

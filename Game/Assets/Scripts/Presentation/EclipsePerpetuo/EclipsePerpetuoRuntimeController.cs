@@ -78,6 +78,10 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         private float _polarityHazardTick;
         private bool _isRewindingDeath;
         private bool _usedDropInBgm;
+        private Vector3 _obsidianGateSealClosedLocalPos;
+        private bool _obsidianGateSealCached;
+        private bool _obsidianGateOpening;
+        private float _obsidianGateOpenLerp;
 
         private Canvas _hudCanvas;
         private Font _hudFont;
@@ -294,7 +298,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             UpdatePolarityIndicators();
             if (_progress.BalanceEnigmaSolved || _progress.DilemmaChoice != EclipsePerpetuoDilemmaChoice.None)
-                SetObsidianGateVisualOpen(true);
+                SetObsidianGateVisualOpen(true, instant: true);
 
             foreach (var cp in _world.Checkpoints)
                 if (cp.Value != null) cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key), instant: true);
@@ -330,15 +334,43 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             }
         }
 
-        private void SetObsidianGateVisualOpen(bool open)
+        private void SetObsidianGateVisualOpen(bool open, bool instant = false)
         {
-            if (_world?.ObsidianGateBarrierWall != null)
-                _world.ObsidianGateBarrierWall.SetActive(!open);
-            if (_world?.ObsidianGateRoot != null && open)
-                _world.ObsidianGateRoot.transform.position = new Vector3(
-                    EclipsePerpetuoWorldData.ObsidianGateX,
-                    15.2f,
-                    EclipsePerpetuoWorldData.ObsidianGateZ);
+            var wall = _world?.ObsidianGateBarrierWall;
+            if (wall == null) return;
+
+            if (!_obsidianGateSealCached)
+            {
+                _obsidianGateSealClosedLocalPos = wall.transform.localPosition;
+                _obsidianGateSealCached = true;
+            }
+
+            if (!open)
+            {
+                _obsidianGateOpening = false;
+                _obsidianGateOpenLerp = 0f;
+                wall.transform.localPosition = _obsidianGateSealClosedLocalPos;
+                var colClosed = wall.GetComponent<Collider>();
+                if (colClosed != null) colClosed.enabled = true;
+                wall.SetActive(true);
+                return;
+            }
+
+            var colOpen = wall.GetComponent<Collider>();
+            if (colOpen != null) colOpen.enabled = false;
+
+            if (instant || !Application.isPlaying)
+            {
+                _obsidianGateOpening = false;
+                _obsidianGateOpenLerp = 1f;
+                wall.transform.localPosition = _obsidianGateSealClosedLocalPos + new Vector3(0f, -10.2f, 0f);
+                wall.SetActive(false);
+            }
+            else
+            {
+                _obsidianGateOpening = true;
+                wall.SetActive(true);
+            }
         }
 
         private void ActivateTwinsCompanionsInField()
@@ -398,6 +430,19 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 }
             }
 
+            if (_obsidianGateOpening && _world.ObsidianGateBarrierWall != null)
+            {
+                _obsidianGateOpenLerp = Mathf.MoveTowards(_obsidianGateOpenLerp, 1f, dt * 1.15f);
+                float eased = _obsidianGateOpenLerp * _obsidianGateOpenLerp * (3f - 2f * _obsidianGateOpenLerp);
+                _world.ObsidianGateBarrierWall.transform.localPosition =
+                    _obsidianGateSealClosedLocalPos + new Vector3(0f, -10.2f * eased, 0f);
+                if (_obsidianGateOpenLerp >= 1f)
+                {
+                    _obsidianGateOpening = false;
+                    _world.ObsidianGateBarrierWall.SetActive(false);
+                }
+            }
+
             for (int i = 0; i < _world.OrbitingShards.Count; i++)
             {
                 var s = _world.OrbitingShards[i];
@@ -415,6 +460,14 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     Color baseCol = i == 0 ? new Color(0.38f, 0.20f, 0.72f) : new Color(1.00f, 0.58f, 0.18f);
                     mat.SetColor("_EmissionColor", baseCol * (1.7f * pulse));
                 }
+            }
+
+            for (int i = 0; i < _world.FlickerLights.Count; i++)
+            {
+                var fl = _world.FlickerLights[i];
+                if (fl.Light == null) continue;
+                float f = 1f + 0.14f * Mathf.Sin(t * fl.Speed + fl.Phase) + 0.08f * Mathf.Sin(t * (fl.Speed * 2.37f) + fl.Phase * 1.7f);
+                fl.Light.intensity = fl.BaseIntensity * f;
             }
         }
 

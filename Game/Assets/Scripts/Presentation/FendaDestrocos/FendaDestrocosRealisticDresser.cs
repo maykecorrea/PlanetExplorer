@@ -9,7 +9,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 {
     /// <summary>
     /// Strictly idempotent DriveKit environment dresser for <b>Fase 7 -- Fenda dos Destrocos</b>.
-    /// Explicitly populates all 19 assets from <see cref="FendaDestrocosPhase7DriveAssetCatalog"/>
+    /// Explicitly populates all 17 assets from <see cref="FendaDestrocosPhase7DriveAssetCatalog"/>
     /// across all 7 habitats, the Dark Cruiser Boss Arena perimeter (outside R = 58m), and the
     /// outer zero-G derelict horizon ring while keeping walkable decks, catwalk centerlines,
     /// airlock gate, spawn, NPCs, checkpoints, chests, shrines, and enemy patrol radii unobstructed.
@@ -120,6 +120,15 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "f7_scifi_container_epsilon", -444f, -382f, deckOrVoidY, 18f, 4.2f, 0.12f);
             TrySpawn(host, "f7_scifi_container_epsilon", -342f, -426f, deckOrVoidY, -28f, 4.0f, 0.12f);
 
+            // Safe interior rim hull/cargo/beacon clusters so the dockyard feels richly industrial
+            TrySpawn(host, "f7_scifi_container_epsilon", -428f, -328f, deckOrVoidY, 22f, 4.1f, 0.12f);
+            TrySpawn(host, "f7_scifi_container_epsilon", -432f, -372f, deckOrVoidY, -14f, 4.6f, 0.12f);
+            TrySpawn(host, "f7_broken_deck_walkway_4m", -392f, -412f, deckOrVoidY, 12f, 2.6f, 0.10f);
+            TrySpawn(host, "f7_custom_tugboat_dock_pylon", -358f, -408f, deckOrVoidY, -64f, 8.2f, 0.16f);
+            TrySpawn(host, "f7_dimensional_anchor_beacon", -372f, -310f, deckOrVoidY, 18f, 8.4f, 0.20f);
+            TrySpawn(host, "f7_steel_catwalk", -312f, -396f, deckOrVoidY, 48f, 3.4f, 0.12f);
+            TrySpawn(host, "f7_scifi_container_epsilon", -338f, -296f, deckOrVoidY, -34f, 4.0f, 0.12f);
+
             TrySpawn(host, "fd_crystal_rift_electric", -442f, -264f, voidY, 28f, 7.8f, 0.35f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> dockProps = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
@@ -152,6 +161,18 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "f7_broken_deck_walkway_4m", 32f, -410f, deckOrVoidY, -22f, 3.0f, 0.12f);
             TrySpawn(host, "fd_rock_floating_shard", 14f, -256f, voidY, 52f, 11.5f, 0.8f);
             TrySpawn(host, "fd_void_spore_tendril", -148f, -264f, voidY, 108f, 6.8f, 0.25f);
+
+            // Safe interior rim clusters breaking up the wide FrigateGraveyard deck
+            TrySpawn(host, "f7_custom_split_dreadnought_rib", -156f, -386f, deckOrVoidY, 38f, 13.5f, 0.28f);
+            TrySpawn(host, "f7_scifi_container_epsilon", -124f, -394f, deckOrVoidY, 15f, 4.5f, 0.12f);
+            TrySpawn(host, "f7_broken_deck_walkway_4m", -84f, -398f, deckOrVoidY, -8f, 2.9f, 0.12f);
+            TrySpawn(host, "f7_custom_tugboat_dock_pylon", -28f, -404f, deckOrVoidY, 24f, 8.8f, 0.16f);
+            TrySpawn(host, "f7_scifi_container_epsilon", 16f, -382f, deckOrVoidY, -30f, 4.4f, 0.12f);
+            TrySpawn(host, "f7_dimensional_anchor_beacon", 44f, -384f, deckOrVoidY, 110f, 8.6f, 0.20f);
+            TrySpawn(host, "f7_steel_catwalk", -134f, -284f, deckOrVoidY, 22f, 3.5f, 0.12f);
+            TrySpawn(host, "f7_scifi_container_epsilon", -96f, -278f, deckOrVoidY, -18f, 4.2f, 0.12f);
+            TrySpawn(host, "f7_custom_tugboat_dock_pylon", -12f, -282f, deckOrVoidY, 154f, 8.5f, 0.16f);
+            TrySpawn(host, "fd_cave_hull_corridor", 24f, -286f, deckOrVoidY, -42f, 9.6f, 0.22f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> wreckScatter = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "fd_rock_floating_shard",
@@ -219,7 +240,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "sec_aether_rift_bridge_arch", 96f, 24f, deckOrVoidY, -102f, 12.5f, 0.25f);
             TrySpawn(host, "fd_energy_rift_bridge", 142f, 28f, voidY, -78f, 8.2f, 0.30f);
             TrySpawn(host, "sec_aether_plasma_spire", -62f, 84f, deckOrVoidY, 32f, 11.0f, 0.22f);
-            TrySpawn(host, "fd_rock_floating_shard", 136f, -86f, voidY, 148f, 13.5f, 0.85f);
+            TrySpawn(host, "fd_rock_floating_shard", 112f, -124f, voidY, 148f, 13.5f, 0.85f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> spineScatter = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "fd_rock_floating_shard",
@@ -318,7 +339,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "fd_cave_hull_corridor", 174f, 338f, deckOrVoidY, 135f, 11.4f, 0.25f);
             TrySpawn(host, "f7_dimensional_anchor_beacon", 210f, 352f, deckOrVoidY, 180f, 11.2f, 0.22f);
             TrySpawn(host, "f7_custom_tugboat_dock_pylon", 230f, 240f, deckOrVoidY, -36f, 9.6f, 0.16f);
-            TrySpawn(host, "sec_aether_fractured_floor_4m", 156f, 286f, deckOrVoidY, 88f, 2.4f, 0.10f);
+            TrySpawn(host, "sec_aether_fractured_floor_4m", 182f, 328f, deckOrVoidY, 88f, 2.4f, 0.10f);
             TrySpawn(host, "sec_aether_archon_altar", 204f, 342f, deckOrVoidY, 175f, 7.6f, 0.18f);
 
             // Arena perimeter outside R = 58m (all placed at R = 66m..84m, skipping SW bridge entry arc 170..235 deg)

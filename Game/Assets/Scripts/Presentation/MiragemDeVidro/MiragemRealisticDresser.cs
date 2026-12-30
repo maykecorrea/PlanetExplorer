@@ -102,6 +102,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             DressAntechamberHabitat(root, deckY, groundY, keepClear);
             DressArenaPerimeter(root, groundY, keepClear);
             DressOuterMirrorDesertVistaRing(root, groundY, keepClear);
+            DressDeadMirrorCorners(root, groundY);
         }
 
         /// <summary>
@@ -121,7 +122,6 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_cartographer_table", out PlanetaryDriveAssetSpec tableSpec))
             {
-                SpawnCleared(host, tableSpec, cx - 44f, cz - 40f, deckY, 45f, 1.35f, 0.04f);
                 SpawnCleared(host, tableSpec, cx + 18f, cz - 62f, deckY, -20f, 1.35f, 0.04f);
             }
 
@@ -275,15 +275,13 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_archive_bookshelf", out PlanetaryDriveAssetSpec shelfSpec))
             {
-                SpawnPolar(host, shelfSpec, cx, cz, 62f, 152f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
-                SpawnPolar(host, shelfSpec, cx, cz, 62f, 170f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
-                SpawnPolar(host, shelfSpec, cx, cz, 62f, 192f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
-                SpawnPolar(host, shelfSpec, cx, cz, 62f, 210f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
+                SpawnPolar(host, shelfSpec, cx, cz, 72f, 168f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
+                SpawnPolar(host, shelfSpec, cx, cz, 72f, 192f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
             }
 
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_cartographer_table", out PlanetaryDriveAssetSpec tableSpec))
             {
-                SpawnCleared(host, tableSpec, cx - 44f, cz + 46f, deckY, 130f, 1.35f, 0.04f);
+                SpawnCleared(host, tableSpec, cx - 64f, cz + 38f, deckY, 125f, 1.35f, 0.04f);
             }
 
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_tree_glass_palm", out PlanetaryDriveAssetSpec glassPalm))
@@ -324,12 +322,6 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_boss_oracle_chess_dais", out PlanetaryDriveAssetSpec daisSpec))
             {
                 SpawnCleared(host, daisSpec, cx, cz + 72f, deckY, 180f, 5.2f, 0.15f);
-            }
-
-            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_archive_bookshelf", out PlanetaryDriveAssetSpec shelfSpec))
-            {
-                SpawnCleared(host, shelfSpec, cx - 76f, cz + 56f, deckY, 115f, 3.2f, 0.06f);
-                SpawnCleared(host, shelfSpec, cx + 76f, cz + 56f, deckY, -115f, 3.2f, 0.06f);
             }
 
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_iridescent_crystal", out PlanetaryDriveAssetSpec iriSpec))
@@ -447,11 +439,6 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnCleared(host, quartzHero, cx - 6f, cz - 40f, deckY, 0f, 6.8f, 0.20f);
             }
 
-            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_cartographer_table", out PlanetaryDriveAssetSpec tableSpec))
-            {
-                SpawnCleared(host, tableSpec, cx - 26f, cz + 18f, deckY, 45f, 1.35f, 0.04f);
-            }
-
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_iridescent_crystal", out PlanetaryDriveAssetSpec iriSpec))
             {
                 SpawnCleared(host, iriSpec, cx - 68f, cz - 14f, groundY, 20f, 8.2f, 0.4f);
@@ -478,18 +465,39 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             float cx = MiragemWorldData.ArenaCenterX;
             float cz = MiragemWorldData.ArenaCenterZ;
 
-            // Towering mirror arches rising from the moat collar outside R=56m (avoids SW bridge ~225 deg)
+            const float arenaDeckY = 4.0f;
+            Func<float, float, float> arenaDeckYFn = (_, _) => arenaDeckY;
+
+            // Towering mirror arches elevated on marble/gold moat plinths up to deckY (clear of SW bridge & Glass Niches)
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_boss_blindspot_mirror_arch", out PlanetaryDriveAssetSpec mirrorArch))
             {
-                float[] archAngles = { 112f, 338f };
+                float[] archAngles = { 108f, 342f };
                 for (int i = 0; i < archAngles.Length; i++)
-                    SpawnPolar(host, mirrorArch, cx, cz, 64f, archAngles[i], groundY, faceCenter: true, targetHeight: 22.0f, embed: 1.4f);
+                {
+                    float rad = archAngles[i] * Mathf.Deg2Rad;
+                    float ax = cx + Mathf.Cos(rad) * 64f;
+                    float az = cz + Mathf.Sin(rad) * 64f;
+                    if (IsHardBlocked(ax, az))
+                        continue;
+
+                    CreateArenaMoatPlinth(host, $"Arena_MirrorArch_Plinth_{i + 1:00}", ax, az, groundY(ax, az), arenaDeckY, 6.4f);
+                    SpawnPolar(host, mirrorArch, cx, cz, 64f, archAngles[i], arenaDeckYFn, faceCenter: true, targetHeight: 22.0f, embed: 0.25f);
+                }
             }
 
-            // Grand Oracle Chess Dais framing the distant NE skyline directly behind the Future Crystal altar
+            // Grand Oracle Chess Dais moved out of Cathedral footprint (396,396) to clear North flanking axis (r=74 @ 90 deg = 320,394)
             if (MiragemPhase5DriveAssetCatalog.TryGet("mv_boss_oracle_chess_dais", out PlanetaryDriveAssetSpec daisSpec))
             {
-                SpawnPolar(host, daisSpec, cx, cz, 98f, 45f, groundY, faceCenter: true, targetHeight: 11.5f, embed: 0.8f);
+                const float daisRadius = 74f;
+                const float daisAngleDeg = 90f;
+                float daisRad = daisAngleDeg * Mathf.Deg2Rad;
+                float dx = cx + Mathf.Cos(daisRad) * daisRadius;
+                float dz = cz + Mathf.Sin(daisRad) * daisRadius;
+                if (!IsHardBlocked(dx, dz))
+                {
+                    CreateArenaMoatPlinth(host, "Arena_OracleChessDais_Plinth", dx, dz, groundY(dx, dz), arenaDeckY, 9.2f);
+                    SpawnPolar(host, daisSpec, cx, cz, daisRadius, daisAngleDeg, arenaDeckYFn, faceCenter: true, targetHeight: 11.5f, embed: 0.22f);
+                }
             }
 
             // Whispering Quartz clusters & iridescent crystals framing the outer solid bank (R = 96..118m)
@@ -576,6 +584,162 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     embedMeters: 0.25f,
                     maxTiltDeg: 5f);
             }
+        }
+
+        /// <summary>
+        /// Dresses the NW (-340, 340) and SE (340, -340) open Mirror Sea corners with sunken spire ruins,
+        /// tilted liquefied-glass arches, sandstone reefs, and emergent turquoise/iridescent crystal spires.
+        /// </summary>
+        private static void DressDeadMirrorCorners(Transform root, Func<float, float, float> groundY)
+        {
+            Transform host = EnsureSubGroup(root, "Vista_DeadMirrorCorners");
+            if (host == null) return;
+
+            DressSingleDeadMirrorCorner(host, "NW", -340f, 340f, groundY, yawSeed: 28f);
+            DressSingleDeadMirrorCorner(host, "SE", 340f, -340f, groundY, yawSeed: 208f);
+        }
+
+        private static void DressSingleDeadMirrorCorner(
+            Transform parent,
+            string cornerTag,
+            float cx,
+            float cz,
+            Func<float, float, float> groundY,
+            float yawSeed)
+        {
+            Transform host = EnsureSubGroup(parent, "CornerReef_" + cornerTag);
+            if (host == null) return;
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_custom_liquefied_glass_dune_arch", out PlanetaryDriveAssetSpec duneArch))
+            {
+                float[] angles = { yawSeed - 38f, yawSeed + 96f };
+                float[] radii = { 46f, 64f };
+                for (int i = 0; i < angles.Length; i++)
+                {
+                    float rad = angles[i] * Mathf.Deg2Rad;
+                    float x = cx + Mathf.Cos(rad) * radii[i];
+                    float z = cz + Mathf.Sin(rad) * radii[i];
+                    if (IsHardBlocked(x, z)) continue;
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        host, duneArch, x, z, groundY, angles[i] + 90f, 18.0f + i * 4.5f,
+                        embedMeters: 2.2f, pitchDeg: i == 0 ? 8f : -6f, rollDeg: i == 0 ? -5f : 7f,
+                        emissiveClamp: DefaultEmissiveClamp);
+                }
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_rock_sandstone_arch", out PlanetaryDriveAssetSpec sandArch))
+            {
+                float rad = (yawSeed + 188f) * Mathf.Deg2Rad;
+                float x = cx + Mathf.Cos(rad) * 82f;
+                float z = cz + Mathf.Sin(rad) * 82f;
+                if (!IsHardBlocked(x, z))
+                {
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        host, sandArch, x, z, groundY, yawSeed + 12f, 26.0f,
+                        embedMeters: 3.4f, pitchDeg: -9f, rollDeg: 5f,
+                        emissiveClamp: DefaultEmissiveClamp);
+                }
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_custom_whispering_quartz_cluster", out PlanetaryDriveAssetSpec quartzHero))
+            {
+                float[] angles = { 12f, 118f, 224f, 316f };
+                float[] radii = { 34f, 52f, 44f, 68f };
+                for (int i = 0; i < angles.Length; i++)
+                {
+                    float rad = (yawSeed + angles[i]) * Mathf.Deg2Rad;
+                    float x = cx + Mathf.Cos(rad) * radii[i];
+                    float z = cz + Mathf.Sin(rad) * radii[i];
+                    if (IsHardBlocked(x, z)) continue;
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        host, quartzHero, x, z, groundY, yawSeed + i * 79f, 13.5f + (i % 2) * 4.5f,
+                        embedMeters: 1.6f, pitchDeg: (i % 2 == 0 ? 6f : -5f), rollDeg: 4f,
+                        emissiveClamp: DefaultEmissiveClamp);
+                }
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_iridescent_crystal", out PlanetaryDriveAssetSpec iriSpec))
+            {
+                float[] angles = { 48f, 162f, 268f };
+                float[] radii = { 62f, 76f, 58f };
+                for (int i = 0; i < angles.Length; i++)
+                {
+                    float rad = (yawSeed + angles[i]) * Mathf.Deg2Rad;
+                    float x = cx + Mathf.Cos(rad) * radii[i];
+                    float z = cz + Mathf.Sin(rad) * radii[i];
+                    if (IsHardBlocked(x, z)) continue;
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        host, iriSpec, x, z, groundY, yawSeed + i * 63f, 14.0f + i * 3.0f,
+                        embedMeters: 1.8f, pitchDeg: 5f - i * 4f, rollDeg: -6f + i * 4f,
+                        emissiveClamp: DefaultEmissiveClamp);
+                }
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_crystal_turquoise_geode", out PlanetaryDriveAssetSpec geodeSpec))
+            {
+                float[] angles = { 76f, 198f, 294f, 344f };
+                float[] radii = { 28f, 66f, 84f, 48f };
+                for (int i = 0; i < angles.Length; i++)
+                {
+                    float rad = (yawSeed + angles[i]) * Mathf.Deg2Rad;
+                    float x = cx + Mathf.Cos(rad) * radii[i];
+                    float z = cz + Mathf.Sin(rad) * radii[i];
+                    if (IsHardBlocked(x, z)) continue;
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        host, geodeSpec, x, z, groundY, yawSeed + i * 54f, 7.2f + (i % 2) * 2.4f,
+                        embedMeters: 1.0f, pitchDeg: 4f, rollDeg: -3f,
+                        emissiveClamp: DefaultEmissiveClamp);
+                }
+            }
+        }
+
+        private static void CreateArenaMoatPlinth(
+            Transform parent,
+            string name,
+            float x,
+            float z,
+            float floorY,
+            float topY,
+            float radius)
+        {
+            float bottomY = Mathf.Min(floorY - 1.2f, -9.5f);
+            float height = Mathf.Max(2.0f, topY - bottomY);
+            float midY = (topY + bottomY) * 0.5f;
+
+            var loader = new MiragemAssetSlotLoader();
+            var stoneMat = loader.GetOrCreateMirageMaterial(
+                "ArenaPlinthStone_" + Mathf.RoundToInt(radius),
+                new Color(0.76f, 0.78f, 0.82f, 1f),
+                0.14f, 0.48f, null,
+                "Textures/PBR/ground_pbr_01_sovereign_plaza",
+                textureScale: new Vector2(Mathf.Max(2f, radius * 0.75f), Mathf.Max(2f, height * 0.25f)));
+            var goldMat = loader.GetOrCreateMirageMaterial(
+                "ArenaPlinthGoldTrim",
+                new Color(0.92f, 0.76f, 0.34f, 1f),
+                0.86f, 0.76f,
+                new Color(0.45f, 0.34f, 0.10f) * 0.30f);
+
+            var plinthRoot = new GameObject(name);
+            plinthRoot.transform.SetParent(parent, false);
+            plinthRoot.transform.position = new Vector3(x, 0f, z);
+
+            PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                name + "_Shaft", plinthRoot.transform,
+                new Vector3(0f, midY, 0f),
+                new Vector3(radius * 2f, height * 0.5f, radius * 2f),
+                stoneMat, addCollider: false);
+
+            PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                name + "_Footing", plinthRoot.transform,
+                new Vector3(0f, bottomY + 1.4f, 0f),
+                new Vector3(radius * 2.38f, 1.4f, radius * 2.38f),
+                stoneMat, addCollider: false);
+
+            PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                name + "_Cap", plinthRoot.transform,
+                new Vector3(0f, topY - 0.32f, 0f),
+                new Vector3(radius * 2.16f, 0.32f, radius * 2.16f),
+                goldMat, addCollider: false);
         }
 
         private static Transform EnsureSubGroup(Transform parent, string name)

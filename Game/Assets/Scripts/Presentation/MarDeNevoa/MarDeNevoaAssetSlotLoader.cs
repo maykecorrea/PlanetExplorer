@@ -31,7 +31,16 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
     {
         private readonly Dictionary<string, Material> _matCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
 
-        public Material GetOrCreateMaterial(string key, Color color, float metallic, float smoothness, Color? emission = null, string albedoTexPath = null)
+        public Material GetOrCreateMaterial(
+            string key,
+            Color color,
+            float metallic,
+            float smoothness,
+            Color? emission = null,
+            string albedoTexPath = null,
+            string normalTexPath = null,
+            Vector2? tiling = null,
+            float bumpScale = 1.0f)
         {
             if (_matCache.TryGetValue(key, out var cached) && cached != null)
                 return cached;
@@ -50,6 +59,28 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
                     if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
                 }
+            }
+
+            string resolvedNormalPath = !string.IsNullOrEmpty(normalTexPath)
+                ? normalTexPath
+                : (!string.IsNullOrEmpty(albedoTexPath) ? albedoTexPath + "_normal" : null);
+            if (!string.IsNullOrEmpty(resolvedNormalPath) && mat.HasProperty("_BumpMap"))
+            {
+                var nrm = Resources.Load<Texture2D>(resolvedNormalPath);
+                if (nrm != null)
+                {
+                    mat.SetTexture("_BumpMap", nrm);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+            }
+
+            if (tiling.HasValue)
+            {
+                Vector2 sc = new Vector2(Mathf.Max(0.25f, tiling.Value.x), Mathf.Max(0.25f, tiling.Value.y));
+                if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", sc);
+                if (mat.HasProperty("_MainTex")) mat.SetTextureScale("_MainTex", sc);
+                if (mat.HasProperty("_BumpMap")) mat.SetTextureScale("_BumpMap", sc);
             }
 
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
@@ -191,10 +222,11 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 ? (spec.ExpectedSizeY / currentH)
                 : spec.Scale;
 
+            float expectedMaxHoriz = Mathf.Max(spec.ExpectedSizeX, spec.ExpectedSizeZ);
             if (spec.IsInteractable && currentMaxHoriz * scale > 23.5f)
                 scale = 23.5f / currentMaxHoriz;
-            else if (!spec.IsInteractable && spec.ExpectedSizeX > 1f && currentMaxHoriz * scale > spec.ExpectedSizeX * 1.85f)
-                scale = (spec.ExpectedSizeX * 1.45f) / currentMaxHoriz;
+            else if (!spec.IsInteractable && expectedMaxHoriz > 1f && currentMaxHoriz * scale > expectedMaxHoriz * 1.85f)
+                scale = (expectedMaxHoriz * 1.45f) / currentMaxHoriz;
 
             scale = Mathf.Clamp(scale, 0.01f, 80f);
             inst.transform.localScale = Vector3.one * scale;

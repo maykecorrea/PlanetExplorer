@@ -185,6 +185,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private GameObject _conquestGateGo;
         private Transform _skyPlanetSpinTarget;
         private Transform _runicSealTransform;
+        private Transform _ambientVfxRoot;
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
         private float _floorY;
@@ -263,7 +264,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 camGo.AddComponent<AudioListener>();
             }
             MainCamera.farClipPlane = Mathf.Max(EndlessHorizonVistaRules.MinFarClipMeters, 3600f);
-            MainCamera.clearFlags = CameraClearFlags.SolidColor;
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
         }
 
         private void Start() => InitializeRuntime();
@@ -420,7 +421,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (MainCamera != null)
             {
                 MainCamera.backgroundColor = ToColor(CurrentSpec.SkyColor);
-                MainCamera.clearFlags = CameraClearFlags.SolidColor;
+                MainCamera.clearFlags = CameraClearFlags.Skybox;
                 MainCamera.farClipPlane = Mathf.Max(EndlessHorizonVistaRules.MinFarClipMeters, 3600f);
             }
 
@@ -432,24 +433,54 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             sun.color = ToColor(CurrentSpec.SunColor);
             sun.intensity = CurrentSpec.SunIntensity;
             sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.88f;
+            sun.shadowBias = 0.04f;
+            sun.shadowNormalBias = 0.35f;
 
-            EndlessHorizonVistaController.Attach(_worldRoot.transform, CurrentSpec.HorizonBiome, Vector3.zero, false, true);
-            BiomeVisualPolishUtility.EnsureBiomePostVolume(
+            // Luz de recorte (rim light) complementar oposta ao sol para escultura AAA das silhuetas
+            var rimGo = new GameObject("SecretPlanet_RimFillLight");
+            rimGo.transform.SetParent(_worldRoot.transform, false);
+            rimGo.transform.rotation = Quaternion.Euler(Mathf.Max(14f, CurrentSpec.SunPitchDeg * 0.65f), CurrentSpec.SunYawDeg + 158f, 0f);
+            var rim = rimGo.AddComponent<Light>();
+            rim.type = LightType.Directional;
+            rim.color = Color.Lerp(ToColor(CurrentSpec.AccentColor), Color.white, 0.25f);
+            rim.intensity = 0.44f;
+            rim.shadows = LightShadows.None;
+
+            // ReflectionProbe sobre a arena para ouro/obsidiana/cristal refletirem o céu nebular (nunca vazio preto)
+            var probeGo = new GameObject("SecretPlanet_ArenaReflectionProbe");
+            probeGo.transform.SetParent(_worldRoot.transform, false);
+            probeGo.transform.position = new Vector3(CurrentSpec.AltarX, 14f, CurrentSpec.AltarZ);
+            var probe = probeGo.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            probe.resolution = 128;
+            probe.hdr = true;
+            probe.size = new Vector3(170f, 60f, 170f);
+            probe.importance = 2;
+
+            EndlessHorizonVistaController.Attach(_worldRoot.transform, CurrentSpec.HorizonBiome, Vector3.zero, true, true);
+            BuildCosmicSkyDome(_worldRoot.transform);
+            var postVol = BiomeVisualPolishUtility.EnsureBiomePostVolume(
                 _worldRoot.transform,
                 "SecretPlanet_PostVolume",
                 ResolvePostPreset(CurrentSpec.Atmosphere));
+            ApplyUniqueSecretPostTuning(postVol, CurrentSpec.Atmosphere);
 
             // Terreno esculpido AAA (no Santuário do Éter: usa as texturas compartilhadas EXTERIOR = INTERIOR)
             BuildTerrain(_worldRoot.transform);
 
-            // Mar de energia / lava / névoa abaixo do platô
+            // Mar de energia / lava / névoa animado abaixo do platô
             if (CurrentSpec.HasSeaOrLavaPlane)
                 BuildHorizonEnergyPlane(_worldRoot.transform);
 
-            // Planeta exterior no céu (garante EXTERIOR = INTERIOR visual imediato!)
+            // Planeta exterior no céu (variação de ângulo/posição/cor por mundo!)
             BuildExteriorPlanetLandmarkInSky(_worldRoot.transform);
 
-            // Materiais compartilhados para props do Santuário do Éter
+            // Partículas ambientais exclusivas por planeta (brasas, cinzas do vazio, poeira estelar, faíscas dracônicas)
+            BuildAmbientPlanetVfx(_worldRoot.transform);
+
+            // Materiais compartilhados para props do Santuário do Éter (preservando materiais arquitetônicos próprios)
             Material sharedGold = null, sharedPlasma = null, sharedSeal = null;
             if (CurrentSpec.UsesSharedAetherExteriorInteriorTextures)
                 BuildSharedAetherAccentMaterials(out sharedGold, out sharedPlasma, out sharedSeal);
@@ -471,8 +502,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     p.TargetHeightMeters,
                     p.SolidCollider,
                     ToColor(CurrentSpec.AccentColor));
-                if (CurrentSpec.UsesSharedAetherExteriorInteriorTextures && _aetherInteriorTerrainMat != null)
-                    BindSanctumSharedMaterials(go, _aetherInteriorTerrainMat, sharedGold, sharedPlasma, sharedSeal);
+                if (CurrentSpec.UsesSharedAetherExteriorInteriorTextures)
+                    BindSanctumSharedMaterials(go, null, sharedGold, sharedPlasma, sharedSeal, preserveNonMatchingSlots: true);
             }
 
             // Auroras e selo rúnico (reaproveita secret_planet_plasma_ribbon e secret_planet_orbital_ring -> 7/7 texturas!)
@@ -491,10 +522,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 CurrentSpec.AltarHeightMeters,
                 solidCollider: true,
                 fallbackTint: ToColor(CurrentSpec.SecondaryAccentColor));
-            if (CurrentSpec.UsesSharedAetherExteriorInteriorTextures && _aetherInteriorTerrainMat != null)
-                BindSanctumSharedMaterials(_altarGo, _aetherInteriorTerrainMat, sharedGold, sharedPlasma, sharedSeal);
-            AddPointLight(_altarGo.transform, "AltarGlow", new Vector3(0f, CurrentSpec.AltarHeightMeters * 0.85f, 0f), ToColor(CurrentSpec.AccentColor), 5.2f, 28f);
+            if (CurrentSpec.UsesSharedAetherExteriorInteriorTextures)
+                BindSanctumSharedMaterials(_altarGo, null, sharedGold, sharedPlasma, sharedSeal, preserveNonMatchingSlots: true);
+            AddPointLight(_altarGo.transform, "AltarGlow", new Vector3(0f, CurrentSpec.AltarHeightMeters * 0.85f, 0f), ToColor(CurrentSpec.AccentColor), 6.2f, 30f);
             AttachInteractable(_altarGo, SecretPlanetInteractKind.Altar, $"altar_{CurrentSpec.PlanetId}", CurrentSpec.AltarTitlePt, CurrentSpec.AltarTitleEn, 5.2f);
+            if (Application.isPlaying) probe.RenderProbe();
 
             // 2. Guardião Chefe [F]
             float guardianY = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, CurrentSpec.GuardianX, CurrentSpec.GuardianZ);
@@ -646,40 +678,395 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 addMeshColliders: false);
         }
 
-        private void BuildHorizonEnergyPlane(Transform parent)
+        private void BuildCosmicSkyDome(Transform parent)
         {
-            var plane = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Plane);
-            plane.name = $"SecretPlanet_EnergySea_{CurrentSpec.SceneName}";
-            var col = plane.GetComponent<Collider>();
-            if (col != null) DestroySafe(col);
-            plane.transform.SetParent(parent, false);
-            plane.transform.position = new Vector3(0f, CurrentSpec.SeaOrLavaLevelY, 0f);
-            plane.transform.localScale = new Vector3(120f, 1f, 120f);
+            Shader skyShader = Resources.Load<Shader>("Shaders/Environment/PD_DeepSpaceSkyDome")
+                            ?? Shader.Find("PlanetDiscover/Environment/DeepSpaceSkyDome");
+            if (skyShader == null) return;
 
-            Color c = ToColor(CurrentSpec.SeaOrLavaColor);
-            var mat = CreateThemedLitMaterial(
-                $"Mat_{CurrentSpec.SceneName}_Sea",
-                c,
-                metallic: 0.20f,
-                smoothness: 0.84f,
-                emission: c * (CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.VolcanicCaldera ? 1.45f : 0.45f),
-                albedoPath: CurrentSpec.UsesSharedAetherExteriorInteriorTextures
-                    ? SecretPlanetBiomeRegistry.PlasmaCorePath
-                    : "Textures/PBR/ground_pbr_06_liquid_aether_shallows");
-            if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", new Vector2(28f, 28f));
-            var mr = plane.GetComponent<MeshRenderer>();
+            var tex = Resources.Load<Texture2D>("Textures/PBR/sky_cosmic_night")
+                   ?? Resources.Load<Texture2D>("Textures/VFX/vfx_wormhole_spacetime_nebula");
+            Color tint;
+            float exposure;
+            float stars;
+            switch (CurrentSpec.Atmosphere)
+            {
+                case SecretPlanetAtmosphereKind.VolcanicCaldera:
+                    tint = new Color(1.00f, 0.44f, 0.24f, 1f); exposure = 1.08f; stars = 1.45f; break;
+                case SecretPlanetAtmosphereKind.DraconicCitadel:
+                    tint = new Color(1.00f, 0.42f, 0.68f, 1f); exposure = 1.24f; stars = 1.85f; break;
+                case SecretPlanetAtmosphereKind.EtherForge:
+                    tint = new Color(0.42f, 0.88f, 1.00f, 1f); exposure = 1.15f; stars = 1.65f; break;
+                case SecretPlanetAtmosphereKind.CelestialThrone:
+                    tint = new Color(0.60f, 0.84f, 1.00f, 1f); exposure = 1.38f; stars = 2.35f; break;
+                default:
+                    tint = new Color(0.84f, 0.56f, 1.00f, 1f); exposure = 1.20f; stars = 1.95f; break;
+            }
+
+            var mat = new Material(skyShader) { name = $"Mat_CosmicDome_{CurrentSpec.SceneName}", hideFlags = HideFlags.DontSave };
+            if (tex != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_Tint")) mat.SetColor("_Tint", tint);
+            if (mat.HasProperty("_Exposure")) mat.SetFloat("_Exposure", exposure);
+            if (mat.HasProperty("_StarIntensity")) mat.SetFloat("_StarIntensity", stars);
+            mat.renderQueue = (int)RenderQueue.Background + 10;
+            _runtimeMaterials.Add(mat);
+
+            Mesh domeMesh = BuildSkySphereMesh($"SkyDomeMesh_{CurrentSpec.SceneName}", 2200f, 32, 20);
+            var dome = CreateMeshObject($"SecretPlanet_CosmicSkyDome_{CurrentSpec.SceneName}", parent, domeMesh, mat);
+            var mr = dome.GetComponent<MeshRenderer>();
             if (mr != null)
             {
-                mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             }
+        }
+
+        private void ApplyUniqueSecretPostTuning(Volume vol, SecretPlanetAtmosphereKind kind)
+        {
+            if (vol == null) return;
+            var prof = vol.sharedProfile;
+            if (prof == null) return;
+
+            float exp = 0.08f, contrast = 4f, sat = 6f, bloom = 0.28f, vigInt = 0.10f;
+            Color shTint = new Color(0.32f, 0.30f, 0.48f, 1f);
+            Color hiTint = new Color(0.95f, 0.90f, 1.00f, 1f);
+            Color vigCol = new Color(0.05f, 0.04f, 0.10f, 1f);
+            switch (kind)
+            {
+                case SecretPlanetAtmosphereKind.AetherSanctum:
+                    exp = 0.06f; contrast = 6f; sat = 10f; bloom = 0.34f; vigInt = 0.11f;
+                    shTint = new Color(0.34f, 0.24f, 0.56f, 1f); hiTint = new Color(1.00f, 0.90f, 0.80f, 1f);
+                    vigCol = new Color(0.06f, 0.02f, 0.12f, 1f);
+                    break;
+                case SecretPlanetAtmosphereKind.VolcanicCaldera:
+                    exp = 0.10f; contrast = 10f; sat = 8f; bloom = 0.36f; vigInt = 0.14f;
+                    shTint = new Color(0.36f, 0.18f, 0.16f, 1f); hiTint = new Color(1.00f, 0.78f, 0.52f, 1f);
+                    vigCol = new Color(0.10f, 0.02f, 0.02f, 1f);
+                    break;
+                case SecretPlanetAtmosphereKind.DraconicCitadel:
+                    exp = 0.08f; contrast = 9f; sat = 12f; bloom = 0.35f; vigInt = 0.13f;
+                    shTint = new Color(0.42f, 0.20f, 0.38f, 1f); hiTint = new Color(1.00f, 0.84f, 0.66f, 1f);
+                    vigCol = new Color(0.09f, 0.02f, 0.08f, 1f);
+                    break;
+                case SecretPlanetAtmosphereKind.EtherForge:
+                    exp = 0.09f; contrast = 8f; sat = 7f; bloom = 0.32f; vigInt = 0.12f;
+                    shTint = new Color(0.20f, 0.34f, 0.48f, 1f); hiTint = new Color(1.00f, 0.82f, 0.60f, 1f);
+                    vigCol = new Color(0.03f, 0.05f, 0.10f, 1f);
+                    break;
+                case SecretPlanetAtmosphereKind.CelestialThrone:
+                    exp = 0.12f; contrast = 5f; sat = 9f; bloom = 0.38f; vigInt = 0.08f;
+                    shTint = new Color(0.26f, 0.38f, 0.62f, 1f); hiTint = new Color(1.00f, 0.96f, 0.82f, 1f);
+                    vigCol = new Color(0.02f, 0.05f, 0.12f, 1f);
+                    break;
+            }
+
+            if (prof.TryGet<UnityEngine.Rendering.Universal.ColorAdjustments>(out var ca))
+            {
+                ca.postExposure.Override(exp);
+                ca.contrast.Override(contrast);
+                ca.saturation.Override(sat);
+            }
+            if (prof.TryGet<UnityEngine.Rendering.Universal.SplitToning>(out var st))
+            {
+                st.shadows.Override(shTint);
+                st.highlights.Override(hiTint);
+            }
+            if (prof.TryGet<UnityEngine.Rendering.Universal.Bloom>(out var bl))
+            {
+                bl.intensity.Override(bloom * GameSettingsManager.BloomIntensityScale);
+            }
+            if (prof.TryGet<UnityEngine.Rendering.Universal.Vignette>(out var vig))
+            {
+                vig.active = true;
+                vig.color.Override(vigCol);
+                vig.intensity.Override(vigInt);
+            }
+        }
+
+        private void BuildAmbientPlanetVfx(Transform parent)
+        {
+            var root = new GameObject($"SecretPlanet_AmbientVfx_{CurrentSpec.SceneName}");
+            root.transform.SetParent(parent, false);
+            root.transform.position = new Vector3(CurrentSpec.SpawnX, 4f, CurrentSpec.SpawnZ + 18f);
+            _ambientVfxRoot = root.transform;
+
+            switch (CurrentSpec.Atmosphere)
+            {
+                case SecretPlanetAtmosphereKind.VolcanicCaldera:
+                    SpawnAmbientParticleLayer(root.transform, "VoidAsh", new Color(0.26f, 0.22f, 0.24f, 0.55f), new Color(0.14f, 0.10f, 0.12f, 0.25f), false, 30f, 8.5f, 0.14f, 0.28f, new Vector3(0.4f, -0.8f, 0.2f), new Vector3(82f, 20f, 82f), 260);
+                    SpawnAmbientParticleLayer(root.transform, "ObsidianEmbers", new Color(1.00f, 0.48f, 0.12f, 0.90f), new Color(1.00f, 0.20f, 0.06f, 0.45f), true, 24f, 5.2f, 0.10f, 0.22f, new Vector3(0.6f, 1.8f, 0.3f), new Vector3(68f, 12f, 68f), 180);
+                    break;
+                case SecretPlanetAtmosphereKind.EtherForge:
+                    SpawnAmbientParticleLayer(root.transform, "ForgeEmbers", new Color(1.00f, 0.62f, 0.18f, 0.92f), new Color(1.00f, 0.32f, 0.08f, 0.50f), true, 32f, 5.8f, 0.12f, 0.26f, new Vector3(0.3f, 2.2f, -0.2f), new Vector3(74f, 14f, 74f), 220);
+                    SpawnAmbientParticleLayer(root.transform, "AetherSparks", new Color(0.34f, 0.92f, 1.00f, 0.80f), new Color(0.18f, 0.62f, 1.00f, 0.35f), true, 16f, 6.5f, 0.12f, 0.24f, new Vector3(-0.3f, 0.9f, 0.3f), new Vector3(72f, 18f, 72f), 140);
+                    break;
+                case SecretPlanetAtmosphereKind.DraconicCitadel:
+                    SpawnAmbientParticleLayer(root.transform, "DragonSparks", new Color(1.00f, 0.36f, 0.52f, 0.92f), new Color(1.00f, 0.78f, 0.28f, 0.48f), true, 34f, 5.6f, 0.13f, 0.28f, new Vector3(1.6f, 1.4f, -0.6f), new Vector3(78f, 18f, 78f), 240);
+                    break;
+                case SecretPlanetAtmosphereKind.CelestialThrone:
+                    SpawnAmbientParticleLayer(root.transform, "StarlightDust", new Color(0.68f, 0.92f, 1.00f, 0.86f), new Color(1.00f, 0.90f, 0.54f, 0.42f), true, 34f, 8.2f, 0.16f, 0.34f, new Vector3(0.1f, -0.35f, 0.1f), new Vector3(84f, 24f, 84f), 280);
+                    break;
+                default:
+                    SpawnAmbientParticleLayer(root.transform, "SanctumStarlight", new Color(0.88f, 0.56f, 1.00f, 0.84f), new Color(1.00f, 0.86f, 0.44f, 0.42f), true, 28f, 8.0f, 0.15f, 0.32f, new Vector3(0.15f, 0.42f, -0.10f), new Vector3(78f, 20f, 78f), 240);
+                    break;
+            }
+        }
+
+        private void SpawnAmbientParticleLayer(
+            Transform parent,
+            string name,
+            Color colA,
+            Color colB,
+            bool additive,
+            float rate,
+            float life,
+            float sizeMin,
+            float sizeMax,
+            Vector3 driftVel,
+            Vector3 boxScale,
+            int maxParticles)
+        {
+            var go = new GameObject($"FX_{name}");
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.duration = 6f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.65f, life);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
+            main.startColor = new ParticleSystem.MinMaxGradient(colA, colB);
+            main.maxParticles = maxParticles;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.prewarm = Application.isPlaying;
+
+            var em = ps.emission;
+            em.rateOverTime = rate;
+
+            var sh = ps.shape;
+            sh.shapeType = ParticleSystemShapeType.Box;
+            sh.scale = boxScale;
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(driftVel.x * 0.6f, driftVel.x * 1.4f);
+            vel.y = new ParticleSystem.MinMaxCurve(driftVel.y * 0.7f, driftVel.y * 1.3f);
+            vel.z = new ParticleSystem.MinMaxCurve(driftVel.z * 0.6f, driftVel.z * 1.4f);
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0.9f, 0.75f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 0.45f;
+            noise.frequency = 0.28f;
+            noise.scrollSpeed = 0.22f;
+
+            var mat = BiomeVisualPolishUtility.CreateSoftParticleMaterial($"Mat_FX_{CurrentSpec.SceneName}_{name}", Color.white, additive);
+            if (mat != null) _runtimeMaterials.Add(mat);
+            var ren = go.GetComponent<ParticleSystemRenderer>();
+            if (mat != null) ren.sharedMaterial = mat;
+            ren.shadowCastingMode = ShadowCastingMode.Off;
+            ren.receiveShadows = false;
+            ps.Play();
+        }
+
+        private void BuildHorizonEnergyPlane(Transform parent)
+        {
+            Mesh gridMesh = BuildSubdividedHorizontalGridMesh($"Mesh_{CurrentSpec.SceneName}_Sea", 1200f, 44);
+            Material mat = null;
+            bool isMolten = CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.VolcanicCaldera
+                         || CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.EtherForge;
+
+            if (isMolten)
+            {
+                Shader magmaSh = Resources.Load<Shader>("Shaders/Environment/PD_KharDunMagma")
+                              ?? Shader.Find("PlanetDiscover/KharDun/Magma");
+                if (magmaSh != null)
+                {
+                    mat = new Material(magmaSh) { name = $"Mat_{CurrentSpec.SceneName}_MagmaSea", hideFlags = HideFlags.DontSave };
+                    var rockTex = Resources.Load<Texture2D>("Textures/PBR/mat_basalt_ore");
+                    if (rockTex != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", rockTex);
+                    if (CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.EtherForge)
+                    {
+                        if (mat.HasProperty("_CrustColor")) mat.SetColor("_CrustColor", new Color(0.06f, 0.08f, 0.14f, 1f));
+                        if (mat.HasProperty("_HotColor")) mat.SetColor("_HotColor", new Color(0.45f, 2.25f, 3.20f, 1f));
+                        if (mat.HasProperty("_WarmColor")) mat.SetColor("_WarmColor", new Color(1.15f, 0.45f, 0.08f, 1f));
+                        if (mat.HasProperty("_MoltenAmount")) mat.SetFloat("_MoltenAmount", 0.48f);
+                    }
+                    else
+                    {
+                        if (mat.HasProperty("_CrustColor")) mat.SetColor("_CrustColor", new Color(0.08f, 0.05f, 0.05f, 1f));
+                        if (mat.HasProperty("_HotColor")) mat.SetColor("_HotColor", new Color(3.60f, 1.15f, 0.20f, 1f));
+                        if (mat.HasProperty("_WarmColor")) mat.SetColor("_WarmColor", new Color(0.95f, 0.22f, 0.04f, 1f));
+                        if (mat.HasProperty("_MoltenAmount")) mat.SetFloat("_MoltenAmount", 0.56f);
+                    }
+                    if (mat.HasProperty("_NoiseScale")) mat.SetFloat("_NoiseScale", 0.06f);
+                    if (mat.HasProperty("_FlowSpeed")) mat.SetFloat("_FlowSpeed", 0.09f);
+                    if (mat.HasProperty("_PulseAmp")) mat.SetFloat("_PulseAmp", 0.18f);
+                    _runtimeMaterials.Add(mat);
+                }
+            }
+            else if (RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null)
+            {
+                RealisticWaterPreset preset = CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.DraconicCitadel
+                    ? RealisticWaterPreset.DreamNightmareCrimson
+                    : (CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.CelestialThrone
+                        ? RealisticWaterPreset.DreamLucidCyan
+                        : RealisticWaterPreset.DreamAstralBlue);
+                mat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(preset, $"Mat_{CurrentSpec.SceneName}_WaterSea", useUvEdgeFallback: false);
+                if (mat != null) _runtimeMaterials.Add(mat);
+            }
+
+            if (mat == null)
+            {
+                Color c = ToColor(CurrentSpec.SeaOrLavaColor);
+                mat = CreateThemedLitMaterial(
+                    $"Mat_{CurrentSpec.SceneName}_Sea",
+                    c,
+                    metallic: 0.20f,
+                    smoothness: 0.84f,
+                    emission: c * (isMolten ? 1.45f : 0.45f),
+                    albedoPath: CurrentSpec.UsesSharedAetherExteriorInteriorTextures
+                        ? SecretPlanetBiomeRegistry.PlasmaCorePath
+                        : "Textures/PBR/ground_pbr_06_liquid_aether_shallows");
+                if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", new Vector2(28f, 28f));
+            }
+
+            var seaGo = CreateMeshObject($"SecretPlanet_EnergySea_{CurrentSpec.SceneName}", parent, gridMesh, mat);
+            seaGo.transform.position = new Vector3(0f, CurrentSpec.SeaOrLavaLevelY, 0f);
+            var mr = seaGo.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+        }
+
+        private Mesh BuildSubdividedHorizontalGridMesh(string name, float spanMeters, int segments)
+        {
+            int vertsPerSide = segments + 1;
+            var verts = new Vector3[vertsPerSide * vertsPerSide];
+            var norms = new Vector3[verts.Length];
+            var uvs = new Vector2[verts.Length];
+            var tris = new int[segments * segments * 6];
+            float half = spanMeters * 0.5f;
+            float invSeg = 1f / segments;
+
+            for (int z = 0; z < vertsPerSide; z++)
+            {
+                float vz = z * invSeg;
+                float pz = -half + spanMeters * vz;
+                for (int x = 0; x < vertsPerSide; x++)
+                {
+                    float vx = x * invSeg;
+                    float px = -half + spanMeters * vx;
+                    int idx = z * vertsPerSide + x;
+                    verts[idx] = new Vector3(px, 0f, pz);
+                    norms[idx] = Vector3.up;
+                    uvs[idx] = new Vector2(vx * 24f, vz * 24f);
+                }
+            }
+            int ti = 0;
+            for (int z = 0; z < segments; z++)
+            {
+                for (int x = 0; x < segments; x++)
+                {
+                    int a = z * vertsPerSide + x;
+                    int b = a + 1;
+                    int c = a + vertsPerSide;
+                    int d = c + 1;
+                    tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
+                    tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
+                }
+            }
+            var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave, indexFormat = verts.Length > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            _runtimeMeshes.Add(mesh);
+            return mesh;
+        }
+
+        private Mesh BuildSkySphereMesh(string name, float radius, int lonSegments, int latSegments)
+        {
+            int cols = lonSegments + 1;
+            int rows = latSegments + 1;
+            var verts = new Vector3[cols * rows];
+            var tris = new int[lonSegments * latSegments * 6];
+            for (int y = 0; y < rows; y++)
+            {
+                float v = y / (float)latSegments;
+                float phi = v * Mathf.PI;
+                float sinPhi = Mathf.Sin(phi);
+                float cosPhi = Mathf.Cos(phi);
+                for (int x = 0; x < cols; x++)
+                {
+                    float u = x / (float)lonSegments;
+                    float theta = u * Mathf.PI * 2f;
+                    int idx = y * cols + x;
+                    verts[idx] = new Vector3(
+                        radius * sinPhi * Mathf.Cos(theta),
+                        radius * cosPhi,
+                        radius * sinPhi * Mathf.Sin(theta));
+                }
+            }
+            int ti = 0;
+            for (int y = 0; y < latSegments; y++)
+            {
+                for (int x = 0; x < lonSegments; x++)
+                {
+                    int a = y * cols + x;
+                    int b = a + 1;
+                    int c = a + cols;
+                    int d = c + 1;
+                    tris[ti++] = a; tris[ti++] = b; tris[ti++] = c;
+                    tris[ti++] = b; tris[ti++] = d; tris[ti++] = c;
+                }
+            }
+            var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+            mesh.vertices = verts;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            _runtimeMeshes.Add(mesh);
+            return mesh;
         }
 
         private void BuildExteriorPlanetLandmarkInSky(Transform parent)
         {
+            Vector3 skyPos;
+            Vector3 skyRot;
+            float targetH;
+            float ringTiltX;
+            float ringTiltY;
+            switch (CurrentSpec.Atmosphere)
+            {
+                case SecretPlanetAtmosphereKind.VolcanicCaldera:
+                    skyPos = new Vector3(-96f, 96f, 215f); skyRot = new Vector3(-18f, 36f, -24f); targetH = 112f; ringTiltX = 62f; ringTiltY = 28f; break;
+                case SecretPlanetAtmosphereKind.DraconicCitadel:
+                    skyPos = new Vector3(114f, 134f, 182f); skyRot = new Vector3(26f, -45f, 32f); targetH = 104f; ringTiltX = 76f; ringTiltY = -28f; break;
+                case SecretPlanetAtmosphereKind.EtherForge:
+                    skyPos = new Vector3(-62f, 146f, 232f); skyRot = new Vector3(8f, 62f, -15f); targetH = 88f; ringTiltX = 68f; ringTiltY = 18f; break;
+                case SecretPlanetAtmosphereKind.CelestialThrone:
+                    skyPos = new Vector3(18f, 158f, 245f); skyRot = new Vector3(34f, -18f, 12f); targetH = 118f; ringTiltX = 72f; ringTiltY = -8f; break;
+                default:
+                    skyPos = new Vector3(68f, 122f, 205f); skyRot = new Vector3(14f, 0f, 18f); targetH = 92f; ringTiltX = 70f; ringTiltY = -12f; break;
+            }
+
             var skyRoot = new GameObject($"SecretPlanet_SkyLandmark_{CurrentSpec.PlanetId}");
             skyRoot.transform.SetParent(parent, false);
-            skyRoot.transform.position = new Vector3(68f, 118f, 195f);
+            skyRoot.transform.position = skyPos;
 
             var visual = SpawnModelWithFallback(
                 skyRoot.transform,
@@ -687,12 +1074,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 CurrentSpec.ExteriorPlanetModelPath,
                 CurrentSpec.ExteriorPlanetFallbackModelPath,
                 skyRoot.transform.position,
-                18f,
-                targetHeight: 84f,
+                skyRot.y,
+                targetHeight: targetH,
                 solidCollider: false,
                 fallbackTint: ToColor(CurrentSpec.AccentColor));
             visual.transform.localPosition = Vector3.zero;
-            visual.transform.localRotation = Quaternion.Euler(14f, 0f, 18f);
+            visual.transform.localRotation = Quaternion.Euler(skyRot.x, skyRot.y, skyRot.z);
             _skyPlanetSpinTarget = visual.transform;
 
             if (CurrentSpec.UsesSharedAetherExteriorInteriorTextures)
@@ -707,7 +1094,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     ApplySingleMaterial(visual, extMat);
                 }
 
-                Mesh bandMesh = SecretPlanetMaterialFactory.BuildOpenCylinderRibbonMesh(radius: 52f, height: 22f, segments: 48);
+                Mesh bandMesh = SecretPlanetMaterialFactory.BuildOpenCylinderRibbonMesh(radius: 56f, height: 24f, segments: 48);
                 _runtimeMeshes.Add(bandMesh);
                 var ribMat = SecretPlanetMaterialFactory.CreatePlasmaRibbonMaterial(0.15f, 1.9f);
                 if (ribMat != null) _runtimeMaterials.Add(ribMat);
@@ -718,8 +1105,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 var ringMat = SecretPlanetMaterialFactory.CreateOrbitalRingMaterial(1.65f);
                 if (ringMat != null) _runtimeMaterials.Add(ringMat);
                 var ringGo = CreateMeshObject("SkyPlanet_OrbitalRing", skyRoot.transform, BuildQuadMesh("SkyRingQuad"), ringMat);
-                ringGo.transform.localRotation = Quaternion.Euler(70f, -12f, 0f);
-                ringGo.transform.localScale = Vector3.one * 126f;
+                ringGo.transform.localRotation = Quaternion.Euler(ringTiltX, ringTiltY, 0f);
+                ringGo.transform.localScale = Vector3.one * 136f;
                 _rotatingVisuals.Add(ringGo.transform);
             }
             else if (CurrentSpec.SharedTexturePaths != null && CurrentSpec.SharedTexturePaths.Length > 0)
@@ -729,14 +1116,29 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 string emissive = CurrentSpec.SharedTexturePaths.Length > 2 ? CurrentSpec.SharedTexturePaths[2] : null;
                 var planetMat = CreateThemedLitMaterial(
                     $"Mat_SkyPlanet_{CurrentSpec.PlanetId}",
-                    Color.white,
+                    Color.Lerp(Color.white, ToColor(CurrentSpec.AccentColor), 0.16f),
                     metallic: 0.12f,
-                    smoothness: 0.52f,
-                    emission: ToColor(CurrentSpec.AccentColor) * 0.45f,
+                    smoothness: 0.56f,
+                    emission: ToColor(CurrentSpec.AccentColor) * 0.62f,
                     albedoPath: albedo,
                     normalPath: normal,
                     emissivePath: emissive);
                 ApplySingleMaterial(visual, planetMat);
+
+                if (CurrentSpec.Atmosphere != SecretPlanetAtmosphereKind.VolcanicCaldera)
+                {
+                    var ringMat = SecretPlanetMaterialFactory.CreateOrbitalRingMaterial(1.25f);
+                    if (ringMat != null)
+                    {
+                        if (ringMat.HasProperty("_TintColor"))
+                            ringMat.SetColor("_TintColor", Color.Lerp(ToColor(CurrentSpec.AccentColor), Color.white, 0.2f));
+                        _runtimeMaterials.Add(ringMat);
+                        var ringGo = CreateMeshObject("SkyPlanet_OrbitalRing", skyRoot.transform, BuildQuadMesh("SkyRingQuad"), ringMat);
+                        ringGo.transform.localRotation = Quaternion.Euler(ringTiltX, ringTiltY, 0f);
+                        ringGo.transform.localScale = Vector3.one * (targetH * 1.65f);
+                        _rotatingVisuals.Add(ringGo.transform);
+                    }
+                }
             }
         }
 
@@ -831,6 +1233,22 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _interactables.Add(inter);
         }
 
+        private static bool IsFloorPlateAsset(string objName, string path)
+        {
+            string combined = ((objName ?? "") + " " + (path ?? "")).ToLowerInvariant();
+            return combined.Contains("_floor_4m")
+                || combined.Contains("_deck_4m")
+                || combined.Contains("space_sanctum_platform");
+        }
+
+        private static bool IsArchwayAsset(string objName, string path)
+        {
+            string combined = ((objName ?? "") + " " + (path ?? "")).ToLowerInvariant();
+            return combined.Contains("_arch")
+                || combined.Contains("portal")
+                || combined.Contains("monolith_gate");
+        }
+
         private GameObject SpawnModelWithFallback(
             Transform parent,
             string objName,
@@ -848,8 +1266,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             root.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
 
             GameObject prefab = !string.IsNullOrEmpty(primaryPath) ? Resources.Load<GameObject>(primaryPath) : null;
+            string usedPath = prefab != null ? primaryPath : fallbackPath;
             if (prefab == null && !string.IsNullOrEmpty(fallbackPath))
                 prefab = Resources.Load<GameObject>(fallbackPath);
+
+            bool isFloorPlate = IsFloorPlateAsset(objName, usedPath);
+            bool isArchway = IsArchwayAsset(objName, usedPath);
 
             if (prefab != null)
             {
@@ -861,7 +1283,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 foreach (var c in inst.GetComponentsInChildren<Collider>(true))
                     DestroySafe(c);
                 SanitizeMaterials(inst, fallbackTint);
-                NormalizeAndGround(inst, targetHeight, targetHeight < 30f ? 20f : 0f);
+                if (isFloorPlate)
+                    NormalizeAndGroundFloorPlate(inst, targetHeight);
+                else
+                    NormalizeAndGround(inst, targetHeight, targetHeight < 30f ? 20f : 0f);
             }
             else
             {
@@ -879,13 +1304,29 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     mr.sharedMaterial = CreateThemedLitMaterial("Fallback_" + objName, fallbackTint, 0.45f, 0.72f, fallbackTint * 0.45f);
             }
 
-            if (solidCollider)
+            if (solidCollider && !isFloorPlate)
             {
-                var box = root.AddComponent<BoxCollider>();
-                float w = Mathf.Clamp(targetHeight * 0.45f, 1.0f, 3.6f);
-                float h = Mathf.Max(1.4f, targetHeight * 0.85f);
-                box.size = new Vector3(w, h, w);
-                box.center = new Vector3(0f, h * 0.5f, 0f);
+                if (isArchway)
+                {
+                    // Colisão apenas nos pilares laterais: deixa a passagem central do arco 100% aberta!
+                    float halfSpan = Mathf.Clamp(targetHeight * 0.34f, 1.8f, 3.6f);
+                    float pillarW = 0.85f;
+                    float h = Mathf.Max(2.2f, targetHeight * 0.88f);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var pillar = root.AddComponent<BoxCollider>();
+                        pillar.size = new Vector3(pillarW, h, pillarW * 1.15f);
+                        pillar.center = new Vector3(side * halfSpan, h * 0.5f, 0f);
+                    }
+                }
+                else
+                {
+                    var box = root.AddComponent<BoxCollider>();
+                    float w = Mathf.Clamp(targetHeight * 0.45f, 1.0f, 3.6f);
+                    float h = Mathf.Max(1.4f, targetHeight * 0.85f);
+                    box.size = new Vector3(w, h, w);
+                    box.center = new Vector3(0f, h * 0.5f, 0f);
+                }
             }
 
             return root;
@@ -916,6 +1357,37 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 if (dirty) ren.sharedMaterials = mats;
             }
             AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, CurrentSpec != null ? CurrentSpec.SceneName : "SecretPlanet");
+        }
+
+        private static void NormalizeAndGroundFloorPlate(GameObject inst, float nominalThickness)
+        {
+            if (inst == null) return;
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) return;
+
+            Bounds combined = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+                combined.Encapsulate(renderers[i].bounds);
+
+            float currentHoriz = Mathf.Max(0.25f, Mathf.Max(combined.size.x, combined.size.z));
+            float desiredHoriz = Mathf.Clamp(nominalThickness * 5.2f, 5.2f, 13.5f);
+            float scaleXZ = Mathf.Clamp(desiredHoriz / currentHoriz, 0.25f, 6.0f);
+
+            float currentH = Mathf.Max(0.05f, combined.size.y);
+            float desiredH = Mathf.Clamp(nominalThickness * 0.34f, 0.28f, 0.72f);
+            float scaleY = Mathf.Clamp(desiredH / currentH, 0.15f, 3.0f);
+
+            Vector3 ls = inst.transform.localScale;
+            inst.transform.localScale = new Vector3(ls.x * scaleXZ, ls.y * scaleY, ls.z * scaleXZ);
+
+            combined = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+                combined.Encapsulate(renderers[i].bounds);
+
+            float parentY = inst.transform.parent != null ? inst.transform.parent.position.y : 0f;
+            Vector3 p = inst.transform.position;
+            p.y += (parentY - 0.04f) - combined.min.y;
+            inst.transform.position = p;
         }
 
         private static void NormalizeAndGround(GameObject inst, float targetHeight, float maxHorizontalExtent = 0f)
@@ -1228,6 +1700,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private void TickAmbientAnimations(float dt)
         {
+            if (_ambientVfxRoot != null && _heroActor != null)
+                _ambientVfxRoot.position = new Vector3(_heroActor.position.x, _heroActor.position.y + 4f, _heroActor.position.z);
             if (_skyPlanetSpinTarget != null)
                 _skyPlanetSpinTarget.Rotate(Vector3.up, 3.2f * dt, Space.Self);
             if (_runicSealTransform != null)

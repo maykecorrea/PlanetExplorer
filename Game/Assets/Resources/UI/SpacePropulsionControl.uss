@@ -312,7 +312,7 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(86, 206, 248, 0.56);
-    background-color: rgba(14, 44, 72, 0.94);
+    background-color: rgba(40, 40, 40, 0.94);
     color: rgb(232, 248, 255);
     font-size: 10.5px;
     -unity-font-style: bold;
@@ -324,7 +324,7 @@
 }
 
 .pd-sp-mini-btn:hover {
-    background-color: rgba(24, 74, 114, 0.98);
+    background-color: rgba(66, 66, 66, 0.98);
     border-color: rgb(146, 246, 255);
     color: rgb(255, 255, 255);
     scale: 1.02 1.02;
@@ -341,7 +341,7 @@
 }
 
 .pd-sp-mini-btn--orbit-on {
-    background-color: rgba(16, 86, 60, 0.96);
+    background-color: rgba(69, 69, 69, 0.96);
     border-color: rgba(86, 250, 178, 0.85);
     color: rgb(228, 255, 242);
 }
@@ -621,7 +621,7 @@
 }
 
 .pd-sp-preset-btn--active {
-    background-color: rgba(14, 72, 100, 0.96);
+    background-color: rgba(62, 62, 62, 0.96);
     border-color: rgb(72, 245, 255);
 }
 
@@ -666,7 +666,7 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(92, 198, 246, 0.52);
-    background-color: rgba(14, 34, 62, 0.94);
+    background-color: rgba(32, 32, 32, 0.94);
     color: rgb(228, 248, 255);
     font-size: 13px;
     -unity-font-style: bold;
@@ -675,7 +675,7 @@
 }
 
 .pd-sp-step-btn:hover {
-    background-color: rgba(28, 72, 118, 0.98);
+    background-color: rgba(66, 66, 66, 0.98);
     border-color: rgb(146, 246, 255);
 }
 
@@ -727,7 +727,7 @@
     border-radius: 7px;
     border-width: 1.4px;
     border-color: rgba(84, 204, 248, 0.62);
-    background-color: rgba(14, 46, 76, 0.95);
+    background-color: rgba(41, 41, 41, 0.95);
     color: rgb(236, 250, 255);
     font-size: 11px;
     -unity-font-style: bold;

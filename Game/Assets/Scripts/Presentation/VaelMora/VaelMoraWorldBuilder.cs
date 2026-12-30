@@ -213,8 +213,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 4.6f);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.34f, 0.94f, 0.48f, 0.22f),
-                new Color(0.54f, 1.00f, 0.62f, 0.30f));
+                new Color(0.30f, 0.78f, 0.46f, 0.20f),
+                new Color(0.48f, 0.88f, 0.58f, 0.26f));
             main.maxParticles = 140;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             var em = ps.emission; em.rateOverTime = 11f;
@@ -1949,27 +1949,77 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private static Material GetOrCreateSerpentCavernRockMaterial()
         {
-            if (_serpentCavernRockMat != null) return _serpentCavernRockMat;
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Lit") ?? LitShader;
+            if (_serpentCavernRockMat != null && _serpentCavernRockMat.shader != null) return _serpentCavernRockMat;
+            var sh = Resources.Load<Shader>("Shaders/VaelMoraMap/PD_VaelMoraAbyssRockAAA")
+                  ?? Shader.Find("PlanetDiscover/VaelMora/PD_VaelMoraAbyssRockAAA")
+                  ?? Shader.Find("Universal Render Pipeline/Lit")
+                  ?? LitShader;
             var m = new Material(sh) { name = "VM_SerpentCavern_Rock" };
-            var albedo = Resources.Load<Texture2D>("Textures/PBR/mat_basalt_ore") ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock");
-            var normal = Resources.Load<Texture2D>("Textures/PBR/mat_basalt_ore_normal") ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock_normal");
-            if (albedo != null)
+            var basalt = Resources.Load<Texture2D>("Textures/PBR/mat_basalt_ore") ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock");
+            var basaltN = Resources.Load<Texture2D>("Textures/PBR/mat_basalt_ore_normal") ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock_normal");
+            var stone = Resources.Load<Texture2D>("Textures/VaelMoraMap/T_Map_Layer_stone") ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock") ?? basalt;
+            var stoneN = Resources.Load<Texture2D>("Textures/VaelMoraMap/T_Map_Layer_stone_N") ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock_normal") ?? basaltN;
+            var sand = Resources.Load<Texture2D>("Textures/VaelMoraMap/T_Map_Layer_sand") ?? stone;
+            var sandN = Resources.Load<Texture2D>("Textures/VaelMoraMap/T_Map_Layer_sand_N") ?? stoneN;
+            var moss = Resources.Load<Texture2D>("Textures/VaelMoraMap/T_Map_Layer_moss") ?? stone;
+            var mossN = Resources.Load<Texture2D>("Textures/VaelMoraMap/T_Map_Layer_moss_N") ?? stoneN;
+
+            if (basalt != null && m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", basalt);
+            if (basalt != null && m.HasProperty("_MainTex")) m.SetTexture("_MainTex", basalt);
+
+            if (sh != null && sh.name == "PlanetDiscover/VaelMora/PD_VaelMoraAbyssRockAAA")
             {
-                m.SetTexture("_BaseMap", albedo);
-                m.SetTexture("_MainTex", albedo);
+                // Contraste mineral ardósia-violeta triplanar (sem Particles/Lit preto, sem cáusticas subaquáticas na montanha seca)
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(1.12f, 1.06f, 1.24f, 1f));
+                if (basalt != null && m.HasProperty("_Layer0Map")) m.SetTexture("_Layer0Map", basalt);
+                if (basaltN != null && m.HasProperty("_Layer0Normal")) m.SetTexture("_Layer0Normal", basaltN);
+                if (m.HasProperty("_Layer0Tint")) m.SetColor("_Layer0Tint", new Color(0.40f, 0.37f, 0.48f, 1f));
+                if (m.HasProperty("_Layer0Scale")) m.SetFloat("_Layer0Scale", 8.5f);
+                if (m.HasProperty("_Layer0Smoothness")) m.SetFloat("_Layer0Smoothness", 0.26f);
+
+                if (stone != null && m.HasProperty("_Layer1Map")) m.SetTexture("_Layer1Map", stone);
+                if (stoneN != null && m.HasProperty("_Layer1Normal")) m.SetTexture("_Layer1Normal", stoneN);
+                if (m.HasProperty("_Layer1Tint")) m.SetColor("_Layer1Tint", new Color(0.34f, 0.33f, 0.40f, 1f));
+                if (m.HasProperty("_Layer1Scale")) m.SetFloat("_Layer1Scale", 7.2f);
+                if (m.HasProperty("_Layer1Smoothness")) m.SetFloat("_Layer1Smoothness", 0.22f);
+
+                if (sand != null && m.HasProperty("_Layer2Map")) m.SetTexture("_Layer2Map", sand);
+                if (sandN != null && m.HasProperty("_Layer2Normal")) m.SetTexture("_Layer2Normal", sandN);
+                if (m.HasProperty("_Layer2Tint")) m.SetColor("_Layer2Tint", new Color(0.30f, 0.30f, 0.32f, 1f));
+                if (m.HasProperty("_Layer2Scale")) m.SetFloat("_Layer2Scale", 9.0f);
+                if (m.HasProperty("_Layer2Smoothness")) m.SetFloat("_Layer2Smoothness", 0.18f);
+
+                if (moss != null && m.HasProperty("_Layer3Map")) m.SetTexture("_Layer3Map", moss);
+                if (mossN != null && m.HasProperty("_Layer3Normal")) m.SetTexture("_Layer3Normal", mossN);
+                if (m.HasProperty("_Layer3Tint")) m.SetColor("_Layer3Tint", new Color(0.22f, 0.34f, 0.28f, 1f));
+                if (m.HasProperty("_Layer3Scale")) m.SetFloat("_Layer3Scale", 6.5f);
+                if (m.HasProperty("_Layer3Smoothness")) m.SetFloat("_Layer3Smoothness", 0.24f);
+
+                if (m.HasProperty("_NormalStrength")) m.SetFloat("_NormalStrength", 1.35f);
+                if (m.HasProperty("_TriplanarSharpness")) m.SetFloat("_TriplanarSharpness", 4.0f);
+                if (m.HasProperty("_WetSmoothnessBoost")) m.SetFloat("_WetSmoothnessBoost", 0.06f);
+                if (m.HasProperty("_CausticsIntensity")) m.SetFloat("_CausticsIntensity", 0.0f);
+                if (m.HasProperty("_BioRimColor")) m.SetColor("_BioRimColor", new Color(0.24f, 0.62f, 0.56f, 1f));
+                if (m.HasProperty("_BioRimPower")) m.SetFloat("_BioRimPower", 3.6f);
+                if (m.HasProperty("_BioRimIntensity")) m.SetFloat("_BioRimIntensity", 0.14f);
+                if (m.HasProperty("_BioVeinIntensity")) m.SetFloat("_BioVeinIntensity", 0.04f);
+                if (m.HasProperty("_DepthRefY")) m.SetFloat("_DepthRefY", -10f);
+                if (m.HasProperty("_DepthFadeDistance")) m.SetFloat("_DepthFadeDistance", 120f);
+                if (m.HasProperty("_DepthTintStrength")) m.SetFloat("_DepthTintStrength", 0.0f);
             }
-            // Contraste mineral ardósia-violeta nas paredes da caverna para ressaltar a névoa esmeralda e o fogo âmbar
-            m.SetColor("_BaseColor", new Color(1.28f, 1.20f, 1.46f, 1f));
-            if (normal != null)
+            else
             {
-                m.SetTexture("_BumpMap", normal);
-                m.SetFloat("_BumpScale", 1.65f);
-                m.EnableKeyword("_NORMALMAP");
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.42f, 0.39f, 0.48f, 1f));
+                if (basaltN != null && m.HasProperty("_BumpMap"))
+                {
+                    m.SetTexture("_BumpMap", basaltN);
+                    if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", 1.45f);
+                    m.EnableKeyword("_NORMALMAP");
+                }
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.26f);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.08f);
+                if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 0f);
             }
-            m.SetFloat("_Smoothness", 0.26f);
-            m.SetFloat("_Metallic", 0.10f);
-            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 0f);
             _serpentCavernRockMat = m;
             return m;
         }
@@ -2967,6 +3017,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (sky != null) { foreach (var r in sky.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; rig.Sky = sky.transform; }
             var rays = ArenaPiece("arena_raios_luz", root, Vector3.zero, 0f, "Arena_GodRays");
             if (rays != null) { var rr = rays.GetComponentInChildren<Renderer>(); rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; rig.GodRays = rr; }
+            var crystalMpb = new MaterialPropertyBlock();
             for (int i = 0; i < ArenaBays; i++)
             {
                 float deg = i * 360f / ArenaBays; // 0° = norte (+Z); 180° = entrada sul
@@ -2979,11 +3030,40 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var cr = ArenaPiece("arena_cristal", root, outward * (ArenaWallRadius - ArenaPedestalFront) + Vector3.up * ArenaPedestalTop, deg * 7.3f, "Arena_NicheCrystal_" + i);
                 if (cr == null) continue;
                 var beam = new GameObject("BeamOrigin").transform; beam.SetParent(cr.transform, false); beam.position = cr.transform.position + Vector3.up * 2.6f;
-                // luz do cristal: rebate lilás no interior do nicho e realça o entalhe do arco (sem sombra; Forward+)
-                var inward = (root.position - cr.transform.position); inward.y = 0f; inward.Normalize();
-                var glow = ArenaLight(root, "Arena_NicheGlow_" + i, LightType.Point, root.InverseTransformPoint(cr.transform.position + Vector3.up * 3.4f + inward * 2.2f), Vector3.zero, new Color(0.66f, 0.56f, 1f), 3f, 8.5f);
-                glow.transform.SetParent(cr.transform, true);
-                rig.Niches.Add(new VaelArenaNiche { Index = rig.Niches.Count, AngleDeg = deg, Root = bay.transform, Crystal = cr.transform, BeamOrigin = beam, CrystalRenderers = cr.GetComponentsInChildren<Renderer>(true), Glow = glow, GlowBase = glow.intensity });
+
+                // Os 31 nichos passivos usam emissão HDR nos cristais (zero custo Forward+); só os 4 nichos diagonais ativos recebem luz real quente/fria!
+                bool isActiveDiagonal = Mathf.Abs(Mathf.DeltaAngle(deg, 40f)) < 1f
+                                     || Mathf.Abs(Mathf.DeltaAngle(deg, 130f)) < 1f
+                                     || Mathf.Abs(Mathf.DeltaAngle(deg, 220f)) < 1f
+                                     || Mathf.Abs(Mathf.DeltaAngle(deg, 310f)) < 1f;
+                bool northCool = Mathf.Cos(deg * Mathf.Deg2Rad) >= 0f;
+                Color crystalHdr = isActiveDiagonal
+                    ? (northCool ? new Color(0.45f, 1.15f, 1.85f) : new Color(1.65f, 0.98f, 0.38f))
+                    : new Color(0.36f, 0.44f, 1.32f);
+                var crystalRenderers = cr.GetComponentsInChildren<Renderer>(true);
+                foreach (var rend in crystalRenderers)
+                {
+                    if (rend == null) continue;
+                    var mats = rend.sharedMaterials;
+                    for (int s = 0; s < mats.Length; s++)
+                    {
+                        if (mats[s] == null || !mats[s].IsKeywordEnabled("_EMISSION")) continue;
+                        crystalMpb.Clear();
+                        rend.GetPropertyBlock(crystalMpb, s);
+                        crystalMpb.SetColor("_EmissionColor", crystalHdr);
+                        rend.SetPropertyBlock(crystalMpb, s);
+                    }
+                }
+
+                Light glow = null;
+                if (isActiveDiagonal)
+                {
+                    var inward = (root.position - cr.transform.position); inward.y = 0f; inward.Normalize();
+                    Color keyCol = northCool ? new Color(0.30f, 0.64f, 1.00f) : new Color(1.00f, 0.68f, 0.30f);
+                    glow = ArenaLight(root, "Arena_NicheGlow_" + i, LightType.Point, root.InverseTransformPoint(cr.transform.position + Vector3.up * 3.8f + inward * 3.0f), Vector3.zero, keyCol, 14f, 24f);
+                    glow.transform.SetParent(cr.transform, true);
+                }
+                rig.Niches.Add(new VaelArenaNiche { Index = rig.Niches.Count, AngleDeg = deg, Root = bay.transform, Crystal = cr.transform, BeamOrigin = beam, CrystalRenderers = crystalRenderers, Glow = glow, GlowBase = glow != null ? glow.intensity : 0f });
             }
             // vestíbulo (fora da câmara, céu aberto): piso com o círculo de retorno, 2 nichos de cada lado e o de fundo
             var vest = new GameObject("Arena_Vestibule").transform; vest.SetParent(root, false);
@@ -3014,24 +3094,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var cc = pil.gameObject.AddComponent<CapsuleCollider>(); cc.radius = 1.45f; cc.height = 8f; cc.center = new Vector3(0f, 4f, 0f);
                 w.ArenaPillars.Add(pil);
             }
-            // luz do cosmos: zênite sobre a mandala (sombras), 2 contraluzes altos (rim no herói e no boss), anel violeta nos nichos
-            rig.ZenithLight = ArenaLight(root, "Arena_ZenithLight", LightType.Spot, new Vector3(0f, 70f, 0f), Vector3.zero, new Color(0.78f, 0.84f, 1f), 900f, 120f, 38f, LightShadows.Soft);
-            ArenaLight(root, "Arena_RimLight_NE", LightType.Spot, new Vector3(22f, 34f, 30f), new Vector3(0f, 6f, -6f), new Color(0.62f, 0.7f, 1f), 520f, 90f, 50f);
-            ArenaLight(root, "Arena_RimLight_NW", LightType.Spot, new Vector3(-22f, 34f, 30f), new Vector3(0f, 6f, -6f), new Color(0.75f, 0.6f, 1f), 420f, 90f, 50f);
-            for (int i = 0; i < 8; i++)
-            {
-                float t0 = i / 8f * Mathf.PI * 2f;
-                ArenaLight(root, "Arena_RingLight_" + i, LightType.Point, new Vector3(Mathf.Sin(t0) * 31f, 12f, Mathf.Cos(t0) * 31f), Vector3.zero, new Color(0.62f, 0.55f, 1f), 7f, 22f);
-            }
-            // luz cósmica rasante na muralha (12 spots altos, de dentro para fora e para baixo): lê o entalhe dos arcos e pilastras
-            for (int i = 0; i < 12; i++)
-            {
-                float t0 = (i + 0.5f) * Mathf.PI * 2f / 12f; var d = new Vector3(Mathf.Sin(t0), 0f, Mathf.Cos(t0));
-                ArenaLight(root, "Arena_WallGrazer_" + i, LightType.Spot, d * 31f + Vector3.up * 24f, d * ArenaWallRadius + Vector3.up * 8.5f,
-                    i % 2 == 0 ? new Color(0.55f, 0.62f, 1f) : new Color(0.7f, 0.55f, 1f), 230f, 42f, 40f);
-            }
+            // Contraste dramático frio/quente: zênite dourado-âmbar no altar, rim ciano e índigo recortando Boss Vael (+ 4 nichos diagonais = 7 luzes totais vs 60 antes!)
+            rig.ZenithLight = ArenaLight(root, "Arena_ZenithLight", LightType.Spot, new Vector3(0f, 70f, 0f), Vector3.zero, new Color(1.00f, 0.88f, 0.66f), 980f, 120f, 34f, LightShadows.Soft);
+            ArenaLight(root, "Arena_RimLight_NE", LightType.Spot, new Vector3(22f, 34f, 30f), new Vector3(0f, 6f, -6f), new Color(0.26f, 0.88f, 1.00f), 620f, 90f, 48f);
+            ArenaLight(root, "Arena_RimLight_NW", LightType.Spot, new Vector3(-22f, 34f, 30f), new Vector3(0f, 6f, -6f), new Color(0.50f, 0.36f, 1.00f), 480f, 90f, 48f);
             rig.Init();
-            w.PlaceholderLog.Add("arena_boss_final: ARTE FINAL (nicho/cristal do Mayke, floor_circle, sky_ceiling)");
+            w.PlaceholderLog.Add("arena_boss_final: ARTE FINAL (nicho/cristal HDR + 7 luzes chave quente/frio)");
             return true;
         }
 
@@ -3045,7 +3113,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             new[] { -16f, -9f, 2.3f, 0.8f }, new[] { -12.5f, -6f, -0.6f, 0.8f }, new[] { -9.5f, -2.5f, 5.2f, 0.7f }, new[] { 3f, 10f, -4f, 0.8f },
             new[] { -9f, 1f, -6.4f, 1.2f }, new[] { -21f, -16f, -4.5f, 6.5f } // laje do fundo + pilha de sucata à esquerda
         };
-        public const float GlobMidZ = 6.0f, GlobFarZ = 60f, GlobFgZ = -5f;
+        public const float GlobMidZ = 12.0f, GlobFarZ = 60f, GlobFgZ = -5f;
 
         private static void BuildGlobArena(VaelMoraWorld w, Transform root)
         {
@@ -3060,7 +3128,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var l = GlobLedges[i];
                 Hidden(Sculpt(PrimitiveType.Cube, "Glob_WreckLedge_" + i, root, new Vector3((l[0] + l[1]) * 0.5f, l[2] - l[3] * 0.5f, 0f), new Vector3(l[1] - l[0], l[3], 6f), null, true));
             }
-            // camadas de paralaxe (perspectiva real: fundo longe anda menos que a frente; GlobMidZ = 6 m libera profundidade 3D real para o Rei Glob!)
+            // camadas de paralaxe (perspectiva real: fundo longe anda menos que a frente; GlobMidZ = 12 m evita sobrepor backWallZ = 4.6 m!)
             EnvPlane(root, "Glob_BG_Far", "glob_bg_far", new Vector3(3f, 4f, GlobFarZ), new Vector2(160f, 89f), true);
             EnvPlane(root, "Glob_BG_Mid", "glob_bg_mid", new Vector3(1f, 0.6f, GlobMidZ), new Vector2(52.5f, 29.3f), false);
             EnvPlane(root, "Glob_FG", "glob_fg", new Vector3(1f, -1f, GlobFgZ), new Vector2(54f, 30.2f), false);
@@ -3295,10 +3363,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             w.CrystalGuardian = g; w.CrystalGuardianShield = shield.transform;
             // Portal Dourado de Extração + Pedestal do Fragmento 2/7 (ativo após derrotar Vael; INTERACTABLE_VISUAL_GUARD)
             w.ArenaVictoryReturnPortal = BuildArenaVictoryReturnPortal(root);
-            // luz ambiente da arena (leitura das silhuetas)
-            var key = new GameObject("Arena_KeyLight").AddComponent<Light>(); key.transform.SetParent(root, false);
-            key.transform.localPosition = new Vector3(0f, 30f, -20f); key.transform.localRotation = Quaternion.Euler(55f, 20f, 0f);
-            key.type = LightType.Spot; key.spotAngle = 110f; key.range = 90f; key.intensity = 6f; key.color = new Color(0.85f, 0.9f, 1f);
+            // luz ambiente da arena greybox (desligada quando a arte final ativa já usa zênite quente + rims frio/índigo)
+            if (!ArenaArtActive)
+            {
+                var key = new GameObject("Arena_KeyLight").AddComponent<Light>(); key.transform.SetParent(root, false);
+                key.transform.localPosition = new Vector3(0f, 30f, -20f); key.transform.localRotation = Quaternion.Euler(55f, 20f, 0f);
+                key.type = LightType.Spot; key.spotAngle = 110f; key.range = 90f; key.intensity = 6f; key.color = new Color(0.85f, 0.9f, 1f);
+            }
             root.gameObject.SetActive(false);
         }
 

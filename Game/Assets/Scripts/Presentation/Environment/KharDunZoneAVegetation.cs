@@ -130,6 +130,7 @@ namespace PlanetDiscover.Presentation
                 var p = mono.transform.position;
                 keepOut.Add(new Vector4(p.x, p.z, CheckpointMonolithVisual.VegetationKeepOutRadius * CheckpointMonolithVisual.VegetationKeepOutRadius, 0f));
             }
+            bool frontierActive = IsFrontierActive();
             for (int t = 0; t < Types.Length && t < perType.Count; t++)
             {
                 var map = new Dictionary<long, List<Instance>>();
@@ -160,7 +161,7 @@ namespace PlanetDiscover.Presentation
                         var ins = l[i];
                         // Pos.y já vem assado a partir do KharDunZoneAHeightField no .bytes; evita reconstruir o heightfield
                         // por chunk ou disparar dezenas de milhares de Physics.Raycast síncronos no 1º frame de renderização.
-                        ins.Pos.y = ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y);
+                        ins.Pos.y = ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y, frontierActive);
                         float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
                         float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
                         c.M[i] = Matrix4x4.TRS(ins.Pos, Quaternion.Euler(tx, ins.Yaw, tz), Vector3.one * ins.Scale);
@@ -174,6 +175,21 @@ namespace PlanetDiscover.Presentation
             }
             PrepareShrubs();
             EnsureSolidRockColliders(perType, keepOut);
+        }
+
+        private bool IsFrontierActive()
+        {
+            var ext = FindFirstObjectByType<KharDunOpenFrontierExtension>();
+            return ext != null && (!gameObject.scene.IsValid() || ext.gameObject.scene == gameObject.scene);
+        }
+
+        /// <summary>Reancora instâncias externas e colisores de pedra após a Fronteira Aberta ser anexada.</summary>
+        public void RefreshForFrontier()
+        {
+            _chunks = null;
+            _shrubChunks = null;
+            _rockCollidersRoot = null;
+            EnsureBuilt();
         }
 
         public const string RockCollidersRootName = "ZA_Veg_RockColliders";
@@ -220,6 +236,7 @@ namespace PlanetDiscover.Presentation
             root.transform.SetParent(transform, false);
             _rockCollidersRoot = root;
             int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            bool frontierActive = IsFrontierActive();
             int count = 0;
 
             for (int t = 10; t <= 11 && t < Types.Length && t < perType.Count; t++)
@@ -239,7 +256,7 @@ namespace PlanetDiscover.Presentation
 
                     Vector3 pos = new Vector3(
                         ins.Pos.x,
-                        ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y),
+                        ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y, frontierActive),
                         ins.Pos.z);
                     float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
                     float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
@@ -263,12 +280,18 @@ namespace PlanetDiscover.Presentation
             return count;
         }
 
-        private static float ResolveGroundedY(float x, float z, float bakedY)
+        private static float ResolveGroundedY(float x, float z, float bakedY, bool frontierActive)
         {
             const float mapW = KharDunCenarioAGridData.Width * KharDunCenarioAGridData.TileSizeMeters;
             const float mapD = KharDunCenarioAGridData.Height * KharDunCenarioAGridData.TileSizeMeters;
             if (x >= 0f && x <= mapW && z >= 0f && z <= mapD)
                 return KharDunPhase1BiomeEnvironmentBuilder.SampleUnifiedGroundY(x, z) - 0.05f;
+            if (frontierActive
+                && !KharDunOpenFrontierWorldData.IsInsideCoreCenarioA(x, z, 0f)
+                && KharDunOpenFrontierWorldData.IsInsideFrontierBounds(x, z))
+            {
+                return KharDunOpenFrontierWorldData.SampleFrontierTerrainY(x, z) - 0.05f;
+            }
             return KharDunPhase1SkylineRules.LoweredOuterHeight(x, z, bakedY) - 0.05f;
         }
 

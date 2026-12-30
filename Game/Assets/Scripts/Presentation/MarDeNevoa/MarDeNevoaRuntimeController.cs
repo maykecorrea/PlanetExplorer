@@ -202,6 +202,19 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             DisposePlanetaryMonsters();
             _combatService?.Dispose();
             CleanupUnifiedMarDeNevoaHudSubscriptions();
+            if (_world != null)
+            {
+                var disposed = new HashSet<Material>();
+                for (int i = 0; i < _world.StormZones.Count; i++)
+                {
+                    var sv = _world.StormZones[i];
+                    if (sv == null) continue;
+                    if (sv.RingMaterial != null && disposed.Add(sv.RingMaterial))
+                        Destroy(sv.RingMaterial);
+                    if (sv.BoltMaterial != null && disposed.Add(sv.BoltMaterial))
+                        Destroy(sv.BoltMaterial);
+                }
+            }
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("mar_nevoa_modal", false);
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
@@ -328,39 +341,106 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
         {
             if (_world == null) return;
             float t = Time.time;
+
+            if (_world.StormFollowVfxRig != null && _heroActor != null)
+            {
+                _world.StormFollowVfxRig.position = new Vector3(_heroActor.position.x, _floorY, _heroActor.position.z);
+            }
+
+            if (_world.StormKeyLight != null)
+            {
+                float sheetPhase = Mathf.Repeat(t, 9.4f);
+                float sheetGlint = 0f;
+                if (sheetPhase > 8.85f && sheetPhase < 9.08f)
+                    sheetGlint = 0.36f * Mathf.Sin(((sheetPhase - 8.85f) / 0.23f) * Mathf.PI);
+                else if (sheetPhase > 9.14f && sheetPhase < 9.28f)
+                    sheetGlint = 0.20f * Mathf.Sin(((sheetPhase - 9.14f) / 0.14f) * Mathf.PI);
+                _world.StormKeyLight.intensity = _world.BaseStormKeyIntensity + sheetGlint;
+            }
+
             for (int i = 0; i < _world.StormZones.Count; i++)
             {
                 var sv = _world.StormZones[i];
                 int state = sv.Zone.EvaluateState(t);
+                float baseRadius = Mathf.Max(1f, sv.Zone.Radius);
                 if (state == 0)
                 {
                     if (sv.BoltColumn != null) sv.BoltColumn.SetActive(false);
                     if (sv.StrikeLight != null) sv.StrikeLight.intensity = 0f;
+                    if (sv.RingRenderer != null)
+                        sv.RingRenderer.transform.localScale = new Vector3(baseRadius, 1f, baseRadius);
                     if (sv.RingMaterial != null)
                     {
-                        sv.RingMaterial.SetColor("_BaseColor", new Color(0.16f, 0.44f, 0.66f, 0.5f));
-                        sv.RingMaterial.SetColor("_EmissionColor", new Color(0.10f, 0.36f, 0.56f) * 0.6f);
+                        if (sv.UsesEnergyFresnel)
+                        {
+                            sv.RingMaterial.SetColor("_Color", new Color(0.18f, 0.56f, 0.82f, 0.24f));
+                            sv.RingMaterial.SetColor("_RimColor", new Color(0.32f, 0.78f, 1.00f, 0.45f));
+                            sv.RingMaterial.SetFloat("_Alpha", 0.28f);
+                            sv.RingMaterial.SetFloat("_EmissionPower", 0.90f);
+                        }
+                        else
+                        {
+                            if (sv.RingMaterial.HasProperty("_BaseColor"))
+                                sv.RingMaterial.SetColor("_BaseColor", new Color(0.16f, 0.44f, 0.66f, 0.18f));
+                            if (sv.RingMaterial.HasProperty("_EmissionColor"))
+                                sv.RingMaterial.SetColor("_EmissionColor", new Color(0.10f, 0.36f, 0.56f) * 0.5f);
+                        }
                     }
                 }
                 else if (state == 1)
                 {
                     if (sv.BoltColumn != null) sv.BoltColumn.SetActive(false);
-                    float pulse = 0.7f + 0.3f * Mathf.Sin(t * 16f);
-                    if (sv.StrikeLight != null) sv.StrikeLight.intensity = 1.6f * pulse;
+                    float pulse = 0.70f + 0.30f * Mathf.Sin(t * 16f);
+                    float breath = 1f + 0.025f * Mathf.Sin(t * 12f);
+                    if (sv.StrikeLight != null) sv.StrikeLight.intensity = 1.8f * pulse;
+                    if (sv.RingRenderer != null)
+                        sv.RingRenderer.transform.localScale = new Vector3(baseRadius * breath, 1f, baseRadius * breath);
                     if (sv.RingMaterial != null)
                     {
-                        sv.RingMaterial.SetColor("_BaseColor", new Color(0.32f, 0.88f, 1.00f, 0.85f));
-                        sv.RingMaterial.SetColor("_EmissionColor", new Color(0.28f, 0.86f, 1.00f) * (2.2f * pulse));
+                        if (sv.UsesEnergyFresnel)
+                        {
+                            sv.RingMaterial.SetColor("_Color", new Color(0.30f, 0.88f, 1.00f, 0.62f));
+                            sv.RingMaterial.SetColor("_RimColor", new Color(1.00f, 0.96f, 0.72f, 1.00f));
+                            sv.RingMaterial.SetFloat("_Alpha", 0.50f + 0.38f * pulse);
+                            sv.RingMaterial.SetFloat("_EmissionPower", 1.80f + 1.50f * pulse);
+                        }
+                        else
+                        {
+                            if (sv.RingMaterial.HasProperty("_BaseColor"))
+                                sv.RingMaterial.SetColor("_BaseColor", new Color(0.32f, 0.88f, 1.00f, 0.32f));
+                            if (sv.RingMaterial.HasProperty("_EmissionColor"))
+                                sv.RingMaterial.SetColor("_EmissionColor", new Color(0.28f, 0.86f, 1.00f) * (1.8f * pulse));
+                        }
                     }
                 }
                 else
                 {
-                    if (sv.BoltColumn != null) sv.BoltColumn.SetActive(true);
-                    if (sv.StrikeLight != null) sv.StrikeLight.intensity = 8.5f;
+                    if (sv.BoltColumn != null)
+                    {
+                        sv.BoltColumn.SetActive(true);
+                        float jitterYaw = Mathf.Repeat(t * 260f + i * 73f, 360f);
+                        sv.BoltColumn.transform.localRotation = Quaternion.Euler(0f, jitterYaw, 0f);
+                    }
+                    float flash = 0.80f + 0.20f * Mathf.Sin(t * 52f + i * 2.1f);
+                    if (sv.StrikeLight != null) sv.StrikeLight.intensity = 8.5f * flash;
+                    if (sv.RingRenderer != null)
+                        sv.RingRenderer.transform.localScale = new Vector3(baseRadius * 1.04f, 1f, baseRadius * 1.04f);
                     if (sv.RingMaterial != null)
                     {
-                        sv.RingMaterial.SetColor("_BaseColor", new Color(0.92f, 0.98f, 1.00f, 1f));
-                        sv.RingMaterial.SetColor("_EmissionColor", new Color(0.68f, 0.94f, 1.00f) * 5.0f);
+                        if (sv.UsesEnergyFresnel)
+                        {
+                            sv.RingMaterial.SetColor("_Color", new Color(0.84f, 0.97f, 1.00f, 0.90f));
+                            sv.RingMaterial.SetColor("_RimColor", new Color(1.00f, 1.00f, 1.00f, 1.00f));
+                            sv.RingMaterial.SetFloat("_Alpha", 0.92f);
+                            sv.RingMaterial.SetFloat("_EmissionPower", 4.20f * flash);
+                        }
+                        else
+                        {
+                            if (sv.RingMaterial.HasProperty("_BaseColor"))
+                                sv.RingMaterial.SetColor("_BaseColor", new Color(0.92f, 0.98f, 1.00f, 0.38f));
+                            if (sv.RingMaterial.HasProperty("_EmissionColor"))
+                                sv.RingMaterial.SetColor("_EmissionColor", new Color(0.68f, 0.94f, 1.00f) * (3.6f * flash));
+                        }
                     }
                 }
             }

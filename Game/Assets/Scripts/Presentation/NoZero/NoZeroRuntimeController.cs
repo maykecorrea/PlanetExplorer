@@ -20,7 +20,7 @@ namespace PlanetDiscover.Presentation.NoZero
     /// <summary>
     /// Controlador Runtime AAA da <b>4ª Fase — Capítulo IV: Nó-Zero ("Jailbreak na Nostalgia")</b>
     /// (<c>Scene_NoZero.unity</c>):
-    /// - Constrói a megaestrutura cyberpunk-cósmica 400m × 400m via <see cref="NoZeroWorldBuilder"/> (4 Zonas:
+    /// - Constrói a megaestrutura cyberpunk-cósmica 1000m × 1000m (3 anéis giroscópicos concêntricos) via <see cref="NoZeroWorldBuilder"/> (4 Zonas:
     ///   04a Praça dos 11 Minutos → 04b Avenida dos Reflexos / Solenne → 04c Bastilha dos Servidores → 04d Torre do Metrônomo);
     /// - Recrutamento e combate acompanhado de <b>Rhea Voss (Quebradora de Sistemas)</b> com arma única <c>wpn_leg_quebradora</c>;
     /// - Enigma integrado <b>A Sinfonia dos Três Tempos</b> (3 Torres de Frequência Grave/Média/Aguda) + <b>Dilema Moral da Violinista Solenne</b> (3 vias);
@@ -146,7 +146,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
             }
 
-            // 1. Constrói a megaestrutura 3D completa de Nó-Zero (400m×400m, 4 zonas, anéis giroscópicos, fendas e 78 slots)
+            // 1. Constrói a megaestrutura 3D completa de Nó-Zero (1000m×1000m, 3 anéis giroscópicos concêntricos, 4 zonas, fendas e 68 slots)
             var builder = new NoZeroWorldBuilder();
             _world = builder.Build(transform);
 
@@ -401,6 +401,9 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             if (_world == null) return;
             float t = Time.time;
+
+            if (_world.LocalMoteCloud != null && _heroActor != null)
+                _world.LocalMoteCloud.position = new Vector3(_heroActor.position.x, _heroActor.position.y + 6f, _heroActor.position.z);
 
             for (int i = 0; i < _world.ConcentricGyroRings.Count; i++)
             {

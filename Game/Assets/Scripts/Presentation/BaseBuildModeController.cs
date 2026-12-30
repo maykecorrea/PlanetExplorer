@@ -344,8 +344,15 @@ namespace PlanetDiscover.Presentation
 
         private float GetSurfaceY(int tx, int tz)
         {
-            if (_surface != null && _session != null && _session.ActiveGrid != null)
-                return _surface.GetWorldSurfaceY(_session.ActiveGrid, tx, tz);
+            var grid = _session?.ActiveGrid;
+            if (_surface != null && grid != null)
+                return _surface.GetWorldSurfaceY(grid, tx, tz);
+            if (grid != null)
+            {
+                var cell = grid.PeekTile(tx, tz);
+                float h = Mathf.Max(0.25f, cell.Height * PlanetSurfaceRenderer.HeightStep);
+                return cell.Ground == GroundType.Water || cell.Ground == GroundType.LavaCrust ? 0.18f : h;
+            }
             return GroundY;
         }
 
@@ -555,11 +562,26 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                var plane = new Plane(Vector3.up, new Vector3(0f, GroundY, 0f));
+                float fallbackY = GroundY;
+                if (_session?.ActiveGrid != null)
+                    fallbackY = GetSurfaceY(Mathf.RoundToInt(_session.HeroWorldX), Mathf.RoundToInt(_session.HeroWorldZ));
+                var plane = new Plane(Vector3.up, new Vector3(0f, fallbackY, 0f));
                 if (!plane.Raycast(ray, out float dist)) return;
                 Vector3 p = ray.GetPoint(dist);
                 tx = Mathf.RoundToInt(p.x / PlanetSurfaceRenderer.TileScale);
                 tz = Mathf.RoundToInt(p.z / PlanetSurfaceRenderer.TileScale);
+                // Refinamento em 2 passos pela altura real do tile alvo (ex.: colinas/terraços)
+                float refinedY = GetSurfaceY(tx, tz);
+                if (Mathf.Abs(refinedY - fallbackY) > 0.05f)
+                {
+                    var refinedPlane = new Plane(Vector3.up, new Vector3(0f, refinedY, 0f));
+                    if (refinedPlane.Raycast(ray, out float refinedDist))
+                    {
+                        Vector3 rp = ray.GetPoint(refinedDist);
+                        tx = Mathf.RoundToInt(rp.x / PlanetSurfaceRenderer.TileScale);
+                        tz = Mathf.RoundToInt(rp.z / PlanetSurfaceRenderer.TileScale);
+                    }
+                }
             }
 
             if (_selected != null)

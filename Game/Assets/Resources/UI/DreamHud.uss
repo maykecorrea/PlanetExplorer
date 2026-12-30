@@ -391,7 +391,7 @@ Button.dreamhud-wake-btn {
     margin: 0 0 0 18px;
     flex-shrink: 0;
     border-radius: 13px;
-    background-color: rgba(16, 12, 38, 0.90);
+    background-color: rgba(15, 15, 15, 0.90);
     border-top-width: 1.5px;
     border-bottom-width: 1.5px;
     border-left-width: 1.5px;
@@ -410,7 +410,7 @@ Button.dreamhud-wake-btn {
 }
 
 Button.dreamhud-wake-btn:hover {
-    background-color: rgba(48, 30, 86, 0.96);
+    background-color: rgba(38, 38, 38, 0.96);
     border-top-color: rgb(255, 232, 152);
     border-bottom-color: rgb(66, 224, 255);
     color: rgb(255, 252, 236);

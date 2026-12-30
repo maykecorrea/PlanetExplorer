@@ -406,7 +406,8 @@ namespace PlanetDiscover.Presentation.Characters
                 mat.SetTexture("_MetallicGlossMap", metallic);
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 1.0f);
+                float mapSmoothness = IsSpecularMetalWeaponOrGoldKey(key) ? 0.88f : 0.72f;
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", mapSmoothness);
             }
             else
             {
@@ -443,6 +444,59 @@ namespace PlanetDiscover.Presentation.Characters
 
             MaterialCache[cacheKey] = mat;
             return mat;
+        }
+
+        private static bool IsSpecularMetalWeaponOrGoldKey(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return false;
+            string low = key.ToLowerInvariant();
+            // Mantém pets e malhas internas (UnderSuit) sob o limite fosco/acetinado.
+            if (low.StartsWith("pet_", StringComparison.Ordinal)
+                || low.EndsWith("_suit", StringComparison.Ordinal)
+                || low.Contains("undersuit"))
+                return false;
+
+            if (low.StartsWith("w1m_", StringComparison.Ordinal)
+                || low.StartsWith("w2m_", StringComparison.Ordinal)
+                || low.StartsWith("wpn_", StringComparison.Ordinal)
+                || low.StartsWith("weapon_", StringComparison.Ordinal)
+                || low.Contains("sob_coin"))
+                return true;
+
+            string[] tokens = low.Split(new[] { '_', '-', ' ', '/', '\\', '.' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                switch (tokens[i])
+                {
+                    case "sword":
+                    case "espada":
+                    case "blade":
+                    case "lamina":
+                    case "katana":
+                    case "sabre":
+                    case "axe":
+                    case "machado":
+                    case "lance":
+                    case "lanca":
+                    case "spear":
+                    case "dagger":
+                    case "adaga":
+                    case "mace":
+                    case "maca":
+                    case "hammer":
+                    case "martelo":
+                    case "halberd":
+                    case "alabarda":
+                    case "escudo":
+                    case "shield":
+                    case "egide":
+                    case "aegis":
+                    case "gold":
+                    case "ouro":
+                        return true;
+                }
+            }
+            return false;
         }
 
         private static Texture2D LoadFirstTexture(params string[] paths)

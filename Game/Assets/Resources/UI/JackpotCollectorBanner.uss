@@ -154,7 +154,7 @@
 
 #JackpotCollectorBannerHost .jcb-timer-pill--waiting {
     border-color: rgba(96, 224, 255, 0.68);
-    background-color: rgba(10, 26, 46, 0.92);
+    background-color: rgba(24, 24, 24, 0.92);
 }
 
 #JackpotCollectorBannerHost .jcb-timer-pill--urgent {

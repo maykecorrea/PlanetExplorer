@@ -194,6 +194,8 @@ Shader "PlanetDiscover/Environment/OpenWorldFrontierTerrain"
                 TEXTURE2D_PARAM(albedoTex, smp),
                 TEXTURE2D_PARAM(normalTex, nsmp),
                 float2 worldXZ,
+                float2 ddxXZ,
+                float2 ddyXZ,
                 float metersPerTile,
                 half antiTileBlend,
                 half normalScale,
@@ -205,13 +207,20 @@ Shader "PlanetDiscover/Environment/OpenWorldFrontierTerrain"
                 float2 uvB = Rot2(uvA, 0.78801, 0.61566) * 0.37 + float2(0.23, 0.71);
                 float2 uvC = Rot2(uvA, -0.57358, 0.81915) * 0.19 + float2(0.59, 0.17);
 
-                half3 a0 = SAMPLE_TEXTURE2D(albedoTex, smp, uvA).rgb;
-                half3 a1 = SAMPLE_TEXTURE2D(albedoTex, smp, uvB).rgb;
-                half3 a2 = SAMPLE_TEXTURE2D(albedoTex, smp, uvC).rgb;
+                float2 ddxA = ddxXZ * invS;
+                float2 ddyA = ddyXZ * invS;
+                float2 ddxB = Rot2(ddxA, 0.78801, 0.61566) * 0.37;
+                float2 ddyB = Rot2(ddyA, 0.78801, 0.61566) * 0.37;
+                float2 ddxC = Rot2(ddxA, -0.57358, 0.81915) * 0.19;
+                float2 ddyC = Rot2(ddyA, -0.57358, 0.81915) * 0.19;
+
+                half3 a0 = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvA, ddxA, ddyA).rgb;
+                half3 a1 = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvB, ddxB, ddyB).rgb;
+                half3 a2 = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvC, ddxC, ddyC).rgb;
                 albedo = lerp(a0, lerp(a1, a2, 0.38h), antiTileBlend);
 
-                half3 n0 = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvA), normalScale);
-                half3 n1 = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvB), normalScale * 0.85h);
+                half3 n0 = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvA, ddxA, ddyA), normalScale);
+                half3 n1 = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvB, ddxB, ddyB), normalScale * 0.85h);
                 normalTS = normalize(lerp(n0, n1, antiTileBlend * 0.75h) + half3(0.0h, 0.0h, 0.001h));
             }
 
@@ -219,11 +228,13 @@ Shader "PlanetDiscover/Environment/OpenWorldFrontierTerrain"
                 TEXTURE2D_PARAM(albedoTex, smp),
                 TEXTURE2D_PARAM(normalTex, nsmp),
                 float3 posWS,
+                float3 ddxPos,
+                float3 ddyPos,
                 half3 nWS,
                 float metersPerTile,
                 half normalScale,
                 out half3 albedo,
-                out half3 normalTS)
+                out half3 worldNormalOut)
             {
                 float invS = 1.0 / max(metersPerTile, 0.5);
                 half3 blend = abs(nWS);
@@ -234,14 +245,25 @@ Shader "PlanetDiscover/Environment/OpenWorldFrontierTerrain"
                 float2 uvY = posWS.xz * invS;
                 float2 uvZ = posWS.xy * invS;
 
-                albedo = SAMPLE_TEXTURE2D(albedoTex, smp, uvX).rgb * blend.x
-                       + SAMPLE_TEXTURE2D(albedoTex, smp, uvY).rgb * blend.y
-                       + SAMPLE_TEXTURE2D(albedoTex, smp, uvZ).rgb * blend.z;
+                float2 ddxX = ddxPos.zy * invS; float2 ddyX = ddyPos.zy * invS;
+                float2 ddxY = ddxPos.xz * invS; float2 ddyY = ddyPos.xz * invS;
+                float2 ddxZ = ddxPos.xy * invS; float2 ddyZ = ddyPos.xy * invS;
 
-                half3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvX), normalScale);
-                half3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvY), normalScale);
-                half3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvZ), normalScale);
-                normalTS = normalize(nx * blend.x + ny * blend.y + nz * blend.z + half3(0.0h, 0.0h, 0.001h));
+                albedo = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvX, ddxX, ddyX).rgb * blend.x
+                       + SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvY, ddxY, ddyY).rgb * blend.y
+                       + SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvZ, ddxZ, ddyZ).rgb * blend.z;
+
+                half3 tnX = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvX, ddxX, ddyX), normalScale);
+                half3 tnY = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvY, ddxY, ddyY), normalScale);
+                half3 tnZ = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvZ, ddxZ, ddyZ), normalScale);
+
+                // Whiteout world-space triplanar normal blending (sign-safe on vertical cliffs).
+                tnX = half3(tnX.xy + nWS.zy, abs(tnX.z) * nWS.x);
+                tnY = half3(tnY.xy + nWS.xz, abs(tnY.z) * nWS.y);
+                tnZ = half3(tnZ.xy + nWS.xy, abs(tnZ.z) * nWS.z);
+
+                worldNormalOut = normalize(
+                    tnX.zyx * blend.x + tnY.xzy * blend.y + tnZ.xyz * blend.z + half3(0.0h, 0.0001h, 0.0h));
             }
 
             float DistanceOutsideRect(float2 p, float4 r)
@@ -306,11 +328,29 @@ Shader "PlanetDiscover/Environment/OpenWorldFrontierTerrain"
                 half distFade = 1.0h - smoothstep(_DetailFadeDistance * 0.55, _DetailFadeDistance * 1.45, camDist) * 0.55h;
                 half normScale = _NormalStrength * distFade;
 
-                half3 aSand, nSand, aCracked, nCracked, aGravel, nGravel, aRock, nRock;
-                SampleAntiTiled(TEXTURE2D_ARGS(_SandMap, sampler_SandMap), TEXTURE2D_ARGS(_SandNormal, sampler_SandMap), input.positionWS.xz, _SandScale, antiTile, normScale, aSand, nSand);
-                SampleAntiTiled(TEXTURE2D_ARGS(_CrackedMap, sampler_SandMap), TEXTURE2D_ARGS(_CrackedNormal, sampler_SandMap), input.positionWS.xz, _CrackedScale, antiTile, normScale, aCracked, nCracked);
-                SampleAntiTiled(TEXTURE2D_ARGS(_GravelMap, sampler_SandMap), TEXTURE2D_ARGS(_GravelNormal, sampler_SandMap), input.positionWS.xz, _GravelScale, antiTile, normScale, aGravel, nGravel);
-                SampleTriplanar(TEXTURE2D_ARGS(_RockMap, sampler_SandMap), TEXTURE2D_ARGS(_RockNormal, sampler_SandMap), input.positionWS, nWS, _RockScale, normScale * 1.15h, aRock, nRock);
+                // Precompute world-space derivatives outside dynamic branches so mip selection stays exact.
+                float2 ddxXZ = ddx(input.positionWS.xz);
+                float2 ddyXZ = ddy(input.positionWS.xz);
+                float3 ddxPos = ddx(input.positionWS);
+                float3 ddyPos = ddy(input.positionWS);
+
+                half3 aSand = half3(0.0h, 0.0h, 0.0h);
+                half3 nSand = half3(0.0h, 0.0h, 1.0h);
+                half3 aCracked = half3(0.0h, 0.0h, 0.0h);
+                half3 nCracked = half3(0.0h, 0.0h, 1.0h);
+                half3 aGravel = half3(0.0h, 0.0h, 0.0h);
+                half3 nGravel = half3(0.0h, 0.0h, 1.0h);
+                half3 aRock = half3(0.0h, 0.0h, 0.0h);
+                half3 nRockWS = nWS;
+
+                UNITY_BRANCH if (w.r > 0.002h)
+                    SampleAntiTiled(TEXTURE2D_ARGS(_SandMap, sampler_SandMap), TEXTURE2D_ARGS(_SandNormal, sampler_SandMap), input.positionWS.xz, ddxXZ, ddyXZ, _SandScale, antiTile, normScale, aSand, nSand);
+                UNITY_BRANCH if (w.g > 0.002h)
+                    SampleAntiTiled(TEXTURE2D_ARGS(_CrackedMap, sampler_SandMap), TEXTURE2D_ARGS(_CrackedNormal, sampler_SandMap), input.positionWS.xz, ddxXZ, ddyXZ, _CrackedScale, antiTile, normScale, aCracked, nCracked);
+                UNITY_BRANCH if (w.b > 0.002h)
+                    SampleAntiTiled(TEXTURE2D_ARGS(_GravelMap, sampler_SandMap), TEXTURE2D_ARGS(_GravelNormal, sampler_SandMap), input.positionWS.xz, ddxXZ, ddyXZ, _GravelScale, antiTile, normScale, aGravel, nGravel);
+                UNITY_BRANCH if (w.a > 0.002h)
+                    SampleTriplanar(TEXTURE2D_ARGS(_RockMap, sampler_SandMap), TEXTURE2D_ARGS(_RockNormal, sampler_SandMap), input.positionWS, ddxPos, ddyPos, nWS, _RockScale, normScale * 1.15h, aRock, nRockWS);
 
                 aSand *= _SandTint.rgb;
                 aCracked *= _CrackedTint.rgb;
@@ -318,14 +358,18 @@ Shader "PlanetDiscover/Environment/OpenWorldFrontierTerrain"
                 aRock *= _RockTint.rgb;
 
                 // Height-blend orgânico
+                half4 activeMask = half4(
+                    w.r > 0.002h ? 1.0h : 0.0h,
+                    w.g > 0.002h ? 1.0h : 0.0h,
+                    w.b > 0.002h ? 1.0h : 0.0h,
+                    w.a > 0.002h ? 1.0h : 0.0h);
                 half4 heights = half4(FrontierLuma(aSand), FrontierLuma(aCracked), FrontierLuma(aGravel), FrontierLuma(aRock));
                 half4 hb = heights * _HeightBlend + w * 2.0h;
                 half hbMax = max(max(hb.x, hb.y), max(hb.z, hb.w)) - _BlendDepth;
-                half4 b = max(hb - hbMax, 0.0h) * saturate(w * 10.0h);
+                half4 b = max(hb - hbMax, 0.0h) * saturate(w * 10.0h) * activeMask;
                 b /= max(b.x + b.y + b.z + b.w, 0.001h);
 
                 half3 albedo = aSand * b.x + aCracked * b.y + aGravel * b.z + aRock * b.w;
-                half3 normalTS = normalize(nSand * b.x + nCracked * b.y + nGravel * b.z + nRock * b.w + half3(0.0h, 0.0h, 0.001h));
                 half smoothness = dot(b, half4(_SandSmoothness, _CrackedSmoothness, _GravelSmoothness, _RockSmoothness));
 
                 // Variação macro tonal (quebra horizontes repetidos)
@@ -342,18 +386,26 @@ Shader "PlanetDiscover/Environment/OpenWorldFrontierTerrain"
                     albedo = lerp(albedo, albedo * 0.45h + _CoreBlendColor.rgb * 0.55h, (half)coreT);
                 }
 
-                // Base ortonormal estável (sem depender de mesh.tangents)
+                // Base ortonormal alinhada ao UV mundial XZ (+X = T, +Z = B, +Y = N em terreno plano; sem depender de mesh.tangents).
                 float3 refAxis = abs(nWS.z) < 0.99h ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
-                float3 tangentWS = normalize(cross(refAxis, nWS));
-                float3 bitangentWS = cross(nWS, tangentWS);
+                float3 tangentWS = normalize(cross(nWS, refAxis));
+                float3 bitangentWS = normalize(cross(tangentWS, nWS));
                 half3x3 tangentToWorld = half3x3(tangentWS, bitangentWS, nWS);
+
+                // Combina normais planares em tangent-space com normal triplanar Whiteout em world-space (rocha/encostas).
+                half planarWeightSum = max(b.x + b.y + b.z, 0.0001h);
+                half3 planarNormalTS = normalize(
+                    (nSand * b.x + nCracked * b.y + nGravel * b.z) / planarWeightSum
+                    + half3(0.0h, 0.0h, 0.001h));
+                half3 planarWorldN = NormalizeNormalPerPixel(TransformTangentToWorld(planarNormalTS, tangentToWorld));
+                half3 worldNormal = NormalizeNormalPerPixel(lerp(planarWorldN, nRockWS, b.w));
 
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = saturate(albedo);
                 surfaceData.metallic = 0.0h;
                 surfaceData.specular = half3(0.0h, 0.0h, 0.0h);
                 surfaceData.smoothness = smoothness;
-                surfaceData.normalTS = normalTS;
+                surfaceData.normalTS = half3(0.0h, 0.0h, 1.0h);
                 surfaceData.emission = half3(0.0h, 0.0h, 0.0h);
                 surfaceData.occlusion = 1.0h;
                 surfaceData.alpha = 1.0h;
@@ -362,7 +414,7 @@ Shader "PlanetDiscover/Environment/OpenWorldFrontierTerrain"
                 inputData.positionWS = input.positionWS;
                 inputData.positionCS = input.positionCS;
                 inputData.tangentToWorld = tangentToWorld;
-                inputData.normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS, tangentToWorld));
+                inputData.normalWS = worldNormal;
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
             #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
                 inputData.shadowCoord = input.shadowCoord;

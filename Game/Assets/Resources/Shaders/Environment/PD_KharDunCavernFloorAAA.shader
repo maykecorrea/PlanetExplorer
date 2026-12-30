@@ -56,6 +56,7 @@ Shader "PlanetDiscover/KharDun/CavernFloorAAA"
         _TriplanarSlopeEnd("Slope Triplanar End (1-up)", Range(0.2,0.85)) = 0.42
         _PuddleStrength("Puddle Strength", Range(0,1)) = 0.68
         _PuddleThreshold("Puddle Coverage Threshold", Range(0.2,0.9)) = 0.56
+        _PuddleMaxY("Puddle Max World Y", Float) = 0.56
         _PuddleSmoothness("Puddle Smoothness", Range(0.5,1.0)) = 0.92
         _PuddleDarken("Puddle Albedo Darken", Range(0,0.6)) = 0.32
         _UseUV1AO("Use UV1.x as Vertex AO (0/1)", Float) = 0.0
@@ -106,6 +107,7 @@ Shader "PlanetDiscover/KharDun/CavernFloorAAA"
             half _TriplanarSlopeEnd;
             half _PuddleStrength;
             half _PuddleThreshold;
+            float _PuddleMaxY;
             half _PuddleSmoothness;
             half _PuddleDarken;
             float _UseUV1AO;
@@ -302,16 +304,21 @@ Shader "PlanetDiscover/KharDun/CavernFloorAAA"
                 half3 normalTS = normalize(nDry * b.x + nMoss * b.y + nRubble * b.z + nScorch * b.w + half3(0.0h, 0.0h, 0.001h));
                 half smoothness = dot(b, half4(_DryStoneSmoothness, _WetMossSmoothness, _RubbleSmoothness, _ScorchSmoothness));
 
-                // Poças úmidas realistas (apenas em áreas planas com WetMoss / umidade)
+                // Poças úmidas realistas restritas a áreas planas, baixas e úmidas (próximas à água, nunca em praças elevadas secas)
                 half flatMask = smoothstep(0.86h, 0.97h, upDot);
-                half puddleField = saturate(nMacro * 0.62h + nDetail * 0.38h + b.y * 0.32h - b.z * 0.18h);
-                half puddleMask = smoothstep(_PuddleThreshold, _PuddleThreshold + 0.12h, puddleField) * flatMask * _PuddleStrength;
+                half wetMask = smoothstep(0.32h, 0.52h, w.g);
+                half lowElevMask = 1.0h - smoothstep((half)(_PuddleMaxY - 0.16), (half)(_PuddleMaxY + 0.08), (half)input.positionWS.y);
+                half puddleField = saturate(nMacro * 0.48h + nDetail * 0.30h + b.y * 0.46h - b.z * 0.22h);
+                half puddleMask = smoothstep(_PuddleThreshold, _PuddleThreshold + 0.12h, puddleField) * flatMask * wetMask * lowElevMask * _PuddleStrength;
                 albedo *= lerp(1.0h, 1.0h - _PuddleDarken, puddleMask);
                 normalTS = normalize(lerp(normalTS, half3(0.0h, 0.0h, 1.0h), puddleMask * 0.88h));
                 smoothness = lerp(smoothness, _PuddleSmoothness, puddleMask);
 
-                // Veios minerais sutis na camada ScorchMineral
-                half vein = saturate((aScorch.b - aScorch.r) * 2.5h + (1.0h - CaveLuma(aScorch)) * 0.35h - 0.15h);
+                // Veios minerais sutis na camada ScorchMineral via fissura procedural + fendas escuras da textura
+                half fissureN = abs(NoiseCave(input.positionWS.xz * 0.42 + float2(3.1, -1.7)) * 2.0h - 1.0h);
+                half crackLine = 1.0h - smoothstep(0.03h, 0.16h, fissureN);
+                half creviceMask = smoothstep(0.55h, 0.90h, 1.0h - CaveLuma(aScorch));
+                half vein = saturate(crackLine * (0.45h + 0.55h * creviceMask));
                 half3 mineralEmit = _MineralGlowColor.rgb * (vein * b.w * _MineralGlowStrength);
 
                 albedo *= _BaseColor.rgb * _CavernTint.rgb * lerp(0.88h, 1.12h, nMacro);

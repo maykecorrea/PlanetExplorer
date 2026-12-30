@@ -150,6 +150,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private GameObject _dropInSlotsRoot;
         private GameObject _cosmosBackdropRoot;
         private Transform _horizonPlanetTransform;
+        private ReflectionProbe _plazaReflectionProbe;
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
         private PetCompanionController _petController;
@@ -261,6 +262,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             BuildCosmicSkyAndPlanetBackdrop();
             BuildCityBaseMesh();
             PopulateDropIn3DAssets();
+            BuildUrbanLandscapingAndLampLights();
+            BuildPlazaReflectionProbe();
             SpawnLivingCrowd();
             SpawnHeroAndPet();
             BindHeroTargetToExteriorNpcDrivers();
@@ -678,32 +681,56 @@ namespace PlanetDiscover.Presentation.AureaNexo
             RenderSettings.ambientGroundColor = new Color(0.20f, 0.23f, 0.30f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.02f, 0.03f, 0.07f);
-            RenderSettings.fogDensity = 0.00042f;
+            RenderSettings.fogColor = new Color(0.075f, 0.105f, 0.165f);
+            RenderSettings.fogDensity = 0.0012f;
             BiomeVisualPolishUtility.EnsureBiomePostVolume(transform, "AureaNexo_BiomePostVolume", BiomePostPreset.AureaNexo);
 
-            if (FindFirstObjectByType<Light>() == null)
+            Light sun = null;
+            var existingSunGo = GameObject.Find("Sun_AureaNexo_Astral");
+            if (existingSunGo != null) sun = existingSunGo.GetComponent<Light>();
+            if (sun == null)
+            {
+                var allLights = FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                for (int i = 0; i < allLights.Length; i++)
+                {
+                    if (allLights[i] != null && allLights[i].type == LightType.Directional && allLights[i].name != "Fill_AureaNexo_MoonSilver")
+                    {
+                        sun = allLights[i];
+                        break;
+                    }
+                }
+            }
+            if (sun == null)
             {
                 var sunGo = new GameObject("Sun_AureaNexo_Astral");
-                var sun = sunGo.AddComponent<Light>();
+                sun = sunGo.AddComponent<Light>();
                 sun.type = LightType.Directional;
                 sun.color = new Color(1.00f, 0.94f, 0.84f);
                 sun.intensity = 2.25f;
-                sun.shadows = LightShadows.Soft;
                 sunGo.transform.rotation = Quaternion.Euler(46f, -34f, 0f);
             }
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.82f;
+            sun.shadowBias = 0.04f;
+            sun.shadowNormalBias = 0.35f;
 
-            if (GameObject.Find("Fill_AureaNexo_MoonSilver") == null)
+            var existingFillGo = GameObject.Find("Fill_AureaNexo_MoonSilver");
+            Light fill;
+            if (existingFillGo == null)
             {
                 var fillGo = new GameObject("Fill_AureaNexo_MoonSilver");
                 fillGo.transform.SetParent(transform, false);
-                var fill = fillGo.AddComponent<Light>();
+                fill = fillGo.AddComponent<Light>();
                 fill.type = LightType.Directional;
                 fill.color = new Color(0.84f, 0.88f, 1.00f);
-                fill.intensity = 0.72f;
-                fill.shadows = LightShadows.None;
                 fillGo.transform.rotation = Quaternion.Euler(28f, 146f, 0f);
             }
+            else
+            {
+                fill = existingFillGo.GetComponent<Light>() ?? existingFillGo.AddComponent<Light>();
+            }
+            fill.intensity = 0.42f;
+            fill.shadows = LightShadows.None;
         }
 
         private void BuildCosmicSkyAndPlanetBackdrop()
@@ -790,32 +817,36 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 }
             }
 
+            // Hemisfério superior (eixo local +Z girado para +Y) com r=1400m fora do planeta abaixo (y=-720, r=620)
             var starsGo = new GameObject("VfxCosmicStarfield");
             starsGo.transform.SetParent(_cosmosBackdropRoot.transform, false);
+            starsGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             var ps = starsGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = true;
-            main.maxParticles = 750;
+            main.maxParticles = 900;
             main.startLifetime = 9999f;
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(1.4f, 4.4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(2.0f, 5.6f);
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.75f, 0.88f, 1.00f, 0.92f),
                 new Color(1.00f, 0.92f, 0.72f, 0.88f));
             var em = ps.emission;
             em.rateOverTime = 0f;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 750) });
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 900) });
             var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 900f;
-            shape.radiusThickness = 0.12f;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.radius = 1400f;
+            shape.radiusThickness = 0.08f;
             var psr = starsGo.GetComponent<ParticleSystemRenderer>();
             psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(2)
                 ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             ps.Play();
+
+            BuildPlazaAmbientDustMotes();
         }
 
         private void BuildCityBaseMesh()
@@ -886,6 +917,410 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
 
             Debug.Log($"[AureaNexo] {LastAssetLoadReport.CustomLoadedCount}/{LastAssetLoadReport.Slots.Count} modelos 3D reais carregados; {LastAssetLoadReport.ProxyActiveCount} proxies; {_stations.Count} estações/entradas [F] ativas.");
+        }
+
+        private void BuildPlazaAmbientDustMotes()
+        {
+            if (_cosmosBackdropRoot == null) return;
+            var motesGo = new GameObject("VfxPlazaGoldenDustMotes");
+            motesGo.transform.SetParent(_cosmosBackdropRoot.transform, false);
+            motesGo.transform.localPosition = new Vector3(0f, 4.5f, 0f);
+
+            var ps = motesGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.prewarm = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 140;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(5.0f, 9.0f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.25f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.00f, 0.88f, 0.52f, 0.55f),
+                new Color(0.75f, 0.96f, 1.00f, 0.42f));
+
+            var em = ps.emission;
+            em.rateOverTime = 20f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(72f, 8.5f, 72f);
+
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 0.22f;
+            noise.frequency = 0.35f;
+            noise.scrollSpeed = 0.18f;
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(1f, 0.78f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+
+            var psr = motesGo.GetComponent<ParticleSystemRenderer>();
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(0)
+                ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            ps.Play();
+        }
+
+        private void BuildPlazaReflectionProbe()
+        {
+            var old = GameObject.Find("AureaNexo_PlazaReflectionProbe");
+            if (old != null) SafeDestroy(old);
+
+            var go = new GameObject("AureaNexo_PlazaReflectionProbe");
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(0f, 14f, 0f);
+
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            probe.resolution = 128;
+            probe.size = new Vector3(420f, 160f, 420f);
+            probe.center = Vector3.zero;
+            probe.hdr = true;
+            probe.intensity = 1.0f;
+            probe.blendDistance = 8f;
+            probe.importance = 1;
+            probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
+            probe.backgroundColor = new Color(0.035f, 0.058f, 0.115f, 1f);
+            probe.farClipPlane = 1600f;
+
+            _plazaReflectionProbe = probe;
+            if (Application.isPlaying)
+                probe.RenderProbe();
+        }
+
+        private void BuildUrbanLandscapingAndLampLights()
+        {
+            if (_dropInSlotsRoot == null) return;
+
+            var landscapingRoot = new GameObject("AureaNexo_UrbanLandscaping");
+            landscapingRoot.transform.SetParent(_dropInSlotsRoot.transform, false);
+
+            // 1) Luzes Point quentes/ciano sem sombra nos postes existentes da Praça, Anel e Lanternas
+            // (espaçamento >= 11..126m mantém no máximo ~2 luzes por objeto -> seguro no URP Forward)
+            if (LastAssetLoadReport?.Slots != null)
+            {
+                for (int i = 0; i < LastAssetLoadReport.Slots.Count; i++)
+                {
+                    var ps = LastAssetLoadReport.Slots[i];
+                    if (ps?.RootObject == null || ps.Spec == null) continue;
+                    string id = ps.Spec.SlotId;
+                    if (string.IsNullOrEmpty(id)) continue;
+
+                    if (id.StartsWith("Prop_Plaza_Lamp_", StringComparison.Ordinal))
+                    {
+                        AttachShadowlessPointLight(ps.RootObject.transform, "LampLight_WarmGold",
+                            new Vector3(0f, 4.4f, 0f), new Color(1.00f, 0.80f, 0.46f), 2.6f, 13.5f);
+                    }
+                    else if (id.StartsWith("Prop_StarRing_Lamp_", StringComparison.Ordinal))
+                    {
+                        AttachShadowlessPointLight(ps.RootObject.transform, "LampLight_CoolCyanGold",
+                            new Vector3(0f, 4.6f, 0f), new Color(0.58f, 0.86f, 1.00f), 2.8f, 14.0f);
+                    }
+                    else if (id.StartsWith("Prop_Lantern_Apoth_", StringComparison.Ordinal))
+                    {
+                        AttachShadowlessPointLight(ps.RootObject.transform, "LanternLight_Apothecary",
+                            new Vector3(0f, 1.9f, 0f), new Color(0.38f, 0.96f, 0.78f), 2.1f, 10.5f);
+                    }
+                    else if (id.StartsWith("Prop_Lantern_Tavern_", StringComparison.Ordinal))
+                    {
+                        AttachShadowlessPointLight(ps.RootObject.transform, "LanternLight_Tavern",
+                            new Vector3(0f, 1.9f, 0f), new Color(1.00f, 0.68f, 0.34f), 2.1f, 10.5f);
+                    }
+                }
+            }
+
+            const string jacarandaPath = "Models/EnvironmentKit/Phase2/vm_jacaranda_tree";
+            const string willowPath = "Models/EnvironmentKit/Phase2/vm_tree_willow_glass";
+            const string bushPath = "Models/EnvironmentKit/Phase2/vm_lupine_bush";
+            const string lilyPath = "Models/EnvironmentKit/Phase2/vm_flower_glass_lily";
+            const string bannerPath = "Models/EnvironmentKit/Phase10/f10_wall_banner_standard";
+            const string brazierPath = "Models/EnvironmentKit/Phase1/int_standing_brazier_fire";
+
+            var jacarandaPrefab = Resources.Load<GameObject>(jacarandaPath);
+            var willowPrefab = Resources.Load<GameObject>(willowPath);
+            var bushPrefab = Resources.Load<GameObject>(bushPath);
+            var lilyPrefab = Resources.Load<GameObject>(lilyPath);
+            var bannerPrefab = Resources.Load<GameObject>(bannerPath);
+            var brazierPrefab = Resources.Load<GameObject>(brazierPath);
+
+            // 2) Anel verde da Praça Central (fora da trilha de multidão R=30.8m e fora dos portões Arch_StarGate)
+            for (int k = 0; k < 8; k++)
+            {
+                float treeDeg = 22.5f + k * 45f + (k % 2 == 0 ? -6.5f : 6.5f);
+                float treeRad = treeDeg * Mathf.Deg2Rad;
+                float tx = 34.8f * Mathf.Cos(treeRad);
+                float tz = 34.8f * Mathf.Sin(treeRad);
+                float ty = AureaNexoWorldData.SampleWalkableFloorY(tx, tz, out bool tOk);
+                if (tOk)
+                {
+                    bool useJacaranda = (k % 2 == 0);
+                    SpawnEnvKitProp(
+                        landscapingRoot.transform,
+                        useJacaranda ? jacarandaPrefab : willowPrefab,
+                        useJacaranda ? jacarandaPath : willowPath,
+                        $"Landscaping_PlazaTree_{k:00}",
+                        new Vector3(tx, ty, tz),
+                        yawDeg: treeDeg * 2.1f + 35f,
+                        targetHeight: useJacaranda ? 7.8f : 7.2f,
+                        embedY: 0.06f,
+                        castShadows: true);
+
+                    float bRad = (treeDeg + (k % 2 == 0 ? 2.4f : -2.4f)) * Mathf.Deg2Rad;
+                    float bx = 34.4f * Mathf.Cos(bRad);
+                    float bz = 34.4f * Mathf.Sin(bRad);
+                    SpawnEnvKitProp(landscapingRoot.transform, bushPrefab, bushPath,
+                        $"Landscaping_PlazaBush_{k:00}",
+                        new Vector3(bx, AureaNexoWorldData.SampleWalkableFloorY(bx, bz, out _), bz),
+                        yawDeg: treeDeg + 90f, targetHeight: 1.25f, embedY: 0.03f, castShadows: false);
+                }
+
+                // Flores de cristal ao lado das 8 jardineiras existentes (R=16.5m)
+                float pDeg = 22.5f + k * 45f;
+                float pRad = pDeg * Mathf.Deg2Rad;
+                float tanX = -Mathf.Sin(pRad);
+                float tanZ = Mathf.Cos(pRad);
+                float px = 16.5f * Mathf.Cos(pRad);
+                float pz = 16.5f * Mathf.Sin(pRad);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float fx = px + tanX * (side * 2.15f);
+                    float fz = pz + tanZ * (side * 2.15f);
+                    float fy = AureaNexoWorldData.SampleWalkableFloorY(fx, fz, out bool fOk);
+                    if (!fOk) continue;
+                    SpawnEnvKitProp(landscapingRoot.transform, lilyPrefab, lilyPath,
+                        $"Landscaping_PlanterLily_{k:00}_{(side < 0 ? "L" : "R")}",
+                        new Vector3(fx, fy, fz),
+                        yawDeg: pDeg + side * 40f, targetHeight: 0.85f, embedY: 0.02f, castShadows: false);
+                }
+            }
+
+            // 3) Os 8 Vales da Estrela (R=76.5m, ±5.2° do eixo mantendo corredor livre)
+            for (int k = 0; k < 8; k++)
+            {
+                float baseDeg = 22.5f + k * 45f;
+                float leftRad = (baseDeg - 5.2f) * Mathf.Deg2Rad;
+                float lx = 76.5f * Mathf.Cos(leftRad);
+                float lz = 76.5f * Mathf.Sin(leftRad);
+                float ly = AureaNexoWorldData.SampleWalkableFloorY(lx, lz, out bool lOk);
+                if (lOk)
+                {
+                    bool useWillow = (k % 2 == 1);
+                    SpawnEnvKitProp(
+                        landscapingRoot.transform,
+                        useWillow ? willowPrefab : jacarandaPrefab,
+                        useWillow ? willowPath : jacarandaPath,
+                        $"Landscaping_ValleyTree_{k:00}",
+                        new Vector3(lx, ly, lz),
+                        yawDeg: baseDeg + 20f,
+                        targetHeight: useWillow ? 6.2f : 6.6f,
+                        embedY: 0.06f,
+                        castShadows: true);
+                }
+
+                float rightRad = (baseDeg + 5.2f) * Mathf.Deg2Rad;
+                float rx = 76.5f * Mathf.Cos(rightRad);
+                float rz = 76.5f * Mathf.Sin(rightRad);
+                float ry = AureaNexoWorldData.SampleWalkableFloorY(rx, rz, out bool rOk);
+                if (rOk)
+                {
+                    SpawnEnvKitProp(landscapingRoot.transform, bushPrefab, bushPath,
+                        $"Landscaping_ValleyBush_{k:00}",
+                        new Vector3(rx, ry, rz),
+                        yawDeg: baseDeg + 140f, targetHeight: 1.35f, embedY: 0.03f, castShadows: false);
+                    float fx = 75.2f * Mathf.Cos(rightRad);
+                    float fz = 75.2f * Mathf.Sin(rightRad);
+                    SpawnEnvKitProp(landscapingRoot.transform, lilyPrefab, lilyPath,
+                        $"Landscaping_ValleyLily_{k:00}",
+                        new Vector3(fx, AureaNexoWorldData.SampleWalkableFloorY(fx, fz, out _), fz),
+                        yawDeg: baseDeg - 30f, targetHeight: 0.88f, embedY: 0.02f, castShadows: false);
+                }
+            }
+
+            // 4) Grande Avenida Circular Externa (R=177.5m, longe dos píeres Leste/Oeste e eixos diagonais)
+            for (int k = 0; k < 8; k++)
+            {
+                float oDeg = 22.5f + k * 45f;
+                float oRad = oDeg * Mathf.Deg2Rad;
+                float ox = 177.5f * Mathf.Cos(oRad);
+                float oz = 177.5f * Mathf.Sin(oRad);
+                float oy = AureaNexoWorldData.SampleWalkableFloorY(ox, oz, out bool oOk);
+                if (!oOk) continue;
+
+                bool useJacaranda = (k % 2 == 0);
+                SpawnEnvKitProp(
+                    landscapingRoot.transform,
+                    useJacaranda ? jacarandaPrefab : willowPrefab,
+                    useJacaranda ? jacarandaPath : willowPath,
+                    $"Landscaping_OuterTree_{k:00}",
+                    new Vector3(ox, oy, oz),
+                    yawDeg: oDeg + 70f,
+                    targetHeight: 8.2f,
+                    embedY: 0.06f,
+                    castShadows: true);
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float sRad = (oDeg + side * 4.0f) * Mathf.Deg2Rad;
+                    float sx = 176.5f * Mathf.Cos(sRad);
+                    float sz = 176.5f * Mathf.Sin(sRad);
+                    float sy = AureaNexoWorldData.SampleWalkableFloorY(sx, sz, out bool sOk);
+                    if (!sOk) continue;
+                    bool isBush = side < 0;
+                    SpawnEnvKitProp(
+                        landscapingRoot.transform,
+                        isBush ? bushPrefab : lilyPrefab,
+                        isBush ? bushPath : lilyPath,
+                        $"Landscaping_OuterFlora_{k:00}_{(isBush ? "B" : "L")}",
+                        new Vector3(sx, sy, sz),
+                        yawDeg: oDeg + side * 65f,
+                        targetHeight: isBush ? 1.40f : 0.92f,
+                        embedY: 0.03f,
+                        castShadows: false);
+                }
+            }
+
+            // 5) Estandartes Imperiais (Phase10) flanqueando os 8 Arch_StarGate + Cidadela e Contratos
+            for (int k = 0; k < 8; k++)
+            {
+                float gDeg = k * 45f;
+                float gRad = gDeg * Mathf.Deg2Rad;
+                float cg = Mathf.Cos(gRad);
+                float sg = Mathf.Sin(gRad);
+                float tanX = -sg;
+                float tanZ = cg;
+                float yawInward = Mathf.Atan2(-cg, -sg) * Mathf.Rad2Deg;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float bx = cg * 36.2f + tanX * (side * 7.2f);
+                    float bz = sg * 36.2f + tanZ * (side * 7.2f);
+                    float by = AureaNexoWorldData.SampleWalkableFloorY(bx, bz, out bool bOk);
+                    if (!bOk) continue;
+                    SpawnEnvKitProp(landscapingRoot.transform, bannerPrefab, bannerPath,
+                        $"Landscaping_StarGateBanner_{k:00}_{(side < 0 ? "L" : "R")}",
+                        new Vector3(bx, by, bz),
+                        yawDeg: yawInward, targetHeight: 4.6f, embedY: 0.0f, castShadows: true);
+                }
+            }
+            SpawnEnvKitProp(landscapingRoot.transform, bannerPrefab, bannerPath, "Landscaping_CitadelBanner_W",
+                new Vector3(-10.5f, AureaNexoWorldData.SampleWalkableFloorY(-10.5f, 108.5f, out _), 108.5f), 180f, 5.2f, 0f, true);
+            SpawnEnvKitProp(landscapingRoot.transform, bannerPrefab, bannerPath, "Landscaping_CitadelBanner_E",
+                new Vector3(10.5f, AureaNexoWorldData.SampleWalkableFloorY(10.5f, 108.5f, out _), 108.5f), 180f, 5.2f, 0f, true);
+            SpawnEnvKitProp(landscapingRoot.transform, bannerPrefab, bannerPath, "Landscaping_ContractsBanner_W",
+                new Vector3(-10.5f, AureaNexoWorldData.SampleWalkableFloorY(-10.5f, -108.5f, out _), -108.5f), 0f, 5.0f, 0f, true);
+            SpawnEnvKitProp(landscapingRoot.transform, bannerPrefab, bannerPath, "Landscaping_ContractsBanner_E",
+                new Vector3(10.5f, AureaNexoWorldData.SampleWalkableFloorY(10.5f, -108.5f, out _), -108.5f), 0f, 5.0f, 0f, true);
+
+            // 6) Braseiros flamejantes (Phase1) flanqueando escadarias da Cidadela/Contratos e portais cardeais
+            var brazierSpots = new (string name, float x, float z, bool addLight)[]
+            {
+                ("Landscaping_Brazier_Citadel_W",   -8.2f,  104.5f, true),
+                ("Landscaping_Brazier_Citadel_E",    8.2f,  104.5f, true),
+                ("Landscaping_Brazier_Contracts_W", -8.2f, -102.0f, true),
+                ("Landscaping_Brazier_Contracts_E",  8.2f, -102.0f, true),
+                ("Landscaping_Brazier_GateN_W",     -5.8f,   34.8f, false),
+                ("Landscaping_Brazier_GateN_E",      5.8f,   34.8f, false),
+                ("Landscaping_Brazier_GateS_W",     -5.8f,  -34.8f, false),
+                ("Landscaping_Brazier_GateS_E",      5.8f,  -34.8f, false),
+                ("Landscaping_Brazier_GateE_N",     34.8f,    5.8f, false),
+                ("Landscaping_Brazier_GateE_S",     34.8f,   -5.8f, false),
+                ("Landscaping_Brazier_GateW_N",    -34.8f,    5.8f, false),
+                ("Landscaping_Brazier_GateW_S",    -34.8f,   -5.8f, false),
+            };
+            for (int i = 0; i < brazierSpots.Length; i++)
+            {
+                var bs = brazierSpots[i];
+                float by = AureaNexoWorldData.SampleWalkableFloorY(bs.x, bs.z, out bool bOk);
+                if (!bOk) continue;
+                var brazierGo = SpawnEnvKitProp(landscapingRoot.transform, brazierPrefab, brazierPath, bs.name,
+                    new Vector3(bs.x, by, bs.z), yawDeg: 0f, targetHeight: 1.95f, embedY: 0.0f, castShadows: true);
+                if (bs.addLight && brazierGo != null)
+                {
+                    AttachShadowlessPointLight(brazierGo.transform, "BrazierLight_Warm",
+                        new Vector3(0f, 1.95f, 0f), new Color(1.00f, 0.58f, 0.22f), 2.0f, 10.0f);
+                }
+            }
+        }
+
+        private static void AttachShadowlessPointLight(Transform parent, string name, Vector3 localPos, Color color, float intensity, float range)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var lt = go.AddComponent<Light>();
+            lt.type = LightType.Point;
+            lt.color = color;
+            lt.intensity = intensity;
+            lt.range = range;
+            lt.shadows = LightShadows.None;
+            lt.renderMode = LightRenderMode.Auto;
+        }
+
+        private static GameObject SpawnEnvKitProp(
+            Transform parent,
+            GameObject prefab,
+            string resourcePath,
+            string name,
+            Vector3 worldPos,
+            float yawDeg,
+            float targetHeight,
+            float embedY,
+            bool castShadows)
+        {
+            if (prefab == null) return null;
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = worldPos;
+            root.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            var inst = Instantiate(prefab, root.transform);
+            inst.name = name + "_Mesh";
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+
+            var cols = inst.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null) SafeDestroy(cols[i]);
+            }
+
+            PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(inst, resourcePath);
+
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            if (renderers != null && renderers.Length > 0)
+            {
+                Bounds b = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+
+                if (targetHeight > 0.05f && b.size.y > 0.01f)
+                {
+                    float scaleFactor = Mathf.Clamp(targetHeight / b.size.y, 0.01f, 25f);
+                    inst.transform.localScale *= scaleFactor;
+                    b = renderers[0].bounds;
+                    for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+                }
+
+                float dy = (worldPos.y - embedY) - b.min.y;
+                if (Mathf.Abs(dy) > 0.002f && Mathf.Abs(dy) < 50f)
+                    inst.transform.position += new Vector3(0f, dy, 0f);
+
+                var shadowMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null)
+                        renderers[i].shadowCastingMode = shadowMode;
+                }
+            }
+            return root;
         }
 
         private void SpawnLivingCrowd()

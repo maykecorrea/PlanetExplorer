@@ -166,12 +166,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             c.a = 1f; return c;
         }
 
-        // ------------------------------------------------------------------ atmosfera: horizonte sem fim AAA + névoa ciano-azulada, gradação
-        public static readonly Color SurfaceFogDefault = new Color(0.55f, 0.70f, 0.60f);
-        public static readonly Color MapFog = new Color(0.36f, 0.42f, 0.50f);
+        // ------------------------------------------------------------------ atmosfera: horizonte sem fim AAA + névoa única alinhada ao SceneRuntimeController
+        public static readonly Color SurfaceFogDefault = new Color(0.54f, 0.70f, 0.60f);
+        public static readonly Color MapFog = SurfaceFogDefault;
+        public const float MapFogStart = 68f;
+        public const float MapFogEnd = 440f;
         private Volume _volume;
+        private VaelMoraSceneRuntimeController _runtimeCtrl;
         private void DressAtmosphere()
         {
+            _runtimeCtrl = World != null ? World.GetComponentInParent<VaelMoraSceneRuntimeController>() : null;
+
             HorizonVista = EndlessHorizonVistaController.Attach(
                 _root,
                 EndlessHorizonBiome.Phase2_VaelMoraEmeraldValley,
@@ -190,7 +195,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     RenderSettings.skybox = m;
                 }
             }
-            ApplyFog();
+            if (_runtimeCtrl == null)
+                ApplyFog();
             if (!DressAcidShader())
             {
                 var acid = FindDeep(World.SurfaceRoot, "Acid_River_Surface");
@@ -198,15 +204,19 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (am != null)
                     RealisticWaterSurfaceLibrary.ApplyColorPalette(am, RealisticWaterPreset.VaelMoraEmeraldGreen);
             }
-            var vgo = new GameObject("Map_GlobalVolume"); vgo.transform.SetParent(_root, false);
-            _volume = vgo.AddComponent<Volume>(); _volume.isGlobal = true; _volume.priority = 1f;
-            var prof = ScriptableObject.CreateInstance<VolumeProfile>();
-            var tm = prof.Add<Tonemapping>(true); tm.mode.value = TonemappingMode.ACES;
-            var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.value = -0.02f; ca.contrast.value = 7f; ca.saturation.value = 4f;
-            var bl = prof.Add<Bloom>(true); bl.threshold.value = EnchantedLookRules.CaveBloomThreshold; bl.intensity.value = 0.28f * GameSettingsManager.BloomIntensityScale; bl.scatter.value = EnchantedLookRules.CaveBloomScatter;
-            var vg = prof.Add<Vignette>(true); vg.intensity.value = 0.14f; vg.color.value = new Color(0.05f, 0.03f, 0.08f);
-            var smh = prof.Add<ShadowsMidtonesHighlights>(true); smh.shadows.value = new Vector4(0.92f, 0.9f, 1.08f, 0f); smh.highlights.value = new Vector4(1.04f, 1f, 0.96f, 0f);
-            _volume.sharedProfile = prof;
+            if (_runtimeCtrl == null)
+            {
+                // Fallback exclusivamente para capturas/testes sem VaelMoraSceneRuntimeController (prioridade 0.5 < 1.0)
+                var vgo = new GameObject("Map_GlobalVolume"); vgo.transform.SetParent(_root, false);
+                _volume = vgo.AddComponent<Volume>(); _volume.isGlobal = true; _volume.priority = 0.5f;
+                var prof = ScriptableObject.CreateInstance<VolumeProfile>();
+                var tm = prof.Add<Tonemapping>(true); tm.mode.value = TonemappingMode.ACES;
+                var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.value = -0.02f; ca.contrast.value = 7f; ca.saturation.value = 4f;
+                var bl = prof.Add<Bloom>(true); bl.threshold.value = EnchantedLookRules.CaveBloomThreshold; bl.intensity.value = 0.28f * GameSettingsManager.BloomIntensityScale; bl.scatter.value = EnchantedLookRules.CaveBloomScatter;
+                var vg = prof.Add<Vignette>(true); vg.intensity.value = 0.14f; vg.color.value = new Color(0.05f, 0.03f, 0.08f);
+                var smh = prof.Add<ShadowsMidtonesHighlights>(true); smh.shadows.value = new Vector4(0.92f, 0.9f, 1.08f, 0f); smh.highlights.value = new Vector4(1.04f, 1f, 0.96f, 0f);
+                _volume.sharedProfile = prof;
+            }
             foreach (var cam in Camera.allCameras)
             {
                 if (cam != null && cam.farClipPlane < EndlessHorizonVistaRules.MinFarClipMeters)
@@ -300,7 +310,9 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public static void ApplyFog()
         {
-            RenderSettings.fogColor = MapFog; RenderSettings.fogStartDistance = 65f; RenderSettings.fogEndDistance = 760f;
+            RenderSettings.fogColor = MapFog;
+            RenderSettings.fogStartDistance = MapFogStart;
+            RenderSettings.fogEndDistance = MapFogEnd;
         }
 
         private void BuildAnchors()
@@ -590,11 +602,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Focus != null)
             {
                 var f = Focus();
-                // labirinto 2D e arena do Vael trocam a névoa por outra (escura): aí o mapa não mexe e desliga a sua gradação
-                bool def = ColorClose(RenderSettings.fogColor, SurfaceFogDefault), surface = f.y > -100f && (def || ColorClose(RenderSettings.fogColor, MapFog));
-                if (surface && def) ApplyFog();
-                if (_volume != null) _volume.weight = surface ? 1f : 0f;
-                bool showOutdoor = surface && _outdoorVistaAllowed && !VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(f.x, f.z), 0f);
+                bool showOutdoor;
+                if (_runtimeCtrl != null)
+                {
+                    // SceneRuntimeController é o dono único de fog/Volume e faz o fade suave superfície <-> caverna (s < 0.72f)
+                    if (_volume != null) _volume.weight = 0f;
+                    showOutdoor = _runtimeCtrl.Mode == VmMode.Surface && f.y > -100f && _outdoorVistaAllowed;
+                }
+                else
+                {
+                    // Fallback sem SceneRuntimeController (capturas/testes isolados)
+                    bool surface = f.y > -100f && (ColorClose(RenderSettings.fogColor, SurfaceFogDefault) || ColorClose(RenderSettings.fogColor, MapFog));
+                    if (_volume != null) _volume.weight = surface ? 1f : 0f;
+                    showOutdoor = surface && _outdoorVistaAllowed && !VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(f.x, f.z), 0f);
+                }
                 if (HorizonVista != null) HorizonVista.SetVistaVisible(showOutdoor);
                 if (FoliageCarpet != null) FoliageCarpet.SetCarpetVisible(showOutdoor);
             }

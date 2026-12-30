@@ -180,7 +180,7 @@
 }
 
 .pd-tip-stat-cell--upgrade {
-    background-color: rgba(7, 30, 24, 0.76);
+    background-color: rgba(25, 25, 25, 0.76);
     border-color: rgba(58, 236, 146, 0.24);
     border-left-color: rgba(62, 246, 144, 0.92);
 }
@@ -213,7 +213,7 @@
 
 .pd-tip-stat-delta--up {
     color: rgba(64, 248, 148, 1);
-    background-color: rgba(14, 62, 38, 0.72);
+    background-color: rgba(50, 50, 50, 0.72);
 }
 
 .pd-tip-stat-delta--down {
@@ -223,7 +223,7 @@
 
 .pd-tip-stat-delta--neutral {
     color: rgba(132, 194, 228, 0.92);
-    background-color: rgba(14, 34, 56, 0.55);
+    background-color: rgba(31, 31, 31, 0.55);
 }
 
 /* ── Cartão de Passiva / Descrição Dourada ── */
@@ -393,7 +393,7 @@
 }
 
 .pd-3d-chip-btn:hover {
-    background-color: rgba(18, 52, 82, 0.96);
+    background-color: rgba(47, 47, 47, 0.96);
     border-color: rgba(86, 236, 255, 0.94);
     scale: 1.05 1.05;
 }
@@ -403,7 +403,7 @@
 }
 
 .pd-3d-chip-btn--active {
-    background-color: rgba(16, 74, 102, 0.95);
+    background-color: rgba(64, 64, 64, 0.95);
     border-color: rgba(86, 244, 255, 0.98);
     color: rgba(180, 252, 255, 1);
 }

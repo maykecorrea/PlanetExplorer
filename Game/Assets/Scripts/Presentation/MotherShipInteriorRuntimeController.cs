@@ -284,12 +284,21 @@ namespace PlanetDiscover.Presentation
         }
 
         private const string ShipCursorOwner = "mothership-modal";
+        private bool _savedMotherShipFog;
+        private bool _prevMsFogEnabled;
+        private FogMode _prevMsFogMode;
+        private Color _prevMsFogColor;
+        private float _prevMsFogDensity;
+        private Light _deck1KeyShadowSpot;
+        private Light _deck2KeyShadowSpot;
+        private Light _deck3KeyShadowSpot;
 
         private void OnDestroy()
         {
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+            RestoreMotherShipFog();
             if (_cabinRestFadeVeil != null)
             {
                 _cabinRestFadeVeil.RemoveFromHierarchy();
@@ -320,6 +329,16 @@ namespace PlanetDiscover.Presentation
                 _clickTargetRingMat = null;
             }
             _worldPrompt.Dispose();
+        }
+
+        private void RestoreMotherShipFog()
+        {
+            if (!_savedMotherShipFog) return;
+            RenderSettings.fog = _prevMsFogEnabled;
+            RenderSettings.fogMode = _prevMsFogMode;
+            RenderSettings.fogColor = _prevMsFogColor;
+            RenderSettings.fogDensity = _prevMsFogDensity;
+            _savedMotherShipFog = false;
         }
 
         private void Start()
@@ -381,6 +400,7 @@ namespace PlanetDiscover.Presentation
             if (createHud)
                 EnsureEventSystem();
             EnsureRoomsAndPropsBootstrapped();
+            EnsureMotherShipInteriorAtmosphereAndLighting();
             EnsureShipCheckpointVisualReady();
             if (createHud)
             {
@@ -655,6 +675,10 @@ namespace PlanetDiscover.Presentation
             if (_deck1RoomRoot != null) _deck1RoomRoot.SetActive(deck == MotherShipDeckLevel.Level1_Cockpit);
             if (_deck2RoomRoot != null) _deck2RoomRoot.SetActive(deck == MotherShipDeckLevel.Level2_EngineRoom);
             if (_deck3RoomRoot != null) _deck3RoomRoot.SetActive(deck == MotherShipDeckLevel.Level3_CrewQuarters);
+            ApplyDeckAtmosphereFog(deck);
+            if (_deck1KeyShadowSpot != null) _deck1KeyShadowSpot.enabled = deck == MotherShipDeckLevel.Level1_Cockpit;
+            if (_deck2KeyShadowSpot != null) _deck2KeyShadowSpot.enabled = deck == MotherShipDeckLevel.Level2_EngineRoom;
+            if (_deck3KeyShadowSpot != null) _deck3KeyShadowSpot.enabled = deck == MotherShipDeckLevel.Level3_CrewQuarters;
             if (DwarfWorkshopConditionalGroup != null)
             {
                 bool abandoned = _session?.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned;
@@ -3751,6 +3775,108 @@ namespace PlanetDiscover.Presentation
             if (go != null) go.SetActive(false);
         }
 
+        private void EnsureMotherShipInteriorAtmosphereAndLighting()
+        {
+            var deck1Parent = GameObject.Find("Deck1_Cockpit_Bridge") ?? (_deck1RoomRoot != null ? _deck1RoomRoot.transform.parent?.gameObject : null);
+            var deck2Parent = GameObject.Find("Deck2_EngineRoom_And_DwarfBay") ?? (_deck2RoomRoot != null ? _deck2RoomRoot.transform.parent?.gameObject : null);
+            var deck3Parent = GameObject.Find("Deck3_Kitchen_And_CrewQuarters") ?? (_deck3RoomRoot != null ? _deck3RoomRoot.transform.parent?.gameObject : null);
+
+            float d1X = MotherShipInteriorGridData.Deck1OffsetX;
+            float d2X = MotherShipInteriorGridData.Deck2OffsetX;
+            float d3X = MotherShipInteriorGridData.Deck3OffsetX;
+
+            if (deck1Parent != null)
+            {
+                ShipAlive.MotherShipAliveFx.AttachDeckReflectionProbe(deck1Parent.transform, MotherShipDeckLevel.Level1_Cockpit, new Vector3(d1X, 2.8f, 0.0f), new Vector3(18f, 8f, 20f), 1.45f);
+                _deck1KeyShadowSpot = EnsureDeckKeyShadowSpot("Deck1_KeyShadowSpot", deck1Parent.transform, new Vector3(d1X + 0.8f, 5.4f, 1.8f), new Vector3(d1X + 0.4f, 0.2f, 0.5f), new Color(0.76f, 0.92f, 1.00f), 26f, 18f, 78f, 0.65f);
+            }
+            if (deck2Parent != null)
+            {
+                ShipAlive.MotherShipAliveFx.AttachDeckReflectionProbe(deck2Parent.transform, MotherShipDeckLevel.Level2_EngineRoom, new Vector3(d2X, 3.0f, 5.5f), new Vector3(13f, 9f, 34f), 1.55f);
+                _deck2KeyShadowSpot = EnsureDeckKeyShadowSpot("Deck2_KeyShadowSpot", deck2Parent.transform, new Vector3(d2X + 0.4f, 6.2f, 8.2f), new Vector3(d2X - 0.2f, 0.3f, 5.2f), new Color(0.72f, 0.91f, 1.00f), 30f, 22f, 74f, 0.68f);
+            }
+            if (deck3Parent != null)
+            {
+                ShipAlive.MotherShipAliveFx.AttachDeckReflectionProbe(deck3Parent.transform, MotherShipDeckLevel.Level3_CrewQuarters, new Vector3(d3X, 2.8f, 1.5f), new Vector3(13f, 8f, 26f), 1.35f);
+                _deck3KeyShadowSpot = EnsureDeckKeyShadowSpot("Deck3_KeyShadowSpot", deck3Parent.transform, new Vector3(d3X - 0.4f, 5.8f, 4.8f), new Vector3(d3X + 0.6f, 0.5f, 3.8f), new Color(1.00f, 0.87f, 0.68f), 28f, 20f, 82f, 0.62f);
+            }
+
+            if (_deck1KeyShadowSpot != null) _deck1KeyShadowSpot.enabled = ActiveDeck == MotherShipDeckLevel.Level1_Cockpit;
+            if (_deck2KeyShadowSpot != null) _deck2KeyShadowSpot.enabled = ActiveDeck == MotherShipDeckLevel.Level2_EngineRoom;
+            if (_deck3KeyShadowSpot != null) _deck3KeyShadowSpot.enabled = ActiveDeck == MotherShipDeckLevel.Level3_CrewQuarters;
+
+            ApplyDeckAtmosphereFog(ActiveDeck);
+        }
+
+        private void ApplyDeckAtmosphereFog(MotherShipDeckLevel deck)
+        {
+            if (!_savedMotherShipFog)
+            {
+                _prevMsFogEnabled = RenderSettings.fog;
+                _prevMsFogMode = RenderSettings.fogMode;
+                _prevMsFogColor = RenderSettings.fogColor;
+                _prevMsFogDensity = RenderSettings.fogDensity;
+                _savedMotherShipFog = true;
+            }
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            switch (deck)
+            {
+                case MotherShipDeckLevel.Level1_Cockpit:
+                    RenderSettings.fogColor = new Color(0.035f, 0.055f, 0.095f, 1f);
+                    RenderSettings.fogDensity = 0.012f;
+                    break;
+                case MotherShipDeckLevel.Level3_CrewQuarters:
+                    RenderSettings.fogColor = new Color(0.062f, 0.048f, 0.036f, 1f);
+                    RenderSettings.fogDensity = 0.012f;
+                    break;
+                default:
+                    RenderSettings.fogColor = new Color(0.038f, 0.068f, 0.095f, 1f);
+                    RenderSettings.fogDensity = 0.013f;
+                    break;
+            }
+        }
+
+        private static Light EnsureDeckKeyShadowSpot(
+            string name,
+            Transform parent,
+            Vector3 pos,
+            Vector3 target,
+            Color col,
+            float intensity,
+            float range,
+            float spotAngle,
+            float shadowStrength)
+        {
+            Transform existing = parent.Find(name);
+            Light spot;
+            if (existing != null)
+            {
+                spot = existing.GetComponent<Light>() ?? existing.gameObject.AddComponent<Light>();
+            }
+            else
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                spot = go.AddComponent<Light>();
+            }
+
+            spot.transform.position = pos;
+            spot.transform.LookAt(target, Vector3.up);
+            spot.type = LightType.Spot;
+            spot.color = col;
+            spot.intensity = intensity;
+            spot.range = range;
+            spot.spotAngle = spotAngle;
+            spot.innerSpotAngle = spotAngle * 0.45f;
+            spot.shadows = LightShadows.Soft;
+            spot.shadowStrength = shadowStrength;
+            spot.shadowBias = 0.03f;
+            spot.shadowNormalBias = 0.25f;
+            return spot;
+        }
+
         private static void EnsurePointLight(string name, Transform parent, Vector3 pos, Color col, float intensity, float range)
         {
             if (GameObject.Find(name) != null) return;
@@ -3762,6 +3888,7 @@ namespace PlanetDiscover.Presentation
             l.color = col;
             l.intensity = intensity;
             l.range = range;
+            l.shadows = LightShadows.None;
         }
 
         // =========================================================================

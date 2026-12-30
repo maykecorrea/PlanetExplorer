@@ -23,7 +23,7 @@ namespace PlanetDiscover.Core.World
     /// </summary>
     public static class PlanetSurfaceGenerator
     {
-        public const int OpenWorldHalfTiles = 250; // 1000m x 1000m a 2m/tile
+        public const int OpenWorldHalfTiles = 250; // 800m x 800m a 1.60m/tile (alinhado a tnb_world.json)
         public const int ColonySafeHalfTiles = 16; // Miolo 33x33 preservado 100% intacto
 
         public static float Hash2D(int x, int z, int seed)

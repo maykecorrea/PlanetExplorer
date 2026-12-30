@@ -63,7 +63,12 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             DressShipyard(root, groundY, keepClear);
             DressNyrasMotherCanopyGarden(root, groundY, keepClear);
             DressAstralPinnacle(root, groundY, keepClear);
+            DressNorthEastLighthouseHeadland(root, groundY, keepClear);
+            DressSouthEastCove(root, groundY, keepClear);
         }
+
+        // Seaward wooden pier elevation: top plank deck ~+0.5m above shoreline while pilings reach seabed (-3.5m)
+        private static float HarborWaterPierY(float x, float z) => PortoLivreAnuWorldData.SeaLevelY + 0.25f;
 
         private static void DressOpenQuay(
             Transform root,
@@ -78,9 +83,10 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_wooden_pier", out PlanetaryDriveAssetSpec pier))
             {
-                SpawnCleared(host, pier, cx - 58f, cz - 72f, groundY, 180f, 3.8f, 0.35f);
-                SpawnCleared(host, pier, cx + 58f, cz - 72f, groundY, 180f, 3.8f, 0.35f);
-                SpawnCleared(host, pier, cx - 84f, cz - 28f, groundY, 90f, 3.6f, 0.35f);
+                // Pushed seaward past coast (baseY -2.26..-2.60m <= SeaLevelY -2.2m)
+                SpawnCleared(host, pier, cx - 58f, -424f, HarborWaterPierY, 180f, 3.8f, 1.55f);
+                SpawnCleared(host, pier, cx + 58f, -424f, HarborWaterPierY, 180f, 3.8f, 1.55f);
+                SpawnCleared(host, pier, -116f, -408f, HarborWaterPierY, 145f, 3.6f, 1.55f);
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_harbor_lantern", out PlanetaryDriveAssetSpec lantern))
@@ -89,6 +95,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnCleared(host, lantern, cx + 34f, cz - 62f, groundY, 0f, 3.8f, 0.05f, DefaultEmissiveClamp);
                 SpawnCleared(host, lantern, cx - 44f, cz + 18f, groundY, 0f, 3.8f, 0.05f, DefaultEmissiveClamp);
                 SpawnCleared(host, lantern, cx + 44f, cz + 18f, groundY, 0f, 3.8f, 0.05f, DefaultEmissiveClamp);
+                AddWarmLanternLight(host, "Light_QuayWest", cx - 34f, groundY(cx - 34f, cz - 62f) + 3.2f, cz - 62f, 2.8f, 20f);
+                AddWarmLanternLight(host, "Light_QuayEast", cx + 34f, groundY(cx + 34f, cz - 62f) + 3.2f, cz - 62f, 2.8f, 20f);
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_ancient_rotunda", out PlanetaryDriveAssetSpec rotunda))
@@ -133,8 +141,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_banyan_tree", out PlanetaryDriveAssetSpec banyan))
             {
-                SpawnCleared(host, banyan, cx - 92f, cz + 14f, groundY, 30f, 12.8f, 0.25f);
-                SpawnCleared(host, banyan, cx + 92f, cz + 14f, groundY, -45f, 12.8f, 0.25f);
+                // Shifted off the |z|<18m EW avenue corridor (was ±92, +14 -> culled!)
+                SpawnCleared(host, banyan, cx - 88f, cz + 28f, groundY, 30f, 12.8f, 0.25f);
+                SpawnCleared(host, banyan, cx + 88f, cz + 28f, groundY, -45f, 12.8f, 0.25f);
                 SpawnCleared(host, banyan, cx - 44f, cz + 88f, groundY, 120f, 11.6f, 0.25f);
                 SpawnCleared(host, banyan, cx + 44f, cz + 88f, groundY, -110f, 11.6f, 0.25f);
             }
@@ -224,8 +233,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_wooden_pier", out PlanetaryDriveAssetSpec pier))
             {
-                SpawnCleared(host, pier, cx - 102f, cz - 28f, groundY, 90f, 3.8f, 0.35f);
-                SpawnCleared(host, pier, cx - 102f, cz + 28f, groundY, 90f, 3.8f, 0.35f);
+                // Pushed seaward past western coast (baseY -2.40..-2.53m <= SeaLevelY -2.2m) & outside DockedShip_West KeepClear (30.6m)
+                SpawnCleared(host, pier, -428f, cz - 56f, HarborWaterPierY, 90f, 3.8f, 1.55f);
+                SpawnCleared(host, pier, -428f, cz + 38f, HarborWaterPierY, 90f, 3.8f, 1.55f);
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_banyan_tree", out PlanetaryDriveAssetSpec banyan))
@@ -253,9 +263,10 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_wooden_pier", out PlanetaryDriveAssetSpec pier))
             {
-                SpawnCleared(host, pier, cx + 104f, cz - 36f, groundY, -90f, 4.0f, 0.35f);
-                SpawnCleared(host, pier, cx + 104f, cz + 36f, groundY, -90f, 4.0f, 0.35f);
-                SpawnCleared(host, pier, cx + 68f, cz - 78f, groundY, 180f, 3.8f, 0.35f);
+                // Pushed seaward past eastern coast (baseY -2.56..-2.66m <= SeaLevelY -2.2m) & outside DockedShip_East KeepClear (30.6m)
+                SpawnCleared(host, pier, 428f, cz - 48f, HarborWaterPierY, -90f, 4.0f, 1.55f);
+                SpawnCleared(host, pier, 428f, cz + 48f, HarborWaterPierY, -90f, 4.0f, 1.55f);
+                SpawnCleared(host, pier, 418f, -110f, HarborWaterPierY, -115f, 3.8f, 1.55f);
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_harbor_lantern", out PlanetaryDriveAssetSpec lantern))
@@ -361,6 +372,176 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnCleared(host, balustrade, cx - 38f, cz - 54f, groundY, 0f, 2.1f, 0.06f);
                 SpawnCleared(host, balustrade, cx + 38f, cz - 54f, groundY, 0f, 2.1f, 0.06f);
             }
+        }
+
+        /// <summary>
+        /// NE headland overlook (225, 245) &amp; outer bluff (295, 185):
+        /// Sunset lighthouse beacon tower, overlook pavilion, banyan grove, and warm amber lanterns.
+        /// </summary>
+        private static void DressNorthEastLighthouseHeadland(
+            Transform root,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_08_NE_LighthouseHeadland");
+            if (host == null) return;
+
+            const float lx = 225f;
+            const float lz = 245f;
+            Color sunsetTint = new Color(1.00f, 0.88f, 0.72f, 1f);
+
+            // Tall lighthouse / overlook spire crowning the NE headland bluff
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_custom_golden_past_wing_obelisk", out PlanetaryDriveAssetSpec beacon))
+            {
+                SpawnCleared(host, beacon, lx, lz, groundY, -135f, 19.5f, 0.45f, DefaultEmissiveClamp, sunsetTint);
+                AddWarmLanternLight(host, "Light_NE_LighthouseBeacon", lx, groundY(lx, lz) + 17.5f, lz, 4.6f, 52f);
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_ancient_rotunda", out PlanetaryDriveAssetSpec rotunda))
+                SpawnCleared(host, rotunda, 206f, 202f, groundY, -135f, 11.8f, 0.30f, -1f, sunsetTint);
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_banyan_tree", out PlanetaryDriveAssetSpec banyan))
+            {
+                SpawnCleared(host, banyan, 256f, 224f, groundY, 20f, 14.5f, 0.35f, -1f, sunsetTint);
+                SpawnCleared(host, banyan, 268f, 262f, groundY, -55f, 13.0f, 0.35f, -1f, sunsetTint);
+                SpawnCleared(host, banyan, 294f, 192f, groundY, 95f, 14.2f, 0.35f, -1f, sunsetTint);
+                SpawnCleared(host, banyan, 182f, 266f, groundY, 145f, 12.6f, 0.35f, -1f, sunsetTint);
+                SpawnCleared(host, banyan, 312f, 162f, groundY, -110f, 12.2f, 0.35f, -1f, sunsetTint);
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_stairs_balustrade_4m", out PlanetaryDriveAssetSpec rail))
+            {
+                SpawnCleared(host, rail, 208f, 262f, groundY, 35f, 2.1f, 0.06f);
+                SpawnCleared(host, rail, 242f, 262f, groundY, -35f, 2.1f, 0.06f);
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_harbor_lantern", out PlanetaryDriveAssetSpec lantern))
+            {
+                float[,] pts = { { 196f, 222f }, { 246f, 232f }, { 274f, 188f }, { 212f, 266f } };
+                for (int i = 0; i < pts.GetLength(0); i++)
+                {
+                    float px = pts[i, 0];
+                    float pz = pts[i, 1];
+                    SpawnCleared(host, lantern, px, pz, groundY, 0f, 3.8f, 0.05f, DefaultEmissiveClamp, sunsetTint);
+                    if (i < 2)
+                        AddWarmLanternLight(host, $"Light_NE_Lantern_{i:00}", px, groundY(px, pz) + 3.2f, pz, 2.8f, 22f);
+                }
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_wall_banner_standard", out PlanetaryDriveAssetSpec banner))
+            {
+                SpawnCleared(host, banner, 212f, 228f, groundY, -135f, 5.4f, 0.06f, -1f, sunsetTint);
+                SpawnCleared(host, banner, 238f, 228f, groundY, -135f, 5.4f, 0.06f, -1f, sunsetTint);
+            }
+        }
+
+        /// <summary>
+        /// SE warm dune cove (255, -245):
+        /// Seaward fishing piers, stacked harbor crates, warm cove lanterns, gazebo, and coastal banyans.
+        /// </summary>
+        private static void DressSouthEastCove(
+            Transform root,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_09_SE_FishingCove");
+            if (host == null) return;
+
+            const float cx = 255f;
+            const float cz = -245f;
+            Color warmCove = new Color(1.00f, 0.86f, 0.68f, 1f);
+
+            // Seaward fishing piers entering sunset water (baseY -2.46..-2.61m <= SeaLevelY -2.2m)
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_wooden_pier", out PlanetaryDriveAssetSpec pier))
+            {
+                SpawnCleared(host, pier, 318f, -288f, HarborWaterPierY, -135f, 3.8f, 1.55f, -1f, warmCove);
+                SpawnCleared(host, pier, 296f, -310f, HarborWaterPierY, -135f, 3.6f, 1.55f, -1f, warmCove);
+            }
+
+            // Harbor cargo crates clustered near the SE fishing cove dock
+            if (!IsKeepClear(268f, -256f))
+                SpawnResourcePropGrounded(host, "SE_Crate_01", "Models/Hangar/Props/hangar_cargo_crate", 268f, -256f, groundY, 22f, 2.8f);
+            if (!IsKeepClear(274f, -252f))
+                SpawnResourcePropGrounded(host, "SE_Crate_02", "Models/Hangar/Props/hangar_cargo_crate", 274f, -252f, groundY, -18f, 2.2f);
+            if (!IsKeepClear(282f, -264f))
+                SpawnResourcePropGrounded(host, "SE_Crate_03", "Models/Hangar/Props/hangar_cargo_crate", 282f, -264f, groundY, 40f, 2.6f);
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_ancient_rotunda", out PlanetaryDriveAssetSpec gazebo))
+                SpawnCleared(host, gazebo, cx - 22f, cz + 28f, groundY, 135f, 11.2f, 0.25f, -1f, warmCove);
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_custom_porto_livre_fountain_plaza", out PlanetaryDriveAssetSpec fountain))
+                SpawnCleared(host, fountain, cx + 6f, cz + 10f, groundY, 0f, 5.2f, 0.14f, DefaultEmissiveClamp, warmCove);
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_banyan_tree", out PlanetaryDriveAssetSpec banyan))
+            {
+                SpawnCleared(host, banyan, 212f, -256f, groundY, 45f, 13.4f, 0.30f, -1f, warmCove);
+                SpawnCleared(host, banyan, 272f, -198f, groundY, -35f, 12.8f, 0.30f, -1f, warmCove);
+                SpawnCleared(host, banyan, 222f, -206f, groundY, 115f, 11.8f, 0.30f, -1f, warmCove);
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_harbor_lantern", out PlanetaryDriveAssetSpec lantern))
+            {
+                float[,] pts = { { 286f, -254f }, { 264f, -274f }, { 244f, -234f }, { 296f, -276f } };
+                for (int i = 0; i < pts.GetLength(0); i++)
+                {
+                    float px = pts[i, 0];
+                    float pz = pts[i, 1];
+                    SpawnCleared(host, lantern, px, pz, groundY, 0f, 3.8f, 0.05f, DefaultEmissiveClamp, warmCove);
+                    if (i < 2)
+                        AddWarmLanternLight(host, $"Light_SE_Lantern_{i:00}", px, groundY(px, pz) + 3.2f, pz, 2.8f, 22f);
+                }
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_wall_banner_standard", out PlanetaryDriveAssetSpec banner))
+            {
+                SpawnCleared(host, banner, 260f, -234f, groundY, -45f, 5.2f, 0.06f, -1f, warmCove);
+                SpawnCleared(host, banner, 236f, -258f, groundY, 45f, 5.2f, 0.06f, -1f, warmCove);
+            }
+        }
+
+        private static void AddWarmLanternLight(Transform parent, string name, float x, float y, float z, float intensity, float range)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(x, y, z);
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(1.00f, 0.72f, 0.36f, 1f);
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
+        }
+
+        private static void SpawnResourcePropGrounded(
+            Transform parent, string name, string resourcePath,
+            float x, float z, Func<float, float, float> sampleY,
+            float yawDeg, float targetHeightMeters)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath);
+            if (prefab == null) return;
+            var go = UnityEngine.Object.Instantiate(prefab, parent, false);
+            go.name = name;
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            go.transform.localScale = Vector3.one;
+            PlanetaryDriveKitDresserBase.StripColliders(go);
+
+            var rends = go.GetComponentsInChildren<Renderer>(true);
+            float gy = sampleY != null ? sampleY(x, z) : 0f;
+            if (rends != null && rends.Length > 0)
+            {
+                Bounds b = rends[0].bounds;
+                for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+                float h = Mathf.Max(0.05f, b.size.y);
+                float s = Mathf.Clamp(targetHeightMeters / h, 0.05f, 12f);
+                go.transform.localScale = Vector3.one * s;
+                go.transform.position = new Vector3(x, gy - b.min.y * s - 0.06f, z);
+            }
+            else
+            {
+                go.transform.position = new Vector3(x, gy, z);
+            }
+            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(go, "PortoLivreAnu");
         }
 
         private static void EnsureKeepClearCache()

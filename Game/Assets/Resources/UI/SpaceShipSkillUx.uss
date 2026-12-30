@@ -145,7 +145,7 @@
     -unity-font-style: bold;
     padding: 2px 8px;
     border-radius: 9px;
-    background-color: rgba(20, 92, 78, 0.42);
+    background-color: rgba(76, 76, 76, 0.42);
     border-width: 1px;
     border-color: rgba(92, 242, 200, 0.48);
     margin-right: 8px;
@@ -668,7 +668,7 @@
 
 .story-result-btn--cyan {
     border-color: #48E0FF;
-    background-color: rgba(12, 54, 78, 0.92);
+    background-color: rgba(47, 47, 47, 0.92);
     color: #DCF8FF;
 }
 

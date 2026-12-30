@@ -155,7 +155,7 @@ namespace PlanetDiscover.Presentation.Vfx
             probe.customBakedTexture = GetOrCreateHangarStudioCubemap();
             probe.size = boxSize;
             probe.intensity = intensity;
-            probe.boxProjection = false;
+            probe.boxProjection = true;
             probe.importance = 5;
             probe.blendDistance = 2.0f;
             return probe;

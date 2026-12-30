@@ -229,7 +229,7 @@ namespace PlanetDiscover.Core.Story
             Add("Z1_Basalt_EntryN", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_basalt_columns", 167.2f, 30.0f, 15f, 3.8f, -0.10f);
             Add("Z1_Stalagmite_EntryS", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_stalagmite_a", 166.7f, 35.7f, -35f, 3.2f, -0.08f);
+                "Models/KharDun/prop_stalagmite_a", 168.4f, 35.6f, -35f, 3.2f, -0.08f);
             Add("Z1_Pillar_RuinedEastA", Z1, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/pilar_anu_quebrado", 163.4f, 29.2f, 25f, 3.4f);
             Add("Z1_Pillar_RuinedEastB", Z1, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,

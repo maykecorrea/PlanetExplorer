@@ -177,7 +177,7 @@ namespace PlanetDiscover.Presentation.Environment
             var m = new Material(_shLit) { name = key };
             var diff = LoadTex(coco ? "coconut_palm_frond_diff_2k" : "date_palm_frond_diff_2k");
             if (diff != null) { if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", diff); if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", diff); }
-            Color tint = new Color(1.24f, 1.26f, 0.98f);
+            Color tint = new Color(0.98f, 1.00f, 0.78f);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
             if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.22f);
@@ -272,27 +272,27 @@ namespace PlanetDiscover.Presentation.Environment
         // =========================================================================
         // ASSETS DO MAYKE (drive_prop_01..16): props estilizados, ~2 unidades no maior eixo
         // =========================================================================
-        // Texturas dos props do Mayke sao escuras (media ~35-80); sem ganho viravam "caixas pretas" no sol do deserto.
+        // Normalizado para conservação de energia PBR (todos os canais <= 1.0f) preservando a temperatura de cada material.
         private static Color DriveTint(string id)
         {
             switch (id)
             {
-                case "01": return new Color(1.30f, 1.28f, 1.25f); // iron gantry
-                case "02": return new Color(1.22f, 1.18f, 1.12f); // lantern
-                case "03": return new Color(1.18f, 1.22f, 1.28f); // crystal cluster
-                case "04": return new Color(1.85f, 1.72f, 1.56f); // basalt columns (lift dark charcoal albedo)
-                case "05": return new Color(1.12f, 1.12f, 1.06f); // mossy boulders
-                case "06": return new Color(1.08f, 1.00f, 0.90f); // desert stalagmite mounds
+                case "01": return new Color(1.00f, 0.98f, 0.96f); // iron gantry
+                case "02": return new Color(1.00f, 0.97f, 0.92f); // lantern
+                case "03": return new Color(0.92f, 0.95f, 1.00f); // crystal cluster
+                case "04": return new Color(1.00f, 0.93f, 0.84f); // basalt columns
+                case "05": return new Color(1.00f, 1.00f, 0.95f); // mossy boulders
+                case "06": return new Color(1.00f, 0.93f, 0.83f); // desert stalagmite mounds
                 case "07": case "10": case "11":
-                    return new Color(1.95f, 1.80f, 1.58f); // lajes/plataformas escuras -> arenito
+                    return new Color(1.00f, 0.92f, 0.81f); // lajes/plataformas -> arenito
                 case "08": case "09":
-                    return new Color(1.75f, 1.64f, 1.48f); // weathered dark sandstone/basalt slabs & stairs
-                case "12": return new Color(1.02f, 0.96f, 0.88f); // tall desert spire stalagmites
-                case "13": return new Color(1.05f, 0.95f, 1.28f); // mystic blue-violet mushrooms
-                case "14": return new Color(1.08f, 1.22f, 0.98f); // lush alien ferns & roots
-                case "15": return new Color(1.15f, 1.12f, 1.06f); // carved stone water basin
-                case "16": return new Color(1.28f, 1.24f, 1.18f); // ceremonial hexagonal altar
-                default: return new Color(1.15f, 1.12f, 1.08f);
+                    return new Color(1.00f, 0.94f, 0.85f); // weathered dark sandstone/basalt slabs & stairs
+                case "12": return new Color(1.00f, 0.94f, 0.86f); // tall desert spire stalagmites
+                case "13": return new Color(0.82f, 0.74f, 1.00f); // mystic blue-violet mushrooms
+                case "14": return new Color(0.89f, 1.00f, 0.80f); // lush alien ferns & roots
+                case "15": return new Color(1.00f, 0.97f, 0.92f); // carved stone water basin
+                case "16": return new Color(1.00f, 0.97f, 0.92f); // ceremonial hexagonal altar
+                default: return new Color(1.00f, 0.97f, 0.94f);
             }
         }
 
@@ -474,7 +474,7 @@ namespace PlanetDiscover.Presentation.Environment
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = GetOrCreatePbrMat("Mat_RuinPatioStone", "patio_stone_diff_2k", "patio_stone_nor_2k", new Color(1.0f, 0.98f, 0.95f), 0.16f);
             mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            mr.receiveShadows = true;
         }
 
         private static Mesh BuildPatioBoxMesh(float w, float d, float t, float uvMeters)
@@ -645,7 +645,7 @@ namespace PlanetDiscover.Presentation.Environment
             string m = modelName.ToLowerInvariant();
 
             if (m.StartsWith("ruin_vm_"))
-                return GetOrCreatePbrMat("Mat_RuinSandstone", "modular_fort_01_wall_diff_2k", "modular_fort_01_wall_nor_gl_2k", new Color(1.02f, 0.94f, 0.80f), 0.20f);
+                return GetOrCreatePbrMat("Mat_RuinSandstone", "modular_fort_01_wall_diff_2k", "modular_fort_01_wall_nor_gl_2k", new Color(1.00f, 0.92f, 0.78f), 0.20f);
 
             if (m.StartsWith("drive_prop_"))
             {
@@ -679,11 +679,11 @@ namespace PlanetDiscover.Presentation.Environment
                 if (m.Contains("coqueiro"))
                 {
                     return isFrond
-                        ? GetOrCreatePbrMat("Mat_CocoFrond", "coconut_palm_frond_diff_2k", "coconut_palm_frond_nor_gl_2k", new Color(1.08f, 1.15f, 0.90f), 0.26f, 0f, false, true)
+                        ? GetOrCreatePbrMat("Mat_CocoFrond", "coconut_palm_frond_diff_2k", "coconut_palm_frond_nor_gl_2k", new Color(0.94f, 1.00f, 0.78f), 0.26f, 0f, false, true)
                         : GetOrCreatePbrMat("Mat_CocoBark", "palm_tree_bark_diff_2k", "palm_tree_bark_nor_gl_2k", Color.white, 0.18f);
                 }
                 return isFrond
-                    ? GetOrCreatePbrMat("Mat_DateFrond", "date_palm_frond_diff_2k", "date_palm_frond_nor_gl_2k", new Color(1.08f, 1.15f, 0.90f), 0.26f, 0f, false, true)
+                    ? GetOrCreatePbrMat("Mat_DateFrond", "date_palm_frond_diff_2k", "date_palm_frond_nor_gl_2k", new Color(0.94f, 1.00f, 0.78f), 0.26f, 0f, false, true)
                     : GetOrCreatePbrMat("Mat_DateBark", "palm_bark_diff_2k", "palm_bark_nor_gl_2k", Color.white, 0.18f);
             }
 
@@ -743,15 +743,15 @@ namespace PlanetDiscover.Presentation.Environment
             }
 
             if (m.Contains("cliff_namaqualand_01"))
-                return GetOrCreatePbrMat("Mat_CliffNamaq01", "namaqualand_cliff_01_diff_2k", "namaqualand_cliff_01_nor_gl_2k", new Color(1.06f, 0.98f, 0.90f), 0.18f, 0f, false, true);
+                return GetOrCreatePbrMat("Mat_CliffNamaq01", "namaqualand_cliff_01_diff_2k", "namaqualand_cliff_01_nor_gl_2k", new Color(1.00f, 0.92f, 0.85f), 0.18f, 0f, false, true);
             if (m.Contains("cliff_namaqualand_02"))
-                return GetOrCreatePbrMat("Mat_CliffNamaq02", "namaqualand_cliff_02_diff_2k", "namaqualand_cliff_02_nor_gl_2k", new Color(1.06f, 0.98f, 0.90f), 0.18f, 0f, false, true);
+                return GetOrCreatePbrMat("Mat_CliffNamaq02", "namaqualand_cliff_02_diff_2k", "namaqualand_cliff_02_nor_gl_2k", new Color(1.00f, 0.92f, 0.85f), 0.18f, 0f, false, true);
             if (m.Contains("cliff_coastal"))
-                return GetOrCreatePbrMat("Mat_CliffCoastal", "coastal_cliff_01_diff_2k", "coastal_cliff_01_nor_gl_2k", new Color(1.06f, 0.98f, 0.90f), 0.20f, 0f, false, true);
+                return GetOrCreatePbrMat("Mat_CliffCoastal", "coastal_cliff_01_diff_2k", "coastal_cliff_01_nor_gl_2k", new Color(1.00f, 0.92f, 0.85f), 0.20f, 0f, false, true);
             if (m.Contains("rock_face_01"))
-                return GetOrCreatePbrMat("Mat_RockFace01", "rock_face_01_diff_2k", "rock_face_01_nor_gl_2k", new Color(1.05f, 0.98f, 0.90f), 0.22f, 0f, false, true);
+                return GetOrCreatePbrMat("Mat_RockFace01", "rock_face_01_diff_2k", "rock_face_01_nor_gl_2k", new Color(1.00f, 0.93f, 0.86f), 0.22f, 0f, false, true);
             if (m.Contains("rock_face_02"))
-                return GetOrCreatePbrMat("Mat_RockFace02", "rock_face_02_diff_2k", "rock_face_02_nor_gl_2k", new Color(1.05f, 0.98f, 0.90f), 0.22f, 0f, false, true);
+                return GetOrCreatePbrMat("Mat_RockFace02", "rock_face_02_diff_2k", "rock_face_02_nor_gl_2k", new Color(1.00f, 0.93f, 0.86f), 0.22f, 0f, false, true);
             if (m.Contains("rock_boulder_01"))
                 return GetOrCreatePbrMat("Mat_Boulder01", "boulder_01_diff_2k", "boulder_01_nor_gl_2k", Color.white, 0.22f);
             if (m.Contains("rock_boulder_02"))
@@ -769,7 +769,8 @@ namespace PlanetDiscover.Presentation.Environment
             if (m.Contains("rock_rubble_small"))
                 return GetOrCreatePbrMat("Mat_RubbleSmall", "sand_rocks_small_01_diff_2k", "sand_rocks_small_01_nor_gl_2k", Color.white, 0.20f);
             if (m.Contains("shore_rock_moss"))
-                return GetOrCreatePbrMat("Mat_ShoreRockMoss", "rock_moss_set_01_diff_2k", null, Color.white, 0.28f);
+                // rock_moss_set_01_nor_gl_2k não existe em ScenarioPhase1/; boulder_01_nor_gl_2k provê relevo PBR real.
+                return GetOrCreatePbrMat("Mat_ShoreRockMoss", "rock_moss_set_01_diff_2k", "boulder_01_nor_gl_2k", Color.white, 0.28f);
             if (m.Contains("pickaxe"))
                 return GetOrCreatePbrMat("Mat_Pickaxe", "picke_dirty_01_diff_2k", "picke_dirty_01_nor_gl_2k", Color.white, 0.35f, 0.35f);
             if (m.Contains("sledgehammer"))
@@ -1199,14 +1200,26 @@ namespace PlanetDiscover.Presentation.Environment
             float rimWaterY = Mathf.Max(centerSoilY + 0.14f, grid.GetWorldYAt(24, 7) - 0.04f);
             Vector3 center = new Vector3(ox, rimWaterY, oz);
 
-            // Superfície de água orgânica (malha radial, sem CreatePrimitive)
+            // Superfície de água orgânica animada (shader global PD_RealisticWater + ondas de Gerstner; fallback seguro se indisponível)
             var waterGo = new GameObject("Oasis_TurquoiseWater");
             waterGo.transform.SetParent(oasis.transform, false);
             waterGo.transform.position = center;
             var wf = waterGo.AddComponent<MeshFilter>();
-            wf.sharedMesh = BuildOrganicDiscMesh(10.5f, 8.6f, 48, 0.14f);
             var wr = waterGo.AddComponent<MeshRenderer>();
-            wr.sharedMaterial = BuildWaterMaterial();
+            Shader unifiedWaterShader = RealisticWaterSurfaceLibrary.LoadUnifiedShader();
+            if (unifiedWaterShader != null && unifiedWaterShader.isSupported)
+            {
+                RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(Camera.main);
+                waterGo.transform.localScale = new Vector3(1f, 1f, 8.6f / 10.5f);
+                wf.sharedMesh = RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh("OasisWaterDisc_AAA", 10.5f, rings: 12, sectors: 48);
+                wr.sharedMaterial = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+                    RealisticWaterPreset.OasisTeal, "Mat_Oasis_TurquoiseWater_AAA", useUvEdgeFallback: true);
+            }
+            else
+            {
+                wf.sharedMesh = BuildOrganicDiscMesh(10.5f, 8.6f, 48, 0.14f);
+                wr.sharedMaterial = BuildWaterMaterial();
+            }
             wr.shadowCastingMode = ShadowCastingMode.Off;
             wr.receiveShadows = true;
 
@@ -1225,10 +1238,10 @@ namespace PlanetDiscover.Presentation.Environment
             probe.farClipPlane = 400f;
             probe.RenderProbe();
 
-            // Faixa de areia molhada escura na margem
+            // Faixa de areia molhada escura na margem (rente ao solo/água)
             var wetGo = new GameObject("Oasis_WetShore");
             wetGo.transform.SetParent(oasis.transform, false);
-            wetGo.transform.position = center + new Vector3(0f, 0.012f, 0f);
+            wetGo.transform.position = center + new Vector3(0f, 0.002f, 0f);
             var wetf = wetGo.AddComponent<MeshFilter>();
             wetf.sharedMesh = BuildOrganicRingMesh(10.0f, 12.6f, 8.1f, 10.5f, 48, 0.14f);
             var wetr = wetGo.AddComponent<MeshRenderer>();
@@ -1245,11 +1258,12 @@ namespace PlanetDiscover.Presentation.Environment
             wetM.renderQueue = (int)RenderQueue.Transparent - 1;
             wetr.sharedMaterial = wetM;
             wetr.shadowCastingMode = ShadowCastingMode.Off;
+            wetr.receiveShadows = true;
 
             // Anel de espuma na margem úmida
             var foamGo = new GameObject("Oasis_ShoreFoam");
             foamGo.transform.SetParent(oasis.transform, false);
-            foamGo.transform.position = center + new Vector3(0f, 0.02f, 0f);
+            foamGo.transform.position = center + new Vector3(0f, 0.006f, 0f);
             var ff = foamGo.AddComponent<MeshFilter>();
             ff.sharedMesh = BuildOrganicRingMesh(8.8f, 11.4f, 7.1f, 9.5f, 48, 0.14f);
             var fr = foamGo.AddComponent<MeshRenderer>();
@@ -2605,7 +2619,10 @@ namespace PlanetDiscover.Presentation.Environment
                 sun.transform.rotation = Quaternion.Euler(46f, -38f, 0f);
             }
 
-            // Nuvens PNG com alpha flutuando no horizonte alto (malha quad própria, sem CreatePrimitive)
+            // Nuvens PNG com alpha flutuando no horizonte alto (desativadas quando a Fronteira aberta 1000×1000 m está ativa)
+            if (FindFirstObjectByType<KharDunOpenFrontierExtension>() != null)
+                return;
+
             var cloudsRoot = new GameObject("Sky_Clouds_Horizon");
             cloudsRoot.transform.SetParent(transform, false);
             var quadMesh = BuildQuadMesh();

@@ -70,6 +70,9 @@ namespace PlanetDiscover.Presentation.Environment
         private Func<Light> _sunLightGetter;
         private Func<bool> _outdoorSkyActiveGetter;
         private Func<bool> _standingInWaterGetter;
+        private Light _cachedFallbackSun;
+        private float _nextSunSearchTime;
+        private const float SunSearchRetrySeconds = 1.0f;
         private bool _initialized;
 
         public ScenarioWeatherPreset Preset => _preset;
@@ -431,8 +434,9 @@ namespace PlanetDiscover.Presentation.Environment
             // Posiciona cada nuvem no tile exato da base (U_ground, V_ground) do Light Cookie ao redor do âncora
             Vector3 sunR = sun != null ? sun.transform.right : Vector3.right;
             Vector3 sunU = sun != null ? sun.transform.up : Vector3.forward;
-            float anchorCoordU = Vector3.Dot(anchor - windWorld, sunR) / Mathf.Max(1f, _cookieSizeX);
-            float anchorCoordV = Vector3.Dot(anchor - windWorld, sunU) / Mathf.Max(1f, _cookieSizeY);
+            Vector3 anchorXZ = new Vector3(anchor.x, 0f, anchor.z);
+            float anchorCoordU = Vector3.Dot(anchorXZ - windWorld, sunR) / Mathf.Max(1f, _cookieSizeX);
+            float anchorCoordV = Vector3.Dot(anchorXZ - windWorld, sunU) / Mathf.Max(1f, _cookieSizeY);
 
             float halfExtent = TileSizeMeters * 0.52f;
             float fadeStart = halfExtent * 0.76f;
@@ -571,8 +575,10 @@ namespace PlanetDiscover.Presentation.Environment
 
             // Deslocamento exato do cookie no espaço local da luz para deslizar na velocidade e direção do vento!
             Vector3 windWorld = new Vector3(_weatherState.WindOffsetX, 0f, _weatherState.WindOffsetZ);
-            float groundCompX = anchor.y * sunR.y;
-            float groundCompY = anchor.y * sunU.y;
+            // Compensa elevação do terreno (anchor.y != 0) projetando o deslocamento pela mesma base dual -(sunR.y/safeFy)*sunF
+            Vector3 elevShiftXZ = new Vector3(-(anchor.y / safeFy) * sunF.x, 0f, -(anchor.y / safeFy) * sunF.z);
+            float groundCompX = Vector3.Dot(elevShiftXZ, sunR);
+            float groundCompY = Vector3.Dot(elevShiftXZ, sunU);
             float offX = -((Vector3.Dot(windWorld, sunR) + groundCompX) / Mathf.Max(1f, _cookieSizeX));
             float offY = -((Vector3.Dot(windWorld, sunU) + groundCompY) / Mathf.Max(1f, _cookieSizeY));
 
@@ -583,8 +589,8 @@ namespace PlanetDiscover.Presentation.Environment
             }
 
             // Avalia o bloqueio exato de sombra sobre a posição do herói (para feedback, HUD e testes!)
-            float heroU = CloudShadowProjectionRules.Wrap01(Vector3.Dot(anchor - windWorld, sunR) / Mathf.Max(1f, _cookieSizeX));
-            float heroV = CloudShadowProjectionRules.Wrap01(Vector3.Dot(anchor - windWorld, sunU) / Mathf.Max(1f, _cookieSizeY));
+            float heroU = CloudShadowProjectionRules.Wrap01((Vector3.Dot(anchor - windWorld, sunR) - groundCompX) / Mathf.Max(1f, _cookieSizeX));
+            float heroV = CloudShadowProjectionRules.Wrap01((Vector3.Dot(anchor - windWorld, sunU) - groundCompY) / Mathf.Max(1f, _cookieSizeY));
             CloudShadowAtAnchor01 = CloudShadowProjectionRules.EvaluateTileShadowMask01(heroU, heroV, _clusters, _weatherState.CloudCoverage01);
         }
 
@@ -835,12 +841,26 @@ namespace PlanetDiscover.Presentation.Environment
             Light l = _sunLightGetter != null ? _sunLightGetter() : null;
             if (l != null && l.type == LightType.Directional && l.isActiveAndEnabled) return l;
             if (RenderSettings.sun != null && RenderSettings.sun.type == LightType.Directional && RenderSettings.sun.isActiveAndEnabled)
-                return RenderSettings.sun;
+            {
+                _cachedFallbackSun = RenderSettings.sun;
+                return _cachedFallbackSun;
+            }
+            if (_cachedFallbackSun != null && _cachedFallbackSun.type == LightType.Directional && _cachedFallbackSun.isActiveAndEnabled)
+                return _cachedFallbackSun;
+
+            if (Application.isPlaying && Time.unscaledTime < _nextSunSearchTime)
+                return null;
+            _nextSunSearchTime = Application.isPlaying ? Time.unscaledTime + SunSearchRetrySeconds : 0f;
 
             var lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
             for (int i = 0; i < lights.Length; i++)
+            {
                 if (lights[i] != null && lights[i].type == LightType.Directional && lights[i].isActiveAndEnabled)
-                    return lights[i];
+                {
+                    _cachedFallbackSun = lights[i];
+                    return _cachedFallbackSun;
+                }
+            }
             return null;
         }
 

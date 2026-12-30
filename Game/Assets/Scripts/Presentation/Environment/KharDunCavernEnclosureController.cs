@@ -64,6 +64,7 @@ namespace PlanetDiscover.Presentation
 
         private KharDunSceneRuntimeController _runtime;
         private Material _cavernWaterMat;
+        private Material _salaoWaterMat;
         private readonly WaterSurfaceRippleTracker _cavernWaterRipples = new WaterSurfaceRippleTracker();
         private readonly List<CavernWaterPoolBounds> _waterPools = new List<CavernWaterPoolBounds>(20);
 
@@ -185,6 +186,9 @@ namespace PlanetDiscover.Presentation
 
             // 5b. Desliga apenas os MeshRenderers das paredes legadas quebradas (no Cenário C também inclui Edge_* e EnvF1_ChaoForaDoGrid)
             HideBrokenCenarioBLegacyWallRenderers(isCenarioB, transform);
+
+            // 5c. ReflectionProbes box-projected para reflexos reais na água e basalto úmido (Águas, Abismo, Cidadela do Boss)
+            BuildCavernReflectionProbes(gridC, isCenarioB);
 
             // 6. Registra chunks e rochas altas ativos no KharDunEdgeOccluderFader (layer 2 IgnoreRaycast) para nunca tampar o herói
             RegisterWithOccluderFader(faderRenderers, isCenarioB);
@@ -358,42 +362,52 @@ namespace PlanetDiscover.Presentation
             float floorY = grid.GetWorldYAt(93, 30);
             float surfY = floorY + 0.042f;
 
-            var mat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+            float sheetW = x1 - x0;
+            float sheetL = z1 - z0;
+            _salaoWaterMat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
                 RealisticWaterPreset.CavernDampEmerald, "KD_CenarioC_SalaoAguasSheet", useUvEdgeFallback: false);
 
             var go = new GameObject("CavernWaterSheet_SalaoAguas_BaciaNO");
             go.transform.SetParent(parent, false);
             go.layer = 4;
             float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
-            Mesh mesh;
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            var qmf = quad.GetComponent<MeshFilter>();
-            mesh = qmf.sharedMesh;
-            var qcol = quad.GetComponent<Collider>();
-            if (qcol != null)
-            {
-                if (Application.isPlaying) UnityEngine.Object.Destroy(qcol);
-                else UnityEngine.Object.DestroyImmediate(qcol);
-            }
-            if (Application.isPlaying) UnityEngine.Object.Destroy(quad);
-            else UnityEngine.Object.DestroyImmediate(quad);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshFilter>().sharedMesh = RealisticWaterSurfaceLibrary.CreateSubdividedWaterMesh(
+                "CavernWaterSheet_SalaoAguas_Mesh", sheetW, sheetL, 16, 12);
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
+            mr.sharedMaterial = _salaoWaterMat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // Quad padrão (+Z) deitado, face para cima
-            go.transform.localScale = new Vector3(x1 - x0, z1 - z0, 1f);
+            go.transform.rotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
             go.transform.position = new Vector3(cx, surfY, cz);
 
-            _ = wetUnderlayMat;
-            _waterPools.Add(new CavernWaterPoolBounds { Center = new Vector3(cx, surfY, cz), RadiusX = (x1 - x0) * 0.5f, RadiusZ = (z1 - z0) * 0.5f });
+            if (wetUnderlayMat != null)
+            {
+                var wet = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                wet.name = "CavernWaterSheet_SalaoAguas_BaciaNO_WetUnderlay";
+                wet.transform.SetParent(go.transform, false);
+                wet.transform.localPosition = new Vector3(0f, -0.025f, 0f);
+                wet.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                wet.transform.localScale = new Vector3(sheetW * 1.12f, sheetL * 1.12f, 1f);
+                var wcol = wet.GetComponent<Collider>();
+                if (wcol != null)
+                {
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(wcol);
+                    else UnityEngine.Object.DestroyImmediate(wcol);
+                }
+                var wmr = wet.GetComponent<MeshRenderer>();
+                wmr.sharedMaterial = wetUnderlayMat;
+                wmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                wmr.receiveShadows = false;
+            }
+
+            _waterPools.Add(new CavernWaterPoolBounds { Center = new Vector3(cx, surfY, cz), RadiusX = sheetW * 0.5f, RadiusZ = sheetL * 0.5f });
             SpawnedCavernWaterPoolCount++;
         }
 
         private void Update()
         {
-            if (_cavernWaterMat == null || _waterPools.Count == 0 || _runtime == null) return;
+            if ((_cavernWaterMat == null && _salaoWaterMat == null) || _waterPools.Count == 0 || _runtime == null) return;
             var hero = _runtime.HeroTransform;
             if (hero == null) return;
 
@@ -413,7 +427,90 @@ namespace PlanetDiscover.Presentation
                     break;
                 }
             }
-            _cavernWaterRipples.TickAndPush(Time.deltaTime, _cavernWaterMat, hp, inPool, surfY);
+            if (_cavernWaterMat != null)
+            {
+                _cavernWaterRipples.TickAndPush(Time.deltaTime, _cavernWaterMat, hp, inPool, surfY);
+                if (_salaoWaterMat != null)
+                    _cavernWaterRipples.PushTo(_salaoWaterMat);
+            }
+            else if (_salaoWaterMat != null)
+            {
+                _cavernWaterRipples.TickAndPush(Time.deltaTime, _salaoWaterMat, hp, inPool, surfY);
+            }
+        }
+
+        private void BuildCavernReflectionProbes(KharDunCenarioCGridData gridC, bool isCenarioB)
+        {
+            const string probesRootName = "KharDunCavern_ReflectionProbes";
+            Transform old = transform.Find(probesRootName);
+            if (old != null)
+            {
+                old.gameObject.SetActive(false);
+                old.SetParent(null, false);
+                if (Application.isPlaying) Destroy(old.gameObject);
+                else DestroyImmediate(old.gameObject);
+            }
+
+            var root = new GameObject(probesRootName).transform;
+            root.SetParent(transform, false);
+
+            int probeRes = PerformanceProfile.IsLowSpec ? 64 : 128;
+            bool canRenderNow = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
+
+            void AddProbe(string probeName, Vector3 pos, Vector3 size, Color bgColor, float intensity)
+            {
+                var pgo = new GameObject(probeName);
+                pgo.transform.SetParent(root, false);
+                pgo.transform.position = pos;
+                var probe = pgo.AddComponent<ReflectionProbe>();
+                probe.mode = ReflectionProbeMode.Realtime;
+                probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+                probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
+                probe.resolution = probeRes;
+                probe.hdr = true;
+                probe.boxProjection = true;
+                probe.size = size;
+                probe.center = Vector3.zero;
+                probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
+                probe.backgroundColor = bgColor;
+                probe.intensity = intensity;
+                probe.cullingMask = ~(1 << 4); // exclui layer Water para evitar auto-reflexo recursivo
+                probe.nearClipPlane = 0.5f;
+                probe.farClipPlane = 95f;
+                if (canRenderNow)
+                    probe.RenderProbe();
+            }
+
+            if (isCenarioB)
+            {
+                AddProbe(
+                    "ReflectionProbe_CenarioB",
+                    new Vector3(36f, 5.2f, 25f),
+                    new Vector3(64f, 18f, 52f),
+                    new Color(0.05f, 0.11f, 0.17f, 1f),
+                    0.85f);
+                return;
+            }
+
+            _ = gridC;
+            AddProbe(
+                "ReflectionProbe_Waters",
+                new Vector3(KharDunCenarioCGridData.GridToWorldX(97f), 5.5f, KharDunCenarioCGridData.GridToWorldZ(36f)),
+                new Vector3(68f, 20f, 96f),
+                new Color(0.05f, 0.14f, 0.16f, 1f),
+                0.90f);
+            AddProbe(
+                "ReflectionProbe_Abyss",
+                new Vector3(KharDunCenarioCGridData.GridToWorldX(52f), 5.5f, KharDunCenarioCGridData.GridToWorldZ(36f)),
+                new Vector3(64f, 20f, 96f),
+                new Color(0.09f, 0.06f, 0.18f, 1f),
+                0.90f);
+            AddProbe(
+                "ReflectionProbe_BossCitadel",
+                new Vector3(KharDunCenarioCGridData.GridToWorldX(12f), 6.0f, KharDunCenarioCGridData.GridToWorldZ(36f)),
+                new Vector3(44f, 22f, 76f),
+                new Color(0.18f, 0.07f, 0.04f, 1f),
+                0.85f);
         }
 
         private Transform ResetOrCreatePhysicalCollidersRoot(int obstacleLayer)
@@ -987,8 +1084,10 @@ namespace PlanetDiscover.Presentation
                 bool solidCore = isWall[x - 1, y] && isWall[x + 1, y] && isWall[x, y - 1] && isWall[x, y + 1];
                 if (!solidCore) continue;
 
-                float wx = originX + (x + 0.5f) * tileSize;
-                float wz = originZ + ((height - 1) - y + 0.5f) * tileSize;
+                float jitterX = (Hash01(x, y, 701) - 0.5f) * tileSize * 0.80f;
+                float jitterZ = (Hash01(x, y, 709) - 0.5f) * tileSize * 0.80f;
+                float wx = originX + (x + 0.5f) * tileSize + jitterX;
+                float wz = originZ + ((height - 1) - y + 0.5f) * tileSize + jitterZ;
 
                 // Mede a distância real até a borda do tile andável mais próximo para zero invasão no piso
                 // e captura a altura real do piso adjacente para aterrar a base da rocha sem flutuar nem enterrar demais.
@@ -1017,7 +1116,8 @@ namespace PlanetDiscover.Presentation
 
                 // Escala QUASE uniforme: o UV da malha foi desenhado para ~1:1:1. A escala antiga (xz = 0,42-0,58 x altura)
                 // esticava a textura 1,7-2,4x na vertical (borrao/risco ciano) e dobrava a emissiva. Estiramento maximo 1,22x.
-                float desiredXzScale = Mathf.Lerp(CliffUniformScaleMin, CliffUniformScaleMax, Hash01(x, y, 809));
+                float scaleJitter = Mathf.Lerp(0.80f, 1.20f, Hash01(x, y, 733));
+                float desiredXzScale = Mathf.Lerp(CliffUniformScaleMin, CliffUniformScaleMax, Hash01(x, y, 809)) * scaleJitter;
                 float xzScale = ComputeSafeObsidianCliffScale(desiredXzScale, minWalkEdgeDist);
                 if (xzScale <= 0f) continue;
                 float hScale = xzScale * Mathf.Lerp(1.0f, CliffMaxVerticalStretch, Hash01(x, y, 911));
@@ -1627,7 +1727,26 @@ namespace PlanetDiscover.Presentation
         {
             var mat = CreateCavernCliffMaterial(isCenarioB);
             mat.name = isCenarioB ? "Mat_CavernRockAccent_B" : "Mat_CavernRockAccent_C";
-            // CavernWallAAA projeta estratos via _TriplanarScale em world-space; SetTextureScale em _BaseMap/_MainTex seria no-op.
+            // Basalto vulcânico escuro e especular sobre os mesmos estratos triplanares (quebra silhueta sem risco neon estourado).
+            Color basaltTint = isCenarioB
+                ? new Color(0.46f, 0.50f, 0.60f, 1f)
+                : new Color(0.48f, 0.44f, 0.56f, 1f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", basaltTint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", basaltTint);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.52f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.16f);
+            if (mat.HasProperty("_AmbientFloorColor"))
+            {
+                mat.SetColor("_AmbientFloorColor", isCenarioB
+                    ? new Color(0.09f, 0.12f, 0.18f, 1f)
+                    : new Color(0.10f, 0.09f, 0.15f, 1f));
+            }
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.SetColor("_EmissionColor", isCenarioB
+                    ? new Color(0.18f, 0.34f, 0.50f, 1f)
+                    : new Color(0.28f, 0.18f, 0.44f, 1f));
+            }
             return mat;
         }
 

@@ -2000,6 +2000,9 @@ namespace PlanetDiscover.Core.World
             {
                 float deg = 22.5f + k * 45f;
                 float rad = deg * Deg2Rad;
+                float signX = 69f * (float)Math.Cos(rad);
+                float signZ = 69f * (float)Math.Sin(rad);
+                float signY = SampleWalkableFloorY(signX, signZ, out _);
                 s.Add(new AureaNexoAssetSlotSpec
                 {
                     SlotId = $"Prop_StarSignpost_{k:00}",
@@ -2007,7 +2010,7 @@ namespace PlanetDiscover.Core.World
                     SubFolder = "Props",
                     Category = AureaNexoAssetCategory.Prop,
                     District = AureaNexoDistrict.AnelPerimetral,
-                    PosX = 69f * (float)Math.Cos(rad), PosY = 1.1f, PosZ = 69f * (float)Math.Sin(rad),
+                    PosX = signX, PosY = signY, PosZ = signZ,
                     YawDegrees = -deg, Scale = 1.0f,
                     ExpectedSizeX = 2.4f, ExpectedSizeY = 3.8f, ExpectedSizeZ = 1.4f,
                     SolidCollider = true,

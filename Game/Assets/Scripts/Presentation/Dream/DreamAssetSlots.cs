@@ -63,7 +63,31 @@ namespace PlanetDiscover.Presentation.Dream
         {
             yield return $"{Root}/{kind}/{TierFolder(tier)}/{slot}";
             yield return $"{Root}/{kind}/{slot}";
+            if (kind == "Models" || kind == "Materials" || kind == "VFX")
+                yield return $"{Root}/{slot}";
         }
+
+#if UNITY_EDITOR
+        private static HashSet<string> BuildExistingEditorResourcePaths()
+        {
+            var set = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+            string rootDir = System.IO.Path.Combine(Application.dataPath, "Resources", Root);
+            if (!System.IO.Directory.Exists(rootDir))
+                return set;
+            string resourcesPrefix = System.IO.Path.Combine(Application.dataPath, "Resources");
+            int prefixLen = resourcesPrefix.Length + 1;
+            foreach (string file in System.IO.Directory.GetFiles(rootDir, "*", System.IO.SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".meta", System.StringComparison.OrdinalIgnoreCase)) continue;
+                string rel = file.Substring(prefixLen).Replace('\\', '/');
+                int dot = rel.LastIndexOf('.');
+                if (dot > rel.LastIndexOf('/'))
+                    rel = rel.Substring(0, dot);
+                set.Add(rel);
+            }
+            return set;
+        }
+#endif
 
         public static void Reset() { Found.Clear(); _loaded = false; }
 
@@ -73,12 +97,36 @@ namespace PlanetDiscover.Presentation.Dream
             if (_loaded && _tier == tier) yield break;
             Found.Clear(); _tier = tier;
             var jobs = new List<(string key, string path, System.Type type)>();
-            foreach (var s in ModelSlots) foreach (var p in Candidates("Models", s, tier)) jobs.Add(("Models/" + s, p, typeof(GameObject)));
-            foreach (var s in MaterialSlots) foreach (var p in Candidates("Materials", s, tier)) jobs.Add(("Materials/" + s, p, typeof(Material)));
-            foreach (var s in PropSlots) foreach (var p in Candidates("Models", "Prop_" + s, tier)) jobs.Add(("Models/Prop_" + s, p, typeof(GameObject)));
-            foreach (var s in VfxSlots) foreach (var p in Candidates("VFX", s, tier)) jobs.Add(("VFX/" + s, p, typeof(GameObject)));
-            jobs.Add(("Sky", $"{Root}/Sky/{TierFolder(tier)}", typeof(Material)));
-            jobs.Add(("Sky", $"{Root}/Sky/Default", typeof(Material)));
+#if UNITY_EDITOR
+            var existingPaths = BuildExistingEditorResourcePaths();
+            bool HasCandidate(string candidatePath) => existingPaths.Contains(candidatePath);
+#else
+            bool HasCandidate(string candidatePath) => true;
+#endif
+            void Queue(string key, string kind, string slot, System.Type type)
+            {
+                foreach (var p in Candidates(kind, slot, tier))
+                {
+                    if (HasCandidate(p))
+                        jobs.Add((key, p, type));
+                }
+            }
+            foreach (var s in ModelSlots) Queue("Models/" + s, "Models", s, typeof(GameObject));
+            foreach (var s in MaterialSlots) Queue("Materials/" + s, "Materials", s, typeof(Material));
+            foreach (var s in PropSlots) Queue("Models/Prop_" + s, "Models", "Prop_" + s, typeof(GameObject));
+            foreach (var s in VfxSlots) Queue("VFX/" + s, "VFX", s, typeof(GameObject));
+            string skyTier = $"{Root}/Sky/{TierFolder(tier)}";
+            string skyDefault = $"{Root}/Sky/Default";
+            string skyRoot = $"{Root}/Sky_{TierFolder(tier)}";
+            if (HasCandidate(skyTier)) jobs.Add(("Sky", skyTier, typeof(Material)));
+            if (HasCandidate(skyDefault)) jobs.Add(("Sky", skyDefault, typeof(Material)));
+            if (HasCandidate(skyRoot)) jobs.Add(("Sky", skyRoot, typeof(Material)));
+
+            if (jobs.Count == 0)
+            {
+                _loaded = true;
+                yield break;
+            }
 
             if (DreamBudget.Synchronous || !Application.isPlaying) // fora do Play os LoadAsync não avançam sem player loop
             {

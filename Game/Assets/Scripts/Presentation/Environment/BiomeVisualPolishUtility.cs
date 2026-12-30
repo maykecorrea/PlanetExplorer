@@ -13,7 +13,13 @@ namespace PlanetDiscover.Presentation.Environment
         MiragemDeVidro,
         MotherShip,
         Hangar,
-        AureaNexo
+        AureaNexo,
+        FendaDestrocos,
+        EclipsePerpetuo,
+        MarDeNevoa,
+        CoracaoAnu,
+        PortoLivreSunset,
+        ArchonImperial
     }
 
     /// <summary>
@@ -168,6 +174,18 @@ namespace PlanetDiscover.Presentation.Environment
             return mat;
         }
 
+        private sealed class OwnedVolumeProfileCleanup : MonoBehaviour
+        {
+            public VolumeProfile Profile;
+
+            private void OnDestroy()
+            {
+                if (Profile == null) return;
+                DestroyOwnedObject(Profile);
+                Profile = null;
+            }
+        }
+
         public static Volume EnsureBiomePostVolume(Transform parent, string volumeName, BiomePostPreset preset)
         {
             if (parent != null)
@@ -189,6 +207,9 @@ namespace PlanetDiscover.Presentation.Environment
 
             var prof = ScriptableObject.CreateInstance<VolumeProfile>();
             prof.name = volumeName + "_Profile";
+            prof.hideFlags = HideFlags.DontSave;
+            var cleanup = go.AddComponent<OwnedVolumeProfileCleanup>();
+            cleanup.Profile = prof;
 
             var tm = prof.Add<Tonemapping>(true);
             tm.active = true;
@@ -216,15 +237,15 @@ namespace PlanetDiscover.Presentation.Environment
             switch (preset)
             {
                 case BiomePostPreset.SelvaVyr:
-                    postExposure = 0.10f;
-                    contrast = 0f;
-                    saturation = 0f;
-                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.32f, 0.48f, 0.44f, 1f)));
-                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.98f, 0.88f, 1f)));
-                    st.balance.Override(0f);
-                    vigActive = false;
-                    vig.color.Override(new Color(0.05f, 0.10f, 0.09f, 1f));
-                    vigIntensity = 0f;
+                    postExposure = 0.08f;
+                    contrast = 10f;
+                    saturation = 12f;
+                    bloomIntensity = 0.26f;
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.28f, 0.46f, 0.40f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.96f, 0.82f, 1f)));
+                    st.balance.Override(2f);
+                    vig.color.Override(new Color(0.04f, 0.09f, 0.07f, 1f));
+                    vigIntensity = 0.22f;
                     break;
 
                 case BiomePostPreset.FerrumIX:
@@ -240,13 +261,16 @@ namespace PlanetDiscover.Presentation.Environment
 
                 case BiomePostPreset.NoZero:
                     postExposure = 0.06f;
-                    contrast = 2f;
-                    saturation = 4f;
-                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.30f, 0.34f, 0.48f, 1f)));
-                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(0.90f, 0.96f, 1.00f, 1f)));
+                    contrast = 10f;
+                    saturation = 12f;
+                    bloomThreshold = 1.12f;
+                    bloomIntensity = 0.34f;
+                    bloomScatter = 0.54f;
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.28f, 0.32f, 0.50f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(0.88f, 0.96f, 1.00f, 1f)));
                     st.balance.Override(-2f);
-                    vig.color.Override(new Color(0.05f, 0.05f, 0.12f, 1f));
-                    vigIntensity = 0.09f;
+                    vig.color.Override(new Color(0.04f, 0.05f, 0.13f, 1f));
+                    vigIntensity = 0.14f;
                     break;
 
                 case BiomePostPreset.MiragemDeVidro:
@@ -285,27 +309,115 @@ namespace PlanetDiscover.Presentation.Environment
 
                 case BiomePostPreset.AureaNexo:
                     postExposure = 0.10f;
-                    contrast = 2f;
-                    saturation = 5f;
-                    bloomIntensity = 0.25f;
+                    contrast = 10f;
+                    saturation = 12f;
+                    bloomThreshold = 1.12f;
+                    bloomIntensity = 0.32f;
+                    bloomScatter = 0.52f;
                     st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.28f, 0.36f, 0.50f, 1f)));
                     st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.95f, 0.84f, 1f)));
                     st.balance.Override(0f);
                     vig.color.Override(new Color(0.04f, 0.06f, 0.11f, 1f));
-                    vigIntensity = 0.08f;
+                    vigIntensity = 0.12f;
+                    break;
+
+                case BiomePostPreset.FendaDestrocos:
+                    postExposure = 0.04f;
+                    contrast = 15f;
+                    saturation = 10f;
+                    bloomThreshold = 1.12f;
+                    bloomIntensity = 0.34f;
+                    bloomScatter = 0.54f;
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.24f, 0.34f, 0.52f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.74f, 0.44f, 1f)));
+                    st.balance.Override(-4f);
+                    vig.color.Override(new Color(0.03f, 0.05f, 0.10f, 1f));
+                    vigIntensity = 0.24f;
+                    break;
+
+                case BiomePostPreset.EclipsePerpetuo:
+                    postExposure = 0.02f;
+                    contrast = 16f;
+                    saturation = 11f;
+                    bloomThreshold = 1.12f;
+                    bloomIntensity = 0.36f;
+                    bloomScatter = 0.56f;
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.28f, 0.22f, 0.50f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.80f, 0.48f, 1f)));
+                    st.balance.Override(4f);
+                    vig.color.Override(new Color(0.05f, 0.03f, 0.10f, 1f));
+                    vigIntensity = 0.26f;
+                    break;
+
+                case BiomePostPreset.MarDeNevoa:
+                    postExposure = 0.04f;
+                    contrast = 14f;
+                    saturation = 8f;
+                    bloomThreshold = 1.14f;
+                    bloomIntensity = 0.32f;
+                    bloomScatter = 0.55f;
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.20f, 0.36f, 0.46f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.86f, 0.62f, 1f)));
+                    st.balance.Override(-6f);
+                    vig.color.Override(new Color(0.03f, 0.07f, 0.11f, 1f));
+                    vigIntensity = 0.22f;
+                    break;
+
+                case BiomePostPreset.CoracaoAnu:
+                    postExposure = 0.08f;
+                    contrast = 13f;
+                    saturation = 13f;
+                    bloomThreshold = 1.12f;
+                    bloomIntensity = 0.35f;
+                    bloomScatter = 0.54f;
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.24f, 0.32f, 0.56f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.92f, 0.64f, 1f)));
+                    st.balance.Override(2f);
+                    vig.color.Override(new Color(0.04f, 0.05f, 0.12f, 1f));
+                    vigIntensity = 0.18f;
+                    break;
+
+                case BiomePostPreset.PortoLivreSunset:
+                    postExposure = 0.10f;
+                    contrast = 11f;
+                    saturation = 14f;
+                    bloomThreshold = 1.16f;
+                    bloomIntensity = 0.30f;
+                    bloomScatter = 0.52f;
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.38f, 0.28f, 0.44f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.78f, 0.48f, 1f)));
+                    st.balance.Override(10f);
+                    vig.color.Override(new Color(0.10f, 0.05f, 0.04f, 1f));
+                    vigIntensity = 0.16f;
+                    break;
+
+                case BiomePostPreset.ArchonImperial:
+                    postExposure = 0.02f;
+                    contrast = 15f;
+                    saturation = 10f;
+                    bloomThreshold = 1.12f;
+                    bloomIntensity = 0.34f;
+                    bloomScatter = 0.54f;
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.30f, 0.18f, 0.34f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.58f, 0.46f, 1f)));
+                    st.balance.Override(-4f);
+                    vig.color.Override(new Color(0.09f, 0.02f, 0.04f, 1f));
+                    vigIntensity = 0.25f;
                     break;
             }
 
+            // Preserve EnchantedLookRules bloom threshold, scatter, exposure, and split-tone bounds
+            // while allowing cinematic biome presets up to contrast 16, saturation 14, vignette 0.26, and boss bloom cap 0.38.
             bl.threshold.Override(EnchantedLookRules.BloomThreshold(bloomThreshold));
-            bl.intensity.Override(EnchantedLookRules.BloomIntensity(bloomIntensity) * GameSettingsManager.BloomIntensityScale);
+            bl.intensity.Override(EnchantedLookRules.BossBloomIntensity(bloomIntensity) * GameSettingsManager.BloomIntensityScale);
             bl.scatter.Override(EnchantedLookRules.BloomScatter(bloomScatter));
 
             ca.postExposure.Override(EnchantedLookRules.PostExposure(postExposure));
-            ca.contrast.Override(EnchantedLookRules.Contrast(contrast));
-            ca.saturation.Override(EnchantedLookRules.Saturation(saturation));
+            ca.contrast.Override(Mathf.Clamp(contrast, EnchantedLookRules.ContrastMin, 16f));
+            ca.saturation.Override(Mathf.Clamp(saturation, EnchantedLookRules.SaturationMin, 14f));
 
             vig.active = vigActive;
-            vig.intensity.Override(vigActive ? EnchantedLookRules.Vignette(vigIntensity) : 0f);
+            vig.intensity.Override(vigActive ? Mathf.Clamp(vigIntensity, 0f, 0.26f) : 0f);
 
             vol.sharedProfile = prof;
             return vol;

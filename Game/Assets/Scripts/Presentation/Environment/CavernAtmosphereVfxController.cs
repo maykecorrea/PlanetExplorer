@@ -26,6 +26,7 @@ namespace PlanetDiscover.Presentation.Environment
         public const string GodRayShaderName = "PlanetDiscover/Environment/CavernVolumetricGodRay";
         public const string MistShaderResource = "Shaders/Environment/PD_CavernVolumetricMist";
         public const string MistShaderName = "PlanetDiscover/Environment/CavernVolumetricMist";
+        public const string StandingBrazierResourcePath = "Models/EnvironmentKit/Phase1/int_standing_brazier_fire";
 
         private static readonly int PropColor = Shader.PropertyToID("_Color");
         private static readonly int PropSecondaryColor = Shader.PropertyToID("_SecondaryColor");
@@ -41,6 +42,8 @@ namespace PlanetDiscover.Presentation.Environment
         private static Mesh s_unitQuadMesh;
         private static Mesh s_horizontalQuadMesh;
         private static Texture2D s_softGlowParticleTex;
+        private static GameObject s_brazierPrefab;
+        private static bool s_brazierLoadAttempted;
 
         private struct AnimatedSconce
         {
@@ -211,6 +214,8 @@ namespace PlanetDiscover.Presentation.Environment
             int maxGodRays = lowSpec ? (isCenarioB ? 4 : 8) : (isCenarioB ? 7 : 14);
             int maxSconces = lowSpec ? (isCenarioB ? 4 : 6) : (isCenarioB ? 6 : 10);
 
+            var spawnedRayHits = new List<(Vector3 HitPos, Vector3 DiagOffset, Color Primary, Color Secondary)>(maxGodRays);
+
             // 1) Feixes diagonais volumétricos + névoa esmeralda + poças de rebote solar sobre as poças d'água
             for (int i = 0; i < poolCount; i++)
             {
@@ -232,17 +237,21 @@ namespace PlanetDiscover.Presentation.Environment
                     seed: i * 11.7f + 2.3f,
                     stackedUpperLayer: !lowSpec);
 
-                // Feixe de luz diagonal descendo de fendas do teto direto na poça
+                // Feixe de luz diagonal descendo de fendas do teto direto na poça (sem atravessar paredão sólido próximo)
                 if (GodRayShaftCount < maxGodRays && (isCenarioB || i % 2 == 0 || isBossWestZone || i < 4))
                 {
                     Color primary = isBossWestZone ? rayMagmaGold : (isCrystalMidZone ? rayCyanViolet : rayGreenGold);
                     Color secondary = isBossWestZone ? new Color(1.0f, 0.88f, 0.62f, 1f) : rayWarmGold;
                     Vector3 diagOffset = new Vector3(-7.5f + (i % 3) * 1.4f, 22.5f, 5.2f + (i % 2) * 1.6f);
+                    Vector3 hitLocal = pool + new Vector3(0f, 0.04f, 0f);
+                    Vector3 topLocal = ClampGodRayAgainstWalls(raysRoot, hitLocal, pool + diagOffset);
+                    Vector3 effectiveOffset = topLocal - hitLocal;
+
                     SpawnDiagonalGodRay(
                         raysRoot,
                         $"CavernGodRay_{i}",
-                        groundHitLocal: pool + new Vector3(0f, 0.04f, 0f),
-                        topLocal: pool + diagOffset,
+                        groundHitLocal: hitLocal,
+                        topLocal: topLocal,
                         width: isCenarioB ? 5.2f : 6.4f,
                         primaryColor: primary,
                         coreStreakColor: secondary,
@@ -251,6 +260,7 @@ namespace PlanetDiscover.Presentation.Environment
                         seed: i * 5.3f + 1.1f,
                         bounceRadius: isCenarioB ? 5.6f : 6.8f,
                         planeCount: lowSpec ? 2 : 3);
+                    spawnedRayHits.Add((hitLocal, effectiveOffset, primary, secondary));
                 }
 
                 // Braseiro / tocha quente na margem ANDÁVEL da poça para contraste chiaroscuro quente × frio
@@ -267,6 +277,7 @@ namespace PlanetDiscover.Presentation.Environment
                     {
                         continue;
                     }
+                    sconcePos.y = ProbeWalkableFloorY(sconceRoot, sconcePos, sconcePos.y);
                     SpawnTorchSconce(
                         sconceRoot,
                         $"CavernTorchSconce_{SconceCount}",
@@ -280,7 +291,7 @@ namespace PlanetDiscover.Presentation.Environment
                 }
             }
 
-            // 2) Mantos de névoa violeta-índigo mística ao longo dos flancos/corredores (ecoando as rochas roxas da ref.)
+            // 2) Mantos de névoa violeta-índigo mística aterrados no piso andável real (nunca flutuando/enterrados em y=0.50 fixo)
             float spanX = Mathf.Max(20f, boundsMax.x - boundsMin.x);
             float spanZ = Mathf.Max(20f, boundsMax.z - boundsMin.z);
             int violetClusters = lowSpec ? (isCenarioB ? 3 : 6) : (isCenarioB ? 5 : 10);
@@ -288,14 +299,19 @@ namespace PlanetDiscover.Presentation.Environment
             {
                 float tx = (i + 0.5f) / violetClusters;
                 float tz = (i % 2 == 0) ? 0.24f : 0.76f;
-                Vector3 pos = new Vector3(
+                Vector3 rawPos = new Vector3(
                     Mathf.Lerp(boundsMin.x + 8f, boundsMax.x - 8f, tx),
-                    0.50f,
+                    0.45f,
                     Mathf.Lerp(boundsMin.z + 6f, boundsMax.z - 6f, tz));
+                Vector3 mistPos = rawPos;
+                if (isWalkableGround != null && !TrySnapSconceToWalkableTile(rawPos, Vector3.zero, 2.4f, isWalkableGround, out mistPos))
+                    continue;
+                mistPos.y = ProbeWalkableFloorY(mistRoot, mistPos, 0.45f) + 0.14f;
+
                 SpawnMistBlanket(
                     mistRoot,
                     $"MysticVioletMist_{i}",
-                    pos,
+                    mistPos,
                     radiusX: isCenarioB ? 11.5f : 15.0f,
                     radiusZ: isCenarioB ? 9.5f : 12.5f,
                     coreColor: violetMistCore,
@@ -306,13 +322,13 @@ namespace PlanetDiscover.Presentation.Environment
                     stackedUpperLayer: false);
             }
 
-            // 3) Campos GPU leves de vaga-lumes dourados + esporos esmeralda-ciano flutuando no ar da caverna
+            // 3) Campos GPU densos e localizados de poeira dourada / esporos / brasas (sem caixas gigantes ralas de 8.400 m²)
             Vector3 center = (boundsMin + boundsMax) * 0.5f;
             if (isCenarioB)
             {
                 SpawnAmbientSporeField(
                     fxRoot, "Cavern_Fireflies_Center",
-                    new Vector3(center.x, 3.6f, center.z),
+                    new Vector3(center.x, ProbeWalkableFloorY(fxRoot, center, 0.45f) + 3.2f, center.z),
                     new Vector3(Mathf.Min(spanX, 54f), 5.6f, Mathf.Min(spanZ, 44f)),
                     colorA: new Color(1.00f, 0.86f, 0.42f, 0.85f),
                     colorB: new Color(0.42f, 1.00f, 0.78f, 0.72f),
@@ -322,23 +338,82 @@ namespace PlanetDiscover.Presentation.Environment
             }
             else
             {
-                // Cenário C (5× expandido): 3 setores distintos (Leste Koor/Águas, Centro Cristais, Oeste Magma/Colosso)
-                int sectors = 3;
-                float sectorW = spanX / sectors;
-                for (int s = 0; s < sectors; s++)
+                // 3a) Poeira luminosa densa DENTRO de cada cone de godray
+                int maxRayDust = lowSpec ? 4 : 8;
+                for (int i = 0; i < spawnedRayHits.Count && i < maxRayDust; i++)
                 {
-                    float sx = boundsMin.x + (s + 0.5f) * sectorW;
-                    Color cA = s == 0 ? new Color(1.00f, 0.62f, 0.24f, 0.88f) : new Color(1.00f, 0.86f, 0.44f, 0.84f);
-                    Color cB = s == 1 ? new Color(0.68f, 0.52f, 1.00f, 0.78f) : new Color(0.36f, 0.98f, 0.74f, 0.74f);
+                    var ray = spawnedRayHits[i];
+                    Vector3 coneCenter = ray.HitPos + ray.DiagOffset * 0.22f + new Vector3(0f, 1.8f, 0f);
+                    Color dustA = Color.Lerp(ray.Secondary, new Color(1.00f, 0.90f, 0.52f, 0.90f), 0.5f);
+                    Color dustB = Color.Lerp(ray.Primary, Color.white, 0.18f);
+                    dustA.a = 0.88f;
+                    dustB.a = 0.76f;
                     SpawnAmbientSporeField(
-                        fxRoot, $"Cavern_Fireflies_Sector_{s}",
-                        new Vector3(sx, 4.2f, center.z),
-                        new Vector3(sectorW * 0.92f, 6.2f, Mathf.Min(spanZ, 94f)),
-                        colorA: cA,
-                        colorB: cB,
-                        maxParticles: lowSpec ? 28 : 66,
-                        rate: lowSpec ? 5.5f : 12f,
-                        sizeRange: new Vector2(0.16f, 0.46f));
+                        fxRoot, $"Cavern_GodRayDust_{i}",
+                        coneCenter,
+                        new Vector3(5.6f, 8.2f, 5.6f),
+                        colorA: dustA,
+                        colorB: dustB,
+                        maxParticles: lowSpec ? 18 : 34,
+                        rate: lowSpec ? 4.5f : 8.5f,
+                        sizeRange: new Vector2(0.12f, 0.34f));
+                }
+
+                // 3b) Esporos bioluminescentes densos nos bosques de cristais / cogumelos (Salão das Águas, Abismo, Ecos)
+                (string id, Vector3 anchor, Color cA, Color cB)[] grovePockets =
+                {
+                    ("EchoHall", new Vector3(13.6f, 0.45f, 36.0f), new Color(0.46f, 0.96f, 0.84f, 0.86f), new Color(0.68f, 0.60f, 1.00f, 0.78f)),
+                    ("WatersCenter", new Vector3(-36.0f, 0.45f, 36.0f), new Color(0.36f, 0.98f, 0.86f, 0.88f), new Color(0.96f, 0.88f, 0.46f, 0.74f)),
+                    ("CrystalAbyss", new Vector3(-100.8f, 0.45f, 36.0f), new Color(0.76f, 0.52f, 1.00f, 0.90f), new Color(0.42f, 0.90f, 1.00f, 0.82f)),
+                };
+                for (int g = 0; g < grovePockets.Length; g++)
+                {
+                    var pocket = grovePockets[g];
+                    if (pocket.anchor.x < boundsMin.x + 4f || pocket.anchor.x > boundsMax.x - 4f
+                        || pocket.anchor.z < boundsMin.z + 4f || pocket.anchor.z > boundsMax.z - 4f)
+                        continue;
+                    float gy = ProbeWalkableFloorY(fxRoot, pocket.anchor, 0.45f);
+                    SpawnAmbientSporeField(
+                        fxRoot, $"Cavern_CrystalGroveSpores_{pocket.id}",
+                        new Vector3(pocket.anchor.x, gy + 2.2f, pocket.anchor.z),
+                        new Vector3(11.0f, 3.8f, 11.0f),
+                        colorA: pocket.cA,
+                        colorB: pocket.cB,
+                        maxParticles: lowSpec ? 16 : 30,
+                        rate: lowSpec ? 3.5f : 7.0f,
+                        sizeRange: new Vector2(0.14f, 0.38f));
+                }
+
+                // 3c) Brasas ascendentes densas na Fenda de Magma da Cidadela Final do Boss
+                if (boundsMin.x < -140f)
+                {
+                    Vector3 riftCenter = new Vector3(-184.5f, 2.6f, 24.0f);
+                    if (riftCenter.z >= boundsMin.z + 4f && riftCenter.z <= boundsMax.z - 4f)
+                    {
+                        SpawnAmbientSporeField(
+                            fxRoot, "Cavern_BossMagmaRiftEmbers",
+                            riftCenter,
+                            new Vector3(7.0f, 6.2f, 18.0f),
+                            colorA: new Color(1.00f, 0.52f, 0.14f, 0.94f),
+                            colorB: new Color(1.00f, 0.86f, 0.34f, 0.82f),
+                            maxParticles: lowSpec ? 20 : 42,
+                            rate: lowSpec ? 5.5f : 11.0f,
+                            sizeRange: new Vector2(0.14f, 0.36f));
+                    }
+                }
+
+                // Fallback seguro para testes sintéticos sem poças ou âncoras dentro dos bounds
+                if (AmbientParticleFieldCount == 0)
+                {
+                    SpawnAmbientSporeField(
+                        fxRoot, "Cavern_AmbientSpores_Fallback",
+                        new Vector3(center.x, 3.2f, center.z),
+                        new Vector3(Mathf.Min(spanX * 0.4f, 24f), 5.0f, Mathf.Min(spanZ * 0.4f, 24f)),
+                        colorA: new Color(1.00f, 0.86f, 0.44f, 0.84f),
+                        colorB: new Color(0.42f, 0.98f, 0.80f, 0.74f),
+                        maxParticles: lowSpec ? 18 : 34,
+                        rate: lowSpec ? 4f : 8f,
+                        sizeRange: new Vector2(0.14f, 0.38f));
                 }
             }
         }
@@ -1045,6 +1120,56 @@ namespace PlanetDiscover.Presentation.Environment
             mr.SetPropertyBlock(_mpb);
         }
 
+        private static float ProbeWalkableFloorY(Transform spaceRoot, Vector3 localPos, float fallbackLocalY)
+        {
+            Vector3 worldProbe = spaceRoot != null ? spaceRoot.TransformPoint(localPos) : localPos;
+            int mask = Physics.DefaultRaycastLayers & ~(1 << 2) & ~(1 << 4);
+            if (Physics.Raycast(
+                new Vector3(worldProbe.x, worldProbe.y + 8.0f, worldProbe.z),
+                Vector3.down,
+                out RaycastHit hit,
+                16.0f,
+                mask,
+                QueryTriggerInteraction.Ignore))
+            {
+                if (hit.normal.y > 0.65f && hit.point.y >= -1.0f && hit.point.y <= 6.5f)
+                {
+                    return spaceRoot != null ? spaceRoot.InverseTransformPoint(hit.point).y : hit.point.y;
+                }
+            }
+            return fallbackLocalY;
+        }
+
+        private static Vector3 ClampGodRayAgainstWalls(Transform spaceRoot, Vector3 hitLocal, Vector3 topLocal)
+        {
+            Vector3 worldHit = spaceRoot != null ? spaceRoot.TransformPoint(hitLocal) : hitLocal;
+            Vector3 worldTop = spaceRoot != null ? spaceRoot.TransformPoint(topLocal) : topLocal;
+            Vector3 start = worldHit + Vector3.up * 0.45f;
+            Vector3 delta = worldTop - start;
+            float dist = delta.magnitude;
+            if (dist < 1.0f) return topLocal;
+
+            // Verifica paredões sólidos (layer 6 WorldObstacle ou layer 2 IgnoreRaycast chunks)
+            int wallMask = (1 << 6) | (1 << 2);
+            if (Physics.Raycast(start, delta / dist, out RaycastHit hit, dist, wallMask, QueryTriggerInteraction.Ignore)
+                && hit.distance > 3.5f)
+            {
+                Vector3 clampedWorld = hit.point;
+                return spaceRoot != null ? spaceRoot.InverseTransformPoint(clampedWorld) : clampedWorld;
+            }
+            return topLocal;
+        }
+
+        private static GameObject LoadStandingBrazierPrefab()
+        {
+            if (!s_brazierLoadAttempted)
+            {
+                s_brazierLoadAttempted = true;
+                s_brazierPrefab = Resources.Load<GameObject>(StandingBrazierResourcePath);
+            }
+            return s_brazierPrefab;
+        }
+
         private void SpawnTorchSconce(
             Transform parent,
             string name,
@@ -1061,17 +1186,82 @@ namespace PlanetDiscover.Presentation.Environment
             root.localPosition = localPos;
             root.localScale = Vector3.one * scale;
 
-            // Braseiro esculpido de ferro escuro com haste fina, aro superior, leito de brasas e chama suave (zero esfera-ovo!)
-            CreateVisualPrimitive(PrimitiveType.Cylinder, "PedestalBase", root, new Vector3(0f, 0.12f, 0f), new Vector3(0.56f, 0.12f, 0.56f), _sconceIronMat);
-            CreateVisualPrimitive(PrimitiveType.Cylinder, "PedestalStem", root, new Vector3(0f, 0.76f, 0f), new Vector3(0.16f, 0.62f, 0.16f), _sconceIronMat);
-            CreateVisualPrimitive(PrimitiveType.Cylinder, "BrazierNeck", root, new Vector3(0f, 1.32f, 0f), new Vector3(0.32f, 0.08f, 0.32f), _sconceIronMat);
-            CreateVisualPrimitive(PrimitiveType.Cylinder, "BrazierCup", root, new Vector3(0f, 1.46f, 0f), new Vector3(0.62f, 0.11f, 0.62f), _sconceIronMat);
-            CreateVisualPrimitive(PrimitiveType.Cylinder, "EmberBed", root, new Vector3(0f, 1.54f, 0f), new Vector3(0.46f, 0.04f, 0.46f), _sconceFlameMat);
+            // Braseiro 3D real int_standing_brazier_fire (zero colisores!), com fallback em primitivas se o FBX faltar.
+            float flameY = 1.88f;
+            float lightY = 2.35f;
+            GameObject brazierPrefab = LoadStandingBrazierPrefab();
+            if (brazierPrefab != null)
+            {
+                var brazier = Instantiate(brazierPrefab, root, false);
+                brazier.name = "StandingBrazier_FBX";
+                brazier.transform.localPosition = Vector3.zero;
+                brazier.transform.localRotation = Quaternion.Euler(0f, seed * 37.3f, 0f);
+                brazier.transform.localScale = Vector3.one;
+
+                // Garante 0 colliders dentro do CavernAtmosphereVfxController
+                var cols = brazier.GetComponentsInChildren<Collider>(true);
+                for (int ci = 0; ci < cols.Length; ci++)
+                {
+                    if (cols[ci] == null) continue;
+                    cols[ci].enabled = false;
+                    if (Application.isPlaying) Destroy(cols[ci]);
+                    else DestroyImmediate(cols[ci]);
+                }
+
+                PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(brazier, StandingBrazierResourcePath);
+
+                var rends = brazier.GetComponentsInChildren<Renderer>(true);
+                bool hasBounds = false;
+                Bounds bb = default;
+                for (int ri = 0; ri < rends.Length; ri++)
+                {
+                    var r = rends[ri];
+                    if (r == null) continue;
+                    if (r.sharedMaterial == null) r.sharedMaterial = _sconceIronMat;
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    r.receiveShadows = true;
+                    if (!hasBounds) { bb = r.bounds; hasBounds = true; }
+                    else bb.Encapsulate(r.bounds);
+                }
+
+                if (hasBounds && bb.size.y > 0.05f)
+                {
+                    float targetH = 1.85f * Mathf.Max(0.1f, scale);
+                    float sf = Mathf.Clamp(targetH / bb.size.y, 0.25f, 3.5f);
+                    brazier.transform.localScale *= sf;
+                    Physics.SyncTransforms();
+
+                    hasBounds = false;
+                    for (int ri = 0; ri < rends.Length; ri++)
+                    {
+                        if (rends[ri] == null) continue;
+                        if (!hasBounds) { bb = rends[ri].bounds; hasBounds = true; }
+                        else bb.Encapsulate(rends[ri].bounds);
+                    }
+                    if (hasBounds)
+                    {
+                        float rootWorldY = root.position.y;
+                        brazier.transform.position += new Vector3(0f, rootWorldY - bb.min.y - 0.03f, 0f);
+                    }
+                }
+
+                flameY = 1.58f;
+                lightY = 2.15f;
+            }
+            else
+            {
+                // Fallback seguro caso o recurso não esteja disponível no ambiente de teste
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "PedestalBase", root, new Vector3(0f, 0.12f, 0f), new Vector3(0.56f, 0.12f, 0.56f), _sconceIronMat);
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "PedestalStem", root, new Vector3(0f, 0.76f, 0f), new Vector3(0.16f, 0.62f, 0.16f), _sconceIronMat);
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "BrazierNeck", root, new Vector3(0f, 1.32f, 0f), new Vector3(0.32f, 0.08f, 0.32f), _sconceIronMat);
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "BrazierCup", root, new Vector3(0f, 1.46f, 0f), new Vector3(0.62f, 0.11f, 0.62f), _sconceIronMat);
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "EmberBed", root, new Vector3(0f, 1.54f, 0f), new Vector3(0.46f, 0.04f, 0.46f), _sconceFlameMat);
+            }
 
             // Chama suave em 2 planos cruzados aditivos com textura radial (sem esfera sólida branca!)
             var flame = new GameObject("FlameCoreHDR");
             flame.transform.SetParent(root, false);
-            flame.transform.localPosition = new Vector3(0f, 1.88f, 0f);
+            flame.transform.localPosition = new Vector3(0f, flameY, 0f);
             flame.transform.localScale = new Vector3(0.76f, 0.96f, 0.76f);
             for (int fp = 0; fp < 2; fp++)
             {
@@ -1119,7 +1309,7 @@ namespace PlanetDiscover.Presentation.Environment
             {
                 var lgo = new GameObject("SconceFireLight");
                 lgo.transform.SetParent(root, false);
-                lgo.transform.localPosition = new Vector3(0f, 2.35f, 0f);
+                lgo.transform.localPosition = new Vector3(0f, lightY, 0f);
                 pt = lgo.AddComponent<Light>();
                 pt.type = LightType.Point;
                 pt.color = new Color(1.00f, 0.58f, 0.20f);

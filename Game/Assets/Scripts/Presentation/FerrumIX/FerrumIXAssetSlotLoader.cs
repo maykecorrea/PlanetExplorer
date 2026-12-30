@@ -34,7 +34,18 @@ namespace PlanetDiscover.Presentation.FerrumIX
     {
         private readonly Dictionary<string, Material> _matCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
 
-        public Material GetOrCreateIndustrialMaterial(string key, Color color, float metallic, float smoothness, Color? emission = null, string albedoTexPath = null)
+        public Material GetOrCreateIndustrialMaterial(
+            string key,
+            Color color,
+            float metallic,
+            float smoothness,
+            Color? emission = null,
+            string albedoTexPath = null,
+            string normalTexPath = null,
+            string metallicTexPath = null,
+            string emissionTexPath = null,
+            Vector2? textureScale = null,
+            float bumpScale = 1.15f)
         {
             if (_matCache.TryGetValue(key, out var cached) && cached != null)
                 return cached;
@@ -44,6 +55,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                       ?? Shader.Find("Standard");
             var mat = shader != null ? new Material(shader) : new Material(Shader.Find("Sprites/Default"));
             mat.name = "MAT_FerrumIX_" + key;
+            mat.enableInstancing = true;
 
             if (!string.IsNullOrEmpty(albedoTexPath))
             {
@@ -55,9 +67,52 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
             }
 
+            if (!string.IsNullOrEmpty(normalTexPath) && mat.HasProperty("_BumpMap"))
+            {
+                var norm = Resources.Load<Texture2D>(normalTexPath);
+                if (norm != null)
+                {
+                    mat.EnableKeyword("_NORMALMAP");
+                    mat.SetTexture("_BumpMap", norm);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
+                }
+            }
+
+            bool hasMetallicMap = false;
+            if (!string.IsNullOrEmpty(metallicTexPath) && mat.HasProperty("_MetallicGlossMap"))
+            {
+                var met = Resources.Load<Texture2D>(metallicTexPath);
+                if (met != null)
+                {
+                    mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                    mat.SetTexture("_MetallicGlossMap", met);
+                    hasMetallicMap = true;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(emissionTexPath) && mat.HasProperty("_EmissionMap"))
+            {
+                var emTex = Resources.Load<Texture2D>(emissionTexPath);
+                if (emTex != null)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetTexture("_EmissionMap", emTex);
+                }
+            }
+
+            if (textureScale.HasValue)
+            {
+                var scale = textureScale.Value;
+                if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", scale);
+                if (mat.HasProperty("_MainTex")) mat.SetTextureScale("_MainTex", scale);
+                if (mat.HasProperty("_BumpMap")) mat.SetTextureScale("_BumpMap", scale);
+                if (mat.HasProperty("_MetallicGlossMap")) mat.SetTextureScale("_MetallicGlossMap", scale);
+                if (mat.HasProperty("_EmissionMap")) mat.SetTextureScale("_EmissionMap", scale);
+            }
+
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", hasMetallicMap ? 1.0f : metallic);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
             if (emission.HasValue && mat.HasProperty("_EmissionColor"))
             {
@@ -67,6 +122,30 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             _matCache[key] = mat;
             return mat;
+        }
+
+        public Material GetOrCreateWorldTiledIndustrialMaterial(
+            string baseKey,
+            Vector2 worldSizeMeters,
+            float metersPerTile,
+            Color color,
+            float metallic,
+            float smoothness,
+            Color? emission = null,
+            string albedoTexPath = null,
+            string normalTexPath = null,
+            string metallicTexPath = null,
+            string emissionTexPath = null,
+            float bumpScale = 1.2f)
+        {
+            float tileMeters = Mathf.Max(0.5f, metersPerTile);
+            float tx = Mathf.Max(1f, Mathf.Round((worldSizeMeters.x / tileMeters) * 2f) * 0.5f);
+            float ty = Mathf.Max(1f, Mathf.Round((worldSizeMeters.y / tileMeters) * 2f) * 0.5f);
+            string key = $"{baseKey}_{tx:0.0}x{ty:0.0}";
+            return GetOrCreateIndustrialMaterial(
+                key, color, metallic, smoothness, emission,
+                albedoTexPath, normalTexPath, metallicTexPath, emissionTexPath,
+                new Vector2(tx, ty), bumpScale);
         }
 
         public FerrumIXAssetLoadReport PopulateSlots(Transform parent, IReadOnlyList<FerrumIXAssetSlotSpec> specs, bool addColliders = true)
@@ -152,7 +231,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 "GunmetalFallback",
                 new Color(0.24f, 0.23f, 0.25f, 1f),
                 0.72f, 0.42f, null,
-                "Textures/PBR/mat_gunmetal_steel");
+                "Textures/PBR/mat_gunmetal_steel",
+                "Textures/PBR/mat_gunmetal_steel_normal");
 
             var renderers = inst.GetComponentsInChildren<Renderer>(true);
             for (int r = 0; r < renderers.Length; r++)
@@ -220,7 +300,10 @@ namespace PlanetDiscover.Presentation.FerrumIX
             float sz = Mathf.Clamp(spec.ExpectedSizeZ, 0.8f, spec.IsInteractable ? 20f : 48f);
 
             var bodyMat = GetOrCreateIndustrialMaterial(
-                "IronPlate", new Color(0.22f, 0.20f, 0.21f, 1f), 0.78f, 0.36f, null, "Textures/Hangar/hangar_armored_wall_albedo");
+                "IronPlate", new Color(0.22f, 0.20f, 0.21f, 1f), 0.78f, 0.72f, null,
+                "Textures/Hangar/hangar_armored_wall_albedo",
+                "Textures/Hangar/hangar_armored_wall_normal",
+                "Textures/Hangar/hangar_armored_wall_metallic");
             PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateLocalBlock(
                 spec.SlotId + "_IndustrialBody", parent, new Vector3(0f, sy * 0.5f, 0f), new Vector3(sx * 0.85f, sy, sz * 0.85f), bodyMat, addBoxCollider: false);
 

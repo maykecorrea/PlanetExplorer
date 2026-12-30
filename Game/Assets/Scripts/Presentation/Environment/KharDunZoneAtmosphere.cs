@@ -199,23 +199,23 @@ namespace PlanetDiscover.Presentation
                 Sun.color = k.SunColor;
                 Sun.intensity = k.SunIntensity;
                 Sun.transform.rotation = Quaternion.Euler(k.SunEuler);
-                Sun.shadowStrength = Mathf.Min(k.SunShadowStrength, 0.62f);
+                Sun.shadowStrength = k.SunShadowStrength;
             }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            // Piso mágico mínimo em cavernas (EnchantedLookRules: caverna = ciano/indigo, nunca breu absoluto)
+            // Piso mágico mínimo em cavernas (EnchantedLookRules: caverna = ciano/indigo, nunca breu absoluto, com relevo rico)
             RenderSettings.ambientSkyColor = new Color(
-                Mathf.Max(k.AmbientSky.r, 0.38f),
-                Mathf.Max(k.AmbientSky.g, 0.36f),
-                Mathf.Max(k.AmbientSky.b, 0.42f), 1f);
+                Mathf.Max(k.AmbientSky.r, 0.22f),
+                Mathf.Max(k.AmbientSky.g, 0.23f),
+                Mathf.Max(k.AmbientSky.b, 0.32f), 1f);
             RenderSettings.ambientEquatorColor = new Color(
-                Mathf.Max(k.AmbientEquator.r, 0.32f),
-                Mathf.Max(k.AmbientEquator.g, 0.30f),
-                Mathf.Max(k.AmbientEquator.b, 0.35f), 1f);
+                Mathf.Max(k.AmbientEquator.r, 0.16f),
+                Mathf.Max(k.AmbientEquator.g, 0.16f),
+                Mathf.Max(k.AmbientEquator.b, 0.22f), 1f);
             RenderSettings.ambientGroundColor = new Color(
-                Mathf.Max(k.AmbientGround.r, 0.11f),
-                Mathf.Max(k.AmbientGround.g, 0.10f),
-                Mathf.Max(k.AmbientGround.b, 0.13f), 1f);
+                Mathf.Max(k.AmbientGround.r, 0.07f),
+                Mathf.Max(k.AmbientGround.g, 0.07f),
+                Mathf.Max(k.AmbientGround.b, 0.10f), 1f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = k.FogColor;

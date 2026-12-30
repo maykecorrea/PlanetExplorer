@@ -77,12 +77,12 @@
 }
 
 .pd-wip-card--dream .pd-wip-bg {
-    background-color: rgba(11, 7, 28, 0.975);
+    background-color: rgba(9, 9, 9, 0.975);
     border-color: rgba(176, 126, 255, 0.44);
 }
 
 .pd-wip-card--rest .pd-wip-bg {
-    background-color: rgba(5, 18, 20, 0.975);
+    background-color: rgba(15, 15, 15, 0.975);
     border-color: rgba(56, 242, 178, 0.44);
 }
 
@@ -237,13 +237,13 @@
 }
 
 .pd-wip-card--dream .pd-wip-chip {
-    background-color: rgba(34, 18, 68, 0.90);
+    background-color: rgba(25, 25, 25, 0.90);
     border-color: rgba(178, 132, 255, 0.56);
     color: rgb(224, 204, 255);
 }
 
 .pd-wip-card--rest .pd-wip-chip {
-    background-color: rgba(10, 42, 34, 0.90);
+    background-color: rgba(35, 35, 35, 0.90);
     border-color: rgba(58, 242, 178, 0.54);
     color: rgb(178, 255, 226);
 }

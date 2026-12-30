@@ -2903,7 +2903,7 @@ namespace PlanetDiscover.Presentation.UI
                         break;
                     default:
                         borderColor = new Color(0.30f, 0.38f, 0.52f, 0.78f);
-                        glowColor = new Color(0.14f, 0.20f, 0.32f, 0.10f);
+                        glowColor = new Color(0.196f, 0.196f, 0.196f, 0.10f);
                         break;
                 }
             }
@@ -3402,7 +3402,7 @@ namespace PlanetDiscover.Presentation.UI
             bonusBox.style.paddingLeft = bonusBox.style.paddingRight = 12;
             bonusBox.style.paddingTop = bonusBox.style.paddingBottom = 8;
             bonusBox.style.marginBottom = 12;
-            bonusBox.style.backgroundColor = new Color(0.03f, 0.11f, 0.13f, 0.92f);
+            bonusBox.style.backgroundColor = new Color(0.094f, 0.094f, 0.094f, 0.92f);
             SetBorderWidth(bonusBox.style, 1f);
             SetBorderColor(bonusBox.style, new Color(0.28f, 0.85f, 0.66f, 0.52f));
             SetBorderRadius(bonusBox.style, 8f);
@@ -3674,7 +3674,7 @@ namespace PlanetDiscover.Presentation.UI
             availPill.style.paddingLeft = 10; availPill.style.paddingRight = 10;
             availPill.style.paddingTop = 3; availPill.style.paddingBottom = 3;
             availPill.style.backgroundColor = hasEnoughJp
-                ? new Color(0.03f, 0.11f, 0.12f, 0.88f)
+                ? new Color(0.094f, 0.094f, 0.094f, 0.88f)
                 : new Color(0.16f, 0.04f, 0.05f, 0.88f);
             SetBorderWidth(availPill.style, 1f);
             SetBorderColor(availPill.style, new Color(availAccent.r, availAccent.g, availAccent.b, 0.55f));
@@ -4281,7 +4281,7 @@ namespace PlanetDiscover.Presentation.UI
             metricsRow.Add(MakeMetricChip(
                 powerText,
                 isAscendedNow ? CosmicTheme.Gold : new Color(0.45f, 0.98f, 0.78f, 1f),
-                isAscendedNow ? new Color(0.16f, 0.11f, 0.02f, 0.95f) : new Color(0.03f, 0.13f, 0.13f, 0.92f),
+                isAscendedNow ? new Color(0.16f, 0.11f, 0.02f, 0.95f) : new Color(0.109f, 0.109f, 0.109f, 0.92f),
                 isAscendedNow ? new Color(1f, 0.84f, 0.34f, 0.82f) : new Color(0.28f, 0.85f, 0.66f, 0.56f)));
 
             if (selectedNode.Kind == SkillKind.Passive)
@@ -4289,7 +4289,7 @@ namespace PlanetDiscover.Presentation.UI
                 metricsRow.Add(MakeMetricChip(
                     "Passiva permanente",
                     CosmicTheme.Cyan,
-                    new Color(0.03f, 0.10f, 0.22f, 0.92f),
+                    new Color(0.094f, 0.094f, 0.094f, 0.92f),
                     new Color(0.26f, 0.76f, 0.96f, 0.56f)));
             }
             else
@@ -4302,7 +4302,7 @@ namespace PlanetDiscover.Presentation.UI
                 metricsRow.Add(MakeMetricChip(
                     $"Custo: {displayMp} MP · Recarga: {cdStr}",
                     CosmicTheme.Cyan,
-                    new Color(0.03f, 0.10f, 0.22f, 0.92f),
+                    new Color(0.094f, 0.094f, 0.094f, 0.92f),
                     new Color(0.26f, 0.76f, 0.96f, 0.56f)));
             }
 
@@ -4419,7 +4419,7 @@ namespace PlanetDiscover.Presentation.UI
                     var jpPill = MakeMetricChip(
                         $"JP: {ascAvailJp.ToString("N0", PtBr)} / {SkillAscensionConstants.RequiredJp.ToString("N0", PtBr)}",
                         ascJpOk ? new Color(0.48f, 0.98f, 0.78f) : new Color(1f, 0.56f, 0.56f),
-                        ascJpOk ? new Color(0.03f, 0.14f, 0.12f, 0.92f) : new Color(0.18f, 0.05f, 0.07f, 0.92f),
+                        ascJpOk ? new Color(0.115f, 0.115f, 0.115f, 0.92f) : new Color(0.18f, 0.05f, 0.07f, 0.92f),
                         ascJpOk ? new Color(0.28f, 0.85f, 0.62f, 0.62f) : new Color(0.95f, 0.40f, 0.42f, 0.68f));
                     jpPill.name = "skill_ascension_jp_req";
                     costRow.Add(jpPill);
@@ -4427,7 +4427,7 @@ namespace PlanetDiscover.Presentation.UI
                     var sobPill = MakeMetricChip(
                         $"SOB: {availSob.ToString("N0", PtBr)} / {SkillAscensionConstants.RequiredSovereigns.ToString("N0", PtBr)}",
                         ascSobOk ? new Color(0.48f, 0.98f, 0.78f) : new Color(1f, 0.56f, 0.56f),
-                        ascSobOk ? new Color(0.03f, 0.14f, 0.12f, 0.92f) : new Color(0.18f, 0.05f, 0.07f, 0.92f),
+                        ascSobOk ? new Color(0.115f, 0.115f, 0.115f, 0.92f) : new Color(0.18f, 0.05f, 0.07f, 0.92f),
                         ascSobOk ? new Color(0.28f, 0.85f, 0.62f, 0.62f) : new Color(0.95f, 0.40f, 0.42f, 0.68f));
                     sobPill.name = "skill_ascension_sob_req";
                     costRow.Add(sobPill);
@@ -5007,7 +5007,7 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 p.lineWidth = 3.2f;
-                p.strokeColor = new Color(0.08f, 0.14f, 0.26f, 0.65f);
+                p.strokeColor = new Color(0.136f, 0.136f, 0.136f, 0.65f);
                 TraceCurve(); p.Stroke();
 
                 p.lineWidth = 1.6f;
@@ -5397,7 +5397,7 @@ namespace PlanetDiscover.Presentation.UI
                 p.Stroke();
 
                 // Corpo trapezoidal chanfrado do peso (titânio escuro com borda luminosa ciano)
-                p.fillColor = new Color(0.14f, 0.22f, 0.34f, 0.98f);
+                p.fillColor = new Color(0.212f, 0.212f, 0.212f, 0.98f);
                 p.strokeColor = new Color(0.68f, 0.92f, 1.00f, 0.95f);
                 p.lineWidth = Mathf.Max(1.2f, w * 0.07f);
                 p.BeginPath();
@@ -8673,7 +8673,7 @@ namespace PlanetDiscover.Presentation.UI
                     : (willReplace ? new Color(1.0f, 0.76f, 0.42f, 1f) : new Color(0.42f, 0.96f, 0.74f, 1f));
                 actionPill.style.backgroundColor = isSameItem
                     ? new Color(0.24f, 0.20f, 0.06f, 0.95f)
-                    : (willReplace ? new Color(0.30f, 0.14f, 0.05f, 0.95f) : new Color(0.06f, 0.22f, 0.18f, 0.95f));
+                    : (willReplace ? new Color(0.30f, 0.14f, 0.05f, 0.95f) : new Color(0.183f, 0.183f, 0.183f, 0.95f));
                 SetBorderWidth(actionPill.style, 1f);
                 SetBorderColor(actionPill.style, borderCol);
                 SetBorderRadius(actionPill.style, 6f);
@@ -9427,7 +9427,7 @@ namespace PlanetDiscover.Presentation.UI
                 else if (isDirectPotion)
                 {
                     hintText = "✦ 2× para usar poção agora  ·  Clique direito para opções";
-                    hintBg = new Color(0.032f, 0.145f, 0.128f, 0.84f);
+                    hintBg = new Color(0.120f, 0.120f, 0.120f, 0.84f);
                     hintBorder = new Color(0.32f, 0.95f, 0.74f, 0.46f);
                     hintFg = new Color(0.46f, 0.98f, 0.82f, 0.98f);
                 }
@@ -9446,8 +9446,8 @@ namespace PlanetDiscover.Presentation.UI
                         ? "✦ 2× para beber agora  ·  Clique direito para opções"
                         : "✦ 2× para comer agora  ·  Clique direito para opções";
                     hintBg = def.IsDrink
-                        ? new Color(0.030f, 0.126f, 0.180f, 0.84f)
-                        : new Color(0.032f, 0.145f, 0.128f, 0.84f);
+                        ? new Color(0.109f, 0.109f, 0.109f, 0.84f)
+                        : new Color(0.120f, 0.120f, 0.120f, 0.84f);
                     hintBorder = def.IsDrink
                         ? new Color(0.28f, 0.88f, 1.00f, 0.48f)
                         : new Color(0.32f, 0.95f, 0.74f, 0.46f);
@@ -9567,7 +9567,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (sl.IsCandidateSlot && !sl.IsEquippedInSet)
                 {
                     chip.style.color = new Color(0.28f, 0.96f, 0.62f, 1f);
-                    chip.style.backgroundColor = new Color(0.05f, 0.22f, 0.14f, 0.92f);
+                    chip.style.backgroundColor = new Color(0.178f, 0.178f, 0.178f, 0.92f);
                     SetBorderColor(chip.style, new Color(0.28f, 0.96f, 0.62f, 0.72f));
                 }
                 else if (sl.IsEquippedInSet)
@@ -9860,7 +9860,7 @@ namespace PlanetDiscover.Presentation.UI
             row.style.alignItems = Align.Center;
             row.style.justifyContent = Justify.SpaceBetween;
             row.style.backgroundColor = isUp
-                ? new Color(0.028f, 0.118f, 0.094f, 0.78f)
+                ? new Color(0.097f, 0.097f, 0.097f, 0.78f)
                 : (isDown ? new Color(0.132f, 0.038f, 0.068f, 0.76f) : new Color(0.06f, 0.05f, 0.02f, 0.78f));
             SetBorderWidth(row.style, 1f);
             SetBorderColor(row.style, isUp
@@ -9904,7 +9904,7 @@ namespace PlanetDiscover.Presentation.UI
                 ? new Color(0.25f, 0.97f, 0.58f, 1f)
                 : (isDown ? new Color(1.00f, 0.40f, 0.46f, 1f) : new Color(1.00f, 0.84f, 0.38f, 1f));
             diffLbl.style.backgroundColor = isUp
-                ? new Color(0.055f, 0.240f, 0.148f, 0.72f)
+                ? new Color(0.194f, 0.194f, 0.194f, 0.72f)
                 : (isDown ? new Color(0.260f, 0.055f, 0.095f, 0.72f) : new Color(0.14f, 0.11f, 0.03f, 0.72f));
             SetBorderRadius(diffLbl.style, 3f);
             diffLbl.style.paddingLeft = 4; diffLbl.style.paddingRight = 4;
@@ -10920,16 +10920,8 @@ namespace PlanetDiscover.Presentation.UI
             platformLayer.style.right = 0;
             platformLayer.style.bottom = 0;
             platformLayer.style.backgroundColor = Color.clear;
-            var isolatedPlatformTex = Resources.Load<Texture2D>("Textures/UI/panels/pedestal_platform_only");
+            var isolatedPlatformTex = pedestalTex ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
             if (isolatedPlatformTex != null)
-            {
-                platformLayer.style.top = 0;
-                platformLayer.style.backgroundImage = new StyleBackground(isolatedPlatformTex);
-                platformLayer.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                platformLayer.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                platformLayer.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Bottom);
-            }
-            else if (pedestalTex != null)
             {
                 platformLayer.style.height = Length.Percent(24);
                 platformLayer.style.overflow = Overflow.Hidden;
@@ -10939,7 +10931,7 @@ namespace PlanetDiscover.Presentation.UI
                 innerPlatform.style.bottom = 0;
                 innerPlatform.style.width = initialStageSize;
                 innerPlatform.style.height = initialStageSize;
-                innerPlatform.style.backgroundImage = new StyleBackground(pedestalTex);
+                innerPlatform.style.backgroundImage = new StyleBackground(isolatedPlatformTex);
                 innerPlatform.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                 innerPlatform.style.opacity = 0.88f;
                 platformLayer.Add(innerPlatform);
@@ -11129,14 +11121,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             switch (tier)
             {
-                case EquipmentRarityTier.Normal:         return new Color(0.14f, 0.17f, 0.22f, 0.78f);
-                case EquipmentRarityTier.Rare:           return new Color(0.06f, 0.20f, 0.34f, 0.84f);
-                case EquipmentRarityTier.Epic:           return new Color(0.19f, 0.09f, 0.32f, 0.86f);
+                case EquipmentRarityTier.Normal:         return new Color(0.167f, 0.167f, 0.167f, 0.78f);
+                case EquipmentRarityTier.Rare:           return new Color(0.180f, 0.180f, 0.180f, 0.84f);
+                case EquipmentRarityTier.Epic:           return new Color(0.128f, 0.128f, 0.128f, 0.86f);
                 case EquipmentRarityTier.Legendary:      return new Color(0.30f, 0.19f, 0.05f, 0.88f);
                 case EquipmentRarityTier.UltraLegendary: return new Color(0.32f, 0.06f, 0.16f, 0.90f);
                 case EquipmentRarityTier.Unique:         return new Color(0.34f, 0.27f, 0.07f, 0.94f);
                 case EquipmentRarityTier.BossUnique:     return new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.96f);
-                default:                                 return new Color(0.06f, 0.12f, 0.22f, 0.72f);
+                default:                                 return new Color(0.114f, 0.114f, 0.114f, 0.72f);
             }
         }
 

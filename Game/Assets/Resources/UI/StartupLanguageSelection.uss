@@ -305,7 +305,7 @@
 }
 
 .pd-lang-badge--active .pd-lang-badge-dot {
-    background-color: #091322;
+    background-color: #121212;
 }
 
 .pd-lang-badge-text {

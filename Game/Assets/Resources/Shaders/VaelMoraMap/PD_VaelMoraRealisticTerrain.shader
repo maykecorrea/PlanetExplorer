@@ -22,21 +22,21 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraRealisticTerrain"
         [Header(Layer 0 Emerald Moss)]
         _Layer0Map("Layer 0 Albedo", 2D) = "grey" {}
         [Normal] _Layer0Normal("Layer 0 Normal", 2D) = "bump" {}
-        _Layer0Tint("Layer 0 Tint", Color) = (0.42, 0.72, 0.44, 1)
+        _Layer0Tint("Layer 0 Tint", Color) = (0.36, 0.52, 0.34, 1)
         _Layer0Scale("Layer 0 Meters/Tile", Float) = 5.5
         _Layer0Smoothness("Layer 0 Smoothness", Range(0, 1)) = 0.16
 
         [Header(Layer 1 Wreckage Sand Coastal Gravel)]
         _Layer1Map("Layer 1 Albedo", 2D) = "grey" {}
         [Normal] _Layer1Normal("Layer 1 Normal", 2D) = "bump" {}
-        _Layer1Tint("Layer 1 Tint", Color) = (0.78, 0.72, 0.58, 1)
+        _Layer1Tint("Layer 1 Tint", Color) = (0.82, 0.72, 0.54, 1)
         _Layer1Scale("Layer 1 Meters/Tile", Float) = 5.0
         _Layer1Smoothness("Layer 1 Smoothness", Range(0, 1)) = 0.18
 
         [Header(Layer 2 Ancient Anu Flagstone)]
         _Layer2Map("Layer 2 Albedo", 2D) = "grey" {}
         [Normal] _Layer2Normal("Layer 2 Normal", 2D) = "bump" {}
-        _Layer2Tint("Layer 2 Tint", Color) = (0.76, 0.74, 0.66, 1)
+        _Layer2Tint("Layer 2 Tint", Color) = (0.80, 0.75, 0.64, 1)
         _Layer2Scale("Layer 2 Meters/Tile", Float) = 4.6
         _Layer2Smoothness("Layer 2 Smoothness", Range(0, 1)) = 0.28
 
@@ -52,12 +52,12 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraRealisticTerrain"
         [Normal] _Layer4Normal("Layer 4 Normal", 2D) = "bump" {}
         _Layer4Tint("Layer 4 Tint", Color) = (0.20, 0.36, 0.30, 1)
         _Layer4Scale("Layer 4 Meters/Tile", Float) = 4.8
-        _Layer4Smoothness("Layer 4 Smoothness", Range(0, 1)) = 0.66
+        _Layer4Smoothness("Layer 4 Smoothness", Range(0, 1)) = 0.50
 
         [Header(Layer 5 Bioluminescent Crystal Leaf Litter)]
         _Layer5Map("Layer 5 Albedo", 2D) = "grey" {}
         [Normal] _Layer5Normal("Layer 5 Normal", 2D) = "bump" {}
-        _Layer5Tint("Layer 5 Tint", Color) = (0.34, 0.80, 0.74, 1)
+        _Layer5Tint("Layer 5 Tint", Color) = (0.30, 0.66, 0.64, 1)
         _Layer5Scale("Layer 5 Meters/Tile", Float) = 4.2
         _Layer5Smoothness("Layer 5 Smoothness", Range(0, 1)) = 0.42
 
@@ -77,7 +77,7 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraRealisticTerrain"
         _AcidLevelY("Acid Surface Level Y", Float) = -0.7
         _ShoreWetHeight("Shore Wet Band Height (m)", Range(0.1, 3.0)) = 0.85
         _WetnessDarken("Wetness Darken", Range(0, 0.6)) = 0.30
-        _WetnessSmoothness("Wetness Smoothness Boost", Range(0, 0.6)) = 0.42
+        _WetnessSmoothness("Wetness Smoothness Boost", Range(0, 0.6)) = 0.24
         _PuddleScale("Puddle Noise Scale (1/m)", Float) = 0.16
         _PuddleThreshold("Puddle Coverage Threshold", Range(0.2, 0.95)) = 0.58
         _AcidMudIridescence("Iridescent Cyan/Emerald Color", Color) = (0.16, 0.92, 0.68, 1)
@@ -264,6 +264,7 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraRealisticTerrain"
                 float3 posWS,
                 half3 nWS,
                 float metersPerTile,
+                half antiTileBlend,
                 half normalScale,
                 out half3 albedo,
                 out half3 normalTS)
@@ -276,15 +277,18 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraRealisticTerrain"
                 float2 uvX = posWS.zy * invS;
                 float2 uvY = posWS.xz * invS;
                 float2 uvZ = posWS.xy * invS;
+                float2 uvXB = RotateUV(uvX, 0.81915, 0.57358) * 0.43 + float2(0.29, 0.63);
+                float2 uvYB = RotateUV(uvY, 0.81915, 0.57358) * 0.43 + float2(0.37, 0.61);
+                float2 uvZB = RotateUV(uvZ, 0.81915, 0.57358) * 0.43 + float2(0.53, 0.19);
 
-                half3 cx = SAMPLE_TEXTURE2D(albedoTex, smp, uvX).rgb;
-                half3 cy = SAMPLE_TEXTURE2D(albedoTex, smp, uvY).rgb;
-                half3 cz = SAMPLE_TEXTURE2D(albedoTex, smp, uvZ).rgb;
+                half3 cx = lerp(SAMPLE_TEXTURE2D(albedoTex, smp, uvX).rgb, SAMPLE_TEXTURE2D(albedoTex, smp, uvXB).rgb, antiTileBlend);
+                half3 cy = lerp(SAMPLE_TEXTURE2D(albedoTex, smp, uvY).rgb, SAMPLE_TEXTURE2D(albedoTex, smp, uvYB).rgb, antiTileBlend);
+                half3 cz = lerp(SAMPLE_TEXTURE2D(albedoTex, smp, uvZ).rgb, SAMPLE_TEXTURE2D(albedoTex, smp, uvZB).rgb, antiTileBlend);
                 albedo = cx * blend.x + cy * blend.y + cz * blend.z;
 
-                half3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvX), normalScale);
-                half3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvY), normalScale);
-                half3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvZ), normalScale);
+                half3 nx = lerp(UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvX), normalScale), UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvXB), normalScale), antiTileBlend);
+                half3 ny = lerp(UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvY), normalScale), UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvYB), normalScale), antiTileBlend);
+                half3 nz = lerp(UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvZ), normalScale), UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvZB), normalScale), antiTileBlend);
                 normalTS = normalize(nx * blend.x + ny * blend.y + nz * blend.z + half3(0.0h, 0.0h, 0.001h));
             }
 
@@ -377,7 +381,7 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraRealisticTerrain"
                 SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer0Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer0Normal, sampler_Layer0Map), input.positionWS.xz, _Layer0Scale, antiTile, _NormalStrength, alb[0], nrm[0]);
                 SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer1Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer1Normal, sampler_Layer0Map), input.positionWS.xz, _Layer1Scale, antiTile, _NormalStrength, alb[1], nrm[1]);
                 SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer2Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer2Normal, sampler_Layer0Map), input.positionWS.xz, _Layer2Scale, antiTile, _NormalStrength, alb[2], nrm[2]);
-                SampleTriplanarLayer(TEXTURE2D_ARGS(_Layer3Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer3Normal, sampler_Layer0Map), input.positionWS, nWS, _Layer3Scale, _NormalStrength * 1.12h, alb[3], nrm[3]);
+                SampleTriplanarLayer(TEXTURE2D_ARGS(_Layer3Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer3Normal, sampler_Layer0Map), input.positionWS, nWS, _Layer3Scale, antiTile, _NormalStrength * 1.12h, alb[3], nrm[3]);
                 SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer4Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer4Normal, sampler_Layer0Map), input.positionWS.xz, _Layer4Scale, antiTile, _NormalStrength, alb[4], nrm[4]);
                 SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer5Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer5Normal, sampler_Layer0Map), input.positionWS.xz, _Layer5Scale, antiTile, _NormalStrength, alb[5], nrm[5]);
 
@@ -447,7 +451,8 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraRealisticTerrain"
                 albedo *= lerp(1.0h, 1.0h - _WetnessDarken, wetMask);
                 normalTS = normalize(lerp(normalTS, half3(0.0h, 0.0h, 1.0h), puddleMask * 0.86h));
                 smoothness = saturate(smoothness + wetMask * _WetnessSmoothness);
-                smoothness = lerp(smoothness, 0.90h, puddleMask);
+                smoothness = lerp(smoothness, 0.62h, puddleMask);
+                smoothness = min(smoothness, lerp(1.0h, 0.62h, saturate(max(wetMask, puddleMask))));
 
                 // Subtle Fresnel iridescent cyan/emerald sheen on acid mud & puddles
                 half3x3 tangentToWorld = BuildSafeTBN(nWS, input.tangentWS);
@@ -466,7 +471,7 @@ Shader "PlanetDiscover/VaelMora/PD_VaelMoraRealisticTerrain"
 
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = saturate(albedo);
-                surfaceData.metallic = iridMask * 0.14h;
+                surfaceData.metallic = iridMask * 0.04h;
                 surfaceData.specular = half3(0.0h, 0.0h, 0.0h);
                 surfaceData.smoothness = smoothness;
                 surfaceData.normalTS = normalTS;

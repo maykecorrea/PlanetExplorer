@@ -20,6 +20,44 @@ namespace PlanetDiscover.Presentation
         private static Material _cachedPostMat;
         private static readonly Dictionary<GroundCarpetBiome, Material> CachedApronMats = new Dictionary<GroundCarpetBiome, Material>();
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticCaches()
+        {
+            DestroyOwnedObject(_cachedTimberMat);
+            _cachedTimberMat = null;
+            DestroyOwnedObject(_cachedPostMat);
+            _cachedPostMat = null;
+            foreach (var kv in CachedApronMats)
+                DestroyOwnedObject(kv.Value);
+            CachedApronMats.Clear();
+        }
+
+        private static void DestroyOwnedObject(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
+            else UnityEngine.Object.DestroyImmediate(obj);
+        }
+
+        private static int DeterministicFnvHash(string value)
+        {
+            unchecked
+            {
+                const uint offsetBasis = 2166136261u;
+                const uint prime = 16777619u;
+                uint h = offsetBasis;
+                if (!string.IsNullOrEmpty(value))
+                {
+                    for (int i = 0; i < value.Length; i++)
+                    {
+                        h ^= value[i];
+                        h *= prime;
+                    }
+                }
+                return (int)h;
+            }
+        }
+
         public sealed class BuiltWalkway
         {
             public GameObject Root;
@@ -234,7 +272,7 @@ namespace PlanetDiscover.Presentation
             var norms = new List<Vector3>(plankCount * 24 + 72);
             var uvs = new List<Vector2>(plankCount * 24 + 72);
             var tris = new List<int>(plankCount * 36 + 108);
-            var rng = new System.Random(meshName.GetHashCode() ^ 739391);
+            var rng = new System.Random(DeterministicFnvHash(meshName) ^ 739391);
 
             // 2 vigas dormentes longitudinais enterradas sob as tábuas (evita qualquer vão flutuante)
             float joistOffset = Mathf.Max(0.35f, width * 0.36f);
@@ -419,7 +457,7 @@ namespace PlanetDiscover.Presentation
             var seamHost = new GameObject("Seam_GrassAndPebbles");
             seamHost.transform.SetParent(parent, false);
 
-            var rng = new System.Random(parent.name.GetHashCode() ^ 99123);
+            var rng = new System.Random(DeterministicFnvHash(parent.name) ^ 99123);
             int count = 0;
             int sideSteps = Mathf.Clamp(Mathf.RoundToInt(length / 1.45f), 3, 14);
             for (int side = -1; side <= 1; side += 2)

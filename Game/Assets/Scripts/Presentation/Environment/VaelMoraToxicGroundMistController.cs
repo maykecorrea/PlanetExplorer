@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.VaelMora;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -124,7 +125,7 @@ namespace PlanetDiscover.Presentation.Environment
             }
 
             BuildLowToxicSporeWisps(lowSpec);
-            ConformToCenter(new Vector2(250f, 58f));
+            ConformToCenter(new Vector2(VaelMoraLayout.PlayerSpawn.X, VaelMoraLayout.PlayerSpawn.Z));
         }
 
         private void AddMistTier(
@@ -353,12 +354,11 @@ namespace PlanetDiscover.Presentation.Environment
                     {
                         float wx = centerXZ.x - half + x * step;
                         float gy = _groundHeightSampler != null ? _groundHeightSampler(wx, wz) : 0f;
-                        // Evita submersão dentro de abismos/ravinas fundas: acompanha superfície seca + margens
-                        float clampedY = Mathf.Max(-0.55f, gy) + tier.HeightOffset;
+                        // Evita submersão dentro de abismos/ravinas fundas e desvanece sobre a água ácida (-0.70 m)
+                        float clampedY = Mathf.Max(-0.68f, gy) + tier.HeightOffset;
                         int idx = z * side + x;
                         tier.Vertices[idx] = new Vector3(wx, clampedY, wz);
-                        // Desvanece suavemente se o chão descer abaixo de -1.2m (buracos profundos)
-                        float dryMask = Mathf.Clamp01((gy + 1.2f) / 0.8f);
+                        float dryMask = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.68f, 0.05f, gy));
                         tier.Colors[idx] = new Color(1f, 1f, 1f, dryMask);
                     }
                 }
@@ -370,7 +370,7 @@ namespace PlanetDiscover.Presentation.Environment
             if (_lowSpores != null)
             {
                 float cy = _groundHeightSampler != null ? _groundHeightSampler(centerXZ.x, centerXZ.y) : 0f;
-                _lowSpores.transform.position = new Vector3(centerXZ.x, Mathf.Max(-0.4f, cy) + 0.24f, centerXZ.y);
+                _lowSpores.transform.position = new Vector3(centerXZ.x, Mathf.Max(-0.62f, cy) + 0.24f, centerXZ.y);
             }
         }
 

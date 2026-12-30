@@ -399,20 +399,20 @@
 }
 
 .pd-sl-btn--save-ok {
-    background-color: rgba(14, 82, 66, 0.96);
+    background-color: rgba(66, 66, 66, 0.96);
     border-color: #64f7c8;
     color: #eefff9;
 }
 
 .pd-sl-btn--save-ok:hover {
-    background-color: rgba(22, 118, 94, 0.99);
+    background-color: rgba(96, 96, 96, 0.99);
     border-color: #ffe698;
     color: #ffffff;
     scale: 1.05 1.05;
 }
 
 .pd-sl-btn--load-ok {
-    background-color: rgba(16, 56, 108, 0.96);
+    background-color: rgba(51, 51, 51, 0.96);
     border-color: #7ce4ff;
     color: #effaff;
 }

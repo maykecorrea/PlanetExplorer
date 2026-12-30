@@ -38,24 +38,26 @@ namespace PlanetDiscover.Core.FendaDestrocos
         // Deterministic off-path impact craters (cx, cz, radius, depthMeters, rimHeightMeters)
         private static readonly float[] ImpactCraters =
         {
-            -250f, -110f, 52f, 3.2f, 1.8f,
-             185f, -385f, 46f, 2.9f, 1.6f,
-             395f,  -40f, 58f, 3.5f, 2.0f,
-            -395f,  235f, 54f, 3.1f, 1.7f,
-             110f,  405f, 44f, 2.6f, 1.4f,
-             410f,  155f, 48f, 2.8f, 1.5f
+            -250f, -110f, 52f, 6.2f, 3.8f,
+             185f, -385f, 46f, 5.6f, 3.4f,
+             395f,  -40f, 58f, 6.8f, 4.2f,
+            -395f,  235f, 54f, 6.0f, 3.6f,
+             110f,  405f, 44f, 5.0f, 3.1f,
+             410f,  155f, 48f, 5.5f, 3.3f
         };
 
         private const int SeedPlates = 7103;
         private const int SeedShelves = 7219;
         private const int SeedSoilMacro = 7331;
         private const int SeedRiftVein = 7487;
+        private const int SeedCanyonWalls = 7621;
 
         /// <summary>
-        /// Wraps <see cref="FendaDestrocosWorldData.SampleTerrainVisualY"/>, adding fractured
-        /// asteroid-plate ridges, impact craters, and jagged rift shelves in off-path void regions
-        /// while guaranteeing EXACT delta == 0 on all walkable docks, decks, catwalks, spine,
-        /// airlock antechamber, boss arena (R = 58m), abyssal chasm beds, and open horizon corners.
+        /// Wraps <see cref="FendaDestrocosWorldData.SampleTerrainVisualY"/>, adding monumental
+        /// fractured asteroid-plate ridges, deep impact craters, jagged rift shelves, and soaring
+        /// outer canyon walls strictly in off-path void regions while guaranteeing EXACT delta == 0
+        /// on all walkable docks, decks, catwalks, spine, airlock antechamber, boss arena (R = 58m),
+        /// abyssal chasm beds, and open horizon corners.
         /// </summary>
         public static float SampleTerrainSculptedY(float x, float z)
         {
@@ -94,18 +96,13 @@ namespace PlanetDiscover.Core.FendaDestrocos
                 return baseY;
 
             // Smooth taper masks to avoid clipping deck undersides or creating edge spikes
-            float borderFade = 1f - Smoothstep(428f, 484f, Math.Max(absX, absZ));
+            float maxAbs = Math.Max(absX, absZ);
+            float borderFade = 1f - Smoothstep(428f, 484f, maxAbs);
             float cornerFade = 1f - Smoothstep(550f, 640f, cornerDist);
             if (borderFade <= 0.0005f || cornerFade <= 0.0005f)
                 return baseY;
 
-            float edgeMargin = 9.0f;
-            int clearNeighbors = 0;
-            if (!IsProtectedDeckOrChasm(sx + edgeMargin, sz)) clearNeighbors++;
-            if (!IsProtectedDeckOrChasm(sx - edgeMargin, sz)) clearNeighbors++;
-            if (!IsProtectedDeckOrChasm(sx, sz + edgeMargin)) clearNeighbors++;
-            if (!IsProtectedDeckOrChasm(sx, sz - edgeMargin)) clearNeighbors++;
-            float deckFade = clearNeighbors * 0.25f;
+            float deckFade = ClearNeighborsFactor(sx, sz, 9.0f);
             if (deckFade <= 0.0005f)
                 return baseY;
 
@@ -119,22 +116,31 @@ namespace PlanetDiscover.Core.FendaDestrocos
             if (mask <= 0.0005f)
                 return baseY;
 
-            // 1. Fractured asteroid-plate ridges
+            // 1. Deepened fractured asteroid-plate ridges
             float ridged = SampleRidged2D(sx * 0.015f + 4.3f, sz * 0.015f - 2.7f, SeedPlates, 3);
-            float plateRidgeDelta = (ridged - 0.36f) * 4.4f;
+            float plateRidgeDelta = (ridged - 0.36f) * 10.5f;
 
             // 2. Jagged rift shelves (quantized stepped basalt strata)
             float shelfNoise = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.011f - 9.1f, sz * 0.011f + 5.8f, SeedShelves, 3);
             float shelfPhase = shelfNoise * 5.2f;
             float shelfStep = (float)(Math.Floor(shelfPhase) + Math.Tanh((shelfPhase - Math.Floor(shelfPhase) - 0.5) * 4.2) * 0.5 + 0.5);
-            float shelfDelta = (shelfStep / 5.2f - 0.5f) * 3.1f;
+            float shelfDelta = (shelfStep / 5.2f - 0.5f) * 6.8f;
 
             // 3. Off-path impact craters with raised fractured ejecta rims
             float craterDelta = SampleImpactCraters(sx, sz);
 
-            float rawDelta = (plateRidgeDelta + shelfDelta + craterDelta) * mask;
-            // Clamp sculpted delta so off-path terrain stays below elevated walkable hull decks
-            float clampedDelta = Clamp(rawDelta, -4.4f, 3.6f);
+            // 4. Monumental outer canyon walls / jagged basalt buttes strictly well outside walkable decks & chasms
+            float canyonClear = ClearNeighborsFactor(sx, sz, 22.0f);
+            float outerBand = Smoothstep(135f, 305f, maxAbs) * (1f - Smoothstep(422f, 476f, maxAbs));
+            float farWallFactor = canyonClear * outerBand * Smoothstep(FendaDestrocosWorldData.ArenaRadius + 24f, FendaDestrocosWorldData.ArenaRadius + 64f, arenaDist);
+            float wallRidge = SampleRidged2D(sx * 0.0095f - 6.2f, sz * 0.0095f + 8.4f, SeedCanyonWalls, 3);
+            float wallNoise = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.006f + 2.1f, sz * 0.006f - 5.7f, SeedCanyonWalls + 41, 2);
+            float canyonWallDelta = farWallFactor * (Smoothstep(0.28f, 0.85f, wallRidge) * 23.5f + (wallNoise - 0.35f) * 8.0f);
+
+            // Near-deck terrain plunges deeper while staying strictly below deck elevation; far canyon rises monumentally
+            float rawDelta = (plateRidgeDelta + shelfDelta + craterDelta) * mask + canyonWallDelta * borderFade * cornerFade;
+            float upperClamp = 3.6f + 22.4f * Clamp01(farWallFactor * 1.35f);
+            float clampedDelta = Clamp(rawDelta, -12.5f, upperClamp);
             float y = baseY + clampedDelta;
             return IsFinite(y) ? y : baseY;
         }
@@ -210,7 +216,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
                      + seamMask * 0.58f;
 
             // L5: Void dust / mud (low troughs, crater basins & Vex rust-dust shelves)
-            float lowTrough = 1f - Smoothstep(-13.5f, -6.2f, h);
+            float lowTrough = 1f - Smoothstep(-19.0f, -6.0f, h);
             float w5 = craterBasin * 1.05f
                      + vexMask * 0.74f
                      + lowTrough * 0.52f
@@ -233,6 +239,16 @@ namespace PlanetDiscover.Core.FendaDestrocos
             wetness *= 1f - Smoothstep(0.26f, 0.60f, slope) * 0.84f;
 
             return PlanetarySoilSample.CreateNormalized(w0, w1, w2, w3, w4, w5, wetness, emissive);
+        }
+
+        private static float ClearNeighborsFactor(float sx, float sz, float margin)
+        {
+            int clearNeighbors = 0;
+            if (!IsProtectedDeckOrChasm(sx + margin, sz)) clearNeighbors++;
+            if (!IsProtectedDeckOrChasm(sx - margin, sz)) clearNeighbors++;
+            if (!IsProtectedDeckOrChasm(sx, sz + margin)) clearNeighbors++;
+            if (!IsProtectedDeckOrChasm(sx, sz - margin)) clearNeighbors++;
+            return clearNeighbors * 0.25f;
         }
 
         private static bool IsProtectedDeckOrChasm(float x, float z)

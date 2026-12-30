@@ -311,6 +311,439 @@ namespace PlanetDiscover.Presentation
                 isEnglish,
                 ShrinesRoot,
                 KharDunOpenFrontierWorldData.SampleFrontierTerrainY);
+
+            BuildWestOasisWaterMistAndPalms(transform);
+            BuildEastFissuresMagmaPoolAndSteam(transform);
+            BuildFrontierHabitatFoliageCarpets(transform);
+
+            var skyline = FindFirstObjectByType<KharDunPhase1Skyline>();
+            if (skyline != null) skyline.ApplyFrontierCompatibilityMode();
+
+            var veg = FindFirstObjectByType<KharDunZoneAVegetation>();
+            if (veg != null) veg.RefreshForFrontier();
+        }
+
+        private const float WestOasisPondCenterX = -210f;
+        private const float WestOasisPondCenterZ = 70f;
+        private const float WestOasisPondRadiusX = 24f;
+        private const float WestOasisPondRadiusZ = 30f;
+
+        private const float EastMagmaPoolCenterX = 496f;
+        private const float EastMagmaPoolCenterZ = 76f;
+        private const float EastMagmaPoolRadius = 11.5f;
+
+        private readonly List<UnityEngine.Object> _frontierVfxOwned = new List<UnityEngine.Object>(16);
+
+        private void BuildFrontierHabitatFoliageCarpets(Transform parent)
+        {
+            var habitats = KharDunOpenFrontierWorldData.GetPlanetaryHabitats();
+            var shrines = KharDunOpenFrontierWorldData.GetLoreShrines();
+            if (habitats == null || habitats.Count == 0) return;
+
+            var carpetsRoot = new GameObject("KD_Frontier_FoliageCarpets").transform;
+            carpetsRoot.SetParent(parent, false);
+
+            var shrineKeepOut = new List<Vector2>(shrines != null ? shrines.Count : 0);
+            if (shrines != null)
+            {
+                for (int i = 0; i < shrines.Count; i++)
+                {
+                    if (shrines[i] != null)
+                        shrineKeepOut.Add(new Vector2(shrines[i].PosX, shrines[i].PosZ));
+                }
+            }
+
+            // 1 ProceduralFoliageCarpetController por habitat externo (6) garante cobertura uniforme
+            // em todos os 1000×1000 m sem truncar o orçamento no sul antes de chegar ao norte.
+            for (int i = 0; i < habitats.Count; i++)
+            {
+                var hab = habitats[i];
+                if (hab == null || hab.IsSafeSanctuary
+                    || string.Equals(hab.Id, BaseCraterHabitatId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                bool isOasis = string.Equals(hab.Id, "khardun_oasis_sal", StringComparison.OrdinalIgnoreCase);
+                bool isThermal = string.Equals(hab.Id, "khardun_fissuras_geotermicas", StringComparison.OrdinalIgnoreCase);
+                var habGo = new GameObject("CarpetHost_" + hab.Id);
+                habGo.transform.SetParent(carpetsRoot, false);
+
+                var bounds = new Bounds(
+                    new Vector3(hab.CenterX, hab.PrimaryElevationY, hab.CenterZ),
+                    new Vector3(hab.RadiusX * 1.65f, 36f, hab.RadiusZ * 1.65f));
+
+                float cx = hab.CenterX;
+                float cz = hab.CenterZ;
+                float rx = Mathf.Max(40f, hab.RadiusX * 0.92f);
+                float rz = Mathf.Max(40f, hab.RadiusZ * 0.92f);
+
+                ProceduralFoliageCarpetController.AttachAndPopulate(
+                    habGo.transform,
+                    GroundCarpetBiome.KharDunSteppe,
+                    bounds,
+                    KharDunOpenFrontierWorldData.SampleFrontierTerrainY,
+                    isExcluded: (x, z) =>
+                    {
+                        if (!KharDunOpenFrontierWorldData.IsInsideFrontierBounds(x, z)) return true;
+                        if (KharDunOpenFrontierWorldData.IsInsideCoreCenarioA(x, z, 3f)) return true;
+                        float dxO = (x - WestOasisPondCenterX) / (WestOasisPondRadiusX * 0.86f);
+                        float dzO = (z - WestOasisPondCenterZ) / (WestOasisPondRadiusZ * 0.86f);
+                        if (dxO * dxO + dzO * dzO < 1.0f) return true;
+                        float dxM = x - EastMagmaPoolCenterX;
+                        float dzM = z - EastMagmaPoolCenterZ;
+                        if (dxM * dxM + dzM * dzM < (EastMagmaPoolRadius + 2.5f) * (EastMagmaPoolRadius + 2.5f)) return true;
+                        for (int s = 0; s < shrineKeepOut.Count; s++)
+                        {
+                            float sx = x - shrineKeepOut[s].x;
+                            float sz = z - shrineKeepOut[s].y;
+                            if (sx * sx + sz * sz < 22f) return true;
+                        }
+                        return false;
+                    },
+                    localDensityBoost: (x, z) =>
+                    {
+                        float nx = (x - cx) / rx;
+                        float nz = (z - cz) / rz;
+                        float d2 = nx * nx + nz * nz;
+                        if (d2 > 1.25f) return 0f;
+                        KharDunOpenFrontierWorldData.SampleFrontierSplatWeights(
+                            x, z, out float wSand, out float wCracked, out float wGravel, out float wBasalt);
+                        float falloff = Mathf.Clamp01(1.15f - d2 * 0.65f);
+                        float weight = isOasis
+                            ? (0.95f + wGravel * 0.45f + wSand * 0.25f)
+                            : isThermal
+                                ? (0.42f + wBasalt * 0.35f + wCracked * 0.28f)
+                                : (0.62f + wGravel * 0.35f + wCracked * 0.28f + wSand * 0.22f);
+                        return falloff * weight;
+                    },
+                    maxTotalInstances: isOasis ? 2800 : (isThermal ? 1800 : 2200));
+            }
+        }
+
+        private void BuildWestOasisWaterMistAndPalms(Transform parent)
+        {
+            var root = new GameObject("KD_Frontier_WestOasis_Alive").transform;
+            root.SetParent(parent, false);
+
+            float centerY = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(WestOasisPondCenterX, WestOasisPondCenterZ);
+            float waterY = Mathf.Max(centerY + 0.36f, -1.68f);
+            Vector3 pondCenter = new Vector3(WestOasisPondCenterX, waterY, WestOasisPondCenterZ);
+
+            RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(Camera.main);
+            Mesh waterMesh = RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh(
+                "Mesh_Frontier_WestOasis_Water", WestOasisPondRadiusX, rings: 12, sectors: 48);
+            _frontierVfxOwned.Add(waterMesh);
+
+            Material waterMat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+                RealisticWaterPreset.OasisTeal, "Mat_Frontier_WestOasis_Water", useUvEdgeFallback: true);
+            _frontierVfxOwned.Add(waterMat);
+
+            var waterGo = new GameObject("WestOasis_CrystallineWater");
+            waterGo.transform.SetParent(root, false);
+            waterGo.transform.position = pondCenter;
+            waterGo.transform.localScale = new Vector3(1f, 1f, WestOasisPondRadiusZ / WestOasisPondRadiusX);
+            waterGo.AddComponent<MeshFilter>().sharedMesh = waterMesh;
+            var wr = waterGo.AddComponent<MeshRenderer>();
+            wr.sharedMaterial = waterMat;
+            wr.shadowCastingMode = ShadowCastingMode.Off;
+            wr.receiveShadows = true;
+
+            // Névoa mineral suave sobre a bacia cristalina do Oásis Oeste
+            SpawnAmbientPlumeParticles(
+                root,
+                "WestOasis_MineralMist",
+                pondCenter + new Vector3(0f, 0.45f, 0f),
+                new Vector3(WestOasisPondRadiusX * 0.72f, 0.4f, WestOasisPondRadiusZ * 0.72f),
+                new Color(0.68f, 0.90f, 0.88f, 0.24f),
+                new Color(0.76f, 0.94f, 0.92f, 0.0f),
+                startSizeMin: 4.5f, startSizeMax: 9.0f,
+                lifeMin: 4.0f, lifeMax: 7.5f,
+                speedUp: 0.32f, rate: 4.2f, maxParticles: 36, additive: false);
+
+            // Palmeiras texturizadas na margem para acompanhar a bacia cristalina e a névoa
+            (string model, float x, float z, float yaw, float scale)[] palms =
+            {
+                ("Models/ScenarioPhase1/palm_tamareira_alta_reta", -189f, 76f, 25f, 1.15f),
+                ("Models/ScenarioPhase1/palm_tamareira_inclinada", -196f, 95f, 140f, 1.08f),
+                ("Models/ScenarioPhase1/palm_coqueiro_alto",       -225f, 92f, 215f, 1.18f),
+                ("Models/ScenarioPhase1/palm_tamareira_jovem",     -233f, 64f, 305f, 1.02f),
+                ("Models/ScenarioPhase1/palm_touceira",            -220f, 44f, 65f, 0.98f),
+                ("Models/ScenarioPhase1/palm_tamareira_inclinada", -196f, 46f, 330f, 1.05f),
+            };
+            var palmCache = new Dictionary<string, GameObject>(StringComparer.Ordinal);
+            var palmMatCache = new Dictionary<string, Material>(StringComparer.Ordinal);
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            for (int i = 0; i < palms.Length; i++)
+            {
+                var p = palms[i];
+                if (!palmCache.TryGetValue(p.model, out var prefab))
+                    palmCache[p.model] = prefab = Resources.Load<GameObject>(p.model);
+                if (prefab == null) continue;
+
+                float gy = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(p.x, p.z);
+                var go = Instantiate(prefab, root, false);
+                go.name = $"WestOasis_Palm_{i + 1:00}";
+                StripHeavyColliders(go);
+                go.transform.position = new Vector3(p.x, gy - 0.08f, p.z);
+                go.transform.localRotation = Quaternion.Euler(0f, p.yaw, 0f) * go.transform.localRotation;
+                go.transform.localScale *= p.scale;
+                ApplyOasisPalmMaterials(go, p.model, palmMatCache);
+                if (obstacleLayer > 0)
+                {
+                    var colGo = new GameObject($"FrontierCol_{go.name}");
+                    colGo.layer = obstacleLayer;
+                    colGo.transform.SetParent(go.transform, false);
+                    colGo.transform.position = new Vector3(p.x, gy + 1.8f, p.z);
+                    colGo.transform.rotation = Quaternion.identity;
+                    float invS = 1f / Mathf.Max(0.05f, go.transform.lossyScale.y);
+                    colGo.transform.localScale = Vector3.one * invS;
+                    var cap = colGo.AddComponent<CapsuleCollider>();
+                    cap.direction = 1;
+                    cap.radius = 0.34f;
+                    cap.height = 3.6f;
+                }
+            }
+        }
+
+        private void ApplyOasisPalmMaterials(GameObject inst, string modelPath, Dictionary<string, Material> cache)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (lit == null || inst == null) return;
+            bool isCoco = modelPath.IndexOf("coqueiro", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
+                var mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    string mn = mats[i] != null ? (mats[i].name ?? string.Empty).ToLowerInvariant() : string.Empty;
+                    bool isRachis = mn.Contains("rachis") || mn.Contains("stalk");
+                    bool isFrond = isRachis || mn.Contains("frond") || mn.Contains("leaf") || mn.Contains("folha") || mn.Contains("crown") || mn.Contains("blade");
+                    string key = isRachis ? (isCoco ? "coco_rachis" : "date_rachis")
+                        : isFrond ? (isCoco ? "coco_frond" : "date_frond")
+                        : (isCoco ? "coco_bark" : "date_bark");
+
+                    if (!cache.TryGetValue(key, out var mat))
+                    {
+                        mat = new Material(lit) { name = "Mat_Frontier_" + key, enableInstancing = true };
+                        string diffPath = "Textures/ScenarioPhase1/" + (isFrond
+                            ? (isCoco ? "coconut_palm_frond_diff_2k" : "date_palm_frond_diff_2k")
+                            : (isCoco ? "palm_tree_bark_diff_2k" : "palm_bark_diff_2k"));
+                        var diff = Resources.Load<Texture2D>(diffPath);
+                        if (diff != null)
+                        {
+                            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", diff);
+                            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", diff);
+                        }
+                        if (!isRachis)
+                        {
+                            string norPath = "Textures/ScenarioPhase1/" + (isFrond
+                                ? (isCoco ? "coconut_palm_frond_nor_gl_2k" : "date_palm_frond_nor_gl_2k")
+                                : (isCoco ? "palm_tree_bark_nor_gl_2k" : "palm_bark_nor_gl_2k"));
+                            var nor = Resources.Load<Texture2D>(norPath);
+                            if (nor != null && mat.HasProperty("_BumpMap"))
+                            {
+                                mat.SetTexture("_BumpMap", nor);
+                                mat.EnableKeyword("_NORMALMAP");
+                            }
+                        }
+                        Color c = isFrond ? new Color(0.94f, 1.00f, 0.78f, 1f) : Color.white;
+                        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+                        if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+                        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", isFrond ? 0.26f : 0.18f);
+                        if (isFrond && mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+                        cache[key] = mat;
+                        _frontierVfxOwned.Add(mat);
+                    }
+                    mats[i] = mat;
+                }
+                r.sharedMaterials = mats;
+            }
+        }
+
+        private void BuildEastFissuresMagmaPoolAndSteam(Transform parent)
+        {
+            var root = new GameObject("KD_Frontier_EastFissures_Magma").transform;
+            root.SetParent(parent, false);
+
+            float groundY = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(EastMagmaPoolCenterX, EastMagmaPoolCenterZ);
+            Vector3 poolPos = new Vector3(EastMagmaPoolCenterX, groundY + 0.18f, EastMagmaPoolCenterZ);
+
+            Mesh poolMesh = RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh(
+                "Mesh_Frontier_EastMagma_Pool", EastMagmaPoolRadius, rings: 8, sectors: 40);
+            _frontierVfxOwned.Add(poolMesh);
+
+            Shader magmaShader = Resources.Load<Shader>("Shaders/Environment/PD_KharDunMagma")
+                ?? Shader.Find("PlanetDiscover/KharDun/Magma")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard");
+
+            var magmaMat = new Material(magmaShader) { name = "Mat_Frontier_EastMagma_Pool", enableInstancing = true };
+            var magmaAlb = Resources.Load<Texture2D>("Textures/StrategicMiniBosses/tex_mb_cao_basalto_magma_albedo")
+                ?? Resources.Load<Texture2D>("Textures/ScenarioPhase1/namaqualand_cliff_01_diff_2k");
+            if (magmaAlb != null)
+            {
+                if (magmaMat.HasProperty("_BaseMap")) magmaMat.SetTexture("_BaseMap", magmaAlb);
+                if (magmaMat.HasProperty("_MainTex")) magmaMat.SetTexture("_MainTex", magmaAlb);
+            }
+            if (magmaMat.HasProperty("_CrustColor")) magmaMat.SetColor("_CrustColor", new Color(0.09f, 0.06f, 0.055f, 1f));
+            if (magmaMat.HasProperty("_HotColor")) magmaMat.SetColor("_HotColor", new Color(3.6f, 1.15f, 0.22f, 1f));
+            if (magmaMat.HasProperty("_WarmColor")) magmaMat.SetColor("_WarmColor", new Color(0.95f, 0.22f, 0.04f, 1f));
+            if (magmaMat.HasProperty("_MoltenAmount")) magmaMat.SetFloat("_MoltenAmount", 0.62f);
+            if (magmaMat.HasProperty("_FlowSpeed")) magmaMat.SetFloat("_FlowSpeed", 0.08f);
+            if (magmaMat.HasProperty("_PulseAmp")) magmaMat.SetFloat("_PulseAmp", 0.16f);
+            if (magmaMat.HasProperty("_EmissionColor"))
+            {
+                var magmaEm = Resources.Load<Texture2D>("Textures/StrategicMiniBosses/tex_mb_cao_basalto_magma_emissive");
+                if (magmaEm != null && magmaMat.HasProperty("_EmissionMap")) magmaMat.SetTexture("_EmissionMap", magmaEm);
+                magmaMat.SetColor("_EmissionColor", new Color(2.8f, 0.85f, 0.18f, 1f));
+                magmaMat.EnableKeyword("_EMISSION");
+            }
+            _frontierVfxOwned.Add(magmaMat);
+
+            var poolGo = new GameObject("EastFissures_MagmaGlowPool");
+            poolGo.transform.SetParent(root, false);
+            poolGo.transform.position = poolPos;
+            poolGo.AddComponent<MeshFilter>().sharedMesh = poolMesh;
+            var mr = poolGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = magmaMat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            // Luz quente local sem sombra para iluminar a base da cascata de magma e colunas de basalto
+            if (!PerformanceProfile.IsLowSpec)
+            {
+                var lightGo = new GameObject("EastFissures_MagmaGlowLight");
+                lightGo.transform.SetParent(root, false);
+                lightGo.transform.position = poolPos + Vector3.up * 2.4f;
+                var l = lightGo.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = new Color(1.00f, 0.44f, 0.14f, 1f);
+                l.intensity = 6.2f;
+                l.range = 26f;
+                l.shadows = LightShadows.None;
+            }
+
+            // Vapor geotérmico ascendente
+            SpawnAmbientPlumeParticles(
+                root,
+                "EastFissures_GeothermalSteam",
+                poolPos + new Vector3(0f, 0.6f, 0f),
+                new Vector3(EastMagmaPoolRadius * 0.65f, 0.5f, EastMagmaPoolRadius * 0.65f),
+                new Color(0.86f, 0.72f, 0.62f, 0.28f),
+                new Color(0.45f, 0.36f, 0.34f, 0.0f),
+                startSizeMin: 3.0f, startSizeMax: 6.5f,
+                lifeMin: 3.5f, lifeMax: 6.2f,
+                speedUp: 1.65f, rate: 5.5f, maxParticles: 40, additive: false);
+
+            // Brasas/faíscas subindo da poça de magma
+            SpawnAmbientPlumeParticles(
+                root,
+                "EastFissures_MagmaEmbers",
+                poolPos + new Vector3(0f, 0.4f, 0f),
+                new Vector3(EastMagmaPoolRadius * 0.75f, 0.4f, EastMagmaPoolRadius * 0.75f),
+                new Color(1.00f, 0.68f, 0.20f, 0.90f),
+                new Color(1.00f, 0.24f, 0.04f, 0.0f),
+                startSizeMin: 0.14f, startSizeMax: 0.32f,
+                lifeMin: 2.0f, lifeMax: 4.2f,
+                speedUp: 2.2f, rate: 8.0f, maxParticles: 42, additive: true);
+        }
+
+        private void SpawnAmbientPlumeParticles(
+            Transform parent,
+            string goName,
+            Vector3 worldPos,
+            Vector3 boxSize,
+            Color colorStart,
+            Color colorEnd,
+            float startSizeMin,
+            float startSizeMax,
+            float lifeMin,
+            float lifeMax,
+            float speedUp,
+            float rate,
+            int maxParticles,
+            bool additive)
+        {
+            var go = new GameObject(goName);
+            go.transform.SetParent(parent, false);
+            go.transform.position = worldPos;
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = maxParticles;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(lifeMin, lifeMax);
+            main.startSize = new ParticleSystem.MinMaxCurve(startSizeMin, startSizeMax);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speedUp * 0.65f, speedUp * 1.25f);
+            main.startColor = colorStart;
+            main.gravityModifier = -0.02f;
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = rate;
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = boxSize;
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(colorStart, 0f), new GradientColorKey(colorEnd, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(colorStart.a, 0.25f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Sprites/Default");
+            if (psr != null && pShader != null)
+            {
+                var pMat = new Material(pShader) { name = "Mat_Frontier_" + goName };
+                Texture2D puffTex = Resources.Load<Texture2D>(
+                    additive ? "Textures/KharDun/EnvFase1/LightsPass/fx_ls_ember_dot_v2"
+                             : "Textures/KharDun/EnvFase1/LightsPass/fx_ls_smoke_puff_v2");
+                if (puffTex != null)
+                {
+                    if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", puffTex);
+                    if (pMat.HasProperty("_MainTex")) pMat.SetTexture("_MainTex", puffTex);
+                }
+                if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", colorStart);
+                if (pMat.HasProperty("_Color")) pMat.SetColor("_Color", colorStart);
+                if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
+                if (pMat.HasProperty("_Blend")) pMat.SetFloat("_Blend", additive ? 2f : 0f);
+                if (pMat.HasProperty("_SrcBlend")) pMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                if (pMat.HasProperty("_DstBlend")) pMat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+                if (pMat.HasProperty("_ZWrite")) pMat.SetFloat("_ZWrite", 0f);
+                pMat.renderQueue = (int)RenderQueue.Transparent + 2;
+                psr.sharedMaterial = pMat;
+                psr.shadowCastingMode = ShadowCastingMode.Off;
+                psr.receiveShadows = false;
+                _frontierVfxOwned.Add(pMat);
+            }
+            ps.Play();
+        }
+
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _frontierVfxOwned.Count; i++)
+            {
+                var obj = _frontierVfxOwned[i];
+                if (obj == null) continue;
+                if (Application.isPlaying) Destroy(obj);
+                else DestroyImmediate(obj);
+            }
+            _frontierVfxOwned.Clear();
         }
 
         private static Color SampleFrontierSplatColor(float x, float z)

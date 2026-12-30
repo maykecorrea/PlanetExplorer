@@ -201,12 +201,6 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_ritual_altar_dais", out PlanetaryDriveAssetSpec ritualAltar))
                 SpawnCleared(host, ritualAltar, cx - 58f, cz + 26f, deckY, 120f, 4.6f, 0.12f);
 
-            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_wooden_pier", out PlanetaryDriveAssetSpec pier))
-            {
-                SpawnCleared(host, pier, cx - 112f, cz - 14f, groundY, 90f, 3.6f, 0.45f, -1f, warmGold);
-                SpawnCleared(host, pier, cx - 72f, cz - 102f, groundY, 145f, 3.6f, 0.45f, -1f, warmGold);
-            }
-
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("sec_throne_star_pillar_tall", out PlanetaryDriveAssetSpec pillar))
             {
                 float[] angs = { 45f, 115f, 185f, 265f, 315f };
@@ -275,7 +269,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("sec_drac_star_egg_nest", out PlanetaryDriveAssetSpec starNest))
             {
-                SpawnCleared(host, starNest, cx + 56f, cz + 38f, deckY, -135f, 4.2f, 0.14f, DefaultEmissiveClamp);
+                SpawnCleared(host, starNest, cx + 46f, cz + 56f, deckY, -135f, 4.2f, 0.14f, DefaultEmissiveClamp);
                 SpawnCleared(host, starNest, cx + 116f, cz + 78f, groundY, -45f, 5.2f, 0.45f, DefaultEmissiveClamp);
             }
 
@@ -354,9 +348,6 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnCleared(host, balustrade, cx - 96f, cz + 28f, deckY, 90f, 2.2f, 0.06f);
             }
 
-            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_wooden_pier", out PlanetaryDriveAssetSpec pier))
-                SpawnCleared(host, pier, cx - 138f, cz + 42f, groundY, 90f, 3.8f, 0.45f, -1f, goldenTint);
-
             IReadOnlyList<PlanetaryDriveAssetSpec> pastRing = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "f10_custom_golden_past_wing_obelisk", "vm_banyan_tree");
             ScatterAnnulusCleared(host, pastRing, cx, cz, 146f, 205f, 10, 100401, groundY, keepClear, 0.85f, 1.30f, 0.70f, goldenTint);
@@ -402,7 +393,10 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_custom_ten_heroes_memorial_arch", out PlanetaryDriveAssetSpec heroArch))
-                SpawnCleared(host, heroArch, tx, tz - 38f, deckY, 0f, 12.0f, 0.18f, DefaultEmissiveClamp);
+            {
+                SpawnCleared(host, heroArch, tx - 48f, tz - 36f, deckY, 18f, 12.0f, 0.18f, DefaultEmissiveClamp);
+                SpawnCleared(host, heroArch, tx + 48f, tz - 36f, deckY, -18f, 12.0f, 0.18f, DefaultEmissiveClamp);
+            }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_stairs_balustrade_4m", out PlanetaryDriveAssetSpec balustrade))
             {
@@ -501,7 +495,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         /// <summary>
         /// Habitat 7 - Trono da Convergencia de Malakor (0, 360, ArenaRadius = 62m).
-        /// Strictly frames OUTSIDE R = 65.5m, skipping the southern arrival corridor so combat sightlines stay spotless.
+        /// Strictly frames OUTSIDE R = 65.5m atop the throne deck/terrace elevation (+5.6m),
+        /// adding abyss-reaching buttress plinths beneath monuments positioned beyond the outer terrace.
         /// </summary>
         private static void DressConvergenceThronePerimeter(
             Transform root,
@@ -514,58 +509,132 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             float ax = CoracaoAnuWorldData.ArenaCenterX;
             float az = CoracaoAnuWorldData.ArenaCenterZ;
+            const float throneDeckElevation = 5.6f;
+            Func<float, float, float> throneDeckY = (_, _) => throneDeckElevation;
 
-            // Grand Convergence Throne Dais & Celestial Seat crowning the northern apse behind Malakor
+            // Grand Convergence Throne Dais & Celestial Seats crowning the extended northern apse deck
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_convergence_throne_dais", out PlanetaryDriveAssetSpec throneDais))
-                SpawnCleared(host, throneDais, ax, az + 76f, groundY, 180f, 15.5f, 0.8f, DefaultEmissiveClamp);
+                SpawnCleared(host, throneDais, ax, az + 76f, deckY, 180f, 15.5f, 0.16f, DefaultEmissiveClamp);
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("sec_throne_celestial_seat", out PlanetaryDriveAssetSpec seat))
             {
-                SpawnCleared(host, seat, ax - 34f, az + 74f, groundY, 160f, 10.5f, 0.6f, DefaultEmissiveClamp);
-                SpawnCleared(host, seat, ax + 34f, az + 74f, groundY, -160f, 10.5f, 0.6f, DefaultEmissiveClamp);
+                SpawnCleared(host, seat, ax - 34f, az + 74f, deckY, 160f, 10.5f, 0.14f, DefaultEmissiveClamp);
+                SpawnCleared(host, seat, ax + 34f, az + 74f, deckY, -160f, 10.5f, 0.14f, DefaultEmissiveClamp);
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_cosmic_butterfly_monument", out PlanetaryDriveAssetSpec butterfly))
             {
-                SpawnCleared(host, butterfly, ax - 84f, az + 52f, groundY, 128f, 18.0f, 1.0f, DefaultEmissiveClamp);
-                SpawnCleared(host, butterfly, ax + 84f, az + 52f, groundY, -128f, 18.0f, 1.0f, DefaultEmissiveClamp);
+                SpawnThroneMonumentWithPlinth(host, butterfly, ax - 84f, az + 52f, throneDeckY, groundY, 128f, 18.0f, 0.22f, 9.5f, DefaultEmissiveClamp);
+                SpawnThroneMonumentWithPlinth(host, butterfly, ax + 84f, az + 52f, throneDeckY, groundY, -128f, 18.0f, 0.22f, 9.5f, DefaultEmissiveClamp);
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("sec_throne_constellation_arch", out PlanetaryDriveAssetSpec constArch))
             {
-                SpawnCleared(host, constArch, ax - 82f, az + 2f, groundY, 90f, 16.5f, 1.0f, DefaultEmissiveClamp);
-                SpawnCleared(host, constArch, ax + 82f, az + 2f, groundY, -90f, 16.5f, 1.0f, DefaultEmissiveClamp);
+                SpawnThroneMonumentWithPlinth(host, constArch, ax - 82f, az + 2f, throneDeckY, groundY, 90f, 16.5f, 0.20f, 10.5f, DefaultEmissiveClamp);
+                SpawnThroneMonumentWithPlinth(host, constArch, ax + 82f, az + 2f, throneDeckY, groundY, -90f, 16.5f, 0.20f, 10.5f, DefaultEmissiveClamp);
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_custom_ten_heroes_memorial_arch", out PlanetaryDriveAssetSpec heroArch))
             {
-                SpawnCleared(host, heroArch, ax - 74f, az - 44f, groundY, 55f, 15.0f, 0.8f, DefaultEmissiveClamp);
-                SpawnCleared(host, heroArch, ax + 74f, az - 44f, groundY, -55f, 15.0f, 0.8f, DefaultEmissiveClamp);
+                SpawnThroneMonumentWithPlinth(host, heroArch, ax - 74f, az - 44f, throneDeckY, groundY, 55f, 15.0f, 0.20f, 10.0f, DefaultEmissiveClamp);
+                SpawnThroneMonumentWithPlinth(host, heroArch, ax + 74f, az - 44f, throneDeckY, groundY, -55f, 15.0f, 0.20f, 10.0f, DefaultEmissiveClamp);
             }
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("sec_drac_ribcage_cathedral_arch", out PlanetaryDriveAssetSpec ribArch))
             {
-                SpawnCleared(host, ribArch, ax - 118f, az + 22f, groundY, 108f, 22.0f, 1.4f, DefaultEmissiveClamp);
-                SpawnCleared(host, ribArch, ax + 118f, az + 22f, groundY, -108f, 22.0f, 1.4f, DefaultEmissiveClamp);
+                SpawnThroneMonumentWithPlinth(host, ribArch, ax - 118f, az + 22f, throneDeckY, groundY, 108f, 22.0f, 0.30f, 12.0f, DefaultEmissiveClamp);
+                SpawnThroneMonumentWithPlinth(host, ribArch, ax + 118f, az + 22f, throneDeckY, groundY, -108f, 22.0f, 0.30f, 12.0f, DefaultEmissiveClamp);
             }
 
+            // Outer terrace rim pillars (R=72m atop R=76m outer terrace @ 5.55m; shifted 200°/340° -> 228°/312° off arc bridges)
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("sec_throne_star_pillar_tall", out PlanetaryDriveAssetSpec pillar))
             {
-                float[] angs = { 20f, 55f, 125f, 160f, 200f, 340f };
+                Func<float, float, float> terraceY = (_, _) => 5.55f;
+                float[] angs = { 20f, 55f, 125f, 160f, 228f, 312f };
                 for (int i = 0; i < angs.Length; i++)
-                    SpawnRimCleared(host, pillar, ax, az, 72f, angs[i], groundY, faceCenter: true, 18.0f + (i % 2) * 2.5f, 0.9f, DefaultEmissiveClamp);
+                    SpawnRimCleared(host, pillar, ax, az, 72f, angs[i], terraceY, faceCenter: true, 18.0f + (i % 2) * 2.5f, 0.16f, DefaultEmissiveClamp);
             }
 
+            // Outer terrace rim banners (R=68m atop R=76m outer terrace @ 5.55m)
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_wall_banner_standard", out PlanetaryDriveAssetSpec banner))
             {
+                Func<float, float, float> terraceY = (_, _) => 5.55f;
                 float[] angs = { 35f, 145f, 215f, 325f };
                 for (int i = 0; i < angs.Length; i++)
-                    SpawnRimCleared(host, banner, ax, az, 68f, angs[i], groundY, faceCenter: true, 7.2f, 0.4f);
+                    SpawnRimCleared(host, banner, ax, az, 68f, angs[i], terraceY, faceCenter: true, 7.2f, 0.12f);
             }
         }
 
+        private static void SpawnThroneMonumentWithPlinth(
+            Transform parent,
+            PlanetaryDriveAssetSpec spec,
+            float x,
+            float z,
+            Func<float, float, float> topYFunc,
+            Func<float, float, float> groundYFunc,
+            float yawDeg,
+            float targetHeightMeters,
+            float embedMeters,
+            float plinthRadius,
+            float emissiveClamp)
+        {
+            if (parent == null || IsKeepClear(x, z))
+                return;
+
+            SpawnCleared(parent, spec, x, z, topYFunc, yawDeg, targetHeightMeters, embedMeters, emissiveClamp);
+
+            float topY = topYFunc != null ? topYFunc(x, z) : 5.6f;
+            float baseY = groundYFunc != null ? groundYFunc(x, z) - 4.0f : -18.0f;
+            float h = Mathf.Max(2.0f, topY - baseY);
+
+            var plinth = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+            plinth.name = "Plinth_" + spec.Id;
+            var col = plinth.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(col);
+                else UnityEngine.Object.DestroyImmediate(col);
+            }
+            plinth.transform.SetParent(parent, false);
+            plinth.transform.position = new Vector3(x, baseY + h * 0.5f, z);
+            plinth.transform.localScale = new Vector3(plinthRadius * 2f, h * 0.5f, plinthRadius * 2f);
+            var mr = plinth.GetComponent<MeshRenderer>();
+            if (mr != null)
+                mr.sharedMaterial = GetOrCreateThronePlinthMaterial();
+        }
+
+        private static Material s_thronePlinthMat;
+        private static Material GetOrCreateThronePlinthMaterial()
+        {
+            if (s_thronePlinthMat != null) return s_thronePlinthMat;
+            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var m = sh != null ? new Material(sh) : new Material(Shader.Find("Sprites/Default"));
+            m.name = "MAT_CoracaoAnu_ThroneMonumentPlinth";
+            var tex = Resources.Load<Texture2D>("Textures/PBR/ground_rock");
+            if (tex != null)
+            {
+                if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", tex); m.SetTextureScale("_BaseMap", new Vector2(3f, 3f)); }
+                if (m.HasProperty("_MainTex")) { m.SetTexture("_MainTex", tex); m.SetTextureScale("_MainTex", new Vector2(3f, 3f)); }
+            }
+            var norm = Resources.Load<Texture2D>("Textures/PBR/ground_rock_normal");
+            if (norm != null && m.HasProperty("_BumpMap"))
+            {
+                m.SetTexture("_BumpMap", norm);
+                m.SetTextureScale("_BumpMap", new Vector2(3f, 3f));
+                m.EnableKeyword("_NORMALMAP");
+            }
+            var col = new Color(0.32f, 0.29f, 0.36f, 1f);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", col);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.22f);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.42f);
+            s_thronePlinthMat = m;
+            return m;
+        }
+
         /// <summary>
-        /// Outer monumental cosmic horizon silhouettes anchoring the 1000x1000m fractured abyss.
+        /// Outer monumental cosmic horizon silhouettes anchoring the 1000x1000m fractured abyss
+        /// with two layered concentric rings (56 total monoliths/shards/arches).
         /// </summary>
         private static void DressOuterCosmicHorizonRing(
             Transform root,
@@ -582,7 +651,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 "sec_drac_ribcage_cathedral_arch");
             if (horizonSpecs != null && horizonSpecs.Count > 0)
             {
-                ScatterAnnulusCleared(host, horizonSpecs, 0f, 0f, 395f, 472f, 28, 100901, groundY, keepClear, 1.35f, 2.20f, 1.8f);
+                ScatterAnnulusCleared(host, horizonSpecs, 0f, 0f, 365f, 425f, 28, 100901, groundY, keepClear, 1.25f, 1.95f, 1.6f);
+                ScatterAnnulusCleared(host, horizonSpecs, 0f, 0f, 422f, 482f, 28, 100913, groundY, keepClear, 1.65f, 2.65f, 2.4f);
             }
         }
 

@@ -498,7 +498,7 @@ namespace PlanetDiscover.Presentation
                 if (emission)
                 {
                     mat.EnableKeyword("_EMISSION");
-                    if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", color * 1.6f);
+                    if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", color * 1.15f);
                 }
                 go.GetComponent<MeshRenderer>().sharedMaterial = mat;
             }

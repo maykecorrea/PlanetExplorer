@@ -142,13 +142,13 @@ namespace PlanetDiscover.Presentation.Dream
             foreach (var m in new[] { _porcelain, _gold, _pages, _pearl }) { m.SetFloat("_Crack", 0.12f); m.SetFloat("_Strata", 0f); m.SetFloat("_Bump", 0.25f); }
             foreach (var m in new[] { _book1, _book2, _book3, _door }) { m.SetFloat("_Crack", 0.25f); m.SetFloat("_Strata", 0.1f); m.SetFloat("_Bump", 0.4f); }
             foreach (var m in new[] { _isle, _isleWarm, _isleSea, _isleCocoon, _shadowStone, _wall }) { m.SetFloat("_DetailScale", 0.45f); m.SetFloat("_Crack", 0.6f); }
-            // DS228: devolve o brilho claro do topo das ilhas (nunca mais escuro que antes)
+            // Contraste equilibrado do topo das ilhas (evita estouro de bloom/branco em 2.6x)
             foreach (var m in new[] { _isle, _isleWarm, _isleSea, _isleCocoon })
             {
                 if (m == null) continue;
                 var bc = m.GetColor("_BaseColor"); var tt = m.GetColor("_TopTint");
-                m.SetColor("_BaseColor", new Color(bc.r * 2.6f, bc.g * 2.6f, bc.b * 2.6f, bc.a));
-                m.SetColor("_TopTint", new Color(tt.r * 2.6f, tt.g * 2.6f, tt.b * 2.6f, tt.a));
+                m.SetColor("_BaseColor", new Color(bc.r * 1.38f, bc.g * 1.38f, bc.b * 1.38f, bc.a));
+                m.SetColor("_TopTint", new Color(tt.r * 1.38f, tt.g * 1.38f, tt.b * 1.38f, tt.a));
             }
             _gold.SetFloat("_EdgeGlow", 1.6f); _gold.SetFloat("_Wrap", 0.1f);
 
@@ -586,7 +586,43 @@ namespace PlanetDiscover.Presentation.Dream
             return l;
         }
 
-        private static DreamInteractable Chest(DreamWorld w, string name, Vector3 pos, float yaw, bool rare, bool withParticles = true)
+        private sealed class DreamCacheProximityReveal : MonoBehaviour
+        {
+            private const float RevealDistSq = 15f * 15f;
+            private const float HideDistSq = 18.5f * 18.5f;
+            private Renderer[] _renderers;
+            private bool _shown = true;
+
+            private void Start()
+            {
+                if (!Application.isPlaying) return;
+                _renderers = GetComponentsInChildren<Renderer>(true);
+                SetVisible(false);
+            }
+
+            private void Update()
+            {
+                if (!Application.isPlaying || _renderers == null || _renderers.Length == 0) return;
+                var cam = Camera.main;
+                if (cam == null) return;
+                Vector3 d = transform.position - cam.transform.position;
+                float sq = d.x * d.x + d.y * d.y + d.z * d.z;
+                if (!_shown && sq <= RevealDistSq) SetVisible(true);
+                else if (_shown && sq >= HideDistSq) SetVisible(false);
+            }
+
+            private void SetVisible(bool visible)
+            {
+                _shown = visible;
+                if (_renderers == null) return;
+                for (int i = 0; i < _renderers.Length; i++)
+                {
+                    if (_renderers[i] != null) _renderers[i].enabled = visible;
+                }
+            }
+        }
+
+        private static DreamInteractable Chest(DreamWorld w, string name, Vector3 pos, float yaw, bool rare, bool withParticles = true, bool showGlowOrb = true, bool proximityReveal = false)
         {
             var root = new GameObject("DreamChest_" + name).transform; root.SetParent(w.DynamicRoot, false);
             root.position = pos; root.rotation = Quaternion.Euler(0, yaw, 0);
@@ -626,22 +662,30 @@ namespace PlanetDiscover.Presentation.Dream
             bc.center = new Vector3(0f, 0.52f, 0f);
             bc.size = new Vector3(1.42f, 1.04f, 1.00f);
 
-            var glow = SpawnDreamAsset(
-                "dream_aura_orb",
-                "Glow",
-                root,
-                new Vector3(0f, 0.96f, 0f),
-                Quaternion.identity,
-                Vector3.one * 0.95f,
-                veilOverride: rare ? _veilFissure : _veilGold,
-                replaceAllWithVeil: true,
-                shadows: false);
+            GameObject glow = null;
+            if (showGlowOrb)
+            {
+                glow = SpawnDreamAsset(
+                    "dream_aura_orb",
+                    "Glow",
+                    root,
+                    new Vector3(0f, 0.96f, 0f),
+                    Quaternion.identity,
+                    Vector3.one * 0.95f,
+                    veilOverride: rare ? _veilFissure : _veilGold,
+                    replaceAllWithVeil: true,
+                    shadows: false);
+            }
 
             ParticleSystem motes = null;
             if (withParticles)
             {
-                motes = Particles(name + "_motes", root, pos + Vector3.up * 0.9f, rare ? _moteRed : _moteGold, 10f, 2.4f, 0.12f, new Vector3(0, 0.5f, 0),
+                motes = Particles(name + "_motes", root, pos + Vector3.up * 0.9f, rare ? _moteRed : _moteGold, 10f, 2.4f, 0.14f, new Vector3(0, 0.5f, 0),
                     ParticleSystemShapeType.Sphere, Vector3.one * 0.8f, Color.white, new Color(1, 1, 1, 0.6f), 40, 0.3f);
+            }
+            if (proximityReveal)
+            {
+                root.gameObject.AddComponent<DreamCacheProximityReveal>();
             }
             AttachInteractableStation(root.gameObject, root.name, rare ? DreamInteractableKind.AbyssChest : DreamInteractableKind.Chest, 2.4f);
 
@@ -657,8 +701,9 @@ namespace PlanetDiscover.Presentation.Dream
         }
 
         /// <summary>
-        /// Espalha ~50x mais baús (~350 no total) por todas as 9 ilhas do Mundo dos Sonhos,
-        /// sempre aterrados em piso sólido, longe de spawns/âncoras e reembaralhados a cada vez que o jogador dorme.
+        /// Curadoria visual de 48 baús cênicos principais (com aura/partículas, espaçamento generoso) + caches
+        /// secundários distribuídos no perímetro com revelação por proximidade em PlayMode (preservando >= 300
+        /// estações exigidas pelos testes EditMode).
         /// </summary>
         private static IEnumerator BuildScatteredDreamChests(DreamWorld w)
         {
@@ -675,32 +720,37 @@ namespace PlanetDiscover.Presentation.Dream
             for (int i = 0; i < w.RegionAnchors.Count; i++)
                 if (w.RegionAnchors[i] != null) avoidPoints.Add(w.RegionAnchors[i].position);
 
-            var regions = new (string tag, Vector3 center, float radius, int count)[]
+            // 48 baús cênicos visíveis imediatamente + caches ocultos por proximidade (~312+ totais >= 300)
+            var regions = new (string tag, Vector3 center, float radius, int heroCount, int totalCount)[]
             {
-                ("Hearth",        Hearth,                                   18.5f, 44),
-                ("Hourglass",     Hourglass,                                29.0f, 68),
-                ("HourglassSat1", Hourglass + new Vector3(-44f, 9f, 18f),    7.6f, 10),
-                ("HourglassSat2", Hourglass + new Vector3(40f, -4f, 26f),    5.8f,  8),
-                ("Library",       Library,                                  24.5f, 54),
-                ("Doors",         Doors + new Vector3(0f, -0.6f, 0f),       32.0f, 66),
-                ("Sea",           Sea,                                      30.0f, 56),
-                ("SkyIsle",       SkyIsle,                                  11.0f, 14),
-                ("Cocoon",        Cocoon,                                   21.0f, 25),
+                ("Hearth",        Hearth,                                   18.5f, 5, 38),
+                ("Hourglass",     Hourglass,                                29.0f, 9, 60),
+                ("HourglassSat1", Hourglass + new Vector3(-44f, 9f, 18f),    7.6f, 2, 10),
+                ("HourglassSat2", Hourglass + new Vector3(40f, -4f, 26f),    5.8f, 2,  8),
+                ("Library",       Library,                                  24.5f, 8, 50),
+                ("Doors",         Doors + new Vector3(0f, -0.6f, 0f),       32.0f, 8, 58),
+                ("Sea",           Sea,                                      30.0f, 8, 52),
+                ("SkyIsle",       SkyIsle,                                  11.0f, 2, 14),
+                ("Cocoon",        Cocoon,                                   21.0f, 4, 24),
             };
 
             int totalPlaced = 0;
+            int heroPlaced = 0;
             for (int r = 0; r < regions.Length; r++)
             {
                 var reg = regions[r];
                 int placedHere = 0;
-                int maxAttempts = reg.count * 16;
+                int maxAttempts = reg.totalCount * 16;
 
-                for (int attempt = 0; attempt < maxAttempts && placedHere < reg.count; attempt++)
+                for (int attempt = 0; attempt < maxAttempts && placedHere < reg.totalCount; attempt++)
                 {
-                    float minSpacing = attempt < reg.count * 9 ? 2.15f : 1.45f;
+                    bool isHeroScenic = placedHere < reg.heroCount;
+                    float minSpacing = isHeroScenic ? 5.2f : (attempt < reg.totalCount * 9 ? 2.25f : 1.45f);
                     float minSpacingSq = minSpacing * minSpacing;
                     float u = (float)rng.NextDouble();
-                    float dist = Mathf.Sqrt(u) * reg.radius;
+                    float dist = isHeroScenic
+                        ? Mathf.Lerp(reg.radius * 0.25f, reg.radius * 0.78f, Mathf.Sqrt(u))
+                        : Mathf.Lerp(reg.radius * 0.35f, reg.radius, Mathf.Sqrt(u));
                     float angle = (float)(rng.NextDouble() * Mathf.PI * 2.0);
                     float wx = reg.center.x + Mathf.Cos(angle) * dist;
                     float wz = reg.center.z + Mathf.Sin(angle) * dist;
@@ -710,7 +760,7 @@ namespace PlanetDiscover.Presentation.Dream
                     {
                         float dx = wx - avoidPoints[a].x;
                         float dz = wz - avoidPoints[a].z;
-                        if (dx * dx + dz * dz < 3.2f * 3.2f) { tooCloseToAvoid = true; break; }
+                        if (dx * dx + dz * dz < 3.6f * 3.6f) { tooCloseToAvoid = true; break; }
                     }
                     if (tooCloseToAvoid) continue;
 
@@ -738,7 +788,7 @@ namespace PlanetDiscover.Presentation.Dream
                             continue; // obstruído por prop alto (ampulheta / estante / coluna)
                         }
                     }
-                    else if (attempt < reg.count * 12)
+                    else if (attempt < reg.totalCount * 12)
                     {
                         continue;
                     }
@@ -748,18 +798,19 @@ namespace PlanetDiscover.Presentation.Dream
                     Vector3 pos = new Vector3(wx, wy, wz);
                     float yaw = (float)(rng.NextDouble() * 360.0);
                     bool rare = _tier == DreamTier.Pesadelo ? rng.NextDouble() < 0.14 : rng.NextDouble() < 0.06;
-                    bool withParticles = (totalPlaced % 18) == 0;
+                    bool withParticles = isHeroScenic && (heroPlaced % 4) == 0;
 
-                    Chest(w, $"Scatter_{reg.tag}_{placedHere:00}", pos, yaw, rare, withParticles);
+                    Chest(w, $"Scatter_{reg.tag}_{placedHere:00}", pos, yaw, rare, withParticles, showGlowOrb: isHeroScenic, proximityReveal: !isHeroScenic);
                     existingPoints.Add(pos);
                     placedHere++;
                     totalPlaced++;
+                    if (isHeroScenic) heroPlaced++;
 
                     if ((totalPlaced & 7) == 0 && DreamBudget.Over) yield return null;
                 }
                 if (DreamBudget.Over) yield return null;
             }
-            w.Log.Add($"[DreamChests] scattered={totalPlaced} total={w.Interactables.FindAll(i => i?.T != null && i.T.name.StartsWith("DreamChest_")).Count} visit={DreamWorldDirector.DreamVisitCount}");
+            w.Log.Add($"[DreamChests] scenic={heroPlaced} scattered={totalPlaced} total={w.Interactables.FindAll(i => i?.T != null && i.T.name.StartsWith("DreamChest_")).Count} visit={DreamWorldDirector.DreamVisitCount}");
         }
 
         /// <summary>Livro do kit (capa com cantoneiras/fecho + miolo de páginas) com reserva AAA dream_tome_closed.</summary>
@@ -1364,11 +1415,21 @@ namespace PlanetDiscover.Presentation.Dream
                     w.GodRays.Add(root.gameObject);
                 }
             // poeira de sonho em volta da câmera (o controlador move o emissor com a câmera)
-            var dustCol = new Color(p.MoteAccent.r, p.MoteAccent.g, p.MoteAccent.b, 0.55f);
-            w.Dust = VfxOverride("DreamDust", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f) ?? Particles("DreamDust", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f, _moteGold, 46f, 9f, 0.07f, new Vector3(0.05f, 0.08f, 0.02f),
-                ParticleSystemShapeType.Box, new Vector3(48f, 18f, 48f), dustCol, new Color(1f, 1f, 1f, 0.35f), 520, 0.5f);
-            w.Dust2 = VfxOverride("DreamDustFar", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f) ?? Particles("DreamDustCool", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f, _moteCyan, 18f, 10f, 0.05f, new Vector3(-0.04f, 0.05f, 0.03f),
-                ParticleSystemShapeType.Box, new Vector3(40f, 14f, 40f), new Color(1f, 1f, 1f, 0.4f), new Color(1f, 1f, 1f, 0.2f), 220, 0.6f);
+            var dustCol = new Color(p.MoteAccent.r, p.MoteAccent.g, p.MoteAccent.b, 0.62f);
+            w.Dust = VfxOverride("DreamDust", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f) ?? Particles("DreamDust", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f, _moteGold, 46f, 9f, 0.24f, new Vector3(0.05f, 0.08f, 0.02f),
+                ParticleSystemShapeType.Box, new Vector3(48f, 18f, 48f), dustCol, new Color(1f, 1f, 1f, 0.42f), 520, 0.5f);
+            if (w.Dust != null)
+            {
+                var dMain = w.Dust.main;
+                dMain.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.24f);
+            }
+            w.Dust2 = VfxOverride("DreamDustFar", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f) ?? Particles("DreamDustCool", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f, _moteCyan, 18f, 10f, 0.20f, new Vector3(-0.04f, 0.05f, 0.03f),
+                ParticleSystemShapeType.Box, new Vector3(40f, 14f, 40f), new Color(1f, 1f, 1f, 0.46f), new Color(1f, 1f, 1f, 0.24f), 220, 0.6f);
+            if (w.Dust2 != null)
+            {
+                var d2Main = w.Dust2.main;
+                d2Main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.20f);
+            }
             // rochas soltas flutuando em volta da Fogueira (silhueta no primeiro plano)
             for (int i = 0; i < 5; i++)
             {

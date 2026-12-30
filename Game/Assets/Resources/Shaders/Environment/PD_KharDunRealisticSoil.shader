@@ -245,6 +245,8 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 TEXTURE2D_PARAM(albedoTex, smp),
                 TEXTURE2D_PARAM(normalTex, nsmp),
                 float2 worldXZ,
+                float2 ddxXZ,
+                float2 ddyXZ,
                 float metersPerTile,
                 half antiTileBlend,
                 half normalScale,
@@ -255,12 +257,17 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 float2 uvA = worldXZ * invS;
                 float2 uvB = RotateUV(uvA, 0.81915, 0.57358) * 0.47 + float2(0.37, 0.61);
 
-                half3 a0 = SAMPLE_TEXTURE2D(albedoTex, smp, uvA).rgb;
-                half3 a1 = SAMPLE_TEXTURE2D(albedoTex, smp, uvB).rgb;
+                float2 ddxA = ddxXZ * invS;
+                float2 ddyA = ddyXZ * invS;
+                float2 ddxB = RotateUV(ddxA, 0.81915, 0.57358) * 0.47;
+                float2 ddyB = RotateUV(ddyA, 0.81915, 0.57358) * 0.47;
+
+                half3 a0 = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvA, ddxA, ddyA).rgb;
+                half3 a1 = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvB, ddxB, ddyB).rgb;
                 albedo = lerp(a0, a1, antiTileBlend);
 
-                half3 n0 = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvA), normalScale);
-                half3 n1 = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvB), normalScale);
+                half3 n0 = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvA, ddxA, ddyA), normalScale);
+                half3 n1 = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvB, ddxB, ddyB), normalScale);
                 normalTS = normalize(lerp(n0, n1, antiTileBlend) + half3(0.0h, 0.0h, 0.001h));
             }
 
@@ -268,11 +275,13 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 TEXTURE2D_PARAM(albedoTex, smp),
                 TEXTURE2D_PARAM(normalTex, nsmp),
                 float3 posWS,
+                float3 ddxPos,
+                float3 ddyPos,
                 half3 nWS,
                 float metersPerTile,
                 half normalScale,
                 out half3 albedo,
-                out half3 normalTS)
+                out half3 worldNormalOut)
             {
                 float invS = 1.0 / max(metersPerTile, 0.25);
                 half3 blend = abs(nWS);
@@ -283,15 +292,26 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 float2 uvY = posWS.xz * invS;
                 float2 uvZ = posWS.xy * invS;
 
-                half3 cx = SAMPLE_TEXTURE2D(albedoTex, smp, uvX).rgb;
-                half3 cy = SAMPLE_TEXTURE2D(albedoTex, smp, uvY).rgb;
-                half3 cz = SAMPLE_TEXTURE2D(albedoTex, smp, uvZ).rgb;
+                float2 ddxX = ddxPos.zy * invS; float2 ddyX = ddyPos.zy * invS;
+                float2 ddxY = ddxPos.xz * invS; float2 ddyY = ddyPos.xz * invS;
+                float2 ddxZ = ddxPos.xy * invS; float2 ddyZ = ddyPos.xy * invS;
+
+                half3 cx = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvX, ddxX, ddyX).rgb;
+                half3 cy = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvY, ddxY, ddyY).rgb;
+                half3 cz = SAMPLE_TEXTURE2D_GRAD(albedoTex, smp, uvZ, ddxZ, ddyZ).rgb;
                 albedo = cx * blend.x + cy * blend.y + cz * blend.z;
 
-                half3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvX), normalScale);
-                half3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvY), normalScale);
-                half3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(normalTex, nsmp, uvZ), normalScale);
-                normalTS = normalize(nx * blend.x + ny * blend.y + nz * blend.z + half3(0.0h, 0.0h, 0.001h));
+                half3 tnX = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvX, ddxX, ddyX), normalScale);
+                half3 tnY = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvY, ddxY, ddyY), normalScale);
+                half3 tnZ = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(normalTex, nsmp, uvZ, ddxZ, ddyZ), normalScale);
+
+                // Whiteout world-space triplanar normal blending (sign-safe on vertical cliffs).
+                tnX = half3(tnX.xy + nWS.zy, abs(tnX.z) * nWS.x);
+                tnY = half3(tnY.xy + nWS.xz, abs(tnY.z) * nWS.y);
+                tnZ = half3(tnZ.xy + nWS.xy, abs(tnZ.z) * nWS.z);
+
+                worldNormalOut = normalize(
+                    tnX.zyx * blend.x + tnY.xzy * blend.y + tnZ.xyz * blend.z + half3(0.0h, 0.0001h, 0.0h));
             }
 
             Varyings SoilVert(Attributes input)
@@ -355,27 +375,59 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 half macroN = saturate(macroA * 0.65h + macroB * 0.35h);
                 half antiTile = _AntiTileMix * smoothstep(0.20h, 0.80h, macroN);
 
+                // Precompute world-space derivatives outside dynamic branches so mip selection stays exact.
+                float2 ddxXZ = ddx(input.positionWS.xz);
+                float2 ddyXZ = ddy(input.positionWS.xz);
+                float3 ddxPos = ddx(input.positionWS);
+                float3 ddyPos = ddy(input.positionWS);
+
                 half3 alb[8];
                 half3 nrm[8];
                 half  lum[8];
+                [unroll]
+                for (int initIdx = 0; initIdx < 8; initIdx++)
+                {
+                    alb[initIdx] = half3(0.0h, 0.0h, 0.0h);
+                    nrm[initIdx] = half3(0.0h, 0.0h, 1.0h);
+                }
+                half3 layer3WorldN = nWS;
+                half3 layer7WorldN = nWS;
+                half layer7TriW = 0.0h;
 
-                SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer0Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer0Normal, sampler_Layer0Map), input.positionWS.xz, _Layer0Scale, antiTile, _NormalStrength, alb[0], nrm[0]);
-                SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer1Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer1Normal, sampler_Layer0Map), input.positionWS.xz, _Layer1Scale, antiTile, _NormalStrength, alb[1], nrm[1]);
-                SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer2Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer2Normal, sampler_Layer0Map), input.positionWS.xz, _Layer2Scale, antiTile, _NormalStrength, alb[2], nrm[2]);
+                UNITY_BRANCH if (c0.x > 0.002h)
+                    SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer0Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer0Normal, sampler_Layer0Map), input.positionWS.xz, ddxXZ, ddyXZ, _Layer0Scale, antiTile, _NormalStrength, alb[0], nrm[0]);
+                UNITY_BRANCH if (c0.y > 0.002h)
+                    SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer1Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer1Normal, sampler_Layer0Map), input.positionWS.xz, ddxXZ, ddyXZ, _Layer1Scale, antiTile, _NormalStrength, alb[1], nrm[1]);
+                UNITY_BRANCH if (c0.z > 0.002h)
+                    SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer2Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer2Normal, sampler_Layer0Map), input.positionWS.xz, ddxXZ, ddyXZ, _Layer2Scale, antiTile, _NormalStrength, alb[2], nrm[2]);
 
-                // Layer 3 (rocha/falésia): triplanar contínuo para zero estiramento em encostas
-                SampleTriplanarLayer(TEXTURE2D_ARGS(_Layer3Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer3Normal, sampler_Layer0Map), input.positionWS, nWS, _Layer3Scale, _NormalStrength * 1.1h, alb[3], nrm[3]);
+                // Layer 3 (rocha/falésia): triplanar contínuo Whiteout WS para zero estiramento em encostas
+                UNITY_BRANCH if (c0.w > 0.002h)
+                    SampleTriplanarLayer(TEXTURE2D_ARGS(_Layer3Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer3Normal, sampler_Layer0Map), input.positionWS, ddxPos, ddyPos, nWS, _Layer3Scale, _NormalStrength * 1.1h, alb[3], layer3WorldN);
 
-                SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer4Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer4Normal, sampler_Layer0Map), input.positionWS.xz, _Layer4Scale, antiTile, _NormalStrength, alb[4], nrm[4]);
-                SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer5Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer5Normal, sampler_Layer0Map), input.positionWS.xz, _Layer5Scale, antiTile, _NormalStrength, alb[5], nrm[5]);
-                SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer6Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer6Normal, sampler_Layer0Map), input.positionWS.xz, _Layer6Scale, antiTile, _NormalStrength, alb[6], nrm[6]);
+                UNITY_BRANCH if (c1.x > 0.002h)
+                    SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer4Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer4Normal, sampler_Layer0Map), input.positionWS.xz, ddxXZ, ddyXZ, _Layer4Scale, antiTile, _NormalStrength, alb[4], nrm[4]);
+                UNITY_BRANCH if (c1.y > 0.002h)
+                    SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer5Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer5Normal, sampler_Layer0Map), input.positionWS.xz, ddxXZ, ddyXZ, _Layer5Scale, antiTile, _NormalStrength, alb[5], nrm[5]);
+                UNITY_BRANCH if (c1.z > 0.002h)
+                    SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer6Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer6Normal, sampler_Layer0Map), input.positionWS.xz, ddxXZ, ddyXZ, _Layer6Scale, antiTile, _NormalStrength, alb[6], nrm[6]);
 
-                // Layer 7 (vulcânica/escombros): reforçada com triplanar em inclinações
-                half3 alb7P, nrm7P, alb7T, nrm7T;
-                SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer7Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer7Normal, sampler_Layer0Map), input.positionWS.xz, _Layer7Scale, antiTile, _NormalStrength, alb7P, nrm7P);
-                SampleTriplanarLayer(TEXTURE2D_ARGS(_Layer7Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer7Normal, sampler_Layer0Map), input.positionWS, nWS, _Layer7Scale, _NormalStrength, alb7T, nrm7T);
-                alb[7] = lerp(alb7P, alb7T, triFactor);
-                nrm[7] = normalize(lerp(nrm7P, nrm7T, triFactor) + half3(0.0h, 0.0h, 0.001h));
+                // Layer 7 (vulcânica/escombros): reforçada com triplanar Whiteout WS em inclinações
+                UNITY_BRANCH if (c1.w > 0.002h)
+                {
+                    half3 alb7P = half3(0.0h, 0.0h, 0.0h);
+                    half3 nrm7P = half3(0.0h, 0.0h, 1.0h);
+                    half3 alb7T = half3(0.0h, 0.0h, 0.0h);
+                    half3 nrm7TWS = nWS;
+                    UNITY_BRANCH if (triFactor < 0.998h)
+                        SampleAntiTiledLayer(TEXTURE2D_ARGS(_Layer7Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer7Normal, sampler_Layer0Map), input.positionWS.xz, ddxXZ, ddyXZ, _Layer7Scale, antiTile, _NormalStrength, alb7P, nrm7P);
+                    UNITY_BRANCH if (triFactor > 0.002h)
+                        SampleTriplanarLayer(TEXTURE2D_ARGS(_Layer7Map, sampler_Layer0Map), TEXTURE2D_ARGS(_Layer7Normal, sampler_Layer0Map), input.positionWS, ddxPos, ddyPos, nWS, _Layer7Scale, _NormalStrength, alb7T, nrm7TWS);
+                    alb[7] = lerp(alb7P, alb7T, triFactor);
+                    nrm[7] = nrm7P;
+                    layer7WorldN = nrm7TWS;
+                    layer7TriW = triFactor;
+                }
 
                 alb[0] *= _Layer0Tint.rgb;
                 alb[1] *= _Layer1Tint.rgb;
@@ -403,15 +455,15 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 half hMax = max(max(max(h0, h1), max(h2, h3)), max(max(h4, h5), max(h6, h7))) - _BlendDepth;
 
                 half4 b0 = half4(
-                    max(h0 - hMax, 0.0h) * saturate(c0.x * 10.0h),
-                    max(h1 - hMax, 0.0h) * saturate(c0.y * 10.0h),
-                    max(h2 - hMax, 0.0h) * saturate(c0.z * 10.0h),
-                    max(h3 - hMax, 0.0h) * saturate(c0.w * 10.0h));
+                    max(h0 - hMax, 0.0h) * saturate(c0.x * 10.0h) * (c0.x > 0.002h ? 1.0h : 0.0h),
+                    max(h1 - hMax, 0.0h) * saturate(c0.y * 10.0h) * (c0.y > 0.002h ? 1.0h : 0.0h),
+                    max(h2 - hMax, 0.0h) * saturate(c0.z * 10.0h) * (c0.z > 0.002h ? 1.0h : 0.0h),
+                    max(h3 - hMax, 0.0h) * saturate(c0.w * 10.0h) * (c0.w > 0.002h ? 1.0h : 0.0h));
                 half4 b1 = half4(
-                    max(h4 - hMax, 0.0h) * saturate(c1.x * 10.0h),
-                    max(h5 - hMax, 0.0h) * saturate(c1.y * 10.0h),
-                    max(h6 - hMax, 0.0h) * saturate(c1.z * 10.0h),
-                    max(h7 - hMax, 0.0h) * saturate(c1.w * 10.0h));
+                    max(h4 - hMax, 0.0h) * saturate(c1.x * 10.0h) * (c1.x > 0.002h ? 1.0h : 0.0h),
+                    max(h5 - hMax, 0.0h) * saturate(c1.y * 10.0h) * (c1.y > 0.002h ? 1.0h : 0.0h),
+                    max(h6 - hMax, 0.0h) * saturate(c1.z * 10.0h) * (c1.z > 0.002h ? 1.0h : 0.0h),
+                    max(h7 - hMax, 0.0h) * saturate(c1.w * 10.0h) * (c1.w > 0.002h ? 1.0h : 0.0h));
 
                 half bSum = b0.x + b0.y + b0.z + b0.w + b1.x + b1.y + b1.z + b1.w;
                 half invB = 1.0h / max(bSum, 0.0001h);
@@ -421,10 +473,13 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 half3 albedo = alb[0] * b0.x + alb[1] * b0.y + alb[2] * b0.z + alb[3] * b0.w
                              + alb[4] * b1.x + alb[5] * b1.y + alb[6] * b1.z + alb[7] * b1.w;
 
-                half3 normalTS = normalize(
-                    nrm[0] * b0.x + nrm[1] * b0.y + nrm[2] * b0.z + nrm[3] * b0.w
-                  + nrm[4] * b1.x + nrm[5] * b1.y + nrm[6] * b1.z + nrm[7] * b1.w
-                  + half3(0.0h, 0.0h, 0.001h));
+                half w7Planar = b1.w * (1.0h - layer7TriW);
+                half w7Tri    = b1.w * layer7TriW;
+                half planarWeightSum = max(b0.x + b0.y + b0.z + b1.x + b1.y + b1.z + w7Planar, 0.0001h);
+                half3 planarNormalTS = normalize(
+                    (nrm[0] * b0.x + nrm[1] * b0.y + nrm[2] * b0.z
+                   + nrm[4] * b1.x + nrm[5] * b1.y + nrm[6] * b1.z + nrm[7] * w7Planar) / planarWeightSum
+                   + half3(0.0h, 0.0h, 0.001h));
 
                 half smoothness =
                     _Layer0Smoothness * b0.x + _Layer1Smoothness * b0.y + _Layer2Smoothness * b0.z + _Layer3Smoothness * b0.w
@@ -440,12 +495,20 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 albedo *= lerp(1.0h, 1.0h - _WetnessDarken, wetMask);
                 smoothness = saturate(smoothness + wetMask * _WetnessSmoothness);
 
+                float tangentSignF = input.tangentWS.w;
+                float3 bitangentWS = tangentSignF * cross(nWS, input.tangentWS.xyz);
+                half3x3 tangentToWorld = half3x3(input.tangentWS.xyz, bitangentWS, nWS);
+                half3 planarWorldN = NormalizeNormalPerPixel(TransformTangentToWorld(planarNormalTS, tangentToWorld));
+                half triWeightSum = b0.w + w7Tri;
+                half3 triWorldN = normalize(layer3WorldN * b0.w + layer7WorldN * w7Tri + nWS * 0.0001h);
+                half3 worldNormal = NormalizeNormalPerPixel(lerp(planarWorldN, triWorldN, saturate(triWeightSum)));
+
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = saturate(albedo);
                 surfaceData.metallic = 0.0h;
                 surfaceData.specular = half3(0.0h, 0.0h, 0.0h);
                 surfaceData.smoothness = smoothness;
-                surfaceData.normalTS = normalTS;
+                surfaceData.normalTS = half3(0.0h, 0.0h, 1.0h);
                 surfaceData.emission = half3(0.0h, 0.0h, 0.0h);
                 surfaceData.occlusion = lerp(1.0h, saturate(input.color.a), _AOStrength);
                 surfaceData.alpha = 1.0h;
@@ -453,11 +516,8 @@ Shader "PlanetDiscover/KharDun/RealisticSoil"
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
                 inputData.positionCS = input.positionCS;
-                float tangentSignF = input.tangentWS.w;
-                float3 bitangentWS = tangentSignF * cross(nWS, input.tangentWS.xyz);
-                half3x3 tangentToWorld = half3x3(input.tangentWS.xyz, bitangentWS, nWS);
                 inputData.tangentToWorld = tangentToWorld;
-                inputData.normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS, tangentToWorld));
+                inputData.normalWS = worldNormal;
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
             #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
                 inputData.shadowCoord = input.shadowCoord;

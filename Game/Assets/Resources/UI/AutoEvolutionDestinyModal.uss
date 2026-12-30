@@ -363,7 +363,7 @@
     -unity-font-style: bold;
     letter-spacing: 1.4px;
     color: #E8EFF8;
-    background-color: rgba(8, 15, 30, 0.88);
+    background-color: rgba(15, 15, 15, 0.88);
     border-width: 1.2px;
     border-color: rgba(120, 176, 224, 0.42);
     border-radius: 5px;
@@ -373,7 +373,7 @@
 }
 
 .pd-destiny-backdrop .pd-destiny-footer-btn:hover {
-    background-color: rgba(20, 38, 66, 0.95);
+    background-color: rgba(36, 36, 36, 0.95);
     border-color: #7AE6FF;
     color: #FFFFFF;
     scale: 1.02 1.02;

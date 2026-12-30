@@ -462,7 +462,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                                 Quaternion.Euler(0f, cornerYaw, 0f),
                                 new Vector3(cs + 0.12f, cs + 0.2f, cs * 0.55f),
                                 AnchorMode.Bottom,
-                                uniformScale: true,
+                                uniformScale: false,
                                 kit);
                         }
                         continue;
@@ -502,24 +502,33 @@ namespace PlanetDiscover.Presentation.VaelMora
                                 Quaternion.Euler(0f, yaw, 0f),
                                 new Vector3(cs + 0.15f, cs + 0.25f, cs * 0.9f),
                                 AnchorMode.Bottom,
-                                uniformScale: true,
+                                uniformScale: false,
                                 kit);
                             if (wc != null) kit.LoadedAnyWall = true;
                         }
                         else
                         {
-                            float yaw = ((c + r) % 2 == 0) ? 0f : 180f;
+                            // Keep yaw locked at 0° to avoid 0/180 checkerboard relief seams; break repetition via subtle scale/depth/UV shifts.
+                            float hash = Mathf.Abs(Mathf.Sin(c * 12.9898f + r * 78.233f) * 43758.5453f);
+                            float frac = hash - Mathf.Floor(hash);
+                            float scaleJitterX = 1f + (frac - 0.5f) * 0.04f;
+                            float scaleJitterY = 1f + ((frac * 1.73f) % 1f - 0.5f) * 0.06f;
+                            float zJitter = (frac - 0.5f) * 0.08f;
                             var wt = SpawnFitted(
                                 IdWallTemple,
                                 wallGroup,
                                 "BackWall_r" + r + "_c" + c,
-                                new Vector3(cx, yBot, wallZ),
-                                Quaternion.Euler(0f, yaw, 0f),
-                                new Vector3(cs + 0.14f, cs + 0.45f, 1.65f),
+                                new Vector3(cx, yBot, wallZ + zJitter),
+                                Quaternion.identity,
+                                new Vector3((cs + 0.18f) * scaleJitterX, (cs + 0.48f) * scaleJitterY, 1.65f),
                                 AnchorMode.Bottom,
                                 uniformScale: false,
                                 kit);
-                            if (wt != null) kit.LoadedAnyWall = true;
+                            if (wt != null)
+                            {
+                                kit.LoadedAnyWall = true;
+                                ApplySubtleUvOffset(wt, frac);
+                            }
                         }
                     }
 
@@ -647,7 +656,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Quaternion.identity,
                 new Vector3(targetWidth, targetHeight, 2.6f),
                 AnchorMode.Bottom,
-                uniformScale: true,
+                uniformScale: false,
                 kit,
                 trackOccupancy: true);
         }
@@ -1074,10 +1083,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             // 4 reef corners anchoring the Boss Chamber rectangle
-            SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_SW", new Vector3(minX + 1.0f, fl, backWallZ - 0.6f), Quaternion.Euler(0f, 0f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_SE", new Vector3(maxX - 1.0f, fl, backWallZ - 0.6f), Quaternion.Euler(0f, 90f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_NW", new Vector3(minX + 1.0f, ce - 4.8f, backWallZ - 0.6f), Quaternion.Euler(0f, 270f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_NE", new Vector3(maxX - 1.0f, ce - 4.8f, backWallZ - 0.6f), Quaternion.Euler(0f, 180f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_SW", new Vector3(minX + 1.0f, fl, backWallZ - 0.6f), Quaternion.Euler(0f, 0f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, false, kit);
+            SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_SE", new Vector3(maxX - 1.0f, fl, backWallZ - 0.6f), Quaternion.Euler(0f, 90f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, false, kit);
+            SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_NW", new Vector3(minX + 1.0f, ce - 4.8f, backWallZ - 0.6f), Quaternion.Euler(0f, 270f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, false, kit);
+            SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_NE", new Vector3(maxX - 1.0f, ce - 4.8f, backWallZ - 0.6f), Quaternion.Euler(0f, 180f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, false, kit);
 
             // 4 Bioluminescent aq_abyssal_hydro_pylon beacons grounded along perimeter (zero floating!)
             Vector3[] pylonPos =
@@ -1305,6 +1314,45 @@ namespace PlanetDiscover.Presentation.VaelMora
                 c.enabled = false;
                 if (Application.isPlaying) Object.Destroy(c);
                 else Object.DestroyImmediate(c);
+            }
+        }
+
+        private static void ApplySubtleUvOffset(GameObject go, float seed01)
+        {
+            if (go == null) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0) return;
+
+            float uOff = Mathf.Floor(seed01 * 4f) * 0.125f;
+            float vOff = Mathf.Floor(((seed01 * 3.17f) % 1f) * 3f) * 0.08f;
+            var mpb = new MaterialPropertyBlock();
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var mat = r.sharedMaterial;
+                if (mat == null) continue;
+
+                bool hasBase = mat.HasProperty("_BaseMap");
+                bool hasMain = mat.HasProperty("_MainTex");
+                if (!hasBase && !hasMain) continue;
+
+                mpb.Clear();
+                r.GetPropertyBlock(mpb);
+                if (hasBase)
+                {
+                    Vector2 sc = mat.GetTextureScale("_BaseMap");
+                    Vector2 of = mat.GetTextureOffset("_BaseMap");
+                    mpb.SetVector("_BaseMap_ST", new Vector4(sc.x, sc.y, of.x + uOff, of.y + vOff));
+                }
+                if (hasMain)
+                {
+                    Vector2 sc = mat.GetTextureScale("_MainTex");
+                    Vector2 of = mat.GetTextureOffset("_MainTex");
+                    mpb.SetVector("_MainTex_ST", new Vector4(sc.x, sc.y, of.x + uOff, of.y + vOff));
+                }
+                r.SetPropertyBlock(mpb);
             }
         }
 
