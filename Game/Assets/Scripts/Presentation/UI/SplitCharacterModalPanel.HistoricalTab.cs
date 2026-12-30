@@ -38,6 +38,13 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Color HistObsidianCard = new Color(0.047f, 0.035f, 0.047f, 0.98f);
         private static readonly Color HistObsidianPill = new Color(0.040f, 0.032f, 0.040f, 0.98f);
         private static readonly Color HistEquippedGreen = new Color(0.45f, 0.95f, 0.72f, 1.00f);
+        private static readonly Color HistCompareBetterColor = new Color(0.26f, 0.96f, 0.58f, 1.00f);
+        private static readonly Color HistCompareBetterBg = new Color(0.04f, 0.10f, 0.04f, 0.96f);
+        private static readonly Color HistCompareEqualColor = new Color(1.00f, 0.82f, 0.30f, 1.00f);
+        private static readonly Color HistCompareEqualBg = new Color(0.09f, 0.07f, 0.02f, 0.96f);
+        private static readonly Color HistCompareWorseColor = new Color(1.00f, 0.42f, 0.48f, 1.00f);
+        private static readonly Color HistCompareWorseBg = new Color(0.10f, 0.03f, 0.04f, 0.96f);
+        private static readonly Color HistCompareEquippedBg = new Color(0.04f, 0.09f, 0.04f, 0.96f);
 
         private HistoricalInventoryCategoryFilter _activeHistoricalCategoryFilter = HistoricalInventoryCategoryFilter.All;
         private string _selectedHistoricalItemId = string.Empty;
@@ -357,6 +364,8 @@ namespace PlanetDiscover.Presentation.UI
             // Vitrine central quadrada em preto puro #000000
             var artSocket = new VisualElement { pickingMode = PickingMode.Ignore };
             artSocket.AddToClassList("pd-hist-card-icon-wrap");
+            artSocket.style.position = Position.Relative;
+            artSocket.style.overflow = Overflow.Hidden;
 
             var tex = ResolveItemIconTexture(stack.ItemId) ?? ResolveItemIconTexture(def.Id);
             if (tex != null)
@@ -371,6 +380,17 @@ namespace PlanetDiscover.Presentation.UI
                 img.style.height = 74f;
                 img.style.backgroundColor = Color.clear;
                 artSocket.Add(img);
+            }
+
+            if (IsEquippableHistoricalItem(def) && _unit != null)
+            {
+                TryAttachEquipComparisonArrow(
+                    artSocket,
+                    def,
+                    _unit,
+                    isLargeTile: false,
+                    compareSlot: EquipmentSlot.None,
+                    compactOverlay: false);
             }
             card.Add(artSocket);
 
@@ -551,6 +571,8 @@ namespace PlanetDiscover.Presentation.UI
             showcase.style.width = 96f;
             showcase.style.height = 96f;
             showcase.style.flexShrink = 0;
+            showcase.style.position = Position.Relative;
+            showcase.style.overflow = Overflow.Hidden;
             showcase.style.marginRight = 12f;
             showcase.style.justifyContent = Justify.Center;
             showcase.style.alignItems = Align.Center;
@@ -575,6 +597,16 @@ namespace PlanetDiscover.Presentation.UI
                 img.style.height = 84f;
                 img.style.backgroundColor = Color.clear;
                 showcase.Add(img);
+            }
+            if (IsEquippableHistoricalItem(selDef) && _unit != null && !IsHistoricalItemEquippedOnUnit(_unit, selDef.Id))
+            {
+                TryAttachEquipComparisonArrow(
+                    showcase,
+                    selDef,
+                    _unit,
+                    isLargeTile: true,
+                    compareSlot: EquipmentSlot.None,
+                    compactOverlay: false);
             }
             hdrRow.Add(showcase);
 
@@ -636,6 +668,21 @@ namespace PlanetDiscover.Presentation.UI
             catTag.style.maxWidth = Length.Percent(100);
             catTag.style.marginBottom = 4f;
             badgesRow.Add(catTag);
+
+            if (IsEquippableHistoricalItem(selDef) && _unit != null)
+            {
+                var heroComparePill = BuildHistoricalComparisonPill(
+                    selDef,
+                    _unit,
+                    lang,
+                    "historical_inspector_hero_compare_pill");
+                if (heroComparePill != null)
+                {
+                    heroComparePill.style.marginLeft = 6f;
+                    heroComparePill.style.marginBottom = 4f;
+                    badgesRow.Add(heroComparePill);
+                }
+            }
 
             titleCol.Add(badgesRow);
 
@@ -788,6 +835,13 @@ namespace PlanetDiscover.Presentation.UI
 
             if (selDef.Category == ItemCategory.Equipment)
             {
+                if (IsEquippableHistoricalItem(selDef) && _unit != null)
+                {
+                    var compareBox = BuildHistoricalEquipmentComparisonBox(selDef, _unit, lang);
+                    if (compareBox != null)
+                        card.Add(compareBox);
+                }
+
                 var pillsWrap = new VisualElement { name = "historical_inspector_stat_pills" };
                 pillsWrap.style.flexDirection = FlexDirection.Row;
                 pillsWrap.style.flexWrap = Wrap.Wrap;
@@ -1485,6 +1539,275 @@ namespace PlanetDiscover.Presentation.UI
                 case GameLanguage.BR:
                 case GameLanguage.PT:
                 default:              return "Não foi possível equipar este item.";
+            }
+        }
+
+        private static void ResolveHistoricalComparisonColors(
+            ItemComparisonType compType,
+            out Color accentColor,
+            out Color bgColor)
+        {
+            switch (compType)
+            {
+                case ItemComparisonType.Better:
+                    accentColor = HistCompareBetterColor;
+                    bgColor = HistCompareBetterBg;
+                    return;
+                case ItemComparisonType.Worse:
+                    accentColor = HistCompareWorseColor;
+                    bgColor = HistCompareWorseBg;
+                    return;
+                case ItemComparisonType.Equal:
+                default:
+                    accentColor = HistCompareEqualColor;
+                    bgColor = HistCompareEqualBg;
+                    return;
+            }
+        }
+
+        private static VisualElement BuildHistoricalComparisonPill(
+            ItemDefinition def,
+            CombatUnitState unit,
+            GameLanguage lang,
+            string elementName,
+            EquipmentSlot forcedCompareSlot = EquipmentSlot.None)
+        {
+            if (def == null || unit == null || !IsEquippableHistoricalItem(def))
+                return null;
+
+            bool alreadyEquipped = IsHistoricalItemEquippedOnUnit(unit, def.Id);
+            if (alreadyEquipped)
+            {
+                var eqPill = new VisualElement { name = elementName, pickingMode = PickingMode.Ignore };
+                eqPill.style.flexDirection = FlexDirection.Row;
+                eqPill.style.alignItems = Align.Center;
+                eqPill.style.flexShrink = 0;
+                eqPill.style.backgroundColor = HistCompareEquippedBg;
+                eqPill.style.paddingLeft = 7f;
+                eqPill.style.paddingRight = 7f;
+                eqPill.style.paddingTop = 2f;
+                eqPill.style.paddingBottom = 2f;
+                SetBorderWidth(eqPill.style, 1f);
+                SetBorderColor(eqPill.style, new Color(HistEquippedGreen.r, HistEquippedGreen.g, HistEquippedGreen.b, 0.78f));
+                SetBorderRadius(eqPill.style, 4f);
+
+                var eqLbl = new Label(HistoricalInventoryLocalization.GetEquipActionLabel(lang, alreadyEquipped: true))
+                {
+                    pickingMode = PickingMode.Ignore,
+                    userData = lang != GameLanguage.BR ? PreLocalizedText.Marker : null
+                };
+                eqLbl.style.fontSize = 10f;
+                eqLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                eqLbl.style.color = HistEquippedGreen;
+                eqLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                eqPill.Add(eqLbl);
+                return eqPill;
+            }
+
+            var compType = ItemHoverComparisonEngine.ResolveInventoryComparisonType(def, unit, forcedCompareSlot);
+            if (compType == ItemComparisonType.None)
+                return null;
+
+            string shortLabel = ItemComparisonLocalization.GetComparisonTypeShortLabel(compType, lang);
+            if (string.IsNullOrEmpty(shortLabel))
+                return null;
+
+            ResolveHistoricalComparisonColors(compType, out Color accentColor, out Color bgColor);
+
+            var pill = new VisualElement { name = elementName, pickingMode = PickingMode.Ignore };
+            pill.style.flexDirection = FlexDirection.Row;
+            pill.style.alignItems = Align.Center;
+            pill.style.flexShrink = 0;
+            pill.style.backgroundColor = bgColor;
+            pill.style.paddingLeft = 7f;
+            pill.style.paddingRight = 7f;
+            pill.style.paddingTop = 2f;
+            pill.style.paddingBottom = 2f;
+            SetBorderWidth(pill.style, 1f);
+            SetBorderColor(pill.style, new Color(accentColor.r, accentColor.g, accentColor.b, 0.78f));
+            SetBorderRadius(pill.style, 4f);
+
+            var iconTex = GetEquipCompareBadgeTexture(compType);
+            if (iconTex != null)
+            {
+                var iconImg = new Image
+                {
+                    image = iconTex,
+                    scaleMode = ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                iconImg.style.width = 12f;
+                iconImg.style.height = 12f;
+                iconImg.style.marginRight = 4f;
+                iconImg.style.flexShrink = 0;
+                iconImg.style.backgroundColor = Color.clear;
+                pill.Add(iconImg);
+            }
+
+            var lbl = new Label(shortLabel)
+            {
+                pickingMode = PickingMode.Ignore,
+                userData = lang != GameLanguage.BR ? PreLocalizedText.Marker : null
+            };
+            lbl.style.fontSize = 10f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = accentColor;
+            lbl.style.whiteSpace = WhiteSpace.NoWrap;
+            pill.Add(lbl);
+            return pill;
+        }
+
+        private VisualElement BuildHistoricalEquipmentComparisonBox(
+            ItemDefinition selDef,
+            CombatUnitState unit,
+            GameLanguage lang)
+        {
+            if (selDef == null || unit == null || !IsEquippableHistoricalItem(selDef))
+                return null;
+
+            bool alreadyEquipped = IsHistoricalItemEquippedOnUnit(unit, selDef.Id);
+            EquipmentSlot effectiveCompareSlot = EquipmentSlot.None;
+            if (EquipmentManager.IsOneHandWeapon(selDef))
+                effectiveCompareSlot = EquipmentManager.ResolveQuickEquipTargetSlot(unit, selDef);
+            var report = ItemHoverComparisonEngine.BuildComparison(selDef, unit, 1, effectiveCompareSlot);
+            var compType = ItemHoverComparisonEngine.ResolveInventoryComparisonType(selDef, unit, effectiveCompareSlot);
+            if (!alreadyEquipped && compType == ItemComparisonType.None && report == null)
+                return null;
+
+            Color accentColor;
+            Color bgColor;
+            if (alreadyEquipped)
+            {
+                accentColor = HistEquippedGreen;
+                bgColor = HistCompareEquippedBg;
+            }
+            else
+            {
+                ResolveHistoricalComparisonColors(compType, out accentColor, out bgColor);
+            }
+
+            var box = new VisualElement { name = "historical_inspector_comparison_box", pickingMode = PickingMode.Ignore };
+            box.style.flexDirection = FlexDirection.Column;
+            box.style.backgroundColor = bgColor;
+            box.style.paddingTop = 7f;
+            box.style.paddingBottom = 7f;
+            box.style.paddingLeft = 10f;
+            box.style.paddingRight = 9f;
+            box.style.marginBottom = 8f;
+            SetBorderWidth(box.style, 1f);
+            SetBorderColor(box.style, new Color(accentColor.r, accentColor.g, accentColor.b, 0.42f));
+            box.style.borderLeftWidth = 3f;
+            box.style.borderLeftColor = accentColor;
+            SetBorderRadius(box.style, 6f);
+
+            var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            topRow.style.flexDirection = FlexDirection.Row;
+            topRow.style.flexWrap = Wrap.Wrap;
+            topRow.style.alignItems = Align.Center;
+
+            var pill = BuildHistoricalComparisonPill(
+                selDef,
+                unit,
+                lang,
+                "historical_inspector_effects_compare_pill",
+                effectiveCompareSlot);
+            if (pill != null)
+            {
+                pill.style.marginRight = 7f;
+                pill.style.marginBottom = 2f;
+                topRow.Add(pill);
+            }
+
+            string verdictText = alreadyEquipped
+                ? GetHistoricalAlreadyEquippedStatusText(lang)
+                : (report != null
+                    ? ItemComparisonLocalization.GetVerdictBannerLabel(report, lang)
+                    : ItemComparisonLocalization.GetBadgeTooltip(compType, lang));
+
+            if (!string.IsNullOrWhiteSpace(verdictText))
+            {
+                var verdictLbl = new Label(verdictText)
+                {
+                    name = "historical_inspector_comparison_verdict",
+                    pickingMode = PickingMode.Ignore,
+                    userData = lang != GameLanguage.BR ? PreLocalizedText.Marker : null
+                };
+                verdictLbl.style.fontSize = 11f;
+                verdictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                verdictLbl.style.color = accentColor;
+                verdictLbl.style.whiteSpace = WhiteSpace.Normal;
+                verdictLbl.style.flexShrink = 1;
+                verdictLbl.style.minWidth = 0;
+                topRow.Add(verdictLbl);
+            }
+            box.Add(topRow);
+
+            if (!alreadyEquipped && report != null)
+            {
+                ItemDefinition eqDef = report.HasEquippedItem && !string.IsNullOrEmpty(report.EquippedItemId)
+                    ? ItemCatalog.Get(report.EquippedItemId)
+                    : null;
+                string eqDisplayName = null;
+                if (report.HasEquippedItem)
+                {
+                    if (eqDef != null && eqDef.IsHistorical)
+                    {
+                        eqDisplayName = HistoricalInventoryLocalization.GetItemName(eqDef, lang);
+                    }
+                    else
+                    {
+                        string rawEqName = eqDef != null && !string.IsNullOrEmpty(eqDef.Name)
+                            ? eqDef.Name
+                            : report.EquippedName;
+                        if (!string.IsNullOrEmpty(rawEqName))
+                        {
+                            eqDisplayName = lang == GameLanguage.BR
+                                ? rawEqName
+                                : MultiLanguageTextCatalog.Translate(rawEqName, lang);
+                            if (string.IsNullOrEmpty(eqDisplayName))
+                                eqDisplayName = LocalizationCatalog.TranslateText(rawEqName, lang);
+                        }
+                    }
+                    if (string.IsNullOrEmpty(eqDisplayName))
+                        eqDisplayName = report.EquippedName;
+                    eqDisplayName = BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(
+                        eqDisplayName,
+                        ResolveSession()?.WeaponEnchants,
+                        eqDef);
+                }
+
+                string equippedLine = ItemComparisonLocalization.GetCurrentlyEquippedLine(report, eqDisplayName, lang);
+                if (!string.IsNullOrWhiteSpace(equippedLine))
+                {
+                    var eqLineLbl = new Label(equippedLine)
+                    {
+                        name = "historical_inspector_equipped_compare_line",
+                        pickingMode = PickingMode.Ignore,
+                        userData = lang != GameLanguage.BR ? PreLocalizedText.Marker : null
+                    };
+                    eqLineLbl.style.fontSize = 10.5f;
+                    eqLineLbl.style.color = HistTextBody;
+                    eqLineLbl.style.whiteSpace = WhiteSpace.Normal;
+                    eqLineLbl.style.marginTop = 4f;
+                    box.Add(eqLineLbl);
+                }
+            }
+
+            return box;
+        }
+
+        private static string GetHistoricalAlreadyEquippedStatusText(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return "Currently equipped on this hero";
+                case GameLanguage.FR: return "Actuellement équipé sur ce héros";
+                case GameLanguage.AL: return "Derzeit bei diesem Helden ausgerüstet";
+                case GameLanguage.CH: return "当前已装备于此英雄";
+                case GameLanguage.AR: return "مجهز حاليا على هذا البطل";
+                case GameLanguage.BR:
+                case GameLanguage.PT:
+                default:              return "Equipado atualmente neste herói";
             }
         }
     }

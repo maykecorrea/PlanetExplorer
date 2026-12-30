@@ -263,6 +263,14 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static readonly InventoryComparisonFilter[] BagComparisonFilters =
+        {
+            InventoryComparisonFilter.All,
+            InventoryComparisonFilter.Better,
+            InventoryComparisonFilter.Equal,
+            InventoryComparisonFilter.Worse
+        };
+
         internal VisualElement BuildInventoryCompartmentAndFilterRibbon(float maxWidth, out float ribbonReserveHeight)
         {
             var lang = UiLang;
@@ -275,7 +283,8 @@ namespace PlanetDiscover.Presentation.UI
             float subH = (isFarmMode || isHistoricalMode)
                 ? (w >= 640f ? 40f : 70f)
                 : (w >= 1120f ? 40f : (w >= 640f ? 70f : 100f));
-            ribbonReserveHeight = compH + subH + 12f;
+            float cmpH = isBagMode ? (w >= 860f ? 34f : 60f) : 0f;
+            ribbonReserveHeight = compH + subH + cmpH + 12f;
 
             var host = new VisualElement { name = "inventory_compartment_and_subtabs_host" };
             EnsureFarmInventoryStylesheet(host);
@@ -674,6 +683,122 @@ namespace PlanetDiscover.Presentation.UI
                     pillBtn.Add(countLbl);
 
                     subRibbon.Add(pillBtn);
+                }
+            }
+
+            // ── 3. Faixa Compacta de Filtro e Legenda de Comparação (Mochila: Todos / Melhor / Igual / Pior) ──
+            if (isBagMode)
+            {
+                var cmpRibbon = new VisualElement { name = "inventory_compare_filter_ribbon" };
+                host.Add(cmpRibbon);
+
+                bool compactCmpPills = w < 1180f;
+                float cmpPadH = compactCmpPills ? 7f : 9f;
+                float cmpGap = compactCmpPills ? 4f : 6f;
+                float cmpFont = compactCmpPills ? 10f : 10.5f;
+                float cmpIconSize = compactCmpPills ? 13f : 14f;
+                float cmpIconGap = compactCmpPills ? 3f : 5f;
+
+                var cmpTitleLbl = new Label(ItemComparisonLocalization.GetComparisonBarTitle(lang))
+                {
+                    name = "inv_compare_ribbon_title",
+                    pickingMode = PickingMode.Ignore
+                };
+                if (markPreLocalized) cmpTitleLbl.userData = PreLocalizedText.Marker;
+                cmpTitleLbl.AddToClassList("pd-inv-cmp-title");
+                if (compactCmpPills)
+                {
+                    cmpTitleLbl.style.fontSize = 10f;
+                    cmpTitleLbl.style.marginRight = 6f;
+                }
+                cmpRibbon.Add(cmpTitleLbl);
+
+                var cmpCounts = ItemHoverComparisonEngine.CountBagComparisonTypes(_inventory, _unit);
+                var curCmpFilter = _activeInventoryComparisonFilter;
+
+                for (int i = 0; i < BagComparisonFilters.Length; i++)
+                {
+                    var f = BagComparisonFilters[i];
+                    bool active = f == curCmpFilter;
+                    int count;
+                    string variantSuffix;
+                    switch (f)
+                    {
+                        case InventoryComparisonFilter.Better:
+                            count = cmpCounts.Better;
+                            variantSuffix = "better";
+                            break;
+                        case InventoryComparisonFilter.Equal:
+                            count = cmpCounts.Equal;
+                            variantSuffix = "equal";
+                            break;
+                        case InventoryComparisonFilter.Worse:
+                            count = cmpCounts.Worse;
+                            variantSuffix = "worse";
+                            break;
+                        case InventoryComparisonFilter.All:
+                        default:
+                            count = cmpCounts.EquipTotal;
+                            variantSuffix = "all";
+                            break;
+                    }
+
+                    var pillBtn = new Button(() => SelectInventoryComparisonFilter(f))
+                    {
+                        name = $"btn_inv_cmp_filter_{f}",
+                        text = string.Empty,
+                        tooltip = ItemComparisonLocalization.GetComparisonFilterTooltip(f, count, lang)
+                    };
+                    pillBtn.AddToClassList("pd-inv-cmp-pill");
+                    pillBtn.AddToClassList($"pd-inv-cmp-pill--{variantSuffix}");
+                    if (active)
+                        pillBtn.AddToClassList($"pd-inv-cmp-pill--active-{variantSuffix}");
+
+                    pillBtn.style.paddingTop = 2f;
+                    pillBtn.style.paddingBottom = 2f;
+                    pillBtn.style.paddingLeft = cmpPadH;
+                    pillBtn.style.paddingRight = cmpPadH;
+                    pillBtn.style.marginRight = i == BagComparisonFilters.Length - 1 ? 0f : cmpGap;
+                    pillBtn.style.fontSize = cmpFont;
+                    if (compactCmpPills)
+                        pillBtn.style.letterSpacing = 0.1f;
+                    if (!active && count == 0 && f != InventoryComparisonFilter.All)
+                        pillBtn.style.opacity = 0.60f;
+
+                    string iconPath = ItemComparisonLocalization.ResolveComparisonFilterIconResourcePath(f);
+                    var pillIcon = CreateRibbonIcon(iconPath, cmpIconSize, $"inv_cmp_filter_icon_{f}");
+                    if (pillIcon != null)
+                    {
+                        pillIcon.style.marginRight = cmpIconGap;
+                        pillBtn.Add(pillIcon);
+                    }
+
+                    var pillLbl = new Label(ItemComparisonLocalization.GetComparisonFilterLabel(f, lang))
+                    {
+                        pickingMode = PickingMode.Ignore
+                    };
+                    if (markPreLocalized) pillLbl.userData = PreLocalizedText.Marker;
+                    pillLbl.style.fontSize = cmpFont;
+                    if (compactCmpPills)
+                        pillLbl.style.letterSpacing = 0.1f;
+                    pillBtn.Add(pillLbl);
+
+                    var countLbl = new Label(count.ToString())
+                    {
+                        name = $"inv_cmp_filter_count_{f}",
+                        pickingMode = PickingMode.Ignore
+                    };
+                    if (markPreLocalized) countLbl.userData = PreLocalizedText.Marker;
+                    countLbl.AddToClassList("pd-inv-cmp-count");
+                    if (compactCmpPills)
+                    {
+                        countLbl.style.marginLeft = 4f;
+                        countLbl.style.paddingLeft = 4f;
+                        countLbl.style.paddingRight = 4f;
+                    }
+                    pillBtn.Add(countLbl);
+
+                    cmpRibbon.Add(pillBtn);
                 }
             }
 

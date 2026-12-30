@@ -170,6 +170,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _lastBagItemClickTime;
         private string _lastBagClickedPlacementId = "";
         private bool _inventoryMultiSelectMode;
+        private InventoryComparisonFilter _activeInventoryComparisonFilter = InventoryComparisonFilter.All;
         private readonly HashSet<string> _selectedBatchPlacementIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _batchDeleteConfirmArmed;
         private float _batchDeleteConfirmArmedAt;
@@ -203,6 +204,7 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsItemContextMenuOpen => _itemContextMenu != null && _itemContextMenu.style.display == DisplayStyle.Flex;
         public int ItemContextMenuHotkeyCount => _itemContextHotkeyActions.Count;
         public bool IsInventoryMultiSelectMode => _inventoryMultiSelectMode;
+        public InventoryComparisonFilter ActiveInventoryComparisonFilter => _activeInventoryComparisonFilter;
         public int BatchSelectedCount => _selectedBatchPlacementIds.Count;
         public Vector2 CurrentInventoryCellSize => _inventoryCellSize;
 
@@ -577,6 +579,7 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
             CloseInventoryTypeFilterMenu();
+            _activeInventoryComparisonFilter = InventoryComparisonFilter.All;
             _inventoryMultiSelectMode = false;
             _selectedBatchPlacementIds.Clear();
             _batchDeleteConfirmArmed = false;
@@ -786,7 +789,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDisable()
         {
+            HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
+            _activeInventoryComparisonFilter = InventoryComparisonFilter.All;
             _inventoryMultiSelectMode = false;
             _selectedBatchPlacementIds.Clear();
             _batchDeleteConfirmArmed = false;
@@ -802,6 +807,7 @@ namespace PlanetDiscover.Presentation.UI
             _historicalInspectorHost = null;
             _historicalCardRefs?.Clear();
             _historicalVisibleStacks?.Clear();
+            Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _heroStage?.SetStageVisible(false);
@@ -809,7 +815,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
+            _activeInventoryComparisonFilter = InventoryComparisonFilter.All;
             _inventoryMultiSelectMode = false;
             _selectedBatchPlacementIds.Clear();
             _batchDeleteConfirmArmed = false;
@@ -825,6 +833,7 @@ namespace PlanetDiscover.Presentation.UI
             _historicalInspectorHost = null;
             _historicalCardRefs?.Clear();
             _historicalVisibleStacks?.Clear();
+            Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _partyFormationStage?.ReleaseBackdropVideoResources();
@@ -5461,6 +5470,38 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // 3. ABA DE INVENTÁRIO EM GRADE 10x8 PREENCHENDO TODA A ÁREA + MENU CONTEXTO
         // =========================================================================
+        public void SelectInventoryComparisonFilter(InventoryComparisonFilter filter)
+        {
+            _activeInventoryComparisonFilter = filter;
+            CloseInventoryTypeFilterMenu();
+            HideHoverComparisonTooltip(force: true);
+            if (IsOpen && _activeTab == CharacterModalTab.Inventory)
+                RefreshActiveTabContent();
+        }
+
+        private static int CountNonFarmBagComparisonPlacements(
+            InventorySystem inv,
+            CombatUnitState unit,
+            InventoryItemTypeFilter typeFilter,
+            InventoryComparisonFilter compFilter)
+        {
+            if (inv == null || inv.GridPlacements == null) return 0;
+            int count = 0;
+            for (int i = 0; i < inv.GridPlacements.Count; i++)
+            {
+                var p = inv.GridPlacements[i];
+                if (p == null || p.Quantity <= 0 || string.IsNullOrEmpty(p.ItemId)) continue;
+                if (InventorySystem.IsFarmItem(p.ItemId) || InventorySystem.IsHistoricalItem(p.ItemId)) continue;
+                var def = ItemCatalog.Get(p.ItemId);
+                if (typeFilter != InventoryItemTypeFilter.All && !InventorySystem.MatchesTypeFilter(def, typeFilter))
+                    continue;
+                if (compFilter != InventoryComparisonFilter.All && !ItemHoverComparisonEngine.MatchesComparisonFilter(def, unit, compFilter))
+                    continue;
+                count++;
+            }
+            return count;
+        }
+
         private void BuildInventoryView(VisualElement root)
         {
             _inventory?.MigratePetsFromBag();
@@ -5497,9 +5538,14 @@ namespace PlanetDiscover.Presentation.UI
             if (activeTypeFilter == InventoryItemTypeFilter.Farming)
                 activeTypeFilter = InventoryItemTypeFilter.All;
             bool isFilteringByType = activeTypeFilter != InventoryItemTypeFilter.All;
+            var activeCompFilter = _activeInventoryComparisonFilter;
+            bool isFilteringByComparison = activeCompFilter != InventoryComparisonFilter.All;
             int totalPlacements = CountNonFarmBagPlacements(_inventory, InventoryItemTypeFilter.All);
             int filteredMatchCount = isFilteringByType
                 ? CountNonFarmBagPlacements(_inventory, activeTypeFilter)
+                : totalPlacements;
+            int comparisonMatchCount = isFilteringByComparison
+                ? CountNonFarmBagComparisonPlacements(_inventory, _unit, activeTypeFilter, activeCompFilter)
                 : totalPlacements;
 
             int overflowItemQty = 0;
@@ -5515,18 +5561,29 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
             bool hasOverflowItems = overflowEntryCount > 0 && overflowItemQty > 0;
-            bool showStatusBannerRow = isFilteringByType || hasOverflowItems;
-
-            float bannerReserveH = 0f;
-            if (showStatusBannerRow)
-                bannerReserveH += (isFilteringByType && hasOverflowItems) ? 44f : 38f;
-            if (_inventoryMultiSelectMode)
-                bannerReserveH += 48f;
+            bool showStatusBannerRow = isFilteringByType || isFilteringByComparison || hasOverflowItems;
 
             float w = _overlay != null && _overlay.layout.width > 2f ? _overlay.layout.width : Screen.width;
             float containerAvailableW = (_leftContentContainer != null && _leftContentContainer.contentRect.width > 120f)
                 ? _leftContentContainer.contentRect.width - 8f
                 : (w > 2f ? w - 48f : 1860f);
+            float bodyHeightAvail = (_leftContentContainer != null && _leftContentContainer.contentRect.height > 120f)
+                ? _leftContentContainer.contentRect.height
+                : (cellSize.y * InventorySystem.GridRows + 40f);
+
+            int activeBannerCount = (isFilteringByType ? 1 : 0) + (isFilteringByComparison ? 1 : 0) + (hasOverflowItems ? 1 : 0);
+            float bannerReserveH = 0f;
+            if (showStatusBannerRow)
+            {
+                if (activeBannerCount >= 3 || (activeBannerCount == 2 && containerAvailableW < 980f))
+                    bannerReserveH += 68f;
+                else if (activeBannerCount == 2)
+                    bannerReserveH += 44f;
+                else
+                    bannerReserveH += 38f;
+            }
+            if (_inventoryMultiSelectMode)
+                bannerReserveH += 48f;
 
             var ribbon = BuildInventoryCompartmentAndFilterRibbon(containerAvailableW, out float ribbonReserveH);
             float totalReserveH = ribbonReserveH + bannerReserveH + 4f;
@@ -5562,6 +5619,9 @@ namespace PlanetDiscover.Presentation.UI
                     activeTypeFilter,
                     isFilteringByType,
                     filteredMatchCount,
+                    activeCompFilter,
+                    isFilteringByComparison,
+                    comparisonMatchCount,
                     totalPlacements,
                     hasOverflowItems,
                     overflowItemQty,
@@ -5692,6 +5752,8 @@ namespace PlanetDiscover.Presentation.UI
                     int pw = Mathf.Max(1, p.Width);
                     int ph = Mathf.Max(1, p.Height);
                     bool matchesTypeFilter = !isFilteringByType || InventorySystem.MatchesTypeFilter(def, activeTypeFilter);
+                    bool matchesCompFilter = !isFilteringByComparison || ItemHoverComparisonEngine.MatchesComparisonFilter(def, _unit, activeCompFilter);
+                    bool matchesAllFilters = matchesTypeFilter && matchesCompFilter;
 
                     var itemBox = new VisualElement();
                     itemBox.style.position = Position.Absolute;
@@ -5701,7 +5763,7 @@ namespace PlanetDiscover.Presentation.UI
                     itemBox.style.height = ph * cellStepY - 2;
                     itemBox.style.backgroundColor = Color.black;
                     itemBox.style.overflow = Overflow.Hidden;
-                    itemBox.style.opacity = matchesTypeFilter ? 1f : 0.16f;
+                    itemBox.style.opacity = matchesAllFilters ? 1f : 0.16f;
                     SetBorderWidth(itemBox.style, 1.5f);
                     SetBorderColor(itemBox.style, new Color(0.84f, 0.70f, 0.33f, 0.85f));
                     SetBorderRadius(itemBox.style, 4);
@@ -5827,10 +5889,18 @@ namespace PlanetDiscover.Presentation.UI
                         itemBox.Add(checkbox);
                     }
 
-                    Color idleBorderColor = isFilteringByType
-                        ? (matchesTypeFilter ? new Color(0.24f, 0.96f, 1.00f, 0.96f) : new Color(0.35f, 0.42f, 0.52f, 0.40f))
+                    bool isAnyFilterActive = isFilteringByType || isFilteringByComparison;
+                    Color activeMatchBorderCol = isFilteringByComparison
+                        ? (activeCompFilter == InventoryComparisonFilter.Better
+                            ? new Color(0.22f, 1.00f, 0.60f, 0.96f)
+                            : (activeCompFilter == InventoryComparisonFilter.Worse
+                                ? new Color(1.00f, 0.30f, 0.38f, 0.96f)
+                                : new Color(1.00f, 0.80f, 0.28f, 0.96f)))
+                        : new Color(0.24f, 0.96f, 1.00f, 0.96f);
+                    Color idleBorderColor = isAnyFilterActive
+                        ? (matchesAllFilters ? activeMatchBorderCol : new Color(0.35f, 0.42f, 0.52f, 0.40f))
                         : GetNeonInventoryBorderColor(def);
-                    float idleBorderWidth = isFilteringByType && matchesTypeFilter
+                    float idleBorderWidth = isAnyFilterActive && matchesAllFilters
                         ? 2.2f
                         : (def != null && (def.IsHistorical || def.RarityTier >= EquipmentRarityTier.Epic) ? 2.2f : 1.8f);
                     if (!isSelected && !isBatchSelected)
@@ -5980,14 +6050,27 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderRadius(_dragGhostEl.style, 4f);
             gridWrapper.Add(_dragGhostEl);
 
-            if (totalRows > InventorySystem.GridRows)
+            const float gridFrameChromeH = 30f;
+            bool gridOverflowsHeight = cellStepY * totalRows + totalReserveH + gridFrameChromeH > bodyHeightAvail;
+            if (totalRows > InventorySystem.GridRows || gridOverflowsHeight)
             {
+                float maxScrollBudgetH = Mathf.Max(
+                    InventorySidebarLayout.FullScreenMinCellStep * 4f,
+                    bodyHeightAvail - totalReserveH - 22f);
+                float clampedScrollMaxH = Mathf.Min(InventorySystem.GridRows * cellStepY + 12f, maxScrollBudgetH);
+                if (totalReserveH + 22f + clampedScrollMaxH > bodyHeightAvail)
+                    fillHost.style.justifyContent = Justify.FlexStart;
+
                 var infiniteScroll = new ScrollView(ScrollViewMode.Vertical) { name = "inventory_infinite_scroll" };
-                infiniteScroll.style.maxHeight = InventorySystem.GridRows * cellStepY + 12f;
+                infiniteScroll.style.maxHeight = clampedScrollMaxH;
                 infiniteScroll.style.width = InventorySystem.GridColumns * cellStepX + 26f;
+                infiniteScroll.style.flexShrink = 1f;
+                infiniteScroll.style.minHeight = InventorySidebarLayout.FullScreenMinCellStep * 2f;
                 infiniteScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
                 infiniteScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
                 infiniteScroll.Add(gridWrapper);
+                gridFrame.style.flexShrink = 1f;
+                gridFrame.style.minHeight = 0f;
                 gridFrame.Add(infiniteScroll);
             }
             else
@@ -6054,8 +6137,11 @@ namespace PlanetDiscover.Presentation.UI
                         continue;
                     if (InventorySystem.IsFarmItem(p.ItemId) || InventorySystem.IsHistoricalItem(p.ItemId))
                         continue;
-                    if (InventorySystem.MatchesTypeFilter(p.ItemId, filter))
+                    if (InventorySystem.MatchesTypeFilter(p.ItemId, filter)
+                        && ItemHoverComparisonEngine.MatchesComparisonFilter(ItemCatalog.Get(p.ItemId), _unit, _activeInventoryComparisonFilter))
+                    {
                         _selectedBatchPlacementIds.Add(p.PlacementId);
+                    }
                 }
             }
             DisarmBatchDeleteConfirm();
@@ -6284,6 +6370,9 @@ namespace PlanetDiscover.Presentation.UI
             InventoryItemTypeFilter activeTypeFilter,
             bool isFilteringByType,
             int filteredMatchCount,
+            InventoryComparisonFilter activeComparisonFilter,
+            bool isFilteringByComparison,
+            int comparisonMatchCount,
             int totalPlacements,
             bool hasOverflowItems,
             int overflowItemQty,
@@ -6357,6 +6446,97 @@ namespace PlanetDiscover.Presentation.UI
                 filterBanner.Add(clearBtn);
 
                 row.Add(filterBanner);
+            }
+
+            if (isFilteringByComparison)
+            {
+                bool zeroCompMatchesWithItems = comparisonMatchCount == 0 && totalPlacements > 0;
+                Color compAccent = zeroCompMatchesWithItems
+                    ? CosmicTheme.Gold
+                    : (activeComparisonFilter == InventoryComparisonFilter.Better
+                        ? new Color(0.22f, 1.00f, 0.60f, 1f)
+                        : (activeComparisonFilter == InventoryComparisonFilter.Worse
+                            ? new Color(1.00f, 0.30f, 0.38f, 1f)
+                            : new Color(1.00f, 0.80f, 0.28f, 1f)));
+
+                var compBanner = new VisualElement { name = "inventory_active_comparison_banner" };
+                compBanner.style.flexDirection = FlexDirection.Row;
+                compBanner.style.alignItems = Align.Center;
+                compBanner.style.flexShrink = 0;
+                compBanner.style.marginLeft = 4f;
+                compBanner.style.marginRight = 4f;
+                compBanner.style.marginBottom = 2f;
+                compBanner.style.paddingLeft = 10f;
+                compBanner.style.paddingRight = 6f;
+                compBanner.style.paddingTop = 3f;
+                compBanner.style.paddingBottom = 3f;
+                compBanner.style.backgroundColor = zeroCompMatchesWithItems
+                    ? new Color(0.18f, 0.12f, 0.03f, 0.94f)
+                    : new Color(0.024f, 0.024f, 0.024f, 0.94f);
+                SetBorderWidth(compBanner.style, 1.2f);
+                SetBorderColor(compBanner.style, CosmicTheme.WithAlpha(compAccent, 0.86f));
+                SetBorderRadius(compBanner.style, 6f);
+
+                ItemComparisonType bannerIconType = activeComparisonFilter == InventoryComparisonFilter.Better
+                    ? ItemComparisonType.Better
+                    : (activeComparisonFilter == InventoryComparisonFilter.Worse
+                        ? ItemComparisonType.Worse
+                        : ItemComparisonType.Equal);
+                Texture2D compIconTex = GetEquipCompareBadgeTexture(bannerIconType);
+                if (compIconTex != null)
+                {
+                    var compIconImg = new Image
+                    {
+                        name = "inventory_active_comparison_icon",
+                        image = compIconTex,
+                        scaleMode = ScaleMode.ScaleToFit,
+                        pickingMode = PickingMode.Ignore
+                    };
+                    compIconImg.style.width = 14f;
+                    compIconImg.style.height = 14f;
+                    compIconImg.style.marginRight = 6f;
+                    compIconImg.style.flexShrink = 0;
+                    compIconImg.style.backgroundColor = Color.clear;
+                    compBanner.Add(compIconImg);
+                }
+
+                var compLbl = new Label(ItemComparisonLocalization.GetActiveComparisonFilterBannerText(activeComparisonFilter, comparisonMatchCount, totalPlacements, lang))
+                {
+                    name = "inventory_active_comparison_label",
+                    pickingMode = PickingMode.Ignore
+                };
+                if (lang != GameLanguage.BR)
+                    compLbl.userData = PreLocalizedText.Marker;
+                compLbl.style.fontSize = 11f;
+                compLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                compLbl.style.color = zeroCompMatchesWithItems ? CosmicTheme.Gold : compAccent;
+                compLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                compLbl.style.marginTop = compLbl.style.marginBottom = 0f;
+                compLbl.style.paddingTop = compLbl.style.paddingBottom = 0f;
+                compBanner.Add(compLbl);
+
+                var compClearBtn = new Button(() => SelectInventoryComparisonFilter(InventoryComparisonFilter.All))
+                {
+                    name = "btn_inventory_clear_compare_filter",
+                    text = GetInventoryClearFilterButtonLabel(lang)
+                };
+                if (lang != GameLanguage.BR)
+                    compClearBtn.userData = PreLocalizedText.Marker;
+                compClearBtn.style.fontSize = 10f;
+                compClearBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                compClearBtn.style.color = compAccent;
+                compClearBtn.style.backgroundColor = new Color(0.08f, 0.08f, 0.08f, 0.96f);
+                compClearBtn.style.marginLeft = 8f;
+                compClearBtn.style.marginTop = compClearBtn.style.marginBottom = 0f;
+                compClearBtn.style.paddingLeft = compClearBtn.style.paddingRight = 8f;
+                compClearBtn.style.paddingTop = compClearBtn.style.paddingBottom = 2f;
+                compClearBtn.style.whiteSpace = WhiteSpace.NoWrap;
+                SetBorderWidth(compClearBtn.style, 1f);
+                SetBorderColor(compClearBtn.style, CosmicTheme.WithAlpha(compAccent, 0.78f));
+                SetBorderRadius(compClearBtn.style, 4f);
+                compBanner.Add(compClearBtn);
+
+                row.Add(compBanner);
             }
 
             if (hasOverflowItems)
@@ -8891,10 +9071,24 @@ namespace PlanetDiscover.Presentation.UI
                     if (!string.IsNullOrEmpty(locEqName))
                         eqDisplayName = BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(locEqName, ResolveSession()?.WeaponEnchants, eqDef);
                 }
-                string eqText = report.HasEquippedItem
-                    ? $"Equipado atual: {eqDisplayName}"
-                    : "Equipado atual: Espaço vazio";
+                else if (report.HasEquippedItem && !string.IsNullOrEmpty(eqDisplayName) && (eqDef == null || !eqDef.IsHistorical) && UiLang != GameLanguage.BR)
+                {
+                    string rawBaseName = !string.IsNullOrEmpty(report.EquippedName) ? report.EquippedName : eqDef?.Name;
+                    if (!string.IsNullOrEmpty(rawBaseName))
+                    {
+                        string locEqName = MultiLanguageTextCatalog.Translate(rawBaseName, UiLang);
+                        if (!string.IsNullOrEmpty(locEqName))
+                            eqDisplayName = BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(locEqName, ResolveSession()?.WeaponEnchants, eqDef);
+                    }
+                    else
+                    {
+                        eqDisplayName = MultiLanguageTextCatalog.Translate(eqDisplayName, UiLang);
+                    }
+                }
+                string eqText = ItemComparisonLocalization.GetCurrentlyEquippedLine(report, eqDisplayName, UiLang);
                 var eqLbl = new Label(eqText) { name = "hover_tooltip_equipped_line", pickingMode = PickingMode.Ignore };
+                if (UiLang != GameLanguage.BR)
+                    eqLbl.userData = PreLocalizedText.Marker;
                 eqLbl.AddToClassList("pd-tip-equipped-line");
                 eqLbl.style.fontSize = 11.5f;
                 eqLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -8906,7 +9100,7 @@ namespace PlanetDiscover.Presentation.UI
                 Color verdictCol = report.Verdict == ItemComparisonVerdict.Upgrade ? new Color(0.24f, 0.96f, 0.56f, 1f)
                     : (report.Verdict == ItemComparisonVerdict.Downgrade ? new Color(1.00f, 0.38f, 0.46f, 1f)
                     : (report.Verdict == ItemComparisonVerdict.EmptySlotEquip ? new Color(0.30f, 0.92f, 1.00f, 1f)
-                    : new Color(0.97f, 0.86f, 0.48f, 1f)));
+                    : new Color(1.00f, 0.82f, 0.30f, 1f)));
 
                 // Faixa tática compacta com filete lateral luminoso e entalhe central em V
                 var verdictBanner = new VisualElement { name = "hover_tooltip_verdict_banner", pickingMode = PickingMode.Ignore };
@@ -8925,7 +9119,28 @@ namespace PlanetDiscover.Presentation.UI
                 verdictBanner.generateVisualContent += ctx =>
                     PaintAaaVerdictBanner(ctx.painter2D, BorderBoxOf(verdictBanner), capturedVerdictCol);
 
-                var verdictLbl = new Label(report.VerdictLabel) { name = "hover_tooltip_verdict", pickingMode = PickingMode.Ignore };
+                Texture2D verdictBadgeTex = GetEquipCompareBadgeTexture(report.ComparisonType);
+                if (verdictBadgeTex != null)
+                {
+                    var verdictIcon = new Image
+                    {
+                        name = "hover_tooltip_verdict_icon",
+                        image = verdictBadgeTex,
+                        scaleMode = ScaleMode.ScaleToFit,
+                        pickingMode = PickingMode.Ignore
+                    };
+                    verdictIcon.style.width = 14f;
+                    verdictIcon.style.height = 14f;
+                    verdictIcon.style.marginRight = 6f;
+                    verdictIcon.style.flexShrink = 0;
+                    verdictIcon.style.backgroundColor = Color.clear;
+                    verdictBanner.Add(verdictIcon);
+                }
+
+                string verdictText = ItemComparisonLocalization.GetVerdictBannerLabel(report, UiLang);
+                var verdictLbl = new Label(verdictText) { name = "hover_tooltip_verdict", pickingMode = PickingMode.Ignore };
+                if (UiLang != GameLanguage.BR)
+                    verdictLbl.userData = PreLocalizedText.Marker;
                 verdictLbl.AddToClassList("pd-tip-verdict-label");
                 verdictLbl.style.fontSize = 11.5f;
                 verdictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -9578,21 +9793,22 @@ namespace PlanetDiscover.Presentation.UI
             row.AddToClassList("pd-tip-stat-cell");
             if (isUp) row.AddToClassList("pd-tip-stat-cell--upgrade");
             else if (isDown) row.AddToClassList("pd-tip-stat-cell--downgrade");
+            else row.AddToClassList("pd-tip-stat-cell--equal");
 
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
             row.style.justifyContent = Justify.SpaceBetween;
             row.style.backgroundColor = isUp
                 ? new Color(0.028f, 0.118f, 0.094f, 0.78f)
-                : (isDown ? new Color(0.132f, 0.038f, 0.068f, 0.76f) : new Color(0.024f, 0.024f, 0.024f, 0.78f));
+                : (isDown ? new Color(0.132f, 0.038f, 0.068f, 0.76f) : new Color(0.06f, 0.05f, 0.02f, 0.78f));
             SetBorderWidth(row.style, 1f);
             SetBorderColor(row.style, isUp
                 ? new Color(0.22f, 0.92f, 0.56f, 0.26f)
-                : (isDown ? new Color(1.00f, 0.34f, 0.42f, 0.26f) : new Color(0.26f, 0.68f, 0.88f, 0.20f)));
+                : (isDown ? new Color(1.00f, 0.34f, 0.42f, 0.26f) : new Color(1.00f, 0.80f, 0.30f, 0.28f)));
             row.style.borderLeftWidth = 2.5f;
             row.style.borderLeftColor = isUp
                 ? new Color(0.24f, 0.96f, 0.56f, 0.92f)
-                : (isDown ? new Color(1.00f, 0.36f, 0.44f, 0.92f) : new Color(0.32f, 0.74f, 0.92f, 0.58f));
+                : (isDown ? new Color(1.00f, 0.36f, 0.44f, 0.92f) : new Color(1.00f, 0.80f, 0.30f, 0.86f));
             SetBorderRadius(row.style, 5f);
             row.style.paddingLeft = 7; row.style.paddingRight = 6;
             row.style.paddingTop = 3; row.style.paddingBottom = 3;
@@ -9625,10 +9841,10 @@ namespace PlanetDiscover.Presentation.UI
             diffLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             diffLbl.style.color = isUp
                 ? new Color(0.25f, 0.97f, 0.58f, 1f)
-                : (isDown ? new Color(1.00f, 0.40f, 0.46f, 1f) : new Color(0.54f, 0.78f, 0.90f, 0.92f));
+                : (isDown ? new Color(1.00f, 0.40f, 0.46f, 1f) : new Color(1.00f, 0.84f, 0.38f, 1f));
             diffLbl.style.backgroundColor = isUp
                 ? new Color(0.055f, 0.240f, 0.148f, 0.72f)
-                : (isDown ? new Color(0.260f, 0.055f, 0.095f, 0.72f) : new Color(0.032f, 0.032f, 0.032f, 0.54f));
+                : (isDown ? new Color(0.260f, 0.055f, 0.095f, 0.72f) : new Color(0.14f, 0.11f, 0.03f, 0.72f));
             SetBorderRadius(diffLbl.style, 3f);
             diffLbl.style.paddingLeft = 4; diffLbl.style.paddingRight = 4;
             diffLbl.style.paddingTop = 1; diffLbl.style.paddingBottom = 1;
@@ -10950,24 +11166,37 @@ namespace PlanetDiscover.Presentation.UI
 
         private static Texture2D _equipCompareArrowUpTex;
         private static Texture2D _equipCompareArrowDownTex;
-        private static bool _equipCompareArrowsLoaded;
+        private static Texture2D _equipCompareArrowEqualTex;
 
-        private static Texture2D GetEquipCompareArrowTexture(bool isUpgrade)
+        internal static Texture2D GetEquipCompareBadgeTexture(ItemComparisonType type)
         {
-            if (!_equipCompareArrowsLoaded)
+            switch (type)
             {
-                _equipCompareArrowsLoaded = true;
-                _equipCompareArrowUpTex = Resources.Load<Texture2D>("Textures/UI/Items/icon_equip_compare_up");
-                _equipCompareArrowDownTex = Resources.Load<Texture2D>("Textures/UI/Items/icon_equip_compare_down");
+                case ItemComparisonType.Better:
+                    if (_equipCompareArrowUpTex == null)
+                        _equipCompareArrowUpTex = Resources.Load<Texture2D>(ItemComparisonLocalization.IconBetterPath);
+                    return _equipCompareArrowUpTex;
+                case ItemComparisonType.Worse:
+                    if (_equipCompareArrowDownTex == null)
+                        _equipCompareArrowDownTex = Resources.Load<Texture2D>(ItemComparisonLocalization.IconWorsePath);
+                    return _equipCompareArrowDownTex;
+                case ItemComparisonType.Equal:
+                    if (_equipCompareArrowEqualTex == null)
+                        _equipCompareArrowEqualTex = Resources.Load<Texture2D>(ItemComparisonLocalization.IconEqualPath);
+                    return _equipCompareArrowEqualTex;
+                default:
+                    return null;
             }
-            return isUpgrade ? _equipCompareArrowUpTex : _equipCompareArrowDownTex;
         }
 
+        private static Texture2D GetEquipCompareArrowTexture(bool isUpgrade)
+            => GetEquipCompareBadgeTexture(isUpgrade ? ItemComparisonType.Better : ItemComparisonType.Worse);
+
         /// <summary>
-        /// Exibe uma setinha sutil porém bem visível (PNG real transparente: verde para melhor, vermelha para pior)
-        /// no canto superior direito, sobre a imagem 2D do equipamento.
+        /// Exibe o indicador dos 3 tipos de comparação (PNG real transparente: verde ▲ para melhor,
+        /// ouro-âmbar = para igual, vermelha ▼ para pior) no canto superior direito, sobre a imagem 2D do equipamento.
         /// </summary>
-        private static void TryAttachEquipComparisonArrow(
+        internal static void TryAttachEquipComparisonArrow(
             VisualElement container,
             ItemDefinition def,
             CombatUnitState unit,
@@ -10976,22 +11205,58 @@ namespace PlanetDiscover.Presentation.UI
             bool compactOverlay = false)
         {
             if (container == null || def == null || unit == null) return;
-            var dir = ItemHoverComparisonEngine.ResolveInventoryArrowDirection(def, unit, compareSlot);
-            if (dir == ItemStatComparisonDirection.Neutral) return;
+            var compType = ItemHoverComparisonEngine.ResolveInventoryComparisonType(def, unit, compareSlot);
+            if (compType == ItemComparisonType.None) return;
+            AttachEquipComparisonBadgePill(container, compType, isLargeTile, compactOverlay);
+        }
 
-            bool isUpgrade = dir == ItemStatComparisonDirection.Upgrade;
-            Texture2D arrowTex = GetEquipCompareArrowTexture(isUpgrade);
+        internal static void AttachEquipComparisonBadgePill(
+            VisualElement container,
+            ItemComparisonType compType,
+            bool isLargeTile,
+            bool compactOverlay = false,
+            GameLanguage? langOverride = null)
+        {
+            if (container == null || compType == ItemComparisonType.None) return;
+            Texture2D arrowTex = GetEquipCompareBadgeTexture(compType);
             if (arrowTex == null) return;
 
             float pillSize = compactOverlay ? 16f : (isLargeTile ? 24f : 20f);
             float iconSize = compactOverlay ? 11f : (isLargeTile ? 17f : 14f);
             float edgeOffset = compactOverlay ? 2f : (isLargeTile ? 6f : 4f);
 
+            string badgeName;
+            string modifierClass;
+            Color borderColor;
+            switch (compType)
+            {
+                case ItemComparisonType.Better:
+                    badgeName = "equip_compare_arrow_up";
+                    modifierClass = "pd-equip-compare-badge--better";
+                    borderColor = new Color(0.22f, 1.00f, 0.60f, 0.64f);
+                    break;
+                case ItemComparisonType.Worse:
+                    badgeName = "equip_compare_arrow_down";
+                    modifierClass = "pd-equip-compare-badge--worse";
+                    borderColor = new Color(1.00f, 0.30f, 0.38f, 0.64f);
+                    break;
+                case ItemComparisonType.Equal:
+                    badgeName = "equip_compare_arrow_equal";
+                    modifierClass = "pd-equip-compare-badge--equal";
+                    borderColor = new Color(1.00f, 0.80f, 0.28f, 0.72f);
+                    break;
+                default:
+                    return;
+            }
+
             var badge = new VisualElement
             {
-                name = isUpgrade ? "equip_compare_arrow_up" : "equip_compare_arrow_down",
-                pickingMode = PickingMode.Ignore
+                name = badgeName,
+                pickingMode = PickingMode.Ignore,
+                tooltip = ItemComparisonLocalization.GetBadgeTooltip(compType, langOverride ?? GameSettingsManager.CurrentLanguage)
             };
+            badge.AddToClassList("pd-equip-compare-badge");
+            badge.AddToClassList(modifierClass);
             badge.style.position = Position.Absolute;
             badge.style.right = edgeOffset;
             badge.style.top = edgeOffset;
@@ -10999,11 +11264,9 @@ namespace PlanetDiscover.Presentation.UI
             badge.style.height = pillSize;
             badge.style.justifyContent = Justify.Center;
             badge.style.alignItems = Align.Center;
-            badge.style.backgroundColor = new Color(0f, 0f, 0f, 0.72f);
+            badge.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
             SetBorderWidth(badge.style, 1f);
-            SetBorderColor(badge.style, isUpgrade
-                ? new Color(0.22f, 1.00f, 0.60f, 0.56f)
-                : new Color(1.00f, 0.30f, 0.38f, 0.56f));
+            SetBorderColor(badge.style, borderColor);
             SetBorderRadius(badge.style, pillSize * 0.5f);
 
             var arrowImg = new Image { image = arrowTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
