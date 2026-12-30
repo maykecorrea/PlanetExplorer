@@ -20,6 +20,30 @@ namespace PlanetDiscover.Core.Items
         Sidegrade = 4
     }
 
+    public enum ItemComparisonType
+    {
+        None = 0,
+        Better = 1,
+        Worse = 2,
+        Equal = 3
+    }
+
+    public enum InventoryComparisonFilter
+    {
+        All = 0,
+        Better = 1,
+        Equal = 2,
+        Worse = 3
+    }
+
+    public struct InventoryComparisonCounts
+    {
+        public int EquipTotal;
+        public int Better;
+        public int Equal;
+        public int Worse;
+    }
+
     public sealed class ItemStatDiffLine
     {
         public string StatLabel;
@@ -51,6 +75,8 @@ namespace PlanetDiscover.Core.Items
         public float NetScoreDelta;
         public ItemComparisonVerdict Verdict;
         public string VerdictLabel;
+        public ItemComparisonType ComparisonType;
+        public bool IsExactStatMatch;
 
         public readonly List<ItemStatDiffLine> StatLines = new List<ItemStatDiffLine>();
         public ArmorSetCandidatePreview SetPreview;
@@ -59,7 +85,7 @@ namespace PlanetDiscover.Core.Items
     /// <summary>
     /// Motor puro e determinístico de Comparação de Item no Hover na Grade 10×8 do Inventário:
     /// compara qualquer equipamento sob o cursor contra o item atualmente equipado no slot do herói,
-    /// retornando deltas exatos (Upgrade verde ▲ / Downgrade vermelho ▼), passivas e valor de venda em Soberanos.
+    /// retornando deltas exatos (Melhor verde ▲ / Pior vermelho ▼ / Igual âmbar =), passivas e valor de venda em Soberanos.
     /// </summary>
     public static class ItemHoverComparisonEngine
     {
@@ -99,6 +125,8 @@ namespace PlanetDiscover.Core.Items
             if (!report.IsEquippable)
             {
                 report.Verdict = ItemComparisonVerdict.NotEquippable;
+                report.ComparisonType = ItemComparisonType.None;
+                report.IsExactStatMatch = false;
                 report.VerdictLabel = candidate.IsHistorical
                     ? "ITEM HISTÓRICO · 0 KG · 0 ESPAÇOS"
                     : (candidate.IsMedicalSupply || PotionBuffSystem.IsBuffPotion(candidate.Id)
@@ -160,41 +188,53 @@ namespace PlanetDiscover.Core.Items
             {
                 report.Verdict = ItemComparisonVerdict.EmptySlotEquip;
                 report.VerdictLabel = "✦ ESPAÇO VAZIO — PRONTO PARA EQUIPAR";
+                report.IsExactStatMatch = false;
+                report.ComparisonType = report.NetScoreDelta > 0.5f
+                    ? ItemComparisonType.Better
+                    : (report.NetScoreDelta < -0.5f ? ItemComparisonType.Worse : ItemComparisonType.Equal);
             }
             else if (report.NetScoreDelta > 0.5f)
             {
                 report.Verdict = ItemComparisonVerdict.Upgrade;
                 report.VerdictLabel = "▲ MELHORIA EM RELAÇÃO AO EQUIPADO";
+                report.IsExactStatMatch = false;
+                report.ComparisonType = ItemComparisonType.Better;
             }
             else if (report.NetScoreDelta < -0.5f)
             {
                 report.Verdict = ItemComparisonVerdict.Downgrade;
                 report.VerdictLabel = "▼ INFERIOR AO EQUIPADO ATUAL";
+                report.IsExactStatMatch = false;
+                report.ComparisonType = ItemComparisonType.Worse;
             }
             else
             {
                 report.Verdict = ItemComparisonVerdict.Sidegrade;
-                report.VerdictLabel = "◆ EQUIVALENTE / TROCA TÁTICA";
+                report.IsExactStatMatch = ComputeIsExactStatMatch(report);
+                report.VerdictLabel = report.IsExactStatMatch
+                    ? "= IGUAL AO EQUIPADO ATUAL"
+                    : "= IGUAL / TROCA TÁTICA";
+                report.ComparisonType = ItemComparisonType.Equal;
             }
 
             return report;
         }
 
         /// <summary>
-        /// Direção da seta sutil exibida sobre a miniatura 2D de um equipamento na bolsa/gaveta:
-        /// Verde (Upgrade) quando melhora o herói (incluindo espaço vazio com atributos positivos),
-        /// Vermelho (Downgrade) quando piora, e Neutral (sem seta) para não-equipáveis ou equivalentes.
-        /// Usa exatamente a mesma regra de <see cref="BuildComparison"/> e do hover tooltip.
+        /// Classifica um equipamento nos 3 tipos de comparação em relação ao item atualmente equipado
+        /// (<see cref="ItemComparisonType.Better"/>, <see cref="ItemComparisonType.Worse"/> ou
+        /// <see cref="ItemComparisonType.Equal"/>), ou <see cref="ItemComparisonType.None"/> para não-equipáveis/mochilas.
+        /// Usa exatamente a mesma regra de <see cref="BuildComparison"/> e seleção de espaço de equipar rápido 1H.
         /// </summary>
-        public static ItemStatComparisonDirection ResolveInventoryArrowDirection(
+        public static ItemComparisonType ResolveInventoryComparisonType(
             ItemDefinition candidate,
             CombatUnitState unit,
             EquipmentSlot forcedCompareSlot = EquipmentSlot.None)
         {
             if (candidate == null || unit == null || candidate.Category != ItemCategory.Equipment)
-                return ItemStatComparisonDirection.Neutral;
+                return ItemComparisonType.None;
             if (candidate.EquipSlot == EquipmentSlot.None || candidate.EquipSlot == EquipmentSlot.Backpack)
-                return ItemStatComparisonDirection.Neutral;
+                return ItemComparisonType.None;
 
             EquipmentSlot effectiveCompareSlot = forcedCompareSlot;
             if (effectiveCompareSlot == EquipmentSlot.None && EquipmentManager.IsOneHandWeapon(candidate))
@@ -202,21 +242,113 @@ namespace PlanetDiscover.Core.Items
 
             var report = BuildComparison(candidate, unit, 1, effectiveCompareSlot);
             if (report == null || !report.IsEquippable)
-                return ItemStatComparisonDirection.Neutral;
+                return ItemComparisonType.None;
 
-            switch (report.Verdict)
+            return report.ComparisonType;
+        }
+
+        /// <summary>
+        /// Direção da seta sutil exibida sobre a miniatura 2D de um equipamento na bolsa/gaveta:
+        /// Verde (Upgrade) quando melhora o herói (incluindo espaço vazio com atributos positivos),
+        /// Vermelho (Downgrade) quando piora, e Neutral (sem seta de upgrade/downgrade) para não-equipáveis ou equivalentes.
+        /// Usa exatamente a mesma regra de <see cref="ResolveInventoryComparisonType"/>.
+        /// </summary>
+        public static ItemStatComparisonDirection ResolveInventoryArrowDirection(
+            ItemDefinition candidate,
+            CombatUnitState unit,
+            EquipmentSlot forcedCompareSlot = EquipmentSlot.None)
+        {
+            switch (ResolveInventoryComparisonType(candidate, unit, forcedCompareSlot))
             {
-                case ItemComparisonVerdict.Upgrade:
+                case ItemComparisonType.Better:
                     return ItemStatComparisonDirection.Upgrade;
-                case ItemComparisonVerdict.Downgrade:
+                case ItemComparisonType.Worse:
                     return ItemStatComparisonDirection.Downgrade;
-                case ItemComparisonVerdict.EmptySlotEquip:
-                    if (report.NetScoreDelta > 0.5f) return ItemStatComparisonDirection.Upgrade;
-                    if (report.NetScoreDelta < -0.5f) return ItemStatComparisonDirection.Downgrade;
-                    return ItemStatComparisonDirection.Neutral;
                 default:
                     return ItemStatComparisonDirection.Neutral;
             }
+        }
+
+        /// <summary>
+        /// Verifica se um item corresponde ao filtro de comparação ativo na bolsa (<see cref="InventoryComparisonFilter"/>).
+        /// </summary>
+        public static bool MatchesComparisonFilter(
+            ItemDefinition candidate,
+            CombatUnitState unit,
+            InventoryComparisonFilter filter,
+            EquipmentSlot forcedCompareSlot = EquipmentSlot.None)
+        {
+            if (filter == InventoryComparisonFilter.All)
+                return true;
+
+            ItemComparisonType type = ResolveInventoryComparisonType(candidate, unit, forcedCompareSlot);
+            switch (filter)
+            {
+                case InventoryComparisonFilter.Better:
+                    return type == ItemComparisonType.Better;
+                case InventoryComparisonFilter.Equal:
+                    return type == ItemComparisonType.Equal;
+                case InventoryComparisonFilter.Worse:
+                    return type == ItemComparisonType.Worse;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Conta os equipamentos válidos (não-fazenda e não-históricos) na grade da bolsa por tipo de comparação
+        /// (<see cref="ItemComparisonType.Better"/>, <see cref="ItemComparisonType.Equal"/> e <see cref="ItemComparisonType.Worse"/>).
+        /// </summary>
+        public static InventoryComparisonCounts CountBagComparisonTypes(InventorySystem inv, CombatUnitState unit)
+        {
+            var counts = new InventoryComparisonCounts();
+            if (inv == null || unit == null || inv.GridPlacements == null)
+                return counts;
+
+            for (int i = 0; i < inv.GridPlacements.Count; i++)
+            {
+                var p = inv.GridPlacements[i];
+                if (p == null || p.Quantity <= 0 || string.IsNullOrEmpty(p.ItemId)) continue;
+
+                var def = ItemCatalog.Get(p.ItemId) ?? ItemCatalog.Get(p.ItemId.ToLowerInvariant());
+                if (def == null) continue;
+                if (InventorySystem.IsFarmItem(def) || InventorySystem.IsHistoricalItem(def)) continue;
+
+                ItemComparisonType type = ResolveInventoryComparisonType(def, unit);
+                if (type == ItemComparisonType.None) continue;
+
+                counts.EquipTotal++;
+                switch (type)
+                {
+                    case ItemComparisonType.Better:
+                        counts.Better++;
+                        break;
+                    case ItemComparisonType.Equal:
+                        counts.Equal++;
+                        break;
+                    case ItemComparisonType.Worse:
+                        counts.Worse++;
+                        break;
+                }
+            }
+
+            return counts;
+        }
+
+        private static bool ComputeIsExactStatMatch(ItemHoverComparisonReport report)
+        {
+            if (report == null || !report.HasEquippedItem || report.Verdict != ItemComparisonVerdict.Sidegrade)
+                return false;
+            if (Math.Abs(report.NetScoreDelta) >= 0.01f)
+                return false;
+
+            for (int i = 0; i < report.StatLines.Count; i++)
+            {
+                var line = report.StatLines[i];
+                if (line != null && Math.Abs(line.Delta) >= 0.01f)
+                    return false;
+            }
+            return true;
         }
 
         public static string GetCategoryDisplayNamePtBr(ItemDefinition def)
