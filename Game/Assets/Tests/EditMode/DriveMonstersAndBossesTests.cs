@@ -898,6 +898,16 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void DiskAssets_DriveBossModelsAndPbrTextures_MatchTwelveBossesWithMetas()
         {
+            string[] riggedFaltandoIds =
+            {
+                "bf_20", "bf_24", "bf_27", "bf_32", "bf_37", "bf_38", "bf_39"
+            };
+            var riggedFaltandoEmissiveIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "bf_20", "bf_27", "bf_37", "bf_38", "bf_39"
+            };
+            string[] basePbrSuffixes = { "albedo", "normal", "roughness" };
+
             string repoRoot = RequireRepoRoot();
             string resRoot = Path.Combine(repoRoot, "Game", "Assets", "Resources");
             string modelsDir = Path.Combine(resRoot, "Models", "DriveBosses");
@@ -906,8 +916,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(Directory.Exists(modelsDir), $"Missing {modelsDir}");
             Assert.IsTrue(Directory.Exists(texturesDir), $"Missing {texturesDir}");
 
+            foreach (string bfId in riggedFaltandoIds)
+            {
+                Assert.IsNotNull(DriveBossFaltandoCatalog.FindById(bfId),
+                    $"Rigged DriveBossFaltando model '{bfId}' missing from DriveBossFaltandoCatalog.");
+            }
+
             var expectedFbxs = DriveBossPackCatalog.AllBosses
                 .Select(b => $"{b.BossId}.fbx")
+                .Concat(riggedFaltandoIds.Select(id => $"{id}.fbx"))
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             var actualFbxs = Directory.GetFiles(modelsDir, "*.fbx")
@@ -917,18 +934,37 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.AreEquivalent(expectedFbxs, actualFbxs);
             AssertNoOrphanedMetasInDirectory(modelsDir, "Models/DriveBosses");
 
+            var seenGuids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var meshCompressionRegex = new Regex(@"^\s*meshCompression:\s*(\d+)\s*$", RegexOptions.Multiline);
             foreach (string fbxName in expectedFbxs)
             {
                 string full = Path.Combine(modelsDir, fbxName);
                 Assert.Greater(new FileInfo(full).Length, 1024L, $"Boss FBX too small: {fbxName}");
-                AssertValidMetaAndExtractGuid(full, fbxName, requireLowercase: true);
+                string guid = AssertValidMetaAndExtractGuid(full, fbxName, requireLowercase: true);
+                Assert.IsTrue(seenGuids.Add(guid), $"Duplicate DriveBoss GUID: {guid} ({fbxName})");
+
+                string metaText = File.ReadAllText(full + ".meta", Encoding.UTF8);
+                MatchCollection compMatches = meshCompressionRegex.Matches(metaText);
+                Assert.Greater(compMatches.Count, 0, $"{fbxName}.meta missing meshCompression field.");
+                foreach (Match cm in compMatches)
+                {
+                    Assert.AreEqual("0", cm.Groups[1].Value,
+                        $"{fbxName}.meta must keep meshCompression: 0 (found {cm.Groups[1].Value}).");
+                }
             }
 
-            var expectedPngs = new List<string>(ExpectedBossCount * 4);
+            var expectedPngs = new List<string>(ExpectedBossCount * 4 + riggedFaltandoIds.Length * 3 + riggedFaltandoEmissiveIds.Count);
             foreach (DriveBossDef b in DriveBossPackCatalog.AllBosses)
             {
                 foreach (string suffix in ExpectedPbrSuffixes)
                     expectedPngs.Add($"tex_{b.BossId}_{suffix}.png");
+            }
+            foreach (string bfId in riggedFaltandoIds)
+            {
+                foreach (string suffix in basePbrSuffixes)
+                    expectedPngs.Add($"tex_{bfId}_{suffix}.png");
+                if (riggedFaltandoEmissiveIds.Contains(bfId))
+                    expectedPngs.Add($"tex_{bfId}_emissive.png");
             }
             var actualPngs = Directory.GetFiles(texturesDir, "*.png")
                 .Select(Path.GetFileName)
@@ -940,7 +976,8 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 string full = Path.Combine(texturesDir, pngName);
                 AssertValidPngFile(full, pngName, minBytes: 1024L, maxBytesExclusive: 0);
-                AssertValidMetaAndExtractGuid(full, pngName, requireLowercase: true);
+                string guid = AssertValidMetaAndExtractGuid(full, pngName, requireLowercase: true);
+                Assert.IsTrue(seenGuids.Add(guid), $"Duplicate DriveBoss texture GUID: {guid} ({pngName})");
             }
         }
 

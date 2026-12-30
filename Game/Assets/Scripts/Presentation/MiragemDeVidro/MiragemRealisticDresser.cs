@@ -22,6 +22,28 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         private const float ArenaClearRadius = MiragemWorldData.ArenaRadius + 2.5f;
         private const float ChessboardClearHalfExtent = 49.5f;
 
+        private const string Phase11SharedModelsRoot = "Models/EnvironmentKit/Phase11_SharedArenas/";
+
+        private static readonly PlanetaryDriveAssetSpec s_specStoneWellCistern = new PlanetaryDriveAssetSpec(
+            "clt_stone_well_cistern",
+            Phase11SharedModelsRoot + "clt_stone_well_cistern",
+            "clt_stone_well_cistern",
+            PlanetaryDriveAssetCategory.PropClutter,
+            2.3f,
+            isCustomSculpt: false,
+            isSmallFlora: false);
+
+        private static readonly PlanetaryDriveAssetSpec s_specGrassTuft = new PlanetaryDriveAssetSpec(
+            "env_grass_tuft_a",
+            Phase11SharedModelsRoot + "env_grass_tuft_a",
+            "env_grass_tuft_a",
+            PlanetaryDriveAssetCategory.Flora,
+            0.85f,
+            isCustomSculpt: false,
+            isSmallFlora: true);
+
+        private static readonly Color s_oasisSageGrassTint = new Color(0.84f, 0.92f, 0.78f, 1f);
+
         private struct KeepClearPoint
         {
             public float X;
@@ -109,6 +131,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             DressOuterMirrorDesertVistaRing(root, groundY, keepClear);
             DressOuterGlassDuneFrontier(root, groundY, keepClear);
             DressDeadMirrorCorners(root, groundY);
+
+            PlanetaryDriveKitDresserBase.StripColliders(root.gameObject);
         }
 
         /// <summary>
@@ -258,10 +282,20 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     SpawnPolar(host, flowerSpec, cx, cz, 62f, angles[i], deckY, faceCenter: false, targetHeight: 1.5f, embed: 0.04f, yawOffset: i * 45f);
             }
 
+            // Shared stone well cisterns framing the Oasis rim (cleared of bridges, palms, geodes & NPCs)
+            float[] oasisWellAngles = { 76f, 198f, 338f };
+            float[] oasisWellRadii = { 64f, 64f, 62f };
+            for (int i = 0; i < oasisWellAngles.Length; i++)
+                SpawnPolar(host, s_specStoneWellCistern, cx, cz, oasisWellRadii[i], oasisWellAngles[i], deckY, faceCenter: true, targetHeight: s_specStoneWellCistern.NominalHeightMeters, embed: 0.06f);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> oasisFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_flower_quartz_sun",
                 "mv_grass_crystal_dune");
             ScatterAnnulusCleared(host, oasisFlora, cx, cz, 56f, 84f, 26, 50301, deckY, keepClear, 0.78f, 1.3f, 0.04f);
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, new[] { s_specGrassTuft }, cx, cz, 56f, 84f, 16, 50302, deckY, keepClear,
+                heightScaleMin: 0.78f, heightScaleMax: 1.30f, embedMeters: 0.05f, maxTiltDeg: 5f,
+                tint: s_oasisSageGrassTint);
         }
 
         /// <summary>
@@ -302,10 +336,20 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnPolar(host, cascadeSpec, cx, cz, 114f, 180f, groundY, faceCenter: true, targetHeight: 15.0f, embed: 0.9f);
             }
 
+            // Shared stone well cisterns flanking the Cloister courtyard rim (R = 68..82m)
+            float[] cloisterWellAngles = { 118f, 238f, 304f };
+            float[] cloisterWellRadii = { 74f, 74f, 72f };
+            for (int i = 0; i < cloisterWellAngles.Length; i++)
+                SpawnPolar(host, s_specStoneWellCistern, cx, cz, cloisterWellRadii[i], cloisterWellAngles[i], deckY, faceCenter: true, targetHeight: s_specStoneWellCistern.NominalHeightMeters, embed: 0.06f);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> cloisterFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_flower_quartz_sun",
                 "mv_grass_crystal_dune");
             ScatterAnnulusCleared(host, cloisterFlora, cx, cz, 68f, 98f, 24, 50401, deckY, keepClear, 0.75f, 1.25f, 0.04f);
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, new[] { s_specGrassTuft }, cx, cz, 68f, 98f, 16, 50402, deckY, keepClear,
+                heightScaleMin: 0.75f, heightScaleMax: 1.25f, embedMeters: 0.05f, maxTiltDeg: 5f,
+                tint: s_oasisSageGrassTint);
         }
 
         /// <summary>

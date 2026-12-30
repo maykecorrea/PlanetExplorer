@@ -5,8 +5,8 @@ using PlanetDiscover.Core.World;
 namespace PlanetDiscover.Core.FendaDestrocos
 {
     /// <summary>
-    /// Pure C# 9.0 catalog mapping all 17 curated Phase 7 (Fenda dos Destrocos) environment kit assets
-    /// (15 Google Drive assets + 2 custom Blender-sculpted hero assets)
+    /// Pure C# 9.0 catalog mapping all 18 curated Phase 7 (Fenda dos Destrocos) environment kit assets
+    /// (16 Google Drive assets + 2 custom Blender-sculpted hero assets)
     /// to Unity <c>Resources/</c> paths. Zero UnityEngine dependency.
     /// </summary>
     public static class FendaDestrocosPhase7DriveAssetCatalog
@@ -63,7 +63,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
                 PlanetaryDriveAssetCategory.WaterBridge,
                 6.89f),
 
-            // 3. Phase 1/2 Drive fd_* biome exclusives (5)
+            // 3. Phase 1/2 Drive fd_* biome exclusives (6)
             new PlanetaryDriveAssetSpec(
                 "fd_crystal_rift_electric",
                 ModelsResourceRoot + "fd_crystal_rift_electric",
@@ -96,6 +96,12 @@ namespace PlanetDiscover.Core.FendaDestrocos
                 "fd_energy_rift_bridge",
                 PlanetaryDriveAssetCategory.WaterBridge,
                 4.82f),
+            new PlanetaryDriveAssetSpec(
+                "fd_ship_hull_wreck_a",
+                ModelsResourceRoot + "fd_ship_hull_wreck_a",
+                "fd_ship_hull_wreck_a",
+                PlanetaryDriveAssetCategory.WreckIndustrial,
+                9.50f),
 
             // 4. Sci-Fi Wreck / Container / Catwalk Drive GLBs (3)
             new PlanetaryDriveAssetSpec(

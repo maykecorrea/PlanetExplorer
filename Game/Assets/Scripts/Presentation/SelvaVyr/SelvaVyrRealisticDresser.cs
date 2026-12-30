@@ -22,6 +22,19 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         private const float DefaultEmissiveClamp = 1.90f;
         private const float ArenaClearRadius = SelvaVyrWorldData.ArenaRadius + 4.5f;
 
+        private const string Phase11SharedModelsRoot = "Models/EnvironmentKit/Phase11_SharedArenas/";
+
+        private static readonly PlanetaryDriveAssetSpec s_specGrassTuft = new PlanetaryDriveAssetSpec(
+            "env_grass_tuft_a",
+            Phase11SharedModelsRoot + "env_grass_tuft_a",
+            "env_grass_tuft_a",
+            PlanetaryDriveAssetCategory.Flora,
+            0.90f,
+            isCustomSculpt: false,
+            isSmallFlora: true);
+
+        private static readonly Color s_mossyTealGrassTint = new Color(0.58f, 0.88f, 0.80f, 1f);
+
         private struct KeepClearPoint
         {
             public float X;
@@ -133,6 +146,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             DressDredgeAntechamberHabitat(root, floorY, terrainY, keepClear);
             DressArenaPerimeter(root, floorY, terrainY);
             DressOuterJungleVistaRing(root, terrainY, keepClear);
+
+            PlanetaryDriveKitDresserBase.StripColliders(root.gameObject);
         }
 
         /// <summary>
@@ -184,6 +199,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     host, bankClutter, cx, cz, 52f, 92f, 28, 60101, floorY, keepClear,
                     heightScaleMin: 0.85f, heightScaleMax: 1.35f, embedMeters: 0.10f, maxTiltDeg: 5f);
             }
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, new[] { s_specGrassTuft }, cx, cz, 52f, 92f, 14, 60102, floorY, keepClear,
+                heightScaleMin: 0.85f, heightScaleMax: 1.35f, embedMeters: 0.08f, maxTiltDeg: 5f,
+                tint: s_mossyTealGrassTint);
 
             // Core understory pocket (respects keepClear around spawn/NPC/chest/shrine)
             ScatterIslandCoreUnderstory(host, cx, cz, 18f, 52f, 16, 60109, floorY, keepClear);
@@ -235,6 +254,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     host, swampFlora, cx, cz, 56f, 95f, 34, 60201, floorY, keepClear,
                     heightScaleMin: 0.85f, heightScaleMax: 1.40f, embedMeters: 0.12f, maxTiltDeg: 6f);
             }
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, new[] { s_specGrassTuft }, cx, cz, 56f, 95f, 16, 60202, floorY, keepClear,
+                heightScaleMin: 0.85f, heightScaleMax: 1.40f, embedMeters: 0.10f, maxTiltDeg: 6f,
+                tint: s_mossyTealGrassTint);
             ScatterIslandCoreUnderstory(host, cx, cz, 18f, 54f, 16, 60209, floorY, keepClear);
 
             // Lagoon rim SE waterfall seated cleanly into the turquoise basin with cliff & root backing
@@ -529,6 +552,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     host, springFlora, cx, cz, 44f, 84f, 30, 60601, floorY, keepClear,
                     heightScaleMin: 0.85f, heightScaleMax: 1.35f, embedMeters: 0.08f, maxTiltDeg: 5f);
             }
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, new[] { s_specGrassTuft }, cx, cz, 44f, 84f, 14, 60602, floorY, keepClear,
+                heightScaleMin: 0.85f, heightScaleMax: 1.35f, embedMeters: 0.06f, maxTiltDeg: 5f,
+                tint: s_mossyTealGrassTint);
             ScatterIslandCoreUnderstory(host, cx, cz, 16f, 44f, 14, 60609, floorY, keepClear);
 
             // Lagoon rim NW waterfall seated cleanly into the turquoise basin with cliff & root backing
@@ -676,6 +703,16 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     host, vistaRocksAndFlora, 0f, 0f, 690f, 975f, 240, 60805, terrainY, keepClear,
                     heightScaleMin: 1.15f, heightScaleMax: 2.10f, embedMeters: 0.65f, maxTiltDeg: 6f, minSpacing: 6.0f);
             }
+
+            // Mossy-teal shared grass tufts carpeting the outer jungle vista ring (R = 240..975m, isSmallFlora)
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, new[] { s_specGrassTuft }, 0f, 0f, 240f, 690f, 42, 60806, terrainY, keepClear,
+                heightScaleMin: 1.05f, heightScaleMax: 1.85f, embedMeters: 0.15f, maxTiltDeg: 6f,
+                tint: s_mossyTealGrassTint, minSpacing: 5.5f);
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, new[] { s_specGrassTuft }, 0f, 0f, 690f, 975f, 48, 60807, terrainY, keepClear,
+                heightScaleMin: 1.15f, heightScaleMax: 2.10f, embedMeters: 0.18f, maxTiltDeg: 6f,
+                tint: s_mossyTealGrassTint, minSpacing: 6.0f);
 
             // Bioluminescent spore lanterns & amber sap crystals framing the 4 broad N/S/E/W root highways
             PlanetaryDriveAssetSpec lanternSpec;

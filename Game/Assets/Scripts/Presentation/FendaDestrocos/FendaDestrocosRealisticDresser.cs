@@ -9,7 +9,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 {
     /// <summary>
     /// Strictly idempotent DriveKit environment dresser for <b>Fase 7 -- Fenda dos Destrocos</b>.
-    /// Explicitly populates all 17 assets from <see cref="FendaDestrocosPhase7DriveAssetCatalog"/>
+    /// Explicitly populates all 18 assets from <see cref="FendaDestrocosPhase7DriveAssetCatalog"/>
     /// across all 7 habitats, the Dark Cruiser Boss Arena perimeter (outside R = 58m), and the
     /// outer zero-G derelict horizon ring while keeping walkable decks, catwalk centerlines,
     /// airlock gate, spawn, NPCs, checkpoints, chests, shrines, and enemy patrol radii unobstructed.
@@ -179,13 +179,17 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "f7_custom_tugboat_dock_pylon", -12f, -282f, deckOrVoidY, 154f, 8.5f, 0.16f);
             TrySpawn(host, "fd_cave_hull_corridor", 24f, -286f, deckOrVoidY, -42f, 9.6f, 0.22f);
 
+            if (!keepClear(68f, -432f))
+                TrySpawn(host, "fd_ship_hull_wreck_a", 68f, -432f, voidY, -34f, 16.5f, 1.4f);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> wreckScatter = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "fd_rock_floating_shard",
-                "fd_void_spore_tendril");
+                "fd_void_spore_tendril",
+                "fd_ship_hull_wreck_a");
             if (wreckScatter != null && wreckScatter.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, wreckScatter, -60f, -340f, 108f, 168f, 14, 70201, voidY, keepClear,
+                    host, wreckScatter, -60f, -340f, 108f, 168f, 18, 70201, voidY, keepClear,
                     heightScaleMin: 0.90f, heightScaleMax: 1.65f, embedMeters: 0.65f, maxTiltDeg: 10f);
             }
         }
@@ -247,15 +251,21 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "sec_aether_plasma_spire", -62f, 84f, deckOrVoidY, 32f, 11.0f, 0.22f);
             TrySpawn(host, "fd_rock_floating_shard", 112f, -124f, voidY, 148f, 13.5f, 0.85f);
 
+            if (!keepClear(-138f, -118f))
+                TrySpawn(host, "fd_ship_hull_wreck_a", -138f, -118f, voidY, 52f, 17.5f, 1.5f);
+            if (!keepClear(148f, 92f))
+                TrySpawn(host, "fd_ship_hull_wreck_a", 148f, 92f, voidY, -124f, 16.0f, 1.4f);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> spineScatter = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "fd_rock_floating_shard",
                 "fd_crystal_rift_electric",
                 "fd_void_spore_tendril",
-                "sec_aether_fractured_floor_4m");
+                "sec_aether_fractured_floor_4m",
+                "fd_ship_hull_wreck_a");
             if (spineScatter != null && spineScatter.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, spineScatter, 0f, 0f, 124f, 178f, 16, 70401, voidY, keepClear,
+                    host, spineScatter, 0f, 0f, 124f, 178f, 20, 70401, voidY, keepClear,
                     heightScaleMin: 0.90f, heightScaleMax: 1.65f, embedMeters: 0.55f, maxTiltDeg: 9f);
             }
         }
@@ -384,6 +394,29 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 for (int i = 0; i < crystalAngles.Length; i++)
                     SpawnArenaPolar(host, crystalSpec, cx, cz, 81f, crystalAngles[i], voidY, 9.2f, 0.45f);
             }
+
+            if (FendaDestrocosPhase7DriveAssetCatalog.TryGet("fd_ship_hull_wreck_a", out PlanetaryDriveAssetSpec hullWreckSpec))
+            {
+                float[] wreckAngles = { -14f, -64f, -114f, 120f };
+                float[] wreckRadii = { 84f, 85f, 84f, 86f };
+                float[] wreckHeights = { 14.5f, 16.0f, 15.0f, 17.0f };
+                for (int i = 0; i < wreckAngles.Length; i++)
+                {
+                    float normDeg = (wreckAngles[i] % 360f + 360f) % 360f;
+                    if (normDeg >= 170f && normDeg <= 235f)
+                        continue;
+
+                    float rad = wreckAngles[i] * Mathf.Deg2Rad;
+                    float wx = cx + Mathf.Cos(rad) * wreckRadii[i];
+                    float wz = cz + Mathf.Sin(rad) * wreckRadii[i];
+                    float cdx = wx - 432f;
+                    float cdz = wz - 432f;
+                    if (cdx * cdx + cdz * cdz < 82f * 82f)
+                        continue;
+
+                    SpawnArenaPolar(host, hullWreckSpec, cx, cz, wreckRadii[i], wreckAngles[i], voidY, wreckHeights[i], 1.3f);
+                }
+            }
         }
 
         /// <summary>
@@ -402,7 +435,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             IReadOnlyList<PlanetaryDriveAssetSpec> megaWrecks = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "f7_colony_ship_wreck",
                 "f7_custom_split_dreadnought_rib",
-                "f7_leviathan_hull_arena_arch");
+                "f7_leviathan_hull_arena_arch",
+                "fd_ship_hull_wreck_a");
             IReadOnlyList<PlanetaryDriveAssetSpec> shardsAndFlora = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "fd_rock_floating_shard",
                 "fd_crystal_rift_electric",
@@ -413,13 +447,14 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 "f7_custom_split_dreadnought_rib",
                 "f7_dimensional_anchor_beacon",
                 "fd_cave_hull_corridor",
-                "f7_scifi_container_epsilon");
+                "f7_scifi_container_epsilon",
+                "fd_ship_hull_wreck_a");
 
             // 1. Inner-to-outer derelict transition apron (R = 475..688m)
             if (megaWrecks != null && megaWrecks.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, megaWrecks, 0f, 0f, 475f, 688f, 28, 70801, voidY, keepClear,
+                    host, megaWrecks, 0f, 0f, 475f, 688f, 34, 70801, voidY, keepClear,
                     heightScaleMin: 1.15f, heightScaleMax: 1.95f, embedMeters: 1.6f, maxTiltDeg: 11f);
             }
             if (shardsAndFlora != null && shardsAndFlora.Count > 0)
@@ -433,7 +468,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             if (outerFleetFixtures != null && outerFleetFixtures.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, outerFleetFixtures, 0f, 0f, 858f, 934f, 34, 70803, voidY, keepClear,
+                    host, outerFleetFixtures, 0f, 0f, 858f, 934f, 40, 70803, voidY, keepClear,
                     heightScaleMin: 1.10f, heightScaleMax: 2.10f, embedMeters: 1.4f, maxTiltDeg: 10f);
             }
             if (shardsAndFlora != null && shardsAndFlora.Count > 0)

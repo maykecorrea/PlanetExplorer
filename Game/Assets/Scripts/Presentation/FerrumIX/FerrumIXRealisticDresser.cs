@@ -9,16 +9,16 @@ namespace PlanetDiscover.Presentation.FerrumIX
 {
     /// <summary>
     /// Strictly idempotent AAA DriveKit environment dresser for Fase 3 - Ferrum-IX.
-    /// Uses all 20 specs from <see cref="FerrumIXPhase3DriveAssetCatalog"/> across all
-    /// 7 volcanic habitats while keeping walkable roads/decks, Kargos combat volume,
-    /// spawn, checkpoints, chests, shrines, and [F] interactables 100% unobstructed.
-    /// All DriveKit props are collider-stripped.
+    /// Uses all 21 specs from <see cref="FerrumIXPhase3DriveAssetCatalog"/> (plus shared
+    /// Phase11 arena clutter props) across all 7 volcanic habitats while keeping walkable
+    /// roads/decks, Kargos combat volume, spawn, checkpoints, chests, shrines, and [F] interactables
+    /// 100% unobstructed. All DriveKit props are collider-stripped.
     /// </summary>
     public static class FerrumIXRealisticDresser
     {
         public const string RootObjectName = "FerrumIX_DriveAAA_Root";
 
-        // Exact 20 catalog IDs (15 Phase3 Drive + 2 custom sculpts + 3 Phase1 reuses)
+        // Exact 21 catalog IDs (16 Phase3 Drive + 2 custom sculpts + 3 Phase1 reuses)
         private const string IdKargosThrone = "fx_boss_kargos_smelter_throne";
         private const string IdSlagLift = "fx_boss_slag_lift_platform";
         private const string IdEtherAnvil = "sec_forge_ether_anvil_hero";
@@ -30,6 +30,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private const string IdSlagWaterfallPipe = "fx_pipe_slag_waterfall";
         private const string IdAshFern = "fx_plant_ash_fern";
         private const string IdSlagRock = "fx_rock_slag_cluster";
+        private const string IdGroundDebrisScrap = "fx_ground_debris_scrap";
         private const string IdIndustrialSilo = "fx_industrial_silo";
         private const string IdTanksKit = "fx_industrial_tanks_kit";
         private const string IdSphericalTank = "fx_spherical_refinery_tank";
@@ -39,6 +40,26 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private const string IdMagmaCascade = "kd_magma_cascade_fall";
         private const string IdCanyonCliff = "kd_canyon_cliff_01";
         private const string IdRockMesa = "kd_rock_spire_mesa";
+
+        private const string Phase11SharedModelsRoot = "Models/EnvironmentKit/Phase11_SharedArenas/";
+
+        private static readonly PlanetaryDriveAssetSpec s_specWeaponRack = new PlanetaryDriveAssetSpec(
+            "clt_battlefield_weapon_rack",
+            Phase11SharedModelsRoot + "clt_battlefield_weapon_rack",
+            "clt_battlefield_weapon_rack",
+            PlanetaryDriveAssetCategory.PropClutter,
+            2.1f,
+            isCustomSculpt: false,
+            isSmallFlora: false);
+
+        private static readonly PlanetaryDriveAssetSpec s_specSupplyWagon = new PlanetaryDriveAssetSpec(
+            "clt_wooden_supply_wagon",
+            Phase11SharedModelsRoot + "clt_wooden_supply_wagon",
+            "clt_wooden_supply_wagon",
+            PlanetaryDriveAssetCategory.PropClutter,
+            2.4f,
+            isCustomSculpt: false,
+            isSmallFlora: false);
 
         private struct KeepClearZone
         {
@@ -108,13 +129,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Transform h7 = CreateGroup(driveRoot, "H7_KargosMagmaCaldera_SE");
             Transform outerRim = CreateGroup(driveRoot, "OuterCalderaHorizonRing");
 
-            DressSmokePlatformNW(h1, groundY, keepClear, basaltTint, sootTint);
+            DressSmokePlatformNW(h1, groundY, keepClear, keepClearNonWalkableAllowed, basaltTint, sootTint);
             DressMagneticAshDesertN(h2, groundY, keepClear, basaltTint, ashFloraTint);
             DressPressureGridTowersNE(h3, groundY, keepClear, sootTint);
             DressIronAqueductsWC(h4, groundY, keepClear, basaltTint, sootTint);
             DressSouthCivicDomeSW(h5, groundY, keepClear, keepClearNonWalkableAllowed, basaltTint, ashFloraTint);
-            DressExcavationPitsS(h6, groundY, keepClear, basaltTint, sootTint);
-            DressKargosMagmaCalderaSE(h7, groundY, keepClear, basaltTint);
+            DressExcavationPitsS(h6, groundY, keepClear, keepClearNonWalkableAllowed, basaltTint, sootTint);
+            DressKargosMagmaCalderaSE(h7, groundY, keepClear, keepClearNonWalkableAllowed, basaltTint);
             DressOuterCalderaHorizon(outerRim, groundY, keepClear, keepClearOuterRing, basaltTint, sootTint, ashFloraTint);
 
             // Final safety pass: guarantee zero colliders exist anywhere under the DriveKit root
@@ -126,9 +147,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Transform parent,
             Func<float, float, float> groundY,
             Func<float, float, bool> keepClear,
+            Func<float, float, bool> keepClearAllowDeck,
             Color basaltTint,
             Color sootTint)
         {
+            float spawnX = FerrumIXWorldData.DefaultSpawnX;
+            float spawnZ = FerrumIXWorldData.DefaultSpawnZ;
+
             // Industrial fuel silos & spherical refinery tank framing the NW landing deck perimeter
             SpawnIfFound(parent, IdIndustrialSilo, -448f, 362f, groundY, 22f, 26f, 0.35f, sootTint);
             SpawnIfFound(parent, IdIndustrialSilo, -296f, 424f, groundY, -35f, 24f, 0.35f, sootTint);
@@ -141,10 +166,29 @@ namespace PlanetDiscover.Presentation.FerrumIX
             SpawnAtY(parent, IdGratedDeck, -432f, 344f, 24.0f, 90f, 0.5f, 0.12f, sootTint, allowOnWalkable: true);
             SpawnAtY(parent, IdGratedDeck, -304f, 408f, 24.0f, 32f, 0.5f, 0.12f, sootTint, allowOnWalkable: true);
 
-            ScatterGroup(parent, new[] { IdSlagRock, IdAshFern },
-                -360f, 340f, 84f, 145f, 22, 3101, groundY, keepClear, 0.85f, 1.35f, 0.12f, 7f, basaltTint);
+            // Supply wagons staged along the NW landing platform rim (strictly off spawn r=16m and clear zones)
+            float[,] wagonOffsets =
+            {
+                { -12f,  54f, 162f },
+                { -52f, -28f,  72f },
+            };
+            for (int i = 0; i < wagonOffsets.GetLength(0); i++)
+            {
+                float wx = spawnX + wagonOffsets[i, 0];
+                float wz = spawnZ + wagonOffsets[i, 1];
+                if (!keepClearAllowDeck(wx, wz))
+                {
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        parent, s_specSupplyWagon, wx, wz, (_, _) => 24.0f,
+                        wagonOffsets[i, 2], s_specSupplyWagon.NominalHeightMeters,
+                        embedMeters: 0.04f, tint: sootTint);
+                }
+            }
+
+            ScatterGroup(parent, new[] { IdSlagRock, IdAshFern, IdGroundDebrisScrap },
+                spawnX, spawnZ, 84f, 145f, 28, 3101, groundY, keepClear, 0.85f, 1.35f, 0.12f, 7f, basaltTint);
             ScatterGroup(parent, new[] { IdCanyonCliff },
-                -360f, 340f, 122f, 170f, 6, 3102, groundY, keepClear, 0.90f, 1.25f, 0.6f, 4f, basaltTint);
+                spawnX, spawnZ, 122f, 170f, 6, 3102, groundY, keepClear, 0.90f, 1.25f, 0.6f, 4f, basaltTint);
         }
 
         // ------------------------------------------------------------------ H2: Magnetic Ash Desert (N)
@@ -278,6 +322,45 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 SpawnAtY(parent, IdConduitArch, -260f, -242f, 12.0f, -135f, 7.2f, 0.05f, null, allowOnWalkable: true);
             }
 
+            // Battlefield weapon racks beside the forge nook and outer South Dome rim (off sanctuary r=28m)
+            float[,] domeRacks =
+            {
+                { -274f, -236f, -135f },
+                { -250f, -266f,  -45f },
+                { -300f, -338f,   20f },
+            };
+            for (int i = 0; i < domeRacks.GetLength(0); i++)
+            {
+                float rx = domeRacks[i, 0];
+                float rz = domeRacks[i, 1];
+                if (!keepClearAllowDeck(rx, rz))
+                {
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        parent, s_specWeaponRack, rx, rz, (_, _) => 12.0f,
+                        domeRacks[i, 2], s_specWeaponRack.NominalHeightMeters,
+                        embedMeters: 0.04f, tint: basaltTint);
+                }
+            }
+
+            // Supply wagons staged on the South Dome outer deck perimeter (off sanctuary r=28m)
+            float[,] domeWagons =
+            {
+                { -384f, -296f,  78f },
+                { -346f, -216f, 165f },
+            };
+            for (int i = 0; i < domeWagons.GetLength(0); i++)
+            {
+                float wx = domeWagons[i, 0];
+                float wz = domeWagons[i, 1];
+                if (!keepClearAllowDeck(wx, wz))
+                {
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        parent, s_specSupplyWagon, wx, wz, (_, _) => 12.0f,
+                        domeWagons[i, 2], s_specSupplyWagon.NominalHeightMeters,
+                        embedMeters: 0.04f, tint: basaltTint);
+                }
+            }
+
             // Coolant infrastructure standing outside the protective energy shield
             SpawnIfFound(parent, IdSphericalTank, -424f, -252f, groundY, 20f, 16.5f, 0.30f, null);
             SpawnIfFound(parent, IdPressureValve, -420f, -328f, groundY, 45f, 8.8f, 0.25f, null);
@@ -297,6 +380,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Transform parent,
             Func<float, float, float> groundY,
             Func<float, float, bool> keepClear,
+            Func<float, float, bool> keepClearAllowDeck,
             Color basaltTint,
             Color sootTint)
         {
@@ -320,8 +404,27 @@ namespace PlanetDiscover.Presentation.FerrumIX
             SpawnIfFound(parent, IdRockMesa, -128f, -472f, groundY, 35f, 34f, 1.2f, basaltTint);
             SpawnIfFound(parent, IdRockMesa, 116f, -476f, groundY, -25f, 36f, 1.2f, basaltTint);
 
-            ScatterGroup(parent, new[] { IdSulfurCrystal, IdSlagRock },
-                60f, -360f, 88f, 158f, 32, 3601, groundY, keepClear, 0.80f, 1.38f, 0.12f, 8f, basaltTint);
+            // Battlefield weapon racks around the Antechamber perimeter (R >= 26m > 14m, clear of interactables & miniboss)
+            float antX = FerrumIXWorldData.AntechamberCenterX;
+            float antZ = FerrumIXWorldData.AntechamberCenterZ;
+            float[] antRackAnglesDeg = { 130f, 200f, 275f };
+            for (int i = 0; i < antRackAnglesDeg.Length; i++)
+            {
+                float rad = antRackAnglesDeg[i] * Mathf.Deg2Rad;
+                float rx = antX + Mathf.Cos(rad) * 28f;
+                float rz = antZ + Mathf.Sin(rad) * 26f;
+                if (!keepClearAllowDeck(rx, rz))
+                {
+                    float faceYaw = Mathf.Atan2(antX - rx, antZ - rz) * Mathf.Rad2Deg;
+                    PlanetaryDriveKitDresserBase.SpawnFitted(
+                        parent, s_specWeaponRack, rx, rz, (_, _) => FerrumIXWorldData.AntechamberY,
+                        faceYaw, s_specWeaponRack.NominalHeightMeters,
+                        embedMeters: 0.04f, tint: sootTint);
+                }
+            }
+
+            ScatterGroup(parent, new[] { IdSulfurCrystal, IdSlagRock, IdGroundDebrisScrap },
+                60f, -360f, 88f, 158f, 40, 3601, groundY, keepClear, 0.80f, 1.38f, 0.12f, 8f, basaltTint);
         }
 
         // ------------------------------------------------------------------ H7: Kargos Magma Caldera (SE)
@@ -329,6 +432,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Transform parent,
             Func<float, float, float> groundY,
             Func<float, float, bool> keepClear,
+            Func<float, float, bool> keepClearAllowDeck,
             Color basaltTint)
         {
             float cx = FerrumIXWorldData.ArenaCenterX;
@@ -372,6 +476,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 float px = cx + Mathf.Cos(ang) * 69f;
                 float pz = cz + Mathf.Sin(ang) * 69f;
                 SpawnAtY(parent, IdPlasmaCrucible, px, pz, -0.50f, faceYaw, 9.8f, 0.0f, null, emissiveClamp: 2.2f);
+            }
+
+            // Ground debris scrap mounds flanking the Kargos Caldera rim (R = 65.5..68m >= ArenaRadius + 8f)
+            float[] scrapOffsetsDeg = { -78f, -50f, -18f, 18f, 50f, 78f };
+            for (int i = 0; i < scrapOffsetsDeg.Length; i++)
+            {
+                float ang = baseAngleRad + scrapOffsetsDeg[i] * Mathf.Deg2Rad;
+                float radius = FerrumIXWorldData.ArenaRadius + 9.5f + (i % 2) * 2.5f;
+                float sx = cx + Mathf.Cos(ang) * radius;
+                float sz = cz + Mathf.Sin(ang) * radius;
+                if (keepClearAllowDeck(sx, sz))
+                    continue;
+                float faceYaw = Mathf.Atan2(cx - sx, cz - sz) * Mathf.Rad2Deg + (i % 2 == 0 ? 18f : -22f);
+                SpawnAtY(parent, IdGroundDebrisScrap, sx, sz, -0.45f, faceYaw, 2.1f + (i % 2) * 0.65f, 0.0f, basaltTint);
             }
 
             // Armored grated deck spurs on the side flanks
@@ -432,11 +550,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
             ScatterGroup(parent, new[] { IdAshFern },
                 0f, 0f, 150f, 430f, 64, 3703, groundY, keepClear, 0.80f, 1.35f, 0.08f, 6f, ashFloraTint);
 
-            // Modest outer frontier basalt ring scatter (R = 520..900m, 60 volcanic monoliths & slag rocks, collider-stripped)
+            // Modest outer frontier basalt ring scatter (R = 520..900m, volcanic monoliths, slag rocks & scrap debris, collider-stripped)
             ScatterGroup(parent, new[] { IdCanyonCliff, IdRockMesa, IdMagneticSpire },
                 0f, 0f, 520f, 900f, 24, 3721, groundY, keepClearOuterRing, 0.95f, 1.50f, 1.2f, 4f, basaltTint);
-            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal },
-                0f, 0f, 520f, 900f, 36, 3722, groundY, keepClearOuterRing, 0.85f, 1.45f, 0.18f, 8f, basaltTint);
+            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal, IdGroundDebrisScrap },
+                0f, 0f, 520f, 900f, 48, 3722, groundY, keepClearOuterRing, 0.85f, 1.45f, 0.18f, 8f, basaltTint);
 
             DressDeadZoneIndustrialPerimeters(parent, groundY, keepClear, basaltTint, sootTint);
         }

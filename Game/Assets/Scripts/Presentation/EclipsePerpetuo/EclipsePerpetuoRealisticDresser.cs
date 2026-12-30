@@ -22,6 +22,33 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         private const float DefaultEmissiveClamp = 1.90f;
         private const float ArenaClearRadius = EclipsePerpetuoWorldData.ArenaRadius + 3.0f;
 
+        private static readonly PlanetaryDriveAssetSpec s_grassTuftSpec = new PlanetaryDriveAssetSpec(
+            "env_grass_tuft_a",
+            "Models/EnvironmentKit/Phase11_SharedArenas/env_grass_tuft_a",
+            "env_grass_tuft_a",
+            PlanetaryDriveAssetCategory.Flora,
+            0.85f,
+            isCustomSculpt: false,
+            isSmallFlora: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_brokenSarcophagusSpec = new PlanetaryDriveAssetSpec(
+            "int_sarcophagus_broken",
+            "Models/EnvironmentKit/Phase11_SharedArenas/int_sarcophagus_broken",
+            "int_sarcophagus_broken",
+            PlanetaryDriveAssetCategory.PropClutter,
+            1.85f);
+
+        private static readonly PlanetaryDriveAssetSpec s_stoneWellSpec = new PlanetaryDriveAssetSpec(
+            "clt_stone_well_cistern",
+            "Models/EnvironmentKit/Phase11_SharedArenas/clt_stone_well_cistern",
+            "clt_stone_well_cistern",
+            PlanetaryDriveAssetCategory.Architecture,
+            3.10f);
+
+        private static readonly PlanetaryDriveAssetSpec[] s_grassTuftPool = { s_grassTuftSpec };
+        private static readonly PlanetaryDriveAssetSpec[] s_sarcophagusPool = { s_brokenSarcophagusSpec };
+        private static readonly Color s_solarSageGoldTint = new Color(0.92f, 0.90f, 0.68f, 1f);
+
         private struct KeepClearPoint
         {
             public float X;
@@ -156,6 +183,9 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             IReadOnlyList<PlanetaryDriveAssetSpec> gateFlora = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
                 "eg_flower_starlight_lotus");
             ScatterAnnulusCleared(host, gateFlora, cx, cz, 52f, 88f, 18, 80101, deckY, keepClear, 0.75f, 1.30f, 0.04f);
+            ScatterAnnulusCleared(
+                host, s_grassTuftPool, cx, cz, 48f, 86f, 16, 80111, deckY,
+                (x, z) => x >= -10f || keepClear(x, z), 0.75f, 1.35f, 0.06f, s_solarSageGoldTint);
         }
 
         /// <summary>
@@ -219,9 +249,13 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     SpawnCleared(courtHost, tree, cx - 156f, cz + 38f, groundY, 148f, 14.0f, 0.40f);
                 }
 
+                SpawnEllipseRim(courtHost, s_stoneWellSpec, cx, cz, 102f, 80f, 158f, deckY, faceCenter: true, 3.2f, 0.14f);
+                SpawnEllipseRim(courtHost, s_stoneWellSpec, cx, cz, 102f, 80f, 212f, deckY, faceCenter: true, 3.1f, 0.14f);
+
                 IReadOnlyList<PlanetaryDriveAssetSpec> courtFlora = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
                     "eg_flower_starlight_lotus");
                 ScatterAnnulusCleared(courtHost, courtFlora, cx, cz, 78f, 122f, 24, 80201, deckY, keepClear, 0.8f, 1.35f, 0.04f);
+                ScatterAnnulusCleared(courtHost, s_grassTuftPool, cx, cz, 68f, 120f, 26, 80211, deckY, keepClear, 0.75f, 1.40f, 0.06f, s_solarSageGoldTint);
             }
 
             // --- Habitat 2: Incandescent Marble Colonnades ---
@@ -303,12 +337,16 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     SpawnCleared(orlaHost, tree, cx + 48f, cz + 118f, groundY, 215f, 14.2f, 0.40f);
                 }
 
+                SpawnEllipseRim(orlaHost, s_stoneWellSpec, cx, cz, 96f, 76f, 148f, deckY, faceCenter: true, 3.3f, 0.14f);
+                SpawnEllipseRim(orlaHost, s_stoneWellSpec, cx, cz, 96f, 76f, 206f, deckY, faceCenter: true, 3.2f, 0.14f);
+
                 if (hasLotus)
                 {
                     IReadOnlyList<PlanetaryDriveAssetSpec> orlaFlora = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
                         "eg_flower_starlight_lotus");
                     ScatterAnnulusCleared(orlaHost, orlaFlora, cx, cz, 52f, 116f, 34, 80401, deckY, keepClear, 0.85f, 1.45f, 0.04f);
                 }
+                ScatterAnnulusCleared(orlaHost, s_grassTuftPool, cx, cz, 48f, 114f, 32, 80411, deckY, keepClear, 0.80f, 1.45f, 0.06f, s_solarSageGoldTint);
             }
         }
 
@@ -416,6 +454,10 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 SpawnCleared(host, frozenRuin, cx + 22f, cz - 92f, groundY, 15f, 11.8f, 0.85f);
             }
 
+            SpawnCleared(host, s_brokenSarcophagusSpec, cx + 114f, cz - 42f, deckY, -108f, 2.1f, 0.14f, DefaultEmissiveClamp);
+            SpawnCleared(host, s_brokenSarcophagusSpec, cx + 82f, cz - 66f, deckY, 18f, 1.9f, 0.14f, DefaultEmissiveClamp);
+            SpawnCleared(host, s_brokenSarcophagusSpec, cx + 38f, cz - 104f, groundY, 128f, 2.2f, 0.24f, DefaultEmissiveClamp);
+
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("ice_aurora_obelisk_beacon", out PlanetaryDriveAssetSpec auroraBeacon))
             {
                 SpawnCleared(host, auroraBeacon, cx + 112f, cz + 38f, deckY, -60f, 11.2f, 0.24f, DefaultEmissiveClamp);
@@ -470,6 +512,9 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 SpawnCleared(host, throne, cx + 92f, cz + 26f, deckY, -90f, 8.6f, 0.24f);
                 SpawnCleared(host, throne, cx + 76f, cz - 92f, deckY, -125f, 7.6f, 0.22f);
             }
+
+            SpawnCleared(host, s_brokenSarcophagusSpec, cx + 80f, cz + 48f, deckY, -102f, 2.2f, 0.14f, DefaultEmissiveClamp);
+            SpawnCleared(host, s_brokenSarcophagusSpec, cx + 68f, cz - 74f, deckY, -138f, 2.1f, 0.14f, DefaultEmissiveClamp);
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_monolith_gate", out PlanetaryDriveAssetSpec monoGate))
             {
@@ -528,6 +573,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 "ice_crystal_spire_cluster",
                 "sec_obs_shard_cluster_hero");
             ScatterAnnulusCleared(host, obsScatter, cx, cz, 94f, 148f, 22, 80701, groundY, keepClear, 0.65f, 1.15f, 0.45f);
+            ScatterAnnulusCleared(host, s_sarcophagusPool, cx, cz, 94f, 148f, 10, 80711, groundY, keepClear, 0.90f, 1.35f, 0.25f);
         }
 
         /// <summary>
@@ -602,6 +648,11 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 for (int i = 0; i < eastAngs.Length; i++)
                     SpawnPolar(host, abyssalPillar, ax, az, 98f, eastAngs[i], groundY, faceCenter: true, 19.5f + (i % 2) * 2.5f, 1.6f);
             }
+
+            float[] sarcAngs = { -42f, -18f, 12f, 38f };
+            float[] sarcRads = { 104f, 108f, 108f, 102f };
+            for (int i = 0; i < sarcAngs.Length; i++)
+                SpawnPolar(host, s_brokenSarcophagusSpec, ax, az, sarcRads[i], sarcAngs[i], groundY, faceCenter: true, 2.35f + (i % 2) * 0.30f, 0.25f, emissiveClamp: DefaultEmissiveClamp);
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_sanctuary_stone_braziers", out PlanetaryDriveAssetSpec brazier))
             {
@@ -796,6 +847,9 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             if (hasFrozenRuin) SpawnCleared(host, frozenRuin, 558f, -528f, groundY, -135f, 14.2f, 1.1f);
             if (hasCraterFloor) SpawnCleared(host, craterFloor, 512f, -468f, groundY, 30f, 2.6f, 0.2f);
             if (hasDemonAltar) SpawnCleared(host, demonAltar, 492f, -508f, groundY, -135f, 5.2f, 0.25f, DefaultEmissiveClamp);
+            SpawnCleared(host, s_brokenSarcophagusSpec, 504f, -494f, groundY, -110f, 2.6f, 0.28f, DefaultEmissiveClamp);
+            SpawnCleared(host, s_brokenSarcophagusSpec, 536f, -514f, groundY, -148f, 2.8f, 0.30f, DefaultEmissiveClamp);
+            SpawnCleared(host, s_brokenSarcophagusSpec, 534f, -476f, groundY, 40f, 2.5f, 0.28f, DefaultEmissiveClamp);
 
             if (hasMonoGate) SpawnCleared(host, monoGate, 520f, 510f, groundY, -135f, 16.5f, 0.9f);
             if (hasGlacierArch) SpawnCleared(host, glacierArch, 556f, 546f, groundY, -135f, 18.8f, 1.5f);
@@ -1062,7 +1116,8 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             Func<float, float, bool> keepClear,
             float hMin,
             float hMax,
-            float embed)
+            float embed,
+            Color? tint = null)
         {
             if (parent == null || specs == null || specs.Count == 0 || count <= 0)
                 return;
@@ -1080,7 +1135,8 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 keepClear,
                 hMin,
                 hMax,
-                embed);
+                embed,
+                tint: tint);
         }
 
         private static void EnsureKeepClearCache()

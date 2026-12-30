@@ -66,6 +66,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private const string IdAncientRotunda = "vm_ancient_rotunda";
         private const string IdCaveGrotto = "vm_cave_grotto_arch";
 
+        // Wave 4 boss arena hero assets (loaded directly from Models/EnvironmentKit/Phase2/ to preserve Phase 2 catalog count = 43)
+        private const string ArenaModelsResourceRoot = "Models/EnvironmentKit/Phase2/";
+        private const string IdGlobAbyssDomeFrame = "vm_arena_glob_abyss_dome_frame";
+        private const string IdGlobThroneSanctum = "vm_arena_glob_throne_sanctum";
+
         private enum AnchorMode
         {
             Bottom,
@@ -1088,6 +1093,28 @@ namespace PlanetDiscover.Presentation.VaelMora
             SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_NW", new Vector3(minX + 1.0f, ce - 4.8f, backWallZ - 0.6f), Quaternion.Euler(0f, 270f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, false, kit);
             SpawnFitted(IdWallCorner, bRoot, "Boss_Corner_NE", new Vector3(maxX - 1.0f, ce - 4.8f, backWallZ - 0.6f), Quaternion.Euler(0f, 180f, 0f), new Vector3(4.5f, 4.9f, 4.5f), AnchorMode.Bottom, false, kit);
 
+            // Wave 4 boss arena hero backdrops (strictly behind props at z in [2.9, 3.4] and in front of GlobMidZ = 12.0f)
+            SpawnFitted(
+                IdGlobAbyssDomeFrame,
+                bRoot,
+                "Boss_AbyssDomeFrame",
+                new Vector3((minX + maxX) * 0.5f, fl, 9.0f),
+                Quaternion.identity,
+                new Vector3(maxX - minX - 2f, ce - fl - 0.5f, 4.8f),
+                AnchorMode.Bottom,
+                uniformScale: false,
+                kit);
+            SpawnFitted(
+                IdGlobThroneSanctum,
+                bRoot,
+                "Boss_ThroneSanctum",
+                new Vector3(GlobKingFight.HomeX, fl, 6.2f),
+                Quaternion.Euler(0f, 180f, 0f),
+                new Vector3(11.0f, 9.6f, 3.0f),
+                AnchorMode.Bottom,
+                uniformScale: false,
+                kit);
+
             // 4 Bioluminescent aq_abyssal_hydro_pylon beacons grounded along perimeter (zero floating!)
             Vector3[] pylonPos =
             {
@@ -1212,7 +1239,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 kit.ResourcePaths.TryGetValue(id, out resourcePath);
                 return cached;
             }
-            resourcePath = VaelMoraPhase2DriveAssetCatalog.GetResourcePath(id);
+            resourcePath = id.StartsWith("vm_arena_", StringComparison.Ordinal)
+                ? ArenaModelsResourceRoot + id
+                : VaelMoraPhase2DriveAssetCatalog.GetResourcePath(id);
             var prefab = Resources.Load<GameObject>(resourcePath);
             kit.Prefabs[id] = prefab;
             kit.ResourcePaths[id] = resourcePath;

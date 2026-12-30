@@ -76,6 +76,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             DressAtmosphere();
             BuildGroundFoliageAndTimberWalkways();
             BuildDriveEnvironmentKitSurfaceDressing();
+            BuildVaelMoraBossArenasDressing();
             BuildAnchors();
         }
 
@@ -635,6 +636,337 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         public bool IsChunkActive(string id) => _chunkOn.TryGetValue(id, out var v) && v;
+
+        // ------------------------------------------------------------------ Wave 4: arenas de boss (10 vm_arena_* em Models/EnvironmentKit/Phase2/)
+        private const string ArenaModelsResourceRoot = "Models/EnvironmentKit/Phase2/";
+        private const string IdPendulumClockDial = "vm_arena_pendulum_clock_dial";
+        private const string IdSerpentFloorMedallion = "vm_arena_serpent_floor_medallion";
+        private const string IdSerpentBoneCrownGate = "vm_arena_serpent_bone_crown_gate";
+        private const string IdSerpentThroneDais = "vm_arena_serpent_throne_dais";
+        private const string IdSerpentColossusPillar = "vm_arena_serpent_colossus_pillar";
+        private const string IdSerpentBronzeBrazier = "vm_arena_serpent_bronze_brazier";
+        private const string IdTreeAcidCauldron = "vm_arena_tree_acid_cauldron";
+        private const string IdTreeRootArchGate = "vm_arena_tree_root_arch_gate";
+        private const string IdTreeRunicMonolith = "vm_arena_tree_runic_monolith";
+        private const string IdTreeGlowVeinSlab = "vm_arena_tree_glow_vein_slab";
+
+        private readonly Dictionary<string, GameObject> _arenaPrefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
+        public int ArenaPropsSpawned { get; private set; }
+
+        private void BuildVaelMoraBossArenasDressing()
+        {
+            if (_root == null || World == null) return;
+            ArenaPropsSpawned = 0;
+
+            BuildPendulumArenaDressing();
+            BuildSerpentArenaDressing();
+            BuildTreeBossArenaDressing();
+
+            Log.Add($"boss arenas vm_arena_*: {ArenaPropsSpawned} pecas");
+        }
+
+        private GameObject LoadArenaPrefab(string id)
+        {
+            if (_arenaPrefabs.TryGetValue(id, out var cached)) return cached;
+            var pf = Resources.Load<GameObject>(ArenaModelsResourceRoot + id);
+            _arenaPrefabs[id] = pf;
+            return pf;
+        }
+
+        private static void StripArenaColliders(GameObject go)
+        {
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                if (c == null) continue;
+                c.enabled = false;
+                if (Application.isPlaying) Object.Destroy(c);
+                else Object.DestroyImmediate(c);
+            }
+        }
+
+        private GameObject SpawnArenaProp(
+            Transform parent,
+            string name,
+            string id,
+            Vector3 worldPos,
+            float yawDeg,
+            Vector3 scale,
+            bool useLocalPose = false)
+        {
+            if (parent == null || parent.Find(name) != null) return null;
+            var pf = LoadArenaPrefab(id);
+            if (pf == null) return null;
+
+            var go = Object.Instantiate(pf, parent, false);
+            go.name = name;
+            PlanetDiscover.Presentation.Environment.PlanetaryDriveKitDresserBase
+                .EnsureEnvironmentKitMaterialsHaveTextures(go, ArenaModelsResourceRoot + id);
+            StripArenaColliders(go);
+
+            if (useLocalPose)
+            {
+                go.transform.localPosition = worldPos;
+                go.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            }
+            else
+            {
+                go.transform.SetPositionAndRotation(worldPos, Quaternion.Euler(0f, yawDeg, 0f));
+            }
+            go.transform.localScale = scale;
+            ArenaPropsSpawned++;
+            return go;
+        }
+
+        private void BuildPendulumArenaDressing()
+        {
+            var temploRoot = ChunkRoot("templo", VmTimeLayerMask.Ambas);
+            var c = VaelMoraLayout.TempleHallCenter;
+            float hr = VaelMoraLayout.TempleHallRadius;
+            // Escala uniforme 0.85 -> altura 9.65 m < teto do Passado (10.5 m)
+            SpawnArenaProp(
+                temploRoot,
+                "Arena_PendulumClockDial",
+                IdPendulumClockDial,
+                new Vector3(c.X, GroundY(c), c.Z + hr - 3.6f),
+                180f,
+                Vector3.one * 0.85f);
+        }
+
+        private void BuildSerpentArenaDressing()
+        {
+            var covilRoot = ChunkRoot("covil", VmTimeLayerMask.Ambas);
+            var al = VaelMoraLayout.SerpentAltar;
+            var toCliff = VaelMoraLayout.SerpentBodyBase - al;
+            float baseYaw = Mathf.Atan2(toCliff.X, toCliff.Z) * Mathf.Rad2Deg;
+
+            Vector3 SLPos(float lx, float lz, float y)
+            {
+                var wp = VaelMoraLayout.SerpentLocalToWorld(lx, lz);
+                return new Vector3(wp.X, y, wp.Z);
+            }
+
+            bool IsDrySerpentSpot(Vector3 wp)
+            {
+                return !VaelMoraWorldBuilder.IsPointInSerpentCavernWater(new Vector3(wp.x, 0f, wp.z), out _);
+            }
+
+            // Medalhoes de piso (topY = 0.004 + 0.46 * 0.06 = 0.0316 m < 0.035 m para nao encobrir decais)
+            var naveMedPos = SLPos(0f, -30f, 0.004f);
+            if (IsDrySerpentSpot(naveMedPos))
+            {
+                SpawnArenaProp(
+                    covilRoot,
+                    "Arena_SerpentFloorMedallion_Nave",
+                    IdSerpentFloorMedallion,
+                    naveMedPos,
+                    baseYaw,
+                    new Vector3(1.70f, 0.06f, 1.70f));
+            }
+
+            var altarHaloPos = SLPos(0f, 0f, 0.004f);
+            if (IsDrySerpentSpot(altarHaloPos))
+            {
+                SpawnArenaProp(
+                    covilRoot,
+                    "Arena_SerpentFloorMedallion_AltarHalo",
+                    IdSerpentFloorMedallion,
+                    altarHaloPos,
+                    baseYaw,
+                    new Vector3(2.60f, 0.06f, 2.60f));
+            }
+
+            // Portoes de coroa ossea (Sul e Oeste)
+            var southGatePos = SLPos(0f, -74.5f, 0f);
+            if (IsDrySerpentSpot(southGatePos))
+            {
+                SpawnArenaProp(
+                    covilRoot,
+                    "Arena_SerpentBoneCrownGate_South",
+                    IdSerpentBoneCrownGate,
+                    southGatePos,
+                    baseYaw,
+                    new Vector3(2.05f, 2.55f, 1.60f));
+            }
+
+            var westGatePos = SLPos(-57.5f, 15.5f, 0f);
+            if (IsDrySerpentSpot(westGatePos))
+            {
+                SpawnArenaProp(
+                    covilRoot,
+                    "Arena_SerpentBoneCrownGate_West",
+                    IdSerpentBoneCrownGate,
+                    westGatePos,
+                    baseYaw + 90f,
+                    new Vector3(1.55f, 1.80f, 1.25f));
+            }
+
+            // Dais do trono na abside norte
+            var thronePos = SLPos(0f, 68f, 0f);
+            if (IsDrySerpentSpot(thronePos))
+            {
+                SpawnArenaProp(
+                    covilRoot,
+                    "Arena_SerpentThroneDais",
+                    IdSerpentThroneDais,
+                    thronePos,
+                    baseYaw + 180f,
+                    new Vector3(2.8f, 2.6f, 2.2f));
+            }
+
+            // 4 pares secos de pilares colossais (8x)
+            float[] pillarCoords =
+            {
+                -11.5f, -48f,  11.5f, -48f,
+                -11.5f, -20f,  11.5f, -20f,
+                -30.0f,  46f,  30.0f,  46f,
+                -46.0f,  62f,  46.0f,  62f,
+            };
+            for (int i = 0; i < pillarCoords.Length; i += 2)
+            {
+                var pPos = SLPos(pillarCoords[i], pillarCoords[i + 1], 0f);
+                if (!IsDrySerpentSpot(pPos)) continue;
+                SpawnArenaProp(
+                    covilRoot,
+                    "Arena_SerpentColossusPillar_" + (i / 2),
+                    IdSerpentColossusPillar,
+                    pPos,
+                    baseYaw,
+                    new Vector3(1.45f, 2.8f, 1.45f));
+            }
+
+            // Substitui visuais primitivos dos 20 braseiros existentes (mantem colisor de Pedestal e BrazierLight)
+            var arch = FindDeep(World.SurfaceRoot, "SerpentSanctuary_Architecture");
+            if (arch != null)
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    var br = arch.Find("Sanctuary_Brazier_" + i);
+                    if (br == null) continue;
+
+                    var brazierVisual = br.Find("Arena_SerpentBronzeBrazier");
+                    if (brazierVisual == null)
+                    {
+                        var spawned = SpawnArenaProp(
+                            br,
+                            "Arena_SerpentBronzeBrazier",
+                            IdSerpentBronzeBrazier,
+                            Vector3.zero,
+                            0f,
+                            Vector3.one,
+                            useLocalPose: true);
+                        if (spawned == null) continue;
+                    }
+
+                    HideRenderers(br.Find("Pedestal"), false);
+                    HideRenderers(br.Find("BronzeBowl"), false);
+                    HideRenderers(br.Find("FlameCore"), false);
+                }
+            }
+        }
+
+        private void BuildTreeBossArenaDressing()
+        {
+            var clareiraRoot = ChunkRoot("clareira", VmTimeLayerMask.Ambas);
+            var a = VaelMoraLayout.GiantTreeArena;
+            var pockets = VaelMoraLayout.GiantTreeAcidPockets;
+            var bridgeRoute = VaelMoraLayout.GetRoute("ponte_raizes_clareira");
+            var bridgeB = bridgeRoute != null ? bridgeRoute.Shape.B : new VmVec2(a.X + 64f, a.Z - 4f);
+            var clareiraZone = FindDeep(World.SurfaceRoot, "Zone5_ClareiraAncestral");
+
+            // 1) 3 caldeiroes de acido nos focos da Arvore (esconde apenas PocketRim_0..7, mantem agua e interacao vivas)
+            for (int i = 0; i < pockets.Length; i++)
+            {
+                var p = pockets[i];
+                var cauldronName = "Arena_TreeAcidCauldron_" + i;
+                bool existed = clareiraRoot.Find(cauldronName) != null;
+                var spawned = SpawnArenaProp(
+                    clareiraRoot,
+                    cauldronName,
+                    IdTreeAcidCauldron,
+                    new Vector3(p.X, VaelMoraWorldBuilder.TerrainHeight(p.X, p.Z) - 0.12f, p.Z),
+                    i * 120f,
+                    new Vector3(1.05f, 0.90f, 1.05f));
+
+                if ((spawned != null || existed) && clareiraZone != null)
+                {
+                    var pocketTr = clareiraZone.Find("AcidPocket_" + i);
+                    if (pocketTr != null)
+                    {
+                        for (int cIdx = 0; cIdx < pocketTr.childCount; cIdx++)
+                        {
+                            var child = pocketTr.GetChild(cIdx);
+                            if (child.name.StartsWith("PocketRim_", StringComparison.Ordinal))
+                                HideRenderers(child, false);
+                        }
+                    }
+                }
+            }
+
+            // 2) Portal de raizes na chegada da ponte colossal (a + dir * 21.5 m)
+            var gateDir = new Vector2(bridgeB.X - a.X, bridgeB.Z - a.Z);
+            if (gateDir.sqrMagnitude > 1e-4f)
+            {
+                gateDir.Normalize();
+                float gx = a.X + gateDir.x * 21.5f;
+                float gz = a.Z + gateDir.y * 21.5f;
+                float gateYaw = Mathf.Atan2(gateDir.x, gateDir.y) * Mathf.Rad2Deg;
+                SpawnArenaProp(
+                    clareiraRoot,
+                    "Arena_TreeRootArchGate",
+                    IdTreeRootArchGate,
+                    new Vector3(gx, VaelMoraWorldBuilder.TerrainHeight(gx, gz) - 0.15f, gz),
+                    gateYaw,
+                    new Vector3(1.15f, 1.15f, 1.05f));
+            }
+
+            // 3) 5 monolitos runicos no anel de 22.8 m (virados para o centro da arena)
+            float[] monolithAnglesDeg = { 46f, 100f, 158f, 248f, 284f };
+            const float monolithRadius = 22.8f;
+            for (int i = 0; i < monolithAnglesDeg.Length; i++)
+            {
+                float rad = monolithAnglesDeg[i] * Mathf.Deg2Rad;
+                float mx = a.X + Mathf.Cos(rad) * monolithRadius;
+                float mz = a.Z + Mathf.Sin(rad) * monolithRadius;
+                float facingYaw = Mathf.Atan2(a.X - mx, a.Z - mz) * Mathf.Rad2Deg;
+                float s = 1.0f + (i % 3) * 0.09f;
+                SpawnArenaProp(
+                    clareiraRoot,
+                    "Arena_TreeRunicMonolith_" + i,
+                    IdTreeRunicMonolith,
+                    new Vector3(mx, VaelMoraWorldBuilder.TerrainHeight(mx, mz) - 0.25f, mz),
+                    facingYaw,
+                    Vector3.one * s);
+            }
+
+            // 4) 6 lajes de veios luminosos ao longo dos raios dos 3 focos (13.5 m e 23.0 m)
+            float[] veinDistances = { 13.5f, 23.0f };
+            for (int i = 0; i < pockets.Length; i++)
+            {
+                var ray = new Vector2(pockets[i].X - a.X, pockets[i].Z - a.Z);
+                if (ray.sqrMagnitude <= 1e-4f) continue;
+                ray.Normalize();
+                float vyaw = Mathf.Atan2(ray.x, ray.y) * Mathf.Rad2Deg;
+                for (int j = 0; j < veinDistances.Length; j++)
+                {
+                    float dist = veinDistances[j];
+                    float sx = a.X + ray.x * dist;
+                    float sz = a.Z + ray.y * dist;
+                    var sp = new VmVec2(sx, sz);
+                    if (VaelMoraLayout.IsAcidWater(sp, false) || VaelMoraLayout.ClearingChasm.Contains(sp))
+                        continue;
+
+                    SpawnArenaProp(
+                        clareiraRoot,
+                        "Arena_TreeGlowVeinSlab_" + i + "_" + (j == 0 ? "Inner" : "Outer"),
+                        IdTreeGlowVeinSlab,
+                        new Vector3(sx, VaelMoraWorldBuilder.TerrainHeight(sx, sz) + 0.01f, sz),
+                        vyaw,
+                        new Vector3(0.85f, 0.08f, 1.35f));
+                }
+            }
+        }
 
         // ------------------------------------------------------------------ util
         private float GroundY(VmVec2 p)

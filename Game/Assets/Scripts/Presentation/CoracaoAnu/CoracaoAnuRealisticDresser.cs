@@ -23,6 +23,22 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         private const float DefaultEmissiveClamp = 1.95f;
         private const float ArenaClearRadius = CoracaoAnuWorldData.ArenaRadius + 3.5f;
 
+        private static readonly PlanetaryDriveAssetSpec s_brokenSarcophagusSpec = new PlanetaryDriveAssetSpec(
+            "int_sarcophagus_broken",
+            "Models/EnvironmentKit/Phase11_SharedArenas/int_sarcophagus_broken",
+            "int_sarcophagus_broken",
+            PlanetaryDriveAssetCategory.PropClutter,
+            1.85f);
+
+        private static readonly PlanetaryDriveAssetSpec s_weaponRackSpec = new PlanetaryDriveAssetSpec(
+            "clt_battlefield_weapon_rack",
+            "Models/EnvironmentKit/Phase11_SharedArenas/clt_battlefield_weapon_rack",
+            "clt_battlefield_weapon_rack",
+            PlanetaryDriveAssetCategory.PropClutter,
+            2.05f);
+
+        private static readonly PlanetaryDriveAssetSpec[] s_sarcophagusPool = { s_brokenSarcophagusSpec };
+
         private struct KeepClearPoint
         {
             public float X;
@@ -176,9 +192,13 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnCleared(host, lantern, cx + 22f, cz + 92f, deckY, 0f, 3.8f, 0.05f, DefaultEmissiveClamp);
             }
 
+            SpawnCleared(host, s_brokenSarcophagusSpec, cx - 102f, cz + 66f, deckY, 68f, 2.15f, 0.14f, DefaultEmissiveClamp);
+            SpawnCleared(host, s_brokenSarcophagusSpec, cx + 102f, cz + 66f, deckY, -68f, 2.15f, 0.14f, DefaultEmissiveClamp);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> hallAccents = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "sec_throne_star_pillar_tall", "f10_wall_banner_standard");
             ScatterAnnulusCleared(host, hallAccents, cx, cz, 126f, 168f, 10, 100101, groundY, keepClear, 0.85f, 1.35f, 0.55f);
+            ScatterAnnulusCleared(host, s_sarcophagusPool, cx, cz, 126f, 168f, 6, 100111, groundY, keepClear, 0.95f, 1.35f, 0.30f);
         }
 
         /// <summary>
@@ -231,6 +251,11 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnRimCleared(host, lantern, cx, cz, 76f, 90f, deckY, faceCenter: true, 3.8f, 0.05f, DefaultEmissiveClamp);
                 SpawnRimCleared(host, lantern, cx, cz, 76f, 210f, deckY, faceCenter: true, 3.8f, 0.05f, DefaultEmissiveClamp);
             }
+
+            SpawnRimCleared(host, s_weaponRackSpec, cx, cz, 82f, 68f, deckY, faceCenter: true, 2.15f, 0.10f, DefaultEmissiveClamp, warmGold);
+            SpawnRimCleared(host, s_weaponRackSpec, cx, cz, 84f, 130f, deckY, faceCenter: true, 2.15f, 0.10f, DefaultEmissiveClamp, warmGold);
+            SpawnRimCleared(host, s_weaponRackSpec, cx, cz, 82f, 250f, deckY, faceCenter: true, 2.15f, 0.10f, DefaultEmissiveClamp, warmGold);
+            SpawnRimCleared(host, s_weaponRackSpec, cx, cz, 84f, 338f, deckY, faceCenter: true, 2.15f, 0.10f, DefaultEmissiveClamp, warmGold);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> bastionRing = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "sec_throne_zodiac_floor_4m", "vm_ancient_rotunda");
@@ -291,9 +316,13 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnRimCleared(host, lantern, cx, cz, 78f, 270f, deckY, faceCenter: true, 3.8f, 0.05f, DefaultEmissiveClamp, coolShadow);
             }
 
+            SpawnRimCleared(host, s_brokenSarcophagusSpec, cx, cz, 84f, 305f, deckY, faceCenter: true, 2.20f, 0.14f, DefaultEmissiveClamp, coolShadow);
+            SpawnRimCleared(host, s_brokenSarcophagusSpec, cx, cz, 84f, 215f, deckY, faceCenter: true, 2.20f, 0.14f, DefaultEmissiveClamp, coolShadow);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> canyonClutter = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "sec_drac_nebula_vent_spire", "sec_drac_floating_scale_mesa");
             ScatterAnnulusCleared(host, canyonClutter, cx, cz, 118f, 178f, 12, 100301, groundY, keepClear, 0.85f, 1.45f, 0.85f);
+            ScatterAnnulusCleared(host, s_sarcophagusPool, cx, cz, 118f, 178f, 8, 100311, groundY, keepClear, 0.95f, 1.40f, 0.35f, coolShadow);
         }
 
         /// <summary>
