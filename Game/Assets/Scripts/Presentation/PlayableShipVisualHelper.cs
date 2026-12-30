@@ -372,13 +372,13 @@ namespace PlanetDiscover.Presentation
                 // Micro-relevo aeroespacial extra (juntas de titânio, rebites e escovado metálico) em TODAS as 11 naves PBR!
                 ApplyShipDetailNormal(mat, 0.34f, new Vector2(6f, 6f), asPrimaryBump: false);
 
+                bool isArk = string.Equals(def.ShipId, "ship_anu_ark_planetary", StringComparison.OrdinalIgnoreCase);
                 if (metallic != null && mat.HasProperty("_MetallicGlossMap"))
                 {
                     mat.EnableKeyword("_METALLICSPECGLOSSMAP");
                     mat.SetTexture("_MetallicGlossMap", metallic);
                     if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
                     // Arca Planetária ANU tem canal alpha máximo menor (198 vs 255) — compensa suavemente para brilhar como as demais!
-                    bool isArk = string.Equals(def.ShipId, "ship_anu_ark_planetary", StringComparison.OrdinalIgnoreCase);
                     if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", isArk ? 0.96f : 0.88f);
                 }
                 else
@@ -396,8 +396,8 @@ namespace PlanetDiscover.Presentation
                 {
                     mat.EnableKeyword("_EMISSION");
                     mat.SetTexture("_EmissionMap", emissive);
-                    // Evita anéis de bocal chapados em branco puro — deixa a cavidade escura e o fogo real se destacarem!
-                    mat.SetColor("_EmissionColor", Color.white * 1.18f);
+                    // Evita anéis de bocal chapados em branco puro — na Arca Planetária reduz para a pluma 3D e íris dominarem!
+                    mat.SetColor("_EmissionColor", Color.white * (isArk ? 0.78f : 1.18f));
                 }
 
                 createdMaterialsOut?.Add(mat);

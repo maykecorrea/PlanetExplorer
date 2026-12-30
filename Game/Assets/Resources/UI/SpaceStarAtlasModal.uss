@@ -165,7 +165,7 @@
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(118, 174, 224, 0.44);
-    background-color: rgba(15, 28, 56, 0.94);
+    background-color: rgba(12, 12, 15, 0.94);
     color: rgb(226, 242, 255);
     font-size: 11px;
     -unity-font-style: bold;
@@ -183,7 +183,7 @@
     border-width: 1px;
     border-radius: 5px;
     border-color: rgba(118, 220, 255, 0.90);
-    background-color: rgba(24, 48, 88, 0.98);
+    background-color: rgba(24, 24, 27, 0.98);
     color: rgb(255, 255, 255);
     translate: 0 0;
     scale: 1 1;
@@ -195,7 +195,7 @@
     border-width: 1px;
     border-radius: 5px;
     border-color: rgba(246, 208, 114, 0.92);
-    background-color: rgba(11, 24, 48, 0.98);
+    background-color: rgba(10, 10, 12, 0.98);
     color: rgb(255, 244, 210);
     translate: 0 1px;
     scale: 0.97 0.97;
@@ -207,7 +207,7 @@
     border-width: 1px;
     border-radius: 5px;
     border-color: rgba(118, 220, 255, 0.86);
-    background-color: rgba(18, 36, 70, 0.96);
+    background-color: rgba(18, 18, 20, 0.96);
 }
 
 .sa-tool-btn:disabled,
@@ -354,21 +354,21 @@
 .sa-chip,
 .sa-overlay Button.sa-chip,
 .sa-overlay Button.sa-chip.pd-has-art-bg {
-    height: 26px;
-    padding-left: 10px;
-    padding-right: 10px;
+    height: 25px;
+    padding-left: 7px;
+    padding-right: 7px;
     padding-top: 0;
     padding-bottom: 0;
-    margin-right: 5px;
+    margin-right: 4px;
     margin-bottom: 4px;
     margin-left: 0;
     margin-top: 0;
     border-radius: 13px;
     border-width: 1px;
     border-color: rgba(94, 164, 214, 0.46);
-    background-color: rgba(10, 10, 10, 0.94);
+    background-color: rgba(10, 10, 12, 0.94);
     color: rgb(206, 230, 252);
-    font-size: 10px;
+    font-size: 9px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     white-space: nowrap;
@@ -384,7 +384,7 @@
     border-width: 1px;
     border-radius: 13px;
     border-color: rgba(122, 220, 255, 0.88);
-    background-color: rgba(22, 22, 22, 0.98);
+    background-color: rgba(24, 24, 27, 0.98);
     color: rgb(255, 255, 255);
     translate: 0 0;
     scale: 1 1;
@@ -396,7 +396,7 @@
     border-width: 1px;
     border-radius: 13px;
     border-color: rgba(246, 208, 114, 0.90);
-    background-color: rgba(22, 22, 22, 0.98);
+    background-color: rgba(14, 14, 16, 0.98);
     translate: 0 0;
     scale: 1 1;
 }
@@ -407,7 +407,38 @@
     border-width: 1px;
     border-radius: 13px;
     border-color: rgba(122, 220, 255, 0.80);
-    background-color: rgba(15, 15, 15, 0.96);
+    background-color: rgba(16, 16, 18, 0.96);
+}
+
+.sa-chip--active,
+.sa-overlay Button.sa-chip.sa-chip--active,
+.sa-overlay Button.sa-chip.sa-chip--active.pd-has-art-bg {
+    border-color: rgba(255, 204, 76, 0.96);
+    background-color: rgba(44, 34, 10, 0.96);
+    color: rgb(255, 230, 143);
+}
+
+.sa-chip--active:hover,
+.sa-overlay Button.sa-chip.sa-chip--active:hover,
+.sa-overlay Button.sa-chip.sa-chip--active.pd-has-art-bg:hover {
+    border-color: rgba(255, 224, 128, 1.0);
+    background-color: rgba(62, 48, 14, 0.98);
+    color: rgb(255, 244, 194);
+}
+
+.sa-chip--active:active,
+.sa-overlay Button.sa-chip.sa-chip--active:active,
+.sa-overlay Button.sa-chip.sa-chip--active.pd-has-art-bg:active {
+    border-color: rgba(246, 208, 114, 0.96);
+    background-color: rgba(34, 26, 8, 0.98);
+    color: rgb(255, 224, 130);
+}
+
+.sa-chip--active:focus,
+.sa-overlay Button.sa-chip.sa-chip--active:focus,
+.sa-overlay Button.sa-chip.sa-chip--active.pd-has-art-bg:focus {
+    border-color: rgba(255, 218, 108, 0.98);
+    background-color: rgba(52, 40, 12, 0.96);
 }
 
 /* ----------------------------------------------------------------------------
@@ -553,28 +584,28 @@
 .sa-overlay Button.sa-btn-gold.sa-warp-dir,
 .sa-overlay Button.sa-btn-gold.sa-warp-dir.pd-has-art-bg {
     border-color: rgba(82, 224, 250, 0.92);
-    background-color: rgba(16, 76, 93, 0.96);
+    background-color: rgba(12, 12, 14, 0.96);
     color: rgb(214, 250, 255);
 }
 
 .sa-overlay Button.sa-btn-gold.sa-warp-dir:hover,
 .sa-overlay Button.sa-btn-gold.sa-warp-dir.pd-has-art-bg:hover {
     border-color: rgb(138, 240, 255);
-    background-color: rgba(24, 102, 124, 0.98);
+    background-color: rgba(24, 24, 27, 0.98);
     color: rgb(240, 253, 255);
 }
 
 .sa-overlay Button.sa-btn-gold.sa-warp-dir:active,
 .sa-overlay Button.sa-btn-gold.sa-warp-dir.pd-has-art-bg:active {
     border-color: rgba(70, 206, 236, 0.96);
-    background-color: rgba(12, 58, 74, 0.98);
+    background-color: rgba(10, 10, 12, 0.98);
     color: rgb(202, 246, 255);
 }
 
 .sa-overlay Button.sa-btn-gold.sa-warp-dir:focus,
 .sa-overlay Button.sa-btn-gold.sa-warp-dir.pd-has-art-bg:focus {
     border-color: rgba(114, 232, 255, 0.94);
-    background-color: rgba(20, 88, 108, 0.96);
+    background-color: rgba(18, 18, 20, 0.96);
 }
 
 .sa-overlay Button.sa-btn-gold.sa-warp-depleted,
@@ -615,7 +646,7 @@
     border-radius: 6px;
     border-width: 1.2px;
     border-color: rgba(92, 198, 245, 0.64);
-    background-color: rgba(13, 33, 62, 0.95);
+    background-color: rgba(12, 12, 15, 0.95);
     color: rgb(221, 244, 255);
     font-size: 11.5px;
     -unity-font-style: bold;
@@ -635,7 +666,7 @@
     border-width: 1.2px;
     border-radius: 6px;
     border-color: rgba(140, 228, 255, 0.94);
-    background-color: rgba(20, 50, 92, 0.98);
+    background-color: rgba(24, 24, 27, 0.98);
     color: rgb(255, 255, 255);
     translate: 0 -1px;
     scale: 1.008 1.008;
@@ -647,7 +678,7 @@
     border-width: 1.2px;
     border-radius: 6px;
     border-color: rgba(84, 184, 232, 0.92);
-    background-color: rgba(9, 24, 48, 0.98);
+    background-color: rgba(10, 10, 12, 0.98);
     color: rgb(206, 238, 255);
     translate: 0 1px;
     scale: 0.99 0.99;
@@ -659,7 +690,7 @@
     border-width: 1.2px;
     border-radius: 6px;
     border-color: rgba(124, 218, 255, 0.88);
-    background-color: rgba(16, 42, 78, 0.96);
+    background-color: rgba(18, 18, 20, 0.96);
 }
 
 .sa-btn-dark:disabled,
@@ -680,8 +711,8 @@
     flex-direction: row;
     align-items: center;
     min-height: 44px;
-    padding-left: 9px;
-    padding-right: 9px;
+    padding-left: 7px;
+    padding-right: 7px;
     padding-top: 5px;
     padding-bottom: 5px;
     margin-bottom: 5px;
@@ -691,7 +722,7 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(74, 134, 188, 0.36);
-    background-color: rgba(7, 7, 7, 0.92);
+    background-color: rgba(10, 10, 12, 0.94);
     color: rgb(232, 244, 255);
     flex-shrink: 0;
     -unity-text-align: middle-left;
@@ -706,7 +737,7 @@
     border-width: 1px;
     border-radius: 6px;
     border-color: rgba(110, 212, 248, 0.84);
-    background-color: rgba(19, 19, 19, 0.96);
+    background-color: rgba(24, 24, 27, 0.98);
     translate: 0 0;
     scale: 1 1;
 }
@@ -717,7 +748,7 @@
     border-width: 1px;
     border-radius: 6px;
     border-color: rgba(246, 208, 114, 0.88);
-    background-color: rgba(22, 22, 22, 0.98);
+    background-color: rgba(14, 14, 16, 0.98);
     translate: 0 0;
     scale: 1 1;
 }
@@ -728,7 +759,142 @@
     border-width: 1px;
     border-radius: 6px;
     border-color: rgba(110, 212, 248, 0.72);
-    background-color: rgba(14, 14, 14, 0.95);
+    background-color: rgba(18, 18, 20, 0.95);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--hub,
+.sa-overlay Button.sa-row-btn.sa-row--hub.pd-has-art-bg {
+    background-color: rgba(10, 12, 12, 0.96);
+    border-color: rgba(61, 245, 224, 0.72);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--hub:hover,
+.sa-overlay Button.sa-row-btn.sa-row--hub.pd-has-art-bg:hover {
+    background-color: rgba(22, 24, 24, 0.98);
+    border-color: rgba(110, 255, 238, 0.96);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--capital,
+.sa-overlay Button.sa-row-btn.sa-row--capital.pd-has-art-bg,
+.sa-overlay Button.sa-row-btn.sa-row--first-base,
+.sa-overlay Button.sa-row-btn.sa-row--first-base.pd-has-art-bg {
+    background-color: rgba(14, 13, 10, 0.96);
+    border-color: rgba(255, 204, 76, 0.64);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--capital:hover,
+.sa-overlay Button.sa-row-btn.sa-row--capital.pd-has-art-bg:hover,
+.sa-overlay Button.sa-row-btn.sa-row--first-base:hover,
+.sa-overlay Button.sa-row-btn.sa-row--first-base.pd-has-art-bg:hover {
+    background-color: rgba(26, 24, 18, 0.98);
+    border-color: rgba(255, 226, 122, 0.96);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--conquered,
+.sa-overlay Button.sa-row-btn.sa-row--conquered.pd-has-art-bg {
+    background-color: rgba(10, 12, 12, 0.94);
+    border-color: rgba(86, 230, 208, 0.56);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--conquered:hover,
+.sa-overlay Button.sa-row-btn.sa-row--conquered.pd-has-art-bg:hover {
+    background-color: rgba(22, 24, 24, 0.98);
+    border-color: rgba(128, 250, 232, 0.92);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--secret,
+.sa-overlay Button.sa-row-btn.sa-row--secret.pd-has-art-bg {
+    background-color: rgba(12, 10, 14, 0.94);
+    border-color: rgba(189, 128, 255, 0.58);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--secret:hover,
+.sa-overlay Button.sa-row-btn.sa-row--secret.pd-has-art-bg:hover {
+    background-color: rgba(24, 20, 26, 0.98);
+    border-color: rgba(214, 168, 255, 0.94);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--waypoint,
+.sa-overlay Button.sa-row-btn.sa-row--waypoint.pd-has-art-bg {
+    background-color: rgba(14, 12, 9, 0.94);
+    border-color: rgba(255, 204, 76, 0.68);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--waypoint:hover,
+.sa-overlay Button.sa-row-btn.sa-row--waypoint.pd-has-art-bg:hover {
+    background-color: rgba(26, 22, 16, 0.98);
+    border-color: rgba(255, 228, 128, 0.96);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--blackhole,
+.sa-overlay Button.sa-row-btn.sa-row--blackhole.pd-has-art-bg {
+    background-color: rgba(13, 10, 14, 0.94);
+    border-color: rgba(220, 61, 143, 0.55);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--blackhole:hover,
+.sa-overlay Button.sa-row-btn.sa-row--blackhole.pd-has-art-bg:hover {
+    background-color: rgba(24, 18, 26, 0.98);
+    border-color: rgba(255, 118, 190, 0.92);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--gate-open,
+.sa-overlay Button.sa-row-btn.sa-row--gate-open.pd-has-art-bg {
+    background-color: rgba(10, 14, 11, 0.96);
+    border-width: 1.4px;
+    border-color: rgba(92, 255, 158, 0.92);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--gate-open:hover,
+.sa-overlay Button.sa-row-btn.sa-row--gate-open.pd-has-art-bg:hover {
+    background-color: rgba(18, 26, 20, 0.98);
+    border-color: rgba(154, 255, 196, 1.0);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--gate-locked,
+.sa-overlay Button.sa-row-btn.sa-row--gate-locked.pd-has-art-bg {
+    background-color: rgba(16, 10, 10, 0.94);
+    border-width: 1.4px;
+    border-color: rgba(255, 66, 76, 0.85);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--gate-locked:hover,
+.sa-overlay Button.sa-row-btn.sa-row--gate-locked.pd-has-art-bg:hover {
+    background-color: rgba(26, 15, 15, 0.96);
+    border-color: rgba(255, 110, 118, 0.96);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--selected,
+.sa-overlay Button.sa-row-btn.sa-row--selected.pd-has-art-bg,
+.sa-overlay Button.sa-row-btn.sa-row--gate-open.sa-row--selected,
+.sa-overlay Button.sa-row-btn.sa-row--gate-open.sa-row--selected.pd-has-art-bg {
+    border-width: 1.8px;
+    border-color: rgba(255, 214, 72, 0.98);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--gate-locked.sa-row--selected,
+.sa-overlay Button.sa-row-btn.sa-row--gate-locked.sa-row--selected.pd-has-art-bg {
+    border-width: 2px;
+    border-color: rgba(255, 76, 86, 1.0);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--selected:hover,
+.sa-overlay Button.sa-row-btn.sa-row--selected.pd-has-art-bg:hover {
+    background-color: rgba(26, 26, 28, 0.98);
+    border-color: rgba(255, 232, 132, 1.0);
+}
+
+.sa-overlay Button.sa-row-btn.sa-row--hub:active,
+.sa-overlay Button.sa-row-btn.sa-row--capital:active,
+.sa-overlay Button.sa-row-btn.sa-row--first-base:active,
+.sa-overlay Button.sa-row-btn.sa-row--conquered:active,
+.sa-overlay Button.sa-row-btn.sa-row--secret:active,
+.sa-overlay Button.sa-row-btn.sa-row--waypoint:active,
+.sa-overlay Button.sa-row-btn.sa-row--blackhole:active,
+.sa-overlay Button.sa-row-btn.sa-row--gate-open:active,
+.sa-overlay Button.sa-row-btn.sa-row--selected:active {
+    background-color: rgba(14, 14, 16, 0.98);
+    border-color: rgba(246, 208, 114, 0.92);
 }
 
 /* ----------------------------------------------------------------------------
@@ -919,11 +1085,11 @@
 .sa-overlay .sa-compact Button.sa-chip,
 .sa-overlay .sa-compact Button.sa-chip.pd-has-art-bg {
     height: 23px;
-    padding-left: 8px;
-    padding-right: 8px;
-    margin-right: 4px;
+    padding-left: 6px;
+    padding-right: 6px;
+    margin-right: 3px;
     margin-bottom: 3px;
-    font-size: 9.5px;
+    font-size: 8.5px;
 }
 
 .sa-compact .sa-details-card {
@@ -953,8 +1119,8 @@
 .sa-overlay .sa-compact Button.sa-row-btn,
 .sa-overlay .sa-compact Button.sa-row-btn.pd-has-art-bg {
     min-height: 38px;
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-left: 6px;
+    padding-right: 6px;
     padding-top: 4px;
     padding-bottom: 4px;
     margin-bottom: 4px;

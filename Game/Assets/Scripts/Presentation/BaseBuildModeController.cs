@@ -497,17 +497,21 @@ namespace PlanetDiscover.Presentation
                 }
                 if (!string.IsNullOrEmpty(_pendingDemolishId)) return;
 
-                if (kb[RotateKey].wasPressedThisFrame) Rotate();
-
-                int pageStart = _currentPage * CardsPerPage;
-                for (int i = 0; i < PaletteHotkeys.Length; i++)
+                if (!PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked
+                    && !PlanetDiscover.Presentation.Input.GameInputBindings.IsListening)
                 {
-                    int idx = pageStart + i;
-                    if (idx >= _cards.Count) break;
-                    if (kb[PaletteHotkeys[i]].wasPressedThisFrame)
+                    if (kb[RotateKey].wasPressedThisFrame) Rotate();
+
+                    int pageStart = _currentPage * CardsPerPage;
+                    for (int i = 0; i < PaletteHotkeys.Length; i++)
                     {
-                        Select(_cards[idx].def.Id);
-                        break;
+                        int idx = pageStart + i;
+                        if (idx >= _cards.Count) break;
+                        if (kb[PaletteHotkeys[i]].wasPressedThisFrame)
+                        {
+                            Select(_cards[idx].def.Id);
+                            break;
+                        }
                     }
                 }
             }

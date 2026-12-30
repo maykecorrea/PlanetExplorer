@@ -2019,7 +2019,7 @@ namespace PlanetDiscover.Core
 
         public static string GetDialogueSkipLabel(GameLanguage language)
         {
-            return Pick(language, "Pular", "Saltar", "Skip", "Passer", "Überspringen", "跳过", "تخطي");
+            return Pick(language, "Pular", "Saltar", "Skip", "Passer", "Überspr.", "跳过", "تخطي");
         }
 
         public static string GetDialogueQuickShopLabel(GameLanguage language)

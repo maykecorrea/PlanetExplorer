@@ -28,7 +28,7 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background-color: rgba(6, 3, 10, 0.0);
+    background-color: rgba(4, 4, 6, 0.0);
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
     opacity: 1;
@@ -101,7 +101,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(6, 3, 10, 0.78);
+    background-color: rgba(4, 4, 6, 0.78);
     align-items: center;
     justify-content: center;
     overflow: hidden;
@@ -368,7 +368,7 @@
     width: 90px;
     height: 90px;
     border-radius: 45px;
-    background-color: #0d0812;
+    background-color: #0a0a0c;
     border-width: 2.5px;
     border-color: #d8ae5e;
     border-top-color: #ffe39a;
@@ -648,7 +648,7 @@
 /* Slot State: ACTIVE (Emerald + Antique Gold illuminated rim) */
 .pd-bbw-slot--active,
 .pd-bbw-root Button.pd-bbw-slot--active {
-    background-color: rgba(10, 38, 30, 0.94);
+    background-color: rgba(14, 14, 16, 0.94);
     border-color: #3ce3a0;
     border-top-width: 2px;
     border-top-color: #ffe08e;
@@ -657,7 +657,7 @@
 
 .pd-bbw-slot--active:hover,
 .pd-bbw-root Button.pd-bbw-slot--active:hover {
-    background-color: rgba(14, 48, 38, 0.96);
+    background-color: rgba(24, 24, 26, 0.96);
     border-color: #79f7c4;
     border-top-color: #fff0bf;
     translate: 0 -1px;
@@ -686,7 +686,7 @@
 /* Slot State: OPTIONAL (Violet / Muted XP & Loot) */
 .pd-bbw-slot--optional,
 .pd-bbw-root Button.pd-bbw-slot--optional {
-    background-color: rgba(20, 14, 34, 0.88);
+    background-color: rgba(14, 14, 16, 0.88);
     border-color: rgba(158, 122, 232, 0.56);
     border-top-color: rgba(212, 194, 255, 0.52);
     border-bottom-color: rgba(114, 78, 186, 0.52);
@@ -694,7 +694,7 @@
 
 .pd-bbw-slot--optional:hover,
 .pd-bbw-root Button.pd-bbw-slot--optional:hover {
-    background-color: rgba(32, 22, 54, 0.95);
+    background-color: rgba(24, 24, 26, 0.95);
     border-color: #c5abff;
     translate: 0 -2px;
     scale: 1.025 1.025;
@@ -859,7 +859,7 @@
 }
 
 .pd-bbw-slot--active .pd-bbw-slot-status {
-    background-color: rgba(12, 62, 46, 0.96);
+    background-color: rgba(20, 20, 22, 0.96);
     border-color: rgba(60, 227, 160, 0.72);
     color: #84ffca;
 }
@@ -871,7 +871,7 @@
 }
 
 .pd-bbw-slot--optional .pd-bbw-slot-status {
-    background-color: rgba(38, 24, 68, 0.96);
+    background-color: rgba(20, 20, 22, 0.96);
     border-color: rgba(158, 122, 232, 0.72);
     color: #e0d2ff;
 }
@@ -931,7 +931,7 @@
 
 .pd-bbw-bonus-card--active,
 .pd-bbw-root Button.pd-bbw-bonus-card--active {
-    background-color: rgba(10, 38, 30, 0.94);
+    background-color: rgba(14, 14, 16, 0.94);
     border-color: #3ce3a0;
     border-top-color: #ffe08e;
 }
@@ -1029,7 +1029,7 @@
 }
 
 .pd-bbw-bonus-card--active .pd-bbw-bonus-status {
-    background-color: rgba(12, 62, 46, 0.96);
+    background-color: rgba(20, 20, 22, 0.96);
     border-color: rgba(60, 227, 160, 0.72);
     color: #84ffca;
 }
@@ -1101,7 +1101,7 @@
     align-self: center;
     padding: 7px 18px;
     border-radius: 6px;
-    background-color: rgba(10, 42, 32, 0.96);
+    background-color: rgba(14, 14, 16, 0.96);
     border-width: 1.5px;
     border-color: #3ce3a0;
     border-top-color: #ffe39a;
@@ -1175,7 +1175,7 @@
 }
 
 .pd-bbw-toggle-btn--checked .pd-bbw-toggle-box {
-    background-color: rgba(22, 62, 46, 0.96);
+    background-color: rgba(20, 20, 22, 0.96);
     border-color: #ffe39a;
 }
 

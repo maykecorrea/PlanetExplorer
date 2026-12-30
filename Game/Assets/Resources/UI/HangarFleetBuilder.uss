@@ -76,14 +76,14 @@
     border-radius: 8px;
     border-width: 1px;
     border-color: rgba(88, 216, 255, 0.60);
-    background-color: rgba(14, 34, 62, 0.92);
+    background-color: rgba(12, 12, 12, 0.94);
     color: #DCF8FF;
     font-size: 11px;
     -unity-font-style: bold;
 }
 
 .fleet-nav-btn:hover {
-    background-color: rgba(24, 64, 108, 0.96);
+    background-color: rgba(28, 28, 28, 0.96);
     border-color: #88F0FF;
 }
 
@@ -187,8 +187,8 @@
 }
 
 .fleet-bp-card--archon {
-    border-color: rgba(210, 74, 255, 0.54);
-    background-color: rgba(24, 12, 38, 0.90);
+    border-color: rgba(210, 74, 255, 0.58);
+    background-color: rgba(14, 14, 14, 0.94);
 }
 
 .fleet-bp-card--locked {
@@ -285,7 +285,7 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(76, 224, 255, 0.64);
-    background-color: rgba(12, 46, 74, 0.90);
+    background-color: rgba(14, 14, 14, 0.94);
     color: #D2F6FF;
     font-size: 9px;
     -unity-font-style: bold;
@@ -362,7 +362,7 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(96, 206, 255, 0.52);
-    background-color: rgba(16, 36, 66, 0.92);
+    background-color: rgba(14, 14, 14, 0.94);
     color: #DCF8FF;
     font-size: 9px;
     -unity-font-style: bold;
@@ -370,7 +370,7 @@
 
 .fleet-ctrl-btn--deployed {
     border-color: #5CF2C8;
-    background-color: rgba(14, 72, 58, 0.92);
+    background-color: rgba(16, 16, 16, 0.94);
     color: #B4FFE8;
 }
 
@@ -427,7 +427,7 @@
 
 .fleet-launch-btn--story {
     border-color: #52E8FF;
-    background-color: rgba(14, 66, 98, 0.96);
+    background-color: rgba(16, 16, 16, 0.96);
     color: #E2FAFF;
 }
 
@@ -543,7 +543,7 @@
 
 .fleet-repair-btn--fleet {
     border-color: #5CF2C8;
-    background-color: rgba(18, 86, 62, 0.96);
+    background-color: rgba(16, 16, 16, 0.96);
     color: #D2FFF0;
 }
 

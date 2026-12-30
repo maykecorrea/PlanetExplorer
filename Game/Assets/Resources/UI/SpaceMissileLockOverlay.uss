@@ -55,6 +55,7 @@
     border-width: 1.5px;
     border-color: rgba(255, 68, 72, 0.92);
     background-color: rgba(38, 6, 12, 0.90);
+    overflow: hidden;
     opacity: 0;
     transition-property: opacity, border-color, background-color;
     transition-duration: 0.14s;
@@ -83,6 +84,9 @@
     color: rgb(255, 224, 214);
     white-space: nowrap;
     flex-shrink: 0;
+    max-width: 656px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96);
 }
 

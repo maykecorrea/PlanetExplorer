@@ -1184,7 +1184,11 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            if (_session == null || Time.timeScale <= 0f || HudShortcutsMenu.IsAnyBlockingInput) return;
+            // Bloqueado apenas por modais duros / swallow de clique (ex.: menu de contexto de item, Configurações),
+            // rebind ou campo de texto — menus moles (loja/inventário) seguem MenuWorldRules / NO_PAUSE_MENUS.
+            if (_session == null || Time.timeScale <= 0f || HudShortcutsMenu.IsAnyBlockingInput
+                || UIInputBlocker.AreGameplayKeysBlocked
+                || GameInputBindings.IsListening || GameInputBindings.IsTextInputFocused()) return;
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null
                 && EventSystem.current.currentSelectedGameObject.GetComponent<InputField>() != null) return;
             if (DesktopInputRouter.WasUsePotionPressed())

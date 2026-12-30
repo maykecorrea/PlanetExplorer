@@ -533,7 +533,7 @@ namespace PlanetDiscover.Core.Story
             Add("Z6_Vestibule_SentinelSouth", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
                 "Models/AureaNexo/Props/prop_winged_guardian_statue", 42.6f, 39.6f, 0f, 4.1f);
             Add("Z6_Vestibule_LanternCageNE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 48.2f, 32.6f, -135f, 2.75f);
+                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 47.8f, 33.0f, -135f, 2.75f);
             Add("Z6_Vestibule_LanternCageSE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Props/prop_crystal_lantern_cage", 48.2f, 39.4f, -45f, 2.75f);
             Add("Z6_Vestibule_AmberCrystalNW", Z6, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
@@ -622,9 +622,9 @@ namespace PlanetDiscover.Core.Story
             AddDrive("Z4_Drive_MineBraceN", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "cav_timber_mine_brace", 108.4f, 10.6f, 90f, 3.9f);
             AddDrive("Z4_Drive_MineRailS", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.FloorInlay,
-                "cav_mine_rail_straight_4m", 106.0f, 51.0f, 0f, 0.16f, 0.02f);
+                "cav_mine_rail_straight_4m", 106.0f, 51.0f, 0f, 0.16f, 0.0f);
             AddDrive("Z4_Drive_MineCartS", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
-                "cav_mine_cart_derailed", 109.6f, 52.8f, -40f, 1.50f);
+                "cav_mine_cart_derailed", 109.6f, 52.8f, -40f, 1.50f, -0.08f);
             AddDrive("Z4_Drive_CrystalWallVein", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
                 "cav_crystal_wall_vein", 84.2f, 22.4f, 180f, 2.8f, -0.08f, "cyan");
             AddDrive("Z4_Drive_MushroomPool", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
@@ -745,17 +745,17 @@ namespace PlanetDiscover.Core.Story
                 { "Models/AureaNexo/Architecture/arch_floor_bridge_grate", (10.000f, 1.756f, 10.260f) },
                 { "Models/AureaNexo/Architecture/arch_floor_star_inlay", (10.000f, 1.406f, 9.917f) },
                 { "Models/AureaNexo/Architecture/arch_pillar_corinthian", (3.226f, 9.000f, 3.273f) },
-                { "Models/AureaNexo/Props/prop_crystal_lantern_cage", (1.659f, 2.413f, 1.526f) },
+                { "Models/AureaNexo/Props/prop_crystal_lantern_cage", (1.636f, 2.401f, 1.507f) },
                 { "Models/AureaNexo/Props/prop_district_crystal_fountain", (6.799f, 4.480f, 6.768f) },
                 { "Models/AureaNexo/Props/prop_energy_floor_grate", (4.800f, 1.454f, 4.605f) },
                 { "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk", (20.045f, 28.009f, 19.855f) },
                 { "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", (1.174f, 5.210f, 2.107f) },
-                { "Models/AureaNexo/Props/prop_winged_guardian_statue", (4.817f, 6.876f, 4.907f) },
-                { "Models/AureaNexo/Tech/tech_astral_brass_telescope", (2.034f, 3.661f, 3.711f) },
+                { "Models/AureaNexo/Props/prop_winged_guardian_statue", (4.744f, 6.799f, 4.910f) },
+                { "Models/AureaNexo/Tech/tech_astral_brass_telescope", (2.039f, 3.599f, 3.665f) },
                 { "Models/AureaNexo/Tech/tech_astral_fast_travel_beacon", (4.599f, 2.044f, 4.599f) },
                 { "Models/AureaNexo/Tech/tech_lyceum_celestial_armillary_sphere", (6.366f, 9.500f, 6.366f) },
                 { "Models/AureaNexo/Tech/tech_prismatic_exchange_holo_pillar", (2.357f, 2.400f, 1.626f) },
-                { "Models/AureaNexo/Tech/tech_sovereign_astrolabe_monument", (11.540f, 16.500f, 11.540f) },
+                { "Models/AureaNexo/Tech/tech_sovereign_astrolabe_monument", (11.485f, 16.501f, 11.485f) },
                 { "Models/EnvironmentKit/Phase1/cav_bone_fossil_shrine", (2.960f, 2.137f, 2.360f) },
                 { "Models/EnvironmentKit/Phase1/cav_crystal_wall_vein", (2.893f, 2.747f, 1.705f) },
                 { "Models/EnvironmentKit/Phase1/cav_mine_cart_derailed", (1.871f, 1.480f, 1.734f) },
@@ -929,10 +929,112 @@ namespace PlanetDiscover.Core.Story
             return (float)maxGap;
         }
 
+        public const float MinLanternWaterEdgeClearanceMeters = 0.65f;
+
+        private static bool IsAllowedWaterOverhangAsset(string effectivePath)
+        {
+            if (string.IsNullOrEmpty(effectivePath)) return false;
+            string low = effectivePath.ToLowerInvariant();
+            return low.Contains("arch_duct_outfall_wall")
+                || low.Contains("kd_basalt_column_wall")
+                || low.Contains("prop_basalt_columns")
+                || low.Contains("prop_sword_rock_b")
+                || low.Contains("arch_pillar_corinthian")
+                || low.Contains("cav_timber_mine_brace");
+        }
+
+        private static float ComputeMinDistanceToSubmergedWaterMeters(float wx, float wz, int centerGx, int centerGy, KharDunCenarioCGridData grid)
+        {
+            double minDist = double.PositiveInfinity;
+            int x0 = Math.Max(0, centerGx - 4);
+            int x1 = Math.Min(KharDunCenarioCGridData.Width - 1, centerGx + 4);
+            int y0 = Math.Max(0, centerGy - 4);
+            int y1 = Math.Min(KharDunCenarioCGridData.Height - 1, centerGy + 4);
+            float halfTile = KharDunCenarioCGridData.TileSizeMeters * 0.5f;
+
+            for (int gx = x0; gx <= x1; gx++)
+            for (int gy = y0; gy <= y1; gy++)
+            {
+                if (!grid.Walkable[gx, gy] || grid.ElevationSteps[gx, gy] > 0) continue;
+                float cx = KharDunCenarioCGridData.GridToWorldX(gx);
+                float cz = KharDunCenarioCGridData.GridToWorldZ(gy);
+                float dx = Math.Max(0f, Math.Max((cx - halfTile) - wx, wx - (cx + halfTile)));
+                float dz = Math.Max(0f, Math.Max((cz - halfTile) - wz, wz - (cz + halfTile)));
+                double d = Math.Sqrt(dx * dx + dz * dz);
+                if (d < minDist) minDist = d;
+            }
+            return (float)minDist;
+        }
+
+        private static void ValidatePropObbCorners(
+            KharDunCenarioCEpicPropSpec p,
+            string effectivePath,
+            float halfX,
+            float halfZ,
+            KharDunCenarioCGridData grid,
+            int centerGx,
+            int centerGy,
+            List<string> issues)
+        {
+            const double Deg2Rad = Math.PI / 180.0;
+            float wx = KharDunCenarioCGridData.GridToWorldX(p.GridX);
+            float wz = KharDunCenarioCGridData.GridToWorldZ(p.GridY);
+            double rad = p.YawDegrees * Deg2Rad;
+            double cos = Math.Cos(rad), sin = Math.Sin(rad);
+            // Mesmos eixos locais Unity Y-up usados em ComputeHorizontalObbGapMeters: +X = (cos, -sin), +Z = (sin, cos)
+            double uxX = cos, uxZ = -sin;
+            double uzX = sin, uzZ = cos;
+
+            bool isWaterMargin = p.Role == KharDunCenarioCPropRole.WaterMargin;
+            bool isLanternCage = !string.IsNullOrEmpty(effectivePath)
+                && effectivePath.IndexOf("prop_crystal_lantern_cage", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isTelescope = !string.IsNullOrEmpty(effectivePath)
+                && effectivePath.IndexOf("tech_astral_brass_telescope", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool centerOnDryGround = grid.Walkable[centerGx, centerGy] && grid.ElevationSteps[centerGx, centerGy] > 0;
+            bool allowWaterOverhang = isWaterMargin || IsAllowedWaterOverhangAsset(effectivePath);
+
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                float cx = (float)(wx + sx * halfX * uxX + sz * halfZ * uzX);
+                float cz = (float)(wz + sx * halfX * uxZ + sz * halfZ * uzZ);
+                if (!KharDunCenarioCGridData.TryWorldToCell(cx, cz, out int cgx, out int cgy))
+                {
+                    issues.Add($"Prop '{p.Id}' tem canto da OBB fora dos limites do mapa em world=({cx:F2},{cz:F2}).");
+                    continue;
+                }
+
+                bool cornerWalkable = grid.Walkable[cgx, cgy];
+                int cornerElev = grid.ElevationSteps[cgx, cgy];
+
+                if (!cornerWalkable && (isLanternCage || isTelescope))
+                {
+                    issues.Add($"Prop '{p.Id}' tem canto da OBB sobre célula não-andável ({grid.Kinds[cgx, cgy]}, elev={cornerElev}) em ({cgx},{cgy}).");
+                }
+                else if (centerOnDryGround && !allowWaterOverhang && cornerWalkable && cornerElev <= 0)
+                {
+                    issues.Add($"Prop '{p.Id}' tem canto da OBB avançando sobre água/nível 0 (elev={cornerElev}) em ({cgx},{cgy}).");
+                }
+                else if (centerOnDryGround && !allowWaterOverhang && cornerElev < 0 && p.Role != KharDunCenarioCPropRole.WallPerimeter)
+                {
+                    issues.Add($"Prop '{p.Id}' tem canto da OBB sobre fenda/magma (elev={cornerElev}) em ({cgx},{cgy}).");
+                }
+
+                if (isLanternCage)
+                {
+                    float waterDist = ComputeMinDistanceToSubmergedWaterMeters(cx, cz, centerGx, centerGy, grid);
+                    if (waterDist < MinLanternWaterEdgeClearanceMeters)
+                    {
+                        issues.Add($"Prop '{p.Id}' tem canto da OBB próximo demais da água ({waterDist:F2}m < {MinLanternWaterEdgeClearanceMeters:F2}m) em ({cgx},{cgy}).");
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// Valida matematicamente todo o catálogo contra o grid 180×74:
-        /// limites do mapa, folga de sockets críticos, arena livre do Boss, ausência de sobreposição
-        /// de IDs/mesmo asset e folga horizontal real por OBB escalada (+ margem mínima).
+        /// limites do mapa, 4 cantos da OBB escalada contra bordas/água (elev > 0), folga de sockets críticos,
+        /// arena livre do Boss, ausência de sobreposição de IDs/mesmo asset e folga horizontal real por OBB escalada (+ margem mínima).
         /// </summary>
         public static List<string> ValidateCatalog(KharDunCenarioCGridData grid)
         {
@@ -967,10 +1069,16 @@ namespace PlanetDiscover.Core.Story
 
                 int gx = (int)Math.Round(p.GridX);
                 int gy = (int)Math.Round(p.GridY);
-                if (gx < 2 || gx >= KharDunCenarioCGridData.Width - 2 || gy < 2 || gy >= KharDunCenarioCGridData.Height - 2)
+                bool centerInSafeBounds = gx >= 2 && gx < KharDunCenarioCGridData.Width - 2 && gy >= 2 && gy < KharDunCenarioCGridData.Height - 2;
+                if (!centerInSafeBounds)
                     issues.Add($"Prop '{p.Id}' fora dos limites seguros do mapa: ({p.GridX:F1},{p.GridY:F1})");
                 else if (!grid.Walkable[gx, gy])
                     issues.Add($"Prop '{p.Id}' cai sobre célula não-andável ({grid.Kinds[gx, gy]}, elev={grid.ElevationSteps[gx, gy]}) em ({gx},{gy}) — ficaria enterrado no paredão.");
+
+                if (centerInSafeBounds && p.Role != KharDunCenarioCPropRole.OverheadArch && p.Role != KharDunCenarioCPropRole.FloorInlay)
+                {
+                    ValidatePropObbCorners(p, effectivePaths[i], halfX[i], halfZ[i], grid, gx, gy, issues);
+                }
 
                 if (p.TargetHeightMeters <= 0.05f || p.TargetHeightMeters > 12f)
                     issues.Add($"Prop '{p.Id}' com altura fora da faixa saudável: {p.TargetHeightMeters}m");

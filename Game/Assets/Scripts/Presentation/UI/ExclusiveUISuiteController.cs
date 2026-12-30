@@ -176,7 +176,7 @@ namespace PlanetDiscover.Presentation.UI
             dock.style.paddingBottom = 6;
             dock.style.paddingLeft = 6;
             dock.style.paddingRight = 6;
-            dock.style.backgroundColor = new Color(0.03f, 0.05f, 0.09f, 0.90f);
+            dock.style.backgroundColor = new Color(0.049f, 0.049f, 0.049f, 0.90f);
             dock.style.display = DisplayStyle.None;
             PanelTransitionAnimator.SetSelfZoom(dock); // o próprio dock faz fade + zoom + subida
 

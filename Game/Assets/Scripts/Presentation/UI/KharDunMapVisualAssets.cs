@@ -30,10 +30,10 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color SlateText = new Color(0.949f, 0.965f, 0.988f, 1f);
         /// <summary>#B4C6DE - Texto secundario / legendas discretas.</summary>
         public static readonly Color MutedText = new Color(0.706f, 0.776f, 0.871f, 1f);
-        /// <summary>#070D1B - Fundo obsidiana profundo.</summary>
-        public static readonly Color ObsidianFill = new Color(0.027f, 0.051f, 0.106f, 0.96f);
-        /// <summary>#0F171E - Fundo obsidiana suave (gradiente superior / hover).</summary>
-        public static readonly Color ObsidianSoft = new Color(0.059f, 0.090f, 0.118f, 0.94f);
+        /// <summary>#0D0D0D - Fundo obsidiana profundo.</summary>
+        public static readonly Color ObsidianFill = new Color(0.050f, 0.050f, 0.050f, 0.96f);
+        /// <summary>#161616 - Fundo obsidiana suave (gradiente superior / hover).</summary>
+        public static readonly Color ObsidianSoft = new Color(0.085f, 0.085f, 0.085f, 0.94f);
         /// <summary>#69B9C7 - Filigrana verde-agua / ciano fosco.</summary>
         public static readonly Color TealInlay = new Color(0.412f, 0.725f, 0.780f, 0.85f);
         /// <summary>Carmim de chefe / perigo.</summary>
@@ -415,7 +415,7 @@ namespace PlanetDiscover.Presentation.UI
                 const float grooveThickness = 1.0f;
 
                 Color goldDeep = new Color(0.565f, 0.431f, 0.196f, 0.94f);
-                Color grooveColor = new Color(0.012f, 0.016f, 0.032f, 0.72f);
+                Color grooveColor = new Color(0.016f, 0.016f, 0.016f, 0.72f);
 
                 for (int y = 0; y < h; y++)
                 {

@@ -30,6 +30,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private readonly Dictionary<string, Label> _radarEnemyLbls = new Dictionary<string, Label>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Label> _radarEtaLbls = new Dictionary<string, Label>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Label> _blackHoleRadarEtaLbls = new Dictionary<string, Label>(StringComparer.OrdinalIgnoreCase);
         private readonly List<AtlasListRow> _atlasRows = new List<AtlasListRow>(48);
         private readonly List<Button> _atlasChips = new List<Button>(4);
         private StarMapFilter _atlasFilter = StarMapFilter.All;
@@ -73,6 +74,7 @@ namespace PlanetDiscover.Presentation.UI
             _radarList.Clear();
             _radarRows.Clear();
             _blackHoleRadarRows.Clear();
+            _blackHoleRadarEtaLbls.Clear();
             _radarEnemyLbls.Clear();
             _radarEtaLbls.Clear();
             _atlasRows.Clear();
@@ -125,27 +127,27 @@ namespace PlanetDiscover.Presentation.UI
                     bool isCentralBase = string.Equals(hubId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
                     bool isConfedPlanet = StarMapAtlasRules.IsConfederatedCapitalPlanet(hubId);
                     Color accent = isCentralBase ? new Color(0.24f, 0.96f, 0.88f) : AtlasGold;
-                    Color rowBg = isCentralBase ? new Color(0.04f, 0.22f, 0.24f, 0.96f) : new Color(0.18f, 0.14f, 0.04f, 0.96f);
-                    var rowBtn = AtlasRowButton(rowBg, new Color(accent.r, accent.g, accent.b, 0.72f));
+                    Color rowBg = isCentralBase ? new Color(0.039f, 0.047f, 0.047f, 0.96f) : new Color(0.055f, 0.051f, 0.039f, 0.96f);
+                    var rowBtn = AtlasRowButton(rowBg, new Color(accent.r, accent.g, accent.b, 0.72f), isCentralBase ? "sa-row--hub" : "sa-row--capital");
                     rowBtn.name = "SpaceRadarHub_" + hubId;
 
                     string badgeLabel = isCentralBase ? "BASE" : (isConfedPlanet ? "CAPITAL" : "HUB");
-                    rowBtn.Add(AtlasBadge(badgeLabel, accent, isConfedPlanet ? 54f : 46f));
+                    rowBtn.Add(AtlasBadge(badgeLabel, accent, isConfedPlanet ? 46f : 38f));
                     string facIconPath = isCentralBase
                         ? "Textures/UI/SpaceCombat/Icons/icon_faction_anu"
                         : "Textures/UI/SpaceCombat/Icons/icon_faction_confederated";
                     var facIcon = CosmicUi.CreateInlineImageIcon(facIconPath, 14f, "atlas_hub_fac_icon");
                     if (facIcon != null)
                     {
-                        facIcon.style.marginRight = 6;
+                        facIcon.style.marginRight = 4;
                         facIcon.style.flexShrink = 0;
                         rowBtn.Add(facIcon);
                     }
 
                     var thumb = new VisualElement();
                     thumb.pickingMode = PickingMode.Ignore;
-                    thumb.style.width = 24; thumb.style.height = 24; thumb.style.flexShrink = 0; thumb.style.marginRight = 6;
-                    SetRadius(thumb, 12);
+                    thumb.style.width = 20; thumb.style.height = 20; thumb.style.flexShrink = 0; thumb.style.marginRight = 5;
+                    SetRadius(thumb, 10);
                     SetBorder(thumb, 1.4f, accent);
                     thumb.style.overflow = Overflow.Hidden;
                     int hubPlanetIdx = (Mathf.Abs(hi) % 6) + 1;
@@ -168,7 +170,7 @@ namespace PlanetDiscover.Presentation.UI
                             ? (en ? AureaNexoWorldData.ConfederatedPlanetNameEn : AureaNexoWorldData.ConfederatedPlanetNamePt)
                             : hub.Name);
                     string hubSub = isCentralBase
-                        ? (en ? "Central Base · Consolidate & Save XP" : "Base Central · Salva e Consolida XP")
+                        ? (en ? "Central Base · Save XP" : "Base Central · Salva XP")
                         : (isConfedPlanet
                             ? (en ? "Aurea-Nexo · Main City · Safe Harbor" : "Áurea-Nexo · Cidade Principal · Porto Seguro")
                             : (en ? "Orbital Capital · Safe Harbor" : "Capital Orbital · Porto Seguro"));
@@ -186,27 +188,35 @@ namespace PlanetDiscover.Presentation.UI
                     titleRow.style.minWidth = 0;
                     var nameLbl = AtlasNameLabel(hubTitle, isCentralBase ? new Color(0.68f, 1.00f, 0.94f) : new Color(1.00f, 0.90f, 0.56f));
                     titleRow.Add(nameLbl);
+                    col.Add(titleRow);
+
+                    var subRow = new VisualElement();
+                    subRow.pickingMode = PickingMode.Ignore;
+                    subRow.style.flexDirection = FlexDirection.Row;
+                    subRow.style.alignItems = Align.Center;
+                    subRow.style.minWidth = 0;
+                    var subLbl = AtlasSubLabel(hubSub, new Color(0.70f, 0.88f, 0.96f));
+                    subLbl.style.flexGrow = 1;
+                    subRow.Add(subLbl);
 
                     var statusBadge = new Label("");
                     statusBadge.pickingMode = PickingMode.Ignore;
-                    statusBadge.style.fontSize = 9.5f;
+                    statusBadge.style.fontSize = 8.5f;
                     statusBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
                     statusBadge.style.color = new Color(1.00f, 0.88f, 0.42f);
-                    statusBadge.style.backgroundColor = new Color(0.28f, 0.18f, 0.03f, 0.92f);
-                    statusBadge.style.paddingLeft = 6; statusBadge.style.paddingRight = 6;
+                    statusBadge.style.backgroundColor = new Color(0.24f, 0.16f, 0.03f, 0.94f);
+                    statusBadge.style.paddingLeft = 4; statusBadge.style.paddingRight = 4;
                     statusBadge.style.paddingTop = 0; statusBadge.style.paddingBottom = 0;
-                    statusBadge.style.marginLeft = 6; statusBadge.style.marginRight = 0;
-                    statusBadge.style.marginTop = 0; statusBadge.style.marginBottom = 0;
-                    statusBadge.style.height = 17; statusBadge.style.flexShrink = 0;
+                    statusBadge.style.marginLeft = 4; statusBadge.style.marginRight = 0;
+                    statusBadge.style.marginTop = 1; statusBadge.style.marginBottom = 0;
+                    statusBadge.style.height = 15; statusBadge.style.flexShrink = 0;
                     statusBadge.style.whiteSpace = WhiteSpace.NoWrap;
                     statusBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
-                    SetRadius(statusBadge, 8);
+                    SetRadius(statusBadge, 7);
                     SetBorder(statusBadge, 1f, new Color(1.00f, 0.78f, 0.30f, 0.55f));
                     statusBadge.style.display = DisplayStyle.None;
-                    titleRow.Add(statusBadge);
-
-                    col.Add(titleRow);
-                    col.Add(AtlasSubLabel(hubSub, new Color(0.70f, 0.88f, 0.96f)));
+                    subRow.Add(statusBadge);
+                    col.Add(subRow);
                     rowBtn.Add(col);
 
                     var distCol = new VisualElement();
@@ -214,10 +224,10 @@ namespace PlanetDiscover.Presentation.UI
                     distCol.style.flexShrink = 0;
                     distCol.style.alignItems = Align.FlexEnd;
                     distCol.style.justifyContent = Justify.Center;
-                    distCol.style.marginLeft = 6;
+                    distCol.style.marginLeft = 4;
                     var distLbl = AtlasDistLabel(new Color(0.76f, 0.98f, 0.94f));
                     var etaLbl = AtlasDistLabel(new Color(0.56f, 0.78f, 0.86f));
-                    etaLbl.style.fontSize = 9.5f;
+                    etaLbl.style.fontSize = 9f;
                     etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
                     etaLbl.style.marginTop = 1;
                     distCol.Add(distLbl);
@@ -344,9 +354,9 @@ namespace PlanetDiscover.Presentation.UI
                         string wpName = en ? wp.DisplayNameEn : wp.DisplayNamePt;
                         string wpSub = en ? wp.SubtitleEn : wp.SubtitlePt;
                         string wpBadge = en ? wp.ChapterLabelEn : wp.ChapterLabelPt;
-                        var rowBtn = AtlasRowButton(new Color(0.16f, 0.12f, 0.04f, 0.94f), new Color(AtlasGold.r, AtlasGold.g, AtlasGold.b, 0.68f));
+                        var rowBtn = AtlasRowButton(new Color(0.055f, 0.047f, 0.035f, 0.94f), new Color(AtlasGold.r, AtlasGold.g, AtlasGold.b, 0.68f), "sa-row--waypoint");
                         rowBtn.name = "SpaceRadarWaypoint_" + wpId;
-                        rowBtn.Add(AtlasBadge(wpBadge, AtlasGold, 46f));
+                        rowBtn.Add(AtlasBadge(wpBadge, AtlasGold, 38f));
 
                         var col = new VisualElement();
                         col.pickingMode = PickingMode.Ignore;
@@ -364,10 +374,10 @@ namespace PlanetDiscover.Presentation.UI
                         distCol.style.flexShrink = 0;
                         distCol.style.alignItems = Align.FlexEnd;
                         distCol.style.justifyContent = Justify.Center;
-                        distCol.style.marginLeft = 6;
+                        distCol.style.marginLeft = 4;
                         var distLbl = AtlasDistLabel(new Color(1.00f, 0.88f, 0.52f));
                         var etaLbl = AtlasDistLabel(new Color(0.68f, 0.78f, 0.88f));
-                        etaLbl.style.fontSize = 9.5f;
+                        etaLbl.style.fontSize = 9f;
                         etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
                         etaLbl.style.marginTop = 1;
                         distCol.Add(distLbl);
@@ -457,7 +467,7 @@ namespace PlanetDiscover.Presentation.UI
                     var bh = pw.BlackHoles[k];
                     if (bh == null) continue;
                     string bhId = bh.BodyId;
-                    var rowBtn = AtlasRowButton(new Color(0.13f, 0.035f, 0.18f, 0.94f), new Color(0.86f, 0.24f, 0.56f, 0.55f));
+                    var rowBtn = AtlasRowButton(new Color(0.051f, 0.039f, 0.055f, 0.94f), new Color(0.86f, 0.24f, 0.56f, 0.55f), "sa-row--blackhole");
                     rowBtn.name = $"SpaceRadarBlackHole_{bhId}";
                     rowBtn.Add(AtlasDot(new Color(0f, 0f, 0f, 1f), new Color(1.00f, 0.55f, 0.82f, 1f)));
                     var nameLbl = AtlasNameLabel(bh.Name.Replace(" (Singularidade)", "").Replace(" (Quasar)", ""), new Color(1.00f, 0.72f, 0.88f));
@@ -466,9 +476,20 @@ namespace PlanetDiscover.Presentation.UI
                     col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
                     col.Add(nameLbl);
                     rowBtn.Add(col);
+                    var distCol = new VisualElement();
+                    distCol.pickingMode = PickingMode.Ignore;
+                    distCol.style.flexShrink = 0;
+                    distCol.style.alignItems = Align.FlexEnd;
+                    distCol.style.justifyContent = Justify.Center;
+                    distCol.style.marginLeft = 4;
                     var distLbl = AtlasDistLabel(new Color(1.00f, 0.82f, 0.48f));
-                    distLbl.style.marginLeft = 6;
-                    rowBtn.Add(distLbl);
+                    var etaLbl = AtlasDistLabel(new Color(0.76f, 0.62f, 0.72f));
+                    etaLbl.style.fontSize = 9f;
+                    etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
+                    etaLbl.style.marginTop = 1;
+                    distCol.Add(distLbl);
+                    distCol.Add(etaLbl);
+                    rowBtn.Add(distCol);
                     rowBtn.clicked += () =>
                     {
                         UIInputBlocker.SwallowPointer();
@@ -478,6 +499,7 @@ namespace PlanetDiscover.Presentation.UI
                     };
                     _radarList.Add(rowBtn);
                     _blackHoleRadarRows[bhId] = (rowBtn, distLbl);
+                    _blackHoleRadarEtaLbls[bhId] = etaLbl;
                     _atlasRows.Add(new AtlasListRow { Element = rowBtn, Section = (StarMapSection)99, Name = bh.Name, Sub = "", Chapter = "", Searchable = true });
                 }
             }
@@ -556,25 +578,31 @@ namespace PlanetDiscover.Presentation.UI
             return row;
         }
 
-        private Button AtlasRowButton(Color bg, Color rim)
+        private Button AtlasRowButton(Color bg, Color rim, string variantClass = null)
         {
             var rowBtn = new Button();
             rowBtn.focusable = false;
             rowBtn.AddToClassList("sa-row-btn");
             rowBtn.AddToClassList("pd-has-art-bg");
+            if (!string.IsNullOrEmpty(variantClass))
+                rowBtn.AddToClassList(variantClass);
             UIInputBlocker.AllowFreeCursorModifierClicks(rowBtn);
             rowBtn.style.flexDirection = FlexDirection.Row;
             rowBtn.style.alignItems = Align.Center;
             rowBtn.style.flexShrink = 0;
-            if (_starAtlasModalStyleSheet == null)
+            if (_starAtlasModalStyleSheet != null)
+            {
+                ClearInlineButtonBoxColors(rowBtn);
+            }
+            else
             {
                 rowBtn.style.minHeight = 44;
                 rowBtn.style.marginTop = 0; rowBtn.style.marginLeft = 0; rowBtn.style.marginRight = 0; rowBtn.style.marginBottom = 5;
-                rowBtn.style.paddingLeft = 9; rowBtn.style.paddingRight = 9; rowBtn.style.paddingTop = 6; rowBtn.style.paddingBottom = 6;
+                rowBtn.style.paddingLeft = 7; rowBtn.style.paddingRight = 7; rowBtn.style.paddingTop = 5; rowBtn.style.paddingBottom = 5;
                 SetRadius(rowBtn, 6);
+                rowBtn.style.backgroundColor = bg;
+                SetBorder(rowBtn, 1f, rim);
             }
-            rowBtn.style.backgroundColor = bg;
-            SetBorder(rowBtn, 1f, rim);
             return rowBtn;
         }
 
@@ -582,7 +610,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             var l = new Label(text);
             l.pickingMode = PickingMode.Ignore;
-            l.style.fontSize = 12f;
+            l.style.fontSize = 11.5f;
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = c;
             l.style.flexShrink = 1;
@@ -598,7 +626,7 @@ namespace PlanetDiscover.Presentation.UI
         private static Label AtlasSubLabel(string text, Color c)
         {
             var l = AtlasNameLabel(text, c);
-            l.style.fontSize = 10f;
+            l.style.fontSize = 9.5f;
             l.style.unityFontStyleAndWeight = FontStyle.Normal;
             l.style.marginTop = 2;
             return l;
@@ -608,10 +636,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             var l = new Label("--");
             l.pickingMode = PickingMode.Ignore;
-            l.style.fontSize = 11f;
+            l.style.fontSize = 10.5f;
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = c;
-            l.style.width = 72;
+            l.style.width = 64;
             l.style.flexShrink = 0;
             l.style.whiteSpace = WhiteSpace.NoWrap;
             l.style.overflow = Overflow.Hidden;
@@ -621,21 +649,21 @@ namespace PlanetDiscover.Presentation.UI
             return l;
         }
 
-        private static Label AtlasBadge(string text, Color c, float minWidth = 46f)
+        private static Label AtlasBadge(string text, Color c, float minWidth = 38f)
         {
             var b = new Label(text);
             b.pickingMode = PickingMode.Ignore;
-            b.style.fontSize = 9f;
+            b.style.fontSize = 8.5f;
             b.style.unityFontStyleAndWeight = FontStyle.Bold;
             b.style.color = c;
             b.style.unityTextAlign = TextAnchor.MiddleCenter;
             b.style.width = StyleKeyword.Auto;
-            b.style.minWidth = Mathf.Max(46f, minWidth);
-            b.style.height = 18;
+            b.style.minWidth = Mathf.Max(38f, minWidth);
+            b.style.height = 17;
             b.style.flexShrink = 0;
             b.style.whiteSpace = WhiteSpace.NoWrap;
-            b.style.marginLeft = 0; b.style.marginRight = 7; b.style.marginTop = 0; b.style.marginBottom = 0;
-            b.style.paddingLeft = 6; b.style.paddingRight = 6; b.style.paddingTop = 0; b.style.paddingBottom = 0;
+            b.style.marginLeft = 0; b.style.marginRight = 5; b.style.marginTop = 0; b.style.marginBottom = 0;
+            b.style.paddingLeft = 4; b.style.paddingRight = 4; b.style.paddingTop = 0; b.style.paddingBottom = 0;
             b.style.backgroundColor = new Color(c.r * 0.22f, c.g * 0.18f, c.b * 0.10f, 0.9f);
             SetRadius(b, 4);
             SetBorder(b, 1f, new Color(c.r, c.g, c.b, 0.85f));
@@ -647,7 +675,7 @@ namespace PlanetDiscover.Presentation.UI
             var d = new VisualElement();
             d.pickingMode = PickingMode.Ignore;
             d.style.width = 14; d.style.height = 14; d.style.flexShrink = 0;
-            d.style.marginRight = 8;
+            d.style.marginRight = 6;
             d.style.backgroundColor = fill;
             SetRadius(d, 7);
             SetBorder(d, 1.5f, rim);
@@ -659,7 +687,7 @@ namespace PlanetDiscover.Presentation.UI
             var d = new VisualElement();
             d.pickingMode = PickingMode.Ignore;
             d.style.width = size; d.style.height = size; d.style.flexShrink = 0;
-            d.style.marginRight = 7;
+            d.style.marginRight = 5;
             SetRadius(d, size * 0.5f);
             SetBorder(d, 1f, new Color(rim.r, rim.g, rim.b, 0.8f));
             d.style.overflow = Overflow.Hidden;
@@ -677,18 +705,22 @@ namespace PlanetDiscover.Presentation.UI
         {
             string bodyId = b.BodyId;
             Color secCol = SectionColor(e.Section);
-            Color bg = isFirstBase || recommendedFirst ? new Color(0.22f, 0.16f, 0.05f, 0.92f)
-                : conquered ? new Color(0.06f, 0.20f, 0.24f, 0.92f)
-                : e.Section == StarMapSection.Secret ? new Color(0.12f, 0.06f, 0.20f, 0.92f)
-                : new Color(0.024f, 0.024f, 0.024f, 0.92f);
-            var rowBtn = AtlasRowButton(bg, new Color(0.24f, 0.56f, 0.80f, 0.35f));
+            string variantClass = isFirstBase || recommendedFirst ? "sa-row--first-base"
+                : conquered ? "sa-row--conquered"
+                : e.Section == StarMapSection.Secret ? "sa-row--secret"
+                : null;
+            Color bg = isFirstBase || recommendedFirst ? new Color(0.055f, 0.051f, 0.039f, 0.94f)
+                : conquered ? new Color(0.039f, 0.047f, 0.047f, 0.94f)
+                : e.Section == StarMapSection.Secret ? new Color(0.047f, 0.039f, 0.055f, 0.94f)
+                : new Color(0.039f, 0.039f, 0.047f, 0.94f);
+            var rowBtn = AtlasRowButton(bg, new Color(0.24f, 0.56f, 0.80f, 0.35f), variantClass);
             rowBtn.name = "SpaceRadarPlanet_" + bodyId;
 
             if (e.Section == StarMapSection.Story)
-                rowBtn.Add(AtlasBadge(e.ChapterLabel, AtlasGold, 46f));
+                rowBtn.Add(AtlasBadge(e.ChapterLabel, AtlasGold, 38f));
             else if (e.Section == StarMapSection.Secret)
-                rowBtn.Add(AtlasBadge(en ? "SECRET" : "SECRETO", AtlasViolet, 46f));
-            rowBtn.Add(AtlasPlanetThumb(b.VisualPlanetIndex, secCol, 22f));
+                rowBtn.Add(AtlasBadge(en ? "SECRET" : "SECRETO", AtlasViolet, 38f));
+            rowBtn.Add(AtlasPlanetThumb(b.VisualPlanetIndex, secCol, 20f));
 
             var col = new VisualElement();
             col.pickingMode = PickingMode.Ignore;
@@ -706,18 +738,18 @@ namespace PlanetDiscover.Presentation.UI
 
             var enemy = new Label("");
             enemy.pickingMode = PickingMode.Ignore;
-            enemy.style.fontSize = 9.5f;
+            enemy.style.fontSize = 8.5f;
             enemy.style.unityFontStyleAndWeight = FontStyle.Bold;
             enemy.style.color = new Color(1.00f, 0.58f, 0.62f);
-            enemy.style.backgroundColor = new Color(0.34f, 0.05f, 0.08f, 0.92f);
-            enemy.style.paddingLeft = 6; enemy.style.paddingRight = 6;
+            enemy.style.backgroundColor = new Color(0.30f, 0.05f, 0.08f, 0.92f);
+            enemy.style.paddingLeft = 4; enemy.style.paddingRight = 4;
             enemy.style.paddingTop = 0; enemy.style.paddingBottom = 0;
-            enemy.style.marginLeft = 6; enemy.style.marginRight = 0;
+            enemy.style.marginLeft = 4; enemy.style.marginRight = 0;
             enemy.style.marginTop = 0; enemy.style.marginBottom = 0;
-            enemy.style.height = 17; enemy.style.flexShrink = 0;
+            enemy.style.height = 15; enemy.style.flexShrink = 0;
             enemy.style.whiteSpace = WhiteSpace.NoWrap;
             enemy.style.unityTextAlign = TextAnchor.MiddleCenter;
-            SetRadius(enemy, 8);
+            SetRadius(enemy, 7);
             SetBorder(enemy, 1f, new Color(1.00f, 0.36f, 0.42f, 0.55f));
             enemy.style.display = DisplayStyle.None;
             titleRow.Add(enemy);
@@ -735,10 +767,10 @@ namespace PlanetDiscover.Presentation.UI
             distCol.style.flexShrink = 0;
             distCol.style.alignItems = Align.FlexEnd;
             distCol.style.justifyContent = Justify.Center;
-            distCol.style.marginLeft = 6;
+            distCol.style.marginLeft = 4;
             var distLbl = AtlasDistLabel(new Color(0.78f, 0.90f, 1.00f));
             var etaLbl = AtlasDistLabel(new Color(0.56f, 0.72f, 0.90f));
-            etaLbl.style.fontSize = 9.5f;
+            etaLbl.style.fontSize = 9f;
             etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
             etaLbl.style.marginTop = 1;
             distCol.Add(distLbl);
@@ -851,6 +883,22 @@ namespace PlanetDiscover.Presentation.UI
                 pw.Ship.Position, body.Position, body.Velocity, arrivalR, effectiveSpeed);
         }
 
+        private static float ComputeBlackHoleEtaSeconds(SpaceFlightPhysicsWorld pw, BlackHolePhysicsBody bh, float dist3D, float cruiseSpeed)
+        {
+            if (pw == null || bh == null) return 0f;
+            float safeRim = Mathf.Max(bh.NoEscapeCaptureRadius, bh.AccretionOuterRadius) * 1.15f;
+            if (safeRim <= 0f) safeRim = bh.EventHorizonRadius * 2f;
+            float effectiveSpeed = cruiseSpeed;
+            if (dist3D > 1e-3f)
+            {
+                CosmicVec3 toT = bh.Position - pw.Ship.Position;
+                float shipRadial = CosmicQuat.Dot(pw.Ship.Velocity, toT * (1f / dist3D));
+                if (shipRadial > effectiveSpeed) effectiveSpeed = shipRadial;
+            }
+            return SpaceAutopilotRules.ComputeRelativeClosingEtaSeconds(
+                pw.Ship.Position, bh.Position, bh.Velocity, safeRim, effectiveSpeed);
+        }
+
         private static string FormatEtaSafe(float eta)
         {
             return float.IsInfinity(eta) || float.IsNaN(eta) ? "--" : UniverseStarMapRules.FormatEta(eta);
@@ -867,7 +915,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_flightCtrl?.PhysicsWorld == null) return;
             var pw = _flightCtrl.PhysicsWorld;
             string selId = pw.SelectedTargetBodyId;
+            var lang = GameSettingsManager.CurrentLanguage;
             bool en = AtlasEnglish;
+            bool hasUss = _starAtlasModalStyleSheet != null;
             float cruiseV = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
 
             for (int i = 0; i < pw.Bodies.Count; i++)
@@ -892,8 +942,15 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 bool selected = string.Equals(b.BodyId, selId, StringComparison.OrdinalIgnoreCase);
-                Color borderCol = selected ? new Color(1.00f, 0.82f, 0.26f, 0.96f) : new Color(0.24f, 0.56f, 0.80f, 0.35f);
-                SetBorder(entry.RowBtn, selected ? 1.8f : 1.0f, borderCol);
+                if (hasUss)
+                {
+                    entry.RowBtn.EnableInClassList("sa-row--selected", selected);
+                }
+                else
+                {
+                    Color borderCol = selected ? new Color(1.00f, 0.82f, 0.26f, 0.96f) : new Color(0.24f, 0.56f, 0.80f, 0.35f);
+                    SetBorder(entry.RowBtn, selected ? 1.8f : 1.0f, borderCol);
+                }
 
                 if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(b.BodyId))
                     ApplyTerraNovaRadarGate(entry.RowBtn, entry.NameLbl, b.BodyId, b.Name, selected);
@@ -920,13 +977,20 @@ namespace PlanetDiscover.Presentation.UI
                         bool showPending = isCentralBase && pendingXp > 0L;
                         statusLbl.style.display = showPending ? DisplayStyle.Flex : DisplayStyle.None;
                         if (showPending)
-                            statusLbl.text = $"+{pendingXp:N0} XP";
+                            statusLbl.text = $"+{SpaceUniverseStarMapView.FormatLocaleInteger(pendingXp, lang)} XP";
                     }
 
                     bool selected = string.Equals(h.BodyId, selId, StringComparison.OrdinalIgnoreCase);
-                    bool isCentral = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
-                    Color baseBorder = isCentral ? new Color(0.24f, 0.96f, 0.88f, 0.72f) : new Color(1.00f, 0.80f, 0.30f, 0.55f);
-                    SetBorder(entry.RowBtn, selected ? 2.0f : 1.1f, selected ? new Color(1.00f, 0.88f, 0.36f, 0.98f) : baseBorder);
+                    if (hasUss)
+                    {
+                        entry.RowBtn.EnableInClassList("sa-row--selected", selected);
+                    }
+                    else
+                    {
+                        bool isCentral = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                        Color baseBorder = isCentral ? new Color(0.24f, 0.96f, 0.88f, 0.72f) : new Color(1.00f, 0.80f, 0.30f, 0.55f);
+                        SetBorder(entry.RowBtn, selected ? 2.0f : 1.1f, selected ? new Color(1.00f, 0.88f, 0.36f, 0.98f) : baseBorder);
+                    }
                 }
             }
 
@@ -936,7 +1000,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (bh == null) continue;
                 if (!_blackHoleRadarRows.TryGetValue(bh.BodyId, out var entry)) continue;
                 float d = CosmicVec3.Distance(pw.Ship.Position, bh.Position);
-                entry.DistLbl.text = FormatSpaceDistance(d);
+                entry.DistLbl.text = UniverseStarMapRules.FormatDistance(d, en);
+                if (_blackHoleRadarEtaLbls.TryGetValue(bh.BodyId, out var bhEtaLbl))
+                    bhEtaLbl.text = "ETA " + FormatEtaSafe(ComputeBlackHoleEtaSeconds(pw, bh, d, cruiseV));
             }
 
             var wps = StarMapAtlasRules.GetCampaignWaypoints();
@@ -1204,7 +1270,7 @@ namespace PlanetDiscover.Presentation.UI
                 && resourcePath.IndexOf("gold", StringComparison.OrdinalIgnoreCase) >= 0;
             btn.style.backgroundColor = isGold
                 ? new Color(0.31f, 0.21f, 0.06f, 0.96f)
-                : new Color(0.05f, 0.13f, 0.24f, 0.95f);
+                : new Color(0.047f, 0.047f, 0.055f, 0.95f);
             SetBorder(btn, isGold ? 1.5f : 1.2f, isGold
                 ? new Color(0.98f, 0.84f, 0.46f, 0.94f)
                 : new Color(0.36f, 0.78f, 0.96f, 0.64f));
@@ -1228,12 +1294,12 @@ namespace PlanetDiscover.Presentation.UI
             b.style.flexShrink = 0;
             if (!hasUss)
             {
-                b.style.height = 26;
-                b.style.fontSize = 10;
+                b.style.height = 25;
+                b.style.fontSize = 9;
                 b.style.unityFontStyleAndWeight = FontStyle.Bold;
                 b.style.paddingTop = 0; b.style.paddingBottom = 0;
-                b.style.paddingLeft = 10; b.style.paddingRight = 10;
-                b.style.marginLeft = 0; b.style.marginRight = 5; b.style.marginTop = 0; b.style.marginBottom = 4;
+                b.style.paddingLeft = 7; b.style.paddingRight = 7;
+                b.style.marginLeft = 0; b.style.marginRight = 4; b.style.marginTop = 0; b.style.marginBottom = 4;
                 SetRadius(b, 13);
             }
             b.userData = filter;
@@ -1256,12 +1322,13 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var b = _atlasChips[i];
                 bool on = b.userData is StarMapFilter f && f == _atlasFilter;
-                if (hasUss && !on)
+                if (hasUss)
                 {
                     ClearInlineButtonBoxColors(b);
+                    b.EnableInClassList("sa-chip--active", on);
                     continue;
                 }
-                b.style.backgroundColor = on ? new Color(0.40f, 0.30f, 0.06f, 0.95f) : new Color(0.04f, 0.10f, 0.20f, 0.92f);
+                b.style.backgroundColor = on ? new Color(0.173f, 0.133f, 0.039f, 0.96f) : new Color(0.039f, 0.039f, 0.047f, 0.94f);
                 b.style.color = on ? new Color(1.00f, 0.90f, 0.56f) : new Color(0.74f, 0.88f, 1.00f);
                 SetBorder(b, 1f, on ? AtlasGold : new Color(0.30f, 0.66f, 0.90f, 0.45f));
             }
@@ -1392,12 +1459,13 @@ namespace PlanetDiscover.Presentation.UI
                 long pendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
                     ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
                     : 0L;
+                string xpFormatted = SpaceUniverseStarMapView.FormatLocaleInteger(pendingXp, GameSettingsManager.CurrentLanguage);
                 int idxBase = 0;
                 SetDetailRow(ref idxBase, en ? "Role" : "Função",
                     en ? "<color=#7CF0E0>Central Base & Checkpoint</color>" : "<color=#7CF0E0>Base Central & Checkpoint</color>");
                 SetDetailRow(ref idxBase, en ? "Session XP" : "XP da sessão",
                     pendingXp > 0L
-                        ? (en ? $"<color=#FFD866>+{pendingXp:N0} XP at risk (unsaved)</color>" : $"<color=#FFD866>+{pendingXp:N0} XP em risco (não salvo)</color>")
+                        ? (en ? $"<color=#FFD866>+{xpFormatted} XP at risk (unsaved)</color>" : $"<color=#FFD866>+{xpFormatted} XP em risco (não salvo)</color>")
                         : (en ? "<color=#7CF0C8>All XP consolidated</color>" : "<color=#7CF0C8>Todo XP consolidado</color>"));
                 SetDetailRow(ref idxBase, en ? "Status" : "Estado",
                     en ? "Roaming in orbital cruise" : "Vagando em órbita espacial");
@@ -1409,7 +1477,7 @@ namespace PlanetDiscover.Presentation.UI
                 _atlasTravelBtn.text = engagedHere
                     ? (en ? "RETURNING TO BASE..." : "RETORNANDO À BASE...")
                     : (pendingXp > 0L
-                        ? (en ? $"RETURN & SAVE +{pendingXp:N0} XP" : $"RETORNAR E SALVAR +{pendingXp:N0} XP")
+                        ? (en ? $"RETURN & SAVE +{xpFormatted} XP" : $"RETORNAR E SALVAR +{xpFormatted} XP")
                         : (en ? "RETURN TO MOTHERSHIP" : "RETORNAR À NAVE-MÃE"));
                 _atlasTravelBtn.SetEnabled(!engagedHere);
                 return;

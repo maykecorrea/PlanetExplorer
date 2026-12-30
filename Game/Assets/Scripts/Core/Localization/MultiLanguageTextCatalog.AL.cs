@@ -977,7 +977,40 @@ namespace PlanetDiscover.Core
             ["Olho do Astrolábio (Pet)"] = "Auge des Astrolabiums (Begleiter)",
             ["Pantera Singular (Pet)"] = "Singulärer Panther (Begleiter)",
             ["Quelônio Cidadela (Pet)"] = "Zitadellen-Schildkröte (Begleiter)",
-            ["Valquíria da Armada (Pet)"] = "Flotten-Walküre (Begleiter)"
+            ["Valquíria da Armada (Pet)"] = "Flotten-Walküre (Begleiter)",
+
+            // Inventar-Ressourcen (Kopfzeile)
+            ["Orgânicos"] = "Organik",
+            ["Minerais"] = "Mineralien",
+            ["Pó de Estrela"] = "Sternenstaub",
+            ["Matéria Orgânica"] = "Organische Materie",
+            ["Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)"] = "Sternenstaub — zum Aufwerten der Waffenstufe (+0 → +17)",
+
+            // Hangar-Filter & Sternenatlas-Schaltflächen
+            ["TODAS"] = "ALLE",
+            ["ANU"] = "ANU",
+            ["ARCONTE"] = "ARCHON",
+            ["CAÇA"] = "JÄGER",
+            ["PESADA"] = "SCHWER",
+            ["RAIL/MÍSS."] = "RAIL/RAK.",
+            ["NAVE"] = "SCHIFF",
+            ["TUDO"] = "ALLES",
+            ["REAL"] = "REAL",
+
+            // Weltraum-Warnmeldungen (HUD)
+            ["HORIZONTE DE EVENTOS! FORÇA DE MARÉ EXTREMA — USE DOBRA ESPACIAL [TAB] AGORA!"] = "EREIGNISHORIZONT! EXTREME GEZEITENKRAFT — WARP-ANTRIEB [TAB] JETZT AKTIVIEREN!",
+            ["HORIZONTE DE EVENTOS"] = "EREIGNISHORIZONT",
+            ["ARMADILHA GRAVITACIONAL"] = "SCHWERKRAFTFALLE",
+            ["ALERTA SINGULARIDADE"] = "SINGULARITÄTSALARM",
+            ["COMETA"] = "KOMET",
+            ["IMPACTO DE COMETA DETECTADO! (-25% ESCUDO / CASCO)"] = "KOMETENEINSCHLAG ERKANNT! (-25% SCHILD / HÜLLE)",
+            ["SOBRECARGA NA ARMA"] = "WAFFENÜBERLAST",
+            ["COMBUSTÍVEL DE DOBRA"] = "WARP-TREIBSTOFF",
+            ["COMBUSTÍVEL DE DOBRA ZERADO (0%) — AGUARDE RECARGA OU USE RESGATE DE EMERGÊNCIA!"] = "WARP-TREIBSTOFF LEER (0%) — AUF AUFLADUNG WARTEN ODER NOTFALL-BERGUNG NUTZEN!",
+            ["ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE"] = "WARNUNG: WENIG WARP-TREIBSTOFF · KOLLAPS STEHT BEVOR",
+            ["TEMPESTADE TÉRMICA"] = "THERMISCHER STURM",
+            ["TEMPESTADE MAGNÉTICA"] = "MAGNETSTURM",
+            ["LIMITE ATMOSFÉRICO"] = "ATMOSPHÄRENGRENZE"
         };
 
         private static readonly RegexRule[] TemplatesAl =
@@ -1031,12 +1064,34 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^(\d+)\.\s*Equipar na Mão Esquerda$", "$1. In linker Hand ausrüsten"),
             new RegexRule(@"^(\d+)\.\s*Ver na Aba Equip\.$", "$1. Im Tab Ausrüst. ansehen"),
             new RegexRule(@"^(\d+)\.\s*Descartar Pilha \(×(\d+)\)$", "$1. Stapel wegwerfen (×$2)"),
-            new RegexRule(@"^(\d+)\.\s*Descartar \(1x\)$", "$1. Wegwerfen (1×)"),
+            new RegexRule(@"^(\d+)\.\s*Descartar Pilha \((\d+)[x×]\)$", "$1. Stapel wegwerfen (×$2)"),
+            new RegexRule(@"^Descartar Pilha \(×(\d+)\)$", "Stapel wegwerfen (×$1)"),
+            new RegexRule(@"^Descartar Pilha \((\d+)[x×]\)$", "Stapel wegwerfen (×$1)"),
+            new RegexRule(@"^(\d+)\.\s*Descartar \(1[x×]\)$", "$1. Wegwerfen (1×)"),
+            new RegexRule(@"^Descartar \(1[x×]\)$", "Wegwerfen (1×)"),
             new RegexRule(@"^(\d+)\.\s*Descartar$", "$1. Wegwerfen"),
             new RegexRule(@"^(\d+)\.\s*Equipar$", "$1. Ausrüsten"),
             new RegexRule(@"^(\d+)\.\s*Utilizar$", "$1. Verwenden"),
             new RegexRule(@"^(\d+)\.\s*Uso Rápido$", "$1. Schnellzugriff"),
             new RegexRule(@"^(\d+)\.\s*Encaixar Gema$", "$1. Edelstein einsetzen"),
+            // Inventar-Ressourcen (Kopfzeile)
+            new RegexRule(@"^\+(.+?)\s+Orgânicos$", "+$1 Organik"),
+            new RegexRule(@"^(.+?)\s+Orgânicos$", "$1 Organik"),
+            new RegexRule(@"^\+(.+?)\s+Minerais$", "+$1 Mineralien"),
+            new RegexRule(@"^(.+?)\s+Minerais$", "$1 Mineralien"),
+            new RegexRule(@"^\+(.+?)\s+Pó de Estrela$", "+$1 Sternenstaub"),
+            new RegexRule(@"^(.+?)\s+Pó de Estrela$", "$1 Sternenstaub"),
+            new RegexRule(@"^Pó de Estrela:\s*(.+)$", "Sternenstaub: $1"),
+            // Weltraum-Warnmeldungen (HUD)
+            new RegexRule(@"^ARMADILHA GRAVITACIONAL \((.+?) · MAG (.+?)\) — FUGA APENAS COM DOBRA \[TAB\]!$", "SCHWERKRAFTFALLE ($1 · MAG $2) — FLUCHT NUR PER WARP [TAB]!"),
+            new RegexRule(@"^ALERTA SINGULARIDADE:\s*(.+?) \((.+?) · MAG (.+?)\)!$", "SINGULARITÄTSALARM: $1 ($2 · MAG $3)!"),
+            new RegexRule(@"^PERIGO: COMETA EM ROTA DE COLISÃO \((.+?) · (.+?)\)!$", "GEFAHR: KOMET AUF KOLLISIONSKURS ($1 · $2)!"),
+            new RegexRule(@"^(?:SOBRECARGA|SURCHARGE|ÜBERLAST|过载|حمل زائد|OVERLOAD) NA ARMA:\s*(.+?) \((\d+%)\) — RESFRIAMENTO LENTO ATÉ 100%!$", "WAFFENÜBERLAST: $1 ($2) — LANGSAME ABKÜHLUNG BIS 100%!"),
+            new RegexRule(@"^ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO \((\d+%)\) — COLAPSO IMINENTE!$", "WARNUNG: KRITISCHER WARP-TREIBSTOFF ($1) — KOLLAPS STEHT BEVOR!"),
+            new RegexRule(@"^AVISO PREVENTIVO: COMBUSTÍVEL DE DOBRA BAIXO \((\d+%)\) — RECARREGUE ANTES DE VIAJAR!$", "VORWARNUNG: WENIG WARP-TREIBSTOFF ($1) — VOR DEM SPRUNG AUFTANKEN!"),
+            new RegexRule(@"^TEMPESTADE TÉRMICA & MAGNÉTICA SOLAR \(MAG (.+?) · GRAV (.+?)\) — CAMPO DE FORÇA ATIVO!$", "SOLARER THERMO- & MAGNETSTURM (MAG $1 · GRAV $2) — KRAFTFELD AKTIV!"),
+            new RegexRule(@"^TEMPESTADE MAGNÉTICA SOLAR ATIVA · CAMPO (.+?) \(SOL HÉLIOS-ANU\)$", "SOLARER MAGNETSTURM AKTIV · FELD $1 (SONNE HELIOS-ANU)"),
+            new RegexRule(@"^LIMITE ATMOSFÉRICO DE\s+(.+?)\s*—\s*REPULSOR ATIVO$", "ATMOSPHÄRENGRENZE VON $1 — REPULSOR AKTIV"),
             new RegexRule(@"^Qtd(?:e)?:\s*×(\d+)\s*·\s*(.+?) kg\s*·\s*Venda:\s*(.+?) (?:SOB|Soberanos)$", "Anz.: ×$1  ·  $2 kg  ·  Verkauf: $3 SOB"),
             new RegexRule(@"^Qtd(?:e)?:\s*×(\d+)\s*·\s*0[.,]0+\s*kg\s*·\s*0\s*(?:espaços|esp\.|slots|empl\.|Plätze)$", "Anz.: ×$1  ·  0,0 kg · 0 Plätze"),
             new RegexRule(@"^Qtd(?:e)?:\s*×(\d+)\s*·\s*0\s*kg\s*·\s*0\s*(?:espaços|esp\.|slots|empl\.|Plätze)$", "Anz.: ×$1  ·  0 kg · 0 Plätze"),

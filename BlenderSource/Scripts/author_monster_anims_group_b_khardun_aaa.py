@@ -85,6 +85,17 @@ def wave_cos(u, cycles=1.0, phase=0.0):
     return math.cos(TAU * (u * cycles + phase))
 
 
+def flap_wave(u, cycles=1.0, lag_rad=0.0):
+    """Organic wing stroke with brisk power downstroke and loftier recovery upstroke."""
+    ph = TAU * (u * cycles) - lag_rad
+    return math.sin(ph) + 0.16 * math.sin(2.0 * ph - 0.50)
+
+
+def feather_wave(u, cycles=1.0, lag_rad=0.0):
+    """Leading-edge pitch/feathering synchronized with stroke velocity."""
+    return math.cos(TAU * (u * cycles) - lag_rad)
+
+
 def tri_env(u):
     """Zero-at-endpoints envelope for one-shot damped oscillations (u in [0,1])."""
     return math.sin(math.pi * clamp01(u))
@@ -1074,104 +1085,158 @@ def build_dragao_tres_cabecas(rig):
 
 
 # ---------------------------------------------------------------------------
-# 7. monster_dragaozinho_cristal (8 bones: Root, Neck, Head, Wing_L/R, Tail, Leg_L/R) — Flyer!
+# 7. monster_dragaozinho_cristal (12 bones w/ Wing_{L,R}_{Shoulder,Mid,Tip}) — Flyer!
 # ---------------------------------------------------------------------------
+def _wings_sym_3seg(sh_rx, sh_ry, sh_rz, md_rx, md_ry, md_rz, tp_rx, tp_ry, tp_rz):
+    return {
+        "Wing_L_Shoulder": (sh_rx, sh_ry, sh_rz),
+        "Wing_R_Shoulder": (sh_rx, -sh_ry, -sh_rz),
+        "Wing_L_Mid":      (md_rx, md_ry, md_rz),
+        "Wing_R_Mid":      (md_rx, -md_ry, -md_rz),
+        "Wing_L_Tip":      (tp_rx, tp_ry, tp_rz),
+        "Wing_R_Tip":      (tp_rx, -tp_ry, -tp_rz),
+    }
+
+
 def build_dragaozinho_cristal(rig):
     clips = []
 
     def idle(u):
-        # Smooth figure-8 hover + graceful 2-cycle wingbeats with phase lag + inquisitive head + trailing tail!
-        flap = wave_sin(u, 2.0)
+        f0 = flap_wave(u, 2.0, 0.00)
+        f1 = flap_wave(u, 2.0, 0.38)
+        f2 = flap_wave(u, 2.0, 0.76)
+        fe0 = feather_wave(u, 2.0, 0.00)
+        fe1 = feather_wave(u, 2.0, 0.38)
+        fe2 = feather_wave(u, 2.0, 0.76)
         dz = 0.14 + 0.10 * wave_sin(u, 2.0, -0.14)
         dx = 0.05 * wave_sin(u, 1.0)
         dy = 0.04 * wave_cos(u, 2.0)
-        return {
+        p = {
             "Root": (4.0 * wave_sin(u, 2.0, -0.2), 5.0 * wave_sin(u, 1.0), 6.0 * wave_sin(u, 1.0, 0.2), dx, dy, dz),
             "Neck": (-6.0 * wave_sin(u, 2.0, 0.1), 0.0, 12.0 * wave_sin(u, 1.0, 0.15)),
             "Head": (8.0 * wave_sin(u, 2.0, 0.2), -5.0 * wave_sin(u, 1.0, 0.3), 16.0 * wave_sin(u, 1.0, 0.25)),
-            # Wing_L (+X): -ry UP, +ry DOWN;  Wing_R (-X): +ry UP, -ry DOWN
-            "Wing_L": (4.0 * wave_cos(u, 2.0), 34.0 * flap, -8.0 * flap),
-            "Wing_R": (4.0 * wave_cos(u, 2.0), -34.0 * flap, 8.0 * flap),
             "Tail": (10.0 * wave_sin(u, 2.0, -0.35), 0.0, 14.0 * wave_sin(u, 1.0, 0.35)),
             "Leg_L": (16.0 + 6.0 * wave_sin(u, 2.0, -0.25), -5.0, 0.0),
             "Leg_R": (16.0 + 6.0 * wave_sin(u, 2.0, -0.25), 5.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            6.0 * fe0,  6.0 + 26.0 * f0, -6.0 * f0,
+            7.0 * fe1,  2.0 + 19.0 * f1, -5.0 * f1,
+            8.0 * fe2, -2.0 + 23.0 * f2, -6.0 * f2,
+        ))
+        return p
 
     def walk(u):
-        # Sweeping forward-pitched flight strokes!
-        flap = wave_sin(u, 1.0)
-        return {
+        f0 = flap_wave(u, 1.0, 0.00)
+        f1 = flap_wave(u, 1.0, 0.40)
+        f2 = flap_wave(u, 1.0, 0.80)
+        fe0 = feather_wave(u, 1.0, 0.00)
+        fe1 = feather_wave(u, 1.0, 0.40)
+        fe2 = feather_wave(u, 1.0, 0.80)
+        p = {
             "Root": (14.0 + 5.0 * wave_sin(u, 1.0, -0.2), 6.0 * wave_sin(u, 1.0), 4.0 * wave_cos(u, 1.0),
                      0.0, -0.04 * wave_cos(u, 1.0), 0.14 + 0.10 * wave_sin(u, 1.0, -0.2)),
-            "Neck": (-10.0 + 4.0 * flap, 0.0, 0.0),
-            "Head": (-6.0 - 4.0 * flap, 0.0, 0.0),
-            "Wing_L": (8.0 * wave_cos(u, 1.0), 46.0 * flap, -10.0 * flap),
-            "Wing_R": (8.0 * wave_cos(u, 1.0), -46.0 * flap, 10.0 * flap),
+            "Neck": (-10.0 + 4.0 * f0, 0.0, 0.0),
+            "Head": (-6.0 - 4.0 * f0, 0.0, 0.0),
             "Tail": (12.0 * wave_sin(u, 1.0, -0.35), 0.0, 12.0 * wave_sin(u, 1.0)),
-            "Leg_L": (34.0 + 5.0 * flap, -6.0, 0.0),
-            "Leg_R": (34.0 + 5.0 * flap, 6.0, 0.0),
+            "Leg_L": (34.0 + 5.0 * f0, -6.0, 0.0),
+            "Leg_R": (34.0 + 5.0 * f0, 6.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            9.0 * fe0, 10.0 + 34.0 * f0, -8.0 * f0,
+            10.0 * fe1, 4.0 + 22.0 * f1, -6.0 * f1,
+            11.0 * fe2, 0.0 + 26.0 * f2, -7.0 * f2,
+        ))
+        return p
 
     def attack(u):
-        wind = seg_pulse(u, 0.0, 0.34, 0.54)
-        dive = seg_pulse(u, 0.36, 0.56, 0.88)
-        return {
-            "Root": (-18.0 * wind + 24.0 * dive, 0.0, 0.0, 0.0, 0.16 * wind - 0.30 * dive, 0.22 * wind - 0.10 * dive),
-            "Neck": (-20.0 * wind + 30.0 * dive, 0.0, 0.0),
-            "Head": (-14.0 * wind + 24.0 * dive, 0.0, 0.0),
-            "Wing_L": (0.0, -44.0 * wind + 36.0 * dive, -12.0 * wind),
-            "Wing_R": (0.0, 44.0 * wind - 36.0 * dive, 12.0 * wind),
-            "Tail": (16.0 * wind - 22.0 * dive, 0.0, 0.0),
-            "Leg_L": (20.0 * wind - 18.0 * dive, 0.0, 0.0),
-            "Leg_R": (20.0 * wind - 18.0 * dive, 0.0, 0.0),
+        lag1, lag2 = 0.06, 0.12
+        w0 = seg_pulse(u, 0.00, 0.32, 0.54)
+        d0 = seg_pulse(u, 0.34, 0.54, 0.86)
+        w1 = seg_pulse(u, 0.00 + lag1 * 0.5, 0.32 + lag1, 0.54 + lag1)
+        d1 = seg_pulse(u, 0.34 + lag1 * 0.7, 0.54 + lag1, 0.86 + lag1 * 0.5)
+        w2 = seg_pulse(u, 0.00 + lag2 * 0.5, 0.32 + lag2, 0.54 + lag2)
+        d2 = seg_pulse(u, 0.34 + lag2 * 0.7, 0.54 + lag2, 0.90 + lag2 * 0.5)
+        p = {
+            "Root": (-18.0 * w0 + 24.0 * d0, 0.0, 0.0, 0.0, 0.16 * w0 - 0.30 * d0, 0.22 * w0 - 0.10 * d0),
+            "Neck": (-20.0 * w0 + 30.0 * d0, 0.0, 0.0),
+            "Head": (-14.0 * w0 + 24.0 * d0, 0.0, 0.0),
+            "Tail": (16.0 * w0 - 22.0 * d0, 0.0, 0.0),
+            "Leg_L": (20.0 * w0 - 18.0 * d0, 0.0, 0.0),
+            "Leg_R": (20.0 * w0 - 18.0 * d0, 0.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            -6.0 * w0 + 10.0 * d0, -34.0 * w0 + 32.0 * d0, -10.0 * w0 + 6.0 * d0,
+            -8.0 * w1 + 10.0 * d1, -20.0 * w1 + 24.0 * d1,  -6.0 * w1 + 6.0 * d1,
+            -10.0 * w2 + 12.0 * d2, -22.0 * w2 + 28.0 * d2, -8.0 * w2 + 8.0 * d2,
+        ))
+        return p
 
     def skill(u):
-        # CrystalBreath: ascend flaring wings wide & inhaling -> dive forward spraying crystal frost breath
-        rise = seg_pulse(u, 0.0, 0.36, 0.54)
-        breath = seg_hold(u, 0.40, 0.48, 0.78, 0.96)
+        rise = seg_pulse(u, 0.0, 0.34, 0.54)
+        breath = seg_hold(u, 0.38, 0.46, 0.78, 0.96)
         pulse = wave_sin(u, 5.0) * breath
-        return {
+        p0 = flap_wave(u, 4.0, 0.00) * breath
+        p1 = flap_wave(u, 4.0, 0.38) * breath
+        p2 = flap_wave(u, 4.0, 0.76) * breath
+        r1 = seg_pulse(u, 0.03, 0.38, 0.58)
+        r2 = seg_pulse(u, 0.06, 0.42, 0.62)
+        p = {
             "Root": (-22.0 * rise + 22.0 * breath, 6.0 * pulse, 8.0 * pulse,
                      0.0, 0.16 * rise - 0.26 * breath, 0.36 * rise + 0.14 * breath),
             "Neck": (-26.0 * rise + 30.0 * breath, 0.0, 14.0 * pulse),
             "Head": (-18.0 * rise + 24.0 * breath, 0.0, 10.0 * pulse),
-            "Wing_L": (-10.0 * rise, -52.0 * rise + 28.0 * breath + 16.0 * pulse, -14.0 * rise),
-            "Wing_R": (-10.0 * rise, 52.0 * rise - 28.0 * breath - 16.0 * pulse, 14.0 * rise),
             "Tail": (18.0 * rise - 16.0 * breath, 0.0, -18.0 * pulse),
             "Leg_L": (28.0 * rise + 18.0 * breath, 0.0, 0.0),
             "Leg_R": (28.0 * rise + 18.0 * breath, 0.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            -10.0 * rise + 8.0 * p0, -38.0 * rise + 20.0 * breath + 22.0 * p0, -12.0 * rise,
+            -8.0 * r1 + 9.0 * p1,  -22.0 * r1 + 14.0 * breath + 18.0 * p1,  -6.0 * r1,
+            -8.0 * r2 + 10.0 * p2, -24.0 * r2 + 16.0 * breath + 22.0 * p2,  -8.0 * r2,
+        ))
+        return p
 
     def hit(u):
         env = seg_pulse(u, 0.0, 0.24, 1.0)
-        sh = wave_sin(u, 3.5) * (1.0 - smooth01(u))
-        return {
-            "Root": (-20.0 * env, 14.0 * sh, -12.0 * env, 0.0, 0.14 * env, 0.10 - 0.06 * env),
-            "Neck": (-16.0 * env, 10.0 * sh, 12.0 * sh),
-            "Head": (-18.0 * env, 12.0 * sh, -14.0 * sh),
-            "Wing_L": (0.0, -28.0 * env + 18.0 * sh, 0.0),
-            "Wing_R": (0.0, 28.0 * env - 18.0 * sh, 0.0),
-            "Tail": (16.0 * env, 0.0, 18.0 * sh),
+        sh0 = math.sin(TAU * u * 3.0) * (1.0 - smooth01(u))
+        sh1 = math.sin(TAU * u * 3.0 - 0.38) * (1.0 - smooth01(u)) * env
+        sh2 = math.sin(TAU * u * 3.0 - 0.76) * (1.0 - smooth01(u)) * env
+        p = {
+            "Root": (-20.0 * env, 14.0 * sh0 * env, -12.0 * env, 0.0, 0.14 * env, 0.10 - 0.06 * env),
+            "Neck": (-16.0 * env, 10.0 * sh0 * env, 12.0 * sh0 * env),
+            "Head": (-18.0 * env, 12.0 * sh0 * env, -14.0 * sh0 * env),
+            "Tail": (16.0 * env, 0.0, 18.0 * sh0 * env),
             "Leg_L": (12.0 * env, 0.0, 0.0),
             "Leg_R": (12.0 * env, 0.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            -6.0 * env, -22.0 * env + 18.0 * sh0 * env, 0.0,
+            -6.0 * env, -16.0 * env + 18.0 * sh1,       0.0,
+            -6.0 * env, -18.0 * env + 22.0 * sh2,       0.0,
+        ))
+        return p
 
     def death(u):
-        # Mid-air stagger -> wings fold inward -> spiral tumble drop to ground!
         stagger = seg_pulse(u, 0.0, 0.18, 0.36)
-        drop = bounce_settle(clamp01((u - 0.14) / 0.86), 0.72, 1.0, 0.08)
-        return {
-            "Root": (-20.0 * stagger + 58.0 * drop, 36.0 * drop + 18.0 * stagger, 28.0 * drop,
-                     0.0, 0.12 * stagger, 0.10 * stagger - 0.36 * drop),
-            "Neck": (-18.0 * stagger + 34.0 * drop, 16.0 * drop, -22.0 * drop),
-            "Head": (-16.0 * stagger + 38.0 * drop, 20.0 * drop, -18.0 * drop),
-            "Wing_L": (-16.0 * drop, 60.0 * drop, 24.0 * drop),
-            "Wing_R": (-16.0 * drop, -60.0 * drop, -24.0 * drop),
-            "Tail": (20.0 * drop, 16.0 * drop, -28.0 * drop),
-            "Leg_L": (34.0 * drop, -18.0 * drop, 0.0),
-            "Leg_R": (34.0 * drop, 18.0 * drop, 0.0),
+        drop0 = bounce_settle(clamp01((u - 0.14) / 0.86), 0.72, 1.0, 0.08)
+        drop1 = bounce_settle(clamp01((u - 0.20) / 0.80), 0.72, 1.0, 0.09)
+        drop2 = bounce_settle(clamp01((u - 0.26) / 0.74), 0.74, 1.0, 0.10)
+        p = {
+            "Root": (-20.0 * stagger + 58.0 * drop0, 36.0 * drop0 + 18.0 * stagger, 28.0 * drop0,
+                     0.0, 0.12 * stagger, 0.10 * stagger - 0.36 * drop0),
+            "Neck": (-18.0 * stagger + 34.0 * drop0, 16.0 * drop0, -22.0 * drop0),
+            "Head": (-16.0 * stagger + 38.0 * drop0, 20.0 * drop0, -18.0 * drop0),
+            "Tail": (20.0 * drop0, 16.0 * drop0, -28.0 * drop0),
+            "Leg_L": (34.0 * drop0, -18.0 * drop0, 0.0),
+            "Leg_R": (34.0 * drop0, 18.0 * drop0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            -12.0 * drop0, -18.0 * stagger + 44.0 * drop0, 18.0 * drop0,
+            -10.0 * drop1, -12.0 * stagger + 28.0 * drop1, 14.0 * drop1,
+             -8.0 * drop2, -14.0 * stagger + 30.0 * drop2, 16.0 * drop2,
+        ))
+        return p
 
     clips.append(bake_action(rig, "idle", 96, idle, True))
     clips.append(bake_action(rig, "walk", 30, walk, True))
@@ -1183,107 +1248,146 @@ def build_dragaozinho_cristal(rig):
 
 
 # ---------------------------------------------------------------------------
-# 8. monster_garca_mecanica (8 bones: Root, Spine, Neck, Head, Wing_L/R, Leg_L/R) — Grounded!
+# 8. monster_garca_mecanica (12 bones w/ Wing_{L,R}_{Shoulder,Mid,Tip}) — Grounded + soaring flaps!
+# Preserves exact .fbx.meta lengths: idle=96, walk=30, attack=32, skill=44, hit=18, death=50
 # ---------------------------------------------------------------------------
 def build_garca_mecanica(rig):
     clips = []
 
     def idle(u):
-        # Grounded clockwork heron: stately neck/head scan + crisp wing preen/twitch (ZERO Root.z lift!)
         br = wave_sin(u, 2.0)
         sw = wave_sin(u, 1.0)
-        preen = seg_pulse(u, 0.35, 0.50, 0.65)
-        return {
+        f0 = 0.5 + 0.5 * flap_wave(u, 2.0, 0.00)
+        f1 = flap_wave(u, 2.0, 0.38)
+        f2 = flap_wave(u, 2.0, 0.76)
+        p = {
             "Root": (2.0 * br, 2.2 * sw, 2.8 * sw, 0.0, 0.0, 0.0),
             "Spine": (4.0 * br, -2.5 * sw, 3.0 * sw),
-            "Neck": (-6.0 * br + 8.0 * preen, 4.0 * sw, 14.0 * wave_sin(u, 1.0, 0.16)),
-            "Head": (8.0 * br - 10.0 * preen, -4.0 * wave_sin(u, 1.0, 0.3), 18.0 * wave_sin(u, 1.0, 0.25)),
-            "Wing_L": (3.0 * br, -16.0 * preen - 4.0 * br, -4.0 * br),
-            "Wing_R": (3.0 * br, 16.0 * preen + 4.0 * br, 4.0 * br),
+            "Neck": (-6.0 * br + 5.0 * f0, 4.0 * sw, 14.0 * wave_sin(u, 1.0, 0.16)),
+            "Head": (8.0 * br - 6.0 * f0, -4.0 * wave_sin(u, 1.0, 0.3), 18.0 * wave_sin(u, 1.0, 0.25)),
             "Leg_L": (-2.0 * br, -2.0 * sw, 0.0),
             "Leg_R": (-2.0 * br, -2.0 * sw, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            -4.0 + 22.0 * f0, -2.0 - 3.0 * f0, -2.0 - 20.0 * f0,
+            -11.0 * f1,        4.0 * f1,        10.0 * f1,
+             12.0 * f2,       -5.0 * f2,       -12.0 * f2,
+        ))
+        return p
 
     def walk(u):
-        # Crisp stalking heron stride + wing balance flaps!
-        p = wave_sin(u, 1.0)
+        ph = wave_sin(u, 1.0)
         c = wave_cos(u, 1.0)
-        return {
-            "Root": (5.0 + 3.0 * abs(p), 4.0 * p, -5.0 * p, 0.02 * p, 0.0, -0.025 * abs(c)),
-            "Spine": (6.0 + 3.0 * abs(c), -3.0 * p, 7.0 * p),
-            "Neck": (10.0 * wave_sin(u, 2.0, -0.15), 0.0, -6.0 * p),
-            "Head": (-10.0 * wave_sin(u, 2.0, -0.15), 0.0, -4.0 * p),
-            "Wing_L": (6.0 * c, -18.0 * abs(p) - 6.0, 0.0),
-            "Wing_R": (6.0 * c, 18.0 * abs(p) + 6.0, 0.0),
-            "Leg_L": (-28.0 * p, 0.0, 0.0),
-            "Leg_R": (28.0 * p, 0.0, 0.0),
+        f0 = 0.5 + 0.5 * flap_wave(u, 1.0, 0.00)
+        f1 = flap_wave(u, 1.0, 0.40)
+        f2 = flap_wave(u, 1.0, 0.80)
+        p = {
+            "Root": (5.0 + 3.0 * abs(ph), 4.0 * ph, -5.0 * ph, 0.02 * ph, 0.0, -0.025 * abs(c)),
+            "Spine": (6.0 + 3.0 * abs(c), -3.0 * ph, 7.0 * ph),
+            "Neck": (10.0 * wave_sin(u, 2.0, -0.15), 0.0, -6.0 * ph),
+            "Head": (-10.0 * wave_sin(u, 2.0, -0.15), 0.0, -4.0 * ph),
+            "Leg_L": (-28.0 * ph, 0.0, 0.0),
+            "Leg_R": (28.0 * ph, 0.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            -4.0 + 24.0 * f0, -2.0 - 4.0 * f0, -2.0 - 22.0 * f0,
+            -12.0 * f1,        4.0 * f1,        11.0 * f1,
+             13.0 * f2,       -5.0 * f2,       -13.0 * f2,
+        ))
+        return p
 
     def attack(u):
-        # Draw neck back like a coiled spring -> piercing beak jab forward!
-        wind = seg_pulse(u, 0.0, 0.34, 0.52)
-        jab = seg_pulse(u, 0.36, 0.52, 0.86)
-        return {
-            "Root": (-10.0 * wind + 14.0 * jab, 0.0, 0.0, 0.0, 0.14 * wind - 0.24 * jab, 0.0),
-            "Spine": (-12.0 * wind + 18.0 * jab, 0.0, 0.0),
-            "Neck": (-30.0 * wind + 50.0 * jab, 0.0, 0.0),
-            "Head": (-18.0 * wind + 34.0 * jab, 0.0, 0.0),
-            "Wing_L": (-10.0 * wind, -36.0 * wind + 26.0 * jab, -10.0 * wind),
-            "Wing_R": (-10.0 * wind, 36.0 * wind - 26.0 * jab, 10.0 * wind),
-            "Leg_L": (-14.0 * wind - 14.0 * jab, 0.0, 0.0),
-            "Leg_R": (12.0 * wind + 12.0 * jab, 0.0, 0.0),
+        w0 = seg_pulse(u, 0.00, 0.34, 0.54)
+        j0 = seg_pulse(u, 0.36, 0.54, 0.88)
+        w1 = seg_pulse(u, 0.03, 0.38, 0.58)
+        j1 = seg_pulse(u, 0.39, 0.58, 0.90)
+        w2 = seg_pulse(u, 0.06, 0.42, 0.62)
+        j2 = seg_pulse(u, 0.42, 0.62, 0.94)
+        p = {
+            "Root": (-10.0 * w0 + 14.0 * j0, 0.0, 0.0, 0.0, 0.14 * w0 - 0.24 * j0, 0.0),
+            "Spine": (-12.0 * w0 + 18.0 * j0, 0.0, 0.0),
+            "Neck": (-30.0 * w0 + 50.0 * j0, 0.0, 0.0),
+            "Head": (-18.0 * w0 + 34.0 * j0, 0.0, 0.0),
+            "Leg_L": (-14.0 * w0 - 14.0 * j0, 0.0, 0.0),
+            "Leg_R": (12.0 * w0 + 12.0 * j0, 0.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            20.0 * w0 - 10.0 * j0, -4.0 * w0, -24.0 * w0 + 2.0 * j0,
+            -12.0 * w1 + 14.0 * j1, 4.0 * w1,  12.0 * w1 - 12.0 * j1,
+             14.0 * w2 - 14.0 * j2,-5.0 * w2, -14.0 * w2 + 12.0 * j2,
+        ))
+        return p
 
     def skill(u):
-        # AerialDive: soar upward spreading wings wide -> steep beak-first swooping dive -> pull up settle!
-        rise = seg_pulse(u, 0.0, 0.36, 0.54)
-        dive = seg_pulse(u, 0.42, 0.62, 0.94)
-        return {
-            "Root": (-22.0 * rise + 34.0 * dive, 8.0 * wave_sin(u, 2.0) * dive, 0.0,
-                     0.0, 0.18 * rise - 0.34 * dive, 0.48 * rise - 0.04 * dive),
-            "Spine": (-16.0 * rise + 22.0 * dive, 0.0, 0.0),
-            "Neck": (-22.0 * rise + 34.0 * dive, 0.0, 0.0),
-            "Head": (-14.0 * rise + 24.0 * dive, 0.0, 0.0),
-            "Wing_L": (0.0, -56.0 * rise + 34.0 * dive, -12.0 * rise),
-            "Wing_R": (0.0, 56.0 * rise - 34.0 * dive, 12.0 * rise),
-            "Leg_L": (34.0 * rise + 28.0 * dive, 0.0, 0.0),
-            "Leg_R": (34.0 * rise + 28.0 * dive, 0.0, 0.0),
+        r0 = seg_pulse(u, 0.00, 0.34, 0.56)
+        d0 = seg_pulse(u, 0.40, 0.62, 0.94)
+        r1 = seg_pulse(u, 0.03, 0.38, 0.60)
+        d1 = seg_pulse(u, 0.43, 0.66, 0.95)
+        r2 = seg_pulse(u, 0.06, 0.42, 0.64)
+        d2 = seg_pulse(u, 0.46, 0.70, 0.97)
+        p = {
+            "Root": (-22.0 * r0 + 34.0 * d0, 8.0 * wave_sin(u, 2.0) * d0, 0.0,
+                     0.0, 0.18 * r0 - 0.34 * d0, 0.48 * r0 - 0.04 * d0),
+            "Spine": (-16.0 * r0 + 22.0 * d0, 0.0, 0.0),
+            "Neck": (-22.0 * r0 + 34.0 * d0, 0.0, 0.0),
+            "Head": (-14.0 * r0 + 24.0 * d0, 0.0, 0.0),
+            "Leg_L": (34.0 * r0 + 28.0 * d0, 0.0, 0.0),
+            "Leg_R": (34.0 * r0 + 28.0 * d0, 0.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            22.0 * r0 - 8.0 * d0,  -5.0 * r0 + 4.0 * d0, -26.0 * r0 - 6.0 * d0,
+            -12.0 * r1 + 14.0 * d1, 5.0 * r1,             12.0 * r1 - 12.0 * d1,
+             15.0 * r2 - 14.0 * d2,-6.0 * r2,            -15.0 * r2 + 12.0 * d2,
+        ))
+        return p
 
     def hit(u):
         env = seg_pulse(u, 0.0, 0.24, 1.0)
-        sh = wave_sin(u, 3.5) * (1.0 - smooth01(u))
-        return {
-            "Root": (-14.0 * env, 10.0 * sh, -10.0 * env, 0.0, 0.12 * env, 0.0),
-            "Spine": (-14.0 * env, -6.0 * sh, 8.0 * sh),
-            "Neck": (-22.0 * env, 10.0 * sh, 14.0 * sh),
-            "Head": (-20.0 * env, 14.0 * sh, -16.0 * sh),
-            "Wing_L": (0.0, -28.0 * env + 14.0 * sh, 0.0),
-            "Wing_R": (0.0, 28.0 * env - 14.0 * sh, 0.0),
+        sh0 = math.sin(TAU * u * 3.0) * (1.0 - smooth01(u))
+        sh1 = math.sin(TAU * u * 3.0 - 0.38) * (1.0 - smooth01(u)) * env
+        sh2 = math.sin(TAU * u * 3.0 - 0.76) * (1.0 - smooth01(u)) * env
+        p = {
+            "Root": (-14.0 * env, 10.0 * sh0 * env, -10.0 * env, 0.0, 0.12 * env, 0.0),
+            "Spine": (-14.0 * env, -6.0 * sh0 * env, 8.0 * sh0 * env),
+            "Neck": (-22.0 * env, 10.0 * sh0 * env, 14.0 * sh0 * env),
+            "Head": (-20.0 * env, 14.0 * sh0 * env, -16.0 * sh0 * env),
             "Leg_L": (10.0 * env, 0.0, 0.0),
             "Leg_R": (-12.0 * env, 0.0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            18.0 * env + 14.0 * sh0 * env, 0.0, -20.0 * env - 12.0 * sh0 * env,
+            -10.0 * env - 18.0 * sh1,      0.0,  10.0 * env + 16.0 * sh1,
+             12.0 * env + 18.0 * sh2,      0.0, -12.0 * env - 16.0 * sh2,
+        ))
+        return p
 
     def death(u):
-        # Clockwork seize wobble -> legs fold -> wings flare then droop limp -> long neck crashes down!
         seize = wave_sin(u, 5.0) * seg_pulse(u, 0.0, 0.16, 0.34)
-        fall = bounce_settle(clamp01((u - 0.16) / 0.84), 0.70, 1.0, 0.08)
-        flare = seg_pulse(u, 0.12, 0.32, 0.56)
-        return {
-            "Root": (26.0 * fall + 10.0 * seize, 34.0 * fall + 10.0 * seize, 18.0 * fall,
-                     0.0, 0.06 * seize, -0.44 * fall),
-            "Spine": (24.0 * fall, 14.0 * fall, -12.0 * fall),
-            "Neck": (46.0 * fall + 14.0 * seize, 16.0 * fall, 24.0 * fall),
-            "Head": (32.0 * fall, -16.0 * fall, 20.0 * fall),
-            "Wing_L": (14.0 * fall, -42.0 * flare + 48.0 * fall, -16.0 * fall),
-            "Wing_R": (14.0 * fall, 42.0 * flare - 48.0 * fall, 16.0 * fall),
-            "Leg_L": (-48.0 * fall, -16.0 * fall, 0.0),
-            "Leg_R": (-38.0 * fall, 16.0 * fall, 0.0),
+        f0 = bounce_settle(clamp01((u - 0.16) / 0.84), 0.70, 1.0, 0.08)
+        f1 = bounce_settle(clamp01((u - 0.22) / 0.78), 0.70, 1.0, 0.09)
+        f2 = bounce_settle(clamp01((u - 0.28) / 0.72), 0.72, 1.0, 0.10)
+        fl0 = seg_pulse(u, 0.10, 0.32, 0.56)
+        fl1 = seg_pulse(u, 0.14, 0.36, 0.60)
+        fl2 = seg_pulse(u, 0.18, 0.40, 0.64)
+        p = {
+            "Root": (26.0 * f0 + 10.0 * seize, 34.0 * f0 + 10.0 * seize, 18.0 * f0,
+                     0.0, 0.06 * seize, -0.44 * f0),
+            "Spine": (24.0 * f0, 14.0 * f0, -12.0 * f0),
+            "Neck": (46.0 * f0 + 14.0 * seize, 16.0 * f0, 24.0 * f0),
+            "Head": (32.0 * f0, -16.0 * f0, 20.0 * f0),
+            "Leg_L": (-48.0 * f0, -16.0 * f0, 0.0),
+            "Leg_R": (-38.0 * f0, 16.0 * f0, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            22.0 * fl0 - 8.0 * f0,  -5.0 * f0, -24.0 * fl0 - 16.0 * f0,
+            -14.0 * fl1 + 10.0 * f1, 4.0 * f1,  14.0 * fl1 - 12.0 * f1,
+             16.0 * fl2 - 12.0 * f2,-5.0 * f2, -16.0 * fl2 - 14.0 * f2,
+        ))
+        return p
 
     clips.append(bake_action(rig, "idle", 96, idle, True))
-    clips.append(bake_action(rig, "walk", 32, walk, True))
-    clips.append(bake_action(rig, "attack", 30, attack, True))
+    clips.append(bake_action(rig, "walk", 30, walk, True))
+    clips.append(bake_action(rig, "attack", 32, attack, True))
     clips.append(bake_action(rig, "skill", 44, skill, True))
     clips.append(bake_action(rig, "hit", 18, hit, True))
     clips.append(bake_action(rig, "death", 50, death, False))
@@ -1291,90 +1395,136 @@ def build_garca_mecanica(rig):
 
 
 # ---------------------------------------------------------------------------
-# 9. monster_vespa_mecanica (5 bones: Root, Head, Abdomen, Wing_L, Wing_R) — Flyer!
+# 9. monster_vespa_mecanica (9 bones w/ Wing_{L,R}_{Shoulder,Mid,Tip}) — Flyer!
 # ---------------------------------------------------------------------------
 def build_vespa_mecanica(rig):
     clips = []
 
     def idle(u):
-        # Smooth figure-8 hover + rapid mechanical buzz wingbeats (8x over 96f = 2.5Hz visible!)
-        flap = wave_sin(u, 8.0)
+        f0 = flap_wave(u, 6.0, 0.00)
+        f1 = flap_wave(u, 6.0, 0.40)
+        f2 = flap_wave(u, 6.0, 0.80)
+        fe0 = feather_wave(u, 6.0, 0.00)
+        fe1 = feather_wave(u, 6.0, 0.40)
+        fe2 = feather_wave(u, 6.0, 0.80)
         dz = 0.14 + 0.09 * wave_sin(u, 2.0)
         dx = 0.06 * wave_sin(u, 1.0)
         dy = 0.04 * wave_cos(u, 2.0)
-        return {
+        p = {
             "Root": (5.0 * wave_sin(u, 2.0, -0.15), 5.5 * wave_sin(u, 1.0), 6.5 * wave_sin(u, 1.0, 0.25), dx, dy, dz),
             "Head": (5.0 * wave_sin(u, 2.0, 0.15), -4.0 * wave_sin(u, 1.0, 0.3), 12.0 * wave_sin(u, 1.0, 0.2)),
             "Abdomen": (9.0 * wave_sin(u, 2.0, -0.25), 0.0, 6.0 * wave_sin(u, 1.0, 0.35)),
-            "Wing_L": (6.0 * wave_cos(u, 8.0), 42.0 * flap, -10.0 * flap),
-            "Wing_R": (6.0 * wave_cos(u, 8.0), -42.0 * flap, 10.0 * flap),
         }
+        p.update(_wings_sym_3seg(
+            7.0 * fe0, 30.0 * f0, -7.0 * f0,
+            6.0 * fe1, 15.0 * f1, -4.0 * f1,
+            7.0 * fe2, 17.0 * f2, -5.0 * f2,
+        ))
+        return p
 
     def walk(u):
-        # Forward-pitched buzzing dart flight (4x wingbeats per 30f!)
-        flap = wave_sin(u, 4.0)
-        return {
+        f0 = flap_wave(u, 3.0, 0.00)
+        f1 = flap_wave(u, 3.0, 0.42)
+        f2 = flap_wave(u, 3.0, 0.84)
+        fe0 = feather_wave(u, 3.0, 0.00)
+        fe1 = feather_wave(u, 3.0, 0.42)
+        fe2 = feather_wave(u, 3.0, 0.84)
+        p = {
             "Root": (18.0 + 4.0 * wave_sin(u, 2.0), 6.0 * wave_sin(u, 1.0), 4.0 * wave_cos(u, 1.0),
                      0.03 * wave_sin(u, 1.0), 0.0, 0.14 + 0.07 * wave_sin(u, 2.0)),
             "Head": (-10.0 + 4.0 * wave_sin(u, 2.0), 0.0, 0.0),
             "Abdomen": (14.0 + 6.0 * wave_sin(u, 2.0, -0.2), 0.0, 0.0),
-            "Wing_L": (8.0 * wave_cos(u, 4.0), 48.0 * flap, -10.0 * flap),
-            "Wing_R": (8.0 * wave_cos(u, 4.0), -48.0 * flap, 10.0 * flap),
         }
+        p.update(_wings_sym_3seg(
+            8.0 * fe0, 34.0 * f0, -8.0 * f0,
+            7.0 * fe1, 16.0 * f1, -4.0 * f1,
+            8.0 * fe2, 18.0 * f2, -5.0 * f2,
+        ))
+        return p
 
     def attack(u):
-        # Pull back & flare abdomen -> sharp stinger dart thrust!
         wind = seg_pulse(u, 0.0, 0.34, 0.52)
         dart = seg_pulse(u, 0.36, 0.54, 0.88)
-        flap = wave_sin(u, 5.0)
-        return {
+        f0 = flap_wave(u, 3.0, 0.00)
+        f1 = flap_wave(u, 3.0, 0.42)
+        f2 = flap_wave(u, 3.0, 0.84)
+        fe0 = feather_wave(u, 3.0, 0.00)
+        fe1 = feather_wave(u, 3.0, 0.42)
+        fe2 = feather_wave(u, 3.0, 0.84)
+        p = {
             "Root": (-16.0 * wind + 24.0 * dart, 0.0, 0.0, 0.0, 0.18 * wind - 0.32 * dart, 0.18 * wind - 0.06 * dart),
             "Head": (-10.0 * wind + 16.0 * dart, 0.0, 0.0),
             "Abdomen": (-26.0 * wind + 44.0 * dart, 0.0, 0.0),
-            "Wing_L": (0.0, 32.0 * flap - 22.0 * wind, 0.0),
-            "Wing_R": (0.0, -32.0 * flap + 22.0 * wind, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            7.0 * fe0, 28.0 * f0 - 18.0 * wind, -6.0 * f0,
+            6.0 * fe1, 15.0 * f1 - 8.0 * wind,  -4.0 * f1,
+            7.0 * fe2, 18.0 * f2 - 10.0 * wind, -5.0 * f2,
+        ))
+        return p
 
     def skill(u):
-        # StingerBarrage: rise hovering high -> 3 crisp recoil stinger-volley pulses -> settle!
         rise = seg_hold(u, 0.0, 0.28, 0.78, 1.0)
         p1 = seg_pulse(u, 0.28, 0.36, 0.46)
         p2 = seg_pulse(u, 0.44, 0.52, 0.62)
         p3 = seg_pulse(u, 0.60, 0.68, 0.80)
         burst = p1 + p2 + p3
-        flap = wave_sin(u, 7.0)
-        return {
+        f0 = flap_wave(u, 4.0, 0.00)
+        f1 = flap_wave(u, 4.0, 0.42)
+        f2 = flap_wave(u, 4.0, 0.84)
+        fe0 = feather_wave(u, 4.0, 0.00)
+        fe1 = feather_wave(u, 4.0, 0.42)
+        fe2 = feather_wave(u, 4.0, 0.84)
+        p = {
             "Root": (-18.0 * rise + 22.0 * burst, 6.0 * wave_sin(u, 3.0) * rise, 0.0,
                      0.0, 0.16 * burst, 0.36 * rise),
             "Head": (-12.0 * rise + 14.0 * burst, 0.0, 0.0),
             "Abdomen": (-18.0 * rise + 38.0 * burst, 0.0, 0.0),
-            "Wing_L": (0.0, 40.0 * flap - 16.0 * burst, 0.0),
-            "Wing_R": (0.0, -40.0 * flap + 16.0 * burst, 0.0),
         }
+        p.update(_wings_sym_3seg(
+            8.0 * fe0, 32.0 * f0 - 14.0 * burst, -7.0 * f0,
+            7.0 * fe1, 16.0 * f1 - 8.0 * burst,  -4.0 * f1,
+            8.0 * fe2, 19.0 * f2 - 10.0 * burst, -5.0 * f2,
+        ))
+        return p
 
     def hit(u):
         env = seg_pulse(u, 0.0, 0.24, 1.0)
-        sh = wave_sin(u, 4.0) * (1.0 - smooth01(u))
-        return {
-            "Root": (-22.0 * env, 16.0 * sh, -14.0 * env, 0.04 * sh, 0.14 * env, 0.08 - 0.06 * env),
-            "Head": (-16.0 * env, 12.0 * sh, 16.0 * sh),
-            "Abdomen": (22.0 * env, -12.0 * sh, -14.0 * sh),
-            "Wing_L": (0.0, -28.0 * env + 26.0 * sh, 0.0),
-            "Wing_R": (0.0, 28.0 * env - 26.0 * sh, 0.0),
+        sh0 = math.sin(TAU * u * 3.0) * (1.0 - smooth01(u))
+        sh1 = math.sin(TAU * u * 3.0 - 0.40) * (1.0 - smooth01(u)) * env
+        sh2 = math.sin(TAU * u * 3.0 - 0.80) * (1.0 - smooth01(u)) * env
+        p = {
+            "Root": (-22.0 * env, 16.0 * sh0 * env, -14.0 * env, 0.04 * sh0 * env, 0.14 * env, 0.08 - 0.06 * env),
+            "Head": (-16.0 * env, 12.0 * sh0 * env, 16.0 * sh0 * env),
+            "Abdomen": (22.0 * env, -12.0 * sh0 * env, -14.0 * sh0 * env),
         }
+        p.update(_wings_sym_3seg(
+            -6.0 * env, -26.0 * env + 24.0 * sh0 * env, 0.0,
+            -5.0 * env, -16.0 * env + 20.0 * sh1,       0.0,
+            -5.0 * env, -18.0 * env + 22.0 * sh2,       0.0,
+        ))
+        return p
 
     def death(u):
-        # Sputtering wing spasm -> spiral drop -> wings fold flat & abdomen curls tight!
-        sputter = wave_sin(u, 9.0) * (1.0 - seg_to(u, 0.35, 0.72)) * seg_to(u, 0.0, 0.10)
-        drop = bounce_settle(clamp01((u - 0.14) / 0.86), 0.72, 1.0, 0.08)
-        return {
-            "Root": (48.0 * drop + 12.0 * sputter, 52.0 * drop, 24.0 * drop,
-                     0.0, 0.08 * drop, -0.34 * drop),
-            "Head": (24.0 * drop, 14.0 * drop, -18.0 * drop),
-            "Abdomen": (42.0 * drop + 10.0 * sputter, 16.0 * drop, 18.0 * drop),
-            "Wing_L": (22.0 * drop, 54.0 * drop + 22.0 * sputter, 26.0 * drop),
-            "Wing_R": (22.0 * drop, -54.0 * drop - 22.0 * sputter, -26.0 * drop),
+        sp_env = (1.0 - seg_to(u, 0.35, 0.72)) * seg_to(u, 0.0, 0.10)
+        sp0 = math.sin(TAU * u * 6.0) * sp_env
+        sp1 = math.sin(TAU * u * 6.0 - 0.42) * sp_env
+        sp2 = math.sin(TAU * u * 6.0 - 0.84) * sp_env
+        d0 = bounce_settle(clamp01((u - 0.14) / 0.86), 0.72, 1.0, 0.08)
+        d1 = bounce_settle(clamp01((u - 0.20) / 0.80), 0.72, 1.0, 0.09)
+        d2 = bounce_settle(clamp01((u - 0.26) / 0.74), 0.74, 1.0, 0.10)
+        p = {
+            "Root": (48.0 * d0 + 12.0 * sp0, 52.0 * d0, 24.0 * d0,
+                     0.0, 0.08 * d0, -0.34 * d0),
+            "Head": (24.0 * d0, 14.0 * d0, -18.0 * d0),
+            "Abdomen": (42.0 * d0 + 10.0 * sp0, 16.0 * d0, 18.0 * d0),
         }
+        p.update(_wings_sym_3seg(
+            18.0 * d0, 44.0 * d0 + 20.0 * sp0, 20.0 * d0,
+            12.0 * d1, 24.0 * d1 + 16.0 * sp1, 12.0 * d1,
+            10.0 * d2, 26.0 * d2 + 18.0 * sp2, 14.0 * d2,
+        ))
+        return p
 
     clips.append(bake_action(rig, "idle", 96, idle, True))
     clips.append(bake_action(rig, "walk", 30, walk, True))

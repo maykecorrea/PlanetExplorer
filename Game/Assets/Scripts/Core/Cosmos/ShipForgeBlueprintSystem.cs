@@ -577,7 +577,7 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 HaveMetals = ReadSingleMaterial(PlanetResourceType.Metals, resourceMine, inv),
                 HaveMinerals = ReadSingleMaterial(PlanetResourceType.Minerals, resourceMine, inv),
-                HaveOrganic = ReadSingleMaterial(PlanetResourceType.OrganicMatter, resourceMine, inv),
+                HaveOrganic = 0,
                 HaveSovereigns = inv != null ? inv.Gold : 0
             };
         }
@@ -595,7 +595,6 @@ namespace PlanetDiscover.Core.Cosmos
             var mat = ReadMaterials(resourceMine, inv);
             return mat.HaveMetals >= recipe.MetalsCost
                 && mat.HaveMinerals >= recipe.MineralsCost
-                && (recipe.OrganicCost <= 0 || mat.HaveOrganic >= recipe.OrganicCost)
                 && mat.HaveSovereigns >= recipe.SovereignsCost;
         }
 
@@ -670,8 +669,6 @@ namespace PlanetDiscover.Core.Cosmos
 
             GrantResource(PlanetResourceType.Metals, recipe.RecycleMetals, resourceMine, inv);
             GrantResource(PlanetResourceType.Minerals, recipe.RecycleMinerals, resourceMine, inv);
-            if (recipe.RecycleOrganic > 0)
-                GrantResource(PlanetResourceType.OrganicMatter, recipe.RecycleOrganic, resourceMine, inv);
             inv.Gold += recipe.RecycleSovereigns;
 
             return new ShipForgeActionResult
@@ -680,7 +677,7 @@ namespace PlanetDiscover.Core.Cosmos
                 UnlockedBlueprintId = recipe.BlueprintItemId,
                 RecycledMetals = recipe.RecycleMetals,
                 RecycledMinerals = recipe.RecycleMinerals,
-                RecycledOrganic = recipe.RecycleOrganic,
+                RecycledOrganic = 0,
                 RecycledSovereigns = recipe.RecycleSovereigns,
                 Message = LocalizationCatalog.T(
                     $"Blueprint reciclado: +{recipe.RecycleMetals} Metais, +{recipe.RecycleMinerals} Minerais e +{recipe.RecycleSovereigns:N0} SOB!",
@@ -719,7 +716,6 @@ namespace PlanetDiscover.Core.Cosmos
             var have = ReadMaterials(resourceMine, inv);
             if (have.HaveMetals < recipe.MetalsCost ||
                 have.HaveMinerals < recipe.MineralsCost ||
-                (recipe.OrganicCost > 0 && have.HaveOrganic < recipe.OrganicCost) ||
                 have.HaveSovereigns < recipe.SovereignsCost)
             {
                 return Fail(LocalizationCatalog.T(
@@ -732,8 +728,6 @@ namespace PlanetDiscover.Core.Cosmos
 
             ConsumeResource(PlanetResourceType.Metals, recipe.MetalsCost, resourceMine, inv);
             ConsumeResource(PlanetResourceType.Minerals, recipe.MineralsCost, resourceMine, inv);
-            if (recipe.OrganicCost > 0)
-                ConsumeResource(PlanetResourceType.OrganicMatter, recipe.OrganicCost, resourceMine, inv);
             inv.Gold -= recipe.SovereignsCost;
             hangar.ShipForgeTotalCrafted++;
 
@@ -822,7 +816,6 @@ namespace PlanetDiscover.Core.Cosmos
             int totalCount = 0;
             int totalMetals = 0;
             int totalMinerals = 0;
-            int totalOrganic = 0;
             int totalSovereigns = 0;
 
             for (int i = 0; i < AllRecipes.Length; i++)
@@ -836,8 +829,6 @@ namespace PlanetDiscover.Core.Cosmos
                 totalCount += qty;
                 totalMetals += r.RecycleMetals * qty;
                 totalMinerals += r.RecycleMinerals * qty;
-                if (r.RecycleOrganic > 0)
-                    totalOrganic += r.RecycleOrganic * qty;
                 totalSovereigns += r.RecycleSovereigns * qty;
             }
 
@@ -848,8 +839,6 @@ namespace PlanetDiscover.Core.Cosmos
 
             GrantResource(PlanetResourceType.Metals, totalMetals, resourceMine, inv);
             GrantResource(PlanetResourceType.Minerals, totalMinerals, resourceMine, inv);
-            if (totalOrganic > 0)
-                GrantResource(PlanetResourceType.OrganicMatter, totalOrganic, resourceMine, inv);
             inv.Gold += totalSovereigns;
 
             return new ShipForgeActionResult
@@ -858,7 +847,7 @@ namespace PlanetDiscover.Core.Cosmos
                 RecycledCount = totalCount,
                 RecycledMetals = totalMetals,
                 RecycledMinerals = totalMinerals,
-                RecycledOrganic = totalOrganic,
+                RecycledOrganic = 0,
                 RecycledSovereigns = totalSovereigns,
                 Message = LocalizationCatalog.T(
                     $"{totalCount} Blueprint(s) extra(s) reciclado(s): +{totalMetals} Metais, +{totalMinerals} Minerais e +{totalSovereigns:N0} SOB!",
@@ -912,8 +901,6 @@ namespace PlanetDiscover.Core.Cosmos
             var yield = GetModuleSmeltYield(def.Id);
             GrantResource(PlanetResourceType.Metals, yield.Metals, resourceMine, inv);
             GrantResource(PlanetResourceType.Minerals, yield.Minerals, resourceMine, inv);
-            if (yield.Organic > 0)
-                GrantResource(PlanetResourceType.OrganicMatter, yield.Organic, resourceMine, inv);
             inv.Gold += yield.Sovereigns;
 
             return new ShipForgeActionResult
@@ -923,7 +910,7 @@ namespace PlanetDiscover.Core.Cosmos
                 RecycledCount = 1,
                 RecycledMetals = yield.Metals,
                 RecycledMinerals = yield.Minerals,
-                RecycledOrganic = yield.Organic,
+                RecycledOrganic = 0,
                 RecycledSovereigns = yield.Sovereigns,
                 Message = LocalizationCatalog.T(
                     $"{def.Name.Replace(" [Nave]", "")} fundido no cadinho: +{yield.Metals} Metais, +{yield.Minerals} Minerais e +{yield.Sovereigns:N0} SOB!",

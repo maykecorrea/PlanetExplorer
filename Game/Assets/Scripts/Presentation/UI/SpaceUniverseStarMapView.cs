@@ -646,7 +646,8 @@ namespace PlanetDiscover.Presentation.UI
                 var bh = pw.BlackHoles[i];
                 if (bh == null) continue;
                 var m = NewMarker(mi++);
-                m.Id = bh.BodyId; m.Kind = KindBlackHole; m.Rx = bh.Position.X; m.Rz = bh.Position.Z;
+                m.Id = bh.BodyId; m.Kind = KindBlackHole; m.Rx = bh.Position.X; m.Ry = bh.Position.Y; m.Rz = bh.Position.Z;
+                m.Velocity = bh.Velocity;
                 m.SurfaceR = Math.Max(bh.AccretionOuterRadius, bh.EventHorizonRadius * 3f);
                 m.OrbitR = bh.NoEscapeCaptureRadius;
                 m.Name = StripParens(bh.Name);
@@ -1038,6 +1039,20 @@ namespace PlanetDiscover.Presentation.UI
             }
             for (int i = ci; i < _countLabels.Count; i++) _countLabels[i].style.display = DisplayStyle.None;
 
+            // Ícone de cadeado (planetas bloqueados desenhados em DrawOverlay) registrado em _occupied
+            for (int i = 0; i < _markers.Count; i++)
+            {
+                var m = _markers[i];
+                if ((m.Kind != KindPlanet && m.Kind != KindHub) || !m.Locked || m.Dim) continue;
+                if (!Inside(new Vector2(m.P.X, m.P.Y), _w, _h, m.Rpx * 3f)) continue;
+                if (!IsExpanded && m.Rpx < 5f) continue;
+                float iconS = IsExpanded ? Mathf.Clamp(m.Rpx * 0.42f, 5f, 8f) : 4f;
+                float padS = iconS * 0.85f;
+                float px = m.P.X + m.Rpx * 0.8f + iconS * 0.5f;
+                float py = m.P.Y + m.Rpx * 0.8f + iconS * 0.4f;
+                AddOcc(px - padS - 2f, py - padS - 2f, px + padS + 2f, py + padS + 2f);
+            }
+
             // Legenda do anel tracejado (planetas secretos não descobertos — registrada antes dos rótulos)
             if (!RealScale && _hiddenSecrets > 0 && IsExpanded)
             {
@@ -1183,9 +1198,28 @@ namespace PlanetDiscover.Presentation.UI
             return en ? s : s.Replace('.', ',');
         }
 
+        /// <summary>Formata inteiro longo respeitando o separador de milhar de <paramref name="lang"/> sem depender da culture do SO (evita NBSP em fontes TTF).</summary>
+        internal static string FormatLocaleInteger(long value, GameLanguage lang)
+        {
+            string raw = value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT:
+                case GameLanguage.AL:
+                    return raw.Replace(',', '.');
+                case GameLanguage.FR:
+                    return raw.Replace(',', ' ');
+                default:
+                    return raw;
+            }
+        }
+
         private float ComputeMarkerEtaSeconds(Marker m, float dist3D, float cruiseSpeed)
         {
-            float arrR = SpaceAutopilotRules.ComputeArrivalRadius(m.DockOrbitR, m.SurfaceR);
+            float arrR = m.Kind == KindBlackHole
+                ? Math.Max(m.OrbitR, m.SurfaceR) * 1.15f
+                : SpaceAutopilotRules.ComputeArrivalRadius(m.DockOrbitR, m.SurfaceR);
             CosmicVec3 shipPos = new CosmicVec3(_shipRx, _shipRy, _shipRz);
             CosmicVec3 targetPos = new CosmicVec3(m.Rx, m.Ry, m.Rz);
             float effectiveSpeed = cruiseSpeed;
@@ -1261,9 +1295,10 @@ namespace PlanetDiscover.Presentation.UI
             string body;
             if (m.Kind == KindBlackHole)
             {
+                string bhEta = FormatEtaSafe(ComputeMarkerEtaSeconds(m, dist, cruise));
                 body = en
-                    ? $"Black hole · {distTxt}\nNo-escape zone: conventional engines can't leave.\n<color=#9FD8FF>Click: warp to the safe observation rim.</color>"
-                    : $"Buraco negro · {distTxt}\nZona sem retorno: o motor convencional não escapa.\n<color=#9FD8FF>Clique: dobra até a borda segura.</color>";
+                    ? $"Black hole · {distTxt} · ETA {bhEta}\nNo-escape zone: conventional engines can't leave.\n<color=#9FD8FF>Click: warp to the safe observation rim.</color>"
+                    : $"Buraco negro · {distTxt} · ETA {bhEta}\nZona sem retorno: o motor convencional não escapa.\n<color=#9FD8FF>Clique: dobra até a borda segura.</color>";
             }
             else if (string.Equals(m.Id, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
             {
@@ -1273,10 +1308,11 @@ namespace PlanetDiscover.Presentation.UI
                 long pendingXp = (session?.PlayerSquad != null && session.PlayerSquad.Count > 0)
                     ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(session.PlayerSquad[0])
                     : 0L;
+                string xpFormatted = FormatLocaleInteger(pendingXp, GameSettingsManager.CurrentLanguage);
                 string xpLine = pendingXp > 0L
                     ? (en
-                        ? $"<color=#FFD866>Unsaved session XP at risk: +{pendingXp:N0} XP</color>\nReturn & dock to consolidate and save (Checkpoint)!"
-                        : $"<color=#FFD866>XP pendente em risco: +{pendingXp:N0} XP</color>\nRetorne e acople para consolidar e salvar (Checkpoint)!")
+                        ? $"<color=#FFD866>Unsaved session XP at risk: +{xpFormatted} XP</color>\nReturn & dock to consolidate and save (Checkpoint)!"
+                        : $"<color=#FFD866>XP pendente em risco: +{xpFormatted} XP</color>\nRetorne e acople para consolidar e salvar (Checkpoint)!")
                     : (en
                         ? "<color=#7CF0C8>All XP safely consolidated · Mobile Central Base</color>"
                         : "<color=#7CF0C8>Todo XP salvo · Base Central móvel em órbita</color>");
@@ -1306,7 +1342,9 @@ namespace PlanetDiscover.Presentation.UI
                     ? (en ? "Your 1st base" : "Sua 1ª base")
                     : (m.Conquered ? (en ? "Conquered colony" : "Colônia conquistada") : (en ? "Unexplored" : "Inexplorado"));
                 string enemies = m.Enemies > 0
-                    ? (en ? $"<color=#FF7A82>{m.Enemies} enemy ships in orbit</color>" : $"<color=#FF7A82>{m.Enemies} naves inimigas em órbita</color>")
+                    ? (en
+                        ? (m.Enemies == 1 ? "<color=#FF7A82>1 ship in orbit</color>" : $"<color=#FF7A82>{m.Enemies} ships in orbit</color>")
+                        : (m.Enemies == 1 ? "<color=#FF7A82>1 nave em órbita</color>" : $"<color=#FF7A82>{m.Enemies} naves em órbita</color>"))
                     : (en ? "<color=#7CF0C8>Orbit clear</color>" : "<color=#7CF0C8>Órbita limpa</color>");
                 string lockTxt = m.Locked ? (en ? "\n<color=#FF9A9A>Locked: clear the orbit to land</color>" : "\n<color=#FF9A9A>Bloqueado: limpe a órbita para pousar</color>") : "";
                 string hint = IsExpanded

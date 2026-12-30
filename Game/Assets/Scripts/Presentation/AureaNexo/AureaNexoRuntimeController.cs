@@ -1730,7 +1730,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             CloseAllOverlayModals();
             if (_session == null) return;
-            EnsureDwarfModal().Open(DwarfModalView.BlacksmithForge);
+            EnsureDwarfModal().Open(DwarfModalView.BlacksmithForge, forgeBackdropOverridePath: BgAureaForge);
         }
 
         private void OpenKitchenCookingModal()
@@ -1853,7 +1853,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _maxVal = maxVal;
                 _lineColor = positiveTrend ? EmeraldAccent : CrimsonAccent;
                 pickingMode = UITK.PickingMode.Ignore;
-                style.flexGrow = 1;
+                style.flexGrow = 0;
+                style.flexShrink = 0;
+                style.width = UITK.Length.Percent(100f);
                 style.height = 56;
                 style.backgroundColor = new Color(0.02f, 0.02f, 0.02f, 0.94f);
                 style.borderTopLeftRadius = style.borderTopRightRadius = style.borderBottomLeftRadius = style.borderBottomRightRadius = 6;
@@ -2163,6 +2165,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             var host = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
             host.AddToClassList(actionRingClass ? "anx-svc-action-icon-ring" : "anx-svc-medallion");
+            host.style.backgroundImage = UITK.StyleKeyword.None;
             host.style.width = ringSize;
             host.style.height = ringSize;
             host.style.flexShrink = 0;
@@ -2518,7 +2521,6 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _serviceModalScroll.style.paddingBottom = 14;
 
             _serviceModalContent = new UITK.VisualElement { name = "AureaModalContent" };
-            _serviceModalContent.AddToClassList("anx-svc-content-inner");
             _serviceModalContent.style.flexDirection = UITK.FlexDirection.Column;
             _serviceModalScroll.Add(_serviceModalContent);
             _serviceModalWindow.Add(_serviceModalScroll);
@@ -2749,15 +2751,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void ShowPreparedServiceModal()
         {
             if (_serviceModalBackdrop == null) return;
-            _serviceModalFooter.Add(CreateOrnateActionButton(
-                AureaNexoLocalizationCatalog.GetModalCloseButton(CityLanguage),
-                null,
-                AureaModalButtonStyle.DangerButton,
-                new Color(1.00f, 0.88f, 0.90f, 1f),
-                CloseServiceModal,
-                height: 36f,
-                minWidth: 140f,
-                enabled: true));
+            if (_serviceModalFooter != null)
+            {
+                _serviceModalFooter.style.display = _serviceModalFooter.childCount > 0
+                    ? UITK.DisplayStyle.Flex
+                    : UITK.DisplayStyle.None;
+            }
 
             bool wasOpen = _serviceModalOpen;
             _serviceModalBackdrop.style.display = UITK.DisplayStyle.Flex;
@@ -3179,6 +3178,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 card.style.paddingBottom = 12;
                 card.style.flexDirection = UITK.FlexDirection.Row;
                 card.style.alignItems = UITK.Align.Center;
+                card.style.justifyContent = UITK.Justify.FlexStart;
+                card.style.minHeight = 92;
                 card.style.overflow = UITK.Overflow.Hidden;
                 card.focusable = true;
 
@@ -3413,6 +3414,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 // Sparkline 24h via Painter2D
                 var sparkCol = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
                 sparkCol.AddToClassList("anx-svc-ex-spark");
+                sparkCol.style.flexDirection = UITK.FlexDirection.Column;
+                sparkCol.style.alignItems = UITK.Align.Stretch;
+                sparkCol.style.justifyContent = UITK.Justify.FlexStart;
+                sparkCol.style.height = UITK.StyleKeyword.Auto;
+                sparkCol.style.minHeight = 76;
                 sparkCol.style.flexGrow = 1;
                 sparkCol.style.minWidth = 170;
                 sparkCol.style.marginRight = 12;
@@ -3421,6 +3427,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 var rangeRow = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
                 rangeRow.style.flexDirection = UITK.FlexDirection.Row;
                 rangeRow.style.justifyContent = UITK.Justify.SpaceBetween;
+                rangeRow.style.marginTop = 4;
+                rangeRow.style.flexShrink = 0;
                 var minLbl = new UITK.Label($"Min {q.HistoryMinSob} SOB") { pickingMode = UITK.PickingMode.Ignore };
                 minLbl.style.fontSize = 10f; minLbl.style.color = TextMuted;
                 var maxLbl = new UITK.Label($"Max {q.HistoryMaxSob} SOB") { pickingMode = UITK.PickingMode.Ignore };
@@ -4158,11 +4166,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
                             var rr = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
                             rr.AddToClassList("anx-svc-ctr-req-row");
                             rr.style.flexDirection = UITK.FlexDirection.Row;
+                            rr.style.flexWrap = UITK.Wrap.NoWrap;
                             rr.style.alignItems = UITK.Align.Center;
+                            rr.style.justifyContent = UITK.Justify.FlexStart;
+                            rr.style.paddingTop = 2;
+                            rr.style.paddingBottom = 2;
+                            rr.style.borderTopWidth = 0f;
                             rr.style.marginTop = 2;
                             rr.style.minWidth = 0;
                             var ri = CosmicUi.CreateInlineImageIcon(item.Met ? IconAureaCheck : IconAureaLock, 14f, "aurea_req_icon");
-                            if (ri != null) { ri.style.marginRight = 6; ri.style.flexShrink = 0; rr.Add(ri); }
+                            if (ri != null) { ri.style.marginRight = 8; ri.style.flexShrink = 0; rr.Add(ri); }
                             var rl = new UITK.Label(item.Text) { pickingMode = UITK.PickingMode.Ignore };
                             rl.style.fontSize = 11f;
                             rl.style.color = item.Met ? EmeraldAccent : new Color(1.00f, 0.76f, 0.56f, 1f);

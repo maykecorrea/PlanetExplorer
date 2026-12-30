@@ -156,7 +156,6 @@
 
 #ShipForgeModalBackdrop .sf-res-pill--metals   { border-color: rgba(245, 158, 72, 0.56); }
 #ShipForgeModalBackdrop .sf-res-pill--minerals { border-color: rgba(56, 189, 248, 0.58); }
-#ShipForgeModalBackdrop .sf-res-pill--organic  { border-color: rgba(52, 211, 153, 0.56); }
 #ShipForgeModalBackdrop .sf-res-pill--gold     { border-color: rgba(250, 212, 98, 0.72); background-color: rgba(24, 18, 7, 0.95); }
 
 #ShipForgeModalBackdrop .sf-res-icon {
@@ -190,7 +189,7 @@
     border-radius: 7px;
     border-width: 1.2px;
     border-color: rgba(56, 208, 255, 0.58);
-    background-color: rgba(8, 26, 46, 0.94);
+    background-color: rgba(14, 14, 16, 0.94);
     color: rgb(186, 244, 255);
     font-size: 11px;
     -unity-font-style: bold;
@@ -200,7 +199,7 @@
 }
 
 #ShipForgeModalBackdrop Button.sf-header-btn:hover {
-    background-color: rgba(18, 52, 86, 0.98);
+    background-color: rgba(26, 26, 28, 0.98);
     border-color: rgb(125, 238, 255);
     color: rgb(255, 255, 255);
 }
@@ -380,7 +379,7 @@
 
 #ShipForgeModalBackdrop Button.sf-tab-btn--bp.sf-tab-btn--active {
     border-color: rgb(104, 242, 255);
-    background-color: rgba(10, 50, 78, 0.98);
+    background-color: rgba(18, 18, 20, 0.98);
     color: rgb(235, 252, 255);
 }
 
@@ -397,7 +396,7 @@
     border-radius: 7px;
     border-width: 1px;
     border-color: rgba(52, 211, 153, 0.68);
-    background-color: rgba(8, 44, 34, 0.94);
+    background-color: rgba(14, 14, 16, 0.94);
     color: rgb(152, 252, 214);
     font-size: 11px;
     -unity-font-style: bold;
@@ -405,7 +404,7 @@
 }
 
 #ShipForgeModalBackdrop Button.sf-recycle-all-btn:hover {
-    background-color: rgba(14, 72, 54, 0.98);
+    background-color: rgba(26, 26, 28, 0.98);
     color: rgb(255, 255, 255);
 }
 
@@ -496,7 +495,7 @@
 }
 
 #ShipForgeModalBackdrop .sf-recipe-card--ready-bp {
-    background-color: rgba(8, 30, 50, 0.84);
+    background-color: rgba(16, 16, 18, 0.88);
     border-width: 1px;
     border-color: rgba(92, 190, 240, 0.62);
 }
@@ -787,7 +786,7 @@
 }
 
 #ShipForgeModalBackdrop .sf-bp-status-box--unlocked {
-    background-color: rgba(7, 32, 25, 0.90);
+    background-color: rgba(14, 14, 16, 0.92);
     border-color: rgba(52, 211, 153, 0.52);
 }
 
@@ -829,7 +828,7 @@
     border-radius: 6px;
     border-width: 1.2px;
     border-color: rgba(56, 208, 255, 0.68);
-    background-color: rgba(12, 48, 76, 0.96);
+    background-color: rgba(16, 16, 18, 0.96);
     color: rgb(224, 252, 255);
     font-size: 11px;
     -unity-font-style: bold;
@@ -837,7 +836,7 @@
 }
 
 #ShipForgeModalBackdrop Button.sf-mini-btn:hover {
-    background-color: rgba(20, 78, 120, 0.98);
+    background-color: rgba(30, 30, 32, 0.98);
     color: rgb(255, 255, 255);
 }
 
@@ -970,7 +969,7 @@
     font-size: 12px;
     -unity-font-style: bold;
     color: rgb(146, 238, 255);
-    margin-bottom: 10px;
+    margin-bottom: 16px;
     white-space: normal;
     -unity-text-align: middle-center;
 }
@@ -1687,7 +1686,7 @@
    + OVERLAY DE VÍDEO DE TRANSIÇÃO (A ESPIRAL DA BORBOLETA)
    ============================================================================ */
 #ShipForgeModalBackdrop .sf-submodal-bg--success {
-    background-color: rgba(5, 20, 26, 0.98);
+    background-color: rgba(10, 10, 12, 0.98);
     border-color: rgba(88, 224, 186, 0.88);
 }
 

@@ -42,8 +42,8 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Color ColGoldFillHover = new Color(0.96f, 0.83f, 0.45f, 1.00f);
         private static readonly Color ColGoldTextDark = new Color(0.035f, 0.055f, 0.100f, 1.00f);
         private static readonly Color ColCyanAccent = new Color(0.38f, 0.85f, 0.98f, 1.00f);
-        private static readonly Color ColSapphireFill = new Color(0.075f, 0.170f, 0.295f, 0.96f);
-        private static readonly Color ColSapphireHover = new Color(0.115f, 0.255f, 0.430f, 1.00f);
+        private static readonly Color ColSapphireFill = new Color(0.159f, 0.159f, 0.159f, 0.96f);
+        private static readonly Color ColSapphireHover = new Color(0.238f, 0.238f, 0.238f, 1.00f);
         private static readonly Color ColSapphireBorder = new Color(0.36f, 0.77f, 0.94f, 0.78f);
         private static readonly Color ColNeutralFill = new Color(0.045f, 0.045f, 0.045f, 0.92f);
         private static readonly Color ColNeutralHover = new Color(0.075f, 0.075f, 0.075f, 0.98f);
@@ -1417,7 +1417,7 @@ namespace PlanetDiscover.Presentation.UI
                     eyeBtn.style.borderLeftColor = borderCol;
                     eyeBtn.style.borderRightColor = borderCol;
                     eyeBtn.style.backgroundColor = revealed
-                        ? new Color(0.10f, 0.24f, 0.38f, 0.90f)
+                        ? new Color(0.220f, 0.220f, 0.220f, 0.90f)
                         : (hover ? new Color(0.060f, 0.060f, 0.060f, 0.88f) : new Color(0.024f, 0.024f, 0.024f, 0.72f));
                     if (eyeImg != null)
                         eyeImg.image = revealed ? eyeOpenTex : eyeClosedTex;

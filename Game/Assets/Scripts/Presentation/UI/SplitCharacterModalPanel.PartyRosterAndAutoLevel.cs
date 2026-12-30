@@ -199,6 +199,7 @@ namespace PlanetDiscover.Presentation.UI
         public void CycleInventorySortMode()
         {
             CloseInventoryTypeFilterMenu();
+            DisarmBatchDeleteConfirm();
             var cur = GameSettingsManager.InventorySort;
             var next = cur == InventorySortMode.Manual ? InventorySortMode.TierDescending
                 : cur == InventorySortMode.TierDescending ? InventorySortMode.TierAscending
@@ -219,9 +220,35 @@ namespace PlanetDiscover.Presentation.UI
             if (filter == InventoryItemTypeFilter.Farming)
                 filter = InventoryItemTypeFilter.All;
             GameSettingsManager.SetInventoryTypeFilter(filter);
+            PruneBatchSelectionToTypeFilter(filter);
+            DisarmBatchDeleteConfirm();
             CloseInventoryTypeFilterMenu();
             UpdateInventoryTypeFilterButtonLabel();
             if (IsOpen && _activeTab == CharacterModalTab.Inventory) RefreshActiveTabContent();
+        }
+
+        private void PruneBatchSelectionToTypeFilter(InventoryItemTypeFilter filter)
+        {
+            if (_selectedBatchPlacementIds.Count == 0) return;
+            if (_inventory == null || _inventory.GridPlacements == null)
+            {
+                _selectedBatchPlacementIds.Clear();
+                return;
+            }
+            if (filter == InventoryItemTypeFilter.All) return;
+
+            var visibleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _inventory.GridPlacements.Count; i++)
+            {
+                var p = _inventory.GridPlacements[i];
+                if (p == null || string.IsNullOrEmpty(p.PlacementId) || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0)
+                    continue;
+                if (InventorySystem.IsFarmItem(p.ItemId) || InventorySystem.IsHistoricalItem(p.ItemId))
+                    continue;
+                if (InventorySystem.MatchesTypeFilter(p.ItemId, filter))
+                    visibleIds.Add(p.PlacementId);
+            }
+            _selectedBatchPlacementIds.RemoveWhere(id => string.IsNullOrWhiteSpace(id) || !visibleIds.Contains(id));
         }
 
         /// <summary>Alterna rapidamente para o próximo filtro de tipo de item na Mochila.</summary>
@@ -600,6 +627,13 @@ namespace PlanetDiscover.Presentation.UI
             _inspectingProfessionClassId = "";
             _equipDrawerErrorMessage = "";
             _heroStagePreviewingOtherClass = false;
+            if (_inventoryMultiSelectMode || _selectedBatchPlacementIds.Count > 0 || _batchDeleteConfirmArmed)
+            {
+                _inventoryMultiSelectMode = false;
+                _selectedBatchPlacementIds.Clear();
+                DisarmBatchDeleteConfirm();
+                RefreshInventoryMultiSelectToggleVisual();
+            }
             SyncHeroStageToCurrentUnit();
 
             if (IsOpen)

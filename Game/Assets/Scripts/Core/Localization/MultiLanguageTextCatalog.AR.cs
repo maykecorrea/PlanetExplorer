@@ -1020,7 +1020,52 @@ namespace PlanetDiscover.Core
             ["Olho do Astrolábio (Pet)"] = "عين الأسطرلاب (مرافق)",
             ["Pantera Singular (Pet)"] = "النمر الفريد (مرافق)",
             ["Quelônio Cidadela (Pet)"] = "سلحفاة القلعة (مرافق)",
-            ["Valquíria da Armada (Pet)"] = "فالكيري الأسطول (مرافق)"
+            ["Valquíria da Armada (Pet)"] = "فالكيري الأسطول (مرافق)",
+
+            // قائمة السياق 1..9 (إدخالات مسبوقة بأرقام)
+            ["1. Equipar na Mão Direita"] = "1. تجهيز في اليد اليمنى",
+            ["2. Equipar na Mão Esquerda"] = "2. تجهيز في اليد اليسرى",
+            ["3. Ver na Aba Equip."] = "3. عرض في تبويب المعدات",
+            ["4. Descartar"] = "4. تخلص",
+            ["1. Descartar"] = "1. تخلص",
+            ["1. Descartar (1x)"] = "1. تخلص (1×)",
+            ["2. Descartar (1x)"] = "2. تخلص (1×)",
+            ["3. Descartar (1x)"] = "3. تخلص (1×)",
+            ["1. Uso Rápido"] = "1. استخدام سريع",
+            ["Uso Rápido"] = "استخدام سريع",
+
+            // موارد رأس الحقيبة
+            ["Orgânicos"] = "عضويات",
+            ["Minerais"] = "معادن",
+            ["Pó de Estrela"] = "غبار النجوم",
+            ["Matéria Orgânica"] = "مادة عضوية",
+            ["Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)"] = "غبار النجوم — يُستخدم لترقية مستوى الأسلحة (+0 → +17)",
+
+            // مرشحات الحظيرة وأزرار أطلس النجوم
+            ["TODAS"] = "الكل",
+            ["ANU"] = "أنو",
+            ["ARCONTE"] = "أركون",
+            ["CAÇA"] = "مقاتلة",
+            ["PESADA"] = "ثقيلة",
+            ["RAIL/MÍSS."] = "سكة/صواريخ",
+            ["NAVE"] = "سفينة",
+            ["TUDO"] = "الكل",
+            ["REAL"] = "واقعي",
+
+            // تنبيهات الفضاء (HUD)
+            ["HORIZONTE DE EVENTOS! FORÇA DE MARÉ EXTREMA — USE DOBRA ESPACIAL [TAB] AGORA!"] = "أفق الحدث! قوة مد شديدة — فعّل الطي الكمي [TAB] الآن!",
+            ["HORIZONTE DE EVENTOS"] = "أفق الحدث",
+            ["ARMADILHA GRAVITACIONAL"] = "فخ الجاذبية",
+            ["ALERTA SINGULARIDADE"] = "تحذير التفرد",
+            ["COMETA"] = "مذنب",
+            ["IMPACTO DE COMETA DETECTADO! (-25% ESCUDO / CASCO)"] = "تم رصد اصطدام مذنب! (-25% درع / هيكل)",
+            ["SOBRECARGA NA ARMA"] = "حمل زائد في السلاح",
+            ["COMBUSTÍVEL DE DOBRA"] = "وقود الطي",
+            ["COMBUSTÍVEL DE DOBRA ZERADO (0%) — AGUARDE RECARGA OU USE RESGATE DE EMERGÊNCIA!"] = "نفد وقود الطي (0%) — انتظر إعادة الشحن أو استخدم الإنقاذ الطارئ!",
+            ["ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE"] = "تحذير: وقود الطي منخفض · انهيار وشيك",
+            ["TEMPESTADE TÉRMICA"] = "عاصفة حرارية",
+            ["TEMPESTADE MAGNÉTICA"] = "عاصفة مغناطيسية",
+            ["LIMITE ATMOSFÉRICO"] = "الحد الجوي"
         };
 
         private static readonly RegexRule[] TemplatesAr =
@@ -1098,6 +1143,39 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^Na Mão Esquerda, só é possível combinar Escudo ou outra (.+?) \(não combina Corpo a Corpo com Pistola/Arcano\)\.$", "في اليد اليسرى يمكن فقط جمع الترس أو $1 آخر (لا يُدمج الاشتباك القريب مع المسدس أو السحر)."),
             new RegexRule(@"^Você não possui (.+?) no inventário\.$", "لا تملك $1 في الحقيبة."),
             new RegexRule(@"^\+(.+?)\s+(?:SOB|Soberanos)$", "+$1 SOB"),
+            // قائمة السياق 1..9 (إدخالات مسبوقة بأرقام)
+            new RegexRule(@"^(\d+)\.\s*Equipar na Mão Direita$", "$1. تجهيز في اليد اليمنى"),
+            new RegexRule(@"^(\d+)\.\s*Equipar na Mão Esquerda$", "$1. تجهيز في اليد اليسرى"),
+            new RegexRule(@"^(\d+)\.\s*Ver na Aba Equip\.$", "$1. عرض في تبويب المعدات"),
+            new RegexRule(@"^(\d+)\.\s*Descartar Pilha\s*\(×(\d+)\)$", "$1. تخلص من الكومة (×$2)"),
+            new RegexRule(@"^(\d+)\.\s*Descartar Pilha\s*\((\d+)[x×]\)$", "$1. تخلص من الكومة (×$2)"),
+            new RegexRule(@"^Descartar Pilha\s*\(×(\d+)\)$", "تخلص من الكومة (×$1)"),
+            new RegexRule(@"^Descartar Pilha\s*\((\d+)[x×]\)$", "تخلص من الكومة (×$1)"),
+            new RegexRule(@"^(\d+)\.\s*Descartar\s*\(1[x×]\)$", "$1. تخلص (1×)"),
+            new RegexRule(@"^Descartar\s*\(1[x×]\)$", "تخلص (1×)"),
+            new RegexRule(@"^(\d+)\.\s*Descartar$", "$1. تخلص"),
+            new RegexRule(@"^(\d+)\.\s*Equipar$", "$1. تجهيز"),
+            new RegexRule(@"^(\d+)\.\s*Utilizar$", "$1. استخدام"),
+            new RegexRule(@"^(\d+)\.\s*Uso Rápido$", "$1. استخدام سريع"),
+            new RegexRule(@"^(\d+)\.\s*Encaixar Gema$", "$1. تركيب الجوهرة"),
+            // موارد رأس الحقيبة
+            new RegexRule(@"^\+(.+?)\s+Orgânicos$", "+$1 عضويات"),
+            new RegexRule(@"^(.+?)\s+Orgânicos$", "$1 عضويات"),
+            new RegexRule(@"^\+(.+?)\s+Minerais$", "+$1 معادن"),
+            new RegexRule(@"^(.+?)\s+Minerais$", "$1 معادن"),
+            new RegexRule(@"^\+(.+?)\s+Pó de Estrela$", "+$1 غبار النجوم"),
+            new RegexRule(@"^(.+?)\s+Pó de Estrela$", "$1 غبار النجوم"),
+            new RegexRule(@"^Pó de Estrela:\s*(.+)$", "غبار النجوم: $1"),
+            // تنبيهات الفضاء (HUD)
+            new RegexRule(@"^ARMADILHA GRAVITACIONAL \((.+?) · MAG (.+?)\) — FUGA APENAS COM DOBRA \[TAB\]!$", "فخ الجاذبية ($1 · MAG $2) — الهروب فقط عبر الطي [TAB]!"),
+            new RegexRule(@"^ALERTA SINGULARIDADE:\s*(.+?) \((.+?) · MAG (.+?)\)!$", "تحذير التفرد: $1 ($2 · MAG $3)!"),
+            new RegexRule(@"^PERIGO: COMETA EM ROTA DE COLISÃO \((.+?) · (.+?)\)!$", "خطر: مذنب في مسار تصادم ($1 · $2)!"),
+            new RegexRule(@"^(?:SOBRECARGA|SURCHARGE|ÜBERLAST|过载|حمل زائد|OVERLOAD) NA ARMA:\s*(.+?) \((\d+%)\) — RESFRIAMENTO LENTO ATÉ 100%!$", "حمل زائد في السلاح: $1 ($2) — تبريد بطيء حتى 100%!"),
+            new RegexRule(@"^ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO \((\d+%)\) — COLAPSO IMINENTE!$", "تحذير: وقود الطي حرج ($1) — انهيار وشيك!"),
+            new RegexRule(@"^AVISO PREVENTIVO: COMBUSTÍVEL DE DOBRA BAIXO \((\d+%)\) — RECARREGUE ANTES DE VIAJAR!$", "تنبيه وقائي: وقود الطي منخفض ($1) — أعد التزود بالوقود قبل القفز!"),
+            new RegexRule(@"^TEMPESTADE TÉRMICA & MAGNÉTICA SOLAR \(MAG (.+?) · GRAV (.+?)\) — CAMPO DE FORÇA ATIVO!$", "عاصفة شمسية حرارية ومغناطيسية (MAG $1 · GRAV $2) — حقل القوة نشط!"),
+            new RegexRule(@"^TEMPESTADE MAGNÉTICA SOLAR ATIVA · CAMPO (.+?) \(SOL HÉLIOS-ANU\)$", "عاصفة مغناطيسية شمسية نشطة · المجال $1 (نجم هيليوس-أنو)"),
+            new RegexRule(@"^LIMITE ATMOSFÉRICO DE\s+(.+?)\s*—\s*REPULSOR ATIVO$", "الحد الجوي لـ $1 — الدافع نشط"),
             new RegexRule(@"^(.+?)\s+(?:SOB|Soberanos)$", "$1 SOB"),
             new RegexRule(@"^Equipado atual:\s*(.+)$", "المجهز حالياً: $1"),
             new RegexRule(@"^✦ Passiva Única:\s*(.+)$", "✦ مهارة سلبية فريدة: $1"),

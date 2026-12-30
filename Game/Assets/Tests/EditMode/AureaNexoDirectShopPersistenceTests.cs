@@ -47,7 +47,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(session.HasCompletedNpcFirstConversation(trimmedKey));
             Assert.IsTrue(session.HasCompletedNpcFirstConversation("  " + lowerKey + "  "));
             Assert.IsTrue(session.HasCompletedNpcFirstConversation(upperKey));
-            Assert.IsFalse(session.HasCompletedNpcFirstConversation("Npc_GrandEmporium_Merchant_SE"));
+            Assert.IsFalse(session.HasCompletedNpcFirstConversation("Npc_Plaza_Merchant_W"));
 
             Assert.IsFalse(session.MarkNpcFirstConversationCompleted(rawKey));
             Assert.IsFalse(session.MarkNpcFirstConversationCompleted(trimmedKey));
@@ -63,10 +63,10 @@ namespace PlanetDiscover.Tests.EditMode
             var repo = new LocalJsonSaveRepository("__memory__");
             var source = new GameSession();
 
-            string forgeKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_ImperialForge_Smith_W");
+            string forgeKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_Forge_Artificer_SE");
             string apothecaryKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_Apothecary_Alchemist_NW");
-            string emporiumKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_GrandEmporium_Merchant_SE");
-            string uncompletedKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_QuantumBank_Teller_NE");
+            string emporiumKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_Plaza_Merchant_W");
+            string uncompletedKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_Bank_Magister_NE");
 
             // Seed unsorted, padded, case-variant duplicates and blanks directly to verify SerializeToJson normalization.
             source.CompletedNpcFirstConversationIds.Add("  " + forgeKey.ToUpperInvariant() + " ");
@@ -82,8 +82,8 @@ namespace PlanetDiscover.Tests.EditMode
             List<string> serializedIds = ExtractJsonStringArray(json, "CompletedNpcFirstConversationIds");
             Assert.AreEqual(3, serializedIds.Count, "Serialized CompletedNpcFirstConversationIds must dedupe case variants and drop blanks.");
             Assert.IsTrue(StringComparer.OrdinalIgnoreCase.Equals(apothecaryKey, serializedIds[0]));
-            Assert.IsTrue(StringComparer.OrdinalIgnoreCase.Equals(emporiumKey, serializedIds[1]));
-            Assert.IsTrue(StringComparer.OrdinalIgnoreCase.Equals(forgeKey, serializedIds[2]));
+            Assert.IsTrue(StringComparer.OrdinalIgnoreCase.Equals(forgeKey, serializedIds[1]));
+            Assert.IsTrue(StringComparer.OrdinalIgnoreCase.Equals(emporiumKey, serializedIds[2]));
             for (int i = 0; i < serializedIds.Count; i++)
                 Assert.AreEqual(serializedIds[i].Trim(), serializedIds[i], "Serialized NPC IDs must be trimmed.");
             Assert.Less(StringComparer.OrdinalIgnoreCase.Compare(serializedIds[0], serializedIds[1]), 0);
@@ -118,7 +118,7 @@ namespace PlanetDiscover.Tests.EditMode
             var repo = new LocalJsonSaveRepository("__memory__");
             var source = new GameSession();
             string apothecaryKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_Apothecary_Alchemist_NW");
-            string forgeKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_ImperialForge_Smith_W");
+            string forgeKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_Forge_Artificer_SE");
 
             Assert.IsTrue(source.MarkNpcFirstConversationCompleted(apothecaryKey));
             string v8Json = repo.SerializeToJson(source);
@@ -147,7 +147,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var session = new GameSession();
             string apothecaryKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_Apothecary_Alchemist_NW");
-            string docksKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_ImperialDocks_Kora_S");
+            string docksKey = AureaNexoShopCatalog.GetNpcFirstConversationKey("Npc_DockAdmiral_Starport");
 
             Assert.IsTrue(session.MarkNpcFirstConversationCompleted(apothecaryKey));
             Assert.IsTrue(session.MarkNpcFirstConversationCompleted(docksKey));

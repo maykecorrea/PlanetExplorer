@@ -18,6 +18,7 @@ namespace PlanetDiscover.Presentation
 
         private const float MinForwardHitDistance = 0.001f;
         private const float MaxCastRadiusMeters = 0.42f;
+        private const float ReverseCastRadiusMeters = 0.25f;
         private const float FallbackLookupIntervalSeconds = 1.0f;
 
         public Renderer[] EdgeRenderers = new Renderer[0];
@@ -48,7 +49,9 @@ namespace PlanetDiscover.Presentation
         private HashSet<Renderer> _managedRenderers;
 
         private static readonly List<KharDunEdgeOccluderFader> ActiveFaders = new List<KharDunEdgeOccluderFader>(4);
-        private static readonly RaycastHit[] CastHits = new RaycastHit[32];
+        private static readonly RaycastHit[] CastHits = new RaycastHit[128];
+        private static readonly Collider[] OverlapHits = new Collider[64];
+        private static readonly System.Comparison<RaycastHit> DistanceComparer = (a, b) => a.distance.CompareTo(b.distance);
 
         private void Awake()
         {
@@ -103,7 +106,6 @@ namespace PlanetDiscover.Presentation
             _colliderToIndex = new Dictionary<Collider, int>(n);
             _managedRenderers = new HashSet<Renderer>();
 
-            float now = Time.unscaledTime;
             for (int i = 0; i < n; i++)
             {
                 var r = EdgeRenderers[i];
@@ -123,8 +125,9 @@ namespace PlanetDiscover.Presentation
                 _tracked[i] = true;
                 if (alreadyShadowsOnly)
                 {
+                    // Mantém marcado como oculto mas sem timestamp artificial: se estiver desobstruído, restaura imediatamente.
                     _hidden[i] = true;
-                    _lastSeenTimes[i] = now;
+                    _lastSeenTimes[i] = float.NegativeInfinity;
                 }
 
                 var c = r.GetComponent<Collider>();
@@ -134,8 +137,8 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Marca em <paramref name="hit"/> (tamanho = EdgeRenderers) as bordas entre <paramref name="origin"/> e
-        /// <paramref name="target"/>. Com colisões: SphereCast câmera -&gt; herói e raio reverso estrito para o caso
-        /// de câmera dentro de paredão. Sem colisões (cena antiga): caixa. Usado também pelas capturas do editor.
+        /// <paramref name="target"/>. Com colisões: SphereCast câmera -&gt; herói e SphereCast reverso + OverlapSphere
+        /// no ponto recuado para o caso de câmera dentro de paredão ou quinas rasas. Sem colisões (cena antiga): caixa.
         /// </summary>
         public void CollectOccluders(Vector3 origin, Vector3 target, bool[] hit)
         {
@@ -156,24 +159,53 @@ namespace PlanetDiscover.Presentation
                 int mask = 1 << OccluderLayer;
                 float radius = Mathf.Clamp(CastRadius, 0.05f, MaxCastRadiusMeters);
                 int count = Physics.SphereCastNonAlloc(origin, radius, dir, CastHits, len, mask, QueryTriggerInteraction.Ignore);
+                RaycastHit[] forwardHits = CastHits;
+                if (count >= CastHits.Length)
+                {
+                    forwardHits = Physics.SphereCastAll(origin, radius, dir, len, mask, QueryTriggerInteraction.Ignore);
+                    count = forwardHits.Length;
+                }
+                if (count > 1)
+                    System.Array.Sort(forwardHits, 0, count, DistanceComparer);
+
                 for (int k = 0; k < count; k++)
                 {
-                    var h = CastHits[k];
+                    var h = forwardHits[k];
                     if (h.distance <= MinForwardHitDistance || h.distance >= len) continue;
                     MarkColliderHit(h.collider, hit);
                 }
 
-                // Câmera dentro de um paredão: o cast saindo da câmera ignora a face traseira.
-                // O raio reverso a partir do ponto recuado do herói atinge apenas a face frontal que realmente o cobre,
-                // sem esconder paredes laterais/traseiras adjacentes à câmera.
+                // Câmera dentro de um paredão ou quina rasa: o cast saindo da câmera ignora a face traseira.
+                // O SphereCast reverso + OverlapSphere no ponto recuado do herói capturam a face frontal e quinas rasas.
                 Vector3 heroGuardPoint = origin + dir * len;
-                int revCount = Physics.RaycastNonAlloc(heroGuardPoint, -dir, CastHits, len, mask, QueryTriggerInteraction.Ignore);
+                float revRadius = Mathf.Min(radius, ReverseCastRadiusMeters);
+                int revCount = Physics.SphereCastNonAlloc(heroGuardPoint, revRadius, -dir, CastHits, len, mask, QueryTriggerInteraction.Ignore);
+                RaycastHit[] revHits = CastHits;
+                if (revCount >= CastHits.Length)
+                {
+                    revHits = Physics.SphereCastAll(heroGuardPoint, revRadius, -dir, len, mask, QueryTriggerInteraction.Ignore);
+                    revCount = revHits.Length;
+                }
+                if (revCount > 1)
+                    System.Array.Sort(revHits, 0, revCount, DistanceComparer);
+
                 for (int k = 0; k < revCount; k++)
                 {
-                    var h = CastHits[k];
+                    var h = revHits[k];
                     if (h.distance < 0f || h.distance >= len) continue;
                     MarkColliderHit(h.collider, hit);
                 }
+
+                int overlapCount = Physics.OverlapSphereNonAlloc(heroGuardPoint, revRadius, OverlapHits, mask, QueryTriggerInteraction.Ignore);
+                Collider[] overlaps = OverlapHits;
+                if (overlapCount >= OverlapHits.Length)
+                {
+                    overlaps = Physics.OverlapSphere(heroGuardPoint, revRadius, mask, QueryTriggerInteraction.Ignore);
+                    overlapCount = overlaps.Length;
+                }
+                for (int k = 0; k < overlapCount; k++)
+                    MarkColliderHit(overlaps[k], hit);
+
                 return;
             }
 

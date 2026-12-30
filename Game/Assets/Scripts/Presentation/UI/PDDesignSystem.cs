@@ -34,8 +34,8 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color GoldTextDark = new Color(0.031f, 0.047f, 0.094f, 1.00f);
 
         public static readonly Color CyanAccent = new Color(0.353f, 0.847f, 0.961f, 1.00f);
-        public static readonly Color SapphireBg = new Color(0.075f, 0.173f, 0.306f, 0.95f);
-        public static readonly Color SapphireHover = new Color(0.106f, 0.247f, 0.439f, 1.00f);
+        public static readonly Color SapphireBg = new Color(0.162f, 0.162f, 0.162f, 0.95f);
+        public static readonly Color SapphireHover = new Color(0.231f, 0.231f, 0.231f, 1.00f);
         public static readonly Color SapphireBorder = new Color(0.329f, 0.761f, 0.933f, 0.75f);
 
         public static readonly Color NeutralBg = new Color(0.045f, 0.045f, 0.045f, 0.92f);

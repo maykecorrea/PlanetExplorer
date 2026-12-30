@@ -228,8 +228,6 @@
     justify-content: center;
     border-radius: 27px;
     background-color: rgba(10, 10, 10, 0.94);
-    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring");
-    -unity-background-scale-mode: scale-to-fit;
     overflow: hidden;
 }
 
@@ -628,8 +626,6 @@
     align-items: center;
     justify-content: center;
     background-color: rgba(5, 5, 5, 0.94);
-    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring");
-    -unity-background-scale-mode: scale-to-fit;
     overflow: hidden;
 }
 
@@ -755,10 +751,10 @@
     flex-shrink: 1;
     margin: 4px;
     padding: 10px 12px;
-    min-height: 112px;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: space-between;
+    min-height: 92px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
     background-color: rgba(10, 10, 10, 0.90);
     border-radius: 8px;
     border-width: 1px;
@@ -1006,15 +1002,16 @@
 }
 
 .anx-svc-backdrop .anx-svc-ex-spark {
-    flex-direction: row;
-    align-items: flex-end;
-    justify-content: center;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
     flex-shrink: 0;
-    min-width: 112px;
-    height: 36px;
-    padding: 4px 8px;
-    margin: 2px 10px 2px 0;
-    border-radius: 5px;
+    min-width: 170px;
+    height: auto;
+    min-height: 76px;
+    padding: 6px 8px;
+    margin: 2px 12px 2px 0;
+    border-radius: 6px;
     background-color: #050505;
     border-width: 1px;
     border-color: rgba(255, 255, 255, 0.12);
@@ -1089,13 +1086,13 @@
 
 .anx-svc-backdrop .anx-svc-ctr-req-row {
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    justify-content: space-between;
-    padding-top: 8px;
+    justify-content: flex-start;
+    padding-top: 2px;
+    padding-bottom: 2px;
     margin-top: 2px;
-    border-top-width: 1px;
-    border-top-color: rgba(255, 255, 255, 0.10);
+    border-top-width: 0;
     min-width: 0;
 }
 

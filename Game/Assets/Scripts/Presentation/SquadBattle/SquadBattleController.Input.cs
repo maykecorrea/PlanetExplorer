@@ -209,39 +209,59 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // ── Teclado (New Input System) ──
             if (Keyboard.current == null) return;
             bool altHeld = Keyboard.current.altKey.isPressed;
-            if (altHeld && !Ctrl)
+            // SquadBattleLauncher mantém UIInputBlocker.OpenModal("squad-battle") durante toda a partida RTS;
+            // por isso, só aplicamos AreGameplayKeysBlocked puro quando fora desse dono e checamos modais externos acima do RTS.
+            bool externalModalOpen =
+                PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor("split-character-item-context-menu")
+                || PlanetDiscover.Presentation.UI.Item3DFullInspectorModal.IsAnyOpen
+                || PlanetDiscover.Presentation.UI.PotionActivationAlertModal.IsAnyOpen
+                || Time.frameCount <= PlanetDiscover.Presentation.UI.PotionActivationAlertModal.LastDismissedFrame
+                || PlanetDiscover.Presentation.UI.ClanManagementModalPanel.IsAnyOpen
+                || PlanetDiscover.Presentation.UI.DeathRewindNoticeDriver.ConsumesCancelNow
+                || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(PlanetDiscover.Presentation.UI.SpaceDeathModalOverlay.InputGateOwner)
+                || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(PlanetDiscover.Presentation.UI.CosmicMapPathMinigameOverlay.ModalOwnerKey)
+                || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor("GlobalOnlineChatInput")
+                || PlanetDiscover.Presentation.UI.HudShortcutsMenu.IsAnyBlockingInput
+                || (!PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(SquadBattleLauncher.InputOwner)
+                    && PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked)
+                || PlanetDiscover.Presentation.Input.GameInputBindings.IsListening
+                || PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
+            if (!externalModalOpen)
             {
-                // Alt+1..4 conjura slots de habilidade do herói/unidade selecionada em qualquer modo.
-                for (int s = 0; s < 4; s++)
+                if (altHeld && !Ctrl)
                 {
-                    if (!KeyDown(Key.Digit1 + s)) continue;
-                    var primAlt = ActiveSelection.Primary(Sim, _subgroup);
-                    if (primAlt != null && primAlt.Alive && primAlt.Faction == Human)
+                    // Alt+1..4 conjura slots de habilidade do herói/unidade selecionada em qualquer modo.
+                    for (int s = 0; s < 4; s++)
                     {
-                        if (primAlt.IsHero && primAlt.Hero != null && s < primAlt.Hero.Abilities.Count)
-                            CastAbility(primAlt.Id, s);
-                        else if (primAlt.Unit != null && primAlt.Unit.UnitAbilities != null && s < primAlt.Unit.UnitAbilities.Length)
-                            CastUnitAbility(primAlt.Id, s);
+                        if (!KeyDown(Key.Digit1 + s)) continue;
+                        var primAlt = ActiveSelection.Primary(Sim, _subgroup);
+                        if (primAlt != null && primAlt.Alive && primAlt.Faction == Human)
+                        {
+                            if (primAlt.IsHero && primAlt.Hero != null && s < primAlt.Hero.Abilities.Count)
+                                CastAbility(primAlt.Id, s);
+                            else if (primAlt.Unit != null && primAlt.Unit.UnitAbilities != null && s < primAlt.Unit.UnitAbilities.Length)
+                                CastUnitAbility(primAlt.Id, s);
+                        }
                     }
                 }
-            }
-            for (int g = 1; g <= 9; g++)
-            {
-                if (altHeld && g <= 4) continue;
-                if (!KeyDown(Key.Digit1 + (g - 1))) continue;
-                if (Ctrl)
+                for (int g = 1; g <= 9; g++)
                 {
-                    ActiveSelection.AssignGroup(g, Sim);
-                    int cnt = ActiveSelection.Group(g).Count;
-                    _hud.PushAlert(cnt > 0 ? $"Grupo [{g}] salvo ({cnt} un.)." : $"Grupo [{g}] limpo.", new Color(0.8f, 0.9f, 1f));
-                }
-                else if (Shift)
-                {
-                    ActiveSelection.AddToGroup(g, Sim);
-                }
-                else
-                {
-                    RecallControlGroup(g);
+                    if (altHeld && g <= 4) continue;
+                    if (!KeyDown(Key.Digit1 + (g - 1))) continue;
+                    if (Ctrl)
+                    {
+                        ActiveSelection.AssignGroup(g, Sim);
+                        int cnt = ActiveSelection.Group(g).Count;
+                        _hud.PushAlert(cnt > 0 ? $"Grupo [{g}] salvo ({cnt} un.)." : $"Grupo [{g}] limpo.", new Color(0.8f, 0.9f, 1f));
+                    }
+                    else if (Shift)
+                    {
+                        ActiveSelection.AddToGroup(g, Sim);
+                    }
+                    else
+                    {
+                        RecallControlGroup(g);
+                    }
                 }
             }
             for (int h = 0; h < 3; h++)

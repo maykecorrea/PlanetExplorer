@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -53,6 +54,7 @@ namespace PlanetDiscover.Presentation
             public float SpecialSkillTimer;
             public float ExternalVolleyCooldown;
             public float VisualRadius;
+            public MotherShipThrusterVfxController ArkThrusters;
         }
 
         private SpaceFleetSimulationEngine _fleetEngine;
@@ -267,10 +269,18 @@ namespace PlanetDiscover.Presentation
                 lockedHologram: false,
                 disableShadows: true,
                 createdMaterialsOut: _fleetOwnedMaterials);
+            MotherShipThrusterVfxController arkThrusters = null;
             if (fitted != null)
             {
                 foreach (var col in fitted.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
                 foreach (var rb in fitted.GetComponentsInChildren<Rigidbody>(true)) SafeDestroy(rb);
+
+                if (string.Equals(def.ShipId, SpaceFlightPhysicsWorld.PlanetaryMothershipShipId, StringComparison.OrdinalIgnoreCase))
+                {
+                    arkThrusters = MotherShipThrusterVfxController.AttachToPlanetaryMothership(fitted, visualRadius);
+                    if (arkThrusters != null)
+                        arkThrusters.ExternalStepDriven = true;
+                }
             }
 
             float hostileScale = faction == SpaceFleetFaction.HostileArchon ? Mathf.Max(0.25f, hostileHpExtraMult) : 1.0f;
@@ -292,6 +302,7 @@ namespace PlanetDiscover.Presentation
 
             if (agentIdx < 0)
             {
+                arkThrusters?.DisposeRuntimeResources();
                 SafeDestroy(shipGo);
                 return -1;
             }
@@ -307,7 +318,8 @@ namespace PlanetDiscover.Presentation
                 WingRole = wingRole,
                 SpecialSkillTimer = UnityEngine.Random.Range(4.5f, 10.5f),
                 ExternalVolleyCooldown = UnityEngine.Random.Range(0.15f, AlliedExternalVolleyInterval),
-                VisualRadius = visualRadius
+                VisualRadius = visualRadius,
+                ArkThrusters = arkThrusters
             });
             return agentIdx;
         }
@@ -923,6 +935,19 @@ namespace PlanetDiscover.Presentation
                 if (i < _fleetShipMetas.Count)
                 {
                     var meta = _fleetShipMetas[i];
+                    if (meta.ArkThrusters != null)
+                    {
+                        float arkClock = PhysicsWorld != null ? PhysicsWorld.SimulationClockSeconds : Time.time;
+                        meta.ArkThrusters.ApplyReactorAndThreatState(
+                            driveMode: meta.IsBoss ? 2 : 1,
+                            thrusterPips: meta.IsBoss ? 6 : MotherShipThrusterVfxController.NeutralThrusterPips,
+                            thermalLoad01: meta.IsBoss ? 0.55f : 0.30f,
+                            fuelDepleted: false,
+                            hasActiveThreat: AliveHostileFleetCount > 0 && a.Faction == SpaceFleetFaction.AlliedAnu,
+                            dt: dt,
+                            clockSeconds: arkClock);
+                    }
+
                     meta.SpecialSkillTimer -= dt;
                     if (meta.SpecialSkillTimer <= 0f)
                     {
@@ -1391,6 +1416,8 @@ namespace PlanetDiscover.Presentation
             _lockedFleetHostileIndex = -1;
             _alliedExternalRoundRobinCursor = 0;
             Array.Clear(_agentFiredThisTick, 0, _agentFiredThisTick.Length);
+            for (int i = 0; i < _fleetShipMetas.Count; i++)
+                _fleetShipMetas[i]?.ArkThrusters?.DisposeRuntimeResources();
             _fleetShipObjects.Clear();
             _fleetShipMetas.Clear();
             _fleetEngine?.Clear();

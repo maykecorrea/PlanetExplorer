@@ -194,7 +194,7 @@
 
 .pd-clantab-role-pill--officer {
     color: rgb(228, 196, 255);
-    background-color: rgba(68, 30, 118, 0.82);
+    background-color: rgba(44, 44, 44, 0.82);
     border-color: rgb(188, 134, 255);
 }
 
@@ -313,7 +313,7 @@
     margin-bottom: 7px;
     border-width: 1px;
     color: rgb(116, 252, 186);
-    background-color: rgba(12, 56, 40, 0.84);
+    background-color: rgba(45, 45, 45, 0.84);
     border-color: rgba(84, 242, 164, 0.56);
 }
 
@@ -363,7 +363,7 @@
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(118, 174, 224, 0.24);
-    background-color: rgba(12, 22, 42, 0.80);
+    background-color: rgba(21, 21, 21, 0.80);
     color: rgb(188, 212, 238);
     font-size: 11.5px;
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
@@ -374,7 +374,7 @@
 }
 
 #clan_organization_root Button.pd-clantab-subtab-btn:hover {
-    background-color: rgba(22, 38, 70, 0.94);
+    background-color: rgba(37, 37, 37, 0.94);
     border-color: rgba(110, 228, 255, 0.72);
     color: rgb(255, 255, 255);
 }
@@ -404,7 +404,7 @@
     border-left-width: 3.5px;
     border-color: rgba(74, 240, 184, 0.56);
     border-left-color: rgb(74, 244, 178);
-    background-color: rgba(10, 44, 36, 0.92);
+    background-color: rgba(36, 36, 36, 0.92);
     color: rgb(212, 255, 236);
     font-size: 12px;
     -unity-font-style: bold;
@@ -557,7 +557,7 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(108, 214, 255, 0.56);
-    background-color: rgba(14, 46, 74, 0.90);
+    background-color: rgba(41, 41, 41, 0.90);
     color: rgb(228, 250, 255);
     font-size: 11px;
     -unity-font-style: bold;
@@ -567,7 +567,7 @@
 }
 
 #clan_organization_root Button.pd-clantab-btn:hover {
-    background-color: rgba(24, 78, 118, 0.98);
+    background-color: rgba(53, 53, 53, 0.98);
     border-color: rgb(124, 246, 255);
     color: rgb(255, 255, 255);
 }
@@ -585,12 +585,12 @@
 
 #clan_organization_root Button.pd-clantab-btn--emerald {
     border-color: rgb(74, 242, 168);
-    background-color: rgba(14, 68, 48, 0.92);
+    background-color: rgba(50, 50, 50, 0.92);
     color: rgb(214, 255, 236);
 }
 
 #clan_organization_root Button.pd-clantab-btn--emerald:hover {
-    background-color: rgba(20, 96, 68, 0.98);
+    background-color: rgba(55, 55, 55, 0.98);
 }
 
 #clan_organization_root Button.pd-clantab-btn--danger {
@@ -774,7 +774,7 @@
     border-radius: 8px;
     border-width: 1.5px;
     border-color: rgba(114, 174, 224, 0.30);
-    background-color: rgba(10, 18, 36, 0.90);
+    background-color: rgba(18, 18, 18, 0.90);
 }
 
 #clan_organization_root Button.pd-clantab-emblem-btn--selected {

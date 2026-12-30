@@ -1002,16 +1002,34 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (_modalRoot.activeSelf && !_selectionState.IsConfirming)
                 {
-                    if (kb != null && Time.unscaledTime - _openedAt > 0.1f)
+                    // Não usa UIInputBlocker.AreGameplayKeysBlocked puro aqui: em Khar-Dûn o próprio PillarPuzzle
+                    // ativa khardun-scene-modals via MenuWorldRules.PillarPuzzle, o que bloquearia suas próprias teclas 1..4/ESC.
+                    bool blockedByHigherModalOrText =
+                        PlanetDiscover.Presentation.Input.GameInputBindings.IsListening
+                        || PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused()
+                        || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor("split-character-item-context-menu")
+                        || Item3DFullInspectorModal.IsAnyOpen
+                        || PotionActivationAlertModal.IsAnyOpen
+                        || Time.frameCount <= PotionActivationAlertModal.LastDismissedFrame
+                        || ClanManagementModalPanel.IsAnyOpen
+                        || DeathRewindNoticeDriver.ConsumesCancelNow
+                        || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(SpaceDeathModalOverlay.InputGateOwner)
+                        || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(CosmicMapPathMinigameOverlay.ModalOwnerKey)
+                        || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor("GlobalOnlineChatInput")
+                        || HudShortcutsMenu.IsAnyBlockingInput;
+                    if (!blockedByHigherModalOrText)
                     {
-                        if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) Pick(0);
-                        else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Pick(1);
-                        else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Pick(2);
-                        else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) Pick(3);
-                        else if (kb.escapeKey.wasPressedThisFrame) Cancel();
+                        if (kb != null && Time.unscaledTime - _openedAt > 0.1f)
+                        {
+                            if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) Pick(0);
+                            else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Pick(1);
+                            else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Pick(2);
+                            else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) Pick(3);
+                            else if (kb.escapeKey.wasPressedThisFrame) Cancel();
+                        }
+                        var ms = Mouse.current;
+                        if (ms != null && ms.rightButton.wasPressedThisFrame) Cancel();
                     }
-                    var ms = Mouse.current;
-                    if (ms != null && ms.rightButton.wasPressedThisFrame) Cancel();
                 }
             }
             if (IsDialogueShowing)

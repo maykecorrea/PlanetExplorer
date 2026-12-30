@@ -629,7 +629,7 @@ namespace PlanetDiscover.Presentation.UI
             _minigameCard.Add(hudRow);
 
             _attemptsPillLabel = CreatePillLabel(new Color(0.24f, 0.14f, 0.04f, 0.94f), CosmicTheme.Gold);
-            _piecesPillLabel = CreatePillLabel(new Color(0.14f, 0.08f, 0.24f, 0.94f), CosmicTheme.Magenta);
+            _piecesPillLabel = CreatePillLabel(new Color(0.104f, 0.104f, 0.104f, 0.94f), CosmicTheme.Magenta);
             var pieceWrap = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
             var pieceIcon = CosmicUi.CreateInlineImageIcon(IconCmapPiecePath, 20f, "cmap_piece_hdr_icon");
             if (pieceIcon != null) { pieceIcon.style.marginRight = 6; pieceWrap.Add(pieceIcon); }
@@ -731,7 +731,7 @@ namespace PlanetDiscover.Presentation.UI
             _closeActionButton.style.fontSize = 14;
             _closeActionButton.style.unityFontStyleAndWeight = FontStyle.Bold;
             _closeActionButton.style.color = Color.white;
-            _closeActionButton.style.backgroundColor = new Color(0.16f, 0.24f, 0.44f, 0.96f);
+            _closeActionButton.style.backgroundColor = new Color(0.237f, 0.237f, 0.237f, 0.96f);
             SetBorder(_closeActionButton, 1.5f, CosmicTheme.Gold, 8f);
             footerRow.Add(_closeActionButton);
 
@@ -817,7 +817,7 @@ namespace PlanetDiscover.Presentation.UI
             _unlockRewardLabel.style.whiteSpace = WhiteSpace.Normal;
             _unlockRewardLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _unlockRewardLabel.style.color = CosmicTheme.Gold;
-            _unlockRewardLabel.style.backgroundColor = new Color(0.18f, 0.09f, 0.28f, 0.92f);
+            _unlockRewardLabel.style.backgroundColor = new Color(0.123f, 0.123f, 0.123f, 0.92f);
             _unlockRewardLabel.style.paddingLeft = 14;
             _unlockRewardLabel.style.paddingRight = 14;
             _unlockRewardLabel.style.paddingTop = 10;
@@ -938,21 +938,21 @@ namespace PlanetDiscover.Presentation.UI
                     else if (isCurrent)
                     {
                         ApplyCellIconOrText(btn, hiddenIconTex, trapsRevealed ? "◆" : "◇");
-                        btn.style.backgroundColor = new Color(0.14f, 0.17f, 0.30f, 0.96f);
+                        btn.style.backgroundColor = new Color(0.173f, 0.173f, 0.173f, 0.96f);
                         btn.style.color = CosmicTheme.Gold;
                         SetBorderColor(btn, CosmicTheme.Gold);
                     }
                     else if (isCleared)
                     {
                         ApplyCellIconOrText(btn, null, "·");
-                        btn.style.backgroundColor = new Color(0.05f, 0.09f, 0.14f, 0.70f);
+                        btn.style.backgroundColor = new Color(0.085f, 0.085f, 0.085f, 0.70f);
                         btn.style.color = new Color(0.42f, 0.56f, 0.66f);
                         SetBorderColor(btn, new Color(0.20f, 0.34f, 0.44f, 0.45f));
                     }
                     else if (isFuture)
                     {
                         ApplyCellIconOrText(btn, hiddenIconTex, "·");
-                        btn.style.backgroundColor = new Color(0.04f, 0.05f, 0.11f, 0.78f);
+                        btn.style.backgroundColor = new Color(0.052f, 0.052f, 0.052f, 0.78f);
                         btn.style.color = new Color(0.36f, 0.40f, 0.56f);
                         SetBorderColor(btn, new Color(0.22f, 0.26f, 0.42f, 0.40f));
                     }

@@ -45,7 +45,7 @@
 }
 
 #CosmicMiniToastHost .cmt-card--sustenance {
-    background-color: rgba(5, 18, 22, 0.95);
+    background-color: rgba(6, 6, 6, 0.95);
     border-color: rgba(64, 245, 168, 0.46);
 }
 
@@ -96,7 +96,7 @@
 
 #CosmicMiniToastHost .cmt-icon-socket--sustenance {
     border-color: rgba(68, 245, 168, 0.58);
-    background-color: rgba(6, 28, 22, 0.88);
+    background-color: rgba(10, 10, 12, 0.88);
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--cosmic {
@@ -204,7 +204,7 @@
     font-size: 10.5px;
     -unity-font-style: bold;
     color: #DFF8FF;
-    background-color: rgba(22, 68, 96, 0.44);
+    background-color: rgba(20, 20, 22, 0.44);
     border-width: 1px;
     border-color: rgba(88, 220, 255, 0.44);
     border-radius: 5px;
@@ -214,13 +214,13 @@
 
 #CosmicMiniToastHost Label.cmt-chip--sustenance {
     color: #82FFCA;
-    background-color: rgba(16, 86, 56, 0.42);
+    background-color: rgba(18, 18, 20, 0.42);
     border-color: rgba(74, 245, 168, 0.50);
 }
 
 #CosmicMiniToastHost Label.cmt-chip--thirst {
     color: #8CEEFF;
-    background-color: rgba(12, 66, 94, 0.46);
+    background-color: rgba(18, 18, 20, 0.46);
     border-color: rgba(84, 224, 255, 0.54);
 }
 
@@ -233,7 +233,7 @@
 
 #CosmicMiniToastHost Label.cmt-chip--gems {
     color: #D2DCFF;
-    background-color: rgba(44, 48, 108, 0.46);
+    background-color: rgba(22, 22, 24, 0.46);
     border-color: rgba(164, 184, 255, 0.52);
 }
 

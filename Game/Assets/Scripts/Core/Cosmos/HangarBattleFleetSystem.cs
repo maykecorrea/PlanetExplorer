@@ -46,6 +46,7 @@ namespace PlanetDiscover.Core.Cosmos
         public int Sovereigns;
         public int Metals;
         public int Minerals;
+        /// <summary>Mantido em 0 por compatibilidade de API/testes; Matéria Orgânica é exclusiva de tropas vivas.</summary>
         public int Organic;
     }
 
@@ -156,8 +157,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (resources == null || inv == null) return false;
             int metals = Math.Max(resources.Metals, inv.GetCount("res_metals"));
             int minerals = Math.Max(resources.Minerals, inv.GetCount("res_minerals"));
-            bool organicOk = cost.Organic <= 0 || Math.Max(resources.OrganicMatter, inv.GetCount("res_organic")) >= cost.Organic;
-            return inv.Gold >= cost.Sovereigns && metals >= cost.Metals && minerals >= cost.Minerals && organicOk;
+            return inv.Gold >= cost.Sovereigns && metals >= cost.Metals && minerals >= cost.Minerals;
         }
 
         private static void ConsumeCost(FleetShipBuildCost cost, ResourceMineSystem resources, InventorySystem inv)
@@ -165,10 +165,8 @@ namespace PlanetDiscover.Core.Cosmos
             inv.Gold = Math.Max(0, inv.Gold - cost.Sovereigns);
             resources.Metals = Math.Max(0, resources.Metals - cost.Metals);
             resources.Minerals = Math.Max(0, resources.Minerals - cost.Minerals);
-            if (cost.Organic > 0) resources.OrganicMatter = Math.Max(0, resources.OrganicMatter - cost.Organic);
             if (inv.GetCount("res_metals") >= cost.Metals) inv.RemoveItem("res_metals", cost.Metals);
             if (inv.GetCount("res_minerals") >= cost.Minerals) inv.RemoveItem("res_minerals", cost.Minerals);
-            if (cost.Organic > 0 && inv.GetCount("res_organic") >= cost.Organic) inv.RemoveItem("res_organic", cost.Organic);
         }
 
         /// <summary>

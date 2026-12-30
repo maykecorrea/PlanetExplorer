@@ -991,6 +991,39 @@ namespace PlanetDiscover.Core.Items
 
     public static class ConsumableAndFoodRules
     {
+        internal static bool TryConsumeSingleFromInventory(
+            InventorySystem inv,
+            string itemId,
+            string preferredPlacementId)
+        {
+            if (inv == null || string.IsNullOrEmpty(itemId))
+                return false;
+
+            if (!string.IsNullOrWhiteSpace(preferredPlacementId))
+            {
+                inv.EnsureGridSynchronized();
+                if (inv.GridPlacements == null)
+                    return false;
+
+                for (int i = 0; i < inv.GridPlacements.Count; i++)
+                {
+                    var p = inv.GridPlacements[i];
+                    if (p == null || p.Quantity <= 0)
+                        continue;
+                    if (!string.Equals(p.PlacementId, preferredPlacementId, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!string.Equals(p.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                        return false;
+
+                    return inv.RemovePlacement(p.PlacementId, 1);
+                }
+
+                return false;
+            }
+
+            return inv.RemoveItem(itemId, 1);
+        }
+
         /// <summary>
         /// Aplica poções de HP ou a extremamente rara Poção de Mana (e Elixir de CT).
         /// Prioriza consumo da Mochila de Cura; fora de expedição restrita pode usar fallback do inventário.
@@ -1002,6 +1035,31 @@ namespace PlanetDiscover.Core.Items
             InventorySystem fallbackInv,
             bool requireBackpackOnly,
             out string reason)
+        {
+            return UseMedicalItem(
+                itemId,
+                target,
+                backpack,
+                fallbackInv,
+                requireBackpackOnly,
+                out reason,
+                preferMainInventoryOverBackpack: false,
+                preferredPlacementId: null);
+        }
+
+        /// <summary>
+        /// Sobrecarga que permite priorizar o inventário principal (e opcionalmente um PlacementId exato)
+        /// antes da Mochila de Cura quando <paramref name="requireBackpackOnly"/> for falso.
+        /// </summary>
+        public static bool UseMedicalItem(
+            string itemId,
+            CombatUnitState target,
+            MedicalBackpackState backpack,
+            InventorySystem fallbackInv,
+            bool requireBackpackOnly,
+            out string reason,
+            bool preferMainInventoryOverBackpack,
+            string preferredPlacementId = null)
         {
             if (target == null)
             {
@@ -1073,14 +1131,33 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            bool consumedFromBackpack = backpack != null && backpack.TryConsumeOne(itemId);
-            if (!consumedFromBackpack)
+            bool consumedFromBackpack = false;
+            bool consumed;
+            if (preferMainInventoryOverBackpack && !requireBackpackOnly)
             {
-                if (requireBackpackOnly || fallbackInv == null || !fallbackInv.RemoveItem(itemId, 1))
+                consumed = TryConsumeSingleFromInventory(fallbackInv, itemId, preferredPlacementId);
+                if (!consumed && string.IsNullOrWhiteSpace(preferredPlacementId))
                 {
-                    reason = $"Sem {def.Name} disponível na Mochila de Cura.";
-                    return false;
+                    consumedFromBackpack = backpack != null && backpack.TryConsumeOne(itemId);
+                    consumed = consumedFromBackpack;
                 }
+            }
+            else
+            {
+                consumedFromBackpack = backpack != null && backpack.TryConsumeOne(itemId);
+                consumed = consumedFromBackpack;
+                if (!consumed && !requireBackpackOnly)
+                    consumed = TryConsumeSingleFromInventory(fallbackInv, itemId, preferredPlacementId);
+            }
+
+            if (!consumed)
+            {
+                reason = (!requireBackpackOnly && preferMainInventoryOverBackpack)
+                    ? (string.IsNullOrWhiteSpace(preferredPlacementId)
+                        ? $"Sem {def.Name} disponível no Inventário ou na Mochila de Cura."
+                        : $"Sem {def.Name} disponível no slot selecionado do Inventário.")
+                    : $"Sem {def.Name} disponível na Mochila de Cura.";
+                return false;
             }
 
             int hpBefore = target.CurrentHp;
@@ -1245,7 +1322,7 @@ namespace PlanetDiscover.Core.Items
             return ItemCatalog.IsSuperiorFoodId(buff.FoodId);
         }
 
-        private static float ComputeFoodBuffMagnitude(
+        internal static float ComputeFoodBuffMagnitude(
             int atk, int mag, int def, int spd, int maxHp, int maxMp, float critChance, float hitChance)
         {
             return atk * 12f
@@ -1365,6 +1442,15 @@ namespace PlanetDiscover.Core.Items
 
         public static bool EatBuffFood(CombatUnitState unit, string foodItemId, InventorySystem inv, out string reason)
         {
+            return EatBuffFood(unit, foodItemId, inv, out reason, preferredPlacementId: null);
+        }
+
+        /// <summary>
+        /// Sobrecarga que permite consumir exatamente o slot/PlacementId selecionado no inventário
+        /// (preservando a qualidade do stack escolhido).
+        /// </summary>
+        public static bool EatBuffFood(CombatUnitState unit, string foodItemId, InventorySystem inv, out string reason, string preferredPlacementId)
+        {
             if (unit == null || !unit.IsAlive)
             {
                 reason = "Unidade indisponível para se alimentar ou hidratar.";
@@ -1423,9 +1509,11 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            if (inv == null || !inv.RemoveItem(foodItemId, 1))
+            if (!TryConsumeSingleFromInventory(inv, foodItemId, preferredPlacementId))
             {
-                reason = $"Você não possui {def.Name} no inventário.";
+                reason = string.IsNullOrWhiteSpace(preferredPlacementId)
+                    ? $"Você não possui {def.Name} no inventário."
+                    : $"Você não possui {def.Name} no slot selecionado do inventário.";
                 return false;
             }
 

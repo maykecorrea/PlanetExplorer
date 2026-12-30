@@ -183,7 +183,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    background-color: rgba(16, 26, 44, 0.88);
+    background-color: rgba(16, 16, 18, 0.88);
     border-width: 1px;
     border-color: rgba(92, 162, 208, 0.45);
     border-radius: 8px;
@@ -193,12 +193,12 @@
 }
 
 .pc-tab-btn:hover {
-    background-color: rgba(28, 48, 78, 0.95);
+    background-color: rgba(28, 28, 30, 0.95);
     border-color: rgba(122, 224, 255, 0.8);
 }
 
 .pc-tab-btn--active {
-    background-color: rgba(24, 68, 98, 0.96);
+    background-color: rgba(24, 24, 26, 0.96);
     border-width: 2px;
     border-color: rgb(246, 204, 102);
     color: rgb(255, 232, 158);
@@ -431,7 +431,7 @@
 }
 
 .pc-btn--emerald {
-    background-color: rgba(24, 108, 66, 0.95);
+    background-color: rgba(24, 24, 26, 0.95);
     border-color: rgb(104, 244, 164);
     color: rgb(232, 255, 242);
 }
@@ -443,7 +443,7 @@
 }
 
 .pc-btn--disabled {
-    background-color: rgba(28, 34, 44, 0.82);
+    background-color: rgba(24, 24, 26, 0.82);
     border-color: rgba(90, 102, 118, 0.45);
     color: rgb(126, 138, 152);
 }
@@ -594,7 +594,7 @@
 }
 
 .pc-tab-btn--tech-active {
-    background-color: rgba(22, 62, 76, 0.96);
+    background-color: rgba(24, 24, 26, 0.96);
     border-width: 2px;
     border-color: rgb(88, 236, 186);
 }
@@ -654,7 +654,7 @@
 .pc-tag-air {
     flex-direction: row;
     align-items: center;
-    background-color: rgba(20, 74, 108, 0.92);
+    background-color: rgba(22, 22, 24, 0.92);
     border-width: 1px;
     border-color: rgba(96, 228, 255, 0.72);
     border-radius: 5px;
@@ -828,7 +828,7 @@
     padding: 0 14px;
     margin-right: 8px;
     margin-bottom: 4px;
-    background-color: rgba(16, 28, 46, 0.92);
+    background-color: rgba(16, 16, 18, 0.92);
     border-width: 1px;
     border-color: rgba(96, 168, 212, 0.48);
     border-radius: 8px;
@@ -841,7 +841,7 @@
 }
 
 .pc-preset-btn--active {
-    background-color: rgba(24, 92, 114, 0.96);
+    background-color: rgba(28, 28, 30, 0.96);
     border-width: 2px;
     border-color: rgb(246, 206, 98);
 }
@@ -895,12 +895,12 @@
 }
 
 .pc-tech-node--completed {
-    background-color: rgba(16, 52, 40, 0.94);
+    background-color: rgba(18, 18, 20, 0.94);
     border-color: rgb(82, 232, 152);
 }
 
 .pc-tech-node--unlocked {
-    background-color: rgba(18, 44, 68, 0.94);
+    background-color: rgba(18, 18, 20, 0.94);
     border-color: rgb(88, 218, 255);
 }
 
@@ -1192,7 +1192,7 @@
 
 .pc-res-pill-row--upkeep-none {
     border-color: rgba(86, 238, 152, 0.80);
-    background-color: rgba(12, 34, 24, 0.92);
+    background-color: rgba(14, 14, 16, 0.92);
 }
 
 .pc-res-pill-row--upkeep-low {
@@ -1227,12 +1227,12 @@
 }
 
 .pc-layer-badge--air {
-    background-color: rgba(20, 74, 108, 0.92);
+    background-color: rgba(22, 22, 24, 0.92);
     border-color: rgba(96, 228, 255, 0.72);
 }
 
 .pc-layer-badge--cosmic {
-    background-color: rgba(54, 24, 96, 0.94);
+    background-color: rgba(22, 22, 24, 0.94);
     border-color: rgba(196, 132, 255, 0.84);
 }
 
@@ -1289,7 +1289,7 @@
 }
 
 .pc-combat-type-badge--spell {
-    background-color: rgba(42, 22, 82, 0.92);
+    background-color: rgba(20, 20, 22, 0.92);
     border-color: rgba(178, 128, 255, 0.78);
 }
 
@@ -1302,7 +1302,7 @@
 
 .pc-card--creep-green {
     border-color: rgba(82, 232, 136, 0.72);
-    background-color: rgba(10, 26, 20, 0.92);
+    background-color: rgba(12, 12, 14, 0.92);
 }
 
 .pc-card--creep-orange {
@@ -1318,7 +1318,7 @@
 .pc-card--creep-boss {
     border-width: 2px;
     border-color: rgba(252, 206, 88, 0.92);
-    background-color: rgba(36, 14, 42, 0.95);
+    background-color: rgba(16, 16, 18, 0.95);
 }
 
 .pc-creep-tier-badge {
@@ -1329,7 +1329,7 @@
     margin-left: 6px;
 }
 
-.pc-creep-tier-badge--green { background-color: rgba(24, 108, 62, 0.92); color: rgb(176, 255, 204); }
+.pc-creep-tier-badge--green { background-color: rgba(22, 22, 24, 0.92); color: rgb(176, 255, 204); }
 .pc-creep-tier-badge--orange { background-color: rgba(138, 82, 18, 0.92); color: rgb(255, 224, 152); }
 .pc-creep-tier-badge--red { background-color: rgba(138, 28, 38, 0.92); color: rgb(255, 192, 198); }
 .pc-creep-tier-badge--boss { background-color: rgba(112, 34, 132, 0.95); color: rgb(255, 228, 132); }

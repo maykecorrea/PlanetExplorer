@@ -73,8 +73,8 @@ namespace PlanetDiscover.Presentation.Vfx
         public static readonly Color OverdriveRimGold = new Color(1.00f, 0.76f, 0.24f, 1f);
         public static readonly Color LightColor = new Color(0.14f, 0.76f, 1.00f, 1f);
 
-        private const float BaseClusterLightIntensity = 5.5f;
-        private const float BaseClusterLightRange = 195f;
+        private const float BaseClusterLightIntensity = 16.0f;
+        private const float BaseClusterLightRange = 280f;
         private const float BaseWispRate = 12f;
         private const float BaseSparkRate = 14f;
         private const float IrisBaseAlpha = 0.90f;
@@ -160,6 +160,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private float _targetPowerMultiplier = 1f;
         private bool _hasAppliedState;
         private int _lastStateCallFrame = -1;
+        private float _radiusRatio = 1f;
         private bool _built;
 
         public int NozzleCount => _nozzles.Count;
@@ -524,6 +525,7 @@ namespace PlanetDiscover.Presentation.Vfx
             }
 
             float radiusRatio = fitRadius / DefaultTargetRadius;
+            _radiusRatio = radiusRatio;
             _portLight = CreateClusterPointLight("PortClusterIonLight", new Vector3(-34.4f, -17.3f, -180f) * radiusRatio, radiusRatio);
             _stbdLight = CreateClusterPointLight("StbdClusterIonLight", new Vector3( 34.4f, -17.3f, -180f) * radiusRatio, radiusRatio);
 
@@ -652,7 +654,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 SetFloatSafe(_sharedSparkPsMat, IntensityPropId, 1.15f * Mathf.Lerp(0.68f, 1.28f, emissionNorm));
 
             float avgBreath = _nozzles.Count > 0 ? sumBreath / _nozzles.Count : 1f;
-            float lightIntensity = BaseClusterLightIntensity * power * avgBreath;
+            float lightIntensity = BaseClusterLightIntensity * Mathf.Clamp(_radiusRatio, 0.35f, 1.5f) * power * avgBreath;
             Color activeLightColor = Color.Lerp(LightColor, OverdriveRimGold, machGoldBlend * 0.25f);
             if (_portLight != null)
             {
@@ -757,7 +759,7 @@ namespace PlanetDiscover.Presentation.Vfx
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.92f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(plumeLen * 0.65f, plumeLen * 1.15f);
-            main.startSize = new ParticleSystem.MinMaxCurve(Mathf.Max(0.08f, 0.045f * nozzleR), Mathf.Max(0.18f, 0.095f * nozzleR));
+            main.startSize = new ParticleSystem.MinMaxCurve(Mathf.Max(0.05f, 0.14f * nozzleR), Mathf.Max(0.10f, 0.28f * nozzleR));
             main.gravityModifier = 0f;
             main.maxParticles = 24;
             main.startColor = Color.white;
@@ -819,7 +821,7 @@ namespace PlanetDiscover.Presentation.Vfx
             light.shadows = LightShadows.None;
             light.color = LightColor;
             light.range = BaseClusterLightRange * Mathf.Max(0.05f, radiusRatio);
-            light.intensity = BaseClusterLightIntensity;
+            light.intensity = BaseClusterLightIntensity * Mathf.Clamp(radiusRatio, 0.35f, 1.5f);
             return light;
         }
 

@@ -131,7 +131,7 @@
 /* Camada 5: Banner Sci-Fi AAA de Telemetria da Dobra — posicionado acima dos vitais inferiores (zero sobreposição ao cabeçalho do Ato I!) */
 .wormhole-banner-wrap {
     position: absolute;
-    bottom: 132px;
+    bottom: 208px;
     left: 0;
     right: 0;
     align-items: center;

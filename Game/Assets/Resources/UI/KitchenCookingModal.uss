@@ -241,7 +241,7 @@
 }
 
 .kitchen-backdrop .kitchen-stat-plaque--meals-ready {
-    background-color: rgba(7, 28, 30, 0.95);
+    background-color: rgba(24, 24, 24, 0.95);
     border-top-color: rgb(54, 242, 192);
     border-left-color: rgba(54, 242, 192, 0.46);
     border-right-color: rgba(54, 242, 192, 0.46);
@@ -1820,7 +1820,7 @@
 }
 
 .kitchen-backdrop .kitchen-result-kicker--success {
-    background-color: rgba(14, 52, 42, 0.88);
+    background-color: rgba(43, 43, 43, 0.88);
     border-top-color: rgba(54, 242, 178, 0.78);
     border-bottom-color: rgba(255, 148, 52, 0.62);
     border-left-color: rgba(54, 242, 178, 0.72);
@@ -2033,7 +2033,7 @@
 }
 
 .kitchen-backdrop Button.kitchen-result-close-btn--success {
-    background-color: rgba(10, 42, 38, 0.96);
+    background-color: rgba(35, 35, 35, 0.96);
     border-top-color: rgb(52, 242, 184);
     border-bottom-color: rgb(255, 156, 56);
     border-left-color: rgb(52, 242, 184);
@@ -2043,7 +2043,7 @@
 }
 
 .kitchen-backdrop Button.kitchen-result-close-btn--success:hover {
-    background-color: rgba(20, 68, 56, 0.98);
+    background-color: rgba(50, 50, 50, 0.98);
     border-top-color: rgb(118, 255, 214);
     border-bottom-color: rgb(255, 190, 88);
     scale: 1.03 1.03;

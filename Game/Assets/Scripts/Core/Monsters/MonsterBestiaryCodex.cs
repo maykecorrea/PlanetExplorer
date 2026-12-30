@@ -1002,7 +1002,7 @@ namespace PlanetDiscover.Core.Monsters
             Add("khardun_scout_weak", "Batedor Fraco da Horda", "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 1, 3, MonsterTier.Tier1_Normal, false,
                 MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Ice, "Soldado comum que saqueia destroços da nave caída na cratera.",
                 D("ore_iron", 0.80f, 1, 2, 1), D("pot_heal", 0.45f, 1, 1, 1), D("eq_t1_md_explorador", 0.12f, 1, 1, 1), D("neck_skill_basic_strike_t1", 0.08f, 1, 1, 1));
-            Add("khardun_scout_strong", "Batedor Pesado da Horda", "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 2, 5, MonsterTier.Tier2_Rare, false,
+            Add("khardun_scout_strong", "Batedor Pesado da Horda", "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 2, MapDepthLevelRules.CenarioCMaxNormalLevel, MonsterTier.Tier2_Rare, false,
                 MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Water, "Soldado veterano treinado por Valerius Korr.",
                 D("ore_iron", 0.85f, 1, 2, 1), D("pot_iron_t1", 0.40f, 1, 1, 2), D("eq_t2_hv_colosso", 0.14f, 1, 1, 2), D("ring_str_t2", 0.11f, 1, 1, 2), D("neck_van_break_armor_t2", 0.08f, 1, 1, 2));
             Add("cavern_stone_monster", "Monstro de Pedra da Caverna", "planet_khardun", "Khar-Dûn", PlanetBiome.Crystalline, 3, 5, MonsterTier.Tier2_Rare, false,
