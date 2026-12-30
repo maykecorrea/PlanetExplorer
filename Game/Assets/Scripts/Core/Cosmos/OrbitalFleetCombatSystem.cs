@@ -341,6 +341,10 @@ namespace PlanetDiscover.Core.Cosmos
         public float ShieldDomeTimer;      // >0: protegido pelo [2] Domo de Escudo Quântico (absorve dano e Erupção Solar)
         public float OverdriveTimer;       // >0: sob [4] Sobrecarga dos Motores (+vel/+cadência)
         public float SpecialChargeProgress;// 0..1: brilho crescente no canhão 3D (legível mesmo no Apagão Iônico!)
+        public string ActiveSpecialSkillId;
+        public string LastCastSkillId;
+        public int SpecialSkillCycleIndex;
+        public int SpecialSkillsCastCount;
         public string CurrentTargetActorId;
 
         // Coordenadas 3D para simulação visual da batalha orbital
@@ -366,6 +370,9 @@ namespace PlanetDiscover.Core.Cosmos
         public bool IsSolarCannonBeam;
         public bool IsEmpWave;
         public bool IsReflectedMirrorShot;
+        public bool IsSpecialSkill;
+        public string SkillId;
+        public EnemyShipVfxPattern SkillVfxPattern;
     }
 
     public class OrbitalBattleSimulation
@@ -759,6 +766,7 @@ namespace PlanetDiscover.Core.Cosmos
                 if (e.SpecialChargeProgress > 0.15f)
                 {
                     e.SpecialChargeProgress = 0f;
+                    e.ActiveSpecialSkillId = null;
                     interruptedSpecial = true;
                 }
                 affected++;
@@ -1124,7 +1132,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         public void Tick(float deltaSeconds)
         {
-            if (Phase != OrbitalBattlePhase.Simulating3D || deltaSeconds <= 0f) return;
+            if (Phase != OrbitalBattlePhase.Simulating3D || !(deltaSeconds > 0f)) return;
 
             // Melhoria 1: Câmera Lenta Tática (0.25x) mantém a cena viva, nunca congelada!
             float scaledDt = deltaSeconds * EffectiveTimeScale;
@@ -1165,27 +1173,21 @@ namespace PlanetDiscover.Core.Cosmos
                 if (actor.ShieldDomeTimer > 0f) actor.ShieldDomeTimer = Math.Max(0f, actor.ShieldDomeTimer - scaledDt);
                 if (actor.OverdriveTimer > 0f) actor.OverdriveTimer = Math.Max(0f, actor.OverdriveTimer - scaledDt);
 
-                // Sifão Quântico orbita passivamente (só pune quando o jogador usa [1..4]!)
+                // Sifão Quântico orbita passivamente (pune skills [1..4] e carrega suas skills próprias do catálogo!)
                 if (actor.IsQuantumSiphon)
                 {
                     actor.PosY = 1.6f + (float)Math.Sin(ElapsedSeconds * 2.4f) * 0.5f;
                     actor.PosZ = EventDirector.CurrentEvent.WorldZ + (float)Math.Cos(ElapsedSeconds * 1.6f) * 2.2f;
+                    StepEnemySpecialCharge(actor, scaledDt, preferredTarget: null);
+                    if (Phase == OrbitalBattlePhase.Finished) return;
                     continue;
                 }
 
-                // Boss Orbital regenera escudo enquanto Gerador de Escudo estiver vivo e carrega Especial (visível no 3D!)
-                if (actor.IsOrbitalBoss && actor.BossParts != null)
+                // Boss Orbital regenera escudo enquanto Gerador de Escudo estiver vivo
+                if (actor.IsOrbitalBoss && actor.BossParts != null &&
+                    actor.BossParts.IsShieldGenAlive && actor.PemDebuffTimer <= 0f)
                 {
-                    if (actor.BossParts.IsShieldGenAlive && actor.PemDebuffTimer <= 0f)
-                        actor.CurrentShield = Math.Min(actor.MaxShield, actor.CurrentShield + (int)Math.Ceiling(6f * scaledDt));
-
-                    float chargeRate = actor.PemDebuffTimer > 0f ? 0.04f : 0.11f;
-                    actor.SpecialChargeProgress = Math.Min(1f, actor.SpecialChargeProgress + chargeRate * scaledDt);
-                    if (actor.SpecialChargeProgress >= 1f)
-                    {
-                        actor.SpecialChargeProgress = 0f;
-                        FireBossSpecialSalvo(actor);
-                    }
+                    actor.CurrentShield = Math.Min(actor.MaxShield, actor.CurrentShield + (int)Math.Ceiling(6f * scaledDt));
                 }
 
                 // Poço Gravitacional Errático puxa fisicamente a Artilharia aliada para o meio da briga!
@@ -1197,6 +1199,11 @@ namespace PlanetDiscover.Core.Cosmos
 
                 var target = PickTargetFor(actor);
                 actor.CurrentTargetActorId = target != null ? target.ActorId : "";
+                if (!actor.IsPlayerFleet)
+                {
+                    StepEnemySpecialCharge(actor, scaledDt, target);
+                    if (Phase == OrbitalBattlePhase.Finished) return;
+                }
                 if (target == null) continue;
 
                 float speedMult = (actor.OverdriveTimer > 0f ? 1.35f : 1.0f) * (actor.PemDebuffTimer > 0f ? 0.65f : 1.0f);
@@ -1368,30 +1375,378 @@ namespace PlanetDiscover.Core.Cosmos
             enemyFrontPct = frontMax <= 0 ? 1f : (float)frontCur / frontMax;
         }
 
-        private void FireBossSpecialSalvo(OrbitalCombatShipActor boss)
+        private static string ResolveEnemySkillArchetypeId(OrbitalCombatShipActor actor)
         {
-            int dmg = boss.BossParts != null && !boss.BossParts.AreTurretsAlive ? 38 : 64;
-            foreach (var ally in Actors)
+            if (actor == null || actor.IsPlayerFleet) return null;
+            if (actor.IsOrbitalBoss) return "orbital_boss";
+            if (actor.IsQuantumSiphon) return "quantum_siphon";
+
+            switch (actor.Role)
             {
-                if (!ally.IsPlayerFleet || !ally.IsAlive) continue;
-                bool allyInvulnerable = ally.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable;
-                int applied = allyInvulnerable ? 0 : dmg;
-                if (!allyInvulnerable && ally.IsFlagship && CurrentPosture == OrbitalFleetPosture.ProtectFlagship)
-                    applied = (int)(applied * 0.65f);
-                bool destroyed = false;
-                if (!allyInvulnerable)
-                    ApplyDamageToActor(ally, applied, isEnergyDamage: true, bypassShield: false, out destroyed);
+                case CombatShipRole.InfantryFighter: return "enemy_void_interceptor";
+                case CombatShipRole.TankBomber: return "enemy_archon_cruiser";
+                case CombatShipRole.LongRangeArtillery: return "enemy_space_sniper";
+                default: return "enemy_void_interceptor";
+            }
+        }
+
+        private static OrbitalVfxKind MapSkillPatternToVfxKind(EnemyShipVfxPattern pattern)
+        {
+            switch (pattern)
+            {
+                case EnemyShipVfxPattern.LineBeam:
+                case EnemyShipVfxPattern.ClockRay360:
+                    return OrbitalVfxKind.RailMissile;
+                case EnemyShipVfxPattern.ConeWedge:
+                    return OrbitalVfxKind.LaserBolt;
+                case EnemyShipVfxPattern.SafePocketRing:
+                case EnemyShipVfxPattern.MissileSalvo:
+                case EnemyShipVfxPattern.ShieldPulse:
+                case EnemyShipVfxPattern.EmpNova:
+                default:
+                    return OrbitalVfxKind.HeavyBomb;
+            }
+        }
+
+        private EnemyShipSkillDef EnsureActiveEnemySkill(OrbitalCombatShipActor actor)
+        {
+            if (actor == null || actor.IsPlayerFleet) return null;
+
+            if (!string.IsNullOrEmpty(actor.ActiveSpecialSkillId) &&
+                EnemyShipSkillCatalog.TryGetById(actor.ActiveSpecialSkillId, out var existing))
+            {
+                return existing;
+            }
+
+            string archetypeId = ResolveEnemySkillArchetypeId(actor);
+            if (string.IsNullOrEmpty(archetypeId)) return null;
+
+            var selected = EnemyShipSkillCatalog.SelectNextSkill(
+                archetypeId,
+                actor.SpecialSkillCycleIndex,
+                currentDistanceMeters: 0f,
+                isBoss: actor.IsOrbitalBoss);
+            actor.ActiveSpecialSkillId = selected != null ? selected.SkillId : null;
+            return selected;
+        }
+
+        private void StepEnemySpecialCharge(OrbitalCombatShipActor actor, float scaledDt, OrbitalCombatShipActor preferredTarget)
+        {
+            if (actor == null || actor.IsPlayerFleet || !actor.IsAlive || scaledDt <= 0f) return;
+
+            var skill = EnsureActiveEnemySkill(actor);
+            if (skill == null) return;
+
+            float chargeRate;
+            if (actor.IsOrbitalBoss)
+            {
+                chargeRate = actor.PemDebuffTimer > 0f ? 0.04f : 0.11f;
+            }
+            else
+            {
+                float baseInterval = Math.Max(6.5f, skill.CooldownSec);
+                float baseRate = 1.0f / baseInterval;
+                chargeRate = actor.PemDebuffTimer > 0f ? baseRate * 0.36f : baseRate;
+            }
+
+            actor.SpecialChargeProgress = Math.Min(1f, actor.SpecialChargeProgress + chargeRate * scaledDt);
+            if (actor.SpecialChargeProgress < 1f) return;
+
+            if (skill.VfxPattern != EnemyShipVfxPattern.ShieldPulse &&
+                !Actors.Exists(a => a.IsPlayerFleet && a.IsAlive))
+            {
+                return;
+            }
+
+            actor.SpecialChargeProgress = 0f;
+            actor.ActiveSpecialSkillId = null;
+            actor.LastCastSkillId = skill.SkillId;
+            actor.SpecialSkillCycleIndex++;
+            actor.SpecialSkillsCastCount++;
+
+            if (actor.IsOrbitalBoss)
+                FireBossSpecialSalvo(actor, skill);
+            else
+                FireRegularEnemySkill(actor, skill, preferredTarget);
+        }
+
+        private List<OrbitalCombatShipActor> GetNearestAlivePlayerShips(OrbitalCombatShipActor caster, int maxCount)
+        {
+            var alive = new List<OrbitalCombatShipActor>();
+            foreach (var a in Actors)
+            {
+                if (a.IsPlayerFleet && a.IsAlive) alive.Add(a);
+            }
+            alive.Sort((a, b) =>
+            {
+                float dax = a.PosX - caster.PosX;
+                float daz = a.PosZ - caster.PosZ;
+                float dbx = b.PosX - caster.PosX;
+                float dbz = b.PosZ - caster.PosZ;
+                return (dax * dax + daz * daz).CompareTo(dbx * dbx + dbz * dbz);
+            });
+            if (maxCount > 0 && alive.Count > maxCount)
+                alive.RemoveRange(maxCount, alive.Count - maxCount);
+            return alive;
+        }
+
+        private void ApplyEnemySkillStrike(
+            OrbitalCombatShipActor caster,
+            OrbitalCombatShipActor ally,
+            EnemyShipSkillDef skill,
+            int rawDamage,
+            OrbitalVfxKind vfxKind,
+            float shieldDrainMult,
+            bool isBossSpecial)
+        {
+            if (ally == null || !ally.IsAlive) return;
+
+            bool allyInvulnerable = ally.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable;
+            int applied = allyInvulnerable ? 0 : Math.Max(1, rawDamage);
+            if (!allyInvulnerable && ally.IsFlagship && CurrentPosture == OrbitalFleetPosture.ProtectFlagship)
+                applied = Math.Max(1, (int)Math.Round(applied * (isBossSpecial ? 0.65f : 0.75f)));
+
+            if (!allyInvulnerable && skill.ShieldDrainFraction > 0f && ally.CurrentShield > 0 && ally.ShieldDomeTimer <= 0f)
+            {
+                int drainBase = ally.MaxShield > 0 ? ally.MaxShield : ally.CurrentShield;
+                int drain = Math.Max(0, (int)Math.Round(drainBase * skill.ShieldDrainFraction * shieldDrainMult));
+                ally.CurrentShield = Math.Max(0, ally.CurrentShield - drain);
+            }
+
+            bool destroyed = false;
+            if (!allyInvulnerable)
+            {
+                bool bypassShield = skill.VfxPattern == EnemyShipVfxPattern.EmpNova && ally.ShieldDomeTimer <= 0f && skill.ShieldDrainFraction >= 0.30f;
+                ApplyDamageToActor(ally, applied, isEnergyDamage: true, bypassShield: bypassShield, out destroyed);
+            }
+
+            if (destroyed && ally.IsPlayerFleet && !ally.IsFlagship)
+            {
+                PlayerShipsLost++;
+                BattleLogs.Add($"[PERDA PERMANENTE] {ally.Name} foi DESTRUÍDA por {caster.Name} ({skill.DisplayNamePt})!");
+            }
+
+            RecentShotEvents.Add(new OrbitalShotEvent
+            {
+                AttackerActorId = caster.ActorId,
+                TargetActorId = ally.ActorId,
+                VfxKind = vfxKind,
+                Damage = applied,
+                Hit = !allyInvulnerable,
+                TargetDestroyed = destroyed,
+                IsEmpWave = skill.VfxPattern == EnemyShipVfxPattern.EmpNova,
+                IsSpecialSkill = true,
+                SkillId = skill.SkillId,
+                SkillVfxPattern = skill.VfxPattern
+            });
+        }
+
+        private void FireBossSpecialSalvo(OrbitalCombatShipActor boss, EnemyShipSkillDef skill = null)
+        {
+            if (skill == null)
+                skill = EnsureActiveEnemySkill(boss);
+
+            bool turretsAlive = boss.BossParts == null || boss.BossParts.AreTurretsAlive;
+            float turretMult = turretsAlive ? 1.0f : 0.60f;
+            float baseDmg = turretsAlive ? 64f : 38f;
+            float skillScale = skill == null ? 1.0f : Math.Max(0.65f, Math.Min(1.30f, skill.DamageMultiplier / 2.25f));
+            int perTargetDmg = Math.Max(12, (int)Math.Round(baseDmg * skillScale));
+            var vfx = skill != null ? MapSkillPatternToVfxKind(skill.VfxPattern) : OrbitalVfxKind.HeavyBomb;
+
+            if (skill != null && skill.VfxPattern == EnemyShipVfxPattern.ShieldPulse)
+            {
+                int shieldBoost = boss.BossParts != null && boss.BossParts.IsShieldGenAlive
+                    ? Math.Max(40, (int)Math.Round(boss.MaxShield * 0.30f))
+                    : Math.Max(20, (int)Math.Round(boss.MaxShield * 0.15f));
+                boss.CurrentShield = Math.Min(boss.MaxShield, boss.CurrentShield + shieldBoost);
                 RecentShotEvents.Add(new OrbitalShotEvent
                 {
                     AttackerActorId = boss.ActorId,
-                    TargetActorId = ally.ActorId,
-                    VfxKind = OrbitalVfxKind.HeavyBomb,
-                    Damage = applied,
-                    Hit = !allyInvulnerable,
-                    TargetDestroyed = destroyed
+                    TargetActorId = boss.ActorId,
+                    VfxKind = vfx,
+                    Damage = 0,
+                    Hit = true,
+                    IsEmpWave = true,
+                    IsSpecialSkill = true,
+                    SkillId = skill.SkillId,
+                    SkillVfxPattern = skill.VfxPattern
                 });
             }
-            BattleLogs.Add($"[BOSS ORBITAL] {boss.Name} disparou Salva Especial Orbital! (Interrompa a carga com [3] Pulso PEM!)");
+            else if (skill != null && skill.VfxPattern == EnemyShipVfxPattern.LineBeam)
+            {
+                var focus = PickTargetFor(boss);
+                if (focus != null)
+                {
+                    ApplyEnemySkillStrike(boss, focus, skill, (int)Math.Round(perTargetDmg * 1.35f), vfx, turretMult, isBossSpecial: true);
+                }
+            }
+            else if (skill != null && skill.VfxPattern == EnemyShipVfxPattern.ConeWedge)
+            {
+                foreach (var ally in GetNearestAlivePlayerShips(boss, 3))
+                {
+                    if (Phase == OrbitalBattlePhase.Finished) break;
+                    ApplyEnemySkillStrike(boss, ally, skill, perTargetDmg, vfx, turretMult, isBossSpecial: true);
+                }
+            }
+            else
+            {
+                var targets = new List<OrbitalCombatShipActor>();
+                foreach (var ally in Actors)
+                {
+                    if (ally.IsPlayerFleet && ally.IsAlive) targets.Add(ally);
+                }
+                foreach (var ally in targets)
+                {
+                    if (Phase == OrbitalBattlePhase.Finished) break;
+                    if (skill != null)
+                    {
+                        ApplyEnemySkillStrike(boss, ally, skill, perTargetDmg, vfx, turretMult, isBossSpecial: true);
+                    }
+                    else
+                    {
+                        bool allyInvulnerable = ally.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable;
+                        int applied = allyInvulnerable ? 0 : perTargetDmg;
+                        if (!allyInvulnerable && ally.IsFlagship && CurrentPosture == OrbitalFleetPosture.ProtectFlagship)
+                            applied = (int)(applied * 0.65f);
+                        bool destroyed = false;
+                        if (!allyInvulnerable)
+                            ApplyDamageToActor(ally, applied, isEnergyDamage: true, bypassShield: false, out destroyed);
+                        if (destroyed && ally.IsPlayerFleet && !ally.IsFlagship)
+                        {
+                            PlayerShipsLost++;
+                            BattleLogs.Add($"[PERDA PERMANENTE] {ally.Name} foi DESTRUÍDA por {boss.Name}!");
+                        }
+                        RecentShotEvents.Add(new OrbitalShotEvent
+                        {
+                            AttackerActorId = boss.ActorId,
+                            TargetActorId = ally.ActorId,
+                            VfxKind = OrbitalVfxKind.HeavyBomb,
+                            Damage = applied,
+                            Hit = !allyInvulnerable,
+                            TargetDestroyed = destroyed
+                        });
+                    }
+                }
+            }
+
+            string skillName = skill != null ? skill.DisplayNamePt : "Salva Especial Orbital";
+            BattleLogs.Add($"[BOSS ORBITAL] {boss.Name} disparou {skillName}! (Interrompa a carga com [3] Pulso PEM!)");
+        }
+
+        private void FireRegularEnemySkill(OrbitalCombatShipActor caster, EnemyShipSkillDef skill, OrbitalCombatShipActor preferredTarget)
+        {
+            if (caster == null || skill == null) return;
+
+            var vfx = MapSkillPatternToVfxKind(skill.VfxPattern);
+            float basePower = caster.IsQuantumSiphon ? 20f : Math.Max(14f, caster.AttackPower * 0.90f);
+            float scaledPower = basePower * Math.Max(0.4f, Math.Min(2.0f, skill.DamageMultiplier));
+
+            if (skill.VfxPattern == EnemyShipVfxPattern.ShieldPulse)
+            {
+                int boosted = 0;
+                float pct = caster.IsQuantumSiphon ? 0.30f : 0.25f;
+                foreach (var ally in Actors)
+                {
+                    if (ally.IsPlayerFleet || !ally.IsAlive || ally.IsQuantumSiphon || ally.MaxShield <= 0) continue;
+                    int maxSh = ally.MaxShield;
+                    int gain = Math.Max(25, (int)Math.Round(maxSh * pct));
+                    ally.CurrentShield = Math.Min(maxSh, ally.CurrentShield + gain);
+                    boosted++;
+                    if (boosted >= 3) break;
+                }
+                if (caster.IsQuantumSiphon)
+                    QuantumEnergy = Math.Max(0f, QuantumEnergy - Math.Min(QuantumEnergy, 5f));
+
+                RecentShotEvents.Add(new OrbitalShotEvent
+                {
+                    AttackerActorId = caster.ActorId,
+                    TargetActorId = caster.ActorId,
+                    VfxKind = vfx,
+                    Damage = 0,
+                    Hit = true,
+                    IsEmpWave = true,
+                    IsSpecialSkill = true,
+                    SkillId = skill.SkillId,
+                    SkillVfxPattern = skill.VfxPattern
+                });
+
+                if (preferredTarget != null && preferredTarget.IsAlive && !caster.IsQuantumSiphon)
+                {
+                    int pulseDmg = Math.Max(6, (int)Math.Round(scaledPower * 0.85f - preferredTarget.DefensePower * 0.35f));
+                    ApplyEnemySkillStrike(caster, preferredTarget, skill, pulseDmg, vfx, 0.50f, isBossSpecial: false);
+                }
+
+                BattleLogs.Add($"[HOSTIL] {caster.Name} ativou {skill.DisplayNamePt} (+Escudo para {boosted} aliado(s))!");
+                return;
+            }
+
+            if (skill.VfxPattern == EnemyShipVfxPattern.EmpNova)
+            {
+                var targets = GetNearestAlivePlayerShips(caster, caster.IsQuantumSiphon ? 0 : 3);
+                foreach (var ally in targets)
+                {
+                    if (Phase == OrbitalBattlePhase.Finished) break;
+                    int dmg = Math.Max(8, (int)Math.Round(scaledPower - ally.DefensePower * 0.30f));
+                    ApplyEnemySkillStrike(caster, ally, skill, dmg, vfx, 1.0f, isBossSpecial: false);
+                }
+                if (caster.IsQuantumSiphon)
+                {
+                    float drained = Math.Min(QuantumEnergy, 8f);
+                    QuantumEnergy = Math.Max(0f, QuantumEnergy - drained);
+                }
+                BattleLogs.Add($"[HOSTIL] {caster.Name} disparou {skill.DisplayNamePt}!");
+                return;
+            }
+
+            if (skill.VfxPattern == EnemyShipVfxPattern.LineBeam)
+            {
+                var target = (preferredTarget != null && preferredTarget.IsAlive)
+                    ? preferredTarget
+                    : PickTargetFor(caster);
+                if (target != null)
+                {
+                    int dmg = Math.Max(10, (int)Math.Round(Math.Min(65f, scaledPower) - target.DefensePower * 0.45f));
+                    ApplyEnemySkillStrike(caster, target, skill, dmg, vfx, 1.0f, isBossSpecial: false);
+                }
+                BattleLogs.Add($"[HOSTIL] {caster.Name} disparou {skill.DisplayNamePt}!");
+                return;
+            }
+
+            if (skill.VfxPattern == EnemyShipVfxPattern.ConeWedge)
+            {
+                var targets = GetNearestAlivePlayerShips(caster, 2);
+                foreach (var ally in targets)
+                {
+                    if (Phase == OrbitalBattlePhase.Finished) break;
+                    int dmg = Math.Max(8, (int)Math.Round(scaledPower * 0.75f - ally.DefensePower * 0.40f));
+                    ApplyEnemySkillStrike(caster, ally, skill, dmg, vfx, 1.0f, isBossSpecial: false);
+                }
+                BattleLogs.Add($"[HOSTIL] {caster.Name} disparou {skill.DisplayNamePt}!");
+                return;
+            }
+
+            if (skill.VfxPattern == EnemyShipVfxPattern.MissileSalvo)
+            {
+                int salvoTargets = caster.UpgradeTier >= 3 ? 3 : 2;
+                var targets = GetNearestAlivePlayerShips(caster, salvoTargets);
+                foreach (var ally in targets)
+                {
+                    if (Phase == OrbitalBattlePhase.Finished) break;
+                    int dmg = Math.Max(8, (int)Math.Round(scaledPower * 0.60f - ally.DefensePower * 0.35f));
+                    ApplyEnemySkillStrike(caster, ally, skill, dmg, vfx, 1.0f, isBossSpecial: false);
+                }
+                BattleLogs.Add($"[HOSTIL] {caster.Name} disparou {skill.DisplayNamePt}!");
+                return;
+            }
+
+            // SafePocketRing / ClockRay360 fallback for regular units
+            foreach (var ally in GetNearestAlivePlayerShips(caster, 0))
+            {
+                if (Phase == OrbitalBattlePhase.Finished) break;
+                int dmg = Math.Max(8, (int)Math.Round(scaledPower * 0.65f - ally.DefensePower * 0.35f));
+                ApplyEnemySkillStrike(caster, ally, skill, dmg, vfx, 1.0f, isBossSpecial: false);
+            }
+            BattleLogs.Add($"[HOSTIL] {caster.Name} disparou {skill.DisplayNamePt}!");
         }
 
         /// <summary>

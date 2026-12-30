@@ -1,7 +1,64 @@
 using System;
+using System.Collections.Generic;
 
 namespace PlanetDiscover.Core.Cosmos
 {
+    public enum FleetSkillCastPhase
+    {
+        Telegraph = 0,
+        Release = 1
+    }
+
+    public readonly struct FleetSkillCastEvent
+    {
+        public readonly int AgentIndex;
+        public readonly int TargetIndex;
+        public readonly string SkillId;
+        public readonly FleetSkillCastPhase Phase;
+        public readonly float WorldX;
+        public readonly float WorldY;
+        public readonly float WorldZ;
+        public readonly float TargetX;
+        public readonly float TargetY;
+        public readonly float TargetZ;
+        public readonly float RadiusMeters;
+        public readonly float Damage;
+        public readonly float ShieldDrain;
+        public readonly EnemyShipVfxPattern VfxPattern;
+
+        public FleetSkillCastEvent(
+            int agentIndex,
+            int targetIndex,
+            string skillId,
+            FleetSkillCastPhase phase,
+            float worldX,
+            float worldY,
+            float worldZ,
+            float targetX,
+            float targetY,
+            float targetZ,
+            float radiusMeters,
+            float damage,
+            float shieldDrain,
+            EnemyShipVfxPattern vfxPattern)
+        {
+            AgentIndex = agentIndex;
+            TargetIndex = targetIndex;
+            SkillId = skillId ?? string.Empty;
+            Phase = phase;
+            WorldX = worldX;
+            WorldY = worldY;
+            WorldZ = worldZ;
+            TargetX = targetX;
+            TargetY = targetY;
+            TargetZ = targetZ;
+            RadiusMeters = radiusMeters;
+            Damage = damage;
+            ShieldDrain = shieldDrain;
+            VfxPattern = vfxPattern;
+        }
+    }
+
     public enum SpaceFleetFaction : byte
     {
         AlliedAnu = 0,
@@ -49,6 +106,9 @@ namespace PlanetDiscover.Core.Cosmos
         public SpaceFleetShipClass ShipClass;
         public int TagId;
         public float SpecialSkillCooldown;
+        public string PendingSkillId;
+        public float PendingSkillTimer;
+        public int PendingTargetIndex;
         public SpaceFlightAiManeuverState AiState;
         public float AiStateTimer;
         public sbyte AiTurnSign;
@@ -107,10 +167,14 @@ namespace PlanetDiscover.Core.Cosmos
         public const float FrigateFireConeMinCos = 0.469f;      // ~62 graus (torretas/costados)
         public const float SiegeCruiserFireConeMinCos = 0.139f; // ~82 graus (baterias de costado)
         public const float MothershipSupremacyWeight = 15f;
+        private const float MothershipLeashRadiusMeters = 2100f;
+        private const float MothershipLeashSq = MothershipLeashRadiusMeters * MothershipLeashRadiusMeters;
 
         private readonly SpaceFleetAgent[] _bufA;
         private readonly SpaceFleetAgent[] _bufB;
         private readonly SpaceFleetShotEvent[] _shots;
+        private readonly List<FleetSkillCastEvent> _lastStepSkillEvents = new List<FleetSkillCastEvent>(16);
+        private readonly int[] _skillCycleIndices;
         private bool _readingFromA = true;
         private int _count;
         private int _shotCount;
@@ -121,6 +185,7 @@ namespace PlanetDiscover.Core.Cosmos
         public int Capacity => _bufA.Length;
         public int AgentCount => _count;
         public int ShotEventCount => _shotCount;
+        public List<FleetSkillCastEvent> LastStepSkillEvents => _lastStepSkillEvents;
         public float AlliedStoryDamageCapMult => _alliedStoryDamageCapMult;
         public float AlliedSkillDamageBuffMult => _alliedSkillDamageBuffMult;
         public SpaceFleetTacticalOrder CurrentOrder { get; private set; } = SpaceFleetTacticalOrder.EscortDome_F2;
@@ -134,6 +199,7 @@ namespace PlanetDiscover.Core.Cosmos
             _bufA = new SpaceFleetAgent[cap];
             _bufB = new SpaceFleetAgent[cap];
             _shots = new SpaceFleetShotEvent[Math.Max(16, maxShotsPerStep)];
+            _skillCycleIndices = new int[cap];
         }
 
         public SpaceFleetAgent[] CurrentAgents => _readingFromA ? _bufA : _bufB;
@@ -305,6 +371,9 @@ namespace PlanetDiscover.Core.Cosmos
                 a.Alive = 0;
                 a.LastAttackerIndex = -1;
                 a.LastAttackerTimer = 0f;
+                a.PendingSkillId = string.Empty;
+                a.PendingSkillTimer = 0f;
+                a.PendingTargetIndex = -1;
                 killed = true;
             }
             cur[index] = a;
@@ -381,9 +450,17 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 _bufA[i].PlayerTagTimer = 0f;
                 _bufB[i].PlayerTagTimer = 0f;
+                _bufA[i].PendingSkillId = string.Empty;
+                _bufB[i].PendingSkillId = string.Empty;
+                _bufA[i].PendingSkillTimer = 0f;
+                _bufB[i].PendingSkillTimer = 0f;
+                _bufA[i].PendingTargetIndex = -1;
+                _bufB[i].PendingTargetIndex = -1;
+                _skillCycleIndices[i] = 0;
             }
             _count = 0;
             _shotCount = 0;
+            _lastStepSkillEvents.Clear();
             _frameCounter = 0;
             _alliedStoryDamageCapMult = 1f;
             _alliedSkillDamageBuffMult = 1f;
@@ -519,6 +596,9 @@ namespace PlanetDiscover.Core.Cosmos
                 ShipClass = shipClass,
                 TagId = tagId,
                 SpecialSkillCooldown = 4f + NextFloat01(ref seed) * 6f,
+                PendingSkillId = string.Empty,
+                PendingSkillTimer = 0f,
+                PendingTargetIndex = -1,
                 AiState = SpaceFlightAiManeuverState.ApproachStraight,
                 AiStateTimer = 0f,
                 AiTurnSign = (sbyte)((idx & 1) == 0 ? 1 : -1),
@@ -528,6 +608,7 @@ namespace PlanetDiscover.Core.Cosmos
                 PlayerTagTimer = 0f
             };
 
+            _skillCycleIndices[idx] = 0;
             _bufA[idx] = agent;
             _bufB[idx] = agent;
             RecomputeSupremacy(CurrentAgents, extraHostileWeight: 0f);
@@ -559,11 +640,23 @@ namespace PlanetDiscover.Core.Cosmos
                     _bufA[i].LastAttackerIndex = -1;
                     _bufA[i].LastAttackerTimer = 0f;
                 }
+                if (_bufA[i].PendingTargetIndex == slotIndex)
+                {
+                    _bufA[i].PendingTargetIndex = -1;
+                    _bufA[i].PendingSkillTimer = 0f;
+                    _bufA[i].PendingSkillId = string.Empty;
+                }
                 if (_bufB[i].AssignedTargetIndex == slotIndex) _bufB[i].AssignedTargetIndex = -1;
                 if (_bufB[i].LastAttackerIndex == slotIndex)
                 {
                     _bufB[i].LastAttackerIndex = -1;
                     _bufB[i].LastAttackerTimer = 0f;
+                }
+                if (_bufB[i].PendingTargetIndex == slotIndex)
+                {
+                    _bufB[i].PendingTargetIndex = -1;
+                    _bufB[i].PendingSkillTimer = 0f;
+                    _bufB[i].PendingSkillId = string.Empty;
                 }
             }
         }
@@ -572,15 +665,23 @@ namespace PlanetDiscover.Core.Cosmos
         {
             var cur = CurrentAgents;
             var other = _readingFromA ? _bufB : _bufA;
+            _lastStepSkillEvents.Clear();
             int alliedIdx = 0;
             int hostileIdx = 0;
             for (int i = 0; i < _count; i++)
             {
                 var a = cur[i];
+                uint reviveSeed = a.RngState != 0u ? a.RngState : (uint)(i + 1) * 747796405u;
                 a.Alive = 1;
                 a.Health = a.MaxHealth;
                 a.AssignedTargetIndex = -1;
                 a.FireCooldown = 0f;
+                a.SpecialSkillCooldown = 4f + NextFloat01(ref reviveSeed) * 6f;
+                a.PendingSkillId = string.Empty;
+                a.PendingSkillTimer = 0f;
+                a.PendingTargetIndex = -1;
+                a.RngState = reviveSeed;
+                _skillCycleIndices[i] = 0;
                 a.AiState = SpaceFlightAiManeuverState.ApproachStraight;
                 a.AiStateTimer = 0f;
                 a.LastAttackerIndex = -1;
@@ -629,7 +730,8 @@ namespace PlanetDiscover.Core.Cosmos
             float extraHostileSupremacyWeight = 0f)
         {
             _shotCount = 0;
-            if (_count <= 0 || dt <= 0f)
+            _lastStepSkillEvents.Clear();
+            if (_count <= 0 || !(dt > 0f))
             {
                 RecomputeSupremacy(CurrentAgents, extraHostileSupremacyWeight);
                 return 0;
@@ -643,8 +745,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             const float nearSq = NearLodRadiusMeters * NearLodRadiusMeters;
             const float midSq = MidLodRadiusMeters * MidLodRadiusMeters;
-            const float escortSq = EscortDomeRadiusMeters * EscortDomeRadiusMeters;
-            const float leashSq = 2100f * 2100f;
+            const float leashSq = MothershipLeashSq;
 
             for (int i = 0; i < _count; i++)
             {
@@ -984,6 +1085,12 @@ namespace PlanetDiscover.Core.Cosmos
                     }
                 }
 
+                // 6. Habilidades especiais da frota hostil (Telegraph -> Release) via EnemyShipSkillCatalog
+                if (!PauseCombatForIntro && self.Faction == SpaceFleetFaction.HostileArchon)
+                {
+                    StepHostileSpecialSkill(readBuf, i, ref self, ref rng, safeDt, hasCombatTarget, victimCode, combatTargetPos, objectivePos);
+                }
+
                 self.RngState = rng;
                 writeBuf[i] = self;
             }
@@ -1018,12 +1125,227 @@ namespace PlanetDiscover.Core.Cosmos
                     victim.Alive = 0;
                     victim.LastAttackerIndex = -1;
                     victim.LastAttackerTimer = 0f;
+                    victim.PendingSkillId = string.Empty;
+                    victim.PendingSkillTimer = 0f;
+                    victim.PendingTargetIndex = -1;
+                }
+                latest[vIdx] = victim;
+            }
+
+            // Aplica dano interno de habilidades liberadas (Release) entre agentes de frota
+            for (int e = 0; e < _lastStepSkillEvents.Count; e++)
+            {
+                FleetSkillCastEvent ev = _lastStepSkillEvents[e];
+                if (ev.Phase != FleetSkillCastPhase.Release || ev.Damage <= 0f) continue;
+                int vIdx = ev.TargetIndex;
+                if (vIdx < 0 || vIdx >= _count) continue;
+                var victim = latest[vIdx];
+                if (victim.Alive == 0) continue;
+                int aIdx = ev.AgentIndex;
+                if (aIdx >= 0 && aIdx < _count && aIdx != vIdx)
+                {
+                    if (latest[aIdx].Faction == victim.Faction) continue;
+                    if (latest[aIdx].Alive == 1)
+                    {
+                        victim.LastAttackerIndex = aIdx;
+                        victim.LastAttackerTimer = RetaliationDurationSeconds;
+                    }
+                }
+                victim.Health -= ev.Damage;
+                if (PreventHostileKillsDuringIntro)
+                {
+                    float floorHp = victim.MaxHealth * 0.25f;
+                    if (victim.Health < floorHp) victim.Health = floorHp;
+                }
+                else if (victim.Health <= 0f)
+                {
+                    victim.Health = 0f;
+                    victim.Alive = 0;
+                    victim.LastAttackerIndex = -1;
+                    victim.LastAttackerTimer = 0f;
+                    victim.PendingSkillId = string.Empty;
+                    victim.PendingSkillTimer = 0f;
+                    victim.PendingTargetIndex = -1;
                 }
                 latest[vIdx] = victim;
             }
 
             RecomputeSupremacy(latest, extraHostileSupremacyWeight);
             return _shotCount;
+        }
+
+        private void StepHostileSpecialSkill(
+            SpaceFleetAgent[] readBuf,
+            int agentIndex,
+            ref SpaceFleetAgent self,
+            ref uint rng,
+            float safeDt,
+            bool hasCombatTarget,
+            int victimCode,
+            CosmicVec3 combatTargetPos,
+            CosmicVec3 objectivePos)
+        {
+            if (!string.IsNullOrEmpty(self.PendingSkillId))
+            {
+                self.PendingSkillTimer -= safeDt;
+                if (self.PendingSkillTimer > 0f)
+                    return;
+
+                EnemyShipSkillDef pendingSkill;
+                EnemyShipSkillCatalog.TryGetById(self.PendingSkillId, out pendingSkill);
+
+                bool isSelfShieldPulse = pendingSkill != null
+                    && pendingSkill.VfxPattern == EnemyShipVfxPattern.ShieldPulse
+                    && pendingSkill.DamageMultiplier <= 0.01f;
+
+                int resolvedTargetIdx = -1;
+                CosmicVec3 targetPos = self.Position;
+                bool hasValidTarget = false;
+
+                if (isSelfShieldPulse)
+                {
+                    resolvedTargetIdx = agentIndex;
+                    targetPos = self.Position;
+                    hasValidTarget = true;
+                }
+                else if (self.PendingTargetIndex == VictimPlayerMothershipCode)
+                {
+                    float skillRange = pendingSkill != null ? pendingSkill.RangeMeters : 0f;
+                    float releaseEffectiveRange = Math.Max(self.WeaponRange * 1.15f, skillRange);
+                    float maxReleaseRange = Math.Min(releaseEffectiveRange, MothershipLeashRadiusMeters);
+                    if (DistSq(self.Position, objectivePos) <= maxReleaseRange * maxReleaseRange)
+                    {
+                        resolvedTargetIdx = VictimPlayerMothershipCode;
+                        targetPos = objectivePos;
+                        hasValidTarget = true;
+                    }
+                }
+                else if (self.PendingTargetIndex >= 0
+                         && self.PendingTargetIndex < _count
+                         && readBuf[self.PendingTargetIndex].Alive == 1
+                         && readBuf[self.PendingTargetIndex].Faction != self.Faction)
+                {
+                    resolvedTargetIdx = self.PendingTargetIndex;
+                    targetPos = readBuf[resolvedTargetIdx].Position;
+                    hasValidTarget = true;
+                }
+                else if (hasCombatTarget)
+                {
+                    resolvedTargetIdx = victimCode;
+                    targetPos = combatTargetPos;
+                    hasValidTarget = true;
+                }
+
+                if (hasValidTarget)
+                {
+                    float damage = 0f;
+                    float shieldDrain = pendingSkill != null ? Clamp01(pendingSkill.ShieldDrainFraction) : 0f;
+                    float radius = pendingSkill != null ? Math.Max(0f, pendingSkill.RadiusMeters) : 0f;
+                    EnemyShipVfxPattern pattern = pendingSkill != null ? pendingSkill.VfxPattern : EnemyShipVfxPattern.LineBeam;
+
+                    if (isSelfShieldPulse)
+                    {
+                        self.Health = Math.Min(self.MaxHealth, self.Health + self.MaxHealth * 0.08f);
+                    }
+                    else
+                    {
+                        float dmgMult = pendingSkill != null ? Math.Max(0f, pendingSkill.DamageMultiplier) : 1.0f;
+                        damage = Math.Max(0f, self.WeaponDamage * dmgMult);
+                    }
+
+                    _lastStepSkillEvents.Add(new FleetSkillCastEvent(
+                        agentIndex: agentIndex,
+                        targetIndex: resolvedTargetIdx,
+                        skillId: self.PendingSkillId,
+                        phase: FleetSkillCastPhase.Release,
+                        worldX: self.Position.X,
+                        worldY: self.Position.Y,
+                        worldZ: self.Position.Z,
+                        targetX: targetPos.X,
+                        targetY: targetPos.Y,
+                        targetZ: targetPos.Z,
+                        radiusMeters: radius,
+                        damage: damage,
+                        shieldDrain: shieldDrain,
+                        vfxPattern: pattern));
+
+                    float nextCooldown = pendingSkill != null && pendingSkill.CooldownSec > 1f
+                        ? pendingSkill.CooldownSec
+                        : 7.5f;
+                    self.SpecialSkillCooldown = nextCooldown * (0.90f + NextFloat01(ref rng) * 0.20f);
+                }
+                else
+                {
+                    self.SpecialSkillCooldown = 2.0f;
+                }
+
+                self.PendingSkillId = string.Empty;
+                self.PendingSkillTimer = 0f;
+                self.PendingTargetIndex = -1;
+                return;
+            }
+
+            self.SpecialSkillCooldown -= safeDt;
+            if (self.SpecialSkillCooldown > 0f)
+                return;
+
+            if (!hasCombatTarget)
+            {
+                self.SpecialSkillCooldown = 0.5f;
+                return;
+            }
+
+            float distToTarget = (float)Math.Sqrt(DistSq(self.Position, combatTargetPos));
+            bool isBoss = self.TagId == TagBossShip;
+            string classKey = GetShipClassSkillKey(self.ShipClass);
+            int cycleIdx = _skillCycleIndices[agentIndex];
+            EnemyShipSkillDef skill = EnemyShipSkillCatalog.SelectNextSkill(classKey, cycleIdx, distToTarget, isBoss);
+            if (skill == null || string.IsNullOrEmpty(skill.SkillId))
+            {
+                self.SpecialSkillCooldown = 2.0f;
+                return;
+            }
+
+            float effectiveRange = Math.Max(self.WeaponRange * 1.15f, skill.RangeMeters);
+            if (distToTarget > effectiveRange)
+            {
+                self.SpecialSkillCooldown = 0.5f;
+                return;
+            }
+
+            float windup = skill.TelegraphSec > 0f
+                ? Math.Max(1.2f, Math.Min(2.2f, skill.TelegraphSec))
+                : 1.5f;
+            self.PendingSkillId = skill.SkillId;
+            self.PendingSkillTimer = windup;
+            self.PendingTargetIndex = victimCode;
+            _skillCycleIndices[agentIndex] = cycleIdx + 1;
+
+            _lastStepSkillEvents.Add(new FleetSkillCastEvent(
+                agentIndex: agentIndex,
+                targetIndex: victimCode,
+                skillId: skill.SkillId,
+                phase: FleetSkillCastPhase.Telegraph,
+                worldX: self.Position.X,
+                worldY: self.Position.Y,
+                worldZ: self.Position.Z,
+                targetX: combatTargetPos.X,
+                targetY: combatTargetPos.Y,
+                targetZ: combatTargetPos.Z,
+                radiusMeters: Math.Max(0f, skill.RadiusMeters),
+                damage: 0f,
+                shieldDrain: 0f,
+                vfxPattern: skill.VfxPattern));
+        }
+
+        private static string GetShipClassSkillKey(SpaceFleetShipClass shipClass)
+        {
+            switch (shipClass)
+            {
+                case SpaceFleetShipClass.SiegeCruiser: return "SiegeCruiser";
+                case SpaceFleetShipClass.Frigate: return "Frigate";
+                default: return "Interceptor";
+            }
         }
 
         private void RecomputeSupremacy(SpaceFleetAgent[] agents, float extraHostileWeight)

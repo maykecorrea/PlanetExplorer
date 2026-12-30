@@ -295,23 +295,24 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
-            if (_mach1Mat != null)
-            {
-                if (Application.isPlaying) Destroy(_mach1Mat);
-                else DestroyImmediate(_mach1Mat);
-                _mach1Mat = null;
-            }
-            if (_mach2Mat != null)
-            {
-                if (Application.isPlaying) Destroy(_mach2Mat);
-                else DestroyImmediate(_mach2Mat);
-                _mach2Mat = null;
-            }
+            DestroyRuntimeMaterial(ref _innerMat);
+            DestroyRuntimeMaterial(ref _outerMat);
+            DestroyRuntimeMaterial(ref _nozzleHaloMat);
+            DestroyRuntimeMaterial(ref _mach1Mat);
+            DestroyRuntimeMaterial(ref _mach2Mat);
             if (_groundWashTransform != null && _groundWashTransform.parent != transform)
             {
                 if (Application.isPlaying) Destroy(_groundWashTransform.gameObject);
                 else DestroyImmediate(_groundWashTransform.gameObject);
             }
+        }
+
+        private static void DestroyRuntimeMaterial(ref Material mat)
+        {
+            if (mat == null) return;
+            if (Application.isPlaying) Destroy(mat);
+            else DestroyImmediate(mat);
+            mat = null;
         }
 
         private Transform CreateVolumetricPlumeMesh(

@@ -84,8 +84,13 @@ namespace PlanetDiscover.Presentation
         private float _cosmicSubFireCooldown;
         private float _cosmicLinkBeamTimer;
         private float _cosmicHazardFxTimer;
+        private const float SiegeBatteryTelegraphSeconds = 1.8f;
         private int _cosmicLastSwarmWaveCount;
         private bool _cosmicLastBossFocusCounterNotified;
+        private bool _siegeBatteryBarragePending;
+        private float _siegeBatteryTelegraphRemaining;
+        private int _siegeBatteryTelegraphCycle;
+        private EnemyShipSkillDef _siegeBatteryTelegraphSkill;
 
         private void InitializeCosmicActMechanics(CosmicStoryActDefinition act, Vector3 arenaCenterLocal)
         {
@@ -105,6 +110,10 @@ namespace PlanetDiscover.Presentation
             _cosmicHazardFxTimer = 0f;
             _cosmicLastSwarmWaveCount = 0;
             _cosmicLastBossFocusCounterNotified = false;
+            _siegeBatteryBarragePending = false;
+            _siegeBatteryTelegraphRemaining = 0f;
+            _siegeBatteryTelegraphCycle = 0;
+            _siegeBatteryTelegraphSkill = null;
 
             if (_worldRoot == null) return;
             var rootGo = new GameObject("CosmicActMechanicsRoot");
@@ -184,6 +193,7 @@ namespace PlanetDiscover.Presentation
 
         private void ClearCosmicActMechanics()
         {
+            CancelAllEnemyShipTelegraphs();
             _cosmicSubObjectives.Clear();
             _cosmicGravityMines.Clear();
             _cosmicFreighters.Clear();
@@ -203,6 +213,10 @@ namespace PlanetDiscover.Presentation
             ActiveCosmicMechanicHazardAlert = "";
             IsCosmicEmpWarningActive = false;
             IsCosmicChronoPulseWarningActive = false;
+            _siegeBatteryBarragePending = false;
+            _siegeBatteryTelegraphRemaining = 0f;
+            _siegeBatteryTelegraphCycle = 0;
+            _siegeBatteryTelegraphSkill = null;
         }
 
         private void TickCosmicActMechanics(float dt)
@@ -254,6 +268,36 @@ namespace PlanetDiscover.Presentation
                 ActiveCosmicMechanicHazardAlert = TLocal("Onda de Estase rompida com [F1]!", "Stasis Wave shattered with [F1]!");
                 if (_shipRoot != null)
                     SpawnUniqueRingWaveVfx(_shipRoot.transform.position, new Color(1.00f, 0.88f, 0.34f), 8f, 120f, 0.9f);
+            }
+            if (_siegeBatteryBarragePending)
+            {
+                bool anyBatteryAlive = false;
+                for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+                {
+                    var node = _cosmicSubObjectives[i];
+                    if (node != null && node.Alive)
+                    {
+                        anyBatteryAlive = true;
+                        break;
+                    }
+                }
+
+                if (!anyBatteryAlive)
+                {
+                    _siegeBatteryBarragePending = false;
+                    _siegeBatteryTelegraphRemaining = 0f;
+                    _siegeBatteryTelegraphSkill = null;
+                    CancelAllEnemyShipTelegraphs();
+                    ActiveCosmicMechanicHazardAlert = TLocal(
+                        "Sobrecarga cancelada! Todas as baterias neutralizadas.",
+                        "Overload cancelled! All batteries neutralized.");
+                }
+                else
+                {
+                    _siegeBatteryTelegraphRemaining -= dt;
+                    if (_siegeBatteryTelegraphRemaining <= 0f)
+                        ExecutePendingSiegeBatteryOverloadBarrage();
+                }
             }
             if (tick.OverloadTriggered)
             {
@@ -861,7 +905,11 @@ namespace PlanetDiscover.Presentation
             if (killed)
             {
                 node.Alive = false;
-                if (node.Root != null) node.Root.SetActive(false);
+                if (node.Root != null)
+                {
+                    node.Root.SetActive(false);
+                    CancelEnemyShipTelegraphsForCaster(node.Root.transform);
+                }
                 SpawnSpaceExplosion(worldPos, scale: 2.0f, isBossExplosion: false);
                 SpawnUniqueRingWaveVfx(worldPos, new Color(1.00f, 0.82f, 0.34f), 6f, 54f, 0.95f);
                 CosmicActMechanicsRules.RegisterSubObjectiveDestroyed(state, 1);
@@ -1005,7 +1053,7 @@ namespace PlanetDiscover.Presentation
                     mine.Root.SetActive(false);
                     CosmicActMechanicsRules.RegisterGravityMineTriggered(state);
                     SpawnSpaceExplosion(mineW, scale: 1.6f, isBossExplosion: false);
-                    ApplyPlayerHazardDamage(165f);
+                    ApplyPlayerHazardDamage(165f, mineW);
                     OnToastMessage?.Invoke(TLocal(
                         "Mina Gravitacional detonada! Mantenha distância das minas púrpuras.",
                         "Gravity Mine triggered! Keep clear of purple mines."));
@@ -1274,19 +1322,128 @@ namespace PlanetDiscover.Presentation
 
         private void FireSiegeBatteryOverloadBarrage()
         {
-            if (_shipRoot == null) return;
+            if (_shipRoot == null || _siegeBatteryBarragePending) return;
             Vector3 shipW = _shipRoot.transform.position;
+
+            int aliveCount = 0;
+            float distSum = 0f;
             for (int i = 0; i < _cosmicSubObjectives.Count; i++)
             {
                 var b = _cosmicSubObjectives[i];
-                if (!b.Alive) continue;
+                if (b == null || !b.Alive) continue;
                 Vector3 bw = SpaceOriginOffset + b.LocalPos;
-                SpawnUniqueBeamVfx(bw, shipW, new Color(1.00f, 0.36f, 0.14f), new Color(1.00f, 0.88f, 0.32f), 2.1f, 0.65f);
-                ApplyPlayerHazardDamage(75f);
+                distSum += Vector3.Distance(bw, shipW);
+                aliveCount++;
             }
-            PushCommanderRadio(TLocal("BATERIAS DE CERCO", "SIEGE BATTERIES"),
-                TLocal("Sobrecarga disparada! Destrua as baterias remanescentes!", "Overload fired! Destroy the remaining batteries!"),
-                "#FF4B38", 5.0f);
+            if (aliveCount == 0) return;
+
+            float avgDist = distSum / aliveCount;
+            EnemyShipSkillDef telegraphSkill = BuildSiegeBatteryTelegraphSkill(avgDist);
+            _siegeBatteryTelegraphSkill = telegraphSkill;
+            _siegeBatteryTelegraphRemaining = SiegeBatteryTelegraphSeconds;
+            _siegeBatteryBarragePending = true;
+
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var b = _cosmicSubObjectives[i];
+                if (b == null || !b.Alive) continue;
+                Vector3 bw = SpaceOriginOffset + b.LocalPos;
+                Transform casterT = b.Root != null ? b.Root.transform : null;
+                TriggerEnemyShipSkillTelegraph(bw, shipW, telegraphSkill, casterT);
+            }
+
+            ActiveCosmicMechanicHazardAlert = TLocal(
+                "Sobrecarga detectada! Baterias de Cerco disparam em 1.8s!",
+                "Overload detected! Siege Batteries firing in 1.8s!");
+            PushCommanderRadio(
+                TLocal("BATERIAS DE CERCO", "SIEGE BATTERIES"),
+                ActiveCosmicMechanicHazardAlert,
+                "#FFB838", 2.4f);
+        }
+
+        private void ExecutePendingSiegeBatteryOverloadBarrage()
+        {
+            _siegeBatteryBarragePending = false;
+            _siegeBatteryTelegraphRemaining = 0f;
+            EnemyShipSkillDef releaseSkill = _siegeBatteryTelegraphSkill;
+            _siegeBatteryTelegraphSkill = null;
+
+            if (_shipRoot == null)
+            {
+                CancelAllEnemyShipTelegraphs();
+                return;
+            }
+            Vector3 shipW = _shipRoot.transform.position;
+            int firedCount = 0;
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var b = _cosmicSubObjectives[i];
+                if (b == null || !b.Alive) continue;
+                if (b.Root != null && !b.Root.activeInHierarchy)
+                {
+                    CancelEnemyShipTelegraphsForCaster(b.Root.transform);
+                    continue;
+                }
+                Vector3 bw = b.Root != null ? b.Root.transform.position : (SpaceOriginOffset + b.LocalPos);
+                if (releaseSkill != null)
+                {
+                    TriggerEnemyShipSkillRelease(bw, shipW, releaseSkill, releaseSkill.RadiusMeters);
+                }
+                else
+                {
+                    SpawnUniqueBeamVfx(bw, shipW, new Color(1.00f, 0.36f, 0.14f), new Color(1.00f, 0.88f, 0.32f), 2.1f, 0.65f);
+                }
+                if (b.Root != null)
+                    CancelEnemyShipTelegraphsForCaster(b.Root.transform);
+                ApplyPlayerHazardDamage(75f, bw);
+                firedCount++;
+            }
+
+            if (firedCount > 0)
+            {
+                PushCommanderRadio(TLocal("BATERIAS DE CERCO", "SIEGE BATTERIES"),
+                    TLocal("Sobrecarga disparada! Destrua as baterias remanescentes!", "Overload fired! Destroy the remaining batteries!"),
+                    "#FF4B38", 5.0f);
+            }
+            else
+            {
+                CancelAllEnemyShipTelegraphs();
+                if (releaseSkill != null)
+                {
+                    ActiveCosmicMechanicHazardAlert = TLocal(
+                        "Sobrecarga cancelada! Todas as baterias neutralizadas.",
+                        "Overload cancelled! All batteries neutralized.");
+                }
+            }
+        }
+
+        private EnemyShipSkillDef BuildSiegeBatteryTelegraphSkill(float avgDistanceMeters)
+        {
+            EnemyShipSkillDef baseSkill = EnemyShipSkillCatalog.SelectNextSkill(
+                "enemy_archon_cruiser",
+                _siegeBatteryTelegraphCycle++,
+                avgDistanceMeters,
+                isBoss: false);
+
+            return new EnemyShipSkillDef
+            {
+                SkillId = baseSkill != null ? baseSkill.SkillId : "eac_cathedral_salvo",
+                ShipArchetypeId = baseSkill != null ? baseSkill.ShipArchetypeId : "enemy_archon_cruiser",
+                DisplayNamePt = "Sobrecarga de Cerco",
+                DisplayNameEn = "Siege Overload",
+                TelegraphSec = SiegeBatteryTelegraphSeconds,
+                DurationSec = 0.65f,
+                CooldownSec = baseSkill != null ? baseSkill.CooldownSec : 9.5f,
+                RangeMeters = baseSkill != null ? baseSkill.RangeMeters : 760f,
+                RadiusMeters = 12f,
+                DamageMultiplier = baseSkill != null ? baseSkill.DamageMultiplier : 2.05f,
+                ShieldDrainFraction = baseSkill != null ? baseSkill.ShieldDrainFraction : 0.12f,
+                PrimaryColorHex = "#FF5C24",
+                SecondaryColorHex = "#FFE052",
+                VfxPattern = EnemyShipVfxPattern.LineBeam,
+                IconResourcePath = baseSkill != null ? baseSkill.IconResourcePath : "",
+                IsUltimate = false
+            };
         }
 
         private void SpawnWorldEaterSwarmWave()
@@ -1320,7 +1477,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void ApplyPlayerHazardDamage(float amount)
+        private void ApplyPlayerHazardDamage(float amount, Vector3? hitWorldPos = null)
         {
             if (CombatState == null || amount <= 0f) return;
             if (_spawnGraceTimer > 0f || CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive || InvulnerabilityGuard.IsInvulnerable)
@@ -1329,7 +1486,7 @@ namespace PlanetDiscover.Presentation
             float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
             float mitigated = Mathf.Max(1f, amount * dmgReduction);
             bool fatal = CombatState.ApplyIncomingDamage(mitigated, CurrentStats, out float finalDmg);
-            NotifyShieldImpactPulse(0.6f, heavyImpact: mitigated >= 120f);
+            NotifyShieldImpactPulse(0.6f, heavyImpact: mitigated >= 120f, hitWorldPos: hitWorldPos);
             Vector3 shipPos = _shipRoot != null ? _shipRoot.transform.position : SpaceOriginOffset;
             PushDamagePopup(shipPos + Vector3.up * 2.2f, $"-{finalDmg:0}", ElementalColorPalette.IncomingDamage, isCrit: false, isBig: mitigated >= 120f);
             if (fatal)
@@ -1399,8 +1556,9 @@ namespace PlanetDiscover.Presentation
             Shader sh = Shader.Find("PlanetDiscover/VFX/EnergyFresnel")
                      ?? Shader.Find("PlanetDiscover/VFX/SpaceOrbitRibbon")
                      ?? Shader.Find("PlanetDiscover/VFX/SacredGeometryField")
-                     ?? Shader.Find("Universal Render Pipeline/Unlit")
-                     ?? Shader.Find("Sprites/Default");
+                     ?? Shader.Find("PlanetDiscover/VFX/ShockwaveRing")
+                     ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                     ?? Shader.Find("Universal Render Pipeline/Unlit");
             if (sh == null) return null;
 
             var mat = new Material(sh) { name = "Mat_CosmicMechHoloRing" };
