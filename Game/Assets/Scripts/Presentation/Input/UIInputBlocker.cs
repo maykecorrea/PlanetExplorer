@@ -368,6 +368,7 @@ namespace PlanetDiscover.Presentation.Input
         {
             State.ResetTransientSwallow();
             _overUiFrame = int.MinValue;
+            _overUiCached = false;
         }
 
         // ===== Registro de UI Toolkit =====
@@ -433,15 +434,35 @@ namespace PlanetDiscover.Presentation.Input
         // ===== Ponteiro =====
         public static bool TryGetPointer(out Vector2 position, out bool pressed, out bool held)
         {
-            var touch = Touchscreen.current;
-            if (touch != null && (touch.primaryTouch.press.isPressed || touch.primaryTouch.press.wasReleasedThisFrame))
-            {
-                position = touch.primaryTouch.position.ReadValue();
-                pressed = touch.primaryTouch.press.wasPressedThisFrame;
-                held = touch.primaryTouch.press.isPressed;
-                return true;
-            }
             var mouse = Mouse.current;
+            bool mouseActive = mouse != null && (
+                mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame ||
+                mouse.leftButton.isPressed || mouse.rightButton.isPressed);
+
+            var touch = Touchscreen.current;
+            if (touch != null && !mouseActive)
+            {
+                var primary = touch.primaryTouch;
+                var phase = primary.phase.ReadValue();
+                bool touchPressed = primary.press.wasPressedThisFrame;
+                bool touchHeld = primary.press.isPressed;
+                bool touchPhaseActive =
+                    phase == UnityEngine.InputSystem.TouchPhase.Began ||
+                    phase == UnityEngine.InputSystem.TouchPhase.Moved ||
+                    phase == UnityEngine.InputSystem.TouchPhase.Stationary;
+                bool touchNotCanceled = phase != UnityEngine.InputSystem.TouchPhase.Canceled;
+                bool touchActive = touchNotCanceled && (
+                    touchPressed ||
+                    (touchHeld && touchPhaseActive) ||
+                    (mouse == null && primary.press.wasReleasedThisFrame));
+                if (touchActive)
+                {
+                    position = primary.position.ReadValue();
+                    pressed = touchPressed;
+                    held = touchHeld;
+                    return true;
+                }
+            }
             if (mouse != null)
             {
                 position = mouse.position.ReadValue();
@@ -570,8 +591,18 @@ namespace PlanetDiscover.Presentation.Input
 
         private static void OnApplicationFocusChanged(bool hasFocus)
         {
-            if (!hasFocus)
-                ResetTransientSwallow();
+            if (hasFocus) return;
+            ResetTransientSwallow();
+            const string chatDraggingOwner = "GlobalOnlineChatDragging";
+            if (State.IsOpenBy(chatDraggingOwner))
+            {
+                State.ForceCloseOwner(chatDraggingOwner);
+                OwnerSceneHandles.Remove(chatDraggingOwner);
+                RuntimePersistentOwners.Remove(chatDraggingOwner);
+            }
+            GameInputBindings.CancelListen();
+            _overUiFrame = int.MinValue;
+            _overUiCached = false;
         }
 
         public static void ResetForTests()
@@ -583,6 +614,7 @@ namespace PlanetDiscover.Presentation.Input
             PanelRoots.Clear();
             PickAreas.Clear();
             _overUiFrame = int.MinValue;
+            _overUiCached = false;
             _pointerData = null;
             _pointerEventSystem = null;
         }

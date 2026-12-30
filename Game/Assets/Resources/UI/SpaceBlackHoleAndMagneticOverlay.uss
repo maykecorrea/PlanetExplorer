@@ -107,7 +107,7 @@
 }
 
 .bh-escape-banner-card {
-    background-color: rgba(14, 4, 24, 0.94);
+    background-color: rgba(10, 10, 10, 0.94);
     border-width: 2px;
     border-color: rgba(255, 76, 110, 0.96);
     border-radius: 12px;

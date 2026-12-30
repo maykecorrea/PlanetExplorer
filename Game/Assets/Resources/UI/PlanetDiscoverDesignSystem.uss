@@ -195,7 +195,7 @@
 
 /* Variante Safira / Ciano Suave (Ações secundárias: Desmontar Todas, Guia) */
 .pd-root .pd-tw-btn-cyan {
-    background-color: rgba(20, 48, 76, 0.92);
+    background-color: rgba(18, 18, 18, 0.92);
     color: #DCF4FF;
     border-color: rgba(84, 186, 228, 0.52);
     border-top-color: rgba(146, 224, 255, 0.72);
@@ -211,7 +211,7 @@
 }
 
 .pd-root .pd-tw-btn-cyan:active {
-    background-color: rgba(16, 38, 62, 0.98);
+    background-color: rgba(20, 20, 20, 0.98);
     border-color: rgba(96, 198, 240, 0.75);
 }
 
@@ -683,7 +683,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-btn-sapphire {
-    background-color: #0C1F3B;
+    background-color: #141414;
     color: #EAF4FF;
     border-width: 1px;
     border-color: rgba(68, 186, 232, 0.62);
@@ -695,7 +695,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-btn-sapphire:hover {
-    background-color: #133058;
+    background-color: #222222;
     border-color: rgba(114, 218, 248, 0.85);
     color: #F6FAFF;
 }
@@ -1037,7 +1037,7 @@ Scroller .unity-repeat-button,
 
 .pd-tut-kicker {
     color: #7EE6FF;
-    background-color: rgba(16, 40, 68, 0.85);
+    background-color: rgba(16, 16, 16, 0.88);
     border-width: 1px;
     border-color: rgba(90, 216, 245, 0.42);
     border-radius: 999px;
@@ -1165,7 +1165,7 @@ Scroller .unity-repeat-button,
     -unity-font-style: bold;
     letter-spacing: 1px;
     color: #82DBFA;
-    background-color: rgba(16, 40, 68, 0.85);
+    background-color: rgba(16, 16, 16, 0.88);
     border-width: 1px;
     border-color: rgba(90, 216, 245, 0.34);
     border-radius: 6px;
@@ -1600,7 +1600,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root .pd-upgrade-banner--success {
-    background-color: rgba(8, 28, 36, 0.95);
+    background-color: rgba(12, 12, 12, 0.95);
     border-color: rgba(68, 232, 198, 0.68);
     border-top-color: rgba(164, 255, 234, 0.92);
     border-bottom-color: rgba(22, 118, 108, 0.92);
@@ -1803,7 +1803,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root .pd-enchant-close-x--success {
-    background-color: rgba(10, 18, 38, 0.88);
+    background-color: rgba(14, 14, 14, 0.88);
     border-color: rgba(255, 214, 108, 0.62);
     color: #FFF2C4;
 }
@@ -1892,7 +1892,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot .pd-settings-kicker {
-    background-color: #0B1B34;
+    background-color: #121212;
     border-width: 1px;
     border-color: rgba(74, 216, 248, 0.44);
     border-radius: 999px;
@@ -2516,7 +2516,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot Button.pd-settings-btn-sapphire {
-    background-color: #0E2646;
+    background-color: #141414;
     border-color: rgba(74, 198, 240, 0.66);
     border-top-color: rgba(154, 232, 255, 0.82);
     border-bottom-color: #061428;
@@ -2585,7 +2585,7 @@ Scroller .unity-repeat-button,
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
-    background-color: #08182E;
+    background-color: #101010;
     border-width: 1px;
     border-color: rgba(74, 204, 244, 0.34);
     border-left-width: 3.5px;
@@ -2938,7 +2938,7 @@ Scroller .unity-repeat-button,
 
 /* Botão "ATIVAR ESTA PROFISSÃO" — Metal Líquido Quântico Verde-Água (QuantumLiquidMetalButtonFx) */
 .pd-root Button.pd-prof-activate-qlm.pd-qlm--active {
-    background-color: #052628;
+    background-color: #0D0D0D;
     border-width: 2px;
     border-radius: 9px;
     color: #F4FFFD;
@@ -2950,7 +2950,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root Button.pd-prof-activate-qlm.pd-qlm--active:hover {
-    background-color: #083638;
+    background-color: #191919;
     color: #FFFFFF;
     translate: 0 -1px;
     scale: 1.028 1.028;
@@ -3062,7 +3062,7 @@ Scroller .unity-repeat-button,
     padding-left: 16px;
     padding-right: 16px;
     border-radius: 9px;
-    background-color: rgba(9, 20, 44, 0.94);
+    background-color: rgba(14, 14, 14, 0.94);
     border-width: 1.2px;
     border-top-width: 1.8px;
     border-color: rgba(72, 216, 255, 0.52);
@@ -3080,7 +3080,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root Button.pd-gem-action-btn:hover {
-    background-color: rgba(18, 46, 86, 0.98);
+    background-color: rgba(26, 26, 26, 0.98);
     border-color: rgba(124, 236, 255, 0.95);
     border-top-color: #FFFFFF;
     color: #FFFFFF;
@@ -3089,13 +3089,13 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root Button.pd-gem-action-btn:active {
-    background-color: rgba(12, 32, 62, 0.98);
+    background-color: rgba(22, 22, 22, 0.98);
     translate: 0 1px;
     scale: 0.98 0.98;
 }
 
 .pd-root Button.pd-gem-action-btn.pd-gem-action-btn--premium {
-    background-color: rgba(24, 14, 48, 0.94);
+    background-color: rgba(22, 14, 24, 0.94);
     border-color: rgba(196, 140, 255, 0.56);
     border-top-color: rgba(242, 210, 132, 0.92);
     border-bottom-color: rgba(118, 62, 198, 0.78);
@@ -3103,7 +3103,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root Button.pd-gem-action-btn.pd-gem-action-btn--premium:hover {
-    background-color: rgba(44, 24, 82, 0.98);
+    background-color: rgba(34, 22, 36, 0.98);
     border-color: rgba(232, 190, 255, 0.96);
     border-top-color: #FFE8A3;
     color: #FFF6E0;

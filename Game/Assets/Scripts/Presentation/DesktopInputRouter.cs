@@ -45,6 +45,8 @@ namespace PlanetDiscover.Presentation
 
         public static bool IsGamepadConnected => Gamepad.current != null;
         public static bool IsUsingGamepad => ActiveDevice != ActiveDesktopInputDevice.KeyboardAndMouse;
+        private static bool CanReadGameplayInput => !GameInputBindings.IsListening && !GameInputBindings.IsTextInputFocused();
+        private static bool IsInputSuppressed => !CanReadGameplayInput;
 
         /// <summary>
         /// Atualiza detecção automática do dispositivo ativo e desliga vibração ao expirar.
@@ -68,6 +70,7 @@ namespace PlanetDiscover.Presentation
                     gp.buttonNorth.wasPressedThisFrame ||
                     gp.leftShoulder.wasPressedThisFrame ||
                     gp.rightShoulder.wasPressedThisFrame ||
+                    gp.leftStickButton.wasPressedThisFrame ||
                     gp.startButton.wasPressedThisFrame ||
                     gp.selectButton.wasPressedThisFrame ||
                     gp.leftTrigger.ReadValue() > 0.35f ||
@@ -109,15 +112,18 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Movimento unificado 2D: WASD / Setas + Analógico Esquerdo + D-Pad.
+        /// Movimento unificado 2D: WASD / Setas + Analógico Esquerdo.
+        /// D-Pad fica reservado às ações rápidas (Cima: IA da party, Baixo: Poção, Direita: Trocar líder) e à navegação direta em menus.
         /// </summary>
         public static Vector2 GetMoveVector()
         {
             PollActiveDeviceAndRumble();
+            if (IsInputSuppressed) return Vector2.zero;
+
             Vector2 move = Vector2.zero;
 
             var kb = Keyboard.current;
-            if (kb != null && !GameInputBindings.IsListening && !GameInputBindings.IsTextInputFocused())
+            if (kb != null)
             {
                 if (GameInputBindings.IsHeld(GameInputAction.MoveLeft) || kb.leftArrowKey.isPressed) move.x -= 1f;
                 if (GameInputBindings.IsHeld(GameInputAction.MoveRight) || kb.rightArrowKey.isPressed) move.x += 1f;
@@ -129,9 +135,7 @@ namespace PlanetDiscover.Presentation
             if (gp != null)
             {
                 Vector2 stick = ApplyRadialDeadzone(gp.leftStick.ReadValue());
-                Vector2 dpad = gp.dpad.ReadValue();
                 if (stick.sqrMagnitude > move.sqrMagnitude) move = stick;
-                if (dpad.sqrMagnitude > move.sqrMagnitude) move = dpad;
             }
 
             if (move.sqrMagnitude > 1f) move.Normalize();
@@ -143,6 +147,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static Vector2 GetRightStickVector()
         {
+            if (IsInputSuppressed) return Vector2.zero;
             var gp = Gamepad.current;
             if (gp == null) return Vector2.zero;
             return ApplyRadialDeadzone(gp.rightStick.ReadValue(), 0.22f);
@@ -167,18 +172,16 @@ namespace PlanetDiscover.Presentation
 
         public static bool IsSprintHeld()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.IsHeld(GameInputAction.Sprint))
                 return true;
 
-            if (!GameInputBindings.IsListening && !GameInputBindings.IsTextInputFocused())
-            {
-                var kb = Keyboard.current;
-                if (kb != null && kb.rightShiftKey.isPressed && GameInputBindings.GetKey(GameInputAction.Sprint) == Key.LeftShift)
-                    return true;
-            }
+            var kb = Keyboard.current;
+            if (kb != null && kb.rightShiftKey.isPressed && GameInputBindings.GetKey(GameInputAction.Sprint) == Key.LeftShift)
+                return true;
 
             var gp = Gamepad.current;
-            if (gp != null && (gp.rightTrigger.ReadValue() > 0.35f || gp.leftStickButton.isPressed))
+            if (gp != null && gp.rightTrigger.ReadValue() > 0.35f)
                 return true;
 
             return false;
@@ -186,6 +189,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasCameraRotateLeftPressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.CameraLeft)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.leftShoulder.wasPressedThisFrame;
@@ -193,23 +197,23 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasCameraRotateRightPressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.CameraRight)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.rightShoulder.wasPressedThisFrame;
         }
 
         /// <summary>
-        /// Troca de personagem controlado na Party (TAB no teclado · Select/View no controle Gamepad).
+        /// Troca de personagem controlado na Party (TAB no teclado · D-Pad Direita no Gamepad).
+        /// Separado de Select/View (ficha do personagem / inventário) e de D-Pad Cima/Baixo (IA da party / poção).
         /// </summary>
         public static bool WasSwitchPartyLeaderPressed()
         {
-            if (!GameInputBindings.IsListening && !GameInputBindings.IsTextInputFocused())
-            {
-                var kb = Keyboard.current;
-                if (kb != null && kb.tabKey.wasPressedThisFrame) return true;
-            }
+            if (IsInputSuppressed) return false;
+            var kb = Keyboard.current;
+            if (kb != null && kb.tabKey.wasPressedThisFrame) return true;
             var gp = Gamepad.current;
-            return gp != null && gp.selectButton.wasPressedThisFrame;
+            return gp != null && gp.dpad.right.wasPressedThisFrame;
         }
 
         /// <summary>
@@ -218,7 +222,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static bool WasCycleNearestTargetPressed()
         {
-            if (GameInputBindings.IsListening || GameInputBindings.IsTextInputFocused()) return false;
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.CycleNearestTarget)) return true;
             var mouse = Mouse.current;
             return mouse != null && mouse.backButton.wasPressedThisFrame;
@@ -226,32 +230,44 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasInteractOrConfirmPressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.Interact) || GameInputBindings.WasPressed(GameInputAction.Confirm))
                 return true;
             var gp = Gamepad.current;
             return gp != null && gp.buttonSouth.wasPressedThisFrame; // A (Xbox) / X (PlayStation)
         }
 
+        /// <summary>
+        /// Pulo: tecla configurável (padrão Espaço) · L3 / LS (clique do analógico esquerdo) no Gamepad.
+        /// Exclusivo (removido de Sprint, que fica em RT/R2) para evitar colisão com buttonSouth (Interagir/Confirmar)
+        /// e buttonEast (Cancelar/Pular cutscene/Fechar modal/Cancelar conjuração).
+        /// </summary>
         public static bool WasJumpPressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.Jump))
                 return true;
             var gp = Gamepad.current;
-            return gp != null && gp.buttonSouth.wasPressedThisFrame; // A (Xbox) / X (PlayStation)
+            return gp != null && gp.leftStickButton.wasPressedThisFrame; // L3 / LS
         }
 
+        /// <summary>
+        /// Cancelar/pular cutscene ou diálogo: não usa Start/Options para evitar duplo disparo com QuickSave.
+        /// </summary>
         public static bool WasCancelOrSkipPressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.Cancel)
                 || GameInputBindings.WasPressed(GameInputAction.Jump)
                 || GameInputBindings.WasPressed(GameInputAction.Attack))
                 return true;
             var gp = Gamepad.current;
-            return gp != null && (gp.buttonEast.wasPressedThisFrame || gp.startButton.wasPressedThisFrame); // B / O ou Start
+            return gp != null && gp.buttonEast.wasPressedThisFrame; // B / O
         }
 
         public static bool WasCloseModalPressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.Cancel)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.buttonEast.wasPressedThisFrame; // B / O
@@ -262,6 +278,7 @@ namespace PlanetDiscover.Presentation
             if (GameInputBindings.WasPressed(GameInputAction.Attack)) return true;
             var mouse = Mouse.current;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame) return true;
+            if (IsInputSuppressed) return false;
             var gp = Gamepad.current;
             return gp != null && gp.buttonWest.wasPressedThisFrame; // X (Xbox) / Quadrado (PS)
         }
@@ -269,6 +286,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>True enquanto a tecla de ataque (se customizada) ou o botão de ataque do controle estiver segurado.</summary>
         public static bool IsPrimaryAttackKeyOrGamepadHeld()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.IsHeld(GameInputAction.Attack)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.buttonWest.isPressed; // X (Xbox) / Quadrado (PS)
@@ -279,12 +297,14 @@ namespace PlanetDiscover.Presentation
             if (GameInputBindings.WasPressed(GameInputAction.Skill1)) return true;
             var mouse = Mouse.current;
             if (mouse != null && mouse.rightButton.wasPressedThisFrame) return true;
+            if (IsInputSuppressed) return false;
             var gp = Gamepad.current;
             return gp != null && gp.buttonNorth.wasPressedThisFrame; // Y (Xbox) / Triangulo (PS)
         }
 
         public static bool WasUsePotionPressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.Potion)) return true;
             var gp = Gamepad.current;
             return gp != null && (gp.dpad.down.wasPressedThisFrame || gp.leftTrigger.wasPressedThisFrame);
@@ -297,6 +317,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasQuickSavePressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.QuickSave)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.startButton.wasPressedThisFrame;
@@ -304,6 +325,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasCharacterModalTogglePressed()
         {
+            if (IsInputSuppressed) return false;
             if (GameInputBindings.WasPressed(GameInputAction.CharacterSheet) || GameInputBindings.WasPressed(GameInputAction.Inventory)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.selectButton.wasPressedThisFrame;
@@ -311,12 +333,14 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasTabPrevPressed()
         {
+            if (IsInputSuppressed) return false;
             var gp = Gamepad.current;
             return gp != null && gp.leftShoulder.wasPressedThisFrame;
         }
 
         public static bool WasTabNextPressed()
         {
+            if (IsInputSuppressed) return false;
             var gp = Gamepad.current;
             return gp != null && gp.rightShoulder.wasPressedThisFrame;
         }
@@ -333,6 +357,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasDilemmaOption1Pressed()
         {
+            if (IsInputSuppressed) return false;
             if (WasDigitPressed(1)) return true;
             var gp = Gamepad.current;
             return gp != null && (gp.buttonSouth.wasPressedThisFrame || gp.buttonWest.wasPressedThisFrame);
@@ -340,6 +365,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasDilemmaOption2Pressed()
         {
+            if (IsInputSuppressed) return false;
             if (WasDigitPressed(2)) return true;
             var gp = Gamepad.current;
             return gp != null && (gp.buttonEast.wasPressedThisFrame || gp.buttonNorth.wasPressedThisFrame);

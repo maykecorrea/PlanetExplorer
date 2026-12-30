@@ -34,6 +34,8 @@ namespace PlanetDiscover.Presentation.UI
         private Font _font;
         private bool _hover;
         private float _clickPulse;
+        private KharDunHudMinimap _cachedMinimap;
+        private float _minimapCheckTimer;
 
         public static HudCameraModeToggleButton EnsureBesideMinimap(Transform canvasRoot, Font font) =>
             EnsureBelowLootTab(canvasRoot, font);
@@ -70,8 +72,9 @@ namespace PlanetDiscover.Presentation.UI
             var rt = (RectTransform)transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
             float inset = HudSafeArea.RightInset;
-            bool hasMinimap = transform.parent != null && transform.parent.Find(KharDunHudMinimap.RootName) != null;
-            if (hasMinimap)
+            Transform minimapTr = transform.parent != null ? transform.parent.Find(KharDunHudMinimap.RootName) : null;
+            _cachedMinimap = minimapTr != null ? minimapTr.GetComponent<KharDunHudMinimap>() : null;
+            if (minimapTr != null)
             {
                 rt.anchoredPosition = new Vector2(-(RightOffsetBesideMinimap + inset), -TopOffset);
             }
@@ -81,12 +84,34 @@ namespace PlanetDiscover.Presentation.UI
                 float wideRightOffset = 12f + HudQuestTrackerCard.DefaultWidth + 14f;
                 rt.anchoredPosition = new Vector2(-(wideRightOffset + inset), -(HudQuestTrackerCard.TopOffset + 8f));
             }
-            if (_group != null)
+            ApplyVisibility(inset);
+        }
+
+        private bool ShouldSuppressVisibility(float inset)
+        {
+            if (HudRightRailStyle.YieldsToSidebar(inset)) return true;
+            if (MenuOpenState.IsAnyFullMenuOpen || MenuOpenState.BigMapOpen) return true;
+            if (_cachedMinimap != null)
             {
-                bool yield = HudRightRailStyle.YieldsToSidebar(inset);
-                _group.alpha = yield ? 0f : 1f;
-                _group.blocksRaycasts = !yield;
-                _group.interactable = !yield;
+                var mode = _cachedMinimap.Mode;
+                if (mode == KharDunMinimapMode.Hidden || mode == KharDunMinimapMode.Expanded)
+                    return true;
+            }
+            return false;
+        }
+
+        private void ApplyVisibility(float inset)
+        {
+            if (_group == null) return;
+            bool hide = ShouldSuppressVisibility(inset);
+            _group.alpha = hide ? 0f : 1f;
+            _group.blocksRaycasts = !hide;
+            _group.interactable = !hide;
+            if (hide)
+            {
+                _hover = false;
+                if (_tooltip != null && _tooltip.activeSelf)
+                    _tooltip.SetActive(false);
             }
         }
 
@@ -326,8 +351,20 @@ namespace PlanetDiscover.Presentation.UI
 
         private void Update()
         {
-            if (_group != null && _group.alpha <= 0.01f) return;
             float dt = Time.unscaledDeltaTime;
+            if (_cachedMinimap == null && transform.parent != null)
+            {
+                _minimapCheckTimer -= dt;
+                if (_minimapCheckTimer <= 0f)
+                {
+                    _minimapCheckTimer = 1.0f;
+                    Transform minimapTr = transform.parent.Find(KharDunHudMinimap.RootName);
+                    if (minimapTr != null)
+                        _cachedMinimap = minimapTr.GetComponent<KharDunHudMinimap>();
+                }
+            }
+            ApplyVisibility(HudSafeArea.RightInset);
+            if (_group != null && _group.alpha <= 0.01f) return;
             float t = Time.unscaledTime;
             bool auto = GameSettingsManager.CameraMode == CameraFollowMode.FluidAutoFollow;
 
@@ -369,6 +406,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void OnPointerEnter(PointerEventData _)
         {
+            if (_group != null && _group.alpha <= 0.01f) return;
             _hover = true;
             if (_tooltipText != null) _tooltipText.text = TooltipLabel();
             if (_tooltip != null) _tooltip.SetActive(true);

@@ -223,6 +223,15 @@ namespace PlanetDiscover.Presentation.Audio
         private float _currentVideoAspect = 1f;
 
         private float _crossfadeProgress = 1f;
+        private bool _waitingVideoPrepareForCrossfade;
+        private bool _fadingOutToNone;
+        private bool _fadingOutVideoToClip;
+        private float _gainA;
+        private float _gainB;
+        private float _gainVideo;
+        private float _fadeStartGainA;
+        private float _fadeStartGainB;
+        private float _fadeStartGainVideo;
         private bool _bgmSuspended;
         private bool _playerPaused;
         private bool _shuffleEnabled;
@@ -476,6 +485,7 @@ namespace PlanetDiscover.Presentation.Audio
         private void OnBgmVideoPrepared(VideoPlayer vp)
         {
             _videoPrepared = true;
+            _waitingVideoPrepareForCrossfade = false;
             if (vp != null && vp.height > 0)
                 _currentVideoAspect = Mathf.Clamp((float)vp.width / vp.height, 0.5f, 2.5f);
             if (!_playingVideoBgm) return;
@@ -513,8 +523,14 @@ namespace PlanetDiscover.Presentation.Audio
         private void OnBgmVideoError(VideoPlayer vp, string message)
         {
             Debug.LogWarning($"[GameAudioManager] Erro ao reproduzir vídeo BGM '{_activeVideoPath}': {message}");
+            if (!_playingVideoBgm)
+            {
+                StopVideoBgmInternal();
+                return;
+            }
             _playingVideoBgm = false;
             _videoPrepared = false;
+            _waitingVideoPrepareForCrossfade = false;
             _activeVideoPath = string.Empty;
             if (CurrentBgm != GameBgmTrack.None)
                 StartAudioClipBgm(CurrentBgm, immediate: false);
@@ -524,6 +540,10 @@ namespace PlanetDiscover.Presentation.Audio
         {
             _playingVideoBgm = false;
             _videoPrepared = false;
+            _waitingVideoPrepareForCrossfade = false;
+            _fadingOutVideoToClip = false;
+            _gainVideo = 0f;
+            _fadeStartGainVideo = 0f;
             _activeVideoPath = string.Empty;
             if (_bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || _bgmVideoPlayer.isPrepared))
                 _bgmVideoPlayer.Stop();
@@ -578,28 +598,58 @@ namespace PlanetDiscover.Presentation.Audio
                         _bgmVideoPlayer.Play();
                     if (_bgmVideoAudioSource != null && Application.isPlaying && !_bgmVideoAudioSource.isPlaying)
                         _bgmVideoAudioSource.UnPause();
-                    AudioSource fadingFromClip = _usingSourceA ? _bgmSourceA : _bgmSourceB;
-                    if (_crossfadeProgress < 1f && fadingFromClip != null && fadingFromClip.clip != null && CurrentBgm != GameBgmTrack.None && Application.isPlaying)
+                    if ((_crossfadeProgress < 1f || _waitingVideoPrepareForCrossfade) && Application.isPlaying)
                     {
-                        if (!fadingFromClip.isPlaying) fadingFromClip.UnPause();
+                        if (_bgmSourceA != null && _bgmSourceA.clip != null && _fadeStartGainA > 0.001f && !_bgmSourceA.isPlaying)
+                            _bgmSourceA.UnPause();
+                        if (_bgmSourceB != null && _bgmSourceB.clip != null && _fadeStartGainB > 0.001f && !_bgmSourceB.isPlaying)
+                            _bgmSourceB.UnPause();
                     }
                 }
                 else
                 {
                     AudioSource active = _usingSourceA ? _bgmSourceA : _bgmSourceB;
                     AudioSource fading = _usingSourceA ? _bgmSourceB : _bgmSourceA;
-                    if (active != null && active.clip != null && CurrentBgm != GameBgmTrack.None && Application.isPlaying)
+                    if (!_fadingOutToNone && active != null && active.clip != null && CurrentBgm != GameBgmTrack.None && Application.isPlaying)
                     {
                         if (!active.isPlaying) active.UnPause();
                         if (!active.isPlaying) active.Play();
                     }
-                    if (_crossfadeProgress < 1f && fading != null && fading.clip != null && CurrentBgm != GameBgmTrack.None && Application.isPlaying)
+                    if (_crossfadeProgress < 1f && (CurrentBgm != GameBgmTrack.None || _fadingOutToNone) && Application.isPlaying)
                     {
-                        if (!fading.isPlaying) fading.UnPause();
+                        float activeStartGain = _usingSourceA ? _fadeStartGainA : _fadeStartGainB;
+                        float fadingStartGain = _usingSourceA ? _fadeStartGainB : _fadeStartGainA;
+                        if (_fadingOutToNone && active != null && active.clip != null && activeStartGain > 0.001f && !active.isPlaying)
+                            active.UnPause();
+                        if (fading != null && fading.clip != null && fadingStartGain > 0.001f && !fading.isPlaying)
+                            fading.UnPause();
+                        if (_fadingOutVideoToClip)
+                        {
+                            if (_bgmVideoPlayer != null && _videoPrepared && !_bgmVideoPlayer.isPlaying)
+                                _bgmVideoPlayer.Play();
+                            if (_bgmVideoAudioSource != null && !_bgmVideoAudioSource.isPlaying)
+                                _bgmVideoAudioSource.UnPause();
+                        }
                     }
                 }
                 SyncVolumes();
             }
+        }
+
+        private void CaptureFadeStartGains()
+        {
+            _fadeStartGainA = _gainA;
+            _fadeStartGainB = _gainB;
+            _fadeStartGainVideo = _gainVideo;
+        }
+
+        private static float ComputeEqualPowerGain(float start, float target, float fadeIn, float fadeOut)
+        {
+            if (target > start)
+                return Mathf.Lerp(start, target, fadeIn);
+            if (target < start)
+                return Mathf.Lerp(target, start, fadeOut);
+            return target;
         }
 
         public void SyncVolumes()
@@ -608,22 +658,46 @@ namespace PlanetDiscover.Presentation.Audio
             float sVol = GameSettingsManager.SfxVolume;
             if (_sfxSource != null) _sfxSource.volume = sVol;
 
-            if (_playingVideoBgm)
+            if (_waitingVideoPrepareForCrossfade)
             {
-                if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.volume = mVol * _crossfadeProgress;
-                if (_bgmSourceA != null) _bgmSourceA.volume = mVol * (1f - _crossfadeProgress) * (_usingSourceA ? 1f : 0f);
-                if (_bgmSourceB != null) _bgmSourceB.volume = mVol * (1f - _crossfadeProgress) * (_usingSourceA ? 0f : 1f);
-                return;
+                _gainA = _fadeStartGainA;
+                _gainB = _fadeStartGainB;
+                _gainVideo = 0f;
+            }
+            else
+            {
+                float t = Mathf.Clamp01(_crossfadeProgress);
+                float halfPi = Mathf.PI * 0.5f;
+                float fadeIn = Mathf.Sin(t * halfPi);
+                float fadeOut = Mathf.Cos(t * halfPi);
+
+                float targetA = 0f;
+                float targetB = 0f;
+                float targetVideo = 0f;
+                if (!_fadingOutToNone)
+                {
+                    if (_playingVideoBgm) targetVideo = 1f;
+                    else if (_usingSourceA) targetA = 1f;
+                    else targetB = 1f;
+                }
+
+                if (t >= 1f)
+                {
+                    _gainA = targetA;
+                    _gainB = targetB;
+                    _gainVideo = targetVideo;
+                }
+                else
+                {
+                    _gainA = ComputeEqualPowerGain(_fadeStartGainA, targetA, fadeIn, fadeOut);
+                    _gainB = ComputeEqualPowerGain(_fadeStartGainB, targetB, fadeIn, fadeOut);
+                    _gainVideo = ComputeEqualPowerGain(_fadeStartGainVideo, targetVideo, fadeIn, fadeOut);
+                }
             }
 
-            if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.volume = 0f;
-            if (_bgmSourceA != null && _bgmSourceB != null)
-            {
-                AudioSource active = _usingSourceA ? _bgmSourceA : _bgmSourceB;
-                AudioSource fading = _usingSourceA ? _bgmSourceB : _bgmSourceA;
-                active.volume = mVol * _crossfadeProgress;
-                fading.volume = mVol * (1f - _crossfadeProgress);
-            }
+            if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.volume = mVol * _gainVideo;
+            if (_bgmSourceA != null) _bgmSourceA.volume = mVol * _gainA;
+            if (_bgmSourceB != null) _bgmSourceB.volume = mVol * _gainB;
         }
 
         public void ToggleShuffle()
@@ -723,10 +797,46 @@ namespace PlanetDiscover.Presentation.Audio
                 CurrentTrackTitle = string.Empty;
                 CurrentTrackSubtitle = string.Empty;
                 _audioClipPlaybackStarted = false;
-                _crossfadeProgress = 1f;
-                StopVideoBgmInternal();
-                if (_bgmSourceA != null) _bgmSourceA.Stop();
-                if (_bgmSourceB != null) _bgmSourceB.Stop();
+
+                bool hasAudibleClip =
+                    (_bgmSourceA != null && _bgmSourceA.isPlaying && _gainA > 0.001f) ||
+                    (_bgmSourceB != null && _bgmSourceB.isPlaying && _gainB > 0.001f);
+                bool hasAudibleVideo =
+                    (_playingVideoBgm || _fadingOutVideoToClip) && _videoPrepared && _gainVideo > 0.001f;
+
+                if (immediate || !Application.isPlaying || (!hasAudibleClip && !hasAudibleVideo && !_fadingOutToNone))
+                {
+                    _fadingOutToNone = false;
+                    _crossfadeProgress = 1f;
+                    _gainA = 0f;
+                    _gainB = 0f;
+                    _fadeStartGainA = 0f;
+                    _fadeStartGainB = 0f;
+                    StopVideoBgmInternal();
+                    if (_bgmSourceA != null) { _bgmSourceA.volume = 0f; _bgmSourceA.Stop(); }
+                    if (_bgmSourceB != null) { _bgmSourceB.volume = 0f; _bgmSourceB.Stop(); }
+                }
+                else if (!_fadingOutToNone)
+                {
+                    CaptureFadeStartGains();
+                    _waitingVideoPrepareForCrossfade = false;
+                    if (_playingVideoBgm)
+                    {
+                        _playingVideoBgm = false;
+                        if (_videoPrepared)
+                            _fadingOutVideoToClip = true;
+                        else
+                            StopVideoBgmInternal();
+                    }
+                    else if (!hasAudibleVideo)
+                    {
+                        StopVideoBgmInternal();
+                    }
+                    _fadingOutToNone = true;
+                    _crossfadeProgress = 0f;
+                    SyncVolumes();
+                }
+
                 OnTrackChanged?.Invoke();
                 return;
             }
@@ -1075,22 +1185,63 @@ namespace PlanetDiscover.Presentation.Audio
             if (hasVideoFile)
             {
                 _audioClipPlaybackStarted = false;
-                StartVideoBgm(videoPath, immediate);
+                StartVideoBgm(videoPath, immediate, forceRestartIfSame);
                 OnTrackChanged?.Invoke();
                 return;
             }
 
-            StopVideoBgmInternal();
+            if (!immediate && Application.isPlaying && _playingVideoBgm && _videoPrepared && _bgmVideoPlayer != null && _bgmVideoPlayer.isPlaying)
+            {
+                _fadingOutVideoToClip = true;
+                _playingVideoBgm = false;
+                _waitingVideoPrepareForCrossfade = false;
+            }
+            else if (!_fadingOutVideoToClip || immediate || !Application.isPlaying)
+            {
+                StopVideoBgmInternal();
+            }
+
             bool shouldAutoRotate = IsManualTrackOverrideActive
                 ? _shuffleEnabled
                 : (ZoneTrackPools.TryGetValue(track, out var pool) && pool != null && pool.Length > 1);
-            StartAudioClipBgm(track, fileStem, shouldLoop: !shouldAutoRotate, immediate: immediate);
+            StartAudioClipBgm(track, fileStem, shouldLoop: !shouldAutoRotate, immediate: immediate, forceRestartIfSame: forceRestartIfSame);
             OnTrackChanged?.Invoke();
         }
 
-        private void StartVideoBgm(string fullMp4Path, bool immediate)
+        private void StartVideoBgm(string fullMp4Path, bool immediate, bool forceRestartIfSame = false)
         {
             EnsureBgmVideoPlayer();
+            CaptureFadeStartGains();
+
+            // Em trocas rápidas (ex.: vídeo A -> clipe B -> vídeo A durante o fade), reutiliza o player já tocando sem cortar.
+            bool reuseVideo = !forceRestartIfSame && !immediate && Application.isPlaying &&
+                              _fadingOutVideoToClip && _videoPrepared &&
+                              !string.IsNullOrEmpty(_activeVideoPath) &&
+                              string.Equals(_activeVideoPath, fullMp4Path, StringComparison.OrdinalIgnoreCase) &&
+                              _bgmVideoPlayer != null && _bgmVideoPlayer.isPlaying;
+            if (reuseVideo)
+            {
+                _fadingOutToNone = false;
+                _fadingOutVideoToClip = false;
+                _playingVideoBgm = true;
+                _waitingVideoPrepareForCrossfade = false;
+                if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.mute = false;
+                if (_bgmSuspended || _playerPaused)
+                {
+                    _bgmVideoPlayer.Pause();
+                    if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.Pause();
+                }
+                else if (_bgmVideoAudioSource != null && !_bgmVideoAudioSource.isPlaying)
+                {
+                    _bgmVideoAudioSource.UnPause();
+                }
+                _crossfadeProgress = 0f;
+                SyncVolumes();
+                return;
+            }
+
+            _fadingOutToNone = false;
+            _fadingOutVideoToClip = false;
             _playingVideoBgm = true;
             _videoPrepared = false;
             _activeVideoPath = fullMp4Path;
@@ -1104,13 +1255,23 @@ namespace PlanetDiscover.Presentation.Audio
 
             if (immediate || !Application.isPlaying)
             {
+                _waitingVideoPrepareForCrossfade = false;
                 _crossfadeProgress = 1f;
+                _gainA = 0f;
+                _gainB = 0f;
+                _gainVideo = 1f;
+                _fadeStartGainA = 0f;
+                _fadeStartGainB = 0f;
+                _fadeStartGainVideo = 1f;
                 if (_bgmSourceA != null) { _bgmSourceA.volume = 0f; _bgmSourceA.Stop(); }
                 if (_bgmSourceB != null) { _bgmSourceB.volume = 0f; _bgmSourceB.Stop(); }
                 _bgmVideoAudioSource.volume = (_bgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
             }
             else
             {
+                _waitingVideoPrepareForCrossfade = true;
+                _fadeStartGainVideo = 0f;
+                _gainVideo = 0f;
                 _crossfadeProgress = 0f;
                 _bgmVideoAudioSource.volume = 0f;
             }
@@ -1118,14 +1279,62 @@ namespace PlanetDiscover.Presentation.Audio
             _bgmVideoPlayer.Prepare();
         }
 
-        private void StartAudioClipBgm(GameBgmTrack track, string fileStem = null, bool shouldLoop = true, bool immediate = false)
+        private void StartAudioClipBgm(GameBgmTrack track, string fileStem = null, bool shouldLoop = true, bool immediate = false, bool forceRestartIfSame = false)
         {
             AudioClip clip = GetOrLoadBgmClipByStem(fileStem, track);
-            if (clip == null) return;
+            if (clip == null)
+            {
+                if (_fadingOutVideoToClip && (immediate || !Application.isPlaying || _crossfadeProgress >= 1f))
+                    StopVideoBgmInternal();
+                return;
+            }
 
-            _usingSourceA = !_usingSourceA;
+            CaptureFadeStartGains();
+            _waitingVideoPrepareForCrossfade = false;
+            _fadingOutToNone = false;
+
+            // Em trocas rápidas (ex.: A -> B -> A durante o fade), reutiliza o canal que ainda toca o mesmo clipe sem cortar.
+            bool reuseA = !forceRestartIfSame && !immediate && Application.isPlaying &&
+                          _bgmSourceA != null && _bgmSourceA.clip == clip && _bgmSourceA.isPlaying;
+            bool reuseB = !forceRestartIfSame && !immediate && Application.isPlaying &&
+                          _bgmSourceB != null && _bgmSourceB.clip == clip && _bgmSourceB.isPlaying;
+            if (reuseA || reuseB)
+            {
+                _usingSourceA = reuseA;
+                AudioSource resumed = _usingSourceA ? _bgmSourceA : _bgmSourceB;
+                resumed.loop = shouldLoop;
+                resumed.mute = false;
+                _audioClipPlaybackStarted = true;
+                if (_bgmSuspended || _playerPaused) resumed.Pause();
+                _crossfadeProgress = 0f;
+                SyncVolumes();
+                return;
+            }
+
+            bool bothPlaying = _bgmSourceA != null && _bgmSourceB != null && _bgmSourceA.isPlaying && _bgmSourceB.isPlaying;
+            if (!immediate && Application.isPlaying && _crossfadeProgress < 1f && bothPlaying)
+            {
+                // Em A -> B -> C rápido, reutiliza o canal mais baixo para deixar o mais alto sair suavemente.
+                _usingSourceA = _gainA <= _gainB;
+            }
+            else
+            {
+                _usingSourceA = !_usingSourceA;
+            }
+
             AudioSource next = _usingSourceA ? _bgmSourceA : _bgmSourceB;
             AudioSource prev = _usingSourceA ? _bgmSourceB : _bgmSourceA;
+
+            if (_usingSourceA)
+            {
+                _fadeStartGainA = 0f;
+                _gainA = 0f;
+            }
+            else
+            {
+                _fadeStartGainB = 0f;
+                _gainB = 0f;
+            }
 
             next.Stop();
             next.clip = clip;
@@ -1143,7 +1352,13 @@ namespace PlanetDiscover.Presentation.Audio
             if (immediate || !Application.isPlaying)
             {
                 _crossfadeProgress = 1f;
-                next.volume = (_bgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
+                _fadingOutVideoToClip = false;
+                _gainA = _usingSourceA ? 1f : 0f;
+                _gainB = _usingSourceA ? 0f : 1f;
+                _fadeStartGainA = _gainA;
+                _fadeStartGainB = _gainB;
+                StopVideoBgmInternal();
+                SyncVolumes();
                 prev.volume = 0f;
                 prev.Stop();
             }
@@ -1151,6 +1366,7 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 _crossfadeProgress = 0f;
                 next.volume = 0f;
+                SyncVolumes();
             }
         }
 
@@ -1380,17 +1596,33 @@ namespace PlanetDiscover.Presentation.Audio
             if (_crossfadeProgress < 1f)
             {
                 if (_bgmSuspended || _playerPaused) return;
+                if (_waitingVideoPrepareForCrossfade)
+                {
+                    if (_videoPrepared)
+                        _waitingVideoPrepareForCrossfade = false;
+                    else
+                        return;
+                }
                 _crossfadeProgress = Mathf.Clamp01(_crossfadeProgress + Time.unscaledDeltaTime / CrossfadeSeconds);
                 SyncVolumes();
                 if (_crossfadeProgress >= 1f)
                 {
-                    if (_playingVideoBgm)
+                    if (_fadingOutToNone)
+                    {
+                        _fadingOutToNone = false;
+                        if (_bgmSourceA != null && _bgmSourceA.isPlaying) _bgmSourceA.Stop();
+                        if (_bgmSourceB != null && _bgmSourceB.isPlaying) _bgmSourceB.Stop();
+                        StopVideoBgmInternal();
+                    }
+                    else if (_playingVideoBgm)
                     {
                         if (_bgmSourceA != null && _bgmSourceA.isPlaying) _bgmSourceA.Stop();
                         if (_bgmSourceB != null && _bgmSourceB.isPlaying) _bgmSourceB.Stop();
                     }
                     else
                     {
+                        if (_fadingOutVideoToClip)
+                            StopVideoBgmInternal();
                         AudioSource prev = _usingSourceA ? _bgmSourceB : _bgmSourceA;
                         if (prev != null && prev.isPlaying) prev.Stop();
                     }

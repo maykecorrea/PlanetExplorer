@@ -22,7 +22,7 @@ namespace PlanetDiscover.Presentation.UI
     {
         public const float DefaultWidth = 404f;
         public const float DefaultHeight = 48f;
-        public const float DefaultOffsetAboveDockY = 26f;
+        public const float DefaultOffsetAboveDockY = 48f;
 
         private const string ModernFrameResource = "Textures/UI/hud_header/hud_target_hp_frame_modern";
         private const string ModernBarMaterialResource = "UI/TargetVitalBarModern";

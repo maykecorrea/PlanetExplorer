@@ -205,6 +205,32 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : _progress.GetChronologicalObjectiveSummaryPt();
         }
 
+        private void QuickSaveSessionOnly()
+        {
+            if (_session == null) return;
+            PersistProgress();
+            if (_heroActor != null)
+            {
+                _session.UpdateLiveHeroPose(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _heroActor.eulerAngles.y,
+                    MarDeNevoaIds.SceneName);
+            }
+            string label = $"Mar de Nevoa · {MarDeNevoaWorldData.GetZoneDisplayName(CurrentZone, IsEnglish)}";
+            _session.CurrentSaveLocationLabel = label;
+            int slot = _session.ActiveSaveSlot >= 1
+                ? _session.ActiveSaveSlot
+                : (_session.LastCheckpointSaveSlot >= 1 ? _session.LastCheckpointSaveSlot : 1);
+            if (slot >= 1 && slot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+            {
+                var res = _session.SaveToManualSlot(slot, label);
+                ShowToast(res.Ok
+                    ? PlanetDiscover.Core.LocalizationCatalog.T($"✦ Progresso salvo no Slot {slot} ({label}).", $"✦ Progress saved to Slot {slot} ({label}).")
+                    : PlanetDiscover.Core.LocalizationCatalog.T($"Falha ao salvar: {res.Message}", $"Save failed: {res.Message}"), 3.2f);
+            }
+        }
+
         private GameplayShortcutHost BuildMarDeNevoaShortcutHost()
         {
             var ui = EnsureGameplayUi();
@@ -213,10 +239,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 _session,
                 CurrentMarDeNevoaObjective(),
                 toggleMap: () => _minimap?.ToggleExpanded(),
-                quickSave: () => ActivateCheckpoint(
-                    MarDeNevoaIds.Checkpoint01DeckProa,
-                    $"Mar de Nevoa · {MarDeNevoaWorldData.GetZoneDisplayName(CurrentZone)}",
-                    openModal: false),
+                quickSave: QuickSaveSessionOnly,
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
@@ -313,31 +336,34 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
         internal void CollectMarDeNevoaMinimapMarkers(List<KharDunHudMinimap.Marker> into)
         {
-            if (into == null || _world == null) return;
-            for (int i = 0; i < _world.Interactables.Count; i++)
+            if (into == null) return;
+            if (_world != null)
             {
-                var st = _world.Interactables[i];
-                if (st == null || !st.gameObject.activeInHierarchy) continue;
-                Vector3 p = st.transform.position;
-                switch (st.InteractKind)
+                for (int i = 0; i < _world.Interactables.Count; i++)
                 {
-                    case MarDeNevoaInteractKind.Checkpoint:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = "CP", AlwaysVisible = true });
-                        break;
-                    case MarDeNevoaInteractKind.MothershipExtractionPad:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = "NAVE", AlwaysVisible = true });
-                        break;
-                    case MarDeNevoaInteractKind.TreasureChest:
-                    case MarDeNevoaInteractKind.SuperChest:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Chest, WorldX = p.x, WorldZ = p.z });
-                        break;
-                    case MarDeNevoaInteractKind.DarianCompanion:
-                    case MarDeNevoaInteractKind.ConvoyDilemma:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Ally, WorldX = p.x, WorldZ = p.z, AlwaysVisible = true });
-                        break;
-                    case MarDeNevoaInteractKind.LivingSextantAltar:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "SEXTANTE", AlwaysVisible = true });
-                        break;
+                    var st = _world.Interactables[i];
+                    if (st == null || !st.gameObject.activeInHierarchy) continue;
+                    Vector3 p = st.transform.position;
+                    switch (st.InteractKind)
+                    {
+                        case MarDeNevoaInteractKind.Checkpoint:
+                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = "CP", AlwaysVisible = true });
+                            break;
+                        case MarDeNevoaInteractKind.MothershipExtractionPad:
+                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = "NAVE", AlwaysVisible = true });
+                            break;
+                        case MarDeNevoaInteractKind.TreasureChest:
+                        case MarDeNevoaInteractKind.SuperChest:
+                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Chest, WorldX = p.x, WorldZ = p.z });
+                            break;
+                        case MarDeNevoaInteractKind.DarianCompanion:
+                        case MarDeNevoaInteractKind.ConvoyDilemma:
+                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Ally, WorldX = p.x, WorldZ = p.z, AlwaysVisible = true });
+                            break;
+                        case MarDeNevoaInteractKind.LivingSextantAltar:
+                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "SEXTANTE", AlwaysVisible = true });
+                            break;
+                    }
                 }
             }
             for (int i = 0; i < _enemies.Count; i++)
@@ -354,6 +380,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     AlwaysVisible = isBoss
                 });
             }
+            _planetaryDirector?.CollectMinimapMarkers(into);
         }
     }
 }

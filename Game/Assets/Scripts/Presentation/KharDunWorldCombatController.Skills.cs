@@ -63,6 +63,7 @@ namespace PlanetDiscover.Presentation
         private readonly CombatFlowTracker _combatFlow = new CombatFlowTracker();
         private HeroDrive _heroDrive;
         private bool _dodgeBuffered;
+        private bool _perfectDodgeTriggeredThisRoll;
         private ClassSkillBarSlotData _queuedFreeCast;
         private bool _suppressSkillFeedback;
 
@@ -1645,7 +1646,7 @@ namespace PlanetDiscover.Presentation
             if (k >= 1f) _heroDrive = null;
         }
 
-        // ===== Esquiva (Shift em combate): rolamento fluido com Dodge-Cancel, direção WASD-first e Esquiva Perfeita =====
+        // ===== Esquiva (Alt/RT, mesmo fora de combate): rolamento fluido com Dodge-Cancel, direção WASD-first e Esquiva Perfeita =====
         private void HandleDodgeInput(bool committed)
         {
             // Voo espacial 3D / combate orbital: a esquiva a pé não existe; Shift fica livre para a nave.
@@ -1660,11 +1661,19 @@ namespace PlanetDiscover.Presentation
             if (IsHeroRooted) { _dodgeBuffered = false; return; } // Enraizado pelas Raízes Sísmicas: sem esquiva
             bool padPressed = PadDodgePressed(); // RT: mesmo botão de correr do controle (glifo SprintOrDodge = Shift / RT)
             bool pressed = padPressed || GameInputBindings.WasPressed(GameInputAction.SprintDodge);
-            if (pressed && (IsInCombatForDodge() || IsHeroCastingActive))
+            if (pressed)
             {
-                _dodgeBuffered = true;
-                _dodgeFromPad = padPressed;
-                _fluidBuffer.Queue(BufferedCombatActionKind.Dodge, -1, padPressed);
+                if (_dodge.CanStart)
+                {
+                    _dodgeBuffered = true;
+                    _dodgeFromPad = padPressed;
+                    _fluidBuffer.Queue(BufferedCombatActionKind.Dodge, -1, padPressed);
+                }
+                else
+                {
+                    _dodgeBuffered = false;
+                    _fluidBuffer.TryConsume(BufferedCombatActionKind.Dodge, out _);
+                }
                 if (padPressed || GameInputBindings.GetKey(GameInputAction.SprintDodge) == GameInputBindings.GetKey(GameInputAction.Sprint))
                     _scene.SuppressSprintUntilRelease(); // evita que esquiva no mesmo botão da corrida vire corrida ao segurar
             }
@@ -1680,7 +1689,8 @@ namespace PlanetDiscover.Presentation
 
             if (!_dodge.CanStart)
             {
-                if (pressed) _dodgeBuffered = false;
+                _dodgeBuffered = false;
+                _fluidBuffer.TryConsume(BufferedCombatActionKind.Dodge, out _);
                 return;
             }
 
@@ -1691,9 +1701,11 @@ namespace PlanetDiscover.Presentation
             }
             else if (committed && ha != null)
             {
-                // Cancela golpes pendentes se abortou durante windup inicial (evita "golpe fantasma" durante a esquiva!)
+                // Cancela somente o golpe básico pendente do windup atual (preserva hit-stops, skills já pagas e golpes de aliados!)
                 if (ha.TimedActionElapsed < ha.CurrentTimedAction.ImpactSeconds)
-                    _pendingHits.Clear();
+                    CancelPendingBasicWindupHits(
+                        ha.CurrentTimedActionTag,
+                        Mathf.Max(0f, ha.CurrentTimedAction.ImpactSeconds - ha.TimedActionElapsed));
                 ha.CancelTimedAction(blendToIdle: false);
             }
 
@@ -1703,8 +1715,59 @@ namespace PlanetDiscover.Presentation
             StartDodge();
         }
 
-        private bool IsInCombatForDodge()
-            => (_target != null && IsAlive(_target)) || FindNearestEngaged(HeroPos, LeashMeters) != null;
+        private struct StartHeroStrikeClosureFields
+        {
+            public FieldInfo Tag;
+            public FieldInfo IsSkill;
+        }
+
+        private static readonly Dictionary<Type, StartHeroStrikeClosureFields> StartHeroStrikeClosureCache
+            = new Dictionary<Type, StartHeroStrikeClosureFields>();
+
+        private void CancelPendingBasicWindupHits(string actionTag, float remainingWindupSeconds)
+        {
+            if (string.IsNullOrEmpty(actionTag) || !actionTag.StartsWith("basic_", StringComparison.Ordinal))
+                return;
+            float maxTimer = Mathf.Max(0.15f, remainingWindupSeconds + 0.15f);
+            for (int i = _pendingHits.Count - 1; i >= 0; i--)
+            {
+                var hit = _pendingHits[i];
+                if (hit == null || hit.Apply == null || hit.Timer > maxTimer) continue;
+                if (IsUnlandedStartHeroStrikeHitForTag(hit.Apply, actionTag))
+                    _pendingHits.RemoveAt(i);
+            }
+        }
+
+        private static bool IsUnlandedStartHeroStrikeHitForTag(Action apply, string actionTag)
+        {
+            var method = apply.Method;
+            if (method == null || method.Name == null || !method.Name.StartsWith("<StartHeroStrike>", StringComparison.Ordinal))
+                return false;
+            object target = apply.Target;
+            if (target == null) return false;
+            var type = target.GetType();
+            if (!StartHeroStrikeClosureCache.TryGetValue(type, out var fields))
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                fields = new StartHeroStrikeClosureFields
+                {
+                    Tag = type.GetField("tag", flags),
+                    IsSkill = type.GetField("isSkill", flags)
+                };
+                StartHeroStrikeClosureCache[type] = fields;
+            }
+            if (fields.Tag == null || fields.Tag.FieldType != typeof(string)) return false;
+            try
+            {
+                if (fields.IsSkill != null && fields.IsSkill.FieldType == typeof(bool) && (bool)fields.IsSkill.GetValue(target))
+                    return false;
+                return string.Equals(fields.Tag.GetValue(target) as string, actionTag, StringComparison.Ordinal);
+            }
+            catch
+            {
+                return false;
+            }
+        }
 
         private void StartDodge()
         {
@@ -1738,6 +1801,7 @@ namespace PlanetDiscover.Presentation
             if (dir.sqrMagnitude < 0.04f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
             dir.y = 0f; dir.Normalize();
             if (!_dodge.TryStart()) return;
+            _perfectDodgeTriggeredThisRoll = false;
             // Grid + props (a mesma regra do TryBlinkHeroTo que move o herói): antes só valia o grid e um prop à frente travava o passo
             // inteiro, e uma direção bloqueada (mouse atrás de uma parede) virava esquiva parada. Agora tenta outras direções.
             float standY = hp.y;
@@ -1789,6 +1853,7 @@ namespace PlanetDiscover.Presentation
             _heroDrive = null;
             _queuedFreeCast = null;
             _dodgeBuffered = false;
+            _perfectDodgeTriggeredThisRoll = false;
             _fluidBuffer.Clear();
             _combatFlow.Reset();
             _dodge.Reset();
@@ -1797,10 +1862,12 @@ namespace PlanetDiscover.Presentation
             ResetSkillEffectsOnHeroDeath();
         }
 
-        /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = Esquiva Perfeita com micro-dilatação, -2s CD e +10 MP!</summary>
+        /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = Esquiva Perfeita com micro-dilatação, -2s CD e +10 MP (máx. 1× por rolamento)!</summary>
         private bool TryEvadeWithIFrames(bool isPartner)
         {
             if (isPartner || !_dodge.IsInvulnerable) return false;
+            if (_perfectDodgeTriggeredThisRoll) return true;
+            _perfectDodgeTriggeredThisRoll = true;
             var res = _combatFlow.RegisterPerfectDodge();
             var hero = Hero;
             if (hero != null)

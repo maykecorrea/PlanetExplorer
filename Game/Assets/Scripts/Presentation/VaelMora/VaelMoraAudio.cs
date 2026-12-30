@@ -14,7 +14,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float UnderwaterCutoff = 750f;
         public const float SnapshotSeconds = 0.45f;
 
+        private const int VoicePoolSize = 8;
         private AudioSource _sfx, _ambient;
+        private AudioSource[] _voicePool;
+        private float[] _voiceStartTime;
         private AudioLowPassFilter _lp;
         private AudioReverbFilter _reverb;
         private AudioReverbZone _templeZone;
@@ -32,9 +35,28 @@ namespace PlanetDiscover.Presentation.VaelMora
             a._lp.cutoffFrequency = SurfaceCutoff;
             a._reverb = listenerHost.gameObject.GetComponent<AudioReverbFilter>(); if (a._reverb == null) a._reverb = listenerHost.gameObject.AddComponent<AudioReverbFilter>();
             a._reverb.reverbPreset = AudioReverbPreset.Underwater; a._reverb.enabled = false;
-            a._sfx = listenerHost.gameObject.AddComponent<AudioSource>(); a._sfx.playOnAwake = false; a._sfx.spatialBlend = 0f;
+            a._sfx = listenerHost.gameObject.AddComponent<AudioSource>(); a._sfx.playOnAwake = false; a._sfx.spatialBlend = 0f; a._sfx.pitch = 1f;
+            a._voicePool = new AudioSource[VoicePoolSize];
+            a._voiceStartTime = new float[VoicePoolSize];
+            for (int i = 0; i < VoicePoolSize; i++)
+            {
+                var vGo = new GameObject("Voice_VaelMora_" + i.ToString("00"));
+                vGo.transform.SetParent(listenerHost, false);
+                var vs = vGo.AddComponent<AudioSource>();
+                vs.playOnAwake = false;
+                vs.loop = false;
+                vs.spatialBlend = 0f;
+                vs.pitch = 1f;
+                a._voicePool[i] = vs;
+            }
             a._ambient = listenerHost.gameObject.AddComponent<AudioSource>(); PlanetDiscover.Presentation.GameSettingsManager.RegisterAmbientSource(a._ambient); a._ambient.loop = true; a._ambient.volume = 0.18f; a._ambient.spatialBlend = 0f;
-            var zoneGo = new GameObject("Temple_ReverbZone"); zoneGo.transform.SetParent(listenerHost, false); zoneGo.transform.position = templeCenter;
+            var zoneGo = new GameObject("Temple_ReverbZone");
+            zoneGo.transform.position = templeCenter;
+            if (listenerHost.gameObject.scene.IsValid() &&
+                listenerHost.gameObject.scene.isLoaded &&
+                listenerHost.gameObject.scene.name != "DontDestroyOnLoad" &&
+                zoneGo.scene != listenerHost.gameObject.scene)
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(zoneGo, listenerHost.gameObject.scene);
             a._templeZone = zoneGo.AddComponent<AudioReverbZone>(); a._templeZone.minDistance = 30f; a._templeZone.maxDistance = 40f;
             a._templeZone.reverbPreset = AudioReverbPreset.StoneCorridor;
             a.BuildClips();
@@ -72,6 +94,24 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             if (_reverb != null)
                 _reverb.enabled = false;
+            if (_templeZone != null)
+            {
+                if (Application.isPlaying) Destroy(_templeZone.gameObject);
+                else DestroyImmediate(_templeZone.gameObject);
+                _templeZone = null;
+            }
+            if (_voicePool != null)
+            {
+                for (int i = 0; i < _voicePool.Length; i++)
+                {
+                    if (_voicePool[i] != null)
+                    {
+                        if (Application.isPlaying) Destroy(_voicePool[i].gameObject);
+                        else DestroyImmediate(_voicePool[i].gameObject);
+                    }
+                }
+                _voicePool = null;
+            }
         }
 
         public void SetTempleLayerPast(bool past) { if (_templeZone != null) _templeZone.reverbPreset = past ? AudioReverbPreset.Concerthall : AudioReverbPreset.StoneCorridor; }
@@ -106,21 +146,60 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _ambient.volume = (Underwater ? 0.22f : 0.18f) * ambVol;
         }
 
-        public void Play(AudioClip c, float vol = 1f, float pitch = 1f) { if (c == null || _sfx == null) return; _sfx.pitch = pitch; _sfx.PlayOneShot(c, vol); }
+        public void Play(AudioClip c, float vol = 1f, float pitch = 1f)
+        {
+            if (c == null) return;
+            float scaledVol = Mathf.Clamp01(vol * PlanetDiscover.Presentation.GameSettingsManager.SfxVolume);
+            if (scaledVol <= 0.001f) return;
+
+            if (Application.isPlaying && _voicePool != null && _voicePool.Length > 0)
+            {
+                int chosen = 0;
+                float oldestTime = float.MaxValue;
+                for (int i = 0; i < _voicePool.Length; i++)
+                {
+                    var vs = _voicePool[i];
+                    if (vs == null) continue;
+                    if (!vs.isPlaying) { chosen = i; break; }
+                    if (_voiceStartTime[i] < oldestTime)
+                    {
+                        oldestTime = _voiceStartTime[i];
+                        chosen = i;
+                    }
+                }
+                var voice = _voicePool[chosen];
+                if (voice != null)
+                {
+                    voice.Stop();
+                    voice.clip = c;
+                    voice.pitch = Mathf.Clamp(pitch, 0.25f, 3f);
+                    voice.volume = scaledVol;
+                    voice.Play();
+                    _voiceStartTime[chosen] = Time.unscaledTime;
+                    return;
+                }
+            }
+
+            if (_sfx == null) return;
+            _sfx.pitch = 1f;
+            _sfx.PlayOneShot(c, scaledVol);
+        }
 
         private void Update()
         {
             if (_lp == null) return;
             float desiredTarget = _bossLpActive ? Mathf.Min(_target, _bossLpCutoff) : _target;
+            float dt = Mathf.Max(0f, Time.unscaledDeltaTime);
             if (_blendT < 1f)
             {
-                _blendT = Mathf.Min(1f, _blendT + Time.unscaledDeltaTime / SnapshotSeconds);
+                _blendT = Mathf.Min(1f, _blendT + dt / SnapshotSeconds);
                 // interpolação em escala log (soa linear ao ouvido)
-                _lp.cutoffFrequency = Mathf.Exp(Mathf.Lerp(Mathf.Log(_from), Mathf.Log(Mathf.Max(100f, desiredTarget)), _blendT));
+                _lp.cutoffFrequency = Mathf.Exp(Mathf.Lerp(Mathf.Log(Mathf.Max(100f, _from)), Mathf.Log(Mathf.Max(100f, desiredTarget)), _blendT));
             }
             else if (Mathf.Abs(_lp.cutoffFrequency - desiredTarget) > 10f)
             {
-                _lp.cutoffFrequency = Mathf.Lerp(_lp.cutoffFrequency, desiredTarget, 0.15f);
+                float k = 1f - Mathf.Exp(-10f * dt);
+                _lp.cutoffFrequency = Mathf.Lerp(_lp.cutoffFrequency, desiredTarget, k);
             }
             _lp.enabled = _lp.cutoffFrequency < 21000f || _bossLpActive || Underwater;
         }

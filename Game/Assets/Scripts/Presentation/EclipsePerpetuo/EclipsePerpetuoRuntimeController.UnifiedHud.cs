@@ -176,26 +176,8 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 if (bgm != null)
                 {
                     bgm.SetBgmSuspended(false);
-                    var dropInClip = Resources.Load<AudioClip>("Audio/BGM/bgm_eclipse_perpetuo");
-                    if (dropInClip != null)
-                    {
-                        _usedDropInBgm = true;
-                        bgm.SelectPlayerTrack(new BgmPlaylistEntry
-                        {
-                            Id = "radio:bgm_eclipse_perpetuo",
-                            FileStem = "bgm_eclipse_perpetuo",
-                            Track = GameBgmTrack.EclipsePerpetuo,
-                            Category = BgmRadioCategory.Calm,
-                            Title = "Santuario do Eclipse Perpetuo",
-                            Subtitle = "Capitulo VIII · Penumbra Estavel",
-                            IsCustomFile = false
-                        });
-                    }
-                    else
-                    {
-                        _usedDropInBgm = false;
-                        bgm.PlayBgm(GameBgmTrack.EclipsePerpetuo);
-                    }
+                    _usedDropInBgm = false;
+                    bgm.PlayBgm(GameBgmTrack.EclipsePerpetuo);
 
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
                     radio?.SetDiscreetModalMode(false);
@@ -240,6 +222,32 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : _progress.GetChronologicalObjectiveSummaryPt();
         }
 
+        private void QuickSaveSessionOnly()
+        {
+            if (_session == null) return;
+            PersistProgress();
+            if (_heroActor != null)
+            {
+                _session.UpdateLiveHeroPose(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _heroActor.eulerAngles.y,
+                    EclipsePerpetuoIds.SceneName);
+            }
+            string label = $"Eclipse Perpetuo · {EclipsePerpetuoWorldData.GetZoneDisplayName(CurrentZone, IsEnglish)}";
+            _session.CurrentSaveLocationLabel = label;
+            int slot = _session.ActiveSaveSlot >= 1
+                ? _session.ActiveSaveSlot
+                : (_session.LastCheckpointSaveSlot >= 1 ? _session.LastCheckpointSaveSlot : 1);
+            if (slot >= 1 && slot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+            {
+                var res = _session.SaveToManualSlot(slot, label);
+                ShowToast(res.Ok
+                    ? LocalizationCatalog.T($"✦ Progresso salvo no Slot {slot} ({label}).", $"✦ Progress saved to Slot {slot} ({label}).")
+                    : LocalizationCatalog.T($"Falha ao salvar: {res.Message}", $"Save failed: {res.Message}"), 3.2f);
+            }
+        }
+
         private GameplayShortcutHost BuildEclipseShortcutHost()
         {
             var ui = EnsureGameplayUi();
@@ -248,10 +256,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 _session,
                 CurrentEclipseObjective(),
                 toggleMap: () => _minimap?.ToggleExpanded(),
-                quickSave: () => ActivateCheckpoint(
-                    EclipsePerpetuoIds.Checkpoint01MarbleCourt,
-                    $"Eclipse Perpetuo · {EclipsePerpetuoWorldData.GetZoneDisplayName(CurrentZone)}",
-                    openSaveSlotsModal: false),
+                quickSave: QuickSaveSessionOnly,
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
@@ -356,6 +361,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     AlwaysVisible = isBoss
                 });
             }
+            _planetaryDirector?.CollectMinimapMarkers(into);
         }
     }
 }

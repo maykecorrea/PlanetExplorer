@@ -700,6 +700,7 @@ namespace PlanetDiscover.Presentation
             AudioListener.volume = master > 0.001f ? 1f : 0f;
 
             var audioMgr = PlanetDiscover.Presentation.Audio.GameAudioManager.Instance;
+            AmbientSources.RemoveWhere(a => a == null);
             var sources = UnityEngine.Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None);
             for (int i = 0; i < sources.Length; i++)
             {
@@ -707,9 +708,14 @@ namespace PlanetDiscover.Presentation
                 if (src == null) continue;
                 if (audioMgr != null && audioMgr.IsManagedSource(src))
                     continue;
-                if (src.name != null && src.name.StartsWith("SFXLoop_", StringComparison.Ordinal))
+                string srcName = src.name;
+                if (srcName != null && (
+                    srcName.StartsWith("SFXLoop_", StringComparison.Ordinal) ||
+                    srcName.StartsWith("Voice_", StringComparison.Ordinal) ||
+                    srcName.StartsWith("MysticVoice_", StringComparison.Ordinal) ||
+                    srcName.StartsWith("MysticAmb_", StringComparison.Ordinal) ||
+                    srcName.StartsWith("MysticLoop_", StringComparison.Ordinal)))
                     continue;
-                AmbientSources.RemoveWhere(a => a == null);
                 if (AmbientSources.Contains(src))
                     continue;
                 var voiceSvc = src.GetComponent<VoiceLineService>();

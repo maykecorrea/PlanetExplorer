@@ -223,9 +223,18 @@ namespace PlanetDiscover.Presentation
         public const float TickMergeWindowSeconds = 0.42f;
         public const float TickMergeRadius = 1.4f;
         public const int TinyTickMergeMaxAmount = 12;
+        public const int MaxLivePopups = 48;
+        public const float FeetVerticalOffsetMeters = 1.48f;
+        private const float NearbyScatterWindowSeconds = 0.35f;
+        private const float NearbyScatterRadiusSqr = 2.25f;
+
+        private static readonly float[] FanOffsetsX =
+        {
+            0.00f, 0.34f, -0.34f, 0.62f, -0.62f, 0.20f, -0.20f, 0.84f, -0.84f
+        };
 
         private static readonly System.Collections.Generic.List<FloatingDamageNumberSystem> LivePopups =
-            new System.Collections.Generic.List<FloatingDamageNumberSystem>(32);
+            new System.Collections.Generic.List<FloatingDamageNumberSystem>(MaxLivePopups);
 
         public static FloatingDamageNumberSystem Spawn(
             Vector3 worldPos,
@@ -237,15 +246,49 @@ namespace PlanetDiscover.Presentation
             bool mergeTicks = false,
             RelativeArc? attackArc = null)
         {
+            return SpawnInternal(worldPos, amount, kind, isCritical, isHeadshot, customLabel, mergeTicks, attackArc, anchorIsFeet: true);
+        }
+
+        /// <summary>
+        /// Variante explícita para chamadores que já informam a altura da cabeça/tronco (<paramref name="anchorIsFeet"/> = false),
+        /// evitando somar novamente <see cref="FeetVerticalOffsetMeters"/> sem alterar o comportamento padrão de <see cref="Spawn"/>.
+        /// </summary>
+        public static FloatingDamageNumberSystem SpawnAtWorldAnchor(
+            Vector3 worldPos,
+            int amount,
+            DamagePopupKind kind,
+            bool isCritical = false,
+            bool isHeadshot = false,
+            string customLabel = null,
+            bool mergeTicks = false,
+            RelativeArc? attackArc = null,
+            bool anchorIsFeet = false)
+        {
+            return SpawnInternal(worldPos, amount, kind, isCritical, isHeadshot, customLabel, mergeTicks, attackArc, anchorIsFeet);
+        }
+
+        private static FloatingDamageNumberSystem SpawnInternal(
+            Vector3 worldPos,
+            int amount,
+            DamagePopupKind kind,
+            bool isCritical,
+            bool isHeadshot,
+            string customLabel,
+            bool mergeTicks,
+            RelativeArc? attackArc,
+            bool anchorIsFeet)
+        {
             if (mergeTicks && string.IsNullOrEmpty(customLabel) && !isCritical && !isHeadshot && !attackArc.HasValue)
             {
                 var stacked = TryMergeIntoLive(worldPos, amount, kind);
                 if (stacked != null) return stacked;
             }
 
+            EnforceLivePopupCap(MaxLivePopups);
+
             var go = new GameObject($"FloatingDamage_{kind}_{(string.IsNullOrEmpty(customLabel) ? amount.ToString() : customLabel)}");
             var popup = go.AddComponent<FloatingDamageNumberSystem>();
-            popup.Initialize(worldPos, amount, kind, isCritical, isHeadshot, customLabel, mergeTicks, attackArc);
+            popup.Initialize(worldPos, amount, kind, isCritical, isHeadshot, customLabel, mergeTicks, attackArc, anchorIsFeet);
             return popup;
         }
 
@@ -272,6 +315,51 @@ namespace PlanetDiscover.Presentation
             return null;
         }
 
+        private static void EnforceLivePopupCap(int maxAllowed)
+        {
+            PruneLivePopups();
+            int softThreshold = (maxAllowed * 3) / 4;
+            if (LivePopups.Count >= softThreshold)
+            {
+                int excess = LivePopups.Count - softThreshold + 1;
+                for (int i = 0; i < LivePopups.Count && i < excess; i++)
+                {
+                    var p = LivePopups[i];
+                    if (p == null || p._style.Category == DamagePopupCategory.Critical) continue;
+                    // Acelera suavemente apenas popups já visíveis há algum tempo (evita apagar o início de um AoE simultâneo)
+                    float fadeStart = p._duration * 0.65f;
+                    if (p._elapsed >= 0.18f && p._elapsed < fadeStart)
+                        p._elapsed = fadeStart;
+                }
+            }
+
+            while (LivePopups.Count >= maxAllowed)
+            {
+                int victimIdx = -1;
+                float bestScore = float.MinValue;
+                for (int i = 0; i < LivePopups.Count; i++)
+                {
+                    var p = LivePopups[i];
+                    if (p == null) { victimIdx = i; break; }
+                    float progress = p._duration > 0.01f ? (p._elapsed / p._duration) : 1f;
+                    float score = progress - (p._style.Category == DamagePopupCategory.Critical ? 0.35f : 0f);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        victimIdx = i;
+                    }
+                }
+                if (victimIdx < 0) break;
+                var victim = LivePopups[victimIdx];
+                LivePopups.RemoveAt(victimIdx);
+                if (victim != null)
+                {
+                    if (Application.isPlaying) Destroy(victim.gameObject);
+                    else DestroyImmediate(victim.gameObject);
+                }
+            }
+        }
+
         private static void PruneLivePopups()
         {
             for (int i = LivePopups.Count - 1; i >= 0; i--)
@@ -293,10 +381,15 @@ namespace PlanetDiscover.Presentation
             else
             {
                 kind = ResolveKindFromElement(ev.Element, ev.IsHeal, ev.IsPoison, ev.IsDodge, ev.IsBlock);
-                if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && !string.IsNullOrEmpty(ev.SkillId))
-                    kind = ResolveKindFromSkillAndElement(ev.SkillId, ev.Element, false);
-                if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && string.IsNullOrEmpty(ev.CustomLabel) && ev.Amount > 0)
-                    kind = ResolveKindFromHit(ev.SkillId, ev.Element);
+                if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison)
+                {
+                    if (!string.IsNullOrEmpty(ev.SkillId))
+                        kind = ResolveKindFromSkillAndElement(ev.SkillId, ev.Element, false);
+
+                    bool hasExplicitElement = ev.Element != ElementType.Physical || kind != DamagePopupKind.Physical;
+                    if (isDamageHit && !hasExplicitElement)
+                        kind = ResolveKindFromHit(ev.SkillId, ev.Element);
+                }
             }
             bool merge = ShouldMergeTinyTick(ev.Amount, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel)
                          && (ev.IsPoison || ev.Element == ElementType.Fire || ev.Element == ElementType.Ice
@@ -334,7 +427,8 @@ namespace PlanetDiscover.Presentation
             bool isHeadshot,
             string customLabel,
             bool mergeTicks,
-            RelativeArc? attackArc = null)
+            RelativeArc? attackArc = null,
+            bool anchorIsFeet = true)
         {
             if (kind == DamagePopupKind.IncomingEnemyDamage && (isCritical || isHeadshot))
                 kind = DamagePopupKind.IncomingEnemyCrit;
@@ -349,29 +443,63 @@ namespace PlanetDiscover.Presentation
             _style = DamagePopupStyleCatalog.Resolve(kind, isCritical, isHeadshot, PerformanceProfile.IsLowSpec);
             _mainColor = DamagePopupStyleCatalog.ApplyTint(ResolveColor(kind), _style);
             if (_mergeable) _baseScaleBias = 0.88f;
+
+            // Conta popups recentes no mesmo alvo para abrir em leque esquerda/direita/arco sem empilhar
+            int nearbyCount = 0;
+            for (int i = 0; i < LivePopups.Count; i++)
+            {
+                var p = LivePopups[i];
+                if (p == null) continue;
+                if (p._elapsed > NearbyScatterWindowSeconds) continue;
+                if ((p._mergeAnchor - worldPos).sqrMagnitude <= NearbyScatterRadiusSqr)
+                    nearbyCount++;
+            }
             LivePopups.Add(this);
 
-            if (CriticalHitImpactBannerRules.ShouldTriggerForHit(
-                isCritical,
-                isHeadshot,
-                amount,
-                isNonDamageCategory: _style.Category != DamagePopupCategory.Critical,
-                hasCustomLabel: !string.IsNullOrEmpty(customLabel)))
+            if (kind != DamagePopupKind.IncomingEnemyCrit
+                && kind != DamagePopupKind.IncomingEnemyDamage
+                && CriticalHitImpactBannerRules.ShouldTriggerForHit(
+                    isCritical,
+                    isHeadshot,
+                    amount,
+                    isNonDamageCategory: _style.Category != DamagePopupCategory.Critical,
+                    hasCustomLabel: !string.IsNullOrEmpty(customLabel)))
             {
                 PlanetDiscover.Presentation.UI.CriticalHitImpactBannerOverlay.TriggerCritical(isHeadshot, attackArc: attackArc);
             }
 
-            // Pequena dispersão lateral alternada para múltiplos hits simultâneos nunca ficarem empilhados
-            int slot = _scatterCounter++;
-            float spreadX = ((slot % 5) - 2) * 0.24f;
-            float spreadZ = (((slot / 5) % 3) - 1) * 0.14f;
-            _startWorldPos = worldPos + new Vector3(spreadX, 1.48f + (slot % 3) * 0.12f, spreadZ);
+            // Dispersão em leque alternado alinhada à câmera para múltiplos hits simultâneos nunca ficarem empilhados
+            int slot = nearbyCount > 0 ? nearbyCount : (_scatterCounter++ & 0x7FFFFFFF);
+            int fanIdx = slot % FanOffsetsX.Length;
+            float fanX = FanOffsetsX[fanIdx];
+            int ring = (slot / FanOffsetsX.Length) % 3;
+            float arcY = 0.22f * (1f - Mathf.Clamp01(Mathf.Abs(fanX) / 0.90f)) + ring * 0.12f;
+            float spreadZ = (ring - 1) * 0.12f;
+
+            Vector3 rightAxis = Vector3.right;
+            Vector3 forwardAxis = Vector3.forward;
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                Vector3 cr = cam.transform.right;
+                cr.y = 0f;
+                if (cr.sqrMagnitude >= 0.001f) rightAxis = cr.normalized;
+                Vector3 cf = cam.transform.forward;
+                cf.y = 0f;
+                if (cf.sqrMagnitude >= 0.001f) forwardAxis = cf.normalized;
+            }
+
+            float baseY = (anchorIsFeet ? FeetVerticalOffsetMeters : 0f) + arcY;
+            _startWorldPos = worldPos + rightAxis * fanX + Vector3.up * baseY + forwardAxis * spreadZ;
             transform.position = _startWorldPos;
             _basePos = _startWorldPos;
 
             // Movimento/escala por tipo (normal, crítico, cura, status, defensivo) — ver DamagePopupStyleCatalog
-            float sideDrift = (slot % 2 == 0 ? 1f : -1f) * 0.22f;
-            _velocity = new Vector3(sideDrift, _style.RiseSpeed, 0f);
+            float sideDrift;
+            if (fanX > 0.05f) sideDrift = Mathf.Clamp(fanX * 0.92f, 0.20f, 0.68f);
+            else if (fanX < -0.05f) sideDrift = Mathf.Clamp(fanX * 0.92f, -0.68f, -0.20f);
+            else sideDrift = (slot % 2 == 0 ? 1f : -1f) * 0.16f;
+            _velocity = rightAxis * sideDrift + Vector3.up * _style.RiseSpeed;
             _duration = _style.Duration;
             _baseScale = _style.Scale * (_baseScaleBias > 0f ? _baseScaleBias : 1f);
 
@@ -689,7 +817,7 @@ namespace PlanetDiscover.Presentation
 
         private void Update()
         {
-            StepSimulation(Time.deltaTime);
+            StepSimulation(Mathf.Min(0.05f, Time.unscaledDeltaTime));
         }
 
         private void FaceActiveCamera()

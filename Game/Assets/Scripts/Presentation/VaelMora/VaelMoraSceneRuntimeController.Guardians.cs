@@ -1056,7 +1056,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         ep + Vector3.up * 0.8f, from, element, isCrit,
                         spawnBlood: m.Def == null || !m.Def.IsElite,
                         intensity: isSkill ? 1.25f : (heavy ? 1.15f : 1.0f),
-                        allowHitStop: !fromPartner,
+                        allowHitStop: false,
                         bloodArchetype: mobArch);
                     if (m.Hp > 0)
                     {

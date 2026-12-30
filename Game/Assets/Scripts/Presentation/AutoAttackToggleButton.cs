@@ -233,7 +233,8 @@ namespace PlanetDiscover.Presentation
                     {
                         _tooltipRect.anchorMin = _tooltipRect.anchorMax = new Vector2(0.5f, 1f);
                         _tooltipRect.pivot = new Vector2(0.5f, 0f);
-                        _tooltipRect.anchoredPosition = new Vector2(0f, 16f);
+                        _tooltipRect.anchoredPosition = new Vector2(0f, 125f);
+                        EnsureTooltipSortingOrder(docked: true);
                     }
                     if (_group != null)
                     {
@@ -263,6 +264,7 @@ namespace PlanetDiscover.Presentation
                 _tooltipRect.anchorMin = _tooltipRect.anchorMax = new Vector2(0f, 0.5f);
                 _tooltipRect.pivot = new Vector2(1f, 0.5f);
                 _tooltipRect.anchoredPosition = new Vector2(-12f, 0f);
+                EnsureTooltipSortingOrder(docked: false);
             }
             if (_group != null)
             {
@@ -271,6 +273,33 @@ namespace PlanetDiscover.Presentation
                 _group.blocksRaycasts = !yield;
                 _group.interactable = !yield;
             }
+        }
+
+        private Canvas _tooltipCanvas;
+
+        private void EnsureTooltipSortingOrder(bool docked)
+        {
+            if (_tooltip == null) return;
+            if (!docked)
+            {
+                if (_tooltipCanvas != null && _tooltipCanvas.overrideSorting)
+                    _tooltipCanvas.overrideSorting = false;
+                return;
+            }
+            if (_tooltipCanvas == null)
+                _tooltipCanvas = _tooltip.GetComponent<Canvas>();
+            if (_tooltipCanvas == null)
+                _tooltipCanvas = _tooltip.AddComponent<Canvas>();
+
+            int baseOrder = 110;
+            var parentCanvas = _canvasRoot != null
+                ? _canvasRoot.GetComponentInParent<Canvas>()
+                : (transform.parent != null ? transform.parent.GetComponentInParent<Canvas>() : null);
+            if (parentCanvas != null)
+                baseOrder = parentCanvas.sortingOrder;
+
+            _tooltipCanvas.overrideSorting = true;
+            _tooltipCanvas.sortingOrder = baseOrder + 25;
         }
 
         private void Build()
@@ -373,8 +402,9 @@ namespace PlanetDiscover.Presentation
             var relay = disc.gameObject.AddComponent<HoverRelay>();
             relay.Owner = this;
 
-            // 9. Tooltip flutuante localizado à esquerda do medalhão
+            // 9. Tooltip flutuante localizado acima do dock (quando acoplado) ou à esquerda do medalhão (trilho direito)
             var tipBg = HudRightRailStyle.AddImage(rt, "Tooltip", HudRightRailStyle.Chip, new Color(0.04f, 0.075f, 0.16f, 0.97f));
+            tipBg.raycastTarget = false;
             _tooltipRect = HudRightRailStyle.Place(tipBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(268f, 28f));
             var tipOl = tipBg.gameObject.AddComponent<Outline>();
             tipOl.effectColor = new Color(FlameGoldCore.r, FlameGoldCore.g, FlameGoldCore.b, 0.72f);
@@ -384,6 +414,7 @@ namespace PlanetDiscover.Presentation
             _tooltipText.resizeTextForBestFit = false;
             HudRightRailStyle.Stretch(_tooltipText, 6f);
             _tooltip = tipBg.gameObject;
+            _tooltip.transform.SetAsLastSibling();
             _tooltip.SetActive(false);
 
             bool initOn = AutoAttackToggleState.Enabled;
@@ -905,6 +936,8 @@ namespace PlanetDiscover.Presentation
                 if (h)
                     SyncLocalization(force: true);
                 _tooltip.SetActive(h);
+                if (h)
+                    EnsureTooltipSortingOrder(IsDockedInActionBar);
             }
         }
 

@@ -45,7 +45,8 @@ namespace PlanetDiscover.Presentation
         {
             float now = _useUnscaledTime ? Time.unscaledTime : Time.time;
             float since = now - _basicVisualComboLastTime;
-            float window = CombatFluidityRules.ComputeSafeComboWindowSeconds(1.45f, BasicVisualComboCycleSeconds);
+            float activeInterval = ResolveDynamicComboIntervalSeconds();
+            float window = CombatFluidityRules.ComputeSafeComboWindowSeconds(activeInterval, BasicVisualComboCycleSeconds);
             _basicVisualComboStep = AttackTimingRules.NextVisualComboStep(_basicVisualComboStep, since, window - AttackTimingRules.ComboResetSeconds, Mathf.Max(1, variants));
             _basicVisualComboLastTime = now;
             return _basicVisualComboStep;
@@ -64,6 +65,7 @@ namespace PlanetDiscover.Presentation
         {
             _basicVisualComboStep = -1;
             _basicVisualComboLastTime = -999f;
+            _lastComboActionDurationSeconds = 0f;
         }
 
         /// <summary>
@@ -126,6 +128,7 @@ namespace PlanetDiscover.Presentation
         public void PlayCastChannelLoop(string skillId, string castSchool, bool isFemale)
         {
             if (IsDead) return;
+            CancelAttackFootwork();
             if (!EnsureGraphReadyForCast()) return;
 
             var clip = LoadClipByResourceName(CastAnimClipName(castSchool, false, isFemale))
@@ -139,9 +142,9 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            if (_timedActive) { _timedActive = false; _postImpactBlendActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
             CurrentState = HeroMotionState.MagicCast1;
-            _actionOverrideTimer = CastChannelSafetySeconds;
+            SetActionOverrideTimer(CastChannelSafetySeconds);
             IdleElapsedSeconds = 0f;
             _activeDynamicClipName = GetResourceNameOfClip(clip);
             PlaySpecificClip(clip, 1.0f, instant: false, loop: true, blendSeconds: 0.18f);
@@ -153,6 +156,7 @@ namespace PlanetDiscover.Presentation
         public void PlayCastRelease(string skillId, string castSchool, bool isFemale)
         {
             if (IsDead) return;
+            CancelAttackFootwork();
             if (!EnsureGraphReadyForCast()) return;
 
             AnimationClip clip = LoadClipByResourceName(CastAnimClipName(castSchool, true, isFemale))
@@ -168,14 +172,15 @@ namespace PlanetDiscover.Presentation
             {
                 _castAnimChannelLooping = false;
                 TriggerActionAnimation(HeroMotionState.MagicCast1, 0.85f);
+                SetActionOverrideTimer(0.85f, CastReleaseMoveCancelFraction);
                 _castAnimActive = true;
                 return;
             }
 
-            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            if (_timedActive) { _timedActive = false; _postImpactBlendActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
             float len = clip.length > 0.1f ? clip.length : 1.0f;
             CurrentState = HeroMotionState.MagicCast1;
-            _actionOverrideTimer = Mathf.Clamp(len * 0.96f, 0.45f, 2.4f);
+            SetActionOverrideTimer(Mathf.Clamp(len * 0.96f, 0.45f, 2.4f), CastReleaseMoveCancelFraction);
             IdleElapsedSeconds = 0f;
             _activeDynamicClipName = GetResourceNameOfClip(clip);
             PlaySpecificClip(clip, 1.0f, instant: false, loop: false, blendSeconds: 0.08f);
@@ -191,7 +196,7 @@ namespace PlanetDiscover.Presentation
             _castAnimActive = false;
             _castAnimChannelLooping = false;
             if (IsDead || !wasLooping) return;
-            _actionOverrideTimer = 0f;
+            SetActionOverrideTimer(0f);
             _activeDynamicClipName = null;
             var prev = CurrentState;
             CurrentState = HeroMotionState.IdleOrStop;

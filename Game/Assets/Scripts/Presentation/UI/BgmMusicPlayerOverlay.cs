@@ -37,7 +37,7 @@ namespace PlanetDiscover.Presentation.UI
         private const float DefaultCardWidth = 408f;
         private const float DefaultCardHeight = 122f;
         private const float DefaultDrawerWidth = 408f;
-        private const float DefaultDrawerHeight = 396f;
+        private const float DefaultDrawerHeight = 320f;
         private const float SpaceRailRightOffsetX = -18f;
         private const float SpaceRailPillMinWidth = 240f;
         private const float SpaceRailPillMaxWidth = 326f;
@@ -110,8 +110,13 @@ namespace PlanetDiscover.Presentation.UI
         private float _menuFade = 1f;
         private GameLanguage _shownLanguage = GameLanguage.BR;
         private const float MenuFadeSeconds = 0.16f;
+        private const float DockCheckIntervalSeconds = 2.0f;
+        private const float PillPulseDuration = 1.6f;
         private float _collapseTimer;
         private float _eqPhase;
+        private float _pillPulseTimer;
+        private bool _hasShownTrack;
+        private string _lastEntryId = string.Empty;
         private float _appliedRightOffsetX = DefaultRightOffsetX;
         private float _dockCheckTimer;
         private HudSideItemsDock _cachedSideDock;
@@ -457,7 +462,13 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _audio.OnTrackChanged -= HandleTrackChanged;
                 _audio.OnTrackChanged += HandleTrackChanged;
-                RefreshContent(popCard: !string.IsNullOrEmpty(_audio.CurrentEntryId));
+                bool hasTrack = _audio.CurrentBgm != GameBgmTrack.None && !string.IsNullOrEmpty(_audio.CurrentEntryId);
+                if (hasTrack)
+                {
+                    _hasShownTrack = true;
+                    _lastEntryId = _audio.CurrentEntryId;
+                }
+                RefreshContent(popCard: hasTrack && _audio.IsManualTrackOverrideActive);
             }
         }
 
@@ -472,7 +483,24 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_audio == null) return;
             bool hasTrack = _audio.CurrentBgm != GameBgmTrack.None && !string.IsNullOrEmpty(_audio.CurrentEntryId);
-            RefreshContent(popCard: hasTrack);
+            string entryId = _audio.CurrentEntryId ?? string.Empty;
+            bool entryChanged = !string.Equals(entryId, _lastEntryId, System.StringComparison.OrdinalIgnoreCase);
+            bool isInitialTrack = hasTrack && !_hasShownTrack;
+            // Evita abrir o card 408x122 no meio do combate em trocas automáticas de trilha;
+            // mantém abertura na faixa inicial ou seleção manual do jogador e pulsa a pílula nas demais trocas.
+            bool shouldPop = hasTrack && (isInitialTrack || (_audio.IsManualTrackOverrideActive && entryChanged));
+            if (hasTrack)
+            {
+                if (!isInitialTrack && entryChanged && !_audio.IsManualTrackOverrideActive)
+                    _pillPulseTimer = PillPulseDuration;
+                _hasShownTrack = true;
+                _lastEntryId = entryId;
+            }
+            else
+            {
+                _lastEntryId = string.Empty;
+            }
+            RefreshContent(popCard: shouldPop);
             if (_isPlaylistOpen)
                 RebuildPlaylistRows();
         }
@@ -480,6 +508,8 @@ namespace PlanetDiscover.Presentation.UI
         public void ExpandCard(bool resetTimer = true)
         {
             _isExpanded = true;
+            _pillPulseTimer = 0f;
+            ResetPillPulseVisual();
             if (resetTimer) _collapseTimer = AutoCollapseSeconds;
             ApplyVisibilityState();
         }
@@ -634,13 +664,14 @@ namespace PlanetDiscover.Presentation.UI
             _dockCheckTimer -= Time.unscaledDeltaTime;
             if (forceImmediate || _dockCheckTimer <= 0f)
             {
-                _dockCheckTimer = 0.25f;
+                _dockCheckTimer = DockCheckIntervalSeconds;
                 if (_cachedSideDock == null)
                     _cachedSideDock = FindFirstObjectByType<HudSideItemsDock>();
             }
 
-            float targetX = -18f;
-            if (_cachedSideDock != null && _cachedSideDock.isActiveAndEnabled && _cachedSideDock.IsShown)
+            float targetX = DefaultRightOffsetX;
+            if (_cachedSideDock != null && _cachedSideDock.isActiveAndEnabled && _cachedSideDock.IsShown &&
+                !_cachedSideDock.IsUnifiedBottomDocked)
             {
                 targetX = _cachedSideDock.IsCollapsed
                     ? -(HudRightRailStyle.DockTabWidth + 24f)
@@ -671,6 +702,14 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private void ResetPillPulseVisual()
+        {
+            if (_collapsedPillGo != null)
+                _collapsedPillGo.transform.localScale = Vector3.one;
+            if (_pillTitleText != null)
+                _pillTitleText.color = CosmicTheme.TextTitle;
+        }
+
         private void Update()
         {
             if (_canvas == null || _audio == null) return;
@@ -699,6 +738,24 @@ namespace PlanetDiscover.Presentation.UI
                 bool canvasReadyOrChanged = hasCanvasRect && Mathf.Abs(currentCanvasWidth - _lastDrawerCanvasWidth) > 0.5f;
                 if (screenChanged || canvasReadyOrChanged)
                     ApplyPlaylistDrawerSpacePlacement(_spaceFlightCardWidthPx / DefaultCardWidth);
+            }
+
+            if (_pillPulseTimer > 0f)
+            {
+                _pillPulseTimer = Mathf.Max(0f, _pillPulseTimer - Time.unscaledDeltaTime);
+                if (_pillPulseTimer <= 0f || _isExpanded || _discreetModalMode || _collapsedPillGo == null)
+                {
+                    ResetPillPulseVisual();
+                }
+                else
+                {
+                    float norm = _pillPulseTimer / PillPulseDuration;
+                    float wave = Mathf.Abs(Mathf.Sin((1f - norm) * Mathf.PI * 3f)) * norm;
+                    float s = 1f + wave * 0.032f;
+                    _collapsedPillGo.transform.localScale = new Vector3(s, s, 1f);
+                    if (_pillTitleText != null)
+                        _pillTitleText.color = Color.Lerp(CosmicTheme.TextTitle, CosmicTheme.Cyan, wave * 0.85f);
+                }
             }
 
             if (_isExpanded && !_isHovered && !_isPlaylistOpen)
@@ -794,9 +851,8 @@ namespace PlanetDiscover.Presentation.UI
             ApplyFlowFrameOrNeon(_collapsedPillGo.transform, "radio_pill_frame", CosmicNeonStyle.Button, 0.37f);
 
             var hitImg = _collapsedPillGo.AddComponent<Image>();
-            hitImg.color = new Color(0.02f, 0.04f, 0.09f, 0.01f);
             var btn = _collapsedPillGo.AddComponent<Button>();
-            btn.transition = Selectable.Transition.None;
+            ApplyHoverTint(btn, hitImg, new Color(0.21f, 0.88f, 1f, 0.14f), new Color(1f, 0.83f, 0.42f, 0.22f), new Color(0.21f, 0.88f, 1f, 0.08f));
             btn.onClick.AddListener(() => ExpandCard(resetTimer: true));
 
             _pillTitleText = CreateText(_collapsedPillGo.transform, "PillTitle", "Ecos de ANU", 13, FontStyle.Bold, CosmicTheme.TextTitle, TextAnchor.MiddleLeft);
@@ -969,8 +1025,8 @@ namespace PlanetDiscover.Presentation.UI
             rt.anchorMin = new Vector2(1f, 0f);
             rt.anchorMax = new Vector2(1f, 0f);
             rt.pivot = new Vector2(1f, 0f);
-            rt.anchoredPosition = new Vector2(-18f, 146f);
-            rt.sizeDelta = new Vector2(408f, 396f);
+            rt.anchoredPosition = new Vector2(DefaultRightOffsetX, DefaultDrawerBottomOffsetY);
+            rt.sizeDelta = new Vector2(DefaultDrawerWidth, DefaultDrawerHeight);
 
             ApplyFlowFrameOrNeon(_playlistDrawerGo.transform, "radio_drawer_frame", CosmicNeonStyle.Panel, 0.53f);
             var bg = _playlistDrawerGo.AddComponent<Image>();
@@ -1011,9 +1067,8 @@ namespace PlanetDiscover.Presentation.UI
                 tabGo.transform.SetParent(tabsRow.transform, false);
                 var neon = CosmicNeonGraphic.Create(tabGo.transform, "TabNeon", CosmicNeonStyle.Tab, 0.13f * i);
                 var hit = tabGo.AddComponent<Image>();
-                hit.color = new Color(0f, 0f, 0f, 0.01f);
                 var btn = tabGo.AddComponent<Button>();
-                btn.transition = Selectable.Transition.None;
+                ApplyHoverTint(btn, hit, new Color(0.21f, 0.88f, 1f, 0.18f), new Color(1f, 0.83f, 0.42f, 0.28f), new Color(0.21f, 0.88f, 1f, 0.10f));
                 btn.onClick.AddListener(() => SelectStationCategory(capturedCat));
 
                 var lbl = CreateText(tabGo.transform, "TabLabel", lblTxt, 9, FontStyle.Bold, CosmicTheme.TextBody, TextAnchor.MiddleCenter);
@@ -1108,9 +1163,8 @@ namespace PlanetDiscover.Presentation.UI
                 neon.State = isActive ? CosmicNeonState.Selected : CosmicNeonState.Normal;
 
                 var hit = rowGo.AddComponent<Image>();
-                hit.color = new Color(0f, 0f, 0f, 0.01f);
                 var btn = rowGo.AddComponent<Button>();
-                btn.transition = Selectable.Transition.None;
+                ApplyHoverTint(btn, hit, new Color(0.21f, 0.88f, 1f, 0.16f), new Color(1f, 0.83f, 0.42f, 0.26f), new Color(0.21f, 0.88f, 1f, 0.08f));
                 var captured = entry;
                 btn.onClick.AddListener(() =>
                 {
@@ -1157,10 +1211,9 @@ namespace PlanetDiscover.Presentation.UI
 
             neonComp = CosmicNeonGraphic.Create(go.transform, "Neon", CosmicNeonStyle.Keycap, 0.25f);
             var img = go.AddComponent<Image>();
-            img.color = new Color(0f, 0f, 0f, 0.01f);
 
             var btn = go.AddComponent<Button>();
-            btn.transition = Selectable.Transition.None;
+            ApplyHoverTint(btn, img, new Color(0.21f, 0.88f, 1f, 0.20f), new Color(1f, 0.83f, 0.42f, 0.32f), new Color(0.21f, 0.88f, 1f, 0.10f));
             btn.onClick.AddListener(() =>
             {
                 _collapseTimer = AutoCollapseSeconds;
@@ -1219,6 +1272,25 @@ namespace PlanetDiscover.Presentation.UI
             rt.pivot = Vector2.zero;
             rt.anchoredPosition = new Vector2(x, y);
             rt.sizeDelta = new Vector2(w, h);
+        }
+
+        private static void ApplyHoverTint(Button btn, Image hitImg, Color highlight, Color pressed, Color selected)
+        {
+            if (btn == null || hitImg == null) return;
+            var normal = new Color(0f, 0f, 0f, 0.01f);
+            hitImg.color = Color.white;
+            hitImg.canvasRenderer.SetColor(normal);
+            btn.targetGraphic = hitImg;
+            btn.transition = Selectable.Transition.ColorTint;
+            var cb = btn.colors;
+            cb.normalColor = normal;
+            cb.highlightedColor = highlight;
+            cb.pressedColor = pressed;
+            cb.selectedColor = selected;
+            cb.disabledColor = new Color(0f, 0f, 0f, 0f);
+            cb.colorMultiplier = 1f;
+            cb.fadeDuration = 0.08f;
+            btn.colors = cb;
         }
 
         private void AttachHoverTracker(GameObject target)

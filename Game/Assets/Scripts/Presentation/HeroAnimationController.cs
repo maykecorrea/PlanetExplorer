@@ -306,7 +306,12 @@ namespace PlanetDiscover.Presentation
         private float _blendDuration = 0.14f;
         private bool _graphInitialized;
 
+        private const float CastReleaseMoveCancelFraction = 0.45f;
+        private const float SkillOverrideMoveCancelFraction = 0.55f;
         private float _actionOverrideTimer;
+        private float _actionOverrideTotalDuration;
+        private float _overrideCancelableAfterFraction = -1f;
+        private float _lastComboActionDurationSeconds;
         private float _runActiveSeconds;
         private float _runStopRemainingSeconds;
         private bool _isPlayingRunStop;
@@ -700,7 +705,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Executa o Combo Encadeado de 3 Golpes (Hit 1 → Hit 2 → Hit 3 Finisher) com a arma equipada,
-        /// respeitando a janela de combo (1.45s) e girando suavemente para o alvo!
+        /// respeitando a janela de combo dinâmica (mínimo 1.45s) e girando suavemente para o alvo!
         /// </summary>
         public int TriggerWeaponComboAttack(Vector3? targetWorldPos = null, float speedMultiplier = 1.0f)
         {
@@ -712,7 +717,6 @@ namespace PlanetDiscover.Presentation
             else
                 _comboStepIndex = 0;
 
-            _comboWindowTimer = PlanetDiscover.Core.Combat.CombatFluidityRules.ComputeSafeComboWindowSeconds(1.45f, ComboWindowSeconds);
             bool isFinisher = _comboStepIndex == chainLen - 1;
 
             // Prioridade 1 (com arma equipada): combo de 4 hits conectado à ARMA em punho (WeaponMotionStyleCatalog)!
@@ -776,10 +780,13 @@ namespace PlanetDiscover.Presentation
             float combatLogicMult = CombatLogicSettings.Active != null ? CombatLogicSettings.Active.HeroSwingSpeedMultiplier : 1.15f;
             float spd = Mathf.Clamp(profileBaseSpeed * speedMultiplier * combatLogicMult, 0.75f, 2.35f);
             float dur = clip != null ? Mathf.Clamp(clip.length / spd, 0.36f, 1.15f) : 0.62f;
+            _lastComboActionDurationSeconds = dur;
+            _comboWindowTimer = PlanetDiscover.Core.Combat.CombatFluidityRules.ComputeSafeComboWindowSeconds(
+                ResolveDynamicComboIntervalSeconds(dur), ComboWindowSeconds);
 
             CurrentState = _comboStepIndex == 0 ? HeroMotionState.StrikeObject
                 : (_comboStepIndex == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack);
-            _actionOverrideTimer = dur;
+            SetActionOverrideTimer(dur, SkillOverrideMoveCancelFraction);
             IdleElapsedSeconds = 0f;
             _isPlayingRunStop = false;
 
@@ -921,6 +928,7 @@ namespace PlanetDiscover.Presentation
         public void TriggerDodge()
         {
             if (IsDead) return;
+            CancelAttackFootwork();
             IsCrouching = false;
             string profileDodge = ActiveProfile?.DodgeClip;
             if (!string.IsNullOrWhiteSpace(profileDodge)
@@ -1002,12 +1010,15 @@ namespace PlanetDiscover.Presentation
         private void BeginDeadState()
         {
             IsDead = true;
+            CancelAttackFootwork();
             if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            _postImpactBlendActive = false;
+            _lastComboActionDurationSeconds = 0f;
             _isPlayingRunStop = false;
             _runStopRemainingSeconds = 0f;
             _pendingReturnToIdleAfterOverride = false;
             _swingInertiaCurveActive = false;
-            _actionOverrideTimer = 999f;
+            SetActionOverrideTimer(999f);
             if (_playbackFrozen) SetPlaybackFrozen(false);
             else _playbackFrozen = false;
             CurrentState = HeroMotionState.Dying;
@@ -1073,7 +1084,7 @@ namespace PlanetDiscover.Presentation
             var clip = LoadClipByResourceName(clipName);
             if (clip == null) return false;
             CurrentState = HeroMotionState.SoldierIdle;
-            _actionOverrideTimer = 0f;
+            SetActionOverrideTimer(0f);
             PlaySpecificClip(clip, 1.0f, instant: false, loop: true, blendSeconds: blendSeconds);
             return true;
         }
@@ -1083,7 +1094,7 @@ namespace PlanetDiscover.Presentation
             if (IsDead) return;
             if (_loadedClips.Count == 0) LoadAllClipsFromResources();
             CurrentState = state;
-            _actionOverrideTimer = 0f;
+            SetActionOverrideTimer(0f);
             if (_loadedClips.TryGetValue(state, out var clip) && clip != null)
             {
                 PlaySpecificClip(clip, 1.0f, instant: true, loop: true, blendSeconds: 0f);
@@ -1125,8 +1136,9 @@ namespace PlanetDiscover.Presentation
             IsInCombatStance = false;
             IsCrouching = false;
             _isPlayingRunStop = false;
-            _actionOverrideTimer = 0f;
+            SetActionOverrideTimer(0f);
             _timedActive = false;
+            _postImpactBlendActive = false;
             _swingInertiaCurveActive = false;
             _loadedClips[HeroMotionState.IdleOrStop] = clip;
             _loadedClips[HeroMotionState.AfkDanceMale] = clip;
@@ -1397,11 +1409,13 @@ namespace PlanetDiscover.Presentation
         {
             if (!IsDead) return;
             IsDead = false;
-            _actionOverrideTimer = 0f;
+            SetActionOverrideTimer(0f);
             _timedActive = false;
             _timedElapsed = 0f;
             _timedImpactFired = false;
             _timedRecoveryFired = false;
+            _postImpactBlendActive = false;
+            _lastComboActionDurationSeconds = 0f;
             _timedTag = null;
             _isPlayingRunStop = false;
             _runStopRemainingSeconds = 0f;
@@ -1488,6 +1502,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void PlaySkillChoreography(string skillId, Vector3 targetWorldPos, float fallbackDuration = 1.25f)
         {
+            CancelAttackFootwork();
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
             if (spec == null)
             {
@@ -1529,12 +1544,13 @@ namespace PlanetDiscover.Presentation
                 ? Mathf.Clamp(clip.length / Mathf.Max(0.4f, animSpeed), 0.55f, 2.2f)
                 : fallbackDuration;
 
-            CurrentState = HeroMotionState.MagicCast1;
-            _actionOverrideTimer = dur;
             IdleElapsedSeconds = 0f;
 
             if (clip != null)
             {
+                if (_timedActive) { _timedActive = false; _postImpactBlendActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+                CurrentState = HeroMotionState.MagicCast1;
+                SetActionOverrideTimer(dur, SkillOverrideMoveCancelFraction);
                 _activeDynamicClipName = clipName;
                 PlaySpecificClip(clip, animSpeed, instant: false, loop: false, blendSeconds: 0.10f);
                 BeginRealisticSwingInertiaCurve(animSpeed, dur);
@@ -1542,7 +1558,10 @@ namespace PlanetDiscover.Presentation
             else
             {
                 _activeDynamicClipName = null;
-                TriggerActionAnimation(ResolveActionMotionState(skillId), dur);
+                HeroMotionState fallbackState = ResolveActionMotionState(skillId);
+                TriggerActionAnimation(fallbackState, dur);
+                if (IsSkillOverrideCancelableState(fallbackState))
+                    SetActionOverrideTimer(Mathf.Max(0.25f, dur), SkillOverrideMoveCancelFraction);
             }
 
             // Gira suavemente para olhar o alvo da magia
@@ -1599,6 +1618,11 @@ namespace PlanetDiscover.Presentation
         private TimedActionInfo _timed;
         private string _timedTag;
         private bool _timedImpactFired, _timedRecoveryFired;
+        private const float PostImpactPlaybackBlendSeconds = 0.08f;
+        private bool _postImpactBlendActive;
+        private float _postImpactBlendElapsed;
+        private float _postImpactBlendFromSpeed = 1f;
+        private float _postImpactBlendToSpeed = 1f;
 
         public bool IsTimedActionActive => _timedActive;
         /// <summary>Antes do início da recuperação: o golpe está comprometido (não anda, não troca de golpe).</summary>
@@ -1753,7 +1777,7 @@ namespace PlanetDiscover.Presentation
             IdleElapsedSeconds = 0f;
             _isPlayingRunStop = false;
             _swingInertiaCurveActive = false; // a curva antiga mudaria a velocidade e quebraria o tempo do impacto
-            _actionOverrideTimer = info.DurationSeconds;
+            SetActionOverrideTimer(info.DurationSeconds);
             _activeDynamicClipName = clipName;
             _timed = info;
             _timedTag = tag;
@@ -1761,6 +1785,12 @@ namespace PlanetDiscover.Presentation
             _timedActive = true;
             _timedImpactFired = false;
             _timedRecoveryFired = false;
+            _postImpactBlendActive = false;
+            _postImpactBlendElapsed = 0f;
+            _postImpactBlendFromSpeed = info.Playback;
+            _postImpactBlendToSpeed = info.Playback;
+            if (!string.IsNullOrEmpty(tag) && tag.StartsWith("basic_", StringComparison.OrdinalIgnoreCase))
+                _lastComboActionDurationSeconds = info.DurationSeconds;
 
             if (faceTarget.HasValue)
             {
@@ -1782,7 +1812,8 @@ namespace PlanetDiscover.Presentation
             if (!_timedActive) return;
             _timedActive = false;
             _timedElapsed = 0f;
-            _actionOverrideTimer = 0f;
+            _postImpactBlendActive = false;
+            SetActionOverrideTimer(0f);
             _pendingReturnToIdleAfterOverride = false;
             RaiseActionEvent(ActionEventKind.End, _timedTag);
             if (blendToIdle && !IsDead)
@@ -1885,14 +1916,40 @@ namespace PlanetDiscover.Presentation
             if (!_timedImpactFired && _timedElapsed >= _timed.ImpactSeconds)
             {
                 _timedImpactFired = true;
-                // Fase 2 do golpe de ciclo cheio: a recuperação estica (ou encolhe) até o próximo golpe — sem pose parada.
-                if (_timed.PostImpactPlayback > 0.01f && !float.IsNaN(_timed.PostImpactPlayback) && ActivePlayable.IsValid())
+                // Fase 2 do golpe de ciclo cheio: interpola suavemente até a velocidade de recuperação (~0.08s) sem tranco de 1 frame.
+                if (_timed.PostImpactPlayback > 0.01f && !float.IsNaN(_timed.PostImpactPlayback) && !float.IsInfinity(_timed.PostImpactPlayback) && ActivePlayable.IsValid())
                 {
                     float postPb = Mathf.Clamp(_timed.PostImpactPlayback, 0.25f, 2.5f);
-                    ActivePlayable.SetSpeed(postPb);
-                    CurrentPlaybackSpeed = postPb;
+                    float rawFrom = CurrentPlaybackSpeed > 0.01f && !float.IsNaN(CurrentPlaybackSpeed) && !float.IsInfinity(CurrentPlaybackSpeed)
+                        ? CurrentPlaybackSpeed
+                        : _timed.Playback;
+                    float fromPb = Mathf.Clamp(rawFrom, 0.25f, 2.5f);
+                    if (Mathf.Abs(postPb - fromPb) <= 0.01f)
+                    {
+                        _postImpactBlendActive = false;
+                        ActivePlayable.SetSpeed(postPb);
+                        CurrentPlaybackSpeed = postPb;
+                    }
+                    else
+                    {
+                        _postImpactBlendActive = true;
+                        _postImpactBlendElapsed = 0f;
+                        _postImpactBlendFromSpeed = fromPb;
+                        _postImpactBlendToSpeed = postPb;
+                    }
                 }
                 RaiseActionEvent(ActionEventKind.Impact, _timedTag);
+            }
+            if (_timedActive && _postImpactBlendActive && ActivePlayable.IsValid())
+            {
+                _postImpactBlendElapsed += dt;
+                float u = Mathf.Clamp01(_postImpactBlendElapsed / PostImpactPlaybackBlendSeconds);
+                float smoothU = u * u * (3f - 2f * u);
+                float blendedSpeed = Mathf.Lerp(_postImpactBlendFromSpeed, _postImpactBlendToSpeed, smoothU);
+                ActivePlayable.SetSpeed(blendedSpeed);
+                CurrentPlaybackSpeed = blendedSpeed;
+                if (u >= 1f)
+                    _postImpactBlendActive = false;
             }
             if (!_timedRecoveryFired && _timedElapsed >= _timed.RecoverySeconds)
             {
@@ -1903,6 +1960,7 @@ namespace PlanetDiscover.Presentation
             {
                 _timedActive = false;
                 _timedElapsed = 0f;
+                _postImpactBlendActive = false;
                 RaiseActionEvent(ActionEventKind.End, _timedTag);
                 if (!IsDead && _actionOverrideTimer <= 0.0001f && CurrentState != HeroMotionState.Dying &&
                     !IsLoopingLocomotionState(CurrentState) && !IsCyclicGaitState(CurrentState))
@@ -1939,6 +1997,72 @@ namespace PlanetDiscover.Presentation
         private int _lastOverrideTickFrame = -10;
         private bool _pendingReturnToIdleAfterOverride;
         public float ActionOverrideRemaining => _actionOverrideTimer;
+
+        private void SetActionOverrideTimer(float durationSeconds, float cancelableAfterFraction = -1f)
+        {
+            if (float.IsNaN(durationSeconds) || float.IsInfinity(durationSeconds) || durationSeconds <= 0f)
+            {
+                _actionOverrideTimer = 0f;
+                _actionOverrideTotalDuration = 0f;
+                _overrideCancelableAfterFraction = -1f;
+                return;
+            }
+            _actionOverrideTimer = durationSeconds;
+            _actionOverrideTotalDuration = durationSeconds;
+            _overrideCancelableAfterFraction = cancelableAfterFraction >= 0f ? Mathf.Clamp01(cancelableAfterFraction) : -1f;
+        }
+
+        private bool CanMoveCancelActionOverride()
+        {
+            if (_actionOverrideTimer <= 0f) return false;
+            if (_timedActive) return IsInCancelWindow;
+            if (_overrideCancelableAfterFraction < 0f || _actionOverrideTotalDuration <= 0.001f)
+                return false;
+            float elapsed = _actionOverrideTotalDuration - _actionOverrideTimer;
+            return elapsed >= _actionOverrideTotalDuration * _overrideCancelableAfterFraction;
+        }
+
+        private void CancelNonTimedActionOverride(bool blendToIdle = false)
+        {
+            CancelAttackFootwork();
+            SetActionOverrideTimer(0f);
+            _pendingReturnToIdleAfterOverride = false;
+            _swingInertiaCurveActive = false;
+            _activeDynamicClipName = null;
+            _castAnimActive = false;
+            _castAnimChannelLooping = false;
+            if (blendToIdle && !IsDead)
+            {
+                var prev = CurrentState;
+                CurrentState = HeroMotionState.IdleOrStop;
+                PlayClipForCurrentState(instant: false, previousState: prev);
+            }
+        }
+
+        private static bool IsSkillOverrideCancelableState(HeroMotionState state)
+        {
+            return state != HeroMotionState.Dying
+                && state != HeroMotionState.ArcherSpecialDodge
+                && state != HeroMotionState.ReceiveDamage
+                && state != HeroMotionState.ReactionHit
+                && state != HeroMotionState.HitReactLeft
+                && state != HeroMotionState.HitReactRight
+                && state != HeroMotionState.HitReactGut
+                && state != HeroMotionState.BlockReactLarge
+                && state != HeroMotionState.Jump
+                && state != HeroMotionState.RunningJump
+                && state != HeroMotionState.EquipWeapon
+                && state != HeroMotionState.SheathWeapon;
+        }
+
+        private float ResolveDynamicComboIntervalSeconds(float currentSwingDuration = 0f)
+        {
+            float candidate = currentSwingDuration > 0f ? currentSwingDuration
+                : (_timedActive ? _timed.DurationSeconds : _lastComboActionDurationSeconds);
+            if (float.IsNaN(candidate) || float.IsInfinity(candidate) || candidate <= 0f)
+                candidate = ComboWindowSeconds;
+            return Mathf.Clamp(Mathf.Max(ComboWindowSeconds, candidate), ComboWindowSeconds, 3.2f);
+        }
 
         /// <summary>
         /// Decrementa <c>_actionOverrideTimer</c> no máximo UMA vez por frame em PlayMode
@@ -1987,16 +2111,19 @@ namespace PlanetDiscover.Presentation
             if (!IsDead)
             {
                 if (float.IsNaN(_actionOverrideTimer) || float.IsInfinity(_actionOverrideTimer))
-                    _actionOverrideTimer = 0f;
+                    SetActionOverrideTimer(0f);
                 else if (_actionOverrideTimer > 8.0f)
+                {
                     _actionOverrideTimer = 8.0f;
+                    _actionOverrideTotalDuration = Mathf.Min(_actionOverrideTotalDuration, 8.0f);
+                }
             }
 
             // Decremento ÚNICO de _actionOverrideTimer por frame (inclusive fora de IsInCombatStance).
             bool tickedOverride = TickActionOverrideIfNotTickedThisFrame(dt);
             if (tickedOverride && _actionOverrideTimer <= 0f)
             {
-                _actionOverrideTimer = 0f;
+                SetActionOverrideTimer(0f);
                 if (drivenByLocomotion)
                 {
                     _pendingReturnToIdleAfterOverride = true;
@@ -2436,10 +2563,11 @@ namespace PlanetDiscover.Presentation
         public void TriggerActionAnimation(HeroMotionState actionState, float durationSeconds = 1.15f)
         {
             if (IsDead) return;
-            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            CancelAttackFootwork();
+            if (_timedActive) { _timedActive = false; _postImpactBlendActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
             _activeDynamicClipName = null;
             CurrentState = actionState;
-            _actionOverrideTimer = Mathf.Max(0.25f, durationSeconds);
+            SetActionOverrideTimer(Mathf.Max(0.25f, durationSeconds));
             IdleElapsedSeconds = 0f;
             PlayClipForCurrentState();
         }
@@ -2457,12 +2585,12 @@ namespace PlanetDiscover.Presentation
             var clip = LoadClipByResourceName(clipResourceName);
             if (clip == null) return false;
 
-            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            if (_timedActive) { _timedActive = false; _postImpactBlendActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
             if (_playbackFrozen) SetPlaybackFrozen(false);
 
             _activeDynamicClipName = clipResourceName;
             CurrentState = HeroMotionState.Jump;
-            _actionOverrideTimer = Mathf.Max(0.25f, durationSeconds);
+            SetActionOverrideTimer(Mathf.Max(0.25f, durationSeconds));
             IdleElapsedSeconds = 0f;
             PlaySpecificClip(clip, 1.0f, instant: false, loop: false, blendSeconds: blendSeconds, startNormalizedTime: 0f);
             return true;
@@ -2473,7 +2601,7 @@ namespace PlanetDiscover.Presentation
         {
             ForceHolsterWeaponsDuringOverride = false;
             _activeDynamicClipName = null;
-            _actionOverrideTimer = 0f;
+            SetActionOverrideTimer(0f);
             if (IsDead) return;
             var prev = CurrentState;
             CurrentState = HeroMotionState.IdleOrStop;
@@ -2498,7 +2626,7 @@ namespace PlanetDiscover.Presentation
                 ?? LoadClipByResourceName(CharacterIdlePersonalityCatalog.ReactionVictoryCelebrate);
             if (clip == null) return false;
 
-            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            if (_timedActive) { _timedActive = false; _postImpactBlendActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
             if (_playbackFrozen) SetPlaybackFrozen(false);
             if (_animator != null && _useUnscaledTime)
                 _animator.updateMode = AnimatorUpdateMode.UnscaledTime;
@@ -2506,7 +2634,7 @@ namespace PlanetDiscover.Presentation
             float clipLen = clip.length > 0.1f ? clip.length : 1.0f;
             float dur = Mathf.Clamp(Mathf.Min(clipLen, Mathf.Max(0.75f, durationSeconds)), 0.65f, 1.85f);
             CurrentState = HeroMotionState.VictoryCelebration;
-            _actionOverrideTimer = dur;
+            SetActionOverrideTimer(dur);
             IdleElapsedSeconds = 0f;
             _activeDynamicClipName = GetResourceNameOfClip(clip);
             PlaySpecificClip(clip, 1.0f, instant: false, loop: false, blendSeconds: 0.14f);
@@ -2516,6 +2644,7 @@ namespace PlanetDiscover.Presentation
         public void TriggerActionById(string actionOrSkillId, float durationSeconds = 1.15f)
         {
             if (IsDead) return;
+            CancelAttackFootwork();
             if (!string.IsNullOrEmpty(actionOrSkillId))
             {
                 if (_arcanaPersonalityActive)
@@ -2524,9 +2653,10 @@ namespace PlanetDiscover.Presentation
                     var spellClipObj = LoadClipByResourceName(arcanaSpellClip);
                     if (spellClipObj != null && arcanaSpell != null)
                     {
+                        if (_timedActive) { _timedActive = false; _postImpactBlendActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
                         float dur = Mathf.Clamp(spellClipObj.length / Mathf.Max(0.4f, arcanaSpell.PlaybackSpeed), 0.55f, 2.1f);
                         CurrentState = HeroMotionState.MagicCast1;
-                        _actionOverrideTimer = dur;
+                        SetActionOverrideTimer(dur, SkillOverrideMoveCancelFraction);
                         IdleElapsedSeconds = 0f;
                         _activeDynamicClipName = arcanaSpellClip;
                         PlaySpecificClip(spellClipObj, arcanaSpell.PlaybackSpeed, instant: false, loop: false, blendSeconds: 0.10f);
@@ -2542,9 +2672,10 @@ namespace PlanetDiscover.Presentation
                     var clip = LoadClipByResourceName(chosenName);
                     if (clip != null)
                     {
+                        if (_timedActive) { _timedActive = false; _postImpactBlendActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
                         float dur = Mathf.Clamp(clip.length / Mathf.Max(0.4f, spec.AnimSpeed), 0.55f, 2.1f);
                         CurrentState = HeroMotionState.MagicCast1;
-                        _actionOverrideTimer = dur;
+                        SetActionOverrideTimer(dur, SkillOverrideMoveCancelFraction);
                         IdleElapsedSeconds = 0f;
                         _activeDynamicClipName = chosenName;
                         PlaySpecificClip(clip, spec.AnimSpeed, instant: false, loop: false, blendSeconds: 0.10f);
@@ -2552,7 +2683,10 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
-            TriggerActionAnimation(ResolveActionMotionState(actionOrSkillId), durationSeconds);
+            HeroMotionState fallbackState = ResolveActionMotionState(actionOrSkillId);
+            TriggerActionAnimation(fallbackState, durationSeconds);
+            if (IsSkillOverrideCancelableState(fallbackState))
+                SetActionOverrideTimer(Mathf.Max(0.25f, durationSeconds), SkillOverrideMoveCancelFraction);
         }
 
         /// <summary>
@@ -2603,9 +2737,14 @@ namespace PlanetDiscover.Presentation
             _lastSurfaceY = currentSurfaceY;
             _hasLastSurfaceY = true;
 
-            // Andar na janela de recuperação cancela o resto do golpe (parceiro/aliados também, não só o herói)
-            if (_actionOverrideTimer > 0f && _timedActive && IsInCancelWindow && (rawInputX * rawInputX + rawInputZ * rawInputZ) > 0.01f)
-                CancelTimedAction(blendToIdle: false);
+            // Andar na janela de recuperação cancela o resto do golpe/cast (parceiro/aliados também, não só o herói)
+            if (_actionOverrideTimer > 0f && (rawInputX * rawInputX + rawInputZ * rawInputZ) > 0.01f)
+            {
+                if (_timedActive && IsInCancelWindow)
+                    CancelTimedAction(blendToIdle: false);
+                else if (CanMoveCancelActionOverride())
+                    CancelNonTimedActionOverride(blendToIdle: false);
+            }
             if (_actionOverrideTimer > 0f)
             {
                 TickActionOverrideIfNotTickedThisFrame(dt);
@@ -2760,10 +2899,14 @@ namespace PlanetDiscover.Presentation
             _pendingReturnToIdleAfterOverride = false;
             RefreshGunCombatLocomotion();
 
-            // Aliado da Arena andando na recuperação do golpe: cancela o resto (não desliza com a pose do ataque)
-            if (_actionOverrideTimer > 0f && _timedActive && IsInCancelWindow
-                && new Vector3(worldVelocity.x, 0f, worldVelocity.z).sqrMagnitude >= 0.22f * 0.22f)
-                CancelTimedAction(blendToIdle: false);
+            // Aliado/herói na Arena andando na recuperação do golpe/cast: cancela o resto (não desliza com a pose do ataque)
+            if (_actionOverrideTimer > 0f && new Vector3(worldVelocity.x, 0f, worldVelocity.z).sqrMagnitude >= 0.22f * 0.22f)
+            {
+                if (_timedActive && IsInCancelWindow)
+                    CancelTimedAction(blendToIdle: false);
+                else if (CanMoveCancelActionOverride())
+                    CancelNonTimedActionOverride(blendToIdle: false);
+            }
             // NÃO decrementa _actionOverrideTimer aqui — ele já é decrementado UMA ÚNICA VEZ em Update()!
             if (_actionOverrideTimer > 0f)
                 return;

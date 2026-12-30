@@ -36,37 +36,19 @@ namespace PlanetDiscover.Presentation
         private bool _starMapPitchUserEdited;
         private float _targetPitch = 48f;
 
-        // Game Feel AAA: Micro Camera Shake (trauma decay) & Hit-Stop seguro em unscaledDeltaTime!
+        // Game Feel AAA: Micro Camera Shake (trauma decay); hit-stop e Time.timeScale delegados ao CombatCameraFeel.
         private static HD2DCameraRig _activeInstance;
         private float _shakeAmplitude;
         private float _shakeRemaining;
         private float _shakeDuration;
-        private float _hitStopRemaining;
-        // Escala de tempo de antes do hit-stop (1× no gameplay, 0,25× no dilema do Cenário C) e se o hit-stop
-        // realmente mexeu no Time.timeScale. Assim o fim do hit-stop devolve o valor anterior em vez de forçar 1×.
-        private float _timeScaleBeforeHitStop = 1f;
-        private bool _hitStopOwnsTimeScale;
+        private Vector3 _lastShakeOffset;
+        private Camera _lastShakeCamera;
 
         /// <summary>True enquanto um hit-stop está congelando o Time.timeScale (os controladores de cena não devem forçar 1×).</summary>
-        public static bool IsGlobalHitStopActive => (_activeInstance != null && _activeInstance._hitStopOwnsTimeScale) || CombatCameraFeel.HitStopActive;
+        public static bool IsGlobalHitStopActive => CombatCameraFeel.HitStopActive;
 
         /// <summary>Encerra o hit-stop na hora, devolvendo o Time.timeScale de antes dele.</summary>
-        public static void CancelGlobalHitStop()
-        {
-            if (_activeInstance != null)
-                _activeInstance.EndHitStop();
-            CombatCameraFeel.CancelHitStop();
-        }
-
-        private void EndHitStop()
-        {
-            _hitStopRemaining = 0f;
-            if (_hitStopOwnsTimeScale)
-            {
-                _hitStopOwnsTimeScale = false;
-                Time.timeScale = _timeScaleBeforeHitStop;
-            }
-        }
+        public static void CancelGlobalHitStop() => CombatCameraFeel.CancelHitStop();
 
         public bool IsStarMapView { get; set; }
         public float StarMapZoomDistance => _targetStarMapDistance;
@@ -146,8 +128,10 @@ namespace PlanetDiscover.Presentation
         private void OnEnable() => _activeInstance = this;
         private void OnDisable()
         {
-            if (_hitStopRemaining > 0f || _hitStopOwnsTimeScale)
-                EndHitStop();
+            if (_lastShakeCamera != null && _lastShakeOffset.sqrMagnitude > 0f)
+                _lastShakeCamera.transform.position -= _lastShakeOffset;
+            _lastShakeOffset = Vector3.zero;
+            _lastShakeCamera = null;
             if (_activeInstance == this) _activeInstance = null;
         }
 
@@ -173,33 +157,40 @@ namespace PlanetDiscover.Presentation
 
         public static void TriggerGlobalHitStop(float seconds = 0.04f)
         {
-            if (_activeInstance != null)
-                _activeInstance.TriggerHitStop(seconds);
-            else
-                CombatCameraFeel.TriggerHitStop(seconds); // cenas sem o rig (Khar-Dûn)
+            CombatCameraFeel.TriggerHitStop(seconds);
         }
 
         public void TriggerMicroShake(float amplitude = 0.28f, float duration = 0.18f)
         {
             if (!GameSettingsManager.ScreenShakeEnabled) return;
-            _shakeAmplitude = Mathf.Max(_shakeAmplitude, Mathf.Clamp(amplitude, 0.04f, 0.95f));
-            _shakeDuration = Mathf.Max(0.05f, duration);
-            _shakeRemaining = Mathf.Max(_shakeRemaining, _shakeDuration);
+            float clampedAmp = Mathf.Clamp(amplitude, 0.04f, 0.95f);
+            float clampedDur = Mathf.Max(0.05f, duration);
+            if (_shakeRemaining <= 0.001f)
+            {
+                _shakeAmplitude = clampedAmp;
+                _shakeDuration = clampedDur;
+                _shakeRemaining = clampedDur;
+            }
+            else
+            {
+                float curDecay = Mathf.Clamp01(_shakeRemaining / Mathf.Max(0.001f, _shakeDuration));
+                float curMag = _shakeAmplitude * curDecay * curDecay;
+                if (clampedAmp > curMag || (clampedAmp >= curMag && clampedDur > _shakeRemaining))
+                {
+                    _shakeAmplitude = clampedAmp;
+                    _shakeDuration = clampedDur;
+                    _shakeRemaining = clampedDur;
+                }
+                else
+                {
+                    _shakeDuration = Mathf.Max(_shakeDuration, _shakeRemaining);
+                }
+            }
         }
 
         public void TriggerHitStop(float seconds = 0.04f)
         {
-            if (!Application.isPlaying) return;
-            float clamped = Mathf.Clamp(seconds, 0.015f, 0.075f);
-            if (!_hitStopOwnsTimeScale)
-            {
-                // Jogo pausado (timeScale ~0): não aplica hit-stop, para não "despausar" ao terminar.
-                if (Time.timeScale <= 0.05f) return;
-                _timeScaleBeforeHitStop = Time.timeScale;
-                _hitStopOwnsTimeScale = true;
-                Time.timeScale = 0.04f;
-            }
-            _hitStopRemaining = Mathf.Max(_hitStopRemaining, clamped);
+            CombatCameraFeel.TriggerHitStop(seconds);
         }
 
         public void SetStarMapZoomDistance(float dist)
@@ -266,13 +257,6 @@ namespace PlanetDiscover.Presentation
             {
                 CameraOrbitInput.Poll();
             }
-
-            if (_hitStopRemaining > 0f)
-            {
-                _hitStopRemaining -= Time.unscaledDeltaTime;
-                if (_hitStopRemaining <= 0f)
-                    EndHitStop();
-            }
         }
 
         private void LateUpdate()
@@ -310,7 +294,24 @@ namespace PlanetDiscover.Presentation
             if (TargetCamera == null) TargetCamera = Camera.main;
             if (TargetCamera == null) return;
 
-            TargetCamera.farClipPlane = IsStarMapView ? 2500f : 350f;
+            float minFarClip = IsStarMapView
+                ? 2500f
+                : PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            if (_baselineFarClipCamera != TargetCamera)
+            {
+                _baselineFarClipCamera = TargetCamera;
+                _appliedBaselineFarClip = 0f;
+            }
+            else if (_appliedBaselineFarClip > 0f && !Mathf.Approximately(TargetCamera.farClipPlane, _appliedBaselineFarClip))
+            {
+                _appliedBaselineFarClip = 0f;
+            }
+            if (TargetCamera.farClipPlane < minFarClip
+                || (IsStarMapView && _appliedBaselineFarClip > minFarClip))
+            {
+                TargetCamera.farClipPlane = minFarClip;
+                _appliedBaselineFarClip = minFarClip;
+            }
             float desiredDist = IsStarMapView
                 ? _targetStarMapDistance
                 : (IsMonsterMapHeightLocked
@@ -381,27 +382,45 @@ namespace PlanetDiscover.Presentation
                 {
                     _shakeRemaining = 0f;
                     _shakeAmplitude = 0f;
+                    _shakeDuration = 0f;
                 }
                 else
                 {
                     _shakeRemaining = Mathf.Max(0f, _shakeRemaining - Time.unscaledDeltaTime);
-                    float decay = _shakeDuration > 0.001f ? (_shakeRemaining / _shakeDuration) : 0f;
+                    float decay = Mathf.Clamp01(_shakeRemaining / Mathf.Max(0.001f, _shakeDuration));
                     float mag = _shakeAmplitude * decay * decay;
                     float seed = Time.unscaledTime * 58f;
                     shakeOffset = new Vector3(
                         (Mathf.PerlinNoise(seed, 1.7f) - 0.5f) * 2f * mag,
                         (Mathf.PerlinNoise(3.1f, seed) - 0.5f) * 2f * mag * 0.7f,
                         (Mathf.PerlinNoise(seed, 7.3f) - 0.5f) * 2f * mag);
-                    if (_shakeRemaining <= 0f) _shakeAmplitude = 0f;
+                    if (_shakeRemaining <= 0f)
+                    {
+                        _shakeAmplitude = 0f;
+                        _shakeDuration = 0f;
+                    }
                 }
             }
 
-            TargetCamera.transform.position = Vector3.Lerp(TargetCamera.transform.position, camPos, t == 1f ? 1f : Mathf.Min(1f, t * 1.4f)) + shakeOffset;
+            if (_lastShakeCamera != TargetCamera)
+            {
+                if (_lastShakeCamera != null && _lastShakeOffset.sqrMagnitude > 0f)
+                    _lastShakeCamera.transform.position -= _lastShakeOffset;
+                _lastShakeCamera = TargetCamera;
+                _lastShakeOffset = Vector3.zero;
+            }
+
+            Vector3 basePos = TargetCamera.transform.position - _lastShakeOffset;
+            float posLerp = t >= 0.999f ? 1f : Mathf.Min(1f, t * 1.4f);
+            TargetCamera.transform.position = Vector3.Lerp(basePos, camPos, posLerp) + shakeOffset;
+            _lastShakeOffset = shakeOffset;
             TargetCamera.transform.LookAt(desiredFocus + shakeOffset * 0.35f);
         }
 
         private float _smartPitchLiftDeg;
         private float _smartYawOffsetDeg;
         private float _smartCollisionDist = float.NaN;
+        private Camera _baselineFarClipCamera;
+        private float _appliedBaselineFarClip;
     }
 }

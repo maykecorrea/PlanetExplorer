@@ -3,13 +3,22 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Regras puras do overlay de sangue em vida crítica (HP ≤ 10%): limiar, histerese,
-    /// pulso lub-dub, fade e enquadramento cover (sem distorcer em ultrawide / 4:3).
+    /// Regras puras do overlay de sangue em vida baixa: estágio sutil de aviso (HP ≤ 22%, sai > 25%)
+    /// fechando a zona morta da barra de vida, e estágio crítico lub-dub (HP ≤ 12%, sai > 14%;
+    /// constantes legadas 10%/12% e ShouldLatchActive preservadas para compatibilidade de testes),
+    /// fade e enquadramento cover (sem distorcer em ultrawide / 4:3).
     /// </summary>
     public static class LowHpBloodOverlayRules
     {
         public const float EnterThreshold = 0.10f;
         public const float ExitThreshold = 0.12f;
+        public const float WarningEnterThreshold = 0.22f;
+        public const float WarningExitThreshold = 0.25f;
+        public const float CriticalEnterThreshold = 0.12f;
+        public const float CriticalExitThreshold = 0.14f;
+        public const float WarningAlphaMin = 0.04f;
+        public const float WarningAlphaMax = 0.12f;
+        public const float WarningPulseRate = 0.72f;
         public const float FadeSeconds = 0.40f;
         public const float AlphaMin = 0.12f;
         public const float AlphaMax = 0.50f;
@@ -54,9 +63,35 @@ namespace PlanetDiscover.Presentation.UI
             return false;
         }
 
+        /// <summary>Estágio sutil de aviso nas bordas: entra em HP ≤ 22% e só sai acima de 25% (histerese).</summary>
+        public static bool ShouldLatchWarning(float hpPercent, bool wasActive)
+        {
+            if (hpPercent <= WarningEnterThreshold) return true;
+            if (wasActive && hpPercent <= WarningExitThreshold) return true;
+            return false;
+        }
+
+        /// <summary>Estágio crítico com pulso carmesim forte: entra em HP ≤ 12% e só sai acima de 14% (histerese).</summary>
+        public static bool ShouldLatchCritical(float hpPercent, bool wasActive)
+        {
+            if (hpPercent <= CriticalEnterThreshold) return true;
+            if (wasActive && hpPercent <= CriticalExitThreshold) return true;
+            return false;
+        }
+
+        public static float WarningImageAlpha(float pulse, float visibility)
+        {
+            return Mathf.Lerp(WarningAlphaMin, WarningAlphaMax, Mathf.Clamp01(pulse)) * Mathf.Clamp01(visibility);
+        }
+
         public static bool ShouldSuppress(bool heroMissing, bool heroDead, bool cutsceneOrVideo, bool rewind, bool loading)
         {
             return heroMissing || heroDead || cutsceneOrVideo || rewind || loading;
+        }
+
+        public static bool ShouldSuppress(bool heroMissing, bool heroDead, bool cutsceneOrVideo, bool rewind, bool loading, bool fullMenuOpen)
+        {
+            return ShouldSuppress(heroMissing, heroDead, cutsceneOrVideo, rewind, loading) || fullMenuOpen;
         }
 
         /// <summary>O pulso acelera conforme o HP se aproxima de 0 (pânico suave, ainda lub-dub).</summary>
