@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.VaelMora;
@@ -373,6 +374,26 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _vmAiPanel.RefreshMembers(BuildVaelMoraPartyMemberViews(includeLeader: true));
         }
 
+        private Action<WorldLootDrop3D> _vmOnPickLootDrop;
+
+        private void CollectVaelMoraLootDrop(WorldLootDrop3D drop)
+        {
+            if (drop == null || Session == null || IsVaelMoraMenuOpen) return;
+            if (Mode != VmMode.Surface && Mode != VmMode.Arena) return;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr == null) return;
+
+            lootMgr.TryCollect(
+                drop,
+                Session,
+                _hero,
+                msg => _hud?.Toast(msg, 2.8f));
+            if (_focusLootDrop == drop)
+                _focusLootDrop = null;
+            if (_hero != null)
+                UpdateInteractFocus(_hero.position - Vector3.up * _heroFoot);
+        }
+
         private void UpdateWorldInteractPrompt(float dt)
         {
             if (_vmWorldPrompt == null) return;
@@ -389,6 +410,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             else if (!isAbyss && canShow && _focusLootDrop != null && _focusLootDrop.CanCollect)
             {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null)
+                {
+                    Vector3 feet = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
+                    if (_vmOnPickLootDrop == null)
+                        _vmOnPickLootDrop = CollectVaelMoraLootDrop;
+                    lootMgr.ConfigureLateralLootPrompt(
+                        _vmWorldPrompt,
+                        _focusLootDrop,
+                        feet,
+                        WorldLootDropRules.DefaultInteractRadiusMeters,
+                        Lang,
+                        _vmOnPickLootDrop);
+                    return;
+                }
                 promptAccent = _focusLootDrop.PromptAccentColor;
                 promptText = WorldInteractPromptView.CurrentInteractText(_focusLootDrop.BuildPromptText(Lang), socketIsName: false);
                 worldPos = _focusLootDrop.GetPromptAnchorWorldPosition();
@@ -405,6 +441,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 worldPos = _nearestShrine.transform.position + Vector3.up * (WorldInteractPromptView.WorldHeightOffset + 0.8f);
             }
             bool show = canShow && !string.IsNullOrEmpty(promptText);
+            _vmWorldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
             _vmWorldPrompt.SetAccentOverride(promptAccent);
             _vmWorldPrompt.Tick(_cam != null ? _cam : Camera.main, worldPos, promptText, show, dt);
         }

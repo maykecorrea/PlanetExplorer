@@ -4652,6 +4652,16 @@ namespace PlanetDiscover.Presentation
             return p;
         }
 
+        private Action<WorldLootDrop3D> _onPickLootDrop;
+
+        private void CollectWorldLootDrop(WorldLootDrop3D drop)
+        {
+            if (drop == null || Session == null) return;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && lootMgr.TryCollect(drop, Session, HeroTransform, ShowToast))
+                ScanNearestInteractable();
+        }
+
         private void TickWorldInteractPrompt()
         {
             _worldPrompt.Ensure(_hudCanvasRoot, _promptText != null ? _promptText.font : null, TryInteractNearest);
@@ -4669,8 +4679,22 @@ namespace PlanetDiscover.Presentation
                 var lootDrop = _nearestInteractable.GetComponent<WorldLootDrop3D>();
                 if (lootDrop != null)
                 {
-                    promptAccent = lootDrop.PromptAccentColor;
                     var lang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+                    var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                    if (lootMgr != null)
+                    {
+                        if (_onPickLootDrop == null)
+                            _onPickLootDrop = CollectWorldLootDrop;
+                        lootMgr.ConfigureLateralLootPrompt(
+                            _worldPrompt,
+                            lootDrop,
+                            CameraFocusPoint,
+                            WorldLootDropRules.DefaultInteractRadiusMeters,
+                            lang,
+                            _onPickLootDrop);
+                        return;
+                    }
+                    promptAccent = lootDrop.PromptAccentColor;
                     text = WorldInteractPromptView.CurrentInteractText(lootDrop.BuildPromptText(lang), socketIsName: false);
                 }
                 else if (_nearestInteractableName == "Socket_EntryStairs_CenarioB" && SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
@@ -4717,6 +4741,7 @@ namespace PlanetDiscover.Presentation
                     text = WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true);
                 }
             }
+            _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
             _worldPrompt.SetAccentOverride(promptAccent);
             _worldPrompt.Tick(cam, world, text, show, Time.unscaledDeltaTime);
         }
