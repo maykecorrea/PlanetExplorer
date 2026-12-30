@@ -12,7 +12,8 @@ namespace PlanetDiscover.Core.Monsters
         SelvaVyr = 3,
         FendaDestrocos = 4,
         EclipsePerpetuo = 5,
-        MarDeNevoa = 6
+        MarDeNevoa = 6,
+        KharDun = 7
     }
 
     public enum PlanetaryMonsterThreatTier
@@ -498,14 +499,14 @@ namespace PlanetDiscover.Core.Monsters
                     1.60f, 15.5f, 14.0f, 2.15f, 0f, true, "#E8DCC5", "#D95D48")
             );
 
-            // 4. pm_esfinge_mariposa (Normal, 26-29, Grounded, 2.6m, Ossuary, MothDustVeil, orbital hook)
+            // 4. pm_esfinge_mariposa (Normal, 26-29, Hovering 0.45m, 2.6m, Ossuary, MothDustVeil, orbital hook)
             RegisterSpecies(
                 id: "pm_esfinge_mariposa", mapId: map, planetId: planet,
                 namePt: "Esfinge-Mariposa de Osso", nameEn: "Bone Moth Sphinx",
                 titlePt: "TECELÃ DA POEIRA", titleEn: "DUST VEIL WEAVER",
                 habPt: "Revoa baixo sobre fendas sulfúricas espalhando escamas ofuscantes.",
                 habEn: "Flits low over sulfur rifts dusting challengers in blinding scales.",
-                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Hovering, hoverH: 0.45f,
                 minLv: 26, maxLv: 29, scale: 2.6f, hitR: 1.45f, sepR: 3.8f,
                 aggroR: 21f, prefR: 11.2f,
                 hp: 1050f, ward: 340f, atk: 48f, sp: 78f, def: 20f, speed: 5.0f, turnRate: 4.6f,
@@ -643,7 +644,7 @@ namespace PlanetDiscover.Core.Monsters
                     "Pivot quickly to the flanks before the cone ignites.",
                     PlanetaryMonsterSkillUxArchetype.OrchidHydra, PlanetaryMonsterSkillDelivery.ConeBreath,
                     PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Pressagio, 5.0f,
-                    1.20f, 11.5f, 11.5f, 1.50f, 0f, false, "#FF4A6E", "#FFB703"),
+                    1.20f, 11.5f, 13.5f, 1.50f, 0f, false, "#FF4A6E", "#FFB703"),
                 BuildSkill("pm_hidra_orquidea", 2, "Florescimento da Fornalha", "Furnace Blossom",
                     "Desabrocha uma supernova floral que incendeia toda a circunferência próxima.",
                     "Unfurls a radiant magma blossom scorching the surrounding arena.",
@@ -1593,7 +1594,7 @@ namespace PlanetDiscover.Core.Monsters
                     "Back clear quickly as the dish pitch climbs to a shrill ring.",
                     PlanetaryMonsterSkillUxArchetype.AcousticDishPulse, PlanetaryMonsterSkillDelivery.GroundNova,
                     PlanetaryMonsterAnimState.Skill, StatusEffectType.Pressagio, 5.5f,
-                    1.65f, 16.0f, 11.5f, 2.38f, 0f, true, "#7CF7FF", "#E8F1F5")
+                    1.65f, 16.0f, 13.0f, 2.38f, 0f, true, "#7CF7FF", "#E8F1F5")
             );
 
             // 22. pm_farol_abissal (Normal, 35-38, Grounded, 2.9m, Mist, AbyssalBeaconFlare)

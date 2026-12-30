@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PlanetDiscover.Presentation.Vfx
 {
@@ -223,8 +224,37 @@ namespace PlanetDiscover.Presentation.Vfx
                 _instance.ClearAllCasts();
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticsOnDomainReload()
+        {
+            if (_instance != null)
+            {
+                SceneManager.sceneUnloaded -= _instance.HandleSceneUnloaded;
+                _instance.ClearAllCasts();
+            }
+            _instance = null;
+            AllowEditModeForTests = false;
+        }
+
+        private void OnEnable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+            SceneManager.sceneUnloaded += HandleSceneUnloaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+        }
+
+        private void HandleSceneUnloaded(Scene unloadedScene)
+        {
+            ClearAllCasts();
+        }
+
         private void OnDestroy()
         {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
             ClearAllCasts();
             if (_instance == this)
                 _instance = null;
@@ -415,7 +445,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 : targetPos;
 
             float groundY = explicitGroundY.HasValue ? explicitGroundY.Value : anchor.y;
-            if (VfxGroundAlign.TrySampleGround(anchor + Vector3.up * 1.4f, out Vector3 hitPt, out _))
+            if (!explicitGroundY.HasValue && VfxGroundAlign.TrySampleGround(anchor + Vector3.up * 1.4f, out Vector3 hitPt, out _))
                 groundY = hitPt.y;
 
             float originGroundY = casterPos.y;

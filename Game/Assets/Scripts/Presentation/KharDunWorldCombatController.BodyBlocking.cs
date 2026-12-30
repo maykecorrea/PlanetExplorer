@@ -22,17 +22,20 @@ namespace PlanetDiscover.Presentation
             return IsActorMoveBlockedByEnemyBody(from, to, heroRadius);
         }
 
+        private static bool IsBossVanishedInSpecial(WorldEnemy e)
+            => e != null && e.IsBoss && e.Boss != null && e.Boss.Brain != null && e.Boss.Brain.IsVanishedInSpecial;
+
         /// <summary>True se mover qualquer ator (herói ou companheiro) de <paramref name="from"/> para <paramref name="to"/> entra no corpo de um inimigo vivo.</summary>
         public bool IsActorMoveBlockedByEnemyBody(Vector3 from, Vector3 to, float actorRadius = HeroBodyRadiusForEnemies)
         {
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!IsAlive(e) || e.T == null || e.State == EnemyState.Emerging) continue;
+                if (!IsAlive(e) || e.T == null || e.State == EnemyState.Emerging || IsBossVanishedInSpecial(e)) continue;
                 float r = e.IsBoss ? BossBodyBlockRadius : Mathf.Max(0.35f, e.Radius);
                 if (StepPenetratesBody(from, to, e.T.position, r + actorRadius)) return true;
             }
-            if (_boss != null && !_enemies.Contains(_boss) && IsAlive(_boss) && _boss.T != null &&
+            if (_boss != null && !_enemies.Contains(_boss) && IsAlive(_boss) && _boss.T != null && !IsBossVanishedInSpecial(_boss) &&
                 StepPenetratesBody(from, to, _boss.T.position, BossBodyBlockRadius + actorRadius))
                 return true;
             return false;
@@ -46,14 +49,14 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!IsAlive(e) || e.T == null || e.State == EnemyState.Emerging) continue;
+                if (!IsAlive(e) || e.T == null || e.State == EnemyState.Emerging || IsBossVanishedInSpecial(e)) continue;
                 Vector3 p = e.T.position;
                 float dx = p.x - nearPos.x, dz = p.z - nearPos.z;
                 if (dx * dx + dz * dz > max2) continue;
                 float r = e.IsBoss ? BossBodyBlockRadius : Mathf.Max(0.35f, e.Radius);
                 dst.Add(new SolidBodyCircle(p.x, p.z, r, movable: !e.IsBoss, weight: e.IsBoss ? 0f : 1.15f));
             }
-            if (_boss != null && !_enemies.Contains(_boss) && IsAlive(_boss) && _boss.T != null)
+            if (_boss != null && !_enemies.Contains(_boss) && IsAlive(_boss) && _boss.T != null && !IsBossVanishedInSpecial(_boss))
             {
                 Vector3 bp = _boss.T.position;
                 float dx = bp.x - nearPos.x, dz = bp.z - nearPos.z;
@@ -70,7 +73,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!IsAlive(e) || e.T == null || e.State == EnemyState.Emerging) continue;
+                if (!IsAlive(e) || e.T == null || e.State == EnemyState.Emerging || IsBossVanishedInSpecial(e)) continue;
                 Vector3 p = e.T.position;
                 float dx = p.x - nearPos.x, dz = p.z - nearPos.z;
                 if (dx * dx + dz * dz > max2) continue;
@@ -78,7 +81,7 @@ namespace PlanetDiscover.Presentation
                 // Inimigos já são separados pelo EnemyCrowdSteering; aqui entram como âncoras sólidas contra herói/parceiros
                 dst.Add(new WorldBodyHandle(e.T, r, movable: false, weight: 0f));
             }
-            if (_boss != null && !_enemies.Contains(_boss) && IsAlive(_boss) && _boss.T != null)
+            if (_boss != null && !_enemies.Contains(_boss) && IsAlive(_boss) && _boss.T != null && !IsBossVanishedInSpecial(_boss))
             {
                 Vector3 bp = _boss.T.position;
                 float dx = bp.x - nearPos.x, dz = bp.z - nearPos.z;

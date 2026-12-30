@@ -8,6 +8,9 @@ namespace PlanetDiscover.Core.MarDeNevoa
     {
         public const string SceneName = "Scene_MarDeNevoa";
         public const string SectorId = "planet_mar_nevoa";
+        /// <summary>ID canônico da fase Mar de Névoa Ômega (para telemetria/visitas de planeta).</summary>
+        public const string CanonicalPlanetId = SectorId;
+        /// <summary>Âncora espacial no Atlas Estelar (intencionalmente vinculada a planet_eclipse em StarMapAtlasRules/CanonicalPlanetRegistry).</summary>
         public const string SpaceAnchorPlanetId = "planet_eclipse";
         public const string ChapterId = "anu_09_mar_nevoa";
 

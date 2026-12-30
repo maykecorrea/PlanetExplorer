@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
@@ -254,6 +256,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 TickHeroLocomotionAndGroundClick(dt);
                 TickDanteCompanionFollowAndFire(dt);
                 TickCombatAndEnemies(dt);
+                TickDilemmaHordeCompletionParity();
                 TickPlanetaryMonsters(dt, uiBlocked: ShouldHideCombatTargetOverlays);
                 TickInteractionProximityAndPrompt(dt);
             }
@@ -961,26 +964,117 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
 
             _progress.DilemmaChoice = choice;
-            if (choice == FerrumIXDilemmaChoice.ShortcutExtract && _session?.Inventory != null)
-                _session.Inventory.Gold += 350;
-            else if (choice == FerrumIXDilemmaChoice.CompassionBrutalHorde && _session != null)
-                _session.CrystalDust += 110;
-            else if (choice == FerrumIXDilemmaChoice.ThirdWayKineticBypass && _session != null)
-                _session.CrystalDust += 90;
+            ChapterConsequenceStance stance;
+            bool canPayBonus = choice != FerrumIXDilemmaChoice.ShortcutExtract || _session?.Inventory != null;
+            bool paidBonus = _session != null && canPayBonus && _session.TryMarkDilemmaRewardPaid(3);
+            if (choice == FerrumIXDilemmaChoice.ShortcutExtract)
+            {
+                stance = ChapterConsequenceStance.ShortcutAtCost;
+                if (paidBonus) _session.Inventory.Gold += 350;
+            }
+            else if (choice == FerrumIXDilemmaChoice.CompassionBrutalHorde)
+            {
+                stance = ChapterConsequenceStance.CompassionBrutalHorde;
+                if (paidBonus) _session.CrystalDust += 110;
+            }
+            else
+            {
+                stance = ChapterConsequenceStance.AwakenedThirdWay;
+                if (paidBonus) _session.CrystalDust += 90;
+            }
+
+            if (_session?.MainStory != null)
+            {
+                if (_session.MainStory.CurrentChapterIndex == 3)
+                    _session.MainStory.SelectedChapterStance = stance;
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(_session.MainStory, 3, stance);
+            }
 
             SpawnDilemmaHordeReinforcementsIfNeeded();
+            if (_session?.MainStory != null && _session.MainStory.CurrentChapterIndex == 3)
+            {
+                if (stance == ChapterConsequenceStance.AwakenedThirdWay && !HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+                else if (stance == ChapterConsequenceStance.CompassionBrutalHorde
+                    && _dilemmaHordeSpawned
+                    && HasAnySpawnedDilemmaWaveEnemy()
+                    && !HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+            }
             PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
             CloseNarrativeModal();
 
+            string shortcutSuffixPt = paidBonus ? "(+350 SOB)" : "(bônus já resgatado)";
+            string shortcutSuffixEn = paidBonus ? "(+350 SOB)" : "(bonus already claimed)";
             string msg = choice == FerrumIXDilemmaChoice.ThirdWayKineticBypass
                 ? Tr("✦ TERCEIRA VIA ATIVADA! Bypass Cinético salvou os 400 operários e liberou o Portão da Refinaria!",
                      "✦ THIRD WAY ACTIVATED! Kinetic Bypass saved all 400 workers and unlocked the Refinery Gate!")
                 : choice == FerrumIXDilemmaChoice.CompassionBrutalHorde
                     ? Tr("PROVAÇÃO TERMODINÂMICA! Cúpula Sul evacuada — horda de reforço detectada na Refinaria!",
                          "THERMODYNAMIC TRIAL! South Dome evacuated — reinforcement horde detected at the Refinery!")
-                    : Tr("ATALHO ESCOLHIDO (+350 SOB). O bloqueio da Refinaria foi forçado.",
-                         "SHORTCUT CHOSEN (+350 SOB). The Refinery blockade has been forced open.");
+                    : Tr($"ATALHO ESCOLHIDO {shortcutSuffixPt}. O bloqueio da Refinaria foi forçado.",
+                         $"SHORTCUT CHOSEN {shortcutSuffixEn}. The Refinery blockade has been forced open.");
             ShowToast(msg, 4.5f);
+        }
+
+        public bool HasAliveDilemmaWaveEnemies()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        public int CountAliveDilemmaWaveEnemies()
+        {
+            int count = 0;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    count++;
+            }
+            return count;
+        }
+
+        private bool HasAnySpawnedDilemmaWaveEnemy()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        private void TickDilemmaHordeCompletionParity()
+        {
+            if (_session?.MainStory == null || _progress == null) return;
+            if (_progress.DilemmaChoice == FerrumIXDilemmaChoice.None) return;
+            if (_session.MainStory.CurrentChapterIndex != 3 || _session.MainStory.ChapterHordeCleared) return;
+            if (_progress.DilemmaChoice == FerrumIXDilemmaChoice.ThirdWayKineticBypass)
+            {
+                if (!HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+                return;
+            }
+            if (_progress.DilemmaChoice == FerrumIXDilemmaChoice.CompassionBrutalHorde
+                && _dilemmaHordeSpawned
+                && HasAnySpawnedDilemmaWaveEnemy()
+                && !HasAliveDilemmaWaveEnemies())
+            {
+                _session.MainStory.ChapterHordeCleared = true;
+                ShowToast(Tr(
+                    "Horda do dilema derrotada! Provação concluída — o Cristal Cinético poderá ser reivindicado após o chefe.",
+                    "Dilemma horde cleared! Trial complete — the Kinetic Crystal can be claimed after defeating the boss."), 4.4f);
+                _questTracker?.Refresh(_session);
+            }
         }
 
         private readonly FerrumManometerEnigma _manometerEnigma = new FerrumManometerEnigma();
@@ -1195,6 +1289,14 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 ShowToast(Tr("Derrote o General Blindado Kargos primeiro!", "Defeat Armored General Kargos first!"), 3.0f);
                 return;
             }
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(Tr(
+                    $"Horda do dilema ainda ativa! Derrote os {left} inimigos restantes primeiro.",
+                    $"Dilemma horde still active! Defeat the remaining {left} enemies first."), 3.6f);
+                return;
+            }
             if (_progress.KineticCrystalClaimed) return;
 
             _progress.KineticCrystalClaimed = true;
@@ -1202,7 +1304,14 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_world?.KineticCrystalAltarRoot != null)
                 _world.KineticCrystalAltarRoot.SetActive(false);
 
-            _session?.CompleteChapter03FerrumIX(out _);
+            if (_session != null)
+            {
+                if (_session.MainStory != null && _session.MainStory.CurrentChapterIndex == 3 && _progress.DilemmaChoice != FerrumIXDilemmaChoice.None)
+                    _session.MainStory.ChapterHordeCleared = true;
+                _session.CompleteChapter03FerrumIX(out _);
+                if (_session.Journey == null || (!_session.Journey.CosmicAct04Completed && !_session.Journey.Chapter04Completed))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act4Id;
+            }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
@@ -1361,6 +1470,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
             PersistProgress();
             if (_session != null)
             {
+                if (_progress != null && (_progress.Chapter03Completed || _progress.KineticCrystalClaimed)
+                    && (_session.Journey == null || (!_session.Journey.CosmicAct04Completed && !_session.Journey.Chapter04Completed)))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act4Id;
                 _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
                 KharDunSceneRuntimeController.SharedPhase1Session = _session;
             }

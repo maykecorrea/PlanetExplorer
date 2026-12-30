@@ -49,6 +49,8 @@ namespace PlanetDiscover.Core.Combat
         public float PowerMultiplier = 1.3f;
         public bool IsPureSupport;
         public bool IsSupportHeal;
+        /// <summary>True quando o impacto da habilidade aplica empurrão físico (knockback) nos alvos.</summary>
+        public bool AppliesKnockback;
 
         public string ThumbnailResourcePath => "Textures/UI/Skills/" + SkillId;
     }
@@ -184,6 +186,11 @@ namespace PlanetDiscover.Core.Combat
         public static bool IsClonePathUltimate(string skillId)
             => TryGetSkill(skillId, out var spec) && spec.IsCapstone;
 
+        /// <summary>
+        /// Converte as 21 skills da Raiz do Clone para <see cref="SkillDefinition"/> no catálogo tático.
+        /// <c>OwnerJob = JobType.Colonist</c> é apenas placeholder técnico (sem vínculo à Maestria do Colonist);
+        /// a posse real é travada permanentemente por <see cref="CombatUnitState.BaseLineageId"/>.
+        /// </summary>
         public static List<SkillDefinition> BuildJobCatalogSkills()
         {
             EnsureInitialized();
@@ -196,7 +203,7 @@ namespace PlanetDiscover.Core.Combat
                     Id = sk.SkillId,
                     Name = sk.TitlePt,
                     Description = sk.DescriptionPt,
-                    OwnerJob = JobType.Colonist,
+                    OwnerJob = JobType.Colonist, // Placeholder técnico; posse exclusiva por CombatUnitState.BaseLineageId.
                     Kind = SkillKind.Active,
                     JpCost = sk.JpCostPerRank,
                     MpCost = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, sk.MpCost),
@@ -497,7 +504,7 @@ namespace PlanetDiscover.Core.Combat
                 RequiredLevel = 9, JpCostPerRank = 95, MpCost = 22, CooldownSeconds = 19f,
                 RangeMax = 7, Shape = TargetShape.Diamond, AoeRadius = 2,
                 Element = ElementType.Dark, InflictsStatus = StatusEffectType.None, StatusDuration = 0f,
-                PowerMultiplier = 1.98f
+                PowerMultiplier = 1.98f, AppliesKnockback = true
             });
 
             AddSkill(vazio, new ClonePathSkillSpec

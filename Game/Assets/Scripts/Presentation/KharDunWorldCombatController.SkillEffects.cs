@@ -445,7 +445,7 @@ namespace PlanetDiscover.Presentation
         /// (cai na última parte do split, junto do golpe final) e o fechamento vira golpe "crítico" para hit-stop e impacto.</summary>
         private int ApplySkillchain(WorldEnemy e, ClassSkillBarSlotData slot, int total, ref bool crit)
         {
-            if (slot == null || slot.IsHeal || slot.IsSelfOrPartyBuff || total <= 0) return total;
+            if (slot == null || IsSupportSlot(slot) || total <= 0) return total;
             if (!_chainStates.TryGetValue(e, out var st)) { st = new ActiveSkillchainState(); _chainStates[e] = st; }
             var r = ClassSkillChainRules.ApplyHit(st, slot.Element, slot.IsBasicFreeSkill, total);
             Vector3 at = e.T != null ? e.T.position : EnemyPos(e);
@@ -502,7 +502,7 @@ namespace PlanetDiscover.Presentation
                 var r = MapStatusRules.Tick(u.Statuses, dt, e.MaxHp, RankOf(e)); // Poison/Burn: teto 3% General, 1,5% Boss
                 if (r.Damage > 0 && ApplyStatusDamage(e, u, r.Damage, DamagePopupKind.Poison)) continue;
                 if (r.BurnDamage > 0 && ApplyStatusDamage(e, u, r.BurnDamage, DamagePopupKind.Fire)) continue;
-                if (r.DoomKnockout && !e.IsBoss)
+                if (r.DoomKnockout && !e.IsBoss && !e.IsStrategicMiniBoss && !e.IsJackpotGoblin)
                 {
                     StatusPopup(EnemyPos(e), StatusEffectType.Doom, Mathf.Min(e.Height, 3.2f) + 0.9f);
                     if (!TryApplyJackpotEnemyDamage(e, Mathf.Max(1, e.Hp))) e.Hp = 0;
@@ -527,7 +527,13 @@ namespace PlanetDiscover.Presentation
                 brain.TakeDamage(amount, 0f, 0f);
                 e.Hp = brain.CurrentHp;
             }
-            else if (!TryApplyJackpotEnemyDamage(e, amount)) e.Hp = Mathf.Max(0, e.Hp - amount);
+            else if (!TryApplyJackpotEnemyDamage(e, amount))
+            {
+                int dotDmg = amount;
+                if (e.IsStrategicMiniBoss)
+                    ApplyStrategicMiniBossDamageMitigation(e, ref dotDmg, isCrit: false, isSkill: true);
+                e.Hp = Mathf.Max(0, e.Hp - dotDmg);
+            }
             int dealt = before - e.Hp;
             RecordChronoEchoDamage(e, dealt, "status_dot");
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, HeroPos, dealt);
@@ -788,15 +794,33 @@ namespace PlanetDiscover.Presentation
             mc.ImpactTimer = -1f;
             var t = mc.Target;
             if (t == null || !IsAlive(t) || e.T == null || !IsAlive(e)) return;
+            if (t.IsBoss && (t.Boss == null || t.Boss.Brain == null || t.Boss.Brain.IsVanishedInSpecial)) return;
             if (FlatDist(e.T.position, EnemyPos(t)) > e.AttackRange + EnemyDodgeExtraMeters) return;
             if (!HasClearAttackLineOfSightForTarget(GroundAt(e), t, e.T)) return;
             if (EnemyStrikeMissedByBlind(e)) return;
-            int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, t.Level, e.Atk, t.Def, false, 1f);
-            if (!TryApplyJackpotEnemyDamage(t, dmg)) t.Hp = Mathf.Max(0, t.Hp - dmg);
+            int dmg;
+            if (t.IsBoss)
+            {
+                var brain = t.Boss.Brain;
+                int rawBossDmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, brain.Level, e.Atk, brain.DefensePower, false, 1f);
+                dmg = brain.TakeDamage(rawBossDmg, GroundAt(e).y, _bossGroundY);
+                t.Hp = brain.CurrentHp;
+                _bossEngaged = true;
+            }
+            else
+            {
+                dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, t.Level, e.Atk, t.Def, false, 1f);
+                if (!TryApplyJackpotEnemyDamage(t, dmg))
+                {
+                    if (t.IsStrategicMiniBoss)
+                        ApplyStrategicMiniBossDamageMitigation(t, ref dmg, isCrit: false, isSkill: false);
+                    t.Hp = Mathf.Max(0, t.Hp - dmg);
+                }
+            }
             t.ShowBarTimer = 4f;
             Vector3 tp = EnemyPos(t);
             FloatingDamageNumberSystem.Spawn(tp + Vector3.up * Mathf.Min(t.Height, 3.2f), dmg, DamagePopupKind.Physical, false);
-            VisceralCombatImpactController.PlayStaggeredHitSequence(tp, e.T.position, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f, bloodArchetype: ResolveEnemyBloodArchetype(t));
+            VisceralCombatImpactController.PlayStaggeredHitSequence(tp, e.T.position, ElementType.Physical, false, spawnBlood: !t.IsBoss, intensity: 0.8f, bloodArchetype: ResolveEnemyBloodArchetype(t));
             if (t.T != null) TargetHitFlash.Flash(t.T, TargetHitFlash.EnemyHitColor, 0.09f);
             var tu = EnemyStatus(t, false);
             if (tu != null) MapStatusRules.BreakOnPhysicalHit(tu.Statuses);
@@ -804,7 +828,7 @@ namespace PlanetDiscover.Presentation
             if (t.AttackImpactTimer < 0f) t.Anim?.TriggerTimedHitReact(e.T.position);
             t.Crab?.PlayHit();
             t.CustomAnim?.PlayHit();
-            if (t.State == EnemyState.Idle) { t.Enmity.AddEnmity(HeroUnitId, 300f, 500f); t.State = EnemyState.Chase; t.RepathTimer = 0f; } // a briga acorda o vizinho
+            if (!t.IsBoss && t.State == EnemyState.Idle) { t.Enmity.AddEnmity(HeroUnitId, 300f, 500f); t.State = EnemyState.Chase; t.RepathTimer = 0f; } // a briga acorda o vizinho
         }
 
         private void EndMindControl(WorldEnemy e)
@@ -853,7 +877,7 @@ namespace PlanetDiscover.Presentation
                 float critChance = Mathf.Clamp01(ResolveHeroCritChance(hero, arc) + ResolvePassiveCritBonus(hero));
                 crit = UnityEngine.Random.value < critChance;
             }
-            float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, forceBackCrit && hero != null ? hero.Dexterity : 0, Session.Rng);
+            float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, hero != null ? hero.Dexterity : 0, Session.Rng);
             int offense = ResolveHeroOffenseStat(hero, element);
             if (e.IsBoss)
             {
@@ -894,6 +918,7 @@ namespace PlanetDiscover.Presentation
         private void ApplyHeroDamagePart(WorldEnemy e, int amount, bool crit, RelativeArc arc, ElementType element, bool last, string tag, int k)
         {
             if (amount <= 0 || !IsAlive(e)) return;
+            if (e.IsBoss && (e.Boss == null || e.Boss.Brain == null || e.Boss.Brain.IsVanishedInSpecial)) return;
             BreakHeroInvisible();
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);
@@ -910,6 +935,8 @@ namespace PlanetDiscover.Presentation
                 dealt = amount;
                 if (!TryApplyJackpotEnemyDamage(e, dealt, crit))
                 {
+                    if (e.IsStrategicMiniBoss)
+                        ApplyStrategicMiniBossDamageMitigation(e, ref dealt, crit, isSkill: true);
                     e.Hp = Mathf.Max(0, e.Hp - dealt);
                     if (e.IsStrategicMiniBoss && e.Hp > 0 && dealt > 0
                         && !_inPassiveCounter
@@ -1003,6 +1030,7 @@ namespace PlanetDiscover.Presentation
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
             Color c1 = spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
             Color c2 = spec != null ? spec.SecondaryColor : Color.white;
+            bool ownedByVoidChoreography = string.Equals(s.SkillId, ClonePathCatalog.VazChuvaMeteoros, StringComparison.OrdinalIgnoreCase);
             for (int k = 0; k < n; k++)
             {
                 int kk = k;
@@ -1015,8 +1043,11 @@ namespace PlanetDiscover.Presentation
                     Apply = () =>
                     {
                         if (_heroDeathTimer > 0f) return;
-                        SkillWorldVfx.SpawnArchetypeImpact(s.SkillId, HeroPos, drop + Vector3.up * 0.3f, center.y, c1, c2,
-                            spec != null ? spec.Scale * 0.8f : 0.8f, d.RadiusMeters * 0.45f, 0.8f, s.Element);
+                        if (!ownedByVoidChoreography)
+                        {
+                            SkillWorldVfx.SpawnArchetypeImpact(s.SkillId, HeroPos, drop + Vector3.up * 0.3f, center.y, c1, c2,
+                                spec != null ? spec.Scale * 0.8f : 0.8f, d.RadiusMeters * 0.45f, 0.8f, s.Element);
+                        }
                         WithPart(L, kk, () => ApplyAreaSkill(s, d, center));
                     }
                 });

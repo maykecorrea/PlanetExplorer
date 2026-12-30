@@ -152,7 +152,22 @@ namespace PlanetDiscover.Presentation.Combat
         {
             ClipCache.Clear();
             TextureCache.Clear();
+            foreach (var kv in SmoothnessCache)
+            {
+                Texture2D tex = kv.Value;
+                if (tex == null) continue;
+                if (Application.isPlaying) Destroy(tex);
+                else DestroyImmediate(tex);
+            }
             SmoothnessCache.Clear();
+        }
+
+        public void RefreshBaseTransform()
+        {
+            if (_modelRoot == null) return;
+            _baseLocalPos = _modelRoot.localPosition;
+            _baseLocalRot = _modelRoot.localRotation;
+            _baseLocalScale = _modelRoot.localScale;
         }
 
         public void Initialize(PlanetaryMonsterSpeciesDef species, Transform modelRoot)
@@ -380,7 +395,9 @@ namespace PlanetDiscover.Presentation.Combat
                 : (!string.IsNullOrEmpty(speciesId) ? $"{PlanetaryMonsterCatalog.TexturesRoot}/tex_{speciesId}" : string.Empty);
 
             SpeciesTextureSet texSet = LoadSpeciesTextures(texPrefix);
-            Texture2D derivedSmoothness = texSet.Roughness != null ? TryGetOrBuildSmoothnessMap(texPrefix, texSet.Roughness) : null;
+            Texture2D derivedSmoothness = (texSet.MetallicSmoothness == null && texSet.Roughness != null)
+                ? TryGetOrBuildSmoothnessMap(texPrefix, texSet.Roughness)
+                : null;
 
             Shader urpLit = FindUsableUrpLitShader();
 
@@ -459,19 +476,22 @@ namespace PlanetDiscover.Presentation.Combat
                     {
                         upgraded.SetTexture(RoughnessMapId, texSet.Roughness);
                     }
-                    if (derivedSmoothness != null && upgraded.HasProperty(MetallicGlossMapId))
+                    if (upgraded.HasProperty(MetallicGlossMapId) && texSet.MetallicSmoothness != null)
+                    {
+                        upgraded.SetTexture(MetallicGlossMapId, texSet.MetallicSmoothness);
+                        upgraded.EnableKeyword("_METALLICSPECGLOSSMAP");
+                        if (upgraded.HasProperty(SmoothnessId)) upgraded.SetFloat(SmoothnessId, 1.0f);
+                    }
+                    else if (derivedSmoothness != null && upgraded.HasProperty(MetallicGlossMapId))
                     {
                         upgraded.SetTexture(MetallicGlossMapId, derivedSmoothness);
                         upgraded.EnableKeyword("_METALLICSPECGLOSSMAP");
                         if (upgraded.HasProperty(SmoothnessId)) upgraded.SetFloat(SmoothnessId, 1.0f);
                     }
                     else if (upgraded.HasProperty(MetallicGlossMapId) &&
-                             (texSet.MetallicSmoothness != null || (src != null && src.HasProperty(MetallicGlossMapId) && src.GetTexture(MetallicGlossMapId) != null)))
+                             src != null && src.HasProperty(MetallicGlossMapId) && src.GetTexture(MetallicGlossMapId) != null)
                     {
-                        Texture msTex = texSet.MetallicSmoothness != null
-                            ? texSet.MetallicSmoothness
-                            : src.GetTexture(MetallicGlossMapId);
-                        upgraded.SetTexture(MetallicGlossMapId, msTex);
+                        upgraded.SetTexture(MetallicGlossMapId, src.GetTexture(MetallicGlossMapId));
                         upgraded.EnableKeyword("_METALLICSPECGLOSSMAP");
                         if (upgraded.HasProperty(SmoothnessId)) upgraded.SetFloat(SmoothnessId, 1.0f);
                     }
@@ -670,7 +690,8 @@ namespace PlanetDiscover.Presentation.Combat
                 {
                     name = texPrefix + "_metallic_smoothness",
                     wrapMode = roughnessTex.wrapMode,
-                    filterMode = roughnessTex.filterMode
+                    filterMode = roughnessTex.filterMode,
+                    hideFlags = HideFlags.DontSave
                 };
                 packed.SetPixels32(dst);
                 packed.Apply(true, true);
@@ -1317,8 +1338,11 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 float u = Mathf.Clamp01(_spawnElapsed / Mathf.Max(0.25f, _spawnDuration));
                 float easeOut = 1f - (1f - u) * (1f - u) * (1f - u);
-                float overshoot = 1f + Mathf.Sin(u * Mathf.PI) * 0.10f;
-                scaleMult = Mathf.Lerp(0.18f, 1f, easeOut) * overshoot;
+                if (fullProcedural)
+                {
+                    float overshoot = 1f + Mathf.Sin(u * Mathf.PI) * 0.10f;
+                    scaleMult = Mathf.Lerp(0.18f, 1f, easeOut) * overshoot;
+                }
                 if (!isGrounded)
                     posOff.y = (1f - easeOut) * -0.18f * _scaleMeters;
             }

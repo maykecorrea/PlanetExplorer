@@ -48,26 +48,34 @@ namespace PlanetDiscover.Core.Monsters
             if (cooldowns == null || cooldowns.Length < 3) return -1;
             if (anotherMiniBossTelegraphing) return -1;
 
+            bool IsSelfWard(PlanetaryMonsterSkillDef sk) =>
+                sk != null && (sk.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion || sk.GrantsWardPct > 0f);
+
             bool Ready(int idx)
             {
                 var sk = species.Skills[idx];
-                return sk != null && cooldowns[idx] <= 0.01f && distToTargetMeters <= sk.RangeMeters;
+                if (sk == null || cooldowns[idx] > 0.01f) return false;
+                if (IsSelfWard(sk)) return true;
+                return distToTargetMeters <= sk.RangeMeters;
             }
+
+            float wardPct = maxWard > 1f ? (currentWard / maxWard) : 0f;
+            bool skipWard = maxWard > 1f && wardPct >= 0.90f;
 
             // 1) Se tem habilidade de Ward/Protect (normalmente slot 1) e escudo caiu abaixo de 45%, tenta defender
             for (int i = 0; i < 3; i++)
             {
                 var sk = species.Skills[i];
-                if (sk != null && sk.GrantsWardPct > 0f && maxWard > 1f && (currentWard / maxWard) < 0.45f && Ready(i))
+                if (IsSelfWard(sk) && maxWard > 1f && wardPct < 0.45f && Ready(i))
                     return i;
             }
 
-            // 2) Suprema (slot 2) quando pronta e no alcance
-            if (Ready(2)) return 2;
+            // 2) Suprema (slot 2) quando pronta e no alcance (sem desperdiçar ward >= 90%)
+            if (Ready(2) && !(skipWard && IsSelfWard(species.Skills[2]))) return 2;
 
-            // 3) Skills 0 ou 1 prontas
-            if (Ready(1)) return 1;
-            if (Ready(0)) return 0;
+            // 3) Skills 0 ou 1 prontas (não desperdiça WardBastion quando escudo >= 90%)
+            if (Ready(1) && !(skipWard && IsSelfWard(species.Skills[1]))) return 1;
+            if (Ready(0) && !(skipWard && IsSelfWard(species.Skills[0]))) return 0;
 
             return -1;
         }

@@ -382,25 +382,25 @@ namespace PlanetDiscover.Presentation.Combat
                     BuildGroundNova(parent, origin, range, primary, secondary, dur, overrideRadius);
                     break;
                 case PlanetaryMonsterSkillDelivery.ProjectileVolley:
-                    BuildProjectileVolley(parent, origin, targetPos, range, primary, secondary, dur);
+                    BuildProjectileVolley(parent, origin, targetPos, range, primary, secondary, dur, overrideRadius);
                     break;
                 case PlanetaryMonsterSkillDelivery.ConeBreath:
                     BuildConeBreath(parent, origin, targetPos, range, primary, secondary, dur, coneHalfAngleDeg, coneLengthScale, coneMaxLength);
                     break;
                 case PlanetaryMonsterSkillDelivery.LungeRush:
-                    BuildLungeRush(parent, origin, targetPos, range, primary, secondary, dur, threatTier);
+                    BuildLungeRush(parent, origin, targetPos, range, primary, secondary, dur, threatTier, overrideRadius);
                     break;
                 case PlanetaryMonsterSkillDelivery.HazardZone:
-                    BuildHazardZone(parent, targetPos, range, primary, secondary, dur);
+                    BuildHazardZone(parent, targetPos, range, primary, secondary, dur, overrideRadius);
                     break;
                 case PlanetaryMonsterSkillDelivery.WardBastion:
                     BuildWardBastion(parent, origin, range, primary, secondary, dur);
                     break;
                 case PlanetaryMonsterSkillDelivery.MultiBeam:
-                    BuildMultiBeam(parent, origin, targetPos, range, primary, secondary, dur);
+                    BuildMultiBeam(parent, origin, targetPos, range, primary, secondary, dur, overrideRadius);
                     break;
                 case PlanetaryMonsterSkillDelivery.VortexPull:
-                    BuildVortexPull(parent, targetPos, range, primary, secondary, dur);
+                    BuildVortexPull(parent, targetPos, range, primary, secondary, dur, overrideRadius);
                     break;
                 default:
                     BuildGroundNova(parent, origin, range, primary, secondary, dur, overrideRadius);
@@ -593,7 +593,15 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private static void BuildProjectileVolley(Transform parent, Vector3 origin, Vector3 targetPos, float range, Color primary, Color secondary, float dur)
+        private static void BuildProjectileVolley(
+            Transform parent,
+            Vector3 origin,
+            Vector3 targetPos,
+            float range,
+            Color primary,
+            Color secondary,
+            float dur,
+            float overrideRadius = -1f)
         {
             float runDur = Mathf.Clamp(dur, 0.75f, 1.85f);
             GameObject root = CreateRoot("PM_Vfx_ProjectileVolley", parent, origin, Quaternion.identity);
@@ -612,7 +620,7 @@ namespace PlanetDiscover.Presentation.Combat
                 forward.Normalize();
             }
             Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
-            float impactClusterRadius = Mathf.Clamp(range * 0.30f, 1.8f, 4.5f);
+            float impactClusterRadius = overrideRadius > 0f ? overrideRadius : Mathf.Clamp(range * 0.30f, 1.8f, 4.5f);
             float impactRingScale = Mathf.Clamp(impactClusterRadius * 0.65f, 1.6f, 2.6f);
 
             const int count = 5;
@@ -673,10 +681,20 @@ namespace PlanetDiscover.Presentation.Combat
             float coneLengthScale = 0.88f,
             float coneMaxLength = 10.5f)
         {
-            Vector3 dir = targetPos - origin;
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
-            dir.Normalize();
+            Vector3 delta = targetPos - origin;
+            Vector3 horiz = new Vector3(delta.x, 0f, delta.z);
+            float horizLen = horiz.magnitude;
+            if (horizLen < 0.01f)
+            {
+                horiz = Vector3.forward;
+                horizLen = 1f;
+            }
+            else
+            {
+                horiz /= horizLen;
+            }
+            float pitchDeg = Mathf.Clamp(Mathf.Atan2(delta.y, horizLen) * Mathf.Rad2Deg, -22f, 22f);
+            Quaternion coneRot = Quaternion.LookRotation(horiz, Vector3.up) * Quaternion.Euler(-pitchDeg, 0f, 0f);
 
             float runDur = Mathf.Clamp(dur, 0.70f, 2.10f);
             float safeHalfAngle = Mathf.Clamp(coneHalfAngleDeg, 5f, 75f);
@@ -684,7 +702,7 @@ namespace PlanetDiscover.Presentation.Combat
             float widthRatio = 2f * Mathf.Tan(safeHalfAngle * Mathf.Deg2Rad);
             float coneWidth = coneLen * widthRatio;
             float coneHeight = Mathf.Clamp(coneLen * 0.36f, 1.4f, 3.8f);
-            GameObject root = CreateRoot("PM_Vfx_ConeBreath", parent, origin, Quaternion.LookRotation(dir));
+            GameObject root = CreateRoot("PM_Vfx_ConeBreath", parent, origin, coneRot);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
 
@@ -754,7 +772,8 @@ namespace PlanetDiscover.Presentation.Combat
             Color primary,
             Color secondary,
             float dur,
-            PlanetaryMonsterThreatTier threatTier = PlanetaryMonsterThreatTier.Normal)
+            PlanetaryMonsterThreatTier threatTier = PlanetaryMonsterThreatTier.Normal,
+            float overrideRadius = -1f)
         {
             Vector3 delta = targetPos - origin;
             delta.y = 0f;
@@ -764,7 +783,7 @@ namespace PlanetDiscover.Presentation.Combat
             Vector3 dir = delta / dist;
 
             float runDur = Mathf.Clamp(dur, 0.55f, 1.35f);
-            float slamRadius = ResolveLungeSlamRadius(threatTier);
+            float slamRadius = overrideRadius > 0f ? overrideRadius : ResolveLungeSlamRadius(threatTier);
             GameObject root = CreateRoot("PM_Vfx_LungeRush", parent, origin, Quaternion.LookRotation(dir));
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
@@ -824,10 +843,17 @@ namespace PlanetDiscover.Presentation.Combat
             });
         }
 
-        private static void BuildHazardZone(Transform parent, Vector3 centerPos, float range, Color primary, Color secondary, float dur)
+        private static void BuildHazardZone(
+            Transform parent,
+            Vector3 centerPos,
+            float range,
+            Color primary,
+            Color secondary,
+            float dur,
+            float overrideRadius = -1f)
         {
             float runDur = Mathf.Clamp(dur, 1.4f, 6.0f);
-            float radius = Mathf.Clamp(range * 0.72f, 2.0f, 9.5f);
+            float radius = overrideRadius > 0f ? overrideRadius : Mathf.Clamp(range * 0.72f, 2.0f, 9.5f);
             GameObject root = CreateRoot("PM_Vfx_HazardZone", parent, centerPos);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
@@ -938,7 +964,15 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private static void BuildMultiBeam(Transform parent, Vector3 origin, Vector3 targetPos, float range, Color primary, Color secondary, float dur)
+        private static void BuildMultiBeam(
+            Transform parent,
+            Vector3 origin,
+            Vector3 targetPos,
+            float range,
+            Color primary,
+            Color secondary,
+            float dur,
+            float overrideRadius = -1f)
         {
             float runDur = Mathf.Clamp(dur, 0.65f, 1.85f);
             GameObject root = CreateRoot("PM_Vfx_MultiBeam", parent, origin, Quaternion.identity);
@@ -951,7 +985,7 @@ namespace PlanetDiscover.Presentation.Combat
             else baseForward.Normalize();
             Vector3 right = Vector3.Cross(Vector3.up, baseForward).normalized;
 
-            float zoneRadius = Mathf.Clamp(range * 0.32f, 2.0f, 4.8f);
+            float zoneRadius = overrideRadius > 0f ? overrideRadius : Mathf.Clamp(range * 0.32f, 2.0f, 4.8f);
             float spreadStep = Mathf.Clamp(zoneRadius * 0.32f, 0.7f, 1.25f);
             float impactRingScale = Mathf.Clamp(zoneRadius * 0.85f, 1.8f, 3.6f);
 
@@ -964,7 +998,7 @@ namespace PlanetDiscover.Presentation.Combat
                 Vector3 beamOrigin = root.transform.InverseTransformPoint(beamOriginWorld);
                 Vector3 beamTarget = root.transform.InverseTransformPoint(beamTargetWorld);
                 Vector3 deltaWorld = beamTargetWorld - beamOriginWorld;
-                float length = Mathf.Clamp(Mathf.Max(range * 0.4f, deltaWorld.magnitude), 1.5f, Mathf.Max(range * 1.15f, deltaWorld.magnitude));
+                float length = Mathf.Max(0.8f, deltaWorld.magnitude);
                 Quaternion rot = deltaWorld.sqrMagnitude > 0.001f ? Quaternion.LookRotation(deltaWorld.normalized) : Quaternion.LookRotation(baseForward);
 
                 MeshRenderer coreBeam = CreateMeshNode(
@@ -1017,10 +1051,17 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private static void BuildVortexPull(Transform parent, Vector3 centerPos, float range, Color primary, Color secondary, float dur)
+        private static void BuildVortexPull(
+            Transform parent,
+            Vector3 centerPos,
+            float range,
+            Color primary,
+            Color secondary,
+            float dur,
+            float overrideRadius = -1f)
         {
             float runDur = Mathf.Clamp(dur, 0.95f, 2.60f);
-            float radius = Mathf.Clamp(range * 0.72f, 2.2f, 9.5f);
+            float radius = overrideRadius > 0f ? overrideRadius : Mathf.Clamp(range * 0.72f, 2.2f, 9.5f);
             GameObject root = CreateRoot("PM_Vfx_VortexPull", parent, centerPos);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
@@ -1632,7 +1673,7 @@ namespace PlanetDiscover.Presentation.Combat
 
             private void Update()
             {
-                if (_destroyWhenTargetLost && _followTarget == null)
+                if (_destroyWhenTargetLost && (_followTarget == null || !_followTarget.gameObject.activeInHierarchy))
                 {
                     Destroy(gameObject);
                     return;

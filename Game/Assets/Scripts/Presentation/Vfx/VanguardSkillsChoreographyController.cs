@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PlanetDiscover.Presentation.Vfx
 {
@@ -288,8 +289,37 @@ namespace PlanetDiscover.Presentation.Vfx
                 _instance.ClearAllCasts();
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticsOnDomainReload()
+        {
+            if (_instance != null)
+            {
+                SceneManager.sceneUnloaded -= _instance.HandleSceneUnloaded;
+                _instance.ClearAllCasts();
+            }
+            _instance = null;
+            AllowEditModeForTests = false;
+        }
+
+        private void OnEnable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+            SceneManager.sceneUnloaded += HandleSceneUnloaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+        }
+
+        private void HandleSceneUnloaded(Scene unloadedScene)
+        {
+            ClearAllCasts();
+        }
+
         private void OnDestroy()
         {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
             ClearAllCasts();
             if (_instance == this)
                 _instance = null;
@@ -415,7 +445,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 _active.RemoveAt(i);
             }
 
-            float groundY = explicitGroundY ?? Mathf.Min(casterPos.y, centerPos.y);
+            float groundY = explicitGroundY.HasValue ? explicitGroundY.Value : Mathf.Min(casterPos.y, centerPos.y);
+            if (!explicitGroundY.HasValue && VfxGroundAlign.TrySampleGround(centerPos + Vector3.up * 1.4f, out Vector3 hitPt, out _))
+                groundY = hitPt.y;
             Vector3 dir = centerPos - casterPos;
             dir.y = 0f;
             if (dir.sqrMagnitude < 0.0001f)

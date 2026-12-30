@@ -248,6 +248,13 @@ namespace PlanetDiscover.Presentation.Dream
             LoadingSceneReadyGate.Release(this);
             if (LoadingPreloadDirector.Instance != null) LoadingPreloadDirector.Instance.UnregisterSource(this);
             if (_profile != null) DreamWorldBuilder.Kill(_profile);
+            if (_envCube != null)
+            {
+                if (RenderSettings.customReflectionTexture == _envCube)
+                    RenderSettings.customReflectionTexture = null;
+                DreamWorldBuilder.Kill(_envCube);
+                _envCube = null;
+            }
             if (World != null && World.WaterMaterial != null) DreamWorldBuilder.Kill(World.WaterMaterial);
             DreamMaterials.ReleaseAll();
         }
@@ -1420,7 +1427,15 @@ namespace PlanetDiscover.Presentation.Dream
                 }
                 PushDreamChestToLootFeed(rw);
                 string name = L(rare ? DreamLines.ChestRare : DreamLines.ChestOpened);
-                string item = string.IsNullOrEmpty(rw.ItemId) ? "" : $" · {rw.ItemCount}× {rw.ItemId}";
+                string itemDisplay = "";
+                if (!string.IsNullOrEmpty(rw.ItemId))
+                {
+                    var itemDef = PlanetDiscover.Core.Items.ItemCatalog.Get(rw.ItemId);
+                    itemDisplay = itemDef != null
+                        ? PlanetDiscover.Core.Localization.HistoricalInventoryLocalization.GetItemName(itemDef, GameSettingsManager.CurrentLanguage)
+                        : PlanetDiscover.Core.Localization.GroundLootLocalizationCatalog.TranslateItemNameReadOnly(rw.ItemId, GameSettingsManager.CurrentLanguage);
+                }
+                string item = string.IsNullOrEmpty(itemDisplay) ? "" : $" · {rw.ItemCount}× {itemDisplay}";
                 _hud?.Toast($"{name}: +{rw.Gold} {(_pt ? "Soberanos" : "Sovereigns")} · +{rw.CrystalDust} {(_pt ? "Pó de Estrela" : "Star Dust")}{item}", 4f);
             }
             else _hud?.ShowLine(L(DreamLines.CocoonLine), 6f);

@@ -414,18 +414,23 @@ namespace PlanetDiscover.Core.Combat
             float rx = fz, rz = -fx; // direita no sistema Unity XZ (left-handed: up×fwd)
 
             float fwd = spec.ForwardMeters;
-            if (distToTarget > 0.01f && fwd > 0f)
+            float allowed = float.PositiveInfinity;
+            if (distToTarget > 0.01f)
             {
-                float allowed = Math.Max(0f, distToTarget - Math.Max(0.8f, minStopDist));
+                allowed = Math.Max(0f, distToTarget - Math.Max(0.8f, minStopDist));
                 if (fwd > allowed) fwd = allowed;
             }
 
             float right = spec.RightMeters;
             if (spec.OrbitTarget && distToTarget > 0.2f && Math.Abs(right) > 0.01f)
             {
-                float projected = (float)Math.Sqrt(distToTarget * distToTarget + right * right);
+                float forwardOffset = distToTarget - fwd;
+                float projected = (float)Math.Sqrt(forwardOffset * forwardOffset + right * right);
                 if (maxOrbitDist > 0.5f && projected > maxOrbitDist)
+                {
                     fwd += Math.Min(0.45f, projected - maxOrbitDist);
+                    if (distToTarget > 0.01f && fwd > allowed) fwd = allowed;
+                }
             }
 
             float[] sideSigns = Math.Abs(right) > 0.001f ? new[] { 1f, -1f } : new[] { 1f };

@@ -85,6 +85,7 @@ namespace PlanetDiscover.Core.SquadBattle
             FrameEvents.Clear();
             if (Paused) return;
             _accumulator += Math.Min(0.25f, Math.Max(0f, realDeltaSeconds)) * TimeScale;
+            _accumulator = Math.Min(_accumulator, SquadBattleSim.FixedStep * 12f);
             int guard = 0;
             while (_accumulator >= SquadBattleSim.FixedStep && guard++ < 12)
             {

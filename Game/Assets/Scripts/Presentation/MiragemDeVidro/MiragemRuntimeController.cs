@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Input;
@@ -257,6 +259,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 TickHeroLocomotionAndGroundClick(dt);
                 TickLucienCompanionFollowAndStrike(dt);
                 TickCombatAndEnemies(dt);
+                TickDilemmaHordeCompletionParity();
                 TickPlanetaryMonsters(dt, uiBlocked: ShouldHideCombatTargetOverlays);
                 TickInteractionProximityAndPrompt(dt);
             }
@@ -1004,9 +1007,13 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             }
 
             _progress.DilemmaChoice = choice;
-            if (choice == MiragemDilemmaChoice.ShortcutCauterize && _session != null)
+            ChapterConsequenceStance stance;
+            bool canPayBonus = choice != MiragemDilemmaChoice.ShortcutCauterize || _session?.PlayerSquad != null;
+            bool paidBonus = _session != null && canPayBonus && _session.TryMarkDilemmaRewardPaid(5);
+            if (choice == MiragemDilemmaChoice.ShortcutCauterize)
             {
-                if (_session.PlayerSquad != null)
+                stance = ChapterConsequenceStance.ShortcutAtCost;
+                if (paidBonus)
                 {
                     bool spilloverApplied = false;
                     for (int i = 0; i < _session.PlayerSquad.Count; i++)
@@ -1019,24 +1026,109 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     }
                 }
             }
-            else if (choice == MiragemDilemmaChoice.CompassionBlindSpot && _session != null)
-                _session.CrystalDust += 140;
-            else if (choice == MiragemDilemmaChoice.ThirdWaySynapticCut && _session != null)
-                _session.CrystalDust += 115;
+            else if (choice == MiragemDilemmaChoice.CompassionBlindSpot)
+            {
+                stance = ChapterConsequenceStance.CompassionBrutalHorde;
+                if (paidBonus) _session.CrystalDust += 140;
+            }
+            else
+            {
+                stance = ChapterConsequenceStance.AwakenedThirdWay;
+                if (paidBonus) _session.CrystalDust += 115;
+            }
+
+            if (_session?.MainStory != null)
+            {
+                if (_session.MainStory.CurrentChapterIndex == 5)
+                    _session.MainStory.SelectedChapterStance = stance;
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(_session.MainStory, 5, stance);
+            }
 
             SpawnDilemmaHordeReinforcementsIfNeeded();
+            if (_session?.MainStory != null && _session.MainStory.CurrentChapterIndex == 5)
+            {
+                if (stance == ChapterConsequenceStance.AwakenedThirdWay && !HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+                else if (stance == ChapterConsequenceStance.CompassionBrutalHorde
+                    && _dilemmaHordeSpawned
+                    && HasAnySpawnedDilemmaWaveEnemy()
+                    && !HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+            }
             PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
             CloseNarrativeModal();
 
+            string shortcutSuffixPt = paidBonus ? "(+300 XP)" : "(bônus já resgatado)";
+            string shortcutSuffixEn = paidBonus ? "(+300 XP)" : "(bonus already claimed)";
             string msg = choice == MiragemDilemmaChoice.ThirdWaySynapticCut
                 ? Tr("✦ TERCEIRA VIA ATIVADA! Corte Sináptico libertou o Noviço Elien e enfraqueceu o Selo do Ponto Cego!",
                      "✦ THIRD WAY ACTIVATED! Synaptic Cut freed Novice Elien and weakened the Blind-Spot Seal!")
                 : choice == MiragemDilemmaChoice.CompassionBlindSpot
                     ? Tr("PROVAÇÃO DO PONTO CEGO! Elien está a salvo — horda psíquica detectada na Antecâmara (NE)!",
                          "BLIND-SPOT TRIAL! Elien is safe — psychic horde detected at the Antechamber (NE)!")
-                    : Tr("CAUTERIZAÇÃO CONCLUÍDA (+300 XP). O vínculo do Oráculo foi rompido à força.",
-                         "CAUTERIZATION COMPLETE (+300 XP). The Oracle's bond was violently severed.");
+                    : Tr($"CAUTERIZAÇÃO CONCLUÍDA {shortcutSuffixPt}. O vínculo do Oráculo foi rompido à força.",
+                         $"CAUTERIZATION COMPLETE {shortcutSuffixEn}. The Oracle's bond was violently severed.");
             ShowToast(msg, 4.6f);
+        }
+
+        public bool HasAliveDilemmaWaveEnemies()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        public int CountAliveDilemmaWaveEnemies()
+        {
+            int count = 0;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    count++;
+            }
+            return count;
+        }
+
+        private bool HasAnySpawnedDilemmaWaveEnemy()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        private void TickDilemmaHordeCompletionParity()
+        {
+            if (_session?.MainStory == null || _progress == null) return;
+            if (_progress.DilemmaChoice == MiragemDilemmaChoice.None) return;
+            if (_session.MainStory.CurrentChapterIndex != 5 || _session.MainStory.ChapterHordeCleared) return;
+            if (_progress.DilemmaChoice == MiragemDilemmaChoice.ThirdWaySynapticCut)
+            {
+                if (!HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+                return;
+            }
+            if (_progress.DilemmaChoice == MiragemDilemmaChoice.CompassionBlindSpot
+                && _dilemmaHordeSpawned
+                && HasAnySpawnedDilemmaWaveEnemy()
+                && !HasAliveDilemmaWaveEnemies())
+            {
+                _session.MainStory.ChapterHordeCleared = true;
+                ShowToast(Tr(
+                    "Horda do dilema derrotada! Provação concluída — o Cristal do Futuro poderá ser reivindicado após o chefe.",
+                    "Dilemma horde cleared! Trial complete — the Future Crystal can be claimed after defeating the boss."), 4.4f);
+                _questTracker?.Refresh(_session);
+            }
         }
 
         private void HandleChessPieceInteraction(MiragemInteractKind kind)
@@ -1229,6 +1321,14 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 ShowToast(Tr("Derrote o Parasita Psíquico da Noite Eterna primeiro!", "Defeat the Psychic Parasite of Eternal Night first!"), 3.2f);
                 return;
             }
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(Tr(
+                    $"Horda do dilema ainda ativa! Derrote os {left} inimigos restantes primeiro.",
+                    $"Dilemma horde still active! Defeat the remaining {left} enemies first."), 3.6f);
+                return;
+            }
             if (_progress.CrystalClaimed) return;
 
             _progress.CrystalClaimed = true;
@@ -1236,7 +1336,14 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (_world?.FutureCrystalAltarRoot != null)
                 _world.FutureCrystalAltarRoot.SetActive(false);
 
-            _session?.CompleteChapter05MiragemDeVidro(out _);
+            if (_session != null)
+            {
+                if (_session.MainStory != null && _session.MainStory.CurrentChapterIndex == 5 && _progress.DilemmaChoice != MiragemDilemmaChoice.None)
+                    _session.MainStory.ChapterHordeCleared = true;
+                _session.CompleteChapter05MiragemDeVidro(out _);
+                if (_session.Journey == null || (!_session.Journey.CosmicAct06Completed && !_session.Journey.Chapter06Completed))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act6Id;
+            }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
@@ -1341,6 +1448,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             PersistProgress();
             if (_session != null)
             {
+                if (_progress != null && (_progress.Chapter05Completed || _progress.CrystalClaimed)
+                    && (_session.Journey == null || (!_session.Journey.CosmicAct06Completed && !_session.Journey.Chapter06Completed)))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act6Id;
                 _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
                 KharDunSceneRuntimeController.SharedPhase1Session = _session;
             }

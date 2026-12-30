@@ -570,7 +570,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _guardianHitRingGo.transform.localScale = new Vector3(3.2f, 1f, 3.2f);
             _guardianHitRingGo.SetActive(false);
 
-            AttachInteractable(_guardianGo, SecretPlanetInteractKind.Guardian, $"guardian_{CurrentSpec.PlanetId}", CurrentSpec.GuardianNamePt, CurrentSpec.GuardianNameEn, 6.2f);
+            if (!GuardianDefeated)
+                AttachInteractable(_guardianGo, SecretPlanetInteractKind.Guardian, $"guardian_{CurrentSpec.PlanetId}", CurrentSpec.GuardianNamePt, CurrentSpec.GuardianNameEn, 6.2f);
 
             // 3. Portal Orbital de retorno ao Espaço / Mapa Estelar [F]
             float portalY = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, CurrentSpec.OrbitalPortalX, CurrentSpec.OrbitalPortalZ);
@@ -1676,12 +1677,13 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             TickGuardianCombat(dt);
 
             var kb = Keyboard.current;
+            bool gameplayKeysBlocked = UIInputBlocker.AreGameplayKeysBlocked || GameInputBindings.IsTextInputFocused();
             if (!IsUiBlockingMovement)
             {
                 TickCameraOrbitInput();
                 TickLocomotion(dt);
-                TickInteraction(dt, kb);
-                if (!GuardianDefeated && kb != null)
+                TickInteraction(dt, gameplayKeysBlocked ? null : kb);
+                if (!GuardianDefeated && !gameplayKeysBlocked && kb != null)
                 {
                     if (kb.spaceKey.wasPressedThisFrame) PerformStrike();
                     if (kb.eKey.wasPressedThisFrame) PerformResonanceBurst();
@@ -2093,10 +2095,14 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (GuardianHp <= 0)
             {
                 GuardianDefeated = true;
+                RemoveGuardianInteractable();
                 MysticAudioRuntimeService.PlayMonster(guardianSfxId, PlanetDiscover.Core.Audio.MysticMonsterAction.Death, guardianPos, 1.0f);
                 bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(CurrentSpec.PlanetId);
                 if (firstDefeat)
+                {
                     GrantGuardianRewards();
+                    _session?.TrySaveAtCheckpoint(out _, out _);
+                }
                 if (_guardianTelegraphRingGo != null) _guardianTelegraphRingGo.SetActive(false);
                 if (_guardianTelegraphFillGo != null) _guardianTelegraphFillGo.SetActive(false);
                 if (_guardianHitRingGo != null) _guardianHitRingGo.SetActive(false);
@@ -2119,6 +2125,24 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 _statusLineEn = isBurst
                     ? $"Cosmic Resonance hit {CurrentSpec.GuardianNameEn}: -{dmg} HP."
                     : $"Strike hit {CurrentSpec.GuardianNameEn}: -{dmg} HP.";
+            }
+        }
+
+        private void RemoveGuardianInteractable()
+        {
+            for (int i = _interactables.Count - 1; i >= 0; i--)
+            {
+                var st = _interactables[i];
+                if (st == null || st.Kind == SecretPlanetInteractKind.Guardian)
+                {
+                    if (st != null)
+                    {
+                        st.enabled = false;
+                        if (_nearestInteractable == st)
+                            _nearestInteractable = null;
+                    }
+                    _interactables.RemoveAt(i);
+                }
             }
         }
 
@@ -2156,6 +2180,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 return false;
             }
 
+            bool wasClaimed = AltarClaimed;
             bool newlyGranted = false;
             if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId) && _session != null)
             {
@@ -2197,6 +2222,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             AltarClaimed = true;
             _session?.NotifyStateChanged();
+            if (newlyGranted || !wasClaimed)
+                _session?.TrySaveAtCheckpoint(out _, out _);
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 1.0f);
 
             string title = LocalizationCatalog.T(CurrentSpec.AltarTitlePt, CurrentSpec.AltarTitleEn);
@@ -2246,7 +2273,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             CloseModal();
             _conquestLaunched = true;
             SquadAiDifficulty diff = CurrentSpec.PlanetTier >= 4 ? SquadAiDifficulty.Hard : SquadAiDifficulty.Normal;
-            SquadBattleLauncher.LaunchPlanetaryConquest(
+            bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
                 _session,
                 CurrentSpec.PlanetId,
                 IsEnglish ? CurrentSpec.DisplayNameEn : CurrentSpec.DisplayNamePt,
@@ -2260,6 +2287,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         : (IsEnglish ? "Returned from planetary conquest." : "Retornou da Conquista Planetária."), 4.0f);
                 },
                 onShowToast: (msg, _, dur) => ShowToast(msg, dur));
+            if (!launched || !SquadBattleLauncher.IsActive)
+                _conquestLaunched = false;
         }
 
         public void ReturnToSpaceOrStarMap()
@@ -2485,7 +2514,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     _guardianTelegraphBarFill.color = new Color(0.46f, 0.26f, 0.56f, 0.85f);
                     _guardianTelegraphText.text = en
                         ? $"Skill: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)"
-                        : $"Tecnica: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)";
+                        : $"Técnica: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)";
                 }
             }
 
@@ -2591,19 +2620,19 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             switch (CurrentSpec?.PlanetId)
             {
                 case "planet_secret_aether":
-                    pt = "Pulso de Eter Rupturado";
+                    pt = "Pulso de Éter Rupturado";
                     en = "Shattered Aether Pulse";
                     break;
                 case "cosmos_planet_14":
-                    pt = "Erupcao de Basalto Magmatico";
+                    pt = "Erupção de Basalto Magmático";
                     en = "Magma Basalt Eruption";
                     break;
                 case "cosmos_planet_17":
-                    pt = "Sopro de Cristal Draconico";
+                    pt = "Sopro de Cristal Dracônico";
                     en = "Draconic Crystal Breath";
                     break;
                 case "cosmos_planet_19":
-                    pt = "Sobrecarga da Forja Eterea";
+                    pt = "Sobrecarga da Forja Etérea";
                     en = "Ether Forge Overload";
                     break;
                 case "cosmos_planet_25":
@@ -2611,7 +2640,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     en = "Star Throne Judgment";
                     break;
                 default:
-                    pt = "Pulso de Ressonancia";
+                    pt = "Pulso de Ressonância";
                     en = "Resonance Pulse";
                     break;
             }

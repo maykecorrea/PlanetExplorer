@@ -120,14 +120,29 @@ namespace PlanetDiscover.Presentation.UI
             TryInstantUpgradeSkillFromTree(node);
         }
 
+        private CombatUnitState _hotbarBadgePoolUnit;
+        private int _hotbarBadgePoolFrame = -1;
+        private List<ArcanaSkillEntry> _hotbarBadgePool;
+
+        private List<ArcanaSkillEntry> GetCachedHotbarPoolForBadges()
+        {
+            int frame = Time.frameCount;
+            if (!ReferenceEquals(_hotbarBadgePoolUnit, _unit) || _hotbarBadgePoolFrame != frame || _hotbarBadgePool == null)
+            {
+                _hotbarBadgePoolUnit = _unit;
+                _hotbarBadgePoolFrame = frame;
+                _hotbarBadgePool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _, out _);
+            }
+            return _hotbarBadgePool;
+        }
+
         /// <summary>Selo da hotkey (1–8) no canto do nó aprendido + dica no tooltip.</summary>
         private void AddSkillNodeHotkeyBadge(VisualElement nodeBox, SkillTreeNodeDefinition node)
         {
             if (nodeBox == null || node == null || _unit == null) return;
             if (SkillTreeSystem.GetRank(_unit, node.SkillId) <= 0) return;
-            var pool = ClassSkillBarAndCooldownSystem.ResolveSkillPool(_unit, null, out _, out _, out int primaryCount);
+            var pool = GetCachedHotbarPoolForBadges();
             if (SkillHotbarBindings.IndexOfSkill(pool, node.SkillId) < 0) return;
-            SkillHotbarBindings.Sync(_unit, pool, primaryCount);
             nodeBox.tooltip = (nodeBox.tooltip ?? "") + "\n" + HL("hotbar.assign.hint");
 
             int slot = SkillHotbarBindings.FindSlot(_unit, node.SkillId);
@@ -347,7 +362,7 @@ namespace PlanetDiscover.Presentation.UI
 
             tile.RegisterCallback<PointerEnterEvent>(_ => SetBorderColor(box.style, CosmicTheme.Cyan));
             tile.RegisterCallback<PointerLeaveEvent>(_ => SetBorderColor(box.style, idle));
-            tile.RegisterCallback<PointerDownEvent>(evt =>
+            tile.RegisterCallback<ClickEvent>(evt =>
             {
                 if (evt.button != 0) return;
                 evt.StopPropagation();

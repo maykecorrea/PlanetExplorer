@@ -19,12 +19,14 @@ namespace PlanetDiscover.Core.SquadBattle
     public sealed class TerraNovaRtsTutorialState
     {
         private bool _justCompleted;
+        private int _pendingQueuedMiners;
 
         public TerraNovaTutorialStep Step { get; private set; } = TerraNovaTutorialStep.Step1_BuildBase;
         public bool Skipped { get; private set; }
         public bool BaseEstablished { get; private set; }
         public int MinersBuilt { get; private set; }
         public int MinersQueuedInStep { get; private set; }
+        public int MinersCompletedInStep { get; private set; }
         public int MineralsDelivered { get; private set; }
         public int MetalsDelivered { get; private set; }
         public int OrganicDelivered { get; private set; }
@@ -167,9 +169,11 @@ namespace PlanetDiscover.Core.SquadBattle
                             ? LocalizationCatalog.T("Base Principal [OK]", "Main Base [OK]")
                             : LocalizationCatalog.T("Base Principal: 0/1", "Main Base: 0/1");
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
-                        string mOk = MinersQueuedInStep >= 1
+                        string mOk = MinersCompletedInStep >= 1
                             ? LocalizationCatalog.T("Minerador [OK]", "Miner [OK]")
-                            : LocalizationCatalog.T($"Minerador {MinersQueuedInStep}/1", $"Miner {MinersQueuedInStep}/1");
+                            : (_pendingQueuedMiners > 0
+                                ? LocalizationCatalog.T($"Minerador (fila {_pendingQueuedMiners})", $"Miner (queued {_pendingQueuedMiners})")
+                                : LocalizationCatalog.T($"Minerador {MinersCompletedInStep}/1", $"Miner {MinersCompletedInStep}/1"));
                         string minOk = MineralsDeliveredInStep > 0
                             ? LocalizationCatalog.T("Cristal [OK]", "Crystal [OK]")
                             : LocalizationCatalog.T("Cristal ...", "Crystal ...");
@@ -208,13 +212,46 @@ namespace PlanetDiscover.Core.SquadBattle
                 AdvanceTo(TerraNovaTutorialStep.Step2_BuildMinersAndGather);
         }
 
+        /// <summary>Registra um minerador adicionado à fila sem liberar conclusão do Passo 2 antes de concluir.</summary>
+        public void NotifyMinerQueued()
+        {
+            if (Step != TerraNovaTutorialStep.Step2_BuildMinersAndGather) return;
+            _pendingQueuedMiners++;
+            MinersQueuedInStep++;
+        }
+
         public void NotifyMinerBuilt()
         {
             MinersBuilt++;
             if (Step == TerraNovaTutorialStep.Step2_BuildMinersAndGather)
             {
-                MinersQueuedInStep++;
+                MinersCompletedInStep++;
+                if (_pendingQueuedMiners > 0) _pendingQueuedMiners--;
+                else MinersQueuedInStep++;
                 CheckStep2Completion();
+            }
+        }
+
+        /// <summary>Reverte um minerador cancelado da fila (ou contagem de Passo 2) impedindo bypass por fila+cancelamento.</summary>
+        public void NotifyMinerCancelled()
+        {
+            if (Step == TerraNovaTutorialStep.Step2_BuildMinersAndGather)
+            {
+                if (_pendingQueuedMiners > 0)
+                {
+                    _pendingQueuedMiners--;
+                    if (MinersQueuedInStep > 0) MinersQueuedInStep--;
+                    return;
+                }
+                if (MinersQueuedInStep > 0) MinersQueuedInStep--;
+                if (MinersCompletedInStep > 0) MinersCompletedInStep--;
+                MinersBuilt = Math.Max(0, MinersBuilt - 1);
+                return;
+            }
+            if (Step < TerraNovaTutorialStep.Completed)
+            {
+                if (_pendingQueuedMiners > 0) { _pendingQueuedMiners--; return; }
+                MinersBuilt = Math.Max(0, MinersBuilt - 1);
             }
         }
 
@@ -253,7 +290,7 @@ namespace PlanetDiscover.Core.SquadBattle
         private void CheckStep2Completion()
         {
             if (Step != TerraNovaTutorialStep.Step2_BuildMinersAndGather) return;
-            if (MinersQueuedInStep >= 1 && MineralsDeliveredInStep > 0 && MetalsDeliveredInStep > 0 && OrganicDeliveredInStep > 0)
+            if (MinersCompletedInStep >= 1 && MineralsDeliveredInStep > 0 && MetalsDeliveredInStep > 0 && OrganicDeliveredInStep > 0)
                 AdvanceTo(TerraNovaTutorialStep.Step3_TrainSoldiers);
         }
 
@@ -267,6 +304,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 BaselineMetalsDelivered = MetalsDelivered;
                 BaselineOrganicDelivered = OrganicDelivered;
                 MinersQueuedInStep = 0;
+                MinersCompletedInStep = 0;
+                _pendingQueuedMiners = 0;
             }
             else if (next == TerraNovaTutorialStep.Completed)
             {

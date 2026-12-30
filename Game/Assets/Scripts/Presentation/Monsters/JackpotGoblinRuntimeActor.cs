@@ -129,7 +129,9 @@ namespace PlanetDiscover.Presentation.Monsters
         private float _idleWaitElapsed;
         private float _hitFlashTimer;
         private float _stumbleTimer;
-        private float _trailSparkTimer;
+        private static int _spawnSeq;
+        private Func<Vector3, bool> _forbiddenZoneCheck;
+        private Transform[] _allyTransforms;
         private bool _urgentNotified;
         private bool _aggroed;
         private Light _beaconLight;
@@ -150,7 +152,9 @@ namespace PlanetDiscover.Presentation.Monsters
             Func<Vector3, bool> walkableCheck,
             Action<string, float> toastCallback,
             bool isEnglish,
-            Func<Vector3, Vector3, bool> navCanMove = null)
+            Func<Vector3, Vector3, bool> navCanMove = null,
+            Func<Vector3, bool> forbiddenZoneCheck = null,
+            Transform[] allyTransforms = null)
         {
             if (!scene.IsValid()) return null;
             var existing = ActiveInScene(scene);
@@ -160,7 +164,7 @@ namespace PlanetDiscover.Presentation.Monsters
             SceneManager.MoveGameObjectToScene(root, scene);
 
             var actor = root.AddComponent<JackpotGoblinRuntimeActor>();
-            actor.Initialize(scene, landingPos, heroTransform, mapLevel, groundYSampler, walkableCheck, toastCallback, isEnglish, navCanMove);
+            actor.Initialize(scene, landingPos, heroTransform, mapLevel, groundYSampler, walkableCheck, toastCallback, isEnglish, navCanMove, forbiddenZoneCheck, allyTransforms);
             return actor;
         }
 
@@ -173,7 +177,9 @@ namespace PlanetDiscover.Presentation.Monsters
             Func<Vector3, bool> walkableCheck,
             Action<string, float> toastCallback,
             bool isEnglish,
-            Func<Vector3, Vector3, bool> navCanMove)
+            Func<Vector3, Vector3, bool> navCanMove,
+            Func<Vector3, bool> forbiddenZoneCheck,
+            Transform[] allyTransforms)
         {
             _registeredScene = scene;
             _registered = true;
@@ -183,12 +189,15 @@ namespace PlanetDiscover.Presentation.Monsters
             MaxHp = JackpotGoblinRules.ComputeMaxHpForLevel(Level);
             Hp = MaxHp;
             Alive = true;
-            SpawnId = "jackpot_" + System.Environment.TickCount;
-            _lootSeed = unchecked(System.Environment.TickCount ^ Mathf.RoundToInt(landingPos.x * 37f) ^ Mathf.RoundToInt(landingPos.z * 71f));
+            int seq = System.Threading.Interlocked.Increment(ref _spawnSeq);
+            SpawnId = $"jackpot_{seq}_{Guid.NewGuid().ToString("N").Substring(0, 6)}";
+            _lootSeed = unchecked(Guid.NewGuid().GetHashCode() ^ (seq * 7919) ^ Mathf.RoundToInt(landingPos.x * 37f) ^ Mathf.RoundToInt(landingPos.z * 71f));
             _heroTransform = heroTransform;
             _groundYSampler = groundYSampler;
             _walkableCheck = walkableCheck;
             _navCanMove = navCanMove;
+            _forbiddenZoneCheck = forbiddenZoneCheck;
+            _allyTransforms = allyTransforms;
             _toastCallback = toastCallback;
             _isEnglish = isEnglish;
             RemainingSeconds = JackpotGoblinRules.DurationSeconds;
@@ -707,14 +716,76 @@ namespace PlanetDiscover.Presentation.Monsters
             }
         }
 
+        private Vector3 ResolveNearestThreatPosition(Vector3 pos)
+        {
+            Vector3 threatPos = _heroTransform != null ? _heroTransform.position : (pos - _fleeDir * 8f);
+            float bestDistSq = _heroTransform != null
+                ? new Vector2(threatPos.x - pos.x, threatPos.z - pos.z).sqrMagnitude
+                : float.PositiveInfinity;
+
+            if (_allyTransforms != null)
+            {
+                for (int i = 0; i < _allyTransforms.Length; i++)
+                {
+                    var ally = _allyTransforms[i];
+                    if (ally == null || !ally.gameObject.activeInHierarchy) continue;
+                    Vector3 ap = ally.position;
+                    float dSq = new Vector2(ap.x - pos.x, ap.z - pos.z).sqrMagnitude;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        threatPos = ap;
+                    }
+                }
+            }
+            return threatPos;
+        }
+
+        private bool IsBlockedByAllyBody(Vector3 from, Vector3 to, bool checkPointOnly)
+        {
+            float combinedR = BodyRadius + CharacterBodyConflictRules.HeroBodyRadius;
+            if (_heroTransform != null)
+            {
+                Vector3 hp = _heroTransform.position;
+                if (checkPointOnly)
+                {
+                    float dx = to.x - hp.x, dz = to.z - hp.z;
+                    if (dx * dx + dz * dz < combinedR * combinedR) return true;
+                }
+                else if (CharacterBodyConflictRules.StepPenetratesBody(from.x, from.z, to.x, to.z, hp.x, hp.z, combinedR))
+                {
+                    return true;
+                }
+            }
+            if (_allyTransforms != null)
+            {
+                for (int i = 0; i < _allyTransforms.Length; i++)
+                {
+                    var ally = _allyTransforms[i];
+                    if (ally == null || !ally.gameObject.activeInHierarchy) continue;
+                    Vector3 ap = ally.position;
+                    if (checkPointOnly)
+                    {
+                        float dx = to.x - ap.x, dz = to.z - ap.z;
+                        if (dx * dx + dz * dz < combinedR * combinedR) return true;
+                    }
+                    else if (CharacterBodyConflictRules.StepPenetratesBody(from.x, from.z, to.x, to.z, ap.x, ap.z, combinedR))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         private void TickFleeing(float dt)
         {
             Vector3 pos = transform.position;
-            Vector3 heroPos = _heroTransform != null ? _heroTransform.position : (pos - _fleeDir * 8f);
+            Vector3 threatPos = ResolveNearestThreatPosition(pos);
 
             var best = JackpotGoblinRules.ChooseBestFleeDirection(
                 pos.x, pos.z,
-                heroPos.x, heroPos.z,
+                threatPos.x, threatPos.z,
                 _fleeDir.x, _fleeDir.z,
                 (x, z) => IsFleeProbeClear(pos, x, z));
 
@@ -785,18 +856,14 @@ namespace PlanetDiscover.Presentation.Monsters
             {
                 _beaconLight.intensity = 3.0f + Mathf.Sin(_animClock * 8f) * 0.6f + (_hitFlashTimer > 0f ? 2.5f : 0f);
             }
-
-            _trailSparkTimer += dt;
-            if (_trailSparkTimer >= 0.45f)
-            {
-                _trailSparkTimer = 0f;
-            }
         }
 
         private bool IsFleeProbeClear(Vector3 origin, float x, float z)
         {
             Vector3 probe = new Vector3(x, origin.y, z);
+            if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(probe)) return false;
             if (!CanOccupyWorldPoint(probe, origin.y)) return false;
+            if (IsBlockedByAllyBody(origin, probe, checkPointOnly: false)) return false;
             if (_navCanMove != null && !_navCanMove(origin, probe)) return false;
             Vector3 rayA = origin + Vector3.up * 0.85f;
             Vector3 rayB = new Vector3(x, origin.y + 0.85f, z);
@@ -867,6 +934,7 @@ namespace PlanetDiscover.Presentation.Monsters
 
         private bool CanOccupyWorldPoint(Vector3 pos, float fallbackY)
         {
+            if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(pos)) return false;
             if (!IsWalkableXZ(pos.x, pos.z)) return false;
             float gy = SampleGround(pos, fallbackY);
             if (Mathf.Abs(gy - fallbackY) > MaxStepHeightDelta) return false;
@@ -875,6 +943,8 @@ namespace PlanetDiscover.Presentation.Monsters
 
         private bool CanStepBetween(Vector3 from, Vector3 to, bool checkHeroBody)
         {
+            if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(to) && !_forbiddenZoneCheck(from))
+                return false;
             if (_navCanMove != null && !_navCanMove(from, to)) return false;
             if (!IsWalkableXZ(to.x, to.z)) return false;
             float gy = SampleGround(to, from.y);
@@ -896,15 +966,8 @@ namespace PlanetDiscover.Presentation.Monsters
                     return false;
             }
 
-            if (checkHeroBody && _heroTransform != null)
-            {
-                float combinedR = BodyRadius + CharacterBodyConflictRules.HeroBodyRadius;
-                if (CharacterBodyConflictRules.StepPenetratesBody(
-                    from.x, from.z, to.x, to.z,
-                    _heroTransform.position.x, _heroTransform.position.z,
-                    combinedR))
-                    return false;
-            }
+            if (checkHeroBody && IsBlockedByAllyBody(from, to, checkPointOnly: false))
+                return false;
 
             return true;
         }
@@ -925,6 +988,7 @@ namespace PlanetDiscover.Presentation.Monsters
                 {
                     Vector3 dir = Quaternion.Euler(0f, PortalCandidateAnglesDeg[i], 0f) * baseDir;
                     Vector3 cand = origin + dir * dist;
+                    if (_forbiddenZoneCheck != null && _forbiddenZoneCheck(cand)) continue;
                     if (!IsWalkableXZ(cand.x, cand.z)) continue;
                     float py = SampleGround(cand, origin.y);
                     if (Mathf.Abs(py - origin.y) > 1.8f) continue;
@@ -1022,7 +1086,22 @@ namespace PlanetDiscover.Presentation.Monsters
 
         public void ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element, RelativeArc? attackArc = null)
         {
-            ApplyDamage(rawDamage, isCrit);
+            int dealt = ApplyDamage(rawDamage, isCrit);
+            if (dealt > 0)
+            {
+                var kind = FloatingDamageNumberSystem.ResolveKindFromHit(skillTag, element, forceMagicStat: element != ElementType.Physical);
+                Vector3 headAnchor = transform.position + Vector3.up * (VisualHeightMeters + 0.25f);
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(
+                    headAnchor,
+                    dealt,
+                    kind,
+                    isCrit,
+                    isHeadshot: false,
+                    customLabel: null,
+                    mergeTicks: false,
+                    attackArc: attackArc,
+                    anchorIsFeet: false);
+            }
         }
 
         public void ResetBossEncounterState() { }

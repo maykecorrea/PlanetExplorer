@@ -160,7 +160,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                bool engaged = IsEngagedState(e) && IsAlive(e);
+                bool engaged = !e.IsJackpotGoblin && IsEngagedState(e) && IsAlive(e);
                 if (engaged && !e.WasEngaged)
                 {
                     e.WasEngaged = true;
@@ -205,7 +205,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 ep = _scene.ExtraAllyTransform.position;
                 _steerAgents.Add(new SteerAgent(ep.x, ep.z, PartyBodyRadius, false));
             }
-            if (_boss != null && _boss.T != null && IsAlive(_boss))
+            if (_boss != null && _boss.T != null && IsAlive(_boss) && !(_boss.Boss?.Brain?.IsVanishedInSpecial ?? false))
             {
                 Vector3 bp = _boss.T.position;
                 _steerAgents.Add(new SteerAgent(bp.x, bp.z, BossBodyRadius, false));
@@ -479,7 +479,7 @@ namespace PlanetDiscover.Presentation
         private void TriggerSocialAggro(WorldEnemy caller)
         {
             var nav = Nav;
-            if (nav == null || caller == null || caller.T == null || _heroDeathTimer > 0f) return;
+            if (nav == null || caller == null || caller.T == null || caller.IsJackpotGoblin || _heroDeathTimer > 0f) return;
             if (!ResolveEnemySlotTarget(caller, out EnemyPriorityTargetKind targetKind, out Vector3 targetPos, out Transform targetTf, out string targetUnitId))
                 return;
             if (targetKind == EnemyPriorityTargetKind.Hero && HeroInvisibleToSight())
@@ -804,7 +804,7 @@ namespace PlanetDiscover.Presentation
                 gridBlockedOrDeflected = true;
             }
             // Mesmo sem _nav (ou se o grid bloqueou o passo), aplica colisao/slide com tangentes e escape de props solidos.
-            ApplyPropCollisionSlide(e, p.x, p.z, ref nx, ref nz);
+            ApplyPropCollisionSlide(e, p.x, p.z, ref nx, ref nz, dt);
             if (gridBlockedOrDeflected)
             {
                 _lastSlideWasBlocked = true;
@@ -815,7 +815,7 @@ namespace PlanetDiscover.Presentation
             e.Velocity = moved / dt; // deslizou/travou: a velocidade segue o movimento real
             if (moved.sqrMagnitude > 1e-10f)
             {
-                SetEnemyGroundPos(e, nx, nz);
+                SetEnemyGroundPos(e, nx, nz, dt);
                 if (faceMove && moved.sqrMagnitude > 1e-6f && desiredVel.sqrMagnitude <= 0.01f)
                     e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(moved.normalized, Vector3.up), Mathf.Clamp01(dt * turnRate));
             }
@@ -830,13 +830,14 @@ namespace PlanetDiscover.Presentation
         /// estiver sobreposto a um prop/coluna e todos os slides falharem, aplica escape curto via
         /// <see cref="CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ"/> validado por <c>nav.CanMoveWorld</c>.
         /// </summary>
-        private void ApplyPropCollisionSlide(WorldEnemy e, float fromX, float fromZ, ref float nx, ref float nz)
+        private void ApplyPropCollisionSlide(WorldEnemy e, float fromX, float fromZ, ref float nx, ref float nz, float dt = -1f)
         {
             _lastSlideWasBlocked = false;
             _lastSlideOverlapEscaped = false;
             if (e == null) return;
             e.LastSlideWasBlocked = false;
 
+            float effDt = dt >= 0f ? dt : Time.deltaTime;
             float safeR = GetSafeBodyRadius(e);
             float bodyR = Mathf.Clamp(
                 safeR > 0.05f ? safeR : CharacterCollisionSweep.DefaultRadius,
@@ -857,7 +858,7 @@ namespace PlanetDiscover.Presentation
             bool hasZ = Mathf.Abs(ddz) >= 1e-6f;
             if (!hasX && !hasZ)
             {
-                float dtStep = Time.deltaTime > 1e-4f ? Mathf.Clamp(Time.deltaTime * 4.5f, 0.04f, 0.25f) : 0.08f;
+                float dtStep = effDt > 1e-4f ? Mathf.Clamp(effDt * 4.5f, 0.04f, 0.25f) : 0.08f;
                 float escapeGy = Mathf.Max(e.GroundY, SampleEnemyGroundY(e, fromX, fromZ));
                 if (TryApplyPropOverlapEscape(e, fromX, fromZ, escapeGy, bodyR, bodyH, maxStepUp,
                         hero, partner, extraAlly, dtStep, out float ex, out float ez))
@@ -957,7 +958,7 @@ namespace PlanetDiscover.Presentation
 
             float preferredStep = stepLen > 0.01f
                 ? Mathf.Clamp(stepLen, 0.04f, 0.25f)
-                : (Time.deltaTime > 1e-4f ? Mathf.Clamp(Time.deltaTime * 4.5f, 0.04f, 0.25f) : 0.08f);
+                : (effDt > 1e-4f ? Mathf.Clamp(effDt * 4.5f, 0.04f, 0.25f) : 0.08f);
             float curEscapeGy = Mathf.Max(e.GroundY, SampleEnemyGroundY(e, fromX, fromZ));
             if (TryApplyPropOverlapEscape(e, fromX, fromZ, curEscapeGy, bodyR, bodyH, maxStepUp,
                     hero, partner, extraAlly, preferredStep, out float escX, out float escZ))
@@ -1086,7 +1087,7 @@ namespace PlanetDiscover.Presentation
 
         private const float GroundSmoothRate = 18f, GroundSmoothMaxStep = 0.45f;
 
-        private void SetEnemyGroundPos(WorldEnemy e, float nx, float nz)
+        private void SetEnemyGroundPos(WorldEnemy e, float nx, float nz, float dt = -1f)
         {
             float groundY = SampleEnemyGroundY(e, nx, nz);
             e.GroundY = groundY;
@@ -1095,9 +1096,10 @@ namespace PlanetDiscover.Presentation
             // nunca acima do chão por mais que um frame de descida, e quedas/subidas grandes continuam imediatas.
             if (Application.isPlaying)
             {
+                float effDt = dt >= 0f ? dt : Time.deltaTime;
                 float cur = e.T.position.y, d = y - cur;
                 if (Mathf.Abs(d) > 0.01f && Mathf.Abs(d) < GroundSmoothMaxStep)
-                    y = cur + d * (1f - Mathf.Exp(-GroundSmoothRate * Time.deltaTime));
+                    y = cur + d * (1f - Mathf.Exp(-GroundSmoothRate * effDt));
                 if (y > groundY + e.FootOffsetY + 0.04f) y = groundY + e.FootOffsetY + 0.04f; // nunca flutua
             }
             e.T.position = new Vector3(nx, y, nz);
@@ -1275,10 +1277,10 @@ namespace PlanetDiscover.Presentation
                     gridBlocked = true;
                 }
                 // Mesmo sem _nav (ou se o grid bloqueou), valida colisao/slide com tangentes e escape contra props solidos.
-                ApplyPropCollisionSlide(e, p.x, p.z, ref ox, ref oz);
+                ApplyPropCollisionSlide(e, p.x, p.z, ref ox, ref oz, dt);
                 float movedSq = (ox - p.x) * (ox - p.x) + (oz - p.z) * (oz - p.z);
                 if (movedSq < 1e-8f) continue;
-                SetEnemyGroundPos(e, ox, oz);
+                SetEnemyGroundPos(e, ox, oz, dt);
 
                 if (e.HasProgressInit)
                 {

@@ -189,17 +189,31 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 _heroCd = HeroAttackCooldown; heroAttackedNow = true;
                 var dreamJackpot = FindActiveJackpot();
-                if (dreamJackpot != null && dreamJackpot.IsTargetable
-                    && Vector3.Distance(heroPos, dreamJackpot.WorldPosition) <= HeroAttackRange + 1.2f
-                    && AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, dreamJackpot.WorldPosition.y)
-                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, dreamJackpot.WorldPosition, null, dreamJackpot.transform))
-                    dreamJackpot.ApplyDamage(Mathf.RoundToInt(HeroAttackDamage), false);
+                if (dreamJackpot != null && dreamJackpot.IsTargetable)
+                {
+                    Vector3 toJ = dreamJackpot.WorldPosition - heroPos;
+                    toJ.y = 0f;
+                    Vector3 fwdJ = heroForward;
+                    fwdJ.y = 0f;
+                    if (fwdJ.sqrMagnitude < 0.001f) fwdJ = Vector3.forward;
+                    if (toJ.magnitude <= HeroAttackRange + 1.2f
+                        && (toJ.sqrMagnitude <= 0.01f || Vector3.Angle(fwdJ.normalized, toJ.normalized) <= 65f)
+                        && AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, dreamJackpot.WorldPosition.y)
+                        && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, dreamJackpot.WorldPosition, null, dreamJackpot.transform))
+                    {
+                        int dealt = dreamJackpot.ApplyDamage(Mathf.RoundToInt(HeroAttackDamage), false);
+                        if (dealt > 0)
+                            FloatingDamageNumberSystem.Spawn(dreamJackpot.WorldPosition + Vector3.up * 1.45f, dealt, DamagePopupKind.Physical);
+                    }
+                }
                 foreach (var e in _echoes)
                 {
                     if (e.DeathT >= 0f) continue;
                     var to = e.T.position - heroPos; to.y = 0f;
                     if (to.magnitude > HeroAttackRange) continue;
                     if (to.sqrMagnitude > 0.01f && Vector3.Angle(heroForward, to) > 65f) continue;
+                    if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, e.T.position.y)) continue;
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, e.T.position, null, e.T)) continue;
                     e.Hp -= HeroAttackDamage; e.HitFlash = 0.18f; e.Knock = to.normalized * 6f; e.Windup = -1f;
                     if (e.Hp <= 0f) e.DeathT = 0f;
                 }
@@ -219,7 +233,22 @@ namespace PlanetDiscover.Presentation.Dream
                 }
                 var to = heroPos - e.T.position; float y = to.y; to.y = 0f; float d = to.magnitude;
                 Vector3 dir = d > 0.01f ? to / d : e.T.forward;
-                if (e.Knock.sqrMagnitude > 0.01f) { e.T.position += e.Knock * dt; e.Knock = Vector3.MoveTowards(e.Knock, Vector3.zero, 24f * dt); }
+                if (e.Knock.sqrMagnitude > 0.01f)
+                {
+                    Vector3 knockNext = e.T.position + e.Knock * dt;
+                    float? kg = groundAt != null ? groundAt(knockNext + Vector3.up * 2f) : null;
+                    if (kg.HasValue && Mathf.Abs(kg.Value - e.GroundY) < 1.6f)
+                    {
+                        knockNext.y = kg.Value;
+                        e.GroundY = kg.Value;
+                        e.T.position = knockNext;
+                    }
+                    else
+                    {
+                        e.Knock = Vector3.zero;
+                    }
+                    e.Knock = Vector3.MoveTowards(e.Knock, Vector3.zero, 24f * dt);
+                }
                 e.AttackCd -= dt;
                 if (e.Windup >= 0f)
                 {
@@ -274,6 +303,18 @@ namespace PlanetDiscover.Presentation.Dream
             }
         }
 
+        /// <summary>Coleta (Transform, Position) dos ecos vivos diretamente sem re-busca por proximidade.</summary>
+        public void CollectAliveEchoes(List<(Transform Transform, Vector3 Position)> into)
+        {
+            if (into == null) return;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e != null && e.T != null && e.DeathT < 0f)
+                    into.Add((e.T, e.T.position));
+            }
+        }
+
         /// <summary>Consome o cooldown de ataque básico para disparos à distância no Mundo dos Sonhos.</summary>
         public bool TryConsumeHeroAttackCooldown(bool heroAlive)
         {
@@ -282,20 +323,29 @@ namespace PlanetDiscover.Presentation.Dream
             return true;
         }
 
+        /// <summary>Aplica dano contínuo (DoT) sobre um Eco sem empurrão nem interrupção de golpe.</summary>
+        public bool ApplyDotDamage(Transform targetEcho, float damage)
+        {
+            return ApplyRangedHeroHit(targetEcho, targetEcho != null ? targetEcho.position : Vector3.zero, damage, applyKnockbackAndInterrupt: false);
+        }
+
         /// <summary>Aplica impacto de projétil de arma à distância (Flecha, Plasma, Bola Arcana) sobre um Eco específico.</summary>
-        public bool ApplyRangedHeroHit(Transform targetEcho, Vector3 fromPos, float damage = HeroAttackDamage)
+        public bool ApplyRangedHeroHit(Transform targetEcho, Vector3 fromPos, float damage = HeroAttackDamage, bool applyKnockbackAndInterrupt = true)
         {
             if (targetEcho == null) return false;
             for (int i = 0; i < _echoes.Count; i++)
             {
                 var e = _echoes[i];
                 if (e == null || e.T != targetEcho || e.DeathT >= 0f) continue;
-                Vector3 to = e.T.position - fromPos;
-                to.y = 0f;
                 e.Hp -= Mathf.Max(1f, damage);
                 e.HitFlash = 0.20f;
-                e.Knock = (to.sqrMagnitude > 0.01f ? to.normalized : Vector3.forward) * 5.5f;
-                e.Windup = -1f;
+                if (applyKnockbackAndInterrupt)
+                {
+                    Vector3 to = e.T.position - fromPos;
+                    to.y = 0f;
+                    e.Knock = (to.sqrMagnitude > 0.01f ? to.normalized : Vector3.forward) * 5.5f;
+                    e.Windup = -1f;
+                }
                 if (e.Hp <= 0f) e.DeathT = 0f;
                 return true;
             }
@@ -336,11 +386,13 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 var e = _echoes[i];
                 if (e == null || e.T == null || e.DeathT >= 0f) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(fromPos.y, e.T.position.y)) continue;
                 Vector3 to = e.T.position - fromPos;
                 to.y = 0f;
                 float d = to.magnitude;
                 if (d > bestDist) continue;
                 if (d > 0.05f && Vector3.Angle(fwd, to / d) > maxAngleDeg) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, e.T.position, null, e.T)) continue;
                 bestDist = d;
                 best = e.T;
             }
@@ -359,6 +411,8 @@ namespace PlanetDiscover.Presentation.Dream
                 to.y = 0f;
                 if (to.magnitude > range) continue;
                 if (maxAngleDeg < 179f && to.sqrMagnitude > 0.01f && Vector3.Angle(heroForward, to) > maxAngleDeg) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, e.T.position.y)) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, e.T.position, null, e.T)) continue;
                 e.Hp -= damage;
                 e.HitFlash = 0.22f;
                 e.Knock = (to.sqrMagnitude > 0.01f ? to.normalized : heroForward) * 7.5f;
@@ -366,15 +420,18 @@ namespace PlanetDiscover.Presentation.Dream
                 if (e.Hp <= 0f) e.DeathT = 0f;
                 hits++;
             }
-            // Coletor Dourado (Jackpot): habilidades da barra 1-8 também o atingem dentro do mesmo alcance/cone e com o mesmo dano.
-            var skillJackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveAny();
+            // Coletor Dourado (Jackpot): habilidades da barra 1-8 também o atingem dentro do mesmo alcance/cone, com LoS/vertical e mesmo dano.
+            var skillJackpot = FindActiveJackpot();
             if (skillJackpot != null && skillJackpot.IsTargetable)
             {
                 var toJ = skillJackpot.WorldPosition - heroPos;
                 toJ.y = 0f;
                 bool inRange = toJ.magnitude <= range + PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters;
                 bool inCone = !(maxAngleDeg < 179f && toJ.sqrMagnitude > 0.01f && Vector3.Angle(heroForward, toJ) > maxAngleDeg);
-                if (inRange && inCone && skillJackpot.ApplyDamage(Mathf.Max(1, Mathf.RoundToInt(damage)), false) > 0)
+                if (inRange && inCone
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, skillJackpot.WorldPosition.y)
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, skillJackpot.WorldPosition, null, skillJackpot.transform)
+                    && skillJackpot.ApplyDamage(Mathf.Max(1, Mathf.RoundToInt(damage)), false) > 0)
                     hits++;
             }
             return hits;

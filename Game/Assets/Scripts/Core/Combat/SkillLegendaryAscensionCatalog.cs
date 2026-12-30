@@ -276,17 +276,12 @@ namespace PlanetDiscover.Core.Combat
                 _profiles[node.SkillId] = BuildArchetypeFallback(node.SkillId, node);
             }
 
-            // Weapon Skills (10)
-            var wsIds = new[]
+            // Weapon Skills reais do catálogo (10)
+            foreach (var ws in FFXI.WeaponSkillCatalog.All)
             {
-                "ws_espada_corte_astral", "ws_lamina_dupla_eclipse", "ws_machado_fenda_sismica",
-                "ws_lanca_cometa", "ws_adaga_sombra", "ws_cajado_supernova",
-                "ws_arco_chuva_estelar", "ws_rifle_pulso_orbital", "ws_manopla_impacto", "ws_foice_abissal"
-            };
-            for (int i = 0; i < wsIds.Length; i++)
-            {
-                if (!_profiles.ContainsKey(wsIds[i]))
-                    _profiles[wsIds[i]] = BuildArchetypeFallback(wsIds[i], null);
+                if (ws == null || string.IsNullOrEmpty(ws.Id) || _profiles.ContainsKey(ws.Id))
+                    continue;
+                _profiles[ws.Id] = BuildArchetypeFallback(ws.Id, null, ws.Name, ws.Name);
             }
 
             // Raízes do Gênese (Relíquia)
@@ -613,11 +608,19 @@ namespace PlanetDiscover.Core.Combat
             });
         }
 
-        private static SkillLegendaryModeProfile BuildArchetypeFallback(string skillId, SkillTreeNodeDefinition node)
+        private static SkillLegendaryModeProfile BuildArchetypeFallback(
+            string skillId,
+            SkillTreeNodeDefinition node,
+            string fallbackTitlePt = null,
+            string fallbackTitleEn = null)
         {
             string id = (skillId ?? "").ToLowerInvariant();
-            string basePt = node != null && !string.IsNullOrEmpty(node.TitlePt) ? node.TitlePt : skillId;
-            string baseEn = node != null && !string.IsNullOrEmpty(node.TitleEn) ? node.TitleEn : skillId;
+            string basePt = node != null && !string.IsNullOrEmpty(node.TitlePt)
+                ? node.TitlePt
+                : (!string.IsNullOrEmpty(fallbackTitlePt) ? fallbackTitlePt : skillId);
+            string baseEn = node != null && !string.IsNullOrEmpty(node.TitleEn)
+                ? node.TitleEn
+                : (!string.IsNullOrEmpty(fallbackTitleEn) ? fallbackTitleEn : basePt);
 
             if (id.StartsWith("cro_") || id.StartsWith("ora_") || id.StartsWith("ete_"))
             {

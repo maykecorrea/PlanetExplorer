@@ -127,8 +127,17 @@ namespace PlanetDiscover.Presentation
             {
                 e.Enmity.AddEnmity(HeroUnitId, 300f, 500f);
                 e.State = EnemyState.Chase;
+                e.Awareness = MonsterAwareness.Engaged;
+                e.UnseenSeconds = 0f;
+                e.EngagedSenseTimer = 0f;
+                e.TargetBlockedSeconds = 0f;
+                e.LastProbeHadPhysicalLos = false;
+                e.HasEngagedProbeTarget = false;
+                e.AlertTargetKind = EnemyPriorityTargetKind.Hero;
+                e.AttackTargetKind = EnemyPriorityTargetKind.Hero;
                 e.RepathTimer = 0f;
                 e.ShowBarTimer = 3f;
+                UpdateCombatStanceFlag(e);
             }
             else e.State = EnemyState.Idle;
         }
@@ -381,6 +390,7 @@ namespace PlanetDiscover.Presentation
                 e.AttackImpactTimer = -1f;
                 e.WolfPendingBarrage = false;
                 if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
+                if (_partnerTarget == e) _partnerTarget = null;
                 if (_hovered == e) _hovered = null;
                 if (e.T != null) e.T.gameObject.SetActive(false);
                 _enemies.Remove(e);

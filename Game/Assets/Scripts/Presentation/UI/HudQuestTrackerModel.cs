@@ -345,9 +345,11 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Passo 6 -> Pós-Cap. II: Oficina do Anão tem prioridade sobre o aviso geral de Terra Nova
+            bool korrAbandoned = session.CenarioCBossDilemma != null && session.CenarioCBossDilemma.KorrCityAbandoned;
+            if (session.Journey != null)
+                session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02(korrAbandoned);
             if (session.Journey != null && session.Journey.IsDwarfForgeMissionActive)
             {
-                session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
                 entry.SourceId = "post_ch2_dwarf_shop_forge";
                 entry.CategoryTag = "MISSÃO DA NAVE";
                 entry.Required = 3;
@@ -570,6 +572,17 @@ namespace PlanetDiscover.Presentation.UI
                     "Win Act VII in space to unlock the Debris Rift (Ch. VII)!");
                 return entry;
             }
+            if (chapter06Completed && !ch07Done && session.Journey != null && session.Journey.CosmicAct07Completed)
+            {
+                entry.SourceId = "travel_to_planet7_fenda";
+                entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · CAP. VII", "STORY · CH. VII");
+                entry.Title = LocalizationCatalog.T("Chegar ao 7o Planeta: Fenda dos Destroços", "Reach Planet 7: Debris Rift");
+                entry.Current = 0; entry.Required = 1;
+                entry.Objective = LocalizationCatalog.T(
+                    "A Fenda dos Destroços foi revelada no Atlas Estelar! Pouse para iniciar a missão do Cap. VII.",
+                    "Debris Rift has been revealed on the Star Atlas! Land to begin Ch. VII.");
+                return entry;
+            }
 
             bool ch08Done = session.Journey != null && session.Journey.Chapter08Completed;
             if (!ch08Done && !string.IsNullOrWhiteSpace(session.EclipsePerpetuoProgressSerialized))
@@ -595,6 +608,17 @@ namespace PlanetDiscover.Presentation.UI
                 entry.Objective = LocalizationCatalog.T(
                     "Vença o Ato VIII no espaço para liberar o Santuário do Eclipse (Cap. VIII)!",
                     "Win Act VIII in space to unlock the Eclipse Sanctuary (Ch. VIII)!");
+                return entry;
+            }
+            if (ch07Done && !ch08Done && session.Journey != null && session.Journey.CosmicAct08Completed)
+            {
+                entry.SourceId = "travel_to_planet8_eclipse";
+                entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · CAP. VIII", "STORY · CH. VIII");
+                entry.Title = LocalizationCatalog.T("Chegar ao 8o Planeta: Santuário do Eclipse", "Reach Planet 8: Eclipse Sanctuary");
+                entry.Current = 0; entry.Required = 1;
+                entry.Objective = LocalizationCatalog.T(
+                    "O Santuário do Eclipse foi revelado no Atlas Estelar! Pouse para iniciar a missão do Cap. VIII.",
+                    "Eclipse Sanctuary has been revealed on the Star Atlas! Land to begin Ch. VIII.");
                 return entry;
             }
 
@@ -624,6 +648,17 @@ namespace PlanetDiscover.Presentation.UI
                     "Escort the 3 civilian freighters in Act IX to unlock the Omega Mist Sea (Ch. IX)!");
                 return entry;
             }
+            if (ch08Done && !ch09Done && session.Journey != null && session.Journey.CosmicAct09Completed)
+            {
+                entry.SourceId = "travel_to_planet9_mar_nevoa";
+                entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · CAP. IX", "STORY · CH. IX");
+                entry.Title = LocalizationCatalog.T("Chegar ao 9o Planeta: Mar de Névoa Ômega", "Reach Planet 9: Omega Mist Sea");
+                entry.Current = 0; entry.Required = 1;
+                entry.Objective = LocalizationCatalog.T(
+                    "O Mar de Névoa Ômega foi revelado no Atlas Estelar! Pouse para iniciar a missão do Cap. IX.",
+                    "Omega Mist Sea has been revealed on the Star Atlas! Land to begin Ch. IX.");
+                return entry;
+            }
 
             bool ch10Done = session.Journey != null && session.Journey.Chapter10Completed;
             if (!ch10Done && !string.IsNullOrWhiteSpace(session.CoracaoAnuProgressSerialized))
@@ -649,6 +684,17 @@ namespace PlanetDiscover.Presentation.UI
                 entry.Objective = LocalizationCatalog.T(
                     "Abra caminho até o Coração Estilhaçado de ANU (Cap. X)!",
                     "Break through to the Shattered Heart of ANU (Ch. X)!");
+                return entry;
+            }
+            if (ch09Done && !ch10Done && session.Journey != null && session.Journey.CosmicAct10Completed)
+            {
+                entry.SourceId = "travel_to_planet10_coracao_anu";
+                entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · CAP. X", "STORY · CH. X");
+                entry.Title = LocalizationCatalog.T("Chegar ao 10o Planeta: Coração de ANU", "Reach Planet 10: Heart of ANU");
+                entry.Current = 0; entry.Required = 1;
+                entry.Objective = LocalizationCatalog.T(
+                    "O Coração de ANU foi revelado no Atlas Estelar! Pouse para iniciar a missão do Cap. X.",
+                    "Heart of ANU has been revealed on the Star Atlas! Land to begin Ch. X.");
                 return entry;
             }
 

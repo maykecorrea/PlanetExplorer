@@ -1636,7 +1636,7 @@ namespace PlanetDiscover.Presentation.Vfx
             if (_cachedLitShader != null) return _cachedLitShader;
             _cachedLitShader = Shader.Find("Universal Render Pipeline/Lit")
                 ?? Shader.Find("Universal Render Pipeline/Simple Lit")
-                ?? Shader.Find("Standard");
+                ?? Shader.Find("Universal Render Pipeline/Unlit");
             return _cachedLitShader;
         }
 

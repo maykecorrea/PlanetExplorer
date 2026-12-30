@@ -121,21 +121,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
         /// Inicia o Modo Conquista Planetária (StarCraft + LoL + Warcraft) para conquistar um planeta.
         /// Ao vencer, aplica espólios, marca conquista e entra direto no Modo Base daquele planeta!
         /// </summary>
-        public static void LaunchPlanetaryConquest(
+        public static bool LaunchPlanetaryConquest(
             string planetId,
             string planetName,
             int planetTier,
             SquadAiDifficulty difficulty = SquadAiDifficulty.Normal,
             System.Action<bool> onComplete = null)
         {
-            LaunchInternal(true, planetId, planetName, planetTier, difficulty, onComplete);
+            return LaunchInternal(true, planetId, planetName, planetTier, difficulty, onComplete);
         }
 
         /// <summary>
         /// Sobrecarga desacoplada para cenas sem <see cref="GameBootstrapController"/> (ex.: ArchonBase, Planetas Secretos).
         /// Garante persistência de vitória, espólios, conquista, save e sync VPS.
         /// </summary>
-        public static void LaunchPlanetaryConquest(
+        public static bool LaunchPlanetaryConquest(
             GameSession session,
             string planetId,
             string planetName,
@@ -146,9 +146,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             System.Action onSaveGame = null,
             System.Action<string, CombatFeedbackStyle, float> onShowToast = null)
         {
-            if (!_active)
-                SetSessionContext(session, onRefreshAfterConquest, onSaveGame, onShowToast);
-            LaunchInternal(true, planetId, planetName, planetTier, difficulty, onComplete);
+            if (_active) return false;
+            SetSessionContext(session, onRefreshAfterConquest, onSaveGame, onShowToast);
+            return LaunchInternal(true, planetId, planetName, planetTier, difficulty, onComplete);
         }
 
         /// <summary>
@@ -190,7 +190,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return true;
         }
 
-        private static void LaunchInternal(
+        private static bool LaunchInternal(
             bool isPlanetaryConquest,
             string planetId,
             string planetName,
@@ -198,7 +198,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SquadAiDifficulty difficulty,
             System.Action<bool> onComplete)
         {
-            if (_active) return;
+            if (_active) return false;
             _active = true;
             int launchGen = ++_launchGeneration;
             _pendingLoadOp = null;
@@ -281,7 +281,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     catch { }
                     Debug.LogWarning("[SquadBattle] Conquista bloqueada: " + gateMessage);
                 }
-                return;
+                return false;
             }
 
             PendingStartWithoutPlayerMain = isPlanetaryConquest
@@ -325,7 +325,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         loadOp.completed += _ => HandleAdditiveSceneLoadCompleted(
                             launchGen, prevAtLaunch, isPlanetaryConquest, planetNode, planetId, planetName,
                             planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, capturedSiege);
-                        return;
+                        return true;
                     }
 
                     SquadBattleSceneBootstrap.ConsumePendingConfig();
@@ -341,6 +341,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 Debug.LogError("[SquadBattle] Erro ao criar/inicializar cena RTS — restaurando estado anterior: " + ex);
                 Exit(false, 0, 0, 0);
             }
+            return _active;
         }
 
         private static void HandleAdditiveSceneLoadCompleted(

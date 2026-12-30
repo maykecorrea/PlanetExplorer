@@ -757,13 +757,10 @@ namespace PlanetDiscover.Core.Combat
                 int tpCost = ComputeTpCost(sk);
                 int reqLevel = Math.Max(1, sk.RequiredLevel);
                 bool levelMet = unitLevel >= reqLevel;
-                bool learnedInTree = unit != null &&
-                    (unit.GetSkillRank(sk.Id) > 0 ||
-                     (unit.UnlockedSkillIds != null &&
-                      unit.UnlockedSkillIds.Exists(id => string.Equals(id, sk.Id, StringComparison.OrdinalIgnoreCase))));
+                bool learnedInTree = IsSkillUnlocked(unit, sk, entryIdx);
                 // Regra absoluta: somente a habilidade básica inicial vem desbloqueada por padrão;
                 // qualquer outra habilidade da barra exige desbloqueio real (Rank >= 1) na Árvore de Habilidades.
-                bool unlocked = isBasic || (unit != null ? learnedInTree : levelMet);
+                bool unlocked = unit != null ? learnedInTree : (isBasic || levelMet);
                 bool requiresTreeUnlock = !unlocked && levelMet;
 
                 float ownRemCd = 0f;
@@ -780,12 +777,14 @@ namespace PlanetDiscover.Core.Combat
                 string descLower = (sk.Mechanics ?? "").ToLowerInvariant();
                 ClassifyHealOrBuff(sk.Id, sk.Mechanics, sk.InflictsStatus, out bool isHeal, out bool isBuff);
                 bool knockback = descLower.Contains("empurr") || descLower.Contains("knockback") || descLower.Contains("arremess");
-                int resolvedMpCost = Math.Max(MinBasicMpCost, sk.MpCost);
+                int baseMpCost = Math.Max(MinBasicMpCost, sk.MpCost);
+                int resolvedMpCost = baseMpCost;
                 if (!isBasic && !isGenesisRoots && unit != null)
-                    resolvedMpCost = SkillTreeSystem.GetEffectiveMpCost(unit, sk.Id, resolvedMpCost);
+                    resolvedMpCost = SkillTreeSystem.GetEffectiveMpCost(unit, sk.Id, baseMpCost);
                 bool isAoeKeyword = HasAoeKeyword(descLower);
                 string deliveryKind = SkillCastRules.InferDeliveryKind(sk.Id, sk.Mechanics, Math.Max(1, sk.RangeMax), isHeal, isBuff, isAoeKeyword);
-                var castSpec = SkillCastRules.ResolveSpec(sk.Id, reqLevel, resolvedMpCost, deliveryKind);
+                // Passa o MP base (pré-desconto de Ascensão) para que a redução de -15% MP não derrube o tier de cast time.
+                var castSpec = SkillCastRules.ResolveSpec(sk.Id, reqLevel, baseMpCost, deliveryKind);
                 float baseCastSec = isGenesisRoots ? 0f : castSpec.BaseCastSeconds;
                 float effectiveCastSec = isGenesisRoots
                     ? 0f
@@ -833,9 +832,63 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
-        /// <summary>"restaura 100% HP/MP", "restaurando HP" etc. (cura imediata). "recuperando HP a cada turno" é Regen (buff), não cura.</summary>
-        /// <summary>Cura / suporte de aliado a partir do texto do registro (mesma regra da barra; público para os testes).</summary>
-        public static void ClassifyHealOrBuff(string skillId, string mechanics, StatusEffectType inflicts, out bool isHeal, out bool isBuff)
+        private static readonly System.Text.RegularExpressions.Regex NonDamagePhraseStripRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"(-?\d+%\s*(de\s*)?dano\s*(recebido|sofrido)|-\d+%\s*(de\s*)?dano\b|todo\s+dano\s*(recebido|sofrido)|dano\s*(recebido|sofrido)|-?\d+%\s*dano\s*f[ií]sico|-?\d+%\s*dano\s*m[aá]gico|dano\s*f[ií]sico\s*\)|dano\s*m[aá]gico\s*\)|reduz[a-z]*\s*\d+%\s*(do\s*)?dano)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex PureHealKeywordRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"\b(restaura\s+hp|cura|curar|curando|curativ\w*|revive\w*|reanim\w*)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex OffensiveHybridKeywordRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"\b(dano|inimigo\w*|ferindo|empala\w*|impale\w*|cega\w*|blind|ataca\w*|corte\w*|golpe\w*|devast\w*)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly HashSet<string> PureSupportOverrideIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ora_rollback",
+            "emi_attune",
+            "anu_terceiro_olho",
+            "van_aegis_fortress"
+        };
+
+        /// <summary>
+        /// Regra unificada de desbloqueio de skill para barra e hotbar bindings:
+        /// básica inicial, Raízes da Gênese, Rank &gt; 0 na Árvore ou ID presente em <see cref="CombatUnitState.UnlockedSkillIds"/>.
+        /// </summary>
+        public static bool IsSkillUnlocked(CombatUnitState unit, ArcanaSkillEntry sk, int poolIndex)
+        {
+            if (sk == null || string.IsNullOrEmpty(sk.Id)) return false;
+            if (IsBasicFreeSkill(sk.Id, poolIndex, sk.MpCost)) return true;
+            if (GenesisRootsSkill.IsSkillId(sk.Id)) return GenesisRootsSkill.IsUnlocked(unit);
+            if (unit == null) return false;
+            if (unit.GetSkillRank(sk.Id) > 0) return true;
+            if (unit.UnlockedSkillIds != null)
+            {
+                for (int i = 0; i < unit.UnlockedSkillIds.Count; i++)
+                {
+                    if (string.Equals(unit.UnlockedSkillIds[i], sk.Id, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool HasOffensiveHybridSignal(string skillId, string descLower, out SkillDamageType dmgType)
+        {
+            dmgType = SkillDamageTypeRules.Classify(skillId, ElementType.Light, false, false, false, null, "", descLower);
+            if (!string.IsNullOrEmpty(skillId) && PureSupportOverrideIds.Contains(skillId))
+                return false;
+            if (dmgType.DealsDamage())
+                return true;
+            string cleaned = string.IsNullOrEmpty(descLower) ? "" : NonDamagePhraseStripRegex.Replace(descLower, " ");
+            return OffensiveHybridKeywordRegex.IsMatch(cleaned);
+        }
+
+        private static void EvaluatePureHealOrSupport(string skillId, string mechanics, StatusEffectType inflicts, out bool isHeal, out bool isBuff)
         {
             if (ClonePathCatalog.TryGetSkill(skillId, out var csk))
             {
@@ -843,13 +896,54 @@ namespace PlanetDiscover.Core.Combat
                 isBuff = csk.IsPureSupport && !csk.IsSupportHeal;
                 return;
             }
+
             string descLower = (mechanics ?? "").ToLowerInvariant();
-            isHeal = descLower.Contains("restaura hp") || descLower.Contains("cura") || descLower.Contains("curativ") || descLower.Contains("revive") ||
-                     IsHpRestoreText(descLower);
-            isBuff = !isHeal && (descLower.Contains("concede") || descLower.Contains("ativa ") || descLower.Contains("eleva o poder") ||
-                                 descLower.Contains("foto temporal") || descLower.Contains("rollback") ||
-                                 string.Equals(skillId, "anu_terceiro_olho", StringComparison.OrdinalIgnoreCase) ||
-                                 IsAllySupportText(descLower, inflicts));
+            if (HasOffensiveHybridSignal(skillId, descLower, out var dmgType))
+            {
+                isHeal = false;
+                isBuff = false;
+                return;
+            }
+
+            isHeal = dmgType != SkillDamageType.Support &&
+                     (PureHealKeywordRegex.IsMatch(descLower) || IsHpRestoreText(descLower));
+            if (isHeal)
+            {
+                isBuff = false;
+                return;
+            }
+
+            isBuff = (!string.IsNullOrEmpty(skillId) && PureSupportOverrideIds.Contains(skillId)) ||
+                     descLower.Contains("concede") || descLower.Contains("ativa ") || descLower.Contains("eleva o poder") ||
+                     descLower.Contains("foto temporal") || descLower.Contains("rollback") ||
+                     IsAllySupportText(descLower, inflicts);
+        }
+
+        /// <summary>
+        /// True apenas para curas/revives puros (exclui híbridos ofensivos com dano/inimigo/empalar/cegueira
+        /// e skills cuja classificação em <see cref="SkillDamageTypeRules"/> causa dano ou é apenas Suporte).
+        /// </summary>
+        public static bool IsPureHeal(string skillId, string mechanics, StatusEffectType inflicts)
+        {
+            EvaluatePureHealOrSupport(skillId, mechanics, inflicts, out bool isHeal, out _);
+            return isHeal;
+        }
+
+        /// <summary>
+        /// True apenas para buffs/suportes puros não-curativos (exclui curas puras, híbridos ofensivos com
+        /// dano/inimigo/empalar/cegueira e skills cuja classificação em <see cref="SkillDamageTypeRules"/> causa dano).
+        /// </summary>
+        public static bool IsPureSupport(string skillId, string mechanics, StatusEffectType inflicts)
+        {
+            EvaluatePureHealOrSupport(skillId, mechanics, inflicts, out _, out bool isBuff);
+            return isBuff;
+        }
+
+        /// <summary>"restaura 100% HP/MP", "restaurando HP" etc. (cura imediata). "recuperando HP a cada turno" é Regen (buff), não cura.</summary>
+        /// <summary>Cura / suporte de aliado a partir do texto do registro (mesma regra da barra; público para os testes).</summary>
+        public static void ClassifyHealOrBuff(string skillId, string mechanics, StatusEffectType inflicts, out bool isHeal, out bool isBuff)
+        {
+            EvaluatePureHealOrSupport(skillId, mechanics, inflicts, out isHeal, out isBuff);
         }
 
         public static bool IsHpRestoreText(string descLower)
@@ -939,7 +1033,7 @@ namespace PlanetDiscover.Core.Combat
             return ComputeSkillPowerMultiplier(entry, false);
         }
 
-        private static bool HasAoeKeyword(string descLower)
+        internal static bool HasAoeKeyword(string descLower)
         {
             if (string.IsNullOrEmpty(descLower)) return false;
             return descLower.Contains("área") || descLower.Contains("cruz") ||

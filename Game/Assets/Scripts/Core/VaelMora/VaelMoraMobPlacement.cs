@@ -282,7 +282,7 @@ namespace PlanetDiscover.Core.VaelMora
         private static VaelMoraMobKind PickSwarmKind(VaelMoraZone zone, VmVec2 p, System.Random rng)
         {
             double r = rng.NextDouble();
-            if (zone == VaelMoraZone.BosqueDeVidro || zone == VaelMoraZone.ClareiraAncestral || p.X < 370f)
+            if (zone == VaelMoraZone.BosqueDeVidro || zone == VaelMoraZone.ClareiraAncestral)
             {
                 if (r < 0.45) return VaelMoraMobKind.GuardiaoCristalBosque;
                 if (r < 0.72) return VaelMoraMobKind.SlimeRapido;

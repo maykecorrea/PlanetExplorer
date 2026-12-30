@@ -1450,8 +1450,23 @@ namespace PlanetDiscover.Presentation
                         }
                         else
                         {
-                            pickup.IsClaimInFlight = false;
-                            EmitInventoryRejectToast(session, pickup.DisplayName, lateReject, onToast);
+                            // Claim atômico já foi confirmado pelo servidor: nunca perca o item; envie para OverflowMailbox.
+                            if (session.TryAddItemOrOverflow(claimed.ItemId, claimed.Quantity, out _, out int overflowed, claimed.Quality))
+                            {
+                                _dropSystem.TryClaimDrop(_zoneInstanceId, pickup.DropId, accountId, NowUnixSeconds);
+                                CompleteLocalPickupPresentation(pickup, session, collectorTransform);
+                                if (overflowed > 0)
+                                {
+                                    onToast?.Invoke(PlanetDiscover.Core.Localization.SpaceLootLocalizationCatalog.FormatOverflowWarning(
+                                        session.ActiveLanguage,
+                                        overflowed));
+                                }
+                            }
+                            else
+                            {
+                                pickup.IsClaimInFlight = false;
+                                EmitInventoryRejectToast(session, pickup.DisplayName, lateReject, onToast);
+                            }
                         }
                         return;
                     }

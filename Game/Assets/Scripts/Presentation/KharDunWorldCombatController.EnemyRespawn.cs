@@ -19,6 +19,7 @@ namespace PlanetDiscover.Presentation
         private sealed partial class WorldEnemy
         {
             public readonly EnemyRespawnClock Respawn = new EnemyRespawnClock();
+            public bool StrategicTrackerArmed;
             public float HomeYaw;
             public bool HomeYawSet;
             public GameObject SocketLight; // luz do socket (desligada na morte, religada ao renascer)
@@ -32,7 +33,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Chamado na morte de um inimigo comum/General: arma o relógio e guarda a luz do socket.</summary>
         private void BeginEnemyRespawn(WorldEnemy e)
         {
-            if (e == null || e.IsBoss || e.IsPuzzleWave) return; // onda dos pilares não renasce
+            if (e == null || e.IsBoss || e.IsPuzzleWave || e.IsGenesisNode || e.IsJackpotGoblin) return; // onda dos pilares, nódulo e Jackpot não renascem
             float secs = e.IsStrategicMiniBoss
                 ? StrategicMiniBossRules.RespawnDelaySeconds
                 : EnemyRespawnRules.RespawnSeconds(e.Rank);
@@ -48,6 +49,21 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private bool TickEnemyRespawn(WorldEnemy e, float dt)
         {
+            if (e.IsStrategicMiniBoss && e.State == EnemyState.Dead && e.StrategicTrackerArmed)
+            {
+                float rem = StrategicMiniBossRespawnTracker.Shared.GetRemainingRespawnSeconds(e.SpeciesId, Time.realtimeSinceStartup);
+                if (rem > 0f)
+                {
+                    e.Respawn.Begin(rem);
+                    return true;
+                }
+                if (!IsRespawnBlockedNearHero(e))
+                {
+                    RespawnEnemy(e);
+                    return true;
+                }
+                return true;
+            }
             if (e.Respawn.Active && e.Respawn.Advance(dt) && e.State == EnemyState.Dead)
             {
                 if (e.Respawn.Resolve(IsRespawnBlockedNearHero(e)))
@@ -75,7 +91,19 @@ namespace PlanetDiscover.Presentation
                 Vector3 v = cam.WorldToViewportPoint(e.Home + Vector3.up * 1f);
                 onScreen = v.z > 0f && v.x > -0.05f && v.x < 1.05f && v.y > -0.05f && v.y < 1.05f;
             }
-            return EnemyRespawnRules.ShouldPostpone(true, e.Home.x, e.Home.z, ht != null, h.x, h.z, partnerValid, p.x, p.z, onScreen);
+            if (EnemyRespawnRules.ShouldPostpone(true, e.Home.x, e.Home.z, ht != null, h.x, h.z, partnerValid, p.x, p.z, onScreen))
+                return true;
+            var ea = _scene.ExtraAllyTransform;
+            var eu = _scene.ExtraAllyUnit;
+            if (ea != null && ea.gameObject.activeInHierarchy && eu != null && !eu.IsDowned && eu.CurrentHp > 0)
+            {
+                float dx = ea.position.x - e.Home.x;
+                float dz = ea.position.z - e.Home.z;
+                float distSq = dx * dx + dz * dz;
+                float r = onScreen ? EnemyRespawnRules.PostponeViewRadiusMeters : EnemyRespawnRules.PostponeRadiusMeters;
+                if (distSq < r * r) return true;
+            }
+            return false;
         }
 
         private bool SpawnSpotOccupied(WorldEnemy self, float x, float z)
@@ -151,7 +179,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Volta ao mundo na casa, HP cheio e com o estado totalmente limpo.</summary>
         private void RespawnEnemy(WorldEnemy e, bool preserveActiveStrategicTimer = false)
         {
-            if (e == null || e.T == null || e.IsBoss) return;
+            if (e == null || e.T == null || e.IsBoss || e.IsJackpotGoblin || e.IsGenesisNode) return;
             if (preserveActiveStrategicTimer && e.IsStrategicMiniBoss)
             {
                 float remRespawn = StrategicMiniBossRespawnTracker.Shared.GetRemainingRespawnSeconds(e.SpeciesId, Time.realtimeSinceStartup);
@@ -165,8 +193,10 @@ namespace PlanetDiscover.Presentation
                     e.DyingTimer = 0f;
                     e.ShowBarTimer = 0f;
                     e.Respawn.Begin(keepSec);
+                    e.StrategicTrackerArmed = remRespawn > 0f;
                     e.T.gameObject.SetActive(false);
                     if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
+                    if (_partnerTarget == e) _partnerTarget = null;
                     return;
                 }
             }
@@ -187,14 +217,19 @@ namespace PlanetDiscover.Presentation
             z = e.T.position.z;
             SetEnemyGroundPos(e, x, z);
 
+            e.Respawn.Cancel();
+            e.StrategicTrackerArmed = false;
             ClearEnemyMapStatus(e);   // antes de tudo: devolve a velocidade-base se morreu com Slow/Stop
             AbortStrategicMiniBossCast(e, clearDefend: true);
+            CancelCustomMonsterSkill(e);
             e.Hp = e.MaxHp;
             e.State = EnemyState.Idle;
             e.AttackCd = MonsterAttackRules.FirstAttackDelaySeconds;
             e.AttackImpactTimer = -1f;
             ResetAwareness(e);
             e.AttackOnPartner = false;
+            e.AttackTargetKind = EnemyPriorityTargetKind.None;
+            e.LastTargetTransform = null;
             e.Knockback = Vector3.zero;
             e.WolfRetreat = RetreatStyle.None;
             e.WolfRetreatTimer = 0f;
@@ -215,6 +250,7 @@ namespace PlanetDiscover.Presentation
             e.Enmity.ResetEnmity(PartnerUnitId);
             e.Enmity.ResetEnmity(ExtraAllyThreatId);
             if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
+            if (_partnerTarget == e) _partnerTarget = null;
             e.Anim?.ResetAlive(true); // aparece já de pé (sem "levantar" do corpo deitado)
             e.Crab?.ResetAlive();
             e.Wolf?.ResetAlive();
@@ -223,6 +259,8 @@ namespace PlanetDiscover.Presentation
             e.LastAttackerTimer = 0f;
             e.WolfSpecialSkillCd = 3.2f;
             e.WolfPendingBarrage = false;
+            e.CustomSkillCd = e.CustomProfile?.PrimarySkill != null ? e.CustomProfile.PrimarySkill.CooldownSeconds * 0.5f : 4.0f;
+            e.CustomSkill2Cd = e.CustomProfile?.SecondarySkill != null ? e.CustomProfile.SecondarySkill.CooldownSeconds * 0.65f : 10.0f;
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
             if (e.IsStrategicMiniBoss)
             {

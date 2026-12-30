@@ -478,7 +478,7 @@ namespace PlanetDiscover.Presentation
 
             Vector3 rightAxis = Vector3.right;
             Vector3 forwardAxis = Vector3.forward;
-            var cam = Camera.main;
+            var cam = ResolveActiveCamera();
             if (cam != null)
             {
                 Vector3 cr = cam.transform.right;
@@ -683,8 +683,13 @@ namespace PlanetDiscover.Presentation
         private static string FormatAmountText(int amount, DamagePopupKind kind, bool isCritical, bool isHeadshot, string customLabel)
         {
             if (!string.IsNullOrEmpty(customLabel)) return customLabel;
-            if (kind == DamagePopupKind.Dodge) return "ESQUIVA";
-            if (kind == DamagePopupKind.Block) return amount > 0 ? $"BLOCK {amount}" : "BLOCK";
+            var lang = GameSettingsManager.CurrentLanguage;
+            if (kind == DamagePopupKind.Dodge) return LocalizationCatalog.T("ESQUIVA", "DODGE", lang);
+            if (kind == DamagePopupKind.Block)
+            {
+                string blockLabel = LocalizationCatalog.T("BLOQUEIO", "BLOCK", lang);
+                return amount > 0 ? $"{blockLabel} {amount}" : blockLabel;
+            }
             if (kind == DamagePopupKind.Heal || kind == DamagePopupKind.Mana) return $"+{Mathf.Abs(amount)}";
             string num = Mathf.Max(0, amount).ToString();
             if (isHeadshot) return $"{num}!!";
@@ -820,9 +825,25 @@ namespace PlanetDiscover.Presentation
             StepSimulation(Mathf.Min(0.05f, Time.unscaledDeltaTime));
         }
 
+        private static Camera ResolveActiveCamera()
+        {
+            var main = Camera.main;
+            if (main != null && main.isActiveAndEnabled) return main;
+            var all = Camera.allCameras;
+            Camera fallback = null;
+            for (int i = 0; i < all.Length; i++)
+            {
+                var c = all[i];
+                if (c == null || !c.isActiveAndEnabled) continue;
+                if (c.cameraType == CameraType.Game) return c;
+                if (fallback == null) fallback = c;
+            }
+            return fallback;
+        }
+
         private void FaceActiveCamera()
         {
-            var cam = Camera.main;
+            var cam = ResolveActiveCamera();
             if (cam != null)
                 transform.rotation = cam.transform.rotation;
         }

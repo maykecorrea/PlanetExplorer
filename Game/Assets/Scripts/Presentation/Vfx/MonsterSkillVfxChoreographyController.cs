@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace PlanetDiscover.Presentation.Vfx
 {
@@ -42,6 +43,13 @@ namespace PlanetDiscover.Presentation.Vfx
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
+            if (_instance != null)
+                SceneManager.sceneUnloaded -= _instance.HandleSceneUnloaded;
+            for (int i = _instances.Count - 1; i >= 0; i--)
+            {
+                if (_instances[i] != null)
+                    SceneManager.sceneUnloaded -= _instances[i].HandleSceneUnloaded;
+            }
             _instance = null;
             _instances.Clear();
         }
@@ -116,8 +124,25 @@ namespace PlanetDiscover.Presentation.Vfx
             return !string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
         }
 
+        private void OnEnable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+            SceneManager.sceneUnloaded += HandleSceneUnloaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+        }
+
+        private void HandleSceneUnloaded(Scene unloadedScene)
+        {
+            CancelAll();
+        }
+
         private void OnDestroy()
         {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
             if (_instance == this) _instance = null;
             _instances.Remove(this);
             CancelAll();
@@ -247,10 +272,12 @@ namespace PlanetDiscover.Presentation.Vfx
             bool isSelfShield = delivery == MonsterSkillVfxDelivery.SelfShieldWard;
             var root = new GameObject("Vfx_" + spec.VfxSpriteKey);
 
+            Vector3 anchorPos = isSelfShield ? casterPos : targetPos;
             float groundY = isSelfShield
                 ? casterPos.y + 0.08f
                 : Mathf.Min(casterPos.y, targetPos.y) + 0.08f;
-            Vector3 anchorPos = isSelfShield ? casterPos : targetPos;
+            if (VfxGroundAlign.TrySampleGround(anchorPos + Vector3.up * 1.4f, out Vector3 hitPt, out _))
+                groundY = hitPt.y + 0.08f;
             Vector3 center = new Vector3(anchorPos.x, groundY, anchorPos.z);
             root.transform.position = center;
 

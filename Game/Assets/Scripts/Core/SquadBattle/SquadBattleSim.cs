@@ -179,6 +179,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Pos = c, Radius = def.FootprintTiles * SquadGrid.TileSize * 0.5f, MaxHp = scaledMaxHp, StructureLevel = curLv,
                 Hp = complete ? scaledMaxHp : Math.Max(1f, scaledMaxHp * 0.1f), UnderConstruction = !complete, BuildProgress = complete ? 1f : 0f,
                 IsPrimaryCitadel = isPrimary,
+                StructureLevelResolver = branch => Player(faction).GetStructureLevel(branch),
             };
             Grid.Occupy(c, def.FootprintTiles, e.Id);
             Add(e);
@@ -530,6 +531,11 @@ namespace PlanetDiscover.Core.SquadBattle
             var p = Player(building.Faction);
             p.Minerals += item.CostMinerals; p.Metals += item.CostMetals;
             if (item.IsUpgrade) p.ResearchInProgress.Remove(item.Id);
+            else if (building.Faction == HumanFaction && TerraNovaTutorial != null)
+            {
+                var u = SquadCatalog.Unit(item.Id);
+                if (u != null && u.Role == SquadUnitRole.Worker) TerraNovaTutorial.NotifyMinerCancelled();
+            }
             building.Production.RemoveAt(index);
             RecomputeSupply();
         }
@@ -554,7 +560,14 @@ namespace PlanetDiscover.Core.SquadBattle
             p.Metals += refundMet;
 
             foreach (var item in building.Production)
+            {
                 if (item.IsUpgrade) p.ResearchInProgress.Remove(item.Id);
+                else if (building.Faction == HumanFaction && TerraNovaTutorial != null)
+                {
+                    var u = SquadCatalog.Unit(item.Id);
+                    if (u != null && u.Role == SquadUnitRole.Worker) TerraNovaTutorial.NotifyMinerCancelled();
+                }
+            }
             building.Production.Clear();
 
             building.Hp = 0f;
@@ -992,8 +1005,8 @@ namespace PlanetDiscover.Core.SquadBattle
             ApplyAbilityEffect(hero, a, target, point, power, scale, isHeroCast: true);
         }
 
-        private static float GetAbilityDuration(SquadAbilityDef a, float fallback)
-            => a.DurationSeconds > 0f ? a.DurationSeconds : (a.Duration > 0f ? a.Duration : fallback);
+        public static float GetAbilityDuration(SquadAbilityDef a, float fallback)
+            => a != null && a.DurationSeconds > 0f ? a.DurationSeconds : (a != null && a.Duration > 0f ? a.Duration : fallback);
 
         private void ApplyAbilityEffect(SquadEntity caster, SquadAbilityDef a, SquadEntity target, Vec2 point, int power, float scale, bool isHeroCast)
         {

@@ -45,6 +45,8 @@ namespace PlanetDiscover.Presentation
             public Color MiniBossPrimaryColor = Color.white;
             public Color MiniBossSecondaryColor = Color.white;
             public float MiniBossAnimPhase;
+            public ElementType MiniBossLastReflectElement = ElementType.Physical;
+            public bool MiniBossHasReflectElement;
         }
 
         private const float MiniBossDefendStanceDurationSec = 2.40f;
@@ -75,6 +77,8 @@ namespace PlanetDiscover.Presentation
         private readonly System.Random _fallbackMiniBossRng = new System.Random();
         private readonly Dictionary<Color32, Material> _miniBossTelegraphMaterials = new Dictionary<Color32, Material>(8);
         private readonly List<MiniBossDebuffEntry> _miniBossDebuffs = new List<MiniBossDebuffEntry>(6);
+        private readonly Dictionary<CombatUnitState, List<MiniBossDebuffEntry>> _miniBossDebuffsByUnit =
+            new Dictionary<CombatUnitState, List<MiniBossDebuffEntry>>(4);
         private readonly List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData> _miniBossDebuffSnapshot =
             new List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData>(6);
         private Transform _miniBossVfxRoot;
@@ -117,8 +121,33 @@ namespace PlanetDiscover.Presentation
         private void ClearMiniBossDebuffs()
         {
             _miniBossDebuffs.Clear();
+            _miniBossDebuffsByUnit.Clear();
             _miniBossDebuffSnapshot.Clear();
             _miniBossDebuffOwner = Hero;
+        }
+
+        private void RebuildMiniBossDebuffsForUnit(CombatUnitState unit)
+        {
+            _miniBossDebuffs.Clear();
+            _miniBossDebuffSnapshot.Clear();
+            _miniBossDebuffOwner = unit;
+            if (unit == null) return;
+            if (!_miniBossDebuffsByUnit.TryGetValue(unit, out var list) || list == null) return;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var d = list[i];
+                float liveRem = GetLiveStatusRemainingSeconds(unit, d.Effect);
+                if (liveRem <= 0f)
+                {
+                    list.RemoveAt(i);
+                    continue;
+                }
+                d.RemainingSec = liveRem;
+                if (d.RemainingSec > d.TotalDurationSec)
+                    d.TotalDurationSec = d.RemainingSec;
+            }
+            for (int i = 0; i < list.Count; i++)
+                _miniBossDebuffs.Add(list[i]);
         }
 
         private void ClearMiniBossDebuffsForSpecies(string speciesId)
@@ -128,6 +157,16 @@ namespace PlanetDiscover.Presentation
             {
                 if (string.Equals(_miniBossDebuffs[i].SourceSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase))
                     _miniBossDebuffs.RemoveAt(i);
+            }
+            foreach (var kv in _miniBossDebuffsByUnit)
+            {
+                var list = kv.Value;
+                if (list == null) continue;
+                for (int i = list.Count - 1; i >= 0; i--)
+                {
+                    if (string.Equals(list[i].SourceSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase))
+                        list.RemoveAt(i);
+                }
             }
         }
 
@@ -211,7 +250,11 @@ namespace PlanetDiscover.Presentation
                 if (exists) continue;
 
                 var prefab = Resources.Load<GameObject>(placement.Species.ModelResourcePath);
-                if (prefab == null) continue;
+                if (prefab == null)
+                {
+                    Debug.LogError($"[StrategicMiniBosses] Missing prefab for '{placement.SpeciesId}' at Resources/{placement.Species.ModelResourcePath}");
+                    continue;
+                }
 
                 float wx = KharDunCenarioAGridData.GridToWorldX(placement.GridX);
                 float wz = KharDunCenarioAGridData.GridToWorldZ(placement.GridY);
@@ -312,6 +355,7 @@ namespace PlanetDiscover.Presentation
                     e.Hp = 0;
                     e.State = EnemyState.Dead;
                     e.Respawn.Begin(remRespawn);
+                    e.StrategicTrackerArmed = true;
                     root.SetActive(false);
                 }
                 else
@@ -336,6 +380,8 @@ namespace PlanetDiscover.Presentation
                 if (clearDefend)
                 {
                     e.MiniBossDefendTimer = 0f;
+                    e.MiniBossHasReflectElement = false;
+                    e.MiniBossLastReflectElement = ElementType.Physical;
                     CleanupMiniBossWardDome(e);
                 }
                 e.MiniBossAnim?.CancelActionOneShot(clearDefend: clearDefend);
@@ -462,7 +508,7 @@ namespace PlanetDiscover.Presentation
             if (e == null || e.T == null || !e.IsStrategicMiniBoss || e.MiniBossSpecies == null) return false;
 
             TryTriggerStrategicMiniBossBuffWarning(e);
-            if (BossBuffWarningModalOverlay.IsAnyOpen && e.MiniBossCastingSkillIndex < 0)
+            if (BossBuffWarningModalOverlay.IsAnyOpen)
                 return true;
 
             if (IsCrowdControlled(e))
@@ -631,15 +677,16 @@ namespace PlanetDiscover.Presentation
             Vector3 impactOrigin = isSelfCentered ? monsterGround : e.MiniBossCastOrigin;
             bool checkFromLiveCaster = isSelfCentered || skill.DeliveryKind != PlanetaryMonsterSkillDelivery.HazardZone;
             bool isConeBreath = skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath;
-            bool isGroundNova = skill.DeliveryKind == PlanetaryMonsterSkillDelivery.GroundNova;
             bool isWardSkill = skill.GrantsWardPct > 0f || skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion;
+            bool isPureWardOnly = isWardSkill && skill.DamageMultiplier <= 0f;
+            bool skipVfxPayload = isPureWardOnly || skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion;
             bool isEng = Session != null && Session.ActiveLanguage == Core.GameLanguage.EN;
 
-            if (!isWardSkill)
+            if (!isPureWardOnly)
                 MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Attack, e.T.position, skill.IsUltimate ? 1.0f : 0.85f);
 
             // Não chama BuildWardBastion via SpawnSkillPayload para evitar WardDome duplicado e órfão (parent=null)
-            if (_miniBossVfxRoot != null && !isWardSkill)
+            if (_miniBossVfxRoot != null && !skipVfxPayload)
             {
                 Vector3 vfxOrigin;
                 Vector3 vfxTarget;
@@ -666,7 +713,7 @@ namespace PlanetDiscover.Presentation
                     vfxTarget = new Vector3(impactOrigin.x, vfxTargetY, impactOrigin.z);
                 }
 
-                float hitRadiusOverride = isGroundNova ? ComputeMiniBossSkillHitRadius(e, skill) : -1f;
+                float hitRadiusOverride = (!isConeBreath && !isWardSkill) ? ComputeMiniBossSkillHitRadius(e, skill) : -1f;
                 PlanetaryMonsterVfxFactory.SpawnSkillPayload(
                     _miniBossVfxRoot,
                     skill.DeliveryKind,
@@ -713,12 +760,18 @@ namespace PlanetDiscover.Presentation
                     isEng ? "WARD +SHIELD" : "ÉGIDE +ESCUDO");
             }
 
+            ElementType skillEl = ResolveMiniBossSkillElement(e.MiniBossSpecies, skill);
             if (isWardSkill && (skill.StatusEffect == StatusEffectType.Reflect || skill.StatusEffect == StatusEffectType.Protect) && skill.StatusDurationSec > 0f)
             {
                 var bossStatus = EnemyStatus(e, true);
                 if (bossStatus != null && bossStatus.Statuses != null)
                 {
                     MapStatusRules.ApplyOrRefresh(bossStatus.Statuses, skill.StatusEffect, skill.StatusDurationSec);
+                    if (skill.StatusEffect == StatusEffectType.Reflect)
+                    {
+                        e.MiniBossLastReflectElement = skillEl;
+                        e.MiniBossHasReflectElement = true;
+                    }
                     BindStatusVfx(e.T, bossStatus);
                     StatusPopup(EnemyPos(e), skill.StatusEffect, e.Height + 0.6f);
                 }
@@ -729,6 +782,7 @@ namespace PlanetDiscover.Presentation
 
             // Aplica dano e status real no alvo se dentro do alcance/cone efetivo, com LOS, desnível <= 3.5 m e fora de SafeArea
             float hitRadius = ComputeMiniBossSkillHitRadius(e, skill);
+            bool isAreaOrCone = IsOffensiveTelegraphSkill(skill);
             Vector3 heroPos = HeroPos;
             Transform heroTransform = _scene != null ? _scene.HeroTransform : null;
             bool hitHero = _heroDeathTimer <= 0f
@@ -738,7 +792,7 @@ namespace PlanetDiscover.Presentation
                 && IsPointInsideMiniBossSkillArea(impactOrigin, castDir, skill, hitRadius, heroPos)
                 && CanMiniBossImpactHitPoint(e, impactOrigin, heroPos, heroTransform, isPartner: false, checkFromLiveCaster: checkFromLiveCaster);
 
-            ElementType el = ResolveMiniBossSkillElement(e.MiniBossSpecies, skill);
+            ElementType el = skillEl;
 
             if (hitHero)
             {
@@ -758,7 +812,7 @@ namespace PlanetDiscover.Presentation
                     ApplyMiniBossStatusToHeroAndRegisterPill(e, skill, targetHero, el);
             }
 
-            if ((targetPartner || skill.IsUltimate) && PartnerUnit != null && !PartnerUnit.IsDowned && PartnerUnit.CurrentHp > 0 && _scene != null && _scene.PartnerTransform != null)
+            if ((targetPartner || isAreaOrCone) && PartnerUnit != null && !PartnerUnit.IsDowned && PartnerUnit.CurrentHp > 0 && _scene != null && _scene.PartnerTransform != null)
             {
                 Transform partnerTransform = _scene.PartnerTransform;
                 Vector3 partnerPos = partnerTransform.position;
@@ -785,14 +839,17 @@ namespace PlanetDiscover.Presentation
                         var offer = BuildMiniBossDebuffOffer(skill, el);
                         var outcome = WorldMonsterStatusRules.TryInflict(targetPartnerUnit, offer, e.Rng ?? Session?.Rng ?? _fallbackMiniBossRng);
                         if (outcome == WorldMonsterStatusRules.Outcome.Applied || outcome == WorldMonsterStatusRules.Outcome.Refreshed)
+                        {
                             BindStatusVfx(partnerTransform, targetPartnerUnit);
+                            RegisterMiniBossPlayerDebuff(e.SpeciesId, skill, offer.Seconds, targetPartnerUnit);
+                        }
                     }
                 }
             }
 
             var extraUnit = _scene != null ? _scene.ExtraAllyUnit : null;
             Transform extraTransform = _scene != null ? _scene.ExtraAllyTransform : null;
-            bool extraTargeted = e.AttackTargetKind == EnemyPriorityTargetKind.ExtraAlly || skill.IsUltimate;
+            bool extraTargeted = e.AttackTargetKind == EnemyPriorityTargetKind.ExtraAlly || isAreaOrCone;
             if (extraTargeted
                 && extraUnit != null
                 && !ReferenceEquals(extraUnit, Hero)
@@ -807,7 +864,7 @@ namespace PlanetDiscover.Presentation
                 bool extraSafe = _safeAreaEnabled && SafeAreaRules.BlocksIncomingDamage(IsInSafeArea(extraPos));
                 if (!extraSafe
                     && IsPointInsideMiniBossSkillArea(impactOrigin, castDir, skill, hitRadius, extraFeet)
-                    && CanMiniBossImpactHitPoint(e, impactOrigin, extraFeet, extraTransform, isPartner: false, checkFromLiveCaster: checkFromLiveCaster))
+                    && CanMiniBossImpactHitPoint(e, impactOrigin, extraFeet, extraTransform, isPartner: false, checkFromLiveCaster: checkFromLiveCaster, isExtraAlly: true))
                 {
                     int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
                         e.Level,
@@ -827,7 +884,10 @@ namespace PlanetDiscover.Presentation
                         var offer = BuildMiniBossDebuffOffer(skill, el);
                         var outcome = WorldMonsterStatusRules.TryInflict(extraUnit, offer, e.Rng ?? Session?.Rng ?? _fallbackMiniBossRng);
                         if (outcome == WorldMonsterStatusRules.Outcome.Applied || outcome == WorldMonsterStatusRules.Outcome.Refreshed)
+                        {
                             BindStatusVfx(extraTransform, extraUnit);
+                            RegisterMiniBossPlayerDebuff(e.SpeciesId, skill, offer.Seconds, extraUnit);
+                        }
                     }
                 }
             }
@@ -854,9 +914,11 @@ namespace PlanetDiscover.Presentation
 
             if (e.MiniBossWard > 0f)
             {
-                float absorb = Mathf.Min(e.MiniBossWard, dealt);
-                e.MiniBossWard -= absorb;
-                dealt = Mathf.Max(1, Mathf.RoundToInt(dealt - absorb * 0.65f));
+                int maxMitigated = Mathf.Max(0, dealt - 1);
+                float rawMitigated = Mathf.Min(e.MiniBossWard, maxMitigated * 0.65f);
+                int absorbed = Mathf.Clamp(Mathf.RoundToInt(rawMitigated), 0, maxMitigated);
+                e.MiniBossWard = Mathf.Max(0f, e.MiniBossWard - absorbed);
+                dealt = Mathf.Max(1, dealt - absorbed);
             }
 
             e.MiniBossAnim?.TriggerHitFlash();
@@ -887,22 +949,34 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void TryApplyStrategicMiniBossReflect(WorldEnemy e, int dealt, bool attackerIsPartner)
+        private void TryApplyStrategicMiniBossReflect(
+            WorldEnemy e,
+            int dealt,
+            bool attackerIsPartner,
+            ElementType element = ElementType.Physical,
+            bool attackerIsExtraAlly = false)
         {
             if (e == null || !e.IsStrategicMiniBoss || e.Hp <= 0 || dealt <= 0) return;
             if (InvulnerabilityGuard.IsInvulnerable) return;
             var st = EnemyStatus(e, false);
             if (st == null || !MapStatusRules.Has(st.Statuses, StatusEffectType.Reflect)) return;
-            CombatUnitState target = attackerIsPartner ? PartnerUnit : Hero;
+            CombatUnitState target = attackerIsExtraAlly
+                ? (_scene != null ? _scene.ExtraAllyUnit : null)
+                : (attackerIsPartner ? PartnerUnit : Hero);
             if (target == null || target.IsDowned || target.CurrentHp <= 0 || _heroDeathTimer > 0f) return;
             bool isEng = Session != null && Session.ActiveLanguage == Core.GameLanguage.EN;
             int reflectDmg = Mathf.Max(1, Mathf.RoundToInt(dealt * MiniBossReflectRatio));
             Vector3 fromPos = e.T != null ? e.T.position : EnemyPos(e);
+            ElementType reflectEl = e.MiniBossHasReflectElement
+                ? e.MiniBossLastReflectElement
+                : (element != ElementType.Physical ? element : ResolveMiniBossSkillElement(e.MiniBossSpecies, null));
             _incomingMonsterHit = null;
-            ApplyDamageToParty(target, attackerIsPartner, reflectDmg, fromPos, hitStop: false, element: ElementType.Fire);
-            Transform tt = attackerIsPartner ? _scene?.PartnerTransform : _scene?.HeroTransform;
+            ApplyDamageToParty(target, attackerIsPartner && !attackerIsExtraAlly, reflectDmg, fromPos, hitStop: false, element: reflectEl);
+            Transform tt = attackerIsExtraAlly
+                ? (_scene != null ? _scene.ExtraAllyTransform : null)
+                : (attackerIsPartner ? _scene?.PartnerTransform : _scene?.HeroTransform);
             if (tt != null)
-                FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.15f, 0, DamagePopupKind.Fire, false, false, isEng ? "REFLECT!" : "REFLEXO!");
+                FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.15f, 0, FloatingDamageNumberSystem.ResolveKindFromElement(reflectEl), false, false, isEng ? "REFLECT!" : "REFLEXO!");
         }
 
         private void OnStrategicMiniBossKilled(WorldEnemy e)
@@ -930,6 +1004,8 @@ namespace PlanetDiscover.Presentation
 
             // Registra derrota no tracker de sessão -> 15 minutos exatos (900 s)
             StrategicMiniBossRespawnTracker.Shared.RecordDefeat(e.SpeciesId, Time.realtimeSinceStartup, StrategicMiniBossRules.RespawnDelaySeconds);
+            e.Respawn.Begin(StrategicMiniBossRules.RespawnDelaySeconds);
+            e.StrategicTrackerArmed = true;
 
             bool isEng = Session != null && Session.ActiveLanguage == Core.GameLanguage.EN;
             string name = e.Name;
@@ -943,10 +1019,12 @@ namespace PlanetDiscover.Presentation
             if (e == null || !e.IsStrategicMiniBoss || e.MiniBossPlacement == null) return;
 
             StrategicMiniBossRespawnTracker.Shared.Clear(e.SpeciesId);
+            e.StrategicTrackerArmed = false;
             ClearMiniBossDebuffsForSpecies(e.SpeciesId);
             AbortStrategicMiniBossCast(e, clearDefend: true);
             e.MiniBossReactiveDefendCd = 0f;
             e.MiniBossSustainedFocusTimer = 0f;
+            e.MiniBossTimeSinceDamaged = 999f;
             e.MiniBossWard = e.MiniBossMaxWard;
             if (e.MiniBossSkillCooldowns != null)
             {
@@ -987,10 +1065,10 @@ namespace PlanetDiscover.Presentation
                 if (_miniBossOverlay == null) return;
             }
 
-            // Detecta troca de líder (ex.: [TAB] em PartnerAi.cs) e limpa pills do herói anterior
+            // Detecta troca de líder (ex.: [TAB] em PartnerAi.cs) e reconstrói pills do novo herói
             var currentHero = Hero;
             if (!ReferenceEquals(_miniBossDebuffOwner, currentHero))
-                ClearMiniBossDebuffs();
+                RebuildMiniBossDebuffsForUnit(currentHero);
 
             if (ShouldSuppressMiniBossOverlay())
             {
@@ -1154,9 +1232,20 @@ namespace PlanetDiscover.Presentation
                 string shortLbl = e.MiniBossPlacement.GetMinimapShortLabel(isEng);
                 bool alive = e.State != EnemyState.Dead && e.State != EnemyState.Dying && e.Hp > 0;
                 Vector3 pos = alive && e.T != null ? e.T.position : e.Home;
-                string label = alive
-                    ? shortLbl
-                    : $"{shortLbl} · {StrategicMiniBossRules.FormatRespawnCountdown(e.Respawn.Remaining)}";
+                string label;
+                if (alive)
+                {
+                    label = shortLbl;
+                }
+                else
+                {
+                    float rem = e.StrategicTrackerArmed
+                        ? StrategicMiniBossRespawnTracker.Shared.GetRemainingRespawnSeconds(e.SpeciesId, Time.realtimeSinceStartup)
+                        : (e.Respawn.Active ? e.Respawn.Remaining : 0f);
+                    if (!e.StrategicTrackerArmed && rem <= 0f)
+                        rem = StrategicMiniBossRespawnTracker.Shared.GetRemainingRespawnSeconds(e.SpeciesId, Time.realtimeSinceStartup);
+                    label = $"{shortLbl} · {StrategicMiniBossRules.FormatRespawnCountdown(rem)}";
+                }
 
                 into.Add(new KharDunHudMinimap.Marker
                 {
@@ -1214,30 +1303,47 @@ namespace PlanetDiscover.Presentation
 
         private void RegisterMiniBossPlayerDebuff(string sourceSpeciesId, PlanetaryMonsterSkillDef skill, float durationSec, CombatUnitState owner)
         {
-            if (skill == null || skill.StatusEffect == StatusEffectType.None || durationSec <= 0f) return;
-            _miniBossDebuffOwner = owner;
-            for (int i = 0; i < _miniBossDebuffs.Count; i++)
+            if (skill == null || skill.StatusEffect == StatusEffectType.None || durationSec <= 0f || owner == null) return;
+            if (!_miniBossDebuffsByUnit.TryGetValue(owner, out var unitList) || unitList == null)
             {
-                if (_miniBossDebuffs[i].Effect == skill.StatusEffect)
+                unitList = new List<MiniBossDebuffEntry>(6);
+                _miniBossDebuffsByUnit[owner] = unitList;
+            }
+
+            MiniBossDebuffEntry entry = null;
+            for (int i = 0; i < unitList.Count; i++)
+            {
+                if (unitList[i].Effect == skill.StatusEffect)
                 {
-                    _miniBossDebuffs[i].RemainingSec = Mathf.Max(_miniBossDebuffs[i].RemainingSec, durationSec);
-                    _miniBossDebuffs[i].TotalDurationSec = Mathf.Max(_miniBossDebuffs[i].TotalDurationSec, durationSec);
-                    _miniBossDebuffs[i].SourceSpeciesId = sourceSpeciesId;
-                    _miniBossDebuffs[i].IconPath = skill.IconResourcePath;
-                    _miniBossDebuffs[i].PrimaryHex = skill.PrimaryHex;
-                    return;
+                    entry = unitList[i];
+                    entry.RemainingSec = Mathf.Max(entry.RemainingSec, durationSec);
+                    entry.TotalDurationSec = Mathf.Max(entry.TotalDurationSec, durationSec);
+                    entry.SourceSpeciesId = sourceSpeciesId;
+                    entry.IconPath = skill.IconResourcePath;
+                    entry.PrimaryHex = skill.PrimaryHex;
+                    break;
                 }
             }
-            if (_miniBossDebuffs.Count >= 6) _miniBossDebuffs.RemoveAt(0);
-            _miniBossDebuffs.Add(new MiniBossDebuffEntry
+            if (entry == null)
             {
-                Effect = skill.StatusEffect,
-                SourceSpeciesId = sourceSpeciesId,
-                IconPath = skill.IconResourcePath,
-                RemainingSec = durationSec,
-                TotalDurationSec = durationSec,
-                PrimaryHex = skill.PrimaryHex
-            });
+                if (unitList.Count >= 6) unitList.RemoveAt(0);
+                entry = new MiniBossDebuffEntry
+                {
+                    Effect = skill.StatusEffect,
+                    SourceSpeciesId = sourceSpeciesId,
+                    IconPath = skill.IconResourcePath,
+                    RemainingSec = durationSec,
+                    TotalDurationSec = durationSec,
+                    PrimaryHex = skill.PrimaryHex
+                };
+                unitList.Add(entry);
+            }
+
+            if (ReferenceEquals(owner, Hero))
+            {
+                _miniBossDebuffOwner = owner;
+                RebuildMiniBossDebuffsForUnit(owner);
+            }
         }
 
         private static float GetLiveStatusRemainingSeconds(CombatUnitState unit, StatusEffectType effect)
@@ -1292,9 +1398,13 @@ namespace PlanetDiscover.Presentation
             Vector3 point,
             Transform targetTransform,
             bool isPartner,
-            bool checkFromLiveCaster = false)
+            bool checkFromLiveCaster = false,
+            bool isExtraAlly = false)
         {
-            if (SafeAreaBlocksDamage(isPartner))
+            bool blockedBySafe = isExtraAlly
+                ? (_safeAreaEnabled && SafeAreaRules.BlocksIncomingDamage(IsInSafeArea(point)))
+                : SafeAreaBlocksDamage(isPartner);
+            if (blockedBySafe)
                 return false;
             if (Mathf.Abs(point.y - impactOrigin.y) > MiniBossMaxAttackYDeltaMeters)
                 return false;
@@ -1320,6 +1430,7 @@ namespace PlanetDiscover.Presentation
 
             Transform heroTransform = _scene != null ? _scene.HeroTransform : null;
             Transform partnerTransform = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAllyTransform = _scene != null ? _scene.ExtraAllyTransform : null;
             Transform enemyTransform = e != null ? e.T : null;
             Vector3 rayOrigin = new Vector3(worldPos.x, worldPos.y + 4.0f, worldPos.z);
             var hits = Physics.RaycastAll(rayOrigin, Vector3.down, 12.0f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -1337,6 +1448,7 @@ namespace PlanetDiscover.Presentation
                 if (enemyTransform != null && (tr == enemyTransform || tr.IsChildOf(enemyTransform))) continue;
                 if (heroTransform != null && (tr == heroTransform || tr.IsChildOf(heroTransform))) continue;
                 if (partnerTransform != null && (tr == partnerTransform || tr.IsChildOf(partnerTransform))) continue;
+                if (extraAllyTransform != null && (tr == extraAllyTransform || tr.IsChildOf(extraAllyTransform))) continue;
                 if (hits[i].normal.y <= 0.5f) continue;
 
                 float hy = hits[i].point.y;

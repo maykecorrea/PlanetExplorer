@@ -935,21 +935,22 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             }
 
             _progress.DilemmaChoice = choice;
+            bool rewardGranted = _session != null && _session.TryMarkDilemmaRewardPaid(7);
             ChapterConsequenceStance stance;
             if (choice == FendaDestrocosDilemmaChoice.ShortcutPragmatic)
             {
                 stance = ChapterConsequenceStance.ShortcutAtCost;
-                if (_session?.Inventory != null) _session.Inventory.Gold += 550;
+                if (rewardGranted && _session.Inventory != null) _session.Inventory.Gold += 550;
             }
             else if (choice == FendaDestrocosDilemmaChoice.CompassionExtendedHand)
             {
                 stance = ChapterConsequenceStance.CompassionBrutalHorde;
-                if (_session != null) _session.CrystalDust += 175;
+                if (rewardGranted) _session.CrystalDust += 175;
             }
             else
             {
                 stance = ChapterConsequenceStance.AwakenedThirdWay;
-                if (_session != null) _session.CrystalDust += 145;
+                if (rewardGranted) _session.CrystalDust += 145;
             }
 
             if (_session?.MainStory != null)
@@ -968,8 +969,12 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                         "PROVACAO DA MAO ESTENDIDA (2.8x)! Horda de 9 invasores + Chefe em Furia (1.75x HP)! Saida travada ate vencer!",
                         "EXTENDED HAND TRIAL (2.8x)! Horde of 9 raiders + Enraged Boss (1.75x HP)! Exit locked until cleared!")
                     : LocalizationCatalog.T(
-                        "ATALHO PRAGMATICO (+550 SOB). Piloto-Batedora Vex registrada no Memorial. 3 batedores atacam!",
-                        "PRAGMATIC SHORTCUT (+550 SOB). Scout Pilot Vex recorded on the Memorial. 3 scouts attack!");
+                        rewardGranted
+                            ? "ATALHO PRAGMATICO (+550 SOB). Piloto-Batedora Vex registrada no Memorial. 3 batedores atacam!"
+                            : "ATALHO PRAGMATICO (recompensa ja resgatada). Piloto-Batedora Vex registrada no Memorial. 3 batedores atacam!",
+                        rewardGranted
+                            ? "PRAGMATIC SHORTCUT (+550 SOB). Scout Pilot Vex recorded on the Memorial. 3 scouts attack!"
+                            : "PRAGMATIC SHORTCUT (reward already claimed). Scout Pilot Vex recorded on the Memorial. 3 scouts attack!");
             ShowToast(msg, 5.2f);
         }
 

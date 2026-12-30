@@ -474,9 +474,11 @@ namespace PlanetDiscover.Core.Monsters
         public static void SyncCodexSpecies()
         {
             MonsterBestiaryCodex.EnsureInitialized();
-            foreach (var entry in MonsterBestiaryCodex.AllMonsters)
+            var codex = MonsterBestiaryCodex.AllMonsters;
+            if (codex == null) return;
+            foreach (var entry in codex)
             {
-                if (Species.ContainsKey(entry.SpeciesId))
+                if (entry == null || string.IsNullOrEmpty(entry.SpeciesId) || Species.ContainsKey(entry.SpeciesId))
                     continue;
 
                 int tierMult = Math.Max(1, (int)entry.Tier);
@@ -512,6 +514,41 @@ namespace PlanetDiscover.Core.Monsters
             }
         }
 
+        private static MonsterSpeciesDefinition ResolveSpeciesOrFallback(string speciesId)
+        {
+            if (!string.IsNullOrEmpty(speciesId) && Species.TryGetValue(speciesId, out var def))
+                return def;
+
+            SyncCodexSpecies();
+            if (!string.IsNullOrEmpty(speciesId) && Species.TryGetValue(speciesId, out def))
+                return def;
+
+            if (Species.TryGetValue("slime_sprout", out def))
+                return def;
+
+            foreach (var kvp in Species)
+                return kvp.Value;
+
+            return new MonsterSpeciesDefinition
+            {
+                SpeciesId = string.IsNullOrEmpty(speciesId) ? "slime_sprout" : speciesId,
+                Name = "Criatura Desconhecida",
+                NativeBiome = PlanetBiome.Temperate,
+                Behavior = MonsterBehaviorType.Aggressive,
+                BaseHp = 70,
+                BaseAtk = 14,
+                BaseMag = 10,
+                BaseDef = 6,
+                BaseSpeed = 9,
+                SignatureSkillId = "skill_basic_strike",
+                UniqueSpeciesSkillId = "skill_basic_strike",
+                RemainsName = "Ossada Desconhecida",
+                StrongElement = ElementType.Physical,
+                WeakElement = ElementType.Cosmic,
+                LootTable = new List<LootEntry>()
+            };
+        }
+
         public static CombatUnitState SpawnMonster(
             string unitId,
             string speciesId,
@@ -520,15 +557,20 @@ namespace PlanetDiscover.Core.Monsters
             SporeMutationTrait mutation = SporeMutationTrait.None,
             PlanetBiome? currentBiome = null)
         {
-            var def = Species[speciesId];
+            var def = ResolveSpeciesOrFallback(speciesId);
             int scale = Math.Max(0, level - 1);
+            var unlocked = new List<string> { "skill_basic_strike" };
+            if (!string.IsNullOrEmpty(def.SignatureSkillId) && !unlocked.Contains(def.SignatureSkillId))
+                unlocked.Add(def.SignatureSkillId);
+            if (!string.IsNullOrEmpty(def.UniqueSpeciesSkillId) && !unlocked.Contains(def.UniqueSpeciesSkillId))
+                unlocked.Add(def.UniqueSpeciesSkillId);
 
             var unit = new CombatUnitState
             {
                 UnitId = unitId,
                 Name = mutation == SporeMutationTrait.None ? def.Name : $"{def.Name} [{mutation}]",
                 IsPlayerTeam = false,
-                MonsterSpeciesId = speciesId,
+                MonsterSpeciesId = string.IsNullOrEmpty(speciesId) ? def.SpeciesId : speciesId,
                 OriginKind = TroopOriginKind.SporeMutant,
                 ActiveJob = def.Behavior == MonsterBehaviorType.Artillery ? JobType.BioMage :
                             def.Behavior == MonsterBehaviorType.Flanker ? JobType.StarRanger : JobType.Vanguard,
@@ -540,7 +582,7 @@ namespace PlanetDiscover.Core.Monsters
                 BaseDef = Math.Max(1, (int)Math.Round((def.BaseDef + scale * 2) * CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier)),
                 BaseSpeed = def.BaseSpeed + scale / 2,
                 Position = spawnPos,
-                UnlockedSkillIds = new List<string> { "skill_basic_strike", def.SignatureSkillId, def.UniqueSpeciesSkillId }
+                UnlockedSkillIds = unlocked
             };
 
             // Adaptação evolutiva inspirada em Spore
@@ -614,12 +656,98 @@ namespace PlanetDiscover.Core.Monsters
     /// </summary>
     public static class MonsterTacticalAI
     {
+        private static Dictionary<string, SkillDefinition> _monsterSkillDefs;
+
+        private static Dictionary<string, SkillDefinition> GetMonsterSkillDefs()
+        {
+            if (_monsterSkillDefs != null) return _monsterSkillDefs;
+            var map = new Dictionary<string, SkillDefinition>(StringComparer.OrdinalIgnoreCase);
+            foreach (var profile in MonsterSkillCatalog.AllProfiles)
+            {
+                if (profile == null) continue;
+                RegisterBridgedSkill(map, profile.PrimarySkill);
+                RegisterBridgedSkill(map, profile.SecondarySkill);
+            }
+            _monsterSkillDefs = map;
+            return map;
+        }
+
+        private static void RegisterBridgedSkill(Dictionary<string, SkillDefinition> map, MonsterSkillSpec spec)
+        {
+            if (spec == null || string.IsNullOrEmpty(spec.SkillId) || map.ContainsKey(spec.SkillId))
+                return;
+
+            map[spec.SkillId] = new SkillDefinition
+            {
+                Id = spec.SkillId,
+                Name = spec.DisplayName ?? spec.SkillId,
+                Description = spec.DisplayName ?? spec.SkillId,
+                Kind = SkillKind.Active,
+                MpCost = 10,
+                RangeMin = 1,
+                RangeMax = Math.Max(1, Math.Min(5, (int)Math.Round(spec.RangeMeters * 0.5f))),
+                Shape = spec.AoeRadiusMeters > 0f ? TargetShape.Diamond : TargetShape.Single,
+                AoeRadius = spec.AoeRadiusMeters > 0f ? Math.Max(1, Math.Min(3, (int)Math.Round(spec.AoeRadiusMeters * 0.4f))) : 0,
+                PowerMultiplier = spec.DamageMultiplier > 0f ? spec.DamageMultiplier : 1.0f,
+                IsHeal = false,
+                IsMagical = false,
+                Element = MapMonsterSkillElement(spec.StatusEffect),
+                InflictsStatus = MapMonsterSkillStatus(spec.StatusEffect),
+                CooldownSeconds = Math.Max(0f, spec.CooldownSeconds)
+            };
+        }
+
+        private static StatusEffectType MapMonsterSkillStatus(string status)
+        {
+            if (string.IsNullOrEmpty(status)) return StatusEffectType.None;
+            switch (status.ToLowerInvariant())
+            {
+                case "burn": return StatusEffectType.Burn;
+                case "poison": return StatusEffectType.Poison;
+                case "slow":
+                case "chill":
+                case "shock": return StatusEffectType.Slow;
+                case "stun": return StatusEffectType.Stun;
+                case "root": return StatusEffectType.Immobilize;
+                case "armorbreak": return StatusEffectType.Pressagio;
+                case "shield": return StatusEffectType.Shield;
+                default: return StatusEffectType.None;
+            }
+        }
+
+        private static ElementType MapMonsterSkillElement(string status)
+        {
+            if (string.IsNullOrEmpty(status)) return ElementType.Physical;
+            switch (status.ToLowerInvariant())
+            {
+                case "burn": return ElementType.Fire;
+                case "poison": return ElementType.Water;
+                case "chill": return ElementType.Ice;
+                case "shock": return ElementType.Lightning;
+                default: return ElementType.Physical;
+            }
+        }
+
+        public static SkillDefinition ResolveSkill(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return null;
+            var jobSkill = JobCatalog.GetSkill(skillId);
+            if (jobSkill != null) return jobSkill;
+            return GetMonsterSkillDefs().TryGetValue(skillId, out var monsterSkill) ? monsterSkill : null;
+        }
+
         public static MonsterAIDecision DecideAction(CombatUnitState monster, TacticalCombatEngine combat)
         {
-            var species = !string.IsNullOrEmpty(monster.MonsterSpeciesId) &&
-                          MonsterCatalog.Species.TryGetValue(monster.MonsterSpeciesId, out var s)
-                ? s
-                : MonsterCatalog.Species["slime_sprout"];
+            MonsterSpeciesDefinition species;
+            if (!string.IsNullOrEmpty(monster.MonsterSpeciesId) &&
+                MonsterCatalog.Species.TryGetValue(monster.MonsterSpeciesId, out var s))
+            {
+                species = s;
+            }
+            else if (!MonsterCatalog.Species.TryGetValue("slime_sprout", out species))
+            {
+                species = null;
+            }
 
             var reachable = combat.GetReachableTiles(monster);
             if (reachable.Count == 0) reachable.Add(monster.Position);
@@ -663,7 +791,7 @@ namespace PlanetDiscover.Core.Monsters
             }
 
             // Suporte cura aliado ferido quando possível
-            if (species.Behavior == MonsterBehaviorType.Support && monster.CurrentMp >= 8)
+            if (species != null && species.Behavior == MonsterBehaviorType.Support && monster.CurrentMp >= 8)
             {
                 CombatUnitState hurtAlly = null;
                 foreach (var u in combat.Units)
@@ -700,13 +828,13 @@ namespace PlanetDiscover.Core.Monsters
                 }
             }
 
-            // Escolhe melhor skill ofensiva disponível (para monstros usa SignatureSkill; para rivais PvP usa a melhor skill desbloqueada)
-            string chosenSkillId = species.SignatureSkillId;
+            // Escolhe melhor skill ofensiva disponível (para monstros usa SignatureSkill, incluindo MonsterSkillCatalog ms_*; para rivais PvP usa a melhor skill desbloqueada)
+            string chosenSkillId = species != null ? species.SignatureSkillId : "skill_basic_strike";
             if (string.IsNullOrEmpty(monster.MonsterSpeciesId) && monster.UnlockedSkillIds.Count > 1)
             {
                 for (int i = monster.UnlockedSkillIds.Count - 1; i >= 0; i--)
                 {
-                    var cand = JobCatalog.GetSkill(monster.UnlockedSkillIds[i]);
+                    var cand = ResolveSkill(monster.UnlockedSkillIds[i]);
                     if (cand != null && cand.Kind == SkillKind.Active && !cand.IsHeal && monster.CurrentMp >= cand.MpCost)
                     {
                         chosenSkillId = cand.Id;
@@ -714,11 +842,21 @@ namespace PlanetDiscover.Core.Monsters
                     }
                 }
             }
-            var skill = JobCatalog.GetSkill(chosenSkillId);
+            var skill = ResolveSkill(chosenSkillId);
             if (skill == null || skill.IsHeal || monster.CurrentMp < skill.MpCost)
             {
                 chosenSkillId = "skill_basic_strike";
                 skill = JobCatalog.GetSkill(chosenSkillId);
+            }
+
+            if (skill == null)
+            {
+                return new MonsterAIDecision
+                {
+                    Destination = monster.Position,
+                    SkillId = null,
+                    TargetCoord = monster.Position
+                };
             }
 
             float bestScore = float.NegativeInfinity;
@@ -747,7 +885,7 @@ namespace PlanetDiscover.Core.Monsters
                         score += arc == RelativeArc.Back ? 35f : arc == RelativeArc.Flank ? 18f : 0f;
                         score += (1f - (float)enemy.CurrentHp / enemy.MaxHp) * 30f;
 
-                        if (species.Behavior == MonsterBehaviorType.Artillery)
+                        if (species != null && species.Behavior == MonsterBehaviorType.Artillery)
                             score += dist * 5f + posHeight * 8f;
 
                         if (score > bestScore)

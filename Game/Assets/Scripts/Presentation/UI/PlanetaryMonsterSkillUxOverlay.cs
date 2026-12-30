@@ -1874,10 +1874,13 @@ namespace PlanetDiscover.Presentation.UI
                         float sideGr = minDim * 0.088f;
                         float botGr = minDim * 0.072f;
                         float botOuterR = botGr * 1.18f;
+                        float sideOuterR = sideGr * 1.38f;
+                        float maxFlankX = Mathf.Max(0f, cx - sideOuterR - 12f);
+                        float flankX = Mathf.Min(Mathf.Max(minDim * 0.54f, 440f), maxFlankX);
                         Vector2[] gCenters =
                         {
-                            new Vector2(cx - Mathf.Max(minDim * 0.54f, 440f), cy - minDim * 0.14f),
-                            new Vector2(cx + Mathf.Max(minDim * 0.54f, 440f), cy - minDim * 0.14f),
+                            new Vector2(cx - flankX, cy - minDim * 0.14f),
+                            new Vector2(cx + flankX, cy - minDim * 0.14f),
                             new Vector2(cx, Mathf.Min(h - 338f - botOuterR, cy + minDim * 0.24f))
                         };
                         float[] gRadii = { sideGr, sideGr, botGr };
@@ -4018,12 +4021,13 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D LoadTex(string resPath)
         {
             if (string.IsNullOrEmpty(resPath)) return null;
-            if (TexCache.TryGetValue(resPath, out var cached) && cached != null) return cached;
+            if (TexCache.TryGetValue(resPath, out var cached))
+            {
+                if (ReferenceEquals(cached, null)) return null;
+                if (cached != null) return cached;
+            }
             var tex = Resources.Load<Texture2D>(resPath);
-            if (tex != null)
-                TexCache[resPath] = tex;
-            else
-                TexCache.Remove(resPath);
+            TexCache[resPath] = tex != null ? tex : null;
             return tex;
         }
 

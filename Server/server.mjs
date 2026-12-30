@@ -64,6 +64,14 @@ function ensureProfile(state, playerId, displayName) {
   return state.profiles[playerId];
 }
 
+const MAX_BODY_BYTES = 64 * 1024;
+const VALID_PVP_ACTIONS = new Set(['move', 'skill', 'wait', 'finish']);
+const SAFE_ROOM_CODE_RE = /^[A-Za-z0-9_\-]{3,40}$/;
+
+function isSafeObjectKey(key) {
+  return typeof key === 'string' && key.trim().length > 0 && key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+}
+
 export function createMatchApp(state, persistFn = async () => {}, options = {}) {
   const accountHandler = options.accountHandler || null;
   const portalStoreHandler = options.portalStoreHandler || null;
@@ -81,12 +89,37 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
     res.end(JSON.stringify(payload));
   }
 
-  async function readBody(req) {
+  async function readBody(req, maxBytes = MAX_BODY_BYTES) {
     const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
+    let total = 0;
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > maxBytes) {
+        const err = new Error('Payload excede o limite de 64KB.');
+        err.status = 413;
+        err.code = 'payload_too_large';
+        throw err;
+      }
+      chunks.push(chunk);
+    }
     const raw = Buffer.concat(chunks).toString('utf8');
-    if (!raw) return {};
-    return JSON.parse(raw);
+    if (!raw.trim()) return {};
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      const err = new Error('JSON inválido.');
+      err.status = 400;
+      err.code = 'invalid_json';
+      throw err;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      const err = new Error('Corpo JSON deve ser um objeto.');
+      err.status = 400;
+      err.code = 'invalid_body';
+      throw err;
+    }
+    return parsed;
   }
 
   function authorizeLegacyRoute(req, res, targetAccountId = null, { devOnly = false } = {}) {
@@ -119,59 +152,64 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       return;
     }
 
-    const url = new URL(req.url || '/', 'http://localhost');
-    const pathname = url.pathname;
-
-    if (portalStoreHandler && (pathname.startsWith('/api/store') || pathname.startsWith('/api/account'))) {
-      const handled = await portalStoreHandler(req, res, pathname, url);
-      if (handled) return;
-    }
-
-    if (accountHandler && pathname.startsWith('/api/account')) {
-      await accountHandler(req, res, pathname);
-      return;
-    }
-
-    if (factionConflictHandler && (pathname.startsWith('/api/factions') || pathname.startsWith('/api/clans'))) {
-      const handled = await factionConflictHandler(req, res, pathname, url);
-      if (handled) return;
-    }
-
-    if (socialHandler && (pathname.startsWith('/api/chat') || pathname.startsWith('/api/clans'))) {
-      const handled = await socialHandler(req, res, pathname, url);
-      if (handled) return;
-    }
-
-    if (groundDropsHandler && pathname.startsWith('/api/world/zones')) {
-      const handled = await groundDropsHandler(req, res, pathname, url);
-      if (handled) return;
-    }
-
-    if (storyProgressionHandler && (
-      pathname === '/api/codex/story' ||
-      pathname.startsWith('/api/story') ||
-      pathname.startsWith('/api/quests') ||
-      pathname.startsWith('/api/dailies') ||
-      pathname.startsWith('/api/cosmic') ||
-      pathname.startsWith('/api/phases/') ||
-      pathname.startsWith('/api/world/habitats') ||
-      pathname.startsWith('/api/world/shrines')
-    )) {
-      const handled = await storyProgressionHandler(req, res, pathname, url);
-      if (handled) return;
-    }
-
-    if (planetConquestHandler && pathname.startsWith('/api/conquest')) {
-      const handled = await planetConquestHandler(req, res, pathname, url);
-      if (handled) return;
-    }
-
-    if (spaceMissionsHandler && pathname.startsWith('/api/space')) {
-      const handled = await spaceMissionsHandler(req, res, pathname, url);
-      if (handled) return;
-    }
-
     try {
+      let url;
+      try {
+        url = new URL(req.url || '/', 'http://localhost');
+      } catch {
+        return sendJson(res, 400, { ok: false, code: 'invalid_url', error: 'URL inválida.' });
+      }
+      const pathname = url.pathname;
+
+      if (portalStoreHandler && (pathname.startsWith('/api/store') || pathname.startsWith('/api/account'))) {
+        const handled = await portalStoreHandler(req, res, pathname, url);
+        if (handled) return;
+      }
+
+      if (accountHandler && pathname.startsWith('/api/account')) {
+        await accountHandler(req, res, pathname);
+        return;
+      }
+
+      if (factionConflictHandler && (pathname.startsWith('/api/factions') || pathname.startsWith('/api/clans'))) {
+        const handled = await factionConflictHandler(req, res, pathname, url);
+        if (handled) return;
+      }
+
+      if (socialHandler && (pathname.startsWith('/api/chat') || pathname.startsWith('/api/clans'))) {
+        const handled = await socialHandler(req, res, pathname, url);
+        if (handled) return;
+      }
+
+      if (groundDropsHandler && pathname.startsWith('/api/world/zones')) {
+        const handled = await groundDropsHandler(req, res, pathname, url);
+        if (handled) return;
+      }
+
+      if (storyProgressionHandler && (
+        pathname === '/api/codex/story' ||
+        pathname.startsWith('/api/story') ||
+        pathname.startsWith('/api/quests') ||
+        pathname.startsWith('/api/dailies') ||
+        pathname.startsWith('/api/cosmic') ||
+        pathname.startsWith('/api/phases/') ||
+        pathname.startsWith('/api/world/habitats') ||
+        pathname.startsWith('/api/world/shrines')
+      )) {
+        const handled = await storyProgressionHandler(req, res, pathname, url);
+        if (handled) return;
+      }
+
+      if (planetConquestHandler && pathname.startsWith('/api/conquest')) {
+        const handled = await planetConquestHandler(req, res, pathname, url);
+        if (handled) return;
+      }
+
+      if (spaceMissionsHandler && pathname.startsWith('/api/space')) {
+        const handled = await spaceMissionsHandler(req, res, pathname, url);
+        if (handled) return;
+      }
+
       if (req.method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, {
           ok: true,
@@ -382,20 +420,34 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
 
       // Entrar na fila de matchmaking ou criar/entrar em sala PvP
       if (req.method === 'POST' && pathname === '/api/pvp/matchmake') {
+        const authCheck = options.accountStore ? authorizeLegacyRoute(req, res, null) : { allowed: true, auth: null };
+        if (!authCheck.allowed) return;
         const body = await readBody(req);
         const { playerId, displayName, squadJson, roomCode } = body;
-        if (!playerId) return sendJson(res, 400, { ok: false, error: 'playerId obrigatório' });
+        if (!isSafeObjectKey(playerId)) return sendJson(res, 400, { ok: false, error: 'playerId obrigatório' });
+        if (authCheck.auth && String(playerId) !== authCheck.auth.account.id) {
+          return sendJson(res, 403, { ok: false, code: 'account_mismatch', error: 'playerId não corresponde à sessão autenticada.' });
+        }
 
         const profile = ensureProfile(state, playerId, displayName);
 
         // Sala privada por código
-        if (roomCode) {
-          const existingMatch = state.matches[roomCode];
+        if (roomCode !== undefined && roomCode !== null && roomCode !== '') {
+          if (typeof roomCode !== 'string' || !SAFE_ROOM_CODE_RE.test(roomCode) || !isSafeObjectKey(roomCode)) {
+            return sendJson(res, 400, { ok: false, code: 'invalid_room_code', error: 'Código de sala inválido.' });
+          }
+          const existingMatch = Object.prototype.hasOwnProperty.call(state.matches, roomCode) ? state.matches[roomCode] : null;
           if (existingMatch && existingMatch.status === 'waiting' && existingMatch.player1.playerId !== playerId) {
             existingMatch.player2 = { playerId, displayName: profile.displayName, elo: profile.elo, squadJson: squadJson || '[]' };
             existingMatch.status = 'active';
             await persistFn();
             return sendJson(res, 200, { ok: true, status: 'matched', match: existingMatch });
+          }
+          if (existingMatch && existingMatch.status !== 'finished') {
+            if (existingMatch.status === 'waiting' && existingMatch.player1.playerId === playerId) {
+              return sendJson(res, 200, { ok: true, status: 'waiting', match: existingMatch });
+            }
+            return sendJson(res, 409, { ok: false, code: 'room_in_use', error: 'Sala privada já está em uso.' });
           }
 
           const newRoom = {
@@ -441,20 +493,24 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
         return sendJson(res, 200, { ok: true, status: 'queued', queuePosition: state.queue.length });
       }
 
-      // Buscar estado da fila / partida do jogador
+      // Buscar estado da fila / partida do jogador (somente leitura, protegido por Bearer)
       if (req.method === 'GET' && pathname.startsWith('/api/pvp/player/')) {
         const playerId = decodeURIComponent(pathname.replace('/api/pvp/player/', ''));
+        if (!isSafeObjectKey(playerId)) return sendJson(res, 400, { ok: false, error: 'playerId obrigatório' });
+        if (!authorizeLegacyRoute(req, res, playerId).allowed) return;
         const activeMatch = Object.values(state.matches).find(
           (m) => m.status !== 'finished' && (m.player1?.playerId === playerId || m.player2?.playerId === playerId),
         );
-        const profile = ensureProfile(state, playerId);
+        const profile = Object.prototype.hasOwnProperty.call(state.profiles, playerId)
+          ? state.profiles[playerId]
+          : null;
         return sendJson(res, 200, { ok: true, profile, activeMatch: activeMatch || null });
       }
 
       // Obter partida e novas ações desde sinceSeq
       if (req.method === 'GET' && pathname.startsWith('/api/pvp/match/')) {
         const matchId = decodeURIComponent(pathname.replace('/api/pvp/match/', ''));
-        const match = state.matches[matchId];
+        const match = Object.prototype.hasOwnProperty.call(state.matches, matchId) ? state.matches[matchId] : null;
         if (!match) return sendJson(res, 404, { ok: false, error: 'Partida não encontrada' });
 
         const sinceSeq = Number(url.searchParams.get('sinceSeq') || 0);
@@ -464,15 +520,30 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
 
       // Enviar ação PvP ou declarar resultado
       if (req.method === 'POST' && pathname.endsWith('/action') && pathname.startsWith('/api/pvp/match/')) {
+        const authCheck = options.accountStore ? authorizeLegacyRoute(req, res, null) : { allowed: true, auth: null };
+        if (!authCheck.allowed) return;
         const matchId = decodeURIComponent(pathname.replace('/api/pvp/match/', '').replace('/action', ''));
-        const match = state.matches[matchId];
+        const match = Object.prototype.hasOwnProperty.call(state.matches, matchId) ? state.matches[matchId] : null;
         if (!match) return sendJson(res, 404, { ok: false, error: 'Partida não encontrada' });
         if (match.status !== 'active') return sendJson(res, 400, { ok: false, error: 'Partida não está ativa' });
 
         const body = await readBody(req);
         const { playerId, actionType, unitId, skillId, targetX, targetZ, declaredWinnerId } = body;
+        if (!isSafeObjectKey(playerId)) return sendJson(res, 400, { ok: false, error: 'playerId obrigatório' });
+        if (authCheck.auth && String(playerId) !== authCheck.auth.account.id) {
+          return sendJson(res, 403, { ok: false, code: 'account_mismatch', error: 'playerId não corresponde à sessão autenticada.' });
+        }
         const isParticipant = match.player1?.playerId === playerId || match.player2?.playerId === playerId;
         if (!isParticipant) return sendJson(res, 403, { ok: false, error: 'Jogador não participa desta partida' });
+        if (!VALID_PVP_ACTIONS.has(actionType)) {
+          return sendJson(res, 400, { ok: false, code: 'invalid_action', error: 'actionType inválido.' });
+        }
+        if (actionType === 'finish' && declaredWinnerId) {
+          const validWinner = declaredWinnerId === match.player1?.playerId || declaredWinnerId === match.player2?.playerId;
+          if (!validWinner) {
+            return sendJson(res, 400, { ok: false, code: 'invalid_winner', error: 'declaredWinnerId deve ser um participante da partida.' });
+          }
+        }
 
         const seq = match.actions.length + 1;
         const actionRecord = {
@@ -551,9 +622,66 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
 
       return sendJson(res, 404, { ok: false, error: 'Rota não encontrada' });
     } catch (err) {
-      return sendJson(res, 500, { ok: false, error: err.message });
+      if (res.headersSent || res.writableEnded) {
+        try { res.end(); } catch { /* ignore */ }
+        return;
+      }
+      const status = err instanceof URIError ? 400 : (Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500);
+      const code = err instanceof URIError ? 'invalid_uri' : (err?.code || (status === 500 ? 'internal' : 'bad_request'));
+      return sendJson(res, status, {
+        ok: false,
+        code,
+        error: status < 500 ? err.message : 'Erro interno do servidor.',
+      });
     }
   });
+}
+
+async function writeFileAtomic(filePath, content, encoding = 'utf8') {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  let handle = null;
+  try {
+    handle = await fs.open(tmpPath, 'w');
+    await handle.writeFile(content, encoding);
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await fs.rename(tmpPath, filePath);
+  } catch (err) {
+    if (handle) {
+      await handle.close().catch(() => {});
+    }
+    await fs.unlink(tmpPath).catch(() => {});
+    throw err;
+  }
+}
+
+export function createSerializedAtomicPersister(state, dbPath = DB_PATH, vaultPath = ENCRYPTED_VAULT_PATH) {
+  let chain = Promise.resolve();
+  return () => {
+    const run = async () => {
+      await writeFileAtomic(
+        dbPath,
+        JSON.stringify({ profiles: state.profiles, cloudSaves: state.cloudSaves }, null, 2),
+        'utf8',
+      );
+      if (state.gameDb) {
+        await fs.mkdir(path.dirname(vaultPath), { recursive: true });
+        const tmpVaultPath = `${vaultPath}.${process.pid}.${Date.now()}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+        try {
+          await state.gameDb.saveEncryptedVaultToDisk(tmpVaultPath);
+          await fs.rename(tmpVaultPath, vaultPath);
+        } catch (err) {
+          await fs.unlink(tmpVaultPath).catch(() => {});
+          throw err;
+        }
+      }
+    };
+    const next = chain.then(run, run);
+    chain = next.catch(() => {});
+    return next;
+  };
 }
 
 async function startStandalone() {
@@ -567,13 +695,7 @@ async function startStandalone() {
 
   const loadedVault = await loadEncryptedVaultFromDisk(ENCRYPTED_VAULT_PATH);
   const state = createPvPServerState(loaded, loadedVault);
-  const persist = async () => {
-    await fs.mkdir(path.dirname(DB_PATH), { recursive: true });
-    await fs.writeFile(DB_PATH, JSON.stringify({ profiles: state.profiles, cloudSaves: state.cloudSaves }, null, 2));
-    if (state.gameDb) {
-      await state.gameDb.saveEncryptedVaultToDisk(ENCRYPTED_VAULT_PATH);
-    }
-  };
+  const persist = createSerializedAtomicPersister(state, DB_PATH, ENCRYPTED_VAULT_PATH);
 
   const accountsDb = openAccountDatabase(ACCOUNTS_DB_PATH);
   const portalStore = createPortalStore(accountsDb);

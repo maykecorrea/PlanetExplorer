@@ -505,8 +505,16 @@ namespace PlanetDiscover.Presentation.Vfx
             }
             if (EffectKind == HeroSignatureSkillVfx.Kind.Overcharge)
             {
-                _scorch.position = caster.position + Vector3.up * 0.03f;
-                _scorch.rotation = Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
+                if (VfxGroundAlign.TrySampleGround(caster.position + Vector3.up * 0.5f, out Vector3 groundPt, out Vector3 groundNormal, caster))
+                {
+                    _scorch.position = groundPt + groundNormal * 0.03f;
+                    _scorch.rotation = Quaternion.FromToRotation(Vector3.up, groundNormal) * Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
+                }
+                else
+                {
+                    _scorch.position = caster.position + Vector3.up * 0.03f;
+                    _scorch.rotation = Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
+                }
                 if (GameSettingsManager.ScreenShakeEnabled)
                 {
                     HD2DCameraRig.TriggerGlobalMicroShake(0.34f, 0.24f);

@@ -221,10 +221,11 @@ namespace PlanetDiscover.Presentation
             if (_extraAllyActor != null && _extraAllyActor != _heroActor && _extraAllyActor != _partnerActor
                 && IsActorAliveForBodyConflict(_extraAllyActor))
             {
+                bool extraHeld = _worldCombat != null && _worldCombat.IsExtraAllyRooted;
                 extraIdx = _bodyHandleScratch.Count;
                 _bodyHandleScratch.Add(new WorldBodyHandle(
                     _extraAllyActor, WorldCharacterBodyConflictResolver.ResolveCompanionRadius(_extraAllyActor),
-                    movable: true, weight: 1.0f));
+                    movable: !extraHeld, weight: 1.0f));
             }
 
             // NPCs fixos como âncoras sólidas

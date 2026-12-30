@@ -935,25 +935,33 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             }
 
             _progress.DilemmaChoice = choice;
+            bool rewardGranted = _session != null && _session.TryMarkDilemmaRewardPaid(8);
             ChapterConsequenceStance stance;
             if (choice == EclipsePerpetuoDilemmaChoice.ShortcutPurePolarity)
             {
                 stance = ChapterConsequenceStance.ShortcutAtCost;
-                if (_session?.PlayerSquad != null)
+                if (rewardGranted && _session.PlayerSquad != null)
                 {
+                    bool spilloverApplied = false;
                     for (int i = 0; i < _session.PlayerSquad.Count; i++)
-                        if (_session.PlayerSquad[i] != null) ExperienceSystem.AwardExperience(_session.PlayerSquad[i], 380, 0);
+                    {
+                        var u = _session.PlayerSquad[i];
+                        if (u == null) continue;
+                        bool grantSpillover = !spilloverApplied;
+                        if (grantSpillover) spilloverApplied = true;
+                        ExperienceSystem.AwardExperience(u, 380, 0, grantSpillover ? _session.PlayerSquad : null);
+                    }
                 }
             }
             else if (choice == EclipsePerpetuoDilemmaChoice.CompassionFullEclipse)
             {
                 stance = ChapterConsequenceStance.CompassionBrutalHorde;
-                if (_session != null) _session.CrystalDust += 200;
+                if (rewardGranted) _session.CrystalDust += 200;
             }
             else
             {
                 stance = ChapterConsequenceStance.AwakenedThirdWay;
-                if (_session != null) _session.CrystalDust += 170;
+                if (rewardGranted) _session.CrystalDust += 170;
             }
 
             if (_session?.MainStory != null)
@@ -973,8 +981,12 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                         "PROVACAO DO ECLIPSE INTEIRO (3.0x)! Horda de 10 inimigos + Vanguarda em Furia (1.85x HP)! Saida travada ate vencer!",
                         "FULL ECLIPSE TRIAL (3.0x)! Horde of 10 enemies + Enraged Vanguard (1.85x HP)! Exit locked until cleared!")
                     : LocalizationCatalog.T(
-                        "ATALHO DA POLARIDADE PURA (+380 XP). Irma Orla registrada no Memorial. 3 sentinelas atacam!",
-                        "PURE POLARITY SHORTCUT (+380 XP). Sister Orla recorded on the Memorial. 3 sentinels attack!");
+                        rewardGranted
+                            ? "ATALHO DA POLARIDADE PURA (+380 XP). Irma Orla registrada no Memorial. 3 sentinelas atacam!"
+                            : "ATALHO DA POLARIDADE PURA (recompensa ja resgatada). Irma Orla registrada no Memorial. 3 sentinelas atacam!",
+                        rewardGranted
+                            ? "PURE POLARITY SHORTCUT (+380 XP). Sister Orla recorded on the Memorial. 3 sentinels attack!"
+                            : "PURE POLARITY SHORTCUT (reward already claimed). Sister Orla recorded on the Memorial. 3 sentinels attack!");
             ShowToast(msg, 5.2f);
         }
 

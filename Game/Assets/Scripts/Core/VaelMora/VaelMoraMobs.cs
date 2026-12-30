@@ -131,8 +131,7 @@ namespace PlanetDiscover.Core.VaelMora
                         if (Timer <= 0f)
                         {
                             int n = 1 + (_volley++ % 3);
-                            float len = Math.Max(0.001f, (float)Math.Sqrt(AimX * AimX + AimY * AimY));
-                            float ux = AimX / len, uy = AimY / len;
+                            ResolveAimDirection(out float ux, out float uy);
                             for (int i = 0; i < n; i++)
                                 Shards.Add(new Projectile2D { X = X + ux * (0.6f + i * 0.9f), Y = Y + uy * (0.6f + i * 0.9f), Vx = ux * SpineShardSpeed, Vy = uy * SpineShardSpeed, Life = 1.6f });
                             State = SlimeAiState.Recuperando; Timer = SpineCooldown;
@@ -140,7 +139,8 @@ namespace PlanetDiscover.Core.VaelMora
                     }
                     else if (Timer <= 0f && dist <= SpineRange && sees && !playerSafe)
                     {
-                        State = SlimeAiState.Telegrafando; Timer = SpineTelegraph; AimX = dx; AimY = dy;
+                        State = SlimeAiState.Telegrafando; Timer = SpineTelegraph;
+                        SetAimVector(dx, dy);
                     }
                     return;
 
@@ -156,8 +156,8 @@ namespace PlanetDiscover.Core.VaelMora
                         Timer -= dt; Vx = Vy = 0f;
                         if (Timer <= 0f)
                         {
-                            float len = Math.Max(0.001f, (float)Math.Sqrt(AimX * AimX + AimY * AimY));
-                            Vx = AimX / len * DashSpeed; Vy = AimY / len * DashSpeed;
+                            ResolveAimDirection(out float ux, out float uy);
+                            Vx = ux * DashSpeed; Vy = uy * DashSpeed;
                             State = SlimeAiState.Investida; Timer = DashTime;
                         }
                         return;
@@ -187,10 +187,25 @@ namespace PlanetDiscover.Core.VaelMora
                     MoveRespecting(dt, blockedAhead, inSafeAura);
                     if (dist <= DetectRange && sees && !playerSafe)
                     {
-                        State = SlimeAiState.Telegrafando; Timer = DashTelegraph; AimX = dx; AimY = dy;
+                        State = SlimeAiState.Telegrafando; Timer = DashTelegraph;
+                        SetAimVector(dx, dy);
                     }
                     return;
             }
+        }
+
+        private void SetAimVector(float dx, float dy)
+        {
+            if (dx * dx + dy * dy <= 0.000001f) { AimX = 1f; AimY = 0f; }
+            else { AimX = dx; AimY = dy; }
+        }
+
+        private void ResolveAimDirection(out float ux, out float uy)
+        {
+            float rawLen = (float)Math.Sqrt(AimX * AimX + AimY * AimY);
+            if (rawLen <= 0.001f) { ux = 1f; uy = 0f; return; }
+            ux = AimX / rawLen;
+            uy = AimY / rawLen;
         }
 
         private void MoveRespecting(float dt, Func<float, float, float, float, bool> blockedAhead, Func<float, float, bool> inSafeAura)
@@ -198,7 +213,7 @@ namespace PlanetDiscover.Core.VaelMora
             float nx = X + Vx * dt, ny = Y + Vy * dt;
             if (blockedAhead != null && blockedAhead(X, Y, Math.Sign(Vx), 0f)) { Vx = 0f; nx = X; _toB = !_toB; }
             if (blockedAhead != null && Vy != 0f && blockedAhead(X, Y, 0f, Math.Sign(Vy))) { Vy = 0f; ny = Y; }
-            if (inSafeAura != null && inSafeAura(nx, ny)) { Vx = -Vx; _toB = !_toB; return; }
+            if (inSafeAura != null && inSafeAura(nx, ny)) { Vx = -Vx; Vy = -Vy; _toB = !_toB; return; }
             X = nx; Y = ny;
         }
 
@@ -212,14 +227,20 @@ namespace PlanetDiscover.Core.VaelMora
             }
         }
 
-        /// <summary>Retorna o dano efetivo. Divisor: ao cruzar 50% entra em contração (0,4 s invulnerável) e depois divide.</summary>
+        /// <summary>Retorna o dano efetivo. Divisor: ao cruzar 50% (mesmo em one-shot) entra em contração (0,4 s invulnerável) e depois divide.</summary>
         public int TakeDamage(int dmg)
         {
             if (State == SlimeAiState.Morto || Invulnerable || dmg <= 0) return 0;
+            int prevHp = Hp;
             int dealt = Math.Min(Hp, dmg);
             Hp -= dealt;
-            if (Kind == VaelMoraMobKind.SlimeDivisorMeduso && !HasSplit && Hp > 0 && Hp <= MaxHp / 2)
+            if (Kind == VaelMoraMobKind.SlimeDivisorMeduso && !HasSplit && Hp <= MaxHp / 2)
             {
+                if (Hp <= 0)
+                {
+                    Hp = 1;
+                    dealt = Math.Max(0, prevHp - Hp);
+                }
                 State = SlimeAiState.Contraindo; Timer = SplitContractSeconds; Vx = Vy = 0f;
                 return dealt;
             }

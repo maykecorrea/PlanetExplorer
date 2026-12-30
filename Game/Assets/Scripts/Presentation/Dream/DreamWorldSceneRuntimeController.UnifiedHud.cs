@@ -222,7 +222,7 @@ namespace PlanetDiscover.Presentation.Dream
 
         private VoidSpecterSummonDirector _dreamSpecterDirector;
         private VoidSpecterHostAdapter _dreamSpecterAdapter;
-        private readonly List<Vector3> _dreamSpecterEchoPosScratch = new List<Vector3>(8);
+        private readonly List<(Transform Transform, Vector3 Position)> _dreamSpecterEchoPosScratch = new List<(Transform Transform, Vector3 Position)>(8);
         private readonly Dictionary<Transform, int> _dreamSpecterIdByTransform = new Dictionary<Transform, int>(16);
         private readonly Dictionary<int, Transform> _dreamSpecterTransformById = new Dictionary<int, Transform>(16);
         private readonly HashSet<Transform> _dreamSpecterCollectedEchoes = new HashSet<Transform>();
@@ -544,20 +544,20 @@ namespace PlanetDiscover.Presentation.Dream
             var hero = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0) ? _session.PlayerSquad[0] : null;
             if (hero != null && hero.MaxHp > 0)
             {
+                bool mpPaused = IsDreamMenuOpen || UIInputBlocker.AreGameplayKeysBlocked;
                 if (_deathT < 0f)
                 {
                     // Regen passiva de MP: líder + companheiros ativos; pausa em menus/transição.
-                    bool mpPaused = IsDreamMenuOpen || UIInputBlocker.AreGameplayKeysBlocked;
                     var mpSquad = _session.PlayerSquad;
                     for (int mi = 0; mi < mpSquad.Count; mi++)
                     {
                         if (mpSquad[mi] == null) continue;
-                        mpSquad[mi].TickGlobalCooldown(dt);
+                        mpSquad[mi].TickGlobalCooldown(mpPaused ? 0f : dt);
                         mpSquad[mi].TickPassiveManaRegen(mpPaused ? 0f : dt);
                     }
-                    PotionBuffSystem.TickPotionBuffs(_session.PlayerSquad, dt);
+                    PotionBuffSystem.TickPotionBuffs(_session.PlayerSquad, mpPaused ? 0f : dt);
                 }
-                if (hero.SkillCooldowns != null)
+                if (!mpPaused && hero.SkillCooldowns != null)
                 {
                     for (int i = hero.SkillCooldowns.Count - 1; i >= 0; i--)
                     {
@@ -624,6 +624,7 @@ namespace PlanetDiscover.Presentation.Dream
             var slot = slots[slotIndex];
             if (slot == null || !slot.HasSkill) return false;
 
+            if (hero.IsOnGlobalCooldown) return false;
             if (hero.GetEffectiveSkillCooldown(slot.SkillId) > 0.05f) return false;
             if (hero.CurrentMp < slot.MpCost)
             {
@@ -638,7 +639,7 @@ namespace PlanetDiscover.Presentation.Dream
 
             Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
             Transform nearestEcho = _nightmare != null ? _nightmare.FindNearestAliveEcho(heroFeet, 18.0f) : null;
-            if (nearestEcho != null)
+            if (nearestEcho != null && !slot.IsHeal && !slot.IsSelfOrPartyBuff)
             {
                 Vector3 toEcho = nearestEcho.position - heroFeet;
                 toEcho.y = 0f;
@@ -679,13 +680,65 @@ namespace PlanetDiscover.Presentation.Dream
                     playSpawnSfx: false);
 
                 SfxEventRouter.TryPlayBestRef(SfxSkillResolver.SummonSpawnRefs(slot.SkillId), heroFeet);
-                string ptToast = duration >= 14.5f
-                    ? "Espectro do Vazio invocado por 15s!"
-                    : "Espectro do Vazio invocado por 12s!";
-                string enToast = duration >= 14.5f
-                    ? "Void Specter summoned for 15s!"
-                    : "Void Specter summoned for 12s!";
+                string ptToast = $"Espectro do Vazio invocado por {duration:0}s!";
+                string enToast = $"Void Specter summoned for {duration:0}s!";
                 _hud?.Toast(LocalizationCatalog.T(ptToast, enToast, GameSettingsManager.CurrentLanguage), 2.2f);
+                return true;
+            }
+
+            if (slot.IsHeal || slot.IsSelfOrPartyBuff)
+            {
+                float mult = Mathf.Max(0.25f, slot.PowerMultiplier > 0f ? slot.PowerMultiplier : 1.0f);
+                _heroAnim?.PlaySkillChoreography(slot.SkillId, _hero.position + _hero.forward * 1.2f, 0.72f);
+                AetherMagicArtEffect3DController.PlaySkillEffect(slot.SkillId, _hero.position + Vector3.up * 1.0f, _hero.position + Vector3.up * 1.0f, this);
+
+                if (slot.IsHeal)
+                {
+                    int healAmt = Mathf.Max(15, Mathf.RoundToInt((hero.EffectiveMag * 1.4f + 15f) * mult));
+                    _heroHp = Mathf.Clamp(_heroHp + healAmt, 0f, hero.MaxHp);
+                    hero.CurrentHp = Mathf.Clamp(Mathf.RoundToInt(_heroHp), 0, hero.MaxHp);
+                    _dreamLastSyncedSessionHp = hero.CurrentHp;
+                    FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.45f, healAmt, DamagePopupKind.Heal);
+                }
+
+                if (slot.IsSelfOrPartyBuff && hero.ActivePotionBuffs != null)
+                {
+                    string buffId = "dream_skill_buff_" + slot.SkillId;
+                    ActivePotionBuff buff = null;
+                    for (int bi = 0; bi < hero.ActivePotionBuffs.Count; bi++)
+                    {
+                        var b = hero.ActivePotionBuffs[bi];
+                        if (b != null && string.Equals(b.PotionId, buffId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            buff = b;
+                            break;
+                        }
+                    }
+                    if (buff == null)
+                    {
+                        buff = new ActivePotionBuff
+                        {
+                            PotionId = buffId,
+                            Name = !string.IsNullOrWhiteSpace(slot.DisplayName) ? slot.DisplayName : slot.ShortLabel,
+                            Category = PotionBuffCategory.Fury,
+                            Tier = 1
+                        };
+                        hero.ActivePotionBuffs.Add(buff);
+                    }
+                    buff.TotalSeconds = 12f;
+                    buff.RemainingSeconds = 12f;
+                    buff.BonusAtkPercent = 0.15f;
+                    buff.BonusMagPercent = 0.15f;
+                    buff.DamageReductionPct = 0.15f;
+
+                    string buffLabel = LocalizationCatalog.T("FORTALECIDO", "BUFFED", GameSettingsManager.CurrentLanguage);
+                    FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.9f, 0, DamagePopupKind.Status, false, false, buffLabel);
+                    _hud?.Toast(
+                        !string.IsNullOrWhiteSpace(slot.DisplayName)
+                            ? LocalizationCatalog.T($"{slot.DisplayName} ativo (12s)!", $"{slot.DisplayName} active (12s)!", GameSettingsManager.CurrentLanguage)
+                            : LocalizationCatalog.T("Bônus ativo (12s)!", "Buff active (12s)!", GameSettingsManager.CurrentLanguage),
+                        1.8f);
+                }
                 return true;
             }
 
@@ -695,7 +748,13 @@ namespace PlanetDiscover.Presentation.Dream
 
             if (_nightmare != null)
             {
-                float dmg = Mathf.Max(DreamNightmare.HeroAttackDamage * 1.35f, hero.EffectiveAtk * 0.85f);
+                float powerMult = Mathf.Max(0.25f, slot.PowerMultiplier > 0f ? slot.PowerMultiplier : 1.0f);
+                bool isMagical = slot.DamageType == SkillDamageType.Magical
+                    || (slot.DamageType == SkillDamageType.Mixed && hero.EffectiveMag >= hero.EffectiveAtk);
+                float offensiveStat = slot.DamageType == SkillDamageType.Mixed
+                    ? Mathf.Max(hero.EffectiveAtk, hero.EffectiveMag) * 0.95f
+                    : (isMagical ? hero.EffectiveMag * 1.05f : hero.EffectiveAtk * 0.85f);
+                float dmg = Mathf.Max(DreamNightmare.HeroAttackDamage * 1.1f, offensiveStat) * powerMult;
                 float strikeRange = nearestEcho != null ? Mathf.Max(5.8f, Vector3.Distance(heroFeet, nearestEcho.position) + 1.0f) : 5.8f;
                 int hits = _nightmare.ApplySkillStrike(heroFeet, _hero.forward, Mathf.Min(18.5f, strikeRange), dmg, 135f);
                 if (hits > 0)
@@ -703,7 +762,8 @@ namespace PlanetDiscover.Presentation.Dream
                     PlanetDiscover.Core.World.RelativeArc? echoArc = nearestEcho != null
                         ? PlanetDiscover.Core.Combat.TacticalTerrainRules.ComputeArc(heroFeet.x, heroFeet.z, nearestEcho.position.x, nearestEcho.position.z, nearestEcho.eulerAngles.y)
                         : (PlanetDiscover.Core.World.RelativeArc?)null;
-                    FloatingDamageNumberSystem.Spawn(targetPos + Vector3.up * 1.3f, Mathf.RoundToInt(dmg), DamagePopupKind.Cosmic, attackArc: echoArc);
+                    DamagePopupKind popupKind = FloatingDamageNumberSystem.ResolveKindFromHit(slot.SkillId, slot.Element, isMagical);
+                    FloatingDamageNumberSystem.Spawn(targetPos + Vector3.up * 1.3f, Mathf.RoundToInt(dmg), popupKind, attackArc: echoArc);
                 }
             }
             return true;
@@ -880,11 +940,11 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 _dreamSpecterEchoPosScratch.Clear();
                 _dreamSpecterCollectedEchoes.Clear();
-                _nightmare.CollectAlivePositions(_dreamSpecterEchoPosScratch);
+                _nightmare.CollectAliveEchoes(_dreamSpecterEchoPosScratch);
                 for (int i = 0; i < _dreamSpecterEchoPosScratch.Count; i++)
                 {
-                    Vector3 echoPos = _dreamSpecterEchoPosScratch[i];
-                    Transform echoTf = _nightmare.FindNearestAliveEcho(echoPos, 0.9f);
+                    var echoEntry = _dreamSpecterEchoPosScratch[i];
+                    Transform echoTf = echoEntry.Transform;
                     if (echoTf == null || !_nightmare.IsEchoAlive(echoTf) || !_dreamSpecterCollectedEchoes.Add(echoTf))
                         continue;
 
@@ -895,7 +955,7 @@ namespace PlanetDiscover.Presentation.Dream
                     {
                         Id = id,
                         Payload = echoTf,
-                        Position = echoTf.position,
+                        Position = echoEntry.Position,
                         BodyRadius = 0.65f,
                         IsBoss = false
                     });
@@ -1067,8 +1127,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (dot.EchoTransform != null)
                 {
                     Vector3 pos = dot.EchoTransform.position;
-                    Vector3 fakeFrom = pos - dot.EchoTransform.forward * 0.5f;
-                    if (_nightmare.ApplyRangedHeroHit(dot.EchoTransform, fakeFrom, dot.TickDamage))
+                    if (_nightmare.ApplyDotDamage(dot.EchoTransform, dot.TickDamage))
                     {
                         FloatingDamageNumberSystem.Spawn(pos + Vector3.up * 1.35f, dot.TickDamage, DamagePopupKind.Poison, mergeTicks: true);
                         string tickRef = SfxSkillResolver.StatusTickRef(StatusEffectType.Poison);

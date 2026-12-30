@@ -63,6 +63,46 @@ namespace PlanetDiscover.Presentation.Combat
         private Vector3 _lastSpecterHeroPos;
         private bool _hasSpecterHeroPos;
         private float _specterIdleSeconds;
+        private float _gcdFeedbackCooldown;
+
+        private float _solarCrownRemaining;
+        private float _solarCrownTickTimer;
+        private float _solarCrownPowerMult = 1f;
+
+        private sealed class ActiveToxicMistZone
+        {
+            public Vector3 Center;
+            public float Radius;
+            public float Remaining;
+            public float TickTimer;
+            public float PowerMult;
+            public ClassSkillBarSlotData Slot;
+        }
+
+        private sealed class ActiveBlackHoleVortex
+        {
+            public Vector3 Center;
+            public float Radius;
+            public float PullSpeed;
+            public float Remaining;
+            public float PulseTimer;
+            public float PowerMult;
+            public bool IsUltimate;
+            public ClassSkillBarSlotData Slot;
+        }
+
+        private sealed class PendingSkillAction
+        {
+            public float Timer;
+            public Action Apply;
+        }
+
+        private readonly List<ActiveToxicMistZone> _toxicMistZones = new List<ActiveToxicMistZone>(4);
+        private readonly List<ActiveBlackHoleVortex> _blackHoles = new List<ActiveBlackHoleVortex>(4);
+        private readonly List<PendingSkillAction> _pendingActions = new List<PendingSkillAction>(12);
+        private readonly List<Vector3> _geomPosBuffer = new List<Vector3>(32);
+        private readonly List<float> _geomRadiusBuffer = new List<float>(32);
+        private readonly List<int> _geomHitsBuffer = new List<int>(32);
 
         public CombatFluidityEngine Fluidity => _fluidity;
         public bool IsCastingActive => _activeCast != null && _activeCast.IsActive;
@@ -128,6 +168,8 @@ namespace PlanetDiscover.Presentation.Combat
             _sinceLastBasic += dt;
             if (_healSkillSuppressionSeconds > 0f)
                 _healSkillSuppressionSeconds = Mathf.Max(0f, _healSkillSuppressionSeconds - dt);
+            if (_gcdFeedbackCooldown > 0f)
+                _gcdFeedbackCooldown = Mathf.Max(0f, _gcdFeedbackCooldown - dt);
 
             if (_combatBanterTriggered)
             {
@@ -152,46 +194,61 @@ namespace PlanetDiscover.Presentation.Combat
             if (_host.IsDeathRewinding)
             {
                 ClearVoidSpecters(playDismissVfx: false);
+                ClearSecondaryCombatEffects();
             }
-            else if (_specterDirector != null)
+            else
             {
-                if (_specterDirector.ActiveCount > 0 && _host.HeroTransform != null)
+                TickSecondaryCombatEffects(dt);
+
+                if (_specterDirector != null)
                 {
-                    _specterIdleSeconds = 0f;
-                    Vector3 curHeroPos = _host.HeroTransform.position;
-                    if (_hasSpecterHeroPos && (curHeroPos - _lastSpecterHeroPos).sqrMagnitude > 35f * 35f)
+                    if (_specterDirector.ActiveCount > 0 && _host.HeroTransform != null)
                     {
-                        ClearVoidSpecters(playDismissVfx: false);
-                    }
-                    else
-                    {
-                        _lastSpecterHeroPos = curHeroPos;
-                        _hasSpecterHeroPos = true;
-                    }
-                }
-                else
-                {
-                    _hasSpecterHeroPos = false;
-                    if (_specterDirector.ActiveCount == 0 && (_specterTargetIds.Count > 0 || _specterTargetsById.Count > 0))
-                    {
-                        _specterIdleSeconds += dt;
-                        if (_specterIdleSeconds >= 1.5f)
+                        _specterIdleSeconds = 0f;
+                        Vector3 curHeroPos = _host.HeroTransform.position;
+                        if (_hasSpecterHeroPos && (curHeroPos - _lastSpecterHeroPos).sqrMagnitude > 35f * 35f)
                         {
-                            _specterTargetList.Clear();
-                            _specterTargetIds.Clear();
-                            _specterTargetsById.Clear();
-                            _nextSpecterTargetId = 1;
-                            _specterIdleSeconds = 0f;
+                            ClearVoidSpecters(playDismissVfx: false);
+                        }
+                        else
+                        {
+                            _lastSpecterHeroPos = curHeroPos;
+                            _hasSpecterHeroPos = true;
                         }
                     }
                     else
                     {
-                        _specterIdleSeconds = 0f;
+                        _hasSpecterHeroPos = false;
+                        if (_specterDirector.ActiveCount == 0 && (_specterTargetIds.Count > 0 || _specterTargetsById.Count > 0))
+                        {
+                            _specterIdleSeconds += dt;
+                            if (_specterIdleSeconds >= 1.5f)
+                            {
+                                _specterTargetList.Clear();
+                                _specterTargetIds.Clear();
+                                _specterTargetsById.Clear();
+                                _nextSpecterTargetId = 1;
+                                _specterIdleSeconds = 0f;
+                            }
+                        }
+                        else
+                        {
+                            _specterIdleSeconds = 0f;
+                        }
                     }
-                }
 
-                if (!IsSpecterTickPausedOrDead())
-                    _specterDirector.Tick(dt, BuildSpecterHostAdapter());
+                    if (!IsSpecterTickPausedOrDead())
+                        _specterDirector.Tick(dt, BuildSpecterHostAdapter());
+                }
+            }
+
+            if (!_host.IsDeathRewinding && !IsCastingActive && _host.HeroUnit != null && !_host.HeroUnit.IsOnGlobalCooldown)
+            {
+                int bufferedSlot = _fluidity.InputBuffer.BufferedSkillSlot;
+                if (bufferedSlot >= 0 && _fluidity.InputBuffer.TryConsume(BufferedCombatActionKind.SkillSlot, out var bufferedCmd))
+                {
+                    TryCastHeroSkillSlotInternal(bufferedCmd.SlotIndex, allowBufferOnGcd: false);
+                }
             }
 
             if (allowHotbarInput && !UIInputBlocker.AreGameplayKeysBlocked && !_host.IsDeathRewinding)
@@ -203,18 +260,18 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void TickSquadCooldownsAndStatuses(float dt)
         {
+            if (_host.IsDeathRewinding) return;
             var session = _host.Session;
             var squad = session?.PlayerSquad;
             if (squad == null) return;
-            bool paused = _host.IsDeathRewinding;
-            float mpDt = paused ? 0f : dt;
 
+            bool anyRegen = false;
             for (int uIdx = 0; uIdx < squad.Count; uIdx++)
             {
                 var u = squad[uIdx];
                 if (u == null) continue;
                 u.TickGlobalCooldown(dt);
-                u.TickPassiveManaRegen(mpDt);
+                u.TickPassiveManaRegen(dt);
                 if (u.SkillCooldowns != null)
                 {
                     for (int i = u.SkillCooldowns.Count - 1; i >= 0; i--)
@@ -226,35 +283,70 @@ namespace PlanetDiscover.Presentation.Combat
                 }
                 if (u.Statuses != null && u.Statuses.Count > 0)
                 {
-                    bool hasRegen = false;
                     for (int i = u.Statuses.Count - 1; i >= 0; i--)
                     {
                         u.Statuses[i].RemainingSeconds -= dt;
-                        if (u.Statuses[i].Type == StatusEffectType.Regen) hasRegen = true;
-                        if (u.Statuses[i].RemainingSeconds <= 0f) u.Statuses.RemoveAt(i);
+                        if (u.Statuses[i].RemainingSeconds <= 0f)
+                            u.Statuses.RemoveAt(i);
+                        else if (u.Statuses[i].Type == StatusEffectType.Regen && !u.IsDowned && u.CurrentHp > 0)
+                            anyRegen = true;
                     }
-                    if (hasRegen && !paused)
+                }
+            }
+
+            if (anyRegen)
+            {
+                _regenAcc += dt;
+                if (_regenAcc >= 1.5f)
+                {
+                    _regenAcc -= 1.5f;
+                    for (int uIdx = 0; uIdx < squad.Count; uIdx++)
                     {
-                        _regenAcc += dt;
-                        if (_regenAcc >= 1.5f)
+                        var u = squad[uIdx];
+                        if (u == null || u.IsDowned || u.CurrentHp <= 0 || u.Statuses == null) continue;
+                        if (!MapStatusRules.Has(u.Statuses, StatusEffectType.Regen)) continue;
+                        int baseHeal = Mathf.Max(1, Mathf.RoundToInt(u.MaxHp * 0.04f));
+                        int resolved = MapStatusRules.ResolveHealAmount(u.Statuses, baseHeal);
+                        if (resolved > 0)
                         {
-                            _regenAcc = 0f;
-                            int heal = Mathf.Max(1, Mathf.RoundToInt(u.MaxHp * 0.04f));
-                            u.CurrentHp = Mathf.Min(u.MaxHp, u.CurrentHp + heal);
+                            u.CurrentHp = Mathf.Min(u.MaxHp, u.CurrentHp + resolved);
                             if (uIdx == 0 && _host.HeroTransform != null)
-                                FloatingDamageNumberSystem.Spawn(_host.HeroTransform.position + Vector3.up * 1.5f, heal, DamagePopupKind.Heal);
+                                FloatingDamageNumberSystem.SpawnAtWorldAnchor(_host.HeroTransform.position + Vector3.up * 1.5f, resolved, DamagePopupKind.Heal, anchorIsFeet: false);
+                        }
+                        else if (resolved < 0)
+                        {
+                            int hp = u.CurrentHp;
+                            int dealt = MapStatusRules.ApplyDotKeepingOneHp(ref hp, -resolved);
+                            u.CurrentHp = hp;
+                            if (dealt > 0 && uIdx == 0 && _host.HeroTransform != null)
+                                FloatingDamageNumberSystem.SpawnAtWorldAnchor(_host.HeroTransform.position + Vector3.up * 1.5f, dealt, DamagePopupKind.IncomingEnemyDamage, anchorIsFeet: false);
                         }
                     }
                 }
             }
+            else
+            {
+                _regenAcc = 0f;
+            }
+
             PotionBuffSystem.TickPotionBuffs(squad, dt);
         }
+
+        private int EffectiveSkillMpCost(ClassSkillBarSlotData s)
+            => s == null ? 0 : AetherChroniclesCatalog.ComputePassiveEffectiveMpCost(_host?.HeroUnit, s.MpCost);
 
         public static bool IsSupportOrSelfSkill(ClassSkillBarSlotData s)
         {
             if (s == null) return false;
+            if (PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(s.SkillId)) return false;
             if (VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId)) return true;
-            return s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description, s.SkillId));
+            if (ClonePathCatalog.TryGetSkill(s.SkillId, out var csk))
+                return csk.IsPureSupport;
+            if (SkillDeliveryRules.IsOffensiveDespiteBuffFlag(false, s.IsSelfOrPartyBuff || s.IsHeal, s.Description, s.SkillId))
+                return false;
+            var dmgType = SkillDamageTypeRules.Classify(s.SkillId, s.Element, isPassive: false, s.IsHeal, s.IsSelfOrPartyBuff, null, s.DisplayName, s.Description);
+            if (dmgType.DealsDamage()) return false;
+            return s.IsHeal || s.IsSelfOrPartyBuff;
         }
 
         /// <summary>
@@ -264,10 +356,37 @@ namespace PlanetDiscover.Presentation.Combat
         ///  3) Habilidades instantâneas executam imediatamente com animação, VFX de 24 arquétipos e status reais.
         /// </summary>
         public bool TryCastHeroSkillSlot(int slotIndex)
+            => TryCastHeroSkillSlotInternal(slotIndex, allowBufferOnGcd: true);
+
+        private bool TryCastHeroSkillSlotInternal(int slotIndex, bool allowBufferOnGcd)
         {
-            if (_host == null || _host.IsDeathRewinding || IsCastingActive) return false;
+            if (_host == null || _host.IsDeathRewinding) return false;
             var hero = _host.HeroUnit;
-            if (hero == null || hero.IsOnGlobalCooldown) return false;
+            if (hero == null) return false;
+
+            if (IsCastingActive)
+            {
+                if (allowBufferOnGcd && _activeCast != null && (_activeCast.TotalCastSeconds - _activeCast.ElapsedSeconds) <= CombatInputBuffer.DefaultBufferTtlSeconds)
+                    _fluidity.InputBuffer.Queue(BufferedCombatActionKind.SkillSlot, slotIndex);
+                return false;
+            }
+
+            if (hero.IsOnGlobalCooldown)
+            {
+                if (allowBufferOnGcd)
+                {
+                    if (hero.GlobalCooldownRemaining <= CombatInputBuffer.DefaultBufferTtlSeconds)
+                    {
+                        _fluidity.InputBuffer.Queue(BufferedCombatActionKind.SkillSlot, slotIndex);
+                    }
+                    else if (_gcdFeedbackCooldown <= 0f)
+                    {
+                        _gcdFeedbackCooldown = 0.55f;
+                        _host.ShowCombatToast(_host.IsEnglish ? $"Global cooldown ({hero.GlobalCooldownRemaining:0.0}s)." : $"Recarga global ({hero.GlobalCooldownRemaining:0.0}s).", 0.9f);
+                    }
+                }
+                return false;
+            }
 
             var slots = _host.Session?.GetActiveHeroSkillBarSlots(hero);
             if (slots == null || slotIndex < 0 || slotIndex >= slots.Count) return false;
@@ -280,7 +399,8 @@ namespace PlanetDiscover.Presentation.Combat
                 _host.ShowCombatToast(_host.IsEnglish ? "Silenced — basic attacks only!" : "Silenciado — apenas ataques básicos!", 1.5f);
                 return false;
             }
-            if (hero.CurrentMp < s.MpCost)
+            int effMp = EffectiveSkillMpCost(s);
+            if (hero.CurrentMp < effMp)
             {
                 _host.ShowCombatToast(_host.IsEnglish ? $"Not enough MP for {s.DisplayName}!" : $"MP insuficiente para {s.DisplayName}!", 1.6f);
                 return false;
@@ -289,10 +409,12 @@ namespace PlanetDiscover.Presentation.Combat
 
             bool isSupport = IsSupportOrSelfSkill(s);
             var deliverySpec = SkillDeliveryRules.ForSlot(s);
-            bool allowNoTarget = s.IsHeal
-                || isSupport
+            bool allowNoTarget = isSupport
                 || deliverySpec.Type == SkillDeliveryType.AreaAroundSelf
-                || deliverySpec.Type == SkillDeliveryType.GroundTarget;
+                || deliverySpec.Type == SkillDeliveryType.GroundTarget
+                || deliverySpec.Type == SkillDeliveryType.Cone
+                || deliverySpec.Type == SkillDeliveryType.LineBeam
+                || deliverySpec.Type == SkillDeliveryType.Projectile;
 
             IWorldCombatTarget target = null;
             float range = Mathf.Max(4.5f, deliverySpec.RangeMeters > 0.5f ? deliverySpec.RangeMeters : 14f);
@@ -314,7 +436,7 @@ namespace PlanetDiscover.Presentation.Combat
                 }
             }
 
-            string deliveryKind = SkillCastRules.InferDeliveryKind(s.SkillId, s.Description, s.RangeMax, s.IsHeal, s.IsSelfOrPartyBuff, s.IsAreaOfEffect);
+            string deliveryKind = SkillCastRules.InferDeliveryKind(s.SkillId, s.Description, s.RangeMax, isSupport && s.IsHeal, isSupport && s.IsSelfOrPartyBuff, s.IsAreaOfEffect);
             var castSpec = SkillCastRules.ResolveSpec(s.SkillId, s.RequiredLevel, s.MpCost, deliveryKind);
             float effectiveCast = SkillCastRules.ComputeEffectiveCastSeconds(hero, castSpec.BaseCastSeconds);
 
@@ -433,7 +555,7 @@ namespace PlanetDiscover.Presentation.Combat
             }
 
             bool committedOk = SkillCastRules.TryCommitCastCompletionResources(
-                hero, cast, slot.MpCost, slot.CooldownTotalSeconds, triggerGlobalCooldown: true);
+                hero, cast, EffectiveSkillMpCost(slot), slot.CooldownTotalSeconds, triggerGlobalCooldown: true);
             if (!committedOk)
             {
                 CancelActiveCast("insufficient_mp", silent: false);
@@ -493,7 +615,7 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void CommitInstantSkillResources(CombatUnitState hero, ClassSkillBarSlotData s)
         {
-            hero.CurrentMp = Mathf.Max(0, hero.CurrentMp - s.MpCost);
+            hero.CurrentMp = Mathf.Max(0, hero.CurrentMp - EffectiveSkillMpCost(s));
             float cd = Mathf.Max(0.5f, s.CooldownTotalSeconds);
             hero.SetSkillCooldown(s.SkillId, cd);
             hero.TriggerGlobalCooldown();
@@ -542,7 +664,8 @@ namespace PlanetDiscover.Presentation.Combat
                 SpawnArchetypeVfx(s, isSupport ? heroPos : aimPos, isSupport ? 2.4f : Mathf.Max(2.2f, spec.VisualRadiusMeters), isAsc ? 1.38f : 1.05f);
             }
 
-            if (!isVoidSpecterSummon && s.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
+            bool isHandledCloneSupport = isSupport && ClonePathCatalog.TryGetSkill(s.SkillId, out var cskHandled) && cskHandled.IsPureSupport && !isVoidSpecterSummon;
+            if (!isVoidSpecterSummon && !isHandledCloneSupport && s.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
                 ApplyPartyPositiveStatus(s.SkillId, s.InflictsStatus);
 
             if (isSupport)
@@ -586,77 +709,648 @@ namespace PlanetDiscover.Presentation.Combat
                     return;
                 }
 
-                if (s.IsHeal)
+                string sidLower = (s.SkillId ?? string.Empty).ToLowerInvariant();
+                string descLower = (s.Description ?? string.Empty).ToLowerInvariant();
+                var squad = _host.Session?.PlayerSquad;
+                bool isReviveSkill = sidLower.Contains("reviv") || sidLower.Contains("raise") || sidLower.Contains("resurrect")
+                    || descLower.Contains("reviv") || descLower.Contains("ressusc") || descLower.Contains("reanim");
+                bool isCleanseSkill = sidLower == ClonePathCatalog.SolBencaoAlvorada
+                    || sidLower == ClonePathCatalog.EteReversaoQuantica
+                    || sidLower.Contains("purif") || sidLower.Contains("cleanse") || sidLower.Contains("panacea")
+                    || descLower.Contains("remove todos os debuff") || descLower.Contains("purifica") || descLower.Contains("remove debuff");
+
+                if (isCleanseSkill)
+                    CleansePartyNegativeStatuses(squad, hero);
+
+                if (sidLower == ClonePathCatalog.SolBencaoAlvorada)
+                {
+                    _healSkillSuppressionSeconds = 1.0f;
+                    float rankMul = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
+                    int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.32f * Mathf.Max(1f, s.PowerMultiplier) * rankMul));
+                    ApplySquadHeal(squad, hero, heal, allowRevive: false);
+                    ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Regen);
+                    _host.ShowCombatToast(_host.IsEnglish ? $"{s.DisplayName}: +{heal} HP · Regen · Cleansed!" : $"{s.DisplayName}: +{heal} HP · Regen · Purificado!", 2.0f);
+                }
+                else if (sidLower == ClonePathCatalog.SolMantoSolar)
+                {
+                    ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Protect);
+                    _solarCrownRemaining = 10f;
+                    _solarCrownTickTimer = 0.25f;
+                    _solarCrownPowerMult = Mathf.Max(1f, s.PowerMultiplier);
+                    if (heroTf != null)
+                        FloatingDamageNumberSystem.SpawnAtWorldAnchor(heroPos + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, _host.IsEnglish ? "SOLAR CROWN (10s)" : "COROA SOLAR (10s)", anchorIsFeet: false);
+                    _host.ShowCombatToast(_host.IsEnglish ? $"{s.DisplayName}: Protect + Solar Aura (10s)!" : $"{s.DisplayName}: Protect + Coroa Solar (10s)!", 2.0f);
+                }
+                else if (sidLower == ClonePathCatalog.EtePulsoAceleracao)
+                {
+                    ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Haste);
+                    RefundOtherHeroCooldowns(hero, s.SkillId, 4.0f);
+                    if (heroTf != null)
+                        FloatingDamageNumberSystem.SpawnAtWorldAnchor(heroPos + Vector3.up * 2.2f, 0, DamagePopupKind.Status, true, false, _host.IsEnglish ? "-4s COOLDOWN!" : "-4s RECARGA!", anchorIsFeet: false);
+                    _host.ShowCombatToast(_host.IsEnglish ? $"{s.DisplayName}: Haste + -4s Cooldowns!" : $"{s.DisplayName}: Haste + -4s nas recargas!", 2.0f);
+                }
+                else if (sidLower == ClonePathCatalog.EteReversaoQuantica)
+                {
+                    _healSkillSuppressionSeconds = 1.0f;
+                    float rankMul = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
+                    int healHp = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.35f * Mathf.Max(1f, s.PowerMultiplier) * rankMul));
+                    int restoreMp = Mathf.Max(5, Mathf.RoundToInt(hero.MaxMp * 0.25f));
+                    ApplySquadHeal(squad, hero, healHp, allowRevive: false, nonHeroFactor: 0.5f);
+                    hero.CurrentMp = Mathf.Min(hero.MaxMp, hero.CurrentMp + restoreMp);
+                    ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Protect);
+                    ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Haste);
+                    if (heroTf != null)
+                        FloatingDamageNumberSystem.SpawnAtWorldAnchor(heroPos + Vector3.up * 2.25f, restoreMp, DamagePopupKind.Mana, false, false, null, anchorIsFeet: false);
+                    _host.ShowCombatToast(_host.IsEnglish ? $"{s.DisplayName}: +{healHp} HP · +{restoreMp} MP · Protect & Haste!" : $"{s.DisplayName}: +{healHp} HP · +{restoreMp} MP · Protect & Haste!", 2.2f);
+                }
+                else if (s.IsHeal || isReviveSkill)
                 {
                     _healSkillSuppressionSeconds = 1.0f;
                     float healRankMul = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
-                    int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * Mathf.Max(1f, s.PowerMultiplier) * healRankMul));
-                    var squad = _host.Session?.PlayerSquad;
-                    if (squad != null)
-                    {
-                        for (int i = 0; i < squad.Count; i++)
-                        {
-                            var m = squad[i];
-                            if (m == null || m.IsDowned) continue;
-                            m.CurrentHp = Mathf.Min(m.MaxHp, m.CurrentHp + heal);
-                        }
-                    }
-                    else
-                    {
-                        hero.CurrentHp = Mathf.Min(hero.MaxHp, hero.CurrentHp + heal);
-                    }
-                    if (heroTf != null)
-                        FloatingDamageNumberSystem.Spawn(heroPos + Vector3.up * 1.55f, heal, DamagePopupKind.Heal);
+                    int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * (isReviveSkill ? 0.30f : 0.24f) * Mathf.Max(1f, s.PowerMultiplier) * healRankMul));
+                    ApplySquadHeal(squad, hero, heal, allowRevive: isReviveSkill);
                     _host.ShowCombatToast($"{s.DisplayName}: +{heal} HP", 1.8f);
                 }
                 else
                 {
+                    // Non-heal party buffs (MP restore / fallback explicit status / shield)
+                    if (descLower.Contains("mp") && (descLower.Contains("restaur") || descLower.Contains("recuper") || descLower.Contains("+")))
+                    {
+                        int mpGain = Mathf.Max(5, Mathf.RoundToInt(hero.MaxMp * 0.25f));
+                        hero.CurrentMp = Mathf.Min(hero.MaxMp, hero.CurrentMp + mpGain);
+                        if (heroTf != null)
+                            FloatingDamageNumberSystem.SpawnAtWorldAnchor(heroPos + Vector3.up * 1.9f, mpGain, DamagePopupKind.Mana, false, false, null, anchorIsFeet: false);
+                    }
+                    if (s.InflictsStatus == StatusEffectType.None || !MapStatusRules.IsPositive(s.InflictsStatus))
+                    {
+                        if (descLower.Contains("protect")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Protect);
+                        if (descLower.Contains("shell")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Shell);
+                        if (descLower.Contains("shield") || descLower.Contains("escudo")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Shield);
+                        if (descLower.Contains("haste") || descLower.Contains("aceler")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Haste);
+                        if (descLower.Contains("regen")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Regen);
+                        if (descLower.Contains("reflect") || descLower.Contains("reflex")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Reflect);
+                        if (descLower.Contains("float") || descLower.Contains("flutu")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Float);
+                        if (descLower.Contains("faith") || descLower.Contains("sintonia")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Faith);
+                        if (descLower.Contains("reraise")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Reraise);
+                        if (descLower.Contains("invis")) ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Invisible);
+                    }
                     _host.ShowCombatToast(_host.IsEnglish ? $"{s.DisplayName} activated!" : $"{s.DisplayName} ativado!", 1.8f);
                 }
                 _host.RefreshCombatHud();
                 return;
             }
 
-            // Habilidade ofensiva: área ou alvo único
-            float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, s.Element, usesMagicStat: s.Element != ElementType.Physical);
+            // Habilidade ofensiva: suporte completo a todos os tipos de SkillDeliveryType
+            bool isMagicSkill = SkillDamageTypeRules.Classify(s.SkillId, s.Element, false, s.IsHeal, s.IsSelfOrPartyBuff, null, s.DisplayName, s.Description) == SkillDamageType.Magical
+                || s.Element != ElementType.Physical;
+            float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, s.Element, usesMagicStat: isMagicSkill);
             float statusMult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
             float rankAscMult = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
             float powerMult = Mathf.Max(1.15f, s.PowerMultiplier) * rankAscMult * _fluidity.ComputeFlowWeaveMultiplier(isFinisher: false, consumeCounter: true);
+            bool openerPending = hero.Statuses != null && MapStatusRules.BreakInvisibleOnAttack(hero.Statuses);
+            string offSid = (s.SkillId ?? string.Empty).ToLowerInvariant();
+            Vector3 forwardDir = (target != null && target.Alive)
+                ? (target.WorldPosition - heroPos)
+                : (heroTf != null ? heroTf.forward : Vector3.forward);
+            forwardDir.y = 0f;
+            if (forwardDir.sqrMagnitude < 1e-4f) forwardDir = heroTf != null ? heroTf.forward : Vector3.forward;
+            forwardDir.y = 0f;
+            if (forwardDir.sqrMagnitude < 1e-4f) forwardDir = Vector3.forward;
+            forwardDir.Normalize();
 
             if (spec.Type == SkillDeliveryType.AreaAroundSelf || spec.Type == SkillDeliveryType.AreaAtTarget || spec.Type == SkillDeliveryType.GroundTarget)
             {
-                Vector3 center = spec.Type == SkillDeliveryType.AreaAroundSelf
+                bool isSelfCentered = spec.Type == SkillDeliveryType.AreaAroundSelf;
+                Vector3 center = isSelfCentered
                     ? heroPos
                     : CombatLineOfSightAndDetour.ClampPointBeforeWall(heroPos, aimPos, heroTf);
-                float radius = Mathf.Max(3.2f, spec.RadiusMeters);
-                _targetBuffer.Clear();
-                _host.CollectAliveCombatTargets(_targetBuffer);
-                var jackpotAoe = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveInScene(_host.ActiveScene);
-                if (jackpotAoe != null && jackpotAoe.IsTargetable && !_targetBuffer.Contains(jackpotAoe))
-                    _targetBuffer.Add(jackpotAoe);
+                float radius = Mathf.Max(2.2f, spec.RadiusMeters);
+                CollectAllTargetableEnemies(_targetBuffer);
                 for (int i = 0; i < _targetBuffer.Count; i++)
                 {
                     var t = _targetBuffer[i];
                     if (t == null || !t.Alive) continue;
                     Vector3 d = t.WorldPosition - center; d.y = 0f;
-                    if (d.magnitude > radius + 1.1f) continue;
-                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, t.WorldPosition, heroTf, t.Transform)) continue;
-                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(center, t.WorldPosition, heroTf, t.Transform)) continue;
-                    ApplyOffensiveSkillHit(t, offense * statusMult, powerMult, s);
+                    if (d.magnitude > radius + ComputeTargetBodyRadius(t)) continue;
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(center, t.WorldPosition, isSelfCentered ? heroTf : null, t.Transform)) continue;
+                    ApplyOffensiveSkillHit(t, offense * statusMult, powerMult, s, isMagicSkill, singleTarget: false, groundAoe: true, ref openerPending);
                 }
 
-                if (string.Equals(s.SkillId, ClonePathCatalog.VazColapsoApocalipse, StringComparison.OrdinalIgnoreCase) && Application.isPlaying)
+                TriggerCloneAreaSecondaryEffects(offSid, center, radius, heroPos, forwardDir, heroTf, hero, s, offense * statusMult, powerMult);
+            }
+            else if (spec.Type == SkillDeliveryType.Cone)
+            {
+                float length = Mathf.Max(3.5f, spec.RangeMeters);
+                BuildGeometryCandidates(_targetBuffer, _geomPosBuffer, _geomRadiusBuffer);
+                SkillDeliveryRules.ResolveConeHits(
+                    heroPos, forwardDir, length, spec.ConeCosHalfAngle, _geomPosBuffer, _geomRadiusBuffer,
+                    (a, b) => CombatLineOfSightAndDetour.HasCombatLineOfSight(a, b, heroTf, null),
+                    _geomHitsBuffer);
+                for (int i = 0; i < _geomHitsBuffer.Count; i++)
                 {
-                    SpawnEclipseFlankingSpecters(center, heroTf, hero);
+                    var t = _targetBuffer[_geomHitsBuffer[i]];
+                    if (t != null && t.Alive)
+                        ApplyOffensiveSkillHit(t, offense * statusMult, powerMult, s, isMagicSkill, singleTarget: false, groundAoe: false, ref openerPending);
                 }
+
+                if (offSid == ClonePathCatalog.SolJulgamentoRadiante)
+                {
+                    float rankMul = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
+                    int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.18f * Mathf.Max(1f, s.PowerMultiplier) * rankMul));
+                    ApplySquadHeal(_host.Session?.PlayerSquad, hero, heal, allowRevive: false);
+                }
+            }
+            else if (spec.Type == SkillDeliveryType.LineBeam)
+            {
+                float length = Mathf.Max(4.5f, spec.RangeMeters);
+                float halfWidth = Mathf.Max(0.8f, spec.HalfWidthMeters);
+                Vector3 end = CombatLineOfSightAndDetour.ClampPointBeforeWall(heroPos, heroPos + forwardDir * length, heroTf);
+                float clampedLen = SkillDeliveryRules.FlatDistance(heroPos, end);
+                BuildGeometryCandidates(_targetBuffer, _geomPosBuffer, _geomRadiusBuffer);
+                SkillDeliveryRules.ResolveLineHits(
+                    heroPos, forwardDir, Mathf.Max(1.0f, clampedLen), halfWidth, _geomPosBuffer, _geomRadiusBuffer,
+                    (a, b) => CombatLineOfSightAndDetour.HasCombatLineOfSight(a, b, heroTf, null),
+                    _geomHitsBuffer);
+                for (int i = 0; i < _geomHitsBuffer.Count; i++)
+                {
+                    var t = _targetBuffer[_geomHitsBuffer[i]];
+                    if (t != null && t.Alive)
+                        ApplyOffensiveSkillHit(t, offense * statusMult, powerMult, s, isMagicSkill, singleTarget: false, groundAoe: false, ref openerPending);
+                }
+
+                if (offSid == ClonePathCatalog.EteFraturaEspaco)
+                {
+                    Vector3 capturedOrigin = heroPos;
+                    Vector3 capturedDir = forwardDir;
+                    float capturedLen = Mathf.Max(1.0f, clampedLen);
+                    float capturedWidth = halfWidth;
+                    ClassSkillBarSlotData capturedSlot = s;
+                    float capturedOffense = offense * statusMult;
+                    float capturedPower = powerMult * 0.65f;
+                    _pendingActions.Add(new PendingSkillAction
+                    {
+                        Timer = 0.65f,
+                        Apply = () =>
+                        {
+                            if (_host == null || _host.IsDeathRewinding || _host.HeroUnit == null) return;
+                            bool echoOpener = false;
+                            BuildGeometryCandidates(_targetBuffer, _geomPosBuffer, _geomRadiusBuffer);
+                            SkillDeliveryRules.ResolveLineHits(
+                                capturedOrigin, capturedDir, capturedLen, capturedWidth, _geomPosBuffer, _geomRadiusBuffer,
+                                (a, b) => CombatLineOfSightAndDetour.HasCombatLineOfSight(a, b, _host.HeroTransform, null),
+                                _geomHitsBuffer);
+                            for (int hi = 0; hi < _geomHitsBuffer.Count; hi++)
+                            {
+                                var echoTarget = _targetBuffer[_geomHitsBuffer[hi]];
+                                if (echoTarget != null && echoTarget.Alive)
+                                    ApplyOffensiveSkillHit(echoTarget, capturedOffense, capturedPower, capturedSlot, isMagicSkill: true, singleTarget: false, groundAoe: false, ref echoOpener);
+                            }
+                        }
+                    });
+                }
+            }
+            else if (spec.Type == SkillDeliveryType.Dash || spec.Type == SkillDeliveryType.BlinkStrike)
+            {
+                Vector3 departurePos = heroPos;
+                if (heroTf != null && target != null && target.Alive)
+                {
+                    Vector3 tp = target.WorldPosition;
+                    Vector3 desiredDest;
+                    if (spec.Type == SkillDeliveryType.BlinkStrike || SkillDeliveryRules.IsBlinkBehindSkill(s.SkillId))
+                    {
+                        Vector3 tFwd = target.Transform != null ? target.Transform.forward : forwardDir;
+                        tFwd.y = 0f;
+                        if (tFwd.sqrMagnitude < 1e-4f) tFwd = forwardDir;
+                        tFwd.Normalize();
+                        desiredDest = tp - tFwd * (ComputeTargetBodyRadius(target) + 1.05f);
+                        desiredDest = ResolveWalkableOffsetPos(tp, desiredDest, heroTf);
+                    }
+                    else
+                    {
+                        desiredDest = tp - forwardDir * (ComputeTargetBodyRadius(target) + 1.25f);
+                        desiredDest = ResolveWalkableOffsetPos(heroPos, desiredDest, heroTf);
+                    }
+                    heroTf.position = desiredDest;
+                    Vector3 look = tp - desiredDest;
+                    look.y = 0f;
+                    if (look.sqrMagnitude > 1e-4f)
+                        heroTf.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+                }
+                if (target != null && target.Alive)
+                    ApplyOffensiveSkillHit(target, offense * statusMult, powerMult, s, isMagicSkill, singleTarget: true, groundAoe: false, ref openerPending);
+
+                if (offSid == ClonePathCatalog.EteDobraRealidade)
+                {
+                    Vector3 originCopy = departurePos;
+                    float echoRad = Mathf.Max(2.8f, spec.RadiusMeters);
+                    ClassSkillBarSlotData capturedSlot = s;
+                    float capturedOffense = offense * statusMult;
+                    float capturedPower = powerMult * 0.72f;
+                    _pendingActions.Add(new PendingSkillAction
+                    {
+                        Timer = 0.32f,
+                        Apply = () =>
+                        {
+                            if (_host == null || _host.IsDeathRewinding) return;
+                            bool echoOpener = false;
+                            CollectAllTargetableEnemies(_targetBuffer);
+                            for (int i = 0; i < _targetBuffer.Count; i++)
+                            {
+                                var foe = _targetBuffer[i];
+                                if (foe == null || !foe.Alive) continue;
+                                Vector3 d = foe.WorldPosition - originCopy; d.y = 0f;
+                                if (d.magnitude > echoRad + ComputeTargetBodyRadius(foe)) continue;
+                                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(originCopy, foe.WorldPosition, null, foe.Transform)) continue;
+                                ApplyOffensiveSkillHit(foe, capturedOffense, capturedPower, capturedSlot, isMagicSkill: true, singleTarget: false, groundAoe: true, ref echoOpener);
+                            }
+                        }
+                    });
+                }
+            }
+            else if (spec.Type == SkillDeliveryType.Projectile)
+            {
+                float maxRange = Mathf.Max(6f, spec.RangeMeters);
+                Vector3 endPt = target != null && target.Alive
+                    ? target.WorldPosition
+                    : CombatLineOfSightAndDetour.ClampPointBeforeWall(heroPos, heroPos + forwardDir * maxRange, heroTf);
+                float travelDist = SkillDeliveryRules.FlatDistance(heroPos, endPt);
+                float delay = Mathf.Clamp(travelDist / SkillDeliveryRules.ProjectileSpeedMetersPerSecond, 0.05f, 0.42f);
+                float hitRad = Mathf.Max(SkillDeliveryRules.ProjectileHitRadiusMeters, spec.HalfWidthMeters);
+                float blastRad = spec.RadiusMeters;
+                IWorldCombatTarget capturedTarget = target;
+                Vector3 startCopy = heroPos;
+                Vector3 endCopy = endPt;
+                ClassSkillBarSlotData capturedSlot = s;
+                float capturedOffense = offense * statusMult;
+                float capturedPower = powerMult;
+                bool capturedOpener = openerPending;
+                bool capturedMagic = isMagicSkill;
+
+                _pendingActions.Add(new PendingSkillAction
+                {
+                    Timer = delay,
+                    Apply = () =>
+                    {
+                        if (_host == null || _host.IsDeathRewinding) return;
+                        bool op = capturedOpener;
+                        Vector3 impactPos = endCopy;
+                        IWorldCombatTarget hitTarget = (capturedTarget != null && capturedTarget.Alive) ? capturedTarget : null;
+                        if (hitTarget == null)
+                        {
+                            BuildGeometryCandidates(_targetBuffer, _geomPosBuffer, _geomRadiusBuffer);
+                            int firstIdx = SkillDeliveryRules.FirstHitAlongSegment(startCopy, endCopy, hitRad, _geomPosBuffer, _geomRadiusBuffer);
+                            if (firstIdx >= 0) hitTarget = _targetBuffer[firstIdx];
+                        }
+                        if (hitTarget != null) impactPos = hitTarget.WorldPosition;
+
+                        if (blastRad > 0.25f)
+                        {
+                            CollectAllTargetableEnemies(_targetBuffer);
+                            for (int i = 0; i < _targetBuffer.Count; i++)
+                            {
+                                var foe = _targetBuffer[i];
+                                if (foe == null || !foe.Alive) continue;
+                                Vector3 d = foe.WorldPosition - impactPos; d.y = 0f;
+                                if (d.magnitude > blastRad + ComputeTargetBodyRadius(foe)) continue;
+                                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(impactPos, foe.WorldPosition, null, foe.Transform)) continue;
+                                ApplyOffensiveSkillHit(foe, capturedOffense, capturedPower, capturedSlot, capturedMagic, singleTarget: false, groundAoe: false, ref op);
+                            }
+                        }
+                        else if (hitTarget != null && hitTarget.Alive && CombatLineOfSightAndDetour.HasCombatLineOfSight(startCopy, hitTarget.WorldPosition, _host.HeroTransform, hitTarget.Transform))
+                        {
+                            ApplyOffensiveSkillHit(hitTarget, capturedOffense, capturedPower, capturedSlot, capturedMagic, singleTarget: true, groundAoe: false, ref op);
+                        }
+                    }
+                });
             }
             else if (target != null && target.Alive)
             {
                 if (CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, target.WorldPosition, heroTf, target.Transform))
-                    ApplyOffensiveSkillHit(target, offense * statusMult, powerMult, s);
+                    ApplyOffensiveSkillHit(target, offense * statusMult, powerMult, s, isMagicSkill, singleTarget: true, groundAoe: false, ref openerPending);
             }
 
             _host.RefreshCombatHud();
+        }
+
+        private void CollectAllTargetableEnemies(List<IWorldCombatTarget> buffer)
+        {
+            buffer.Clear();
+            _host.CollectAliveCombatTargets(buffer);
+            var jackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveInScene(_host.ActiveScene);
+            if (jackpot != null && jackpot.IsTargetable && !buffer.Contains(jackpot))
+                buffer.Add(jackpot);
+        }
+
+        private void BuildGeometryCandidates(List<IWorldCombatTarget> targets, List<Vector3> positions, List<float> radii)
+        {
+            CollectAllTargetableEnemies(targets);
+            positions.Clear();
+            radii.Clear();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var t = targets[i];
+                positions.Add(t != null ? t.WorldPosition : Vector3.zero);
+                radii.Add(ComputeTargetBodyRadius(t));
+            }
+        }
+
+        private void TriggerCloneAreaSecondaryEffects(
+            string offSid,
+            Vector3 center,
+            float radius,
+            Vector3 heroPos,
+            Vector3 forwardDir,
+            Transform heroTf,
+            CombatUnitState hero,
+            ClassSkillBarSlotData s,
+            float offenseWithStatus,
+            float powerMult)
+        {
+            if (string.IsNullOrEmpty(offSid)) return;
+
+            if (offSid == ClonePathCatalog.SolSupernovaEterna)
+            {
+                float rankMul = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
+                int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.28f * Mathf.Max(1f, s.PowerMultiplier) * rankMul));
+                ApplySquadHeal(_host.Session?.PlayerSquad, hero, heal, allowRevive: false);
+                ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Regen);
+            }
+            else if (offSid == ClonePathCatalog.VazNevoaVenenosa)
+            {
+                _toxicMistZones.Add(new ActiveToxicMistZone
+                {
+                    Center = center,
+                    Radius = Mathf.Max(3.2f, radius),
+                    Remaining = 4.5f,
+                    TickTimer = 1.1f,
+                    PowerMult = Mathf.Max(0.4f, powerMult * 0.34f),
+                    Slot = s
+                });
+            }
+            else if (offSid == ClonePathCatalog.VazBuracoNegro)
+            {
+                _blackHoles.Add(new ActiveBlackHoleVortex
+                {
+                    Center = center,
+                    Radius = Mathf.Max(4.2f, radius),
+                    PullSpeed = 4.8f,
+                    Remaining = 4.2f,
+                    PulseTimer = 0.75f,
+                    PowerMult = Mathf.Max(0.55f, powerMult * 0.36f),
+                    IsUltimate = false,
+                    Slot = s
+                });
+            }
+            else if (offSid == ClonePathCatalog.VazColapsoApocalipse)
+            {
+                _blackHoles.Add(new ActiveBlackHoleVortex
+                {
+                    Center = center,
+                    Radius = Mathf.Max(5.5f, radius),
+                    PullSpeed = 6.4f,
+                    Remaining = 5.0f,
+                    PulseTimer = 0.75f,
+                    PowerMult = Mathf.Max(0.8f, powerMult * 0.35f),
+                    IsUltimate = true,
+                    Slot = s
+                });
+                if (Application.isPlaying && hero != null && !hero.IsDowned && hero.CurrentHp > 0 && !_host.IsDeathRewinding)
+                    SpawnEclipseFlankingSpecters(center, heroTf, hero);
+            }
+            else if (offSid == ClonePathCatalog.EteJuizoEternidade)
+            {
+                ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Haste);
+                RefundOtherHeroCooldowns(hero, s.SkillId, 6.0f);
+                if (heroTf != null)
+                    FloatingDamageNumberSystem.SpawnAtWorldAnchor(heroPos + Vector3.up * 2.3f, 0, DamagePopupKind.Status, true, false, _host.IsEnglish ? "HASTE · -6s CD!" : "HASTE · -6s CD!", anchorIsFeet: false);
+            }
+        }
+
+        private void CleansePartyNegativeStatuses(List<CombatUnitState> squad, CombatUnitState hero)
+        {
+            if (squad != null)
+            {
+                for (int i = 0; i < squad.Count; i++)
+                    RemoveNegativeStatuses(squad[i]);
+            }
+            else
+            {
+                RemoveNegativeStatuses(hero);
+            }
+        }
+
+        private static void RemoveNegativeStatuses(CombatUnitState u)
+        {
+            if (u?.Statuses == null) return;
+            for (int i = u.Statuses.Count - 1; i >= 0; i--)
+                if (!MapStatusRules.IsPositive(u.Statuses[i].Type))
+                    u.Statuses.RemoveAt(i);
+        }
+
+        private void ApplySquadHeal(List<CombatUnitState> squad, CombatUnitState hero, int baseHeal, bool allowRevive, float nonHeroFactor = 1f)
+        {
+            if (squad != null)
+            {
+                for (int i = 0; i < squad.Count; i++)
+                {
+                    var m = squad[i];
+                    if (m == null) continue;
+                    int healAmt = Mathf.Max(1, Mathf.RoundToInt(baseHeal * (ReferenceEquals(m, hero) ? 1f : nonHeroFactor)));
+                    if (m.IsDowned)
+                    {
+                        if (!allowRevive) continue;
+                        m.IsDowned = false;
+                        m.CurrentHp = Mathf.Clamp(healAmt, 1, m.MaxHp);
+                        continue;
+                    }
+                    int resolved = MapStatusRules.ResolveHealAmount(m.Statuses, healAmt);
+                    if (resolved >= 0)
+                        m.CurrentHp = Mathf.Min(m.MaxHp, m.CurrentHp + resolved);
+                    else
+                    {
+                        int hp = m.CurrentHp;
+                        MapStatusRules.ApplyDotKeepingOneHp(ref hp, -resolved);
+                        m.CurrentHp = hp;
+                    }
+                }
+            }
+            else if (hero != null)
+            {
+                if (hero.IsDowned)
+                {
+                    if (allowRevive)
+                    {
+                        hero.IsDowned = false;
+                        hero.CurrentHp = Mathf.Clamp(baseHeal, 1, hero.MaxHp);
+                    }
+                }
+                else
+                {
+                    int resolved = MapStatusRules.ResolveHealAmount(hero.Statuses, baseHeal);
+                    if (resolved >= 0)
+                        hero.CurrentHp = Mathf.Min(hero.MaxHp, hero.CurrentHp + resolved);
+                    else
+                    {
+                        int hp = hero.CurrentHp;
+                        MapStatusRules.ApplyDotKeepingOneHp(ref hp, -resolved);
+                        hero.CurrentHp = hp;
+                    }
+                }
+            }
+
+            if (_host.HeroTransform != null)
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(_host.HeroTransform.position + Vector3.up * 1.55f, baseHeal, DamagePopupKind.Heal, anchorIsFeet: false);
+        }
+
+        private static void RefundOtherHeroCooldowns(CombatUnitState hero, string excludedSkillId, float refundSeconds)
+        {
+            if (hero?.SkillCooldowns == null || refundSeconds <= 0f) return;
+            for (int i = hero.SkillCooldowns.Count - 1; i >= 0; i--)
+            {
+                var cd = hero.SkillCooldowns[i];
+                if (cd == null || string.Equals(cd.SkillId, excludedSkillId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                cd.RemainingSeconds -= refundSeconds;
+                if (cd.RemainingSeconds <= 0.01f)
+                    hero.SkillCooldowns.RemoveAt(i);
+            }
+        }
+
+        private void ClearSecondaryCombatEffects()
+        {
+            _solarCrownRemaining = 0f;
+            _solarCrownTickTimer = 0f;
+            _toxicMistZones.Clear();
+            _blackHoles.Clear();
+            _pendingActions.Clear();
+            _regenAcc = 0f;
+        }
+
+        private void TickSecondaryCombatEffects(float dt)
+        {
+            if (dt <= 0f || _host == null || _host.IsDeathRewinding) return;
+            var hero = _host.HeroUnit;
+            var heroTf = _host.HeroTransform;
+
+            // 1) Coroa Solar Flamejante (sol_manto_solar)
+            if (_solarCrownRemaining > 0f && hero != null && heroTf != null)
+            {
+                _solarCrownRemaining -= dt;
+                _solarCrownTickTimer -= dt;
+                if (_solarCrownTickTimer <= 0f)
+                {
+                    _solarCrownTickTimer = 1.9f;
+                    Vector3 hp = heroTf.position;
+                    float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, ElementType.Fire, usesMagicStat: true);
+                    float statusMult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
+                    var dummySlot = new ClassSkillBarSlotData
+                    {
+                        SkillId = ClonePathCatalog.SolMantoSolar,
+                        DisplayName = "Solar Crown",
+                        Element = ElementType.Fire,
+                        InflictsStatus = StatusEffectType.Burn,
+                        PowerMultiplier = _solarCrownPowerMult * 0.38f
+                    };
+                    CollectAllTargetableEnemies(_targetBuffer);
+                    for (int i = 0; i < _targetBuffer.Count; i++)
+                    {
+                        var foe = _targetBuffer[i];
+                        if (foe == null || !foe.Alive) continue;
+                        Vector3 d = foe.WorldPosition - hp; d.y = 0f;
+                        if (d.magnitude > 3.6f + ComputeTargetBodyRadius(foe)) continue;
+                        if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(hp, foe.WorldPosition, heroTf, foe.Transform)) continue;
+                        bool op = false;
+                        ApplyOffensiveSkillHit(foe, offense * statusMult, dummySlot.PowerMultiplier, dummySlot, isMagicSkill: true, singleTarget: false, groundAoe: true, ref op);
+                    }
+                }
+            }
+
+            // 2) Zonas de Névoa Pestilenta (vaz_nevoa_venenosa)
+            for (int i = _toxicMistZones.Count - 1; i >= 0; i--)
+            {
+                var tz = _toxicMistZones[i];
+                tz.Remaining -= dt;
+                if (tz.Remaining <= 0f) { _toxicMistZones.RemoveAt(i); continue; }
+                tz.TickTimer -= dt;
+                if (tz.TickTimer > 0f || hero == null) continue;
+                tz.TickTimer = 1.45f;
+                float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, ElementType.Dark, usesMagicStat: true);
+                float statusMult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
+                CollectAllTargetableEnemies(_targetBuffer);
+                for (int fi = 0; fi < _targetBuffer.Count; fi++)
+                {
+                    var foe = _targetBuffer[fi];
+                    if (foe == null || !foe.Alive) continue;
+                    Vector3 d = foe.WorldPosition - tz.Center; d.y = 0f;
+                    if (d.magnitude > tz.Radius + ComputeTargetBodyRadius(foe)) continue;
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(tz.Center, foe.WorldPosition, null, foe.Transform)) continue;
+                    bool op = false;
+                    ApplyOffensiveSkillHit(foe, offense * statusMult, tz.PowerMult, tz.Slot, isMagicSkill: true, singleTarget: false, groundAoe: true, ref op);
+                }
+            }
+
+            // 3) Buracos Negros Gravitacionais (vaz_buraco_negro / vaz_colapso_apocalipse)
+            for (int i = _blackHoles.Count - 1; i >= 0; i--)
+            {
+                var bh = _blackHoles[i];
+                bh.Remaining -= dt;
+                if (bh.Remaining <= 0f) { _blackHoles.RemoveAt(i); continue; }
+
+                CollectAllTargetableEnemies(_targetBuffer);
+                for (int fi = 0; fi < _targetBuffer.Count; fi++)
+                {
+                    var foe = _targetBuffer[fi];
+                    if (foe == null || !foe.Alive || foe.IsBoss || foe.IsFinalBoss || foe.Transform == null) continue;
+                    Vector3 ep = foe.Transform.position;
+                    Vector3 toCenter = new Vector3(bh.Center.x - ep.x, 0f, bh.Center.z - ep.z);
+                    float dist = toCenter.magnitude;
+                    if (dist > bh.Radius || dist < 0.65f) continue;
+                    float pullFactor = Mathf.Lerp(1.25f, 0.45f, dist / Mathf.Max(0.1f, bh.Radius));
+                    float step = Mathf.Min(dist - 0.55f, bh.PullSpeed * pullFactor * dt);
+                    if (step <= 0.001f) continue;
+                    Vector3 nextPos = CombatLineOfSightAndDetour.ClampPointBeforeWall(ep, ep + toCenter.normalized * step, foe.Transform);
+                    float gy = _host.SampleGroundY(nextPos, out bool walkable);
+                    if (walkable && Mathf.Abs(gy - ep.y) <= 1.25f)
+                    {
+                        nextPos.y = gy;
+                        foe.Transform.position = nextPos;
+                    }
+                }
+
+                bh.PulseTimer -= dt;
+                if (bh.PulseTimer > 0f || hero == null) continue;
+                bh.PulseTimer = bh.IsUltimate ? 0.80f : 0.90f;
+                float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, ElementType.Dark, usesMagicStat: true);
+                float statusMult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
+                for (int fi = 0; fi < _targetBuffer.Count; fi++)
+                {
+                    var foe = _targetBuffer[fi];
+                    if (foe == null || !foe.Alive) continue;
+                    Vector3 d = foe.WorldPosition - bh.Center; d.y = 0f;
+                    if (d.magnitude > bh.Radius + ComputeTargetBodyRadius(foe)) continue;
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(bh.Center, foe.WorldPosition, null, foe.Transform)) continue;
+                    bool op = false;
+                    ApplyOffensiveSkillHit(foe, offense * statusMult, bh.PowerMult, bh.Slot, isMagicSkill: true, singleTarget: false, groundAoe: true, ref op);
+                    if (foe.Alive && foe.Statuses != null)
+                    {
+                        var sr = foe.IsBoss ? StatusTargetRank.Boss : (foe.IsMiniBoss ? StatusTargetRank.General : StatusTargetRank.Common);
+                        float slowDur = MapStatusRules.ResolveDurationFor(bh.Slot?.SkillId, StatusEffectType.Slow, sr);
+                        if (slowDur > 0.05f) MapStatusRules.ApplyOrRefresh(foe.Statuses, StatusEffectType.Slow, slowDur);
+                    }
+                }
+            }
+
+            // 4) Ações retardadas (projéteis em voo, eco de EteFraturaEspaco, pós-imagem de EteDobraRealidade)
+            for (int i = _pendingActions.Count - 1; i >= 0; i--)
+            {
+                var p = _pendingActions[i];
+                p.Timer -= dt;
+                if (p.Timer <= 0f)
+                {
+                    _pendingActions.RemoveAt(i);
+                    p.Apply?.Invoke();
+                }
+            }
         }
 
         private RelativeArc ComputeHeroAttackArc(IWorldCombatTarget target)
@@ -669,32 +1363,175 @@ namespace PlanetDiscover.Presentation.Combat
             return TacticalTerrainRules.ComputeArc(hp.x, hp.z, tp.x, tp.z, targetYaw);
         }
 
-        private void ApplyOffensiveSkillHit(IWorldCombatTarget target, float offense, float powerMult, ClassSkillBarSlotData s)
+        private int ComputeBalancedDamageWithStatuses(
+            IWorldCombatTarget target,
+            float offense,
+            float powerMult,
+            ElementType element,
+            string skillId,
+            bool isMagic,
+            bool isCrit,
+            float arcMult,
+            ref bool openerPending)
         {
             var hero = _host.HeroUnit;
+            var statusRank = target.IsBoss ? StatusTargetRank.Boss : (target.IsMiniBoss ? StatusTargetRank.General : StatusTargetRank.Common);
+            float defStatusMult = target.Statuses != null
+                ? (isMagic
+                    ? MapStatusRules.MagicDefenseMultiplierForRank(target.Statuses, statusRank)
+                    : MapStatusRules.DefenseMultiplierForRank(target.Statuses, statusRank))
+                : 1f;
+            float faithMult = isMagic && hero?.Statuses != null ? MapStatusRules.MagicPowerMultiplier(hero.Statuses) : 1f;
+            float effectivePower = powerMult * faithMult;
+            if (isMagic && target.Statuses != null && SkillHitRules.DoublesVsSlowOrStop(skillId == ClonePathCatalog.EteFraturaEspaco || skillId == ClonePathCatalog.EteJuizoEternidade ? "dobra o dano slow stop" : null)
+                && (MapStatusRules.Has(target.Statuses, StatusEffectType.Slow) || MapStatusRules.Has(target.Statuses, StatusEffectType.Stop)))
+            {
+                effectivePower *= 2.0f;
+            }
+
+            int baseDmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
+                hero != null ? hero.Level : target.Level,
+                target.Level,
+                Mathf.Max(1, Mathf.RoundToInt(offense)),
+                Mathf.Max(0, Mathf.RoundToInt(target.Defense * defStatusMult)),
+                isCrit,
+                arcMult,
+                effectivePower);
+
+            float incomingMult = target.Statuses != null
+                ? MapStatusRules.IncomingDamageMultiplier(target.Statuses, physical: !isMagic)
+                : 1f;
+            float wetMult = WetEnvironmentElementalRules.EvaluateCurrent(element, skillId).DamageMultiplier;
+            int scaled = Mathf.Max(1, Mathf.RoundToInt(baseDmg * incomingMult * wetMult));
+            return MapStatusRules.ApplyOpenerToHit(scaled, ref openerPending);
+        }
+
+        private void ApplyOffensiveSkillHit(
+            IWorldCombatTarget target,
+            float offense,
+            float powerMult,
+            ClassSkillBarSlotData s,
+            bool isMagicSkill,
+            bool singleTarget,
+            bool groundAoe,
+            ref bool openerPending)
+        {
+            if (target == null || !target.Alive || s == null) return;
+            var hero = _host.HeroUnit;
+
+            if (hero?.Statuses != null && MapStatusRules.StrikeMisses(hero.Statuses, physical: !isMagicSkill, _rng.NextDouble()))
+            {
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(
+                    target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.35f),
+                    0, DamagePopupKind.Dodge, anchorIsFeet: false);
+                return;
+            }
+
+            if (target.Statuses != null && MapStatusRules.IsImmuneToHit(target.Statuses, groundAoe, s.Element))
+            {
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(
+                    target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.5f),
+                    0, DamagePopupKind.Status, false, false, _host.IsEnglish ? "IMMUNE" : "IMUNE", anchorIsFeet: false);
+                return;
+            }
+
             var arc = ComputeHeroAttackArc(target);
             int dex = hero != null ? hero.Dexterity : 0;
             var posBonus = PositionalAttackTagRules.ResolveCombatBonus(arc, dex);
             float arcMult = PositionalAttackTagRules.RollDirectionalDamageMultiplier(arc, dex, _rng);
             float critChance = Mathf.Clamp(0.22f + (hero != null ? hero.BonusCritChance : 0f) + posBonus.BonusCritChance, 0f, 0.90f);
             bool crit = _rng.NextDouble() < critChance;
-            float levelGap = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(hero != null ? hero.Level : target.Level, target.Level);
-            float raw = Mathf.Max(25f, (offense * powerMult * arcMult - target.Defense * 0.35f) * Mathf.Max(0.25f, levelGap));
-            if (crit) raw *= 1.55f;
+            int finalDmg = ComputeBalancedDamageWithStatuses(target, offense, powerMult, s.Element, s.SkillId, isMagicSkill, crit, arcMult, ref openerPending);
 
-            target.ApplyDamageFromService(Mathf.RoundToInt(raw), crit, s.DisplayName, s.Element, arc);
+            if (target.Statuses != null && MapStatusRules.TryReflect(target.Statuses, isMagicSkill, singleTarget))
+            {
+                if (hero != null)
+                {
+                    float selfMit = hero.Statuses != null ? MapStatusRules.IncomingDamageMultiplier(hero.Statuses, physical: false) : 1f;
+                    int reflected = Mathf.Max(1, Mathf.RoundToInt(finalDmg * 0.65f * selfMit));
+                    int hp = hero.CurrentHp;
+                    MapStatusRules.ApplyDotKeepingOneHp(ref hp, reflected);
+                    hero.CurrentHp = hp;
+                    if (_host.HeroTransform != null)
+                        FloatingDamageNumberSystem.SpawnAtWorldAnchor(_host.HeroTransform.position + Vector3.up * 1.75f, reflected, DamagePopupKind.IncomingEnemyDamage, false, false, null, anchorIsFeet: false);
+                }
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(
+                    target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.5f),
+                    0, DamagePopupKind.Status, false, false, _host.IsEnglish ? "REFLECT" : "REFLEXO", anchorIsFeet: false);
+                return;
+            }
+
+            if (!isMagicSkill && target.Statuses != null)
+                MapStatusRules.BreakOnPhysicalHit(target.Statuses);
+
+            target.ApplyDamageFromService(finalDmg, crit, s.DisplayName, s.Element, arc);
             NotifyCombatEngagementActive();
             if (crit)
                 CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.CritHit, _host);
 
-            if (target.Alive && s.InflictsStatus != StatusEffectType.None && !MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
+            if (!target.Alive) return;
+
+            var statusRank = target.IsBoss ? StatusTargetRank.Boss : (target.IsMiniBoss ? StatusTargetRank.General : StatusTargetRank.Common);
+            if (target.Statuses != null)
             {
-                var statusRank = target.IsBoss ? StatusTargetRank.Boss : (target.IsMiniBoss ? StatusTargetRank.General : StatusTargetRank.Common);
-                float dur = MapStatusRules.ResolveDurationFor(s.SkillId, s.InflictsStatus, statusRank);
-                if (dur > 0.05f && target.Statuses != null)
+                string sidLower = (s.SkillId ?? string.Empty).ToLowerInvariant();
+                if (SkillStatusSpecials.ExtendsStop(s.SkillId) && statusRank != StatusTargetRank.Boss)
                 {
-                    MapStatusRules.ApplyOrRefresh(target.Statuses, s.InflictsStatus, dur);
-                    FloatingDamageNumberSystem.Spawn(target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.95f), 0, DamagePopupKind.Status, false, false, s.InflictsStatus.ToString().ToUpperInvariant());
+                    float baseStop = MapStatusRules.ResolveDurationFor(s.SkillId, StatusEffectType.Stop, statusRank);
+                    if (baseStop > 0.05f)
+                        MapStatusRules.ExtendOrApplyStop(target.Statuses, baseStop, MapStatusRules.StopExtensionSeconds);
+                }
+                else if (SkillStatusSpecials.TryEscalateSlowToStop(s.SkillId, out float escStop) && MapStatusRules.Has(target.Statuses, StatusEffectType.Slow) && statusRank != StatusTargetRank.Boss)
+                {
+                    float durEsc = escStop * MapStatusRules.RankDurationScale(statusRank, StatusEffectType.Stop);
+                    if (durEsc > 0.05f)
+                        MapStatusRules.ApplyOrRefresh(target.Statuses, StatusEffectType.Stop, durEsc);
+                }
+                else if (s.InflictsStatus != StatusEffectType.None && !MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
+                {
+                    float dur = MapStatusRules.ResolveDurationFor(s.SkillId, s.InflictsStatus, statusRank);
+                    if (dur > 0.05f)
+                    {
+                        MapStatusRules.ApplyOrRefresh(target.Statuses, s.InflictsStatus, dur);
+                        FloatingDamageNumberSystem.SpawnAtWorldAnchor(target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.95f), 0, FloatingDamageNumberSystem.ResolveKindFromStatus(s.InflictsStatus), false, false, s.InflictsStatus.ToString().ToUpperInvariant(), anchorIsFeet: false);
+                    }
+                }
+
+                // Clone Path secondary hit effects
+                if (sidLower == ClonePathCatalog.SolSupernovaEterna)
+                {
+                    float burnDur = MapStatusRules.ResolveDurationFor(s.SkillId, StatusEffectType.Burn, statusRank);
+                    if (burnDur > 0.05f) MapStatusRules.ApplyOrRefresh(target.Statuses, StatusEffectType.Burn, burnDur);
+                }
+                else if (sidLower == ClonePathCatalog.VazNevoaVenenosa)
+                {
+                    float omenDur = MapStatusRules.ResolveDurationFor(s.SkillId, StatusEffectType.Pressagio, statusRank);
+                    if (omenDur > 0.05f) MapStatusRules.ApplyOrRefresh(target.Statuses, StatusEffectType.Pressagio, omenDur);
+                }
+                else if (sidLower == ClonePathCatalog.VazMaldicaoAbissal)
+                {
+                    float slowDur = MapStatusRules.ResolveDurationFor(s.SkillId, StatusEffectType.Slow, statusRank);
+                    if (slowDur > 0.05f) MapStatusRules.ApplyOrRefresh(target.Statuses, StatusEffectType.Slow, slowDur);
+                    float blindDur = MapStatusRules.ResolveDurationFor(s.SkillId, StatusEffectType.Blind, statusRank);
+                    if (blindDur > 0.05f) MapStatusRules.ApplyOrRefresh(target.Statuses, StatusEffectType.Blind, blindDur);
+                    if (finalDmg > 0 && hero != null && !hero.IsDowned && hero.CurrentHp < hero.MaxHp)
+                    {
+                        int siphon = Mathf.Max(1, Mathf.RoundToInt(finalDmg * 0.15f));
+                        int resolved = MapStatusRules.ResolveHealAmount(hero.Statuses, siphon);
+                        if (resolved > 0)
+                        {
+                            hero.CurrentHp = Mathf.Min(hero.MaxHp, hero.CurrentHp + resolved);
+                            if (_host.HeroTransform != null)
+                                FloatingDamageNumberSystem.SpawnAtWorldAnchor(_host.HeroTransform.position + Vector3.up * 1.55f, resolved, DamagePopupKind.Heal, anchorIsFeet: false);
+                        }
+                    }
+                }
+                else if (sidLower == ClonePathCatalog.VazColapsoApocalipse)
+                {
+                    float pDur = MapStatusRules.ResolveDurationFor(s.SkillId, StatusEffectType.Poison, statusRank);
+                    if (pDur > 0.05f) MapStatusRules.ApplyOrRefresh(target.Statuses, StatusEffectType.Poison, pDur);
+                    float oDur = MapStatusRules.ResolveDurationFor(s.SkillId, StatusEffectType.Pressagio, statusRank);
+                    if (oDur > 0.05f) MapStatusRules.ApplyOrRefresh(target.Statuses, StatusEffectType.Pressagio, oDur);
                 }
             }
         }
@@ -732,7 +1569,7 @@ namespace PlanetDiscover.Presentation.Combat
             return target != null
                 && !string.IsNullOrEmpty(target.SpawnId)
                 && _planetAutoUnreachableUntil.TryGetValue(target.SpawnId, out float until)
-                && Time.unscaledTime < until;
+                && Time.time < until;
         }
 
         private void ResetPlanetAutoStuckIfTarget(IWorldCombatTarget target)
@@ -749,7 +1586,7 @@ namespace PlanetDiscover.Presentation.Combat
         {
             var j = FindJackpot();
             var heroTf = _host != null ? _host.HeroTransform : null;
-            if (!IsJackpotPhaseAutoEligible(j) || heroTf == null) return target;
+            if (!IsJackpotPhaseAutoEligible(j) || heroTf == null || IsTargetOnPlanetAutoUnreachableCooldown(j)) return target;
             Vector3 hp = heroTf.position;
             Vector3 jp = j.WorldPosition;
             if (!AutoAttackToggleRules.HasVerticalDeltaOk(hp.y, jp.y)) return target;
@@ -875,7 +1712,7 @@ namespace PlanetDiscover.Presentation.Combat
             if (movedSq < 0.04f)
             {
                 if (!string.IsNullOrEmpty(target.SpawnId))
-                    _planetAutoUnreachableUntil[target.SpawnId] = Time.unscaledTime + AutoAttackToggleRules.UnreachableCooldownSeconds;
+                    _planetAutoUnreachableUntil[target.SpawnId] = Time.time + AutoAttackToggleRules.UnreachableCooldownSeconds;
                 ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
                 _planetAutoStuckTarget = null;
                 return true;
@@ -1113,25 +1950,50 @@ namespace PlanetDiscover.Presentation.Combat
             if ((profile == null || !profile.IsRanged) && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(hero.ArcanaClassId))
                 ResolveHeroWeaponCtrl()?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(_comboStep), Mathf.Min(0.46f, interval * 0.55f + 0.16f));
 
+            bool usesMagic = profile != null && profile.UsesMagicStat;
+            ElementType impactEl = profile != null ? profile.ImpactElement : ElementType.Physical;
+
+            if (hero.Statuses != null && MapStatusRules.StrikeMisses(hero.Statuses, physical: !usesMagic, _rng.NextDouble()))
+            {
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(
+                    target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.35f),
+                    0, DamagePopupKind.Dodge, anchorIsFeet: false);
+                return true;
+            }
+            if (target.Statuses != null && MapStatusRules.IsImmuneToHit(target.Statuses, groundAoe: false, impactEl))
+            {
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(
+                    target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.5f),
+                    0, DamagePopupKind.Status, false, false, _host.IsEnglish ? "IMMUNE" : "IMUNE", anchorIsFeet: false);
+                return true;
+            }
+
             var arc = ComputeHeroAttackArc(target);
             var posBonus = PositionalAttackTagRules.ResolveCombatBonus(arc, hero.Dexterity);
             float arcMult = PositionalAttackTagRules.RollDirectionalDamageMultiplier(arc, hero.Dexterity, _rng);
-            float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, profile != null ? profile.ImpactElement : ElementType.Physical, usesMagicStat: profile != null && profile.UsesMagicStat);
+            float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, impactEl, usesMagicStat: usesMagic);
             float statusMult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
             float critChance = Mathf.Clamp(0.18f + hero.BonusCritChance + posBonus.BonusCritChance, 0f, 0.90f);
             bool crit = _rng.NextDouble() < critChance;
             float fourHitMult = AttackTimingRules.FourHitComboPowerMultiplier(_comboStep) / (finisher ? AttackTimingRules.FinisherDamageMultiplier : 1f);
             float weave = _fluidity.ComputeFlowWeaveMultiplier(finisher, consumeCounter: true) * fourHitMult;
-            float levelGap = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(hero.Level, target.Level);
-            float raw = Mathf.Max(18f, (offense * 0.92f * weave * statusMult * arcMult - target.Defense * 0.30f) * Mathf.Max(0.25f, levelGap));
-            if (crit) raw *= 1.50f;
+            bool openerPending = hero.Statuses != null && MapStatusRules.BreakInvisibleOnAttack(hero.Statuses);
+            int totalRaw = ComputeBalancedDamageWithStatuses(
+                target,
+                offense * statusMult,
+                0.92f * weave,
+                impactEl,
+                null,
+                usesMagic,
+                crit,
+                arcMult,
+                ref openerPending);
 
             _fluidity.RegisterBasicHit(_comboStep, crit);
             NotifyCombatEngagementActive();
             if (crit)
                 CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.CritHit, _host);
 
-            ElementType impactEl = profile != null ? profile.ImpactElement : ElementType.Physical;
             if (profile != null && profile.IsRanged && Application.isPlaying && _host.CoroutineHost != null)
             {
                 var runner = WeaponBasicProjectileRunner.EnsureFor(_host.CoroutineHost);
@@ -1140,7 +2002,6 @@ namespace PlanetDiscover.Presentation.Combat
                     var heroTf = _host.HeroTransform;
                     var wpnCtrl = heroTf != null ? heroTf.GetComponentInChildren<CharacterWeaponAttachmentController>(true) : null;
                     Vector3 aimPos = target.WorldPosition + Vector3.up * Mathf.Clamp(target.VisualHeightMeters * 0.55f, 0.9f, 2.2f);
-                    int totalRaw = Mathf.RoundToInt(raw);
                     runner.LaunchWeaponBurst(
                         profile,
                         useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(heroTf, wpnCtrl, _host.HeroAnimator, profile, aimPos, useOffHand),
@@ -1149,6 +2010,7 @@ namespace PlanetDiscover.Presentation.Combat
                         (shotIdx, totalShots, _) =>
                         {
                             if (!target.Alive) return;
+                            if (!usesMagic && target.Statuses != null) MapStatusRules.BreakOnPhysicalHit(target.Statuses);
                             int shotDmg = totalShots > 1 ? Mathf.Max(1, Mathf.RoundToInt(totalRaw / (float)totalShots)) : totalRaw;
                             target.ApplyDamageFromService(shotDmg, crit, null, impactEl, arc);
                         },
@@ -1157,7 +2019,8 @@ namespace PlanetDiscover.Presentation.Combat
                 }
             }
 
-            target.ApplyDamageFromService(Mathf.RoundToInt(raw), crit, null, impactEl, arc);
+            if (!usesMagic && target.Statuses != null) MapStatusRules.BreakOnPhysicalHit(target.Statuses);
+            target.ApplyDamageFromService(totalRaw, crit, null, impactEl, arc);
             return true;
         }
 
@@ -1268,6 +2131,7 @@ namespace PlanetDiscover.Presentation.Combat
             _fluidity.Reset();
             ClearActiveTelegraphs();
             ClearVoidSpecters(playDismissVfx: false);
+            ClearSecondaryCombatEffects();
             _combatBanterTriggered = false;
             _combatIdleSeconds = 0f;
             _lowHpBanterArmed = true;
@@ -1396,6 +2260,7 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void ApplyPartyPositiveStatus(string skillId, StatusEffectType status)
         {
+            if (!MapStatusRules.IsSupportedOnMap(status)) return;
             float dur = MapStatusRules.ResolveDurationSeconds(skillId, status);
             var squad = _host.Session?.PlayerSquad;
             if (squad != null)
@@ -1403,16 +2268,16 @@ namespace PlanetDiscover.Presentation.Combat
                 for (int i = 0; i < squad.Count; i++)
                 {
                     var u = squad[i];
-                    if (u != null && u.Statuses != null)
+                    if (u != null && !u.IsDowned && u.CurrentHp > 0 && u.Statuses != null)
                         MapStatusRules.ApplyOrRefresh(u.Statuses, status, dur);
                 }
             }
-            else if (_host.HeroUnit?.Statuses != null)
+            else if (_host.HeroUnit != null && !_host.HeroUnit.IsDowned && _host.HeroUnit.CurrentHp > 0 && _host.HeroUnit.Statuses != null)
             {
                 MapStatusRules.ApplyOrRefresh(_host.HeroUnit.Statuses, status, dur);
             }
             if (_host.HeroTransform != null)
-                FloatingDamageNumberSystem.Spawn(_host.HeroTransform.position + Vector3.up * 2.0f, 0, DamagePopupKind.Status, false, false, status.ToString().ToUpperInvariant());
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(_host.HeroTransform.position + Vector3.up * 2.0f, 0, DamagePopupKind.Status, false, false, status.ToString().ToUpperInvariant(), anchorIsFeet: false);
         }
 
         private void SpawnArchetypeVfx(ClassSkillBarSlotData s, Vector3 impactPos, float radius, float intensity)
@@ -1503,11 +2368,15 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void SpawnEclipseFlankingSpecters(Vector3 center, Transform heroTf, CombatUnitState hero)
         {
+            if (_host == null || _host.IsDeathRewinding || hero == null || hero.IsDowned || hero.CurrentHp <= 0)
+                return;
             _specterDirector = VoidSpecterSummonDirector.EnsureForScene(_host.ActiveScene);
             if (_specterDirector == null) return;
+            int slotsAvailable = VoidSpecterSummonRules.MaxSimultaneousSpecters - _specterDirector.ActiveCount;
+            if (slotsAvailable <= 0) return;
 
             var adapter = BuildSpecterHostAdapter();
-            bool isAsc = hero != null && (hero.IsSkillTranscended(ClonePathCatalog.VazInvocarEspectro) || hero.IsSkillTranscended(ClonePathCatalog.VazColapsoApocalipse));
+            bool isAsc = hero.IsSkillTranscended(ClonePathCatalog.VazInvocarEspectro) || hero.IsSkillTranscended(ClonePathCatalog.VazColapsoApocalipse);
             float duration = VoidSpecterSummonRules.ResolveDurationSeconds(isAsc);
             float effPower = VoidSpecterSummonRules.ComputeEffectivePowerMultiplier(hero, 1.35f, ClonePathCatalog.VazInvocarEspectro);
             Vector3 flankAxis = heroTf != null ? heroTf.right : Vector3.right;
@@ -1525,14 +2394,17 @@ namespace PlanetDiscover.Presentation.Combat
                 adapter,
                 triggerPortalChoreography: false,
                 playSpawnSfx: false);
-            _specterDirector.SpawnSpecter(
-                rightSpawn,
-                duration,
-                effPower,
-                isAsc,
-                adapter,
-                triggerPortalChoreography: false,
-                playSpawnSfx: false);
+            if (slotsAvailable >= 2)
+            {
+                _specterDirector.SpawnSpecter(
+                    rightSpawn,
+                    duration,
+                    effPower,
+                    isAsc,
+                    adapter,
+                    triggerPortalChoreography: false,
+                    playSpawnSfx: false);
+            }
 
             if (_specterDirector.ActiveCount > 0)
             {
@@ -1773,10 +2645,18 @@ namespace PlanetDiscover.Presentation.Combat
             float arcMult = PositionalAttackTagRules.RollDirectionalDamageMultiplier(arc, dex, _rng);
             float critChance = Mathf.Clamp(0.22f + (hero != null ? hero.BonusCritChance : 0f) + posBonus.BonusCritChance, 0f, 0.90f);
             bool crit = _rng.NextDouble() < critChance;
-            float levelGap = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(hero != null ? hero.Level : target.Level, target.Level);
-            float raw = Mathf.Max(20f, (offense * statusMult * safeBoltMult * arcMult - target.Defense * 0.35f) * Mathf.Max(0.25f, levelGap));
-            if (crit) raw *= 1.55f;
-            int dmg = Mathf.Max(1, Mathf.RoundToInt(raw * damageScale));
+            bool boltOpener = false;
+            int baseBoltDmg = ComputeBalancedDamageWithStatuses(
+                target,
+                offense * statusMult,
+                safeBoltMult,
+                ElementType.Dark,
+                ClonePathCatalog.VazInvocarEspectro,
+                isMagic: true,
+                isCrit: crit,
+                arcMult: arcMult,
+                ref boltOpener);
+            int dmg = Mathf.Max(1, Mathf.RoundToInt(baseBoltDmg * damageScale));
 
             string boltTag = showOverchargeTag ? (_host.IsEnglish ? "VOID OVERCHARGE" : "SOBRECARGA DO VAZIO") : null;
             target.ApplyDamageFromService(dmg, crit, boltTag, ElementType.Dark, arc);
@@ -1791,13 +2671,14 @@ namespace PlanetDiscover.Presentation.Combat
                 if (poisonDur > 0.05f)
                 {
                     MapStatusRules.ApplyOrRefresh(target.Statuses, StatusEffectType.Poison, poisonDur);
-                    FloatingDamageNumberSystem.Spawn(
+                    FloatingDamageNumberSystem.SpawnAtWorldAnchor(
                         target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.95f),
                         0,
                         FloatingDamageNumberSystem.ResolveKindFromStatus(StatusEffectType.Poison),
                         false,
                         false,
-                        StatusEffectType.Poison.ToString().ToUpperInvariant());
+                        StatusEffectType.Poison.ToString().ToUpperInvariant(),
+                        anchorIsFeet: false);
                 }
             }
         }

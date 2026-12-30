@@ -31,10 +31,10 @@ namespace PlanetDiscover.Presentation.Audio
         }
     }
 
-    /// <summary>Tabela skill → SFX (cast, voo, impacto, extras, status) copiada do SKILL_SFX_MAP.csv.</summary>
+    /// <summary>Tabela skill → SFX (cast, voo, impacto, extras, status) incluindo SKILL_SFX_MAP.csv e skills mais novas.</summary>
     public static class SkillSfxCatalog
     {
-        public const int ExpectedCount = 184;
+        public const int ExpectedCount = 268;
 
         private static Dictionary<string, SkillSfxEntry> _byId;
 
@@ -53,7 +53,7 @@ namespace PlanetDiscover.Presentation.Audio
         private static void Build()
         {
             if (_byId != null) return;
-            _byId = new Dictionary<string, SkillSfxEntry>(184);
+            _byId = new Dictionary<string, SkillSfxEntry>(ExpectedCount);
             Add("suc_rush", "Physical", "skills/cast_physical", null, "skills/impact_physical", new[] { "skills/dash_kinetic" }, null);
             Add("suc_focus", "Physical", null, null, "skills/support_buff", null, null);
             Add("suc_shrapnel", "Physical", "skills/cast_physical", "skills/projectile_loop_physical", "skills/impact_physical", null, null);
@@ -240,6 +240,93 @@ namespace PlanetDiscover.Presentation.Audio
             Add("anu_ressonancia_cristal", "Light", null, null, "skills/support_heal", null, "status/regen_apply");
             Add("anu_julgamento_anu", "Cosmic", "skills/cast_cosmic", null, "skills/impact_cosmic", null, "status/stun_apply");
             Add("anu_espiral_borboleta", "Cosmic", null, null, "skills/support_buff", null, "status/haste_apply");
+            // Special Cosmic Mage (Arconte do Eter)
+            Add("eter_campo_gravidade", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/slow_apply");
+            Add("eter_corrente_astral", "Lightning", "skills/cast_lightning", "skills/projectile_loop_cosmic", "skills/impact_lightning", new[] { "skills/chain_jump" }, null);
+            Add("eter_cadeia_entropia", "Cosmic", "skills/cast_cosmic", "skills/projectile_loop_cosmic", "skills/impact_cosmic", new[] { "skills/chain_jump" }, null);
+            Add("eter_meteoro_dual", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, null);
+            // ANU missing ultimates
+            Add("anu_convergencia_prismatica", "Cosmic", "skills/cast_cosmic", null, "skills/line_cosmic", new[] { "skills/channel_beam_loop", "skills/channel_tick" }, null);
+            Add("anu_singularidade_soberana", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/stun_apply");
+            // Relic skills
+            Add("relic_raizes_genese", "Earth", "skills/cast_earth", null, "skills/area_earth", null, "status/immobilize_apply");
+            Add("relic_genesis_roots", "Earth", "skills/cast_earth", null, "skills/area_earth", null, "status/immobilize_apply");
+            // Clone Path (Sol, Vazio, Eterno)
+            Add("ete_campo_estase", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", null, "status/slow_apply");
+            Add("ete_dobra_realidade", "Cosmic", "skills/cast_cosmic", null, "skills/impact_cosmic", new[] { "skills/blink_out", "skills/blink_in" }, "status/slow_apply");
+            Add("ete_fratura_espaco", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", null, "status/slow_apply");
+            Add("ete_juizo_eternidade", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/stop_apply");
+            Add("ete_lamina_cronos", "Cosmic", "skills/cast_cosmic", null, "skills/line_cosmic", null, "status/slow_apply");
+            Add("ete_pulso_aceleracao", "Cosmic", null, null, "skills/support_buff", null, "status/haste_apply");
+            Add("ete_reversao_quantica", "Cosmic", null, null, "skills/support_heal", null, "status/haste_apply");
+            Add("sol_bencao_alvorada", "Light", null, null, "skills/support_heal", null, "status/regen_apply");
+            Add("sol_chama_aurora", "Fire", "skills/cast_fire", "skills/projectile_loop_fire", "skills/impact_fire", null, "status/burn_apply");
+            Add("sol_julgamento_radiante", "Light", "skills/cast_light", null, "skills/area_light", null, "status/blind_apply");
+            Add("sol_manto_solar", "Light", null, null, "skills/support_buff", null, "status/protect_apply");
+            Add("sol_pilares_fogo", "Fire", "skills/cast_fire", null, "skills/area_fire", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/burn_apply");
+            Add("sol_raio_helio", "Light", "skills/cast_light", null, "skills/line_light", null, "status/burn_apply");
+            Add("sol_supernova_eterna", "Fire", "skills/cast_fire", null, "skills/area_fire", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/stun_apply");
+            Add("vaz_buraco_negro", "Dark", "skills/cast_dark", null, "skills/area_dark", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/slow_apply");
+            Add("vaz_chuva_meteoros", "Dark", "skills/cast_dark", null, "skills/area_dark", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, null);
+            Add("vaz_colapso_apocalipse", "Dark", "skills/cast_dark", null, "skills/area_dark", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/stun_apply");
+            Add("vaz_invocar_espectro", "Dark", null, null, "skills/support_summon", null, "status/poison_apply");
+            Add("vaz_maldicao_abissal", "Dark", "skills/cast_dark", null, "skills/area_dark", null, null);
+            Add("vaz_nevoa_venenosa", "Dark", "skills/cast_dark", null, "skills/area_dark", null, "status/poison_apply");
+            Add("vaz_toque_entropia", "Dark", "skills/cast_dark", null, "skills/impact_dark", null, "status/poison_apply");
+            // Expanded hero, class, and legendary skills (AetherChroniclesCatalog)
+            Add("alq_cryo_catalyst", "Ice", "skills/cast_ice", null, "skills/area_ice", null, "status/slow_apply");
+            Add("alq_mutagen_geyser", "Dark", "skills/cast_dark", null, "skills/area_dark", null, "status/poison_apply");
+            Add("arc_antimatter_collapse", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/burn_apply");
+            Add("ati_orbital_rail_prism", "Lightning", "skills/cast_lightning", null, "skills/impact_lightning", new[] { "skills/ground_incoming", "skills/telegraph_loop", "skills/channel_beam_loop", "skills/channel_tick", "skills/chain_jump" }, "status/stun_apply");
+            Add("ati_ricochet_salvo", "Physical", "skills/cast_physical", "skills/projectile_loop_physical", "skills/area_physical", new[] { "skills/chain_jump" }, null);
+            Add("cav_abyssal_crescent", "Dark", "skills/cast_dark", null, "skills/area_dark", null, "status/slow_apply");
+            Add("cav_singularity_fold", "Dark", "skills/cast_dark", null, "skills/area_dark", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/immobilize_apply");
+            Add("cro_gravity_inversion", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/stun_apply");
+            Add("cro_time_barrier", "Cosmic", null, null, "skills/support_buff", null, "status/shell_apply");
+            Add("emi_harmonic_decree", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", null, null);
+            Add("emi_sovereign_aegis", "Light", null, null, "skills/support_buff", null, "status/protect_apply");
+            Add("esp_phase_decoy_slash", "Physical", "skills/cast_physical", null, "skills/impact_physical", new[] { "skills/dash_kinetic" }, null);
+            Add("esp_wormhole_ambush", "Dark", "skills/cast_dark", null, "skills/impact_dark", new[] { "skills/blink_out", "skills/blink_in" }, "status/blind_apply");
+            Add("hol_hardlight_bulwark", "Cosmic", null, null, "skills/support_buff", null, "status/protect_apply");
+            Add("hol_prism_refraction", "Light", "skills/cast_light", null, "skills/line_light", null, "status/confuse_apply");
+            Add("lan_hypervelocity_lance", "Physical", "skills/cast_physical", null, "skills/line_physical", null, "status/disable_apply");
+            Add("lan_sonic_dive", "Physical", "skills/cast_physical", null, "skills/impact_physical", new[] { "skills/dash_kinetic" }, "status/slow_apply");
+            Add("leg_bal_sky_broadside", "Fire", "skills/cast_fire", null, "skills/area_fire", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/burn_apply");
+            Add("leg_bal_tidal_grapeshot", "Water", "skills/cast_water", "skills/projectile_loop_water", "skills/area_water", null, "status/slow_apply");
+            Add("leg_beo_hex_nullifier", "Dark", "skills/cast_dark", null, "skills/impact_dark", null, "status/silence_apply");
+            Add("leg_beo_void_verdict", "Dark", "skills/cast_dark", null, "skills/area_dark", null, "status/doom_apply");
+            Add("leg_cld_portal_finisher", "Cosmic", "skills/cast_cosmic", null, "skills/impact_cosmic", null, null);
+            Add("leg_cld_sonic_climhazzard", "Physical", "skills/cast_physical", null, "skills/impact_physical", null, null);
+            Add("leg_gem_antimatter_twin", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", null, "status/blind_apply");
+            Add("leg_gem_prism_harmony", "Light", "skills/cast_light", null, "skills/impact_light", null, null);
+            Add("leg_mel_cryo_fracture", "Ice", "skills/cast_ice", null, "skills/area_ice", null, "status/slow_apply");
+            Add("leg_mel_gravity_crush", "Earth", "skills/cast_earth", null, "skills/area_earth", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/immobilize_apply");
+            Add("leg_mus_rail_prism", "Light", "skills/cast_light", null, "skills/line_light", new[] { "skills/channel_beam_loop", "skills/channel_tick" }, "status/disable_apply");
+            Add("leg_mus_sonic_snare", "Physical", "skills/cast_physical", null, "skills/impact_physical", null, "status/slow_apply");
+            Add("leg_pal_seraph_ascension", "Light", "skills/cast_light", null, "skills/area_light", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/reraise_apply");
+            Add("leg_pal_solar_bastion", "Light", "skills/cast_light", null, "skills/support_buff", null, "status/protect_apply");
+            Add("leg_rei_magma_ascent", "Fire", "skills/cast_fire", null, "skills/area_fire", null, "status/burn_apply");
+            Add("leg_rei_tidal_surge", "Water", "skills/cast_water", null, "skills/area_water", null, "status/slow_apply");
+            Add("lum_sol_retrogrado", "Light", null, null, "skills/support_heal", null, "status/regen_apply");
+            Add("nuc_antimatter_orbit", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", null, null);
+            Add("nuc_celestial_ascension", "Light", null, null, "skills/support_heal", null, "status/faith_apply");
+            Add("ora_chrono_rewind_strike", "Cosmic", "skills/cast_cosmic", null, "skills/impact_cosmic", new[] { "skills/blink_out", "skills/blink_in" }, "status/slow_apply");
+            Add("psi_astral_singularity", "Dark", "skills/cast_dark", null, "skills/area_dark", null, "status/slow_apply");
+            Add("psi_resonance_shatter", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", null, "status/silence_apply");
+            Add("ron_cryo_iaido", "Ice", "skills/cast_ice", null, "skills/impact_ice", null, "status/slow_apply");
+            Add("ron_phantom_zanshin", "Cosmic", "skills/cast_cosmic", null, "skills/impact_cosmic", null, null);
+            Add("saq_mirage_feint", "Physical", "skills/cast_physical", null, "skills/impact_physical", new[] { "skills/dash_kinetic" }, "status/invisible_apply");
+            Add("saq_vault_breaker", "Dark", "skills/cast_dark", null, "skills/impact_dark", null, "status/disable_apply");
+            Add("sin_celestial_choir", "Light", null, null, "skills/support_heal", null, "status/regen_apply");
+            Add("sin_sonic_crescendo", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", null, "status/blind_apply");
+            Add("suc_magnet_barricade", "Physical", "skills/cast_physical", null, "skills/support_buff", null, "status/protect_apply");
+            Add("suc_scrap_nova_burst", "Fire", "skills/cast_fire", null, "skills/area_fire", null, "status/burn_apply");
+            Add("tec_prism_pirouette", "Light", "skills/cast_light", null, "skills/area_light", null, "status/blind_apply");
+            Add("tec_tidal_veil", "Water", "skills/cast_water", null, "skills/area_water", null, "status/slow_apply");
+            Add("ter_magma_vent", "Fire", "skills/cast_fire", null, "skills/area_fire", null, "status/burn_apply");
+            Add("ter_zero_g_crystal_bloom", "Ice", "skills/cast_ice", null, "skills/area_ice", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/immobilize_apply");
+            Add("van_aegis_fortress", "Light", "skills/cast_light", null, "skills/support_buff", null, "status/shell_apply");
+            Add("van_seismic_cataclysm", "Earth", "skills/cast_earth", null, "skills/area_earth", new[] { "skills/ground_incoming", "skills/telegraph_loop" }, "status/immobilize_apply");
         }
     }
 }

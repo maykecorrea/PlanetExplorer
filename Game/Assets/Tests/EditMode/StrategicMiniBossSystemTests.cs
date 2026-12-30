@@ -152,10 +152,14 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(2, StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
                 ossario, allReady, 6.0f, 540f, 540f, anotherMiniBossTelegraphing: false));
 
-            // Suprema em cooldown cai para skill pronta
+            // Suprema em cooldown com ward cheio (>=90%) pula Muralha de Costelas e cai para Mordida Gêmea (slot 0)
             float[] ultCd = { 0f, 0f, 12f };
-            Assert.AreEqual(1, StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
+            Assert.AreEqual(0, StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
                 ossario, ultCd, 6.0f, 540f, 540f, anotherMiniBossTelegraphing: false));
+
+            // Suprema em cooldown com ward abaixo de 90% (50%) prioriza habilidade defensiva (slot 1: Muralha de Costelas)
+            Assert.AreEqual(1, StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
+                ossario, ultCd, 6.0f, 540f * 0.50f, 540f, anotherMiniBossTelegraphing: false));
         }
 
         private static void AssertValidRgbaPngAndSpriteMeta(string fullPngPath, string metaTxt, string label)

@@ -389,8 +389,11 @@ namespace PlanetDiscover.Presentation.UI
             _frameDt = 0f;
             StepVitalBars(Time.unscaledDeltaTime);
             UpdateTemporalSlotFeedbacks(Time.unscaledDeltaTime);
-            UpdateEternalCollapseHudOverlay(Time.unscaledDeltaTime);
-            UpdateVoidEclipseHudOverlay(Time.unscaledDeltaTime);
+            if (!MenuOpenState.IsAnyFullMenuOpen)
+            {
+                UpdateEternalCollapseHudOverlay(Time.unscaledDeltaTime);
+                UpdateVoidEclipseHudOverlay(Time.unscaledDeltaTime);
+            }
             UpdateSlotInteraction(Time.unscaledDeltaTime);
             UpdateSkillTooltip(Time.unscaledDeltaTime);
             UpdateCardTooltip();
@@ -826,7 +829,9 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         string cdTxt = FormatCooldownRemainingInvariant(d.CooldownRemainingSeconds);
                         if (!string.Equals(ui.CdText.text, cdTxt, StringComparison.Ordinal)) ui.CdText.text = cdTxt;
-                        string costTxt = effMpCost > 0 ? $"{effMpCost}m" : "";
+                        string costTxt = d.TpCost > 0
+                            ? (d.TpCost / 1000f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "k"
+                            : (effMpCost > 0 ? $"{effMpCost}m" : "");
                         if (!string.Equals(ui.CostText.text, costTxt, StringComparison.Ordinal)) ui.CostText.text = costTxt;
                         if (ui.CastText != null)
                         {
@@ -1436,6 +1441,7 @@ namespace PlanetDiscover.Presentation.UI
             _collapseStopElapsed = 0f;
             _collapseStopDuration = Mathf.Max(1.5f, stopDuration);
             _collapseCutinTimer = 0f;
+            SyncUltimateOverlayPositions();
             for (int i = 0; i < 5; i++)
             {
                 _collapseWavePipLit[i] = false;
@@ -1486,7 +1492,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void UpdateEternalCollapseHudOverlay(float dt)
         {
-            if (_collapseOverlayRoot == null) return;
+            if (_collapseOverlayRoot == null || MenuOpenState.IsAnyFullMenuOpen) return;
+            SyncUltimateOverlayPositions();
 
             // 1. Arcos periféricos + Véu de Stop + Metrônomo de 5 Ondas (3.5s + 0.35s fade-out)
             if (_collapseStopActive)
@@ -1725,7 +1732,7 @@ namespace PlanetDiscover.Presentation.UI
             bannerRt.anchorMin = new Vector2(0.5f, 1f);
             bannerRt.anchorMax = new Vector2(0.5f, 1f);
             bannerRt.pivot = new Vector2(0.5f, 1f);
-            bannerRt.anchoredPosition = new Vector2(0f, -26f);
+            bannerRt.anchoredPosition = ResolveVoidCutinPosition();
             bannerRt.sizeDelta = new Vector2(460f, 152f);
             _voidEclipseCutinBanner = bannerGo.GetComponent<RawImage>();
             _voidEclipseCutinBanner.texture = _voidEclipseCutinBannerTex;
@@ -1745,7 +1752,7 @@ namespace PlanetDiscover.Presentation.UI
             meteorBarRt.anchorMin = new Vector2(0.5f, 0f);
             meteorBarRt.anchorMax = new Vector2(0.5f, 0f);
             meteorBarRt.pivot = new Vector2(0.5f, 0.5f);
-            meteorBarRt.anchoredPosition = new Vector2(0f, 198f);
+            meteorBarRt.anchoredPosition = ResolveVoidMeteorBarPosition();
             meteorBarRt.sizeDelta = new Vector2(316f, 118f);
             _voidEclipseMeteorBar = meteorBarGo.GetComponent<RawImage>();
             _voidEclipseMeteorBar.texture = _voidEclipseMeteorBarTex;
@@ -1791,6 +1798,34 @@ namespace PlanetDiscover.Presentation.UI
             _voidSpecterText.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
+        private Vector2 ResolveVoidCutinPosition()
+        {
+            // Evita sobreposição com o Cut-In do Colapso Eterno (topo-centro, 460x152 em y=-26, pico 1.16x).
+            return _collapseCutinTimer >= 0f ? new Vector2(0f, -210f) : new Vector2(0f, -26f);
+        }
+
+        private Vector2 ResolveVoidMeteorBarPosition()
+        {
+            // Evita sobreposição com o Metrônomo do Colapso Eterno (base-centro, 316x118 em y=198).
+            return _collapseStopActive ? new Vector2(0f, 330f) : new Vector2(0f, 198f);
+        }
+
+        private void SyncUltimateOverlayPositions()
+        {
+            if (_voidEclipseCutinBanner != null)
+            {
+                Vector2 target = ResolveVoidCutinPosition();
+                if ((_voidEclipseCutinBanner.rectTransform.anchoredPosition - target).sqrMagnitude > 0.01f)
+                    _voidEclipseCutinBanner.rectTransform.anchoredPosition = target;
+            }
+            if (_voidEclipseMeteorBar != null)
+            {
+                Vector2 target = ResolveVoidMeteorBarPosition();
+                if ((_voidEclipseMeteorBar.rectTransform.anchoredPosition - target).sqrMagnitude > 0.01f)
+                    _voidEclipseMeteorBar.rectTransform.anchoredPosition = target;
+            }
+        }
+
         private void StartVoidEclipseHudSequence(float eclipseDuration)
         {
             EnsureVoidEclipseOverlay();
@@ -1798,6 +1833,7 @@ namespace PlanetDiscover.Presentation.UI
             _voidEclipseElapsed = 0f;
             _voidEclipseDuration = Mathf.Max(1.5f, eclipseDuration);
             _voidEclipseCutinTimer = 0f;
+            SyncUltimateOverlayPositions();
             if (_voidEclipseCutinTitle != null)
             {
                 _voidEclipseCutinTitle.text = LocalizationCatalog.IsEnglishActive
@@ -1828,12 +1864,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             EnsureVoidEclipseOverlay();
 
-            if (specterDuration > 0f)
+            if (specterDuration > 0f && _voidSpecterActiveCount > 0)
             {
-                _voidSpecterActiveCount = Mathf.Max(_voidSpecterActiveCount, 2);
-                _voidSpecterRemaining = Mathf.Max(_voidSpecterRemaining, specterDuration);
-                if (_voidSpecterBadge != null && _voidSpecterEmblemTex != null)
-                    _voidSpecterBadge.texture = _voidSpecterEmblemTex;
+                if (_voidSpecterBadge != null)
+                {
+                    var tex = _voidSpecterActiveCount >= 2 ? _voidSpecterEmblemTex : _voidSpecterBadgeTex;
+                    if (tex != null) _voidSpecterBadge.texture = tex;
+                }
                 SyncVoidSpecterBadgeText();
             }
 
@@ -1880,7 +1917,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void UpdateVoidEclipseHudOverlay(float dt)
         {
-            if (_voidEclipseOverlayRoot == null) return;
+            if (_voidEclipseOverlayRoot == null || MenuOpenState.IsAnyFullMenuOpen) return;
+            SyncUltimateOverlayPositions();
 
             // 1. Arcos periféricos + Véu roxo-abissal + Barra de 5 Meteoros
             if (_voidEclipseActive)

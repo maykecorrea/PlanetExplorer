@@ -899,6 +899,16 @@ namespace PlanetDiscover.Core.Combat
         public int BonusFlatMag;
         public int BonusFlatDef;
         public int BonusJump;
+        // Ledger serializado das passivas da Classe Arcana aplicadas em BonusFlat*/BonusJump (evita stacking infinito após save/reload).
+        public string AppliedArcanaPassiveClassId = "";
+        public int AppliedArcanaPassiveAtk;
+        public int AppliedArcanaPassiveMag;
+        public int AppliedArcanaPassiveDef;
+        public int AppliedArcanaPassiveJump;
+        public int AppliedArcanaPassiveObsAtk;
+        public int AppliedArcanaPassiveObsMag;
+        public int AppliedArcanaPassiveObsDef;
+        public int AppliedArcanaPassiveObsJump;
         public ElementType ElementalAffinity = ElementType.Physical;
 
         public bool IsAlive => CurrentHp > 0 && !IsDowned && !IsPermanentlyDead;
@@ -1546,7 +1556,7 @@ namespace PlanetDiscover.Core.Combat
             {
                 Id = "skill_haste_pulse",
                 Name = "Pulso de Aceleração",
-                Description = "Concede Haste (+40% CT).",
+                Description = "Concede Haste (+50% CT).",
                 OwnerJob = JobType.Engineer,
                 JpCost = 80,
                 MpCost = 12,

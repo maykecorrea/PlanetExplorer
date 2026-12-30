@@ -135,14 +135,56 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private bool HasLineOfWalk(Vec2 a, Vec2 b, bool requireClearance)
         {
-            float dist = Vec2.Distance(a, b);
-            int steps = Math.Max(1, (int)(dist / (TileSize * 0.35f)));
-            for (int i = 1; i <= steps; i++)
+            int x = TileX(a.X), z = TileZ(a.Z);
+            int endX = TileX(b.X), endZ = TileZ(b.Z);
+            if (!IsWalkable(endX, endZ)) return false;
+            if (x == endX && z == endZ) return true;
+
+            double dirX = b.X - a.X;
+            double dirZ = b.Z - a.Z;
+            int stepX = dirX > 0.0 ? 1 : (dirX < 0.0 ? -1 : 0);
+            int stepZ = dirZ > 0.0 ? 1 : (dirZ < 0.0 ? -1 : 0);
+
+            double tDeltaX = stepX != 0 ? Math.Abs(TileSize / dirX) : double.PositiveInfinity;
+            double tDeltaZ = stepZ != 0 ? Math.Abs(TileSize / dirZ) : double.PositiveInfinity;
+
+            double nextBorderX = stepX > 0 ? (x + 1) * (double)TileSize : x * (double)TileSize;
+            double nextBorderZ = stepZ > 0 ? (z + 1) * (double)TileSize : z * (double)TileSize;
+
+            double tMaxX = stepX != 0 ? (nextBorderX - a.X) / dirX : double.PositiveInfinity;
+            double tMaxZ = stepZ != 0 ? (nextBorderZ - a.Z) / dirZ : double.PositiveInfinity;
+
+            const double CornerEps = 1e-9;
+            int maxSteps = Math.Abs(endX - x) + Math.Abs(endZ - z) + 2;
+
+            while (x != endX || z != endZ)
             {
-                var p = Vec2.Lerp(a, b, i / (float)steps);
-                int tx = TileX(p.X), tz = TileZ(p.Z);
-                if (!IsWalkable(tx, tz)) return false;
-                if (requireClearance && i < steps && !HasTileClearance(tx, tz)) return false;
+                if (maxSteps-- <= 0) return false;
+                if (x == endX) tMaxX = double.PositiveInfinity;
+                if (z == endZ) tMaxZ = double.PositiveInfinity;
+
+                if (Math.Abs(tMaxX - tMaxZ) <= CornerEps)
+                {
+                    if (stepX != 0 && !IsWalkable(x + stepX, z)) return false;
+                    if (stepZ != 0 && !IsWalkable(x, z + stepZ)) return false;
+                    x += stepX;
+                    z += stepZ;
+                    tMaxX += tDeltaX;
+                    tMaxZ += tDeltaZ;
+                }
+                else if (tMaxX < tMaxZ)
+                {
+                    x += stepX;
+                    tMaxX += tDeltaX;
+                }
+                else
+                {
+                    z += stepZ;
+                    tMaxZ += tDeltaZ;
+                }
+
+                if (!IsWalkable(x, z)) return false;
+                if (requireClearance && (x != endX || z != endZ) && !HasTileClearance(x, z)) return false;
             }
             return true;
         }

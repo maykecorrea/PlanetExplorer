@@ -4,24 +4,37 @@
 // ==============================================================================
 
 export const PLANET_ID_ALIASES = {
-  planet_terra_verde: { spaceId: 'planet_terra_verde', fourLayerId: 'planet_01_terra_nova', phaseId: 'planet_terra_nova', discId: 'disc_01_terra_nova_citadel', chapterIndex: 0 },
-  planet_khardun: { spaceId: 'planet_khardun', fourLayerId: 'planet_02_aetherion', phaseId: 'planet_khar_dun', discId: 'disc_05_khardun_cenario_a', chapterIndex: 1 },
-  planet_oceania: { spaceId: 'planet_oceania', fourLayerId: 'planet_04_oceania', phaseId: 'planet_vael_mora', discId: 'disc_09_vael_mora_observatory', chapterIndex: 2 },
-  planet_ferrum: { spaceId: 'planet_ferrum', fourLayerId: 'planet_03_pyros_iv', phaseId: 'planet_ferrum_ix', discId: 'disc_11_ferrum_ix_refinery', chapterIndex: 3 },
-  planet_cristal: { spaceId: 'planet_cristal', fourLayerId: 'planet_02_aetherion', phaseId: 'planet_no_zero', discId: 'disc_12_no_zero_metronome', chapterIndex: 4 },
-  planet_duna: { spaceId: 'planet_duna', fourLayerId: 'planet_05_kharak_duna', phaseId: 'planet_miragem_vidro', discId: 'disc_13_miragem_cloister', chapterIndex: 5 },
-  planet_vyr: { spaceId: 'planet_vyr', fourLayerId: 'planet_06_veridia_flora', phaseId: 'planet_selva_vyr', discId: 'disc_14_selva_vyr_spores', chapterIndex: 6 },
-  planet_fenda: { spaceId: 'planet_fenda', fourLayerId: 'planet_07_glacius_selene', phaseId: 'planet_fenda_destrocos', discId: 'disc_15_fenda_destrocos_hub', chapterIndex: 7 },
-  planet_eclipse: { spaceId: 'planet_eclipse', fourLayerId: 'planet_08_nyx_noxian', phaseId: 'planet_eclipse_perpetuo', discId: 'disc_16_eclipse_sanctuary', chapterIndex: 8 },
-  planet_mar_nevoa: { spaceId: 'planet_eclipse', fourLayerId: 'planet_09_krypton_locke', phaseId: 'planet_mar_nevoa', discId: 'disc_17_mar_nevoa_convoy', chapterIndex: 9 },
-  planet_anu_core: { spaceId: 'planet_anu_core', fourLayerId: 'planet_11_omega_singularity', phaseId: 'planet_coracao_anu', discId: 'disc_18_coracao_anu_throne', chapterIndex: 10 },
-  planet_porto_livre: { spaceId: 'planet_anu_core', fourLayerId: 'planet_10_aurelia_relic', phaseId: 'planet_porto_livre', discId: 'disc_19_porto_livre_anu', chapterIndex: 11 },
-  planet_secret_aether: { spaceId: 'planet_secret_aether', fourLayerId: 'planet_secret_aether', phaseId: 'secret_santuario_eter', discId: 'disc_secret_santuario_eter', chapterIndex: 12, isSecret: true, unlocksClassId: 'arconte_eter' },
-  cosmos_planet_14: { spaceId: 'cosmos_planet_14', fourLayerId: 'cosmos_planet_14', phaseId: 'secret_orbe_obsidiana', discId: 'disc_secret_orbe_obsidiana', chapterIndex: 13, isSecret: true },
-  cosmos_planet_17: { spaceId: 'cosmos_planet_17', fourLayerId: 'cosmos_planet_17', phaseId: 'secret_nebula_draconis', discId: 'disc_secret_nebula_draconis', chapterIndex: 14, isSecret: true },
-  cosmos_planet_19: { spaceId: 'cosmos_planet_19', fourLayerId: 'cosmos_planet_19', phaseId: 'secret_forja_eter', discId: 'disc_secret_forja_eter', chapterIndex: 15, isSecret: true },
-  cosmos_planet_25: { spaceId: 'cosmos_planet_25', fourLayerId: 'cosmos_planet_25', phaseId: 'secret_trono_estrelas', discId: 'disc_secret_trono_estrelas', chapterIndex: 16, isSecret: true },
+  planet_terra_verde: { spaceId: 'planet_terra_verde', canonicalSpaceId: 'planet_terra_verde', fourLayerId: 'planet_01_terra_nova', phaseId: 'planet_terra_nova', discId: 'disc_01_terra_nova_citadel', chapterIndex: 0, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_khardun: { spaceId: 'planet_khardun', canonicalSpaceId: 'planet_khardun', fourLayerId: 'planet_02_aetherion', phaseId: 'planet_khar_dun', discId: 'disc_05_khardun_cenario_a', chapterIndex: 1, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_oceania: { spaceId: 'planet_oceania', canonicalSpaceId: 'planet_oceania', fourLayerId: 'planet_04_oceania', phaseId: 'planet_vael_mora', discId: 'disc_09_vael_mora_observatory', chapterIndex: 2, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_ferrum: { spaceId: 'planet_ferrum', canonicalSpaceId: 'planet_ferrum', fourLayerId: 'planet_03_pyros_iv', phaseId: 'planet_ferrum_ix', discId: 'disc_11_ferrum_ix_refinery', chapterIndex: 3, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_cristal: { spaceId: 'planet_cristal', canonicalSpaceId: 'planet_cristal', fourLayerId: 'planet_02_aetherion', fourLayerCanonicalKey: 'planet_khardun', phaseId: 'planet_no_zero', discId: 'disc_12_no_zero_metronome', chapterIndex: 4, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: true },
+  planet_duna: { spaceId: 'planet_duna', canonicalSpaceId: 'planet_duna', fourLayerId: 'planet_05_kharak_duna', phaseId: 'planet_miragem_vidro', discId: 'disc_13_miragem_cloister', chapterIndex: 5, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_vyr: { spaceId: 'planet_vyr', canonicalSpaceId: 'planet_vyr', fourLayerId: 'planet_06_veridia_flora', phaseId: 'planet_selva_vyr', discId: 'disc_14_selva_vyr_spores', chapterIndex: 6, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_fenda: { spaceId: 'planet_fenda', canonicalSpaceId: 'planet_fenda', fourLayerId: 'planet_07_glacius_selene', phaseId: 'planet_fenda_destrocos', discId: 'disc_15_fenda_destrocos_hub', chapterIndex: 7, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_eclipse: { spaceId: 'planet_eclipse', canonicalSpaceId: 'planet_eclipse', fourLayerId: 'planet_08_nyx_noxian', phaseId: 'planet_eclipse_perpetuo', discId: 'disc_16_eclipse_sanctuary', chapterIndex: 8, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_mar_nevoa: { spaceId: 'planet_eclipse', canonicalSpaceId: 'planet_mar_nevoa', spaceAnchorPlanetId: 'planet_eclipse', spaceCanonicalKey: 'planet_eclipse', fourLayerId: 'planet_09_krypton_locke', phaseId: 'planet_mar_nevoa', discId: 'disc_17_mar_nevoa_convoy', chapterIndex: 9, isCanonical: true, isSpaceAnchorAlias: true, isFourLayerAlias: false },
+  planet_anu_core: { spaceId: 'planet_anu_core', canonicalSpaceId: 'planet_anu_core', fourLayerId: 'planet_11_omega_singularity', phaseId: 'planet_coracao_anu', discId: 'disc_18_coracao_anu_throne', chapterIndex: 10, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  planet_porto_livre: { spaceId: 'planet_anu_core', canonicalSpaceId: 'planet_porto_livre', spaceAnchorPlanetId: 'planet_anu_core', spaceCanonicalKey: 'planet_anu_core', fourLayerId: 'planet_10_aurelia_relic', phaseId: 'planet_porto_livre', discId: 'disc_19_porto_livre_anu', chapterIndex: 11, isCanonical: true, isSpaceAnchorAlias: true, isFourLayerAlias: false },
+  planet_secret_aether: { spaceId: 'planet_secret_aether', canonicalSpaceId: 'planet_secret_aether', fourLayerId: 'planet_secret_aether', phaseId: 'secret_santuario_eter', discId: 'disc_secret_santuario_eter', chapterIndex: 12, isSecret: true, unlocksClassId: 'arconte_eter', isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  cosmos_planet_14: { spaceId: 'cosmos_planet_14', canonicalSpaceId: 'cosmos_planet_14', fourLayerId: 'cosmos_planet_14', phaseId: 'secret_orbe_obsidiana', discId: 'disc_secret_orbe_obsidiana', chapterIndex: 13, isSecret: true, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  cosmos_planet_17: { spaceId: 'cosmos_planet_17', canonicalSpaceId: 'cosmos_planet_17', fourLayerId: 'cosmos_planet_17', phaseId: 'secret_nebula_draconis', discId: 'disc_secret_nebula_draconis', chapterIndex: 14, isSecret: true, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  cosmos_planet_19: { spaceId: 'cosmos_planet_19', canonicalSpaceId: 'cosmos_planet_19', fourLayerId: 'cosmos_planet_19', phaseId: 'secret_forja_eter', discId: 'disc_secret_forja_eter', chapterIndex: 15, isSecret: true, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
+  cosmos_planet_25: { spaceId: 'cosmos_planet_25', canonicalSpaceId: 'cosmos_planet_25', fourLayerId: 'cosmos_planet_25', phaseId: 'secret_trono_estrelas', discId: 'disc_secret_trono_estrelas', chapterIndex: 16, isSecret: true, isCanonical: true, isSpaceAnchorAlias: false, isFourLayerAlias: false },
 };
+
+export function resolveCanonicalPlanetAlias(id, field = 'spaceId') {
+  if (!id || typeof id !== 'string') return null;
+  if (Object.prototype.hasOwnProperty.call(PLANET_ID_ALIASES, id)) {
+    return { key: id, ...PLANET_ID_ALIASES[id] };
+  }
+  for (const [key, entry] of Object.entries(PLANET_ID_ALIASES)) {
+    if (field === 'spaceId' && entry.isSpaceAnchorAlias) continue;
+    if (field === 'fourLayerId' && entry.isFourLayerAlias) continue;
+    if (entry[field] === id) return { key, ...entry };
+  }
+  return null;
+}
 
 export const SECRET_PLANETS = Object.freeze([
   Object.freeze({ planetId: 'planet_secret_aether', sceneName: 'Scene_Secret_SantuarioEter', namePt: 'Santuário do Éter', unlocksClassId: 'arconte_eter' }),

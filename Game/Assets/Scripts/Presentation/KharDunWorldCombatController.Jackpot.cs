@@ -66,6 +66,7 @@ namespace PlanetDiscover.Presentation
             {
                 e.State = EnemyState.Dead; // impede OnEnemyKilled (sem loot/XP/renascimento padrão; o Jackpot dropa o próprio loot)
                 if (_target == e) _target = null;
+                if (_partnerTarget == e) _partnerTarget = null;
             }
             return true;
         }
@@ -80,6 +81,7 @@ namespace PlanetDiscover.Presentation
                 e.State = EnemyState.Dead;
                 e.ShowBarTimer = 0f;
                 if (_target == e) _target = null;
+                if (_partnerTarget == e) _partnerTarget = null;
                 return true;
             }
 

@@ -103,9 +103,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
             _progress = CoracaoAnuProgress.FromSaveString(_session.CoracaoAnuProgressSerialized);
-            if (_progress.PastPlaneCleared) _threeVisionsEnigma.HarmonizePlane(VisionPlaneId.PastLoops);
-            if (_progress.PresentPlaneCleared) _threeVisionsEnigma.HarmonizePlane(VisionPlaneId.PresentEternalNight);
-            if (_progress.FuturePlaneCleared) _threeVisionsEnigma.HarmonizePlane(VisionPlaneId.FutureFixedSentence);
+            SyncEnigmaFromProgress();
 
             _session.CurrentSaveSceneName = CoracaoAnuIds.SceneName;
             _session.CurrentSaveLocationLabel = "Coracao de ANU — 10a Salao Fraturado";
@@ -156,6 +154,27 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     "✦ Coracao Estilhacado de ANU (Cap. X)! Reuna os 10 Herois Unidos [F] no Salao Fraturado.",
                     "✦ Shattered Heart of ANU (Ch. X)! Gather the 10 United Heroes [F] in the Fractured Hall."), 4.8f);
             }
+        }
+
+        private const string ThreeVisionsEnigmaFlagId = "coracao_anu_three_visions_enigma";
+
+        private void SyncEnigmaFromProgress()
+        {
+            if (_progress == null) return;
+            bool flagSolved = _session != null && _session.IsPhaseEnigmaSolved(ThreeVisionsEnigmaFlagId);
+            if (flagSolved && !_progress.ThreeVisionsSolved)
+            {
+                _progress.PastPlaneCleared = true;
+                _progress.PresentPlaneCleared = true;
+                _progress.FuturePlaneCleared = true;
+            }
+            else if (_progress.ThreeVisionsSolved && _session != null && !flagSolved)
+            {
+                _session.MarkPhaseEnigmaSolved(ThreeVisionsEnigmaFlagId);
+            }
+            if (_progress.PastPlaneCleared) _threeVisionsEnigma.HarmonizePlane(VisionPlaneId.PastLoops);
+            if (_progress.PresentPlaneCleared) _threeVisionsEnigma.HarmonizePlane(VisionPlaneId.PresentEternalNight);
+            if (_progress.FuturePlaneCleared) _threeVisionsEnigma.HarmonizePlane(VisionPlaneId.FutureFixedSentence);
         }
 
         private void SyncLiveHeroPoseToSession(GameSession targetSession)
@@ -505,6 +524,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             _threeVisionsEnigma.HarmonizePlane(plane);
             _threeVisionsEnigma.ApplyToProgress(_progress);
+            if (_progress.ThreeVisionsSolved)
+                _session?.MarkPhaseEnigmaSolved(ThreeVisionsEnigmaFlagId);
             UpdateVisionBeacon(kind, true);
             PersistProgress();
             string msg = $"✦ {labelPt} harmonizada!";
@@ -567,21 +588,22 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
 
             _progress.DilemmaChoice = choice;
+            bool rewardGranted = _session != null && _session.TryMarkDilemmaRewardPaid(10);
             ChapterConsequenceStance stance;
             if (choice == CoracaoAnuDilemmaChoice.ShortcutStaticControl)
             {
                 stance = ChapterConsequenceStance.ShortcutAtCost;
-                if (_session?.Inventory != null) _session.Inventory.Gold += 1200;
+                if (rewardGranted && _session.Inventory != null) _session.Inventory.Gold += 1200;
             }
             else if (choice == CoracaoAnuDilemmaChoice.CompassionOpenHand)
             {
                 stance = ChapterConsequenceStance.CompassionBrutalHorde;
-                if (_session != null) _session.CrystalDust += 320;
+                if (rewardGranted) _session.CrystalDust += 320;
             }
             else
             {
                 stance = ChapterConsequenceStance.AwakenedThirdWay;
-                if (_session != null) _session.CrystalDust += 260;
+                if (rewardGranted) _session.CrystalDust += 260;
             }
 
             if (_session?.MainStory != null)
@@ -599,8 +621,12 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                         "PROVACAO DA BORBOLETA! A guarda suprema entrou no Trono da Convergencia!",
                         "OPEN HAND TRIAL! The supreme guard entered the Throne of Convergence!")
                     : LocalizationCatalog.T(
-                        "ATALHO DA ESTASE (+1200 SOB). A Guarnicao Orbital fica marcada no Memorial.",
-                        "STASIS SHORTCUT (+1200 SOB). The Orbital Garrison is marked on the Memorial.")), 5.0f);
+                        rewardGranted
+                            ? "ATALHO DA ESTASE (+1200 SOB). A Guarnicao Orbital fica marcada no Memorial."
+                            : "ATALHO DA ESTASE (recompensa ja resgatada). A Guarnicao Orbital fica marcada no Memorial.",
+                        rewardGranted
+                            ? "STASIS SHORTCUT (+1200 SOB). The Orbital Garrison is marked on the Memorial."
+                            : "STASIS SHORTCUT (reward already claimed). The Orbital Garrison is marked on the Memorial.")), 5.0f);
         }
 
         private void OpenButterflyMonumentModal()

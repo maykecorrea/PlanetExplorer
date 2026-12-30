@@ -263,7 +263,9 @@ namespace PlanetDiscover.Core.Combat.FFXI
             return Math.Max(own, Math.Max(0f, GlobalCooldownRemaining));
         }
 
-        public bool IsSkillOnCooldown(string skillId) => GetSkillCooldown(skillId) > 0.05f;
+        public float GetEffectiveSkillCooldown(string skillId) => GetSkillCooldown(skillId);
+
+        public bool IsSkillOnCooldown(string skillId) => GetEffectiveSkillCooldown(skillId) > 0.05f;
         public bool IsOnGlobalCooldown => GlobalCooldownRemaining > 0.05f;
 
         public void TriggerGlobalCooldown(float seconds = CombatUnitState.GlobalCooldownSeconds)
@@ -2496,8 +2498,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                                 + PlanetDiscover.Core.Items.PetPassiveEffectsSystem.GetPetHealingBonus(attacker?.EquippedPetId);
                 if (healBonus > 0f)
                     heal = (int)Math.Round(heal * (1f + healBonus));
-                target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + heal);
-                EmitDamagePopup(target, attacker, heal, ElementType.Light, isHeal: true, skillId: skillId);
+                ApplyHealOrUndeadDamage(attacker, target, heal, skillId: skillId);
                 return;
             }
 
@@ -2660,6 +2661,25 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
         }
 
+        private static int ResolveHealAmount(FFXICombatant target, int amount)
+            => target != null && target.HasStatus(StatusEffectType.Undead) ? -amount : amount;
+
+        private void ApplyHealOrUndeadDamage(FFXICombatant healer, FFXICombatant target, int amount, string skillId = null, string customLabel = null)
+        {
+            if (target == null || !target.IsAlive || amount <= 0) return;
+            int signed = ResolveHealAmount(target, amount);
+            if (signed < 0)
+            {
+                if (target.IsPlayerTeam && InvulnerabilityGuard.IsInvulnerable) return;
+                int dmg = -signed;
+                target.CurrentHp = Math.Max(1, target.CurrentHp - dmg);
+                EmitDamagePopup(target, healer, dmg, ElementType.Light, isHeal: false, skillId: skillId, customLabel: customLabel ?? "UNDEAD");
+                return;
+            }
+            target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + signed);
+            EmitDamagePopup(target, healer, signed, ElementType.Light, isHeal: true, skillId: skillId, customLabel: customLabel);
+        }
+
         private void TickStatuses(FFXICombatant u, float dt)
         {
             u.TickPassiveManaRegen(dt);
@@ -2681,8 +2701,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     s.TickTimer -= 2.0f;
                     int heal = Math.Max(10, u.MaxHp / 15);
-                    u.CurrentHp = Math.Min(u.MaxHp, u.CurrentHp + heal);
-                    EmitDamagePopup(u, null, heal, ElementType.Light, isHeal: true);
+                    ApplyHealOrUndeadDamage(null, u, heal);
                 }
                 else if (s.Type == StatusEffectType.Poison && s.TickTimer >= 2.0f)
                 {
@@ -2768,8 +2787,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         trust.CurrentMp -= 30;
                         float healGearMult = 1f + EvaluateCombatantGear(trust).HealingBonusPercent;
                         int heal = Math.Max(150, (int)Math.Round(trust.Mnd * 4 * healGearMult));
-                        injured.CurrentHp = Math.Min(injured.MaxHp, injured.CurrentHp + heal);
-                        EmitDamagePopup(injured, trust, heal, ElementType.Light, isHeal: true);
+                        ApplyHealOrUndeadDamage(trust, injured, heal);
                         enemy.Enmity.AddEnmity(trust.UnitId, heal * 0.25f, heal * 0.50f);
                         trust.StartSkillCooldown("trust_heal", 12f);
                         trust.AiActionCooldown = 4f;
@@ -2812,6 +2830,73 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
         }
 
+        private static bool IsBlinkBehindSkill(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return false;
+            return string.Equals(skillId, "anu_passo_dimensional", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, "esp_shadow_step", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, ClonePathCatalog.EteDobraRealidade, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Espelho puro-Core de <c>SkillDeliveryRules.ForSlot(slot).RadiusMeters</c> (Presentation não é acessível pelo Core).
+        /// </summary>
+        private static float ResolveSlotAoeRadiusMeters(ClassSkillBarSlotData slot)
+        {
+            const float tileMeters = 1.6f;
+            if (slot == null) return 1.5f * tileMeters;
+            string sid = (slot.SkillId ?? "").ToLowerInvariant();
+            switch (sid)
+            {
+                case ClonePathCatalog.SolChamaAurora: return (1f + 0.5f) * tileMeters;          // 2.4m
+                case ClonePathCatalog.SolPilaresFogo: return (2f + 0.5f) * tileMeters;          // 4.0m
+                case ClonePathCatalog.SolSupernovaEterna: return (4f + 0.5f) * tileMeters;      // 7.2m
+                case ClonePathCatalog.VazNevoaVenenosa: return (2f + 0.5f) * tileMeters;        // 4.0m
+                case ClonePathCatalog.VazMaldicaoAbissal: return (2f + 0.5f) * tileMeters;      // 4.0m
+                case ClonePathCatalog.VazChuvaMeteoros: return (2.5f + 0.5f) * tileMeters;      // 4.8m
+                case ClonePathCatalog.VazBuracoNegro: return (3f + 0.5f) * tileMeters;          // 5.6m
+                case ClonePathCatalog.VazColapsoApocalipse: return (4.2f + 0.5f) * tileMeters;  // 7.52m
+                case ClonePathCatalog.EteCampoEstase: return (2f + 0.5f) * tileMeters;          // 4.0m
+                case ClonePathCatalog.EteDobraRealidade: return (1.5f + 0.5f) * tileMeters;     // 3.2m
+                case ClonePathCatalog.EteJuizoEternidade: return (4.2f + 0.5f) * tileMeters;    // 7.52m
+            }
+            if (string.Equals(sid, SpecialCosmicMageClassSystem.SkillGroundId, StringComparison.OrdinalIgnoreCase))
+                return (2f + 0.5f) * tileMeters;
+
+            string t = (slot.Description ?? "").ToLowerInvariant();
+            if (t.Contains("todos os inimigos") || t.Contains("pelo mapa") || t.Contains("área global") || t.Contains("area global") || t.Contains("toda a arena"))
+                return 40f;
+
+            var job = string.IsNullOrEmpty(slot.SkillId) ? null : JobCatalog.GetSkill(slot.SkillId);
+            if (job != null && job.AoeRadius > 0)
+                return (job.AoeRadius + 0.5f) * tileMeters;
+
+            bool isBigArea = t.Contains("grande") || t.Contains("gigante") || t.Contains("diamante") || t.Contains("ultimate") || t.Contains("global");
+            int radiusTiles = isBigArea ? 2 : 1;
+            return (radiusTiles + 0.5f) * tileMeters;
+        }
+
+        private static void CleanseAllDebuffs(FFXICombatant unit)
+        {
+            if (unit?.Statuses == null || unit.Statuses.Count == 0) return;
+            unit.Statuses.RemoveAll(s => s != null && PotionBuffSystem.IsDebuff(s.Type));
+        }
+
+        private static void RefundOtherCooldowns(FFXICombatant caster, string excludeSkillId, float refundSeconds)
+        {
+            if (caster?.SkillCooldowns == null || caster.SkillCooldowns.Count == 0 || refundSeconds <= 0f) return;
+            var keys = new List<string>(caster.SkillCooldowns.Keys);
+            for (int i = 0; i < keys.Count; i++)
+            {
+                string k = keys[i];
+                if (!string.IsNullOrEmpty(excludeSkillId) && string.Equals(k, excludeSkillId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                float rem = caster.SkillCooldowns[k] - refundSeconds;
+                if (rem <= 0f) caster.SkillCooldowns.Remove(k);
+                else caster.SkillCooldowns[k] = rem;
+            }
+        }
+
         /// <summary>
         /// Executa uma habilidade conectada EXCLUSIVAMENTE à classe ativa do herói na Arena Livre 360°,
         /// aplicando custos de MP/TP, alcance, dano/cura/buff/status/knockback e Cooldown real escalonado pela força!
@@ -2837,7 +2922,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
             if (caster.IsSkillOnCooldown(slot.SkillId))
             {
-                float rem = caster.GetSkillCooldown(slot.SkillId);
+                float rem = caster.GetEffectiveSkillCooldown(slot.SkillId);
                 message = $"{slot.DisplayName} em recarga ({rem:0.0}s).";
                 return false;
             }
@@ -2848,9 +2933,9 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 return false;
             }
 
-            // Custo de MP (escalado na Arena + descontos de equipamento/pet/colar) e TP
+            // Custo de MP alinhado ao custo oficial do slot (com descontos de equipamento/pet/colar) e TP
             var casterGear = EvaluateCombatantGear(caster);
-            int baseArenaMpCost = slot.MpCost > 0 ? slot.MpCost * 2 : 0;
+            int baseArenaMpCost = Math.Max(0, slot.MpCost);
             int arenaMpCost = GearPassiveEffectsEngine.ComputeEffectiveSkillMpCost(casterGear, caster.EquippedNecklaceId, slot.SkillId, baseArenaMpCost);
             if (caster.CurrentMp < arenaMpCost)
             {
@@ -2863,30 +2948,56 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 return false;
             }
 
+            string sidLower = (slot.SkillId ?? "").ToLowerInvariant();
+
             // 0. Invocacao 3D Real do Espectro do Vazio (nunca aplica Poison no conjurador!)
             if (VoidSpecterSummonRules.IsVoidSpecterSkill(slot.SkillId))
                 return ExecuteVoidSpecterSummonSkill(caster, targetId, slot, arenaMpCost, out message);
 
-            // 1. Cura da classe (ex.: Ressonância do Gene Divino, Bio-Alquimista, Luminar)
+            // 1. Cura da classe (ex.: Ressonância do Gene Divino, Bio-Alquimista, Luminar, SolBencaoAlvorada, EteReversaoQuantica)
             if (slot.IsHeal)
             {
                 caster.CurrentMp -= arenaMpCost;
                 if (slot.TpCost > 0) caster.Tp = Math.Max(0, caster.Tp - slot.TpCost);
                 float healGearMult = 1f + casterGear.HealingBonusPercent;
-                int baseHeal = Math.Max(180, (int)Math.Round(caster.MaxHp * (0.24f * slot.PowerMultiplier) * healGearMult));
+                bool isSolDawn = sidLower == ClonePathCatalog.SolBencaoAlvorada;
+                bool isEteRewind = sidLower == ClonePathCatalog.EteReversaoQuantica;
+                float healFrac = isEteRewind ? 0.35f : (isSolDawn ? 0.32f : 0.24f);
+                int baseHeal = Math.Max(180, (int)Math.Round(caster.MaxHp * (healFrac * slot.PowerMultiplier) * healGearMult));
                 int healedUnits = 0;
+                float healRadius = Math.Max(ResolveSlotAoeRadiusMeters(slot), slot.RangeMax * 1.8f);
                 foreach (var ally in Combatants)
                 {
                     if (!ally.IsPlayerTeam || !ally.IsAlive) continue;
                     if (!slot.IsAreaOfEffect && ally.UnitId != caster.UnitId) continue;
-                    if (slot.IsAreaOfEffect && Distance2D(caster, ally) > Math.Max(6.5f, slot.RangeMax * 1.8f)) continue;
+                    if (slot.IsAreaOfEffect && Distance2D(caster, ally) > healRadius) continue;
 
-                    ally.CurrentHp = Math.Min(ally.MaxHp, ally.CurrentHp + baseHeal);
-                    if (ally.Statuses != null && ally.Statuses.Count > 0)
-                        ally.Statuses.RemoveAll(s => s.Type == StatusEffectType.Poison || s.Type == StatusEffectType.Slow || s.Type == StatusEffectType.Blind || s.Type == StatusEffectType.Burn);
-                    if (slot.InflictsStatus != StatusEffectType.None)
-                        ApplyOrRefreshStatus(ally, slot.InflictsStatus, 10f);
-                    EmitDamagePopup(ally, caster, baseHeal, ElementType.Light, isHeal: true, skillId: slot.SkillId, customLabel: slot.DisplayName);
+                    bool isUndead = ally.HasStatus(StatusEffectType.Undead);
+                    int perTargetHeal = isEteRewind && ally.UnitId != caster.UnitId ? Math.Max(1, baseHeal / 2) : baseHeal;
+                    ApplyHealOrUndeadDamage(caster, ally, perTargetHeal, skillId: slot.SkillId, customLabel: slot.DisplayName);
+                    if (!isUndead)
+                    {
+                        if (isSolDawn || isEteRewind)
+                            CleanseAllDebuffs(ally);
+                        else if (ally.Statuses != null && ally.Statuses.Count > 0)
+                            ally.Statuses.RemoveAll(s => s.Type == StatusEffectType.Poison || s.Type == StatusEffectType.Slow || s.Type == StatusEffectType.Blind || s.Type == StatusEffectType.Burn);
+
+                        if (isSolDawn)
+                        {
+                            ApplyOrRefreshStatus(ally, StatusEffectType.Regen, 12f);
+                        }
+                        else if (isEteRewind)
+                        {
+                            if (ally.UnitId == caster.UnitId)
+                                ally.CurrentMp = Math.Min(ally.MaxMp, ally.CurrentMp + Math.Max(5, (int)Math.Round(ally.MaxMp * 0.25f)));
+                            ApplyOrRefreshStatus(ally, StatusEffectType.Protect, 12f);
+                            ApplyOrRefreshStatus(ally, StatusEffectType.Haste, 12f);
+                        }
+                        else if (slot.InflictsStatus != StatusEffectType.None)
+                        {
+                            ApplyOrRefreshStatus(ally, slot.InflictsStatus, 10f);
+                        }
+                    }
                     healedUnits++;
                 }
 
@@ -2900,24 +3011,50 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 return true;
             }
 
-            // 2. Buff próprio / da Party (ex.: Despertar do 3º Olho, Passo Dimensional sem alvo, Utsusemi)
+            // 2. Buff próprio / da Party (ex.: Despertar do 3º Olho, Passo Dimensional sem alvo, Utsusemi, SolMantoSolar, EtePulsoAceleracao)
             if (slot.IsSelfOrPartyBuff)
             {
                 caster.CurrentMp -= arenaMpCost;
                 if (slot.TpCost > 0) caster.Tp = Math.Max(0, caster.Tp - slot.TpCost);
                 StatusEffectType buff = slot.InflictsStatus != StatusEffectType.None ? slot.InflictsStatus : StatusEffectType.Protect;
+                float buffDuration = sidLower == ClonePathCatalog.SolMantoSolar ? 12f : 14f;
                 if (slot.IsAreaOfEffect)
                 {
                     foreach (var ally in Combatants)
                     {
                         if (!ally.IsPlayerTeam || !ally.IsAlive) continue;
-                        ApplyOrRefreshStatus(ally, buff, 14f);
+                        ApplyOrRefreshStatus(ally, buff, buffDuration);
                     }
                 }
                 else
                 {
-                    ApplyOrRefreshStatus(caster, buff, 14f);
+                    ApplyOrRefreshStatus(caster, buff, buffDuration);
                 }
+
+                if (sidLower == ClonePathCatalog.SolMantoSolar)
+                {
+                    int auraTick = Math.Max(45, (int)Math.Round((caster.Attack * 0.35f + caster.Int * 3.8f) * slot.PowerMultiplier * 0.45f));
+                    FieldEntities.SpawnGroundField(
+                        caster.UnitId, caster.IsPlayerTeam, slot.SkillId, "Manto da Coroa Solar",
+                        ElementType.Fire, caster.PositionX, caster.PositionZ, caster.ElevationY,
+                        radius: 4.0f, duration: 10.0f, tickDamage: auraTick, tickStatus: StatusEffectType.Burn, empowersAllies: false);
+                    foreach (var foe in Combatants)
+                    {
+                        if (foe == null || !foe.IsAlive || foe.IsPlayerTeam == caster.IsPlayerTeam) continue;
+                        if (Distance2D(caster, foe) <= 4.0f)
+                        {
+                            ApplyDamage(caster, foe, Math.Max(45, (int)Math.Round((caster.Attack * 0.45f + caster.Int * 6.5f) * slot.PowerMultiplier * 0.65f)),
+                                isPhysical: false, ignoreShadows: true, element: ElementType.Fire, skillId: slot.SkillId);
+                            if (foe.IsAlive) ApplyOrRefreshStatus(foe, StatusEffectType.Burn, 8f);
+                        }
+                    }
+                }
+                else if (sidLower == ClonePathCatalog.EtePulsoAceleracao)
+                {
+                    ApplyOrRefreshStatus(caster, StatusEffectType.Haste, 14f);
+                    RefundOtherCooldowns(caster, slot.SkillId, 4.0f);
+                }
+
                 if (slot.SkillId.IndexOf("utsusemi", StringComparison.OrdinalIgnoreCase) >= 0)
                     caster.UtsusemiShadows = Math.Max(caster.UtsusemiShadows, 4);
                 else if (slot.SkillId.IndexOf("rollback", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -2945,11 +3082,12 @@ namespace PlanetDiscover.Core.Combat.FFXI
             caster.IsEngaged = true;
             caster.FacingYawDeg = ComputeYawTowards(caster.PositionX, caster.PositionZ, target.PositionX, target.PositionZ, caster.FacingYawDeg);
 
+            bool isBlinkBehind = IsBlinkBehindSkill(slot.SkillId);
             float allowedRange = Math.Max(caster.AttackRange + 1.2f, slot.RangeMax * 2.4f);
             float dist = Distance2D(caster, target);
-            if (dist > allowedRange)
+            if (!isBlinkBehind && dist > allowedRange)
             {
-                // Se for habilidade de avanço (Passo Dimensional / Investida) ou básica, aproxima automaticamente!
+                // Se for habilidade de avanço (Investida/Rush), aproxima automaticamente!
                 caster.AutoApproachEngagedTarget = true;
                 if (slot.SkillId.IndexOf("passo", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     slot.SkillId.IndexOf("rush", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -2971,6 +3109,27 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     return false;
                 }
             }
+            else if (isBlinkBehind && dist > allowedRange)
+            {
+                caster.AutoApproachEngagedTarget = true;
+                message = $"{target.Name} está fora do alcance ({dist:0.0}m > {allowedRange:0.0}m) — aproximando...";
+                return false;
+            }
+
+            float departureX = caster.PositionX;
+            float departureZ = caster.PositionZ;
+            if (isBlinkBehind)
+            {
+                double tFwdRad = target.FacingYawDeg * (Math.PI / 180.0);
+                float behindX = target.PositionX - (float)Math.Sin(tFwdRad) * 1.6f;
+                float behindZ = target.PositionZ - (float)Math.Cos(tFwdRad) * 1.6f;
+                ClampArenaPosition(ref behindX, ref behindZ);
+                caster.PositionX = behindX;
+                caster.PositionZ = behindZ;
+                caster.ElevationY = SampleArenaElevation(caster.PositionX, caster.PositionZ);
+                if (TerrainMap != null) caster.InWater = TerrainMap.IsInWater(caster.PositionX, caster.PositionZ);
+                caster.FacingYawDeg = ComputeYawTowards(caster.PositionX, caster.PositionZ, target.PositionX, target.PositionZ, caster.FacingYawDeg);
+            }
 
             caster.CurrentMp -= arenaMpCost;
             if (slot.TpCost > 0) caster.Tp = Math.Max(0, caster.Tp - slot.TpCost);
@@ -2980,34 +3139,92 @@ namespace PlanetDiscover.Core.Combat.FFXI
             int totalDamage = 0;
             int hitTargets = 0;
 
+            float resolvedRadius = ResolveSlotAoeRadiusMeters(slot);
             var victims = new List<FFXICombatant> { target };
-            if (slot.IsAreaOfEffect)
+            if (slot.IsAreaOfEffect && sidLower != ClonePathCatalog.EteDobraRealidade)
             {
-                float aoeRadius = slot.RequiredLevel >= 30 ? 7.5f : 5.2f;
                 foreach (var foe in Combatants)
                 {
                     if (foe.IsPlayerTeam || !foe.IsAlive || foe.UnitId == target.UnitId) continue;
-                    if (Distance2D(target, foe) <= aoeRadius)
+                    if (Distance2D(target, foe) <= resolvedRadius)
                         victims.Add(foe);
                 }
             }
 
+            bool applyMeteorKnockback = slot.AppliesKnockback || sidLower == ClonePathCatalog.VazChuvaMeteoros;
             for (int v = 0; v < victims.Count; v++)
             {
                 var foe = victims[v];
-                int rawDmg = Math.Max(45, (int)Math.Round(baseStat * slot.PowerMultiplier * (v == 0 ? 1.0f : 0.80f)));
+                bool foeTemporalVulnerable = foe.HasStatus(StatusEffectType.Slow) || foe.HasStatus(StatusEffectType.Stop);
+                float ultTemporalMult = (sidLower == ClonePathCatalog.EteJuizoEternidade && foeTemporalVulnerable) ? 2.0f : 1.0f;
+                int rawDmg = Math.Max(45, (int)Math.Round(baseStat * slot.PowerMultiplier * (v == 0 ? 1.0f : 0.80f) * ultTemporalMult));
                 int hpBefore = foe.CurrentHp;
-                ApplyDamage(caster, foe, rawDmg, !isMagical, ignoreShadows: slot.IsAreaOfEffect, element: slot.Element, skillId: slot.SkillId);
+                ApplyDamage(caster, foe, rawDmg, !isMagical, ignoreShadows: slot.IsAreaOfEffect, element: slot.Element,
+                    isCritical: isBlinkBehind || ultTemporalMult > 1.5f, skillId: slot.SkillId);
                 int dealt = Math.Max(0, hpBefore - foe.CurrentHp);
                 totalDamage += dealt;
                 hitTargets++;
 
-                if (foe.IsAlive && slot.InflictsStatus != StatusEffectType.None &&
-                    slot.InflictsStatus != StatusEffectType.Haste && slot.InflictsStatus != StatusEffectType.Protect && slot.InflictsStatus != StatusEffectType.Regen)
+                // Eco Temporal de EteFraturaEspaco (+65% dano, DOBRADO em Slow/Stop!)
+                if (sidLower == ClonePathCatalog.EteFraturaEspaco && foe.IsAlive)
                 {
-                    ApplyOrRefreshStatus(foe, slot.InflictsStatus, 7f);
+                    int echoDmg = Math.Max(25, (int)Math.Round(rawDmg * 0.65f * (foeTemporalVulnerable ? 2.0f : 1.0f)));
+                    int echoBefore = foe.CurrentHp;
+                    ApplyDamage(caster, foe, echoDmg, isPhysical: false, ignoreShadows: true, element: ElementType.Cosmic,
+                        isCritical: foeTemporalVulnerable, skillId: slot.SkillId);
+                    totalDamage += Math.Max(0, echoBefore - foe.CurrentHp);
                 }
-                if (foe.IsAlive && slot.AppliesKnockback)
+
+                if (foe.IsAlive)
+                {
+                    if (sidLower == ClonePathCatalog.EteCampoEstase)
+                    {
+                        if (foe.HasStatus(StatusEffectType.Slow))
+                        {
+                            foe.Statuses.RemoveAll(s => s.Type == StatusEffectType.Slow);
+                            ApplyOrRefreshStatus(foe, StatusEffectType.Stop, 10f);
+                        }
+                        else
+                        {
+                            ApplyOrRefreshStatus(foe, StatusEffectType.Slow, 10f);
+                        }
+                    }
+                    else if (sidLower == ClonePathCatalog.EteJuizoEternidade)
+                    {
+                        var stopSt = foe.Statuses?.Find(s => s.Type == StatusEffectType.Stop && s.RemainingSeconds > 0f);
+                        if (stopSt != null) stopSt.RemainingSeconds += 8f;
+                        else ApplyOrRefreshStatus(foe, StatusEffectType.Stop, 8f);
+                    }
+                    else if (sidLower == ClonePathCatalog.VazNevoaVenenosa)
+                    {
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Poison, 12f);
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Pressagio, 12f);
+                    }
+                    else if (sidLower == ClonePathCatalog.VazMaldicaoAbissal)
+                    {
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Pressagio, 12f);
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Slow, 10f);
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Blind, 10f);
+                    }
+                    else if (sidLower == ClonePathCatalog.VazColapsoApocalipse)
+                    {
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Poison, 12f);
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Pressagio, 12f);
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Stun, 6f);
+                    }
+                    else if (sidLower == ClonePathCatalog.SolSupernovaEterna)
+                    {
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Burn, 10f);
+                        ApplyOrRefreshStatus(foe, StatusEffectType.Stun, 6f);
+                    }
+                    else if (slot.InflictsStatus != StatusEffectType.None &&
+                        slot.InflictsStatus != StatusEffectType.Haste && slot.InflictsStatus != StatusEffectType.Protect && slot.InflictsStatus != StatusEffectType.Regen)
+                    {
+                        ApplyOrRefreshStatus(foe, slot.InflictsStatus, 7f);
+                    }
+                }
+
+                if (foe.IsAlive && applyMeteorKnockback)
                 {
                     float dx = foe.PositionX - caster.PositionX;
                     float dz = foe.PositionZ - caster.PositionZ;
@@ -3019,6 +3236,81 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     foe.PositionZ = nextZ;
                     foe.ElevationY = SampleArenaElevation(foe.PositionX, foe.PositionZ);
                 }
+            }
+
+            // Pós-imagem explosiva na origem ao conjurar EteDobraRealidade
+            if (sidLower == ClonePathCatalog.EteDobraRealidade)
+            {
+                float afterimageRadius = resolvedRadius > 0.5f ? resolvedRadius : 3.2f;
+                int afterimageRaw = Math.Max(40, (int)Math.Round(baseStat * slot.PowerMultiplier * 0.72f));
+                foreach (var foe in Combatants)
+                {
+                    if (foe == null || !foe.IsAlive || foe.IsPlayerTeam == caster.IsPlayerTeam) continue;
+                    float dx = foe.PositionX - departureX;
+                    float dz = foe.PositionZ - departureZ;
+                    if (dx * dx + dz * dz <= afterimageRadius * afterimageRadius)
+                    {
+                        int before = foe.CurrentHp;
+                        ApplyDamage(caster, foe, afterimageRaw, isPhysical: false, ignoreShadows: true, element: ElementType.Cosmic, skillId: slot.SkillId);
+                        totalDamage += Math.Max(0, before - foe.CurrentHp);
+                    }
+                }
+            }
+
+            // Efeitos secundários de área/invocação/cura dos 3 Caminhos do Clone
+            float healGearMultOff = 1f + casterGear.HealingBonusPercent;
+            if (sidLower == ClonePathCatalog.SolJulgamentoRadiante)
+            {
+                int heal = Math.Max(80, (int)Math.Round(caster.MaxHp * 0.18f * slot.PowerMultiplier * healGearMultOff));
+                foreach (var ally in Combatants)
+                    if (ally.IsPlayerTeam && ally.IsAlive) ApplyHealOrUndeadDamage(caster, ally, heal, skillId: slot.SkillId);
+            }
+            else if (sidLower == ClonePathCatalog.SolSupernovaEterna)
+            {
+                int heal = Math.Max(120, (int)Math.Round(caster.MaxHp * 0.28f * slot.PowerMultiplier * healGearMultOff));
+                foreach (var ally in Combatants)
+                {
+                    if (!ally.IsPlayerTeam || !ally.IsAlive) continue;
+                    ApplyHealOrUndeadDamage(caster, ally, heal, skillId: slot.SkillId);
+                    if (!ally.HasStatus(StatusEffectType.Undead))
+                        ApplyOrRefreshStatus(ally, StatusEffectType.Regen, 12f);
+                }
+            }
+            else if (sidLower == ClonePathCatalog.VazNevoaVenenosa)
+            {
+                int mistTick = Math.Max(35, (int)Math.Round(baseStat * Math.Max(0.4f, slot.PowerMultiplier * 0.34f) * 0.35f));
+                FieldEntities.SpawnGroundField(
+                    caster.UnitId, caster.IsPlayerTeam, slot.SkillId, "Névoa Pestilenta",
+                    ElementType.Dark, target.PositionX, target.PositionZ, target.ElevationY,
+                    radius: resolvedRadius, duration: 4.5f, tickDamage: mistTick, tickStatus: StatusEffectType.Poison, empowersAllies: false);
+            }
+            else if (sidLower == ClonePathCatalog.VazMaldicaoAbissal && totalDamage > 0)
+            {
+                int siphon = Math.Max(1, (int)Math.Round(totalDamage * 0.20f));
+                ApplyHealOrUndeadDamage(caster, caster, siphon, skillId: slot.SkillId, customLabel: "DRENO");
+            }
+            else if (sidLower == ClonePathCatalog.VazBuracoNegro)
+            {
+                int vortexTick = Math.Max(45, (int)Math.Round(baseStat * Math.Max(0.55f, slot.PowerMultiplier * 0.36f) * 0.35f));
+                FieldEntities.SpawnFloatingOrb(
+                    caster.UnitId, caster.IsPlayerTeam, slot.SkillId, "Buraco Negro",
+                    ElementType.Dark, target.PositionX, target.PositionZ, target.ElevationY,
+                    radius: resolvedRadius, duration: 4.2f, tickDamage: vortexTick, pullMetersPerSec: 4.8f, charges: 6);
+            }
+            else if (sidLower == ClonePathCatalog.VazColapsoApocalipse)
+            {
+                int ultTick = Math.Max(60, (int)Math.Round(baseStat * Math.Max(0.8f, slot.PowerMultiplier * 0.35f) * 0.40f));
+                FieldEntities.SpawnFloatingOrb(
+                    caster.UnitId, caster.IsPlayerTeam, slot.SkillId, "Eclipse Supremo",
+                    ElementType.Dark, target.PositionX, target.PositionZ, target.ElevationY,
+                    radius: resolvedRadius, duration: 5.0f, tickDamage: ultTick, pullMetersPerSec: 6.4f, charges: 8);
+                SpawnSingleVoidSpecter(caster, target.PositionX + 1.9f, target.PositionZ, target, ClonePathCatalog.VazInvocarEspectro, 1.35f);
+                SpawnSingleVoidSpecter(caster, target.PositionX - 1.9f, target.PositionZ, target, ClonePathCatalog.VazInvocarEspectro, 1.35f);
+            }
+            else if (sidLower == ClonePathCatalog.EteJuizoEternidade)
+            {
+                ApplyOrRefreshStatus(caster, StatusEffectType.Haste, 12f);
+                RefundOtherCooldowns(caster, slot.SkillId, 6.0f);
             }
 
             // Efeitos benéficos secundários na Party (ex.: Passo Dimensional -> Haste; Espiral da Borboleta -> Haste + Regen; Protect/Regen em ofensivas)
@@ -3062,54 +3354,18 @@ namespace PlanetDiscover.Core.Combat.FFXI
             return true;
         }
 
-        private bool ExecuteVoidSpecterSummonSkill(
+        private float SpawnSingleVoidSpecter(
             FFXICombatant caster,
-            string targetId,
-            ClassSkillBarSlotData slot,
-            int arenaMpCost,
-            out string message)
+            float spawnX,
+            float spawnZ,
+            FFXICombatant target,
+            string skillId,
+            float basePower)
         {
-            caster.CurrentMp -= arenaMpCost;
-            if (slot.TpCost > 0) caster.Tp = Math.Max(0, caster.Tp - slot.TpCost);
-
             bool isAscended = caster.IsVoidSpecterAscended;
             float dur = VoidSpecterSummonRules.ResolveDurationSeconds(isAscended);
-            float basePower = slot.PowerMultiplier > 0f ? slot.PowerMultiplier : 1.42f;
             float effPower = Math.Max(1.0f, basePower) * Math.Max(1.0f, caster.VoidSpecterTreePowerMultiplier);
 
-            var target = !string.IsNullOrEmpty(targetId) ? Get(targetId) : null;
-            if (target == null || !target.IsAlive || target.IsPlayerTeam == caster.IsPlayerTeam)
-                target = FindNearestAliveOpponent(caster);
-
-            float dirX;
-            float dirZ;
-            if (target != null && target.IsAlive)
-            {
-                float tdx = target.PositionX - caster.PositionX;
-                float tdz = target.PositionZ - caster.PositionZ;
-                float tlen = (float)Math.Sqrt(tdx * tdx + tdz * tdz);
-                if (tlen > 0.05f)
-                {
-                    dirX = tdx / tlen;
-                    dirZ = tdz / tlen;
-                }
-                else
-                {
-                    float rad = caster.FacingYawDeg * (float)(Math.PI / 180.0);
-                    dirX = (float)Math.Sin(rad);
-                    dirZ = (float)Math.Cos(rad);
-                }
-                caster.FacingYawDeg = ComputeYawTowards(caster.PositionX, caster.PositionZ, target.PositionX, target.PositionZ, caster.FacingYawDeg);
-            }
-            else
-            {
-                float rad = caster.FacingYawDeg * (float)(Math.PI / 180.0);
-                dirX = (float)Math.Sin(rad);
-                dirZ = (float)Math.Cos(rad);
-            }
-
-            float spawnX = caster.PositionX + dirX * 1.8f;
-            float spawnZ = caster.PositionZ + dirZ * 1.8f;
             ClampArenaPosition(ref spawnX, ref spawnZ);
             float spawnY = SampleArenaElevation(spawnX, spawnZ);
             float facingYaw = target != null
@@ -3143,7 +3399,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             {
                 CasterUnitId = caster.UnitId,
                 IsPlayerTeam = caster.IsPlayerTeam,
-                SkillId = slot.SkillId,
+                SkillId = skillId,
                 DurationSeconds = dur,
                 FacingYawDeg = facingYaw,
                 CurrentTargetUnitId = target != null ? target.UnitId : "",
@@ -3168,6 +3424,52 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 TargetZ = target != null ? target.PositionZ : spawnZ,
                 IsAscended = isAscended
             });
+            return dur;
+        }
+
+        private bool ExecuteVoidSpecterSummonSkill(
+            FFXICombatant caster,
+            string targetId,
+            ClassSkillBarSlotData slot,
+            int arenaMpCost,
+            out string message)
+        {
+            caster.CurrentMp -= arenaMpCost;
+            if (slot.TpCost > 0) caster.Tp = Math.Max(0, caster.Tp - slot.TpCost);
+
+            var target = !string.IsNullOrEmpty(targetId) ? Get(targetId) : null;
+            if (target == null || !target.IsAlive || target.IsPlayerTeam == caster.IsPlayerTeam)
+                target = FindNearestAliveOpponent(caster);
+
+            float dirX;
+            float dirZ;
+            if (target != null && target.IsAlive)
+            {
+                float tdx = target.PositionX - caster.PositionX;
+                float tdz = target.PositionZ - caster.PositionZ;
+                float tlen = (float)Math.Sqrt(tdx * tdx + tdz * tdz);
+                if (tlen > 0.05f)
+                {
+                    dirX = tdx / tlen;
+                    dirZ = tdz / tlen;
+                }
+                else
+                {
+                    float rad = caster.FacingYawDeg * (float)(Math.PI / 180.0);
+                    dirX = (float)Math.Sin(rad);
+                    dirZ = (float)Math.Cos(rad);
+                }
+                caster.FacingYawDeg = ComputeYawTowards(caster.PositionX, caster.PositionZ, target.PositionX, target.PositionZ, caster.FacingYawDeg);
+            }
+            else
+            {
+                float rad = caster.FacingYawDeg * (float)(Math.PI / 180.0);
+                dirX = (float)Math.Sin(rad);
+                dirZ = (float)Math.Cos(rad);
+            }
+
+            float basePower = slot.PowerMultiplier > 0f ? slot.PowerMultiplier : 1.42f;
+            float dur = SpawnSingleVoidSpecter(caster, caster.PositionX + dirX * 1.8f, caster.PositionZ + dirZ * 1.8f, target, slot.SkillId, basePower);
 
             if (slot.CooldownTotalSeconds > 0f)
                 caster.StartSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);

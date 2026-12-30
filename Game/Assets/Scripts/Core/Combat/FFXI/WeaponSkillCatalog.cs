@@ -238,6 +238,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 SecondaryProperty = SkillchainProperty.Fragmentation
             });
 
+            // Distinct from ws_void_torcleaver (Light/Distortion): canonical Dark-pole Torcleaver variant.
             Register(new WeaponSkillDefinition
             {
                 Id = "ws_torcleaver",
@@ -250,7 +251,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Ftp2000 = 7.50f,
                 Ftp3000 = 9.76f,
                 VitMod = 0.80f,
-                PrimaryProperty = SkillchainProperty.Light,
+                PrimaryProperty = SkillchainProperty.Darkness,
                 SecondaryProperty = SkillchainProperty.Distortion
             });
         }
