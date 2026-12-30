@@ -188,6 +188,7 @@ namespace PlanetDiscover.Presentation.UI
         private bool _prevEnterDown;
         private bool _prevLeftDown;
         private bool _prevRightDown;
+        private bool _suppressOnClosed;
 
         public bool IsOpen => _isOpen && _backdrop != null && _backdrop.style.display == DisplayStyle.Flex;
         public VisualElement BackdropElement => _backdrop;
@@ -231,6 +232,7 @@ namespace PlanetDiscover.Presentation.UI
             Array.Clear(_stepConfirmed, 0, _stepConfirmed.Length);
             _manualMode = false;
             _currentStep = 0;
+            _suppressOnClosed = false;
 
             RefreshLocalizedChrome();
             ApplyViewMode();
@@ -258,6 +260,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Close(bool markSeen = true)
         {
+            bool suppressClosed = _suppressOnClosed;
+            _suppressOnClosed = false;
             bool wasOpen = _isOpen;
             _isOpen = false;
             _tickItem?.Pause();
@@ -288,7 +292,8 @@ namespace PlanetDiscover.Presentation.UI
             if (wasOpen)
             {
                 SfxBus.RaisePanel("space_flight_tutorial", false);
-                _onClosed?.Invoke();
+                if (!suppressClosed)
+                    _onClosed?.Invoke();
             }
         }
 
@@ -1098,8 +1103,16 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _settingsBtn = new Button(() =>
                 {
-                    Close(markSeen: true);
-                    _onOpenSettings?.Invoke();
+                    _suppressOnClosed = true;
+                    try
+                    {
+                        Close(markSeen: true);
+                        _onOpenSettings?.Invoke();
+                    }
+                    finally
+                    {
+                        _suppressOnClosed = false;
+                    }
                 })
                 {
                     name = "SpaceTutorialOpenSettingsBtn",
@@ -1250,7 +1263,7 @@ namespace PlanetDiscover.Presentation.UI
                 UpdatePracticeBar(step, ui);
                 UpdateProgressSegments();
                 _blurCoach?.FlashSuccess();
-                SfxBus.RaisePanel("space_flight_tutorial_step_ok", true);
+                MysticAudioRuntimeService.PlayGeneral("ui_confirm_chime", Vector3.zero, 0.7f, true);
             }
         }
 
@@ -1584,7 +1597,7 @@ namespace PlanetDiscover.Presentation.UI
                         || IsKeyTriggered(kb.uKey, checkWasPressed);
                     break;
                 case SpaceFlightTutorialTriggerKind.Arsenal:
-                    hit = IsKeyTriggered(kb.digit1Key, checkWasPressed) || IsKeyTriggered(kb.numpad1Key, checkWasPressed) || IsKeyTriggered(kb.gKey, checkWasPressed)
+                    hit = IsKeyTriggered(kb.digit1Key, checkWasPressed) || IsKeyTriggered(kb.numpad1Key, checkWasPressed)
                         || IsKeyTriggered(kb.digit2Key, checkWasPressed) || IsKeyTriggered(kb.numpad2Key, checkWasPressed)
                         || IsKeyTriggered(kb.digit3Key, checkWasPressed) || IsKeyTriggered(kb.numpad3Key, checkWasPressed)
                         || IsKeyTriggered(kb.digit4Key, checkWasPressed) || IsKeyTriggered(kb.numpad4Key, checkWasPressed)
@@ -2104,6 +2117,19 @@ namespace PlanetDiscover.Presentation.UI
                     if (labelTarget != null) labelTarget.style.color = idleTextColor.Value;
                 }
             });
+            void ResetToIdle()
+            {
+                hovered = false;
+                btn.style.unityBackgroundImageTintColor = idleTint;
+                btn.style.scale = new Scale(Vector3.one);
+                if (idleTextColor.HasValue)
+                {
+                    btn.style.color = idleTextColor.Value;
+                    if (labelTarget != null) labelTarget.style.color = idleTextColor.Value;
+                }
+            }
+            btn.RegisterCallback<PointerCancelEvent>(_ => ResetToIdle());
+            btn.RegisterCallback<PointerCaptureOutEvent>(_ => ResetToIdle());
         }
 
         private VisualElement CreateTipCard(int cardIdx, string badge, Color badgeColor, string iconPath, string illustrationPath, float marginRight)

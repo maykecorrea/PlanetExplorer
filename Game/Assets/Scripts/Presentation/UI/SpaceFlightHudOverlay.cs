@@ -5,6 +5,8 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -215,6 +217,8 @@ namespace PlanetDiscover.Presentation.UI
         private Image _leadPipImg;
         private Texture2D _leadPipTex;
         private int _missileBtnPointerId = -1;
+        private int _laserBtnPointerId = -1;
+        private bool _laserPointerHoldUsed;
         private readonly List<Label> _damagePopupPool = new List<Label>(14);
 
         // Top-Right Radar
@@ -256,19 +260,52 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _smDebuffScreenFx;
         private CosmicStoryCampaignModalView _cosmicStoryModal;
         private VisualElement _shipSwapDrawer;
+        private Label _shipSwapTitleLbl;
         private ScrollView _shipSwapListScroll;
         private bool _shipSwapDrawerOpen;
         private VisualElement _bountiesDrawer;
+        private Label _bountiesTitleLbl;
+        private Button _bountiesRefreshBtn;
         private Label _bountiesEventBannerLbl;
         private ScrollView _bountiesListScroll;
         private bool _bountiesDrawerOpen;
+        private float _bountyTimerTickAccum;
+        private readonly List<(SpaceBountyContract Contract, Label TimerLbl)> _activeBountyTimerLabels =
+            new List<(SpaceBountyContract, Label)>(8);
+        private readonly Dictionary<string, SpaceBountyContract> _cachedBountiesById =
+            new Dictionary<string, SpaceBountyContract>(StringComparer.OrdinalIgnoreCase);
+
+        // Direct-to-Backpack Space Loot Strip (Obsidian + Real PNGs, right rail y:430..570, PickingMode.Ignore)
+        private sealed class SpaceLootToastItem
+        {
+            public VisualElement Root;
+            public Image IconImg;
+            public Label NameLbl;
+            public Label StatusLbl;
+            public VisualElement OverflowBadge;
+            public Label OverflowLbl;
+            public SpaceLootGrantEntry Entry;
+            public float RemainingSeconds;
+            public GameLanguage BuiltLang;
+        }
+        private const int MaxVisibleSpaceLootToasts = 4;
+        private const float SpaceLootToastDurationSeconds = 4.2f;
+        private const float SpaceLootToastFadeSeconds = 0.85f;
+        private VisualElement _lootToastStrip;
+        private Label _lootToastHeaderLbl;
+        private VisualElement _lootToastItemsRoot;
+        private readonly List<SpaceLootToastItem> _lootToastItems = new List<SpaceLootToastItem>(6);
+        private string _lastLootSourceName = string.Empty;
+        private GameLanguage _lastLootHeaderLang = (GameLanguage)(-1);
 
         // Faixa Tática dos Atos Cósmicos II–X + Modal de Vitória/Derrota
         private VisualElement _cosmicTacticalStrip;
         private Label _cosmicTacticalBadgeLbl;
         private Label _cosmicTacticalObjLbl;
         private Label _cosmicTacticalAlertLbl;
+        private float _lastCosmicTacticalStripTop = 56f;
         private VisualElement _cosmicActSummaryBackdrop;
+        private bool _cosmicActSummaryOpen;
         private Label _cosmicActSummaryTitleLbl;
         private Label _cosmicActSummarySubLbl;
         private Label _cosmicActSummaryBodyLbl;
@@ -302,6 +339,7 @@ namespace PlanetDiscover.Presentation.UI
 
         // Top-Left Controls Strip + Aim Assist Pill ([V])
         private VisualElement _topLeftCluster;
+        private VisualElement _cachedXpDock;
         private Button _aimAssistBtn;
         private bool _lastAimAssistEnabled;
 
@@ -358,6 +396,7 @@ namespace PlanetDiscover.Presentation.UI
         private int _lastStatsSignature = int.MinValue;
         private readonly int[] _lastSkillCdTenths = { -1, -1, -1, -1, -1, -1, -1 };
         private GameLanguage _lastSkillLang = (GameLanguage)(-1);
+        private GameLanguage _lastHudLang = (GameLanguage)(-1);
         private float _lastDockVfxUnscaledTime = -1f;
         private readonly List<SkillSlotWidgets> _skillWidgets = new List<SkillSlotWidgets>(7);
 
@@ -538,7 +577,10 @@ namespace PlanetDiscover.Presentation.UI
             if (!visible)
             {
                 _missileBtnPointerId = -1;
+                _laserBtnPointerId = -1;
+                _laserPointerHoldUsed = false;
                 _flightCtrl?.SetHudMissileHeld(false);
+                _flightCtrl?.SetHudContinuousLaserHold(false);
                 _rwrFxRoot?.EnableInClassList("rwr-lock-overlay-root--active", false);
                 if (_rwrFxRoot != null) _rwrFxRoot.style.display = DisplayStyle.None;
                 _rwrBanner?.EnableInClassList("rwr-lock-banner--active", false);
@@ -552,12 +594,15 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 _shipCollisionFlashActive = false;
                 if (_missileLockStageRoot != null) _missileLockStageRoot.style.display = DisplayStyle.None;
+                ClearSpaceLootToasts();
                 _hardcoreKillHud?.HideImmediate();
                 _propulsionControl?.SetModalOpen(false);
                 _tutorialOverlay?.Close(markSeen: false);
                 _starMapExpandedOpen = false;
+                UIInputBlocker.SetModalOpen("SpaceStarAtlasModal", false);
                 if (_expandedMapOverlay != null) _expandedMapOverlay.style.display = DisplayStyle.None;
                 if (_flightCtrl != null) _flightCtrl.StarMapWantsCursor = false;
+                _uniqueSkillUxOverlay?.SetVisible(false);
                 _spaceMonsterSkillUxOverlay?.SetVisible(false);
                 if (_smDebuffScreenFx != null) _smDebuffScreenFx.style.display = DisplayStyle.None;
                 BgmMusicPlayerOverlay.SetSpaceStarMapSuppressed(false);
@@ -566,6 +611,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
+                _uniqueSkillUxOverlay?.SetVisible(!_starMapExpandedOpen);
                 _spaceMonsterSkillUxOverlay?.SetVisible(!ShouldSuppressSpaceMonsterOverlay());
                 float radioTop = ComputeRightRailRadioTopPx();
                 _lastRightRailRadioTop = radioTop;
@@ -624,18 +670,42 @@ namespace PlanetDiscover.Presentation.UI
             UpdateLeftTacticalDockBottom(panelH, scale, chatOpen, force: true);
         }
 
+        private VisualElement GetXpDock()
+        {
+            if (_cachedXpDock == null || _cachedXpDock.panel == null)
+                _cachedXpDock = _container?.Q<VisualElement>("SpaceXpTopLeftCrystalDock");
+            return _cachedXpDock;
+        }
+
         private void UpdateLeftTacticalDockBottom(float panelH, float scale, bool chatOpen, bool force = false)
         {
             if (_leftTacticalDock == null) return;
             if (float.IsNaN(panelH) || panelH <= 10f) panelH = 1080f;
             float propBottom = SpacePropulsionControlView.ComputeHudBottomClearancePx(scale, chatOpen, panelH);
-            float desiredBottom = propBottom + 228f * scale;
-            float maxSafeBottom = Mathf.Max(28f, panelH - LeftTacticalDockHeightPx * scale - 58f);
+            float desiredBottom = propBottom + (chatOpen ? SpacePropulsionControlView.WingBaseHeightPx : 228f) * scale;
+            var xpDock = GetXpDock();
+            float topClearPx = 58f;
+            if (xpDock != null && xpDock.style.display != DisplayStyle.None)
+            {
+                float rt = xpDock.resolvedStyle.top;
+                float rh = xpDock.resolvedStyle.height;
+                float xpBottom = (!float.IsNaN(rt) && !float.IsNaN(rh) && rh > 20f) ? (rt + rh) : 133f;
+                topClearPx = Mathf.Max(topClearPx, xpBottom + 6f);
+            }
+            float effectiveScale = scale;
+            if (chatOpen && panelH <= 900f)
+            {
+                float availH = panelH - topClearPx - (propBottom + SpacePropulsionControlView.WingBaseHeightPx * scale + 4f);
+                if (availH < LeftTacticalDockHeightPx * scale)
+                    effectiveScale = Mathf.Clamp(availH / LeftTacticalDockHeightPx, 0.50f, scale);
+            }
+            float maxSafeBottom = Mathf.Max(28f, panelH - LeftTacticalDockHeightPx * effectiveScale - topClearPx);
             float clampedBottom = Mathf.Clamp(desiredBottom, 28f, maxSafeBottom);
             if (!force && chatOpen == _lastLeftTacticalChatOpen && Mathf.Abs(clampedBottom - _lastLeftTacticalBottom) <= 0.5f)
                 return;
             _lastLeftTacticalChatOpen = chatOpen;
             _lastLeftTacticalBottom = clampedBottom;
+            _leftTacticalDock.style.scale = new StyleScale(new Scale(new Vector3(effectiveScale, effectiveScale, 1f)));
             _leftTacticalDock.style.bottom = clampedBottom;
         }
 
@@ -662,6 +732,7 @@ namespace PlanetDiscover.Presentation.UI
             if (open && !_isVisible) return;
             EnsureBuilt();
             _starMapExpandedOpen = open;
+            UIInputBlocker.SetModalOpen("SpaceStarAtlasModal", open);
             if (_expandedMapOverlay != null)
             {
                 _expandedMapOverlay.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
@@ -676,11 +747,14 @@ namespace PlanetDiscover.Presentation.UI
             if (_skillsRightDock != null) _skillsRightDock.style.display = hudDisp;
             if (_telCard != null) _telCard.style.display = hudDisp;
             if (_radarCard != null) _radarCard.style.display = hudDisp;
+            if (_tacticalLayer != null) _tacticalLayer.style.display = hudDisp;
             if (_hardcoreKillHud?.XpBottomLeftDock != null)
                 _hardcoreKillHud.XpBottomLeftDock.style.display = hudDisp;
+            if (_lootToastStrip != null)
+                _lootToastStrip.style.display = (!open && _lootToastItems.Count > 0) ? DisplayStyle.Flex : DisplayStyle.None;
             RefreshInvulnerableBadge();
             BgmMusicPlayerOverlay.SetSpaceStarMapSuppressed(open);
-            _uniqueSkillUxOverlay?.SetVisible(!open);
+            _uniqueSkillUxOverlay?.SetVisible(_isVisible && !open);
             bool suppressSm = ShouldSuppressSpaceMonsterOverlay();
             _spaceMonsterSkillUxOverlay?.SetVisible(!suppressSm);
             if (suppressSm && _smDebuffScreenFx != null)
@@ -696,10 +770,23 @@ namespace PlanetDiscover.Presentation.UI
                 if (_dockCard != null) _dockCard.style.display = DisplayStyle.None;
                 if (_bossTopWrap != null) _bossTopWrap.style.display = DisplayStyle.None;
                 if (_autopilotPill != null) _autopilotPill.style.display = DisplayStyle.None;
+                if (_mineRemoteDock != null) _mineRemoteDock.style.display = DisplayStyle.None;
+                if (_cosmicTacticalStrip != null) _cosmicTacticalStrip.style.display = DisplayStyle.None;
+                if (_bountiesDrawer != null) _bountiesDrawer.style.display = DisplayStyle.None;
+                if (_shipSwapDrawer != null) _shipSwapDrawer.style.display = DisplayStyle.None;
+                if (_rwrFxRoot != null) _rwrFxRoot.style.display = DisplayStyle.None;
+                if (_cosmicActSummaryBackdrop != null) _cosmicActSummaryBackdrop.style.display = DisplayStyle.None;
             }
-            else if (_bossTopWrap != null)
+            else
             {
-                _bossTopWrap.style.display = DisplayStyle.Flex;
+                if (_bossTopWrap != null) _bossTopWrap.style.display = _isVisible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_bountiesDrawer != null) _bountiesDrawer.style.display = _bountiesDrawerOpen ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_shipSwapDrawer != null) _shipSwapDrawer.style.display = _shipSwapDrawerOpen ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_cosmicActSummaryBackdrop != null && _cosmicActSummaryOpen)
+                {
+                    _cosmicActSummaryBackdrop.style.display = DisplayStyle.Flex;
+                    _cosmicActSummaryBackdrop.BringToFront();
+                }
             }
             if (_flightCtrl != null)
                 _flightCtrl.StarMapWantsCursor = open;
@@ -759,16 +846,24 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            var activeHudLang = GameSettingsManager.CurrentLanguage;
+            bool hudLangChanged = activeHudLang != _lastHudLang;
+            if (hudLangChanged)
+            {
+                _lastHudLang = activeHudLang;
+                RefreshDynamicLanguageChrome(activeHudLang);
+            }
+
             // --- Pill Top-Left: Mira IA ([V]) ---
             if (_aimAssistBtn != null)
             {
                 bool aiOn = _flightCtrl.AiAimAssistEnabled;
-                if (aiOn != _lastAimAssistEnabled || string.IsNullOrEmpty(_aimAssistBtn.text))
+                if (hudLangChanged || aiOn != _lastAimAssistEnabled || string.IsNullOrEmpty(_aimAssistBtn.text))
                 {
                     _lastAimAssistEnabled = aiOn;
                     _aimAssistBtn.text = aiOn
-                        ? LocalizationCatalog.T("MIRA IA ATIVA [V]", "AI AIM ACTIVE [V]")
-                        : LocalizationCatalog.T("ATIVAR MIRA IA [V]", "ENABLE AI AIM [V]");
+                        ? LocalizationCatalog.T("MIRA IA ATIVA [V]", "AI AIM ACTIVE [V]", activeHudLang)
+                        : LocalizationCatalog.T("ATIVAR MIRA IA [V]", "ENABLE AI AIM [V]", activeHudLang);
                     _aimAssistBtn.style.unityBackgroundImageTintColor = aiOn
                         ? new Color(0.86f, 1.00f, 0.96f, 1.00f)
                         : Color.white;
@@ -803,37 +898,37 @@ namespace PlanetDiscover.Presentation.UI
             int curHullI = Mathf.RoundToInt(combat.CurrentHullHp);
             int maxHullI = Mathf.RoundToInt(stats.MaxHullHp);
             int hullRegT = Mathf.RoundToInt(stats.HullRegenPerSec * regenMult * 10f);
-            if (curHullI != _lastHullInt || maxHullI != _lastMaxHullInt || hullRegT != _lastHullRegenTenths)
+            if (hudLangChanged || curHullI != _lastHullInt || maxHullI != _lastMaxHullInt || hullRegT != _lastHullRegenTenths)
             {
                 _lastHullInt = curHullI; _lastMaxHullInt = maxHullI; _lastHullRegenTenths = hullRegT;
                 _hullLbl.text = LocalizationCatalog.T(
                     string.Format(CultureInfo.InvariantCulture, "CASCO {0:N0}/{1:N0}  +{2:0.#}/s", curHullI, maxHullI, hullRegT * 0.1f),
                     string.Format(CultureInfo.InvariantCulture, "HULL {0:N0}/{1:N0}  +{2:0.#}/s", curHullI, maxHullI, hullRegT * 0.1f),
-                    GameSettingsManager.CurrentLanguage);
+                    activeHudLang);
             }
 
             int curShieldI = Mathf.RoundToInt(combat.CurrentShieldHp);
             int maxShieldI = Mathf.RoundToInt(stats.MaxShieldHp);
             bool shOver = combat.IsForceFieldOvercharged;
-            if (curShieldI != _lastShieldInt || maxShieldI != _lastMaxShieldInt || shOver != _lastShieldOvercharged)
+            if (hudLangChanged || curShieldI != _lastShieldInt || maxShieldI != _lastMaxShieldInt || shOver != _lastShieldOvercharged)
             {
                 _lastShieldInt = curShieldI; _lastMaxShieldInt = maxShieldI; _lastShieldOvercharged = shOver;
                 _shieldLbl.text = LocalizationCatalog.T(
                     string.Format(CultureInfo.InvariantCulture, "CAMPO DE FORÇA {0:N0}/{1:N0}{2}", curShieldI, maxShieldI, shOver ? " · 50% RED" : ""),
                     string.Format(CultureInfo.InvariantCulture, "FORCE FIELD {0:N0}/{1:N0}{2}", curShieldI, maxShieldI, shOver ? " · 50% RED" : ""),
-                    GameSettingsManager.CurrentLanguage);
+                    activeHudLang);
             }
 
             int curEnI = Mathf.RoundToInt(combat.CurrentAttackEnergy);
             int maxEnI = Mathf.RoundToInt(stats.MaxAttackEnergy);
             int enRegT = Mathf.RoundToInt(stats.EnergyRegenPerSec * regenMult * 10f);
-            if (curEnI != _lastEnergyInt || maxEnI != _lastMaxEnergyInt || enRegT != _lastEnergyRegenTenths)
+            if (hudLangChanged || curEnI != _lastEnergyInt || maxEnI != _lastMaxEnergyInt || enRegT != _lastEnergyRegenTenths)
             {
                 _lastEnergyInt = curEnI; _lastMaxEnergyInt = maxEnI; _lastEnergyRegenTenths = enRegT;
                 _energyLbl.text = LocalizationCatalog.T(
                     string.Format(CultureInfo.InvariantCulture, "ENERGIA {0:N0}/{1:N0}  +{2:0.#}/s", curEnI, maxEnI, enRegT * 0.1f),
                     string.Format(CultureInfo.InvariantCulture, "ENERGY {0:N0}/{1:N0}  +{2:0.#}/s", curEnI, maxEnI, enRegT * 0.1f),
-                    GameSettingsManager.CurrentLanguage);
+                    activeHudLang);
             }
 
             int atkI = Mathf.RoundToInt(stats.Attack);
@@ -841,13 +936,13 @@ namespace PlanetDiscover.Presentation.UI
             int spdI = Mathf.RoundToInt(stats.CruiseSpeed);
             int pwrI = Mathf.RoundToInt(stats.CombatPower);
             int statsSig = (atkI * 397) ^ (defI * 31) ^ (spdI * 17) ^ pwrI;
-            if (statsSig != _lastStatsSignature)
+            if (hudLangChanged || statsSig != _lastStatsSignature)
             {
                 _lastStatsSignature = statsSig;
                 _statsStripLbl.text = LocalizationCatalog.T(
                     string.Format(CultureInfo.InvariantCulture, "ATQ {0:N0}  ·  DEF {1:N0}  ·  VEL {2:N0} m/s  ·  PODER {3:N0}", atkI, defI, spdI, pwrI),
                     string.Format(CultureInfo.InvariantCulture, "ATK {0:N0}  ·  DEF {1:N0}  ·  SPD {2:N0} m/s  ·  PWR {3:N0}", atkI, defI, spdI, pwrI),
-                    GameSettingsManager.CurrentLanguage);
+                    activeHudLang);
             }
 
             // --- Faixa de Frota Orbital ([F1]/[F2]/[F3]) + Barra de Supremacia Orbital ---
@@ -859,16 +954,17 @@ namespace PlanetDiscover.Presentation.UI
                 int aliveA = _flightCtrl.AliveAlliedFleetCount;
                 int aliveH = _flightCtrl.AliveHostileFleetCount;
                 int supSig = (supPct << 16) ^ (aliveA << 8) ^ aliveH;
-                if (supSig != _lastSupremacySignature && _fleetSupremacyLbl != null)
+                if ((hudLangChanged || supSig != _lastSupremacySignature) && _fleetSupremacyLbl != null)
                 {
                     _lastSupremacySignature = supSig;
                     _fleetSupremacyLbl.text = LocalizationCatalog.T(
                         $"SUPREMACIA ORBITAL {supPct}%  ·  ANU {aliveA} vs {aliveH}",
-                        $"ORBITAL SUPREMACY {supPct}%  ·  ANU {aliveA} vs {aliveH}");
+                        $"ORBITAL SUPREMACY {supPct}%  ·  ANU {aliveA} vs {aliveH}",
+                        activeHudLang);
                 }
             }
             var curOrder = _flightCtrl.CurrentFleetOrder;
-            if ((int)curOrder != _lastFleetOrderInt)
+            if (hudLangChanged || (int)curOrder != _lastFleetOrderInt)
             {
                 _lastFleetOrderInt = (int)curOrder;
                 for (int f = 0; f < _fleetOrderBtns.Length; f++)
@@ -876,7 +972,7 @@ namespace PlanetDiscover.Presentation.UI
                     var fb = _fleetOrderBtns[f];
                     if (fb == null) continue;
                     bool active = f == (int)curOrder;
-                    Color bg = active ? new Color(0.10f, 0.42f, 0.56f, 0.98f) : new Color(0.05f, 0.12f, 0.24f, 0.88f);
+                    Color bg = active ? new Color(0.10f, 0.42f, 0.56f, 0.98f) : new Color(0.055f, 0.055f, 0.062f, 0.90f);
                     Color rim = active ? new Color(1.00f, 0.84f, 0.30f, 0.98f) : new Color(0.24f, 0.68f, 0.90f, 0.48f);
                     fb.style.backgroundColor = bg;
                     fb.style.borderTopColor = rim; fb.style.borderBottomColor = rim;
@@ -1244,7 +1340,9 @@ namespace PlanetDiscover.Presentation.UI
                 ? LocalizationCatalog.T($"[TAB] SAIR DA DOBRA ({tel.WarpFuel01 * 100f:0}% COMB)", $"[TAB] EXIT WARP ({tel.WarpFuel01 * 100f:0}% FUEL)")
                 : (tel.WarpActive
                     ? LocalizationCatalog.T($"[TAB] CANCELAR DOBRA ({FormatSpaceDistance(tel.DistanceToTargetPlanet)})", $"[TAB] CANCEL WARP ({FormatSpaceDistance(tel.DistanceToTargetPlanet)})")
-                    : LocalizationCatalog.T($"[TAB] DOBRA → {tel.TargetPlanetName.ToUpperInvariant()} ({tel.WarpFuel01 * 100f:0}%)", $"[TAB] WARP → {tel.TargetPlanetName.ToUpperInvariant()} ({tel.WarpFuel01 * 100f:0}%)"));
+                    : LocalizationCatalog.T(
+                        $"[TAB] DOBRA → {(tel.TargetPlanetName ?? "").ToUpperInvariant()} ({tel.WarpFuel01 * 100f:0}%)",
+                        $"[TAB] WARP → {(tel.TargetPlanetName ?? "").ToUpperInvariant()} ({tel.WarpFuel01 * 100f:0}%)"));
             if (_warpBtn.style.backgroundImage.value.texture != null)
             {
                 _warpBtn.style.backgroundColor = Color.clear;
@@ -1290,19 +1388,21 @@ namespace PlanetDiscover.Presentation.UI
             {
                 Color wc = new Color(1.00f, 0.30f, 0.52f);
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
+                string bhUpper = (tel.NearestBlackHoleName ?? "").ToUpperInvariant();
                 ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
-                    $"ARMADILHA GRAVITACIONAL ({tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt}) — FUGA APENAS COM DOBRA [TAB]!",
+                    $"ARMADILHA GRAVITACIONAL ({bhUpper} · MAG {magTxt}) — FUGA APENAS COM DOBRA [TAB]!",
                     warnLang,
-                    $"GRAVITY WELL TRAP ({tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt}) — ESCAPE ONLY VIA WARP [TAB]!"));
+                    $"GRAVITY WELL TRAP ({bhUpper} · MAG {magTxt}) — ESCAPE ONLY VIA WARP [TAB]!"));
             }
             else if (tel.IsNearBlackHole && !tel.WarpActive)
             {
                 Color wc = new Color(0.88f, 0.44f, 1.00f);
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
+                string bhUpper = (tel.NearestBlackHoleName ?? "").ToUpperInvariant();
                 ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
-                    $"ALERTA SINGULARIDADE: {tel.NearestBlackHoleName.ToUpperInvariant()} ({UniverseStarMapRules.FormatDistance(tel.NearestBlackHoleDistance, !LocalizationCatalog.IsPortuguese(warnLang))} · MAG {magTxt})!",
+                    $"ALERTA SINGULARIDADE: {bhUpper} ({UniverseStarMapRules.FormatDistance(tel.NearestBlackHoleDistance, !LocalizationCatalog.IsPortuguese(warnLang))} · MAG {magTxt})!",
                     warnLang,
-                    $"SINGULARITY ALERT: {tel.NearestBlackHoleName.ToUpperInvariant()} ({UniverseStarMapRules.FormatDistance(tel.NearestBlackHoleDistance, true)} · MAG {magTxt})!"));
+                    $"SINGULARITY ALERT: {bhUpper} ({UniverseStarMapRules.FormatDistance(tel.NearestBlackHoleDistance, true)} · MAG {magTxt})!"));
             }
             else if (_flightCtrl != null && !_flightCtrl.IsSpaceShipDead && _flightCtrl.ShipCollisionFlashTimer > 0.01f)
             {
@@ -1393,17 +1493,18 @@ namespace PlanetDiscover.Presentation.UI
             else if (tel.IsInAtmosphereWarning)
             {
                 Color wc = new Color(1.00f, 0.82f, 0.32f);
+                string domUpper = (tel.DominantBodyName ?? "").ToUpperInvariant();
                 ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
-                    $"LIMITE ATMOSFÉRICO DE {tel.DominantBodyName.ToUpperInvariant()} — REPULSOR ATIVO",
+                    $"LIMITE ATMOSFÉRICO DE {domUpper} — REPULSOR ATIVO",
                     warnLang,
-                    $"ATMOSPHERE LIMIT: {tel.DominantBodyName.ToUpperInvariant()} — REPULSOR ACTIVE"));
+                    $"ATMOSPHERE LIMIT: {domUpper} — REPULSOR ACTIVE"));
             }
             else if (_warningPill != null)
             {
                 _warningPill.style.display = DisplayStyle.None;
             }
 
-            long leaderPendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+            long leaderPendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
                 ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
                 : 0L;
 
@@ -1411,7 +1512,7 @@ namespace PlanetDiscover.Presentation.UI
             RefreshCosmicTacticalStrip();
 
             // Geometria do SpaceXpTopLeftCrystalDock (x:16..576, y:8..133) para zerar colisão vertical em 1280x720, 1440x900 e 1920x1080
-            var xpDock = _container?.Q<VisualElement>("SpaceXpTopLeftCrystalDock");
+            var xpDock = GetXpDock();
             bool xpDockVis = xpDock != null && xpDock.style.display != DisplayStyle.None;
             float xpBottom = 133f;
             if (xpDockVis)
@@ -1449,13 +1550,19 @@ namespace PlanetDiscover.Presentation.UI
                     float stripH = _cosmicTacticalStrip.resolvedStyle.height;
                     bool hasAlert = _cosmicTacticalAlertLbl != null && _cosmicTacticalAlertLbl.style.display == DisplayStyle.Flex;
                     float stripClear = (!float.IsNaN(stripH) && stripH > 20f)
-                        ? (56f + stripH + 8f)
-                        : (hasAlert ? 136f : 116f);
+                        ? (_lastCosmicTacticalStripTop + stripH + 8f)
+                        : (_lastCosmicTacticalStripTop + (hasAlert ? 80f : 60f));
                     warnTop = Mathf.Max(warnTop, stripClear);
                 }
                 if (bossVis)
                 {
                     float bossTop = killActive ? 202f : 118f;
+                    if (stripVis)
+                    {
+                        float stripH = _cosmicTacticalStrip.resolvedStyle.height;
+                        float stripClear = (!float.IsNaN(stripH) && stripH > 20f) ? (_lastCosmicTacticalStripTop + stripH + 8f) : (_lastCosmicTacticalStripTop + 68f);
+                        bossTop = Mathf.Max(bossTop, stripClear);
+                    }
                     float bossH = _bossTopWrap != null ? _bossTopWrap.resolvedStyle.height : float.NaN;
                     float bossClear = (!float.IsNaN(bossH) && bossH > 20f)
                         ? (bossTop + bossH + 8f)
@@ -1518,13 +1625,14 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     bool conquered = _flightCtrl.IsPlanetColonized(tel.DominantBodyId);
                     int guards = _flightCtrl.CountAliveEnemiesNearPlanet(tel.DominantBodyId);
-                    _dockTitle.text = LocalizationCatalog.T($"ÓRBITA DE {tel.DominantBodyName.ToUpperInvariant()}", $"ORBIT OF {tel.DominantBodyName.ToUpperInvariant()}");
+                    string domBodyUpper = (tel.DominantBodyName ?? "").ToUpperInvariant();
+                    _dockTitle.text = LocalizationCatalog.T($"ÓRBITA DE {domBodyUpper}", $"ORBIT OF {domBodyUpper}");
                     _dockSub.text = conquered
                         ? LocalizationCatalog.T($"Colônia ativa · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Active colony · Altitude: {tel.AltitudeAboveDominantBody:0} m")
                         : (guards > 0
                             ? LocalizationCatalog.T($"Guardiãs inimigas: {guards} · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Hostile guards: {guards} · Altitude: {tel.AltitudeAboveDominantBody:0} m")
                             : LocalizationCatalog.T($"Órbita livre · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Clear orbit · Altitude: {tel.AltitudeAboveDominantBody:0} m"));
-                    _dockLandBtn.text = LocalizationCatalog.T($"[F] ENTRAR EM {tel.DominantBodyName.ToUpperInvariant()}", $"[F] LAND ON {tel.DominantBodyName.ToUpperInvariant()}");
+                    _dockLandBtn.text = LocalizationCatalog.T($"[F] ENTRAR EM {domBodyUpper}", $"[F] LAND ON {domBodyUpper}");
 
                     // Portão orbital de Terra Nova: botão travado até destruir TODAS as naves em órbita
                     bool canEnter = _flightCtrl.CanEnterPlanetNow(tel.DominantBodyId, out int remGuards);
@@ -1738,11 +1846,20 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // 2. Barra de Boss Orbital (Dreadnought Capitânia) no topo-centro (desloca abaixo se Banner Superior de Abate estiver ativo!)
+            // 2. Barra de Boss Orbital (Dreadnought Capitânia) no topo-centro (desloca abaixo se Banner Superior de Abate ou Faixa Tática estiver ativo!)
             if (_bossTopWrap != null)
             {
                 bool killActive = _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
-                _bossTopWrap.style.top = killActive ? 202 : 118;
+                float bossTop = killActive ? 202f : 118f;
+                if (_cosmicTacticalStrip != null && _cosmicTacticalStrip.style.display == DisplayStyle.Flex)
+                {
+                    float stripH = _cosmicTacticalStrip.resolvedStyle.height;
+                    float stripClear = (!float.IsNaN(stripH) && stripH > 20f)
+                        ? (_lastCosmicTacticalStripTop + stripH + 8f)
+                        : (_lastCosmicTacticalStripTop + 68f);
+                    bossTop = Mathf.Max(bossTop, stripClear);
+                }
+                _bossTopWrap.style.top = bossTop;
             }
             if (_bossBarCard != null)
             {
@@ -1750,7 +1867,7 @@ namespace PlanetDiscover.Presentation.UI
                 _bossBarCard.style.display = showBoss ? DisplayStyle.Flex : DisplayStyle.None;
                 if (showBoss)
                 {
-                    _bossNameLbl.text = $"{lockInfo.RoleTag}  {lockInfo.TargetName.ToUpperInvariant()}";
+                    _bossNameLbl.text = $"{lockInfo.RoleTag}  {(lockInfo.TargetName ?? "").ToUpperInvariant()}";
                     _bossMetaLbl.text = LocalizationCatalog.T(
                         $"ESCUDO {lockInfo.Shield:0}/{lockInfo.MaxShield:0}  ·  CASCO {lockInfo.Hp:0}/{lockInfo.MaxHp:0}  ·  {lockInfo.DistanceMeters:0} m",
                         $"SHIELD {lockInfo.Shield:0}/{lockInfo.MaxShield:0}  ·  HULL {lockInfo.Hp:0}/{lockInfo.MaxHp:0}  ·  {lockInfo.DistanceMeters:0} m");
@@ -1998,25 +2115,36 @@ namespace PlanetDiscover.Presentation.UI
             if (!_isBuilt || !_isVisible) return;
 
             var kb = Keyboard.current;
-            if (kb != null && kb.uKey.wasPressedThisFrame && !GameInputBindings.IsTextInputFocused())
+            if (kb != null && kb.uKey.wasPressedThisFrame && !_starMapExpandedOpen && !GameInputBindings.IsTextInputFocused())
             {
                 if (IsPropulsionModalOpen || !UIInputBlocker.IsModalOpen)
                     TogglePropulsionModal();
             }
-            if (kb != null && kb.jKey.wasPressedThisFrame && !GameInputBindings.IsTextInputFocused())
+            if (kb != null && kb.jKey.wasPressedThisFrame && !_starMapExpandedOpen && !GameInputBindings.IsTextInputFocused())
             {
                 if (_bountiesDrawerOpen || !UIInputBlocker.IsModalOpen)
                     ToggleBountiesDrawer();
             }
 
             RefreshNow();
-            _propulsionControl?.TickPlasma(Time.unscaledDeltaTime);
-            _uniqueSkillUxOverlay?.Sync(Time.unscaledDeltaTime);
+            float unscaledDt = Time.unscaledDeltaTime;
+            _propulsionControl?.TickPlasma(unscaledDt);
+            _uniqueSkillUxOverlay?.Sync(unscaledDt);
             bool suppressSm = ShouldSuppressSpaceMonsterOverlay();
             _spaceMonsterSkillUxOverlay?.SetVisible(!suppressSm);
             if (!suppressSm)
-                _spaceMonsterSkillUxOverlay?.Sync(Time.unscaledDeltaTime, _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible);
+                _spaceMonsterSkillUxOverlay?.Sync(unscaledDt, _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible);
             RefreshSpaceMonsterDebuffScreenFx(suppressSm);
+            TickSpaceLootToasts(unscaledDt);
+            if (_bountiesDrawerOpen && !_starMapExpandedOpen)
+            {
+                _bountyTimerTickAccum += unscaledDt;
+                if (_bountyTimerTickAccum >= 0.5f)
+                {
+                    _bountyTimerTickAccum = 0f;
+                    RefreshActiveBountyCountdownLabels();
+                }
+            }
         }
 
         private void RefreshSpaceMonsterDebuffScreenFx(bool suppressed)
@@ -2100,7 +2228,18 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             _missileBtnPointerId = -1;
+            _laserBtnPointerId = -1;
+            _laserPointerHoldUsed = false;
             _flightCtrl?.SetHudMissileHeld(false);
+            _flightCtrl?.SetHudContinuousLaserHold(false);
+            UIInputBlocker.SetModalOpen("SpaceStarAtlasModal", false);
+            ClearSpaceLootToasts();
+            _lootToastStrip = null;
+            _lootToastHeaderLbl = null;
+            _lootToastItemsRoot = null;
+            _activeBountyTimerLabels.Clear();
+            _cachedBountiesById.Clear();
+            _cachedXpDock = null;
             _rwrFxRoot = null;
             _storyHudCard = null;
             _missileLockStageRoot = null;
@@ -2186,6 +2325,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HandleInvulnSettingsChanged()
         {
+            _lastHudLang = (GameLanguage)(-1);
             RefreshInvulnerableBadge();
         }
 
@@ -3451,7 +3591,7 @@ namespace PlanetDiscover.Presentation.UI
             for (int f = 0; f < 3; f++)
             {
                 var capturedOrder = orderEnums[f];
-                var fb = CreateHudButton(orderLabels[f], new Color(0.05f, 0.12f, 0.24f, 0.92f));
+                var fb = CreateHudButton(orderLabels[f], new Color(0.055f, 0.055f, 0.062f, 0.92f));
                 fb.name = "SpaceFleetOrderBtn_" + capturedOrder;
                 fb.style.flexGrow = 1;
                 fb.style.flexBasis = 0;
@@ -3576,10 +3716,14 @@ namespace PlanetDiscover.Presentation.UI
                         return;
                     }
                     UIInputBlocker.SwallowPointer();
-                    if (capturedId == MothershipSkillId.LaserTwin && _flightCtrl != null && _flightCtrl.IsDualLaserBeamActive)
+                    if (capturedId == MothershipSkillId.LaserTwin)
                     {
-                        RefreshNow();
-                        return;
+                        if (_laserPointerHoldUsed || (_flightCtrl != null && _flightCtrl.IsDualLaserBeamActive))
+                        {
+                            _laserPointerHoldUsed = false;
+                            RefreshNow();
+                            return;
+                        }
                     }
                     _flightCtrl?.TriggerShipSkill(capturedId);
                     RefreshNow();
@@ -3608,11 +3752,37 @@ namespace PlanetDiscover.Presentation.UI
                         if (evt.button == 0)
                         {
                             UIInputBlocker.SwallowPointer();
+                            _laserBtnPointerId = evt.pointerId;
+                            _laserPointerHoldUsed = true;
+                            btn.CapturePointer(evt.pointerId);
                             _flightCtrl?.SetHudContinuousLaserHold(true);
                         }
+                    }, TrickleDown.TrickleDown);
+                    btn.RegisterCallback<PointerUpEvent>(evt =>
+                    {
+                        if (_laserBtnPointerId == evt.pointerId && evt.button == 0)
+                        {
+                            if (btn.HasPointerCapture(evt.pointerId))
+                                btn.ReleasePointer(evt.pointerId);
+                            _laserBtnPointerId = -1;
+                            _flightCtrl?.SetHudContinuousLaserHold(false);
+                        }
+                    }, TrickleDown.TrickleDown);
+                    btn.RegisterCallback<PointerCancelEvent>(evt =>
+                    {
+                        if (btn.HasPointerCapture(evt.pointerId))
+                            btn.ReleasePointer(evt.pointerId);
+                        _laserBtnPointerId = -1;
+                        _flightCtrl?.SetHudContinuousLaserHold(false);
+                    }, TrickleDown.TrickleDown);
+                    btn.RegisterCallback<PointerCaptureOutEvent>(evt =>
+                    {
+                        if (_laserBtnPointerId == evt.pointerId)
+                        {
+                            _laserBtnPointerId = -1;
+                            _flightCtrl?.SetHudContinuousLaserHold(false);
+                        }
                     });
-                    btn.RegisterCallback<PointerUpEvent>(_ => _flightCtrl?.SetHudContinuousLaserHold(false));
-                    btn.RegisterCallback<PointerCancelEvent>(_ => _flightCtrl?.SetHudContinuousLaserHold(false));
                 }
                 else if (capturedId == MothershipSkillId.MissileSalvo)
                 {
@@ -3660,8 +3830,12 @@ namespace PlanetDiscover.Presentation.UI
                 });
                 btn.RegisterCallback<PointerLeaveEvent>(_ =>
                 {
-                    if (capturedId == MothershipSkillId.LaserTwin)
+                    if (capturedId == MothershipSkillId.LaserTwin
+                        && (_laserBtnPointerId < 0 || !btn.HasPointerCapture(_laserBtnPointerId)))
+                    {
+                        _laserBtnPointerId = -1;
                         _flightCtrl?.SetHudContinuousLaserHold(false);
+                    }
                     else if (capturedId == MothershipSkillId.MissileSalvo
                         && (_missileBtnPointerId < 0 || !btn.HasPointerCapture(_missileBtnPointerId)))
                     {
@@ -3890,6 +4064,7 @@ namespace PlanetDiscover.Presentation.UI
                 onOpenSettings: () => _onOpenSettings?.Invoke(),
                 onClosed: () => _flightCtrl?.NotifySpaceFlightTutorialClosed());
             BuildCosmicTacticalStripAndModals();
+            BuildSpaceLootToastStrip();
             // Mantém o alarme RWR acima da camada tática, warning pill, radar e doca de habilidades
             _rwrFxRoot?.BringToFront();
             _propulsionControl?.ModalScrim?.BringToFront();
@@ -3953,16 +4128,16 @@ namespace PlanetDiscover.Presentation.UI
             _cosmicTacticalAlertLbl.style.display = DisplayStyle.None;
             _cosmicTacticalStrip.Add(_cosmicTacticalAlertLbl);
 
-            // 2. Gaveta compacta de Contratos Espaciais ([J])
+            // 2. Gaveta compacta de Contratos Espaciais ([J]) — abaixo do XP dock + badge de invulnerabilidade (y:8..160)
             _bountiesDrawer = CreateGlassPanel();
             _bountiesDrawer.name = "SpaceBountiesDrawer";
             _bountiesDrawer.style.position = Position.Absolute;
-            _bountiesDrawer.style.top = 58;
+            _bountiesDrawer.style.top = 162;
             _bountiesDrawer.style.left = 18;
             _bountiesDrawer.style.width = 352;
             _bountiesDrawer.style.maxHeight = 472;
-            _bountiesDrawer.style.paddingLeft = 14; _bountiesDrawer.style.paddingRight = 14;
-            _bountiesDrawer.style.paddingTop = 12; _bountiesDrawer.style.paddingBottom = 12;
+            _bountiesDrawer.style.paddingLeft = 18; _bountiesDrawer.style.paddingRight = 18;
+            _bountiesDrawer.style.paddingTop = 16; _bountiesDrawer.style.paddingBottom = 16;
             _bountiesDrawer.style.overflow = Overflow.Hidden;
             SetBorder(_bountiesDrawer, 1.3f, new Color(0.28f, 0.94f, 0.80f, 0.84f));
             _bountiesDrawer.style.display = DisplayStyle.None;
@@ -3976,18 +4151,18 @@ namespace PlanetDiscover.Presentation.UI
             var bntTitleRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
             var bntIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/SpaceCombat/Icons/icon_space_mission_bounty", 16f, "bnt_hdr_icon");
             if (bntIcon != null) { bntIcon.style.marginRight = 5; bntTitleRow.Add(bntIcon); }
-            var bntTitle = new Label(LocalizationCatalog.T("CONTRATOS ESPACIAIS [J]", "SPACE BOUNTIES [J]"));
-            bntTitle.style.fontSize = 12;
-            bntTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            bntTitle.style.color = new Color(0.46f, 0.98f, 0.86f);
-            bntTitleRow.Add(bntTitle);
+            _bountiesTitleLbl = new Label(LocalizationCatalog.T("CONTRATOS ESPACIAIS [J]", "SPACE BOUNTIES [J]"));
+            _bountiesTitleLbl.style.fontSize = 12;
+            _bountiesTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _bountiesTitleLbl.style.color = new Color(0.46f, 0.98f, 0.86f);
+            bntTitleRow.Add(_bountiesTitleLbl);
             bntHdr.Add(bntTitleRow);
             var bntActions = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            var refreshBntBtn = CreateHudButton(LocalizationCatalog.T("ATUALIZAR", "REFRESH"), new Color(0.08f, 0.28f, 0.36f, 0.95f));
-            refreshBntBtn.style.height = 22;
-            refreshBntBtn.style.fontSize = 9;
-            refreshBntBtn.style.marginRight = 4;
-            refreshBntBtn.clicked += () =>
+            _bountiesRefreshBtn = CreateHudButton(LocalizationCatalog.T("ATUALIZAR", "REFRESH"), new Color(0.08f, 0.28f, 0.36f, 0.95f));
+            _bountiesRefreshBtn.style.height = 22;
+            _bountiesRefreshBtn.style.fontSize = 9;
+            _bountiesRefreshBtn.style.marginRight = 4;
+            _bountiesRefreshBtn.clicked += () =>
             {
                 UIInputBlocker.SwallowPointer();
                 _flightCtrl?.RefreshSpaceBounties(syncRemote: true);
@@ -3999,13 +4174,13 @@ namespace PlanetDiscover.Presentation.UI
             closeBntBtn.style.paddingLeft = 2; closeBntBtn.style.paddingRight = 2;
             var closeBntIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/PlanetaryConquest/Icons/icon_pc_close", 13f, "bnt_close_icon");
             if (closeBntIcon != null) closeBntBtn.Add(closeBntIcon);
-            else closeBntBtn.text = "✕";
+            else closeBntBtn.text = "X";
             closeBntBtn.clicked += () =>
             {
                 UIInputBlocker.SwallowPointer();
                 CloseBountiesDrawer();
             };
-            bntActions.Add(refreshBntBtn);
+            bntActions.Add(_bountiesRefreshBtn);
             bntActions.Add(closeBntBtn);
             bntHdr.Add(bntActions);
             _bountiesDrawer.Add(bntHdr);
@@ -4019,6 +4194,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _bountiesListScroll = new ScrollView(ScrollViewMode.Vertical);
             _bountiesListScroll.style.flexGrow = 1;
+            _bountiesListScroll.style.minHeight = 0;
             _bountiesListScroll.style.maxHeight = 360;
             _bountiesDrawer.Add(_bountiesListScroll);
 
@@ -4032,20 +4208,20 @@ namespace PlanetDiscover.Presentation.UI
                 bFrame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
                 bFrame.style.unitySliceLeft = 148; bFrame.style.unitySliceRight = 148;
                 bFrame.style.unitySliceTop = 128; bFrame.style.unitySliceBottom = 128;
-                bFrame.style.unitySliceScale = 0.28f;
-                _bountiesDrawer.Add(bFrame);
+                bFrame.style.unitySliceScale = 0.12f;
+                _bountiesDrawer.Insert(0, bFrame);
             }
 
-            // 2b. Gaveta rápida de Troca de Nave no Espaço
+            // 2b. Gaveta rápida de Troca de Nave no Espaço — abaixo do XP dock + badge de invulnerabilidade (y:8..160)
             _shipSwapDrawer = CreateGlassPanel();
             _shipSwapDrawer.name = "SpaceQuickShipSwapDrawer";
             _shipSwapDrawer.style.position = Position.Absolute;
-            _shipSwapDrawer.style.top = 58;
+            _shipSwapDrawer.style.top = 162;
             _shipSwapDrawer.style.left = 18;
             _shipSwapDrawer.style.width = 340;
             _shipSwapDrawer.style.maxHeight = 420;
-            _shipSwapDrawer.style.paddingLeft = 14; _shipSwapDrawer.style.paddingRight = 14;
-            _shipSwapDrawer.style.paddingTop = 12; _shipSwapDrawer.style.paddingBottom = 12;
+            _shipSwapDrawer.style.paddingLeft = 18; _shipSwapDrawer.style.paddingRight = 18;
+            _shipSwapDrawer.style.paddingTop = 16; _shipSwapDrawer.style.paddingBottom = 16;
             _shipSwapDrawer.style.overflow = Overflow.Hidden;
             SetBorder(_shipSwapDrawer, 1.3f, new Color(0.42f, 0.82f, 1.00f, 0.86f));
             _shipSwapDrawer.style.display = DisplayStyle.None;
@@ -4059,11 +4235,11 @@ namespace PlanetDiscover.Presentation.UI
             var swTitleRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
             var swIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/SpaceCombat/Icons/icon_space_ship_swap", 16f, "sw_hdr_icon");
             if (swIcon != null) { swIcon.style.marginRight = 5; swTitleRow.Add(swIcon); }
-            var swTitle = new Label(LocalizationCatalog.T("TROCA RÁPIDA DE NAVE", "QUICK SHIP SWAP"));
-            swTitle.style.fontSize = 12;
-            swTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            swTitle.style.color = new Color(0.56f, 0.90f, 1.00f);
-            swTitleRow.Add(swTitle);
+            _shipSwapTitleLbl = new Label(LocalizationCatalog.T("TROCA RÁPIDA DE NAVE", "QUICK SHIP SWAP"));
+            _shipSwapTitleLbl.style.fontSize = 12;
+            _shipSwapTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _shipSwapTitleLbl.style.color = new Color(0.56f, 0.90f, 1.00f);
+            swTitleRow.Add(_shipSwapTitleLbl);
             swHdr.Add(swTitleRow);
             var closeSwBtn = CreateHudButton("", new Color(0.26f, 0.10f, 0.14f, 0.95f));
             closeSwBtn.style.height = 22;
@@ -4071,7 +4247,7 @@ namespace PlanetDiscover.Presentation.UI
             closeSwBtn.style.paddingLeft = 2; closeSwBtn.style.paddingRight = 2;
             var closeSwIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/PlanetaryConquest/Icons/icon_pc_close", 13f, "sw_close_icon");
             if (closeSwIcon != null) closeSwBtn.Add(closeSwIcon);
-            else closeSwBtn.text = "✕";
+            else closeSwBtn.text = "X";
             closeSwBtn.clicked += () =>
             {
                 UIInputBlocker.SwallowPointer();
@@ -4082,6 +4258,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _shipSwapListScroll = new ScrollView(ScrollViewMode.Vertical);
             _shipSwapListScroll.style.flexGrow = 1;
+            _shipSwapListScroll.style.minHeight = 0;
             _shipSwapListScroll.style.maxHeight = 340;
             _shipSwapDrawer.Add(_shipSwapListScroll);
 
@@ -4094,8 +4271,8 @@ namespace PlanetDiscover.Presentation.UI
                 swFrame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
                 swFrame.style.unitySliceLeft = 148; swFrame.style.unitySliceRight = 148;
                 swFrame.style.unitySliceTop = 128; swFrame.style.unitySliceBottom = 128;
-                swFrame.style.unitySliceScale = 0.28f;
-                _shipSwapDrawer.Add(swFrame);
+                swFrame.style.unitySliceScale = 0.12f;
+                _shipSwapDrawer.Insert(0, swFrame);
             }
 
             // 3. Modal de Vitória / Derrota dos Atos Cósmicos II–X
@@ -4111,8 +4288,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var card = CreateGlassPanel();
             card.style.width = 580;
-            card.style.paddingLeft = 28; card.style.paddingRight = 28;
-            card.style.paddingTop = 24; card.style.paddingBottom = 24;
+            card.style.paddingLeft = 38; card.style.paddingRight = 38;
+            card.style.paddingTop = 32; card.style.paddingBottom = 28;
             card.style.alignItems = Align.Center;
             card.style.overflow = Overflow.Hidden;
             SetBorder(card, 2f, new Color(1.00f, 0.80f, 0.30f, 0.94f));
@@ -4140,7 +4317,7 @@ namespace PlanetDiscover.Presentation.UI
                 rFrame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
                 rFrame.style.unitySliceLeft = 286; rFrame.style.unitySliceRight = 286;
                 rFrame.style.unitySliceTop = 240; rFrame.style.unitySliceBottom = 240;
-                rFrame.style.unitySliceScale = 0.24f;
+                rFrame.style.unitySliceScale = 0.12f;
                 card.Add(rFrame);
             }
 
@@ -4212,7 +4389,7 @@ namespace PlanetDiscover.Presentation.UI
             };
             btnRow.Add(_cosmicActSummaryRetryBtn);
 
-            _cosmicActSummaryMothershipBtn = CreateHudButton(LocalizationCatalog.T("VOLTAR A NAVE-MAE", "RETURN TO MOTHERSHIP"), new Color(0.08f, 0.30f, 0.44f, 0.98f));
+            _cosmicActSummaryMothershipBtn = CreateHudButton(LocalizationCatalog.T("VOLTAR À NAVE-MÃE", "RETURN TO MOTHERSHIP"), new Color(0.08f, 0.30f, 0.44f, 0.98f));
             _cosmicActSummaryMothershipBtn.name = "CosmicSummaryBtnMotherShip";
             _cosmicActSummaryMothershipBtn.style.height = 38;
             _cosmicActSummaryMothershipBtn.style.marginBottom = 6;
@@ -4237,7 +4414,19 @@ namespace PlanetDiscover.Presentation.UI
                 && !storyHudVisible;
             _cosmicTacticalStrip.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) return;
-            _cosmicTacticalStrip.style.top = 56;
+
+            float stripTop = 56f;
+            if (_autopilotPill != null && _autopilotPill.style.display == DisplayStyle.Flex)
+            {
+                float autoTop = _autopilotPill.resolvedStyle.top;
+                float autoH = _autopilotPill.resolvedStyle.height;
+                float autoClear = (!float.IsNaN(autoTop) && !float.IsNaN(autoH) && autoH > 12f)
+                    ? (autoTop + autoH + 8f)
+                    : 92f;
+                stripTop = Mathf.Max(stripTop, autoClear);
+            }
+            _lastCosmicTacticalStripTop = stripTop;
+            _cosmicTacticalStrip.style.top = stripTop;
 
             bool en = AtlasEnglish;
             var act = _flightCtrl.ActiveCosmicStoryAct;
@@ -4310,11 +4499,32 @@ namespace PlanetDiscover.Presentation.UI
             Action onNextAct = (evt.IsVictory && _session != null)
                 ? (Action)HandleCaptainNextActRequested
                 : null;
+            Action onRetry = (!evt.IsVictory && _flightCtrl != null && !string.IsNullOrEmpty(evt.ActId))
+                ? (Action)(() =>
+                {
+                    if (CaptainMissionModalOverlay.IsAnyOpen)
+                        CaptainMissionModalOverlay.EnsureInstance().Close();
+                    _flightCtrl?.StartCosmicStoryAct(evt.ActId);
+                })
+                : null;
+            bool hasMothershipBody = _flightCtrl?.PhysicsWorld?.GetBody(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId) != null;
+            Action onFlyToMothership = (_flightCtrl != null && !_flightCtrl.IsDockedAtPlanetaryMothership && hasMothershipBody)
+                ? (Action)(() =>
+                {
+                    if (CaptainMissionModalOverlay.IsAnyOpen)
+                        CaptainMissionModalOverlay.EnsureInstance().Close();
+                    ActivateStarMapBody(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
+                })
+                : null;
+            Action onAbortOnClose = () => _flightCtrl?.AbortCosmicStoryBattle();
             CaptainMissionModalOverlay.EnsureInstance().Open(
                 evt,
                 onBoardMothership,
                 onNextAct,
-                () => SyncPickAreas(_isVisible));
+                () => SyncPickAreas(_isVisible),
+                onRetry: onRetry,
+                onFlyToMothership: onFlyToMothership,
+                onAbortOnClose: onAbortOnClose);
         }
 
         private void HandleCaptainBoardMothershipRequested()
@@ -4351,6 +4561,7 @@ namespace PlanetDiscover.Presentation.UI
             if (CaptainMissionModalOverlay.IsAnyOpen || _pendingCaptainCompletionEvt != null) return;
             if (summary == null || !_isBuilt || _cosmicActSummaryBackdrop == null) return;
             _lastCosmicActSummary = summary;
+            _cosmicActSummaryOpen = true;
             bool en = AtlasEnglish;
 
             _cosmicActSummaryTitleLbl.text = summary.Victory
@@ -4382,8 +4593,11 @@ namespace PlanetDiscover.Presentation.UI
             }
             _cosmicActSummaryRetryBtn.style.display = summary.Victory ? DisplayStyle.None : DisplayStyle.Flex;
 
-            _cosmicActSummaryBackdrop.style.display = DisplayStyle.Flex;
-            _cosmicActSummaryBackdrop.BringToFront();
+            if (!_starMapExpandedOpen)
+            {
+                _cosmicActSummaryBackdrop.style.display = DisplayStyle.Flex;
+                _cosmicActSummaryBackdrop.BringToFront();
+            }
             UIInputBlocker.SetModalOpen("SpaceCosmicActSummaryModal", true);
             GameCursorTheme.SetUiPointerRequired("SpaceCosmicActSummaryModal", true);
             SyncPickAreas(true);
@@ -4391,6 +4605,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void CloseCosmicActSummaryModal()
         {
+            _cosmicActSummaryOpen = false;
             if (_cosmicActSummaryBackdrop != null)
                 _cosmicActSummaryBackdrop.style.display = DisplayStyle.None;
             UIInputBlocker.SetModalOpen("SpaceCosmicActSummaryModal", false);
@@ -4418,9 +4633,11 @@ namespace PlanetDiscover.Presentation.UI
         private void CloseBountiesDrawer()
         {
             _bountiesDrawerOpen = false;
+            _activeBountyTimerLabels.Clear();
             if (_bountiesDrawer != null)
                 _bountiesDrawer.style.display = DisplayStyle.None;
             GameCursorTheme.SetUiPointerRequired("SpaceBountiesDrawer", false);
+            SyncPickAreas(_isVisible);
         }
 
         private void ToggleShipSwapDrawer()
@@ -4445,6 +4662,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_shipSwapDrawer != null)
                 _shipSwapDrawer.style.display = DisplayStyle.None;
             GameCursorTheme.SetUiPointerRequired("SpaceQuickShipSwapDrawer", false);
+            SyncPickAreas(_isVisible);
         }
 
         private void RefreshShipSwapDrawer()
@@ -4526,9 +4744,35 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static string FormatBountyCountdown(SpaceBountyContract c, out bool urgent)
+        {
+            float rem = c != null && c.TimeLimitSeconds > 0f
+                ? Mathf.Max(0f, c.TimeLimitSeconds - c.ElapsedSeconds)
+                : 0f;
+            urgent = c != null && c.TimeLimitSeconds > 0f && rem < 60f;
+            int totalSec = Mathf.CeilToInt(rem);
+            int mins = totalSec / 60;
+            int secs = totalSec % 60;
+            return $"{mins:00}:{secs:00}";
+        }
+
+        private void RefreshActiveBountyCountdownLabels()
+        {
+            for (int i = 0; i < _activeBountyTimerLabels.Count; i++)
+            {
+                var entry = _activeBountyTimerLabels[i];
+                if (entry.Contract == null || entry.TimerLbl == null) continue;
+                entry.TimerLbl.text = FormatBountyCountdown(entry.Contract, out bool urgent);
+                entry.TimerLbl.style.color = urgent
+                    ? new Color(1.00f, 0.42f, 0.36f)
+                    : new Color(0.56f, 0.92f, 1.00f);
+            }
+        }
+
         private void RefreshBountiesDrawer()
         {
             if (_bountiesListScroll == null || _flightCtrl == null) return;
+            var lang = GameSettingsManager.CurrentLanguage;
             bool en = AtlasEnglish;
             var board = _flightCtrl.ActiveBountyBoard;
             var evt = _flightCtrl.ActiveSectorEvent;
@@ -4537,17 +4781,87 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _bountiesEventBannerLbl.text = evt != null
                     ? $"{(en ? evt.TitleEn : evt.TitlePt)}: {(en ? evt.DescriptionEn : evt.DescriptionPt)}"
-                    : (en ? "No active sector event." : "Nenhum evento de setor ativo.");
+                    : LocalizationCatalog.T("Nenhum evento de setor ativo.", "No active sector event.", lang);
             }
 
             _bountiesListScroll.Clear();
+            _activeBountyTimerLabels.Clear();
             if (board == null) return;
             board.EnsureInitialized();
 
+            var shownCompletedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             for (int i = 0; i < board.ActiveBounties.Count; i++)
-                _bountiesListScroll.Add(BuildBountyRowCard(board.ActiveBounties[i], isActive: true, en));
+            {
+                var c = board.ActiveBounties[i];
+                if (c != null && !string.IsNullOrEmpty(c.BountyId))
+                    _cachedBountiesById[c.BountyId] = c;
+                _bountiesListScroll.Add(BuildBountyRowCard(c, isActive: true, en));
+            }
             for (int i = 0; i < board.AvailableBounties.Count; i++)
-                _bountiesListScroll.Add(BuildBountyRowCard(board.AvailableBounties[i], isActive: false, en));
+            {
+                var c = board.AvailableBounties[i];
+                if (c == null) continue;
+                if (!string.IsNullOrEmpty(c.BountyId))
+                    _cachedBountiesById[c.BountyId] = c;
+                if (c.Status == SpaceBountyStatus.Completed && !string.IsNullOrEmpty(c.BountyId))
+                    shownCompletedIds.Add(c.BountyId);
+                _bountiesListScroll.Add(BuildBountyRowCard(c, isActive: false, en));
+            }
+
+            // Include today's completed bounties even after removal from ActiveBounties
+            if (board.CompletedBountyIds != null && board.CompletedBountyIds.Count > 0)
+            {
+                var todayCompleted = new List<SpaceBountyContract>();
+                int pilotLv = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                    ? Mathf.Max(1, _session.PlayerSquad[0].Level)
+                    : 1;
+                var generatedToday = board.SeedDayKey != 0
+                    ? SpaceBountyAndEventSystem.GenerateSectorBounties(pilotLv, board.ChapterOrder, board.SeedDayKey)
+                    : null;
+                if (generatedToday != null)
+                {
+                    for (int g = 0; g < generatedToday.Count; g++)
+                    {
+                        var gc = generatedToday[g];
+                        if (gc != null && !string.IsNullOrEmpty(gc.BountyId) && !_cachedBountiesById.ContainsKey(gc.BountyId))
+                            _cachedBountiesById[gc.BountyId] = gc;
+                    }
+                }
+                for (int k = 0; k < board.CompletedBountyIds.Count; k++)
+                {
+                    string cid = board.CompletedBountyIds[k];
+                    if (string.IsNullOrEmpty(cid) || shownCompletedIds.Contains(cid)) continue;
+                    if (_cachedBountiesById.TryGetValue(cid, out var cached) && cached != null)
+                    {
+                        cached.Status = SpaceBountyStatus.Completed;
+                        if (board.SeedDayKey == 0 || cached.SeedDayKey == 0 || cached.SeedDayKey == board.SeedDayKey)
+                        {
+                            todayCompleted.Add(cached);
+                            shownCompletedIds.Add(cid);
+                        }
+                    }
+                }
+                if (todayCompleted.Count > 0)
+                {
+                    var doneHdrRow = new VisualElement();
+                    doneHdrRow.style.flexDirection = FlexDirection.Row;
+                    doneHdrRow.style.alignItems = Align.Center;
+                    doneHdrRow.style.marginTop = 6;
+                    doneHdrRow.style.marginBottom = 4;
+                    var ck = CosmicUi.CreateInlineImageIcon("Textures/UI/PlanetaryConquest/Icons/icon_pc_check", 12f, "bnt_done_hdr_icon");
+                    if (ck != null) { ck.style.marginRight = 4; doneHdrRow.Add(ck); }
+                    var doneHdrLbl = new Label(LocalizationCatalog.T("CONCLUÍDOS HOJE", "COMPLETED TODAY", lang));
+                    doneHdrLbl.style.fontSize = 9.5f;
+                    doneHdrLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    doneHdrLbl.style.color = new Color(0.46f, 0.98f, 0.72f);
+                    doneHdrRow.Add(doneHdrLbl);
+                    _bountiesListScroll.Add(doneHdrRow);
+
+                    for (int t = 0; t < todayCompleted.Count; t++)
+                        _bountiesListScroll.Add(BuildBountyRowCard(todayCompleted[t], isActive: false, en));
+                }
+            }
         }
 
         private VisualElement BuildBountyRowCard(SpaceBountyContract c, bool isActive, bool en)
@@ -4561,12 +4875,32 @@ namespace PlanetDiscover.Presentation.UI
             SetBorder(card, 1f, isActive ? new Color(0.28f, 0.96f, 0.78f, 0.85f) : new Color(0.28f, 0.62f, 0.86f, 0.45f));
 
             string kindLabel = SpaceBountyAndEventSystem.GetKindLabel(c.Kind, !en);
+            var hdrRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.FlexStart, justifyContent = Justify.SpaceBetween } };
             var hdr = new Label($"[{kindLabel}] {(en ? c.TitleEn : c.TitlePt)}");
             hdr.style.fontSize = 10;
             hdr.style.unityFontStyleAndWeight = FontStyle.Bold;
             hdr.style.color = isActive ? new Color(0.56f, 1.00f, 0.86f) : Color.white;
             hdr.style.whiteSpace = WhiteSpace.Normal;
-            card.Add(hdr);
+            hdr.style.flexGrow = 1;
+            hdr.style.flexShrink = 1;
+            hdr.style.minWidth = 0;
+            hdrRow.Add(hdr);
+
+            if (isActive && c.Status == SpaceBountyStatus.Accepted && c.TimeLimitSeconds > 0f)
+            {
+                var timerLbl = new Label(FormatBountyCountdown(c, out bool urgent));
+                timerLbl.style.fontSize = 9.5f;
+                timerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                timerLbl.style.color = urgent
+                    ? new Color(1.00f, 0.42f, 0.36f)
+                    : new Color(0.56f, 0.92f, 1.00f);
+                timerLbl.style.flexShrink = 0;
+                timerLbl.style.marginLeft = 6;
+                timerLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                hdrRow.Add(timerLbl);
+                _activeBountyTimerLabels.Add((c, timerLbl));
+            }
+            card.Add(hdrRow);
 
             var desc = new Label(en ? c.DescriptionEn : c.DescriptionPt);
             desc.style.fontSize = 9;
@@ -5352,7 +5686,7 @@ namespace PlanetDiscover.Presentation.UI
             float cw = _container.resolvedStyle.width;
             if (float.IsNaN(cw) || cw < 120f) cw = 1920f;
             float radarLeft = cw - 342f;
-            var xpDock = _container.Q<VisualElement>("SpaceXpTopLeftCrystalDock");
+            var xpDock = GetXpDock();
             bool xpDockVis = xpDock != null && xpDock.style.display != DisplayStyle.None;
             if (xpDockVis)
             {
@@ -5876,9 +6210,12 @@ namespace PlanetDiscover.Presentation.UI
                     if (isDir)
                         _wormholeBannerTitle.text = LocalizationCatalog.T("DOBRA DIRECIONAL LIVRE · RUMO DO PILOTO", "FREE VECTOR WORMHOLE · PILOT HEADING");
                     else if (isBase)
-                        _wormholeBannerTitle.text = LocalizationCatalog.T($"RETORNO QUÂNTICO · PLANETA BASE ({tel.TargetPlanetName.ToUpperInvariant()})", $"QUANTUM RETURN · BASE PLANET ({tel.TargetPlanetName.ToUpperInvariant()})");
+                    {
+                        string targetUpper = (tel.TargetPlanetName ?? "").ToUpperInvariant();
+                        _wormholeBannerTitle.text = LocalizationCatalog.T($"RETORNO QUÂNTICO · PLANETA BASE ({targetUpper})", $"QUANTUM RETURN · BASE PLANET ({targetUpper})");
+                    }
                     else
-                        _wormholeBannerTitle.text = LocalizationCatalog.T($"SALTO QUÂNTICO · {tel.TargetPlanetName.ToUpperInvariant()}", $"QUANTUM JUMP · {tel.TargetPlanetName.ToUpperInvariant()}");
+                        _wormholeBannerTitle.text = LocalizationCatalog.T($"SALTO QUÂNTICO · {(tel.TargetPlanetName ?? "").ToUpperInvariant()}", $"QUANTUM JUMP · {(tel.TargetPlanetName ?? "").ToUpperInvariant()}");
                 }
                 if (_wormholeBannerMetric != null)
                 {
@@ -6106,9 +6443,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (showEscapeBanner)
                 {
                     string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
+                    string bhTitleUpper = (tel.NearestBlackHoleName ?? "").ToUpperInvariant();
                     _bhEscapeBannerTitle.text = LocalizationCatalog.T(
-                        $"{tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0} m/s²",
-                        $"{tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0} m/s²");
+                        $"{bhTitleUpper} · MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0} m/s²",
+                        $"{bhTitleUpper} · MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0} m/s²");
                     _bhEscapeBannerSub.text = LocalizationCatalog.T(
                         "FUGA IMPOSSÍVEL POR MOTORES — APERTE [TAB] (DOBRA ESPACIAL) PARA ROMPER A SINGULARIDADE!",
                         "CONVENTIONAL ENGINES TRAPPED — PRESS [TAB] (SPACE WARP) TO BREAK FREE!");
@@ -6532,6 +6870,378 @@ namespace PlanetDiscover.Presentation.UI
             Color rim = Color.Lerp(crimson, amber, t01 * 0.28f);
             SetBorder(_shipCollisionFlashBorder, borderWidth, rim);
             _shipCollisionFlashBorder.style.opacity = intensity;
+        }
+
+        private void RefreshDynamicLanguageChrome(GameLanguage lang)
+        {
+            if (_fleetOrderBtns != null && _fleetOrderBtns.Length >= 3)
+            {
+                if (_fleetOrderBtns[0] != null)
+                    _fleetOrderBtns[0].text = LocalizationCatalog.T("[F1] FOGO", "[F1] FOCUS", lang);
+                if (_fleetOrderBtns[1] != null)
+                    _fleetOrderBtns[1].text = LocalizationCatalog.T("[F2] ESCOLTA", "[F2] ESCORT", lang);
+                if (_fleetOrderBtns[2] != null)
+                    _fleetOrderBtns[2].text = LocalizationCatalog.T("[F3] ATAQUE", "[F3] ATTACK", lang);
+            }
+            if (_bountiesTitleLbl != null)
+                _bountiesTitleLbl.text = LocalizationCatalog.T("CONTRATOS ESPACIAIS [J]", "SPACE BOUNTIES [J]", lang);
+            if (_bountiesRefreshBtn != null)
+                _bountiesRefreshBtn.text = LocalizationCatalog.T("ATUALIZAR", "REFRESH", lang);
+            if (_shipSwapTitleLbl != null)
+                _shipSwapTitleLbl.text = LocalizationCatalog.T("TROCA RÁPIDA DE NAVE", "QUICK SHIP SWAP", lang);
+            if (_cosmicActSummaryRetryBtn != null)
+                _cosmicActSummaryRetryBtn.text = LocalizationCatalog.T("TENTAR NOVAMENTE", "RETRY ACT", lang);
+            if (_cosmicActSummaryMothershipBtn != null)
+                _cosmicActSummaryMothershipBtn.text = LocalizationCatalog.T("VOLTAR À NAVE-MÃE", "RETURN TO MOTHERSHIP", lang);
+            if (_cosmicActSummaryFlyBtn != null)
+            {
+                bool en = !LocalizationCatalog.IsPortuguese(lang);
+                if (_lastCosmicActSummary != null && _lastCosmicActSummary.Victory && !string.IsNullOrEmpty(_lastCosmicActSummary.RevealedPlanetId))
+                {
+                    string destName = en ? _lastCosmicActSummary.RevealedPlanetNameEn : _lastCosmicActSummary.RevealedPlanetNamePt;
+                    string labelDest = string.IsNullOrEmpty(destName) ? _lastCosmicActSummary.RevealedPlanetId : destName.ToUpperInvariant();
+                    _cosmicActSummaryFlyBtn.text = en ? $"FLY TO {labelDest}" : $"VOAR PARA {labelDest}";
+                }
+                else
+                {
+                    _cosmicActSummaryFlyBtn.text = LocalizationCatalog.T("VOAR PARA PLANETA", "FLY TO PLANET", lang);
+                }
+            }
+            if (_cosmicActSummaryOpen && _lastCosmicActSummary != null)
+                HandleCosmicActSummaryReady(_lastCosmicActSummary);
+            if (_bountiesDrawerOpen)
+                RefreshBountiesDrawer();
+            if (_shipSwapDrawerOpen)
+                RefreshShipSwapDrawer();
+            RefreshLootToastLanguage(lang);
+        }
+
+        private void BuildSpaceLootToastStrip()
+        {
+            if (_container == null) return;
+            _lootToastStrip = new VisualElement { name = "SpaceLootToBagStrip", pickingMode = PickingMode.Ignore };
+            _lootToastStrip.style.position = Position.Absolute;
+            _lootToastStrip.style.right = 18;
+            _lootToastStrip.style.top = 430;
+            _lootToastStrip.style.width = 296;
+            _lootToastStrip.style.maxHeight = 140;
+            _lootToastStrip.style.flexDirection = FlexDirection.Column;
+            _lootToastStrip.style.overflow = Overflow.Hidden;
+            _lootToastStrip.style.paddingLeft = 8;
+            _lootToastStrip.style.paddingRight = 8;
+            _lootToastStrip.style.paddingTop = 5;
+            _lootToastStrip.style.paddingBottom = 5;
+            _lootToastStrip.style.backgroundColor = new Color(0.032f, 0.032f, 0.038f, 0.90f);
+            SetRadius(_lootToastStrip, 7f);
+            SetBorder(_lootToastStrip, 1f, new Color(0.86f, 0.72f, 0.34f, 0.45f));
+            _lootToastStrip.style.display = DisplayStyle.None;
+            _container.Add(_lootToastStrip);
+
+            var hdrRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            hdrRow.style.flexDirection = FlexDirection.Row;
+            hdrRow.style.alignItems = Align.Center;
+            hdrRow.style.marginBottom = 3;
+            hdrRow.style.flexShrink = 0;
+
+            var bagIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/Tabs/tab_inventory_icon", 12f, "loot_strip_bag_icon");
+            if (bagIcon != null)
+            {
+                bagIcon.pickingMode = PickingMode.Ignore;
+                bagIcon.style.marginRight = 5;
+                bagIcon.style.flexShrink = 0;
+                hdrRow.Add(bagIcon);
+            }
+
+            _lootToastHeaderLbl = new Label(SpaceLootLocalizationCatalog.FormatDirectToBagHeader(GameSettingsManager.CurrentLanguage))
+            {
+                name = "SpaceLootStripHeader",
+                pickingMode = PickingMode.Ignore
+            };
+            _lootToastHeaderLbl.style.fontSize = 8.5f;
+            _lootToastHeaderLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _lootToastHeaderLbl.style.color = new Color(0.98f, 0.86f, 0.48f);
+            _lootToastHeaderLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            _lootToastHeaderLbl.style.overflow = Overflow.Hidden;
+            _lootToastHeaderLbl.style.textOverflow = TextOverflow.Ellipsis;
+            _lootToastHeaderLbl.style.flexGrow = 1;
+            _lootToastHeaderLbl.style.minWidth = 0;
+            hdrRow.Add(_lootToastHeaderLbl);
+            _lootToastStrip.Add(hdrRow);
+
+            _lootToastItemsRoot = new VisualElement { name = "SpaceLootStripItems", pickingMode = PickingMode.Ignore };
+            _lootToastItemsRoot.style.flexDirection = FlexDirection.Column;
+            _lootToastItemsRoot.style.flexShrink = 0;
+            _lootToastStrip.Add(_lootToastItemsRoot);
+        }
+
+        /// <summary>
+        /// Exibe cartões compactos de saque espacial enviado direto para a mochila (canto direito y:430..570,
+        /// PickingMode.Ignore, até 4 itens empilhados, fade em ~4.2s, PNGs reais sem Unicode e suporte a 7 idiomas).
+        /// </summary>
+        public void NotifySpaceLootToBag(IReadOnlyList<SpaceLootGrantEntry> entries, string sourceDisplayName)
+        {
+            if (!_isVisible || entries == null || entries.Count == 0) return;
+            EnsureBuilt();
+            if (_lootToastStrip == null || _lootToastItemsRoot == null) return;
+
+            var lang = GameSettingsManager.CurrentLanguage;
+            _lastLootSourceName = string.IsNullOrWhiteSpace(sourceDisplayName) ? string.Empty : sourceDisplayName.Trim();
+            UpdateLootToastHeader(lang);
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.ItemId)) continue;
+                if (entry.AddedToBackpack <= 0 && entry.RoutedToOverflow <= 0) continue;
+
+                while (_lootToastItems.Count >= MaxVisibleSpaceLootToasts)
+                {
+                    var oldest = _lootToastItems[0];
+                    oldest.Root?.RemoveFromHierarchy();
+                    _lootToastItems.RemoveAt(0);
+                }
+
+                var toast = CreateSpaceLootToastItem(entry, lang);
+                _lootToastItems.Add(toast);
+                _lootToastItemsRoot.Insert(0, toast.Root);
+            }
+
+            if (_lootToastItems.Count > 0 && !_starMapExpandedOpen)
+                _lootToastStrip.style.display = DisplayStyle.Flex;
+        }
+
+        private void UpdateLootToastHeader(GameLanguage lang)
+        {
+            _lastLootHeaderLang = lang;
+            if (_lootToastHeaderLbl == null) return;
+            string header = SpaceLootLocalizationCatalog.FormatDirectToBagHeader(lang);
+            _lootToastHeaderLbl.text = string.IsNullOrEmpty(_lastLootSourceName)
+                ? header
+                : $"{header} · {_lastLootSourceName}";
+        }
+
+        private void RefreshLootToastLanguage(GameLanguage lang)
+        {
+            if (_lootToastHeaderLbl != null && lang != _lastLootHeaderLang)
+                UpdateLootToastHeader(lang);
+            for (int i = 0; i < _lootToastItems.Count; i++)
+            {
+                var t = _lootToastItems[i];
+                if (t == null || t.BuiltLang == lang || t.Entry == null) continue;
+                t.BuiltLang = lang;
+                PopulateSpaceLootToastLabels(t, lang);
+            }
+        }
+
+        private SpaceLootToastItem CreateSpaceLootToastItem(SpaceLootGrantEntry entry, GameLanguage lang)
+        {
+            bool hasOverflow = entry.RoutedToOverflow > 0;
+            Color accent = hasOverflow
+                ? new Color(0.95f, 0.64f, 0.22f, 0.90f)
+                : (entry.IsBossUnique
+                    ? new Color(0.98f, 0.80f, 0.30f, 0.92f)
+                    : (entry.IsBlueprint
+                        ? new Color(0.32f, 0.86f, 0.98f, 0.90f)
+                        : ResolveSpaceLootQualityColor(entry.Quality)));
+
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.height = 26;
+            row.style.marginBottom = 2;
+            row.style.paddingLeft = 5;
+            row.style.paddingRight = 5;
+            row.style.backgroundColor = new Color(0.055f, 0.055f, 0.062f, 0.94f);
+            row.style.flexShrink = 0;
+            SetRadius(row, 4f);
+            SetBorder(row, 1f, new Color(accent.r, accent.g, accent.b, 0.65f));
+
+            var iconTex = ResolveSpaceLootIcon(entry);
+            var iconImg = new Image { image = iconTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            iconImg.style.width = 18;
+            iconImg.style.height = 18;
+            iconImg.style.marginRight = 6;
+            iconImg.style.flexShrink = 0;
+            row.Add(iconImg);
+
+            var nameLbl = new Label { pickingMode = PickingMode.Ignore };
+            nameLbl.style.fontSize = 9.5f;
+            nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            nameLbl.style.color = hasOverflow
+                ? new Color(1.00f, 0.90f, 0.72f)
+                : (entry.IsBossUnique
+                    ? new Color(1.00f, 0.90f, 0.46f)
+                    : (entry.IsBlueprint ? new Color(0.68f, 0.96f, 1.00f) : new Color(0.92f, 0.95f, 0.98f)));
+            nameLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            nameLbl.style.overflow = Overflow.Hidden;
+            nameLbl.style.textOverflow = TextOverflow.Ellipsis;
+            nameLbl.style.flexGrow = 1;
+            nameLbl.style.flexShrink = 1;
+            nameLbl.style.minWidth = 0;
+            row.Add(nameLbl);
+
+            var statusLbl = new Label { pickingMode = PickingMode.Ignore };
+            statusLbl.style.fontSize = 9f;
+            statusLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            statusLbl.style.color = new Color(0.48f, 0.96f, 0.72f);
+            statusLbl.style.flexShrink = 0;
+            statusLbl.style.marginLeft = 5;
+            statusLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            row.Add(statusLbl);
+
+            var overflowBadge = new VisualElement { pickingMode = PickingMode.Ignore };
+            overflowBadge.style.flexDirection = FlexDirection.Row;
+            overflowBadge.style.alignItems = Align.Center;
+            overflowBadge.style.flexShrink = 0;
+            overflowBadge.style.marginLeft = 5;
+            overflowBadge.style.paddingLeft = 4;
+            overflowBadge.style.paddingRight = 4;
+            overflowBadge.style.height = 17;
+            overflowBadge.style.backgroundColor = new Color(0.068f, 0.055f, 0.030f, 0.96f);
+            SetRadius(overflowBadge, 3f);
+            SetBorder(overflowBadge, 1f, new Color(0.96f, 0.64f, 0.20f, 0.85f));
+            var warnIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/SpaceCombat/Icons/icon_space_warp_alert", 11f, "loot_overflow_icon");
+            if (warnIcon != null)
+            {
+                warnIcon.pickingMode = PickingMode.Ignore;
+                warnIcon.style.marginRight = 3;
+                overflowBadge.Add(warnIcon);
+            }
+            var overflowLbl = new Label { pickingMode = PickingMode.Ignore };
+            overflowLbl.style.fontSize = 8.5f;
+            overflowLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            overflowLbl.style.color = new Color(1.00f, 0.78f, 0.34f);
+            overflowLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            overflowBadge.Add(overflowLbl);
+            overflowBadge.style.display = hasOverflow ? DisplayStyle.Flex : DisplayStyle.None;
+            row.Add(overflowBadge);
+
+            var item = new SpaceLootToastItem
+            {
+                Root = row,
+                IconImg = iconImg,
+                NameLbl = nameLbl,
+                StatusLbl = statusLbl,
+                OverflowBadge = overflowBadge,
+                OverflowLbl = overflowLbl,
+                Entry = entry,
+                RemainingSeconds = SpaceLootToastDurationSeconds,
+                BuiltLang = lang
+            };
+            PopulateSpaceLootToastLabels(item, lang);
+            return item;
+        }
+
+        private static void PopulateSpaceLootToastLabels(SpaceLootToastItem item, GameLanguage lang)
+        {
+            var e = item.Entry;
+            string itemName = FormatSpaceLootItemName(e, lang);
+            item.NameLbl.text = itemName;
+
+            if (e.AddedToBackpack > 0)
+            {
+                item.StatusLbl.style.display = DisplayStyle.Flex;
+                item.StatusLbl.text = $"+{e.AddedToBackpack}";
+            }
+            else
+            {
+                item.StatusLbl.style.display = DisplayStyle.None;
+            }
+
+            if (e.RoutedToOverflow > 0)
+            {
+                item.OverflowBadge.style.display = DisplayStyle.Flex;
+                item.OverflowLbl.text = $"+{e.RoutedToOverflow}";
+                item.Root.tooltip = SpaceLootLocalizationCatalog.FormatOverflowWarning(lang, e.RoutedToOverflow);
+            }
+            else
+            {
+                item.OverflowBadge.style.display = DisplayStyle.None;
+                item.Root.tooltip = string.Empty;
+            }
+        }
+
+        private static string FormatSpaceLootItemName(SpaceLootGrantEntry entry, GameLanguage lang)
+        {
+            if (entry.IsBlueprint)
+            {
+                var defBp = ItemCatalog.Get(entry.ItemId);
+                string bpName = defBp != null && !string.IsNullOrWhiteSpace(defBp.Name)
+                    ? LocalizationCatalog.TranslateText(defBp.Name, lang)
+                    : entry.ItemId;
+                return SpaceLootLocalizationCatalog.FormatBlueprintObtained(
+                    lang, bpName, unlockedNow: false, overflowed: entry.RoutedToOverflow > 0);
+            }
+            var def = ItemCatalog.Get(entry.ItemId);
+            if (def != null && !string.IsNullOrWhiteSpace(def.Name))
+                return LocalizationCatalog.TranslateText(def.Name, lang);
+            return entry.ItemId;
+        }
+
+        private static Texture2D ResolveSpaceLootIcon(SpaceLootGrantEntry entry)
+        {
+            if (entry.IsBlueprint)
+            {
+                var recipe = ShipForgeBlueprintSystem.GetRecipeByBlueprintId(entry.ItemId);
+                if (recipe != null)
+                {
+                    var bpTex = LoadSpaceArt(ShipForgeBlueprintSystem.ResolveBlueprintIconPath(recipe.Rarity));
+                    if (bpTex != null) return bpTex;
+                }
+                var rareBp = LoadSpaceArt("Textures/UI/ShipForge/icon_blueprint_rare");
+                if (rareBp != null) return rareBp;
+            }
+            var itemTex = SplitCharacterModalPanel.ResolveItemIconTexture(entry.ItemId);
+            if (itemTex != null) return itemTex;
+            return LoadSpaceArt("Textures/UI/Tabs/tab_inventory_icon");
+        }
+
+        private static Color ResolveSpaceLootQualityColor(ItemQuality quality)
+        {
+            switch (quality)
+            {
+                case ItemQuality.Cosmic: return new Color(0.76f, 0.44f, 1.00f);
+                case ItemQuality.Gold:   return new Color(1.00f, 0.82f, 0.30f);
+                case ItemQuality.Silver: return new Color(0.76f, 0.86f, 0.96f);
+                default:                 return new Color(0.32f, 0.78f, 0.56f);
+            }
+        }
+
+        private void TickSpaceLootToasts(float unscaledDt)
+        {
+            if (_lootToastStrip == null || _lootToastItems.Count == 0) return;
+            if (!_isVisible || _starMapExpandedOpen)
+            {
+                _lootToastStrip.style.display = DisplayStyle.None;
+                return;
+            }
+            float dt = Mathf.Clamp(unscaledDt, 0f, 0.1f);
+            for (int i = _lootToastItems.Count - 1; i >= 0; i--)
+            {
+                var t = _lootToastItems[i];
+                t.RemainingSeconds -= dt;
+                if (t.RemainingSeconds <= 0f)
+                {
+                    t.Root?.RemoveFromHierarchy();
+                    _lootToastItems.RemoveAt(i);
+                    continue;
+                }
+                float alpha = t.RemainingSeconds < SpaceLootToastFadeSeconds
+                    ? Mathf.Clamp01(t.RemainingSeconds / SpaceLootToastFadeSeconds)
+                    : 1f;
+                t.Root.style.opacity = alpha;
+            }
+            _lootToastStrip.style.display = _lootToastItems.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        private void ClearSpaceLootToasts()
+        {
+            for (int i = 0; i < _lootToastItems.Count; i++)
+                _lootToastItems[i].Root?.RemoveFromHierarchy();
+            _lootToastItems.Clear();
+            _lootToastItemsRoot?.Clear();
+            if (_lootToastStrip != null)
+                _lootToastStrip.style.display = DisplayStyle.None;
         }
 
         private static string FormatSpaceDistance(float meters)

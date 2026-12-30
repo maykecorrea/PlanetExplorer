@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -35,6 +36,20 @@ namespace PlanetDiscover.Presentation
         private float _shieldAppear01;
         private SpaceShieldFieldVisualState _shieldVisualState;
         private readonly List<(LineRenderer Renderer, Color StartBase, Color EndBase)> _shieldMerkabaLines = new List<(LineRenderer, Color, Color)>(8);
+        private const int ShieldImpactRippleSlots = 4;
+        private readonly Vector4[] _shieldImpactRipples = new Vector4[ShieldImpactRippleSlots];
+        private readonly float[] _shieldImpactAgesSec = new float[ShieldImpactRippleSlots];
+        private readonly float[] _shieldImpactDurationsSec = new float[ShieldImpactRippleSlots];
+        private int _shieldImpactWriteIdx;
+        private float _lastShieldBloomSfxUnscaledTime = -999f;
+        private const float ShieldBloomSfxCooldownSec = 0.28f;
+        private static readonly int[] ShieldImpactPropIds =
+        {
+            Shader.PropertyToID("_ImpactPoint0"),
+            Shader.PropertyToID("_ImpactPoint1"),
+            Shader.PropertyToID("_ImpactPoint2"),
+            Shader.PropertyToID("_ImpactPoint3")
+        };
 
         // --- Rig 3D Sagrado do Campo de Cura ([5] REGEN IA — Flor da Vida / Semente da Vida / Lótus) ---
         private GameObject _sacredHealingRoot;
@@ -72,6 +87,13 @@ namespace PlanetDiscover.Presentation
             _shieldVisualState = default;
             _shieldMerkabaLines.Clear();
             _healingSacredLines.Clear();
+            _shieldImpactWriteIdx = 0;
+            for (int ri = 0; ri < ShieldImpactRippleSlots; ri++)
+            {
+                _shieldImpactRipples[ri] = Vector4.zero;
+                _shieldImpactAgesSec[ri] = 0f;
+                _shieldImpactDurationsSec[ri] = 0f;
+            }
 
             if (_shipVisualPivot == null) return;
 
@@ -279,18 +301,54 @@ namespace PlanetDiscover.Presentation
             _sacredHealingRoot.SetActive(false);
         }
 
-        internal void NotifyShieldImpactPulse(float strength01, bool heavyImpact = false)
+        internal void NotifyShieldImpactPulse(float strength01, bool heavyImpact = false, Vector3? hitWorldPos = null)
         {
             bool overcharged = CombatState != null && CombatState.IsForceFieldOvercharged;
             float shieldHp = CombatState != null ? CombatState.CurrentShieldHp : 0f;
-            if (SpaceShieldFieldVisualRules.RegisterImpactPulse(
+            bool registered = SpaceShieldFieldVisualRules.RegisterImpactPulse(
                 ref _shieldVisualState,
                 strength01,
                 overcharged,
                 shieldHp,
-                heavyImpact))
+                heavyImpact);
+            if (registered)
             {
                 _shieldImpactFlashTimer = Mathf.Max(_shieldImpactFlashTimer, heavyImpact ? 0.42f : 0.24f);
+            }
+
+            // Record localized hit direction in the 4-slot rolling ripple ring buffer (fallback = ship forward)
+            Vector3 localDir;
+            if (_shipForceFieldDome != null && hitWorldPos.HasValue)
+            {
+                Vector3 localHit = _shipForceFieldDome.transform.InverseTransformPoint(hitWorldPos.Value);
+                localDir = localHit.sqrMagnitude > 0.0001f ? localHit.normalized : Vector3.forward;
+            }
+            else if (_shipRoot != null && hitWorldPos.HasValue)
+            {
+                Vector3 delta = hitWorldPos.Value - _shipRoot.transform.position;
+                Vector3 localHit = _shipRoot.transform.InverseTransformDirection(delta);
+                localDir = localHit.sqrMagnitude > 0.0001f ? localHit.normalized : Vector3.forward;
+            }
+            else
+            {
+                localDir = Vector3.forward;
+            }
+
+            int slot = _shieldImpactWriteIdx % ShieldImpactRippleSlots;
+            _shieldImpactWriteIdx = (slot + 1) % ShieldImpactRippleSlots;
+            _shieldImpactRipples[slot] = new Vector4(localDir.x, localDir.y, localDir.z, 0.002f);
+            _shieldImpactAgesSec[slot] = 0f;
+            _shieldImpactDurationsSec[slot] = heavyImpact ? 1.05f : 0.72f;
+
+            if (registered && Application.isPlaying && IsActive && !_isSpaceShipDead)
+            {
+                float now = Time.unscaledTime;
+                if ((now - _lastShieldBloomSfxUnscaledTime) >= ShieldBloomSfxCooldownSec)
+                {
+                    _lastShieldBloomSfxUnscaledTime = now;
+                    float vol = heavyImpact ? 0.56f : 0.36f;
+                    MysticAudioRuntimeService.PlayGeneral("shield_aether_bloom", Vector3.zero, vol, is2D: true, pitchJitter: 0.04f);
+                }
             }
         }
 
@@ -334,6 +392,32 @@ namespace PlanetDiscover.Presentation
                 CombatState.IsForceFieldOvercharged,
                 CombatState.ForceFieldOverchargeTimer,
                 now);
+
+            // Advance 4-slot localized hit ripple ring buffer (w=0 or >=1 marks inactive in VFX_SpaceHexShield)
+            for (int ri = 0; ri < ShieldImpactRippleSlots; ri++)
+            {
+                float dur = _shieldImpactDurationsSec[ri];
+                if (dur > 0.001f)
+                {
+                    _shieldImpactAgesSec[ri] += dt;
+                    float age01 = _shieldImpactAgesSec[ri] / dur;
+                    if (age01 >= 1f)
+                    {
+                        _shieldImpactDurationsSec[ri] = 0f;
+                        _shieldImpactAgesSec[ri] = 0f;
+                        _shieldImpactRipples[ri].w = 0f;
+                    }
+                    else
+                    {
+                        _shieldImpactRipples[ri].w = Mathf.Clamp(age01, 0.002f, 0.998f);
+                    }
+                }
+            }
+
+            float maxShieldCap = CurrentStats != null ? CurrentStats.MaxShieldHp : 0f;
+            float lowShieldRatio = maxShieldCap > 1f
+                ? Mathf.Clamp01(1f - CombatState.CurrentShieldHp / maxShieldCap)
+                : 0f;
 
             _shieldAppear01 = Mathf.Max(_shieldVisualState.OverchargeEnvelope01, _shieldVisualState.ImpactRippleEnvelope01);
 
@@ -391,11 +475,13 @@ namespace PlanetDiscover.Presentation
                     {
                         if (_sacredShieldDomeMat.HasProperty("_Alpha")) _sacredShieldDomeMat.SetFloat("_Alpha", _shieldVisualState.DomeAlpha);
                         if (_sacredShieldDomeMat.HasProperty("_ImpactFlash")) _sacredShieldDomeMat.SetFloat("_ImpactFlash", _shieldVisualState.ImpactFlash01);
+                        ApplyShieldRippleAndLowShieldUniforms(_sacredShieldDomeMat, lowShieldRatio);
                     }
                     if (_sacredShieldDiscMat != null)
                     {
                         if (_sacredShieldDiscMat.HasProperty("_Alpha")) _sacredShieldDiscMat.SetFloat("_Alpha", _shieldVisualState.OverchargeDiscAlpha);
                         if (_sacredShieldDiscMat.HasProperty("_ImpactFlash")) _sacredShieldDiscMat.SetFloat("_ImpactFlash", _shieldVisualState.ImpactFlash01);
+                        ApplyShieldRippleAndLowShieldUniforms(_sacredShieldDiscMat, lowShieldRatio);
                     }
                     if (_sacredShieldSpacetimeMat != null && _sacredShieldSpacetimeMat.HasProperty("_GlobalWeight"))
                     {
@@ -455,6 +541,21 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+        }
+
+        private void ApplyShieldRippleAndLowShieldUniforms(Material mat, float lowShieldRatio)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_ImpactPointsInLocalSpace"))
+                mat.SetFloat("_ImpactPointsInLocalSpace", 1.0f);
+            for (int ri = 0; ri < ShieldImpactRippleSlots; ri++)
+            {
+                int id = ShieldImpactPropIds[ri];
+                if (mat.HasProperty(id))
+                    mat.SetVector(id, _shieldImpactRipples[ri]);
+            }
+            if (mat.HasProperty("_LowShieldRatio"))
+                mat.SetFloat("_LowShieldRatio", lowShieldRatio);
         }
 
         private Material CreateSacredFieldMaterial(

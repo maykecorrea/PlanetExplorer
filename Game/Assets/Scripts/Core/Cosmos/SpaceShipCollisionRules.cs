@@ -146,9 +146,20 @@ namespace PlanetDiscover.Core.Cosmos
 
             CosmicVec3 pFwd = NormalizeOrZero(playerForward);
             CosmicVec3 oFwd = NormalizeOrZero(otherForward);
-            bool playerFacingOther = CosmicQuat.Dot(pFwd, normal * -1f) >= HeadOnApproachCosMin;
-            bool otherFacingPlayer = CosmicQuat.Dot(oFwd, normal) >= HeadOnApproachCosMin;
-            bool isHeadOn = closingSpeed >= MinHeadOnClosingSpeed && (playerFacingOther || otherFacingPlayer);
+            float playerFwdDotToOther = CosmicQuat.Dot(pFwd, normal * -1f);
+            float otherFwdDotToPlayer = CosmicQuat.Dot(oFwd, normal);
+            bool playerFacingOther = playerFwdDotToOther >= HeadOnApproachCosMin;
+            bool otherFacingPlayer = otherFwdDotToPlayer >= HeadOnApproachCosMin;
+            bool playerFacingAway = playerFwdDotToOther <= -HeadOnApproachCosMin;
+            bool otherFacingAway = otherFwdDotToPlayer <= -HeadOnApproachCosMin;
+            bool playerClosing = CosmicQuat.Dot(safePlayerVel, normal * -1f) >= MinHeadOnClosingSpeed * 0.5f;
+            bool otherClosing = CosmicQuat.Dot(safeOtherVel, normal) >= MinHeadOnClosingSpeed * 0.5f;
+            // Preserva colisoes frontais simetricas (nariz-com-nariz) e abalroamentos ativos (nariz-no-casco lateral),
+            // impedindo falsos frontais ao acertar a traseira de uma nave em fuga ou ao ser atingido fugindo/parado.
+            bool noseToNose = playerFacingOther && otherFacingPlayer;
+            bool noseToBroadside = (playerFacingOther && playerClosing && !otherFacingAway)
+                                || (otherFacingPlayer && otherClosing && !playerFacingAway);
+            bool isHeadOn = closingSpeed >= MinHeadOnClosingSpeed && (noseToNose || noseToBroadside);
 
             CosmicVec3 resolvedPos = otherPos + normal * (combined + SeparationSkinMeters);
 
@@ -159,8 +170,17 @@ namespace PlanetDiscover.Core.Cosmos
                 relTangent = relTangent * (MaxBounceSpeed / tangentMag);
             }
 
-            float outNormalSpeed = vn < 0f ? (-vn) * CollisionRestitution : vn;
-            if (outNormalSpeed < MinBounceSpeed) outNormalSpeed = MinBounceSpeed;
+            float outNormalSpeed;
+            if (vn < 0f)
+            {
+                outNormalSpeed = (-vn) * CollisionRestitution;
+                if (outNormalSpeed < MinBounceSpeed) outNormalSpeed = MinBounceSpeed;
+            }
+            else
+            {
+                // Naves ja estao se afastando (ou raspando tangencialmente): nao injeta impulso artificial de ricochete.
+                outNormalSpeed = vn;
+            }
             if (outNormalSpeed > MaxBounceSpeed) outNormalSpeed = MaxBounceSpeed;
 
             CosmicVec3 resolvedVel = relTangent + normal * outNormalSpeed + safeOtherVel;

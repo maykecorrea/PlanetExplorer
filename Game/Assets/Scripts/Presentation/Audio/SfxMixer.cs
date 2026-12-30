@@ -37,9 +37,15 @@ namespace PlanetDiscover.Presentation.Audio
         public static float EffectiveVolume(SfxCategory c) => EffectiveVolume(c, null);
 
         /// <summary>Ambiente (amb_*, fogueira, hum do checkpoint) usa o slider Ambiente; o resto usa Efeitos de Combate (SFX).</summary>
-        public static bool IsAmbientSound(SfxCategory c, string name) =>
-            c == SfxCategory.Ambience
-            || (name != null && (name.StartsWith("campfire", System.StringComparison.Ordinal) || name.StartsWith("checkpoint_hum", System.StringComparison.Ordinal)));
+        public static bool IsAmbientSound(SfxCategory c, string name)
+        {
+            if (c == SfxCategory.Ambience) return true;
+            if (string.IsNullOrEmpty(name)) return false;
+            int slash = name.LastIndexOf('/');
+            string leaf = slash >= 0 && slash < name.Length - 1 ? name.Substring(slash + 1) : name;
+            return leaf.StartsWith("campfire", System.StringComparison.Ordinal)
+                || leaf.StartsWith("checkpoint_hum", System.StringComparison.Ordinal);
+        }
 
         public static float EffectiveVolume(SfxCategory c, string name) =>
             Mathf.Clamp01((IsAmbientSound(c, name) ? GameSettingsManager.AmbientVolume : GameSettingsManager.SfxVolume) * Gains[(int)c]);
@@ -130,16 +136,20 @@ namespace PlanetDiscover.Presentation.Audio
             return null;
         }
 
-        /// <summary>Os 15 GameSfxKind (Resources/Audio/SFX/sfx_&lt;kind&gt;.wav) passando pela mesma mixagem.</summary>
-        public AudioSource PlayGameSfx(SfxCategory cat, GameSfxKind kind, Vector3 pos, float volume = 1f)
+        /// <summary>Os GameSfxKind (Resources/Audio/SFX/sfx_&lt;kind&gt;.wav) passando pela mesma mixagem.</summary>
+        public AudioSource PlayGameSfx(SfxCategory cat, GameSfxKind kind, Vector3 pos, float volume = 1f, bool force2D = false)
         {
             AudioClip clip = GameAudioManager.Instance != null ? GameAudioManager.Instance.GetOrCreateSfxClip(kind) : null;
             if (clip == null) clip = Resources.Load<AudioClip>("Audio/SFX/sfx_" + kind.ToString().ToLowerInvariant());
             if (clip == null) return null;
-            return PlayClip(cat, "kind/" + kind, clip, pos, volume);
+            return PlayClip(cat, "kind/" + kind, clip, pos, volume, force2D);
         }
 
-        private AudioSource PlayClip(SfxCategory cat, string key, AudioClip clip, Vector3 pos, float volume)
+        /// <summary>Toca um AudioClip externo passando por cooldown, limite de vozes e variação ±5 %.</summary>
+        public AudioSource PlayExternalClip(SfxCategory cat, string key, AudioClip clip, Vector3 pos, float volume = 1f, bool force2D = false) =>
+            PlayClip(cat, key, clip, pos, volume, force2D);
+
+        private AudioSource PlayClip(SfxCategory cat, string key, AudioClip clip, Vector3 pos, float volume, bool force2D = false)
         {
             if (!Application.isPlaying || clip == null) return null;
             float baseVol = EffectiveVolume(cat, key) * Mathf.Max(0f, volume);
@@ -159,7 +169,15 @@ namespace PlanetDiscover.Presentation.Audio
             src.pitch = pitch;
             src.volume = Mathf.Clamp01(baseVol * _variation.NextVolume(key));
             ConfigureSpatial(src, cat);
-            src.transform.position = SfxCategoryRules.Is3D(cat) ? pos : transform.position;
+            if (force2D)
+            {
+                src.spatialBlend = 0f;
+                src.transform.position = transform.position;
+            }
+            else
+            {
+                src.transform.position = SfxCategoryRules.Is3D(cat) ? pos : transform.position;
+            }
             src.Play();
             v.Key = key;
             v.End = now + dur;

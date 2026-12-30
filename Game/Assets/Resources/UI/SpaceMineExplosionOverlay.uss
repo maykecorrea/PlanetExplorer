@@ -60,7 +60,7 @@
 /* Banner tático de confirmação de detonação de mina */
 .mine-blast-banner {
     position: absolute;
-    top: 124px;
+    top: 218px;
     left: 0;
     right: 0;
     align-items: center;
@@ -117,13 +117,14 @@
     border-width: 1.6px;
     border-color: rgba(58, 222, 255, 0.78);
     border-radius: 10px;
-    transition-property: bottom;
+    transition-property: opacity, border-color;
     transition-duration: 0.22s;
     transition-timing-function: ease-out;
 }
 
 .mine-remote-dock--chat-open {
-    bottom: 860px;
+    bottom: auto;
+    top: 274px;
 }
 
 .mine-remote-dock--alert {

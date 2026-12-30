@@ -342,9 +342,12 @@ namespace PlanetDiscover.Presentation.UI
         private CurvedChannelFx _curvedTurboFx;
         private CurvedChannelFx _curvedWarpFx;
         private Label _wingThrustCaption;
+        private Label _wingTurboCaption;
+        private Label _wingWarpCaption;
         private Label _wingThrustVal;
         private Label _wingTurboVal;
         private Label _wingWarpVal;
+        private Label _wingFooterHints;
         private Font _wingHudFont;
         public const string WingHudFontResource = "Fonts/PlanetDiscoverRunic";
         private Label _hudOrbitMain;
@@ -356,8 +359,33 @@ namespace PlanetDiscover.Presentation.UI
 
         // Next-Gen Panoramic Propulsion Modal
         private VisualElement _modalWindow;
+        private Label _modalKickerLbl;
         private Label _modalTitleLabel;
         private Label _modalStagePill;
+        private Button _modalCloseBtn;
+        private Label _modalSpeedCardTitle;
+        private Label _modalStatGKey;
+        private Label _modalStatGravKey;
+        private Label _modalStatMagKey;
+        private Label _modalStatOrbitKey;
+        private Label _modalStatEscapeKey;
+        private Label _modalBarsCardTitle;
+        private Label _modalSpeedBarCaption;
+        private Label _modalBoostBarCaption;
+        private Label _modalWarpBarCaption;
+        private Label _modalPresetCardTitle;
+        private Label _presetDockingTitle;
+        private Label _presetDockingSub;
+        private Label _presetTacticalTitle;
+        private Label _presetTacticalSub;
+        private Label _presetCruiseTitle;
+        private Label _presetCruiseSub;
+        private Label _presetOverdriveTitle;
+        private Label _presetOverdriveSub;
+        private Label _modalSlidersCardTitle;
+        private Label _limiterTitleLbl;
+        private Label _cruiseTitleLbl;
+        private Label _modalActionsCardTitle;
         private Label _modalSpeedBig;
         private Label _modalStatG;
         private Label _modalStatGrav;
@@ -383,6 +411,7 @@ namespace PlanetDiscover.Presentation.UI
         private Slider _cruiseSlider;
         private Label _cruiseReadout;
         private bool _suppressSliderCallbacks;
+        private GameLanguage _lastLocalizedLang = (GameLanguage)(-1);
 
         private readonly Func<GameSession> _getSession;
         private Button _modalRcsBtn;
@@ -456,7 +485,10 @@ namespace PlanetDiscover.Presentation.UI
             float chatBottom = WingChatOpenBaseBottomPx;
             if (!float.IsNaN(panelHeight) && panelHeight > 120f)
             {
-                float maxBottom = Mathf.Max(closedBottom, Mathf.Round(panelHeight - WingBaseHeightPx * safeScale - 16f));
+                float topReserve = panelHeight <= 900f
+                    ? Mathf.Round(136f * safeScale + 122f)
+                    : 16f;
+                float maxBottom = Mathf.Max(closedBottom, Mathf.Round(panelHeight - WingBaseHeightPx * safeScale - topReserve));
                 chatBottom = Mathf.Min(chatBottom, maxBottom);
             }
             return chatBottom;
@@ -627,25 +659,25 @@ namespace PlanetDiscover.Presentation.UI
             var ivory = new Color(1.00f, 0.965f, 0.875f, 1f);
             var goldSoft = new Color(1.00f, 0.905f, 0.665f, 1f);
             _wingThrustCaption = WingLabel("SpaceWingThrustCaption", LocalizationCatalog.T("EMPUXO", "THRUST") + " · 0.0 m/s", 43.5f, 46.5f, 18.5f, 9.5f, ivory, 0.5f);
-            WingLabel("SpaceWingTurboCaption", LocalizationCatalog.T("TURBO", "TURBO"), 44.0f, 61.5f, 17.5f, 9.5f, ivory, 0.85f);
-            WingLabel("SpaceWingWarpCaption", LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL"), 48.0f, 77.6f, 14.5f, 9.0f, ivory, 0.65f);
+            _wingTurboCaption = WingLabel("SpaceWingTurboCaption", LocalizationCatalog.T("TURBO", "TURBO"), 44.0f, 61.5f, 17.5f, 9.5f, ivory, 0.85f);
+            _wingWarpCaption = WingLabel("SpaceWingWarpCaption", LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL"), 48.0f, 77.6f, 14.5f, 9.0f, ivory, 0.65f);
             _wingThrustVal = WingLabel("SpaceWingThrustValue", "100%", 75.5f, 58.7f, 3.0f, 9.5f, goldSoft, 0.5f);
             _wingTurboVal = WingLabel("SpaceWingTurboValue", "100%", 75.5f, 71.5f, 2.5f, 9.5f, goldSoft, 0.5f);
             _wingWarpVal = WingLabel("SpaceWingWarpValue", "100/100", 75.5f, 83.6f, 2.0f, 9.0f, goldSoft, 0.5f);
 
-            var wingFooter = new Label(LocalizationCatalog.T("[Z] RCS  ·  [O] ÓRBITA  ·  [U] PROPULSÃO", "[Z] RCS  ·  [O] ORBIT  ·  [U] PROPULSION")) { name = "SpaceWingFooterHints", pickingMode = PickingMode.Ignore };
-            wingFooter.AddToClassList("pd-sp-wing-footer");
-            wingFooter.style.position = Position.Absolute;
-            wingFooter.style.left = Length.Percent(50f);
-            wingFooter.style.top = Length.Percent(100f);
-            wingFooter.style.marginTop = 2f;
-            wingFooter.style.translate = new Translate(Length.Percent(-50f), 0f);
-            wingFooter.style.whiteSpace = WhiteSpace.NoWrap;
-            wingFooter.style.unityTextAlign = TextAnchor.MiddleCenter;
-            wingFooter.style.textShadow = new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 4f, color = new Color(0f, 0.01f, 0.04f, 0.98f) };
+            _wingFooterHints = new Label(LocalizationCatalog.T("[Z] RCS  ·  [O] ÓRBITA  ·  [U] PROPULSÃO", "[Z] RCS  ·  [O] ORBIT  ·  [U] PROPULSION")) { name = "SpaceWingFooterHints", pickingMode = PickingMode.Ignore };
+            _wingFooterHints.AddToClassList("pd-sp-wing-footer");
+            _wingFooterHints.style.position = Position.Absolute;
+            _wingFooterHints.style.left = Length.Percent(50f);
+            _wingFooterHints.style.top = Length.Percent(100f);
+            _wingFooterHints.style.marginTop = 2f;
+            _wingFooterHints.style.translate = new Translate(Length.Percent(-50f), 0f);
+            _wingFooterHints.style.whiteSpace = WhiteSpace.NoWrap;
+            _wingFooterHints.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _wingFooterHints.style.textShadow = new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 4f, color = new Color(0f, 0.01f, 0.04f, 0.98f) };
             if (_wingHudFont != null)
-                wingFooter.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(_wingHudFont));
-            HudCard.Add(wingFooter);
+                _wingFooterHints.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(_wingHudFont));
+            HudCard.Add(_wingFooterHints);
 
             // Topo: Velocidade + G / Gravidade
             var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -811,9 +843,9 @@ namespace PlanetDiscover.Presentation.UI
             titleWrap.AddToClassList("pd-sp-modal-title-wrap");
             header.Add(titleWrap);
 
-            var kicker = new Label(LocalizationCatalog.T("SISTEMA DE PROPULSÃO 6-DOF · NAVE-MÃE", "6-DOF PROPULSION DECK · MOTHERSHIP")) { pickingMode = PickingMode.Ignore };
-            kicker.AddToClassList("pd-sp-modal-kicker");
-            titleWrap.Add(kicker);
+            _modalKickerLbl = new Label(LocalizationCatalog.T("SISTEMA DE PROPULSÃO 6-DOF · NAVE-MÃE", "6-DOF PROPULSION DECK · MOTHERSHIP")) { pickingMode = PickingMode.Ignore };
+            _modalKickerLbl.AddToClassList("pd-sp-modal-kicker");
+            titleWrap.Add(_modalKickerLbl);
 
             _modalTitleLabel = new Label(LocalizationCatalog.T("CONTROLE DE VELOCIDADE & DOBRA", "VELOCITY & WARP CONTROL")) { pickingMode = PickingMode.Ignore };
             _modalTitleLabel.AddToClassList("pd-sp-modal-title");
@@ -830,11 +862,11 @@ namespace PlanetDiscover.Presentation.UI
             _modalStagePill.AddToClassList("pd-sp-stage-pill");
             headerRight.Add(_modalStagePill);
 
-            var closeBtn = new Button(() => SetModalOpen(false));
-            closeBtn.AddToClassList("pd-sp-modal-close-btn");
-            CosmicUi.SetButtonIconAndText(closeBtn, "Textures/UI/PlanetaryConquest/Icons/icon_pc_close",
+            _modalCloseBtn = new Button(() => SetModalOpen(false));
+            _modalCloseBtn.AddToClassList("pd-sp-modal-close-btn");
+            CosmicUi.SetButtonIconAndText(_modalCloseBtn, "Textures/UI/PlanetaryConquest/Icons/icon_pc_close",
                 LocalizationCatalog.T("FECHAR [ESC / U]", "CLOSE [ESC / U]"), 13f, 5f);
-            headerRight.Add(closeBtn);
+            headerRight.Add(_modalCloseBtn);
 
             // Corpo em 2 colunas (Esquerda: Medidores & Barras Plasma | Direita: Controles Interativos)
             var cols = new VisualElement();
@@ -850,9 +882,9 @@ namespace PlanetDiscover.Presentation.UI
             speedCard.AddToClassList("pd-sp-section-card");
             colLeft.Add(speedCard);
 
-            var speedTitle = new Label(LocalizationCatalog.T("VELOCÍMETRO & TELEMETRIA ORBITAL", "SPEEDOMETER & ORBITAL TELEMETRY")) { pickingMode = PickingMode.Ignore };
-            speedTitle.AddToClassList("pd-sp-section-label");
-            speedCard.Add(speedTitle);
+            _modalSpeedCardTitle = new Label(LocalizationCatalog.T("VELOCÍMETRO & TELEMETRIA ORBITAL", "SPEEDOMETER & ORBITAL TELEMETRY")) { pickingMode = PickingMode.Ignore };
+            _modalSpeedCardTitle.AddToClassList("pd-sp-section-label");
+            speedCard.Add(_modalSpeedCardTitle);
 
             var speedHeroRow = new VisualElement { pickingMode = PickingMode.Ignore };
             speedHeroRow.AddToClassList("pd-sp-hero-speed-row");
@@ -870,41 +902,45 @@ namespace PlanetDiscover.Presentation.UI
             statGrid.AddToClassList("pd-sp-telemetry-grid");
             speedCard.Add(statGrid);
 
-            statGrid.Add(BuildStatChip(LocalizationCatalog.T("FORÇA G", "G-FORCE"), "0.00 G", true, out _modalStatG));
-            statGrid.Add(BuildStatChip(LocalizationCatalog.T("GRAVIDADE", "GRAVITY"), "0.0 m/s²", false, out _modalStatGrav));
-            statGrid.Add(BuildStatChip(LocalizationCatalog.T("CAMPO MAG", "MAG FIELD"), "0.0 G", true, out _modalStatMag));
-            statGrid.Add(BuildStatChip(LocalizationCatalog.T("VEL. ORBITAL", "ORBITAL SPD"), "0 m/s", false, out _modalStatOrbit));
-            statGrid.Add(BuildStatChip(LocalizationCatalog.T("VEL. ESCAPE", "ESCAPE SPD"), "0 m/s", true, out _modalStatEscape));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("FORÇA G", "G-FORCE"), "0.00 G", true, out _modalStatGKey, out _modalStatG));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("GRAVIDADE", "GRAVITY"), "0.0 m/s²", false, out _modalStatGravKey, out _modalStatGrav));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("CAMPO MAG", "MAG FIELD"), "0.0 G", true, out _modalStatMagKey, out _modalStatMag));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("VEL. ORBITAL", "ORBITAL SPD"), "0 m/s", false, out _modalStatOrbitKey, out _modalStatOrbit));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("VEL. ESCAPE", "ESCAPE SPD"), "0 m/s", true, out _modalStatEscapeKey, out _modalStatEscape));
 
             var barsCard = new VisualElement();
             barsCard.AddToClassList("pd-sp-section-card");
             barsCard.AddToClassList("pd-sp-section-card--gold");
             colLeft.Add(barsCard);
 
-            var barsTitle = new Label(LocalizationCatalog.T("BARRAS DE PLASMA DOS REATORES", "REACTOR PLASMA BARS")) { pickingMode = PickingMode.Ignore };
-            barsTitle.AddToClassList("pd-sp-section-label");
-            barsTitle.AddToClassList("pd-sp-section-label--gold");
-            barsCard.Add(barsTitle);
+            _modalBarsCardTitle = new Label(LocalizationCatalog.T("BARRAS DE PLASMA DOS REATORES", "REACTOR PLASMA BARS")) { pickingMode = PickingMode.Ignore };
+            _modalBarsCardTitle.AddToClassList("pd-sp-section-label");
+            _modalBarsCardTitle.AddToClassList("pd-sp-section-label--gold");
+            barsCard.Add(_modalBarsCardTitle);
 
             barsCard.Add(BuildFramedBarGroup(
                 LocalizationCatalog.T("EMPUXO ATUAL vs. TETO IÔNICO", "CURRENT THRUST vs. ION CAP"),
-                null, out _, out _modalSpeedBarVal, out _modalSpeedBar, large: true, showCenterText: true));
+                null, out _modalSpeedBarCaption, out _modalSpeedBarVal, out _modalSpeedBar, large: true, showCenterText: true));
             barsCard.Add(BuildFramedBarGroup(
                 LocalizationCatalog.T("REATOR DE PÓS-COMBUSTÃO (BOOST)", "AFTERBURNER REACTOR (BOOST)"),
-                "pd-sp-bar-caption--gold", out _, out _modalBoostBarVal, out _modalBoostBar, large: true, showCenterText: true));
+                "pd-sp-bar-caption--gold", out _modalBoostBarCaption, out _modalBoostBarVal, out _modalBoostBar, large: true, showCenterText: true));
             var warpGroup = BuildFramedBarGroup(
                 LocalizationCatalog.T("NÚCLEO DE COMBUSTÍVEL DE DOBRA", "QUANTUM WARP FUEL CORE"),
-                "pd-sp-bar-caption--warp", out var warpCapLbl, out _modalWarpBarVal, out _modalWarpBar, large: true, showCenterText: true);
+                "pd-sp-bar-caption--warp", out _modalWarpBarCaption, out _modalWarpBarVal, out _modalWarpBar, large: true, showCenterText: true);
             var fuelIc = CosmicUi.CreateInlineImageIcon("Textures/UI/SpaceCombat/Icons/icon_space_fuel_gauge", 14f, "prop_fuel_gauge_icon");
-            if (fuelIc != null && warpCapLbl?.parent != null)
+            if (fuelIc != null && _modalWarpBarCaption?.parent != null)
             {
                 fuelIc.style.marginRight = 5;
-                warpCapLbl.parent.Insert(0, fuelIc);
+                _modalWarpBarCaption.parent.Insert(0, fuelIc);
             }
             barsCard.Add(warpGroup);
 
-            // ----- COLUNA DIREITA: PERFIS + SLIDERS + SISTEMAS DE VOO -----
-            var colRight = new VisualElement();
+            // ----- COLUNA DIREITA: PERFIS + SLIDERS + SISTEMAS DE VOO (ScrollView p/ telas baixas) -----
+            var colRight = new ScrollView(ScrollViewMode.Vertical)
+            {
+                horizontalScrollerVisibility = ScrollerVisibility.Hidden,
+                verticalScrollerVisibility = ScrollerVisibility.Auto
+            };
             colRight.AddToClassList("pd-sp-modal-col-right");
             cols.Add(colRight);
 
@@ -913,9 +949,9 @@ namespace PlanetDiscover.Presentation.UI
             presetCard.AddToClassList("pd-sp-section-card");
             colRight.Add(presetCard);
 
-            var presetLabel = new Label(LocalizationCatalog.T("PERFIS DE POTÊNCIA DO MOTOR", "ENGINE POWER PROFILES")) { pickingMode = PickingMode.Ignore };
-            presetLabel.AddToClassList("pd-sp-section-label");
-            presetCard.Add(presetLabel);
+            _modalPresetCardTitle = new Label(LocalizationCatalog.T("PERFIS DE POTÊNCIA DO MOTOR", "ENGINE POWER PROFILES")) { pickingMode = PickingMode.Ignore };
+            _modalPresetCardTitle.AddToClassList("pd-sp-section-label");
+            presetCard.Add(_modalPresetCardTitle);
 
             var presetGrid = new VisualElement();
             presetGrid.AddToClassList("pd-sp-preset-grid");
@@ -924,19 +960,19 @@ namespace PlanetDiscover.Presentation.UI
             _presetDockingBtn = BuildPresetButton(
                 LocalizationCatalog.T("ACOPLAGEM · 25%", "DOCKING · 25%"),
                 LocalizationCatalog.T("Manobra orbital de precisão", "Precision docking thrust"),
-                SpacePropulsionProfile.Docking);
+                SpacePropulsionProfile.Docking, out _presetDockingTitle, out _presetDockingSub);
             _presetTacticalBtn = BuildPresetButton(
                 LocalizationCatalog.T("TÁTICO · 60%", "TACTICAL · 60%"),
                 LocalizationCatalog.T("Curvas fechadas em combate", "Tight combat dogfighting"),
-                SpacePropulsionProfile.Tactical);
+                SpacePropulsionProfile.Tactical, out _presetTacticalTitle, out _presetTacticalSub);
             _presetCruiseBtn = BuildPresetButton(
                 LocalizationCatalog.T("CRUZEIRO · 100%", "CRUISE · 100%"),
                 LocalizationCatalog.T("Velocidade nominal da Nave-Mãe", "Standard flagship cruise"),
-                SpacePropulsionProfile.Cruise);
+                SpacePropulsionProfile.Cruise, out _presetCruiseTitle, out _presetCruiseSub);
             _presetOverdriveBtn = BuildPresetButton(
                 LocalizationCatalog.T("SOBRECARGA · 135%", "OVERDRIVE · 135%"),
                 LocalizationCatalog.T("Empuxo iônico máximo liberado", "Maximum ion overdrive"),
-                SpacePropulsionProfile.Overdrive);
+                SpacePropulsionProfile.Overdrive, out _presetOverdriveTitle, out _presetOverdriveSub);
             presetGrid.Add(_presetDockingBtn);
             presetGrid.Add(_presetTacticalBtn);
             presetGrid.Add(_presetCruiseBtn);
@@ -948,15 +984,15 @@ namespace PlanetDiscover.Presentation.UI
             slidersCard.AddToClassList("pd-sp-section-card--gold");
             colRight.Add(slidersCard);
 
-            var slidersTitle = new Label(LocalizationCatalog.T("CONTROLE FINO DE VELOCIDADE & CRUZEIRO", "FINE VELOCITY & AUTO-CRUISE CONTROL")) { pickingMode = PickingMode.Ignore };
-            slidersTitle.AddToClassList("pd-sp-section-label");
-            slidersTitle.AddToClassList("pd-sp-section-label--gold");
-            slidersCard.Add(slidersTitle);
+            _modalSlidersCardTitle = new Label(LocalizationCatalog.T("CONTROLE FINO DE VELOCIDADE & CRUZEIRO", "FINE VELOCITY & AUTO-CRUISE CONTROL")) { pickingMode = PickingMode.Ignore };
+            _modalSlidersCardTitle.AddToClassList("pd-sp-section-label");
+            _modalSlidersCardTitle.AddToClassList("pd-sp-section-label--gold");
+            slidersCard.Add(_modalSlidersCardTitle);
 
             slidersCard.Add(BuildSliderBlock(
                 LocalizationCatalog.T("LIMITADOR DE VELOCIDADE (15% – 150%)", "SPEED LIMITER (15% – 150%)"),
                 15f, 150f, 100f, false,
-                out _limiterSlider, out _limiterReadout,
+                out _limiterTitleLbl, out _limiterSlider, out _limiterReadout,
                 val =>
                 {
                     _getFlightCtrl()?.PhysicsWorld?.SetSpeedLimiterRatio(val / 100f);
@@ -967,7 +1003,7 @@ namespace PlanetDiscover.Presentation.UI
             slidersCard.Add(BuildSliderBlock(
                 LocalizationCatalog.T("PILOTO AUTOMÁTICO DE CRUZEIRO (0% – 100%)", "AUTO-CRUISE THROTTLE (0% – 100%)"),
                 0f, 100f, 0f, true,
-                out _cruiseSlider, out _cruiseReadout,
+                out _cruiseTitleLbl, out _cruiseSlider, out _cruiseReadout,
                 val =>
                 {
                     _getFlightCtrl()?.PhysicsWorld?.SetCruiseThrottleRatio(val / 100f);
@@ -980,9 +1016,9 @@ namespace PlanetDiscover.Presentation.UI
             actionsCard.AddToClassList("pd-sp-section-card");
             colRight.Add(actionsCard);
 
-            var actionsTitle = new Label(LocalizationCatalog.T("SISTEMAS DE ESTABILIZAÇÃO & DOBRA", "STABILIZATION & QUANTUM SYSTEMS")) { pickingMode = PickingMode.Ignore };
-            actionsTitle.AddToClassList("pd-sp-section-label");
-            actionsCard.Add(actionsTitle);
+            _modalActionsCardTitle = new Label(LocalizationCatalog.T("SISTEMAS DE ESTABILIZAÇÃO & DOBRA", "STABILIZATION & QUANTUM SYSTEMS")) { pickingMode = PickingMode.Ignore };
+            _modalActionsCardTitle.AddToClassList("pd-sp-section-label");
+            actionsCard.Add(_modalActionsCardTitle);
 
             var actionsGrid = new VisualElement();
             actionsGrid.AddToClassList("pd-sp-actions-grid");
@@ -1106,14 +1142,14 @@ namespace PlanetDiscover.Presentation.UI
             return group;
         }
 
-        private VisualElement BuildStatChip(string key, string initialVal, bool goldValue, out Label valueLbl)
+        private VisualElement BuildStatChip(string key, string initialVal, bool goldValue, out Label keyLbl, out Label valueLbl)
         {
             var chip = new VisualElement { pickingMode = PickingMode.Ignore };
             chip.AddToClassList("pd-sp-stat-chip");
 
-            var k = new Label(key) { pickingMode = PickingMode.Ignore };
-            k.AddToClassList("pd-sp-stat-key");
-            chip.Add(k);
+            keyLbl = new Label(key) { pickingMode = PickingMode.Ignore };
+            keyLbl.AddToClassList("pd-sp-stat-key");
+            chip.Add(keyLbl);
 
             valueLbl = new Label(initialVal) { pickingMode = PickingMode.Ignore };
             valueLbl.AddToClassList("pd-sp-stat-val");
@@ -1122,7 +1158,7 @@ namespace PlanetDiscover.Presentation.UI
             return chip;
         }
 
-        private Button BuildPresetButton(string title, string sub, SpacePropulsionProfile profile)
+        private Button BuildPresetButton(string title, string sub, SpacePropulsionProfile profile, out Label titleLbl, out Label subLbl)
         {
             var btn = new Button(() =>
             {
@@ -1131,12 +1167,12 @@ namespace PlanetDiscover.Presentation.UI
             }) { text = "" };
             btn.AddToClassList("pd-sp-preset-btn");
 
-            var t = new Label(title) { pickingMode = PickingMode.Ignore };
-            t.AddToClassList("pd-sp-preset-name");
-            var s = new Label(sub) { pickingMode = PickingMode.Ignore };
-            s.AddToClassList("pd-sp-preset-sub");
-            btn.Add(t);
-            btn.Add(s);
+            titleLbl = new Label(title) { pickingMode = PickingMode.Ignore };
+            titleLbl.AddToClassList("pd-sp-preset-name");
+            subLbl = new Label(sub) { pickingMode = PickingMode.Ignore };
+            subLbl.AddToClassList("pd-sp-preset-sub");
+            btn.Add(titleLbl);
+            btn.Add(subLbl);
             return btn;
         }
 
@@ -1146,6 +1182,7 @@ namespace PlanetDiscover.Presentation.UI
             float max,
             float initial,
             bool goldStyle,
+            out Label titleLbl,
             out Slider slider,
             out Label readout,
             Action<float> onValueApplied,
@@ -1158,10 +1195,10 @@ namespace PlanetDiscover.Presentation.UI
             hdr.AddToClassList("pd-sp-bar-header");
             block.Add(hdr);
 
-            var lbl = new Label(title) { pickingMode = PickingMode.Ignore };
-            lbl.AddToClassList("pd-sp-bar-caption");
-            if (goldStyle) lbl.AddToClassList("pd-sp-bar-caption--gold");
-            hdr.Add(lbl);
+            titleLbl = new Label(title) { pickingMode = PickingMode.Ignore };
+            titleLbl.AddToClassList("pd-sp-bar-caption");
+            if (goldStyle) titleLbl.AddToClassList("pd-sp-bar-caption--gold");
+            hdr.Add(titleLbl);
 
             readout = new Label($"{initial:0}%") { pickingMode = PickingMode.Ignore };
             readout.AddToClassList("pd-sp-bar-value");
@@ -1202,11 +1239,75 @@ namespace PlanetDiscover.Presentation.UI
             return block;
         }
 
+        private void RefreshLocalizedChrome(GameLanguage lang)
+        {
+            _lastLocalizedLang = lang;
+            if (_wingTurboCaption != null)
+                _wingTurboCaption.text = LocalizationCatalog.T("TURBO", "TURBO", lang);
+            if (_wingWarpCaption != null)
+                _wingWarpCaption.text = LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL", lang);
+            if (_wingFooterHints != null)
+                _wingFooterHints.text = LocalizationCatalog.T("[Z] RCS  ·  [O] ÓRBITA  ·  [U] PROPULSÃO", "[Z] RCS  ·  [O] ORBIT  ·  [U] PROPULSION", lang);
+            if (_hudOpenModalBtn != null)
+                _hudOpenModalBtn.text = LocalizationCatalog.T("[U] CONTROLE DE PROPULSÃO", "[U] PROPULSION CONTROL", lang);
+
+            if (_modalKickerLbl != null)
+                _modalKickerLbl.text = LocalizationCatalog.T("SISTEMA DE PROPULSÃO 6-DOF · NAVE-MÃE", "6-DOF PROPULSION DECK · MOTHERSHIP", lang);
+            if (_modalTitleLabel != null)
+                _modalTitleLabel.text = LocalizationCatalog.T("CONTROLE DE VELOCIDADE & DOBRA", "VELOCITY & WARP CONTROL", lang);
+            if (_modalCloseBtn != null)
+                CosmicUi.SetButtonIconAndText(_modalCloseBtn, "Textures/UI/PlanetaryConquest/Icons/icon_pc_close",
+                    LocalizationCatalog.T("FECHAR [ESC / U]", "CLOSE [ESC / U]", lang), 13f, 5f);
+
+            if (_modalSpeedCardTitle != null)
+                _modalSpeedCardTitle.text = LocalizationCatalog.T("VELOCÍMETRO & TELEMETRIA ORBITAL", "SPEEDOMETER & ORBITAL TELEMETRY", lang);
+            if (_modalStatGKey != null) _modalStatGKey.text = LocalizationCatalog.T("FORÇA G", "G-FORCE", lang);
+            if (_modalStatGravKey != null) _modalStatGravKey.text = LocalizationCatalog.T("GRAVIDADE", "GRAVITY", lang);
+            if (_modalStatMagKey != null) _modalStatMagKey.text = LocalizationCatalog.T("CAMPO MAG", "MAG FIELD", lang);
+            if (_modalStatOrbitKey != null) _modalStatOrbitKey.text = LocalizationCatalog.T("VEL. ORBITAL", "ORBITAL SPD", lang);
+            if (_modalStatEscapeKey != null) _modalStatEscapeKey.text = LocalizationCatalog.T("VEL. ESCAPE", "ESCAPE SPD", lang);
+
+            if (_modalBarsCardTitle != null)
+                _modalBarsCardTitle.text = LocalizationCatalog.T("BARRAS DE PLASMA DOS REATORES", "REACTOR PLASMA BARS", lang);
+            if (_modalSpeedBarCaption != null)
+                _modalSpeedBarCaption.text = LocalizationCatalog.T("EMPUXO ATUAL vs. TETO IÔNICO", "CURRENT THRUST vs. ION CAP", lang);
+            if (_modalBoostBarCaption != null)
+                _modalBoostBarCaption.text = LocalizationCatalog.T("REATOR DE PÓS-COMBUSTÃO (BOOST)", "AFTERBURNER REACTOR (BOOST)", lang);
+            if (_modalWarpBarCaption != null)
+                _modalWarpBarCaption.text = LocalizationCatalog.T("NÚCLEO DE COMBUSTÍVEL DE DOBRA", "QUANTUM WARP FUEL CORE", lang);
+
+            if (_modalPresetCardTitle != null)
+                _modalPresetCardTitle.text = LocalizationCatalog.T("PERFIS DE POTÊNCIA DO MOTOR", "ENGINE POWER PROFILES", lang);
+            if (_presetDockingTitle != null) _presetDockingTitle.text = LocalizationCatalog.T("ACOPLAGEM · 25%", "DOCKING · 25%", lang);
+            if (_presetDockingSub != null) _presetDockingSub.text = LocalizationCatalog.T("Manobra orbital de precisão", "Precision docking thrust", lang);
+            if (_presetTacticalTitle != null) _presetTacticalTitle.text = LocalizationCatalog.T("TÁTICO · 60%", "TACTICAL · 60%", lang);
+            if (_presetTacticalSub != null) _presetTacticalSub.text = LocalizationCatalog.T("Curvas fechadas em combate", "Tight combat dogfighting", lang);
+            if (_presetCruiseTitle != null) _presetCruiseTitle.text = LocalizationCatalog.T("CRUZEIRO · 100%", "CRUISE · 100%", lang);
+            if (_presetCruiseSub != null) _presetCruiseSub.text = LocalizationCatalog.T("Velocidade nominal da Nave-Mãe", "Standard flagship cruise", lang);
+            if (_presetOverdriveTitle != null) _presetOverdriveTitle.text = LocalizationCatalog.T("SOBRECARGA · 135%", "OVERDRIVE · 135%", lang);
+            if (_presetOverdriveSub != null) _presetOverdriveSub.text = LocalizationCatalog.T("Empuxo iônico máximo liberado", "Maximum ion overdrive", lang);
+
+            if (_modalSlidersCardTitle != null)
+                _modalSlidersCardTitle.text = LocalizationCatalog.T("CONTROLE FINO DE VELOCIDADE & CRUZEIRO", "FINE VELOCITY & AUTO-CRUISE CONTROL", lang);
+            if (_limiterTitleLbl != null)
+                _limiterTitleLbl.text = LocalizationCatalog.T("LIMITADOR DE VELOCIDADE (15% – 150%)", "SPEED LIMITER (15% – 150%)", lang);
+            if (_cruiseTitleLbl != null)
+                _cruiseTitleLbl.text = LocalizationCatalog.T("PILOTO AUTOMÁTICO DE CRUZEIRO (0% – 100%)", "AUTO-CRUISE THROTTLE (0% – 100%)", lang);
+
+            if (_modalActionsCardTitle != null)
+                _modalActionsCardTitle.text = LocalizationCatalog.T("SISTEMAS DE ESTABILIZAÇÃO & DOBRA", "STABILIZATION & QUANTUM SYSTEMS", lang);
+            if (_modalStopBtn != null)
+                _modalStopBtn.text = LocalizationCatalog.T("[X] PARADA TOTAL", "[X] FULL STOP", lang);
+            if (_modalEmergencyRecoveryBtn != null)
+                CosmicUi.SetButtonIconAndText(_modalEmergencyRecoveryBtn,
+                    "Textures/UI/SpaceCombat/Icons/icon_space_warp_alert",
+                    LocalizationCatalog.T("RESGATE DE EMERGÊNCIA (+5 COMB.)", "EMERGENCY WARP RECOVERY (+5 FUEL)", lang),
+                    14f, 6f);
+        }
+
         public void TickPlasma(float dt)
         {
-            _hudSpeedBar?.Tick(dt);
-            _hudBoostBar?.Tick(dt);
-            _hudWarpFuelBar?.Tick(dt);
+            // Legacy stacked HUD bars are hidden under the curved cosmic wing; only tick live modal bars.
             if (IsModalOpen)
             {
                 _modalSpeedBar?.Tick(dt);
@@ -1222,6 +1323,9 @@ namespace PlanetDiscover.Presentation.UI
             Func<float, string> formatDistance)
         {
             if (HudCard == null || flightCtrl == null) return;
+            var activeLang = GameSettingsManager.CurrentLanguage;
+            if (activeLang != _lastLocalizedLang)
+                RefreshLocalizedChrome(activeLang);
 
             // Mantém o card sempre limpo acima do Chat quando o Chat estiver aberto na zona inferior esquerda
             bool chatOpen = GlobalOnlineChatOverlay.Instance != null

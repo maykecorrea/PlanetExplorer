@@ -86,15 +86,20 @@ namespace PlanetDiscover.Presentation
             if (_sunSurfaceMat.HasProperty("_FlowSpeed")) _sunSurfaceMat.SetFloat("_FlowSpeed", 0.036f);
             if (_sunSurfaceMat.HasProperty("_WarpStrength")) _sunSurfaceMat.SetFloat("_WarpStrength", 0.14f);
             if (_sunSurfaceMat.HasProperty("_LimbDarkening")) _sunSurfaceMat.SetFloat("_LimbDarkening", 0.56f);
-            if (_sunSurfaceMat.HasProperty("_EmissionIntensity")) _sunSurfaceMat.SetFloat("_EmissionIntensity", 1.08f);
+            if (_sunSurfaceMat.HasProperty("_EmissionIntensity")) _sunSurfaceMat.SetFloat("_EmissionIntensity", 1.12f);
+            if (_sunSurfaceMat.HasProperty("_GranulationScale")) _sunSurfaceMat.SetFloat("_GranulationScale", 18.0f);
+            if (_sunSurfaceMat.HasProperty("_DifferentialSpin")) _sunSurfaceMat.SetFloat("_DifferentialSpin", 0.55f);
+            if (_sunSurfaceMat.HasProperty("_SunspotCoverage")) _sunSurfaceMat.SetFloat("_SunspotCoverage", 0.46f);
+            if (_sunSurfaceMat.HasProperty("_ProminenceGlow")) _sunSurfaceMat.SetFloat("_ProminenceGlow", 1.18f);
             sunMr.sharedMaterial = _sunSurfaceMat;
             _sunCoreTransform = sunGo.transform;
 
-            // 2. Cromosfera Interna Volumétrica (aditiva macia — ZERO borda dura de bolha!)
+            // 2. Cromosfera Interna Volumétrica (Cull Front back-face ray-shell — ZERO borda dura de bolha!)
+            const float innerCoronaScale = 1.14f;
             var innerCoronaGo = new GameObject("SunPlasmaCorona");
             innerCoronaGo.transform.SetParent(sunGo.transform, false);
             innerCoronaGo.transform.localPosition = Vector3.zero;
-            innerCoronaGo.transform.localScale = Vector3.one * 1.13f;
+            innerCoronaGo.transform.localScale = Vector3.one * innerCoronaScale;
             innerCoronaGo.AddComponent<MeshFilter>().sharedMesh = smoothSunMesh;
             var innerMr = innerCoronaGo.AddComponent<MeshRenderer>();
             innerMr.shadowCastingMode = ShadowCastingMode.Off;
@@ -103,15 +108,17 @@ namespace PlanetDiscover.Presentation
                 "Mat_SunChromosphereInner",
                 innerHdr: new Color(2.90f, 1.52f, 0.24f, 1f),
                 outerHdr: new Color(1.95f, 0.44f, 0.05f, 1f),
-                tiling: 2.35f, flowSpeed: 0.085f, edgeFalloff: 3.4f, rimPeak: 1.55f, intensity: 1.15f, alpha: 0.82f);
+                tiling: 2.35f, flowSpeed: 0.085f, edgeFalloff: 3.4f, rimPeak: 1.55f, intensity: 1.18f, alpha: 0.84f,
+                innerRadiusRatio: 1f / innerCoronaScale, streamerStrength: 0.95f, prominenceStrength: 1.25f);
             innerMr.sharedMaterial = _sunCoronaInnerMat;
             _sunCorona = innerCoronaGo.transform;
 
-            // 3. Coroa Solar Externa Fluida (contra-rotativa, raios suaves fundindo no vácuo)
+            // 3. Coroa Solar Externa Fluida (helmet streamers radiais + contra-rotação suave)
+            const float outerCoronaScale = 1.44f;
             var outerCoronaGo = new GameObject("SunPlasmaCoronaOuter");
             outerCoronaGo.transform.SetParent(sunGo.transform, false);
             outerCoronaGo.transform.localPosition = Vector3.zero;
-            outerCoronaGo.transform.localScale = Vector3.one * 1.38f;
+            outerCoronaGo.transform.localScale = Vector3.one * outerCoronaScale;
             outerCoronaGo.AddComponent<MeshFilter>().sharedMesh = smoothSunMesh;
             var outerMr = outerCoronaGo.AddComponent<MeshRenderer>();
             outerMr.shadowCastingMode = ShadowCastingMode.Off;
@@ -120,7 +127,8 @@ namespace PlanetDiscover.Presentation
                 "Mat_SunCoronaOuter",
                 innerHdr: new Color(2.35f, 0.96f, 0.14f, 1f),
                 outerHdr: new Color(1.35f, 0.24f, 0.02f, 1f),
-                tiling: 1.75f, flowSpeed: -0.055f, edgeFalloff: 4.5f, rimPeak: 1.90f, intensity: 0.88f, alpha: 0.54f);
+                tiling: 1.75f, flowSpeed: -0.055f, edgeFalloff: 4.2f, rimPeak: 1.85f, intensity: 0.94f, alpha: 0.58f,
+                innerRadiusRatio: 1f / outerCoronaScale, streamerStrength: 1.45f, prominenceStrength: 0.72f);
             outerMr.sharedMaterial = _sunCoronaOuterMat;
             _sunCoronaOuter = outerCoronaGo.transform;
 
@@ -138,21 +146,22 @@ namespace PlanetDiscover.Presentation
             // 6. Partículas 3D de Vento Solar & Faíscas da Coroa
             _sunWindParticles = CreateSolarWindParticles(sunGo.transform);
 
-            // 7. Luz Principal Estelar do Sistema
+            // 7. Luz Principal Estelar do Sistema (escala coerente com o sistema 5x e sem wash-out perto do Sol)
             var lightGo = new GameObject("SolarPointLight");
             lightGo.transform.SetParent(sunGo.transform, false);
             _sunPointLight = lightGo.AddComponent<Light>();
             _sunPointLight.type = LightType.Point;
-            _sunPointLight.color = new Color(1.00f, 0.90f, 0.72f);
-            _sunPointLight.intensity = 4.4f;
-            _sunPointLight.range = 120000f; // t689u: cobre o sistema 5x
+            _sunPointLight.color = new Color(1.00f, 0.91f, 0.74f);
+            _sunPointLight.intensity = 6.2f;
+            _sunPointLight.range = 160000f;
             _sunPointLight.shadows = LightShadows.None;
         }
 
         private Material CreateSolarCoronaMaterial(
             Shader coronaShader, Texture2D noiseTex, string matName,
             Color innerHdr, Color outerHdr,
-            float tiling, float flowSpeed, float edgeFalloff, float rimPeak, float intensity, float alpha)
+            float tiling, float flowSpeed, float edgeFalloff, float rimPeak, float intensity, float alpha,
+            float innerRadiusRatio, float streamerStrength, float prominenceStrength)
         {
             if (coronaShader != null)
             {
@@ -166,6 +175,9 @@ namespace PlanetDiscover.Presentation
                 if (mat.HasProperty("_RimPeak")) mat.SetFloat("_RimPeak", rimPeak);
                 if (mat.HasProperty("_Intensity")) mat.SetFloat("_Intensity", intensity);
                 if (mat.HasProperty("_Alpha")) mat.SetFloat("_Alpha", alpha);
+                if (mat.HasProperty("_InnerRadiusRatio")) mat.SetFloat("_InnerRadiusRatio", Mathf.Clamp(innerRadiusRatio, 0.35f, 0.98f));
+                if (mat.HasProperty("_StreamerStrength")) mat.SetFloat("_StreamerStrength", streamerStrength);
+                if (mat.HasProperty("_ProminenceStrength")) mat.SetFloat("_ProminenceStrength", prominenceStrength);
                 return mat;
             }
 
@@ -368,7 +380,7 @@ namespace PlanetDiscover.Presentation
             // Respiração sutil da luminosidade solar
             if (_sunPointLight != null)
             {
-                _sunPointLight.intensity = 4.35f + Mathf.Sin(Time.time * 1.9f) * 0.28f;
+                _sunPointLight.intensity = 6.15f + Mathf.Sin(Time.time * 1.9f) * 0.34f;
             }
         }
 

@@ -38,11 +38,12 @@
 
 .rwr-lock-banner {
     position: absolute;
-    top: 24%;
+    top: 34%;
     left: 50%;
     translate: -50% 0;
     min-width: 220px;
-    max-width: 720px;
+    max-width: 92%;
+    width: auto;
     flex-shrink: 0;
     flex-direction: row;
     align-items: center;

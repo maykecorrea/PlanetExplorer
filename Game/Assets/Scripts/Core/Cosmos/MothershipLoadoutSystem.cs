@@ -37,6 +37,10 @@ namespace PlanetDiscover.Core.Cosmos
         public string ForceFieldItemId = "";
         public string WarpDriveItemId = "";
         public string RegenAiItemId = "";
+        public ItemQuality WeaponQuality = ItemQuality.Normal;
+        public ItemQuality ForceFieldQuality = ItemQuality.Normal;
+        public ItemQuality WarpDriveQuality = ItemQuality.Normal;
+        public ItemQuality RegenAiQuality = ItemQuality.Normal;
         public bool StarterModulesGranted;
 
         public string GetEquippedId(MothershipSlotType slot)
@@ -60,6 +64,31 @@ namespace PlanetDiscover.Core.Cosmos
                 case MothershipSlotType.ForceField: ForceFieldItemId = val; break;
                 case MothershipSlotType.WarpDrive:  WarpDriveItemId = val; break;
                 case MothershipSlotType.RegenAi:    RegenAiItemId = val; break;
+            }
+            if (string.IsNullOrEmpty(val))
+                SetEquippedQuality(slot, ItemQuality.Normal);
+        }
+
+        public ItemQuality GetEquippedQuality(MothershipSlotType slot)
+        {
+            switch (slot)
+            {
+                case MothershipSlotType.Weapon:     return WeaponQuality;
+                case MothershipSlotType.ForceField: return ForceFieldQuality;
+                case MothershipSlotType.WarpDrive:  return WarpDriveQuality;
+                case MothershipSlotType.RegenAi:    return RegenAiQuality;
+                default: return ItemQuality.Normal;
+            }
+        }
+
+        public void SetEquippedQuality(MothershipSlotType slot, ItemQuality quality)
+        {
+            switch (slot)
+            {
+                case MothershipSlotType.Weapon:     WeaponQuality = quality; break;
+                case MothershipSlotType.ForceField: ForceFieldQuality = quality; break;
+                case MothershipSlotType.WarpDrive:  WarpDriveQuality = quality; break;
+                case MothershipSlotType.RegenAi:    RegenAiQuality = quality; break;
             }
         }
 
@@ -1253,9 +1282,10 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             string prev = loadout.GetEquippedId(targetSlot);
+            ItemQuality prevQuality = loadout.GetEquippedQuality(targetSlot);
             if (!string.IsNullOrEmpty(prev))
             {
-                if (!inv.AddItem(prev, 1))
+                if (!inv.AddItem(prev, 1, prevQuality))
                 {
                     inv.AddItem(itemId, 1, removedQuality);
                     reason = LocalizationCatalog.T(
@@ -1266,6 +1296,7 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             loadout.SetEquippedId(targetSlot, itemId);
+            loadout.SetEquippedQuality(targetSlot, removedQuality);
 
             reason = LocalizationCatalog.T(
                 $"{def.Name} instalado em {GetSlotName(targetSlot, false)}!",
@@ -1288,13 +1319,15 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
-            if (!inv.AddItem(prev, 1))
+            ItemQuality prevQuality = loadout.GetEquippedQuality(slot);
+            if (!inv.AddItem(prev, 1, prevQuality))
             {
                 reason = LocalizationCatalog.T("Inventário cheio — libere espaço antes de remover o módulo.", "Inventory full — free up space before unequipping.");
                 return false;
             }
 
             loadout.SetEquippedId(slot, "");
+            loadout.SetEquippedQuality(slot, ItemQuality.Normal);
             var def = ItemCatalog.Get(prev);
             reason = LocalizationCatalog.T(
                 $"{def?.Name ?? prev} removido de {GetSlotName(slot, false)}.",

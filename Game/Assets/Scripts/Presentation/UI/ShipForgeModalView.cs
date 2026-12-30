@@ -318,6 +318,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RequestClose()
         {
+            if (_hammerStrikeActive) return;
             Hide();
             _onClose?.Invoke();
         }
@@ -529,6 +530,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var equipModalBtn = new Button(() =>
                 {
+                    if (_hammerStrikeActive) return;
                     Hide();
                     _onOpenShipEquipment?.Invoke();
                 })
@@ -1812,7 +1814,7 @@ namespace PlanetDiscover.Presentation.UI
                 bottom.AddToClassList("sf-card-bottom");
                 var costLine = new Label(
                     !unlocked
-                        ? (isEn ? r.DropSourceEn : r.DropSourcePt)
+                        ? ResolveDropSource(r)
                         : $"{r.MetalsCost} Met · {r.MineralsCost} Min · {r.SovereignsCost:N0} SOB")
                 {
                     pickingMode = PickingMode.Ignore
@@ -1991,7 +1993,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var bpDef = ItemCatalog.Get(recipe.BlueprintItemId);
                     _bpStatusTitleLbl.text = LocalizationCatalog.T($"REQUER: {bpDef?.Name ?? recipe.BlueprintItemId}", $"REQUIRES: {bpDef?.Name ?? recipe.BlueprintItemId}");
-                    _bpStatusSubLbl.text = isEn ? recipe.DropSourceEn : recipe.DropSourcePt;
+                    _bpStatusSubLbl.text = ResolveDropSource(recipe);
                     _bpStatusActionBtn.text = LocalizationCatalog.T("ONDE DROPA", "DROP TABLE");
                     _bpStatusActionBtn.style.display = DisplayStyle.Flex;
                 }
@@ -2152,6 +2154,7 @@ namespace PlanetDiscover.Presentation.UI
             _feedbackIsError = !res.Ok;
             if (res.Ok)
             {
+                _session.Log(res.Message);
                 SfxBus.RaiseToast(res.Message);
                 Notify3DForgeBurst(blueprintDecoded: true);
                 _onStateMutated?.Invoke();
@@ -3099,9 +3102,9 @@ namespace PlanetDiscover.Presentation.UI
                 ico.AddToClassList("sf-guide-icon");
                 var info = new VisualElement();
                 info.AddToClassList("sf-guide-info");
-                var nm = new Label($"[{GetRarityLabel(r.Rarity, isEn)}] {def?.Name.Replace(" [Nave]", "") ?? r.ItemId}");
+                var nm = new Label($"[{GetRarityLabel(r.Rarity, isEn)}] {def?.Name?.Replace(" [Nave]", "") ?? r.ItemId}");
                 nm.AddToClassList("sf-guide-name");
-                var src = new Label(isEn ? r.DropSourceEn : r.DropSourcePt);
+                var src = new Label(ResolveDropSource(r));
                 src.AddToClassList("sf-guide-source");
                 info.Add(nm);
                 info.Add(src);
@@ -3207,6 +3210,7 @@ namespace PlanetDiscover.Presentation.UI
                 _feedbackIsError = !res.Ok;
                 if (res.Ok)
                 {
+                    _session.Log(res.Message);
                     SfxBus.RaiseToast(res.Message);
                     Notify3DForgeBurst(blueprintDecoded: false);
                     _onStateMutated?.Invoke();
@@ -3422,14 +3426,80 @@ namespace PlanetDiscover.Presentation.UI
         private static bool IsEnglish()
             => !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
 
+        private static string ResolveDropSource(ShipForgeRecipe r)
+        {
+            if (r == null) return string.Empty;
+            var lang = GameSettingsManager.CurrentLanguage;
+            if (LocalizationCatalog.IsPortuguese(lang)) return r.DropSourcePt ?? r.DropSourceEn ?? string.Empty;
+            if (lang == GameLanguage.EN) return r.DropSourceEn ?? r.DropSourcePt ?? string.Empty;
+
+            string pt = r.DropSourcePt ?? string.Empty;
+            if (pt.IndexOf("Projeto padrão", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                switch (lang)
+                {
+                    case GameLanguage.FR: return "Schéma standard de la flotte (débloqué).";
+                    case GameLanguage.AL: return "Standard-Flottenbauplan (freigeschaltet).";
+                    case GameLanguage.CH: return "舰队标准蓝图（已解锁）。";
+                    case GameLanguage.AR: return "مخطط الأسطول القياسي (مفتوح).";
+                }
+            }
+            if (pt.IndexOf("Nv.3+", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                switch (lang)
+                {
+                    case GameLanguage.FR: return "Butin de monstres Nv.3+, Généraux et chasseurs orbitaux.";
+                    case GameLanguage.AL: return "Beute von Monstern St.3+, Generälen und Orbitaljägern.";
+                    case GameLanguage.CH: return "由3级及以上怪物、将军与轨道战机掉落。";
+                    case GameLanguage.AR: return "يسقط من الوحوش مستوى 3+ والجنرالات والمقاتلات المدارية.";
+                }
+            }
+            if (pt.IndexOf("Nv.10+", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                switch (lang)
+                {
+                    case GameLanguage.FR: return "Butin de monstres Nv.10+, Généraux, Boss et croiseurs orbitaux.";
+                    case GameLanguage.AL: return "Beute von Monstern St.10+, Generälen, Bossen und Orbitalkreuzern.";
+                    case GameLanguage.CH: return "由10级及以上怪物、将军、首领与轨道巡洋舰掉落。";
+                    case GameLanguage.AR: return "يسقط من الوحوش مستوى 10+ والجنرالات والزعماء والطرادات المدارية.";
+                }
+            }
+            if (pt.IndexOf("Nv.25+", StringComparison.OrdinalIgnoreCase) >= 0 || pt.IndexOf("Chefes Únicos", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                switch (lang)
+                {
+                    case GameLanguage.FR: return "Butin de Boss Uniques, monstres Nv.25+ et Cuirassés orbitaux.";
+                    case GameLanguage.AL: return "Beute von Einzigartigen Bossen, Monstern St.25+ und Orbital-Dreadnoughts.";
+                    case GameLanguage.CH: return "由唯一首领、25级及以上怪物与轨道无畏舰掉落。";
+                    case GameLanguage.AR: return "يسقط من الزعماء الفريدين والوحوش مستوى 25+ والمدمرات المدارية.";
+                }
+            }
+            return LocalizationCatalog.T(pt, r.DropSourceEn ?? pt, lang);
+        }
+
         private static string GetRarityLabel(EquipmentRarityTier tier, bool en)
         {
+            var lang = GameSettingsManager.CurrentLanguage;
+            if (!en || LocalizationCatalog.IsPortuguese(lang))
+            {
+                switch (tier)
+                {
+                    case EquipmentRarityTier.Legendary: return "LENDÁRIO";
+                    case EquipmentRarityTier.Epic:      return "ÉPICO";
+                    case EquipmentRarityTier.Rare:      return "RARO";
+                    default:                            return "PADRÃO";
+                }
+            }
             switch (tier)
             {
-                case EquipmentRarityTier.Legendary: return en ? "LEGENDARY" : "LENDÁRIO";
-                case EquipmentRarityTier.Epic:      return en ? "EPIC" : "ÉPICO";
-                case EquipmentRarityTier.Rare:      return en ? "RARE" : "RARO";
-                default:                            return en ? "STANDARD" : "PADRÃO";
+                case EquipmentRarityTier.Legendary:
+                    return lang == GameLanguage.FR ? "LÉGENDAIRE" : lang == GameLanguage.AL ? "LEGENDÄR" : lang == GameLanguage.CH ? "传说" : lang == GameLanguage.AR ? "أسطوري" : "LEGENDARY";
+                case EquipmentRarityTier.Epic:
+                    return lang == GameLanguage.FR ? "ÉPIQUE" : lang == GameLanguage.AL ? "EPISCH" : lang == GameLanguage.CH ? "史诗" : lang == GameLanguage.AR ? "ملحمي" : "EPIC";
+                case EquipmentRarityTier.Rare:
+                    return lang == GameLanguage.FR ? "RARE" : lang == GameLanguage.AL ? "SELTEN" : lang == GameLanguage.CH ? "稀有" : lang == GameLanguage.AR ? "نادر" : "RARE";
+                default:
+                    return lang == GameLanguage.FR ? "STANDARD" : lang == GameLanguage.AL ? "STANDARD" : lang == GameLanguage.CH ? "标准" : lang == GameLanguage.AR ? "قياسي" : "STANDARD";
             }
         }
 
@@ -3468,13 +3538,30 @@ namespace PlanetDiscover.Presentation.UI
 
         private static string GetShortSlotLabel(MothershipSlotType slot, bool en)
         {
+            var lang = GameSettingsManager.CurrentLanguage;
+            if (!en || LocalizationCatalog.IsPortuguese(lang))
+            {
+                switch (slot)
+                {
+                    case MothershipSlotType.Weapon:     return "ARMA";
+                    case MothershipSlotType.ForceField: return "ESCUDO";
+                    case MothershipSlotType.WarpDrive:  return "DOBRA";
+                    case MothershipSlotType.RegenAi:    return "IA REGEN";
+                    default:                            return "";
+                }
+            }
             switch (slot)
             {
-                case MothershipSlotType.Weapon:     return en ? "WEAPON" : "ARMA";
-                case MothershipSlotType.ForceField: return en ? "SHIELD" : "ESCUDO";
-                case MothershipSlotType.WarpDrive:  return en ? "WARP" : "DOBRA";
-                case MothershipSlotType.RegenAi:    return en ? "REGEN AI" : "IA REGEN";
-                default:                            return "";
+                case MothershipSlotType.Weapon:
+                    return lang == GameLanguage.FR ? "ARME" : lang == GameLanguage.AL ? "WAFFE" : lang == GameLanguage.CH ? "武器" : lang == GameLanguage.AR ? "سلاح" : "WEAPON";
+                case MothershipSlotType.ForceField:
+                    return lang == GameLanguage.FR ? "BOUCLIER" : lang == GameLanguage.AL ? "SCHILD" : lang == GameLanguage.CH ? "护盾" : lang == GameLanguage.AR ? "درع" : "SHIELD";
+                case MothershipSlotType.WarpDrive:
+                    return lang == GameLanguage.FR ? "DISTORS." : lang == GameLanguage.AL ? "WARP" : lang == GameLanguage.CH ? "跃迁" : lang == GameLanguage.AR ? "طيّ" : "WARP";
+                case MothershipSlotType.RegenAi:
+                    return lang == GameLanguage.FR ? "IA RÉGÉN." : lang == GameLanguage.AL ? "REGEN-KI" : lang == GameLanguage.CH ? "再生AI" : lang == GameLanguage.AR ? "ذكاء تجدد" : "REGEN AI";
+                default:
+                    return "";
             }
         }
 

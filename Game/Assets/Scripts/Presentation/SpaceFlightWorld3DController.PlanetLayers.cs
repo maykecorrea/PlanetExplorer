@@ -28,12 +28,62 @@ namespace PlanetDiscover.Presentation
             public float CloudSpinDegPerSec;
         }
 
+        private struct PlanetShaderSyncEntry
+        {
+            public Transform Pivot;
+            public Transform TiltRoot;
+            public Material SurfaceMat;
+            public Material CloudMat;
+            public Material AtmoMat;
+            public Material RingMat;
+            public float SurfaceRadius;
+            public float AtmosphereRadius;
+            public float RingInnerRadius;
+            public float RingOuterRadius;
+            public bool HasRing;
+        }
+
+        private enum PlanetCloudBiomeKind
+        {
+            Terran,
+            GasGiant,
+            IceWorld,
+            Volcanic,
+            Desert
+        }
+
+        private struct PlanetCloudBiomeTuning
+        {
+            public PlanetCloudBiomeKind Kind;
+            public Vector2 Tiling;
+            public float BumpStrength;
+            public float SelfShadowStrength;
+            public float SilverLiningStrength;
+            public float AnisotropyG;
+            public float YawOffsetDeg;
+        }
+
         private Shader _cloudLayerShader;
+        private Shader _planetaryRingShader;
         private readonly System.Collections.Generic.List<PlanetCloudLayerEntry> _planetCloudLayers = new System.Collections.Generic.List<PlanetCloudLayerEntry>();
+        private readonly System.Collections.Generic.List<PlanetShaderSyncEntry> _planetShaderSyncEntries = new System.Collections.Generic.List<PlanetShaderSyncEntry>();
+        private static readonly System.Collections.Generic.Dictionary<PlanetCloudBiomeKind, Texture2D> _cachedBiomeCloudTextures =
+            new System.Collections.Generic.Dictionary<PlanetCloudBiomeKind, Texture2D>();
+
+        private static readonly int PropSunDir = Shader.PropertyToID("_SunDir");
+        private static readonly int PropSunWorldPos = Shader.PropertyToID("_SunWorldPos");
+        private static readonly int PropPlanetCenter = Shader.PropertyToID("_PlanetCenter");
+        private static readonly int PropPlanetRadius = Shader.PropertyToID("_PlanetRadius");
+        private static readonly int PropAtmosphereRadius = Shader.PropertyToID("_AtmosphereRadius");
+        private static readonly int PropRingNormal = Shader.PropertyToID("_RingNormal");
+        private static readonly int PropRingInnerRadius = Shader.PropertyToID("_RingInnerRadius");
+        private static readonly int PropRingOuterRadius = Shader.PropertyToID("_RingOuterRadius");
+        private static readonly int PropRingShadowStrength = Shader.PropertyToID("_RingShadowStrength");
 
         private void ClearPlanetCloudLayers()
         {
             _planetCloudLayers.Clear();
+            _planetShaderSyncEntries.Clear();
         }
 
         private static Transform GetOrCreatePlanetAxialTiltRoot(Transform pivot, CelestialBodyPhysicsState body)
@@ -209,24 +259,6 @@ namespace PlanetDiscover.Presentation
             };
         }
 
-        private GameObject ReplaceWithSmoothPlanetSphere(GameObject meshObj, Transform pivot, CelestialBodyPhysicsState body, Material sourceMat, int idx, bool isCosmosGlb)
-        {
-            var surfaceMat = BuildSmoothPlanetSurfaceMaterial(sourceMat, body, idx, isCosmosGlb);
-            Transform tiltRoot = GetOrCreatePlanetAxialTiltRoot(pivot, body);
-            Transform surfaceParent = tiltRoot != null ? tiltRoot : pivot;
-            var sphere = CreateMeshVisualObject($"PlanetSurface_{body.BodyId}", surfaceParent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), surfaceMat);
-            sphere.transform.localPosition = Vector3.zero;
-            sphere.transform.localRotation = Quaternion.identity;
-            sphere.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
-            sphere.layer = pivot.gameObject.layer;
-
-            var mr = sphere.GetComponent<MeshRenderer>();
-            mr.allowOcclusionWhenDynamic = false;
-
-            if (meshObj != null && meshObj != sphere) SafeDestroy(meshObj);
-            return sphere;
-        }
-
         /// <summary>Superfície sempre com PD_RealisticPlanet 4K (UV esférico seamless + normal 1:1 + micro-relevo orbital).</summary>
         private Material BuildSmoothPlanetSurfaceMaterial(Material sourceMat, CelestialBodyPhysicsState body, int idx, bool isCosmosGlb)
         {
@@ -237,6 +269,8 @@ namespace PlanetDiscover.Presentation
             if (albedo == null) return sourceMat;
 
             var profile = GetSpacePlanetVisualProfile(idx, body.GravityClass);
+            var cloudBiome = ResolvePlanetCloudBiomeTuning(idx, body.BodyId, body.GravityClass);
+            Texture2D biomeCloudTex = GetBiomeCloudTexture(cloudBiome.Kind);
             float cloudSpeed = profile.CloudSpeed * (body.IsRetrograde ? -1f : 1f);
             var mat = new Material(_realisticPlanetShader) { name = $"Mat_PlanetSurface_{body.BodyId}" };
             mat.SetTexture("_BaseMap", albedo);
@@ -250,7 +284,7 @@ namespace PlanetDiscover.Presentation
                 var e = sourceMat.GetTexture("_EmissionMap");
                 if (e != null) { mat.SetTexture("_EmissionMap", e); mat.EnableKeyword("_EMISSION"); }
             }
-            if (_cloudsTex != null) mat.SetTexture("_CloudMap", _cloudsTex);
+            if (biomeCloudTex != null && mat.HasProperty("_CloudMap")) mat.SetTexture("_CloudMap", biomeCloudTex);
             mat.SetColor("_BaseColor", Color.white);
             mat.SetFloat("_BumpScale", profile.BumpScale);
             mat.SetColor("_EmissionColor", profile.EmissionTint);
@@ -268,7 +302,8 @@ namespace PlanetDiscover.Presentation
             mat.SetFloat("_AtmospherePower", profile.AtmospherePower);
             mat.SetFloat("_AtmosphereIntensity", profile.AtmosphereIntensity);
             mat.SetFloat("_AmbientSpace", PlanetVisualRules.AmbientFor(body.BodyId));
-            mat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+            mat.SetVector(PropSunWorldPos, new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+            if (mat.HasProperty(PropPlanetRadius)) mat.SetFloat(PropPlanetRadius, body.SurfaceRadius);
             _spaceWorldOwnedMats.Add(mat);
             return mat;
         }
@@ -276,12 +311,18 @@ namespace PlanetDiscover.Presentation
         private void BuildPlanetCloudAndAtmosphereLayers(Transform pivot, Transform surface, CelestialBodyPhysicsState body, int idx, bool isCosmosGlb)
         {
             var profile = GetSpacePlanetVisualProfile(idx, body.GravityClass);
+            var cloudBiome = ResolvePlanetCloudBiomeTuning(idx, body.BodyId, body.GravityClass);
+            Texture2D biomeCloudTex = GetBiomeCloudTexture(cloudBiome.Kind);
             Transform tiltRoot = GetOrCreatePlanetAxialTiltRoot(pivot, body);
             Transform layerParent = tiltRoot != null ? tiltRoot : pivot;
             if (surface != null && surface != tiltRoot && surface != pivot && surface.parent != layerParent)
             {
                 surface.SetParent(layerParent, false);
             }
+
+            Material surfaceMat = surface != null ? surface.GetComponent<MeshRenderer>()?.sharedMaterial : null;
+            Material cloudMat = null;
+            Material atmoMat = null;
 
             float cloudShear = profile.CloudSpeed * 0.08f * (body.IsRetrograde ? -1f : 1f);
             float ambient = PlanetVisualRules.AmbientFor(body.BodyId);
@@ -290,21 +331,27 @@ namespace PlanetDiscover.Presentation
                 _cloudLayerShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetCloudLayer")
                                  ?? Shader.Find("PlanetDiscover/Environment/PlanetCloudLayer");
 
-            if (_cloudLayerShader != null && _cloudsTex != null && profile.CloudLayerOpacity > 0.05f)
+            if (_cloudLayerShader != null && biomeCloudTex != null && profile.CloudLayerOpacity > 0.05f)
             {
                 var cmat = new Material(_cloudLayerShader) { name = $"Mat_PlanetClouds_{body.BodyId}" };
-                cmat.SetTexture("_CloudMap", _cloudsTex);
+                cmat.SetTexture("_CloudMap", biomeCloudTex);
                 cmat.SetColor("_CloudTint", profile.CloudTint);
                 cmat.SetFloat("_Opacity", profile.CloudLayerOpacity);
                 cmat.SetFloat("_Speed", cloudShear);
                 cmat.SetFloat("_Ambient", ambient);
-                cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+                cmat.SetVector(PropSunWorldPos, new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+                if (cmat.HasProperty("_CloudTiling")) cmat.SetVector("_CloudTiling", new Vector4(cloudBiome.Tiling.x, cloudBiome.Tiling.y, 0f, 0f));
+                if (cmat.HasProperty("_BumpStrength")) cmat.SetFloat("_BumpStrength", cloudBiome.BumpStrength);
+                if (cmat.HasProperty("_SelfShadowStrength")) cmat.SetFloat("_SelfShadowStrength", cloudBiome.SelfShadowStrength);
+                if (cmat.HasProperty("_SilverLiningStrength")) cmat.SetFloat("_SilverLiningStrength", cloudBiome.SilverLiningStrength);
+                if (cmat.HasProperty("_AnisotropyG")) cmat.SetFloat("_AnisotropyG", cloudBiome.AnisotropyG);
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
                 _spaceWorldOwnedMats.Add(cmat);
+                cloudMat = cmat;
 
                 var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{body.BodyId}", layerParent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
                 clouds.transform.localPosition = Vector3.zero;
-                clouds.transform.localRotation = Quaternion.identity;
+                clouds.transform.localRotation = Quaternion.Euler(0f, cloudBiome.YawOffsetDeg, 0f);
                 clouds.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetCloudLayerScale);
                 clouds.layer = pivot.gameObject.layer;
                 clouds.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
@@ -317,9 +364,12 @@ namespace PlanetDiscover.Presentation
                 amat.SetColor("_AtmosphereColor", profile.AtmosphereColor);
                 amat.SetFloat("_FresnelPower", Mathf.Max(2.8f, profile.AtmospherePower + 0.4f));
                 amat.SetFloat("_Intensity", Mathf.Clamp(profile.AtmosphereIntensity * 1.15f, 0.50f, 1.30f));
-                amat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+                amat.SetVector(PropSunWorldPos, new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+                if (amat.HasProperty(PropPlanetRadius)) amat.SetFloat(PropPlanetRadius, body.SurfaceRadius);
+                if (amat.HasProperty(PropAtmosphereRadius)) amat.SetFloat(PropAtmosphereRadius, body.SurfaceRadius * PlanetAtmosphereLayerScale);
                 amat.renderQueue = (int)RenderQueue.Transparent + 8;
                 _spaceWorldOwnedMats.Add(amat);
+                atmoMat = amat;
 
                 var atmo = CreateMeshVisualObject($"PlanetAtmosphereHalo_{body.BodyId}", layerParent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
                 atmo.transform.localPosition = Vector3.zero;
@@ -329,7 +379,24 @@ namespace PlanetDiscover.Presentation
                 atmo.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
             }
 
-            BuildPlanetaryRingLayer(layerParent, body, idx, profile);
+            Material ringMat = BuildPlanetaryRingLayer(layerParent, body, idx, profile, out float ringInnerRadius, out float ringOuterRadius);
+
+            var syncEntry = new PlanetShaderSyncEntry
+            {
+                Pivot = pivot,
+                TiltRoot = layerParent,
+                SurfaceMat = surfaceMat,
+                CloudMat = cloudMat,
+                AtmoMat = atmoMat,
+                RingMat = ringMat,
+                SurfaceRadius = body.SurfaceRadius,
+                AtmosphereRadius = body.SurfaceRadius * PlanetAtmosphereLayerScale,
+                RingInnerRadius = ringInnerRadius,
+                RingOuterRadius = ringOuterRadius,
+                HasRing = ringMat != null && ringOuterRadius > ringInnerRadius + 0.01f
+            };
+            _planetShaderSyncEntries.Add(syncEntry);
+            SyncSinglePlanetShaderUniforms(syncEntry, ResolveCurrentSunWorldPos());
         }
 
         private static Texture2D _cachedPlanetRingTex;
@@ -392,15 +459,39 @@ namespace PlanetDiscover.Presentation
             return default;
         }
 
-        private void BuildPlanetaryRingLayer(Transform layerParent, CelestialBodyPhysicsState body, int idx, SpacePlanetVisualProfile profile)
+        private Material BuildPlanetaryRingLayer(
+            Transform layerParent,
+            CelestialBodyPhysicsState body,
+            int idx,
+            SpacePlanetVisualProfile profile,
+            out float innerRadiusWorld,
+            out float outerRadiusWorld)
         {
+            innerRadiusWorld = 0f;
+            outerRadiusWorld = 0f;
             var spec = ResolvePlanetRingSpec(body, idx, profile);
-            if (!spec.HasRing || layerParent == null) return;
+            if (!spec.HasRing || layerParent == null) return null;
 
-            Shader ringShader = Shader.Find("Universal Render Pipeline/Unlit")
-                             ?? Shader.Find("Sprites/Default")
-                             ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (ringShader == null) return;
+            if (_planetaryRingShader == null)
+            {
+                _planetaryRingShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetaryRing")
+                                    ?? Shader.Find("PlanetDiscover/Environment/PlanetaryRing");
+            }
+
+            Shader ringShader = _planetaryRingShader;
+            bool usingDedicatedRingShader = ringShader != null && ringShader.isSupported;
+            if (!usingDedicatedRingShader)
+            {
+                ringShader = (_litTemplate != null ? _litTemplate.shader : null)
+                          ?? (_additiveTrailMat != null ? _additiveTrailMat.shader : null)
+                          ?? Shader.Find("Universal Render Pipeline/Unlit")
+                          ?? Shader.Find("Sprites/Default");
+            }
+            if (ringShader == null) return null;
+
+            float innerRatio = spec.WideBand ? 0.56f : 0.67f;
+            outerRadiusWorld = body.SurfaceRadius * spec.OuterRadiusMult;
+            innerRadiusWorld = outerRadiusWorld * innerRatio;
 
             var ringTex = GetOrCreatePlanetaryRingTexture();
             var rmat = new Material(ringShader) { name = $"Mat_PlanetRing_{body.BodyId}" };
@@ -409,29 +500,47 @@ namespace PlanetDiscover.Presentation
             if (rmat.HasProperty("_MainTex")) rmat.SetTexture("_MainTex", ringTex);
             if (rmat.HasProperty("_BaseColor")) rmat.SetColor("_BaseColor", baseCol);
             if (rmat.HasProperty("_Color")) rmat.SetColor("_Color", baseCol);
-            if (rmat.HasProperty("_Surface")) rmat.SetFloat("_Surface", 1f);
-            if (rmat.HasProperty("_Blend")) rmat.SetFloat("_Blend", 0f);
-            if (rmat.HasProperty("_SrcBlend")) rmat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            if (rmat.HasProperty("_DstBlend")) rmat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-            if (rmat.HasProperty("_ZWrite")) rmat.SetInt("_ZWrite", 0);
-            if (rmat.HasProperty("_Cull")) rmat.SetInt("_Cull", (int)CullMode.Off);
-            rmat.SetOverrideTag("RenderType", "Transparent");
-            rmat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            rmat.DisableKeyword("_ALPHATEST_ON");
-            rmat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            rmat.SetShaderPassEnabled("DepthOnly", false);
-            rmat.SetShaderPassEnabled("SHADOWCASTER", false);
+            if (rmat.HasProperty("_Cull")) rmat.SetInt("_Cull", usingDedicatedRingShader ? (int)CullMode.Back : (int)CullMode.Off);
+
+            if (usingDedicatedRingShader)
+            {
+                if (rmat.HasProperty("_Cull")) rmat.SetFloat("_Cull", (float)CullMode.Back);
+                if (rmat.HasProperty("_InnerRadiusRatio")) rmat.SetFloat("_InnerRadiusRatio", innerRatio);
+                if (rmat.HasProperty(PropPlanetRadius)) rmat.SetFloat(PropPlanetRadius, body.SurfaceRadius);
+                if (rmat.HasProperty("_AmbientSpace")) rmat.SetFloat("_AmbientSpace", Mathf.Clamp(PlanetVisualRules.AmbientFor(body.BodyId) * 0.55f, 0.02f, 0.14f));
+                if (rmat.HasProperty("_ShadowSoftness")) rmat.SetFloat("_ShadowSoftness", 0.06f);
+                if (rmat.HasProperty("_BacklitScatter")) rmat.SetFloat("_BacklitScatter", 1.15f);
+                if (rmat.HasProperty("_AnisotropyG")) rmat.SetFloat("_AnisotropyG", 0.68f);
+                if (rmat.HasProperty("_OppositionSurge")) rmat.SetFloat("_OppositionSurge", 0.48f);
+                if (rmat.HasProperty("_GlintStrength")) rmat.SetFloat("_GlintStrength", 0.55f);
+                if (rmat.HasProperty("_MicroRingletContrast")) rmat.SetFloat("_MicroRingletContrast", 0.45f);
+                if (rmat.HasProperty(PropSunWorldPos)) rmat.SetVector(PropSunWorldPos, new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+            }
+            else
+            {
+                if (rmat.HasProperty("_Surface")) rmat.SetFloat("_Surface", 1f);
+                if (rmat.HasProperty("_Blend")) rmat.SetFloat("_Blend", 0f);
+                if (rmat.HasProperty("_SrcBlend")) rmat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                if (rmat.HasProperty("_DstBlend")) rmat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                if (rmat.HasProperty("_ZWrite")) rmat.SetInt("_ZWrite", 0);
+                rmat.SetOverrideTag("RenderType", "Transparent");
+                rmat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                rmat.DisableKeyword("_ALPHATEST_ON");
+                rmat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                rmat.SetShaderPassEnabled("DepthOnly", false);
+                rmat.SetShaderPassEnabled("SHADOWCASTER", false);
+            }
             rmat.renderQueue = (int)RenderQueue.Transparent + 6;
             _spaceWorldOwnedMats.Add(rmat);
 
             Mesh ringMesh = spec.WideBand
-                ? GetOrCreatePlanetaryRingMesh(ref _cachedPlanetRingWideMesh, innerRatio: 0.56f, radialSegments: 128, name: "PD_SaturnRingWideMesh")
-                : GetOrCreatePlanetaryRingMesh(ref _cachedPlanetRingNarrowMesh, innerRatio: 0.67f, radialSegments: 112, name: "PD_SaturnRingNarrowMesh");
+                ? GetOrCreatePlanetaryRingMesh(ref _cachedPlanetRingWideMesh, innerRatio: innerRatio, radialSegments: 128, name: "PD_SaturnRingWideMesh")
+                : GetOrCreatePlanetaryRingMesh(ref _cachedPlanetRingNarrowMesh, innerRatio: innerRatio, radialSegments: 112, name: "PD_SaturnRingNarrowMesh");
 
             var ringGo = CreateMeshVisualObject($"PlanetRing_{body.BodyId}", layerParent, ringMesh, rmat);
             ringGo.transform.localPosition = Vector3.zero;
             ringGo.transform.localRotation = Quaternion.identity;
-            ringGo.transform.localScale = Vector3.one * (body.SurfaceRadius * spec.OuterRadiusMult);
+            ringGo.transform.localScale = Vector3.one * outerRadiusWorld;
             ringGo.layer = layerParent.gameObject.layer;
 
             var mr = ringGo.GetComponent<MeshRenderer>();
@@ -441,6 +550,7 @@ namespace PlanetDiscover.Presentation
                 mr.receiveShadows = false;
                 mr.allowOcclusionWhenDynamic = false;
             }
+            return rmat;
         }
 
         private static Texture2D GetOrCreatePlanetaryRingTexture()
@@ -607,7 +717,228 @@ namespace PlanetDiscover.Presentation
             return mesh;
         }
 
-        /// <summary>Nuvens giram de forma diferencial (sempre mais rápido que a superfície, no mesmo sentido e eixo inclinado).</summary>
+        private Vector3 ResolveCurrentSunWorldPos()
+        {
+            if (_sunCoreTransform != null) return _sunCoreTransform.position;
+            if (_worldRoot != null) return _worldRoot.position;
+            return SpaceOriginOffset;
+        }
+
+        private static void SyncSinglePlanetShaderUniforms(in PlanetShaderSyncEntry e, Vector3 sunWorldPos)
+        {
+            if (e.Pivot == null) return;
+            Vector3 pCenter = e.Pivot.position;
+            Vector3 toSun = sunWorldPos - pCenter;
+            Vector3 sunDir = toSun.sqrMagnitude > 0.001f ? toSun.normalized : new Vector3(0.75f, 0.42f, 0.52f).normalized;
+            Vector3 ringN = e.TiltRoot != null ? e.TiltRoot.up.normalized : Vector3.up;
+
+            Vector4 sunPosVec = new Vector4(sunWorldPos.x, sunWorldPos.y, sunWorldPos.z, 1f);
+            Vector4 sunDirVec = new Vector4(sunDir.x, sunDir.y, sunDir.z, 1f);
+            Vector4 centerVec = new Vector4(pCenter.x, pCenter.y, pCenter.z, 1f);
+            Vector4 ringNVec = new Vector4(ringN.x, ringN.y, ringN.z, 1f);
+            float ringShadowStr = e.HasRing ? 0.85f : 0f;
+
+            ApplyPlanetBodyUniforms(e.SurfaceMat, sunPosVec, sunDirVec, centerVec, e.SurfaceRadius, e.AtmosphereRadius, ringNVec, e.RingInnerRadius, e.RingOuterRadius, ringShadowStr);
+            ApplyPlanetBodyUniforms(e.CloudMat, sunPosVec, sunDirVec, centerVec, e.SurfaceRadius, e.AtmosphereRadius, ringNVec, e.RingInnerRadius, e.RingOuterRadius, ringShadowStr);
+            ApplyPlanetBodyUniforms(e.AtmoMat, sunPosVec, sunDirVec, centerVec, e.SurfaceRadius, e.AtmosphereRadius, ringNVec, e.RingInnerRadius, e.RingOuterRadius, 0f);
+            ApplyPlanetBodyUniforms(e.RingMat, sunPosVec, sunDirVec, centerVec, e.SurfaceRadius, e.AtmosphereRadius, ringNVec, e.RingInnerRadius, e.RingOuterRadius, 0f);
+        }
+
+        private static void ApplyPlanetBodyUniforms(
+            Material mat,
+            Vector4 sunPosVec,
+            Vector4 sunDirVec,
+            Vector4 centerVec,
+            float planetRadius,
+            float atmoRadius,
+            Vector4 ringNVec,
+            float ringInnerRadius,
+            float ringOuterRadius,
+            float ringShadowStrength)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty(PropSunWorldPos)) mat.SetVector(PropSunWorldPos, sunPosVec);
+            if (mat.HasProperty(PropSunDir)) mat.SetVector(PropSunDir, sunDirVec);
+            if (mat.HasProperty(PropPlanetCenter)) mat.SetVector(PropPlanetCenter, centerVec);
+            if (planetRadius > 0.01f && mat.HasProperty(PropPlanetRadius)) mat.SetFloat(PropPlanetRadius, planetRadius);
+            if (atmoRadius > 0.01f && mat.HasProperty(PropAtmosphereRadius)) mat.SetFloat(PropAtmosphereRadius, atmoRadius);
+            if (mat.HasProperty(PropRingNormal)) mat.SetVector(PropRingNormal, ringNVec);
+            if (mat.HasProperty(PropRingInnerRadius)) mat.SetFloat(PropRingInnerRadius, ringInnerRadius);
+            if (mat.HasProperty(PropRingOuterRadius)) mat.SetFloat(PropRingOuterRadius, ringOuterRadius);
+            if (mat.HasProperty(PropRingShadowStrength)) mat.SetFloat(PropRingShadowStrength, ringShadowStrength);
+        }
+
+        private static PlanetCloudBiomeTuning ResolvePlanetCloudBiomeTuning(int idx, string bodyId, CelestialGravityClass gravityClass)
+        {
+            string id = bodyId ?? string.Empty;
+            float yawOffset = ((idx * 47) % 360);
+
+            if (gravityClass == CelestialGravityClass.GasGiant || gravityClass == CelestialGravityClass.TitanicGasGiant)
+            {
+                return new PlanetCloudBiomeTuning
+                {
+                    Kind = PlanetCloudBiomeKind.GasGiant,
+                    Tiling = new Vector2(1.65f, 1.0f),
+                    BumpStrength = 0.85f,
+                    SelfShadowStrength = 0.48f,
+                    SilverLiningStrength = 0.72f,
+                    AnisotropyG = 0.58f,
+                    YawOffsetDeg = yawOffset
+                };
+            }
+
+            if (gravityClass == CelestialGravityClass.IceGiant
+                || idx == 13 || idx == 18 || idx == 22 || idx == 23
+                || id.IndexOf("cristal", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || id.IndexOf("gelo", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || id.IndexOf("ice", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return new PlanetCloudBiomeTuning
+                {
+                    Kind = PlanetCloudBiomeKind.IceWorld,
+                    Tiling = new Vector2(1.35f, 1.0f),
+                    BumpStrength = 0.75f,
+                    SelfShadowStrength = 0.42f,
+                    SilverLiningStrength = 1.25f,
+                    AnisotropyG = 0.72f,
+                    YawOffsetDeg = yawOffset
+                };
+            }
+
+            if (idx == 14 || idx == 19
+                || id.IndexOf("magma", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || id.IndexOf("vulc", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || id.IndexOf("forja", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || id.IndexOf("obsid", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return new PlanetCloudBiomeTuning
+                {
+                    Kind = PlanetCloudBiomeKind.Volcanic,
+                    Tiling = new Vector2(1.40f, 1.0f),
+                    BumpStrength = 1.55f,
+                    SelfShadowStrength = 0.76f,
+                    SilverLiningStrength = 0.85f,
+                    AnisotropyG = 0.62f,
+                    YawOffsetDeg = yawOffset
+                };
+            }
+
+            if (idx == 16 || idx == 21
+                || id.IndexOf("duna", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || id.IndexOf("deserto", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || id.IndexOf("escarpa", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || id.IndexOf("agata", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return new PlanetCloudBiomeTuning
+                {
+                    Kind = PlanetCloudBiomeKind.Desert,
+                    Tiling = new Vector2(1.25f, 1.0f),
+                    BumpStrength = 1.05f,
+                    SelfShadowStrength = 0.58f,
+                    SilverLiningStrength = 0.95f,
+                    AnisotropyG = 0.64f,
+                    YawOffsetDeg = yawOffset
+                };
+            }
+
+            return new PlanetCloudBiomeTuning
+            {
+                Kind = PlanetCloudBiomeKind.Terran,
+                Tiling = Vector2.one,
+                BumpStrength = 1.35f,
+                SelfShadowStrength = 0.62f,
+                SilverLiningStrength = 1.05f,
+                AnisotropyG = 0.68f,
+                YawOffsetDeg = yawOffset
+            };
+        }
+
+        private Texture2D GetBiomeCloudTexture(PlanetCloudBiomeKind kind)
+        {
+            if (kind == PlanetCloudBiomeKind.Terran)
+                return _cloudsTex;
+
+            if (_cachedBiomeCloudTextures.TryGetValue(kind, out Texture2D cached) && cached != null)
+                return cached;
+
+            const int width = 512;
+            const int height = 256;
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: true)
+            {
+                name = $"PD_BiomeClouds_{kind}",
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                float v = (y + 0.5f) / height;
+                float lat = (v - 0.5f) * Mathf.PI;
+                float cosLat = Mathf.Cos(lat);
+                float polarSoft = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(cosLat * 2.2f));
+                for (int x = 0; x < width; x++)
+                {
+                    float u = (x + 0.5f) / width;
+                    float lon = u * Mathf.PI * 2f;
+                    // Seamless periodic longitudinal turbulence using cylindrical unit vector
+                    float cx = Mathf.Cos(lon);
+                    float sz = Mathf.Sin(lon);
+
+                    float w1 = Mathf.Sin(cx * 3.1f + v * 9.5f) * Mathf.Cos(sz * 3.1f - v * 6.2f);
+                    float w2 = Mathf.Sin(cx * 7.3f - sz * 5.2f + v * 17.0f) * 0.5f;
+                    float w3 = Mathf.Cos(cx * 13.7f + sz * 11.4f - v * 28.0f) * 0.25f;
+                    float n = (w1 * 0.55f + w2 + w3) * 0.5f + 0.5f;
+
+                    float cov;
+                    float tone;
+                    switch (kind)
+                    {
+                        case PlanetCloudBiomeKind.GasGiant:
+                        {
+                            float bands = 0.5f + 0.5f * Mathf.Sin(v * Mathf.PI * 12.0f + w1 * 1.45f);
+                            float swirls = Mathf.Clamp01(n * 0.75f + bands * 0.55f);
+                            cov = Mathf.SmoothStep(0.32f, 0.90f, swirls) * Mathf.Lerp(0.48f, 1.0f, polarSoft);
+                            tone = Mathf.Lerp(0.76f, 1.0f, bands);
+                            break;
+                        }
+                        case PlanetCloudBiomeKind.IceWorld:
+                        {
+                            float cirrus = Mathf.Abs(Mathf.Sin(v * Mathf.PI * 8.0f + cx * 2.2f + w2 * 2.4f));
+                            cov = Mathf.SmoothStep(0.56f, 0.96f, n * 0.65f + cirrus * 0.45f) * Mathf.Lerp(0.35f, 1.0f, polarSoft);
+                            tone = Mathf.Lerp(0.88f, 1.0f, n);
+                            break;
+                        }
+                        case PlanetCloudBiomeKind.Volcanic:
+                        {
+                            float plumes = Mathf.Clamp01(n * 0.85f + Mathf.Max(0f, w1) * 0.35f);
+                            cov = Mathf.SmoothStep(0.42f, 0.88f, plumes) * polarSoft;
+                            tone = Mathf.Lerp(0.42f, 0.78f, n);
+                            break;
+                        }
+                        default: // Desert dust ribbons
+                        {
+                            float streak = 0.5f + 0.5f * Mathf.Sin(v * Mathf.PI * 7.0f - lon * 1.0f + w1 * 1.8f);
+                            cov = Mathf.SmoothStep(0.46f, 0.92f, streak * 0.60f + n * 0.52f) * polarSoft;
+                            tone = Mathf.Lerp(0.78f, 0.96f, streak);
+                            break;
+                        }
+                    }
+
+                    byte rgb = (byte)Mathf.Clamp(Mathf.RoundToInt(tone * 255f), 0, 255);
+                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(cov * 255f), 0, 255);
+                    pixels[y * width + x] = new Color32(rgb, rgb, rgb, a);
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            _cachedBiomeCloudTextures[kind] = tex;
+            return tex;
+        }
+
+        /// <summary>Nuvens giram de forma diferencial (sempre mais rápido que a superfície, no mesmo sentido e eixo inclinado) e sincronizam uniforms solares/anéis.</summary>
         private void TickPlanetCloudLayers(float dt)
         {
             for (int i = _planetCloudLayers.Count - 1; i >= 0; i--)
@@ -619,6 +950,18 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
                 entry.Layer.Rotate(Vector3.up, entry.CloudSpinDegPerSec * dt, Space.Self);
+            }
+
+            Vector3 sunPos = ResolveCurrentSunWorldPos();
+            for (int i = _planetShaderSyncEntries.Count - 1; i >= 0; i--)
+            {
+                var sync = _planetShaderSyncEntries[i];
+                if (sync.Pivot == null)
+                {
+                    _planetShaderSyncEntries.RemoveAt(i);
+                    continue;
+                }
+                SyncSinglePlanetShaderUniforms(sync, sunPos);
             }
         }
 
@@ -688,11 +1031,14 @@ namespace PlanetDiscover.Presentation
                 surfaceMat.SetFloat("_AtmospherePower", 3.1f);
                 surfaceMat.SetFloat("_AtmosphereIntensity", 0.72f);
                 surfaceMat.SetFloat("_AmbientSpace", hubAmbient);
-                surfaceMat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+                surfaceMat.SetVector(PropSunWorldPos, new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+                if (surfaceMat.HasProperty(PropPlanetRadius)) surfaceMat.SetFloat(PropPlanetRadius, surfaceR);
             }
             else
             {
-                var litShader = Shader.Find("Universal Render Pipeline/Lit") ?? _litTemplate?.shader ?? Shader.Find("Standard");
+                var litShader = (_litTemplate != null ? _litTemplate.shader : null)
+                             ?? Shader.Find("Universal Render Pipeline/Lit")
+                             ?? Shader.Find("Standard");
                 surfaceMat = litShader != null ? new Material(litShader) : new Material(_litTemplate);
                 if (albedo != null) { surfaceMat.SetTexture("_BaseMap", albedo); surfaceMat.SetTexture("_MainTex", albedo); surfaceMat.SetColor("_BaseColor", Color.white); }
                 if (normal != null) { surfaceMat.SetTexture("_BumpMap", normal); surfaceMat.EnableKeyword("_NORMALMAP"); }
@@ -737,6 +1083,7 @@ namespace PlanetDiscover.Presentation
             PopulateConfederatedPlanetGlobalMegastructures(spinGroup.transform, surfaceR, pivot.gameObject.layer, hubLoader);
 
             // 4. Camada de nuvens atmosféricas semi-translúcidas (deixa as megacidades e luzes brilharem por baixo)
+            Material hubCloudMat = null;
             if (_cloudLayerShader == null)
                 _cloudLayerShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetCloudLayer")
                                  ?? Shader.Find("PlanetDiscover/Environment/PlanetCloudLayer");
@@ -748,9 +1095,10 @@ namespace PlanetDiscover.Presentation
                 cmat.SetFloat("_Opacity", 0.36f);
                 cmat.SetFloat("_Speed", hubCloudShear);
                 cmat.SetFloat("_Ambient", hubAmbient);
-                cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+                cmat.SetVector(PropSunWorldPos, new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
                 _spaceWorldOwnedMats.Add(cmat);
+                hubCloudMat = cmat;
 
                 var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{hub.BodyId}", layerParent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
                 clouds.transform.localPosition = Vector3.zero;
@@ -762,24 +1110,56 @@ namespace PlanetDiscover.Presentation
             }
 
             // 5. Atmosfera AAA Dupla Camada: Halo Rayleigh Azul-Ciano + Corona Dourada Imperial
+            Material hubAtmoInnerMat = null;
+            Material hubAtmoGoldMat = null;
             if (_atmosphereShader != null)
             {
-                BuildConfederatedAtmosphereShell(
+                hubAtmoInnerMat = BuildConfederatedAtmosphereShell(
                     layerParent,
                     $"PlanetAtmosphereInner_{hub.BodyId}",
                     surfaceR * 2f * 1.064f,
                     new Color(0.24f, 0.80f, 1.00f, 1.0f),
                     fresnelPower: 3.1f,
                     intensity: 1.28f,
-                    queueOffset: 8);
-                BuildConfederatedAtmosphereShell(
+                    queueOffset: 8,
+                    planetRadius: surfaceR);
+                hubAtmoGoldMat = BuildConfederatedAtmosphereShell(
                     layerParent,
                     $"PlanetAtmosphereCoronaGold_{hub.BodyId}",
                     surfaceR * 2f * 1.105f,
                     new Color(1.00f, 0.82f, 0.38f, 0.82f),
                     fresnelPower: 4.5f,
                     intensity: 0.72f,
-                    queueOffset: 10);
+                    queueOffset: 10,
+                    planetRadius: surfaceR);
+            }
+
+            Vector3 sunNow = ResolveCurrentSunWorldPos();
+            var hubInnerSync = new PlanetShaderSyncEntry
+            {
+                Pivot = pivot,
+                TiltRoot = layerParent,
+                SurfaceMat = surfaceMat,
+                CloudMat = hubCloudMat,
+                AtmoMat = hubAtmoInnerMat,
+                SurfaceRadius = surfaceR,
+                AtmosphereRadius = surfaceR * 1.064f
+            };
+            _planetShaderSyncEntries.Add(hubInnerSync);
+            SyncSinglePlanetShaderUniforms(hubInnerSync, sunNow);
+
+            if (hubAtmoGoldMat != null)
+            {
+                var hubGoldSync = new PlanetShaderSyncEntry
+                {
+                    Pivot = pivot,
+                    TiltRoot = layerParent,
+                    AtmoMat = hubAtmoGoldMat,
+                    SurfaceRadius = surfaceR,
+                    AtmosphereRadius = surfaceR * 1.105f
+                };
+                _planetShaderSyncEntries.Add(hubGoldSync);
+                SyncSinglePlanetShaderUniforms(hubGoldSync, sunNow);
             }
 
             // 6. Anéis Orbitais de Trânsito da Confederação + Fragatas Mercantes 3D patrulhando a órbita alta!
@@ -821,29 +1201,32 @@ namespace PlanetDiscover.Presentation
             return spinGroup.transform;
         }
 
-        private void BuildConfederatedAtmosphereShell(
+        private Material BuildConfederatedAtmosphereShell(
             Transform parent,
             string name,
             float diameter,
             Color color,
             float fresnelPower,
             float intensity,
-            int queueOffset)
+            int queueOffset,
+            float planetRadius)
         {
             var amat = new Material(_atmosphereShader) { name = "Mat_" + name };
             amat.SetColor("_AtmosphereColor", color);
             amat.SetFloat("_FresnelPower", fresnelPower);
             amat.SetFloat("_Intensity", intensity);
-            amat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+            amat.SetVector(PropSunWorldPos, new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+            if (amat.HasProperty(PropPlanetRadius)) amat.SetFloat(PropPlanetRadius, planetRadius);
+            if (amat.HasProperty(PropAtmosphereRadius)) amat.SetFloat(PropAtmosphereRadius, diameter * 0.5f);
             amat.renderQueue = (int)RenderQueue.Transparent + queueOffset;
             _spaceWorldOwnedMats.Add(amat);
-
             var atmo = CreateMeshVisualObject(name, parent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
             atmo.transform.localPosition = Vector3.zero;
             atmo.transform.localRotation = Quaternion.identity;
             atmo.transform.localScale = Vector3.one * diameter;
             atmo.layer = parent.gameObject.layer;
             atmo.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
+            return amat;
         }
 
         private void PopulateConfederatedPlanetGlobalMegastructures(

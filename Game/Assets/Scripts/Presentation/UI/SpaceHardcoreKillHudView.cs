@@ -53,6 +53,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _levelUpFlash01;
         private float _consolidateFlash01;
         private IVisualElementScheduledItem _repaintSchedule;
+        private bool _repaintEnabled = true;
 
         public float DisplayedFill01 => _displayedFill01;
         public float TargetFill01 => _targetFill01;
@@ -70,18 +71,51 @@ namespace PlanetDiscover.Presentation.UI
             RegisterCallback<AttachToPanelEvent>(_ =>
             {
                 if (!Application.isPlaying) return;
-                _repaintSchedule?.Pause();
-                _repaintSchedule = schedule.Execute(() =>
-                {
-                    TickAnimation(0.016f);
-                    MarkDirtyRepaint();
-                }).Every(16);
+                EnsureRepaintSchedule();
             });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 _repaintSchedule?.Pause();
                 _repaintSchedule = null;
             });
+        }
+
+        public void SetRepaintEnabled(bool enabled)
+        {
+            _repaintEnabled = enabled;
+            if (!enabled)
+            {
+                _repaintSchedule?.Pause();
+                return;
+            }
+            if (Application.isPlaying && panel != null)
+                EnsureRepaintSchedule();
+        }
+
+        private void EnsureRepaintSchedule()
+        {
+            if (!_repaintEnabled)
+            {
+                _repaintSchedule?.Pause();
+                return;
+            }
+            if (_repaintSchedule == null)
+            {
+                _repaintSchedule = schedule.Execute(() =>
+                {
+                    if (!_repaintEnabled)
+                    {
+                        _repaintSchedule?.Pause();
+                        return;
+                    }
+                    TickAnimation(0.016f);
+                    MarkDirtyRepaint();
+                }).Every(16);
+            }
+            else
+            {
+                _repaintSchedule.Resume();
+            }
         }
 
         public void SetXpProgress(
@@ -188,7 +222,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // 1. Leito interno de vidro obsidiana facetado (caverna onde o cristal cresce da esquerda para a direita)
             DrawChamferedRect(p, 0f, 0f, w, h, bevel);
-            p.fillColor = new Color(0.015f, 0.032f, 0.068f, 0.88f);
+            p.fillColor = new Color(0.035f, 0.035f, 0.040f, 0.92f);
             p.Fill();
 
             // Facetas sutis gravadas no vidro vazio + linhas de contenção
@@ -934,6 +968,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private long _lastSyncedUnconsolidatedXp = -1L;
         private float _lastSyncedConsolidatedFill = -1f;
+        private GameLanguage _lastSyncedLang = (GameLanguage)(-1);
 
         /// <summary>
         /// Mantém a Barra de XP do canto inferior esquerdo sempre sincronizada com o nível, EXP e faixa não consolidada do Herói.
@@ -945,6 +980,7 @@ namespace PlanetDiscover.Presentation.UI
             float consolidatedFill01 = -1f,
             long unconsolidatedXp = 0L)
         {
+            _xpPlasmaBar?.SetRepaintEnabled(true);
             int safeLv = Mathf.Max(1, heroLevel);
             int safeMax = Mathf.Max(1, maxXp);
             int safeCur = Mathf.Clamp(currentXp, 0, safeMax);
@@ -952,11 +988,13 @@ namespace PlanetDiscover.Presentation.UI
             float safeConsFill = consolidatedFill01 < 0f
                 ? Mathf.Clamp01(safeCur / (float)safeMax)
                 : Mathf.Clamp01(consolidatedFill01);
+            var activeLang = GameSettingsManager.CurrentLanguage;
 
             if (safeLv == _lastSyncedLevel
                 && safeCur == _lastSyncedXp
                 && safeMax == _lastSyncedMaxXp
                 && safeUncons == _lastSyncedUnconsolidatedXp
+                && activeLang == _lastSyncedLang
                 && Mathf.Abs(safeConsFill - _lastSyncedConsolidatedFill) < 0.0005f)
             {
                 return;
@@ -971,6 +1009,7 @@ namespace PlanetDiscover.Presentation.UI
             _lastSyncedMaxXp = safeMax;
             _lastSyncedUnconsolidatedXp = safeUncons;
             _lastSyncedConsolidatedFill = safeConsFill;
+            _lastSyncedLang = activeLang;
 
             ApplyXpBarReadout(safeLv, safeCur, safeMax, xpGain: 0, levelsGained: leveledUp ? 1 : 0,
                 triggerImpactPulse: gainedXp, snapImmediate: firstSync, preserveActiveDelta: _xpDeltaTimer > 0f,
@@ -989,7 +1028,10 @@ namespace PlanetDiscover.Presentation.UI
             float consolidatedFill01 = -1f,
             long unconsolidatedXp = 0L)
         {
-            var ptBr = CultureInfo.GetCultureInfo("pt-BR");
+            var activeLang = GameSettingsManager.CurrentLanguage;
+            var fmtCulture = LocalizationCatalog.IsPortuguese(activeLang)
+                ? CultureInfo.GetCultureInfo("pt-BR")
+                : CultureInfo.InvariantCulture;
             int safeLv = Mathf.Max(1, heroLevel);
             int safeMaxXp = Mathf.Max(1, maxXp);
             int safeCurXp = Mathf.Clamp(currentXp, 0, safeMaxXp);
@@ -999,11 +1041,9 @@ namespace PlanetDiscover.Presentation.UI
 
             string lvWord = LocalizationCatalog.T("NV.", "LV.");
             _xpHeaderLbl.text = unconsolidatedXp > 0L
-                ? LocalizationCatalog.T(
-                    $"✦ {lvWord}{safeLv} · +{unconsolidatedXp.ToString("N0", ptBr)} XP",
-                    $"✦ {lvWord}{safeLv} · +{unconsolidatedXp.ToString("N0", CultureInfo.InvariantCulture)} XP")
+                ? $"✦ {lvWord}{safeLv} · +{unconsolidatedXp.ToString("N0", fmtCulture)} XP"
                 : $"✦ {lvWord}{safeLv} · EXP";
-            _xpMainLbl.text = $"{lvWord}{safeLv} · EXP: {safeCurXp.ToString("N0", ptBr)} / {safeMaxXp.ToString("N0", ptBr)} [ {pct}% ]";
+            _xpMainLbl.text = $"{lvWord}{safeLv} · EXP: {safeCurXp.ToString("N0", fmtCulture)} / {safeMaxXp.ToString("N0", fmtCulture)} [ {pct}% ]";
 
             if (levelsGained > 0)
             {
@@ -1042,7 +1082,11 @@ namespace PlanetDiscover.Presentation.UI
         /// </summary>
         public void ShowHardcoreKill(SpaceHardcoreKillEvent evt, Vector2? projectedPanelPos = null)
         {
-            var ptBr = CultureInfo.GetCultureInfo("pt-BR");
+            _xpPlasmaBar?.SetRepaintEnabled(true);
+            var activeLang = GameSettingsManager.CurrentLanguage;
+            var fmtCulture = LocalizationCatalog.IsPortuguese(activeLang)
+                ? CultureInfo.GetCultureInfo("pt-BR")
+                : CultureInfo.InvariantCulture;
             int safeMaxXp = Mathf.Max(1, evt.MaxXp);
             int safeCurXp = Mathf.Clamp(evt.CurrentXp, 0, safeMaxXp);
             int safeLv = Mathf.Max(1, evt.HeroLevel);
@@ -1072,8 +1116,8 @@ namespace PlanetDiscover.Presentation.UI
                         ? LocalizationCatalog.T($" (-{evt.LevelsLostOnDeath} NV)", $" (-{evt.LevelsLostOnDeath} LV)")
                         : "";
                     _xpGainLbl.text = LocalizationCatalog.T(
-                        $"-{evt.XpLostOnDeath.ToString("N0", ptBr)} XP PERDIDO{lvLostTag}",
-                        $"-{evt.XpLostOnDeath:N0} XP LOST{lvLostTag}");
+                        $"-{evt.XpLostOnDeath.ToString("N0", fmtCulture)} XP PERDIDO{lvLostTag}",
+                        $"-{evt.XpLostOnDeath.ToString("N0", fmtCulture)} XP LOST{lvLostTag}");
                     _streakLbl.text = LocalizationCatalog.T("RETORNE À NAVE-MÃE P/ SALVAR", "RETURN TO MOTHERSHIP TO SAVE");
                 }
                 else
@@ -1098,7 +1142,7 @@ namespace PlanetDiscover.Presentation.UI
                 _dot2Lbl.style.display = DisplayStyle.Flex;
                 _streakLbl.style.display = DisplayStyle.Flex;
 
-                _coinsLbl.text = LocalizationCatalog.T($"+{evt.Coins.ToString("N0", ptBr)} SOB", $"+{evt.Coins:N0} SOB");
+                _coinsLbl.text = $"+{evt.Coins.ToString("N0", fmtCulture)} SOB";
                 _xpGainLbl.text = $"+{evt.XpGain} XP";
                 _streakLbl.text = LocalizationCatalog.T($"SEQUÊNCIA ×{Mathf.Max(1, evt.Streak)}", $"STREAK ×{Mathf.Max(1, evt.Streak)}");
                 _critBadgeLbl.text = LocalizationCatalog.T("[CRÍTICO]", "[CRITICAL]");
@@ -1257,6 +1301,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _activeRemainingTimer = 0f;
             _slamAnimAge = 99f;
+            _xpPlasmaBar?.SetRepaintEnabled(false);
             _hudModal.RemoveFromClassList("kill-hud--active");
             _hudModal.style.display = DisplayStyle.None;
             for (int i = 0; i < _popupPool.Count; i++)
@@ -1272,7 +1317,11 @@ namespace PlanetDiscover.Presentation.UI
         /// </summary>
         public void Tick(float unscaledDt, float panelWidth, Func<Vector3, (bool Visible, Vector2 PanelPos)> projectWorldToPanel)
         {
+            _xpPlasmaBar?.SetRepaintEnabled(true);
             float dt = Mathf.Clamp(unscaledDt, 0.001f, 0.08f);
+            float safePanelW = (!float.IsNaN(panelWidth) && panelWidth > 320f) ? panelWidth : 1920f;
+            float resolvedH = _floatLayer != null ? _floatLayer.resolvedStyle.height : float.NaN;
+            float safePanelH = (!float.IsNaN(resolvedH) && resolvedH > 180f) ? resolvedH : 1080f;
 
             // Escala responsiva do banner superior (1024x190) e da barra de XP no canto inferior esquerdo
             if (panelWidth > 320f)
@@ -1389,11 +1438,11 @@ namespace PlanetDiscover.Presentation.UI
                         slot.FallbackPanelPos = anchor;
                     }
                 }
-                ApplyPopupTransform(slot, anchor);
+                ApplyPopupTransform(slot, anchor, safePanelW, safePanelH);
             }
         }
 
-        private static void ApplyPopupTransform(GroupedKillPopupSlot slot, Vector2 panelPos)
+        private static void ApplyPopupTransform(GroupedKillPopupSlot slot, Vector2 panelPos, float panelW = 1920f, float panelH = 1080f)
         {
             float t = Mathf.Clamp01(slot.Age / PopupLifetimeSeconds);
 
@@ -1436,8 +1485,12 @@ namespace PlanetDiscover.Presentation.UI
                 rotDeg = Mathf.Lerp(-3f, -2f, u);
             }
 
-            slot.Root.style.left = panelPos.x + slot.ScreenJitterPx.x - 105f;
-            slot.Root.style.top = panelPos.y + slot.ScreenJitterPx.y + risePx - 34f;
+            float rawLeft = panelPos.x + slot.ScreenJitterPx.x - 105f;
+            float rawTop = panelPos.y + slot.ScreenJitterPx.y + risePx - 34f;
+            float maxLeft = Mathf.Max(12f, panelW - 224f);
+            float maxTop = Mathf.Max(12f, panelH - 110f);
+            slot.Root.style.left = Mathf.Clamp(rawLeft, 12f, maxLeft);
+            slot.Root.style.top = Mathf.Clamp(rawTop, 12f, maxTop);
             slot.Root.style.opacity = opacity;
             slot.Root.style.scale = new Scale(new Vector3(scale, scale, 1f));
             slot.Root.style.rotate = new Rotate(Angle.Degrees(rotDeg));

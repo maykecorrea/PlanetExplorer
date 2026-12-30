@@ -79,6 +79,9 @@ namespace PlanetDiscover.Presentation
         private float _missileTapHintCooldown;
         private float _missileOverloadFeedbackCooldown;
         private float _missileRwrPulseTimer;
+        private float _lastRwrWarningPlayedUnscaledTime = -999f;
+
+        private const float RwrMinePreemptWindowSec = 0.75f;
 
         private Transform _missileAudioRoot;
         private AudioSource _missileSeekerLoopSrc;
@@ -95,6 +98,24 @@ namespace PlanetDiscover.Presentation
         public bool IsIncomingRemotePlayerLockActive => CombatState.IncomingMissileWarning.HasRemotePlayerLock;
         public float IncomingRemotePlayerLockUrgency01 => CombatState.IncomingMissileWarning.MaxUrgency01;
         public bool IncomingRemotePlayerMissileLaunched => CombatState.IncomingMissileWarning.HasRemotePlayerMissileLaunched;
+        public float LastRwrWarningPlayedUnscaledTime => _lastRwrWarningPlayedUnscaledTime;
+        public bool IsRwrPreemptingMineAlert =>
+            IsIncomingRemotePlayerLockActive
+            || (Time.unscaledTime - _lastRwrWarningPlayedUnscaledTime) < RwrMinePreemptWindowSec;
+
+        internal bool TryConsumeSharedWarningBeep(float cooldownSec)
+        {
+            float now = Time.unscaledTime;
+            if (IsIncomingRemotePlayerLockActive || (now - _lastRwrWarningPlayedUnscaledTime) < Mathf.Max(0f, cooldownSec))
+                return false;
+            _lastRwrWarningPlayedUnscaledTime = now;
+            return true;
+        }
+
+        internal void NotifyRwrWarningPlayed()
+        {
+            _lastRwrWarningPlayedUnscaledTime = Time.unscaledTime;
+        }
 
         public event Action<SpaceMissileLockEvent> OnRemoteMissileLockReceived;
 
@@ -564,6 +585,7 @@ namespace PlanetDiscover.Presentation
                         {
                             _missileRwrWarnSrc.pitch = 1f;
                             _missileRwrWarnSrc.PlayOneShot(_missileRwrWarningClip, vol);
+                            NotifyRwrWarningPlayed();
                         }
                     }
                     _missileRwrPulseTimer = interval;

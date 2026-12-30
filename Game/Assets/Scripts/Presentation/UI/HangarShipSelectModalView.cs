@@ -1825,7 +1825,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             return def != null
                 && !string.IsNullOrEmpty(def.RequiredCosmicStoryActId)
-                && (_session?.CosmicStory == null || !_session.CosmicStory.IsActCompleted(def.RequiredCosmicStoryActId));
+                && (_session?.CosmicStory == null || !_session.CosmicStory.IsActCompleted(def.RequiredCosmicStoryActId))
+                && !PlayableShipCatalog.IsUnlocked(_session?.Hangar, def.ShipId);
         }
 
         private static int CountShortEntries(CommissionResourceEntry[] entries)
@@ -2005,7 +2006,6 @@ namespace PlanetDiscover.Presentation.UI
                 _onActiveShipChanged?.Invoke(_session.GetActivePilotShip());
             }
 
-            Hide();
             _onLaunchSpaceFlight?.Invoke();
         }
 
@@ -2268,18 +2268,29 @@ namespace PlanetDiscover.Presentation.UI
                 _standaloneDocGo.SetActive(false);
                 _standaloneDoc = _standaloneDocGo.AddComponent<UIDocument>();
                 var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
-                _standalonePs = sharedPs != null ? Instantiate(sharedPs) : ScriptableObject.CreateInstance<PanelSettings>();
-                if (_standalonePs.themeStyleSheet == null)
+                if (sharedPs != null)
                 {
-                    var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
-                    if (defTheme != null) _standalonePs.themeStyleSheet = defTheme;
+                    _standalonePs = Instantiate(sharedPs);
                 }
-                _standalonePs.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-                _standalonePs.referenceResolution = new Vector2Int(1920, 1080);
-                _standalonePs.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-                _standalonePs.match = 0.5f;
-                _standalonePs.sortingOrder = 320;
-                _standaloneDoc.panelSettings = _standalonePs;
+                else
+                {
+                    Debug.LogWarning("[HangarShipSelectModalView] Resources/UI/RuntimePanelSettings not found; creating fallback PanelSettings.");
+                    _standalonePs = ScriptableObject.CreateInstance<PanelSettings>();
+                }
+                if (_standalonePs != null)
+                {
+                    if (_standalonePs.themeStyleSheet == null)
+                    {
+                        var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                        if (defTheme != null) _standalonePs.themeStyleSheet = defTheme;
+                    }
+                    _standalonePs.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                    _standalonePs.referenceResolution = new Vector2Int(1920, 1080);
+                    _standalonePs.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+                    _standalonePs.match = 0.5f;
+                    _standalonePs.sortingOrder = 320;
+                    _standaloneDoc.panelSettings = _standalonePs;
+                }
                 _standaloneDocGo.SetActive(true);
             }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -121,6 +122,8 @@ namespace PlanetDiscover.Presentation
         private float _wormholeLastBendX;
         private float _wormholeLastBendY;
         private bool _wormholeWasBaseReturn;
+        private float _lastWarpJumpSfxUnscaledTime = -999f;
+        private const float WarpJumpSfxCooldownSec = 0.45f;
 
         public float WormholeVisualIntensity01 => _wormholeVisualIntensity;
         public float WormholeLightFlash01 => _wormholeLightFlash;
@@ -332,6 +335,7 @@ namespace PlanetDiscover.Presentation
             _wormholePortalPulse = 1.0f;
             _cameraShakeTimer = 0.56f;
             _cameraShakePower = 0.38f;
+            PlayWarpJumpSfx(volumeScale: 0.56f, pitchJitter: 0.02f);
             EmitAndPlayLocalWarpEvent(SpaceWarpVfxPhase.Departure, includeLocalBurst: true);
             EmitAndPlayLocalWarpEvent(SpaceWarpVfxPhase.TransitStart, includeLocalBurst: false);
         }
@@ -343,8 +347,18 @@ namespace PlanetDiscover.Presentation
             _wormholePortalPulse = Mathf.Max(_wormholePortalPulse, 0.96f);
             _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.38f);
             _cameraShakePower = Mathf.Max(_cameraShakePower, 0.34f);
+            PlayWarpJumpSfx(volumeScale: 0.44f, pitchJitter: 0.04f);
             EmitAndPlayLocalWarpEvent(SpaceWarpVfxPhase.Arrival, includeLocalBurst: true);
             EmitAndPlayLocalWarpEvent(SpaceWarpVfxPhase.TransitEnd, includeLocalBurst: false);
+        }
+
+        private void PlayWarpJumpSfx(float volumeScale, float pitchJitter)
+        {
+            if (!Application.isPlaying) return;
+            float now = Time.unscaledTime;
+            if ((now - _lastWarpJumpSfxUnscaledTime) < WarpJumpSfxCooldownSec) return;
+            _lastWarpJumpSfxUnscaledTime = now;
+            MysticAudioRuntimeService.PlayGeneral("space_warp_jump", Vector3.zero, volumeScale, is2D: true, pitchJitter: pitchJitter);
         }
 
         // ==================== CONSTRUÇÃO DO RIG (PILOTO + EXTERNO 360°) ====================

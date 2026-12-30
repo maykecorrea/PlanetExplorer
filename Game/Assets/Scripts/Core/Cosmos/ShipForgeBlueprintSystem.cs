@@ -575,18 +575,36 @@ namespace PlanetDiscover.Core.Cosmos
         {
             return new ShipForgeMaterialSnapshot
             {
-                HaveMetals = ReadSingleMaterial(PlanetResourceType.Metals, resourceMine, inv),
-                HaveMinerals = ReadSingleMaterial(PlanetResourceType.Minerals, resourceMine, inv),
+                HaveMetals = ReadMaterialCount(PlanetResourceType.Metals, resourceMine, inv),
+                HaveMinerals = ReadMaterialCount(PlanetResourceType.Minerals, resourceMine, inv),
                 HaveOrganic = 0,
                 HaveSovereigns = inv != null ? inv.Gold : 0
             };
         }
 
-        private static int ReadSingleMaterial(PlanetResourceType type, ResourceMineSystem resourceMine, InventorySystem inv)
+        public static int ReadMaterialCount(PlanetResourceType type, ResourceMineSystem resourceMine, InventorySystem inv)
         {
-            int mineAmt = resourceMine != null ? resourceMine.GetResourceAmount(type) : 0;
-            int invAmt = inv != null ? inv.GetCount(ResourceMineSystem.GetResourceItemId(type)) : 0;
+            int mineAmt = resourceMine != null ? Math.Max(0, resourceMine.GetResourceAmount(type)) : 0;
+            int invAmt = inv != null ? Math.Max(0, inv.GetCount(ResourceMineSystem.GetResourceItemId(type))) : 0;
             return Math.Max(mineAmt, invAmt);
+        }
+
+        public static void ConsumeMaterial(PlanetResourceType type, int amount, ResourceMineSystem resourceMine, InventorySystem inv)
+        {
+            if (amount <= 0) return;
+            if (resourceMine != null)
+            {
+                int fromMine = Math.Min(Math.Max(0, resourceMine.GetResourceAmount(type)), amount);
+                if (fromMine > 0)
+                    resourceMine.ConsumeResource(type, fromMine, null);
+            }
+            if (inv != null)
+            {
+                string itemId = ResourceMineSystem.GetResourceItemId(type);
+                int fromInv = Math.Min(Math.Max(0, inv.GetCount(itemId)), amount);
+                if (fromInv > 0)
+                    inv.RemoveItem(itemId, fromInv);
+            }
         }
 
         public static bool HasMaterials(ShipForgeRecipe recipe, ResourceMineSystem resourceMine, InventorySystem inv)
@@ -726,8 +744,8 @@ namespace PlanetDiscover.Core.Cosmos
             if (!inv.AddItem(def.Id, 1))
                 return Fail(LocalizationCatalog.T("Bolsa cheia — libere espaço antes de forjar o módulo.", "Inventory full — free up space before forging."));
 
-            ConsumeResource(PlanetResourceType.Metals, recipe.MetalsCost, resourceMine, inv);
-            ConsumeResource(PlanetResourceType.Minerals, recipe.MineralsCost, resourceMine, inv);
+            ConsumeMaterial(PlanetResourceType.Metals, recipe.MetalsCost, resourceMine, inv);
+            ConsumeMaterial(PlanetResourceType.Minerals, recipe.MineralsCost, resourceMine, inv);
             inv.Gold -= recipe.SovereignsCost;
             hangar.ShipForgeTotalCrafted++;
 
@@ -939,7 +957,11 @@ namespace PlanetDiscover.Core.Cosmos
                 WeaponItemId = currentLoadout != null ? currentLoadout.WeaponItemId : "",
                 ForceFieldItemId = currentLoadout != null ? currentLoadout.ForceFieldItemId : "",
                 WarpDriveItemId = currentLoadout != null ? currentLoadout.WarpDriveItemId : "",
-                RegenAiItemId = currentLoadout != null ? currentLoadout.RegenAiItemId : ""
+                RegenAiItemId = currentLoadout != null ? currentLoadout.RegenAiItemId : "",
+                WeaponQuality = currentLoadout != null ? currentLoadout.WeaponQuality : ItemQuality.Normal,
+                ForceFieldQuality = currentLoadout != null ? currentLoadout.ForceFieldQuality : ItemQuality.Normal,
+                WarpDriveQuality = currentLoadout != null ? currentLoadout.WarpDriveQuality : ItemQuality.Normal,
+                RegenAiQuality = currentLoadout != null ? currentLoadout.RegenAiQuality : ItemQuality.Normal
             };
             projectedLoadout.SetEquippedId(slot, def.Id);
             var afterStats = MothershipLoadoutSystem.ComputeStats(projectedLoadout);
@@ -996,25 +1018,6 @@ namespace PlanetDiscover.Core.Cosmos
 
         private static string SignedInt(int v) => v > 0 ? $"+{v}" : v.ToString();
         private static string SignedFloat(float v) => v > 0f ? $"+{v:0.#}" : $"{v:0.#}";
-
-        private static void ConsumeResource(PlanetResourceType type, int amount, ResourceMineSystem resourceMine, InventorySystem inv)
-        {
-            if (amount <= 0) return;
-            string itemId = ResourceMineSystem.GetResourceItemId(type);
-            if (resourceMine != null)
-            {
-                int fromMine = Math.Min(resourceMine.GetResourceAmount(type), amount);
-                if (fromMine > 0)
-                    resourceMine.ConsumeResource(type, fromMine, inv);
-                int remainder = amount - fromMine;
-                if (remainder > 0)
-                    inv?.RemoveItem(itemId, remainder);
-            }
-            else
-            {
-                inv?.RemoveItem(itemId, amount);
-            }
-        }
 
         private static void GrantResource(PlanetResourceType type, int amount, ResourceMineSystem resourceMine, InventorySystem inv)
         {

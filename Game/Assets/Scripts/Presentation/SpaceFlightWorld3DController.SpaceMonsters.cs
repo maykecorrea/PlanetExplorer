@@ -57,8 +57,8 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed partial class SpaceFlightWorld3DController
     {
-        private const float SpaceMonsterTargetLockRange = 850f;
-        private const float SpaceMonsterTelegraphMaxRange = 1100f;
+        private const float SpaceMonsterTargetLockRange = 1150f;
+        internal const float SpaceMonsterTelegraphMaxRange = 1150f;
         private const float SpaceMonsterDeathPersistSec = 2.10f;
         private const float SpaceMonsterPostCastFadeSec = 1.45f;
         private const float SpaceMonsterRespawnNormalSec = 35f;
@@ -113,6 +113,7 @@ namespace PlanetDiscover.Presentation
             public Color PrimaryColor;
             public Color SecondaryColor;
             public Light AuraLight;
+            public float BaseAuraIntensity;
             public GameObject CastSigilGo;
             public Material CastSigilMat;
         }
@@ -128,6 +129,7 @@ namespace PlanetDiscover.Presentation
             public float MaxHomingRange;
             public float MaxHomingAge;
             public bool HomingBroken;
+            public bool SkipSourceDistanceCheck;
             public Vector3 Velocity;
             public float Speed;
             public float TurnRate;
@@ -163,7 +165,6 @@ namespace PlanetDiscover.Presentation
             public float CoreBaseRadiusScale;
             public float SheathBaseRadiusScale;
             public SpaceMonsterEntity Source;
-            public Vector3 StartOffset;
             public Vector3 CurrentDir;
             public Vector3 SweepAxis;
             public float SweepSpeedRad;
@@ -226,6 +227,25 @@ namespace PlanetDiscover.Presentation
             public Color Color;
         }
 
+        private sealed class SpaceMonsterShockwaveVfx
+        {
+            public Vector3 OriginWorldPos;
+            public SpaceMonsterEntity Source;
+            public float StartRadius;
+            public float MaxRadius;
+            public float PrevRadius;
+            public float Age;
+            public float Duration;
+            public bool HitPlayer;
+            public float Damage;
+            public float ShieldPierce01;
+            public SpaceMonsterStatusEffect Status;
+            public float StatusDuration;
+            public string SkillIconPath;
+            public string AccentHex;
+            public Color Color;
+        }
+
         private sealed class SpaceMonsterDelayedVolley
         {
             public SpaceMonsterEntity Source;
@@ -248,6 +268,8 @@ namespace PlanetDiscover.Presentation
             public float RemainingSeconds;
             public float DurationSeconds;
             public float TickAccum;
+            public float StrengthScale = 1f;
+            public Vector3 PullAnchorWorldPos;
             public string SourceSkillIconPath;
             public string AccentHex;
             public SpaceMonsterEntity Source;
@@ -263,6 +285,7 @@ namespace PlanetDiscover.Presentation
         private readonly List<SpaceMonsterBeamVfx> _smBeams = new List<SpaceMonsterBeamVfx>(8);
         private readonly List<SpaceMonsterZoneVfx> _smZones = new List<SpaceMonsterZoneVfx>(8);
         private readonly List<SpaceMonsterTetherVfx> _smTethers = new List<SpaceMonsterTetherVfx>(6);
+        private readonly List<SpaceMonsterShockwaveVfx> _smShockwaves = new List<SpaceMonsterShockwaveVfx>(8);
         private readonly List<SpaceMonsterDelayedVolley> _smDelayedVolleys = new List<SpaceMonsterDelayedVolley>(16);
 
         private readonly List<SpaceMonsterDebuffEntry> _activeMonsterDebuffs = new List<SpaceMonsterDebuffEntry>(8);
@@ -376,6 +399,27 @@ namespace PlanetDiscover.Presentation
                 if (v?.SealGo != null) SafeDestroy(v.SealGo);
             }
             _smDelayedVolleys.Clear();
+
+            _smShockwaves.Clear();
+        }
+
+        private void AbortMonsterCast(SpaceMonsterEntity m)
+        {
+            if (m == null) return;
+            bool wasCasting = m.CastingSkillIndex >= 0;
+            m.CastingSkillIndex = -1;
+            m.CastElapsed = 0f;
+            m.PostCastFadeTimer = 0f;
+            if (m.CastSigilGo != null && m.CastSigilGo.activeSelf)
+                m.CastSigilGo.SetActive(false);
+            if (_smLastCastingIdx == m.Index)
+            {
+                _smLastCastingIdx = -1;
+                _smPostCastFadeTimer = 0f;
+                ActiveSpaceMonsterTelegraph = default;
+            }
+            if (wasCasting && m.IsAlive)
+                m.AnimDriver?.SetState(SpaceMonsterAnimState.Idle);
         }
 
         private void ResetMonsterCombatAndCastState(SpaceMonsterEntity m, bool keepReturningHome)
@@ -392,20 +436,13 @@ namespace PlanetDiscover.Presentation
             m.LastAttackerAllyTimer = 0f;
             m.LastAttackerAllyIndex = -1;
             m.AttackingMothership = false;
+            m.PlayerTagged = false;
+            if (m.LungeTimer > 0f)
+                m.Loco.Velocity = CosmicVec3.Zero;
             m.LungeTimer = 0f;
             m.LungeHitDone = true;
             m.ActiveLungeSkill = null;
-            m.CastingSkillIndex = -1;
-            m.CastElapsed = 0f;
-            m.PostCastFadeTimer = 0f;
-            if (m.CastSigilGo != null && m.CastSigilGo.activeSelf)
-                m.CastSigilGo.SetActive(false);
-            if (_smLastCastingIdx == m.Index)
-            {
-                _smLastCastingIdx = -1;
-                _smPostCastFadeTimer = 0f;
-                ActiveSpaceMonsterTelegraph = default;
-            }
+            AbortMonsterCast(m);
         }
 
         private void ClearSpaceMonsters()
@@ -527,7 +564,8 @@ namespace PlanetDiscover.Presentation
             auraLight.type = LightType.Point;
             auraLight.color = pri;
             auraLight.range = Mathf.Clamp(def.ScaleMeters * 2.1f, 36f, 145f);
-            auraLight.intensity = def.ThreatTier == SpaceMonsterThreatTier.ApexBoss ? 2.4f : 1.5f;
+            float baseAuraIntensity = def.ThreatTier == SpaceMonsterThreatTier.ApexBoss ? 2.4f : 1.5f;
+            auraLight.intensity = baseAuraIntensity;
             auraLight.shadows = LightShadows.None;
 
             // Sigilo sagrado 3D para telegrafar conjuracao de skill
@@ -557,6 +595,7 @@ namespace PlanetDiscover.Presentation
                 PrimaryColor = pri,
                 SecondaryColor = sec,
                 AuraLight = auraLight,
+                BaseAuraIntensity = baseAuraIntensity,
                 CastSigilGo = sigilGo,
                 CastSigilMat = sigilMat,
                 Loco = new SpaceMonsterLocomotionState
@@ -579,9 +618,61 @@ namespace PlanetDiscover.Presentation
                     IsReturningHome = false
                 }
             };
+            for (int s = 0; s < 3; s++)
+                entity.SkillCooldowns[s] = 2.5f + s * 1.8f;
 
             if (driver != null) driver.TriggerSpawn();
+            PlaySpaceMonsterCueIfAudible(entity, MysticMonsterAction.Spawn, maxVol: 0.55f, maxDist: 1100f, minCooldownSec: 1.0f);
             return entity;
+        }
+
+        private void PlaySpaceMonsterCueIfAudible(SpaceMonsterEntity m, MysticMonsterAction action, float maxVol, float maxDist, float minCooldownSec)
+        {
+            if (m == null || m.Species == null || m.Root == null || _shipRoot == null) return;
+            float dist = Vector3.Distance(m.Root.position, _shipRoot.transform.position);
+            if (dist > maxDist) return;
+            float vol = Mathf.Lerp(maxVol, maxVol * 0.25f, Mathf.Clamp01(dist / Mathf.Max(1f, maxDist)));
+            MysticAudioRuntimeService.PlayMonster(m.Species.SpeciesId, action, m.Root.position, vol, minCooldownSec);
+        }
+
+        private void ClampSpaceMonsterPosition(ref CosmicVec3 pos, float clearanceRadius)
+        {
+            float maxY = SpaceMonsterMovementRules.MaxVerticalOffsetMeters;
+            if (pos.Y > maxY) pos.Y = maxY;
+            else if (pos.Y < -maxY) pos.Y = -maxY;
+
+            for (int kz = 0; kz < _spaceMonsterKeepOutZones.Count; kz++)
+            {
+                var z = _spaceMonsterKeepOutZones[kz];
+                float minClear = z.Radius + clearanceRadius;
+                float dx = pos.X - z.Center.X;
+                float dy = pos.Y - z.Center.Y;
+                float dz = pos.Z - z.Center.Z;
+                float dSq = dx * dx + dy * dy + dz * dz;
+                if (dSq < minClear * minClear)
+                {
+                    if (dSq < 0.0001f)
+                    {
+                        dx = 1f;
+                        dy = 0f;
+                        dz = 0f;
+                        dSq = 1f;
+                    }
+                    float inv = 1f / Mathf.Sqrt(dSq);
+                    pos = new CosmicVec3(
+                        z.Center.X + dx * inv * minClear,
+                        Mathf.Clamp(z.Center.Y + dy * inv * minClear, -maxY, maxY),
+                        z.Center.Z + dz * inv * minClear);
+                }
+            }
+        }
+
+        private static float ComputeMonsterEffectScale(SpaceMonsterEntity m)
+        {
+            if (m == null || m.Species == null) return 1f;
+            float lvScale = 1f + Mathf.Max(0, m.Level - m.Species.MinLevel) * 0.018f;
+            float spRatio = Mathf.Max(0.5f, m.Species.SkillPower / 58f);
+            return Mathf.Clamp(spRatio * lvScale, 0.75f, 4.2f);
         }
 
         private GameObject BuildSpaceMonsterVisual(SpaceMonsterSpeciesDef def, Color pri, Color sec, Transform parent)
@@ -665,7 +756,7 @@ namespace PlanetDiscover.Presentation
         private static float ComputeRetaliationMaxRange(SpaceMonsterSpeciesDef species)
         {
             float aggro = species != null ? species.AggroRangeMeters : 600f;
-            return Mathf.Min(1100f, aggro * 1.50f);
+            return Mathf.Min(SpaceMonsterTelegraphMaxRange, aggro * 1.50f);
         }
 
         private void TickSpaceMonstersAndCombat(float dt, bool readLiveInput)
@@ -710,8 +801,8 @@ namespace PlanetDiscover.Presentation
                     if (m == null || !m.IsAlive || m.Loco.IsReturningHome || m.CastingSkillIndex < 0) continue;
                     var sk = m.Species.GetSkill(m.CastingSkillIndex);
                     float maxTeleDist = sk != null
-                        ? Mathf.Min(sk.RangeMeters * 1.08f, SpaceMonsterTargetLockRange)
-                        : SpaceMonsterTargetLockRange;
+                        ? Mathf.Min(sk.RangeMeters * 1.08f, SpaceMonsterTelegraphMaxRange)
+                        : SpaceMonsterTelegraphMaxRange;
                     float d = Vector3.Distance(m.Root.position, playerWorldPos);
                     if (d <= maxTeleDist && d < bestTelegraphDist)
                     {
@@ -855,12 +946,14 @@ namespace PlanetDiscover.Presentation
                     m.LungeTimer = 0f;
                     m.LungeHitDone = true;
                     m.ActiveLungeSkill = null;
+                    m.Loco.Velocity = CosmicVec3.Zero;
                 }
 
                 if (m.LungeTimer > 0f)
                 {
                     // Avanco rapido de LungeAmbush respeitando keep-outs planetarios/solares/buracos negros
                     m.LungeTimer = Mathf.Max(0f, m.LungeTimer - dt);
+                    m.Loco.Velocity = CosmicVec3.Zero;
                     Vector3 step = m.LungeDir * (m.LungeSpeed * dt);
                     CosmicVec3 candidatePos = m.Loco.Position + new CosmicVec3(step.x, step.y, step.z);
                     bool blockedByKeepOut = false;
@@ -874,8 +967,14 @@ namespace PlanetDiscover.Presentation
                         float dSq = dx * dx + dy * dy + dz * dz;
                         if (dSq < minClear * minClear)
                         {
-                            float d = Mathf.Sqrt(Mathf.Max(0.0001f, dSq));
-                            float inv = 1f / d;
+                            if (dSq < 0.0001f)
+                            {
+                                dx = 1f;
+                                dy = 0f;
+                                dz = 0f;
+                                dSq = 1f;
+                            }
+                            float inv = 1f / Mathf.Sqrt(dSq);
                             candidatePos = new CosmicVec3(
                                 z.Center.X + dx * inv * minClear,
                                 z.Center.Y + dy * inv * minClear,
@@ -883,8 +982,14 @@ namespace PlanetDiscover.Presentation
                             blockedByKeepOut = true;
                         }
                     }
+                    float maxY = SpaceMonsterMovementRules.MaxVerticalOffsetMeters;
+                    candidatePos.Y = Mathf.Clamp(candidatePos.Y, -maxY, maxY);
                     m.Loco.Position = candidatePos;
-                    if (blockedByKeepOut) m.LungeTimer = 0f;
+                    if (blockedByKeepOut)
+                    {
+                        m.LungeTimer = 0f;
+                        m.Loco.Velocity = CosmicVec3.Zero;
+                    }
                     m.Loco.Forward = new CosmicVec3(m.LungeDir.x, m.LungeDir.y, m.LungeDir.z).Normalized;
 
                     if (!blockPlayerCombat && !m.LungeHitDone && m.ActiveLungeSkill != null)
@@ -923,12 +1028,14 @@ namespace PlanetDiscover.Presentation
                 _smScratchPositions[k] = m.Loco.Position;
             }
 
-            // 4. Separacao par-a-par garantida (nunca colapsa dois monstros no mesmo ponto!)
+            // 4. Separacao par-a-par garantida (nunca colapsa dois monstros no mesmo ponto!) + re-clamp Y/keep-outs
             SpaceMonsterMovementRules.EnforcePairwiseSeparation(_smScratchPositions, _smScratchSepRadii);
             for (int k = 0; k < _smScratchIndices.Count; k++)
             {
                 var m = _spaceMonsters[_smScratchIndices[k]];
-                m.Loco.Position = _smScratchPositions[k];
+                CosmicVec3 clampedPos = _smScratchPositions[k];
+                ClampSpaceMonsterPosition(ref clampedPos, m.Species != null ? m.Species.HitRadiusMeters : 24f);
+                m.Loco.Position = clampedPos;
                 if (m.Loco.IsReturningHome
                     && SpaceMonsterMovementRules.HasArrivedHome(m.Loco.Position, m.Loco.HomePosition, m.Loco.MaxLeashRadius))
                 {
@@ -955,7 +1062,7 @@ namespace PlanetDiscover.Presentation
                 if (m.SpawnTimer > 0f) m.SpawnTimer = Mathf.Max(0f, m.SpawnTimer - dt);
                 if (m.PostCastFadeTimer > 0f) m.PostCastFadeTimer = Mathf.Max(0f, m.PostCastFadeTimer - dt);
 
-                // Regeneracao de bioescudo (acelerada se BarrierRegen ativo)
+                // Regeneracao de bioescudo (acelerada se BarrierRegen ativo e escalada por nivel)
                 if (m.BarrierRegenTimer > 0f)
                 {
                     m.BarrierRegenTimer = Mathf.Max(0f, m.BarrierRegenTimer - dt);
@@ -967,7 +1074,8 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (m.Shield < m.MaxShield)
                 {
-                    m.Shield = Mathf.Min(m.MaxShield, m.Shield + m.Species.ShieldRegenPerSec * dt);
+                    float regenRate = SpaceMonsterCatalog.ComputeScaledShieldRegen(m.Species, m.Level);
+                    m.Shield = Mathf.Min(m.MaxShield, m.Shield + regenRate * dt);
                 }
 
                 // Cooldowns de ataque e skills
@@ -1045,16 +1153,7 @@ namespace PlanetDiscover.Presentation
                 else if (retaliatingNow)
                 {
                     if (m.CastingSkillIndex >= 0)
-                    {
-                        m.CastingSkillIndex = -1;
-                        m.CastElapsed = 0f;
-                        m.PostCastFadeTimer = 0f;
-                        if (_smLastCastingIdx == m.Index)
-                        {
-                            _smLastCastingIdx = -1;
-                            _smPostCastFadeTimer = 0f;
-                        }
-                    }
+                        AbortMonsterCast(m);
                     UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
 
                     if (m.AttackCooldown <= 0f && m.SpawnTimer <= 0f)
@@ -1075,32 +1174,18 @@ namespace PlanetDiscover.Presentation
                 {
                     if (blockPlayerCombat)
                     {
-                        m.CastingSkillIndex = -1;
-                        m.CastElapsed = 0f;
-                        m.PostCastFadeTimer = 0f;
-                        if (_smLastCastingIdx == m.Index)
-                        {
-                            _smLastCastingIdx = -1;
-                            _smPostCastFadeTimer = 0f;
-                        }
+                        AbortMonsterCast(m);
                         UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
                     }
                     else
                     {
                         var activeSkillDef = m.Species.GetSkill(m.CastingSkillIndex);
                         float maxCastDist = activeSkillDef != null
-                            ? Mathf.Min(activeSkillDef.RangeMeters * 1.08f, SpaceMonsterTargetLockRange)
-                            : SpaceMonsterTargetLockRange;
+                            ? Mathf.Min(activeSkillDef.RangeMeters * 1.08f, SpaceMonsterTelegraphMaxRange)
+                            : SpaceMonsterTelegraphMaxRange;
                         if (distToPlayer > maxCastDist)
                         {
-                            m.CastingSkillIndex = -1;
-                            m.CastElapsed = 0f;
-                            m.PostCastFadeTimer = 0f;
-                            if (_smLastCastingIdx == m.Index)
-                            {
-                                _smLastCastingIdx = -1;
-                                _smPostCastFadeTimer = 0f;
-                            }
+                            AbortMonsterCast(m);
                             UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
                         }
                         else
@@ -1134,12 +1219,13 @@ namespace PlanetDiscover.Presentation
                 {
                     UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
 
-                    float maxStartDist = Mathf.Min(m.Species.AggroRangeMeters, SpaceMonsterTargetLockRange);
+                    float maxStartDist = Mathf.Min(m.Species.AggroRangeMeters, SpaceMonsterTelegraphMaxRange);
                     if (!blockPlayerCombat && m.InCombat && m.SpawnTimer <= 0f && readLiveInput && distToPlayer <= maxStartDist)
                     {
                         float hpRatio = m.MaxHp > 0.1f ? m.Hp / m.MaxHp : 1f;
+                        float shieldRatio = m.MaxShield > 0f ? m.Shield / m.MaxShield : 0f;
                         int pick = SpaceMonsterMovementRules.SelectNextReadySkill(
-                            m.Species, hpRatio, distToPlayer, m.SkillCooldowns, anyOtherTelegraphing, ref _smRngState);
+                            m.Species, hpRatio, distToPlayer, m.SkillCooldowns, anyOtherTelegraphing, ref _smRngState, shieldRatio);
                         if (pick >= 0)
                         {
                             var skill = m.Species.GetSkill(pick);
@@ -1158,7 +1244,7 @@ namespace PlanetDiscover.Presentation
                             }
                         }
                         else if (m.AttackCooldown <= 0f
-                                 && distToPlayer <= Mathf.Max(340f, m.Species.PreferredCombatRangeMeters * 1.6f)
+                                 && distToPlayer <= Mathf.Max(420f, m.Species.PreferredCombatRangeMeters * 1.75f)
                                  && !IsSegmentBlockedByMothership(m.Root.position, playerWorldPos, hasMothership, msWorld))
                         {
                             FireSpaceMonsterBasicAttack(m, playerWorldPos);
@@ -1182,7 +1268,7 @@ namespace PlanetDiscover.Presentation
             bool blockPlayerCombatNow = blockPlayerCombat || _isSpaceShipDead || _spawnGraceTimer > 0f;
             UpdateActiveTelegraphSnapshot(activeTelegraphMonsterIdx, playerWorldPos, dt, blockPlayerCombatNow);
 
-            // 7. Tick VFX de skills (projeteis, feixes, zonas, correntes, selos atrasados)
+            // 7. Tick VFX de skills (projeteis, feixes, zonas, correntes, ondas de choque, selos atrasados)
             TickSpaceMonsterSkillVfx(dt, playerWorldPos);
 
             // 8. Tick debuffs ativos no jogador
@@ -1194,6 +1280,8 @@ namespace PlanetDiscover.Presentation
             if (m.DeathHideTimer > 0f)
             {
                 m.DeathHideTimer -= dt;
+                if (m.AuraLight != null)
+                    m.AuraLight.intensity = m.BaseAuraIntensity * Mathf.Clamp01(m.DeathHideTimer / SpaceMonsterDeathPersistSec);
                 if (m.AnimDriver != null)
                     m.AnimDriver.TickAnimation(dt, false, 0f, 0f, 0f);
                 if (m.DeathHideTimer <= 0f && m.Root != null)
@@ -1253,21 +1341,32 @@ namespace PlanetDiscover.Presentation
             m.AttackCooldown = 2.0f;
             for (int s = 0; s < 3; s++) m.SkillCooldowns[s] = 2.5f + s * 1.8f;
 
+            Vector3 radialDir = new Vector3(newPos.X, 0f, newPos.Z);
+            Vector3 spawnFwd = radialDir.sqrMagnitude > 1f
+                ? Vector3.Cross(Vector3.up, radialDir.normalized).normalized
+                : Vector3.forward;
+            if (spawnFwd.sqrMagnitude < 0.001f) spawnFwd = Vector3.forward;
+
             m.Loco.Position = newPos;
             m.Loco.Velocity = CosmicVec3.Zero;
+            m.Loco.Forward = new CosmicVec3(spawnFwd.x, spawnFwd.y, spawnFwd.z).Normalized;
             m.Loco.WanderTarget = newPos;
             m.Loco.WanderTimer = 2f;
             m.Loco.HomePosition = newPos;
             m.Loco.MaxLeashRadius = SpaceMonsterMovementRules.ComputeHomeLeashRadius(m.Species.AggroRangeMeters);
             m.Loco.IsReturningHome = false;
 
+            if (m.AuraLight != null)
+                m.AuraLight.intensity = m.BaseAuraIntensity;
             if (m.Root != null)
             {
                 m.Root.localPosition = ToV3(newPos);
+                m.Root.rotation = Quaternion.LookRotation(spawnFwd, Vector3.up);
                 m.Root.gameObject.SetActive(true);
             }
             if (m.AnimDriver != null)
                 m.AnimDriver.ResetForRespawn();
+            PlaySpaceMonsterCueIfAudible(m, MysticMonsterAction.Spawn, maxVol: 0.65f, maxDist: 1200f, minCooldownSec: 1.0f);
 
             // Rift de emergencia 3D no respawn
             SpawnSpaceShockwaveRing(m.Root.position, Quaternion.identity, m.PrimaryColor,
@@ -1340,8 +1439,8 @@ namespace PlanetDiscover.Presentation
                     ? lastM.Species.GetSkill(_smLastTelegraphSnap.SkillIndex)
                     : null;
                 float maxFadeDist = lastSk != null
-                    ? Mathf.Min(lastSk.RangeMeters * 1.10f, SpaceMonsterTargetLockRange)
-                    : SpaceMonsterTargetLockRange;
+                    ? Mathf.Min(lastSk.RangeMeters * 1.10f, SpaceMonsterTelegraphMaxRange)
+                    : SpaceMonsterTelegraphMaxRange;
                 float fadeDist = (lastM != null && lastM.Root != null)
                     ? Vector3.Distance(lastM.Root.position, playerWorldPos)
                     : float.MaxValue;
@@ -1408,9 +1507,11 @@ namespace PlanetDiscover.Presentation
             Vector3 origin = m.Root.position + m.Root.forward * (m.Species.HitRadiusMeters * 0.85f);
             Vector3 dir = (playerWorldPos - origin).normalized;
             float dmg = m.Species.Attack * (1f + (m.Level - m.Species.MinLevel) * 0.015f);
-            float maxTravel = Mathf.Min(420f, m.Species.AggroRangeMeters * 0.90f);
-            SpawnSmProjectile(m, origin, dir, speed: 122f, dmg: dmg, pierce01: 0.1f, homing: false,
-                turnRate: 0f, life: 3.6f, hitRad: 9f, scale: Mathf.Clamp(m.Species.ScaleMeters * 0.055f, 1.2f, 3.0f),
+            const float boltSpeed = 122f;
+            float maxTravel = Mathf.Max(420f, m.Species.PreferredCombatRangeMeters * 1.75f);
+            float life = Mathf.Max(3.6f, (maxTravel / boltSpeed) + 0.5f);
+            SpawnSmProjectile(m, origin, dir, speed: boltSpeed, dmg: dmg, pierce01: 0.1f, homing: false,
+                turnRate: 0f, life: life, hitRad: 9f, scale: Mathf.Clamp(m.Species.ScaleMeters * 0.055f, 1.2f, 3.0f),
                 priCol: m.PrimaryColor, secCol: m.SecondaryColor, status: SpaceMonsterStatusEffect.None, statusDur: 0f,
                 iconPath: null, accentHex: m.Species.PrimaryHex,
                 deliveryKind: SpaceMonsterSkillDelivery.HomingBarrage,
@@ -1552,9 +1653,10 @@ namespace PlanetDiscover.Presentation
                 {
                     if (dist > maxSkillDist || losBlocked) break;
                     int count = sk.IsUltimate ? 5 : 3;
-                    float life = sk.IsUltimate ? 4.2f : 3.9f;
-                    float maxTravel = Mathf.Min(sk.RangeMeters * SpaceMonsterMovementRules.MaxTravelRangeFactor, sk.IsUltimate ? 620f : 520f);
-                    float maxHomingRange = Mathf.Min(sk.RangeMeters * SpaceMonsterMovementRules.MaxHomingRangeFactor, 520f);
+                    const float projSpeed = 108f;
+                    float maxTravel = sk.RangeMeters * SpaceMonsterMovementRules.MaxTravelRangeFactor;
+                    float maxHomingRange = sk.RangeMeters * SpaceMonsterMovementRules.MaxHomingRangeFactor;
+                    float life = Mathf.Max(3.9f, (maxTravel / projSpeed) + 0.5f);
                     float turnRate = sk.IsUltimate ? 1.80f : 1.65f;
                     Vector3 muzzlePos = origin + m.Root.forward * (m.Species.HitRadiusMeters * 0.9f);
                     SpawnStarFlash(muzzlePos, pri, 2.2f, 0.16f, lightIntensity: 2.0f);
@@ -1564,7 +1666,7 @@ namespace PlanetDiscover.Presentation
                         Vector3 launchDir = (dir + m.Root.right * spread + Vector3.up * (Mathf.Sin(i * 1.9f) * 0.22f)).normalized;
                         Color shotPri = i % 2 == 0 ? pri : Color.Lerp(pri, sec, 0.38f);
                         SpawnSmProjectile(m, muzzlePos, launchDir,
-                            speed: 108f, dmg: dmg / Mathf.Max(1f, count * 0.72f), pierce01: sk.ShieldPierce01,
+                            speed: projSpeed, dmg: dmg / Mathf.Max(1f, count * 0.72f), pierce01: sk.ShieldPierce01,
                             homing: true, turnRate: turnRate, life: life, hitRad: 11f,
                             scale: Mathf.Clamp(m.Species.ScaleMeters * 0.045f, 1.0f, 1.45f),
                             priCol: shotPri, secCol: sec, status: sk.StatusEffect, statusDur: sk.StatusDurationSec,
@@ -1583,21 +1685,30 @@ namespace PlanetDiscover.Presentation
                 }
                 case SpaceMonsterSkillDelivery.ShockwaveNova:
                 {
-                    float maxR = Mathf.Max(180f, sk.RangeMeters * 0.92f);
-                    SpawnSpaceShockwaveRing(origin, Quaternion.identity, pri, 6f, maxR * 0.75f, 1.05f);
-                    SpawnSpaceShockwaveRing(origin, Quaternion.Euler(78f, 25f, 0f), sec, 6f, maxR * 0.65f, 0.95f);
-                    SpawnSpaceShockwaveRing(origin, Quaternion.Euler(-45f, 60f, 0f), Color.white, 4f, maxR * 0.45f, 0.68f);
-                    if (dist <= maxSkillDist && !losBlocked)
+                    float maxR = Mathf.Max(180f, sk.RangeMeters);
+                    const float novaDur = 1.05f;
+                    // UnitQuad tem vertices [-0.5..0.5], entao localScale = 2 * raio
+                    SpawnSpaceShockwaveRing(origin, Quaternion.identity, pri, 12f, maxR * 2.0f, novaDur);
+                    SpawnSpaceShockwaveRing(origin, Quaternion.Euler(78f, 25f, 0f), sec, 12f, maxR * 1.72f, 0.95f);
+                    SpawnSpaceShockwaveRing(origin, Quaternion.Euler(-45f, 60f, 0f), Color.white, 8f, maxR * 1.32f, 0.68f);
+                    _smShockwaves.Add(new SpaceMonsterShockwaveVfx
                     {
-                        ApplySpaceMonsterDamageToPlayer(dmg, sk.ShieldPierce01, playerWorldPos, pri,
-                            sk.StatusEffect, sk.StatusDurationSec, sk.IconResourcePath, sk.PrimaryHex, m);
-                        if (_isSpaceShipDead) return;
-                        if (sk.StatusEffect == SpaceMonsterStatusEffect.SonicPush && PhysicsWorld?.Ship != null)
-                        {
-                            Vector3 push = dir * 135f;
-                            PhysicsWorld.Ship.Velocity = PhysicsWorld.Ship.Velocity + new CosmicVec3(push.x, push.y, push.z);
-                        }
-                    }
+                        OriginWorldPos = origin,
+                        Source = m,
+                        StartRadius = 6f,
+                        MaxRadius = maxR,
+                        PrevRadius = 0f,
+                        Age = 0f,
+                        Duration = novaDur,
+                        HitPlayer = false,
+                        Damage = dmg,
+                        ShieldPierce01 = sk.ShieldPierce01,
+                        Status = sk.StatusEffect,
+                        StatusDuration = sk.StatusDurationSec,
+                        SkillIconPath = sk.IconResourcePath,
+                        AccentHex = sk.PrimaryHex,
+                        Color = pri
+                    });
                     break;
                 }
                 case SpaceMonsterSkillDelivery.GravityTether:
@@ -1615,6 +1726,7 @@ namespace PlanetDiscover.Presentation
                 case SpaceMonsterSkillDelivery.LungeAmbush:
                 {
                     if (dist > maxSkillDist || losBlocked) break;
+                    m.Loco.Velocity = CosmicVec3.Zero;
                     m.LungeDir = dir;
                     m.LungeSpeed = Mathf.Clamp(dist * 1.45f, 160f, 360f);
                     m.LungeTimer = Mathf.Clamp(dist / Mathf.Max(80f, m.LungeSpeed), 0.45f, 1.25f);
@@ -1628,7 +1740,8 @@ namespace PlanetDiscover.Presentation
                     if (dist > maxSkillDist || losBlocked) break;
                     int meteors = sk.IsUltimate ? 7 : 5;
                     float minMeteorR = SpaceMonsterMothershipHullRadius + 12f;
-                    float maxTravel = Mathf.Min(sk.RangeMeters * SpaceMonsterMovementRules.MaxTravelRangeFactor, 580f);
+                    float maxTravel = Mathf.Max(380f, sk.RangeMeters * SpaceMonsterMovementRules.MaxTravelRangeFactor);
+                    float meteorDmg = dmg / Mathf.Max(1f, meteors * 0.72f);
                     for (int i = 0; i < meteors; i++)
                     {
                         float ang = (i / (float)meteors) * Mathf.PI * 2f;
@@ -1645,13 +1758,16 @@ namespace PlanetDiscover.Presentation
                             }
                         }
                         Vector3 mDir = (playerWorldPos - start).normalized;
-                        SpawnSmProjectile(m, start, mDir, speed: 94f + i * 8f, dmg: dmg / 2.6f, pierce01: sk.ShieldPierce01,
-                            homing: false, turnRate: 0f, life: 4.0f, hitRad: 15f, scale: 2.0f + (i % 3) * 0.55f,
+                        float meteorSpeed = 94f + i * 8f;
+                        float life = Mathf.Max(4.0f, (maxTravel / meteorSpeed) + 0.5f);
+                        SpawnSmProjectile(m, start, mDir, speed: meteorSpeed, dmg: meteorDmg, pierce01: sk.ShieldPierce01,
+                            homing: false, turnRate: 0f, life: life, hitRad: 15f, scale: 2.0f + (i % 3) * 0.55f,
                             priCol: i % 2 == 0 ? pri : sec, secCol: i % 2 == 0 ? sec : pri,
                             status: sk.StatusEffect, statusDur: sk.StatusDurationSec,
                             iconPath: sk.IconResourcePath, accentHex: sk.PrimaryHex,
                             deliveryKind: sk.DeliveryKind, uxArchetype: sk.UxArchetype,
-                            maxTravelDist: maxTravel, maxHomingRange: 0f, maxHomingAge: 0f, isBasicAttack: false);
+                            maxTravelDist: maxTravel, maxHomingRange: 0f, maxHomingAge: 0f, isBasicAttack: false,
+                            skipSourceDistCheck: true);
                     }
                     break;
                 }
@@ -1672,15 +1788,17 @@ namespace PlanetDiscover.Presentation
                 {
                     if (dist > maxSkillDist || losBlocked) break;
                     int petals = sk.IsUltimate ? 16 : 10;
-                    float life = sk.IsUltimate ? 4.2f : 3.8f;
-                    float maxTravel = Mathf.Min(sk.RangeMeters * SpaceMonsterMovementRules.MaxTravelRangeFactor, sk.IsUltimate ? 620f : 520f);
-                    float maxHomingRange = Mathf.Min(sk.RangeMeters * SpaceMonsterMovementRules.MaxHomingRangeFactor, 520f);
+                    const float petalSpeed = 112f;
+                    float maxTravel = sk.RangeMeters * SpaceMonsterMovementRules.MaxTravelRangeFactor;
+                    float maxHomingRange = sk.RangeMeters * SpaceMonsterMovementRules.MaxHomingRangeFactor;
+                    float life = Mathf.Max(3.8f, (maxTravel / petalSpeed) + 0.5f);
+                    float petalDmg = dmg / Mathf.Max(1f, petals * 0.72f);
                     for (int i = 0; i < petals; i++)
                     {
                         float ang = (i / (float)petals) * Mathf.PI * 2f;
                         Vector3 spawnPos = origin + new Vector3(Mathf.Cos(ang) * m.Species.HitRadiusMeters * 1.2f, Mathf.Sin(ang * 2f) * 14f, Mathf.Sin(ang) * m.Species.HitRadiusMeters * 1.2f);
                         Vector3 pDir = ((playerWorldPos - spawnPos).normalized + new Vector3(-Mathf.Sin(ang), 0.1f, Mathf.Cos(ang)) * 0.28f).normalized;
-                        SpawnSmProjectile(m, spawnPos, pDir, speed: 112f, dmg: dmg / 3.8f, pierce01: sk.ShieldPierce01,
+                        SpawnSmProjectile(m, spawnPos, pDir, speed: petalSpeed, dmg: petalDmg, pierce01: sk.ShieldPierce01,
                             homing: true, turnRate: 1.70f, life: life, hitRad: 11f, scale: sk.IsUltimate ? 1.15f : 0.95f,
                             priCol: i % 2 == 0 ? pri : sec, secCol: i % 2 == 0 ? sec : pri,
                             status: sk.StatusEffect, statusDur: sk.StatusDurationSec,
@@ -1696,9 +1814,11 @@ namespace PlanetDiscover.Presentation
                 {
                     if (dist > maxSkillDist || losBlocked) break;
                     Camera cam = FlightCamera != null ? FlightCamera : Camera.main;
-                    for (int i = 0; i < 6; i++)
+                    const int sealCount = 6;
+                    float sealDmg = dmg / Mathf.Max(1f, sealCount * 0.72f);
+                    for (int i = 0; i < sealCount; i++)
                     {
-                        float ang = (i / 6f) * Mathf.PI * 2f;
+                        float ang = (i / (float)sealCount) * Mathf.PI * 2f;
                         Vector3 localOff = new Vector3(Mathf.Cos(ang) * (m.Species.HitRadiusMeters * 1.45f), Mathf.Sin(ang) * (m.Species.HitRadiusMeters * 1.1f), m.Species.HitRadiusMeters * 0.7f);
                         Color sealCol = i % 2 == 0 ? pri : sec;
                         var sealMat = CreateSmAdditiveTexMaterial(LoadSmSigilTexture(SpaceMonsterCatalog.SigilVoid), new Color(sealCol.r, sealCol.g, sealCol.b, 0.0f), 2.2f);
@@ -1723,7 +1843,7 @@ namespace PlanetDiscover.Presentation
                             DelayRemaining = delay,
                             MaxScale = 18f,
                             Speed = sk.IsUltimate ? 148f : 122f,
-                            Damage = dmg / 2.2f,
+                            Damage = sealDmg,
                             Color = sealCol
                         });
                     }
@@ -1737,7 +1857,8 @@ namespace PlanetDiscover.Presentation
             bool homing, float turnRate, float life, float hitRad, float scale, Color priCol, Color secCol,
             SpaceMonsterStatusEffect status, float statusDur, string iconPath, string accentHex,
             SpaceMonsterSkillDelivery deliveryKind, SpaceMonsterSkillUxArchetype uxArchetype,
-            float maxTravelDist, float maxHomingRange, float maxHomingAge, bool isBasicAttack)
+            float maxTravelDist, float maxHomingRange, float maxHomingAge, bool isBasicAttack,
+            bool skipSourceDistCheck = false)
         {
             if (_worldRoot == null) return;
             var root = new GameObject("SmProjectile");
@@ -1907,6 +2028,7 @@ namespace PlanetDiscover.Presentation
                 MaxHomingRange = maxHomingRange,
                 MaxHomingAge = maxHomingAge,
                 HomingBroken = !homing,
+                SkipSourceDistanceCheck = skipSourceDistCheck,
                 Velocity = safeDir * speed,
                 Speed = speed,
                 TurnRate = turnRate,
@@ -1930,7 +2052,7 @@ namespace PlanetDiscover.Presentation
             if (_worldRoot == null || m == null || m.Root == null || m.Species == null || sk == null) return;
             var root = new GameObject("SmSweepingBeam");
             root.transform.SetParent(_worldRoot, false);
-            float len = Mathf.Clamp(sk.RangeMeters, 280f, 860f);
+            float len = Mathf.Clamp(sk.RangeMeters, 280f, 960f);
             float width = Mathf.Clamp(m.Species.ScaleMeters * 0.065f, 2.0f, 5.0f);
 
             Mesh tubeMesh = LoadSmVfxMesh("Models/VFX/vfx_beam_tube") ?? GetOrCreateCachedLaserBoltMesh();
@@ -2010,7 +2132,6 @@ namespace PlanetDiscover.Presentation
                 CoreBaseRadiusScale = coreBaseR,
                 SheathBaseRadiusScale = sheathBaseR,
                 Source = m,
-                StartOffset = m.Root.forward * (m.Species.HitRadiusMeters * 0.85f),
                 CurrentDir = Quaternion.AngleAxis(-18f, Vector3.up) * baseDir,
                 SweepAxis = Vector3.up,
                 SweepSpeedRad = 0.45f,
@@ -2018,6 +2139,7 @@ namespace PlanetDiscover.Presentation
                 Width = width,
                 Duration = 1.65f,
                 LifeRemaining = 1.65f,
+                TickTimer = 0.25f,
                 DamagePerTick = totalDmg * 0.28f,
                 ShieldPierce01 = sk.ShieldPierce01,
                 Status = sk.StatusEffect,
@@ -2059,6 +2181,7 @@ namespace PlanetDiscover.Presentation
                 Radius = radius,
                 Duration = dur,
                 LifeRemaining = dur,
+                TickTimer = 0.55f,
                 DamagePerTick = dmgPerTick,
                 ShieldPierce01 = sk.ShieldPierce01,
                 Status = sk.StatusEffect,
@@ -2097,6 +2220,8 @@ namespace PlanetDiscover.Presentation
             lr.startColor = new Color(1f, 1f, 1f, 0f);
             lr.endColor = new Color(1f, 1f, 1f, 0f);
 
+            float lvScale = 1f + Mathf.Max(0, m.Level - m.Species.MinLevel) * 0.018f;
+            float scaledPull = Mathf.Clamp(58f + m.Species.SkillPower * 0.35f * lvScale, 60f, 155f);
             float dur = Mathf.Max(2.2f, sk.StatusDurationSec);
             _smTethers.Add(new SpaceMonsterTetherVfx
             {
@@ -2110,8 +2235,9 @@ namespace PlanetDiscover.Presentation
                 MaxRange = maxRange,
                 Duration = dur,
                 LifeRemaining = dur,
+                TickTimer = 0.45f,
                 DamagePerTick = totalDmg * 0.22f,
-                PullStrength = 72f,
+                PullStrength = scaledPull,
                 ShieldPierce01 = sk.ShieldPierce01,
                 Status = sk.StatusEffect,
                 StatusDuration = 1.6f,
@@ -2178,7 +2304,8 @@ namespace PlanetDiscover.Presentation
                 if (p.MaxTravelDist > 0f)
                 {
                     bool exceededOrigin = Vector3.Distance(nextPos, p.OriginWorldPos) > p.MaxTravelDist;
-                    bool exceededSource = p.Source != null && p.Source.Root != null
+                    bool exceededSource = !p.SkipSourceDistanceCheck
+                        && p.Source != null && p.Source.Root != null
                         && Vector3.Distance(nextPos, p.Source.Root.position) > p.MaxTravelDist * 1.25f;
                     if (exceededOrigin || exceededSource)
                     {
@@ -2236,15 +2363,57 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                if (!skipDamage && (nextPos - playerWorldPos).sqrMagnitude <= p.HitRadius * p.HitRadius)
+                if (!skipDamage && DistSqPointToSegment(prevPos, nextPos, playerWorldPos) <= p.HitRadius * p.HitRadius)
                 {
-                    ApplySpaceMonsterDamageToPlayer(p.Damage, p.ShieldPierce01, nextPos, p.Color,
-                        p.Status, p.StatusDuration, p.SkillIconPath, p.AccentHex, p.Source);
+                    Vector3 seg = nextPos - prevPos;
+                    float segLenSq = seg.sqrMagnitude;
+                    float projT = segLenSq > 0.0001f ? Mathf.Clamp01(Vector3.Dot(playerWorldPos - prevPos, seg) / segLenSq) : 1f;
+                    Vector3 impactPos = prevPos + seg * projT;
+                    ApplySpaceMonsterDamageToPlayer(p.Damage, p.ShieldPierce01, impactPos, p.Color,
+                        p.Status, p.StatusDuration, p.SkillIconPath, p.AccentHex, p.Source, p.OriginWorldPos);
                     if (_isSpaceShipDead) return;
-                    SpawnStarFlash(nextPos, p.Color, 3.0f, 0.22f, lightIntensity: 3.2f);
+                    SpawnStarFlash(impactPos, p.Color, 3.0f, 0.22f, lightIntensity: 3.2f);
                     SafeDestroy(p.Go);
                     _smProjectiles.RemoveAt(i);
                 }
+            }
+
+            // Ondas de choque em expansao (dano acompanha exatamente a frente do anel visual)
+            for (int i = _smShockwaves.Count - 1; i >= 0; i--)
+            {
+                var sw = _smShockwaves[i];
+                sw.Age += dt;
+                float t = Mathf.Clamp01(sw.Age / Mathf.Max(0.08f, sw.Duration));
+                float easeOut = 1f - (1f - t) * (1f - t);
+                float curRadius = Mathf.Lerp(sw.StartRadius, sw.MaxRadius, easeOut);
+
+                if (!skipDamage && !warpActive && !sw.HitPlayer)
+                {
+                    Vector3 toPlayer = playerWorldPos - sw.OriginWorldPos;
+                    float dist = toPlayer.magnitude;
+                    const float frontBandMeters = 22f;
+                    if (dist <= sw.MaxRadius + frontBandMeters
+                        && dist >= sw.PrevRadius - frontBandMeters
+                        && dist <= curRadius + frontBandMeters
+                        && !IsSegmentBlockedByMothership(sw.OriginWorldPos, playerWorldPos, hasMothership, msWorld))
+                    {
+                        sw.HitPlayer = true;
+                        ApplySpaceMonsterDamageToPlayer(sw.Damage, sw.ShieldPierce01, playerWorldPos, sw.Color,
+                            sw.Status, sw.StatusDuration, sw.SkillIconPath, sw.AccentHex, sw.Source, sw.OriginWorldPos);
+                        if (_isSpaceShipDead) return;
+                        if (sw.Status == SpaceMonsterStatusEffect.SonicPush && PhysicsWorld?.Ship != null && !PhysicsWorld.Ship.WarpActive)
+                        {
+                            Vector3 pushDir = dist > 0.1f ? (toPlayer / dist) : Vector3.forward;
+                            float pushScale = Mathf.Clamp(Mathf.Sqrt(ComputeMonsterEffectScale(sw.Source)), 0.90f, 1.45f);
+                            Vector3 push = pushDir * (135f * pushScale);
+                            PhysicsWorld.Ship.Velocity = PhysicsWorld.Ship.Velocity + new CosmicVec3(push.x, push.y, push.z);
+                        }
+                    }
+                }
+
+                sw.PrevRadius = curRadius;
+                if (sw.Age >= sw.Duration)
+                    _smShockwaves.RemoveAt(i);
             }
 
             // Feixes de varredura
@@ -2322,7 +2491,7 @@ namespace PlanetDiscover.Presentation
                             if ((playerWorldPos - closest).sqrMagnitude <= (b.Width + 10f) * (b.Width + 10f))
                             {
                                 ApplySpaceMonsterDamageToPlayer(b.DamagePerTick, b.ShieldPierce01, playerWorldPos, b.Color,
-                                    b.Status, b.StatusDuration, b.SkillIconPath, b.AccentHex, b.Source);
+                                    b.Status, b.StatusDuration, b.SkillIconPath, b.AccentHex, b.Source, start);
                                 if (_isSpaceShipDead) return;
                             }
                         }
@@ -2358,7 +2527,7 @@ namespace PlanetDiscover.Presentation
                     if (!skipDamage && (playerWorldPos - z.WorldPos).sqrMagnitude <= z.Radius * z.Radius)
                     {
                         ApplySpaceMonsterDamageToPlayer(z.DamagePerTick, z.ShieldPierce01, playerWorldPos, z.Color,
-                            z.Status, z.StatusDuration, z.SkillIconPath, z.AccentHex, z.Source);
+                            z.Status, z.StatusDuration, z.SkillIconPath, z.AccentHex, z.Source, z.WorldPos);
                         if (_isSpaceShipDead) return;
                     }
                 }
@@ -2417,7 +2586,7 @@ namespace PlanetDiscover.Presentation
                     if (!skipDamage)
                     {
                         ApplySpaceMonsterDamageToPlayer(t.DamagePerTick, t.ShieldPierce01, playerWorldPos, t.Color,
-                            t.Status, t.StatusDuration, t.SkillIconPath, t.AccentHex, t.Source);
+                            t.Status, t.StatusDuration, t.SkillIconPath, t.AccentHex, t.Source, a);
                         if (_isSpaceShipDead) return;
                     }
                 }
@@ -2466,9 +2635,9 @@ namespace PlanetDiscover.Presentation
                         && !IsSegmentBlockedByMothership(shootFrom, playerWorldPos, hasMothership, msWorld))
                     {
                         Vector3 sDir = shootDist > 0.01f ? (playerWorldPos - shootFrom) / shootDist : v.Source.Root.forward;
-                        float life = v.Skill.IsUltimate ? 4.2f : 3.8f;
-                        float maxTravel = Mathf.Min(v.Skill.RangeMeters * SpaceMonsterMovementRules.MaxTravelRangeFactor, v.Skill.IsUltimate ? 620f : 520f);
-                        float maxHomingRange = Mathf.Min(v.Skill.RangeMeters * SpaceMonsterMovementRules.MaxHomingRangeFactor, 520f);
+                        float maxTravel = v.Skill.RangeMeters * SpaceMonsterMovementRules.MaxTravelRangeFactor;
+                        float maxHomingRange = v.Skill.RangeMeters * SpaceMonsterMovementRules.MaxHomingRangeFactor;
+                        float life = Mathf.Max(3.8f, (maxTravel / Mathf.Max(1f, v.Speed)) + 0.5f);
                         float turnRate = v.Skill.IsUltimate ? 1.85f : 1.70f;
                         SpawnSmProjectile(v.Source, shootFrom, sDir, speed: v.Speed, dmg: v.Damage, pierce01: v.Skill.ShieldPierce01,
                             homing: true, turnRate: turnRate, life: life, hitRad: 11f, scale: v.Skill.IsUltimate ? 1.25f : 1.05f,
@@ -2488,10 +2657,22 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void ApplyOrRefreshPlayerDebuff(SpaceMonsterStatusEffect effect, float durationSec, string iconPath, string accentHex, SpaceMonsterEntity source)
+        private void ApplyOrRefreshPlayerDebuff(
+            SpaceMonsterStatusEffect effect,
+            float durationSec,
+            string iconPath,
+            string accentHex,
+            SpaceMonsterEntity source,
+            Vector3? pullAnchorWorldPos = null)
         {
-            if (effect == SpaceMonsterStatusEffect.None || effect == SpaceMonsterStatusEffect.BarrierRegen || durationSec <= 0.1f)
+            if (effect == SpaceMonsterStatusEffect.None
+                || effect == SpaceMonsterStatusEffect.BarrierRegen
+                || effect == SpaceMonsterStatusEffect.SonicPush
+                || durationSec <= 0.1f)
                 return;
+
+            float strengthScale = ComputeMonsterEffectScale(source);
+            Vector3 anchor = pullAnchorWorldPos ?? (source != null && source.Root != null ? source.Root.position : Vector3.zero);
 
             for (int i = 0; i < _activeMonsterDebuffs.Count; i++)
             {
@@ -2499,6 +2680,8 @@ namespace PlanetDiscover.Presentation
                 {
                     _activeMonsterDebuffs[i].RemainingSeconds = Mathf.Max(_activeMonsterDebuffs[i].RemainingSeconds, durationSec);
                     _activeMonsterDebuffs[i].DurationSeconds = Mathf.Max(_activeMonsterDebuffs[i].DurationSeconds, durationSec);
+                    _activeMonsterDebuffs[i].StrengthScale = Mathf.Max(_activeMonsterDebuffs[i].StrengthScale, strengthScale);
+                    _activeMonsterDebuffs[i].PullAnchorWorldPos = anchor;
                     _activeMonsterDebuffs[i].Source = source;
                     if (!string.IsNullOrEmpty(iconPath))
                         _activeMonsterDebuffs[i].SourceSkillIconPath = iconPath;
@@ -2513,6 +2696,8 @@ namespace PlanetDiscover.Presentation
                 Effect = effect,
                 RemainingSeconds = durationSec,
                 DurationSeconds = durationSec,
+                StrengthScale = strengthScale,
+                PullAnchorWorldPos = anchor,
                 SourceSkillIconPath = iconPath,
                 AccentHex = accentHex,
                 Source = source
@@ -2540,9 +2725,23 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        private bool HasActiveGravityTetherFromSource(SpaceMonsterEntity source)
+        {
+            if (source == null) return false;
+            for (int i = 0; i < _smTethers.Count; i++)
+                if (_smTethers[i] != null && _smTethers[i].Source == source && _smTethers[i].LifeRemaining > 0f)
+                    return true;
+            return false;
+        }
+
         private void TickSpacePlayerMonsterDebuffs(float dt, Vector3 playerWorldPos)
         {
-            if (InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead) return;
+            if (InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead)
+            {
+                _activeMonsterDebuffs.Clear();
+                _activeMonsterDebuffSnapshots.Clear();
+                return;
+            }
             _activeMonsterDebuffSnapshots.Clear();
             if (CombatState.IsHullBreached)
             {
@@ -2560,23 +2759,29 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
+                bool canAffectPlayer = _spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive;
+                float scale = Mathf.Max(0.75f, d.StrengthScale);
+                string srcNamePt = d.Source?.Species != null ? d.Source.Species.NamePt.ToUpperInvariant() : "MONSTRO ESPACIAL";
+                string srcNameEn = d.Source?.Species != null ? d.Source.Species.NameEn.ToUpperInvariant() : "SPACE MONSTER";
+
                 d.TickAccum += dt;
                 if (d.Effect == SpaceMonsterStatusEffect.PlasmaBurn || d.Effect == SpaceMonsterStatusEffect.BlossomBarrage)
                 {
                     if (d.TickAccum >= 0.75f)
                     {
                         d.TickAccum = 0f;
-                        if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive)
+                        if (canAffectPlayer)
                         {
-                            bool em = CombatState.ApplyIncomingDamage(6.5f, CurrentStats, out float finalDot);
+                            float rawDot = 6.5f * scale;
+                            bool em = CombatState.ApplyIncomingDamage(rawDot, CurrentStats, out float finalDot);
                             PushDamagePopup(playerWorldPos, $"-{finalDot:0}", ElementalColorPalette.IncomingDamage, isCrit: false, isBig: false);
                             if (em)
                             {
                                 bool isBlossom = d.Effect == SpaceMonsterStatusEffect.BlossomBarrage;
                                 HandlePlayerSpaceShipFatalDeath(
                                     playerWorldPos,
-                                    isBlossom ? "CASCO DILACERADO POR PÉTALAS ASTRAIS!" : "CASCO CONSUMIDO POR PLASMA!",
-                                    isBlossom ? "HULL SHREDDED BY ASTRAL PETALS!" : "HULL CONSUMED BY PLASMA!",
+                                    isBlossom ? $"CASCO DILACERADO POR PÉTALAS ASTRAIS ({srcNamePt})!" : $"CASCO CONSUMIDO POR PLASMA ({srcNamePt})!",
+                                    isBlossom ? $"HULL SHREDDED BY ASTRAL PETALS ({srcNameEn})!" : $"HULL CONSUMED BY PLASMA ({srcNameEn})!",
                                     false);
                                 return;
                             }
@@ -2585,20 +2790,24 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (d.Effect == SpaceMonsterStatusEffect.ShieldDrain)
                 {
-                    if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive && CombatState.CurrentShieldHp >= 1f)
+                    if (canAffectPlayer && CombatState.CurrentShieldHp >= 1f)
                     {
-                        float drain = Mathf.Min(CombatState.CurrentShieldHp, 18f * dt);
+                        float drain = Mathf.Min(CombatState.CurrentShieldHp, 18f * scale * dt);
                         bool em = CombatState.ApplyIncomingDamage(drain, CurrentStats, out _);
                         if (em)
                         {
-                            HandlePlayerSpaceShipFatalDeath(playerWorldPos, "CASCO DRENADO NO VÁCUO!", "HULL DRAINED IN VOID!", false);
+                            HandlePlayerSpaceShipFatalDeath(
+                                playerWorldPos,
+                                $"CASCO DRENADO NO VÁCUO ({srcNamePt})!",
+                                $"HULL DRAINED IN VOID ({srcNameEn})!",
+                                false);
                             return;
                         }
                     }
                 }
                 else if (d.Effect == SpaceMonsterStatusEffect.EmpDisrupt)
                 {
-                    if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive)
+                    if (canAffectPlayer)
                     {
                         var wc = CombatState.WeaponCharges;
                         if (wc != null)
@@ -2609,10 +2818,51 @@ namespace PlanetDiscover.Presentation
                         }
                     }
                 }
-                else if ((d.Effect == SpaceMonsterStatusEffect.Slow || d.Effect == SpaceMonsterStatusEffect.ChronoDistort) && PhysicsWorld?.Ship != null && !PhysicsWorld.Ship.WarpActive)
+                else if (d.Effect == SpaceMonsterStatusEffect.GravityPull)
+                {
+                    if (canAffectPlayer && PhysicsWorld?.Ship != null && !PhysicsWorld.Ship.WarpActive
+                        && !HasActiveGravityTetherFromSource(d.Source))
+                    {
+                        bool liveSource = d.Source != null && d.Source.IsAlive && d.Source.Root != null;
+                        Vector3 anchorPos = liveSource ? d.Source.Root.position : d.PullAnchorWorldPos;
+                        float minPullDist = liveSource && d.Source.Species != null
+                            ? d.Source.Species.HitRadiusMeters + 35f
+                            : 35f;
+                        Vector3 toAnchor = anchorPos - playerWorldPos;
+                        float distToAnchor = toAnchor.magnitude;
+                        if (distToAnchor > minPullDist && distToAnchor <= 1250f)
+                        {
+                            float pullAccel = Mathf.Clamp(44f * Mathf.Clamp(scale * 0.65f, 0.75f, 1.85f), 32f, 88f);
+                            Vector3 imp = (toAnchor / distToAnchor) * (pullAccel * dt);
+                            PhysicsWorld.Ship.Velocity = PhysicsWorld.Ship.Velocity + new CosmicVec3(imp.x, imp.y, imp.z);
+                        }
+                    }
+                }
+                else if ((d.Effect == SpaceMonsterStatusEffect.Slow || d.Effect == SpaceMonsterStatusEffect.ChronoDistort)
+                         && PhysicsWorld?.Ship != null && !PhysicsWorld.Ship.WarpActive)
                 {
                     float damp = 1f - Mathf.Clamp01(dt * (d.Effect == SpaceMonsterStatusEffect.ChronoDistort ? 0.55f : 0.42f));
                     PhysicsWorld.Ship.Velocity = PhysicsWorld.Ship.Velocity * damp;
+
+                    if (d.Effect == SpaceMonsterStatusEffect.ChronoDistort && canAffectPlayer)
+                    {
+                        var wc = CombatState.WeaponCharges;
+                        if (wc != null)
+                        {
+                            SpaceWeaponChargeChannel[] channels = { wc.Laser, wc.Missiles, wc.Mines };
+                            for (int c = 0; c < channels.Length; c++)
+                            {
+                                var ch = channels[c];
+                                if (ch == null) continue;
+                                if (ch.FireCadenceRemaining > 0.001f)
+                                    ch.FireCadenceRemaining += dt * 0.45f;
+                                if (ch.RechargeDelayRemaining > 0.001f)
+                                    ch.RechargeDelayRemaining += dt * 0.50f;
+                                else if (ch.ChargePercent < 99.9f && !ch.IsOverloaded)
+                                    ch.RechargeDelayRemaining = 0.08f;
+                            }
+                        }
+                    }
                 }
 
                 _activeMonsterDebuffSnapshots.Add(new SpacePlayerMonsterDebuffSnapshot
@@ -2637,7 +2887,8 @@ namespace PlanetDiscover.Presentation
             float statusDur,
             string skillIconPath,
             string accentHex,
-            SpaceMonsterEntity source)
+            SpaceMonsterEntity source,
+            Vector3? pullAnchorWorldPos = null)
         {
             if (_shipRoot == null) return;
             Vector3 playerPos = _shipRoot.transform.position;
@@ -2649,12 +2900,30 @@ namespace PlanetDiscover.Presentation
             float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
             float mitigatedDamage = Mathf.Max(0.5f, dmg * dmgReduction);
 
-            // Se houver perfuracao de escudo, drena uma fracao extra do escudo antes do impacto principal
-            if (shieldPierce01 > 0.01f && CombatState.CurrentShieldHp > 0f)
-                CombatState.CurrentShieldHp = Mathf.Max(0f, CombatState.CurrentShieldHp - mitigatedDamage * Mathf.Clamp01(shieldPierce01) * 0.4f);
+            // Divide dano mitigado entre escudo e perfuracao de casco sem cobrar o escudo duas vezes
+            float pierce = Mathf.Clamp01(shieldPierce01);
+            bool emergency;
+            float finalDmg;
+            if (pierce <= 0.001f || CombatState.CurrentShieldHp <= 0.001f)
+            {
+                emergency = CombatState.ApplyIncomingDamage(mitigatedDamage, CurrentStats, out finalDmg);
+            }
+            else
+            {
+                float defFactor = 100f / (100f + Mathf.Max(0f, CurrentStats.Defense) * 2.4f);
+                float overchargeFactor = CombatState.IsForceFieldOvercharged ? 0.50f : 1.0f;
+                finalDmg = Mathf.Max(1f, mitigatedDamage * defFactor * overchargeFactor);
+                float shieldPart = finalDmg * (1f - pierce);
+                float hullBypass = finalDmg * pierce;
 
-            bool emergency = CombatState.ApplyIncomingDamage(mitigatedDamage, CurrentStats, out float finalDmg);
-            ApplyOrRefreshPlayerDebuff(status, statusDur, skillIconPath, accentHex, source);
+                float shieldAbsorbed = Mathf.Min(CombatState.CurrentShieldHp, shieldPart);
+                CombatState.CurrentShieldHp = Mathf.Max(0f, CombatState.CurrentShieldHp - shieldAbsorbed);
+                float totalHullLoss = (shieldPart - shieldAbsorbed) + hullBypass;
+                CombatState.CurrentHullHp = Mathf.Max(0f, CombatState.CurrentHullHp - totalHullLoss);
+                emergency = CombatState.CurrentHullHp <= 0.1f && CombatState.ForceInstantFatalHullBreach();
+            }
+
+            ApplyOrRefreshPlayerDebuff(status, statusDur, skillIconPath, accentHex, source, pullAnchorWorldPos);
 
             NotifyShieldImpactPulse(0.60f, heavyImpact: rawDamage >= 45f);
             _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.22f);
@@ -2669,8 +2938,17 @@ namespace PlanetDiscover.Presentation
 
             if (emergency)
             {
-                string causePt = source != null ? $"DESTRUIDO POR {source.Species.NamePt.ToUpperInvariant()}!" : "CASCO ROMPIDO POR MONSTRO ESPACIAL!";
-                string causeEn = source != null ? $"DESTROYED BY {source.Species.NameEn.ToUpperInvariant()}!" : "HULL BREACHED BY SPACE MONSTER!";
+                string causePt = source?.Species != null
+                    ? $"DESTRUÍDO POR {source.Species.NamePt.ToUpperInvariant()}!"
+                    : "CASCO ROMPIDO POR MONSTRO ESPACIAL!";
+                string causeEn = source?.Species != null
+                    ? $"DESTROYED BY {source.Species.NameEn.ToUpperInvariant()}!"
+                    : "HULL BREACHED BY SPACE MONSTER!";
+                if (source?.Species != null && SpaceDeathNoticeRules.InferCause(causeEn) != SpaceDeathCause.SpaceMonster)
+                {
+                    causePt = $"{causePt} [{source.Species.SpeciesId}]";
+                    causeEn = $"{causeEn} [{source.Species.SpeciesId}]";
+                }
                 HandlePlayerSpaceShipFatalDeath(playerPos, causePt, causeEn, relocateToPlanetaryMothership: false);
             }
         }
@@ -2698,18 +2976,24 @@ namespace PlanetDiscover.Presentation
             float homeDist = CosmicVec3.Distance(m.Loco.Position, m.Loco.HomePosition);
             bool nearHome = m.Loco.MaxLeashRadius <= 0f || homeDist <= m.Loco.MaxLeashRadius * 0.40f;
             bool withinHome = m.Loco.MaxLeashRadius <= 0f || homeDist <= m.Loco.MaxLeashRadius;
+            float playerDistOnHit = (_shipRoot != null && m.Root != null)
+                ? Vector3.Distance(m.Root.position, _shipRoot.transform.position)
+                : float.MaxValue;
+            float maxAggroOnHitDist = m.Species.AggroRangeMeters * SpaceMonsterMovementRules.CombatDisengageRangeFactor;
             bool warpBlocked = PhysicsWorld != null && PhysicsWorld.Ship != null
                 && EnemyWarpAggroRules.MustDropTarget(PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown);
             bool blockPlayerAggro = InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead || _spawnGraceTimer > 0f || warpBlocked;
-            if (!blockPlayerAggro && m.ReaggroCooldownTimer <= 0f && (!m.Loco.IsReturningHome || nearHome) && withinHome)
+            if (!blockPlayerAggro && m.ReaggroCooldownTimer <= 0f && (!m.Loco.IsReturningHome || nearHome) && withinHome
+                && playerDistOnHit <= maxAggroOnHitDist)
             {
                 m.Loco.IsReturningHome = false;
                 m.InCombat = true;
                 m.AggroHoldTimer = 8f;
             }
 
-            // Defesa mitiga suavemente dano bruto
-            float defFactor = 100f / (100f + Mathf.Max(0f, m.Species.Defense * 0.6f));
+            // Defesa escalada pelo nivel mitiga suavemente dano bruto
+            float scaledDef = SpaceMonsterCatalog.ComputeScaledDefense(m.Species, m.Level);
+            float defFactor = 100f / (100f + Mathf.Max(0f, scaledDef * 0.6f));
             float mitigatedDamage = Mathf.Max(1f, damage * defFactor);
             float remaining = mitigatedDamage;
             bool shieldAbsorbed = false;
@@ -2739,6 +3023,7 @@ namespace PlanetDiscover.Presentation
 
             if (!killed)
             {
+                PlaySpaceMonsterCueIfAudible(m, MysticMonsterAction.Hurt, maxVol: 0.52f, maxDist: 1100f, minCooldownSec: 0.45f);
                 PushDamagePopup(hitWorldPos, isCrit ? $"{mitigatedDamage:0}!" : $"{mitigatedDamage:0}", hitCol, isCrit, isBig: isCrit);
                 NotifyPlayerHitHostile(SpaceMissileTargetKind.SpaceMonster, monsterIndex, BuildSpaceMonsterAimId(monsterIndex, m));
                 return;
@@ -2777,7 +3062,7 @@ namespace PlanetDiscover.Presentation
             TotalSpaceKills++;
             TotalSpaceMonstersKilled++;
             CurrentKillStreak++;
-            NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: isApex || isElite);
+            NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: false);
             GrantSpaceMonsterKillRewards(m, boomPos, isCrit);
         }
 
@@ -2793,7 +3078,8 @@ namespace PlanetDiscover.Presentation
             float homeDist = CosmicVec3.Distance(m.Loco.Position, m.Loco.HomePosition);
             bool nearHome = m.Loco.MaxLeashRadius <= 0f || homeDist <= m.Loco.MaxLeashRadius * 0.40f;
             bool withinHome = m.Loco.MaxLeashRadius <= 0f || homeDist <= m.Loco.MaxLeashRadius;
-            if (m.ReaggroCooldownTimer <= 0f && (!m.Loco.IsReturningHome || nearHome) && withinHome)
+            bool busyCastingVsPlayer = m.CastingSkillIndex >= 0 && !m.AttackingMothership && m.LastAttackerAllyTimer <= 0f;
+            if (!busyCastingVsPlayer && m.ReaggroCooldownTimer <= 0f && (!m.Loco.IsReturningHome || nearHome) && withinHome)
             {
                 m.Loco.IsReturningHome = false;
                 m.InCombat = true;
@@ -2804,7 +3090,8 @@ namespace PlanetDiscover.Presentation
             m.ShieldRegenDelay = 5.0f;
             m.HitFlashTimer = 0.16f;
 
-            float defFactor = 100f / (100f + Mathf.Max(0f, m.Species.Defense * 0.6f));
+            float scaledDef = SpaceMonsterCatalog.ComputeScaledDefense(m.Species, m.Level);
+            float defFactor = 100f / (100f + Mathf.Max(0f, scaledDef * 0.6f));
             float remaining = Mathf.Max(1f, damage * defFactor);
             bool shieldAbsorbed = false;
 
@@ -2825,7 +3112,11 @@ namespace PlanetDiscover.Presentation
             SpawnStarFlash(hitWorldPos, hitCol, isFromMothership ? 3.8f : 2.6f, 0.18f, lightIntensity: 3.0f);
             SpawnSparkBurst(hitWorldPos, hitCol, isFromMothership ? 14 : 9, speed: 20f);
 
-            if (m.Hp > 0f) return;
+            if (m.Hp > 0f)
+            {
+                PlaySpaceMonsterCueIfAudible(m, MysticMonsterAction.Hurt, maxVol: 0.36f, maxDist: 950f, minCooldownSec: 0.55f);
+                return;
+            }
 
             bool rewardPlayer = m.PlayerTagged;
             m.Hp = 0f;
@@ -2859,7 +3150,7 @@ namespace PlanetDiscover.Presentation
                 TotalSpaceKills++;
                 TotalSpaceMonstersKilled++;
                 CurrentKillStreak++;
-                NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: isApex || isElite);
+                NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: false);
                 GrantSpaceMonsterKillRewards(m, boomPos, wasCrit: false);
             }
         }
@@ -2919,37 +3210,42 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            string displayName = TLocal(def.NamePt, def.NameEn);
+            bool isElite = def.ThreatTier == SpaceMonsterThreatTier.Elite;
+            bool isBoss = def.ThreatTier == SpaceMonsterThreatTier.ApexBoss;
+
+            // Toda rolagem e entrega de saque (minerios, metais, gemas, pocoes, gear, blueprints)
+            // passa pelo pipeline deterministico direto para a mochila usando _session.Rng
+            var lootResult = GrantAndAnnounceSpaceLoot(
+                SpaceLootSourceKind.SpaceMonster,
+                def.SpeciesId,
+                "",
+                m.Level,
+                isElite,
+                isBoss,
+                displayName);
+
             string droppedBlueprintName = "";
-            if (_session != null && _session.Inventory != null && _session.Rng != null)
+            if (lootResult?.Entries != null)
             {
-                float luck = 1f;
-                if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
-                    luck = _session.PlayerSquad[0].DropLuckMultiplier;
-                int tier = def.ThreatTier == SpaceMonsterThreatTier.ApexBoss ? 5 : (def.ThreatTier == SpaceMonsterThreatTier.Elite ? 3 : 2);
-                if (UnityEngine.Random.value <= def.BlueprintDropChance)
+                for (int i = 0; i < lootResult.Entries.Count; i++)
                 {
-                    var bpDrop = ShipBlueprintDropRules.RollOrbitalShipBlueprintDrop(
-                        def.ThreatTier == SpaceMonsterThreatTier.ApexBoss,
-                        def.ThreatTier != SpaceMonsterThreatTier.Normal,
-                        tier,
-                        _session.Rng,
-                        luck);
-                    if (bpDrop != null && !string.IsNullOrEmpty(bpDrop.ItemId) && _session.Inventory.AddItem(bpDrop.ItemId, 1))
-                    {
-                        var bpDef = ItemCatalog.Get(bpDrop.ItemId);
-                        droppedBlueprintName = bpDef != null ? bpDef.Name : bpDrop.ItemId;
-                        _session.Log($"[BLUEPRINT] {droppedBlueprintName} extraido de {def.NamePt}!");
-                    }
+                    var entry = lootResult.Entries[i];
+                    if (entry == null || !entry.IsBlueprint) continue;
+                    var bpDef = ItemCatalog.Get(entry.ItemId);
+                    droppedBlueprintName = bpDef != null && !string.IsNullOrEmpty(bpDef.Name) ? bpDef.Name : entry.ItemId;
+                    _session?.Log($"[BLUEPRINT] {droppedBlueprintName} extraido de {def.NamePt}!");
+                    break;
                 }
             }
 
             EmitHardcoreKillHudEvent(
-                targetName: TLocal(def.NamePt, def.NameEn),
+                targetName: displayName,
                 coins: gold,
                 xpGain: xp,
                 levelsGained: leaderLevelsGained,
                 isCrit: wasCrit,
-                isBoss: def.ThreatTier == SpaceMonsterThreatTier.ApexBoss,
+                isBoss: isBoss,
                 isPlayerBreakup: false,
                 explosionWorldPos: boomPos);
 
@@ -2998,14 +3294,14 @@ namespace PlanetDiscover.Presentation
                 {
                     DamageSingleSpaceMonster(i, damage, isCrit, boltPos);
                     if (isHomingMissile)
-                        SpawnMissileImpactVfxAndSplash(boltPos, damage, isCrit, directGuard: null);
+                        SpawnMissileImpactVfxAndSplash(boltPos, damage, isCrit, directGuard: null, directFleetIdx: -1, directMonsterIdx: i);
                     return true;
                 }
             }
             return false;
         }
 
-        private void ApplyAreaDamageToSpaceMonsters(Vector3 centerWorld, float radius, float damage, bool ignoresShield = false, bool countHits = false)
+        private void ApplyAreaDamageToSpaceMonsters(Vector3 centerWorld, float radius, float damage, bool ignoresShield = false)
         {
             if (damage <= 0f) return;
             for (int i = 0; i < _spaceMonsters.Count; i++)
@@ -3076,21 +3372,10 @@ namespace PlanetDiscover.Presentation
                 if (dSq > radSq || dSq < 100f) continue;
                 CosmicVec3 dir = delta.Normalized;
                 float massScale = m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss ? 0.35f : 0.72f;
-                m.Loco.Position = m.Loco.Position + dir * (pullDelta * massScale);
+                CosmicVec3 nextPos = m.Loco.Position + dir * (pullDelta * massScale);
+                ClampSpaceMonsterPosition(ref nextPos, m.Species != null ? m.Species.HitRadiusMeters : 24f);
+                m.Loco.Position = nextPos;
             }
-        }
-
-        private float GetNearestSpaceMonsterDistSqr(Vector3 worldPos)
-        {
-            float best = float.MaxValue;
-            for (int i = 0; i < _spaceMonsters.Count; i++)
-            {
-                var m = _spaceMonsters[i];
-                if (m == null || !m.IsAlive || m.Root == null) continue;
-                float dSq = (m.Root.position - worldPos).sqrMagnitude;
-                if (dSq < best) best = dSq;
-            }
-            return best;
         }
 
         internal bool TryGetNearestSpaceMonsterEdgeDistance(Vector3 worldPos, out float edgeDist, out Vector3 nearestWorldPos)
@@ -3123,7 +3408,6 @@ namespace PlanetDiscover.Presentation
                 if ((m.Root.position - playerPos).sqrMagnitude <= 260f * 260f)
                 {
                     DamageSingleSpaceMonster(i, reflected, false, m.Root.position);
-                    break;
                 }
             }
         }
@@ -3192,103 +3476,6 @@ namespace PlanetDiscover.Presentation
                 }
             }
             return bestIdx >= 0;
-        }
-
-        private bool TryResolveSpaceMonsterTargetLock(Vector3 playerPos, Vector3 fwd, out SpaceTargetLockSnapshot snap)
-        {
-            snap = default;
-            if (_lockedSpaceMonsterIndex >= 0 && _lockedSpaceMonsterIndex < _spaceMonsters.Count)
-            {
-                var cur = _spaceMonsters[_lockedSpaceMonsterIndex];
-                if (cur == null || !cur.IsAlive || cur.Root == null || Vector3.Distance(cur.Root.position, playerPos) > SpaceMonsterTargetLockRange)
-                    _lockedSpaceMonsterIndex = -1;
-            }
-
-            if (_lockedSpaceMonsterIndex < 0)
-            {
-                float bestScore = float.MaxValue;
-                int bestIdx = -1;
-                for (int i = 0; i < _spaceMonsters.Count; i++)
-                {
-                    var m = _spaceMonsters[i];
-                    if (m == null || !m.IsAlive || m.Root == null) continue;
-                    Vector3 to = m.Root.position - playerPos;
-                    float dist = to.magnitude;
-                    if (dist > SpaceMonsterTargetLockRange || dist < 0.1f) continue;
-                    float dot = Vector3.Dot(fwd, to / dist);
-                    float score = dist * (1.45f - Mathf.Clamp01((dot + 1f) * 0.5f));
-                    if (score < bestScore) { bestScore = score; bestIdx = i; }
-                }
-                _lockedSpaceMonsterIndex = bestIdx;
-            }
-
-            if (_lockedSpaceMonsterIndex < 0) return false;
-            var target = _spaceMonsters[_lockedSpaceMonsterIndex];
-            Vector3 tgtPos = target.Root.position;
-            float tgtDist = Vector3.Distance(playerPos, tgtPos);
-            Vector3 vel = ToV3(target.Loco.Velocity);
-            float flightTime = Mathf.Clamp(tgtDist / 235f, 0f, 1.35f);
-            bool pt = IsPortugueseLanguage();
-
-            float cd0 = target.Species.GetSkill(0) != null ? Mathf.Clamp01(target.SkillCooldowns[0] / Mathf.Max(0.1f, target.Species.GetSkill(0).CooldownSec)) : 0f;
-            float cd1 = target.Species.GetSkill(1) != null ? Mathf.Clamp01(target.SkillCooldowns[1] / Mathf.Max(0.1f, target.Species.GetSkill(1).CooldownSec)) : 0f;
-            float cd2 = target.Species.GetSkill(2) != null ? Mathf.Clamp01(target.SkillCooldowns[2] / Mathf.Max(0.1f, target.Species.GetSkill(2).CooldownSec)) : 0f;
-            float cast01 = target.CastingSkillIndex >= 0 ? Mathf.Clamp01(target.CastElapsed / Mathf.Max(0.15f, target.CastDuration)) : 0f;
-
-            snap = new SpaceTargetLockSnapshot
-            {
-                HasTarget = true,
-                TargetName = pt ? target.Species.NamePt : target.Species.NameEn,
-                RoleTag = SpaceMonsterCatalog.FormatThreatLabel(target.Species.ThreatTier, pt),
-                IsBoss = target.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss,
-                WorldPos = tgtPos,
-                LeadWorldPos = tgtPos + vel * flightTime,
-                Hp = target.Hp,
-                MaxHp = target.MaxHp,
-                Shield = target.Shield,
-                MaxShield = target.MaxShield,
-                DistanceMeters = tgtDist,
-                PlanetId = "",
-                IsSpaceMonster = true,
-                SpaceMonsterSpeciesId = target.Species.SpeciesId,
-                SpaceMonsterLevel = target.Level,
-                SpaceMonsterThreatTier = (int)target.Species.ThreatTier,
-                ActiveSkillIndex = target.CastingSkillIndex,
-                ActiveSkillCast01 = cast01,
-                Skill0Cooldown01 = cd0,
-                Skill1Cooldown01 = cd1,
-                Skill2Cooldown01 = cd2,
-                AccentHex = target.Species.PrimaryHex,
-                TargetKind = SpaceMissileTargetKind.SpaceMonster,
-                TargetId = BuildSpaceMonsterAimId(_lockedSpaceMonsterIndex, target),
-                TargetIndex = _lockedSpaceMonsterIndex,
-                IsMissionTarget = IsSpaceMonsterMissionTarget(target)
-            };
-            return true;
-        }
-
-        private bool TryCycleLockedSpaceMonster(Vector3 playerPos)
-        {
-            var cands = new List<int>(8);
-            for (int i = 0; i < _spaceMonsters.Count; i++)
-            {
-                var m = _spaceMonsters[i];
-                if (m == null || !m.IsAlive || m.Root == null) continue;
-                if (Vector3.Distance(m.Root.position, playerPos) <= SpaceMonsterTargetLockRange)
-                    cands.Add(i);
-            }
-            if (cands.Count == 0) { _lockedSpaceMonsterIndex = -1; return false; }
-
-            cands.Sort((a, b) => Vector3.Distance(_spaceMonsters[a].Root.position, playerPos)
-                .CompareTo(Vector3.Distance(_spaceMonsters[b].Root.position, playerPos)));
-            int curPos = cands.IndexOf(_lockedSpaceMonsterIndex);
-            _lockedSpaceMonsterIndex = cands[(curPos + 1) % cands.Count];
-            var sel = _spaceMonsters[_lockedSpaceMonsterIndex];
-            float d = Vector3.Distance(sel.Root.position, playerPos);
-            OnToastMessage?.Invoke(TLocal(
-                $"Alvo travado: {sel.Species.NamePt} ({d:0} m)",
-                $"Target locked: {sel.Species.NameEn} ({d:0} m)"));
-            return true;
         }
 
         private Transform TryGetSpaceMonsterLockTransform()

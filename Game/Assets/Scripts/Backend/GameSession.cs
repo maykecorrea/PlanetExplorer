@@ -254,6 +254,7 @@ namespace PlanetDiscover.Backend
         public string ActiveAccountId { get; set; } = "DEFAULT_ACC";
         public string ActiveCheckpointSlot { get; set; } = "checkpoint_slot_1";
         private LocalJsonSaveRepository _saveRepository;
+        private int _campaignEpoch;
 
         public void MarkPendingRestoreExactSavedPose() => PendingRestoreExactSavedPose = true;
 
@@ -341,6 +342,7 @@ namespace PlanetDiscover.Backend
 
         public void RestoreCampaignIdentity(string campaignId, int activeSaveSlot, string sceneName)
         {
+            _campaignEpoch++;
             CampaignId = string.IsNullOrWhiteSpace(campaignId) ? Guid.NewGuid().ToString("N") : campaignId.Trim();
             if (activeSaveSlot >= 1 && activeSaveSlot <= LocalJsonSaveRepository.TotalManualSaveSlots)
                 ActiveSaveSlot = activeSaveSlot;
@@ -355,6 +357,7 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public void ResetCampaignIdentityForNewGame()
         {
+            _campaignEpoch++;
             CampaignId = Guid.NewGuid().ToString("N");
             ActiveSaveSlot = 0;
             LastCheckpointSaveSlot = 0;
@@ -882,10 +885,83 @@ namespace PlanetDiscover.Backend
             Inventory.OnInventoryCapacityExceeded += HandleInventoryCapacityExceeded;
         }
 
+        private bool _suppressCapacityOverloadEvents;
+
         private void HandleInventoryCapacityExceeded(InventoryRejectReason reason, string msg)
         {
+            if (_suppressCapacityOverloadEvents
+                && (reason == InventoryRejectReason.WeightExceeded
+                    || reason == InventoryRejectReason.GridFull))
+            {
+                return;
+            }
             Log(msg);
             OnInventoryOverloaded?.Invoke(reason, msg, ActiveLanguage);
+        }
+
+        public SpaceLootGrantResult GrantSpaceLootDirectToBackpack(
+            IEnumerable<SpaceLootCandidate> drops,
+            bool notifyStateChanged = true)
+        {
+            if (drops == null || Inventory == null)
+                return new SpaceLootGrantResult();
+
+            SpaceLootGrantResult result;
+            bool prevSuppress = _suppressCapacityOverloadEvents;
+            _suppressCapacityOverloadEvents = true;
+            try
+            {
+                result = SpaceLootDropSystem.GrantItemsDirectToBackpack(Inventory, drops);
+            }
+            finally
+            {
+                _suppressCapacityOverloadEvents = prevSuppress;
+            }
+
+            if (result.TotalRoutedToOverflow > 0)
+            {
+                InventoryRejectReason overflowReason = InventoryRejectReason.WeightExceeded;
+                for (int i = 0; i < result.Entries.Count; i++)
+                {
+                    var r = result.Entries[i].RejectReason;
+                    if (r == InventoryRejectReason.WeightExceeded
+                        || r == InventoryRejectReason.GridFull)
+                    {
+                        overflowReason = r;
+                        break;
+                    }
+                }
+                string warnMsg = PlanetDiscover.Core.Localization.SpaceLootLocalizationCatalog.FormatOverflowWarning(
+                    ActiveLanguage,
+                    result.TotalRoutedToOverflow);
+                Log(warnMsg);
+                OnInventoryOverloaded?.Invoke(overflowReason, warnMsg, ActiveLanguage);
+            }
+
+            if (notifyStateChanged && (result.TotalAddedToBackpack > 0 || result.TotalRoutedToOverflow > 0))
+                NotifyStateChanged();
+
+            return result;
+        }
+
+        public bool TryAddItemOrOverflow(
+            string itemId,
+            int quantity,
+            out int added,
+            out int overflowed,
+            ItemQuality quality = ItemQuality.Normal)
+        {
+            added = 0;
+            overflowed = 0;
+            if (Inventory == null || string.IsNullOrWhiteSpace(itemId) || quantity <= 0)
+                return false;
+
+            var res = GrantSpaceLootDirectToBackpack(
+                new[] { new SpaceLootCandidate(itemId, quantity, quality) },
+                notifyStateChanged: true);
+            added = res.TotalAddedToBackpack;
+            overflowed = res.TotalRoutedToOverflow;
+            return added > 0 || overflowed > 0;
         }
 
         private static void RegisterExperienceRelay(GameSession session)
@@ -1387,6 +1463,9 @@ namespace PlanetDiscover.Backend
             if (PlanetDiscover.Core.Dream.DreamWorldState.IsDreaming) return;
             string campaignId = CampaignId;
             if (string.IsNullOrWhiteSpace(campaignId)) return;
+            LiveWorldPoseSync?.Invoke(this);
+            if (CurrentMode == GameModeState.SpaceFlight3D)
+                LiveSpaceFlightPoseSync?.Invoke(this);
             int targetSlot = ActiveSaveSlot >= 1 ? ActiveSaveSlot : LastCheckpointSaveSlot;
             if (targetSlot >= 1 && _saveRepository.IsManualSlotOwnedByOrEmpty(targetSlot, campaignId))
                 _saveRepository.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel);
@@ -1710,13 +1789,28 @@ namespace PlanetDiscover.Backend
             int deathLevelBefore = deathLeaderBefore != null ? deathLeaderBefore.Level : 1;
             int deathExpBefore = deathLeaderBefore != null ? deathLeaderBefore.Experience : 0;
 
+            float prevGroundX = HeroWorldX;
+            float prevGroundZ = HeroWorldZ;
+            float prevGroundYaw = HeroYawDegrees;
+            TileCoord prevGroundTile = HeroMapTile;
+
             if (!string.IsNullOrEmpty(_lastCheckpointPlainJson))
             {
-                serializer.DeserializeFromJson(this, _lastCheckpointPlainJson);
+                serializer.DeserializeFromJson(this, _lastCheckpointPlainJson, isRewind: true);
                 restored = true;
-                HeroWorldX = _lastCheckpointWorldX;   // volta ao ponto exato do checkpoint (não ao tile arredondado/0,0)
-                HeroWorldZ = _lastCheckpointWorldZ;
-                HeroMapTile = new TileCoord((int)Math.Round(HeroWorldX), (int)Math.Round(HeroWorldZ));
+                if (CurrentMode == GameModeState.SpaceFlight3D)
+                {
+                    HeroWorldX = prevGroundX;
+                    HeroWorldZ = prevGroundZ;
+                    HeroYawDegrees = prevGroundYaw;
+                    HeroMapTile = prevGroundTile;
+                }
+                else
+                {
+                    HeroWorldX = _lastCheckpointWorldX;   // volta ao ponto exato do checkpoint (não ao tile arredondado/0,0)
+                    HeroWorldZ = _lastCheckpointWorldZ;
+                    HeroMapTile = new TileCoord((int)Math.Round(HeroWorldX), (int)Math.Round(HeroWorldZ));
+                }
                 label = string.IsNullOrWhiteSpace(CurrentSaveLocationLabel) ? "Checkpoint" : CurrentSaveLocationLabel;
             }
             else
@@ -1734,8 +1828,15 @@ namespace PlanetDiscover.Backend
 
                 if (vaultOk && !string.IsNullOrEmpty(restoredJson))
                 {
-                    serializer.DeserializeFromJson(this, restoredJson);
+                    serializer.DeserializeFromJson(this, restoredJson, isRewind: true);
                     restored = true;
+                    if (CurrentMode == GameModeState.SpaceFlight3D)
+                    {
+                        HeroWorldX = prevGroundX;
+                        HeroWorldZ = prevGroundZ;
+                        HeroYawDegrees = prevGroundYaw;
+                        HeroMapTile = prevGroundTile;
+                    }
                     vaultPos = respawnPos;
                     label = respawnDisc != null ? respawnDisc.DiscName : "Checkpoint";
                 }
@@ -1774,7 +1875,7 @@ namespace PlanetDiscover.Backend
                     return false;
                 }
 
-                if (!restored && vaultPos != null)
+                if (!restored && vaultPos != null && CurrentMode != GameModeState.SpaceFlight3D)
                 {
                     HeroWorldX = vaultPos.Value.X;
                     HeroWorldZ = vaultPos.Value.Z;
@@ -1782,13 +1883,23 @@ namespace PlanetDiscover.Backend
                 }
             }
 
+            bool missingSpaceFlightSnapshot = restored
+                && CurrentMode == GameModeState.SpaceFlight3D
+                && _capturedSpaceFlightState == null
+                && PendingRestoreSpaceFlightState == null;
+            if (missingSpaceFlightSnapshot)
+            {
+                restored = false;
+                CurrentMode = GameModeState.FarmAndExplore;
+            }
+
             if (!restored)
             {
-                // Mesmo sem snapshot em disco, a morte ainda perde todo o XP não consolidado da sessão atual!
+                // Mesmo sem snapshot em disco (ou snapshot espacial sem dados 6-DOF), a morte perde o XP não consolidado da sessão atual!
                 SessionUnconsolidatedXpRules.ForfeitUnconsolidatedXp(PlayerSquad, ReserveSquad, out _, out _);
             }
 
-            if (restored && vaultPos != null && HeroMapTile.X == 0 && HeroMapTile.Z == 0)
+            if (restored && vaultPos != null && CurrentMode != GameModeState.SpaceFlight3D && HeroMapTile.X == 0 && HeroMapTile.Z == 0)
             {
                 HeroWorldX = vaultPos.Value.X;
                 HeroWorldZ = vaultPos.Value.Z;
@@ -1801,9 +1912,14 @@ namespace PlanetDiscover.Backend
             if (restored) ConsumableAndFoodRules.EnsureLeaderMinHpAfterRewind(PlayerSquad); // líder volta com no mínimo 25% do HP máx
             SurvivalNeedsSystem.EnsurePostRewindSafeMinimum(PlayerSquad); // garante que rewind após Game Over por Fome/Sede não caia em loop de morte
 
-            status = restored
-                ? LocalizationCatalog.Format("checkpoint.rewind", ActiveLanguage, label)
-                : LocalizationCatalog.Get("checkpoint.rewind.nosave", ActiveLanguage);
+            status = missingSpaceFlightSnapshot
+                ? LocalizationCatalog.T(
+                    "Aviso: o checkpoint espacial não continha dados de voo 6-DOF; aplicando recuperação segura na base.",
+                    "Warning: the space checkpoint lacked 6-DOF flight data; applying safe base fallback recovery.",
+                    ActiveLanguage)
+                : restored
+                    ? LocalizationCatalog.Format("checkpoint.rewind", ActiveLanguage, label)
+                    : LocalizationCatalog.Get("checkpoint.rewind.nosave", ActiveLanguage);
             Log(status);
             OnPlayerRespawnedFromDeath?.Invoke(status);
             var deathLeaderAfter = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
@@ -1814,7 +1930,7 @@ namespace PlanetDiscover.Backend
                 deathLeaderAfter != null ? deathLeaderAfter.Experience : deathExpBefore);
             AnyPlayerRewoundFromDeath?.Invoke(this, LastDeathRewindReport);
             OnStateChanged?.Invoke();
-            return true;
+            return !missingSpaceFlightSnapshot;
         }
 
         public bool HandlePlayerDefeatAndRespawnAtCheckpoint(out string status)
@@ -2017,7 +2133,7 @@ namespace PlanetDiscover.Backend
             {
                 Inventory.Gold += drop.BonusGold;
                 if (!string.IsNullOrEmpty(drop.BonusItemId))
-                    Inventory.AddItem(drop.BonusItemId, 1);
+                    TryAddItemOrOverflow(drop.BonusItemId, 1, out _, out _);
                 var def = ItemCatalog.Get(drop.BonusItemId);
                 string prefix = drop.Kind == BattlefieldDropKind.HumanCrystal ? "Equipamento recuperado de Cristal" : "Poção/Loot de Ossada";
                 Log($"{prefix} ({drop.RemainsLabel}): +{drop.BonusGold:N0} SOB e 1x {def?.Name ?? drop.BonusItemId}!");
@@ -2594,7 +2710,7 @@ namespace PlanetDiscover.Backend
             if (protagonist != null)
                 GenesisRootsSkill.GrantFromCenarioBPedestal(protagonist, Inventory);
             else if (Inventory != null && Inventory.GetCount(GenesisRootsSkill.RelicItemId) <= 0)
-                Inventory.AddItem(GenesisRootsSkill.RelicItemId, 1);
+                TryAddItemOrOverflow(GenesisRootsSkill.RelicItemId, 1, out _, out _);
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: true);
             OnStateChanged?.Invoke();
         }
@@ -5864,6 +5980,7 @@ namespace PlanetDiscover.Backend
             if (CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.FreeRoamArenaCombat || CurrentMode == GameModeState.OrbitalCombat)
                 return ActionResult.Fail("Conclua o combate atual antes de decolar para o espaço 3D.");
 
+            ClearPendingSpaceFlightState();
             IsInsideMotherShip = false;
             KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
             PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
@@ -5974,6 +6091,17 @@ namespace PlanetDiscover.Backend
             return ActionResult.Success($"Jogo salvo no Slot {slotIndex} ({CurrentSaveLocationLabel}).");
         }
 
+        private void PreserveLoadedSpaceCheckpointRewind(LocalJsonSaveRepository repo, int manualSlot)
+        {
+            var serializer = repo ?? _saveRepository ?? new LocalJsonSaveRepository("__memory__");
+            _lastCheckpointPlainJson = serializer.SerializeToJson(this);
+            _allowCampaignDiskAutoCheckpointRewind = true;
+            _lastCheckpointWorldX = HeroWorldX;
+            _lastCheckpointWorldZ = HeroWorldZ;
+            if (manualSlot >= 1)
+                LastCheckpointSaveSlot = manualSlot;
+        }
+
         public ActionResult LoadFromManualSlot(int slotIndex, string customDirectory = null)
         {
             if (slotIndex < 1 || slotIndex > LocalJsonSaveRepository.TotalManualSaveSlots)
@@ -5982,10 +6110,18 @@ namespace PlanetDiscover.Backend
             var repo = EnsureSaveRepository(customDirectory);
             if (!repo.LoadFromSlot(this, slotIndex))
                 return ActionResult.Fail($"Slot {slotIndex} está vazio.");
-            // Carregou outro estado: descarta snapshot/vault de outra partida, vincula o slot ativo e instrui a cena a restaurar a posição exata salva!
-            ClearCheckpointSnapshot();
+            // Carregou outro estado: limpa vault transitório de outra partida; se for save espacial com snapshot 6-DOF, preserva o rewind!
             CheckpointVault?.ResetTransientCheckpointState();
             ActiveSaveSlot = slotIndex;
+            if (CurrentMode == GameModeState.SpaceFlight3D
+                && (_capturedSpaceFlightState != null || PendingRestoreSpaceFlightState != null))
+            {
+                PreserveLoadedSpaceCheckpointRewind(repo, slotIndex);
+            }
+            else
+            {
+                ClearCheckpointSnapshot();
+            }
             PendingRestoreExactSavedPose = true;
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Slot {slotIndex} carregado ({CurrentSaveLocationLabel}).");
@@ -6024,8 +6160,16 @@ namespace PlanetDiscover.Backend
             if (!repo.Load(this, bestSlotName))
                 return ActionResult.Fail($"Não foi possível carregar o save de Checkpoint ({bestSlotName}).");
 
-            ClearCheckpointSnapshot();
             CheckpointVault?.ResetTransientCheckpointState();
+            if (CurrentMode == GameModeState.SpaceFlight3D
+                && (_capturedSpaceFlightState != null || PendingRestoreSpaceFlightState != null))
+            {
+                PreserveLoadedSpaceCheckpointRewind(repo, manualSlot: 0);
+            }
+            else
+            {
+                ClearCheckpointSnapshot();
+            }
             PendingRestoreExactSavedPose = true;
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Jogo salvo carregado ({CurrentSaveLocationLabel}).");
@@ -6537,28 +6681,80 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail("Planeta já salvo automaticamente na primeira entrada.");
 
             if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
-            AutoSavedFirstEntryPlanets.Add(normalizedKey);
+            bool addedKey = false;
+            string prevSaveLocationLabel = CurrentSaveLocationLabel;
+            string prevSaveSceneName = CurrentSaveSceneName;
+            int prevActiveSlot = ActiveSaveSlot;
+            int prevCheckpointSlot = LastCheckpointSaveSlot;
+            bool cpSaved = false;
 
-            LiveWorldPoseSync?.Invoke(this);
-
-            string campaignId = EnsureCampaignId();
-            if (!string.IsNullOrWhiteSpace(locationLabel))
-                CurrentSaveLocationLabel = locationLabel.Trim();
-            if (!string.IsNullOrWhiteSpace(sceneName))
-                CurrentSaveSceneName = sceneName.Trim();
-
-            var repo = EnsureSaveRepository(customDirectory);
-            int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
-
-            if (targetSlot >= 1)
+            try
             {
-                ActiveSaveSlot = targetSlot;
-                LastCheckpointSaveSlot = targetSlot;
-                if (repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel))
-                    persistedManualSlot = targetSlot;
+                LiveWorldPoseSync?.Invoke(this);
+
+                string campaignId = EnsureCampaignId();
+                if (!string.IsNullOrWhiteSpace(locationLabel))
+                    CurrentSaveLocationLabel = locationLabel.Trim();
+                if (!string.IsNullOrWhiteSpace(sceneName))
+                    CurrentSaveSceneName = sceneName.Trim();
+
+                var repo = EnsureSaveRepository(customDirectory);
+                int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
+
+                AutoSavedFirstEntryPlanets.Add(normalizedKey);
+                addedKey = true;
+
+                if (targetSlot >= 1)
+                {
+                    ActiveSaveSlot = targetSlot;
+                    LastCheckpointSaveSlot = targetSlot;
+                    try
+                    {
+                        if (repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel))
+                            persistedManualSlot = targetSlot;
+                        else
+                        {
+                            ActiveSaveSlot = prevActiveSlot;
+                            LastCheckpointSaveSlot = prevCheckpointSlot;
+                        }
+                    }
+                    catch
+                    {
+                        ActiveSaveSlot = prevActiveSlot;
+                        LastCheckpointSaveSlot = prevCheckpointSlot;
+                    }
+                }
+
+                try
+                {
+                    cpSaved = repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
+                }
+                catch
+                {
+                    cpSaved = false;
+                }
+
+                if (persistedManualSlot < 1 && !cpSaved)
+                {
+                    if (addedKey) AutoSavedFirstEntryPlanets.Remove(normalizedKey);
+                    CurrentSaveLocationLabel = prevSaveLocationLabel;
+                    CurrentSaveSceneName = prevSaveSceneName;
+                    ActiveSaveSlot = prevActiveSlot;
+                    LastCheckpointSaveSlot = prevCheckpointSlot;
+                    return ActionResult.Fail("Não foi possível persistir o salvamento automático de 1ª entrada.");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (addedKey) AutoSavedFirstEntryPlanets.Remove(normalizedKey);
+                CurrentSaveLocationLabel = prevSaveLocationLabel;
+                CurrentSaveSceneName = prevSaveSceneName;
+                ActiveSaveSlot = prevActiveSlot;
+                LastCheckpointSaveSlot = prevCheckpointSlot;
+                Log($"Aviso: falha ao salvar automaticamente na 1ª entrada ({ex.Message}).");
+                return ActionResult.Fail("Falha ao gravar o salvamento automático de 1ª entrada.");
             }
 
-            repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
             RememberCheckpointSnapshot("first_entry_" + normalizedKey);
             OnStateChanged?.Invoke();
 
@@ -6597,47 +6793,77 @@ namespace PlanetDiscover.Backend
             bool prevInsideMotherShip = IsInsideMotherShip;
             string prevSaveSceneName = CurrentSaveSceneName;
             string prevSaveLocationLabel = CurrentSaveLocationLabel;
-
-            HasAutoSavedSpaceEntry = true;
-            CurrentMode = GameModeState.SpaceFlight3D;
-            IsInsideMotherShip = false;
-            CurrentSaveSceneName = "PlanetDiscover";
-            bool keepExistingSpaceLabel = !string.IsNullOrWhiteSpace(CurrentSaveLocationLabel)
-                && (CurrentSaveLocationLabel.IndexOf("Mapa Espacial 3D", StringComparison.OrdinalIgnoreCase) >= 0
-                    || CurrentSaveLocationLabel.IndexOf("Ato 1", StringComparison.OrdinalIgnoreCase) >= 0
-                    || CurrentSaveLocationLabel.IndexOf("Ato I", StringComparison.OrdinalIgnoreCase) >= 0
-                    || CurrentSaveLocationLabel.IndexOf("Act 1", StringComparison.OrdinalIgnoreCase) >= 0
-                    || CurrentSaveLocationLabel.IndexOf("Act I", StringComparison.OrdinalIgnoreCase) >= 0);
-            if (!keepExistingSpaceLabel)
-                CurrentSaveLocationLabel = "Mapa Espacial 3D — Sistema Hélios-ANU";
-
-            LiveSpaceFlightPoseSync?.Invoke(this);
-
-            string campaignId = EnsureCampaignId();
-            SessionUnconsolidatedXpRules.ConsolidateSquad(PlayerSquad, ReserveSquad);
-
-            var repo = EnsureSaveRepository(customDirectory);
-            int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
             int prevActiveSlot = ActiveSaveSlot;
             int prevCheckpointSlot = LastCheckpointSaveSlot;
+            bool cpSaved = false;
 
-            if (targetSlot >= 1)
+            try
             {
-                ActiveSaveSlot = targetSlot;
-                LastCheckpointSaveSlot = targetSlot;
-                if (repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel))
+                CurrentMode = GameModeState.SpaceFlight3D;
+                IsInsideMotherShip = false;
+                CurrentSaveSceneName = "PlanetDiscover";
+                bool keepExistingSpaceLabel = !string.IsNullOrWhiteSpace(CurrentSaveLocationLabel)
+                    && (CurrentSaveLocationLabel.IndexOf("Mapa Espacial 3D", StringComparison.OrdinalIgnoreCase) >= 0
+                        || CurrentSaveLocationLabel.IndexOf("Ato 1", StringComparison.OrdinalIgnoreCase) >= 0
+                        || CurrentSaveLocationLabel.IndexOf("Ato I", StringComparison.OrdinalIgnoreCase) >= 0
+                        || CurrentSaveLocationLabel.IndexOf("Act 1", StringComparison.OrdinalIgnoreCase) >= 0
+                        || CurrentSaveLocationLabel.IndexOf("Act I", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (!keepExistingSpaceLabel)
+                    CurrentSaveLocationLabel = "Mapa Espacial 3D — Sistema Hélios-ANU";
+
+                LiveSpaceFlightPoseSync?.Invoke(this);
+
+                string campaignId = EnsureCampaignId();
+                var repo = EnsureSaveRepository(customDirectory);
+                int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
+
+                HasAutoSavedSpaceEntry = true;
+
+                if (targetSlot >= 1)
                 {
-                    savedSlot = targetSlot;
+                    ActiveSaveSlot = targetSlot;
+                    LastCheckpointSaveSlot = targetSlot;
+                    try
+                    {
+                        if (repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel))
+                        {
+                            savedSlot = targetSlot;
+                        }
+                        else
+                        {
+                            ActiveSaveSlot = prevActiveSlot;
+                            LastCheckpointSaveSlot = prevCheckpointSlot;
+                        }
+                    }
+                    catch
+                    {
+                        ActiveSaveSlot = prevActiveSlot;
+                        LastCheckpointSaveSlot = prevCheckpointSlot;
+                    }
                 }
-                else
+
+                try
                 {
+                    cpSaved = repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
+                }
+                catch
+                {
+                    cpSaved = false;
+                }
+
+                if (savedSlot < 1 && !cpSaved)
+                {
+                    HasAutoSavedSpaceEntry = false;
+                    CurrentMode = prevMode;
+                    IsInsideMotherShip = prevInsideMotherShip;
+                    CurrentSaveSceneName = prevSaveSceneName;
+                    CurrentSaveLocationLabel = prevSaveLocationLabel;
                     ActiveSaveSlot = prevActiveSlot;
                     LastCheckpointSaveSlot = prevCheckpointSlot;
+                    return false;
                 }
             }
-
-            bool cpSaved = repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
-            if (savedSlot < 1 && !cpSaved)
+            catch (Exception ex)
             {
                 HasAutoSavedSpaceEntry = false;
                 CurrentMode = prevMode;
@@ -6646,9 +6872,11 @@ namespace PlanetDiscover.Backend
                 CurrentSaveLocationLabel = prevSaveLocationLabel;
                 ActiveSaveSlot = prevActiveSlot;
                 LastCheckpointSaveSlot = prevCheckpointSlot;
+                Log($"Aviso: falha no auto-save de 1ª entrada no Espaço ({ex.Message}).");
                 return false;
             }
 
+            // Consolida XP somente após persistência em disco bem-sucedida.
             RememberCheckpointSnapshot("first_entry_space_flight_3d");
             string msg = savedSlot >= 1
                 ? LocalizationCatalog.T(
@@ -6844,6 +7072,38 @@ namespace PlanetDiscover.Backend
             if (CenarioCBossDilemma == null || CenarioCBossDilemma.Phase != CenarioCBossSequencePhase.DecisionResolved)
                 return ActionResult.Fail("O dilema pós-boss do Cenário C ainda não foi resolvido.");
 
+            bool firstPrologue = Journey == null || !Journey.PrologueCompleted;
+            bool firstCh1 = Journey == null || !Journey.Chapter01Completed;
+            bool onCh0 = MainStory != null && MainStory.CurrentChapterIndex == 0;
+            int ch0Stance = ResolveRecordedStanceInt("anu_00_prologo", 0, ChapterConsequenceStance.ShortcutAtCost);
+            if (ch0Stance < 1 || ch0Stance > 3)
+                ch0Stance = (int)ChapterConsequenceStance.ShortcutAtCost;
+            bool ch0Puzzle = onCh0 && MainStory.ChapterPuzzleSolved;
+            bool ch0Boss = !onCh0 || MainStory.ChapterBossDefeated;
+            bool ch0Horde = onCh0
+                ? MainStory.ChapterHordeCleared
+                : (ch0Stance == (int)ChapterConsequenceStance.CompassionBrutalHorde
+                    || ch0Stance == (int)ChapterConsequenceStance.AwakenedThirdWay);
+            int ch0Progress = onCh0 ? MainStory.CurrentChapterProgress : 0;
+
+            bool ch1Puzzle = MainStory != null && (MainStory.ChapterPuzzleSolved || (Chapter01Trilogy != null && Chapter01Trilogy.CenarioBPillarPuzzleSolved));
+            int ch1Progress = (MainStory != null && MainStory.CurrentChapterIndex == 1) ? MainStory.CurrentChapterProgress : 0;
+            ChapterConsequenceStance makoFallback = CenarioCBossDilemma.KorrCityAbandoned
+                ? ChapterConsequenceStance.ShortcutAtCost
+                : ChapterConsequenceStance.CompassionBrutalHorde;
+            int ch1Stance = ResolveRecordedStanceInt("anu_01_khar_dun", 1, makoFallback);
+            if (ch1Stance < 1 || ch1Stance > 3)
+                ch1Stance = (int)makoFallback;
+            bool ch1Horde = ch1Stance == (int)ChapterConsequenceStance.CompassionBrutalHorde
+                || ch1Stance == (int)ChapterConsequenceStance.AwakenedThirdWay;
+            if (MainStory != null)
+            {
+                if (firstPrologue)
+                    MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(MainStory, 0, (ChapterConsequenceStance)ch0Stance);
+                if (firstCh1)
+                    MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(MainStory, 1, (ChapterConsequenceStance)ch1Stance);
+            }
+
             CenarioCBossDilemma.OnCompletedBacktrackToEntry();
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             Journey.PrologueCompleted = true;
@@ -6856,6 +7116,40 @@ namespace PlanetDiscover.Backend
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: true);
             PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
             GetOrCreateMothershipLoadout(); // Garante item inicial da nave no inventário desde o início!
+
+            if (firstPrologue)
+            {
+                Action chainCh1 = firstCh1
+                    ? (() => SyncChapterCompletedOnline(
+                        "anu_01_khar_dun",
+                        1,
+                        ch1Puzzle,
+                        ch1Stance,
+                        bossDefeated: true,
+                        hordeCleared: ch1Horde,
+                        currentChapterProgress: ch1Progress))
+                    : (Action)null;
+                SyncChapterCompletedOnline(
+                    "anu_00_prologo",
+                    0,
+                    ch0Puzzle,
+                    ch0Stance,
+                    bossDefeated: ch0Boss,
+                    hordeCleared: ch0Horde,
+                    currentChapterProgress: ch0Progress,
+                    afterComplete: chainCh1);
+            }
+            else if (firstCh1)
+            {
+                SyncChapterCompletedOnline(
+                    "anu_01_khar_dun",
+                    1,
+                    ch1Puzzle,
+                    ch1Stance,
+                    bossDefeated: true,
+                    hordeCleared: ch1Horde,
+                    currentChapterProgress: ch1Progress);
+            }
 
             if (CenarioCBossDilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && CenarioCBossDilemma.KorrLoyaltyEarned)
             {
@@ -7254,7 +7548,7 @@ namespace PlanetDiscover.Backend
 
             foreach (var d in result.DroppedItems)
             {
-                Inventory.AddItem(d.ItemId, d.Quantity);
+                TryAddItemOrOverflow(d.ItemId, d.Quantity, out _, out _);
                 var def = ItemCatalog.Get(d.ItemId);
                 string tag = result.IsSuperChest ? "Super Baú" : "Baú";
                 Log($"{tag} — Loot obtido: {d.Quantity}x {def?.Name ?? d.ItemId}");
@@ -7319,7 +7613,7 @@ namespace PlanetDiscover.Backend
                         }
                         else
                         {
-                            Inventory.AddItem(d.itemId, d.quantity);
+                            TryAddItemOrOverflow(d.itemId, d.quantity, out _, out _);
                             Log($"Loot obtido: {d.quantity}x {def?.Name ?? d.itemId}");
                         }
                     }
@@ -7548,7 +7842,7 @@ namespace PlanetDiscover.Backend
 
             Inventory.Gold += totalGold;
             if (!string.IsNullOrEmpty(quest.RewardItemId) && quest.RewardItemQty > 0)
-                Inventory.AddItem(quest.RewardItemId, quest.RewardItemQty);
+                TryAddItemOrOverflow(quest.RewardItemId, quest.RewardItemQty, out _, out _);
 
             foreach (var u in PlayerSquad)
                 ExperienceSystem.AwardExperience(u, totalXp, totalJp, null);
@@ -7914,8 +8208,9 @@ namespace PlanetDiscover.Backend
             if (Upgrades.WarpDockLevel >= 2 && Galaxy.Ship.Fuel < Galaxy.Ship.MaxFuel)
                 Galaxy.Ship.Fuel++;
 
-            // 6. Renova automaticamente as 5 Missões Diárias de Pó de Estrela no novo dia!
-            if (DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed))
+            // 6. Renova automaticamente as 5 Missões Diárias de Pó de Estrela no novo dia (respeitando dia UTC quando sincronizado)!
+            if (!IsSyncedDailyUtcBoardActiveForToday()
+                && DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed))
                 Log($"[Missões Diárias] 5 novas tarefas do dia disponíveis (Recompensas em Pó de Estrela · Sequência: {DailyMissions.DailyStreakDays} dia(s))!");
 
             Log($"Sol Central · Dia {Clock.CosmicCycleDay:00} (Ano {Clock.Year}) — Energia restaurada. Animais: {prodCount} | Mina: +{minedCount} recursos.");
@@ -8199,27 +8494,30 @@ namespace PlanetDiscover.Backend
             // REGRA ABSOLUTA DE PERMADEATH + HP PERSISTENTE ENTRE BATALHAS:
             // - Morreu (CurrentHp <= 0): IsDestroyed = true PARA SEMPRE (sem Hangar para reviver nave destruída!)
             // - Sobreviveu: mantém EXATAMENTE o HP restante (SurvivingHp = actor.CurrentHp) e acumula Veterania!
-            foreach (var actor in ActiveOrbitalBattle.Actors)
+            if (Hangar != null && Hangar.CombatShips != null && ActiveOrbitalBattle.Actors != null)
             {
-                if (!actor.IsPlayerFleet || actor.IsFlagship || string.IsNullOrEmpty(actor.SourceShipId)) continue;
-                var hShip = Hangar.CombatShips.Find(s => s.ShipId == actor.SourceShipId);
-                if (hShip == null) continue;
+                foreach (var actor in ActiveOrbitalBattle.Actors)
+                {
+                    if (actor == null || !actor.IsPlayerFleet || actor.IsFlagship || string.IsNullOrEmpty(actor.SourceShipId)) continue;
+                    var hShip = Hangar.CombatShips.Find(s => s != null && s.ShipId == actor.SourceShipId);
+                    if (hShip == null) continue;
 
-                if (!actor.IsAlive)
-                {
-                    hShip.IsDestroyed = true;
-                    hShip.SurvivingHp = 0;
-                    Log($"[PERDA PERMANENTE] {hShip.Name} foi destruída no combate cósmico e perdida para sempre!");
-                }
-                else
-                {
-                    hShip.SurvivingHp = Math.Max(1, actor.CurrentHp);
-                    if (ActiveOrbitalBattle.PlayerVictory)
-                        hShip.BattlesWon++;
+                    if (!actor.IsAlive)
+                    {
+                        hShip.IsDestroyed = true;
+                        hShip.SurvivingHp = 0;
+                        Log($"[PERDA PERMANENTE] {hShip.Name} foi destruída no combate cósmico e perdida para sempre!");
+                    }
+                    else
+                    {
+                        hShip.SurvivingHp = Math.Max(1, actor.CurrentHp);
+                        if (ActiveOrbitalBattle.PlayerVictory)
+                            hShip.BattlesWon++;
+                    }
                 }
             }
 
-            if (ActiveOrbitalBattle.TriggeredEmergencyJump)
+            if (ActiveOrbitalBattle.TriggeredEmergencyJump && Hangar != null)
             {
                 Hangar.FlagshipStructuralDamagePercent = Math.Min(80, Hangar.FlagshipStructuralDamagePercent + 35);
                 Log($"[NAVE-MÃE] Salto de Emergência (20% HP) causou dano estrutural ({Hangar.FlagshipStructuralDamagePercent}%). Repare no Hangar do Planeta Base com Metais + SOB!");
@@ -8227,7 +8525,7 @@ namespace PlanetDiscover.Backend
 
             if (ActiveOrbitalBattle.PlayerVictory)
             {
-                var target = Galaxy.GetPlanet(ActiveOrbitalBattle.TargetPlanetId);
+                var target = Galaxy?.GetPlanet(ActiveOrbitalBattle.TargetPlanetId);
                 if (target != null)
                 {
                     target.OrbitalDefenseCleared = true;
@@ -8236,25 +8534,58 @@ namespace PlanetDiscover.Backend
                     int goldReward = 140 + ActiveOrbitalBattle.EnemiesDestroyed * 75 + bonusCoreGold;
                     int salvageMetals = 4 + ActiveOrbitalBattle.EnemiesDestroyed * 2;
                     int salvageMinerals = 2 + ActiveOrbitalBattle.EnemiesDestroyed;
-                    Inventory.Gold += goldReward;
+                    if (Inventory != null)
+                        Inventory.Gold += goldReward;
                     int orbitalDust = 35 + ActiveOrbitalBattle.EnemiesDestroyed * 12 + ActiveOrbitalBattle.BonusQuantumCoresEarned * 25;
                     CrystalDust += orbitalDust;
                     MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinOrbitalBattle, 1);
                     SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinOrbitalBattles, 1);
-                    ResourceMine.AddResource(PlanetResourceType.Metals, salvageMetals, Inventory);
-                    ResourceMine.AddResource(PlanetResourceType.Minerals, salvageMinerals, Inventory);
+                    if (ResourceMine != null && Inventory != null)
+                    {
+                        ResourceMine.AddResource(PlanetResourceType.Metals, salvageMetals, Inventory);
+                        ResourceMine.AddResource(PlanetResourceType.Minerals, salvageMinerals, Inventory);
+                    }
                     Log($"Destroços orbitais coletados: +{goldReward:N0} SOB, +{orbitalDust} Pó de Estrela, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Conquista Planetária de {target.Name} liberada.");
                 }
             }
+        }
+
+        private bool IsInHangar360Scene()
+        {
+            if (UnityEngine.Application.isPlaying)
+            {
+                try
+                {
+                    var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                    return activeScene.IsValid()
+                        && string.Equals(activeScene.name, HangarInteriorGridData.SceneName, StringComparison.OrdinalIgnoreCase);
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+            return string.Equals(CurrentSaveSceneName, HangarInteriorGridData.SceneName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private string ResolveHangarRepairPlanetId()
+        {
+            if (IsInsideMotherShip || IsInHangar360Scene())
+                return BarracksAndFleetSystem.MainBasePlanetId;
+            string planetId = ActivePlanet != null ? ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+            if (BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(planetId, PlanetConquest))
+                return BarracksAndFleetSystem.MainBasePlanetId;
+            return planetId;
         }
 
         public ActionResult RepairFlagshipStructuralDamage()
         {
             if (Hangar == null)
                 return ActionResult.Fail("Hangar indisponível.");
-            string planetId = ActivePlanet != null ? ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+            string planetId = ResolveHangarRepairPlanetId();
             if (!Hangar.RepairFlagshipHull(planetId, ResourceMine, Inventory, out string msg))
                 return ActionResult.Fail(msg ?? "Não foi possível reparar a Nave-Mãe.");
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8264,9 +8595,10 @@ namespace PlanetDiscover.Backend
         {
             if (Hangar == null)
                 return ActionResult.Fail("Hangar indisponível.");
-            string planetId = ActivePlanet != null ? ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+            string planetId = ResolveHangarRepairPlanetId();
             if (!Hangar.RepairCombatShip(shipId, planetId, ResourceMine, Inventory, out string msg))
                 return ActionResult.Fail(msg ?? "Não foi possível reparar a nave.");
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8276,9 +8608,10 @@ namespace PlanetDiscover.Backend
         {
             if (Hangar == null)
                 return ActionResult.Fail("Hangar indisponível.");
-            string planetId = ActivePlanet != null ? ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+            string planetId = ResolveHangarRepairPlanetId();
             if (!Hangar.RepairEntireFleet(planetId, ResourceMine, Inventory, out string msg))
                 return ActionResult.Fail(msg ?? "Não foi possível reparar a frota.");
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8457,6 +8790,7 @@ namespace PlanetDiscover.Backend
             var res = PlayableShipCatalog.TrySelectShip(Hangar, shipId);
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8469,6 +8803,7 @@ namespace PlanetDiscover.Backend
             var res = PlayableShipCatalog.TryUnlockShip(Hangar, ResourceMine, Inventory, shipId, autoSelect, CosmicStory);
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8500,6 +8835,7 @@ namespace PlanetDiscover.Backend
             var res = HangarBattleFleetRules.TryBuildFleetShip(Hangar, ResourceMine, Inventory, shipCatalogId, deployImmediately, devFreeOverride, CosmicStory);
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8512,6 +8848,7 @@ namespace PlanetDiscover.Backend
             var res = HangarBattleFleetRules.TryToggleDeploy(Hangar, instanceId);
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8536,6 +8873,7 @@ namespace PlanetDiscover.Backend
             var res = HangarBattleFleetRules.TryUpgradeFleetShip(Hangar, ResourceMine, Inventory, instanceId, devFreeOverride);
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8548,6 +8886,7 @@ namespace PlanetDiscover.Backend
             var res = HangarBattleFleetRules.TryScrapFleetShip(Hangar, ResourceMine, Inventory, instanceId);
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8575,10 +8914,13 @@ namespace PlanetDiscover.Backend
                 devOverride);
             if (res.Ok)
             {
-                // Registra batalha sobrevivida para todas as naves embarcadas na frota!
-                var deployed = HangarBattleFleetRules.GetDeployedFleet(Hangar);
-                for (int i = 0; i < deployed.Count; i++)
-                    deployed[i].BattlesSurvived++;
+                // Registra batalha sobrevivida somente na 1ª vitória do ato (replays não inflacionam veterania).
+                if (res.FirstTimeClear)
+                {
+                    var deployed = HangarBattleFleetRules.GetDeployedFleet(Hangar);
+                    for (int i = 0; i < deployed.Count; i++)
+                        deployed[i].BattlesSurvived++;
+                }
                 string revealedBodyId = Journey != null ? Journey.CompleteCosmicActAndRevealNextPlanet(res.ActId) : string.Empty;
                 if (!string.IsNullOrEmpty(revealedBodyId))
                 {
@@ -8632,6 +8974,7 @@ namespace PlanetDiscover.Backend
             bool ok = MothershipLoadoutSystem.Equip(loadout, itemId, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
             if (Journey != null) Journey.MotherShipQuestEquippedShipItem = true;
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8674,6 +9017,32 @@ namespace PlanetDiscover.Backend
         {
             if (Hangar == null) Hangar = new HangarFleetManager();
             var res = ShipForgeBlueprintSystem.TryRecycleDuplicateBlueprint(Hangar, ResourceMine, Inventory, blueprintOrItemId);
+            if (res.Ok)
+            {
+                TryAutoPersistActiveCampaignSlot();
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public ShipForgeActionResult TryRecycleAllDuplicateBlueprintsFromSession()
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = ShipForgeBlueprintSystem.TryRecycleAllDuplicateBlueprints(Hangar, ResourceMine, Inventory);
+            if (res.Ok)
+            {
+                TryAutoPersistActiveCampaignSlot();
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public ShipForgeActionResult TrySmeltSpareShipModuleFromSession(string itemId)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = ShipForgeBlueprintSystem.TrySmeltSpareShipModule(ResourceMine, Inventory, itemId);
             if (res.Ok)
             {
                 TryAutoPersistActiveCampaignSlot();
@@ -9492,7 +9861,7 @@ namespace PlanetDiscover.Backend
             Inventory.Gold += gold;
             CrystalDust += dust;
             if (!string.IsNullOrEmpty(ch.RewardItemId) && ch.RewardItemQty > 0)
-                Inventory.AddItem(ch.RewardItemId, ch.RewardItemQty);
+                TryAddItemOrOverflow(ch.RewardItemId, ch.RewardItemQty, out _, out _);
 
             foreach (var u in PlayerSquad)
                 ExperienceSystem.AwardExperience(u, xp, jp, null);
@@ -11370,9 +11739,22 @@ namespace PlanetDiscover.Backend
         // Garantem que ações executadas em cenas 3D (Khar-Dûn, Vael-Mora, Nave-Mãe,
         // Lojas, Forja, Combate 3D e Coleta Física) alimentem 100% do backend e do HUD!
         // =========================================================================
+        private bool IsSyncedDailyUtcBoardActiveForToday()
+        {
+            if (DailyMissions == null || string.IsNullOrWhiteSpace(LastSyncedDailyUtcDay))
+                return false;
+            string utcToday = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            return string.Equals(LastSyncedDailyUtcDay, utcToday, StringComparison.Ordinal)
+                && DailyMissions.TodayMissions != null
+                && DailyMissions.TodayMissions.Count > 0;
+        }
+
         private void EnsureDailyBoardUpToDate()
         {
-            if (DailyMissions != null && Clock != null && Galaxy != null)
+            if (DailyMissions == null) DailyMissions = new DailyMissionBoardState();
+            if (IsSyncedDailyUtcBoardActiveForToday())
+                return;
+            if (Clock != null && Galaxy != null)
                 DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed);
         }
 
@@ -11535,11 +11917,11 @@ namespace PlanetDiscover.Backend
             Inventory.Gold += gold;
             CrystalDust += dust;
             if (!string.IsNullOrEmpty(def.RewardItemId) && def.RewardItemQty > 0)
-                Inventory.AddItem(def.RewardItemId, def.RewardItemQty);
+                TryAddItemOrOverflow(def.RewardItemId, def.RewardItemQty, out _, out _);
             string bonusGearMsg = "";
             if (!string.IsNullOrEmpty(def.BonusEquipmentRewardItemId) && ItemCatalog.Get(def.BonusEquipmentRewardItemId) != null)
             {
-                Inventory.AddItem(def.BonusEquipmentRewardItemId, 1);
+                TryAddItemOrOverflow(def.BonusEquipmentRewardItemId, 1, out _, out _);
                 bonusGearMsg = $" · ✦ Equipamento: {ItemCatalog.Get(def.BonusEquipmentRewardItemId).Name}";
             }
 
@@ -11679,8 +12061,16 @@ namespace PlanetDiscover.Backend
                 return;
             }
 
+            string expectedCampaignId = CampaignId;
+            int expectedEpoch = _campaignEpoch;
+
             TrySyncStoryOnline((api, token) => api.GetDailiesToday(token, blocking: false, res =>
             {
+                if (_disposed || _campaignEpoch != expectedEpoch || !string.Equals(CampaignId, expectedCampaignId, StringComparison.Ordinal))
+                {
+                    onDone?.Invoke(false);
+                    return;
+                }
                 if (res == null || !res.Ok || res.Body == null || !res.Body.ok)
                 {
                     onDone?.Invoke(false);
@@ -11688,9 +12078,14 @@ namespace PlanetDiscover.Backend
                 }
 
                 if (DailyMissions == null) DailyMissions = new DailyMissionBoardState();
+                string incomingUtcDay = (res.Body.utcDay ?? "").Trim();
+                bool dayChanged = !string.IsNullOrEmpty(incomingUtcDay)
+                    && !string.Equals(LastSyncedDailyUtcDay, incomingUtcDay, StringComparison.Ordinal);
+
                 DailyMissions.DailyStreakDays = Math.Max(0, res.Body.streakDays);
-                DailyMissions.FullCompletionChestClaimed = res.Body.chestClaimed;
-                LastSyncedDailyUtcDay = res.Body.utcDay ?? "";
+                DailyMissions.FullCompletionChestClaimed = (!dayChanged && DailyMissions.FullCompletionChestClaimed) || res.Body.chestClaimed;
+                if (!string.IsNullOrEmpty(incomingUtcDay))
+                    LastSyncedDailyUtcDay = incomingUtcDay;
 
                 if (res.Body.missions != null && res.Body.missions.Count > 0)
                 {
@@ -11713,7 +12108,9 @@ namespace PlanetDiscover.Backend
                         var existing = DailyMissions.TodayMissions.Find(x =>
                             x != null && string.Equals(x.TemplateId, dto.templateId, StringComparison.OrdinalIgnoreCase));
                         int target = dto.target > 0 ? dto.target : (tpl != null ? tpl.TargetCount : 1);
-                        int progress = Math.Max(existing != null ? existing.CurrentCount : 0, dto.progress);
+                        int localProgress = (!dayChanged && existing != null) ? existing.CurrentCount : 0;
+                        bool localClaimed = !dayChanged && existing != null && existing.Claimed;
+                        int progress = Math.Max(localProgress, dto.progress);
                         progress = Math.Min(target, Math.Max(0, progress));
 
                         synced.Add(new DailyMissionInstance
@@ -11729,7 +12126,7 @@ namespace PlanetDiscover.Backend
                             RewardJp = dto.rewardJp > 0 ? dto.rewardJp : (tpl != null ? tpl.RewardJp : 0),
                             RewardItemId = tpl != null ? tpl.RewardItemId : (existing != null ? existing.RewardItemId : ""),
                             RewardItemQty = tpl != null ? tpl.RewardItemQty : (existing != null ? existing.RewardItemQty : 1),
-                            Claimed = dto.claimed
+                            Claimed = localClaimed || dto.claimed
                         });
                     }
                     if (synced.Count > 0)
@@ -11769,7 +12166,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult ClaimDailyMission(string templateId)
         {
-            DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed);
+            EnsureDailyBoardUpToDate();
             var m = DailyMissions.TodayMissions.Find(x => x.TemplateId == templateId);
             if (m == null) return ActionResult.Fail("Missão diária não encontrada no quadro de hoje.");
             if (m.Claimed) return ActionResult.Fail($"A diária '{m.Title}' já foi resgatada hoje.");
@@ -11787,7 +12184,7 @@ namespace PlanetDiscover.Backend
             CrystalDust += dust;
             Inventory.Gold += gold;
             if (!string.IsNullOrEmpty(m.RewardItemId) && m.RewardItemQty > 0)
-                Inventory.AddItem(m.RewardItemId, m.RewardItemQty);
+                TryAddItemOrOverflow(m.RewardItemId, m.RewardItemQty, out _, out _);
 
             foreach (var u in PlayerSquad)
                 ExperienceSystem.GrantJobPoints(u, u.ActiveJob, jp);
@@ -11818,7 +12215,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult ClaimDailyCompletionChest()
         {
-            DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed);
+            EnsureDailyBoardUpToDate();
             if (DailyMissions.FullCompletionChestClaimed)
                 return ActionResult.Fail("O Baú Cósmico Diário de hoje já foi resgatado.");
             if (!DailyMissions.IsFullChestReady)
@@ -11834,7 +12231,7 @@ namespace PlanetDiscover.Backend
 
             CrystalDust += dust;
             Inventory.Gold += gold;
-            Inventory.AddItem(DailyMissionSystem.DailyChestBonusItemId, 1);
+            TryAddItemOrOverflow(DailyMissionSystem.DailyChestBonusItemId, 1, out _, out _);
 
             var progressBatch = new List<DailyProgressBody>(DailyMissions.TodayMissions.Count);
             for (int i = 0; i < DailyMissions.TodayMissions.Count; i++)
@@ -11933,7 +12330,11 @@ namespace PlanetDiscover.Backend
             OnLogAdded?.Invoke(message);
         }
 
-        private void TryAddSixTierEquipmentOrOverflow(string eqId, ItemDefinition eqDef, string successLogPrefix)
+        private void TryAddSixTierEquipmentOrOverflow(
+            string eqId,
+            ItemDefinition eqDef,
+            string successLogPrefix,
+            ItemQuality quality = ItemQuality.Normal)
         {
             string itemName = eqDef?.Name ?? eqId;
             if (Inventory == null)
@@ -11943,18 +12344,34 @@ namespace PlanetDiscover.Backend
                 OnSurvivalWarning?.Invoke(nullMsg);
                 return;
             }
-            if (Inventory.TryAddItemWithReason(eqId, 1, out var addReason))
+            if (Inventory.TryAddItemWithReason(eqId, 1, out var addReason, quality))
             {
                 Log($"{successLogPrefix}{itemName}");
+                NotifyStateChanged();
                 return;
             }
-            if (addReason == InventoryRejectReason.WeightExceeded || addReason == InventoryRejectReason.GridFull)
+            if (addReason == InventoryRejectReason.WeightExceeded
+                || addReason == InventoryRejectReason.GridFull)
             {
                 if (Inventory.OverflowMailbox == null) Inventory.OverflowMailbox = new List<ItemStack>();
-                Inventory.OverflowMailbox.Add(new ItemStack { ItemId = eqId, Quality = ItemQuality.Normal, Quantity = 1 });
+                ItemStack existing = null;
+                for (int i = 0; i < Inventory.OverflowMailbox.Count; i++)
+                {
+                    var st = Inventory.OverflowMailbox[i];
+                    if (st != null && string.Equals(st.ItemId, eqId, StringComparison.OrdinalIgnoreCase) && st.Quality == quality)
+                    {
+                        existing = st;
+                        break;
+                    }
+                }
+                if (existing != null)
+                    existing.Quantity = existing.Quantity < int.MaxValue ? existing.Quantity + 1 : int.MaxValue;
+                else
+                    Inventory.OverflowMailbox.Add(new ItemStack { ItemId = eqId, Quality = quality, Quantity = 1 });
                 string warnMsg = $"Aviso: inventário cheio/sobrecarregado — {itemName} enviado à Caixa de Transbordo.";
                 Log(warnMsg);
                 OnSurvivalWarning?.Invoke(warnMsg);
+                NotifyStateChanged();
                 return;
             }
             string failMsg = $"Aviso: falha ao adicionar equipamento '{itemName}' ({addReason}).";
@@ -12003,9 +12420,9 @@ namespace PlanetDiscover.Backend
                 Inventory.MigrateFarmItemsFromBag();
                 Inventory.MigrateHistoricalItemsFromBag();
             }
-            Livestock = livestock;
-            Upgrades = upgrades;
-            Trade = trade;
+            if (livestock != null) Livestock = livestock;
+            if (upgrades != null) Upgrades = upgrades;
+            if (trade != null) Trade = trade;
             if (story != null) Story = story;
             if (pvpProfile != null) PvPProfile = pvpProfile;
             if (resourceMine != null) ResourceMine = resourceMine;
@@ -12016,14 +12433,18 @@ namespace PlanetDiscover.Backend
             if (mainStory != null) MainStory = mainStory;
             if (sideQuests != null) SideQuests = sideQuests;
             if (dailyMissions != null) DailyMissions = dailyMissions;
-            DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed);
+            if (DailyMissions == null) DailyMissions = new DailyMissionBoardState();
+            DailyMissionSystem.EnsureBoardForDay(
+                DailyMissions,
+                Clock != null ? Clock.Day : 1,
+                Galaxy != null ? Galaxy.GalaxySeed : 7742);
             PlayerSquad.Clear();
             if (squad != null && squad.Count > 0) PlayerSquad.AddRange(squad);
             SanitizePartyAndReserveRoster();
             SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(PlayerSquad, ReserveSquad);
             BindInventoryEvents();
             RecalculateInventoryMaxWeight();
-            Events.RestoreEvent(activeEvent);
+            Events?.RestoreEvent(activeEvent);
             Stamina = stamina;
             Combat = new TacticalCombatEngine(ActiveGrid, Rng);
             ActivePvPMatch = null;

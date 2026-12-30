@@ -123,7 +123,20 @@ namespace PlanetDiscover.Core.Combat
                 "pétalas astrais", "petalas astrais", "astral petals", "blossom",
                 "consumido por plasma", "consumed by plasma",
                 "drenado no vácuo", "drenado no vacuo", "drained in void",
-                "criatura", "creature", "voidbeast"))
+                "criatura", "creature", "voidbeast",
+                // Todas as 11 especies de SpaceMonsterCatalog (IDs + nomes/titulos PT e EN)
+                // classificadas antes de FleetBattle (evita sm_leviathan_evo cair em "leviathan" de frota).
+                "sm_alien_fish", "pescador abissal", "abyssal void angler", "void angler",
+                "sm_phantom_jellyfish", "medusa espectral", "phantom reaper jellyfish", "reaper jellyfish", "jellyfish",
+                "sm_space_cephalopod", "kraken estelar", "kraken", "abyssal space cephalopod", "space cephalopod", "cephalopod", "cefalópode", "cefalopode",
+                "sm_celestial_bird", "fênix astral", "fenix astral", "celestial zenith roc", "zenith roc",
+                "sm_thalassodraco", "thalassodraco",
+                "sm_whale_veil", "baleia do véu", "baleia do veu", "whale of the crystal veil", "crystal veil", "jardim estelar", "star garden leviathan",
+                "sm_leviathan_evo", "chrono-abyssal", "crono-abissal", "chrono abyssal", "crono abissal", "hyperborean leviathan", "leviatã hiperbóreo", "leviata hiperboreo",
+                "sm_draco_obsidianus", "draco obsidiano", "draco obsidianus",
+                "sm_sakura_dragon", "dragão sakura", "dragao sakura", "astral sakura dragon", "sakura dragon",
+                "sm_void_hierophant", "hierofante do vazio", "void hierophant", "hierofante", "hierophant",
+                "sm_cosmic_dragon", "dragão cósmico", "dragao cosmico", "nebula cosmic dragon", "cosmic dragon"))
             {
                 return SpaceDeathCause.SpaceMonster;
             }

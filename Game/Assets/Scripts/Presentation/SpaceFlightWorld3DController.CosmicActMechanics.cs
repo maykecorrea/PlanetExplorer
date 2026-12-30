@@ -78,7 +78,6 @@ namespace PlanetDiscover.Presentation
         private readonly List<CosmicSubObjectiveNode> _cosmicGravityMines = new List<CosmicSubObjectiveNode>(12);
         private readonly List<CosmicSubObjectiveNode> _cosmicFreighters = new List<CosmicSubObjectiveNode>(4);
         private readonly List<Material> _cosmicMechOwnedMaterials = new List<Material>(24);
-        private readonly List<float> _cosmicBossHpBaseline = new List<float>(4);
         private GameObject _cosmicPolarityBeaconGo;
         private Material _cosmicPolarityBeaconMat;
         private float _cosmicMechStartElapsed;
@@ -87,18 +86,16 @@ namespace PlanetDiscover.Presentation
         private float _cosmicHazardFxTimer;
         private int _cosmicLastSwarmWaveCount;
         private bool _cosmicLastBossFocusCounterNotified;
-        private PolarityShieldMode _lastDetectedPlayerAttackPolarity = PolarityShieldMode.Solar;
-        private float _shadowWeaponActiveTimer;
 
         private void InitializeCosmicActMechanics(CosmicStoryActDefinition act, Vector3 arenaCenterLocal)
         {
             ClearCosmicActMechanics();
             if (act == null) return;
 
-            bool pt = IsPortugueseLanguage();
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
             ActiveCosmicMechanicState = CosmicActMechanicsRules.CreateRuntimeState(act.ActId);
-            ActiveCosmicMechanicBadge = CosmicActMechanicsRules.GetBadgeLabel(act.ActId, pt);
-            ActiveCosmicMechanicObjectiveText = CosmicActMechanicsRules.GetSubObjectiveProgressLabel(ActiveCosmicMechanicState, pt);
+            ActiveCosmicMechanicBadge = CosmicActMechanicsRules.GetBadgeLabel(act.ActId, lang);
+            ActiveCosmicMechanicObjectiveText = CosmicActMechanicsRules.GetSubObjectiveProgressLabel(ActiveCosmicMechanicState, lang);
             ActiveCosmicMechanicHazardAlert = "";
             IsCosmicEmpWarningActive = false;
             IsCosmicChronoPulseWarningActive = false;
@@ -108,7 +105,6 @@ namespace PlanetDiscover.Presentation
             _cosmicHazardFxTimer = 0f;
             _cosmicLastSwarmWaveCount = 0;
             _cosmicLastBossFocusCounterNotified = false;
-            _cosmicBossHpBaseline.Clear();
 
             if (_worldRoot == null) return;
             var rootGo = new GameObject("CosmicActMechanicsRoot");
@@ -131,9 +127,9 @@ namespace PlanetDiscover.Presentation
                         labelPt: "Pilone Relé de Escudo",
                         labelEn: "Shield Relay Pylon",
                         coreColor: new Color(0.24f, 0.90f, 1.00f, 0.96f),
-                        ringColor: new Color(1.00f, 0.84f, 0.34f, 0.78f),
-                        primitive: PrimitiveType.Cylinder,
-                        scale: new Vector3(6.5f, 18f, 6.5f));
+                        ringColor: new Color(1.00f, 0.84f, 0.34f, 0.82f),
+                        propResourcePath: "Models/SpaceProps/space_starmap_route_pylon",
+                        propScale: Vector3.one * 8.5f);
                     break;
 
                 case CosmicActMechanicKind.OrbitalSiegeBatteries:
@@ -148,9 +144,9 @@ namespace PlanetDiscover.Presentation
                         labelPt: "Bateria de Cerco Orbital",
                         labelEn: "Orbital Siege Battery",
                         coreColor: new Color(1.00f, 0.44f, 0.20f, 0.96f),
-                        ringColor: new Color(1.00f, 0.80f, 0.22f, 0.82f),
-                        primitive: PrimitiveType.Cube,
-                        scale: new Vector3(14f, 10f, 22f));
+                        ringColor: new Color(1.00f, 0.80f, 0.22f, 0.84f),
+                        propResourcePath: "Models/SpaceProps/space_orbital_turret",
+                        propScale: Vector3.one * 8.0f);
                     break;
 
                 case CosmicActMechanicKind.RiftPortalsAndGravityMines:
@@ -165,14 +161,15 @@ namespace PlanetDiscover.Presentation
                         labelPt: "Portal de Fenda Dimensional",
                         labelEn: "Dimensional Rift Portal",
                         coreColor: new Color(0.74f, 0.26f, 1.00f, 0.95f),
-                        ringColor: new Color(1.00f, 0.30f, 0.64f, 0.85f),
-                        primitive: PrimitiveType.Sphere,
-                        scale: new Vector3(16f, 28f, 4.5f));
+                        ringColor: new Color(1.00f, 0.30f, 0.64f, 0.86f),
+                        propResourcePath: "Models/SpaceProps/space_quantum_siphon",
+                        propScale: Vector3.one * 9.0f);
                     SpawnGravityMinesCluster(arenaCenterLocal, count: 6, minRad: 135f, maxRad: 365f);
                     break;
 
                 case CosmicActMechanicKind.DualPolarityWings:
-                    SpawnPolarityIndicator(arenaCenterLocal + new Vector3(0f, 52f, 260f));
+                    SpawnPolarityWingSubObjectives(arenaCenterLocal);
+                    SpawnPolarityIndicator(arenaCenterLocal + new Vector3(0f, 64f, 260f));
                     break;
 
                 case CosmicActMechanicKind.CivilianFreightersAndEmpStorm:
@@ -190,7 +187,6 @@ namespace PlanetDiscover.Presentation
             _cosmicSubObjectives.Clear();
             _cosmicGravityMines.Clear();
             _cosmicFreighters.Clear();
-            _cosmicBossHpBaseline.Clear();
             for (int i = 0; i < _cosmicMechOwnedMaterials.Count; i++)
                 SafeDestroy(_cosmicMechOwnedMaterials[i]);
             _cosmicMechOwnedMaterials.Clear();
@@ -218,14 +214,15 @@ namespace PlanetDiscover.Presentation
 
             var state = ActiveCosmicMechanicState;
             var spec = CosmicActMechanicsRules.GetSpec(state.ActId);
-            bool pt = IsPortugueseLanguage();
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            bool pt = LocalizationCatalog.IsPortuguese(lang);
             _cosmicMechStartElapsed += dt;
 
             bool isBoosting = PhysicsWorld?.Ship != null
                 && (CombatState.IsWarpSurgeActive || ActiveUniqueSkills.BonusSpeedMult > 1.08f || _thrusterBoostBlend > 0.45f);
             bool isFocusFire = _fleetEngine != null && _fleetEngine.CurrentOrder == SpaceFleetTacticalOrder.FocusTarget_F1;
 
-            var tick = CosmicActMechanicsRules.AdvanceTimers(state, dt, isBoosting, isFocusFire, pt);
+            var tick = CosmicActMechanicsRules.AdvanceTimers(state, dt, isBoosting, isFocusFire, lang);
 
             // Atualiza alertas específicos para HUD
             IsCosmicEmpWarningActive = state.Kind == CosmicActMechanicKind.CivilianFreightersAndEmpStorm
@@ -263,7 +260,13 @@ namespace PlanetDiscover.Presentation
                 ActiveCosmicMechanicHazardAlert = tick.HudAlertMessage;
                 FireSiegeBatteryOverloadBarrage();
             }
-            if (tick.DrainToApplyThisTick > 0f && CombatState != null && !InvulnerabilityGuard.IsInvulnerable)
+            bool drainProtected = InvulnerabilityGuard.IsInvulnerable
+                || CombatState == null
+                || CombatState.IsDamageImmune
+                || ActiveUniqueSkills.PhaseInvulnerableActive
+                || _spawnGraceTimer > 0f
+                || (PhysicsWorld?.Ship != null && PhysicsWorld.Ship.WarpActive);
+            if (tick.DrainToApplyThisTick > 0f && !drainProtected)
             {
                 if (state.Kind == CosmicActMechanicKind.GravityWellsAndChronoPulses)
                 {
@@ -302,40 +305,11 @@ namespace PlanetDiscover.Presentation
                 SpawnWorldEaterSwarmWave();
             }
 
-            // Ato VIII: detecta polaridade da arma do jogador (mísseis/feixe pesado = Sombra, lasers primários = Solar)
+            // Ato VIII: mantém alas Solar/Sombra alinhadas ao chefe ao vivo (sem vazar polaridade global de arma!)
             if (state.Kind == CosmicActMechanicKind.DualPolarityWings)
-            {
-                bool shadowShotInFlight = IsDualLaserBeamActive;
-                if (!shadowShotInFlight)
-                {
-                    for (int li = 0; li < _activeLasers.Count; li++)
-                    {
-                        var bolt = _activeLasers[li];
-                        if (bolt != null && bolt.FromPlayer && bolt.IsHomingMissile)
-                        {
-                            shadowShotInFlight = true;
-                            break;
-                        }
-                    }
-                }
-                if (shadowShotInFlight)
-                {
-                    _shadowWeaponActiveTimer = 1.6f;
-                    _lastDetectedPlayerAttackPolarity = PolarityShieldMode.Shadow;
-                }
-                else if (_shadowWeaponActiveTimer > 0f)
-                {
-                    _shadowWeaponActiveTimer = Mathf.Max(0f, _shadowWeaponActiveTimer - dt);
-                    if (_shadowWeaponActiveTimer <= 0f)
-                        _lastDetectedPlayerAttackPolarity = PolarityShieldMode.Solar;
-                }
-                else
-                {
-                    _lastDetectedPlayerAttackPolarity = PolarityShieldMode.Solar;
-                }
-            }
+                AlignPolarityWingSubObjectivesToBoss();
 
-            // Atualiza rotação e interação com armas/bolas do jogador para sub-objetivos (Pilones, Baterias, Portais)
+            // Atualiza rotação e interação com armas/bolas do jogador para sub-objetivos (Pilones, Baterias, Portais, Alas)
             TickSubObjectiveNodes(dt, state);
             TickGravityMines(dt, state);
             TickCivilianFreighters(dt, state);
@@ -344,14 +318,8 @@ namespace PlanetDiscover.Presentation
             // Sincroniza barras de objetivo protegido (Ato I, Ato V, Ato IX)
             if (spec.ProtectObjective && state.Kind != CosmicActMechanicKind.MothershipDefense)
             {
-                if (state.Kind == CosmicActMechanicKind.CivilianFreightersAndEmpStorm)
-                {
-                    MothershipDefenseMaxHp = Mathf.Max(1f, state.ProtectedObjectiveMaxHp);
-                    MothershipDefenseMaxShield = Mathf.Max(1f, state.ProtectedObjectiveMaxShield);
-                    MothershipDefenseHp = state.ProtectedObjectiveHp;
-                    MothershipDefenseShield = state.ProtectedObjectiveShield;
-                }
-                else if (state.Kind == CosmicActMechanicKind.PlanetaryArkEscort)
+                if (state.Kind == CosmicActMechanicKind.CivilianFreightersAndEmpStorm
+                    || state.Kind == CosmicActMechanicKind.PlanetaryArkEscort)
                 {
                     MothershipDefenseMaxHp = Mathf.Max(1f, state.ProtectedObjectiveMaxHp);
                     MothershipDefenseMaxShield = Mathf.Max(1f, state.ProtectedObjectiveMaxShield);
@@ -361,7 +329,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Atualiza rótulo em tempo real pro HUD
-            ActiveCosmicMechanicBadge = CosmicActMechanicsRules.GetBadgeLabel(state.ActId, pt);
+            ActiveCosmicMechanicBadge = CosmicActMechanicsRules.GetBadgeLabel(state.ActId, lang);
             ActiveCosmicMechanicObjectiveText = BuildLiveMechanicObjectiveText(state, spec, pt);
         }
 
@@ -416,34 +384,23 @@ namespace PlanetDiscover.Presentation
             string labelEn,
             Color coreColor,
             Color ringColor,
-            PrimitiveType primitive,
-            Vector3 scale)
+            string propResourcePath,
+            Vector3 propScale)
         {
             if (_cosmicMechRoot == null) return;
             for (int i = 0; i < count; i++)
             {
-                float ang = i * (Mathf.PI * 2f / Mathf.Max(1, count)) + 0.45f;
+                float ang = i * (Mathf.PI * 2f / Math.Max(1, count)) + 0.45f;
                 Vector3 localPos = arenaCenterLocal + new Vector3(Mathf.Cos(ang) * radius, elevOffset + ((i % 2) * 16f - 8f), Mathf.Sin(ang) * radius + 160f);
 
                 var nodeGo = new GameObject($"CosmicSub_{kindTag}_{i + 1}");
                 nodeGo.transform.SetParent(_cosmicMechRoot, false);
                 nodeGo.transform.localPosition = localPos;
 
-                var core = GameObject.CreatePrimitive(primitive);
-                core.name = "CoreVisual";
-                core.transform.SetParent(nodeGo.transform, false);
-                core.transform.localScale = scale;
-                StripPhysicsComponents(core);
-                var coreMat = CreateUnlitEmissiveMaterial(coreColor);
-                ApplyMaterialSafe(core, coreMat);
-
-                var halo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                halo.name = "HaloRing";
-                halo.transform.SetParent(nodeGo.transform, false);
-                halo.transform.localScale = new Vector3(hitRadius * 0.9f, 0.4f, hitRadius * 0.9f);
-                StripPhysicsComponents(halo);
-                var ringMat = CreateUnlitEmissiveMaterial(ringColor);
-                ApplyMaterialSafe(halo, ringMat);
+                var core = InstantiateCosmicMechProp(propResourcePath, "CoreVisual", nodeGo.transform, propScale, fallbackTint: coreColor);
+                var halo = InstantiateCosmicMechProp("Models/SpaceProps/space_starmap_warp_ring", "HaloRing", nodeGo.transform, new Vector3(hitRadius * 1.1f, 0.75f, hitRadius * 1.1f));
+                Material ringMat = CreateCosmicHoloRingMaterial(ringColor, alpha: 0.80f, emissionPower: 2.5f);
+                ApplyMaterialToAllRenderers(halo, ringMat);
 
                 _cosmicSubObjectives.Add(new CosmicSubObjectiveNode
                 {
@@ -451,16 +408,84 @@ namespace PlanetDiscover.Presentation
                     LabelPt = $"{labelPt} {i + 1}",
                     LabelEn = $"{labelEn} {i + 1}",
                     Root = nodeGo,
-                    SpinPart = core.transform,
+                    SpinPart = halo != null ? halo.transform : (core != null ? core.transform : nodeGo.transform),
                     LocalPos = localPos,
                     HitRadius = hitRadius,
                     Hp = maxHp,
                     MaxHp = maxHp,
                     Alive = true,
-                    OwnedMat = coreMat,
                     RingMat = ringMat
                 });
             }
+        }
+
+        private void SpawnPolarityWingSubObjectives(Vector3 arenaCenterLocal)
+        {
+            if (_cosmicMechRoot == null) return;
+            string[] tags = { "wing_solar", "wing_shadow" };
+            string[] labelsPt = { "Ala de Polaridade Solar", "Ala de Polaridade Sombra" };
+            string[] labelsEn = { "Solar Polarity Wing", "Shadow Polarity Wing" };
+            Vector3[] offsets = { new Vector3(-165f, 18f, 380f), new Vector3(165f, 18f, 380f) };
+            Color[] colors = { new Color(1.00f, 0.82f, 0.24f, 0.92f), new Color(0.68f, 0.30f, 1.00f, 0.92f) };
+
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 localPos = arenaCenterLocal + offsets[i];
+                var nodeGo = new GameObject($"CosmicSub_{tags[i]}");
+                nodeGo.transform.SetParent(_cosmicMechRoot, false);
+                nodeGo.transform.localPosition = localPos;
+
+                InstantiateCosmicMechProp("Models/SpaceProps/space_colony_beacon", "CoreVisual", nodeGo.transform, Vector3.one * 7.5f, fallbackTint: colors[i]);
+                var halo = InstantiateCosmicMechProp("Models/SpaceProps/space_starmap_warp_ring", "HaloRing", nodeGo.transform, new Vector3(24f, 0.7f, 24f));
+                Material ringMat = CreateCosmicHoloRingMaterial(colors[i], alpha: 0.82f, emissionPower: 2.6f);
+                ApplyMaterialToAllRenderers(halo, ringMat);
+
+                _cosmicSubObjectives.Add(new CosmicSubObjectiveNode
+                {
+                    KindTag = tags[i],
+                    LabelPt = labelsPt[i],
+                    LabelEn = labelsEn[i],
+                    Root = nodeGo,
+                    SpinPart = halo != null ? halo.transform : nodeGo.transform,
+                    LocalPos = localPos,
+                    HitRadius = 22f,
+                    Hp = 750f,
+                    MaxHp = 750f,
+                    Alive = true,
+                    RingMat = ringMat
+                });
+            }
+            UpdatePolarityIndicatorVisual();
+        }
+
+        private void AlignPolarityWingSubObjectivesToBoss()
+        {
+            if (_fleetEngine == null || _storyBossAgentIndices.Count == 0) return;
+            int bIdx = _storyBossAgentIndices[0];
+            if (bIdx < 0 || bIdx >= _fleetEngine.AgentCount) return;
+            var agents = _fleetEngine.CurrentAgents;
+            if (agents == null || bIdx >= agents.Length || agents[bIdx].Alive == 0) return;
+
+            var ba = agents[bIdx];
+            Vector3 bossLocal = new Vector3(ba.Position.X, ba.Position.Y, ba.Position.Z);
+            Vector3 bossFwd = new Vector3(ba.Forward.X, ba.Forward.Y, ba.Forward.Z);
+            if (bossFwd.sqrMagnitude < 0.001f) bossFwd = Vector3.forward;
+            else bossFwd.Normalize();
+            Vector3 bossRight = Vector3.Cross(Vector3.up, bossFwd);
+            if (bossRight.sqrMagnitude < 0.001f) bossRight = Vector3.right;
+            else bossRight.Normalize();
+
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var node = _cosmicSubObjectives[i];
+                if (node == null || !node.Alive || node.Root == null) continue;
+                float side = node.KindTag == "wing_solar" ? -1f : (node.KindTag == "wing_shadow" ? 1f : 0f);
+                if (Mathf.Abs(side) < 0.1f) continue;
+                node.LocalPos = bossLocal + bossRight * (side * 125f) + Vector3.up * 16f;
+                node.Root.transform.localPosition = node.LocalPos;
+            }
+            if (_cosmicPolarityBeaconGo != null)
+                _cosmicPolarityBeaconGo.transform.localPosition = bossLocal + Vector3.up * 68f;
         }
 
         private void SpawnGravityMinesCluster(Vector3 arenaCenterLocal, int count, float minRad, float maxRad)
@@ -472,28 +497,29 @@ namespace PlanetDiscover.Presentation
                 float r = Mathf.Lerp(minRad, maxRad, (i % 3) * 0.45f);
                 Vector3 localPos = arenaCenterLocal + new Vector3(Mathf.Cos(ang) * r, ((i % 3) - 1) * 28f, Mathf.Sin(ang) * r + 150f);
 
-                var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                go.name = $"CosmicGravityMine_{i + 1}";
-                go.transform.SetParent(_cosmicMechRoot, false);
-                go.transform.localPosition = localPos;
-                go.transform.localScale = Vector3.one * 7.5f;
-                StripPhysicsComponents(go);
-                var mat = CreateUnlitEmissiveMaterial(new Color(0.96f, 0.22f, 0.56f, 0.95f));
-                ApplyMaterialSafe(go, mat);
+                var rootGo = new GameObject($"CosmicGravityMine_{i + 1}");
+                rootGo.transform.SetParent(_cosmicMechRoot, false);
+                rootGo.transform.localPosition = localPos;
+                rootGo.transform.localScale = Vector3.one;
+
+                var pod = InstantiateCosmicMechProp("Models/SpaceProps/space_skill_mine_pod", "MinePod3D", rootGo.transform, Vector3.one * 5.2f, fallbackTint: new Color(0.96f, 0.22f, 0.56f, 0.95f));
+                var ring = InstantiateCosmicMechProp("Models/SpaceProps/space_starmap_warp_ring", "MinePulseRing", rootGo.transform, new Vector3(11.5f, 0.45f, 11.5f));
+                Material ringMat = CreateCosmicHoloRingMaterial(new Color(0.98f, 0.22f, 0.58f, 0.85f), alpha: 0.72f, emissionPower: 2.6f);
+                ApplyMaterialToAllRenderers(ring, ringMat);
 
                 _cosmicGravityMines.Add(new CosmicSubObjectiveNode
                 {
                     KindTag = "mine",
                     LabelPt = "Mina Gravitacional",
                     LabelEn = "Gravity Mine",
-                    Root = go,
-                    SpinPart = go.transform,
+                    Root = rootGo,
+                    SpinPart = pod != null ? pod.transform : rootGo.transform,
                     LocalPos = localPos,
                     HitRadius = 18f,
                     Hp = 120f,
                     MaxHp = 120f,
                     Alive = true,
-                    OwnedMat = mat
+                    RingMat = ringMat
                 });
             }
         }
@@ -501,24 +527,37 @@ namespace PlanetDiscover.Presentation
         private void SpawnPolarityIndicator(Vector3 localPos)
         {
             if (_cosmicMechRoot == null) return;
-            _cosmicPolarityBeaconGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            _cosmicPolarityBeaconGo.name = "CosmicPolarityBeacon";
-            _cosmicPolarityBeaconGo.transform.SetParent(_cosmicMechRoot, false);
-            _cosmicPolarityBeaconGo.transform.localPosition = localPos;
-            _cosmicPolarityBeaconGo.transform.localScale = new Vector3(14f, 14f, 14f);
-            StripPhysicsComponents(_cosmicPolarityBeaconGo);
-            _cosmicPolarityBeaconMat = CreateUnlitEmissiveMaterial(new Color(1.00f, 0.84f, 0.26f, 0.85f));
-            ApplyMaterialSafe(_cosmicPolarityBeaconGo, _cosmicPolarityBeaconMat);
+            var rootGo = new GameObject("CosmicPolarityBeacon");
+            rootGo.transform.SetParent(_cosmicMechRoot, false);
+            rootGo.transform.localPosition = localPos;
+            _cosmicPolarityBeaconGo = rootGo;
+
+            InstantiateCosmicMechProp("Models/SpaceProps/space_starmap_node", "PolarityNodeCore", rootGo.transform, Vector3.one * 6.5f);
+            var ring = InstantiateCosmicMechProp("Models/SpaceProps/space_starmap_warp_ring", "PolarityHoloRing", rootGo.transform, new Vector3(20f, 0.65f, 20f));
+            _cosmicPolarityBeaconMat = CreateCosmicHoloRingMaterial(new Color(1.00f, 0.84f, 0.26f, 0.90f), alpha: 0.88f, emissionPower: 3.0f);
+            ApplyMaterialToAllRenderers(ring, _cosmicPolarityBeaconMat);
         }
 
         private void UpdatePolarityIndicatorVisual()
         {
-            if (_cosmicPolarityBeaconMat == null || ActiveCosmicMechanicState == null) return;
-            Color c = ActiveCosmicMechanicState.ActivePolarity == PolarityShieldMode.Shadow
-                ? new Color(0.66f, 0.30f, 1.00f, 0.90f)
-                : new Color(1.00f, 0.84f, 0.26f, 0.90f);
-            if (_cosmicPolarityBeaconMat.HasProperty("_BaseColor")) _cosmicPolarityBeaconMat.SetColor("_BaseColor", c);
-            if (_cosmicPolarityBeaconMat.HasProperty("_Color")) _cosmicPolarityBeaconMat.SetColor("_Color", c);
+            if (ActiveCosmicMechanicState == null) return;
+            bool isShadow = ActiveCosmicMechanicState.ActivePolarity == PolarityShieldMode.Shadow;
+            Color c = isShadow
+                ? new Color(0.66f, 0.30f, 1.00f, 0.92f)
+                : new Color(1.00f, 0.84f, 0.26f, 0.92f);
+
+            if (_cosmicPolarityBeaconMat != null)
+                ApplyTintToHoloMaterial(_cosmicPolarityBeaconMat, c, alpha: 0.90f);
+
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var node = _cosmicSubObjectives[i];
+                if (node?.RingMat == null) continue;
+                if (node.KindTag == "wing_solar")
+                    ApplyTintToHoloMaterial(node.RingMat, new Color(1.00f, 0.84f, 0.26f, 1f), alpha: isShadow ? 0.24f : 0.92f);
+                else if (node.KindTag == "wing_shadow")
+                    ApplyTintToHoloMaterial(node.RingMat, new Color(0.68f, 0.30f, 1.00f, 1f), alpha: isShadow ? 0.92f : 0.24f);
+            }
         }
 
         private void SpawnCivilianFreighterConvoy(Vector3 arenaCenterLocal)
@@ -542,13 +581,9 @@ namespace PlanetDiscover.Presentation
                     def, rootGo.transform, targetRadius: 9.5f, lockedHologram: false, disableShadows: true, createdMaterialsOut: _cosmicMechOwnedMaterials);
                 if (fitted != null) StripPhysicsComponents(fitted);
 
-                var beacon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                beacon.name = "ConvoyBeaconRing";
-                beacon.transform.SetParent(rootGo.transform, false);
-                beacon.transform.localScale = new Vector3(22f, 0.35f, 22f);
-                StripPhysicsComponents(beacon);
-                var mat = CreateUnlitEmissiveMaterial(new Color(0.24f, 0.96f, 0.72f, 0.72f));
-                ApplyMaterialSafe(beacon, mat);
+                var beacon = InstantiateCosmicMechProp("Models/SpaceProps/space_starmap_warp_ring", "ConvoyBeaconRing", rootGo.transform, new Vector3(19f, 0.45f, 19f));
+                Material mat = CreateCosmicHoloRingMaterial(new Color(0.24f, 0.96f, 0.72f, 0.78f), alpha: 0.72f, emissionPower: 2.2f);
+                ApplyMaterialToAllRenderers(beacon, mat);
 
                 _cosmicFreighters.Add(new CosmicSubObjectiveNode
                 {
@@ -556,7 +591,7 @@ namespace PlanetDiscover.Presentation
                     LabelPt = $"Cargueiro Civil {i + 1} (60 Refugiados)",
                     LabelEn = $"Civilian Freighter {i + 1} (60 Refugees)",
                     Root = rootGo,
-                    SpinPart = beacon.transform,
+                    SpinPart = beacon != null ? beacon.transform : rootGo.transform,
                     LocalPos = localPos,
                     HitRadius = 24f,
                     Hp = 2500f,
@@ -564,7 +599,7 @@ namespace PlanetDiscover.Presentation
                     Shield = 1000f,
                     MaxShield = 1000f,
                     Alive = true,
-                    OwnedMat = mat
+                    RingMat = mat
                 });
             }
         }
@@ -597,22 +632,38 @@ namespace PlanetDiscover.Presentation
                     {
                         var ba = _fleetEngine.CurrentAgents[bIdx];
                         Vector3 bossW = SpaceOriginOffset + new Vector3(ba.Position.X, ba.Position.Y, ba.Position.Z);
-                        Color beamCol = node.KindTag == "portal"
-                            ? new Color(0.76f, 0.28f, 1.00f)
-                            : (node.KindTag == "battery" ? new Color(1.00f, 0.44f, 0.18f) : new Color(0.24f, 0.94f, 1.00f));
-                        SpawnUniqueBeamVfx(nodeWorld, bossW, beamCol, Color.white, 1.4f, 0.45f);
+                        bool skipInactiveWing = (node.KindTag == "wing_solar" && state.ActivePolarity != PolarityShieldMode.Solar)
+                                             || (node.KindTag == "wing_shadow" && state.ActivePolarity != PolarityShieldMode.Shadow);
+                        if (!skipInactiveWing)
+                        {
+                            Color beamCol = node.KindTag == "portal"
+                                ? new Color(0.76f, 0.28f, 1.00f)
+                                : (node.KindTag == "battery"
+                                    ? new Color(1.00f, 0.44f, 0.18f)
+                                    : (node.KindTag == "wing_solar"
+                                        ? new Color(1.00f, 0.84f, 0.26f)
+                                        : (node.KindTag == "wing_shadow"
+                                            ? new Color(0.68f, 0.30f, 1.00f)
+                                            : new Color(0.24f, 0.94f, 1.00f))));
+                            SpawnUniqueBeamVfx(nodeWorld, bossW, beamCol, Color.white, 1.4f, 0.45f);
+                        }
                     }
                 }
 
-                // Detecta colisão com projéteis do jogador
+                // Detecta colisão swept segment com projéteis do jogador (um projétil nunca mata múltiplos nós!)
                 for (int b = _activeLasers.Count - 1; b >= 0; b--)
                 {
                     var bolt = _activeLasers[b];
-                    if (bolt == null || !bolt.FromPlayer || bolt.Go == null) continue;
-                    if ((bolt.Go.transform.position - nodeWorld).sqrMagnitude <= (node.HitRadius + 7f) * (node.HitRadius + 7f))
+                    if (bolt == null || !bolt.FromPlayer || bolt.Go == null || bolt.LifeRemaining <= 0f || bolt.TerminalTriggered)
+                        continue;
+                    Vector3 currPos = bolt.Go.transform.position;
+                    Vector3 prevPos = currPos - bolt.Velocity * dt;
+                    float hitR = node.HitRadius + 7f;
+                    if (DistSqPointToSegment(prevPos, currPos, nodeWorld) <= hitR * hitR)
                     {
-                        DamageCosmicSubObjective(node, Mathf.Max(40f, bolt.Damage), nodeWorld, state);
+                        DamageCosmicSubObjective(node, Mathf.Max(40f, bolt.Damage), nodeWorld, state, isCrit: bolt.IsCrit);
                         bolt.LifeRemaining = 0f;
+                        bolt.TerminalTriggered = true;
                         if (!node.Alive) break;
                     }
                 }
@@ -667,11 +718,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 mineW = SpaceOriginOffset + mine.LocalPos;
                 float effR = radius + mine.HitRadius;
                 if ((mineW - centerWorld).sqrMagnitude <= effR * effR)
-                {
-                    mine.Alive = false;
-                    mine.Root.SetActive(false);
-                    SpawnSpaceExplosion(mineW, scale: 1.1f, isBossExplosion: false);
-                }
+                    DamageCosmicGravityMine(mine, damage, mineW, isCrit: false);
             }
         }
 
@@ -793,11 +840,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 closest = origin + dir * proj;
                 float effR = corridorRadius + mine.HitRadius;
                 if ((mineW - closest).sqrMagnitude <= effR * effR)
-                {
-                    mine.Alive = false;
-                    mine.Root.SetActive(false);
-                    SpawnSpaceExplosion(mineW, scale: 1.1f, isBossExplosion: false);
-                }
+                    DamageCosmicGravityMine(mine, damage, mineW, isCrit: false);
             }
         }
 
@@ -822,6 +865,21 @@ namespace PlanetDiscover.Presentation
                 SpawnSpaceExplosion(worldPos, scale: 2.0f, isBossExplosion: false);
                 SpawnUniqueRingWaveVfx(worldPos, new Color(1.00f, 0.82f, 0.34f), 6f, 54f, 0.95f);
                 CosmicActMechanicsRules.RegisterSubObjectiveDestroyed(state, 1);
+
+                int enemyLv = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
+                    PhysicsWorld?.Telemetry.DominantBodyId,
+                    _session?.Galaxy,
+                    ResolveMainHeroLevel(),
+                    isBoss: false,
+                    isRoamer: false);
+                GrantAndAnnounceSpaceLoot(
+                    SpaceLootSourceKind.CosmicSubObjective,
+                    node.KindTag ?? "",
+                    PhysicsWorld?.Telemetry.DominantBodyId ?? "",
+                    enemyLv,
+                    isElite: true,
+                    isBoss: false,
+                    sourceDisplayName: TLocal(node.LabelPt, node.LabelEn));
 
                 OnToastMessage?.Invoke(TLocal(
                     $"{node.LabelPt} destruído! ({state.SubObjectivesDestroyed}/{state.SubObjectivesTotal})",
@@ -864,6 +922,10 @@ namespace PlanetDiscover.Presentation
             int dust = 0;
             int leaderLevelsGained = 0;
 
+            string namePt = mine != null && !string.IsNullOrEmpty(mine.LabelPt) ? mine.LabelPt : "Mina Gravitacional";
+            string nameEn = mine != null && !string.IsNullOrEmpty(mine.LabelEn) ? mine.LabelEn : "Gravity Mine";
+            string displayName = TLocal(namePt, nameEn);
+
             if (_session != null)
             {
                 int heroLevel = ResolveMainHeroLevel();
@@ -895,12 +957,19 @@ namespace PlanetDiscover.Presentation
                         }
                     }
                 }
+
+                GrantAndAnnounceSpaceLoot(
+                    SpaceLootSourceKind.CosmicGravityMine,
+                    "cosmic_gravity_mine",
+                    PhysicsWorld?.Telemetry.DominantBodyId ?? "",
+                    enemyLevel,
+                    isElite: false,
+                    isBoss: false,
+                    sourceDisplayName: displayName);
             }
 
-            string namePt = mine != null && !string.IsNullOrEmpty(mine.LabelPt) ? mine.LabelPt : "Mina Gravitacional";
-            string nameEn = mine != null && !string.IsNullOrEmpty(mine.LabelEn) ? mine.LabelEn : "Gravity Mine";
             EmitHardcoreKillHudEvent(
-                targetName: TLocal(namePt, nameEn),
+                targetName: displayName,
                 coins: gold,
                 xpGain: xp,
                 levelsGained: leaderLevelsGained,
@@ -923,8 +992,10 @@ namespace PlanetDiscover.Presentation
                 var mine = _cosmicGravityMines[i];
                 if (!mine.Alive || mine.Root == null) continue;
                 mine.PulseTimer += dt;
-                float s = 7.5f + Mathf.Sin(mine.PulseTimer * 4.5f) * 1.1f;
+                float s = 1.0f + Mathf.Sin(mine.PulseTimer * 4.2f) * 0.12f;
                 mine.Root.transform.localScale = new Vector3(s, s, s);
+                if (mine.SpinPart != null && mine.SpinPart != mine.Root.transform)
+                    mine.SpinPart.Rotate(Vector3.up, dt * 36f, Space.Self);
                 Vector3 mineW = SpaceOriginOffset + mine.LocalPos;
 
                 // Proximidade com a nave do jogador
@@ -941,17 +1012,20 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
-                // Destruível por laser/míssil do jogador
+                // Destruível por laser/míssil do jogador (swept segment + consumo único!)
                 for (int b = _activeLasers.Count - 1; b >= 0; b--)
                 {
                     var bolt = _activeLasers[b];
-                    if (bolt == null || !bolt.FromPlayer || bolt.Go == null) continue;
-                    if ((bolt.Go.transform.position - mineW).sqrMagnitude <= (mine.HitRadius + 5f) * (mine.HitRadius + 5f))
+                    if (bolt == null || !bolt.FromPlayer || bolt.Go == null || bolt.LifeRemaining <= 0f || bolt.TerminalTriggered)
+                        continue;
+                    Vector3 currPos = bolt.Go.transform.position;
+                    Vector3 prevPos = currPos - bolt.Velocity * dt;
+                    float hitR = mine.HitRadius + 5f;
+                    if (DistSqPointToSegment(prevPos, currPos, mineW) <= hitR * hitR)
                     {
-                        mine.Alive = false;
-                        mine.Root.SetActive(false);
-                        SpawnSpaceExplosion(mineW, scale: 1.1f, isBossExplosion: false);
                         bolt.LifeRemaining = 0f;
+                        bolt.TerminalTriggered = true;
+                        DamageCosmicGravityMine(mine, Mathf.Max(40f, bolt.Damage), mineW, isCrit: bolt.IsCrit);
                         break;
                     }
                 }
@@ -974,47 +1048,100 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void ApplyFreighterDamageFromAct9Attack(float rawDamage)
+        private void ApplyFreighterDamageFromAct9Attack(float rawDamage, Vector3? attackerWorldPos = null)
         {
             if (ActiveCosmicMechanicState == null || ActiveCosmicMechanicState.Kind != CosmicActMechanicKind.CivilianFreightersAndEmpStorm)
                 return;
             if (rawDamage <= 0f) return;
 
+            Vector3 refPos = attackerWorldPos ?? FindNearestHostileWorldPosForFreighterDamage();
             float remainingDamage = rawDamage;
-            for (int i = 0; i < _cosmicFreighters.Count && remainingDamage > 0f; i++)
+            int safetyPasses = _cosmicFreighters.Count + 1;
+
+            while (remainingDamage > 0.001f && safetyPasses-- > 0)
             {
-                var f = _cosmicFreighters[i];
-                if (!f.Alive) continue;
-                if (f.Shield > 0f)
+                CosmicSubObjectiveNode target = null;
+                float bestDistSq = float.MaxValue;
+                for (int i = 0; i < _cosmicFreighters.Count; i++)
                 {
-                    float abs = Mathf.Min(f.Shield, remainingDamage);
-                    f.Shield -= abs;
+                    var candidate = _cosmicFreighters[i];
+                    if (candidate == null || !candidate.Alive) continue;
+                    Vector3 fPos = candidate.Root != null ? candidate.Root.transform.position : (SpaceOriginOffset + candidate.LocalPos);
+                    float dSq = (fPos - refPos).sqrMagnitude;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        target = candidate;
+                    }
+                }
+                if (target == null) break;
+
+                if (target.Shield > 0f)
+                {
+                    float abs = Mathf.Min(target.Shield, remainingDamage);
+                    target.Shield -= abs;
                     remainingDamage -= abs;
                 }
                 if (remainingDamage > 0f)
                 {
-                    float hpAbs = Mathf.Min(f.Hp, remainingDamage);
-                    f.Hp = Mathf.Max(0f, f.Hp - hpAbs);
+                    float hpAbs = Mathf.Min(target.Hp, remainingDamage);
+                    target.Hp = Mathf.Max(0f, target.Hp - hpAbs);
                     remainingDamage -= hpAbs;
-                    if (f.Hp <= 0f)
+                    if (target.Hp <= 0f)
                     {
-                        f.Alive = false;
-                        if (f.Root != null)
+                        target.Alive = false;
+                        if (target.Root != null)
                         {
-                            SpawnSpaceExplosion(f.Root.transform.position, scale: 2.8f, isBossExplosion: true);
-                            f.Root.SetActive(false);
+                            SpawnSpaceExplosion(target.Root.transform.position, scale: 2.8f, isBossExplosion: true);
+                            target.Root.SetActive(false);
                         }
                         CosmicActMechanicsRules.RegisterFreighterLost(ActiveCosmicMechanicState, 1);
                         PushCommanderRadio(
                             TLocal("COMBOIO CIVIL", "CIVILIAN CONVOY"),
                             TLocal(
-                                $"Perdemos {f.LabelPt}! Restam {ActiveCosmicMechanicState.ProtectedFreightersAlive}/{ActiveCosmicMechanicState.ProtectedFreightersTotal} cargueiros ({ActiveCosmicMechanicState.RefugeesSaved} refugiados).",
-                                $"We lost {f.LabelEn}! {ActiveCosmicMechanicState.ProtectedFreightersAlive}/{ActiveCosmicMechanicState.ProtectedFreightersTotal} freighters left ({ActiveCosmicMechanicState.RefugeesSaved} refugees)."),
+                                $"Perdemos {target.LabelPt}! Restam {ActiveCosmicMechanicState.ProtectedFreightersAlive}/{ActiveCosmicMechanicState.ProtectedFreightersTotal} cargueiros ({ActiveCosmicMechanicState.RefugeesSaved} refugiados).",
+                                $"We lost {target.LabelEn}! {ActiveCosmicMechanicState.ProtectedFreightersAlive}/{ActiveCosmicMechanicState.ProtectedFreightersTotal} freighters left ({ActiveCosmicMechanicState.RefugeesSaved} refugees)."),
                             "#FF4B64", 6.0f);
                     }
                 }
             }
             SyncAggregateFromFreighters(ActiveCosmicMechanicState);
+        }
+
+        private Vector3 FindNearestHostileWorldPosForFreighterDamage()
+        {
+            Vector3 fallback = SpaceOriginOffset + _storyArenaCenterLocal;
+            if (_fleetEngine == null || _cosmicFreighters.Count == 0) return fallback;
+            var agents = _fleetEngine.CurrentAgents;
+            if (agents == null) return fallback;
+
+            Vector3 freighterRef = fallback;
+            for (int i = 0; i < _cosmicFreighters.Count; i++)
+            {
+                if (_cosmicFreighters[i] != null && _cosmicFreighters[i].Alive)
+                {
+                    freighterRef = _cosmicFreighters[i].Root != null
+                        ? _cosmicFreighters[i].Root.transform.position
+                        : (SpaceOriginOffset + _cosmicFreighters[i].LocalPos);
+                    break;
+                }
+            }
+
+            int count = Mathf.Min(_fleetEngine.AgentCount, agents.Length);
+            float bestSq = float.MaxValue;
+            Vector3 best = fallback;
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                float dSq = (wp - freighterRef).sqrMagnitude;
+                if (dSq < bestSq)
+                {
+                    bestSq = dSq;
+                    best = wp;
+                }
+            }
+            return best;
         }
 
         private void DistributeFreighterShieldRegen(float totalRegen)
@@ -1058,45 +1185,67 @@ namespace PlanetDiscover.Presentation
             MothershipDefenseShield = state.ProtectedObjectiveShield;
         }
 
+        /// <summary>
+        /// Aplica redução de dano (Pilones Relé, Portais, Polaridade Dual, Estase) ANTES de subtrair o HP do chefe,
+        /// e no Ato VI drena o escudo regenerativo via <see cref="CosmicActMechanicsRules.DamageBossRegenShield"/>.
+        /// Evita bypass de golpe letal e mantém ambos os buffers da simulação 100% sincronizados.
+        /// </summary>
+        internal float ApplyCosmicBossPreDamageMitigation(
+            int agentIndex,
+            float rawDamage,
+            PolarityShieldMode shotPolarity = PolarityShieldMode.None)
+        {
+            if (rawDamage <= 0f || float.IsNaN(rawDamage) || float.IsInfinity(rawDamage))
+                return 0f;
+            var state = ActiveCosmicMechanicState;
+            if (state == null || _fleetEngine == null || !_storyBossAgentIndices.Contains(agentIndex))
+                return rawDamage;
+
+            float mult = CosmicActMechanicsRules.GetIncomingDamageMultiplier(state, shotPolarity);
+            float mitigated = rawDamage * mult;
+
+            if (state.Kind == CosmicActMechanicKind.WorldEaterThreePhases && state.BossRegenShieldRatio > 0f)
+            {
+                var agents = _fleetEngine.CurrentAgents;
+                float bossMaxHp = (agents != null && agentIndex >= 0 && agentIndex < _fleetEngine.AgentCount && agentIndex < agents.Length)
+                    ? Mathf.Max(1f, agents[agentIndex].MaxHealth)
+                    : 10000f;
+                float prevRatio = state.BossRegenShieldRatio;
+                mitigated = CosmicActMechanicsRules.DamageBossRegenShield(state, mitigated, bossMaxHp);
+                if (prevRatio > 0f && state.BossRegenShieldRatio <= 0f)
+                {
+                    if (agents != null && agentIndex >= 0 && agentIndex < agents.Length)
+                    {
+                        var ba = agents[agentIndex];
+                        Vector3 bossW = SpaceOriginOffset + new Vector3(ba.Position.X, ba.Position.Y, ba.Position.Z);
+                        SpawnUniqueRingWaveVfx(bossW, new Color(0.32f, 0.96f, 1.00f), 14f, 115f, 1.0f);
+                    }
+                    OnToastMessage?.Invoke(TLocal(
+                        "ESCUDO REGENERATIVO QUEBRADO! Dano direto no Devorador de Mundos!",
+                        "REGENERATING SHIELD SHATTERED! Direct hull damage to World-Eater!"));
+                }
+            }
+
+            return mitigated;
+        }
+
         private void SyncBossMechanicsAndDamageReduction(CosmicActMechanicRuntimeState state)
         {
             if (_fleetEngine == null || _storyBossAgentIndices.Count == 0) return;
 
             var agents = _fleetEngine.CurrentAgents;
-            while (_cosmicBossHpBaseline.Count < _storyBossAgentIndices.Count)
-                _cosmicBossHpBaseline.Add(-1f);
+            if (agents == null) return;
 
-            // Redução de dano enquanto Pilones Relé (Ato II) / Portais de Fenda (Ato VII) / Polaridade Dual (Ato VIII) / Estase (Ato X) estiverem ativos
-            PolarityShieldMode incomingAttackPolarity = state.Kind == CosmicActMechanicKind.DualPolarityWings
-                ? _lastDetectedPlayerAttackPolarity
-                : PolarityShieldMode.None;
-            float incomingMult = CosmicActMechanicsRules.GetIncomingDamageMultiplier(state, incomingAttackPolarity);
-            float restoreRatio = Mathf.Clamp01(1f - incomingMult);
-
+            // A redução de dano agora acontece de forma síncrona pré-dano em ApplyCosmicBossPreDamageMitigation!
             float hpSum = 0f, maxSum = 0f;
             for (int i = 0; i < _storyBossAgentIndices.Count; i++)
             {
                 int idx = _storyBossAgentIndices[i];
-                if (idx < 0 || idx >= _fleetEngine.AgentCount) continue;
+                if (idx < 0 || idx >= _fleetEngine.AgentCount || idx >= agents.Length) continue;
                 var a = agents[idx];
                 maxSum += a.MaxHealth;
-
                 if (a.Alive == 1)
-                {
-                    if (_cosmicBossHpBaseline[i] > 0f && a.Health < _cosmicBossHpBaseline[i] && restoreRatio > 0.01f)
-                    {
-                        float lost = _cosmicBossHpBaseline[i] - a.Health;
-                        float restore = lost * restoreRatio;
-                        a.Health = Mathf.Min(a.MaxHealth, a.Health + restore);
-                        agents[idx] = a;
-                    }
-                    _cosmicBossHpBaseline[i] = a.Health;
                     hpSum += a.Health;
-                }
-                else
-                {
-                    _cosmicBossHpBaseline[i] = 0f;
-                }
             }
 
             if (maxSum > 0.1f)
@@ -1112,9 +1261,10 @@ namespace PlanetDiscover.Presentation
                         ActiveCosmicStoryAct?.OpeningRadioSpeaker ?? "PONTE ANU",
                         ActiveCosmicMechanicHazardAlert,
                         "#FF3068", 5.5f);
-                    if (_storyBossAgentIndices[0] >= 0 && _storyBossAgentIndices[0] < _fleetEngine.AgentCount)
+                    int b0 = _storyBossAgentIndices[0];
+                    if (b0 >= 0 && b0 < _fleetEngine.AgentCount && b0 < agents.Length)
                     {
-                        var ba = _fleetEngine.CurrentAgents[_storyBossAgentIndices[0]];
+                        var ba = agents[b0];
                         Vector3 bossW = SpaceOriginOffset + new Vector3(ba.Position.X, ba.Position.Y, ba.Position.Z);
                         SpawnUniqueRingWaveVfx(bossW, new Color(1.00f, 0.24f, 0.56f), 12f, 110f, 1.15f);
                     }
@@ -1153,7 +1303,7 @@ namespace PlanetDiscover.Presentation
             {
                 float ang = i * (Mathf.PI * 0.5f) + 0.35f;
                 Vector3 pos = anchor + new Vector3(Mathf.Cos(ang) * 145f, ((i % 2) * 20f - 10f), Mathf.Sin(ang) * 145f);
-                SpawnArmadaFleetShip(
+                int agentIdx = SpawnArmadaFleetShip(
                     SpaceFleetFaction.HostileArchon,
                     i % 2 == 0 ? "ship_archon_void_scythe" : "ship_archon_lightning_lance",
                     pos,
@@ -1164,6 +1314,8 @@ namespace PlanetDiscover.Presentation
                     callsign: $"SWARM-{_cosmicLastSwarmWaveCount}-{i + 1}",
                     wingRole: BattleFleetWingRole.Vanguard,
                     hostileHpExtraMult: SpaceEnemyScalingRules.EvaluateStoryActHostileHpMult(ActiveCosmicStoryAct != null ? ActiveCosmicStoryAct.ActNumber : 6));
+                if (agentIdx >= 0)
+                    _storyTotalHostilesSpawned++;
                 SpawnUniqueRingWaveVfx(SpaceOriginOffset + pos, new Color(1.00f, 0.22f, 0.52f), 4f, 26f, 0.85f);
             }
         }
@@ -1197,35 +1349,116 @@ namespace PlanetDiscover.Presentation
             foreach (var rb in go.GetComponentsInChildren<Rigidbody>(true)) SafeDestroy(rb);
         }
 
-        private Material CreateUnlitEmissiveMaterial(Color c)
+        private GameObject InstantiateCosmicMechProp(
+            string resourcePath,
+            string objName,
+            Transform parent,
+            Vector3 localScale,
+            Color? fallbackTint = null)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Unlit")
-                  ?? Shader.Find("Unlit/Color")
-                  ?? Shader.Find("Sprites/Default")
-                  ?? (_litTemplate != null ? _litTemplate.shader : null);
+            var prefab = Resources.Load<GameObject>(resourcePath)
+                ?? Resources.Load<GameObject>("Models/SpaceProps/space_starmap_node");
+            if (prefab != null)
+            {
+                var go = Instantiate(prefab, parent);
+                go.name = objName;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = localScale;
+                StripPhysicsComponents(go);
+                // Preserva materiais PBR reais do FBX; apenas desliga sombras para não pesar em batalhas de frota
+                var renderers = go.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] == null) continue;
+                    renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderers[i].receiveShadows = false;
+                }
+                return go;
+            }
+
+            var fb = new GameObject(objName);
+            fb.transform.SetParent(parent, false);
+            fb.transform.localScale = localScale;
+            var mf = fb.AddComponent<MeshFilter>();
+            mf.sharedMesh = BuildSmoothStarSphereMesh("CosmicMechFallbackMesh", 12, 8);
+            var mr = fb.AddComponent<MeshRenderer>();
+            if (fallbackTint.HasValue)
+            {
+                Material m = CreateCosmicHoloRingMaterial(fallbackTint.Value, alpha: 0.90f, emissionPower: 1.8f);
+                if (m != null) mr.sharedMaterial = m;
+            }
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return fb;
+        }
+
+        private Material CreateCosmicHoloRingMaterial(Color c, float alpha, float emissionPower)
+        {
+            float safeAlpha = Mathf.Clamp01(alpha);
+            Shader sh = Shader.Find("PlanetDiscover/VFX/EnergyFresnel")
+                     ?? Shader.Find("PlanetDiscover/VFX/SpaceOrbitRibbon")
+                     ?? Shader.Find("PlanetDiscover/VFX/SacredGeometryField")
+                     ?? Shader.Find("Universal Render Pipeline/Unlit")
+                     ?? Shader.Find("Sprites/Default");
             if (sh == null) return null;
-            var mat = new Material(sh);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+
+            var mat = new Material(sh) { name = "Mat_CosmicMechHoloRing" };
+            if (mat.HasProperty("_NoiseTex"))
+            {
+                Texture2D noise = Resources.Load<Texture2D>("Textures/VFX/vfx_02_voronoi_energy")
+                    ?? Resources.Load<Texture2D>("Textures/VFX/vfx_02b_caustics_fine");
+                if (noise != null) mat.SetTexture("_NoiseTex", noise);
+            }
+            if (mat.HasProperty("_SacredTex"))
+            {
+                Texture2D sac = Resources.Load<Texture2D>("Textures/VFX/vfx_sacred_shield_mandala");
+                if (sac != null) mat.SetTexture("_SacredTex", sac);
+            }
+            if (mat.HasProperty("_RimColor"))
+                mat.SetColor("_RimColor", Color.Lerp(c, Color.white, 0.45f) * Mathf.Clamp(emissionPower, 1.0f, 3.6f));
+            if (mat.HasProperty("_EmissionPower"))
+                mat.SetFloat("_EmissionPower", Mathf.Clamp(emissionPower, 0.8f, 4.5f));
+            if (mat.HasProperty("_FresnelPower"))
+                mat.SetFloat("_FresnelPower", 2.1f);
+            if (mat.HasProperty("_PrimaryColor"))
+                mat.SetColor("_PrimaryColor", c * emissionPower);
+            if (mat.HasProperty("_AccentGoldColor"))
+                mat.SetColor("_AccentGoldColor", Color.Lerp(c, Color.white, 0.45f) * emissionPower);
+
+            ApplyTintToHoloMaterial(mat, c, safeAlpha);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 12;
             _cosmicMechOwnedMaterials.Add(mat);
             return mat;
         }
 
-        private static void ApplyMaterialSafe(GameObject go, Material mat)
+        private static void ApplyTintToHoloMaterial(Material mat, Color c, float alpha)
+        {
+            if (mat == null) return;
+            float safeAlpha = Mathf.Clamp01(alpha);
+            Color rgb = new Color(c.r, c.g, c.b, safeAlpha);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", rgb);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", rgb);
+            if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", Color.Lerp(c, Color.white, 0.45f) * 2.2f);
+            if (mat.HasProperty("_PrimaryColor")) mat.SetColor("_PrimaryColor", rgb * 2.0f);
+            if (mat.HasProperty("_Alpha")) mat.SetFloat("_Alpha", safeAlpha);
+        }
+
+        private static void ApplyMaterialToAllRenderers(GameObject go, Material mat)
         {
             if (go == null || mat == null) return;
-            var r = go.GetComponent<Renderer>();
-            if (r != null)
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
             {
-                r.sharedMaterial = mat;
+                var r = renderers[i];
+                if (r == null) continue;
+                int slotCount = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[slotCount];
+                for (int s = 0; s < slotCount; s++) mats[s] = mat;
+                r.sharedMaterials = mats;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
-        }
-
-        private static bool IsPortugueseLanguage()
-        {
-            return LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
         }
     }
 }

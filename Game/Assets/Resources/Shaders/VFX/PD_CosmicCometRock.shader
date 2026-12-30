@@ -13,6 +13,9 @@ Shader "PlanetDiscover/VFX/CosmicCometRock"
         _BumpScale ("Normal Strength", Range(0.0, 2.5)) = 1.45
         _TriplanarScale ("Triplanar Tiling", Float) = 1.65
         _FissurePulse ("Fissure Pulse Speed", Float) = 2.8
+        _Smoothness ("Obsidian Smoothness", Range(0.05, 0.98)) = 0.58
+        _Metallic ("Metallic Ore Content", Range(0.0, 1.0)) = 0.14
+        _AmbientStrength ("Deep Space Ambient Fill", Range(0.0, 0.5)) = 0.04
     }
 
     SubShader
@@ -46,6 +49,9 @@ Shader "PlanetDiscover/VFX/CosmicCometRock"
             float _BumpScale;
             float _TriplanarScale;
             float _FissurePulse;
+            half _Smoothness;
+            half _Metallic;
+            half _AmbientStrength;
         CBUFFER_END
         ENDHLSL
 
@@ -60,23 +66,28 @@ Shader "PlanetDiscover/VFX/CosmicCometRock"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _LIGHT_LAYERS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
-                float3 normalOS : NORMAL;
-                float2 uv : TEXCOORD0;
+                float3 normalOS   : NORMAL;
+                float2 uv         : TEXCOORD0;
             };
 
             struct Varyings
             {
                 float4 positionHCS : SV_POSITION;
-                float3 posOS : TEXCOORD0;
-                float3 normalOS : TEXCOORD1;
-                float3 normalWS : TEXCOORD2;
-                float3 viewDirWS : TEXCOORD3;
+                float3 posOS       : TEXCOORD0;
+                float3 normalOS    : TEXCOORD1;
+                float3 normalWS    : TEXCOORD2;
+                float3 viewDirWS   : TEXCOORD3;
+                float3 posWS       : TEXCOORD4;
             };
 
             half3 SampleTriplanarRGB(TEXTURE2D_PARAM(tex, samp), float3 p, float3 w)
@@ -95,15 +106,53 @@ Shader "PlanetDiscover/VFX/CosmicCometRock"
                 return cx * (half)w.x + cy * (half)w.y + cz * (half)w.z;
             }
 
+            // Physically-based energy-conserving Cook-Torrance GGX direct light evaluation
+            half3 EvalGGXLight(Light light, float3 nWS, float3 vWS, half3 albedo, half metallic, float roughness)
+            {
+                float3 lDir = normalize(light.direction + float3(0.0, 1e-5, 0.0));
+                float ndotl = saturate(dot(nWS, lDir));
+                if (ndotl <= 0.0) return half3(0.0h, 0.0h, 0.0h);
+
+                float ndotv = max(1e-4, saturate(dot(nWS, vWS)));
+                float3 hVec = normalize(lDir + vWS + float3(0.0, 1e-5, 0.0));
+                float ndoth = saturate(dot(nWS, hVec));
+                float vdoth = saturate(dot(vWS, hVec));
+
+                float alpha = roughness * roughness;
+                float alpha2 = max(1e-5, alpha * alpha);
+                float denom = ndoth * ndoth * (alpha2 - 1.0) + 1.0;
+                float D = alpha2 / max(1e-5, PI * denom * denom);
+
+                float k = (roughness + 1.0);
+                k = (k * k) * 0.125;
+                float Gv = ndotv / (ndotv * (1.0 - k) + k);
+                float Gl = ndotl / (ndotl * (1.0 - k) + k);
+                float G = Gv * Gl;
+
+                half3 F0 = lerp(half3(0.04h, 0.04h, 0.04h), albedo, metallic);
+                half fPow = pow(max(1.0h - (half)vdoth, 0.0001h), 5.0h);
+                half3 F = F0 + (1.0h - F0) * fPow;
+
+                float specScale = min((D * G) / max(1e-4, 4.0 * ndotv * ndotl), 16.0);
+                half3 spec = F * (half)specScale;
+                half3 kD = (1.0h - F) * (1.0h - metallic);
+                half3 diff = kD * albedo * (half)INV_PI;
+
+                float atten = light.distanceAttenuation * light.shadowAttenuation;
+                half3 radiance = (half3)light.color * (half)(atten * ndotl);
+                return (diff + spec) * 3.14159265h * radiance;
+            }
+
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
                 OUT.positionHCS = TransformWorldToHClip(posWS);
                 OUT.posOS = IN.positionOS.xyz;
-                OUT.normalOS = normalize(IN.normalOS);
-                OUT.normalWS = normalize(TransformObjectToWorldNormal(IN.normalOS));
+                OUT.normalOS = normalize(IN.normalOS + float3(0.0, 1e-5, 0.0));
+                OUT.normalWS = normalize(TransformObjectToWorldNormal(IN.normalOS) + float3(0.0, 1e-5, 0.0));
                 OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
+                OUT.posWS = posWS;
                 return OUT;
             }
 
@@ -114,42 +163,60 @@ Shader "PlanetDiscover/VFX/CosmicCometRock"
                 triW /= max(triW.x + triW.y + triW.z, 0.0001);
                 float3 p = IN.posOS * _TriplanarScale;
 
-                // Seamless charred black obsidian volcanic stone (zero UV seams on tumbling rock!)
+                // Seamless charred black obsidian volcanic stone (zero UV seams on tumbling rock)
                 half3 rockTex = SampleTriplanarRGB(TEXTURE2D_ARGS(_BaseMap, sampler_BaseMap), p, triW);
                 half fissure = SampleTriplanarR(TEXTURE2D_ARGS(_FissureMap, sampler_FissureMap), p, triW);
 
-                // Platform-safe URP UnpackNormal (DXT5nm/BC5/RGB) rotated cleanly with tumbling rock
-                half3 nx = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.yz));
-                half3 ny = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.xz));
-                half3 nz = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.xy));
-                float3 pertOS = normalize(nOS
-                    + float3(0.0, nx.y, nx.x) * (triW.x * _BumpScale * 0.45)
-                    + float3(ny.x, 0.0, ny.y) * (triW.y * _BumpScale * 0.45)
-                    + float3(nz.x, nz.y, 0.0) * (triW.z * _BumpScale * 0.45));
-                float3 nWS = normalize(TransformObjectToWorldNormal(pertOS));
+                // Sign-safe Whiteout triplanar normal blending aligned strictly with each sample plane's UV axes
+                half3 tnx = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.yz), _BumpScale);
+                half3 tny = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.xz), _BumpScale);
+                half3 tnz = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, p.xy), _BumpScale);
+
+                float3 tx = float3(tnx.x + nOS.y, tnx.y + nOS.z, abs(tnx.z) * nOS.x); // plane yz -> (y, z, x)
+                float3 ty = float3(tny.x + nOS.x, tny.y + nOS.z, abs(tny.z) * nOS.y); // plane xz -> (x, z, y)
+                float3 tz = float3(tnz.x + nOS.x, tnz.y + nOS.y, abs(tnz.z) * nOS.z); // plane xy -> (x, y, z)
+                float3 pertOS = normalize(tx.zxy * triW.x + ty.xzy * triW.y + tz.xyz * triW.z + float3(0.0, 0.0, 1e-5));
+
+                float3 nWS = normalize(TransformObjectToWorldNormal(pertOS) + float3(0.0, 1e-5, 0.0));
                 float3 vWS = normalize(IN.viewDirWS);
 
-                // Crisp volcanic lighting + glossy obsidian specular glints
-                Light mainLight = GetMainLight();
-                float3 lDir = normalize(mainLight.direction);
-                half ndl = saturate((half)dot(nWS, lDir));
-                float3 halfVec = normalize(lDir + vWS);
-                half spec = pow(max(saturate((half)dot(nWS, halfVec)), 0.0001h), 38.0h) * 0.55h;
-
                 half3 albedo = rockTex * _BaseColor.rgb;
-                half3 litRock = albedo * (0.28h + ndl * 1.15h * half3(mainLight.color)) + half3(0.45h, 0.55h, 0.72h) * spec;
+                float roughness = clamp(1.0 - (float)_Smoothness, 0.045, 0.98);
+
+                // Direct GGX PBR lighting from main solar light + deep-space low ambient (0.04 default)
+                Light mainLight = GetMainLight();
+                half3 litRock = albedo * _AmbientStrength + EvalGGXLight(mainLight, nWS, vWS, albedo, _Metallic, roughness);
+
+                #if defined(_ADDITIONAL_LIGHTS)
+                uint pixelLightCount = GetAdditionalLightsCount();
+                #if USE_CLUSTER_LIGHT_LOOP
+                InputData inputData = (InputData)0;
+                inputData.positionWS = IN.posWS;
+                inputData.normalWS = nWS;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionHCS.xy);
+                #endif
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    Light addLight = GetAdditionalLight(lightIndex, IN.posWS);
+                    #ifdef _LIGHT_LAYERS
+                    if (IsMatchingLightLayer(addLight.layerMask, GetMeshRenderingLayer()))
+                    #endif
+                    {
+                        litRock += EvalGGXLight(addLight, nWS, vWS, albedo, _Metallic, roughness);
+                    }
+                LIGHT_LOOP_END
+                #endif
 
                 // Incandescent magma/plasma fissures pulsing through the black rock cracks
                 float pulse = 0.78 + 0.22 * sin(_Time.y * _FissurePulse + (IN.posOS.x + IN.posOS.y + IN.posOS.z) * 5.0);
                 half3 fissureGlow = _FissureColor.rgb * pow(max(fissure, 0.0001h), 1.35h) * (half)(1.65 * pulse);
 
-                // Leading bow-shock thermal ablation: front face heading into velocity burns incandescent!
-                float3 velDir = length(_VelocityDirWS.xyz) > 0.01 ? normalize(_VelocityDirWS.xyz) : float3(0, 0, 1);
+                // Leading bow-shock thermal ablation: front face heading into velocity burns incandescent
+                float3 velDir = length(_VelocityDirWS.xyz) > 0.01 ? normalize(_VelocityDirWS.xyz) : float3(0.0, 0.0, 1.0);
                 half bowFacing = saturate((half)dot(nWS, velDir));
                 half bowHeat = pow(max(bowFacing, 0.0001h), 2.4h) * (0.55h + 0.75h * fissure);
                 half3 bowGlow = _BowShockColor.rgb * bowHeat * (half)(0.85 + 0.15 * sin(_Time.y * 19.0));
 
-                // Luminous Fresnel silhouette rim so the jet-black rock always pops against deep space
+                // Luminous Fresnel silhouette rim so the jet-black rock pops cleanly against deep space
                 half ndv = saturate((half)dot(nWS, vWS));
                 half fresnel = pow(max(1.0h - ndv, 0.0001h), 2.8h);
                 half3 rimGlow = _RimColor.rgb * fresnel * (0.65h + 0.45h * bowFacing);

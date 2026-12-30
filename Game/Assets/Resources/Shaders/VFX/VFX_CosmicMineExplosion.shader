@@ -7,6 +7,7 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
         _Displacement ("Organic Billow Displacement", Range(0.0, 0.55)) = 0.24
         _SwirlSpeed ("Plasma Swirl Speed", Float) = 2.6
         _Intensity ("HDR Ignition Brightness", Range(0.5, 4.0)) = 2.15
+        _EdgeSoftness ("Fresnel Silhouette Edge Softness", Range(0.05, 0.65)) = 0.26
         _Alpha ("Global Alpha", Range(0.0, 1.0)) = 1.0
     }
 
@@ -37,17 +38,17 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
             struct Attributes
             {
                 float4 positionOS : POSITION;
-                float3 normalOS : NORMAL;
+                float3 normalOS   : NORMAL;
             };
 
             struct Varyings
             {
                 float4 positionHCS : SV_POSITION;
-                float3 posOS : TEXCOORD0;
-                float3 normalOS : TEXCOORD1;
-                float3 normalWS : TEXCOORD2;
-                float3 viewDirWS : TEXCOORD3;
-                float camInside : TEXCOORD4;
+                float3 posOS       : TEXCOORD0;
+                float3 normalOS    : TEXCOORD1;
+                float3 normalWS    : TEXCOORD2;
+                float3 viewDirWS   : TEXCOORD3;
+                float  camInside   : TEXCOORD4;
             };
 
             TEXTURE2D(_NoiseTex);
@@ -59,6 +60,7 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
                 float _Displacement;
                 float _SwirlSpeed;
                 half _Intensity;
+                half _EdgeSoftness;
                 half _Alpha;
             CBUFFER_END
 
@@ -121,7 +123,12 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
                 float3 nWS = normalize(IN.normalWS);
                 float3 vWS = normalize(IN.viewDirWS);
                 float rawNdv = dot(nWS, vWS);
-                if (IN.camInside < 0.5 && rawNdv < 0.0) discard;
+
+                // Smooth Fresnel silhouette fade replaces the hard rawNdv < 0 discard cliff on displaced billowing lobes
+                half edgeSoft = max(0.05h, _EdgeSoftness);
+                half frontFade = (IN.camInside > 0.5)
+                    ? 1.0h
+                    : smoothstep(-edgeSoft * 0.35h, edgeSoft, (half)rawNdv);
                 half ndv = saturate((half)abs(rawNdv));
                 half rim = pow(max(1.0h - ndv, 0.0001h), 2.3h);
 
@@ -131,7 +138,7 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
                 float stagger = ((float)turb - 0.5) * 0.26 + ((float)rim - 0.35) * 0.14;
                 float localAge = saturate(p * 1.14 - 0.06 + stagger * (1.0 - smoothstep(0.84, 0.98, p)));
 
-                // Exact chromatic singularity progression requested:
+                // Exact chromatic singularity progression preserved:
                 // 0.00..0.24: Blazing Crimson Red (with hot white-scarlet core cracks)
                 // 0.24..0.50: Toxic Emerald Green transmutation
                 // 0.50..0.72: Electric Ultraviolet Purple
@@ -164,7 +171,7 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
                 half lateCoreMask = smoothstep(0.08h, 0.42h, ndv);
                 half finalFade = 1.0h - (half)smoothstep(0.90, 1.0, p);
                 half edgeErode = lerp(bodyMask, lateCoreMask, (half)smoothstep(0.74, 0.90, p));
-                half alpha = saturate(edgeErode * (0.76h + 0.24h * turb) * finalFade * _Alpha);
+                half alpha = saturate(edgeErode * frontFade * (0.76h + 0.24h * turb) * finalFade * _Alpha);
 
                 return half4(finalRgb, alpha);
             }

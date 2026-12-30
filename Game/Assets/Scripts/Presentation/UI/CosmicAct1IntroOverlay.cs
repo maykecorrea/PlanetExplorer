@@ -61,6 +61,8 @@ namespace PlanetDiscover.Presentation.UI
         private float _dialogueMinAdvanceTimer;
         private Action _onDialogueFinished;
         private bool _dialogueActive;
+        private string _heroDisplayName;
+        private bool _settingsSubscribed;
 
         public bool IsMissionModalOpen => _missionModalBackdrop != null && _missionModalBackdrop.style.display == DisplayStyle.Flex;
         public bool IsDialogueActive => _dialogueActive;
@@ -585,11 +587,9 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        public void StartInSpaceDialogue(string heroDisplayName, Action onFinished)
+        private void BuildDialogueLines()
         {
-            EnsureDocumentBuilt();
-            RefreshLocalizedTexts();
-            string hero = string.IsNullOrWhiteSpace(heroDisplayName) ? "KAEL" : heroDisplayName.Trim().ToUpperInvariant();
+            string hero = string.IsNullOrWhiteSpace(_heroDisplayName) ? "KAEL" : _heroDisplayName.Trim().ToUpperInvariant();
             _dialogueLines = new[]
             {
                 (T("PONTE DA NAVE-MÃE ANU", "ANU MOTHERSHIP BRIDGE"),
@@ -603,14 +603,54 @@ namespace PlanetDiscover.Presentation.UI
                  new Color(1.00f, 0.84f, 0.34f, 1f),
                  CaptainExpressionKind.Idle)
             };
+        }
+
+        private void SubscribeSettings()
+        {
+            if (_settingsSubscribed) return;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
+            _settingsSubscribed = true;
+        }
+
+        private void UnsubscribeSettings()
+        {
+            if (!_settingsSubscribed) return;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            _settingsSubscribed = false;
+        }
+
+        private void HandleSettingsChanged()
+        {
+            if (!IsAnyOverlayActive) return;
+            RefreshLocalizedTexts();
+            if (_dialogueActive)
+            {
+                BuildDialogueLines();
+                ShowCurrentDialogueLine(resetTimers: false);
+            }
+        }
+
+        private void OnEnable()
+        {
+            SubscribeSettings();
+        }
+
+        public void StartInSpaceDialogue(string heroDisplayName, Action onFinished)
+        {
+            EnsureDocumentBuilt();
+            SubscribeSettings();
+            RefreshLocalizedTexts();
+            _heroDisplayName = heroDisplayName;
+            BuildDialogueLines();
             _dialogueIndex = 0;
             _dialogueActive = true;
             _onDialogueFinished = onFinished;
             InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.IntroDialogue);
-            ShowCurrentDialogueLine();
+            ShowCurrentDialogueLine(resetTimers: true);
         }
 
-        private void ShowCurrentDialogueLine()
+        private void ShowCurrentDialogueLine(bool resetTimers = true)
         {
             if (_dialogueLines == null || _dialogueIndex < 0 || _dialogueIndex >= _dialogueLines.Length)
             {
@@ -659,8 +699,11 @@ namespace PlanetDiscover.Presentation.UI
             SetBorder(_dialogueBar, 2f, line.Accent);
             _dialogueText.text = line.Text;
             _dialogueBar.style.display = DisplayStyle.Flex;
-            _dialogueMinAdvanceTimer = 0.55f;
-            _dialogueLineTimer = _dialogueIndex == 0 ? 3.2f : 2.4f;
+            if (resetTimers)
+            {
+                _dialogueMinAdvanceTimer = 0.55f;
+                _dialogueLineTimer = _dialogueIndex == 0 ? 3.2f : 2.4f;
+            }
         }
 
         private void AdvanceDialogue()
@@ -708,11 +751,13 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDisable()
         {
+            UnsubscribeSettings();
             HideAll();
         }
 
         private void OnDestroy()
         {
+            UnsubscribeSettings();
             InvulnerabilityGuard.Release(InvulnerableOwnerId);
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
             if (_panelSettings != null)

@@ -51,6 +51,11 @@ namespace PlanetDiscover.Presentation.UI
         private Action _onOpenFleetBuilder;
 
         private VisualElement _backdrop;
+        private Label _kickerLbl;
+        private Label _titleLbl;
+        private Label _anuHdrLbl;
+        private Label _archonHdrLbl;
+        private Button _fleetBtn;
         private Label _progressPill;
         private ScrollView _actsScroll;
 
@@ -70,6 +75,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private string _selectedActId = CosmicStoryCampaignCatalog.Act1Id;
         private bool _built;
+        private bool _settingsSubscribed;
 
         public bool IsOpen => _built && _backdrop != null && _backdrop.style.display == DisplayStyle.Flex;
 
@@ -105,18 +111,33 @@ namespace PlanetDiscover.Presentation.UI
             EnsureBuilt();
             if (_backdrop == null) return;
 
+            SubscribeSettings();
             bool devAll = DevModeController.IsDevModeEnabled;
             var acts = CosmicStoryCampaignCatalog.GetAllActsWithExtended();
-            _selectedActId = acts[0].ActId;
-            if (_session?.CosmicStory != null)
+            if (acts != null && acts.Count > 0)
             {
+                bool hasValidSelection = false;
                 for (int i = 0; i < acts.Count; i++)
                 {
-                    if (!_session.CosmicStory.IsActCompleted(acts[i].ActId)
-                        && CosmicStoryCampaignCatalog.IsActUnlocked(_session.CosmicStory, acts[i].ActId, devAll))
+                    if (string.Equals(acts[i].ActId, _selectedActId, StringComparison.OrdinalIgnoreCase))
                     {
-                        _selectedActId = acts[i].ActId;
+                        hasValidSelection = true;
                         break;
+                    }
+                }
+                if (!hasValidSelection)
+                    _selectedActId = acts[0].ActId;
+
+                if (_session?.CosmicStory != null)
+                {
+                    for (int i = 0; i < acts.Count; i++)
+                    {
+                        if (!_session.CosmicStory.IsActCompleted(acts[i].ActId)
+                            && CosmicStoryCampaignCatalog.IsActUnlocked(_session.CosmicStory, acts[i].ActId, devAll))
+                        {
+                            _selectedActId = acts[i].ActId;
+                            break;
+                        }
                     }
                 }
             }
@@ -130,11 +151,42 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Hide()
         {
+            UnsubscribeSettings();
             if (_backdrop != null)
             {
                 UIInputBlocker.UnregisterPickArea(_backdrop);
                 _backdrop.style.display = DisplayStyle.None;
             }
+        }
+
+        private void OnEnable()
+        {
+            if (IsOpen) SubscribeSettings();
+        }
+
+        private void OnDisable()
+        {
+            UnsubscribeSettings();
+        }
+
+        private void SubscribeSettings()
+        {
+            if (_settingsSubscribed) return;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
+            _settingsSubscribed = true;
+        }
+
+        private void UnsubscribeSettings()
+        {
+            if (!_settingsSubscribed) return;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            _settingsSubscribed = false;
+        }
+
+        private void HandleSettingsChanged()
+        {
+            if (IsOpen) RefreshAll();
         }
 
         private void Update()
@@ -147,6 +199,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            UnsubscribeSettings();
             Hide();
             if (_backdrop != null) _backdrop.RemoveFromHierarchy();
             if (_standaloneDocGo != null) Destroy(_standaloneDocGo);
@@ -215,12 +268,12 @@ namespace PlanetDiscover.Presentation.UI
             bar.AddToClassList("cstory-topbar");
 
             var left = new VisualElement();
-            var kicker = new Label(T("CAMPANHA ESPACIAL · BATALHAS DE TIMES", "SPACE CAMPAIGN · TEAM FLEET BATTLES"));
-            kicker.AddToClassList("cstory-kicker");
-            var title = new Label(T("MODO HISTÓRIA CÓSMICO · GUERRA DE ANU", "COSMIC STORY MODE · WAR OF ANU"));
-            title.AddToClassList("cstory-title");
-            left.Add(kicker);
-            left.Add(title);
+            _kickerLbl = new Label(T("CAMPANHA ESPACIAL · BATALHAS DE TIMES", "SPACE CAMPAIGN · TEAM FLEET BATTLES"));
+            _kickerLbl.AddToClassList("cstory-kicker");
+            _titleLbl = new Label(T("MODO HISTÓRIA CÓSMICO · GUERRA DE ANU", "COSMIC STORY MODE · WAR OF ANU"));
+            _titleLbl.AddToClassList("cstory-title");
+            left.Add(_kickerLbl);
+            left.Add(_titleLbl);
             bar.Add(left);
 
             var right = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
@@ -311,10 +364,10 @@ namespace PlanetDiscover.Presentation.UI
             var anuHdrRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 4 } };
             var anuIcon = CosmicUi.CreateInlineImageIcon(IconFactionAnuPath, 18f, "cstory_anu_icon");
             if (anuIcon != null) { anuIcon.style.marginRight = 6; anuHdrRow.Add(anuIcon); }
-            var anuHdr = new Label(T("TIME ALIANÇA ANU (SUA FROTA + ALIADOS)", "TEAM ANU ALLIANCE (YOUR FLEET + ALLIES)"));
-            anuHdr.AddToClassList("cstory-team-hdr");
-            anuHdr.style.marginBottom = 0;
-            anuHdrRow.Add(anuHdr);
+            _anuHdrLbl = new Label(T("TIME ALIANÇA ANU (SUA FROTA + ALIADOS)", "TEAM ANU ALLIANCE (YOUR FLEET + ALLIES)"));
+            _anuHdrLbl.AddToClassList("cstory-team-hdr");
+            _anuHdrLbl.style.marginBottom = 0;
+            anuHdrRow.Add(_anuHdrLbl);
             _anuTeamList = new VisualElement();
             anuBox.Add(anuHdrRow);
             anuBox.Add(_anuTeamList);
@@ -325,11 +378,11 @@ namespace PlanetDiscover.Presentation.UI
             var arcHdrRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 4 } };
             var arcIcon = CosmicUi.CreateInlineImageIcon(IconFactionArchonPath, 18f, "cstory_archon_icon");
             if (arcIcon != null) { arcIcon.style.marginRight = 6; arcHdrRow.Add(arcIcon); }
-            var arcHdr = new Label(T("TIME ARMADA ARCONTE (ONDAS & CHEFES)", "TEAM ARCHON ARMADA (WAVES & BOSSES)"));
-            arcHdr.AddToClassList("cstory-team-hdr");
-            arcHdr.AddToClassList("cstory-team-hdr--archon");
-            arcHdr.style.marginBottom = 0;
-            arcHdrRow.Add(arcHdr);
+            _archonHdrLbl = new Label(T("TIME ARMADA ARCONTE (ONDAS & CHEFES)", "TEAM ARCHON ARMADA (WAVES & BOSSES)"));
+            _archonHdrLbl.AddToClassList("cstory-team-hdr");
+            _archonHdrLbl.AddToClassList("cstory-team-hdr--archon");
+            _archonHdrLbl.style.marginBottom = 0;
+            arcHdrRow.Add(_archonHdrLbl);
             _archonTeamList = new VisualElement();
             arcBox.Add(arcHdrRow);
             arcBox.Add(_archonTeamList);
@@ -353,14 +406,15 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_onOpenFleetBuilder != null)
             {
-                var fleetBtn = new Button(() =>
+                _fleetBtn = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
+                    _onClose?.Invoke();
                     Hide();
                     _onOpenFleetBuilder?.Invoke();
                 }) { text = T("MONTAR FROTA NO HANGAR", "ASSEMBLE HANGAR FLEET") };
-                fleetBtn.AddToClassList("cstory-secondary-btn");
-                footer.Add(fleetBtn);
+                _fleetBtn.AddToClassList("cstory-secondary-btn");
+                footer.Add(_fleetBtn);
             }
 
             _startActBtn = new Button(() =>
@@ -390,18 +444,30 @@ namespace PlanetDiscover.Presentation.UI
             var acts = CosmicStoryCampaignCatalog.GetAllActsWithExtended();
             var prog = _session?.CosmicStory;
 
+            if (_kickerLbl != null)
+                _kickerLbl.text = T("CAMPANHA ESPACIAL · BATALHAS DE TIMES", "SPACE CAMPAIGN · TEAM FLEET BATTLES");
+            if (_titleLbl != null)
+                _titleLbl.text = T("MODO HISTÓRIA CÓSMICO · GUERRA DE ANU", "COSMIC STORY MODE · WAR OF ANU");
+            if (_anuHdrLbl != null)
+                _anuHdrLbl.text = T("TIME ALIANÇA ANU (SUA FROTA + ALIADOS)", "TEAM ANU ALLIANCE (YOUR FLEET + ALLIES)");
+            if (_archonHdrLbl != null)
+                _archonHdrLbl.text = T("TIME ARMADA ARCONTE (ONDAS & CHEFES)", "TEAM ARCHON ARMADA (WAVES & BOSSES)");
+            if (_fleetBtn != null)
+                _fleetBtn.text = T("MONTAR FROTA NO HANGAR", "ASSEMBLE HANGAR FLEET");
             if (_closeBtn != null)
                 CosmicUi.SetButtonIconAndText(_closeBtn, IconClosePath, T("FECHAR [ESC]", "CLOSE [ESC]"), 15f, 5f);
 
             int doneCount = 0;
-            for (int i = 0; i < acts.Count; i++)
+            int totalActs = acts != null ? acts.Count : 0;
+            for (int i = 0; i < totalActs; i++)
                 if (prog != null && prog.IsActCompleted(acts[i].ActId)) doneCount++;
-            _progressPill.text = T($"ATOS CONCLUÍDOS: {doneCount} / {acts.Count}", $"ACTS CLEARED: {doneCount} / {acts.Count}");
+            _progressPill.text = T($"ATOS CONCLUÍDOS: {doneCount} / {totalActs}", $"ACTS CLEARED: {doneCount} / {totalActs}");
 
             _actsScroll.Clear();
-            for (int i = 0; i < acts.Count; i++)
+            for (int i = 0; i < totalActs; i++)
             {
                 var act = acts[i];
+                if (act == null) continue;
                 bool completed = prog != null && prog.IsActCompleted(act.ActId);
                 bool unlocked = CosmicStoryCampaignCatalog.IsActUnlocked(prog, act.ActId, devAll);
                 bool selected = string.Equals(_selectedActId, act.ActId, StringComparison.OrdinalIgnoreCase);
@@ -440,7 +506,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 var name = new Label(T(act.TitlePt, act.TitleEn));
                 name.AddToClassList("cstory-act-name");
-                var sec = new Label($"{T(act.SectorNamePt, act.SectorNameEn)} · {act.Waves.Count} {T("Ondas", "Waves")} · {mechBadge}");
+                int waveCount = act.Waves != null ? act.Waves.Count : 0;
+                var sec = new Label($"{T(act.SectorNamePt, act.SectorNameEn)} · {waveCount} {T("Ondas", "Waves")} · {mechBadge}");
                 sec.AddToClassList("cstory-act-sector");
 
                 btn.Add(codeRow);
@@ -450,6 +517,27 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var cur = CosmicStoryCampaignCatalog.GetAct(_selectedActId);
+            if (cur == null && totalActs > 0)
+                cur = acts[0];
+            if (cur == null)
+            {
+                _dosTitleLbl.text = string.Empty;
+                _dosSectorLbl.text = string.Empty;
+                if (_dosMechanicBadgeLbl != null) _dosMechanicBadgeLbl.text = string.Empty;
+                if (_dosMechanicSummaryLbl != null) _dosMechanicSummaryLbl.text = string.Empty;
+                if (_dosPrereqLbl != null) _dosPrereqLbl.text = string.Empty;
+                _dosBriefingLbl.text = string.Empty;
+                _dosRadioLbl.text = string.Empty;
+                _anuTeamList.Clear();
+                _archonTeamList.Clear();
+                _rewardsChipsRow.Clear();
+                _rewardsLbl.text = string.Empty;
+                _rewardsLbl.style.display = DisplayStyle.None;
+                _startActBtn.SetEnabled(false);
+                return;
+            }
+            _selectedActId = cur.ActId;
+
             bool curUnlocked = CosmicStoryCampaignCatalog.IsActUnlocked(prog, cur.ActId, devAll);
             _dosTitleLbl.text = $"{cur.CodeLabel} — {T(cur.TitlePt, cur.TitleEn)}";
             _dosSectorLbl.text = $"{T(cur.SectorNamePt, cur.SectorNameEn)} · {T("Frota Rec.", "Rec. Fleet")}: {cur.RecommendedFleetSize} {T("naves", "ships")} ({cur.RecommendedFleetPower:N0} {T("Poder", "Power")})";
@@ -503,41 +591,51 @@ namespace PlanetDiscover.Presentation.UI
             if (deployedFleet.Count > 6)
                 AddTeamLine(_anuTeamList, $"   • +{deployedFleet.Count - 6} ...");
 
-            for (int i = 0; i < cur.InitialAlliedTeam.Count; i++)
+            if (cur.InitialAlliedTeam != null)
             {
-                var e = cur.InitialAlliedTeam[i];
-                var d = PlayableShipCatalog.Get(e.ShipCatalogId);
-                string allyName = d != null ? T(d.NamePt, d.NameEn) : e.ShipCatalogId;
-                AddTeamPortraitLine(_anuTeamList, d?.PortraitResourcePath,
-                    $"{e.Count}x {allyName} (ANU NPC)", isArchon: false);
+                for (int i = 0; i < cur.InitialAlliedTeam.Count; i++)
+                {
+                    var e = cur.InitialAlliedTeam[i];
+                    if (e == null) continue;
+                    var d = PlayableShipCatalog.Get(e.ShipCatalogId);
+                    string allyName = d != null ? T(d.NamePt, d.NameEn) : e.ShipCatalogId;
+                    AddTeamPortraitLine(_anuTeamList, d?.PortraitResourcePath,
+                        $"{e.Count}x {allyName} (ANU NPC)", isArchon: false);
+                }
             }
 
             // Time Arconte com retratos inimigos `Enemies/*` (fallback ao catálogo de naves)
             _archonTeamList.Clear();
-            for (int w = 0; w < cur.Waves.Count; w++)
+            if (cur.Waves != null)
             {
-                var wave = cur.Waves[w];
-                AddTeamLine(_archonTeamList, T($"— ONDA {wave.WaveIndex}/{cur.Waves.Count} —", $"— WAVE {wave.WaveIndex}/{cur.Waves.Count} —"));
-                for (int h = 0; h < wave.HostileShips.Count; h++)
+                for (int w = 0; w < cur.Waves.Count; w++)
                 {
-                    var hs = wave.HostileShips[h];
-                    var d = PlayableShipCatalog.Get(hs.ShipCatalogId);
-                    string enemyArt = ResolveArchonPortraitPath(d, hs.IsBoss);
-                    string bossTag = hs.IsBoss ? $" ★ BOSS ({T(hs.BossTitlePt, hs.BossTitleEn)})" : "";
-                    string enemyName = d != null ? T(d.NamePt, d.NameEn) : hs.ShipCatalogId;
-                    AddTeamPortraitLine(_archonTeamList, enemyArt,
-                        $"{hs.Count}x {enemyName}{bossTag}", isArchon: true);
+                    var wave = cur.Waves[w];
+                    if (wave == null) continue;
+                    AddTeamLine(_archonTeamList, T($"— ONDA {wave.WaveIndex}/{cur.Waves.Count} —", $"— WAVE {wave.WaveIndex}/{cur.Waves.Count} —"));
+                    if (wave.HostileShips == null) continue;
+                    for (int h = 0; h < wave.HostileShips.Count; h++)
+                    {
+                        var hs = wave.HostileShips[h];
+                        if (hs == null) continue;
+                        var d = PlayableShipCatalog.Get(hs.ShipCatalogId);
+                        string enemyArt = ResolveArchonPortraitPath(d, hs.IsBoss);
+                        string bossTag = hs.IsBoss ? $" ★ BOSS ({T(hs.BossTitlePt, hs.BossTitleEn)})" : "";
+                        string enemyName = d != null ? T(d.NamePt, d.NameEn) : hs.ShipCatalogId;
+                        AddTeamPortraitLine(_archonTeamList, enemyArt,
+                            $"{hs.Count}x {enemyName}{bossTag}", isArchon: true);
+                    }
                 }
             }
 
-            // Recompensas com ícones PNG reais (res_metals, res_minerals, res_organic, Sovereign Coin)
+            // Recompensas com ícones PNG reais (res_metals, res_minerals, res_organic, Sovereign Coin, Crystal Dust)
             _rewardsChipsRow.Clear();
             AddRewardChip(_rewardsChipsRow, CosmicTheme.IconSovereignCoin3D, $"+{cur.RewardSovereigns:N0} SOB");
             AddRewardChip(_rewardsChipsRow, IconResMetalsPath, $"+{cur.RewardMetals} {T("Met", "Met")}");
             AddRewardChip(_rewardsChipsRow, IconResMineralsPath, $"+{cur.RewardMinerals} {T("Min", "Min")}");
             AddRewardChip(_rewardsChipsRow, IconResOrganicPath, $"+{cur.RewardOrganic} {T("Org", "Org")}");
             if (cur.RewardCrystalDust > 0)
-                AddRewardChip(_rewardsChipsRow, IconMissionPath, $"+{cur.RewardCrystalDust} {T("Pó", "Dust")}");
+                AddRewardChip(_rewardsChipsRow, CosmicTheme.IconCrystalDust, $"+{cur.RewardCrystalDust} {T("Pó", "Dust")}");
 
             string unlockedNames = "";
             if (cur.UnlockedShipCatalogIds != null)

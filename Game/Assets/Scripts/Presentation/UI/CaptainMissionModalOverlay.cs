@@ -31,6 +31,7 @@ namespace PlanetDiscover.Presentation.UI
         private const string IconCheckResource = "Textures/UI/Tutorial/icon_tut_check_ok";
         private const string IconDockResource = "Textures/UI/SpaceCombat/Icons/icon_space_docking";
         private const string IconLaunchResource = "Textures/UI/Icons/icon_ui_launch_ship";
+        private const string IconRetryResource = "Textures/UI/Skills/tec_cycle_reset";
         private const string IconRadarResource = "Textures/UI/SpaceCombat/Icons/icon_space_radar_scan";
         private const string IconFactionAnuResource = "Textures/UI/SpaceCombat/Icons/icon_faction_anu";
         private const string IconWarningResource = "Textures/UI/Icons/icon_ui_warning_overload";
@@ -139,7 +140,11 @@ namespace PlanetDiscover.Presentation.UI
         private Action _onBoardMothership;
         private Action _onNextAct;
         private Action _onClose;
+        private Action _onRetry;
+        private Action _onFlyToMothership;
+        private Action _onAbortOnClose;
         private bool _closeCallbackInvoked;
+        private bool _actionChosen;
         private bool _settingsSubscribed;
         private bool _ownsInputGate;
         private bool _isDestroying;
@@ -192,7 +197,10 @@ namespace PlanetDiscover.Presentation.UI
             CosmicMissionCompletionEvent evt,
             Action onBoardMothership,
             Action onNextAct,
-            Action onClose)
+            Action onClose,
+            Action onRetry = null,
+            Action onFlyToMothership = null,
+            Action onAbortOnClose = null)
         {
             if (evt == null)
                 return;
@@ -206,7 +214,11 @@ namespace PlanetDiscover.Presentation.UI
             _onBoardMothership = onBoardMothership;
             _onNextAct = onNextAct;
             _onClose = onClose;
+            _onRetry = onRetry;
+            _onFlyToMothership = onFlyToMothership;
+            _onAbortOnClose = onAbortOnClose;
             _closeCallbackInvoked = false;
+            _actionChosen = false;
             _lineIndex = 0;
             _typedChars = 0f;
             _hasShownExpression = false;
@@ -254,15 +266,21 @@ namespace PlanetDiscover.Presentation.UI
             PauseScheduledItems();
 
             Action closeCb = null;
+            Action abortCb = null;
             if (!_closeCallbackInvoked)
             {
                 _closeCallbackInvoked = true;
                 closeCb = _onClose;
+                if (!_actionChosen)
+                    abortCb = _onAbortOnClose;
             }
 
             _onBoardMothership = null;
             _onNextAct = null;
             _onClose = null;
+            _onRetry = null;
+            _onFlyToMothership = null;
+            _onAbortOnClose = null;
 
             GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.72f);
 
@@ -285,6 +303,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             closeCb?.Invoke();
+            abortCb?.Invoke();
         }
 
         private void Awake()
@@ -341,6 +360,9 @@ namespace PlanetDiscover.Presentation.UI
             _onBoardMothership = null;
             _onNextAct = null;
             _onClose = null;
+            _onRetry = null;
+            _onFlyToMothership = null;
+            _onAbortOnClose = null;
         }
 
         private void OnDestroy()
@@ -364,6 +386,9 @@ namespace PlanetDiscover.Presentation.UI
             _onBoardMothership = null;
             _onNextAct = null;
             _onClose = null;
+            _onRetry = null;
+            _onFlyToMothership = null;
+            _onAbortOnClose = null;
             _event = null;
             _lines = Array.Empty<CaptainDialogueLine>();
             _texCache.Clear();
@@ -808,8 +833,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_actCodeLbl != null)
             {
                 string actCode = !string.IsNullOrWhiteSpace(_event.CodeLabel)
-                    ? _event.CodeLabel
-                    : ("ATO " + _event.ActNumber);
+                    ? LocalizationCatalog.TranslateText(_event.CodeLabel, lang)
+                    : ResolveActFallbackCode(_event.ActNumber, code);
                 _actCodeLbl.text = actCode;
             }
 
@@ -995,7 +1020,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_unlockNamesLbl != null)
             {
-                bool useEn = langCode == "EN" || langCode == "FR" || langCode == "AL" || langCode == "CH" || langCode == "AR";
+                bool useEn = !LocalizationCatalog.IsPortuguese(_activeLanguage);
                 var names = new List<string>(_event.UnlockedShipIds.Length);
                 for (int i = 0; i < _event.UnlockedShipIds.Length; i++)
                 {
@@ -1005,9 +1030,16 @@ namespace PlanetDiscover.Presentation.UI
 
                     var def = PlayableShipCatalog.TryGetExact(shipId);
                     if (def != null)
-                        names.Add(useEn && !string.IsNullOrEmpty(def.NameEn) ? def.NameEn : def.NamePt);
+                    {
+                        string rawName = useEn && !string.IsNullOrEmpty(def.NameEn) ? def.NameEn : def.NamePt;
+                        if (_activeLanguage != GameLanguage.BR && _activeLanguage != GameLanguage.PT && _activeLanguage != GameLanguage.EN)
+                            rawName = LocalizationCatalog.TranslateText(def.NamePt ?? rawName, _activeLanguage);
+                        names.Add(rawName);
+                    }
                     else
+                    {
                         names.Add(shipId);
+                    }
                 }
                 _unlockNamesLbl.text = string.Join("  /  ", names);
             }
@@ -1026,7 +1058,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_nextKickerLbl != null)
                 _nextKickerLbl.text = CaptainAldenVanceCatalog.ResolveUiLabel("next_objective", langCode);
             if (_nextTextLbl != null)
-                _nextTextLbl.text = _event.NextDestinationLabel;
+                _nextTextLbl.text = LocalizationCatalog.TranslateText(_event.NextDestinationLabel, _activeLanguage);
         }
 
         private void RebuildStepPips()
@@ -1212,11 +1244,55 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            string actionKey = _onBoardMothership != null
-                ? "btn_board_mothership"
-                : (_onNextAct != null ? "btn_next_act" : "btn_finish");
-            string actionLabel = CaptainAldenVanceCatalog.ResolveUiLabel(actionKey, langCode);
+            string actionLabel = _onRetry != null && _event != null && !_event.IsVictory
+                ? ResolveRetryButtonLabel(langCode)
+                : (_onBoardMothership != null
+                    ? CaptainAldenVanceCatalog.ResolveUiLabel("btn_board_mothership", langCode)
+                    : (_onFlyToMothership != null
+                        ? ResolveFlyToButtonLabel(langCode)
+                        : (_onNextAct != null
+                            ? CaptainAldenVanceCatalog.ResolveUiLabel("btn_next_act", langCode)
+                            : CaptainAldenVanceCatalog.ResolveUiLabel("btn_finish", langCode))));
             _dialogueHintLbl.text = ResolveConfirmHintPrefix(langCode) + actionLabel;
+        }
+
+        private static string ResolveRetryButtonLabel(string langCode)
+        {
+            switch (langCode)
+            {
+                case "EN": return "RETRY MISSION";
+                case "FR": return "REJOUER";
+                case "AL": return "WIEDERHOLEN";
+                case "CH": return "重新挑战";
+                case "AR": return "إعادة المحاولة";
+                default: return "TENTAR NOVAMENTE";
+            }
+        }
+
+        private static string ResolveFlyToButtonLabel(string langCode)
+        {
+            switch (langCode)
+            {
+                case "EN": return "FLY TO MOTHERSHIP";
+                case "FR": return "VOLER VERS VAISSEAU-MÈRE";
+                case "AL": return "ZUM MUTTERSCHIFF FLIEGEN";
+                case "CH": return "飞往母舰";
+                case "AR": return "الطيران إلى السفينة الأم";
+                default: return "VOAR ATÉ A NAVE-MÃE";
+            }
+        }
+
+        private static string ResolveActFallbackCode(int actNumber, string langCode)
+        {
+            switch (langCode)
+            {
+                case "EN": return $"ACT {actNumber}";
+                case "FR": return $"ACTE {actNumber}";
+                case "AL": return $"AKT {actNumber}";
+                case "CH": return $"第{actNumber}幕";
+                case "AR": return $"الفصل {actNumber}";
+                default: return $"ATO {actNumber}";
+            }
         }
 
         private static string ResolveConfirmHintPrefix(string langCode)
@@ -1266,17 +1342,43 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            // Linha final: oferece FECHAR, PROXIMO ATO (se houver) e ENTRAR NA NAVE-MAE (se houver)
+            // Linha final: oferece FECHAR, TENTAR NOVAMENTE (se derrota), VOAR ATE A NAVE-MAE, PROXIMO ATO e ENTRAR NA NAVE-MAE
+            bool hasRetry = _onRetry != null;
+            bool hasFlyTo = _onFlyToMothership != null;
             bool hasBoard = _onBoardMothership != null;
             bool hasNext = _onNextAct != null;
+            bool anyAction = hasRetry || hasFlyTo || hasBoard || hasNext;
 
             AddActionButton(
                 "CaptainBtnClose",
                 CaptainAldenVanceCatalog.ResolveUiLabel("btn_finish", langCode),
-                (hasBoard || hasNext) ? IconCloseResource : IconCheckResource,
-                (hasBoard || hasNext) ? "pd-cm-btn-slate" : "pd-cm-btn-gold",
-                darkInk: !(hasBoard || hasNext),
+                anyAction ? IconCloseResource : IconCheckResource,
+                anyAction ? "pd-cm-btn-slate" : "pd-cm-btn-gold",
+                darkInk: !anyAction,
                 Close);
+
+            if (hasRetry)
+            {
+                bool retryIsPrimary = _event != null && !_event.IsVictory;
+                AddActionButton(
+                    "CaptainBtnRetry",
+                    ResolveRetryButtonLabel(langCode),
+                    IconRetryResource,
+                    retryIsPrimary ? "pd-cm-btn-gold" : "pd-cm-btn-cyan",
+                    darkInk: retryIsPrimary,
+                    TriggerRetry);
+            }
+
+            if (hasFlyTo)
+            {
+                AddActionButton(
+                    "CaptainBtnFlyToMothership",
+                    ResolveFlyToButtonLabel(langCode),
+                    IconRadarResource,
+                    "pd-cm-btn-cyan",
+                    darkInk: false,
+                    TriggerFlyToMothership);
+            }
 
             if (hasNext)
             {
@@ -1387,18 +1489,45 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            if (_onBoardMothership != null)
+            if (_onRetry != null && _event != null && !_event.IsVictory)
+                TriggerRetry();
+            else if (_onBoardMothership != null)
                 TriggerBoardMothership();
+            else if (_onFlyToMothership != null)
+                TriggerFlyToMothership();
             else if (_onNextAct != null)
                 TriggerNextAct();
             else
                 Close();
         }
 
+        private void TriggerRetry()
+        {
+            if (!IsOpen)
+                return;
+            _actionChosen = true;
+            var cb = _onRetry;
+            GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.85f);
+            Close();
+            cb?.Invoke();
+        }
+
+        private void TriggerFlyToMothership()
+        {
+            if (!IsOpen)
+                return;
+            _actionChosen = true;
+            var cb = _onFlyToMothership;
+            GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.85f);
+            Close();
+            cb?.Invoke();
+        }
+
         private void TriggerBoardMothership()
         {
             if (!IsOpen)
                 return;
+            _actionChosen = true;
             var cb = _onBoardMothership;
             GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.85f);
             Close();
@@ -1409,6 +1538,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!IsOpen)
                 return;
+            _actionChosen = true;
             var cb = _onNextAct;
             GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.85f);
             Close();
@@ -1894,17 +2024,28 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!string.IsNullOrEmpty(evt.ActId) && CosmicStoryCampaignCatalog.TryGetAct(evt.ActId, out var act) && act != null)
             {
-                bool usePt = lang == GameLanguage.BR || lang == GameLanguage.PT;
-                if (usePt && !string.IsNullOrWhiteSpace(act.TitlePt))
+                if (LocalizationCatalog.IsPortuguese(lang) && !string.IsNullOrWhiteSpace(act.TitlePt))
                     return act.TitlePt;
-                if (!string.IsNullOrWhiteSpace(act.TitleEn))
+                if (lang == GameLanguage.EN && !string.IsNullOrWhiteSpace(act.TitleEn))
                     return act.TitleEn;
+                if (!string.IsNullOrWhiteSpace(act.TitlePt))
+                {
+                    string translated = LocalizationCatalog.TranslateText(act.TitlePt, lang);
+                    if (!string.Equals(translated, act.TitlePt, StringComparison.Ordinal))
+                        return translated;
+                }
+                if (!string.IsNullOrWhiteSpace(act.TitleEn))
+                    return LocalizationCatalog.TranslateText(act.TitleEn, lang);
+                if (!string.IsNullOrWhiteSpace(act.TitlePt))
+                    return act.TitlePt;
             }
 
             if (!string.IsNullOrWhiteSpace(evt.StatusSummary))
-                return evt.StatusSummary;
+                return LocalizationCatalog.TranslateText(evt.StatusSummary, lang);
 
-            return !string.IsNullOrWhiteSpace(evt.CodeLabel) ? evt.CodeLabel : $"ATO {evt.ActNumber}";
+            return !string.IsNullOrWhiteSpace(evt.CodeLabel)
+                ? LocalizationCatalog.TranslateText(evt.CodeLabel, lang)
+                : ResolveActFallbackCode(evt.ActNumber, ToLangCode(lang));
         }
 
         private static string ResolveMaterialShort(string key, string langCode)

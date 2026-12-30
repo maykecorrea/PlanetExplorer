@@ -73,8 +73,8 @@ namespace PlanetDiscover.Presentation.Vfx
         public static readonly Color OverdriveRimGold = new Color(1.00f, 0.76f, 0.24f, 1f);
         public static readonly Color LightColor = new Color(0.14f, 0.76f, 1.00f, 1f);
 
-        private const float BaseClusterLightIntensity = 16.0f;
-        private const float BaseClusterLightRange = 280f;
+        private const float BaseClusterLightIntensity = 42.0f;
+        private const float BaseClusterLightRange = 460f;
         private const float BaseWispRate = 12f;
         private const float BaseSparkRate = 14f;
         private const float IrisBaseAlpha = 0.90f;

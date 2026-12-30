@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -56,6 +57,12 @@ namespace PlanetDiscover.Presentation
         private string _manualTargetId = string.Empty;
         private bool _suppressRecentHit;
 
+        private SpaceMissileTargetKind _lastLockSfxKind;
+        private int _lastLockSfxIndex = -1;
+        private string _lastLockSfxId = string.Empty;
+        private float _lastLockSfxUnscaledTime = -999f;
+        private const float TargetLockSfxCooldownSec = 0.45f;
+
         internal static string BuildGuardAimId(int index, EnemyGuardShip g)
         {
             if (g == null)
@@ -84,6 +91,9 @@ namespace PlanetDiscover.Presentation
         {
             ClearRecentHitTarget();
             ClearManualPinnedTarget();
+            _lastLockSfxKind = SpaceMissileTargetKind.None;
+            _lastLockSfxIndex = -1;
+            _lastLockSfxId = string.Empty;
             _suppressRecentHit = false;
             _aimCandidates.Clear();
             _missionMarkers.Clear();
@@ -330,7 +340,7 @@ namespace PlanetDiscover.Presentation
                     IsMissionTarget = IsSpaceMonsterMissionTarget(m),
                     IsBoss = isBoss,
                     Level = m.Level,
-                    MaxAcquireRangeMeters = SpaceMonsterTargetLockRange
+                    MaxAcquireRangeMeters = Mathf.Max(SpaceMonsterTelegraphMaxRange, 1150f)
                 });
             }
 
@@ -514,6 +524,9 @@ namespace PlanetDiscover.Presentation
                 _lockedEnemy = null;
                 _lockedSpaceMonsterIndex = -1;
                 _lockedFleetHostileIndex = -1;
+                _lastLockSfxKind = SpaceMissileTargetKind.None;
+                _lastLockSfxIndex = -1;
+                _lastLockSfxId = string.Empty;
                 CurrentTargetLock = default;
                 return;
             }
@@ -566,7 +579,7 @@ namespace PlanetDiscover.Presentation
                     {
                         snap.SpaceMonsterSpeciesId = m.Species.SpeciesId ?? string.Empty;
                         snap.SpaceMonsterThreatTier = (int)m.Species.ThreatTier;
-                        snap.AccentHex = m.Species.PrimaryHex ?? string.Empty;
+                        snap.AccentHex = string.IsNullOrWhiteSpace(m.Species.PrimaryHex) ? null : m.Species.PrimaryHex;
 
                         SpaceMonsterSkillDef s0 = m.Species.GetSkill(0);
                         SpaceMonsterSkillDef s1 = m.Species.GetSkill(1);
@@ -580,6 +593,22 @@ namespace PlanetDiscover.Presentation
                     snap.ActiveSkillCast01 = m.CastingSkillIndex >= 0
                         ? Mathf.Clamp01(m.CastElapsed / Mathf.Max(0.15f, m.CastDuration))
                         : 0f;
+                }
+            }
+
+            if (!MatchesAimKey(_lastLockSfxKind, _lastLockSfxIndex, _lastLockSfxId, snap.TargetKind, snap.TargetIndex, snap.TargetId))
+            {
+                _lastLockSfxKind = snap.TargetKind;
+                _lastLockSfxIndex = snap.TargetIndex;
+                _lastLockSfxId = snap.TargetId ?? string.Empty;
+                if (Application.isPlaying && IsActive && !_isSpaceShipDead)
+                {
+                    float now = Time.unscaledTime;
+                    if ((now - _lastLockSfxUnscaledTime) >= TargetLockSfxCooldownSec)
+                    {
+                        _lastLockSfxUnscaledTime = now;
+                        MysticAudioRuntimeService.PlayGeneral("space_target_lock", Vector3.zero, 0.34f, is2D: true, pitchJitter: 0.03f);
+                    }
                 }
             }
 

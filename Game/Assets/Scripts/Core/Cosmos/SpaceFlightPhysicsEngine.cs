@@ -532,8 +532,10 @@ namespace PlanetDiscover.Core.Cosmos
         public const string PlanetaryMothershipHubId = "hub_planetary_mothership";
         public const string PlanetaryMothershipShipId = "ship_anu_ark_planetary";
         public const string PlanetaryMothershipModelResource = "Models/Ships/Armada/ship_anu_ark_planetary";
-        /// <summary>Raio de colisao solida nao-letal da Nave-Mae Planetaria (SurfaceRadius 180m + ShipHullRadius 7m).</summary>
-        public const float PlanetaryMothershipCollisionRadius = 187.0f;
+        /// <summary>Raio da superficie do casco da Nave-Mae Planetaria (m).</summary>
+        public const float PlanetaryMothershipSurfaceRadius = 180.0f;
+        /// <summary>Raio de colisao solida nao-letal da Nave-Mae Planetaria (SurfaceRadius 180m + ShipHullRadius 7m = 187m).</summary>
+        public const float PlanetaryMothershipCollisionRadius = PlanetaryMothershipSurfaceRadius + SpacePlanetKeepOutRules.ShipHullRadius;
         private const float CosmicHubSemiMajor = 7600f;
         private const float CosmicHubStartAngle = 5.60f;
         private const float PlanetaryMothershipSemiMajor = 2650f;
@@ -891,7 +893,7 @@ namespace PlanetDiscover.Core.Cosmos
                 MagneticFieldGauss = mothershipProfile.MagneticFieldGauss,
                 MagneticDipoleTiltDeg = mothershipProfile.MagneticDipoleTiltDeg,
                 MagnetosphereRadius = 260f,
-                SurfaceRadius = 180.0f,
+                SurfaceRadius = PlanetaryMothershipSurfaceRadius,
                 AtmosphereRadius = 205.0f,
                 DockingOrbitRadius = 310.0f,
                 GravityWellRadius = 460.0f,
@@ -1481,6 +1483,8 @@ namespace PlanetDiscover.Core.Cosmos
                 float dt = Math.Min(remaining, MaxPhysicsSubStep);
                 StepSingleSubstep(input, dt);
                 remaining -= dt;
+                if (_materializedFatallyThisSubstep)
+                    break;
             }
         }
 
@@ -1543,7 +1547,8 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     Ship.WarpFuel = 0f;
                     DisengageWarp();
-                    OnWarpFuelDepleted?.Invoke();
+                    if (!_materializedFatallyThisSubstep)
+                        OnWarpFuelDepleted?.Invoke();
                 }
             }
             else
@@ -1628,6 +1633,11 @@ namespace PlanetDiscover.Core.Cosmos
             if (Ship.WarpActive)
             {
                 thrustAccel = StepWarpGuidance(input, dt);
+                if (_materializedFatallyThisSubstep)
+                {
+                    UpdateTelemetry(dt);
+                    return;
+                }
                 // Durante Dobra Quântica, a bolha de Alcubierre/Buraco de Minhoca rasga o poço gravitacional e o campo magnético!
                 gravityAccel = gravityAccel * 0.04f;
                 magneticAccel = CosmicVec3.Zero;
@@ -1860,12 +1870,12 @@ namespace PlanetDiscover.Core.Cosmos
             // Curvatura orgânica do túnel do buraco de minhoca enquanto alinha para o planeta
             float bendRight = CosmicQuat.Dot(dir, Ship.Orientation.Right);
             float bendUp = CosmicQuat.Dot(dir, Ship.Orientation.Up);
-            float bendLerp = Math.Min(1f, dt * 6.5f);
+            float bendLerp = 1f - (float)Math.Exp(-6.5f * dt);
             Ship.WarpTurnBendX += (Math.Max(-1f, Math.Min(1f, bendRight * 1.6f)) - Ship.WarpTurnBendX) * bendLerp;
             Ship.WarpTurnBendY += (Math.Max(-1f, Math.Min(1f, bendUp * 1.6f)) - Ship.WarpTurnBendY) * bendLerp;
 
             CosmicQuat desiredRot = CosmicQuat.LookRotation(dir, new CosmicVec3(0f, 1f, 0f));
-            Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, Math.Min(1f, dt * 7.5f));
+            Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, 1f - (float)Math.Exp(-7.5f * dt));
             Ship.LocalAngularVelocity = new CosmicVec3(0f, bendRight * 1.15f, 0f);
 
             // Aceleração crescente ao infinito (zero limite de velocidade!) + detecção contínua de chegada orbital
@@ -1924,12 +1934,12 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.WarpHeadingWorld = heading;
 
             // Suaviza o fator de dobra visual do túnel 3D conforme o piloto curva dentro do buraco de minhoca
-            float bendLerp = Math.Min(1f, dt * 6.5f);
+            float bendLerp = 1f - (float)Math.Exp(-6.5f * dt);
             Ship.WarpTurnBendX += (yawCmd - Ship.WarpTurnBendX) * bendLerp;
             Ship.WarpTurnBendY += (-pitchCmd - Ship.WarpTurnBendY) * bendLerp;
 
             CosmicQuat desiredRot = CosmicQuat.LookRotation(heading, Ship.Orientation.Up);
-            Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, Math.Min(1f, dt * 9.5f));
+            Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, 1f - (float)Math.Exp(-9.5f * dt));
             Ship.LocalAngularVelocity = new CosmicVec3(pitchCmd * 0.9f, yawCmd * 1.35f, input.Roll * 1.1f);
 
             // Velocidade da Dobra CRESCENTE AO INFINITO (zero teto de velocidade; limitada apenas pelo Combustível de Dobra!)
@@ -2117,7 +2127,7 @@ namespace PlanetDiscover.Core.Cosmos
                         Ship.Position = kp;
                         Ship.Velocity = kv;
                         if (impact > Ship.LastCollisionImpulse) Ship.LastCollisionImpulse = impact;
-                        if (impact > 0.01f && _collisionImpactEventCooldown <= 0f)
+                        if (SpaceShieldFieldVisualRules.ShouldEmitRepulsorCollisionImpact(impact, _collisionImpactEventCooldown, isAsteroid: false))
                         {
                             _collisionImpactEventCooldown = SpaceShieldFieldVisualRules.RepulsorEventCooldownSeconds;
                             OnCollisionImpact?.Invoke(impact);
@@ -3018,12 +3028,12 @@ namespace PlanetDiscover.Core.Cosmos
 
             float bendRight = CosmicQuat.Dot(dir, Ship.Orientation.Right);
             float bendUp = CosmicQuat.Dot(dir, Ship.Orientation.Up);
-            float bendLerp = Math.Min(1f, dt * 6.5f);
+            float bendLerp = 1f - (float)Math.Exp(-6.5f * dt);
             Ship.WarpTurnBendX += (Math.Max(-1f, Math.Min(1f, bendRight * 1.6f)) - Ship.WarpTurnBendX) * bendLerp;
             Ship.WarpTurnBendY += (Math.Max(-1f, Math.Min(1f, bendUp * 1.6f)) - Ship.WarpTurnBendY) * bendLerp;
 
             CosmicQuat desiredRot = CosmicQuat.LookRotation(dir, new CosmicVec3(0f, 1f, 0f));
-            Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, Math.Min(1f, dt * 7.5f));
+            Ship.Orientation = CosmicQuat.Slerp(Ship.Orientation, desiredRot, 1f - (float)Math.Exp(-7.5f * dt));
 
             float baseScale = Math.Max(120f, Ship.MaxWarpSpeed);
             float t = Ship.WarpElapsedSeconds;

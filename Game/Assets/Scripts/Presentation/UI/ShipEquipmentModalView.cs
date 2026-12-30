@@ -95,7 +95,9 @@ namespace PlanetDiscover.Presentation.UI
         private Label _goldKickerLbl;
         private Label _goldPillLbl;
 
+        private Label _slotsSectionLbl;
         private Label _slotsCountBadgeLbl;
+        private Label _statsSectionLbl;
         private VisualElement _slotsGridHost;
         private VisualElement _statsGridHost;
         private readonly Dictionary<MothershipSlotType, VisualElement> _slotCards =
@@ -104,8 +106,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private Button _tabOwnedBtn;
         private Button _filterClearBtn;
-        private readonly List<(MothershipSlotType? Filter, Button Btn)> _filterPillButtons =
-            new List<(MothershipSlotType?, Button)>(5);
+        private readonly List<(MothershipSlotType? Filter, string LabelPt, string LabelEn, Button Btn)> _filterPillButtons =
+            new List<(MothershipSlotType?, string, string, Button)>(5);
         private ScrollView _invScroll;
         private readonly List<QuantumLiquidMetalButtonFx> _qlmButtons = new List<QuantumLiquidMetalButtonFx>();
         private IVisualElementScheduledItem _animSchedule;
@@ -148,7 +150,6 @@ namespace PlanetDiscover.Presentation.UI
         private float _equipAlertElapsed;
         private float _equipAlertCloseTimer;
         private float _equipAlertDuration = EquipAlertAutoDismissSeconds;
-        private int _equipAlertDismissedFrame = -999;
 
         private MothershipSlotType? _selectedSlotFilter;
         private MothershipSkillId _selectedSkillId = MothershipSkillId.LaserTwin;
@@ -160,6 +161,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _feedbackMsg = "";
         private bool _feedbackIsError;
         private IVisualElementScheduledItem _feedbackHideSchedule;
+        private GameLanguage _lastBuiltLanguage = GameLanguage.BR;
         private bool _built;
 
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
@@ -283,6 +285,8 @@ namespace PlanetDiscover.Presentation.UI
         private void TickLiveEffects()
         {
             if (!IsOpen) return;
+            if (LocalizationCatalog.ActiveLanguage != _lastBuiltLanguage)
+                RefreshAll();
             const float dt = 0.033f;
             _animClock += dt;
             for (int i = 0; i < _qlmButtons.Count; i++)
@@ -293,6 +297,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            if (_activeInstance == this)
+                _activeInstance = null;
             StopAnimationLoop();
             _qlmButtons.Clear();
             _equipAlertParticles.Clear();
@@ -629,16 +635,16 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private VisualElement BuildSectionHeader(string labelText, out Label rightBadgeOut)
+        private VisualElement BuildSectionHeader(string labelText, out Label titleLblOut, out Label rightBadgeOut)
         {
             var row = new VisualElement();
             row.AddToClassList("shipmenu-section-row");
             var bar = new VisualElement { pickingMode = PickingMode.Ignore };
             bar.AddToClassList("shipmenu-section-accent");
-            var lbl = new Label(labelText);
-            lbl.AddToClassList("shipmenu-section-lbl");
+            titleLblOut = new Label(labelText);
+            titleLblOut.AddToClassList("shipmenu-section-lbl");
             row.Add(bar);
-            row.Add(lbl);
+            row.Add(titleLblOut);
 
             rightBadgeOut = new Label();
             rightBadgeOut.AddToClassList("shipmenu-section-badge");
@@ -660,6 +666,7 @@ namespace PlanetDiscover.Presentation.UI
                 LocalizationCatalog.T(
                     "SISTEMAS DA NAVE-MÃE (4 SLOTS)",
                     "MOTHERSHIP SYSTEMS (4 SLOTS)"),
+                out _slotsSectionLbl,
                 out _slotsCountBadgeLbl));
             _slotsCountBadgeLbl.style.display = DisplayStyle.Flex;
 
@@ -671,6 +678,7 @@ namespace PlanetDiscover.Presentation.UI
                 LocalizationCatalog.T(
                     "TELEMETRIA & ATRIBUTOS TÁTICOS",
                     "TACTICAL TELEMETRY & ATTRIBUTES"),
+                out _statsSectionLbl,
                 out _));
 
             _statsGridHost = new VisualElement();
@@ -715,7 +723,7 @@ namespace PlanetDiscover.Presentation.UI
                 pillBtn.AddToClassList("shipmenu-filter-pill");
                 pillBtn.AddToClassList(p.ModClass);
                 tabsRow.Add(pillBtn);
-                _filterPillButtons.Add((p.Filter, pillBtn));
+                _filterPillButtons.Add((p.Filter, p.LabelPt, p.LabelEn, pillBtn));
             }
 
             _filterClearBtn = new Button(() => { _selectedSlotFilter = null; RefreshAll(); }) { name = "ShipFilterClearBtn" };
@@ -820,6 +828,16 @@ namespace PlanetDiscover.Presentation.UI
                 if (_stageViewport.HasPointerCapture(evt.pointerId))
                     _stageViewport.ReleasePointer(evt.pointerId);
             });
+            _stageViewport.RegisterCallback<PointerCancelEvent>(evt =>
+            {
+                _draggingStage = false;
+                if (_stageViewport.HasPointerCapture(evt.pointerId))
+                    _stageViewport.ReleasePointer(evt.pointerId);
+            });
+            _stageViewport.RegisterCallback<PointerCaptureOutEvent>(_ =>
+            {
+                _draggingStage = false;
+            });
             _stageViewport.RegisterCallback<WheelEvent>(evt =>
             {
                 _shipStage?.AddZoomDelta(evt.delta.y);
@@ -905,6 +923,7 @@ namespace PlanetDiscover.Presentation.UI
         public void RefreshAll()
         {
             if (!_built) return;
+            _lastBuiltLanguage = LocalizationCatalog.ActiveLanguage;
             var loadout = _session != null ? _session.GetOrCreateMothershipLoadout() : new MothershipLoadoutState();
             var stats = _session != null ? _session.GetMothershipStats() : MothershipLoadoutSystem.ComputeStats(loadout);
             var activeShip = _session != null ? _session.GetActivePilotShip() : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
@@ -926,6 +945,18 @@ namespace PlanetDiscover.Presentation.UI
             _powerPillLbl.text = $"{stats.CombatPower:N0}";
             _goldKickerLbl.text = LocalizationCatalog.T("SOB", "SOB");
             _goldPillLbl.text = $"{gold:N0}";
+            if (_slotsSectionLbl != null)
+            {
+                _slotsSectionLbl.text = LocalizationCatalog.T(
+                    "SISTEMAS DA NAVE-MÃE (4 SLOTS)",
+                    "MOTHERSHIP SYSTEMS (4 SLOTS)");
+            }
+            if (_statsSectionLbl != null)
+            {
+                _statsSectionLbl.text = LocalizationCatalog.T(
+                    "TELEMETRIA & ATRIBUTOS TÁTICOS",
+                    "TACTICAL TELEMETRY & ATTRIBUTES");
+            }
 
             RebuildSlotsGrid(loadout);
             RebuildStatsGrid(stats);
@@ -1136,39 +1167,42 @@ namespace PlanetDiscover.Presentation.UI
             _statsGridHost.Clear();
             _statCells.Clear();
 
+            string baseTxt = LocalizationCatalog.T("base", "base");
             AddStatCell(
                 LocalizationCatalog.T("ATAQUE (ARMAS)", "ATTACK (WEAPONS)"),
                 s.Attack, Mathf.Max(180f, s.Attack * 1.45f), "0", "", "",
-                s.BonusAttack > 0 ? $"+{s.BonusAttack:0} equip" : "base", "coral");
+                s.BonusAttack > 0 ? LocalizationCatalog.T($"+{s.BonusAttack:0} equip", $"+{s.BonusAttack:0} gear") : baseTxt, "coral");
             AddStatCell(
                 LocalizationCatalog.T("DEFESA (CAMPO)", "DEFENSE (FIELD)"),
                 s.Defense, Mathf.Max(120f, s.Defense * 1.45f), "0", "", "",
-                s.BonusDefense > 0 ? $"+{s.BonusDefense:0} equip" : "base", "cyan");
+                s.BonusDefense > 0 ? LocalizationCatalog.T($"+{s.BonusDefense:0} equip", $"+{s.BonusDefense:0} gear") : baseTxt, "cyan");
             AddStatCell(
                 LocalizationCatalog.T("VELOCIDADE VOO", "FLIGHT SPEED"),
                 s.CruiseSpeed, Mathf.Max(220f, s.CruiseSpeed * 1.45f), "0", "", " m/s",
-                s.BonusSpeedMetersPerSec > 0 ? $"+{s.BonusSpeedMetersPerSec:0} m/s" : "base", "gold");
+                s.BonusSpeedMetersPerSec > 0 ? $"+{s.BonusSpeedMetersPerSec:0} m/s" : baseTxt, "gold");
             AddStatCell(
                 LocalizationCatalog.T("VEL. DOBRA", "WARP SPEED"),
                 s.WarpSpeed, Mathf.Max(800f, s.WarpSpeed * 1.45f), "0", "", " m/s",
-                $"Boost {s.BoostSpeed:0}", "amber");
+                LocalizationCatalog.T($"Boost {s.BoostSpeed:0}", $"Boost {s.BoostSpeed:0}"), "amber");
 
             AddStatCell(
                 LocalizationCatalog.T("CASCO (VIDA)", "HULL (HP)"),
                 s.MaxHullHp, Mathf.Max(2200f, s.MaxHullHp * 1.35f), "0", "", "",
-                s.BonusHullHp > 0 ? $"+{s.BonusHullHp:0} equip" : "base", "emerald");
+                s.BonusHullHp > 0 ? LocalizationCatalog.T($"+{s.BonusHullHp:0} equip", $"+{s.BonusHullHp:0} gear") : baseTxt, "emerald");
             AddStatCell(
                 LocalizationCatalog.T("ESCUDO MÁX", "MAX SHIELD"),
                 s.MaxShieldHp, Mathf.Max(1400f, s.MaxShieldHp * 1.35f), "0", "", "",
-                s.BonusShieldHp > 0 ? $"+{s.BonusShieldHp:0} equip" : "base", "cyan");
+                s.BonusShieldHp > 0 ? LocalizationCatalog.T($"+{s.BonusShieldHp:0} equip", $"+{s.BonusShieldHp:0} gear") : baseTxt, "cyan");
             AddStatCell(
                 LocalizationCatalog.T("IA REGEN VIDA", "AI HULL REGEN"),
                 s.HullRegenPerSec, Mathf.Max(25f, s.HullRegenPerSec * 1.50f), "0.#", "+", "/s",
-                s.BonusHullRegenPerSec > 0 ? $"+{s.BonusHullRegenPerSec:0.#}/s IA" : "passivo", "emerald");
+                s.BonusHullRegenPerSec > 0
+                    ? LocalizationCatalog.T($"+{s.BonusHullRegenPerSec:0.#}/s IA", $"+{s.BonusHullRegenPerSec:0.#}/s AI")
+                    : LocalizationCatalog.T("passivo", "passive"), "emerald");
             AddStatCell(
                 LocalizationCatalog.T("IA REGEN FORÇA", "AI ENERGY REGEN"),
                 s.EnergyRegenPerSec, Mathf.Max(30f, s.EnergyRegenPerSec * 1.50f), "0.#", "+", "/s",
-                $"EN Máx {s.MaxAttackEnergy:0}", "violet");
+                LocalizationCatalog.T($"EN Máx {s.MaxAttackEnergy:0}", $"Max EN {s.MaxAttackEnergy:0}"), "violet");
         }
 
         private void AddStatCell(
@@ -1325,6 +1359,7 @@ namespace PlanetDiscover.Presentation.UI
                 var p = _filterPillButtons[i];
                 bool active = (!_selectedSlotFilter.HasValue && !p.Filter.HasValue)
                     || (_selectedSlotFilter.HasValue && p.Filter.HasValue && _selectedSlotFilter.Value == p.Filter.Value);
+                p.Btn.text = LocalizationCatalog.T(p.LabelPt, p.LabelEn);
                 p.Btn.EnableInClassList("shipmenu-filter-pill--active", active);
             }
 
@@ -1532,12 +1567,12 @@ namespace PlanetDiscover.Presentation.UI
         private void RebuildRightSkillsSummary(MothershipLoadoutState loadout, MothershipComputedStats stats)
         {
             _skillsPanelHost.Clear();
-            bool isPt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
 
             _skillsPanelHost.Add(BuildSectionHeader(
                 LocalizationCatalog.T(
                     "MATRIZ DE SKILLS (CLIQUE PARA SINERGIA)",
                     "SKILL MATRIX (CLICK FOR SYNERGY)"),
+                out _,
                 out _));
 
             var grid = new VisualElement();
@@ -1622,7 +1657,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var synSlot = ResolveSynergySlotForSkill(selectedDef.Id);
                 string mod = GetSlotModifierClass(synSlot);
-                string synSlotName = MothershipLoadoutSystem.GetSlotName(synSlot, !isPt);
+                string synSlotName = LocalizationCatalog.T(
+                    MothershipLoadoutSystem.GetSlotName(synSlot, false),
+                    MothershipLoadoutSystem.GetSlotName(synSlot, true));
                 string equippedId = loadout != null ? loadout.GetEquippedId(synSlot) : "";
                 var equippedDef = !string.IsNullOrEmpty(equippedId) ? ItemCatalog.Get(equippedId) : null;
 
@@ -1652,12 +1689,12 @@ namespace PlanetDiscover.Presentation.UI
                 var titles = new VisualElement();
                 titles.AddToClassList("shipmenu-skill-inspector-titles");
 
-                var dKicker = new Label(isPt
-                    ? $"SISTEMA VINCULADO: {synSlotName}"
-                    : $"LINKED SYSTEM: {synSlotName}");
+                var dKicker = new Label(LocalizationCatalog.T(
+                    $"SISTEMA VINCULADO: {synSlotName}",
+                    $"LINKED SYSTEM: {synSlotName}"));
                 dKicker.AddToClassList("shipmenu-skill-inspector-kicker");
 
-                var dTitle = new Label($"[{selectedDef.HotkeyLabel}] {(isPt ? selectedDef.NamePt : selectedDef.NameEn)}");
+                var dTitle = new Label($"[{selectedDef.HotkeyLabel}] {LocalizationCatalog.T(selectedDef.NamePt, selectedDef.NameEn)}");
                 dTitle.AddToClassList("shipmenu-skill-inspector-title");
 
                 titles.Add(dKicker);
@@ -1671,7 +1708,9 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "ShipSkillFilterSynergyBtn",
-                    text = isPt ? $"Filtrar {GetSlotShortLabel(synSlot)}" : $"Filter {GetSlotShortLabel(synSlot)}"
+                    text = LocalizationCatalog.T(
+                        $"Filtrar {GetSlotShortLabel(synSlot)}",
+                        $"Filter {GetSlotShortLabel(synSlot)}")
                 };
                 filterSlotBtn.AddToClassList("shipmenu-skill-filter-btn");
                 filterSlotBtn.AddToClassList("shipmenu-skill-filter-btn--" + mod);
@@ -1711,7 +1750,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 detailBox.Add(chipsRow);
 
-                var dDesc = new Label(isPt ? selectedDef.DescriptionPt : selectedDef.DescriptionEn);
+                var dDesc = new Label(LocalizationCatalog.T(selectedDef.DescriptionPt, selectedDef.DescriptionEn));
                 dDesc.AddToClassList("shipmenu-skill-inspector-desc");
                 detailBox.Add(dDesc);
 
@@ -2098,7 +2137,6 @@ namespace PlanetDiscover.Presentation.UI
             _equipAlertOpen = false;
             _equipAlertClosing = true;
             _equipAlertCloseTimer = 0f;
-            _equipAlertDismissedFrame = Time.frameCount;
             if (_equipAlertScrim != null) _equipAlertScrim.AddToClassList("shipmenu-eqalert-scrim--closing");
             if (_equipAlertWindow != null) _equipAlertWindow.AddToClassList("shipmenu-eqalert-window--closing");
             if (!Application.isPlaying) ResetEquipAlertImmediate();

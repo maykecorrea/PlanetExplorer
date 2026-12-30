@@ -42,8 +42,10 @@
 
 .sm-target-card {
     width: 720px;
+    max-width: 92%;
     height: 180px;
     position: relative;
+    transform-origin: center top;
 }
 
 .sm-target-frame-bg {
@@ -51,6 +53,7 @@
     left: 0;
     top: 0;
     width: 720px;
+    max-width: 100%;
     height: 180px;
 }
 
@@ -304,8 +307,8 @@
 }
 
 .sm-skill-short-name {
-    width: 54px;
-    max-width: 54px;
+    width: 56px;
+    max-width: 56px;
     min-width: 0;
     flex-shrink: 1;
     margin-top: 4px;
@@ -330,8 +333,10 @@
 
 .sm-telegraph-banner {
     width: 640px;
+    max-width: 92%;
     height: 160px;
     position: relative;
+    transform-origin: center top;
 }
 
 .sm-telegraph-frame-bg {
@@ -339,6 +344,7 @@
     left: 0;
     top: 0;
     width: 640px;
+    max-width: 100%;
     height: 160px;
 }
 
@@ -515,6 +521,7 @@
     left: 0;
     right: 0;
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: center;
     align-items: center;
 }
@@ -526,6 +533,7 @@
     padding: 3px 10px 5px 5px;
     margin-left: 4px;
     margin-right: 4px;
+    margin-bottom: 4px;
     border-radius: 8px;
     background-color: rgba(5, 5, 5, 0.92);
     border-width: 2px;

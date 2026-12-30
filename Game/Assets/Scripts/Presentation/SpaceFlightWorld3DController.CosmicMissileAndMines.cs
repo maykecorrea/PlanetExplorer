@@ -22,13 +22,17 @@ namespace PlanetDiscover.Presentation
         public const string MineSkillIconResource = "Textures/UI/SpaceCombat/skill_space_cosmic_mine";
         public const string MineOverlayUssResource = "UI/SpaceMineExplosionOverlay";
         private const string MineDeploySfxResource = "Audio/SFX/mystic_general/gen_space_skill_cast";
-        private const string MineAlertSfxResource = "Audio/SFX/mystic_general/gen_missile_rwr_warning";
+        private const string MineAlertSfxResource = "Audio/SFX/mystic_general/gen_ui_error_soft";
         private const string MineExplodeCosmicSfxResource = "Audio/SFX/skills/sfx_skills_area_cosmic_01";
         private const string MineExplodeBoomSfxResource = "Audio/SFX/boss/sfx_boss_crab_orb_explode_01";
-        private const float MineAlertSfxCooldownSeconds = 0.45f;
+        private const float MineAlertSfxCooldownSeconds = 0.55f;
+        private const float MineExplodeSfxCooldownSeconds = 0.14f;
+        private const int MineExplodeMaxVoices = 2;
+        private const float MineSfxMaxAudibleDistance = 1400f;
         private const float MineMagneticPullMaxSpeed = 22f;
 
         public const int MaxActiveCosmicMines = SpaceWeaponChargeBank.MineMaxConsecutiveShots; // 7 minas = 100% carga
+        public const int MaxTotalActiveCosmicMines = 14;
         public const float CosmicMineArmDelay = SpaceCosmicMineRules.ArmDelay;
         public const float CosmicMineWarningRadius = SpaceCosmicMineRules.WarningRadius;
         public const float CosmicMineTriggerRadius = SpaceCosmicMineRules.TriggerRadius;
@@ -118,6 +122,9 @@ namespace PlanetDiscover.Presentation
         private Texture2D _mineBlastSoftTex;
         private Mesh _mineExplosionSphereMesh;
         private AudioSource _mineAudioSrc;
+        private readonly AudioSource[] _mineExplodeVoices = new AudioSource[MineExplodeMaxVoices];
+        private int _mineExplodeVoiceCursor;
+        private float _lastMineExplodeSfxTime = -99f;
         private bool _mineClipsLoaded;
         private AudioClip _mineDeployClip;
         private AudioClip _mineAlertClip;
@@ -365,16 +372,75 @@ namespace PlanetDiscover.Presentation
                 _mineAudioSrc.dopplerLevel = 0f;
                 _mineAudioSrc.pitch = 1f;
             }
+
+            if (_worldRoot != null)
+            {
+                for (int v = 0; v < _mineExplodeVoices.Length; v++)
+                {
+                    if (_mineExplodeVoices[v] != null) continue;
+                    var vGo = new GameObject($"CosmicMineExplodeVoice_{v}");
+                    vGo.transform.SetParent(_worldRoot, false);
+                    var vSrc = vGo.AddComponent<AudioSource>();
+                    vSrc.playOnAwake = false;
+                    vSrc.loop = false;
+                    vSrc.spatialBlend = 0.55f;
+                    vSrc.rolloffMode = AudioRolloffMode.Linear;
+                    vSrc.minDistance = 85f;
+                    vSrc.maxDistance = MineSfxMaxAudibleDistance;
+                    vSrc.dopplerLevel = 0f;
+                    vSrc.pitch = 1f;
+                    _mineExplodeVoices[v] = vSrc;
+                }
+            }
         }
 
-        private void PlayMineSfx(AudioClip clip, float volumeScale)
+        private void PlayMineSfx(AudioClip clip, float volumeScale, float pitch = 1f)
         {
             if (clip == null) return;
             float vol = Mathf.Clamp01(GameSettingsManager.SfxVolume * volumeScale);
             if (vol <= 0.001f) return;
             EnsureMineAudioAssets();
             if (_mineAudioSrc == null || !_mineAudioSrc.isActiveAndEnabled) return;
+            _mineAudioSrc.pitch = Mathf.Clamp(pitch, 0.5f, 2.0f);
             _mineAudioSrc.PlayOneShot(clip, vol);
+        }
+
+        private void PlayMineExplosionSfx(Vector3 blastPos, float playerDist)
+        {
+            if (!Application.isPlaying) return;
+            if (playerDist >= MineSfxMaxAudibleDistance) return;
+            float now = Time.unscaledTime;
+            if (now - _lastMineExplodeSfxTime < MineExplodeSfxCooldownSeconds) return;
+
+            float distNorm = Mathf.Clamp01(1f - (playerDist / MineSfxMaxAudibleDistance));
+            float distAtten = distNorm * distNorm;
+            float sfxBase = Mathf.Clamp01(GameSettingsManager.SfxVolume) * distAtten;
+            if (sfxBase <= 0.004f) return;
+
+            EnsureMineAudioAssets();
+            AudioSource voice = null;
+            int activePlaying = 0;
+            for (int v = 0; v < _mineExplodeVoices.Length; v++)
+            {
+                var s = _mineExplodeVoices[v];
+                if (s == null || !s.isActiveAndEnabled) continue;
+                if (s.isPlaying) activePlaying++;
+                else if (voice == null) voice = s;
+            }
+            if (voice == null && activePlaying >= MineExplodeMaxVoices)
+                return;
+            if (voice == null)
+                voice = _mineExplodeVoices[_mineExplodeVoiceCursor % _mineExplodeVoices.Length];
+            if (voice == null || !voice.isActiveAndEnabled) return;
+
+            _mineExplodeVoiceCursor = (_mineExplodeVoiceCursor + 1) % _mineExplodeVoices.Length;
+            _lastMineExplodeSfxTime = now;
+            voice.transform.position = blastPos;
+            voice.pitch = UnityEngine.Random.Range(0.93f, 1.06f);
+            if (_mineExplodeCosmicClip != null)
+                voice.PlayOneShot(_mineExplodeCosmicClip, Mathf.Clamp01(sfxBase * 0.58f));
+            if (_mineExplodeBoomClip != null)
+                voice.PlayOneShot(_mineExplodeBoomClip, Mathf.Clamp01(sfxBase * 0.66f));
         }
 
         private static Mesh BuildCenteredQuadMesh(string name)
@@ -448,7 +514,7 @@ namespace PlanetDiscover.Presentation
         private void EnhanceCosmicOrdnanceMaterials(GameObject root, bool isMine)
         {
             if (root == null) return;
-            var litSh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var litSh = _litTemplate?.shader ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var renderers = root.GetComponentsInChildren<Renderer>(true);
             for (int r = 0; r < renderers.Length; r++)
             {
@@ -725,6 +791,7 @@ namespace PlanetDiscover.Presentation
         private bool DeployCosmicMine()
         {
             if (_shipRoot == null || _worldRoot == null) return false;
+            if (IsCosmicAct1IntroPaused || IsAct1CutscenePlaying) return false;
             EnsureSpaceOrdnanceAssets();
 
             Transform st = _shipRoot.transform;
@@ -766,6 +833,7 @@ namespace PlanetDiscover.Presentation
         internal void DeployUniqueProximityMine(Vector3 worldPos, Vector3 initialVelocity, float damage, float blastRadius, float armDelay = 0.35f)
         {
             if (_worldRoot == null) return;
+            if (IsCosmicAct1IntroPaused || IsAct1CutscenePlaying) return;
             if (float.IsNaN(worldPos.x) || float.IsNaN(worldPos.y) || float.IsNaN(worldPos.z) ||
                 float.IsInfinity(worldPos.x) || float.IsInfinity(worldPos.y) || float.IsInfinity(worldPos.z))
                 return;
@@ -782,7 +850,7 @@ namespace PlanetDiscover.Presentation
                 safeVel,
                 refRot,
                 Mathf.Max(1f, damage),
-                Mathf.Max(blastRadius, CosmicMineBlastRadius),
+                Mathf.Max(1f, blastRadius),
                 Mathf.Clamp(armDelay, 0.05f, 3f),
                 countsTowardPlayerCap: false,
                 updateSkillPhase: false);
@@ -798,6 +866,24 @@ namespace PlanetDiscover.Presentation
             bool countsTowardPlayerCap,
             bool updateSkillPhase)
         {
+            // Mantém limite rígido de minas ativas totais (inclui únicas countsTowardPlayerCap=false) reciclando a mais antiga.
+            while (_activeCosmicMines.Count >= MaxTotalActiveCosmicMines)
+            {
+                int recycleIdx = -1;
+                for (int r = 0; r < _activeCosmicMines.Count; r++)
+                {
+                    if (!_activeCosmicMines[r].CountsTowardPlayerCap)
+                    {
+                        recycleIdx = r;
+                        break;
+                    }
+                }
+                if (recycleIdx < 0) recycleIdx = 0;
+                var oldest = _activeCosmicMines[recycleIdx];
+                if (oldest?.Go != null) SafeDestroy(oldest.Go);
+                _activeCosmicMines.RemoveAt(recycleIdx);
+            }
+
             int idx = _cosmicMineVariantCounter++;
             bool useVariantB = (idx % 2) == 1;
             GameObject prefab = useVariantB
@@ -828,8 +914,8 @@ namespace PlanetDiscover.Presentation
                     secondaryResourcePath: "Models/SpaceProps/space_orbital_bomb");
             }
 
-            // Anel holo-radar de proximidade calibrado ao alcance real de gatilho ao vivo (LiveTriggerRadius = 36 m)
-            var ringGo = BuildRingLine(mineGo.transform, "MineProximityRadarRing", SpaceCosmicMineRules.LiveTriggerRadius * 0.72f,
+            // Anel holo-radar de proximidade alinhado ao alcance real de gatilho ao vivo (LiveTriggerRadius = 36 m)
+            var ringGo = BuildRingLine(mineGo.transform, "MineProximityRadarRing", SpaceCosmicMineRules.LiveTriggerRadius,
                 new Color(0.18f, 0.90f, 1.00f, 0.38f), 0.14f);
             var ringLr = ringGo.GetComponent<LineRenderer>();
 
@@ -848,7 +934,12 @@ namespace PlanetDiscover.Presentation
             SpawnSpaceShockwaveRing(spawnPos, ringRefRotation, new Color(0.68f, 0.34f, 1.00f), 0.6f, 5.2f, 0.32f);
 
             EnsureMineAudioAssets();
-            PlayMineSfx(_mineDeployClip, 0.52f);
+            float deployDist = _shipRoot != null ? Vector3.Distance(_shipRoot.transform.position, spawnPos) : 0f;
+            if (deployDist < MineSfxMaxAudibleDistance)
+            {
+                float atten = Mathf.Clamp01(1f - deployDist / MineSfxMaxAudibleDistance);
+                PlayMineSfx(_mineDeployClip, 0.52f * atten);
+            }
 
             _activeCosmicMines.Add(new ActiveCosmicMine
             {
@@ -860,7 +951,7 @@ namespace PlanetDiscover.Presentation
                 Age = 0f,
                 LifeRemaining = CosmicMineLifetime,
                 ArmDelay = armDelay,
-                BlastRadius = Mathf.Max(blastRadius, CosmicMineBlastRadius),
+                BlastRadius = blastRadius > 0.01f ? blastRadius : CosmicMineBlastRadius,
                 Damage = damage,
                 SpinSeed = idx * 1.7f,
                 CountsTowardPlayerCap = countsTowardPlayerCap,
@@ -881,6 +972,8 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public bool DetonateAllActiveMinesRemotely()
         {
+            if (IsCosmicAct1IntroPaused || IsAct1CutscenePlaying)
+                return false;
             if (!IsActive || _activeCosmicMines.Count == 0)
             {
                 if (IsActive)
@@ -937,42 +1030,44 @@ namespace PlanetDiscover.Presentation
             if (mine.Go != null) SafeDestroy(mine.Go);
 
             float blastRadius = mine.BlastRadius > 0.01f ? mine.BlastRadius : CosmicMineBlastRadius;
+            bool allowDamage = !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying;
 
-            // Aplica dano em área (AoE) em todos os 5 conjuntos hostis dentro do raio da singularidade cromática
+            // Aplica dano em área (AoE) em todos os conjuntos hostis dentro do raio da singularidade cromática
             int enemiesHit = 0;
             int enemiesKilled = 0;
-            for (int e = _enemyGuards.Count - 1; e >= 0; e--)
+            if (allowDamage)
             {
-                var g = _enemyGuards[e];
-                if (g == null || !g.IsAlive || g.Root == null) continue;
-                float edgeDist = SpaceCosmicMineRules.ComputeEdgeDistance(
-                    Vector3.Distance(blastPos, g.Root.position),
-                    GetEnemyGuardHitRadius(g));
-                if (edgeDist > blastRadius) continue;
+                for (int e = _enemyGuards.Count - 1; e >= 0; e--)
+                {
+                    var g = _enemyGuards[e];
+                    if (g == null || !g.IsAlive || g.Root == null) continue;
+                    float edgeDist = SpaceCosmicMineRules.ComputeEdgeDistance(
+                        Vector3.Distance(blastPos, g.Root.position),
+                        GetEnemyGuardHitRadius(g));
+                    if (edgeDist > blastRadius) continue;
 
-                float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edgeDist, blastRadius, out bool crit);
-                float dmg = mine.Damage * falloff;
-                ApplyMineAreaDamageToEnemyGuard(g, dmg, crit, blastPos, out bool killed);
-                enemiesHit++;
-                if (killed) enemiesKilled++;
+                    float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edgeDist, blastRadius, out bool crit);
+                    float dmg = mine.Damage * falloff;
+                    ApplyMineAreaDamageToEnemyGuard(g, dmg, crit, blastPos, out bool killed);
+                    enemiesHit++;
+                    if (killed) enemiesKilled++;
+                }
+                enemiesHit += ApplyAreaDamageToSpaceMonstersWithFalloff(blastPos, blastRadius, mine.Damage, out int smKilled);
+                enemiesKilled += smKilled;
+
+                enemiesHit += ApplyAreaDamageToHostileFleetAgentsWithCounts(blastPos, blastRadius, mine.Damage, out int fleetKilled);
+                enemiesKilled += fleetKilled;
+
+                enemiesHit += ApplyPlayerAreaDamageToCosmicMechanicsWithCounts(blastPos, blastRadius, mine.Damage, out int mechKilled);
+                enemiesKilled += mechKilled;
             }
-            enemiesHit += ApplyAreaDamageToSpaceMonstersWithFalloff(blastPos, blastRadius, mine.Damage, out int smKilled);
-            enemiesKilled += smKilled;
-
-            enemiesHit += ApplyAreaDamageToHostileFleetAgentsWithCounts(blastPos, blastRadius, mine.Damage, out int fleetKilled);
-            enemiesKilled += fleetKilled;
-
-            enemiesHit += ApplyPlayerAreaDamageToCosmicMechanicsWithCounts(blastPos, blastRadius, mine.Damage, out int mechKilled);
-            enemiesKilled += mechKilled;
 
             // Explosão 3D Orgânica: Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some!
             // Raio visual dramático em combate ao vivo (mantém folga da Nave-Mãe sem parecer detonação falhada).
             float playerDistToBlast = _shipRoot != null ? Vector3.Distance(_shipRoot.transform.position, blastPos) : float.MaxValue;
             SpawnCosmicMineChromaticExplosion(blastPos, maxRadius: SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(playerDistToBlast));
 
-            EnsureMineAudioAssets();
-            PlayMineSfx(_mineExplodeCosmicClip, 0.65f);
-            PlayMineSfx(_mineExplodeBoomClip, 0.72f);
+            PlayMineExplosionSfx(blastPos, playerDistToBlast);
 
             // Atualiza fases 4..7 da barra de skill [7] e banner tático
             if (mine.CountsTowardPlayerCap)
@@ -1258,11 +1353,14 @@ namespace PlanetDiscover.Presentation
                 float playerDist = hasShipForMines ? Vector3.Distance(shipPosForMines, pos) : float.MaxValue;
 
                 // Repulsão suave para fora do casco quando armada dentro da zona segura + margem
+                // Mutuamente exclusiva com atração magnética no mesmo frame para evitar deadlock / vibração.
+                bool repelling = false;
                 if (m.IsArmed && hasShipForMines && playerDist < CosmicMinePlayerSafeRadius + 2f)
                 {
                     float repelSpeed = SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(playerDist);
                     if (repelSpeed > 0.01f)
                     {
+                        repelling = true;
                         Vector3 away = pos - shipPosForMines;
                         if (away.sqrMagnitude < 0.0001f)
                             away = -_shipRoot.transform.forward;
@@ -1274,13 +1372,12 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                bool magneticLatch = hasNearestTarget &&
+                bool magneticLatch = !repelling && hasNearestTarget &&
                     SpaceCosmicMineRules.ShouldMineMagneticLatch(m.IsArmed, nearestEdgeDist, playerDist);
                 m.InProximityAlert = m.IsArmed && (nearestEdgeDist <= Mathf.Max(CosmicMineWarningRadius, SpaceCosmicMineRules.LiveTriggerRadius) || magneticLatch);
                 if (m.InProximityAlert) anyAlert = true;
 
-                // Atração magnética agressiva contra inimigos em MagneticTriggerRadius
-                // (permite engajamento mesmo com a Nave-Mãe orbitando dentro de 16 m, mantendo 8 m do casco).
+                // Atração magnética contra inimigos em MagneticTriggerRadius respeitando a folga unificada de SpaceCosmicMineRules (9,5 m).
                 if (magneticLatch)
                 {
                     Vector3 toTarget = nearestTargetPos - pos;
@@ -1290,20 +1387,24 @@ namespace PlanetDiscover.Presentation
                         Vector3 pullDir = toTarget / distToTarget;
                         float pullStep = Mathf.Min(MineMagneticPullMaxSpeed * dt, distToTarget);
                         Vector3 candidatePos = pos + pullDir * pullStep;
-                        if (!hasShipForMines || Vector3.Distance(shipPosForMines, candidatePos) >= 8.0f)
+                        float candidatePlayerDist = hasShipForMines ? Vector3.Distance(shipPosForMines, candidatePos) : float.MaxValue;
+                        if (!hasShipForMines ||
+                            (SpaceCosmicMineRules.ShouldMineMagneticLatch(m.IsArmed, nearestEdgeDist, candidatePlayerDist)
+                             && SpaceCosmicMineRules.ShouldMineProximityDetonateLive(m.IsArmed, 0f, candidatePlayerDist)))
                         {
                             pos = candidatePos;
                             nearestEdgeDist = Mathf.Max(0f, nearestEdgeDist - pullStep);
                             m.Velocity = Vector3.Lerp(m.Velocity, pullDir * MineMagneticPullMaxSpeed, 1f - Mathf.Exp(-4.0f * dt));
-                            playerDist = hasShipForMines ? Vector3.Distance(shipPosForMines, pos) : float.MaxValue;
+                            playerDist = candidatePlayerDist;
                         }
                     }
                 }
 
                 m.Go.transform.position = pos;
 
-                // Detonação automática por aproximação em combate real (folga mínima de 9,5 m da Nave-Mãe!)
-                if (SpaceCosmicMineRules.ShouldMineProximityDetonateLive(m.IsArmed, nearestEdgeDist, playerDist))
+                // Detonação automática por aproximação em combate real (folga unificada com atração magnética e bloqueada durante intro/cutscene).
+                if (!IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying &&
+                    SpaceCosmicMineRules.ShouldMineProximityDetonateLive(m.IsArmed, nearestEdgeDist, playerDist))
                 {
                     DetonateCosmicMineAtIndex(i, triggeredByRemote: false);
                     continue;
@@ -1332,11 +1433,11 @@ namespace PlanetDiscover.Presentation
                 }
             }
             AnyCosmicMineInProximityAlert = anyAlert;
-            if (anyAlert && _mineAlertSfxCooldown <= 0f)
+            if (anyAlert && _mineAlertSfxCooldown <= 0f && !IsRwrPreemptingMineAlert && TryConsumeSharedWarningBeep(MineAlertSfxCooldownSeconds))
             {
                 _mineAlertSfxCooldown = MineAlertSfxCooldownSeconds;
                 EnsureMineAudioAssets();
-                PlayMineSfx(_mineAlertClip, 0.34f);
+                PlayMineSfx(_mineAlertClip, 0.24f, pitch: 1.18f);
             }
 
             // Atualiza explosões orgânicas cromáticas (Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some)
@@ -1479,6 +1580,16 @@ namespace PlanetDiscover.Presentation
                 SafeDestroy(_mineAudioSrc.gameObject);
                 _mineAudioSrc = null;
             }
+            for (int v = 0; v < _mineExplodeVoices.Length; v++)
+            {
+                if (_mineExplodeVoices[v] != null)
+                {
+                    SafeDestroy(_mineExplodeVoices[v].gameObject);
+                    _mineExplodeVoices[v] = null;
+                }
+            }
+            _mineExplodeVoiceCursor = 0;
+            _lastMineExplodeSfxTime = -99f;
             if (_mineBlastParticleMat != null)
             {
                 SafeDestroy(_mineBlastParticleMat);

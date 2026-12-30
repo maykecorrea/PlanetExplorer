@@ -281,13 +281,21 @@ function computeBountyTargetCount(spec, safeChapter) {
 
 function resolveSectorInfo(chapterOrder) {
   const safeChapter = Math.max(0, Math.min(11, Math.floor(Number(chapterOrder) || 0)));
-  const idx = safeChapter % SECTOR_NAMES.length;
+  const maxIdx = Math.min(SECTOR_NAMES.length, SECTOR_PLANET_IDS.length) - 1;
+  const idx = Math.max(0, Math.min(maxIdx, safeChapter));
   return {
     safeChapter,
     sectorKey: `sec_${safeChapter}`,
     sectorName: SECTOR_NAMES[idx],
     planetId: SECTOR_PLANET_IDS[idx],
   };
+}
+
+function isValidUtcDay(utcDay) {
+  if (typeof utcDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(utcDay)) return false;
+  const ms = Date.parse(`${utcDay}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return false;
+  return new Date(ms).toISOString().slice(0, 10) === utcDay;
 }
 
 export function formatCanonicalBountyId(utcDay, chapterOrder, type, slotIndex) {
@@ -368,6 +376,8 @@ export function parseBountyIdParams(bountyId) {
   const mc = /^bounty_(\d{8})_ch(\d{1,2})_(corsair_hunt|distress_beacon|convoy_intercept|anomaly_scan)_(\d{1,2})$/.exec(raw);
   if (mc) {
     const d = mc[1];
+    const utcDay = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+    if (!isValidUtcDay(utcDay)) return null;
     const type = mc[3];
     const slotIndex = Number(mc[4]);
     const expectedSlot = BOUNTY_SLOT_BY_TYPE.get(type);
@@ -376,7 +386,7 @@ export function parseBountyIdParams(bountyId) {
     if (chapterOrder < 0 || chapterOrder > 11) return null;
     return {
       format: 'canonical',
-      utcDay: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`,
+      utcDay,
       chapterOrder,
       type,
       slotIndex,
@@ -389,11 +399,17 @@ export function parseBountyIdParams(bountyId) {
   const ml = /^bty_(\d{8})_c(\d{1,2})_t(\d{1,2})_(corsair_hunt|distress_beacon|convoy_intercept|anomaly_scan)_([0-9a-f]{6})$/.exec(raw);
   if (ml) {
     const d = ml[1];
+    const utcDay = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+    if (!isValidUtcDay(utcDay)) return null;
+    const chapterOrder = Number(ml[2]);
+    const levelTier = Number(ml[3]);
+    if (chapterOrder < 0 || chapterOrder > 11) return null;
+    if (levelTier < 1 || levelTier > 12) return null;
     return {
       format: 'legacy',
-      utcDay: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`,
-      chapterOrder: Number(ml[2]),
-      levelTier: Number(ml[3]),
+      utcDay,
+      chapterOrder,
+      levelTier,
       type: ml[4],
       slotIndex: BOUNTY_SLOT_BY_TYPE.get(ml[4]) ?? 0,
       hash: ml[5],
@@ -421,7 +437,13 @@ async function readJsonBody(req) {
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
-  return JSON.parse(raw);
+  const parsed = JSON.parse(raw);
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const err = new Error('Corpo JSON inválido: esperado objeto.');
+    err.status = 400;
+    throw err;
+  }
+  return parsed;
 }
 
 export function ensureSpaceMissionsSchema(db) {
@@ -530,7 +552,87 @@ export function createSpaceMissionsStore(db, options = {}) {
   const now = options.now || (() => Date.now());
   const nowIso = () => new Date(now()).toISOString();
 
+  function tableExists(tableName) {
+    const row = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
+    return Boolean(row);
+  }
+
+  function viewExists(viewName) {
+    const row = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = ?").get(viewName);
+    return Boolean(row);
+  }
+
+  function hasCompletedCosmicAct(accountId, actId) {
+    if (viewExists('v_unified_cosmic_acts')) {
+      return Boolean(
+        db.prepare('SELECT 1 FROM v_unified_cosmic_acts WHERE account_id = ? AND act_id = ? LIMIT 1').get(accountId, actId),
+      );
+    }
+    if (tableExists('account_cosmic_acts')) {
+      return Boolean(
+        db.prepare(`
+          SELECT 1 FROM player_cosmic_acts WHERE account_id = ? AND act_id = ?
+          UNION ALL
+          SELECT 1 FROM account_cosmic_acts WHERE account_id = ? AND act_id = ?
+          LIMIT 1
+        `).get(accountId, actId, accountId, actId),
+      );
+    }
+    return Boolean(
+      db.prepare('SELECT 1 FROM player_cosmic_acts WHERE account_id = ? AND act_id = ? LIMIT 1').get(accountId, actId),
+    );
+  }
+
+  function listUnifiedCosmicActIds(accountId) {
+    if (viewExists('v_unified_cosmic_acts')) {
+      return db.prepare('SELECT DISTINCT act_id FROM v_unified_cosmic_acts WHERE account_id = ?').all(accountId).map((r) => r.act_id);
+    }
+    if (tableExists('account_cosmic_acts')) {
+      return db.prepare(`
+        SELECT act_id FROM player_cosmic_acts WHERE account_id = ?
+        UNION
+        SELECT act_id FROM account_cosmic_acts WHERE account_id = ?
+      `).all(accountId, accountId).map((r) => r.act_id);
+    }
+    return db.prepare('SELECT act_id FROM player_cosmic_acts WHERE account_id = ?').all(accountId).map((r) => r.act_id);
+  }
+
+  function resolveMaxAllowedChapterOrder(accountId) {
+    let maxAllowed = 1; // Setor inicial acessível antes do Cap. 1 / Ato I
+    try {
+      const actIds = listUnifiedCosmicActIds(accountId);
+      for (const actId of actIds) {
+        const act = ACT_BY_ID.get(actId);
+        if (act && Number.isFinite(act.actNumber)) {
+          maxAllowed = Math.max(maxAllowed, Math.min(11, act.actNumber + 1));
+        }
+      }
+      if (tableExists('account_story_progress')) {
+        const r = db.prepare('SELECT current_chapter_index, chronicles_completed FROM account_story_progress WHERE account_id = ?').get(accountId);
+        if (r) {
+          if (r.chronicles_completed === 1) return 11;
+          if (Number.isFinite(Number(r.current_chapter_index))) {
+            maxAllowed = Math.max(maxAllowed, Math.min(11, Math.floor(Number(r.current_chapter_index))));
+          }
+        }
+      }
+    } catch {
+      return 1;
+    }
+    return Math.max(0, Math.min(11, maxAllowed));
+  }
+
+  function expireStaleBounties(accountId, currentUtcDay = getUtcDayString(now())) {
+    const iso = nowIso();
+    db.prepare(`
+      UPDATE player_space_bounties
+      SET status = 'expired', updated_at = ?
+      WHERE account_id = ? AND status = 'active' AND utc_day < ?
+    `).run(iso, accountId, currentUtcDay);
+  }
+
   function getState(accountId) {
+    expireStaleBounties(accountId);
     const actRows = db.prepare('SELECT * FROM player_cosmic_acts WHERE account_id = ? ORDER BY act_number ASC').all(accountId);
     const bountyRows = db.prepare('SELECT * FROM player_space_bounties WHERE account_id = ? ORDER BY accepted_at DESC').all(accountId);
 
@@ -572,8 +674,7 @@ export function createSpaceMissionsStore(db, options = {}) {
       }
 
       if (act.prevActId) {
-        const prev = db.prepare('SELECT 1 FROM player_cosmic_acts WHERE account_id = ? AND act_id = ?').get(accountId, act.prevActId);
-        if (!prev) {
+        if (!hasCompletedCosmicAct(accountId, act.prevActId)) {
           return {
             status: 409,
             body: { ok: false, code: 'previous_act_required', error: `Conclua primeiro ${act.prevActId}.` },
@@ -683,11 +784,6 @@ export function createSpaceMissionsStore(db, options = {}) {
   const MIN_BOUNTY_COMPLETE_SECONDS = 5;
   const MAX_HERO_LEVEL_GRACE = 5;
 
-  function tableExists(tableName) {
-    const row = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
-    return Boolean(row);
-  }
-
   function readVerifiedAccountHeroLevel(accountId) {
     let maxLevel = null;
     try {
@@ -721,7 +817,9 @@ export function createSpaceMissionsStore(db, options = {}) {
       INSERT INTO player_space_bounty_quotes (account_id, utc_day, chapter_order, pilot_level, updated_at)
       VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(account_id, utc_day, chapter_order)
-      DO UPDATE SET pilot_level = excluded.pilot_level, updated_at = excluded.updated_at
+      DO UPDATE SET
+        pilot_level = MAX(player_space_bounty_quotes.pilot_level, excluded.pilot_level),
+        updated_at = excluded.updated_at
     `).run(accountId, utcDay, chapterOrder, pilotLevel, nowIso());
   }
 
@@ -737,8 +835,17 @@ export function createSpaceMissionsStore(db, options = {}) {
 
   function listBounties(accountId, query = {}) {
     const utcDay = getUtcDayString(now());
-    const chapterOrder = Math.max(0, Math.min(11, Math.floor(Number(query.chapterOrder) || 0)));
-    const pilotLevel = sanitizePilotLevelConservative(accountId, query.pilotLevel, 120);
+    expireStaleBounties(accountId, utcDay);
+    const maxChapter = resolveMaxAllowedChapterOrder(accountId);
+    const requestedChapter = Math.max(0, Math.min(11, Math.floor(Number(query.chapterOrder) || 0)));
+    const chapterOrder = Math.min(requestedChapter, maxChapter);
+    const sanitizedLevel = sanitizePilotLevelConservative(accountId, query.pilotLevel, 120);
+    const existingQuote = readQuotedPilotLevel(accountId, utcDay, chapterOrder);
+    const verifiedLevel = readVerifiedAccountHeroLevel(accountId);
+    const maxQuoteAllowed = verifiedLevel !== null ? Math.max(1, Math.min(120, verifiedLevel + MAX_HERO_LEVEL_GRACE)) : 120;
+    const pilotLevel = existingQuote !== null
+      ? Math.max(sanitizedLevel, Math.min(existingQuote, maxQuoteAllowed))
+      : sanitizedLevel;
     saveQuotedPilotLevel(accountId, utcDay, chapterOrder, pilotLevel);
     const generated = generateDailyBounties({ accountId, utcDay, pilotLevel, chapterOrder });
 
@@ -775,27 +882,38 @@ export function createSpaceMissionsStore(db, options = {}) {
     const parsed = parseBountyIdParams(bountyId);
     if (!parsed) return null;
 
+    const maxChapter = resolveMaxAllowedChapterOrder(accountId);
+    if (parsed.chapterOrder > maxChapter) return null;
+
+    const quotedLevel = readQuotedPilotLevel(accountId, parsed.utcDay, parsed.chapterOrder);
+    const verifiedLevel = readVerifiedAccountHeroLevel(accountId);
+
     if (parsed.format === 'legacy') {
+      const legacyCap = verifiedLevel !== null
+        ? Math.max(1, Math.min(120, verifiedLevel + MAX_HERO_LEVEL_GRACE))
+        : (quotedLevel !== null ? quotedLevel : 1);
+      const clampedLegacyLevel = Math.max(1, Math.min(120, Math.min(parsed.levelTier * 10, legacyCap)));
       const pool = generateDailyBounties({
         accountId,
         utcDay: parsed.utcDay,
-        pilotLevel: parsed.levelTier * 10,
+        pilotLevel: clampedLegacyLevel,
         chapterOrder: parsed.chapterOrder,
         legacyFormat: true,
       });
       return pool.find((b) => b.bountyId === bountyId) || null;
     }
 
-    const quotedLevel = readQuotedPilotLevel(accountId, parsed.utcDay, parsed.chapterOrder);
-    const verifiedLevel = readVerifiedAccountHeroLevel(accountId);
+    const verifiedCap = verifiedLevel !== null
+      ? Math.max(1, Math.min(120, verifiedLevel + MAX_HERO_LEVEL_GRACE))
+      : null;
     const maxAllowedLevel = quotedLevel !== null
-      ? quotedLevel
-      : (verifiedLevel !== null ? Math.max(1, Math.min(120, verifiedLevel + MAX_HERO_LEVEL_GRACE)) : 1);
+      ? (verifiedCap !== null ? Math.min(quotedLevel, verifiedCap) : quotedLevel)
+      : (verifiedCap ?? 1);
 
     const explicitLevel = Number(requestedPilotLevel);
     const pilotLevel = Number.isFinite(explicitLevel) && explicitLevel > 0
       ? Math.max(1, Math.min(maxAllowedLevel, Math.floor(explicitLevel)))
-      : (quotedLevel ?? maxAllowedLevel);
+      : (quotedLevel !== null ? Math.min(quotedLevel, maxAllowedLevel) : maxAllowedLevel);
 
     const pool = generateDailyBounties({
       accountId,
@@ -813,6 +931,29 @@ export function createSpaceMissionsStore(db, options = {}) {
 
   function acceptBounty(accountId, body = {}) {
     const bountyId = String(body.bountyId || '').trim();
+    const parsed = parseBountyIdParams(bountyId);
+    if (!parsed) {
+      return {
+        status: 404,
+        body: { ok: false, code: 'bounty_not_found', error: 'Bounty espacial inválido ou não pertence ao pool desta conta.' },
+      };
+    }
+
+    const currentUtcDay = getUtcDayString(now());
+    expireStaleBounties(accountId, currentUtcDay);
+
+    const existing = db.prepare('SELECT * FROM player_space_bounties WHERE account_id = ? AND bounty_id = ?').get(accountId, bountyId);
+    if (existing && existing.status === 'completed') {
+      return { status: 409, body: { ok: false, code: 'bounty_already_completed', error: 'Esta bounty já foi concluída.' } };
+    }
+
+    if (parsed.utcDay !== currentUtcDay) {
+      return {
+        status: 409,
+        body: { ok: false, code: 'bounty_expired', error: 'Esta bounty não pertence ao dia UTC ativo.' },
+      };
+    }
+
     const spec = resolveAuthorizedBounty(accountId, bountyId, body.pilotLevel);
     if (!spec) {
       return {
@@ -821,18 +962,14 @@ export function createSpaceMissionsStore(db, options = {}) {
       };
     }
 
-    const existing = db.prepare('SELECT * FROM player_space_bounties WHERE account_id = ? AND bounty_id = ?').get(accountId, bountyId);
     if (existing) {
-      if (existing.status === 'completed') {
-        return { status: 409, body: { ok: false, code: 'bounty_already_completed', error: 'Esta bounty já foi concluída.' } };
-      }
       if (existing.status === 'active') {
         return {
           status: 200,
           body: { ok: true, bountyId, accepted: true, alreadyActive: true, bounty: serializeBountyRow(existing), activeBounties: listActiveBounties(accountId) },
         };
       }
-      // Permitir re-aceitar se falhou antes (reseta accepted_at para validar tempo real)
+      // Permitir re-aceitar se falhou antes no mesmo dia UTC (reseta accepted_at para validar tempo real)
       const iso = nowIso();
       db.prepare("UPDATE player_space_bounties SET status = 'active', accepted_at = ?, updated_at = ? WHERE account_id = ? AND bounty_id = ?").run(iso, iso, accountId, bountyId);
       const updated = db.prepare('SELECT * FROM player_space_bounties WHERE account_id = ? AND bounty_id = ?').get(accountId, bountyId);
@@ -932,6 +1069,18 @@ export function createSpaceMissionsStore(db, options = {}) {
         WHERE account_id = ? AND bounty_id = ?
       `).run(elapsedSeconds, iso, iso, accountId, bountyId);
 
+      // Atualiza ledger único de campanha ao concluir bounty espacial.
+      if (tableExists('account_story_progress')) {
+        db.prepare('INSERT OR IGNORE INTO account_story_progress (account_id, updated_at) VALUES (?, ?)').run(accountId, iso);
+        db.prepare(`
+          UPDATE account_story_progress
+          SET crystal_dust_earned_server = crystal_dust_earned_server + ?,
+              sovereigns_earned_server = sovereigns_earned_server + ?,
+              updated_at = ?
+          WHERE account_id = ?
+        `).run(row.reward_crystal_dust, row.reward_sovereigns, iso, accountId);
+      }
+
       return {
         status: 200,
         body: {
@@ -1004,7 +1153,8 @@ export function createSpaceMissionsHttpHandler(accountStore, spaceStore, options
         return true;
       }
 
-      const body = req.method === 'POST' ? await readJsonBody(req) : {};
+      const rawBody = req.method === 'POST' ? await readJsonBody(req) : {};
+      const body = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
       if (body.accountId && String(body.accountId) !== accountId) {
         sendJson(res, 403, { ok: false, code: 'account_mismatch', error: 'accountId não corresponde à sessão autenticada.' });
         return true;

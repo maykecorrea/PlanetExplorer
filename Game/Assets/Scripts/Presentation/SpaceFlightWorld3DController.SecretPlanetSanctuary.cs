@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -480,21 +483,22 @@ namespace PlanetDiscover.Presentation
             int heroLevel = ResolveMainHeroLevel();
             _sanctuaryEnemyLevel = Mathf.Clamp(Mathf.Max(12, heroLevel + 2), 1, 105);
             var guardianSnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(_sanctuaryEnemyLevel, MonsterCombatRank.UniqueBoss);
-            bool alreadyUnlockedClass = _session?.SideQuests != null
-                && _session.SideQuests.IsClassUnlocked(SpecialCosmicMageClassSystem.ClassId);
+            bool guardianAlreadyDefeated = _session != null
+                && _session.IsSecretPlanetGuardianDefeated(SecretPlanetBiomeRegistry.SecretPlanetId);
 
             SecretSanctuaryGuardianMaxHp = Mathf.Max(220, guardianSnap.MaxHp);
-            SecretSanctuaryGuardianDefeated = alreadyUnlockedClass;
-            SecretSanctuaryGuardianHp = alreadyUnlockedClass ? 0 : SecretSanctuaryGuardianMaxHp;
+            SecretSanctuaryGuardianDefeated = guardianAlreadyDefeated;
+            SecretSanctuaryGuardianHp = guardianAlreadyDefeated ? 0 : SecretSanctuaryGuardianMaxHp;
             _sanctuaryGuardianAtk = Mathf.Max(14, guardianSnap.Atk);
+            _sanctuaryRewardsGranted = guardianAlreadyDefeated;
 
             SecretSanctuaryHeroMaxResonance = Mathf.Max(180, 140 + heroLevel * 12);
             SecretSanctuaryHeroResonance = SecretSanctuaryHeroMaxResonance;
 
-            _sanctuaryStatusLinePt = alreadyUnlockedClass
+            _sanctuaryStatusLinePt = guardianAlreadyDefeated
                 ? "Santuário do Éter pacificado. O Altar do Arconte do Éter está pronto para sintonização [F]."
                 : "O Guardião do Éter protege o Altar! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide para vencê-lo.";
-            _sanctuaryStatusLineEn = alreadyUnlockedClass
+            _sanctuaryStatusLineEn = guardianAlreadyDefeated
                 ? "Aether Sanctuary pacified. The Aether Archon Altar is ready for attunement [F]."
                 : "The Aether Guardian protects the Altar! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard to prevail.";
 
@@ -508,7 +512,7 @@ namespace PlanetDiscover.Presentation
             if (_sanctuaryOverlayRoot != null)
                 _sanctuaryOverlayRoot.style.display = DisplayStyle.Flex;
 
-            UIInputBlocker.SetModalOpen(SanctuaryModalOwnerKey, true);
+            UIInputBlocker.SetSoftMenuOpen(SanctuaryModalOwnerKey, true);
             GameCursorTheme.SetUiPointerRequired(SanctuaryCursorKey, true);
 
             if (_flightCamera != null)
@@ -533,7 +537,7 @@ namespace PlanetDiscover.Presentation
             if (_sanctuaryOverlayRoot != null)
                 _sanctuaryOverlayRoot.style.display = DisplayStyle.None;
 
-            UIInputBlocker.SetModalOpen(SanctuaryModalOwnerKey, false);
+            UIInputBlocker.SetSoftMenuOpen(SanctuaryModalOwnerKey, false);
             GameCursorTheme.SetUiPointerRequired(SanctuaryCursorKey, false);
 
             if (_worldRoot != null)
@@ -574,8 +578,8 @@ namespace PlanetDiscover.Presentation
             var flowEnergy = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.FlowEnergyPath);
             var orbitalRingTex = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.OrbitalRingPath);
 
-            Shader litShader = Shader.Find("Universal Render Pipeline/Lit")
-                ?? (_litTemplate != null ? _litTemplate.shader : null)
+            Shader litShader = (_litTemplate != null ? _litTemplate.shader : null)
+                ?? Shader.Find("Universal Render Pipeline/Lit")
                 ?? Shader.Find("Standard");
 
             Material aetherGoldMat = interiorTerrainMat;
@@ -812,7 +816,7 @@ namespace PlanetDiscover.Presentation
                 _sanctuaryPanelSettings = null;
             }
             _sanctuaryOverlayRoot = null;
-            UIInputBlocker.SetModalOpen(SanctuaryModalOwnerKey, false);
+            UIInputBlocker.SetSoftMenuOpen(SanctuaryModalOwnerKey, false);
             GameCursorTheme.SetUiPointerRequired(SanctuaryCursorKey, false);
         }
 
@@ -864,6 +868,29 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        private static string PickSanctuary7(
+            GameLanguage lang,
+            string br,
+            string pt,
+            string en,
+            string fr,
+            string al,
+            string ch,
+            string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.EN: return en;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
+
         public bool TryAttuneSanctumAltar()
         {
             if (!IsInsideSecretPlanetSanctuary)
@@ -878,28 +905,93 @@ namespace PlanetDiscover.Presentation
                 return false;
             }
 
-            bool newlyUnlocked = false;
+            string planetId = SecretPlanetBiomeRegistry.SecretPlanetId;
+            bool newlyUnlockedClass = false;
+            bool newlyClaimedRelic = false;
+            int rewardSob = 2500;
+            int rewardDust = 180;
+            int rewardMetals = 120;
+            int rewardMinerals = 240;
+            int rewardOrganic = 80;
+
+            if (SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec) && spec != null)
+            {
+                rewardSob = spec.RewardSovereigns;
+                rewardDust = spec.RewardCrystalDust;
+                rewardMetals = spec.RewardMetals;
+                rewardMinerals = spec.RewardMinerals;
+                rewardOrganic = spec.RewardOrganicMatter;
+            }
+
             if (_session != null)
             {
                 if (_session.SideQuests != null)
-                    newlyUnlocked = _session.SideQuests.UnlockClass(SpecialCosmicMageClassSystem.ClassId);
+                    newlyUnlockedClass = _session.SideQuests.UnlockClass(SpecialCosmicMageClassSystem.ClassId);
 
-                var leader = _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
-                if (leader != null && leader.StudiedUnlockedJobs != null && !leader.StudiedUnlockedJobs.Contains(JobType.VoidChronomancer))
-                    leader.StudiedUnlockedJobs.Add(JobType.VoidChronomancer);
+                var arcanaDef = AetherChroniclesCatalog.GetClass(SpecialCosmicMageClassSystem.ClassId)
+                    ?? SpecialCosmicMageClassSystem.BuildClassDefinition();
+                JobType mappedJob = arcanaDef != null ? arcanaDef.MappedCoreJob : JobType.VoidChronomancer;
+
+                var allRoster = _session.GetAllRosterUnits();
+                if (allRoster != null)
+                {
+                    for (int i = 0; i < allRoster.Count; i++)
+                    {
+                        var hero = allRoster[i];
+                        if (hero != null && hero.StudiedUnlockedJobs != null && !hero.StudiedUnlockedJobs.Contains(mappedJob))
+                            hero.StudiedUnlockedJobs.Add(mappedJob);
+                    }
+                }
+
+                if (!_session.HasClaimedSecretPlanetRelic(planetId))
+                {
+                    newlyClaimedRelic = _session.MarkSecretPlanetRelicClaimed(planetId);
+                    if (newlyClaimedRelic)
+                    {
+                        if (_session.Inventory != null)
+                            _session.Inventory.Gold += rewardSob;
+                        _session.CrystalDust += rewardDust;
+                        if (_session.ResourceMine != null)
+                        {
+                            _session.ResourceMine.AddResource(PlanetResourceType.Metals, rewardMetals, _session.Inventory);
+                            _session.ResourceMine.AddResource(PlanetResourceType.Minerals, rewardMinerals, _session.Inventory);
+                            _session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, rewardOrganic, _session.Inventory);
+                        }
+                    }
+                }
 
                 _session.NotifyStateChanged();
             }
 
-            _sanctuaryStatusLinePt = newlyUnlocked
-                ? $"CLASSE SECRETA DESBLOQUEADA: {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível na aba Profissões."
+            bool newlyGranted = newlyUnlockedClass || newlyClaimedRelic;
+            string relicSuffixPt = newlyClaimedRelic
+                ? $" Recompensa da Relíquia: +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos."
+                : "";
+            string relicSuffixEn = newlyClaimedRelic
+                ? $" Relic Reward: +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic."
+                : "";
+
+            _sanctuaryStatusLinePt = newlyGranted
+                ? $"CLASSE SECRETA DESBLOQUEADA: {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível na aba Profissões.{relicSuffixPt}"
                 : $"Altar Sintonizado! A classe secreta {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) já está desbloqueada para o seu grupo.";
-            _sanctuaryStatusLineEn = newlyUnlocked
-                ? $"SECRET CLASS UNLOCKED: {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Available in the Professions tab."
+            _sanctuaryStatusLineEn = newlyGranted
+                ? $"SECRET CLASS UNLOCKED: {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Available in the Professions tab.{relicSuffixEn}"
                 : $"Altar Attuned! The secret class {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) is unlocked for your party.";
 
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            string toastMsg = newlyClaimedRelic
+                ? PickSanctuary7(lang,
+                    $"Relíquia do Santuário obtida! {SpecialCosmicMageClassSystem.ClassDisplayNamePt} · +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
+                    $"Relíquia do Santuário obtida! {SpecialCosmicMageClassSystem.ClassDisplayNamePt} · +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
+                    $"Sanctuary Relic claimed! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic",
+                    $"Relique du Sanctuaire obtenue ! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Poussière · +{rewardMetals} Métaux · +{rewardMinerals} Minéraux · +{rewardOrganic} Organique",
+                    $"Heiligtum-Relikt erhalten! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Staub · +{rewardMetals} Metalle · +{rewardMinerals} Mineralien · +{rewardOrganic} Organisch",
+                    $"圣殿遗物已领取！{SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} 粉尘 · +{rewardMetals} 金属 · +{rewardMinerals} 矿物 · +{rewardOrganic} 有机质",
+                    $"تم استلام أثر الملاذ! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} غبار · +{rewardMetals} معادن · +{rewardMinerals} خامات · +{rewardOrganic} مواد عضوية")
+                : TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn);
+
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 1.0f);
-            OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
+            OnToastMessage?.Invoke(toastMsg);
             RefreshSecretSanctuaryOverlayUi();
             return true;
         }
@@ -922,7 +1014,9 @@ namespace PlanetDiscover.Presentation
             if (SecretSanctuaryGuardianHp <= 0)
             {
                 SecretSanctuaryGuardianDefeated = true;
-                GrantSanctuaryGuardianRewards();
+                bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(SecretPlanetBiomeRegistry.SecretPlanetId);
+                if (firstDefeat)
+                    GrantSanctuaryGuardianRewards();
                 if (_secretSanctuaryGuardianGo != null)
                     _secretSanctuaryGuardianGo.transform.localScale = Vector3.one * 0.72f;
 
@@ -967,6 +1061,25 @@ namespace PlanetDiscover.Presentation
                         ExperienceSystem.AwardExperience(u, snap.XpReward, snap.JobPointsReward, null);
                 }
             }
+
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            string guardianName = PickSanctuary7(lang,
+                "Sentinela Guardião do Éter",
+                "Sentinela Guardião do Éter",
+                "Aether Guardian Sentinel",
+                "Sentinelle Gardienne de l'Éther",
+                "Äther-Wächter-Sentinel",
+                "以太守护哨兵",
+                "حارس الأثير");
+            GrantAndAnnounceSpaceLoot(
+                SpaceLootSourceKind.SanctuaryGuardian,
+                "secret_sanctum_guardian",
+                SecretPlanetBiomeRegistry.SecretPlanetId,
+                _sanctuaryEnemyLevel,
+                isElite: true,
+                isBoss: true,
+                sourceDisplayName: guardianName);
+
             _session.NotifyStateChanged();
         }
 
@@ -1076,7 +1189,7 @@ namespace PlanetDiscover.Presentation
 
             // Atalhos de teclado no Santuário
             var kb = Keyboard.current;
-            if (kb != null)
+            if (kb != null && !UIInputBlocker.AreGameplayKeysBlocked && !GameInputBindings.IsTextInputFocused())
             {
                 if (kb.escapeKey.wasPressedThisFrame)
                 {
