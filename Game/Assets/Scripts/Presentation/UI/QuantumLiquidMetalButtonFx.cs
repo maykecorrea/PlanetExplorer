@@ -51,8 +51,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private static readonly Color BorderCyan = new Color(0.37f, 0.85f, 1.00f, 1f);
         private static readonly Color BorderWhite = new Color(0.90f, 0.98f, 1.00f, 1f);
-        private static readonly Color BorderAqua = new Color(0.28f, 0.98f, 0.84f, 1f);
-        private static readonly Color BorderAquaWhite = new Color(0.88f, 1.00f, 0.97f, 1f);
+        private static readonly Color BorderAqua = new Color(0.20f, 0.76f, 0.66f, 1f);
+        private static readonly Color BorderAquaWhite = new Color(0.46f, 0.90f, 0.82f, 1f);
         private static readonly Color BorderGold = new Color(1.00f, 0.90f, 0.60f, 1f);
 
         private readonly List<Mote> _motes = new List<Mote>(MoteCount);
@@ -283,8 +283,9 @@ namespace PlanetDiscover.Presentation.UI
             float wobble = Mathf.Sin(t * 1.35f) * 1.6f;
             _liquidCaustic.style.translate = new Translate(Length.Percent(-50f * Mathf.Repeat(_phaseCaustic, 1f)), wobble);
             _liquidFlow.style.translate = new Translate(Length.Percent(-50f + 50f * Mathf.Repeat(_phaseFlow, 1f)), -wobble * 0.7f);
-            _liquidCaustic.style.opacity = Mathf.Clamp01(0.54f + 0.16f * Mathf.Sin(t * 2.1f) + _hover * 0.14f);
-            _liquidFlow.style.opacity = Mathf.Clamp01(0.55f + 0.20f * Mathf.Sin(t * 0.95f + 1.3f) + _hover * 0.14f);
+            float layerScale = aqua ? 0.45f : 1f;
+            _liquidCaustic.style.opacity = Mathf.Clamp01((0.54f + 0.16f * Mathf.Sin(t * 2.1f) + _hover * 0.14f) * layerScale);
+            _liquidFlow.style.opacity = Mathf.Clamp01((0.55f + 0.20f * Mathf.Sin(t * 0.95f + 1.3f) + _hover * 0.14f) * layerScale);
 
             // Base cromada "respirando"
             float breath = 0.5f + 0.5f * Mathf.Sin(t * 1.6f);
@@ -299,21 +300,23 @@ namespace PlanetDiscover.Presentation.UI
             // Reflexo especular diagonal
             float sweep = Mathf.Repeat(t * (0.36f + _hover * 0.22f), 1f);
             _sheen.style.left = Length.Percent(Mathf.Lerp(-40f, 125f, sweep));
-            _sheen.style.opacity = sweep < 0.7f ? Mathf.Sin(sweep / 0.7f * Mathf.PI) * (0.58f + _hover * 0.16f) : 0f;
+            _sheen.style.opacity = sweep < 0.7f ? Mathf.Sin(sweep / 0.7f * Mathf.PI) * (0.58f + _hover * 0.16f) * layerScale : 0f;
 
             // Aura externa pulsante
             float pulse = 0.5f + 0.5f * Mathf.Sin(t * 2.4f);
-            _glow.style.opacity = Mathf.Clamp01(0.42f + 0.28f * pulse + _hover * 0.30f);
+            _glow.style.opacity = aqua
+                ? Mathf.Clamp01(0.16f + 0.10f * pulse + _hover * 0.20f)
+                : Mathf.Clamp01(0.42f + 0.28f * pulse + _hover * 0.30f);
             float gs = 1f + 0.018f * pulse + _hover * 0.02f;
             _glow.style.scale = new Scale(new Vector3(gs, gs, 1f));
 
-            // Borda cromada viva (ciano/verde-água ↔ branco; dourada no hover)
+            // Borda cromada viva (azul: ciano ↔ branco; verde-água: titânio anodizado suave; dourada no hover)
             Color border = aqua
-                ? Color.Lerp(BorderAqua, BorderAquaWhite, pulse)
+                ? Color.Lerp(BorderAqua, BorderAquaWhite, pulse * 0.45f)
                 : Color.Lerp(BorderCyan, BorderWhite, pulse);
             border = Color.Lerp(border, BorderGold, _hover);
             SetBorderColor(Host, border);
-            _rim.style.opacity = 0.55f + 0.45f * pulse;
+            _rim.style.opacity = aqua ? (0.32f + 0.22f * pulse) : (0.55f + 0.45f * pulse);
 
             // Partículas quânticas: cada ciclo surge num ponto novo (tunelamento), cintila e some
             for (int i = 0; i < _motes.Count; i++)
@@ -442,14 +445,14 @@ namespace PlanetDiscover.Presentation.UI
             Color[] cols = aqua
                 ? new[]
                 {
-                    new Color(0.78f, 1.00f, 0.95f, 1f),
-                    new Color(0.28f, 0.94f, 0.82f, 1f),
-                    new Color(0.055f, 0.69f, 0.61f, 1f),
-                    new Color(0.016f, 0.28f, 0.27f, 1f),
-                    new Color(0.008f, 0.15f, 0.16f, 1f),
-                    new Color(0.04f, 0.54f, 0.49f, 1f),
-                    new Color(0.09f, 0.74f, 0.66f, 1f),
-                    new Color(0.34f, 0.97f, 0.86f, 1f),
+                    new Color(0.18f, 0.62f, 0.56f, 1f),
+                    new Color(0.085f, 0.44f, 0.40f, 1f),
+                    new Color(0.04f, 0.34f, 0.32f, 1f),
+                    new Color(0.010f, 0.14f, 0.145f, 1f),
+                    new Color(0.006f, 0.085f, 0.095f, 1f),
+                    new Color(0.024f, 0.24f, 0.23f, 1f),
+                    new Color(0.048f, 0.36f, 0.33f, 1f),
+                    new Color(0.12f, 0.50f, 0.45f, 1f),
                 }
                 : new[]
                 {
@@ -603,7 +606,7 @@ namespace PlanetDiscover.Presentation.UI
                     float nx = (x / (float)(w - 1)) * 2f - 1f; // -1..1
                     float vx = 1f - Mathf.SmoothStep(0.70f, 1.00f, Mathf.Abs(nx));
                     float mask = vy * vx;
-                    float a = Mathf.Clamp01(0.10f + mask * 0.64f); // ~0.74 no miolo, ~0.10 nas bordas luminosas
+                    float a = Mathf.Clamp01(0.10f + mask * (aqua ? 0.78f : 0.64f)); // ~0.88 no miolo (Aqua) / ~0.74 (Azul), ~0.10 nas bordas
                     px[y * w + x] = new Color(core.r, core.g, core.b, a);
                 }
             }

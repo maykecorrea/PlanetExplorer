@@ -4,14 +4,14 @@ using UnityEngine.Rendering;
 namespace PlanetDiscover.Presentation.Vfx
 {
     /// <summary>
-    /// Ambiente de Estúdio HDR Procedural compartilhado entre <c>Scene_Hangar_360</c> e o palco 3D Ace Combat
-    /// (<see cref="UI.HangarShipSelect3DStage"/>):
-    /// - Gera uma única vez um <see cref="Cubemap"/> HDR mipmapped modelando exatamente a iluminação real do Hangar:
-    ///   claraboias branco-ciano no teto (reflexos especulares nítidos sobre asas/fuselagens/canopies!),
-    ///   rebote quente âmbar da Forja Fundida em +X, preenchimento ciano da Mesa Tática em -X,
-    ///   janelas azuis do mezanino em +Z e reflexo suave de aço escuro sob a aeronave.
-    /// - Sem esse cubemap/ReflectionProbe, materiais PBR metálicos (<c>Metallic=0.8..1.0</c>) ficam escuros,
-    ///   chapados e sem vida dentro de interiores.
+    /// Ambiente de Estúdio Cinema Softbox procedural compartilhado entre <c>Scene_Hangar_360</c>,
+    /// <see cref="UI.HangarShipSelect3DStage"/> e <see cref="UI.Ship3DInspectionStage"/>:
+    /// - Gera uma única vez um <see cref="Cubemap"/> <c>RGBAHalf</c> 128x128 mipmapped modelando um palco
+    ///   Hollywood de softboxes gaussianos em seda difusa sobre paredes/piso obsidiana-grafite profundos:
+    ///   key quente frontal-superior suave, banco de preenchimento lateral cinza-azulado frio,
+    ///   strip sutil de recorte champagne e acento ciano limpo de hangar — sem picos HDR estourados
+    ///   (todos os canais &lt;= 1.35f para segurança em estágios <c>allowHDR=false</c>).
+    /// - Preserva contraste dramático e leitura limpa sobre cascos metálicos PBR (<c>Metallic=0.8..1.0</c>).
     /// </summary>
     public static class HangarShipStudioEnvironment
     {
@@ -74,66 +74,117 @@ namespace PlanetDiscover.Presentation.Vfx
             }
         }
 
+        private const float MaxChannelRadiance = 1.35f;
+
+        private static readonly SoftboxBasis WarmKeySoftbox =
+            SoftboxBasis.Create(new Vector3(0.24f, 0.80f, 0.55f));
+        private static readonly SoftboxBasis CoolFillBank =
+            SoftboxBasis.Create(new Vector3(-0.88f, 0.16f, 0.45f));
+        private static readonly SoftboxBasis ChampagneRimStrip =
+            SoftboxBasis.Create(new Vector3(0.76f, 0.26f, -0.59f));
+        private static readonly SoftboxBasis CoolCyanAccent =
+            SoftboxBasis.Create(new Vector3(-0.56f, 0.32f, -0.76f));
+
+        private static readonly Color WarmKeyColor = new Color(1.22f, 1.14f, 1.02f, 0f);
+        private static readonly Color CoolFillColor = new Color(0.54f, 0.64f, 0.78f, 0f);
+        private static readonly Color ChampagneRimColor = new Color(0.95f, 0.80f, 0.58f, 0f);
+        private static readonly Color CoolCyanColor = new Color(0.38f, 0.68f, 0.86f, 0f);
+
         private static Color EvaluateHangarRadiance(Vector3 d)
         {
-            // Base atmosférica de aço grafite (teto frio / piso grafite-escuro)
-            Color zenith = new Color(0.11f, 0.16f, 0.25f, 1f);
-            Color horizon = new Color(0.09f, 0.12f, 0.17f, 1f);
-            Color nadir = new Color(0.04f, 0.05f, 0.07f, 1f);
+            // Paredes e piso obsidiana-grafite profundos para contraste cinematográfico
+            Color zenith = new Color(0.12f, 0.14f, 0.17f, 1f);
+            Color horizon = new Color(0.075f, 0.088f, 0.11f, 1f);
+            Color nadir = new Color(0.04f, 0.05f, 0.065f, 1f);
 
             Color col = d.y >= 0f
-                ? Color.Lerp(horizon, zenith, Mathf.Pow(d.y, 0.65f))
-                : Color.Lerp(horizon, nadir, Mathf.Pow(-d.y, 0.55f));
+                ? Color.Lerp(horizon, zenith, Mathf.Pow(d.y, 0.72f))
+                : Color.Lerp(horizon, nadir, Mathf.Pow(-d.y, 0.62f));
 
-            // 1) Faixas estreitas e nítidas da claraboia central no teto (reflexos Ace Combat sobre metal escuro sem lavar!)
-            if (d.y > 0.48f)
+            // 1) Softbox principal quente frontal-superior em seda difusa (com costuras suaves fora do centro)
+            float wKey = EvaluateSilkSoftbox(d, WarmKeySoftbox, 0.52f, 0.34f, ribOffset: 0.40f, ribDepth: 0.14f, ribSigma: 0.05f);
+            // 2) Banco lateral amplo cinza-azulado frio para modelagem suave do casco
+            float wFill = EvaluateSilkSoftbox(d, CoolFillBank, 0.42f, 0.36f, ribOffset: 0f, ribDepth: 0f, ribSigma: 0.05f);
+            // 3) Strip sutil champagne de recorte quente no estibordo traseiro
+            float wRim = EvaluateSilkSoftbox(d, ChampagneRimStrip, 0.50f, 0.21f, ribOffset: 0f, ribDepth: 0f, ribSigma: 0.05f);
+            // 4) Acento ciano limpo e contido de hangar (sem laser neon)
+            float wCyan = EvaluateSilkSoftbox(d, CoolCyanAccent, 0.38f, 0.22f, ribOffset: 0f, ribDepth: 0f, ribSigma: 0.05f);
+
+            // Combinação independente de ordem: cada seda oclui o fundo escuro e sobreposições normalizam sem picos HDR
+            float totalWeight = wKey + wFill + wRim + wCyan;
+            if (totalWeight > 0f)
             {
-                float nx = d.x / Mathf.Max(0.25f, d.y);
-                float nz = d.z / Mathf.Max(0.25f, d.y);
-                float stripCenter = SmoothStrip(Mathf.Abs(nx), 0.11f, 0.035f) * SmoothStrip(Mathf.Abs(nz), 1.10f, 0.18f);
-                float stripPort = SmoothStrip(Mathf.Abs(nx + 0.56f), 0.07f, 0.03f) * SmoothStrip(Mathf.Abs(nz), 1.15f, 0.22f);
-                float stripStbd = SmoothStrip(Mathf.Abs(nx - 0.56f), 0.07f, 0.03f) * SmoothStrip(Mathf.Abs(nz), 1.15f, 0.22f);
-                // Viga estrutural central quebrando o reflexo para parecer um hangar real!
-                float trussGap = 1.0f - SmoothStrip(Mathf.Abs(nz % 0.68f), 0.045f, 0.02f) * 0.72f;
-                float topFade = Mathf.Clamp01((d.y - 0.48f) / 0.22f);
-                col += new Color(2.45f, 2.85f, 3.45f, 0f) * (stripCenter * trussGap * topFade * 0.90f);
-                col += new Color(1.35f, 1.95f, 2.65f, 0f) * ((stripPort + stripStbd) * trussGap * topFade * 0.80f);
+                float invMax = totalWeight > 1f ? (1f / totalWeight) : 1f;
+                float wallVisibility = Mathf.Clamp01(1f - totalWeight);
+                Color silk = (WarmKeyColor * wKey
+                            + CoolFillColor * wFill
+                            + ChampagneRimColor * wRim
+                            + CoolCyanColor * wCyan) * invMax;
+                col = col * wallVisibility + silk;
             }
 
-            // 2) Rebote quente dourado-laranja da Forja Fundida em +X (reflexo quente no estibordo das naves!)
-            float forgeDot = Mathf.Clamp01(Vector3.Dot(d, new Vector3(0.95f, -0.05f, -0.10f).normalized));
-            col += new Color(2.65f, 1.15f, 0.28f, 0f) * Mathf.Pow(forgeDot, 6.5f) * 0.92f;
-            col += new Color(0.95f, 0.44f, 0.14f, 0f) * Mathf.Pow(forgeDot, 2.2f) * 0.34f;
-
-            // 3) Preenchimento ciano da Mesa Tática em -X (contraste quente/frio cinematográfico!)
-            float cyanDot = Mathf.Clamp01(Vector3.Dot(d, new Vector3(-0.94f, -0.06f, 0.12f).normalized));
-            col += new Color(0.45f, 2.15f, 2.95f, 0f) * Mathf.Pow(cyanDot, 7.0f) * 0.72f;
-            col += new Color(0.14f, 0.72f, 1.15f, 0f) * Mathf.Pow(cyanDot, 2.4f) * 0.28f;
-
-            // 4) Janelas iluminadas do mezanino sul (+Z) em três painéis verticais
-            if (d.z > 0.45f && d.y > 0.02f && d.y < 0.56f)
-            {
-                float winBand = SmoothStrip(Mathf.Abs(d.y - 0.28f), 0.18f, 0.06f);
-                float winPanel = SmoothStrip(Mathf.Abs(Mathf.Abs(d.x) - 0.16f), 0.10f, 0.04f)
-                               + SmoothStrip(Mathf.Abs(d.x), 0.08f, 0.03f);
-                float zWeight = Mathf.Clamp01((d.z - 0.45f) / 0.35f);
-                col += new Color(0.85f, 1.65f, 2.65f, 0f) * (Mathf.Clamp01(winPanel) * winBand * zWeight * 0.72f);
-            }
-
-            // 5) Faixas discretas de balizamento âmbar na comporta norte (-Z)
-            if (d.z < -0.50f && d.y > -0.10f && d.y < 0.42f)
-            {
-                float doorWarm = Mathf.Clamp01((-d.z - 0.50f) / 0.40f) * SmoothStrip(Mathf.Abs(d.y - 0.16f), 0.20f, 0.08f);
-                col += new Color(1.15f, 0.88f, 0.52f, 0f) * doorWarm * 0.36f;
-            }
-
+            col.r = Mathf.Clamp(col.r, 0f, MaxChannelRadiance);
+            col.g = Mathf.Clamp(col.g, 0f, MaxChannelRadiance);
+            col.b = Mathf.Clamp(col.b, 0f, MaxChannelRadiance);
             col.a = 1f;
             return col;
         }
 
-        private static float SmoothStrip(float dist, float halfWidth, float softness)
+        private readonly struct SoftboxBasis
         {
-            float t = Mathf.Clamp01((halfWidth + softness - dist) / Mathf.Max(0.001f, softness));
+            public readonly Vector3 Right;
+            public readonly Vector3 Up;
+            public readonly Vector3 Forward;
+
+            private SoftboxBasis(Vector3 right, Vector3 up, Vector3 forward)
+            {
+                Right = right;
+                Up = up;
+                Forward = forward;
+            }
+
+            public static SoftboxBasis Create(Vector3 direction)
+            {
+                Vector3 fwd = direction.normalized;
+                Vector3 upRef = Mathf.Abs(fwd.y) > 0.9f
+                    ? new Vector3(0f, 0f, -1f)
+                    : new Vector3(0f, 1f, 0f);
+                Vector3 right = Vector3.Cross(upRef, fwd).normalized;
+                Vector3 up = Vector3.Cross(fwd, right);
+                return new SoftboxBasis(right, up, fwd);
+            }
+        }
+
+        private static float EvaluateSilkSoftbox(
+            Vector3 d,
+            in SoftboxBasis basis,
+            float sigmaU,
+            float sigmaV,
+            float ribOffset,
+            float ribDepth,
+            float ribSigma)
+        {
+            float fwd = Vector3.Dot(d, basis.Forward);
+            if (fwd <= 0.02f) return 0f;
+
+            float angU = Mathf.Atan2(Vector3.Dot(d, basis.Right), fwd);
+            float angV = Mathf.Atan2(Vector3.Dot(d, basis.Up), fwd);
+            float du = angU / sigmaU;
+            float dv = angV / sigmaV;
+            float w = Mathf.Exp(-0.5f * (du * du + dv * dv)) * SmoothStep01(0.02f, 0.35f, fwd);
+
+            if (ribDepth > 0f)
+            {
+                float ribDist = (Mathf.Abs(Mathf.Abs(angU) - ribOffset)) / ribSigma;
+                w *= 1f - ribDepth * Mathf.Exp(-0.5f * ribDist * ribDist);
+            }
+
+            return w;
+        }
+
+        private static float SmoothStep01(float edge0, float edge1, float value)
+        {
+            float t = Mathf.Clamp01((value - edge0) / Mathf.Max(0.0001f, edge1 - edge0));
             return t * t * (3f - 2f * t);
         }
 

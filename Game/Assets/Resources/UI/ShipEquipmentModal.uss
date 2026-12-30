@@ -952,9 +952,9 @@
     padding: 0 20px;
     margin: 0 6px 0 0;
     border-radius: 8.5px;
-    background-color: rgba(54, 54, 54, 0.72);
+    background-color: rgba(24, 24, 24, 0.84);
     border-width: 1.5px;
-    border-color: rgb(62, 244, 208);
+    border-color: rgba(52, 208, 182, 0.88);
     color: rgb(236, 255, 250);
     font-size: 11.5px;
     letter-spacing: 1.4px;
@@ -963,7 +963,7 @@
 }
 
 .shipmenu-backdrop Button.shipmenu-action-equip:hover {
-    background-color: rgba(65, 65, 65, 0.92);
+    background-color: rgba(34, 34, 34, 0.94);
     color: rgb(255, 255, 255);
 }
 
