@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -1709,8 +1711,16 @@ namespace PlanetDiscover.Presentation.UI
             accent.style.backgroundColor = c.RarityBorder;
             card.Add(accent);
 
-            // 1. Arte do item ocupando todo o quadrado (sem disco/medalhão)
-            var iconBox = BuildShopItemIconElement(row.ItemId, row.Rarity, iconSize, hasBuiltInSlotFrame: false, highlightCyan: isSelected);
+            // 1. Arte do item ocupando todo o quadrado (sem disco/medalhão), com selo de comparação 3-tipos
+            var compHero = ResolveComparisonHero();
+            var iconBox = BuildShopItemIconElement(
+                row.ItemId,
+                row.Rarity,
+                iconSize,
+                hasBuiltInSlotFrame: false,
+                highlightCyan: isSelected,
+                compareDef: row.Definition,
+                compareHero: compHero);
             iconBox.style.marginRight = 16;
             c.IconBox = iconBox;
             card.Add(iconBox);
@@ -2624,8 +2634,22 @@ namespace PlanetDiscover.Presentation.UI
                 ? _inspectorWrap.layout.height
                 : (_inspectorLastHeight > 80f ? _inspectorLastHeight : 540f);
 
+            var compHero = ResolveComparisonHero();
+            GameLanguage activeLang = LocalizationCatalog.ActiveLanguage;
+            var rowDef = row?.Definition;
+            EquipmentSlot effectiveCompareSlot = (rowDef != null && compHero != null && EquipmentManager.IsOneHandWeapon(rowDef))
+                ? EquipmentManager.ResolveQuickEquipTargetSlot(compHero, rowDef)
+                : EquipmentSlot.None;
+            ItemHoverComparisonReport comparisonReport = (rowDef != null && compHero != null)
+                ? ItemHoverComparisonEngine.BuildComparison(rowDef, compHero, 1, effectiveCompareSlot)
+                : null;
+            bool showComparisonStrip = comparisonReport != null && comparisonReport.IsEquippable;
+            string eqCompareKey = showComparisonStrip
+                ? $"{comparisonReport.EquippedItemId}|{(int)comparisonReport.ComparisonType}|{(int)comparisonReport.Verdict}"
+                : "no_cmp";
+
             string sizeBucket = $"{Mathf.RoundToInt(availW / 8f)}x{Mathf.RoundToInt(availH / 8f)}";
-            string key = (row == null ? "none" : GetRowKey(row)) + "|" + sizeBucket;
+            string key = (row == null ? "none" : GetRowKey(row)) + "|" + sizeBucket + "|" + (int)activeLang + "|" + eqCompareKey;
             if (key == _inspectorShownKey && _inspectorContent.childCount > 0) return;
             _inspectorShownKey = key;
             _inspectorContent.Clear();
@@ -2680,6 +2704,8 @@ namespace PlanetDiscover.Presentation.UI
                         availW, availH, displayName.Length, effectLines, descText.Length,
                         hasMasteryBar, layout.TitleFontSize, layout.StatFontSize, descFontSize, sectionGap)
                     : layout.ArtSize;
+                if (has3DPreview && showComparisonStrip)
+                    artHeight = Mathf.Round(Mathf.Clamp(artHeight - (40f + sectionGap), 160f, 340f));
 
                 var showcaseFrame = BuildInspectorArtShowcase(row.ItemId, row.Rarity, artHeight);
                 showcaseFrame.style.marginBottom = sectionGap;
@@ -2786,6 +2812,12 @@ namespace PlanetDiscover.Presentation.UI
                 topSection.Add(shopMasteryBar);
             }
 
+            // Faixa obsidiana de comparação contra o item atualmente equipado no herói (acima de statsCard)
+            if (showComparisonStrip)
+            {
+                topSection.Add(BuildInspectorComparisonStrip(comparisonReport, activeLang, sectionGap));
+            }
+
             // 2. Cartão de atributos e efeitos (flexShrink = 0 em cada linha evita sobreposição vertical em bônus de conjunto!)
             if (effectLines.Count > 0)
             {
@@ -2886,6 +2918,132 @@ namespace PlanetDiscover.Presentation.UI
 
         private const string ShopInspector3DOwnerKey = "UniversalShopInspector";
 
+        private CombatUnitState ResolveComparisonHero()
+        {
+            var squad = _sessionProvider?.Invoke()?.PlayerSquad;
+            if (squad == null || squad.Count == 0)
+                return null;
+
+            var leader = squad[0];
+            if (leader != null && leader.IsAlive)
+                return leader;
+
+            CombatUnitState fallback = leader;
+            for (int i = 0; i < squad.Count; i++)
+            {
+                var candidate = squad[i];
+                if (candidate == null) continue;
+                if (fallback == null) fallback = candidate;
+                if (candidate.IsAlive)
+                    return candidate;
+            }
+
+            return fallback;
+        }
+
+        private VisualElement BuildInspectorComparisonStrip(ItemHoverComparisonReport report, GameLanguage lang, float sectionGap)
+        {
+            ItemDefinition eqDef = report.HasEquippedItem && !string.IsNullOrEmpty(report.EquippedItemId)
+                ? ItemCatalog.Get(report.EquippedItemId)
+                : null;
+            string eqDisplayName = null;
+            if (report.HasEquippedItem)
+            {
+                string rawEqName = (eqDef != null && eqDef.IsHistorical)
+                    ? HistoricalInventoryLocalization.GetItemName(eqDef, lang)
+                    : LocalizationCatalog.TranslateText(report.EquippedName, lang);
+                if (string.IsNullOrEmpty(rawEqName))
+                    rawEqName = report.EquippedName;
+                eqDisplayName = BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(
+                    rawEqName,
+                    _sessionProvider?.Invoke()?.WeaponEnchants,
+                    eqDef);
+            }
+            string equippedLine = ItemComparisonLocalization.GetCurrentlyEquippedLine(report, eqDisplayName, lang);
+
+            ItemComparisonType compType = report.ComparisonType;
+            if (compType == ItemComparisonType.None)
+                compType = ItemComparisonType.Equal;
+
+            Color triadColor = compType == ItemComparisonType.Better
+                ? new Color(0.24f, 0.96f, 0.56f, 1f)
+                : (compType == ItemComparisonType.Worse
+                    ? new Color(1.00f, 0.38f, 0.44f, 1f)
+                    : new Color(1.00f, 0.82f, 0.29f, 1f));
+            Color chipBg = compType == ItemComparisonType.Better
+                ? new Color(0.03f, 0.10f, 0.035f, 0.96f)
+                : (compType == ItemComparisonType.Worse
+                    ? new Color(0.12f, 0.03f, 0.04f, 0.96f)
+                    : new Color(0.11f, 0.09f, 0.02f, 0.96f));
+            string shortLabel = ItemComparisonLocalization.GetComparisonTypeShortLabel(compType, lang);
+
+            var strip = new VisualElement { name = "ShopInspectorComparisonStrip", pickingMode = PickingMode.Ignore };
+            strip.style.width = Length.Percent(100);
+            strip.style.minWidth = 0;
+            strip.style.flexShrink = 0;
+            strip.style.flexDirection = FlexDirection.Row;
+            strip.style.alignItems = Align.Center;
+            strip.style.justifyContent = Justify.SpaceBetween;
+            strip.style.flexWrap = Wrap.Wrap;
+            strip.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.94f);
+            strip.style.paddingLeft = 12;
+            strip.style.paddingRight = 10;
+            strip.style.paddingTop = 7;
+            strip.style.paddingBottom = 7;
+            strip.style.marginBottom = sectionGap;
+            SetBorder(strip, 1.1f, new Color(triadColor.r, triadColor.g, triadColor.b, 0.42f));
+            strip.style.borderLeftWidth = 2.8f;
+            strip.style.borderLeftColor = triadColor;
+            SetRadius(strip, 6f);
+
+            var eqLbl = ShopUi.MakeLabel(equippedLine, 11.5f, new Color(0.94f, 0.87f, 0.64f), true, TextAnchor.MiddleLeft);
+            eqLbl.name = "ShopInspectorEquippedLine";
+            eqLbl.style.whiteSpace = WhiteSpace.Normal;
+            eqLbl.style.flexGrow = 1;
+            eqLbl.style.flexShrink = 1;
+            eqLbl.style.minWidth = 110;
+            eqLbl.style.marginRight = 8;
+            strip.Add(eqLbl);
+
+            var chip = new VisualElement { name = "ShopInspectorVerdictChip", pickingMode = PickingMode.Ignore };
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.flexShrink = 0;
+            chip.style.paddingLeft = 7;
+            chip.style.paddingRight = 8;
+            chip.style.paddingTop = 3;
+            chip.style.paddingBottom = 3;
+            chip.style.backgroundColor = chipBg;
+            SetBorder(chip, 1.1f, new Color(triadColor.r, triadColor.g, triadColor.b, 0.72f));
+            SetRadius(chip, 4f);
+
+            var iconTex = LoadTex(ItemComparisonLocalization.ResolveComparisonIconResourcePath(compType));
+            if (iconTex != null)
+            {
+                var chipIcon = new Image
+                {
+                    name = "ShopInspectorVerdictIcon",
+                    image = iconTex,
+                    scaleMode = ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                chipIcon.style.width = 12f;
+                chipIcon.style.height = 12f;
+                chipIcon.style.flexShrink = 0;
+                chipIcon.style.marginRight = 5f;
+                chipIcon.style.backgroundColor = Color.clear;
+                chip.Add(chipIcon);
+            }
+
+            var chipLbl = ShopUi.MakeLabel(shortLabel, 10.5f, triadColor, true, TextAnchor.MiddleCenter);
+            chipLbl.name = "ShopInspectorVerdictLabel";
+            chipLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            chip.Add(chipLbl);
+            strip.Add(chip);
+
+            return strip;
+        }
+
         private VisualElement BuildInspectorArtShowcase(string itemId, EquipmentRarityTier rarity, float height, float fixedWidth = -1f)
         {
             var def = !string.IsNullOrEmpty(itemId) ? ItemCatalog.Get(itemId) : null;
@@ -2974,12 +3132,15 @@ namespace PlanetDiscover.Presentation.UI
             EquipmentRarityTier rarity,
             float size,
             bool hasBuiltInSlotFrame,
-            bool highlightCyan = false)
+            bool highlightCyan = false,
+            ItemDefinition compareDef = null,
+            CombatUnitState compareHero = null)
         {
             // Quadrado com a ARTE ocupando todo o espaço: sem disco/medalhão atrás, só um fundo escuro na cor da raridade.
             var def = !string.IsNullOrEmpty(itemId) ? ItemCatalog.Get(itemId) : null;
             Color rb = GetRarityBorderColor(rarity, def);
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
+            box.style.position = Position.Relative;
             box.style.width = size;
             box.style.height = size;
             box.style.flexShrink = 0;
@@ -3003,7 +3164,68 @@ namespace PlanetDiscover.Presentation.UI
                 img.style.height = Length.Percent(100);
                 box.Add(img);
             }
+
+            if (compareDef != null && compareHero != null)
+            {
+                var compType = ItemHoverComparisonEngine.ResolveInventoryComparisonType(compareDef, compareHero);
+                if (compType != ItemComparisonType.None)
+                    AttachShopComparisonBadge(box, compType);
+            }
+
             return box;
+        }
+
+        private static void AttachShopComparisonBadge(VisualElement iconBox, ItemComparisonType compType)
+        {
+            if (iconBox == null || compType == ItemComparisonType.None) return;
+
+            string badgeName = compType == ItemComparisonType.Better
+                ? "equip_compare_arrow_up"
+                : (compType == ItemComparisonType.Worse ? "equip_compare_arrow_down" : "equip_compare_arrow_equal");
+            string variantClass = compType == ItemComparisonType.Better
+                ? "pd-equip-compare-badge--better"
+                : (compType == ItemComparisonType.Worse ? "pd-equip-compare-badge--worse" : "pd-equip-compare-badge--equal");
+            Color borderColor = compType == ItemComparisonType.Better
+                ? new Color(0.22f, 1.00f, 0.60f, 0.85f)
+                : (compType == ItemComparisonType.Worse
+                    ? new Color(1.00f, 0.30f, 0.38f, 0.85f)
+                    : new Color(1.00f, 0.82f, 0.29f, 0.88f));
+
+            var badge = new VisualElement
+            {
+                name = badgeName,
+                pickingMode = PickingMode.Ignore,
+                tooltip = ItemComparisonLocalization.GetBadgeTooltip(compType, LocalizationCatalog.ActiveLanguage) ?? string.Empty
+            };
+            badge.AddToClassList("pd-equip-compare-badge");
+            badge.AddToClassList(variantClass);
+            badge.style.position = Position.Absolute;
+            badge.style.top = 3f;
+            badge.style.right = 3f;
+            badge.style.width = 18f;
+            badge.style.height = 18f;
+            badge.style.justifyContent = Justify.Center;
+            badge.style.alignItems = Align.Center;
+            badge.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.88f);
+            SetBorder(badge, 1.2f, borderColor);
+            SetRadius(badge, 9f);
+
+            var iconTex = LoadTex(ItemComparisonLocalization.ResolveComparisonIconResourcePath(compType));
+            if (iconTex != null)
+            {
+                var iconImg = new Image
+                {
+                    image = iconTex,
+                    scaleMode = ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                iconImg.style.width = 12f;
+                iconImg.style.height = 12f;
+                iconImg.style.backgroundColor = Color.clear;
+                badge.Add(iconImg);
+            }
+
+            iconBox.Add(badge);
         }
 
         private static Texture2D ResolveShopItemTexture(string itemId)

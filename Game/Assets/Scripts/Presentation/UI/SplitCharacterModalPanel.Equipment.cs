@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -1238,6 +1240,10 @@ namespace PlanetDiscover.Presentation.UI
                 Color bossGold = new Color(BossUniqueItemRules.GoldAccentR, BossUniqueItemRules.GoldAccentG, BossUniqueItemRules.GoldAccentB, 1f);
                 Color tierColor = isHistorical ? histRose : (isBossUnique ? bossCrimson : GetTierHighlightColor(def.RarityTier));
                 bool hasTierAccent = isHistorical || isBossUnique || def.RarityTier >= EquipmentRarityTier.Legendary;
+                ItemComparisonType compType = _unit != null
+                    ? ItemHoverComparisonEngine.ResolveInventoryComparisonType(def, _unit, drawerTargetSlot)
+                    : ItemComparisonType.None;
+                Color idleBorderColor = hasTierAccent ? tierColor : ResolveEquipmentCardCompareBorder(compType);
 
                 var card = new VisualElement { name = $"equip_bag_card_{itemId}" };
                 card.style.flexDirection = FlexDirection.Row;
@@ -1249,7 +1255,7 @@ namespace PlanetDiscover.Presentation.UI
                     ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.92f)
                     : EquipCardDarkBg;
                 SetBorderWidth(card.style, (isHistorical || isBossUnique) ? 1.5f : 1.2f);
-                SetBorderColor(card.style, hasTierAccent ? tierColor : EquipSubtleBorder);
+                SetBorderColor(card.style, idleBorderColor);
                 SetBorderRadius(card.style, 7f);
 
                 card.Add(BuildMiniEquipIcon(itemId, def, 44f, showCompareArrow: true, compareSlot: drawerTargetSlot));
@@ -1305,13 +1311,29 @@ namespace PlanetDiscover.Presentation.UI
                 if (candMastery != null) info.Add(candMastery);
                 card.Add(info);
 
-                var eqBadge = new Label("EQUIPAR") { pickingMode = PickingMode.Ignore };
+                var rightCol = new VisualElement { pickingMode = PickingMode.Ignore };
+                rightCol.style.flexDirection = FlexDirection.Column;
+                rightCol.style.alignItems = Align.FlexEnd;
+                rightCol.style.justifyContent = Justify.Center;
+                rightCol.style.marginLeft = 8;
+                rightCol.style.flexShrink = 0;
+
+                if (compType != ItemComparisonType.None)
+                {
+                    var cmpPill = BuildEquipmentDrawerComparisonPill(itemId, compType, UiLang);
+                    if (cmpPill != null)
+                    {
+                        cmpPill.style.marginBottom = 4;
+                        rightCol.Add(cmpPill);
+                    }
+                }
+
+                var eqBadge = new Label("EQUIPAR") { name = $"equip_bag_action_{itemId}", pickingMode = PickingMode.Ignore };
                 eqBadge.style.fontSize = 10;
                 eqBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
                 eqBadge.style.color = isHistorical ? histRose : CosmicTheme.Cyan;
-                eqBadge.style.marginLeft = 8;
-                eqBadge.style.flexShrink = 0;
-                card.Add(eqBadge);
+                rightCol.Add(eqBadge);
+                card.Add(rightCol);
 
                 card.RegisterCallback<PointerEnterEvent>(evt =>
                 {
@@ -1331,7 +1353,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (string.Equals(_hoveredEquipCandidateId, capId, StringComparison.OrdinalIgnoreCase))
                         _hoveredEquipCandidateId = "";
-                    SetBorderColor(card.style, hasTierAccent ? tierColor : EquipSubtleBorder);
+                    SetBorderColor(card.style, idleBorderColor);
                     card.style.backgroundColor = isBossUnique
                         ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.92f)
                         : EquipCardDarkBg;
@@ -1800,6 +1822,8 @@ namespace PlanetDiscover.Presentation.UI
             box.style.height = size;
             box.style.marginRight = 8;
             box.style.flexShrink = 0;
+            box.style.position = Position.Relative;
+            box.style.overflow = Overflow.Hidden;
             box.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
             box.style.justifyContent = Justify.Center;
             box.style.alignItems = Align.Center;
@@ -1823,6 +1847,104 @@ namespace PlanetDiscover.Presentation.UI
                 TryAttachEquipComparisonArrow(box, def, _unit, isLargeTile: false, compareSlot: compareSlot, compactOverlay: true);
             }
             return box;
+        }
+
+        private static Color ResolveEquipmentCardCompareBorder(ItemComparisonType compType)
+        {
+            switch (compType)
+            {
+                case ItemComparisonType.Better:
+                    return new Color(0.24f, 0.88f, 0.52f, 0.52f);
+                case ItemComparisonType.Equal:
+                    return new Color(0.98f, 0.78f, 0.28f, 0.54f);
+                case ItemComparisonType.Worse:
+                    return new Color(0.92f, 0.36f, 0.42f, 0.46f);
+                default:
+                    return EquipSubtleBorder;
+            }
+        }
+
+        private static VisualElement BuildEquipmentDrawerComparisonPill(
+            string itemId,
+            ItemComparisonType compType,
+            GameLanguage lang)
+        {
+            if (compType == ItemComparisonType.None)
+                return null;
+
+            string shortLabel = ItemComparisonLocalization.GetComparisonTypeShortLabel(compType, lang);
+            if (string.IsNullOrEmpty(shortLabel))
+                return null;
+
+            Color borderColor;
+            Color bgColor;
+            Color textColor;
+            switch (compType)
+            {
+                case ItemComparisonType.Better:
+                    borderColor = new Color(0.24f, 0.96f, 0.56f, 0.80f);
+                    bgColor = new Color(0.04f, 0.10f, 0.04f, 0.94f);
+                    textColor = new Color(0.32f, 0.98f, 0.64f, 1.00f);
+                    break;
+                case ItemComparisonType.Worse:
+                    borderColor = new Color(1.00f, 0.36f, 0.44f, 0.80f);
+                    bgColor = new Color(0.11f, 0.03f, 0.04f, 0.94f);
+                    textColor = new Color(1.00f, 0.48f, 0.54f, 1.00f);
+                    break;
+                case ItemComparisonType.Equal:
+                default:
+                    borderColor = new Color(1.00f, 0.80f, 0.28f, 0.84f);
+                    bgColor = new Color(0.10f, 0.08f, 0.02f, 0.94f);
+                    textColor = new Color(1.00f, 0.84f, 0.36f, 1.00f);
+                    break;
+            }
+
+            var pill = new VisualElement
+            {
+                name = $"equip_bag_compare_pill_{itemId}",
+                pickingMode = PickingMode.Ignore
+            };
+            pill.style.flexDirection = FlexDirection.Row;
+            pill.style.alignItems = Align.Center;
+            pill.style.justifyContent = Justify.Center;
+            pill.style.backgroundColor = bgColor;
+            pill.style.paddingLeft = 6f;
+            pill.style.paddingRight = 6f;
+            pill.style.paddingTop = 2f;
+            pill.style.paddingBottom = 2f;
+            SetBorderWidth(pill.style, 1f);
+            SetBorderColor(pill.style, borderColor);
+            SetBorderRadius(pill.style, 4f);
+
+            var iconTex = GetEquipCompareBadgeTexture(compType);
+            if (iconTex != null)
+            {
+                var iconImg = new Image
+                {
+                    image = iconTex,
+                    scaleMode = ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                iconImg.style.width = 11f;
+                iconImg.style.height = 11f;
+                iconImg.style.marginRight = 4f;
+                iconImg.style.flexShrink = 0;
+                iconImg.style.backgroundColor = Color.clear;
+                pill.Add(iconImg);
+            }
+
+            var lbl = new Label(shortLabel)
+            {
+                name = $"equip_bag_compare_label_{itemId}",
+                pickingMode = PickingMode.Ignore,
+                userData = lang != GameLanguage.BR ? PreLocalizedText.Marker : null
+            };
+            lbl.style.fontSize = 9.5f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = textColor;
+            lbl.style.whiteSpace = WhiteSpace.NoWrap;
+            pill.Add(lbl);
+            return pill;
         }
 
         private static Button CreateCompactEquipTabChip(string label, bool active, Action onClick)

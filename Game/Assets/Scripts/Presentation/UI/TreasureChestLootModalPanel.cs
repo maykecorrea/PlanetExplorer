@@ -56,7 +56,8 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Color ColorInkOnGold = HexColor(0x160E02);
         private static readonly Color ColorDeltaUp = HexColor(0x7AE8A8);
         private static readonly Color ColorDeltaDown = HexColor(0xF28B82);
-        private static readonly Color ColorDeltaEq = HexColor(0xA6A096);
+        private static readonly Color ColorDeltaEq = HexColor(0xFFD24A);
+        private static readonly Color ColorVerdictEmpty = HexColor(0x4CEBFF);
         private static readonly Color ColorTooltipMeta = HexColor(0xA6A096);
 
         private readonly TreasureChestModalState _state = new TreasureChestModalState();
@@ -665,6 +666,7 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
+            var compareHero = _currentHeroUnit ?? _heroUnitProvider?.Invoke();
             for (int i = 0; i < drops.Count; i++)
             {
                 var drop = drops[i];
@@ -696,9 +698,10 @@ namespace PlanetDiscover.Presentation.UI
                 card.style.alignItems = Align.Center;
                 card.style.borderLeftColor = rarityCol;
 
-                // Slot de 72x72 com arte real e badge de quantidade no canto
+                // Slot de 72x72 com arte real, selo de comparação 3-tipos e badge de quantidade no canto
                 var slot = new VisualElement { name = "CosmicItemSlot", pickingMode = PickingMode.Ignore };
                 slot.AddToClassList("tc-item-slot");
+                slot.style.position = Position.Relative;
                 slot.style.width = ItemIconSize;
                 slot.style.height = ItemIconSize;
                 slot.style.flexShrink = 0;
@@ -715,6 +718,13 @@ namespace PlanetDiscover.Presentation.UI
                 if (tex != null)
                     art.style.backgroundImage = new StyleBackground(tex);
                 slot.Add(art);
+
+                if (def != null && compareHero != null)
+                {
+                    var compType = ItemHoverComparisonEngine.ResolveInventoryComparisonType(def, compareHero);
+                    if (compType != ItemComparisonType.None)
+                        AttachComparisonBadge(slot, compType, lang);
+                }
 
                 if (drop.Quantity > 1)
                 {
@@ -819,8 +829,12 @@ namespace PlanetDiscover.Presentation.UI
             var metaParts = new List<string>(4) { tierText };
             if (!string.IsNullOrWhiteSpace(catText)) metaParts.Add(catText);
 
+            var compareHero = _currentHeroUnit ?? _heroUnitProvider?.Invoke();
+            EquipmentSlot effectiveCompareSlot = EquipmentSlot.None;
+            if (def != null && compareHero != null && EquipmentManager.IsOneHandWeapon(def))
+                effectiveCompareSlot = EquipmentManager.ResolveQuickEquipTargetSlot(compareHero, def);
             ItemHoverComparisonReport report = def != null
-                ? ItemHoverComparisonEngine.BuildComparison(def, _currentHeroUnit, drop.Quantity)
+                ? ItemHoverComparisonEngine.BuildComparison(def, compareHero, drop.Quantity, effectiveCompareSlot)
                 : null;
 
             if (report != null)
@@ -842,12 +856,87 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _tooltip.Add(CreateTooltipDivider());
 
-                string eqHeader = report.HasEquippedItem
-                    ? $"{TreasureChestModalTextCatalog.EquippedComparisonHeader(lang)}: {TreasureChestDisplayCatalog.CleanItemDisplayName(report.EquippedName)}"
+                ItemDefinition eqDef = report.HasEquippedItem && !string.IsNullOrEmpty(report.EquippedItemId)
+                    ? ItemCatalog.Get(report.EquippedItemId)
+                    : null;
+                string eqDisplayName = report.HasEquippedItem
+                    ? ResolveLocalizedEquippedItemName(report.EquippedName, eqDef, lang)
+                    : string.Empty;
+                string eqHeader = report.HasEquippedItem && !string.IsNullOrEmpty(eqDisplayName)
+                    ? $"{TreasureChestModalTextCatalog.EquippedComparisonHeader(lang)}: {eqDisplayName}"
                     : TreasureChestModalTextCatalog.EquippedComparisonHeader(lang);
                 var eqLbl = CreateStyledLabel(null, "tc-tooltip-meta", ColorMutedText, fixedTypo: true);
                 SetPreLocalizedText(eqLbl, eqHeader);
                 _tooltip.Add(eqLbl);
+
+                string verdictText = ItemComparisonLocalization.GetVerdictBannerLabel(report, lang);
+                if (!string.IsNullOrEmpty(verdictText))
+                {
+                    bool isEmptySlot = report.Verdict == ItemComparisonVerdict.EmptySlotEquip;
+                    Color verdictColor = isEmptySlot
+                        ? ColorVerdictEmpty
+                        : (report.ComparisonType == ItemComparisonType.Better
+                            ? ColorDeltaUp
+                            : (report.ComparisonType == ItemComparisonType.Worse ? ColorDeltaDown : ColorDeltaEq));
+                    Color verdictBg = isEmptySlot
+                        ? new Color(0.04f, 0.05f, 0.045f, 0.94f)
+                        : (report.ComparisonType == ItemComparisonType.Better
+                            ? new Color(0.03f, 0.09f, 0.035f, 0.94f)
+                            : (report.ComparisonType == ItemComparisonType.Worse
+                                ? new Color(0.10f, 0.03f, 0.04f, 0.94f)
+                                : new Color(0.10f, 0.08f, 0.02f, 0.94f)));
+
+                    var verdictPill = new VisualElement { name = "ChestTooltipVerdictBanner", pickingMode = PickingMode.Ignore };
+                    verdictPill.AddToClassList("tc-tooltip-verdict-banner");
+                    verdictPill.style.flexDirection = FlexDirection.Row;
+                    verdictPill.style.alignItems = Align.Center;
+                    verdictPill.style.paddingLeft = 7f;
+                    verdictPill.style.paddingRight = 7f;
+                    verdictPill.style.paddingTop = 4f;
+                    verdictPill.style.paddingBottom = 4f;
+                    verdictPill.style.marginTop = 2f;
+                    verdictPill.style.marginBottom = 6f;
+                    verdictPill.style.backgroundColor = verdictBg;
+                    verdictPill.style.borderTopWidth = 1f;
+                    verdictPill.style.borderBottomWidth = 1f;
+                    verdictPill.style.borderRightWidth = 1f;
+                    verdictPill.style.borderLeftWidth = 2.5f;
+                    SetUniformBorderColor(verdictPill, CosmicTheme.WithAlpha(verdictColor, 0.58f));
+                    verdictPill.style.borderLeftColor = verdictColor;
+                    verdictPill.style.borderTopLeftRadius = 5f;
+                    verdictPill.style.borderTopRightRadius = 5f;
+                    verdictPill.style.borderBottomLeftRadius = 5f;
+                    verdictPill.style.borderBottomRightRadius = 5f;
+
+                    var verdictIconTex = LoadComparisonBadgeTexture(report.ComparisonType);
+                    if (verdictIconTex != null)
+                    {
+                        var verdictIcon = new Image
+                        {
+                            name = "ChestTooltipVerdictIcon",
+                            image = verdictIconTex,
+                            scaleMode = ScaleMode.ScaleToFit,
+                            pickingMode = PickingMode.Ignore
+                        };
+                        verdictIcon.style.width = 13f;
+                        verdictIcon.style.height = 13f;
+                        verdictIcon.style.flexShrink = 0f;
+                        verdictIcon.style.marginRight = 6f;
+                        verdictIcon.style.backgroundColor = Color.clear;
+                        verdictPill.Add(verdictIcon);
+                    }
+
+                    var verdictLbl = CreateStyledLabel("ChestTooltipVerdictLabel", "tc-tooltip-verdict-label", verdictColor, fixedTypo: true);
+                    verdictLbl.style.fontSize = 11f;
+                    verdictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    verdictLbl.style.whiteSpace = WhiteSpace.Normal;
+                    verdictLbl.style.flexGrow = 1f;
+                    verdictLbl.style.flexShrink = 1f;
+                    verdictLbl.style.minWidth = 0f;
+                    SetPreLocalizedText(verdictLbl, verdictText);
+                    verdictPill.Add(verdictLbl);
+                    _tooltip.Add(verdictPill);
+                }
 
                 if (report.StatLines != null && report.StatLines.Count > 0)
                 {
@@ -1295,6 +1384,79 @@ namespace PlanetDiscover.Presentation.UI
             return tex;
         }
 
+        private void AttachComparisonBadge(VisualElement slot, ItemComparisonType compType, GameLanguage lang)
+        {
+            if (slot == null || compType == ItemComparisonType.None) return;
+
+            string badgeName = compType == ItemComparisonType.Better
+                ? "equip_compare_arrow_up"
+                : (compType == ItemComparisonType.Worse ? "equip_compare_arrow_down" : "equip_compare_arrow_equal");
+            string variantClass = compType == ItemComparisonType.Better
+                ? "pd-equip-compare-badge--better"
+                : (compType == ItemComparisonType.Worse ? "pd-equip-compare-badge--worse" : "pd-equip-compare-badge--equal");
+            Color borderColor = compType == ItemComparisonType.Better
+                ? CosmicTheme.WithAlpha(ColorDeltaUp, 0.85f)
+                : (compType == ItemComparisonType.Worse
+                    ? CosmicTheme.WithAlpha(ColorDeltaDown, 0.85f)
+                    : CosmicTheme.WithAlpha(ColorDeltaEq, 0.88f));
+
+            var badge = new VisualElement
+            {
+                name = badgeName,
+                pickingMode = PickingMode.Ignore,
+                tooltip = ItemComparisonLocalization.GetBadgeTooltip(compType, lang) ?? string.Empty
+            };
+            badge.AddToClassList("pd-equip-compare-badge");
+            badge.AddToClassList(variantClass);
+            badge.style.position = Position.Absolute;
+            badge.style.top = 3f;
+            badge.style.right = 3f;
+            badge.style.width = 18f;
+            badge.style.height = 18f;
+            badge.style.justifyContent = Justify.Center;
+            badge.style.alignItems = Align.Center;
+            badge.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.86f);
+            badge.style.borderTopWidth = 1.2f;
+            badge.style.borderBottomWidth = 1.2f;
+            badge.style.borderLeftWidth = 1.2f;
+            badge.style.borderRightWidth = 1.2f;
+            SetUniformBorderColor(badge, borderColor);
+            badge.style.borderTopLeftRadius = 9f;
+            badge.style.borderTopRightRadius = 9f;
+            badge.style.borderBottomLeftRadius = 9f;
+            badge.style.borderBottomRightRadius = 9f;
+
+            var badgeTex = LoadComparisonBadgeTexture(compType);
+            if (badgeTex != null)
+            {
+                var iconImg = new Image
+                {
+                    image = badgeTex,
+                    scaleMode = ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                iconImg.style.width = 12f;
+                iconImg.style.height = 12f;
+                iconImg.style.backgroundColor = Color.clear;
+                badge.Add(iconImg);
+            }
+
+            slot.Add(badge);
+        }
+
+        private Texture2D LoadComparisonBadgeTexture(ItemComparisonType compType)
+        {
+            string path = ItemComparisonLocalization.ResolveComparisonIconResourcePath(compType);
+            if (string.IsNullOrEmpty(path)) return null;
+            if (_itemIconCache.TryGetValue(path, out var cached) && cached != null)
+                return cached;
+
+            var tex = CosmicTheme.LoadIcon(path) ?? Resources.Load<Texture2D>(path);
+            if (tex != null)
+                _itemIconCache[path] = tex;
+            return tex;
+        }
+
         private static List<RolledDropResult> CollectNonNullOverflowItems(List<RolledDropResult> overflowItems)
         {
             var valid = new List<RolledDropResult>();
@@ -1328,6 +1490,40 @@ namespace PlanetDiscover.Presentation.UI
                     sb.Append(" x").Append(TreasureChestDisplayCatalog.FormatInteger(item.Quantity, lang));
             }
             return sb.ToString();
+        }
+
+        internal static string ResolveLocalizedEquippedItemName(string rawEquippedName, ItemDefinition eqDef, GameLanguage lang)
+        {
+            if (eqDef != null && eqDef.IsHistorical)
+            {
+                string histName = HistoricalInventoryLocalization.GetItemName(eqDef, lang);
+                if (!string.IsNullOrWhiteSpace(histName))
+                    return histName;
+            }
+
+            string cleanedPt = TreasureChestDisplayCatalog.CleanItemDisplayName(rawEquippedName, eqDef);
+            if (string.IsNullOrWhiteSpace(cleanedPt) || lang == GameLanguage.BR)
+                return cleanedPt;
+
+            if (lang == GameLanguage.EN)
+            {
+                string sourceRaw = !string.IsNullOrWhiteSpace(rawEquippedName)
+                    ? rawEquippedName
+                    : (eqDef != null && !string.IsNullOrWhiteSpace(eqDef.Name) ? eqDef.Name : string.Empty);
+                if (!string.IsNullOrWhiteSpace(sourceRaw))
+                {
+                    string translatedRaw = MultiLanguageTextCatalog.Translate(sourceRaw, lang);
+                    string cleanedTranslated = TreasureChestDisplayCatalog.CleanItemDisplayName(translatedRaw, eqDef);
+                    if (!string.IsNullOrWhiteSpace(cleanedTranslated)
+                        && !string.Equals(cleanedTranslated, cleanedPt, StringComparison.Ordinal))
+                    {
+                        return cleanedTranslated;
+                    }
+                }
+            }
+
+            string translated = MultiLanguageTextCatalog.Translate(cleanedPt, lang);
+            return !string.IsNullOrWhiteSpace(translated) ? translated : cleanedPt;
         }
 
         private static string LocalizeStatLabel(string rawLabel, GameLanguage lang)

@@ -380,6 +380,326 @@
     color: #F5D77F;
 }
 
+/* Faixa compacta de filtro e legenda por comparacao (Todos / Melhor / Igual / Pior) */
+#inventory_compare_filter_ribbon {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    min-height: 30px;
+    background-color: #060606;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-bottom-color: rgba(218, 180, 96, 0.22);
+    border-radius: 7px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 8px;
+    padding-right: 8px;
+    margin-top: 0;
+    margin-bottom: 4px;
+}
+
+.pd-inv-cmp-title,
+#inv_compare_ribbon_title,
+#inventory_compare_filter_ribbon Label#inv_compare_ribbon_title {
+    flex-shrink: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 8px;
+    padding: 0;
+    color: #C8CED6;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    -unity-text-align: middle-left;
+}
+
+.pd-inv-cmp-pill,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 24px;
+    min-height: 24px;
+    margin-top: 1px;
+    margin-bottom: 1px;
+    margin-left: 0;
+    margin-right: 6px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 9px;
+    padding-right: 8px;
+    background-color: #0C0C0C;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    color: #C8CED6;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.90);
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-inv-cmp-pill:hover,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill:hover,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill:hover {
+    background-color: #151515;
+    border-color: rgba(218, 180, 96, 0.56);
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+.pd-inv-cmp-pill:active,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill:active,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill:active {
+    background-color: #0A0A0A;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+/* Sinais sutis de legenda nos botoes inativos (fundo obsidiana neutro) */
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--all {
+    border-color: rgba(56, 222, 252, 0.28);
+}
+
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--all:hover {
+    background-color: #151515;
+    border-color: rgba(56, 222, 252, 0.68);
+}
+
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--better {
+    border-color: rgba(52, 211, 153, 0.34);
+}
+
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--better:hover {
+    background-color: #151515;
+    border-color: rgba(52, 211, 153, 0.72);
+}
+
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--equal {
+    border-color: rgba(255, 210, 74, 0.34);
+}
+
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--equal:hover {
+    background-color: #151515;
+    border-color: rgba(255, 210, 74, 0.72);
+}
+
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--worse {
+    border-color: rgba(248, 113, 113, 0.34);
+}
+
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--worse:hover {
+    background-color: #151515;
+    border-color: rgba(248, 113, 113, 0.72);
+}
+
+/* Estados ativos dos 4 filtros de comparacao */
+.pd-inv-cmp-pill--active-all,
+.pd-inv-cmp-pill--active-all:hover,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-all,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--active-all {
+    background-color: #151515;
+    border-width: 1.5px;
+    border-color: rgba(56, 222, 252, 0.88);
+    border-bottom-width: 2px;
+    border-bottom-color: #F2CA66;
+    color: #F9E9B0;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-all:hover,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--active-all:hover {
+    background-color: #1A1A1A;
+    border-color: #6CEEFF;
+    border-bottom-color: #FFD978;
+    color: #FFFFFF;
+}
+
+.pd-inv-cmp-pill--active-better,
+.pd-inv-cmp-pill--active-better:hover,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-better,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--active-better {
+    background-color: rgba(15, 28, 16, 0.98);
+    border-width: 1.5px;
+    border-color: #34D399;
+    border-bottom-width: 2px;
+    border-bottom-color: #6EF2C0;
+    color: #DCFFF0;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-better:hover,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--active-better:hover {
+    background-color: rgba(21, 38, 22, 0.98);
+    border-color: #4BEAA8;
+    border-bottom-color: #99FAD4;
+    color: #FFFFFF;
+}
+
+.pd-inv-cmp-pill--active-equal,
+.pd-inv-cmp-pill--active-equal:hover,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-equal,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--active-equal {
+    background-color: #1C1507;
+    border-width: 1.5px;
+    border-color: #FFD24A;
+    border-bottom-width: 2px;
+    border-bottom-color: #FFE588;
+    color: #FFF0B8;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-equal:hover,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--active-equal:hover {
+    background-color: #261C09;
+    border-color: #FFE07A;
+    border-bottom-color: #FFF3BD;
+    color: #FFFFFF;
+}
+
+.pd-inv-cmp-pill--active-worse,
+.pd-inv-cmp-pill--active-worse:hover,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-worse,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--active-worse {
+    background-color: #1E0B0D;
+    border-width: 1.5px;
+    border-color: #F87171;
+    border-bottom-width: 2px;
+    border-bottom-color: #FF8A94;
+    color: #FFD8DC;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-worse:hover,
+#inventory_compare_filter_ribbon Button.pd-inv-cmp-pill.pd-inv-cmp-pill--active-worse:hover {
+    background-color: #2C1013;
+    border-color: #FF8A94;
+    border-bottom-color: #FFB3BA;
+    color: #FFFFFF;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill Label {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #C8CED6;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill:hover Label {
+    color: #FFFFFF;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-all Label {
+    color: #F9E9B0;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-better Label {
+    color: #DCFFF0;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-equal Label {
+    color: #FFF0B8;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-worse Label {
+    color: #FFD8DC;
+}
+
+.pd-inv-cmp-count,
+#inventory_compare_filter_ribbon .pd-inv-cmp-count,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill Label.pd-inv-cmp-count {
+    flex-shrink: 0;
+    margin-left: 5px;
+    margin-right: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 5px;
+    padding-right: 5px;
+    border-radius: 4px;
+    background-color: #060606;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #C2C9D2;
+    font-size: 10px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--better Label.pd-inv-cmp-count {
+    border-color: rgba(52, 211, 153, 0.36);
+    color: #7BF4C4;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--equal Label.pd-inv-cmp-count {
+    border-color: rgba(255, 210, 74, 0.36);
+    color: #FFD24A;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--worse Label.pd-inv-cmp-count {
+    border-color: rgba(248, 113, 113, 0.36);
+    color: #FF9AA4;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-all .pd-inv-cmp-count,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-all Label.pd-inv-cmp-count {
+    background-color: #080808;
+    border-color: rgba(56, 222, 252, 0.72);
+    color: #8AEFFF;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-better .pd-inv-cmp-count,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-better Label.pd-inv-cmp-count {
+    background-color: #081008;
+    border-color: rgba(52, 211, 153, 0.78);
+    color: #7BF4C4;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-equal .pd-inv-cmp-count,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-equal Label.pd-inv-cmp-count {
+    background-color: #0E0A04;
+    border-color: rgba(255, 210, 74, 0.80);
+    color: #FFD24A;
+}
+
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-worse .pd-inv-cmp-count,
+#inventory_compare_filter_ribbon .pd-inv-cmp-pill--active-worse Label.pd-inv-cmp-count {
+    background-color: #100607;
+    border-color: rgba(248, 113, 113, 0.78);
+    color: #FF9AA4;
+}
+
 /* ============================================================================
  * 2. VISAO EXCLUSIVA DA FAZENDA (OBSIDIANA NEUTRA + ESMERALDA + OURO + TEAL)
  * ============================================================================ */

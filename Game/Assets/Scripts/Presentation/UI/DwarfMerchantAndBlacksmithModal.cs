@@ -3706,6 +3706,18 @@ namespace PlanetDiscover.Presentation.UI
                         eqTag.style.paddingLeft = 2; eqTag.style.paddingRight = 2;
                         slot.Add(eqTag);
                     }
+                    if (!isEquipped && wDef != null && hero != null)
+                    {
+                        EquipmentSlot forgeCompareSlot = wDef.EquipSlot == EquipmentSlot.Shield
+                            ? EquipmentSlot.Shield
+                            : EquipmentSlot.Weapon;
+                        SplitCharacterModalPanel.TryAttachEquipComparisonArrow(
+                            slot,
+                            wDef,
+                            hero,
+                            isLargeTile: false,
+                            compareSlot: forgeCompareSlot);
+                    }
                     string capturedId = wId;
                     slot.RegisterCallback<ClickEvent>(_ =>
                     {
@@ -5366,11 +5378,13 @@ namespace PlanetDiscover.Presentation.UI
             var mineralTex = Resources.Load<Texture2D>("Textures/UI/panels/icon_resource_mineral");
             var sovTex = Resources.Load<Texture2D>("Textures/UI/panels/loot_screen_04_icon_sovereign_coins");
 
+            var hero = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
             for (int i = 0; i < entries.Count; i++)
             {
                 var e = entries[i];
+                var eDef = ItemCatalog.Get(e.ItemId);
                 bool isSel = (i == selectedIdx);
-                Color tierCol = GetDismantleTierColor(ItemCatalog.Get(e.ItemId), e.Preview.Tier);
+                Color tierCol = GetDismantleTierColor(eDef, e.Preview.Tier);
                 string capturedId = e.ItemId;
 
                 var card = new VisualElement();
@@ -5426,6 +5440,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 // Desenho GRANDE 108x108 px
                 var artFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+                artFrame.style.position = Position.Relative;
+                artFrame.style.overflow = Overflow.Hidden;
                 artFrame.style.width = 108; artFrame.style.height = 108;
                 artFrame.style.marginBottom = 8;
                 artFrame.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
@@ -5440,6 +5456,10 @@ namespace PlanetDiscover.Presentation.UI
                     var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                     img.style.width = Length.Percent(100); img.style.height = Length.Percent(100);
                     artFrame.Add(img);
+                }
+                if (eDef != null && hero != null)
+                {
+                    SplitCharacterModalPanel.TryAttachEquipComparisonArrow(artFrame, eDef, hero, isLargeTile: false);
                 }
                 card.Add(artFrame);
 
