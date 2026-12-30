@@ -167,7 +167,8 @@ namespace PlanetDiscover.Core.Monsters
     {
         None = 0,
         Hero = 1,
-        Partner = 2
+        Partner = 2,
+        ExtraAlly = 3
     }
 
     /// <summary>
@@ -213,6 +214,39 @@ namespace PlanetDiscover.Core.Monsters
         }
 
         /// <summary>
+        /// Escolhe o alvo prioritário entre Herói, Parceiro e 3º membro (ExtraAlly), respeitando:
+        /// 1º quem bateu recentemente (se vivo);
+        /// 2º o alvo vivo mais próximo.
+        /// </summary>
+        public static EnemyPriorityTargetKind SelectCombatTarget(
+            EnemyPriorityTargetKind lastAttacker,
+            float lastAttackerRemainingSeconds,
+            bool heroAlive,
+            float heroDistance,
+            bool partnerAlive,
+            float partnerDistance,
+            bool extraAllyAlive,
+            float extraAllyDistance)
+        {
+            if (!heroAlive && !partnerAlive && !extraAllyAlive) return EnemyPriorityTargetKind.None;
+
+            if (lastAttackerRemainingSeconds > 0f)
+            {
+                if (lastAttacker == EnemyPriorityTargetKind.ExtraAlly && extraAllyAlive)
+                    return EnemyPriorityTargetKind.ExtraAlly;
+                if (lastAttacker == EnemyPriorityTargetKind.Partner && partnerAlive)
+                    return EnemyPriorityTargetKind.Partner;
+                if (lastAttacker == EnemyPriorityTargetKind.Hero && heroAlive)
+                    return EnemyPriorityTargetKind.Hero;
+            }
+
+            return SelectClosestLivingTarget(
+                heroAlive, heroDistance,
+                partnerAlive, partnerDistance,
+                extraAllyAlive, extraAllyDistance);
+        }
+
+        /// <summary>
         /// Em Idle, determina qual unidade viva (Herói ou Aliado) está mais próxima para percepção/avanço.
         /// </summary>
         public static EnemyPriorityTargetKind SelectClosestLivingTarget(
@@ -227,6 +261,38 @@ namespace PlanetDiscover.Core.Monsters
             return partnerDistance < heroDistance
                 ? EnemyPriorityTargetKind.Partner
                 : EnemyPriorityTargetKind.Hero;
+        }
+
+        /// <summary>
+        /// Em Idle, determina qual unidade viva (Herói, Parceiro ou 3º membro ExtraAlly) está mais próxima.
+        /// </summary>
+        public static EnemyPriorityTargetKind SelectClosestLivingTarget(
+            bool heroAlive,
+            float heroDistance,
+            bool partnerAlive,
+            float partnerDistance,
+            bool extraAllyAlive,
+            float extraAllyDistance)
+        {
+            EnemyPriorityTargetKind best = EnemyPriorityTargetKind.None;
+            float bestDist = float.PositiveInfinity;
+
+            if (heroAlive)
+            {
+                best = EnemyPriorityTargetKind.Hero;
+                bestDist = heroDistance;
+            }
+            if (partnerAlive && (best == EnemyPriorityTargetKind.None || partnerDistance < bestDist))
+            {
+                best = EnemyPriorityTargetKind.Partner;
+                bestDist = partnerDistance;
+            }
+            if (extraAllyAlive && (best == EnemyPriorityTargetKind.None || extraAllyDistance < bestDist))
+            {
+                best = EnemyPriorityTargetKind.ExtraAlly;
+                bestDist = extraAllyDistance;
+            }
+            return best;
         }
     }
 }

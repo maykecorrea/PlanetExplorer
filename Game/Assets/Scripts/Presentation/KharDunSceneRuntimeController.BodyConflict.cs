@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation
         private bool CanPartnerStepCore(Transform movingActor, Vector3 from, Vector3 to, out float groundY)
         {
             if (!IsWorldPointWalkable(to, out groundY)) return false;
-            if (!CanMoveOnCenarioAOrNav(from, to, groundY, terrainOnly: false)) return false;
+            if (!CanMoveOnCenarioAOrNav(from, to, groundY, terrainOnly: true)) return false;
             float footOff = movingActor == _extraAllyActor ? _extraAllyFootOffsetY : _partnerFootOffsetY;
             float baseY = Mathf.Max(groundY, from.y - footOff);
             return !CharacterCollisionSweep.IsBlockedAt(

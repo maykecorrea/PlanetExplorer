@@ -41,6 +41,7 @@ namespace PlanetDiscover.Presentation
             public int PatrolLegsSincePause;
             public float LookYaw;
             public bool Looking;
+            public bool LastSlideWasBlocked;
         }
 
         // ===== Afinação do movimento (m, s) =====
@@ -65,13 +66,16 @@ namespace PlanetDiscover.Presentation
         private const float GeneralPatrolSpeed = 1.25f;
         private const float PartyBodyRadius = 0.55f;
         private const float BossBodyRadius = 2.2f;
+        private static readonly float[] PropSlideTangentAnglesDeg = { 35f, -35f, 70f, -70f };
 
         private int _repathBudget;
         private int _moveFrame;
         private float _slotTimer;
-        // Âncora do anel por alvo (0 = herói, 1 = parceiro): fixa enquanto o grupo não muda, para o anel não girar
-        private readonly float[] _slotBase = new float[2];
-        private readonly int[] _slotBaseCount = { -1, -1 };
+        private bool _lastSlideWasBlocked;
+        private bool _lastSlideOverlapEscaped;
+        // Âncora do anel por alvo (0 = herói, 1 = parceiro, 2 = acompanhante extra): fixa enquanto o grupo não muda, para o anel não girar
+        private readonly float[] _slotBase = new float[3];
+        private readonly int[] _slotBaseCount = { -1, -1, -1 };
         private readonly List<SteerAgent> _steerAgents = new List<SteerAgent>(32);
         private float[] _overlapDx = new float[32], _overlapDz = new float[32];
         private readonly List<WorldEnemy> _slotGroup = new List<WorldEnemy>(16);
@@ -96,19 +100,37 @@ namespace PlanetDiscover.Presentation
                 if (e.MoveInit) continue;
                 e.MoveInit = true;
                 if (e.T != null) { e.HomeYaw = e.T.eulerAngles.y; e.HomeYawSet = true; } // direção original no mapa (renascimento)
-                float computedRadius = e.Crab != null
-                    ? (e.Rank == MonsterCombatRank.General ? 1.10f : 0.78f)
-                    : (e.CustomAnim != null
-                        ? (e.Rank == MonsterCombatRank.General ? 1.35f : 0.72f)
-                        : (e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f));
+                bool isScorpion = KharDunCrabRules.IsCrystalScorpionName(e.SpeciesId)
+                    || KharDunCrabRules.IsCrystalScorpionName(e.SocketName)
+                    || (e.T != null && KharDunCrabRules.IsCrystalScorpionName(e.T.name));
+                bool isBrood = KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(e.SpeciesId)
+                    || KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(e.SocketName);
+                float computedRadius = isScorpion
+                    ? 0.72f
+                    : (isBrood
+                        ? KharDunCrabRules.CrystalBeetleBroodRadiusMeters
+                        : (e.Crab != null
+                            ? (e.Rank == MonsterCombatRank.General ? 1.10f : 0.78f)
+                            : (e.CustomAnim != null
+                                ? (e.Rank == MonsterCombatRank.General ? 1.35f : 0.72f)
+                                : (e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f))));
                 if (e.IsStrategicMiniBoss)
                 {
                     if (e.Radius <= 0.05f) e.Radius = Mathf.Max(1.35f, computedRadius);
                 }
-                else if (e.Radius <= 0.75f)
+                else if (isScorpion)
+                {
+                    float explicitRadius = e.Radius > 0.05f && Mathf.Abs(e.Radius - 0.45f) > 0.001f
+                        ? e.Radius
+                        : computedRadius;
+                    e.Radius = Mathf.Max(0.72f, explicitRadius);
+                }
+                else if (e.Radius <= 0.05f || Mathf.Abs(e.Radius - 0.45f) <= 0.001f)
                 {
                     e.Radius = computedRadius;
                 }
+                if (isBrood && e.Height <= 0.2f)
+                    e.Height = 0.85f;
                 int seed = EnemyCrowdSteering.StableHash(e.Id);
                 e.Rng = new System.Random(seed);
                 // Escalona repath e sentidos: nunca todos no mesmo frame
@@ -126,8 +148,9 @@ namespace PlanetDiscover.Presentation
             if (_slotTimer <= 0f)
             {
                 _slotTimer = SlotReassignSeconds;
-                AssignSlotsForTarget(false);
-                AssignSlotsForTarget(true);
+                AssignSlotsForTarget(EnemyPriorityTargetKind.Hero);
+                AssignSlotsForTarget(EnemyPriorityTargetKind.Partner);
+                AssignSlotsForTarget(EnemyPriorityTargetKind.ExtraAlly);
             }
         }
 
@@ -152,31 +175,32 @@ namespace PlanetDiscover.Presentation
         private static bool IsEngagedState(WorldEnemy e) => e.State == EnemyState.Chase || e.State == EnemyState.Attack;
 
         private static bool IsMovableEnemy(WorldEnemy e) =>
-            e != null && e.T != null && !e.IsBoss && e.State != EnemyState.Dead && e.State != EnemyState.Dying && e.State != EnemyState.Emerging;
+            e != null && e.T != null && !e.IsBoss && !e.IsGenesisNode && !e.IsJackpotGoblin
+            && e.State != EnemyState.Dead && e.State != EnemyState.Dying && e.State != EnemyState.Emerging;
 
-        /// <summary>Agentes [0..n) = inimigos (mesma ordem de _enemies); depois herói, parceiro e Boss (fixos).</summary>
+        /// <summary>Agentes [0..n) = inimigos (mesma ordem de _enemies); depois herói, parceiro, 3º aliado e Boss (fixos).</summary>
         private void RebuildSteerAgents()
         {
             _steerAgents.Clear();
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (IsMovableEnemy(e)) { Vector3 p = e.T.position; _steerAgents.Add(new SteerAgent(p.x, p.z, e.Radius, true)); }
+                if (IsMovableEnemy(e)) { Vector3 p = e.T.position; _steerAgents.Add(new SteerAgent(p.x, p.z, GetSafeBodyRadius(e), true)); }
                 else _steerAgents.Add(new SteerAgent(1e6f + i * 10f, 1e6f, 0f, false)); // fora do mapa: ignorado
             }
-            if (_scene.HeroTransform != null && _heroDeathTimer <= 0f)
+            if (_scene != null && _scene.HeroTransform != null && _heroDeathTimer <= 0f)
             {
                 Vector3 h = _scene.HeroTransform.position;
                 _steerAgents.Add(new SteerAgent(h.x, h.z, PartyBodyRadius, false));
             }
             var pu = PartnerUnit;
-            if (pu != null && !pu.IsDowned && _scene.PartnerTransform != null && _scene.PartnerTransform.gameObject.activeInHierarchy)
+            if (pu != null && !pu.IsDowned && _scene != null && _scene.PartnerTransform != null && _scene.PartnerTransform.gameObject.activeInHierarchy)
             {
                 Vector3 pp = _scene.PartnerTransform.position;
                 _steerAgents.Add(new SteerAgent(pp.x, pp.z, PartyBodyRadius, false));
             }
-            var eu = _scene.ExtraAllyUnit;
-            if (eu != null && !eu.IsDowned && _scene.ExtraAllyTransform != null && _scene.ExtraAllyTransform.gameObject.activeInHierarchy)
+            var eu = _scene != null ? _scene.ExtraAllyUnit : null;
+            if (eu != null && !eu.IsDowned && _scene != null && _scene.ExtraAllyTransform != null && _scene.ExtraAllyTransform.gameObject.activeInHierarchy)
             {
                 Vector3 ep = _scene.ExtraAllyTransform.position;
                 _steerAgents.Add(new SteerAgent(ep.x, ep.z, PartyBodyRadius, false));
@@ -198,19 +222,119 @@ namespace PlanetDiscover.Presentation
             _steerAgents[i] = a;
         }
 
-        /// <summary>Alvo atual do inimigo (maior inimizade entre herói e parceiro) — mesma regra do TickEnemyCombat.</summary>
-        private Vector3 EnemyTargetPos(WorldEnemy e, out bool onPartner)
+        private bool IsPartyTargetAlive(EnemyPriorityTargetKind kind, out Vector3 pos, out Transform tf, out string unitId)
         {
-            var partner = PartnerUnit;
-            bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
-            string top = e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || (id == PartnerUnitId && partnerOk));
-            onPartner = top == PartnerUnitId && partnerOk && _scene.PartnerTransform != null;
-            return onPartner ? _scene.PartnerTransform.position : HeroPos;
+            pos = HeroPos;
+            tf = _scene != null ? _scene.HeroTransform : null;
+            unitId = HeroUnitId;
+
+            if (kind == EnemyPriorityTargetKind.Partner)
+            {
+                var partner = PartnerUnit;
+                Transform pt = _scene != null ? _scene.PartnerTransform : null;
+                if (partner != null && !partner.IsDowned && partner.CurrentHp > 0 && pt != null && pt.gameObject.activeInHierarchy)
+                {
+                    pos = pt.position;
+                    tf = pt;
+                    unitId = PartnerUnitId;
+                    return true;
+                }
+                return false;
+            }
+
+            if (kind == EnemyPriorityTargetKind.ExtraAlly)
+            {
+                var extra = _scene != null ? _scene.ExtraAllyUnit : null;
+                Transform et = _scene != null ? _scene.ExtraAllyTransform : null;
+                if (extra != null && !extra.IsDowned && extra.CurrentHp > 0
+                    && et != null && et.gameObject.activeInHierarchy
+                    && (_scene == null || (et != _scene.HeroTransform && et != _scene.PartnerTransform)))
+                {
+                    pos = et.position;
+                    tf = et;
+                    unitId = ExtraAllyThreatId;
+                    return true;
+                }
+                return false;
+            }
+
+            if (kind == EnemyPriorityTargetKind.Hero)
+            {
+                if (_heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0)
+                    return true;
+                return false;
+            }
+
+            return false;
+        }
+
+        /// <summary>Alvo atual do inimigo entre Herói, Parceiro e 3º Aliado (alinhado ao combate e inimizade).</summary>
+        private bool ResolveEnemySlotTarget(WorldEnemy e, out EnemyPriorityTargetKind kind, out Vector3 pos, out Transform tf, out string unitId)
+        {
+            kind = EnemyPriorityTargetKind.None;
+            pos = HeroPos;
+            tf = _scene != null ? _scene.HeroTransform : null;
+            unitId = HeroUnitId;
+            if (e == null || e.T == null) return false;
+
+            if (e.AttackTargetKind != EnemyPriorityTargetKind.None
+                && IsPartyTargetAlive(e.AttackTargetKind, out pos, out tf, out unitId))
+            {
+                kind = e.AttackTargetKind;
+                return true;
+            }
+
+            if (e.LastAttackerTimer > 0f && e.LastAttackerKind != EnemyPriorityTargetKind.None
+                && IsPartyTargetAlive(e.LastAttackerKind, out pos, out tf, out unitId))
+            {
+                kind = e.LastAttackerKind;
+                return true;
+            }
+
+            bool heroOk = IsPartyTargetAlive(EnemyPriorityTargetKind.Hero, out Vector3 hp, out Transform ht, out _);
+            bool partnerOk = IsPartyTargetAlive(EnemyPriorityTargetKind.Partner, out Vector3 pp, out Transform pt, out _);
+            bool extraOk = IsPartyTargetAlive(EnemyPriorityTargetKind.ExtraAlly, out Vector3 ep, out Transform et, out _);
+
+            string top = e.Enmity.GetTopHateUnitId(id =>
+                (id == HeroUnitId && heroOk)
+                || (id == PartnerUnitId && partnerOk)
+                || (id == ExtraAllyThreatId && extraOk));
+            if (top == ExtraAllyThreatId && extraOk)
+            {
+                kind = EnemyPriorityTargetKind.ExtraAlly; pos = ep; tf = et; unitId = ExtraAllyThreatId; return true;
+            }
+            if (top == PartnerUnitId && partnerOk)
+            {
+                kind = EnemyPriorityTargetKind.Partner; pos = pp; tf = pt; unitId = PartnerUnitId; return true;
+            }
+            if (top == HeroUnitId && heroOk)
+            {
+                kind = EnemyPriorityTargetKind.Hero; pos = hp; tf = ht; unitId = HeroUnitId; return true;
+            }
+
+            if (e.AlertTargetKind != EnemyPriorityTargetKind.None
+                && IsPartyTargetAlive(e.AlertTargetKind, out pos, out tf, out unitId))
+            {
+                kind = e.AlertTargetKind;
+                return true;
+            }
+
+            Vector3 cur = e.T.position;
+            var closest = EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroOk, heroOk ? FlatDist(cur, hp) : float.MaxValue,
+                partnerOk, partnerOk ? FlatDist(cur, pp) : float.MaxValue,
+                extraOk, extraOk ? FlatDist(cur, ep) : float.MaxValue);
+            if (closest != EnemyPriorityTargetKind.None && IsPartyTargetAlive(closest, out pos, out tf, out unitId))
+            {
+                kind = closest;
+                return true;
+            }
+            return false;
         }
 
         // ===== Cerco =====
 
-        private void AssignSlotsForTarget(bool partnerTarget)
+        private void AssignSlotsForTarget(EnemyPriorityTargetKind targetKind)
         {
             _slotGroup.Clear(); _slotAx.Clear(); _slotAz.Clear();
             Vector3 tp = default;
@@ -218,14 +342,14 @@ namespace PlanetDiscover.Presentation
             {
                 var e = _enemies[i];
                 if (!IsMovableEnemy(e) || !IsEngagedState(e)) { if (e != null && !IsEngagedState(e)) e.HasSlot = false; continue; }
-                Vector3 t = EnemyTargetPos(e, out bool onPartner);
-                if (onPartner != partnerTarget) continue;
+                if (!ResolveEnemySlotTarget(e, out EnemyPriorityTargetKind kind, out Vector3 t, out _, out _)) continue;
+                if (kind != targetKind) continue;
                 tp = t;
                 Vector3 p = e.T.position;
                 _slotGroup.Add(e); _slotAx.Add(p.x); _slotAz.Add(p.z);
             }
             int count = _slotGroup.Count;
-            int g = partnerTarget ? 1 : 0;
+            int g = targetKind == EnemyPriorityTargetKind.ExtraAlly ? 2 : (targetKind == EnemyPriorityTargetKind.Partner ? 1 : 0);
             if (count == 0) { _slotBaseCount[g] = -1; return; }
             if (_slotBaseCount[g] != count)
             {
@@ -253,17 +377,51 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Posição viva do slot (anel acompanha o alvo), validada no grid. False = vai direto no alvo.</summary>
+        /// <summary>Posição viva do slot (anel acompanha o alvo), validada no grid, nos colisores 3D e com LoS corporal. False = vai direto no alvo.</summary>
         private bool TryLiveSlot(WorldEnemy e, Vector3 tp, out Vector3 slot)
         {
             slot = tp;
             var nav = Nav;
-            if (!e.HasSlot || nav == null) return false;
+            if (e == null || e.T == null || !e.HasSlot || nav == null) return false;
+
+            float bodyR = GetSafeBodyRadius(e);
+            float bodyH = GetSafeBodyHeight(e);
+            float clearance = Mathf.Clamp(bodyR * 0.85f, 0.30f, nav.TileSize * 0.85f);
+            float slotCheckRadius = Mathf.Clamp(bodyR * 0.85f, 0.25f, 2.2f);
             float ring = e.AttackRange * SlotRingFactor;
+
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
+            Transform targetTf = ResolveTargetTransformNear(tp) ?? e.LastTargetTransform;
+            Vector3 tpFeet = ResolveTargetFeetPos(e, tp, targetTf);
+
+            bool IsSlotPhysBlocked(float cx, float cz)
+            {
+                float gy = ResolveSlotSampleGroundY(e, tpFeet.y, cx, cz);
+                if (Mathf.Abs(gy - tpFeet.y) > 2.2f) return true;
+                return CharacterCollisionSweep.IsBlockedAt(
+                    new Vector3(cx, gy, cz),
+                    gy,
+                    slotCheckRadius,
+                    bodyH,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters,
+                    e.T,
+                    hero,
+                    partner,
+                    extraAlly);
+            }
+
             // + deslocamento de flanco que muda a cada golpe (o bicho circula/cerca em vez de ficar plantado)
-            if (!EnemyCrowdSteering.TryResolveSlot(nav, tp.x, tp.z, e.SlotAngle + e.FlankOffset, ring, e.Radius * 0.5f, out float sx, out float sz))
+            if (!EnemyCrowdSteering.TryResolveSlot(nav, tp.x, tp.z, e.SlotAngle + e.FlankOffset, ring, clearance, IsSlotPhysBlocked, out float sx, out float sz))
                 return false;
-            slot = new Vector3(sx, tp.y, sz);
+
+            float slotGy = ResolveSlotSampleGroundY(e, tpFeet.y, sx, sz);
+            Vector3 slotPos = new Vector3(sx, slotGy, sz);
+            if (!HasFullBodyLineOfSight(e, tpFeet, slotPos, targetTf))
+                return false;
+
+            slot = slotPos;
             return true;
         }
 
@@ -304,7 +462,7 @@ namespace PlanetDiscover.Presentation
             if (!e.IsRangedFireWolf)
             {
                 float distToTarget = FlatDist(p, tp);
-                float minComfort = MonsterAggressionRules.PreferredStrikeStopMeters(e.AttackRange, e.Radius, PartyBodyRadius) - 0.12f;
+                float minComfort = MonsterAggressionRules.PreferredStrikeStopMeters(e.AttackRange, GetSafeBodyRadius(e), PartyBodyRadius) - 0.12f;
                 if (distToTarget < minComfort && distToTarget > 0.001f)
                 {
                     Vector3 away = new Vector3(p.x - tp.x, 0f, p.z - tp.z) / distToTarget;
@@ -321,33 +479,50 @@ namespace PlanetDiscover.Presentation
         private void TriggerSocialAggro(WorldEnemy caller)
         {
             var nav = Nav;
-            if (nav == null || caller.T == null || _heroDeathTimer > 0f) return;
+            if (nav == null || caller == null || caller.T == null || _heroDeathTimer > 0f) return;
+            if (!ResolveEnemySlotTarget(caller, out EnemyPriorityTargetKind targetKind, out Vector3 targetPos, out Transform targetTf, out string targetUnitId))
+                return;
+            if (targetKind == EnemyPriorityTargetKind.Hero && HeroInvisibleToSight())
+                return;
+
             _socialCandidates.Clear();
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
                 bool idle = IsMovableEnemy(e) && e.State == EnemyState.Idle && IsAlive(e);
-                Vector3 p = e.T != null ? e.T.position : new Vector3(1e6f, 0f, 1e6f);
+                Vector3 p = e != null && e.T != null ? e.T.position : new Vector3(1e6f, 0f, 1e6f);
                 _socialCandidates.Add(new SocialAggroCandidate(p.x, p.z, idle));
             }
             int callerIdx = caller.ListIndex;
             if (callerIdx < 0 || callerIdx >= _enemies.Count || _enemies[callerIdx] != caller) callerIdx = _enemies.IndexOf(caller);
             if (callerIdx < 0) return;
-            Vector3 heroPos = HeroPos;
+
             EnemyCrowdSteering.SelectSocialAggroJoiners(callerIdx, _socialCandidates, SocialAggroMeters, idx =>
             {
                 Vector3 q = _enemies[idx].T.position;
-                return nav.FindPathWorld(q.x, q.z, heroPos.x, heroPos.z, null); // mesma regra do aggro: só com rota andável
+                if (Mathf.Abs(q.y - targetPos.y) > 3.5f) return false;
+                return nav.FindPathWorld(q.x, q.z, targetPos.x, targetPos.z, null); // mesma regra do aggro: mesmo piso + rota andável
             }, _socialJoiners, MaxSocialJoiners);
 
             for (int k = 0; k < _socialJoiners.Count; k++)
             {
                 var j = _enemies[_socialJoiners[k]];
-                j.Enmity.AddEnmity(HeroUnitId, 300f, 500f);
+                j.Enmity.AddEnmity(targetUnitId, 300f, 500f);
+                j.AttackTargetKind = targetKind;
+                j.LastTargetTransform = targetTf;
+                j.AttackOnPartner = targetKind == EnemyPriorityTargetKind.Partner;
+                j.AlertTargetKind = targetKind;
                 j.State = EnemyState.Chase;
+                j.Awareness = MonsterAwareness.Engaged;
+                j.UnseenSeconds = 0f;
                 j.WasEngaged = true; // entrou pelo bando: não puxa outros
                 j.Wandering = false; j.Looking = false;
-                j.Path.Clear(); j.HasPathGoal = false;
+                j.Path.Clear(); j.PathIdx = 0; j.HasPathGoal = false;
+                j.LastKnownPos = targetPos;
+                j.HasLastKnown = true;
+                j.ReachedLastKnown = false;
+                ResetSmartAvoidance(j);
+                UpdateCombatStanceFlag(j);
                 j.RepathTimer = EnemyCrowdSteering.StaggerOffset(k, _socialJoiners.Count, 0.25f);
                 j.ShowBarTimer = 3f;
                 Vector3 p = j.T.position;
@@ -402,8 +577,10 @@ namespace PlanetDiscover.Presentation
                 float spd = EnemyCrowdSteering.ArrivalSpeed(patrolSpeed, d - 0.1f, EnemyDecel * 0.5f);
                 EnemySeparation(e, out float sx, out float sz);
                 Vector3 desired = Vector3.ClampMagnitude(dir * spd + new Vector3(sx, 0f, sz) * (patrolSpeed * EnemySeparationWeight * 0.45f), patrolSpeed);
+                desired = ComputeSmartObstacleAvoidanceVelocity(e, desired, e.WanderTarget, patrolSpeed, dt);
                 Vector3 moved = MoveEnemyWithVelocity(e, desired, dt, true);
-                if (moved.sqrMagnitude < 1e-8f && desired.sqrMagnitude > 0.01f && e.Velocity.sqrMagnitude < 1e-6f)
+                if ((_lastSlideWasBlocked && moved.sqrMagnitude < desired.sqrMagnitude * dt * dt * 0.06f)
+                    || (moved.sqrMagnitude < 1e-8f && desired.sqrMagnitude > 0.01f && e.Velocity.sqrMagnitude < 1e-6f))
                 {
                     // Bloqueado num trecho: inverte o sentido do perímetro e escolhe novo ponto livre rapidamente
                     e.Wandering = false;
@@ -430,7 +607,7 @@ namespace PlanetDiscover.Presentation
         private bool TryBeginNextPerimeterLeg(WorldEnemy e, WalkGridNavGraph nav, float patrolRadius)
         {
             Vector3 cur = e.T.position;
-            float clearance = e.Rank == MonsterCombatRank.General ? 0.25f : e.Radius * 0.45f;
+            float clearance = Mathf.Clamp(GetSafeBodyRadius(e) * 0.8f, 0.25f, nav.TileSize * 0.75f);
             int dir = e.PatrolDir == 0 ? 1 : e.PatrolDir;
             if (EnemyCrowdSteering.PickPerimeterPatrolPoint(
                     nav, e.Home.x, e.Home.z, cur.x, cur.z, patrolRadius, LeashMeters,
@@ -445,7 +622,9 @@ namespace PlanetDiscover.Presentation
             }
             // Fallback: se o perímetro circular estiver muito estreito (corredor/ponte), usa ponto andável próximo de Home
             if (EnemyCrowdSteering.PickWanderPoint(nav, e.Home.x, e.Home.z, cur.x, cur.z, patrolRadius, LeashMeters, e.Rng,
-                    0f, out float fx, out float fz))
+                    clearance * 0.5f, out float fx, out float fz)
+                || EnemyCrowdSteering.PickWanderPoint(nav, e.Home.x, e.Home.z, cur.x, cur.z, patrolRadius, LeashMeters, e.Rng,
+                    0f, out fx, out fz))
             {
                 e.Wandering = true;
                 e.Looking = false;
@@ -460,8 +639,107 @@ namespace PlanetDiscover.Presentation
         private void EnemySeparation(WorldEnemy e, out float sx, out float sz)
         {
             sx = 0f; sz = 0f;
-            if (e.ListIndex < 0 || e.ListIndex >= _steerAgents.Count) return;
+            if (e == null || e.T == null || e.ListIndex < 0 || e.ListIndex >= _steerAgents.Count) return;
             EnemyCrowdSteering.SeparationPush(e.ListIndex, _steerAgents, EnemySeparationMargin, out sx, out sz);
+            float magSq = sx * sx + sz * sz;
+            if (magSq < 1e-6f) return;
+
+            float bodyR = GetSafeBodyRadius(e);
+            float bodyH = GetSafeBodyHeight(e);
+            float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
+            Vector3 p = e.T.position;
+            float baseGy = !float.IsNaN(e.GroundY) && !float.IsInfinity(e.GroundY) ? e.GroundY : SampleEnemyGroundY(e, p.x, p.z);
+            Vector3 from = new Vector3(p.x, baseGy, p.z);
+
+            float mag = Mathf.Sqrt(magSq);
+            float probeDist = Mathf.Clamp(bodyR * 0.65f, 0.25f, 0.70f);
+            var nav = Nav;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
+
+            bool IsPushBlocked(float px, float pz)
+            {
+                if (nav != null)
+                {
+                    bool startOk = nav.WorldToCell(p.x, p.z, out int sgx, out int sgy) && nav.IsWalkable(sgx, sgy);
+                    if (startOk
+                        ? !nav.CanMoveWorld(p.x, p.z, px, pz)
+                        : !EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, px - p.x, pz - p.z, out _, out _))
+                        return true;
+                }
+                float gy = ResolveEnemySweepGroundY(e, p.x, p.z, px, pz);
+                return CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    new Vector3(p.x, gy, p.z),
+                    new Vector3(px, gy, pz),
+                    gy,
+                    bodyR,
+                    bodyH,
+                    maxStepUp,
+                    e.T,
+                    hero,
+                    partner,
+                    extraAlly);
+            }
+
+            float candX = p.x + (sx / mag) * probeDist;
+            float candZ = p.z + (sz / mag) * probeDist;
+            if (!IsPushBlocked(candX, candZ))
+                return;
+
+            // Projeta fora a componente entrando no prop sólido para a multidão nunca esmagar monstros largos contra obstáculos
+            float candGy = ResolveEnemySweepGroundY(e, p.x, p.z, candX, candZ);
+            Collider hitCol = CharacterCollisionSweep.FindFirstBlockingColliderAt(
+                new Vector3(candX, candGy, candZ), candGy, bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly);
+            if (hitCol != null)
+            {
+                bool canClosestPoint = hitCol is BoxCollider || hitCol is SphereCollider || hitCol is CapsuleCollider
+                    || (hitCol is MeshCollider mc && mc.convex);
+                Vector3 closest = canClosestPoint ? hitCol.ClosestPoint(from) : hitCol.ClosestPointOnBounds(from);
+                Vector2 away = new Vector2(from.x - closest.x, from.z - closest.z);
+                if (away.sqrMagnitude < 1e-6f)
+                {
+                    Vector3 c = hitCol.bounds.center;
+                    away = new Vector2(from.x - c.x, from.z - c.z);
+                }
+                if (away.sqrMagnitude >= 1e-6f)
+                {
+                    away.Normalize();
+                    float inward = sx * away.x + sz * away.y;
+                    if (inward < 0f)
+                    {
+                        float projX = sx - away.x * inward;
+                        float projZ = sz - away.y * inward;
+                        float projMag = Mathf.Sqrt(projX * projX + projZ * projZ);
+                        if (projMag > 1e-4f && !IsPushBlocked(p.x + (projX / projMag) * probeDist, p.z + (projZ / projMag) * probeDist))
+                        {
+                            sx = projX;
+                            sz = projZ;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            bool preferX = Mathf.Abs(sx) >= Mathf.Abs(sz);
+            if (preferX && Mathf.Abs(sx) > 1e-4f && !IsPushBlocked(p.x + Mathf.Sign(sx) * probeDist, p.z))
+            {
+                sz = 0f;
+                return;
+            }
+            if (Mathf.Abs(sz) > 1e-4f && !IsPushBlocked(p.x, p.z + Mathf.Sign(sz) * probeDist))
+            {
+                sx = 0f;
+                return;
+            }
+            if (!preferX && Mathf.Abs(sx) > 1e-4f && !IsPushBlocked(p.x + Mathf.Sign(sx) * probeDist, p.z))
+            {
+                sz = 0f;
+                return;
+            }
+
+            sx = 0f;
+            sz = 0f;
         }
 
         private void BrakeEnemy(WorldEnemy e, float dt) => MoveEnemyWithVelocity(e, Vector3.zero, dt, true);
@@ -474,6 +752,9 @@ namespace PlanetDiscover.Presentation
         {
             if (_moveFrame - e.LastMoveFrame > 1) e.Velocity = Vector3.zero; // ficou parado (telegrafado/knockback): parte do zero
             e.LastMoveFrame = _moveFrame;
+            _lastSlideWasBlocked = false;
+            _lastSlideOverlapEscaped = false;
+            e.LastSlideWasBlocked = false;
             if (dt <= 0f) { DriveEnemyAnim(e, e.Velocity, dt, faceMove); return Vector3.zero; }
 
             Vector3 steerVel = desiredVel;
@@ -506,6 +787,7 @@ namespace PlanetDiscover.Presentation
                 DriveEnemyAnim(e, e.Velocity, dt, faceMove);
                 return Vector3.zero;
             }
+            bool gridBlockedOrDeflected = false;
             if (nav == null)
             {
                 nx = p.x + dx;
@@ -515,9 +797,19 @@ namespace PlanetDiscover.Presentation
             {
                 nx = p.x;
                 nz = p.z;
+                gridBlockedOrDeflected = true;
             }
-            // Mesmo sem _nav (ou se o grid bloqueou o passo), aplica colisao/slide e escape de props solidos.
+            else if (Mathf.Abs((nx - p.x) - dx) > 1e-4f || Mathf.Abs((nz - p.z) - dz) > 1e-4f)
+            {
+                gridBlockedOrDeflected = true;
+            }
+            // Mesmo sem _nav (ou se o grid bloqueou o passo), aplica colisao/slide com tangentes e escape de props solidos.
             ApplyPropCollisionSlide(e, p.x, p.z, ref nx, ref nz);
+            if (gridBlockedOrDeflected)
+            {
+                _lastSlideWasBlocked = true;
+                e.LastSlideWasBlocked = true;
+            }
 
             Vector3 moved = new Vector3(nx - p.x, 0f, nz - p.z);
             e.Velocity = moved / dt; // deslizou/travou: a velocidade segue o movimento real
@@ -533,20 +825,27 @@ namespace PlanetDiscover.Presentation
 
 
         /// <summary>
-        /// Desliza no eixo se o passo no grid cair dentro de um prop solido, usando o tamanho real do corpo
-        /// do monstro e a altura do chao amostrada no candidato XZ. Quando o monstro ja estiver sobreposto
-        /// a um prop/coluna e ambos os slides falharem, aplica escape curto via
+        /// Desliza no eixo ou em tangentes rotacionadas (±35°, ±70°) se o passo no grid cair dentro de um prop solido,
+        /// usando o tamanho real do corpo do monstro e a altura do chao amostrada no candidato XZ. Quando o monstro ja
+        /// estiver sobreposto a um prop/coluna e todos os slides falharem, aplica escape curto via
         /// <see cref="CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ"/> validado por <c>nav.CanMoveWorld</c>.
         /// </summary>
         private void ApplyPropCollisionSlide(WorldEnemy e, float fromX, float fromZ, ref float nx, ref float nz)
         {
+            _lastSlideWasBlocked = false;
+            _lastSlideOverlapEscaped = false;
             if (e == null) return;
+            e.LastSlideWasBlocked = false;
+
+            float safeR = GetSafeBodyRadius(e);
             float bodyR = Mathf.Clamp(
-                e.Radius > 0.05f ? e.Radius : CharacterCollisionSweep.DefaultRadius,
+                safeR > 0.05f ? safeR : CharacterCollisionSweep.DefaultRadius,
                 CharacterCollisionSweep.DefaultRadius, 2.2f);
-            float bodyH = Mathf.Clamp(
-                e.Height > 0.2f ? e.Height : CharacterCollisionSweep.DefaultHeight,
-                1.0f, 5.5f);
+            bool isBrood = KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(e.SpeciesId)
+                || KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(e.SocketName);
+            float fallbackH = isBrood ? 0.85f : CharacterCollisionSweep.DefaultHeight;
+            float rawH = e.Height > 0.2f ? e.Height : (isBrood ? fallbackH : GetSafeBodyHeight(e));
+            float bodyH = Mathf.Clamp(rawH, 0.8f, 5.5f);
             float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
             Transform hero = _scene != null ? _scene.HeroTransform : null;
             Transform partner = _scene != null ? _scene.PartnerTransform : null;
@@ -565,6 +864,15 @@ namespace PlanetDiscover.Presentation
                 {
                     nx = ex;
                     nz = ez;
+                    _lastSlideOverlapEscaped = true;
+                    _lastSlideWasBlocked = true;
+                    e.LastSlideWasBlocked = true;
+                }
+                else if (CharacterCollisionSweep.IsBlockedAt(
+                    new Vector3(fromX, escapeGy, fromZ), escapeGy, bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                {
+                    _lastSlideWasBlocked = true;
+                    e.LastSlideWasBlocked = true;
                 }
                 return;
             }
@@ -575,31 +883,78 @@ namespace PlanetDiscover.Presentation
                     bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
                 return;
 
-            if (hasX)
+            _lastSlideWasBlocked = true;
+            e.LastSlideWasBlocked = true;
+
+            var nav = Nav;
+            bool startWalkable = nav == null || (nav.WorldToCell(fromX, fromZ, out int fgx, out int fgz) && nav.IsWalkable(fgx, fgz));
+            bool CanStepGridCand(float cx, float cz)
             {
-                float gyX = ResolveEnemySweepGroundY(e, fromX, fromZ, nx, fromZ);
-                if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
-                        new Vector3(fromX, gyX, fromZ), new Vector3(nx, gyX, fromZ), gyX,
-                        bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                if (nav == null) return true;
+                if (startWalkable) return nav.CanMoveWorld(fromX, fromZ, cx, cz);
+                return nav.WorldToCell(cx, cz, out int cgx, out int cgy) && nav.IsWalkable(cgx, cgy);
+            }
+
+            bool preferX = Mathf.Abs(ddx) >= Mathf.Abs(ddz);
+            for (int axisPass = 0; axisPass < 2; axisPass++)
+            {
+                bool tryX = (axisPass == 0) == preferX;
+                if (tryX && hasX)
                 {
-                    nz = fromZ;
-                    return;
+                    if (CanStepGridCand(nx, fromZ))
+                    {
+                        float gyX = ResolveEnemySweepGroundY(e, fromX, fromZ, nx, fromZ);
+                        if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
+                                new Vector3(fromX, gyX, fromZ), new Vector3(nx, gyX, fromZ), gyX,
+                                bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                        {
+                            nz = fromZ;
+                            return;
+                        }
+                    }
+                }
+                else if (!tryX && hasZ)
+                {
+                    if (CanStepGridCand(fromX, nz))
+                    {
+                        float gyZ = ResolveEnemySweepGroundY(e, fromX, fromZ, fromX, nz);
+                        if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
+                                new Vector3(fromX, gyZ, fromZ), new Vector3(fromX, gyZ, nz), gyZ,
+                                bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                        {
+                            nx = fromX;
+                            return;
+                        }
+                    }
                 }
             }
 
-            if (hasZ)
-            {
-                float gyZ = ResolveEnemySweepGroundY(e, fromX, fromZ, fromX, nz);
-                if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
-                        new Vector3(fromX, gyZ, fromZ), new Vector3(fromX, gyZ, nz), gyZ,
-                        bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
-                {
-                    nx = fromX;
-                    return;
-                }
-            }
-
+            // Deslizamento tangencial angulado (±35°, ±70° em stepLen) para paredes arredondadas/inclinadas e cápsulas
             float stepLen = Mathf.Sqrt(ddx * ddx + ddz * ddz);
+            if (stepLen >= 1e-5f)
+            {
+                int side = e.ProgressState.DetourSide < 0 ? -1 : 1;
+                for (int i = 0; i < PropSlideTangentAnglesDeg.Length; i++)
+                {
+                    float rad = (PropSlideTangentAnglesDeg[i] * side) * Mathf.Deg2Rad;
+                    float cosA = Mathf.Cos(rad);
+                    float sinA = Mathf.Sin(rad);
+                    float candX = fromX + (ddx * cosA - ddz * sinA);
+                    float candZ = fromZ + (ddx * sinA + ddz * cosA);
+                    if (!CanStepGridCand(candX, candZ))
+                        continue;
+                    float gyRot = ResolveEnemySweepGroundY(e, fromX, fromZ, candX, candZ);
+                    if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
+                            new Vector3(fromX, gyRot, fromZ), new Vector3(candX, gyRot, candZ), gyRot,
+                            bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                    {
+                        nx = candX;
+                        nz = candZ;
+                        return;
+                    }
+                }
+            }
+
             float preferredStep = stepLen > 0.01f
                 ? Mathf.Clamp(stepLen, 0.04f, 0.25f)
                 : (Time.deltaTime > 1e-4f ? Mathf.Clamp(Time.deltaTime * 4.5f, 0.04f, 0.25f) : 0.08f);
@@ -609,6 +964,7 @@ namespace PlanetDiscover.Presentation
             {
                 nx = escX;
                 nz = escZ;
+                _lastSlideOverlapEscaped = true;
                 return;
             }
 
@@ -670,11 +1026,36 @@ namespace PlanetDiscover.Presentation
         private float SampleEnemyGroundY(WorldEnemy e, float x, float z)
         {
             var nav = Nav;
-            float gridY = nav != null && nav.WorldToCell(x, z, out int gx, out int gz) ? nav.CellWorldY(gx, gz) : e.GroundY;
+            float fallback = e != null ? e.GroundY : 0f;
+            float gridY = nav != null && nav.WorldToCell(x, z, out int gx, out int gz) ? nav.CellWorldY(gx, gz) : fallback;
             Transform hero = _scene != null ? _scene.HeroTransform : null;
             return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
-                new Vector3(x, Mathf.Max(gridY, e.GroundY), z),
-                gridY, e.T, hero, CharacterCollisionSweep.DefaultMaxStepUpMeters, e.GroundY);
+                new Vector3(x, Mathf.Max(gridY, fallback), z),
+                gridY, e != null ? e.T : null, hero, CharacterCollisionSweep.DefaultMaxStepUpMeters, fallback);
+        }
+
+        private float ResolveSlotSampleGroundY(WorldEnemy e, float refY, float x, float z)
+        {
+            var nav = Nav;
+            float gridY = nav != null && nav.WorldToCell(x, z, out int gx, out int gz) ? nav.CellWorldY(gx, gz) : refY;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                new Vector3(x, Mathf.Max(gridY, refY), z),
+                gridY, e != null ? e.T : null, hero, CharacterCollisionSweep.DefaultMaxStepUpMeters, gridY);
+        }
+
+        private Vector3 ResolveTargetFeetPos(WorldEnemy e, Vector3 pos, Transform targetTf)
+        {
+            if (_scene != null && targetTf != null)
+            {
+                if (targetTf == _scene.HeroTransform && FlatDist(pos, targetTf.position) <= 0.35f)
+                    return new Vector3(pos.x, _scene.CurrentHeroGroundY, pos.z);
+                if (targetTf == _scene.PartnerTransform && FlatDist(pos, targetTf.position) <= 0.35f)
+                    return new Vector3(pos.x, targetTf.position.y - _scene.PartnerFootOffsetY, pos.z);
+                if (targetTf == _scene.ExtraAllyTransform && FlatDist(pos, targetTf.position) <= 0.35f)
+                    return new Vector3(pos.x, targetTf.position.y - _scene.ExtraAllyFootOffsetY, pos.z);
+            }
+            return new Vector3(pos.x, SampleEnemyGroundY(e, pos.x, pos.z), pos.z);
         }
 
         private float ResolveEnemySweepGroundY(WorldEnemy e, float fromX, float fromZ, float candX, float candZ)
@@ -735,7 +1116,8 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Segue até `goal` (A* + string-pulling, aceleração/chegada suave, separação). Retorna true ao chegar (stopDist).
+        /// Segue até `goal` (A* consciente de largura + bloqueios transitórios, string-pulling validado fisicamente,
+        /// desvio inteligente de obstáculos e recuperação em 3 estágios). Retorna true ao chegar (stopDist).
         /// Mesma semântica do FollowPath antigo: sem rota → Chase vira Return; Return sem rota "chega" a &lt; 3 m de casa.
         /// </summary>
         private bool FollowPathSmooth(WorldEnemy e, Vector3 goal, float speed, float stopDist, float dt)
@@ -745,19 +1127,28 @@ namespace PlanetDiscover.Presentation
             float distGoal = FlatDist(p, goal);
             if (nav == null || distGoal <= stopDist) { BrakeEnemy(e, dt); return true; }
 
+            float bodyR = GetSafeBodyRadius(e);
+            float clearance = Mathf.Clamp(bodyR * 0.90f, 0.35f, nav.TileSize * 0.85f);
+            Transform targetTf = ResolveTargetTransformNear(goal);
+            Vector3 pFeet = GroundAt(e);
+            Vector3 goalFeet = ResolveTargetFeetPos(e, goal, targetTf);
+
             e.RepathTimer -= dt;
             bool noPath = e.Path.Count == 0 || e.PathIdx >= e.Path.Count;
             if (noPath || e.RepathTimer <= 0f)
             {
-                float clearance = e.Radius * 0.6f;
-                if (!noPath && e.HasPathGoal && EnemyCrowdSteering.CanReusePath(e.PathGoalX, e.PathGoalZ, goal.x, goal.z, RepathReuseMeters))
+                bool directStale = !noPath && e.Path.Count <= 2 && !HasFullBodyLineOfSight(e, pFeet, goalFeet, targetTf);
+                if (!noPath && !directStale && e.HasPathGoal
+                    && EnemyCrowdSteering.CanReusePath(e.PathGoalX, e.PathGoalZ, goal.x, goal.z, RepathReuseMeters))
                 {
                     // Alvo mexeu pouco: reaproveita a rota (o último ponto já segue o objetivo vivo)
                     e.RepathTimer = RepathInterval + (float)(e.Rng != null ? e.Rng.NextDouble() : 0.5) * RepathJitter;
                 }
-                else if (EnemyCrowdSteering.HasWorldLineOfSight(nav, p.x, p.z, goal.x, goal.z, clearance))
+                else if (EnemyCrowdSteering.HasWorldLineOfSight(
+                             nav, p.x, p.z, goal.x, goal.z, clearance, (gx, gy) => IsTransientBlockedCell(e, gx, gy))
+                         && HasFullBodyLineOfSight(e, pFeet, goalFeet, targetTf))
                 {
-                    // Linha reta andável até o objetivo: sem A*
+                    // Linha reta andável e fisicamente livre para o corpo todo até o objetivo: sem A*
                     SetDirectPath(e, p, goal);
                     e.HasPathGoal = true; e.PathGoalX = goal.x; e.PathGoalZ = goal.z;
                     e.RepathTimer = RepathInterval + (float)(e.Rng != null ? e.Rng.NextDouble() : 0.5) * RepathJitter;
@@ -766,16 +1157,17 @@ namespace PlanetDiscover.Presentation
                 {
                     _repathBudget--;
                     e.RepathTimer = RepathInterval + (float)(e.Rng != null ? e.Rng.NextDouble() : 0.5) * RepathJitter;
-                    e.PathIdx = 1;
-                    if (!nav.FindPathWorld(p.x, p.z, goal.x, goal.z, e.Path))
+                    if (!TryFindWideClearPath(e, nav, p, goal, bodyR))
                     {
                         e.Path.Clear();
+                        e.PathIdx = 0;
                         e.HasPathGoal = false;
                         BrakeEnemy(e, dt);
                         // Perseguição sem rota agora (herói em cima de pedra etc.): NUNCA desiste, tenta de novo logo
                         if (e.State == EnemyState.Chase) { e.RepathTimer = 0.4f; return false; }
                         return e.State == EnemyState.Return && FlatDist(p, goal) < 3f;
                     }
+                    e.PathIdx = e.Path.Count > 1 ? 1 : 0;
                     e.HasPathGoal = true; e.PathGoalX = goal.x; e.PathGoalZ = goal.z;
                 }
                 else
@@ -787,11 +1179,33 @@ namespace PlanetDiscover.Presentation
             }
             if (e.PathIdx >= e.Path.Count) { BrakeEnemy(e, dt); return distGoal <= stopDist + 0.8f; }
 
-            // String-pulling: mira no waypoint mais distante que dá para ver em linha reta (sem zigue-zague).
-            // Reavaliado a cada 3 frames, escalonado por inimigo (custo baixo com o bando inteiro correndo).
-            if ((_moveFrame + e.ListIndex) % 3 == 0)
-                e.PathIdx = EnemyCrowdSteering.FurthestVisibleIndex(nav, p.x, p.z, e.Path, e.PathIdx, PathLookahead, e.Radius * 0.6f,
-                    true, goal.x, goal.z);
+            // String-pulling: mira no waypoint mais distante visível no grid E fisicamente livre (nunca corta por props 3D).
+            if ((_moveFrame + e.ListIndex) % 3 == 0 && e.PathIdx < e.Path.Count - 1)
+            {
+                int candIdx = EnemyCrowdSteering.FurthestVisibleIndex(
+                    nav, p.x, p.z, e.Path, e.PathIdx, PathLookahead, clearance,
+                    (gx, gy) => IsTransientBlockedCell(e, gx, gy), true, goal.x, goal.z);
+                if (candIdx == e.Path.Count - 1 && !HasFullBodyLineOfSight(e, pFeet, goalFeet, targetTf))
+                {
+                    int maxIntermediate = e.Path.Count - 2;
+                    candIdx = maxIntermediate > e.PathIdx
+                        ? EnemyCrowdSteering.FurthestVisibleIndex(
+                            nav, p.x, p.z, e.Path, e.PathIdx,
+                            Mathf.Min(PathLookahead, maxIntermediate - e.PathIdx),
+                            clearance, (gx, gy) => IsTransientBlockedCell(e, gx, gy), false)
+                        : e.PathIdx;
+                }
+                if (candIdx > e.PathIdx)
+                {
+                    Vector3 candFeet = candIdx == e.Path.Count - 1
+                        ? goalFeet
+                        : new Vector3(e.Path[candIdx].X, SampleEnemyGroundY(e, e.Path[candIdx].X, e.Path[candIdx].Z), e.Path[candIdx].Z);
+                    Transform candIgnore = candIdx == e.Path.Count - 1 ? targetTf : null;
+                    if (HasFullBodyLineOfSight(e, pFeet, candFeet, candIgnore))
+                        e.PathIdx = candIdx;
+                }
+            }
+
             bool last;
             Vector3 to;
             float len;
@@ -802,7 +1216,8 @@ namespace PlanetDiscover.Presentation
                 Vector3 wpPos = last ? new Vector3(goal.x, 0f, goal.z) : new Vector3(wp.X, 0f, wp.Z);
                 to = wpPos - new Vector3(p.x, 0f, p.z);
                 len = to.magnitude;
-                if (len >= 0.25f) break;
+                float wpArrive = last ? Mathf.Min(0.25f, stopDist * 0.8f) : 0.25f;
+                if (len >= wpArrive) break;
                 e.PathIdx++; // passou do waypoint: segue para o próximo no mesmo frame (sem frear à toa)
                 if (last) { BrakeEnemy(e, dt); return false; }
             }
@@ -812,13 +1227,17 @@ namespace PlanetDiscover.Presentation
             EnemySeparation(e, out float sx, out float sz);
             Vector3 desired = to / len * spd + new Vector3(sx, 0f, sz) * (speed * EnemySeparationWeight);
             desired = Vector3.ClampMagnitude(desired, speed);
+            desired = ComputeSmartObstacleAvoidanceVelocity(e, desired, goal, speed, dt);
             Vector3 moved = MoveEnemyWithVelocity(e, desired, dt, true);
-            if (moved.sqrMagnitude < 1e-8f && desired.sqrMagnitude > 0.01f && _moveFrame > 1 && e.Velocity.sqrMagnitude < 1e-6f)
-            {
-                // Travou no grid: objetivo exato fora da célula → para na última válida; senão recalcula
-                if (last) e.PathIdx++;
-                else e.RepathTimer = 0f;
-            }
+
+            float desiredSpeed = new Vector2(desired.x, desired.z).magnitude;
+            float intendedDist = desiredSpeed * dt;
+            float movedAlongDesired = desiredSpeed > 0.01f
+                ? (moved.x * desired.x + moved.z * desired.z) / desiredSpeed
+                : 0f;
+            bool blockedByPhysics = _lastSlideWasBlocked
+                || (desiredSpeed > 0.35f && intendedDist > 1e-4f && movedAlongDesired < intendedDist * 0.25f);
+            TryProcessStuckProgressAndRecover(e, goal, desiredSpeed, blockedByPhysics, dt);
             return false;
         }
 
@@ -832,6 +1251,9 @@ namespace PlanetDiscover.Presentation
             float cap = Mathf.Max(0.05f, 4f * dt);
             EnemyCrowdSteering.ComputeOverlapCorrections(_steerAgents, _overlapDx, _overlapDz, cap);
             var nav = Nav;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
             for (int i = 0; i < _enemies.Count; i++)
             {
                 float dx = _overlapDx[i], dz = _overlapDz[i];
@@ -840,6 +1262,7 @@ namespace PlanetDiscover.Presentation
                 if (!IsMovableEnemy(e)) continue;
                 Vector3 p = e.T.position;
                 float ox, oz;
+                bool gridBlocked = false;
                 if (nav == null)
                 {
                     ox = p.x + dx;
@@ -849,11 +1272,36 @@ namespace PlanetDiscover.Presentation
                 {
                     ox = p.x;
                     oz = p.z;
+                    gridBlocked = true;
                 }
-                // Mesmo sem _nav (ou se o grid bloqueou), valida colisao/slide e escape contra props solidos.
+                // Mesmo sem _nav (ou se o grid bloqueou), valida colisao/slide com tangentes e escape contra props solidos.
                 ApplyPropCollisionSlide(e, p.x, p.z, ref ox, ref oz);
-                if (Mathf.Abs(ox - p.x) < 1e-6f && Mathf.Abs(oz - p.z) < 1e-6f) continue;
+                float movedSq = (ox - p.x) * (ox - p.x) + (oz - p.z) * (oz - p.z);
+                if (movedSq < 1e-8f) continue;
                 SetEnemyGroundPos(e, ox, oz);
+
+                if (e.HasProgressInit)
+                {
+                    float bodyR = GetSafeBodyRadius(e);
+                    float bodyH = GetSafeBodyHeight(e);
+                    bool stillBlocked = CharacterCollisionSweep.IsBlockedAt(
+                        new Vector3(ox, e.GroundY, oz), e.GroundY, bodyR, bodyH,
+                        CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly);
+                    if (!stillBlocked)
+                    {
+                        if (_lastSlideOverlapEscaped || (!gridBlocked && !_lastSlideWasBlocked && movedSq >= 0.04f))
+                        {
+                            e.HasProgressInit = false;
+                        }
+                        else if (!gridBlocked && !_lastSlideWasBlocked
+                            && e.ProgressState.LowProgressSeconds <= 0.01f
+                            && e.ProgressState.TotalStuckSeconds <= 0.01f)
+                        {
+                            e.ProgressState.AnchorX = ox;
+                            e.ProgressState.AnchorZ = oz;
+                        }
+                    }
+                }
             }
         }
     }

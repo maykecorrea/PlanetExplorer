@@ -128,7 +128,7 @@ namespace PlanetDiscover.Presentation
         private bool GridLineClear(Vector3 a, Vector3 b)
         {
             var nav = Nav;
-            return nav == null || nav.CanMoveWorld(a.x, a.z, b.x, b.z);
+            return nav == null || nav.CanMoveWorld(a.x, a.z, b.x, b.z, terrainOnly: true);
         }
 
         private bool GridCanMove(float fx, float fz, float tx, float tz)
@@ -147,22 +147,26 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Variante consciente do raio corporal do Boss: testa o centro e, se apenas a quina de um degrau/prop
-        /// bloquear o segmento até o centro do Colosso, valida 3 pontos visíveis da borda frontal virada para o atacante.
+        /// Variante consciente do raio corporal do alvo (Boss, Mini-Boss Estratégico e monstros grandes com Radius >= 1.1 m):
+        /// testa o centro no solo e, se apenas a quina de um degrau/prop bloquear o segmento até o centro,
+        /// valida 3 pontos visíveis da borda frontal virada para o atacante.
         /// Paredes sólidas e o portão selado continuam bloqueando 100% dos raios.
         /// </summary>
         private bool HasClearAttackLineOfSightForTarget(Vector3 fromPos, WorldEnemy e, Transform ignoreA = null)
         {
             if (e == null) return false;
-            Vector3 ep = EnemyPos(e);
+            Vector3 ep = GroundAt(e);
             if (HasClearAttackLineOfSight(fromPos, ep, ignoreA, e.T))
                 return true;
-            if (!e.IsBoss) return false;
+            if (!e.IsBoss && !e.IsStrategicMiniBoss && e.Radius < 1.1f) return false;
 
-            // Tenta também a posição visual real (caso difira durante transição de animação) e a borda frontal do corpo do Boss.
-            Vector3 center = e.T != null ? new Vector3(e.T.position.x, _bossGroundY, e.T.position.z) : ep;
-            if ((center - ep).sqrMagnitude > 0.04f && HasClearAttackLineOfSight(fromPos, center, ignoreA, e.T))
-                return true;
+            // Tenta também a posição visual real do Boss (caso difira durante transição de animação) e a borda frontal do corpo grande.
+            if (e.IsBoss && e.T != null)
+            {
+                Vector3 center = new Vector3(e.T.position.x, _bossGroundY, e.T.position.z);
+                if ((center - ep).sqrMagnitude > 0.04f && HasClearAttackLineOfSight(fromPos, center, ignoreA, e.T))
+                    return true;
+            }
 
             Vector3 toFrom = fromPos - ep;
             toFrom.y = 0f;
@@ -170,7 +174,10 @@ namespace PlanetDiscover.Presentation
             if (dist <= 0.15f) return true;
             Vector3 dir = toFrom / dist;
             Vector3 side = new Vector3(-dir.z, 0f, dir.x);
-            float bodyR = Mathf.Min(dist - 0.1f, AutoCombatRules.BossBodyRadiusMeters * 0.85f);
+            float baseRadius = e.IsBoss
+                ? AutoCombatRules.BossBodyRadiusMeters * 0.85f
+                : Mathf.Max(e.Radius, e.IsStrategicMiniBoss && e.MiniBossSpecies != null ? e.MiniBossSpecies.HitRadiusMeters : 0f) * 0.82f;
+            float bodyR = Mathf.Min(dist - 0.1f, baseRadius);
             if (bodyR <= 0.15f) return true;
 
             Vector3 front = ep + dir * bodyR;

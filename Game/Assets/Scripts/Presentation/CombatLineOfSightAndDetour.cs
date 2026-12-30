@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -13,6 +15,9 @@ namespace PlanetDiscover.Presentation
     {
         private static readonly RaycastHit[] RayHits = new RaycastHit[32];
         private static readonly float[] DetourAnglesDeg = { 0f, 28f, -28f, 56f, -56f, 84f, -84f, 112f, -112f, 140f, -140f };
+        private static readonly float[] SmartDetourAnglesDeg = { 0f, 28f, -28f, 56f, -56f, 84f, -84f, 112f, -112f, 140f, -140f, 180f };
+        private static readonly List<DetourRayProbe> SmartDetourProbeScratch = new List<DetourRayProbe>(12);
+        private static readonly Transform[] Ignore3Buffer = new Transform[3];
 
         /// <summary>
         /// Verifica se há linha de visão livre entre dois pontos de combate (peito ~0,95 m + ombro ~1,45 m +
@@ -63,6 +68,90 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Linha de visão de combate consciente do corpo inteiro do monstro (Zero-GC):
+        /// - Valida <paramref name="gridLineClear"/> quando informado;
+        /// - Testa raios finos na cintura (0,72 m, ignorando degraus com bounds.max.y &lt;= minGroundY + 0,65 m),
+        ///   peito (0,95 m) e parte superior proporcional à altura do monstro (Clamp(monsterHeight * 0,72, 1,35..1,85 m));
+        /// - Executa SphereCast na altura de 0,90 m com largura proporcional ao corpo
+        ///   (Clamp(bodyRadius * 0,65, 0,14..0,72 m), reduzido em distâncias curtas).
+        /// </summary>
+        public static bool HasFullBodyCombatLineOfSight(
+            Vector3 fromFeet,
+            Vector3 toFeet,
+            float bodyRadius,
+            float monsterHeight,
+            Transform ignoreRootA = null,
+            Transform ignoreRootB = null,
+            Func<Vector3, Vector3, bool> gridLineClear = null)
+        {
+            if (!IsFinite(fromFeet) || !IsFinite(toFeet))
+                return false;
+            if (gridLineClear != null && !gridLineClear(fromFeet, toFeet))
+                return false;
+
+            float minGroundY = Mathf.Min(fromFeet.y, toFeet.y);
+            int mask = CharacterCollisionSweep.ObstacleLayerMask;
+
+            // 1. Raio baixo/cintura (0,72 m, logo acima do degrau caminhável de 0,62 m)
+            Vector3 aWaist = fromFeet + Vector3.up * 0.72f;
+            Vector3 bWaist = toFeet + Vector3.up * 0.72f;
+            if (SegmentHitsWorldObstacle(aWaist, bWaist, out _, ignoreRootA, ignoreRootB, 0.10f, minGroundY + 0.65f, mask))
+                return false;
+
+            // 2. Raio no peito (0,95 m)
+            Vector3 aChest = fromFeet + Vector3.up * 0.95f;
+            Vector3 bChest = toFeet + Vector3.up * 0.95f;
+            if (SegmentHitsWorldObstacle(aChest, bChest, out _, ignoreRootA, ignoreRootB, 0.10f, float.NegativeInfinity, mask))
+                return false;
+
+            // 3. Raio superior proporcional à altura do monstro (1,35..1,85 m)
+            float upperHeight = Mathf.Clamp(monsterHeight * 0.72f, 1.35f, 1.85f);
+            Vector3 aUpper = fromFeet + Vector3.up * upperHeight;
+            Vector3 bUpper = toFeet + Vector3.up * upperHeight;
+            if (SegmentHitsWorldObstacle(aUpper, bUpper, out _, ignoreRootA, ignoreRootB, 0.10f, float.NegativeInfinity, mask))
+                return false;
+
+            // 4. Varredura esférica larga na cintura/peito (0,90 m) com raio proporcional ao corpo
+            Vector3 aSphere = fromFeet + Vector3.up * 0.90f;
+            Vector3 bSphere = toFeet + Vector3.up * 0.90f;
+            Vector3 sphereDelta = bSphere - aSphere;
+            float totalDist = sphereDelta.magnitude;
+            float sphereRadius = Mathf.Clamp(bodyRadius * 0.65f, 0.14f, 0.72f);
+            if (totalDist < 2f * sphereRadius + 0.2f)
+                sphereRadius = Mathf.Max(0.05f, (totalDist - 0.2f) * 0.5f);
+
+            float startTrim = 0.10f;
+            float farTrim = Mathf.Max(0.10f, sphereRadius + 0.05f);
+            float castDist = totalDist - startTrim - farTrim;
+            if (totalDist > 0.30f && sphereRadius >= 0.05f && castDist > 0.05f)
+            {
+                Vector3 dir = sphereDelta / totalDist;
+                Vector3 castStart = aSphere + dir * startTrim;
+                int count = Physics.SphereCastNonAlloc(
+                    castStart,
+                    sphereRadius,
+                    dir,
+                    RayHits,
+                    castDist,
+                    mask,
+                    QueryTriggerInteraction.Ignore);
+
+                for (int i = 0; i < count; i++)
+                {
+                    var hit = RayHits[i];
+                    if (hit.distance <= 0.0001f) continue;
+                    if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB)) continue;
+                    float hitFrac = Mathf.Clamp01((startTrim + hit.distance) / totalDist);
+                    float localGroundY = Mathf.Lerp(fromFeet.y, toFeet.y, hitFrac);
+                    if (hit.collider.bounds.max.y <= localGroundY + 0.65f) continue;
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Recorta um ponto de mira/área no primeiro obstáculo sólido encontrado a partir da origem, impedindo que
         /// telegráficos ou magias de área caiam do outro lado de uma parede.
         /// </summary>
@@ -101,6 +190,27 @@ namespace PlanetDiscover.Presentation
             Transform ignoreRootB = null,
             float endpointTrim = 0.04f)
         {
+            return SegmentHitsWorldObstacle(
+                startWorld,
+                endWorld,
+                out hitPoint,
+                ignoreRootA,
+                ignoreRootB,
+                endpointTrim,
+                float.NegativeInfinity,
+                Physics.DefaultRaycastLayers);
+        }
+
+        private static bool SegmentHitsWorldObstacle(
+            Vector3 startWorld,
+            Vector3 endWorld,
+            out Vector3 hitPoint,
+            Transform ignoreRootA,
+            Transform ignoreRootB,
+            float endpointTrim,
+            float minRequiredTopY,
+            int layerMask)
+        {
             hitPoint = endWorld;
             Vector3 delta = endWorld - startWorld;
             float dist = delta.magnitude;
@@ -118,7 +228,7 @@ namespace PlanetDiscover.Presentation
                 dir,
                 RayHits,
                 rayDist,
-                Physics.DefaultRaycastLayers,
+                layerMask,
                 QueryTriggerInteraction.Ignore);
 
             float closest = float.MaxValue;
@@ -127,6 +237,8 @@ namespace PlanetDiscover.Presentation
             {
                 var hit = RayHits[i];
                 if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB))
+                    continue;
+                if (minRequiredTopY > float.NegativeInfinity && hit.collider.bounds.max.y <= minRequiredTopY)
                     continue;
                 if (hit.distance < closest)
                 {
@@ -265,6 +377,248 @@ namespace PlanetDiscover.Presentation
             return tangent.sqrMagnitude > 0.001f ? tangent.normalized : baseDir;
         }
 
+        /// <summary>
+        /// Verifica se o deslocamento horizontal de <paramref name="fromFeet"/> até <paramref name="toFeet"/> está livre
+        /// de obstáculos sólidos para uma cápsula de raio <paramref name="bodyRadius"/> e altura <paramref name="bodyHeight"/>
+        /// no piso <paramref name="groundY"/>, usando <see cref="CharacterCollisionSweep.IsMoveBlockedBySolid"/>
+        /// (com subdivisão automática contra tunneling em passos maiores que <c>6 * max(0.25, radius * 0.6)</c>).
+        /// </summary>
+        public static bool HasClearBodyStepForRadius(
+            Vector3 fromFeet,
+            Vector3 toFeet,
+            float groundY,
+            float bodyRadius,
+            float bodyHeight,
+            float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters,
+            params Transform[] ignore)
+        {
+            if (!IsFinite(fromFeet) || !IsFinite(toFeet) || float.IsNaN(groundY) || float.IsInfinity(groundY))
+                return false;
+
+            float r = Mathf.Max(0.05f, bodyRadius);
+            float maxProbeStep = Mathf.Max(0.25f, r * 0.6f);
+            float dx = toFeet.x - fromFeet.x;
+            float dz = toFeet.z - fromFeet.z;
+            float distXZ = Mathf.Sqrt(dx * dx + dz * dz);
+            float maxSingleChunk = maxProbeStep * 6f;
+
+            if (distXZ <= maxSingleChunk)
+            {
+                return !CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    fromFeet, toFeet, groundY, r, bodyHeight, maxStepUp, ignore);
+            }
+
+            int chunks = Mathf.CeilToInt(distXZ / (maxProbeStep * 5f));
+            Vector3 prev = fromFeet;
+            for (int c = 1; c <= chunks; c++)
+            {
+                float t = (float)c / chunks;
+                Vector3 next = c == chunks
+                    ? toFeet
+                    : new Vector3(fromFeet.x + dx * t, Mathf.Lerp(fromFeet.y, toFeet.y, t), fromFeet.z + dz * t);
+                if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                        prev, next, groundY, r, bodyHeight, maxStepUp, ignore))
+                    return false;
+                prev = next;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Sobrecarga Zero-GC de varredura de corpo sem necessidade de array <c>params</c>,
+        /// assumindo <c>groundY = Mathf.Max(fromFeet.y, toFeet.y)</c>.
+        /// </summary>
+        public static bool HasClearBodySweep(
+            Vector3 fromFeet,
+            Vector3 toFeet,
+            float bodyRadius,
+            float bodyHeight,
+            Transform ignoreA = null,
+            Transform ignoreB = null,
+            Transform ignoreC = null)
+        {
+            if (!IsFinite(fromFeet) || !IsFinite(toFeet))
+                return false;
+
+            float groundY = Mathf.Max(fromFeet.y, toFeet.y);
+            Ignore3Buffer[0] = ignoreA;
+            Ignore3Buffer[1] = ignoreB;
+            Ignore3Buffer[2] = ignoreC;
+            try
+            {
+                return HasClearBodyStepForRadius(
+                    fromFeet, toFeet, groundY, bodyRadius, bodyHeight,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, Ignore3Buffer);
+            }
+            finally
+            {
+                Ignore3Buffer[0] = null;
+                Ignore3Buffer[1] = null;
+                Ignore3Buffer[2] = null;
+            }
+        }
+
+        /// <summary>
+        /// Escolhe uma direção horizontal livre (XZ normalizado) considerando o raio e a altura reais do monstro,
+        /// sondando o leque de ângulos [0, +-28, +-56, +-84, +-112, +-140, 180] contra
+        /// <paramref name="isPointBlockedOnGrid"/> e <see cref="CharacterCollisionSweep"/>, e pontuando via
+        /// <see cref="MonsterIntelligentAggroAndSteeringRules.PickBestDetourDirection"/> (Zero-GC).
+        /// </summary>
+        public static Vector3 ChooseSmartBodyDetourDirection(
+            Vector3 originFeet,
+            float originGroundY,
+            Vector3 targetPos,
+            float bodyRadius,
+            float bodyHeight,
+            float lookaheadMeters,
+            ref int preferredSide,
+            Func<Vector3, bool> isPointBlockedOnGrid = null,
+            params Transform[] ignore)
+        {
+            if (!IsFinite(originFeet) || !IsFinite(targetPos) || float.IsNaN(originGroundY) || float.IsInfinity(originGroundY))
+                return Vector3.zero;
+
+            Vector3 flat = targetPos - originFeet;
+            flat.y = 0f;
+            float dist = flat.magnitude;
+            if (dist < 0.01f) return Vector3.zero;
+            Vector3 baseDir = flat / dist;
+
+            if (preferredSide == 0) preferredSide = 1;
+            else preferredSide = preferredSide >= 0 ? 1 : -1;
+
+            float r = Mathf.Max(0.05f, bodyRadius);
+            float h = Mathf.Max(r * 2f + 0.05f, bodyHeight);
+            float sideLookahead = Mathf.Clamp(lookaheadMeters, 0.85f, Mathf.Max(0.95f, Mathf.Min(3.5f, dist + r)));
+            float straightLookahead = Mathf.Min(sideLookahead, Mathf.Max(0.35f, dist));
+
+            const float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
+            const float skin = CharacterCollisionSweep.DefaultSkinMeters;
+
+            bool originOverlapping = CharacterCollisionSweep.IsBlockedAt(
+                originFeet, originGroundY, r, h, maxStepUp, ignore);
+            Vector3 escapeDir = Vector3.zero;
+            bool hasEscapeDir = originOverlapping && CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                originFeet, originGroundY, out escapeDir, r, h, maxStepUp, ignore);
+
+            SmartDetourProbeScratch.Clear();
+            try
+            {
+                for (int i = 0; i < SmartDetourAnglesDeg.Length; i++)
+                {
+                    float rawAng = SmartDetourAnglesDeg[i];
+                    float ang = rawAng * preferredSide;
+
+                    Vector3 candDir;
+                    if (ang == 0f)
+                    {
+                        candDir = baseDir;
+                    }
+                    else
+                    {
+                        float rad = ang * Mathf.Deg2Rad;
+                        float cos = Mathf.Cos(rad);
+                        float sin = Mathf.Sin(rad);
+                        candDir = new Vector3(
+                            baseDir.x * cos + baseDir.z * sin,
+                            0f,
+                            -baseDir.x * sin + baseDir.z * cos).normalized;
+                    }
+
+                    float rayDist = ang == 0f ? straightLookahead : sideLookahead;
+                    Vector3 probeEnd = originFeet + candDir * rayDist;
+
+                    float gridFrac = 1.0f;
+                    if (isPointBlockedOnGrid != null)
+                    {
+                        if (isPointBlockedOnGrid(originFeet + candDir * (rayDist * 0.35f)))
+                            gridFrac = 0f;
+                        else if (isPointBlockedOnGrid(originFeet + candDir * (rayDist * 0.70f)))
+                            gridFrac = 0.35f;
+                        else if (isPointBlockedOnGrid(probeEnd))
+                            gridFrac = 0.70f;
+                    }
+
+                    float physFrac = 0f;
+                    float stepBonus = 0f;
+                    if (!originOverlapping)
+                    {
+                        if (CharacterCollisionSweep.TrySweep(
+                                originFeet, probeEnd, originGroundY, out Vector3 stoppedAt,
+                                r, h, maxStepUp, skin, ignore))
+                        {
+                            physFrac = HasClearBodyStepForRadius(
+                                originFeet, probeEnd, originGroundY, r, h, maxStepUp, ignore)
+                                ? 1.0f
+                                : 0.50f;
+                        }
+                        else
+                        {
+                            float sdx = stoppedAt.x - originFeet.x;
+                            float sdz = stoppedAt.z - originFeet.z;
+                            float cleared = Mathf.Sqrt(sdx * sdx + sdz * sdz);
+                            physFrac = rayDist > 1e-4f ? Mathf.Clamp01(cleared / rayDist) : 0f;
+                        }
+
+                        if (physFrac >= 0.99f && gridFrac >= 0.99f && ang != 0f)
+                        {
+                            if (!CharacterCollisionSweep.IsBlockedAt(
+                                    probeEnd, originGroundY, r * 1.25f, h, maxStepUp, ignore))
+                            {
+                                stepBonus = 1.0f;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        float escapeStep = Mathf.Clamp(r * 0.65f, 0.28f, Mathf.Min(0.85f, rayDist));
+                        Vector3 shortEnd = originFeet + candDir * escapeStep;
+                        if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
+                                originFeet, shortEnd, originGroundY, r, h, maxStepUp, ignore))
+                        {
+                            bool fullFree = HasClearBodyStepForRadius(
+                                originFeet, probeEnd, originGroundY, r, h, maxStepUp, ignore);
+                            physFrac = fullFree ? 1.0f : 0.65f;
+                        }
+
+                        if (hasEscapeDir)
+                        {
+                            float align = Vector3.Dot(candDir, escapeDir);
+                            if (align > 0f) stepBonus = align;
+                        }
+                    }
+
+                    float clearFrac = Mathf.Min(physFrac, gridFrac);
+                    SmartDetourProbeScratch.Add(new DetourRayProbe(ang, candDir.x, candDir.z, clearFrac, stepBonus));
+                }
+
+                MonsterIntelligentAggroAndSteeringRules.PickBestDetourDirection(
+                    baseDir.x, baseDir.z, preferredSide, SmartDetourProbeScratch,
+                    out float bestDirX, out float bestDirZ, out int newPreferredSide, out bool foundClear);
+
+                if (newPreferredSide != 0)
+                    preferredSide = newPreferredSide >= 0 ? 1 : -1;
+
+                Vector3 chosen = new Vector3(bestDirX, 0f, bestDirZ);
+                if ((foundClear || chosen.sqrMagnitude > 1e-4f) && chosen.sqrMagnitude > 1e-6f)
+                    return chosen.normalized;
+            }
+            finally
+            {
+                SmartDetourProbeScratch.Clear();
+            }
+
+            if (hasEscapeDir && escapeDir.sqrMagnitude > 1e-6f)
+                return escapeDir.normalized;
+
+            Vector3 tangent = Vector3.Cross(Vector3.up, baseDir) * preferredSide;
+            return tangent.sqrMagnitude > 0.001f ? tangent.normalized : baseDir;
+        }
+
+        private static bool IsFinite(Vector3 v) =>
+            !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) &&
+            !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+
         private static bool IsBlockingWorldObstacle(RaycastHit hit, Transform ignoreRootA, Transform ignoreRootB)
         {
             var col = hit.collider;
@@ -324,6 +678,7 @@ namespace PlanetDiscover.Presentation
                 || n.StartsWith("Enemy_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("Monster_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("Boss_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("StrategicMiniBoss_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("Pet_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("FX_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("WorldLoot", StringComparison.OrdinalIgnoreCase)

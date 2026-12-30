@@ -411,5 +411,325 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(okSemi, "Mesmo com parede ao norte, patrulha precisa achar trecho livre sem travar.");
             AssertSegmentOnWalkable(semi, semi.CellCenterX(5), shz, swx, swz);
         }
+
+        // ===================== Navegacao com folga de props & desvio inteligente (Wave 2) =====================
+
+        [Test]
+        public void WalkGrid_SetPropClearance_WideAgentAvoidsNarrowGapWhileSmallAgentPasses()
+        {
+            // Grid 9x9: barreira vertical na coluna x=4 com abertura central em (4,4) e desvios abertos em y=0..1 e y=7..8
+            var g = Grid(
+                "111111111",
+                "111111111",
+                "111101111",
+                "111101111",
+                "111111111",
+                "111101111",
+                "111101111",
+                "111111111",
+                "111111111");
+            g.SetPropClearance(4, 4, 0.70f);
+            Assert.AreEqual(0.70f, g.GetPropClearance(4, 4), 1e-5f);
+
+            float sx = g.CellCenterX(2), sz = g.CellCenterZ(4);
+            float tx = g.CellCenterX(6), tz = g.CellCenterZ(4);
+
+            var smallPath = new List<NavPoint>();
+            bool smallOk = g.FindPathWorldWithClearance(sx, sz, tx, tz, 0.45f, smallPath);
+            Assert.IsTrue(smallOk, "Agente pequeno (0.45m) deve encontrar rota pela fenda de 0.70m.");
+            Assert.GreaterOrEqual(smallPath.Count, 2);
+            for (int i = 0; i < smallPath.Count; i++)
+                Assert.AreEqual(4, smallPath[i].GridY, "Agente pequeno atravessa direto pelo corredor central y=4.");
+
+            bool smallCrossedGap = false;
+            for (int i = 0; i + 1 < smallPath.Count; i++)
+            {
+                float ax = smallPath[i].X, az = smallPath[i].Z;
+                float bx = smallPath[i + 1].X, bz = smallPath[i + 1].Z;
+                AssertSegmentOnWalkable(g, ax, az, bx, bz);
+                float len = (float)Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+                int steps = Math.Max(1, (int)Math.Ceiling(len / 0.05f));
+                for (int s = 0; s <= steps; s++)
+                {
+                    float t = (float)s / steps;
+                    float qx = ax + (bx - ax) * t, qz = az + (bz - az) * t;
+                    if (g.WorldToCell(qx, qz, out int qcx, out int qcy) && qcx == 4 && qcy == 4)
+                        smallCrossedGap = true;
+                }
+            }
+            Assert.IsTrue(smallCrossedGap, "Rota do agente pequeno deve passar diretamente pela celula central (4,4).");
+
+            var widePath = new List<NavPoint>();
+            bool wideOk = g.FindPathWorldWithClearance(sx, sz, tx, tz, 1.45f, widePath);
+            Assert.IsTrue(wideOk, "Agente largo (1.45m) deve achar desvio ao redor da fenda estreita.");
+            Assert.GreaterOrEqual(widePath.Count, 3);
+
+            bool hasDetourWaypoint = false;
+            for (int i = 0; i < widePath.Count; i++)
+            {
+                Assert.IsFalse(widePath[i].GridX == 4 && widePath[i].GridY == 4,
+                    "Rota do agente largo nao pode usar a celula estreita (4,4) como waypoint.");
+                if (widePath[i].GridY != 4)
+                    hasDetourWaypoint = true;
+            }
+            Assert.IsTrue(hasDetourWaypoint, "Rota do agente largo deve desviar para fora da linha y=4.");
+
+            for (int i = 0; i + 1 < widePath.Count; i++)
+            {
+                float ax = widePath[i].X, az = widePath[i].Z;
+                float bx = widePath[i + 1].X, bz = widePath[i + 1].Z;
+                AssertSegmentOnWalkable(g, ax, az, bx, bz);
+                float len = (float)Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+                int steps = Math.Max(1, (int)Math.Ceiling(len / 0.05f));
+                for (int s = 0; s <= steps; s++)
+                {
+                    float t = (float)s / steps;
+                    float qx = ax + (bx - ax) * t, qz = az + (bz - az) * t;
+                    Assert.IsTrue(g.WorldToCell(qx, qz, out int qcx, out int qcy));
+                    Assert.IsFalse(qcx == 4 && qcy == 4,
+                        "Segmento da rota do agente largo nao pode cruzar a celula com folga 0.70m.");
+                }
+            }
+        }
+
+        [Test]
+        public void HasWorldLineOfSight_AndFurthestVisibleIndex_RespectsExtraBlockedTransientCells()
+        {
+            var g = Open(7, 5);
+            float ax = g.CellCenterX(1), az = g.CellCenterZ(2);
+            float midClearX = g.CellCenterX(2), midClearZ = g.CellCenterZ(2);
+            float bx = g.CellCenterX(5), bz = g.CellCenterZ(2);
+
+            Func<int, int, bool> extraBlocked = (cx, cy) => cx == 3 && cy == 2;
+
+            Assert.IsTrue(EnemyCrowdSteering.HasWorldLineOfSight(g, ax, az, bx, bz, 0.35f, null),
+                "Sem extraBlocked o corredor aberto tem linha de visada livre.");
+            Assert.IsFalse(EnemyCrowdSteering.HasWorldLineOfSight(g, ax, az, bx, bz, 0.35f, extraBlocked),
+                "Celula transitoria bloqueada em (3,2) precisa bloquear HasWorldLineOfSight.");
+            Assert.IsTrue(EnemyCrowdSteering.HasWorldLineOfSight(g, ax, az, midClearX, midClearZ, 0.35f, extraBlocked),
+                "Trecho ate (2,2) antes da celula bloqueada deve permanecer livre.");
+
+            // Mesmo com o agente parado sobre uma celula marcada, ele consegue olhar para fora rumo a (2,2)
+            Func<int, int, bool> originAlsoBlocked = (cx, cy) => (cx == 1 || cx == 3) && cy == 2;
+            Assert.IsTrue(EnemyCrowdSteering.HasWorldLineOfSight(g, ax, az, midClearX, midClearZ, 0.35f, originAlsoBlocked),
+                "Celula inicial marcada como extraBlocked nao deve impedir visada imediata para vizinha livre.");
+
+            // Caminho colinear passando por (3,2): sem extraBlocked puxa ate o fim (indice 4); com extraBlocked para em (2,2) (indice 1)
+            var straightPath = new List<NavPoint>
+            {
+                g.CellToPoint(1, 2),
+                g.CellToPoint(2, 2),
+                g.CellToPoint(3, 2),
+                g.CellToPoint(4, 2),
+                g.CellToPoint(5, 2)
+            };
+            int freeFurthest = EnemyCrowdSteering.FurthestVisibleIndex(
+                g, ax, az, straightPath, 0, 10, 0.35f, null, useGoalForLast: true, goalX: bx, goalZ: bz);
+            int blockedFurthest = EnemyCrowdSteering.FurthestVisibleIndex(
+                g, ax, az, straightPath, 0, 10, 0.35f, extraBlocked, useGoalForLast: true, goalX: bx, goalZ: bz);
+            Assert.AreEqual(4, freeFurthest, "Sem bloqueio transitorio o string-pulling salta para o ultimo waypoint.");
+            Assert.AreEqual(1, blockedFurthest, "Com bloqueio transitorio em (3,2), FurthestVisibleIndex para antes da celula bloqueada.");
+
+            // Caminho desviando de (3,2): extraBlocked impede atalho direto sobre (3,2) ate o alvo final
+            var detourPath = new List<NavPoint>
+            {
+                g.CellToPoint(1, 2),
+                g.CellToPoint(2, 2),
+                g.CellToPoint(2, 1),
+                g.CellToPoint(3, 1),
+                g.CellToPoint(4, 1),
+                g.CellToPoint(4, 2),
+                g.CellToPoint(5, 2)
+            };
+            int freeDetourIdx = EnemyCrowdSteering.FurthestVisibleIndex(g, ax, az, detourPath, 0, 10, 0.35f, null);
+            int blockedDetourIdx = EnemyCrowdSteering.FurthestVisibleIndex(g, ax, az, detourPath, 0, 10, 0.35f, extraBlocked);
+            Assert.AreEqual(6, freeDetourIdx);
+            Assert.Less(blockedDetourIdx, 5, "FurthestVisibleIndex nao pode fazer string-pulling cruzando (3,2) ate (4,2) ou (5,2).");
+        }
+
+        [Test]
+        public void TryResolveSlot_WithPhysicalBlockCallback_SelectsClearAlternateFlankSlot()
+        {
+            var g = Open(11, 11);
+            float tx = g.CellCenterX(5), tz = g.CellCenterZ(5);
+            float ring = 2.4f;
+            float angle = 0f;
+            float directX = tx + ring, directZ = tz;
+
+            // Sem bloqueio fisico, escolhe o ponto direto em angle = 0
+            Assert.IsTrue(EnemyCrowdSteering.TryResolveSlot(g, tx, tz, angle, ring, 0.35f, null, out float openX, out float openZ));
+            Assert.AreEqual(directX, openX, 1e-4f);
+            Assert.AreEqual(directZ, openZ, 1e-4f);
+
+            // Bloqueio fisico ao redor do ponto direto (directX, directZ)
+            Func<float, float, bool> pillarAtDirect = (px, pz) =>
+            {
+                float dx = px - directX, dz = pz - directZ;
+                return dx * dx + dz * dz <= 0.85f * 0.85f;
+            };
+            bool resolved = EnemyCrowdSteering.TryResolveSlot(
+                g, tx, tz, angle, ring, 0.35f, pillarAtDirect, out float sx, out float sz);
+            Assert.IsTrue(resolved, "Deve encontrar slot alternativo desobstruido no anel.");
+            Assert.IsFalse(pillarAtDirect(sx, sz), "Slot escolhido nao pode estar dentro do bloqueio fisico.");
+            Assert.IsFalse(pillarAtDirect((tx + sx) * 0.5f, (tz + sz) * 0.5f),
+                "Ponto medio ate o slot tambem precisa estar livre.");
+            float distDirect = (float)Math.Sqrt((sx - directX) * (sx - directX) + (sz - directZ) * (sz - directZ));
+            Assert.Greater(distDirect, 0.85f, "Slot alternativo deve rejeitar o ponto direto bloqueado.");
+            float distTarget = (float)Math.Sqrt((sx - tx) * (sx - tx) + (sz - tz) * (sz - tz));
+            Assert.AreEqual(ring, distTarget, 1e-3f, "Slot alternativo permanece sobre o raio do anel.");
+            Assert.IsTrue(g.WorldToCell(sx, sz, out int sgx, out int sgy) && g.IsWalkable(sgx, sgy));
+            Assert.IsTrue(EnemyCrowdSteering.HasWorldLineOfSight(g, tx, tz, sx, sz, 0.35f));
+
+            // Bloqueio apenas no ponto medio do angulo direto tambem rejeita o slot direto
+            float midDirectX = (tx + directX) * 0.5f, midDirectZ = (tz + directZ) * 0.5f;
+            Func<float, float, bool> midProp = (px, pz) =>
+            {
+                float dx = px - midDirectX, dz = pz - midDirectZ;
+                return dx * dx + dz * dz <= 0.40f * 0.40f;
+            };
+            Assert.IsTrue(EnemyCrowdSteering.TryResolveSlot(
+                g, tx, tz, angle, ring, 0.35f, midProp, out float msx, out float msz));
+            Assert.Greater(Math.Abs(msz - directZ), 0.25f,
+                "Bloqueio fisico no ponto medio precisa deslocar o slot para um flanco livre.");
+
+            // Se todos os pontos candidatos estiverem fisicamente bloqueados, retorna false sem travar
+            Assert.IsFalse(EnemyCrowdSteering.TryResolveSlot(g, tx, tz, angle, ring, 0.35f, (px, pz) => true, out _, out _));
+        }
+
+        [Test]
+        public void TryFindBestEscapePointWorld_MovesWedgedMonsterOntoClearTileTowardGoal()
+        {
+            // Grid 9x9: parede em x=2 entala o monstro em (3,3); norte/sul tem props apertados, leste (4,3) esta fisicamente bloqueado,
+            // sudeste (4,4) tem folga apertada e nordeste (4,2) e a unica saida ampla em direcao ao objetivo (7,3).
+            var g = Grid(
+                "111111111",
+                "111111111",
+                "110111111",
+                "110111111",
+                "110111111",
+                "111111111",
+                "111111111",
+                "111111111",
+                "111111111");
+
+            float agentRadius = 1.45f; // minClearance = 1.45 * 0.7 = 1.015m
+            g.SetPropClearance(3, 2, 0.35f);
+            g.SetPropClearance(3, 4, 0.35f);
+            g.SetPropClearance(4, 4, 0.40f);
+
+            float blockedEastX = g.CellCenterX(4), blockedEastZ = g.CellCenterZ(3);
+            Func<float, float, bool> isPhysBlocked = (px, pz) =>
+            {
+                float dx = px - blockedEastX, dz = pz - blockedEastZ;
+                return dx * dx + dz * dz <= 0.70f * 0.70f;
+            };
+
+            float startX = g.CellCenterX(3), startZ = g.CellCenterZ(3);
+            float goalX = g.CellCenterX(7), goalZ = g.CellCenterZ(3);
+
+            bool ok = EnemyCrowdSteering.TryFindBestEscapePointWorld(
+                g, startX, startZ, agentRadius, isPhysBlocked, goalX, goalZ, out float wx, out float wz);
+            Assert.IsTrue(ok, "Monstro entalado precisa receber ponto de escape valido.");
+            Assert.IsTrue(g.WorldToCell(wx, wz, out int ex, out int ey) && g.IsWalkable(ex, ey));
+            Assert.IsFalse(isPhysBlocked(wx, wz), "Ponto de escape nao pode cair em celula fisicamente bloqueada.");
+            Assert.GreaterOrEqual(g.GetPropClearance(ex, ey), agentRadius * 0.7f,
+                "Ponto de escape precisa respeitar a folga minima do agente quando existe alternativa livre.");
+            Assert.Greater(wx, startX, "Ponto de escape deve avancar em direcao ao objetivo a leste.");
+            Assert.AreEqual(4, ex, "Deve escolher a coluna x=4 rumo ao objetivo.");
+            Assert.AreEqual(2, ey, "Entre as celulas da coluna x=4, (4,2) e a unica desobstruida e com folga.");
+
+            // Tambem desentala monstro empurrado para dentro da parede (2,3) na direcao de (goalX, goalZ)
+            float wedgedWallX = g.CellCenterX(2), wedgedWallZ = g.CellCenterZ(3);
+            bool escapedWall = EnemyCrowdSteering.TryFindBestEscapePointWorld(
+                g, wedgedWallX, wedgedWallZ, agentRadius, isPhysBlocked, goalX, goalZ, out float ewx, out float ewz);
+            Assert.IsTrue(escapedWall, "Monstro preso em celula nao andavel precisa escapar para tile livre.");
+            Assert.IsTrue(g.WorldToCell(ewx, ewz, out int wgx, out int wgy) && g.IsWalkable(wgx, wgy));
+            Assert.IsFalse(isPhysBlocked(ewx, ewz));
+            Assert.GreaterOrEqual(g.GetPropClearance(wgx, wgy), agentRadius * 0.7f);
+            Assert.AreEqual(3, wgx);
+            Assert.AreEqual(3, wgy);
+        }
+
+        [Test]
+        public void PickPerimeterPatrolPoint_UsesSpecifiedClearanceAndSafelyFallsBack()
+        {
+            // 1) Evita celula apertada por prop no anel externo (r = 4.8m em 0 rad) quando anel interno aberto existe
+            var ringNav = Open(15, 15);
+            float hx = ringNav.CellCenterX(7), hz = ringNav.CellCenterZ(7);
+            ringNav.SetPropBlocked(10, 6, true); // prop ao norte da pista externa em x=10 (angulo 0 rad)
+
+            int dirNarrow = 1;
+            Assert.IsTrue(EnemyCrowdSteering.PickPerimeterPatrolPoint(
+                ringNav, hx, hz, hx, hz, 4.8f, 22f, -(float)(Math.PI / 3.0), ref dirNarrow, 0.25f,
+                out float narrowWx, out float narrowWz, out float narrowAng));
+            Assert.AreEqual(0f, narrowAng, 1e-4f, "Com clearance pequeno (0.25m), segue pelo anel externo em 0 rad.");
+            Assert.AreEqual(hx + 4.8f, narrowWx, 1e-3f);
+            Assert.AreEqual(hz, narrowWz, 1e-3f);
+
+            int dirWide = 1;
+            Assert.IsTrue(EnemyCrowdSteering.PickPerimeterPatrolPoint(
+                ringNav, hx, hz, hx, hz, 4.8f, 22f, -(float)(Math.PI / 3.0), ref dirWide, 1.45f,
+                out float wideWx, out float wideWz, out float wideAng));
+            Assert.AreEqual(0f, wideAng, 1e-4f);
+            float wideDist = (float)Math.Sqrt((wideWx - hx) * (wideWx - hx) + (wideWz - hz) * (wideWz - hz));
+            Assert.Less(wideDist, 4.0f, "Com clearance largo (1.45m), evita o trecho externo apertado pelo prop e escolhe raio interno aberto.");
+            Assert.IsTrue(EnemyCrowdSteering.HasWorldLineOfSight(ringNav, hx, hz, wideWx, wideWz, 1.45f));
+
+            // 2) Se toda a faixa leste (0 rad) estiver apertada por props na borda, desvia para outro setor aberto do anel
+            ringNav.SetPropBlocked(9, 6, true);
+            ringNav.SetPropBlocked(8, 6, true);
+            ringNav.SetPropBlocked(7, 6, true);
+            int dirSector = 1;
+            Assert.IsTrue(EnemyCrowdSteering.PickPerimeterPatrolPoint(
+                ringNav, hx, hz, hx, hz, 4.8f, 22f, -(float)(Math.PI / 3.0), ref dirSector, 1.45f,
+                out float sectorWx, out float sectorWz, out float sectorAng));
+            Assert.Greater(Math.Abs(EnemyCrowdSteering.WrapAngle(sectorAng)), 0.5f,
+                "Com toda a faixa em 0 rad estreita para clearance 1.45m, escolhe setor aberto do perimetro.");
+            Assert.IsTrue(EnemyCrowdSteering.HasWorldLineOfSight(ringNav, hx, hz, sectorWx, sectorWz, 1.45f));
+
+            // 3) Fallback seguro para clearance * 0.65f quando folga total (1.45m) raspa mas 0.65x (0.9425m) passa
+            var corridor = Grid(
+                "000000000000000",
+                "000000000000000",
+                "000000000000000",
+                "000000000000000",
+                "000000000000000",
+                "000000000000000",
+                "000000011111100", // gy=6 sera bloqueada por props (1.10m ao norte de fromZ=11.70m)
+                "000000011111100", // gy=7 [11.2, 12.8]
+                "000000011111100", // gy=8 [9.6, 11.2]
+                "000000000000000",
+                "000000000000000",
+                "000000000000000",
+                "000000000000000",
+                "000000000000000",
+                "000000000000000");
+            for (int px = 7; px <= 12; px++)
+                corridor.SetPropBlocked(px, 6, true);
+            float chx = corridor.CellCenterX(7), chz = 11.70f;
+            Assert.IsFalse(EnemyCrowdSteering.HasWorldLineOfSight(corridor, chx, chz, chx + 4.8f, chz, 1.45f));
+            Assert.IsTrue(EnemyCrowdSteering.HasWorldLineOfSight(corridor, chx, chz, chx + 4.8f, chz, 1.45f * 0.65f));
+
+            int dirFallback = 1;
+            bool okFallback = EnemyCrowdSteering.PickPerimeterPatrolPoint(
+                corridor, chx, chz, chx, chz, 4.8f, 22f, -(float)(Math.PI / 3.0), ref dirFallback, 1.45f,
+                out float fbWx, out float fbWz, out float fbAng);
+            Assert.IsTrue(okFallback, "Deve fazer fallback seguro para clearance * 0.65f em corredor apertado.");
+            Assert.AreEqual(0f, fbAng, 1e-4f);
+            Assert.AreEqual(chx + 4.8f, fbWx, 1e-3f);
+            Assert.AreEqual(chz, fbWz, 1e-3f);
+
+            // 4) Sem pontos viaveis, retorna false com seguranca e preserva estado inicial
+            var boxed = Grid("000", "010", "000");
+            float bx = boxed.CellCenterX(1), bz = boxed.CellCenterZ(1);
+            int boxedDir = -1;
+            bool okBoxed = EnemyCrowdSteering.PickPerimeterPatrolPoint(
+                boxed, bx, bz, bx, bz, 3.0f, 10f, 0.75f, ref boxedDir, 1.45f,
+                out float bwx, out float bwz, out float bang);
+            Assert.IsFalse(okBoxed);
+            Assert.AreEqual(bx, bwx, 1e-5f);
+            Assert.AreEqual(bz, bwz, 1e-5f);
+            Assert.AreEqual(0.75f, bang, 1e-5f);
+        }
     }
 }

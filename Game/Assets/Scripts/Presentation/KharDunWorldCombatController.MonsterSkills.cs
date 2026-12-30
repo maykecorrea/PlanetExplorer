@@ -240,11 +240,24 @@ namespace PlanetDiscover.Presentation
 
             if (chosen == null) return false;
 
-            // Trava contra skills através de paredes, desníveis altos ou contra alvo protegido em Área Segura
-            if (SafeAreaBlocksDamage(targetPartner)) return false;
-            if (Mathf.Abs(e.T.position.y - targetPos.y) > 3.5f) return false;
-            Transform targetTransform = _scene != null ? (targetPartner ? _scene.PartnerTransform : _scene.HeroTransform) : null;
-            if (!HasClearAttackLineOfSight(e.T.position, targetPos, e.T, targetTransform)) return false;
+            var delivery = KharDunCustomMonsterClipRules.ResolveVfxDelivery(chosen);
+            bool isPureSelfDefense = delivery == MonsterSkillVfxDelivery.SelfShieldWard && chosen.DamageMultiplier <= 0f;
+            Vector3 monsterGround = GroundAt(e);
+
+            // Trava contra skills ofensivas através de paredes, desníveis altos ou contra alvo protegido em Área Segura
+            if (!isPureSelfDefense)
+            {
+                Transform targetTransform = ResolveMonsterSkillTargetTransform(targetPos, targetPartner, out bool targetIsExtraAlly);
+                bool inSafeArea = targetIsExtraAlly
+                    ? (_safeAreaEnabled && SafeAreaRules.BlocksIncomingDamage(IsInSafeArea(targetPos)))
+                    : SafeAreaBlocksDamage(targetPartner);
+                Vector3 alignedTargetPos = targetIsExtraAlly && _scene != null
+                    ? new Vector3(targetPos.x, targetPos.y - _scene.ExtraAllyFootOffsetY, targetPos.z)
+                    : targetPos;
+                if (inSafeArea) return false;
+                if (Mathf.Abs(monsterGround.y - alignedTargetPos.y) > 3.5f) return false;
+                if (!HasFullBodyLineOfSight(e, monsterGround, alignedTargetPos, targetTransform)) return false;
+            }
 
             e.PendingCustomSkill = chosen;
             e.PendingSkillTargetPos = targetPos;
@@ -255,7 +268,7 @@ namespace PlanetDiscover.Presentation
             e.AttackCd = Mathf.Max(e.AttackCd, telegraph + 0.55f);
 
             // Dispara coreografia VFX direcional AAA + animação real de Skill/Skill2 + movimento corporal por espécie!
-            MonsterSkillVfxChoreographyController.Trigger(chosen, e.T.position, targetPos, e.Height, e.T);
+            MonsterSkillVfxChoreographyController.Trigger(chosen, monsterGround, targetPos, e.Height, e.T);
             if (e.CustomAnim != null)
             {
                 e.CustomAnim.CombatAlert = true;
@@ -266,24 +279,57 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        private Transform ResolveMonsterSkillTargetTransform(Vector3 targetPos, bool targetPartner, out bool isExtraAlly)
+        {
+            isExtraAlly = false;
+            if (_scene == null) return null;
+            if (targetPartner) return _scene.PartnerTransform;
+            var extra = _scene.ExtraAllyTransform;
+            var hero = _scene.HeroTransform;
+            if (extra != null && extra.gameObject.activeInHierarchy)
+            {
+                float dExtra = FlatDist(targetPos, extra.position);
+                float dHero = hero != null ? FlatDist(targetPos, hero.position) : float.MaxValue;
+                if (dExtra <= 0.35f && dExtra < dHero)
+                {
+                    isExtraAlly = true;
+                    return extra;
+                }
+            }
+            return hero;
+        }
+
         private void ResolveCustomMonsterSkillImpact(WorldEnemy e, MonsterSkillSpec skill, Vector3 impactPos, bool targetPartner)
         {
             if (e == null || skill == null || !IsAlive(e)) return;
+            if (skill.DamageMultiplier <= 0f) return;
+
+            var delivery = KharDunCustomMonsterClipRules.ResolveVfxDelivery(skill);
+            bool isSelfCentered = delivery == MonsterSkillVfxDelivery.SelfShieldWard;
+            bool checkLosFromMonster = isSelfCentered
+                || delivery == MonsterSkillVfxDelivery.DirectionalBreathJet
+                || delivery == MonsterSkillVfxDelivery.DashSlashTrail
+                || delivery == MonsterSkillVfxDelivery.ProjectileVolley;
+
             float aoe = Mathf.Max(1.8f, skill.AoeRadiusMeters);
             int rawDmg = Mathf.Max(6, Mathf.RoundToInt(e.Atk * skill.DamageMultiplier));
 
-            // Aplica dano ao Herói se ele não desviou da área telegrafada
+            // Aplica dano ao Herói se ele não desviou da área telegrafada e não se escondeu atrás de obstáculo
             var heroAtImpact = Hero;
             var partner = PartnerUnit;
+            Vector3 monsterGround = GroundAt(e);
             Vector3 fromPos = e.T != null ? e.T.position : impactPos;
+            Vector3 areaCenter = isSelfCentered ? monsterGround : impactPos;
+            Vector3 losOrigin = checkLosFromMonster ? monsterGround : impactPos;
+
             if (_heroDeathTimer <= 0f && heroAtImpact != null && !heroAtImpact.IsDowned && heroAtImpact.CurrentHp > 0)
             {
                 Vector3 heroPos = HeroPos;
-                float dHero = FlatDist(heroPos, impactPos);
+                float dHero = FlatDist(heroPos, areaCenter);
                 Transform heroTransform = _scene != null ? _scene.HeroTransform : null;
                 if (dHero <= aoe
-                    && Mathf.Abs(heroPos.y - impactPos.y) <= 3.0f
-                    && HasClearAttackLineOfSight(impactPos, heroPos, e.T, heroTransform))
+                    && Mathf.Abs(heroPos.y - areaCenter.y) <= 3.0f
+                    && HasClearAttackLineOfSight(losOrigin, heroPos, e.T, heroTransform))
                 {
                     int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(heroAtImpact.EffectiveDef * 0.45f));
                     _incomingMonsterHit = null;
@@ -296,14 +342,39 @@ namespace PlanetDiscover.Presentation
             {
                 Transform partnerTransform = _scene.PartnerTransform;
                 Vector3 partnerPos = partnerTransform.position;
-                float dPart = FlatDist(partnerPos, impactPos);
+                Vector3 partnerFeet = new Vector3(partnerPos.x, partnerPos.y - _scene.PartnerFootOffsetY, partnerPos.z);
+                float dPart = FlatDist(partnerPos, areaCenter);
                 if (dPart <= aoe
-                    && Mathf.Abs(partnerPos.y - impactPos.y) <= 3.0f
-                    && HasClearAttackLineOfSight(impactPos, partnerPos, e.T, partnerTransform))
+                    && Mathf.Abs(partnerFeet.y - areaCenter.y) <= 3.0f
+                    && HasClearAttackLineOfSight(losOrigin, partnerFeet, e.T, partnerTransform))
                 {
                     int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(partner.EffectiveDef * 0.45f));
                     _incomingMonsterHit = null;
                     ApplyDamageToParty(partner, isPartner: true, finalDmg, fromPos, hitStop: false, element: PlanetDiscover.Core.Combat.ElementType.Physical);
+                }
+            }
+
+            // Aplica dano ao 3º membro (ExtraAlly) se estiver na área e em linha de visão livre
+            var extraUnit = _scene != null ? _scene.ExtraAllyUnit : null;
+            Transform extraTransform = _scene != null ? _scene.ExtraAllyTransform : null;
+            if (extraUnit != null
+                && !ReferenceEquals(extraUnit, Hero)
+                && !ReferenceEquals(extraUnit, partner)
+                && !extraUnit.IsDowned
+                && extraUnit.CurrentHp > 0
+                && extraTransform != null
+                && extraTransform.gameObject.activeInHierarchy)
+            {
+                Vector3 extraPos = extraTransform.position;
+                Vector3 extraFeet = new Vector3(extraPos.x, extraPos.y - _scene.ExtraAllyFootOffsetY, extraPos.z);
+                float dExtra = FlatDist(extraPos, areaCenter);
+                if (dExtra <= aoe
+                    && Mathf.Abs(extraFeet.y - areaCenter.y) <= 3.0f
+                    && HasClearAttackLineOfSight(losOrigin, extraFeet, e.T, extraTransform))
+                {
+                    int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(extraUnit.EffectiveDef * 0.45f));
+                    _incomingMonsterHit = null;
+                    ApplyDamageToParty(extraUnit, isPartner: false, finalDmg, fromPos, hitStop: false, element: PlanetDiscover.Core.Combat.ElementType.Physical);
                 }
             }
         }

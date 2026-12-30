@@ -338,7 +338,7 @@ namespace PlanetDiscover.Core.Story
             Add("Z4_Pillar_IslandSW", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Architecture/arch_pillar_corinthian", 96.4f, 39.2f, 0f, 4.8f);
             Add("Z4_Pillar_IslandSE", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 105.6f, 38.7f, 0f, 4.8f);
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 106.5f, 38.8f, 0f, 4.8f);
             Add("Z4_FloorGrate_WaterBridgeN", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.FloorInlay,
                 "Models/KharDun/floor_inscription_tablet", 100.0f, 26.0f, 90f, 0.22f, 0.02f);
             Add("Z4_FloorGrate_WaterBridgeS", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.FloorInlay,
@@ -455,9 +455,9 @@ namespace PlanetDiscover.Core.Story
             Add("Z5_Obelisk_CrystalChamberSW", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk", 47.4f, 43.0f, 135f, 4.4f, -0.06f, "violet", -8f);
             Add("Z5_Tech_HoloPillarChamber", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Tech/tech_prismatic_exchange_holo_pillar", 66.8f, 34.0f, 0f, 3.6f, -0.05f, "cyan", 10f);
+                "Models/AureaNexo/Tech/tech_prismatic_exchange_holo_pillar", 62.0f, 30.0f, 0f, 3.6f, -0.05f, "cyan", 10f);
             Add("Z5_Tech_BrassTelescopeN", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Tech/tech_astral_brass_telescope", 50.8f, 34.8f, 120f, 2.8f);
+                "Models/AureaNexo/Tech/tech_astral_brass_telescope", 50.6f, 42.4f, 30f, 2.8f);
             // Galeria Cristalina Norte & Lago Subterrâneo Sul: Ruínas da Serpente encostadas nas paredes!
             Add("Z5_SerpentArch_NorthWing", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/Map/vm_serpent_wall_arch", 50.0f, 9.2f, 180f, 5.4f, -0.10f);
@@ -513,7 +513,7 @@ namespace PlanetDiscover.Core.Story
             Add("Z5_Avenue_SwordRockN", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_sword_rock_a", 29.5f, 25.8f, 165f, 4.3f);
             Add("Z5_Avenue_SwordRockS", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_sword_rock_b", 29.5f, 45.4f, -15f, 4.3f);
+                "Models/KharDun/prop_sword_rock_b", 29.0f, 46.25f, -90f, 2.45f);
             Add("Z5_Avenue_LightPillarN", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/cavern_light_pillar_4sides", 33.8f, 25.4f, 0f, 3.8f);
             Add("Z5_Avenue_LightPillarS", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
@@ -533,9 +533,9 @@ namespace PlanetDiscover.Core.Story
             Add("Z6_Vestibule_SentinelSouth", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
                 "Models/AureaNexo/Props/prop_winged_guardian_statue", 42.6f, 39.6f, 0f, 4.1f);
             Add("Z6_Vestibule_LanternCageNE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 47.8f, 33.0f, -135f, 2.75f);
+                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 46.0f, 31.0f, -135f, 2.75f);
             Add("Z6_Vestibule_LanternCageSE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 48.2f, 39.4f, -45f, 2.75f);
+                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 48.4f, 40.8f, -45f, 2.75f);
             Add("Z6_Vestibule_AmberCrystalNW", Z6, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/Stage01Props/prop_orange_crystal_05", 37.4f, 28.6f, 40f, 2.4f, -0.06f, "amber");
             Add("Z6_Vestibule_SwordRelicSW", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
@@ -634,7 +634,7 @@ namespace PlanetDiscover.Core.Story
             AddDrive("Z5_Drive_BoneFossilShrine", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
                 "cav_bone_fossil_shrine", 36.2f, 10.6f, 135f, 3.0f);
             AddDrive("Z5_Drive_CrystalIrid", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
-                "kd_crystal_iridescent", 58.1f, 41.1f, -35f, 2.7f, -0.08f, "cyan");
+                "kd_crystal_iridescent", 53.8f, 43.2f, -35f, 2.7f, -0.08f, "cyan");
             AddDrive("Z5_Drive_CrystalViolet", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "kd_crystal_violet", 54.2f, 28.3f, 55f, 2.6f, -0.08f, "violet");
             AddDrive("Z5_Drive_MushroomAbyss", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
@@ -662,9 +662,9 @@ namespace PlanetDiscover.Core.Story
             AddDrive("Z6_Drive_ObeliskXulazarS", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
                 "kd_obelisk_xulazar", 15.8f, 49.2f, 0f, 5.2f, -0.08f);
             AddDrive("Z6_Drive_AltarDaisVestibule", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
-                "int_ritual_altar_dais", 45.0f, 32.8f, 180f, 1.80f, -0.04f);
+                "int_ritual_altar_dais", 42.8f, 29.5f, 90f, 1.80f, -0.04f);
             AddDrive("Z6_Drive_AmphoraVestibule", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "clt_mystic_amphora_candles", 40.2f, 37.8f, 45f, 1.15f, -0.03f);
+                "clt_mystic_amphora_candles", 39.8f, 38.7f, 0f, 1.15f, -0.03f);
 
             return list;
         }
