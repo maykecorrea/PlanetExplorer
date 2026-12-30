@@ -320,7 +320,32 @@ namespace PlanetDiscover.Core
             ["[BLOQ] Não pode ser vendido ou descartado"] = "[BLOQ] Não pode ser vendido ou descartado",
             ["Itens históricos e Pets não estão à venda."] = "Itens históricos e Pets não estão à venda.",
             ["ITEM HISTÓRICO · 0 KG · 0 ESPAÇOS"] = "ITEM HISTÓRICO · 0 KG · 0 ESPAÇOS",
-            ["Cristal da Gênese Viva"] = "Cristal da Génese Viva"
+            ["Cristal da Gênese Viva"] = "Cristal da Génese Viva",
+
+            // Comparação de Equipamentos (3 Tipos: Melhor / Igual / Pior)
+            ["Equipado atual: Espaço vazio"] = "Equipado atual: Espaço vazio",
+            ["◆ EQUIVALENTE / TROCA TÁTICA"] = "◆ EQUIVALENTE / TROCA TÁTICA",
+            ["▲ MELHORIA EM RELAÇÃO AO EQUIPADO"] = "▲ MELHORIA EM RELAÇÃO AO EQUIPADO",
+            ["▼ INFERIOR AO EQUIPADO ATUAL"] = "▼ INFERIOR AO EQUIPADO ATUAL",
+            ["✦ ESPAÇO VAZIO — PRONTO PARA EQUIPAR"] = "✦ ESPAÇO VAZIO — PRONTO PARA EQUIPAR",
+            ["= IGUAL AO EQUIPADO ATUAL"] = "= IGUAL AO EQUIPADO ATUAL",
+            ["= IGUAL / TROCA TÁTICA"] = "= IGUAL / TROCA TÁTICA",
+            ["▲ MELHOR QUE O EQUIPADO"] = "▲ MELHOR DO QUE O EQUIPADO",
+            ["▼ PIOR QUE O EQUIPADO"] = "▼ PIOR DO QUE O EQUIPADO",
+            ["Comparação:"] = "Comparação:",
+            ["MELHOR"] = "MELHOR",
+            ["Melhor"] = "Melhor",
+            ["IGUAL"] = "IGUAL",
+            ["Igual"] = "Igual",
+            ["PIOR"] = "PIOR",
+            ["Pior"] = "Pior",
+            ["Melhor que o item equipado"] = "Melhor do que o item equipado",
+            ["Igual ao item equipado"] = "Igual ao item equipado",
+            ["Pior que o item equipado"] = "Pior do que o item equipado",
+            ["Melhor que o equipado"] = "Melhor do que o equipado",
+            ["Igual ao equipado"] = "Igual ao equipado",
+            ["Pior que o equipado"] = "Pior do que o equipado",
+            ["CONSUMÍVEL (CLIQUE DIREITO OU 2× PARA DETALHES)"] = "CONSUMÍVEL (CLIQUE COM O BOTÃO DIREITO OU 2× PARA DETALHES)"
         };
 
         private static readonly RegexRule[] TemplatesPt =
