@@ -89,7 +89,7 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Color SandMid = new Color(0.82f, 0.56f, 0.12f, 1f);
         private static readonly Color SandBright = new Color(0.98f, 0.80f, 0.34f, 1f);
         private static readonly Color SandTip = new Color(1.00f, 0.96f, 0.78f, 1f);
-        private static readonly Color SandTrackGlass = new Color(0.035f, 0.048f, 0.095f, 0.94f);
+        private static readonly Color SandTrackGlass = new Color(0.049f, 0.049f, 0.049f, 0.94f);
 
         private static readonly int IdFill = Shader.PropertyToID("_Fill");
         private static readonly int IdAnimTime = Shader.PropertyToID("_AnimTime");
@@ -326,7 +326,7 @@ namespace PlanetDiscover.Presentation.UI
             _overlay.style.position = Position.Absolute;
             _overlay.style.left = 0; _overlay.style.right = 0;
             _overlay.style.top = 0; _overlay.style.bottom = 0;
-            _overlay.style.backgroundColor = new Color(0.02f, 0.03f, 0.06f, 1f);
+            _overlay.style.backgroundColor = new Color(0.030f, 0.030f, 0.030f, 1f);
             _overlay.style.display = DisplayStyle.None;
             _overlay.style.justifyContent = Justify.SpaceBetween;
             _overlay.style.alignItems = Align.Stretch;
@@ -351,7 +351,7 @@ namespace PlanetDiscover.Presentation.UI
             globalScrim.style.position = Position.Absolute;
             globalScrim.style.left = 0; globalScrim.style.right = 0;
             globalScrim.style.top = 0; globalScrim.style.bottom = 0;
-            globalScrim.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.24f);
+            globalScrim.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.24f);
             globalScrim.pickingMode = PickingMode.Ignore;
             _overlay.Add(globalScrim);
 
@@ -361,7 +361,7 @@ namespace PlanetDiscover.Presentation.UI
             topShadowWrap.style.alignItems = Align.Stretch;
 
             var topTextBox = new VisualElement { name = "LoadingTopTextBox" };
-            topTextBox.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.86f);
+            topTextBox.style.backgroundColor = new Color(0.039f, 0.039f, 0.039f, 0.86f);
             topTextBox.style.paddingLeft = 56;
             topTextBox.style.paddingRight = 56;
             topTextBox.style.paddingTop = 28;
@@ -413,10 +413,10 @@ namespace PlanetDiscover.Presentation.UI
             // Degradê suave em camadas logo abaixo da caixa de texto para fundir a sombra na arte
             var shadowFade1 = new VisualElement();
             shadowFade1.style.height = 24;
-            shadowFade1.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.46f);
+            shadowFade1.style.backgroundColor = new Color(0.039f, 0.039f, 0.039f, 0.46f);
             var shadowFade2 = new VisualElement();
             shadowFade2.style.height = 20;
-            shadowFade2.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.18f);
+            shadowFade2.style.backgroundColor = new Color(0.039f, 0.039f, 0.039f, 0.18f);
             topShadowWrap.Add(shadowFade1);
             topShadowWrap.Add(shadowFade2);
 
@@ -426,11 +426,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var bottomFade = new VisualElement();
             bottomFade.style.height = 24;
-            bottomFade.style.backgroundColor = new Color(0.02f, 0.03f, 0.07f, 0.34f);
+            bottomFade.style.backgroundColor = new Color(0.031f, 0.031f, 0.031f, 0.34f);
             bottomWrap.Add(bottomFade);
 
             var bottomTray = new VisualElement();
-            bottomTray.style.backgroundColor = new Color(0.024f, 0.035f, 0.072f, 0.86f);
+            bottomTray.style.backgroundColor = new Color(0.035f, 0.035f, 0.035f, 0.86f);
             bottomTray.style.paddingLeft = 48;
             bottomTray.style.paddingRight = 48;
             bottomTray.style.paddingTop = 12;
@@ -570,7 +570,7 @@ namespace PlanetDiscover.Presentation.UI
 
                     // Somente vídeos nas transições (sem imagens estáticas)
                     _artBackground.style.backgroundImage = StyleKeyword.None;
-                    _artBackground.style.backgroundColor = new Color(0.015f, 0.020f, 0.038f, 1f);
+                    _artBackground.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 1f);
                     _artBackground.style.opacity = 1f;
                 }
 
@@ -904,7 +904,7 @@ namespace PlanetDiscover.Presentation.UI
             // 0. Fundo sólido de segurança (zero flash de cena antiga/vazia)
             var bgGo = CreateStretchUiObject("SolidBackdrop", canvasGo.transform);
             _globalFallbackBg = bgGo.AddComponent<UnityEngine.UI.Image>();
-            _globalFallbackBg.color = new Color(0.02f, 0.03f, 0.06f, 1f);
+            _globalFallbackBg.color = new Color(0.030f, 0.030f, 0.030f, 1f);
             _globalFallbackBg.raycastTarget = true;
 
             // 1. Arte 16:9 full-bleed do mapa destino
@@ -922,7 +922,7 @@ namespace PlanetDiscover.Presentation.UI
             // Véu cinematográfico sutil
             var scrimGo = CreateStretchUiObject("GlobalScrim", canvasGo.transform);
             var scrimImg = scrimGo.AddComponent<UnityEngine.UI.Image>();
-            scrimImg.color = new Color(0.01f, 0.02f, 0.05f, 0.24f);
+            scrimImg.color = new Color(0.020f, 0.020f, 0.020f, 0.24f);
             scrimImg.raycastTarget = false;
 
             // 2. Faixa superior escura com sombra profunda atrás dos textos
@@ -935,7 +935,7 @@ namespace PlanetDiscover.Presentation.UI
             topRt.anchoredPosition = Vector2.zero;
             topRt.sizeDelta = new Vector2(0f, 186f);
             var topImg = topBoxGo.AddComponent<UnityEngine.UI.Image>();
-            topImg.color = new Color(0.02f, 0.04f, 0.09f, 0.88f);
+            topImg.color = new Color(0.039f, 0.039f, 0.039f, 0.88f);
             topImg.raycastTarget = false;
 
             var topBorderGo = new GameObject("TopGoldBorder", typeof(RectTransform));
@@ -959,7 +959,7 @@ namespace PlanetDiscover.Presentation.UI
             topFadeRt.anchoredPosition = new Vector2(0f, -186f);
             topFadeRt.sizeDelta = new Vector2(0f, 44f);
             var topFadeImg = topFadeGo.AddComponent<UnityEngine.UI.Image>();
-            topFadeImg.color = new Color(0.02f, 0.04f, 0.09f, 0.42f);
+            topFadeImg.color = new Color(0.039f, 0.039f, 0.039f, 0.42f);
             topFadeImg.raycastTarget = false;
 
             _globalChapterText = CreateGlobalLoadingLabel(topBoxGo.transform, "ChapterLabel", font, 17, FontStyle.Bold,
@@ -987,7 +987,7 @@ namespace PlanetDiscover.Presentation.UI
             bottomFadeRt.anchoredPosition = new Vector2(0f, trayHeight);
             bottomFadeRt.sizeDelta = new Vector2(0f, 34f);
             var bottomFadeImg = bottomFadeGo.AddComponent<UnityEngine.UI.Image>();
-            bottomFadeImg.color = new Color(0.02f, 0.03f, 0.07f, 0.34f);
+            bottomFadeImg.color = new Color(0.031f, 0.031f, 0.031f, 0.34f);
             bottomFadeImg.raycastTarget = false;
 
             var bottomTrayGo = new GameObject("BottomTray", typeof(RectTransform));
@@ -999,7 +999,7 @@ namespace PlanetDiscover.Presentation.UI
             bottomRt.anchoredPosition = Vector2.zero;
             bottomRt.sizeDelta = new Vector2(0f, trayHeight);
             var bottomImg = bottomTrayGo.AddComponent<UnityEngine.UI.Image>();
-            bottomImg.color = new Color(0.024f, 0.035f, 0.072f, 0.88f);
+            bottomImg.color = new Color(0.035f, 0.035f, 0.035f, 0.88f);
             bottomImg.raycastTarget = false;
 
             var bottomBorderGo = new GameObject("BottomGoldBorder", typeof(RectTransform));
@@ -1315,7 +1315,7 @@ namespace PlanetDiscover.Presentation.UI
                         _globalArtImage.enabled = false;
                     }
                     if (_globalFallbackBg != null)
-                        _globalFallbackBg.color = new Color(0.015f, 0.020f, 0.038f, 1f);
+                        _globalFallbackBg.color = new Color(0.020f, 0.020f, 0.020f, 1f);
                 }
 
                 // Pinta 2 frames na GPU ANTES de iniciar o carregamento para o jogador ver a tela imediatamente (zero sensação de travamento!)

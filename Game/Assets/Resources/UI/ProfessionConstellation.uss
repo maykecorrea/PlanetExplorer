@@ -53,7 +53,7 @@
     border-radius: 999px;
     border-width: 1.2px;
     border-color: rgba(242, 204, 108, 0.62);
-    background-color: rgba(16, 26, 52, 0.90);
+    background-color: rgba(16, 16, 18, 0.90);
     color: #ffe8a8;
     font-size: 10.5px;
     -unity-font-style: bold;
@@ -225,7 +225,7 @@
     border-radius: 999px;
     border-width: 1px;
     border-color: rgba(164, 190, 224, 0.28);
-    background-color: rgba(10, 18, 38, 0.88);
+    background-color: rgba(12, 12, 14, 0.88);
     color: #c2d4ec;
     font-size: 10.5px;
     -unity-font-style: bold;
@@ -237,12 +237,12 @@
 
 #professions_mural_root Button.pd-const-filter-btn:hover {
     border-color: rgba(242, 206, 118, 0.72);
-    background-color: rgba(22, 34, 62, 0.94);
+    background-color: rgba(24, 24, 26, 0.94);
     color: #ffffff;
 }
 
 #professions_mural_root Button.pd-const-filter-btn--active {
-    background-color: rgba(34, 48, 82, 0.96);
+    background-color: rgba(30, 30, 32, 0.96);
     border-color: #f4d074;
     color: #fff6dc;
 }
@@ -254,7 +254,7 @@
 }
 
 #professions_mural_root Button.pd-const-filter-btn--equilibrio.pd-const-filter-btn--active {
-    background-color: rgba(12, 54, 66, 0.95);
+    background-color: rgba(24, 24, 26, 0.95);
     border-color: #49eedb;
     color: #d6fff9;
 }
@@ -295,7 +295,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.9px;
     color: #82e8ff;
-    background-color: rgba(12, 34, 58, 0.84);
+    background-color: rgba(16, 16, 18, 0.84);
     border-width: 1px;
     border-color: rgba(84, 214, 255, 0.36);
     border-radius: 999px;

@@ -984,7 +984,7 @@ namespace PlanetDiscover.Presentation.UI
             // Disco circular de botão de controle (identifica visualmente botão PlayStation)
             if (symbol != VectorPadSymbol.DpadDown)
             {
-                painter.fillColor = new Color(0.08f, 0.09f, 0.14f, 0.92f);
+                painter.fillColor = new Color(0.091f, 0.091f, 0.091f, 0.92f);
                 painter.BeginPath();
                 painter.Arc(center, discR, 0f, 360f);
                 painter.ClosePath();

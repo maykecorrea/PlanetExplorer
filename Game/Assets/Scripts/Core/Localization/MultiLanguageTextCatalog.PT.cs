@@ -345,7 +345,40 @@ namespace PlanetDiscover.Core
             ["Melhor que o equipado"] = "Melhor do que o equipado",
             ["Igual ao equipado"] = "Igual ao equipado",
             ["Pior que o equipado"] = "Pior do que o equipado",
-            ["CONSUMÍVEL (CLIQUE DIREITO OU 2× PARA DETALHES)"] = "CONSUMÍVEL (CLIQUE COM O BOTÃO DIREITO OU 2× PARA DETALHES)"
+            ["CONSUMÍVEL (CLIQUE DIREITO OU 2× PARA DETALHES)"] = "CONSUMÍVEL (CLIQUE COM O BOTÃO DIREITO OU 2× PARA DETALHES)",
+
+            // Recursos de Inventário
+            ["Orgânicos"] = "Orgânicos",
+            ["Minerais"] = "Minerais",
+            ["Pó de Estrela"] = "Pó de Estrela",
+            ["Matéria Orgânica"] = "Matéria Orgânica",
+            ["Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)"] = "Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)",
+
+            // Filtros do Hangar & Botões do Atlas Estelar
+            ["TODAS"] = "TODAS",
+            ["ANU"] = "ANU",
+            ["ARCONTE"] = "ARCONTE",
+            ["CAÇA"] = "CAÇA",
+            ["PESADA"] = "PESADA",
+            ["RAIL/MÍSS."] = "RAIL/MÍSS.",
+            ["NAVE"] = "NAVE",
+            ["TUDO"] = "TUDO",
+            ["REAL"] = "REAL",
+
+            // Alertas Espaciais (HUD)
+            ["HORIZONTE DE EVENTOS! FORÇA DE MARÉ EXTREMA — USE DOBRA ESPACIAL [TAB] AGORA!"] = "HORIZONTE DE EVENTOS! FORÇA DE MARÉ EXTREMA — USA DOBRA ESPACIAL [TAB] AGORA!",
+            ["HORIZONTE DE EVENTOS"] = "HORIZONTE DE EVENTOS",
+            ["ARMADILHA GRAVITACIONAL"] = "ARMADILHA GRAVITACIONAL",
+            ["ALERTA SINGULARIDADE"] = "ALERTA SINGULARIDADE",
+            ["COMETA"] = "COMETA",
+            ["IMPACTO DE COMETA DETECTADO! (-25% ESCUDO / CASCO)"] = "IMPACTO DE COMETA DETETADO! (-25% ESCUDO / CASCO)",
+            ["SOBRECARGA NA ARMA"] = "SOBRECARGA NA ARMA",
+            ["COMBUSTÍVEL DE DOBRA"] = "COMBUSTÍVEL DE DOBRA",
+            ["COMBUSTÍVEL DE DOBRA ZERADO (0%) — AGUARDE RECARGA OU USE RESGATE DE EMERGÊNCIA!"] = "COMBUSTÍVEL DE DOBRA ESGOTADO (0%) — AGUARDA RECARGA OU USA RESGATE DE EMERGÊNCIA!",
+            ["ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE"] = "ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE",
+            ["TEMPESTADE TÉRMICA"] = "TEMPESTADE TÉRMICA",
+            ["TEMPESTADE MAGNÉTICA"] = "TEMPESTADE MAGNÉTICA",
+            ["LIMITE ATMOSFÉRICO"] = "LIMITE ATMOSFÉRICO"
         };
 
         private static readonly RegexRule[] TemplatesPt =
@@ -392,7 +425,25 @@ namespace PlanetDiscover.Core
             new RegexRule(@"\bacessar\b", "aceder"),
             new RegexRule(@"\bConectando\b", "A ligar"),
             new RegexRule(@"\bSalvando\b", "A guardar"),
-            new RegexRule(@"\bCarregando\b", "A carregar")
+            new RegexRule(@"\bCarregando\b", "A carregar"),
+            // Recursos de Inventário
+            new RegexRule(@"^\+(.+?)\s+Orgânicos$", "+$1 Orgânicos"),
+            new RegexRule(@"^(.+?)\s+Orgânicos$", "$1 Orgânicos"),
+            new RegexRule(@"^\+(.+?)\s+Minerais$", "+$1 Minerais"),
+            new RegexRule(@"^(.+?)\s+Minerais$", "$1 Minerais"),
+            new RegexRule(@"^\+(.+?)\s+Pó de Estrela$", "+$1 Pó de Estrela"),
+            new RegexRule(@"^(.+?)\s+Pó de Estrela$", "$1 Pó de Estrela"),
+            new RegexRule(@"^Pó de Estrela:\s*(.+)$", "Pó de Estrela: $1"),
+            // Alertas Espaciais (HUD)
+            new RegexRule(@"^ARMADILHA GRAVITACIONAL \((.+?) · MAG (.+?)\) — FUGA APENAS COM DOBRA \[TAB\]!$", "ARMADILHA GRAVITACIONAL ($1 · MAG $2) — FUGA APENAS COM DOBRA [TAB]!"),
+            new RegexRule(@"^ALERTA SINGULARIDADE:\s*(.+?) \((.+?) · MAG (.+?)\)!$", "ALERTA SINGULARIDADE: $1 ($2 · MAG $3)!"),
+            new RegexRule(@"^PERIGO: COMETA EM ROTA DE COLISÃO \((.+?) · (.+?)\)!$", "PERIGO: COMETA EM ROTA DE COLISÃO ($1 · $2)!"),
+            new RegexRule(@"^(?:SOBRECARGA|SURCHARGE|ÜBERLAST|过载|حمل زائد|OVERLOAD) NA ARMA:\s*(.+?) \((\d+%)\) — RESFRIAMENTO LENTO ATÉ 100%!$", "SOBRECARGA NA ARMA: $1 ($2) — ARREFECIMENTO LENTO ATÉ 100%!"),
+            new RegexRule(@"^ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO \((\d+%)\) — COLAPSO IMINENTE!$", "ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO ($1) — COLAPSO IMINENTE!"),
+            new RegexRule(@"^AVISO PREVENTIVO: COMBUSTÍVEL DE DOBRA BAIXO \((\d+%)\) — RECARREGUE ANTES DE VIAJAR!$", "AVISO PREVENTIVO: COMBUSTÍVEL DE DOBRA BAIXO ($1) — RECARREGA ANTES DE VIAJAR!"),
+            new RegexRule(@"^TEMPESTADE TÉRMICA & MAGNÉTICA SOLAR \(MAG (.+?) · GRAV (.+?)\) — CAMPO DE FORÇA ATIVO!$", "TEMPESTADE TÉRMICA & MAGNÉTICA SOLAR (MAG $1 · GRAV $2) — CAMPO DE FORÇA ATIVO!"),
+            new RegexRule(@"^TEMPESTADE MAGNÉTICA SOLAR ATIVA · CAMPO (.+?) \(SOL HÉLIOS-ANU\)$", "TEMPESTADE MAGNÉTICA SOLAR ATIVA · CAMPO $1 (SOL HÉLIOS-ANU)"),
+            new RegexRule(@"^LIMITE ATMOSFÉRICO DE\s+(.+?)\s*—\s*REPULSOR ATIVO$", "LIMITE ATMOSFÉRICO DE $1 — REPULSOR ATIVO")
         };
 
         private static readonly GlossaryEntry[] GlossaryPt =

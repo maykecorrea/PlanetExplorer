@@ -526,6 +526,29 @@ namespace PlanetDiscover.Core.Items
             InventorySystem fallbackInv,
             out string reason)
         {
+            return DrinkBuffPotion(
+                target,
+                potionItemId,
+                backpack,
+                fallbackInv,
+                out reason,
+                preferMainInventoryOverBackpack: false,
+                preferredPlacementId: null);
+        }
+
+        /// <summary>
+        /// Sobrecarga que permite priorizar o inventário principal (e opcionalmente um PlacementId exato)
+        /// antes da Mochila Médica ao consumir uma poção de buff.
+        /// </summary>
+        public static bool DrinkBuffPotion(
+            CombatUnitState target,
+            string potionItemId,
+            MedicalBackpackState backpack,
+            InventorySystem fallbackInv,
+            out string reason,
+            bool preferMainInventoryOverBackpack,
+            string preferredPlacementId = null)
+        {
             if (target == null)
             {
                 reason = "Unidade alvo inválida.";
@@ -565,14 +588,29 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
-            bool fromBackpack = backpack != null && backpack.TryConsumeOne(potionItemId);
-            if (!fromBackpack)
+            bool fromBackpack = false;
+            bool consumed;
+            if (preferMainInventoryOverBackpack)
             {
-                if (fallbackInv == null || !fallbackInv.RemoveItem(potionItemId, 1))
+                consumed = ConsumableAndFoodRules.TryConsumeSingleFromInventory(fallbackInv, potionItemId, preferredPlacementId);
+                if (!consumed && string.IsNullOrWhiteSpace(preferredPlacementId))
                 {
-                    reason = $"Você não possui {def.DisplayName} disponível.";
-                    return false;
+                    fromBackpack = backpack != null && backpack.TryConsumeOne(potionItemId);
+                    consumed = fromBackpack;
                 }
+            }
+            else
+            {
+                fromBackpack = backpack != null && backpack.TryConsumeOne(potionItemId);
+                consumed = fromBackpack;
+                if (!consumed)
+                    consumed = ConsumableAndFoodRules.TryConsumeSingleFromInventory(fallbackInv, potionItemId, preferredPlacementId);
+            }
+
+            if (!consumed)
+            {
+                reason = $"Você não possui {def.DisplayName} disponível.";
+                return false;
             }
 
             if (target.ActivePotionBuffs == null)

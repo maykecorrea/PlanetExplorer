@@ -273,7 +273,7 @@ namespace PlanetDiscover.Presentation.UI
                 badge3d.style.paddingRight = 8;
                 badge3d.style.paddingTop = 2;
                 badge3d.style.paddingBottom = 2;
-                badge3d.style.backgroundColor = new Color(0.03f, 0.06f, 0.11f, 0.86f);
+                badge3d.style.backgroundColor = new Color(0.057f, 0.057f, 0.057f, 0.86f);
                 Color badgeBorder = isMockModel
                     ? new Color(1.00f, 0.78f, 0.34f, 0.72f)
                     : new Color(accent.r, accent.g, accent.b, 0.72f);
@@ -398,7 +398,7 @@ namespace PlanetDiscover.Presentation.UI
                 passiveBar.style.paddingRight = 8;
                 passiveBar.style.paddingTop = 3;
                 passiveBar.style.paddingBottom = 3;
-                passiveBar.style.backgroundColor = new Color(0.025f, 0.050f, 0.095f, 0.88f);
+                passiveBar.style.backgroundColor = new Color(0.048f, 0.048f, 0.048f, 0.88f);
                 SetBorder(passiveBar, 1f, new Color(accent.r, accent.g, accent.b, 0.36f), 5f);
                 passiveBar.style.display = !options.Interactive ? DisplayStyle.Flex : DisplayStyle.None;
 
@@ -515,8 +515,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 st.UndersideBtn.EnableInClassList("pd-3d-chip-btn--active", under);
                 st.UndersideBtn.style.backgroundColor = under
-                    ? new Color(0.08f, 0.30f, 0.42f, 0.95f)
-                    : new Color(0.04f, 0.08f, 0.14f, 0.88f);
+                    ? new Color(0.262f, 0.262f, 0.262f, 0.95f)
+                    : new Color(0.076f, 0.076f, 0.076f, 0.88f);
                 SetBorder(st.UndersideBtn, 1f, under
                     ? new Color(0.32f, 0.96f, 1.00f, 0.98f)
                     : new Color(0.36f, 0.68f, 0.88f, 0.48f), 5f);
@@ -550,7 +550,7 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.fontSize = 9.5f;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
             btn.style.color = new Color(0.90f, 0.96f, 1.00f, 0.96f);
-            btn.style.backgroundColor = new Color(0.04f, 0.08f, 0.14f, 0.88f);
+            btn.style.backgroundColor = new Color(0.076f, 0.076f, 0.076f, 0.88f);
             SetBorder(btn, 1f, new Color(0.36f, 0.68f, 0.88f, 0.48f), 5f);
             btn.RegisterCallback<PointerDownEvent>(e => e.StopPropagation());
             return btn;
@@ -568,7 +568,7 @@ namespace PlanetDiscover.Presentation.UI
             float h = r.height;
 
             // 1. Base obsidiana espacial profunda
-            p.fillColor = new Color(0.030f, 0.046f, 0.078f, 1f);
+            p.fillColor = new Color(0.045f, 0.045f, 0.045f, 1f);
             FillRect(p, 0f, 0f, w, h);
 
             // 2. Ciclorama suave em 14 faixas horizontais + reflexo sutil da raridade atrás da peça (sem disco circular)
@@ -582,9 +582,9 @@ namespace PlanetDiscover.Presentation.UI
                 float studioLuma = lift * 0.068f;
                 float tintStrength = lift * 0.055f;
                 p.fillColor = new Color(
-                    0.032f + studioLuma + accent.r * tintStrength,
-                    0.048f + studioLuma * 1.08f + accent.g * tintStrength,
-                    0.082f + studioLuma * 1.24f + accent.b * tintStrength,
+                    0.047f + studioLuma * 1.075f + accent.r * tintStrength,
+                    0.047f + studioLuma * 1.075f + accent.g * tintStrength,
+                    0.047f + studioLuma * 1.075f + accent.b * tintStrength,
                     1f);
                 FillRect(p, 0f, i * bandH, w, bandH + 1f);
             }
@@ -594,7 +594,7 @@ namespace PlanetDiscover.Presentation.UI
             float floorBotY = h - 2f;
 
             // Faixa de reflexo sutil do piso
-            p.fillColor = new Color(0.015f, 0.028f, 0.052f, 0.62f);
+            p.fillColor = new Color(0.027f, 0.027f, 0.027f, 0.62f);
             FillRect(p, 0f, horizonY, w, h - horizonY);
 
             // Linhas horizontais de profundidade na grade do piso
@@ -646,7 +646,7 @@ namespace PlanetDiscover.Presentation.UI
             p.Stroke();
 
             // 5. Vinheta superior sutil + filete especular no topo
-            p.fillColor = new Color(0.01f, 0.02f, 0.04f, 0.30f);
+            p.fillColor = new Color(0.019f, 0.019f, 0.019f, 0.30f);
             FillRect(p, 0f, 0f, w, h * 0.11f);
 
             p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.34f);
@@ -925,7 +925,7 @@ namespace PlanetDiscover.Presentation.UI
             _scrim = new VisualElement { name = "item_3d_full_modal_scrim", pickingMode = PickingMode.Position };
             _scrim.style.position = Position.Absolute;
             _scrim.style.left = 0; _scrim.style.right = 0; _scrim.style.top = 0; _scrim.style.bottom = 0;
-            _scrim.style.backgroundColor = new Color(0.015f, 0.020f, 0.035f, 0.88f);
+            _scrim.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.88f);
             _scrim.style.alignItems = Align.Center;
             _scrim.style.justifyContent = Justify.Center;
             _scrim.style.display = DisplayStyle.None;
@@ -938,7 +938,7 @@ namespace PlanetDiscover.Presentation.UI
             _window.style.width = 980;
             _window.style.height = 820;
             _window.style.flexDirection = FlexDirection.Column;
-            _window.style.backgroundColor = new Color(0.055f, 0.065f, 0.088f, 0.99f);
+            _window.style.backgroundColor = new Color(0.065f, 0.065f, 0.065f, 0.99f);
             _window.style.paddingLeft = 22; _window.style.paddingRight = 22;
             _window.style.paddingTop = 18; _window.style.paddingBottom = 18;
             Item3DViewportFactory.SetBorder(_window, 1.8f, new Color(0.28f, 0.84f, 0.98f, 0.62f), 14f);
@@ -978,7 +978,7 @@ namespace PlanetDiscover.Presentation.UI
             closeBtn.style.fontSize = 12.5f;
             closeBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             closeBtn.style.color = new Color(0.95f, 0.97f, 1.00f);
-            closeBtn.style.backgroundColor = new Color(0.14f, 0.17f, 0.24f, 0.95f);
+            closeBtn.style.backgroundColor = new Color(0.169f, 0.169f, 0.169f, 0.95f);
             Item3DViewportFactory.SetBorder(closeBtn, 1.2f, new Color(0.46f, 0.72f, 0.88f, 0.65f), 7f);
 
             header.Add(titleStack);
@@ -1016,7 +1016,7 @@ namespace PlanetDiscover.Presentation.UI
             _telemetryLbl.style.fontSize = 11f;
             _telemetryLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _telemetryLbl.style.color = new Color(0.76f, 0.92f, 1.00f, 0.95f);
-            _telemetryLbl.style.backgroundColor = new Color(0.04f, 0.06f, 0.10f, 0.78f);
+            _telemetryLbl.style.backgroundColor = new Color(0.059f, 0.059f, 0.059f, 0.78f);
             Item3DViewportFactory.SetBorder(_telemetryLbl, 1f, new Color(0.30f, 0.80f, 0.96f, 0.36f), 5f);
             _stageHost.Add(_telemetryLbl);
 
@@ -1141,8 +1141,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 bool under = stage.PitchDegrees < -35f;
                 _underBtn.style.backgroundColor = under
-                    ? new Color(0.10f, 0.36f, 0.48f, 0.96f)
-                    : new Color(0.10f, 0.13f, 0.19f, 0.95f);
+                    ? new Color(0.313f, 0.313f, 0.313f, 0.96f)
+                    : new Color(0.128f, 0.128f, 0.128f, 0.95f);
                 Item3DViewportFactory.SetBorder(_underBtn, 1.2f, under
                     ? new Color(0.32f, 0.96f, 1.00f, 0.96f)
                     : new Color(0.38f, 0.50f, 0.64f, 0.56f), 6f);
@@ -1172,7 +1172,7 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.fontSize = 11.5f;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
             btn.style.color = new Color(0.92f, 0.96f, 1.00f, 0.98f);
-            btn.style.backgroundColor = new Color(0.10f, 0.13f, 0.19f, 0.95f);
+            btn.style.backgroundColor = new Color(0.128f, 0.128f, 0.128f, 0.95f);
             Item3DViewportFactory.SetBorder(btn, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.56f), 6f);
             return btn;
         }

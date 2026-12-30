@@ -761,7 +761,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!GemWorkbenchAccess.IsMenuLocked()) return null;
             var box = new VisualElement { name = "gem_menu_premium_lock" };
-            box.style.backgroundColor = new Color(0.10f, 0.06f, 0.16f, 1f);
+            box.style.backgroundColor = new Color(0.050f, 0.050f, 0.050f, 1f);
             box.style.paddingLeft = 12; box.style.paddingRight = 12; box.style.paddingTop = 8; box.style.paddingBottom = 9;
             box.style.marginBottom = 8;
             SetBorderWidth(box.style, 1f);

@@ -72,6 +72,7 @@ namespace PlanetDiscover.Core.Cosmos
         public int UnlockSovereigns;
         public int UnlockMetals;
         public int UnlockMinerals;
+        /// <summary>Mantido em 0 por compatibilidade de API/testes; Matéria Orgânica é exclusiva de tropas vivas.</summary>
         public int UnlockOrganic;
         public CombatShipRole? LinkedFleetRole;
         public int LinkedFleetMinTier;
@@ -287,8 +288,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (resources == null || inv == null) return false;
             return inv.Gold >= def.UnlockSovereigns
                 && resources.Metals >= def.UnlockMetals
-                && resources.Minerals >= def.UnlockMinerals
-                && (def.UnlockOrganic <= 0 || resources.OrganicMatter >= def.UnlockOrganic);
+                && resources.Minerals >= def.UnlockMinerals;
         }
 
         public static PlayableShipActionResult TrySelectShip(HangarFleetManager hangar, string shipId)
@@ -394,7 +394,6 @@ namespace PlanetDiscover.Core.Cosmos
             inv.Gold -= def.UnlockSovereigns;
             if (def.UnlockMetals > 0) resources.ConsumeResource(PlanetResourceType.Metals, def.UnlockMetals, inv);
             if (def.UnlockMinerals > 0) resources.ConsumeResource(PlanetResourceType.Minerals, def.UnlockMinerals, inv);
-            if (def.UnlockOrganic > 0) resources.ConsumeResource(PlanetResourceType.OrganicMatter, def.UnlockOrganic, inv);
 
             hangar.UnlockedPilotShipIds.Add(def.ShipId);
             if (autoSelect)

@@ -762,6 +762,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             _monsterAnim = UniversalMonsterIdleAndCombatAnimator.Attach(modelGo, usedModelPath, modelHeight);
+            // SquadBattleLauncher seta Time.timeScale = 0f para pausar o RPG de fundo; o congelamento em modais RTS e feito via Session.Paused em SetRtsPauseState.
             if (_monsterAnim != null) _monsterAnim.UseUnscaledTime = true;
         }
 
@@ -1549,9 +1550,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_monsterAnim != null) _monsterAnim.PlayDeath();
         }
 
+        private static bool IsRtsSessionPaused()
+        {
+            var ctrl = SquadBattleController.Active;
+            return ctrl != null && ctrl.Session != null && ctrl.Session.Paused;
+        }
+
+        private void SetRtsPauseState(bool paused)
+        {
+            if (_anim != null)
+            {
+                if (_anim.PlaybackFrozen != paused) _anim.SetPlaybackFrozen(paused);
+                if (_anim.UseUnscaledTime == paused) _anim.UseUnscaledTime = !paused;
+            }
+            if (_monsterAnim != null)
+            {
+                if (_monsterAnim.UseUnscaledTime == paused) _monsterAnim.UseUnscaledTime = !paused;
+                if (_monsterAnim.enabled == paused) _monsterAnim.enabled = !paused;
+            }
+        }
+
         /// <summary>Retorna false quando o cadáver terminou de afundar e pode ser destruído.</summary>
         public bool TickDeath(float dt)
         {
+            bool rtsPaused = IsRtsSessionPaused();
+            SetRtsPauseState(rtsPaused);
+            if (rtsPaused) return true;
             _dyingTimer += dt;
             if (Kind == SquadEntityKind.Building)
             {
@@ -1575,6 +1599,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void Sync(SquadEntity e, float dt, bool heroDead)
         {
+            bool rtsPaused = IsRtsSessionPaused();
+            SetRtsPauseState(rtsPaused);
+            if (rtsPaused) return;
             var target = new Vector3(e.Pos.X, 0f, e.Pos.Z);
             var pos = transform.position;
             float follow = 1f - Mathf.Exp(-dt * 18f);

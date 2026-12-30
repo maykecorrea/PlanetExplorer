@@ -532,5 +532,213 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsEmpty(unicodeViolations,
                 "Forbidden Unicode icon glyphs found:\n" + string.Join("\n", unicodeViolations));
         }
+
+        [Test]
+        public void InventoryMultiSelectRules_ExecuteBatchUse_DrainsStrongestFirstWithinSameBuffCategory()
+        {
+            // (1) Fury potions: pot_fury_t1 placed before pot_fury_t2 -> t2 must drain first.
+            var invFury = new InventorySystem(maxWeight: 500f);
+            AddPlacedStack(invFury, "plc_fury_t1", "pot_fury_t1", 1, 0, 0);
+            AddPlacedStack(invFury, "plc_fury_t2", "pot_fury_t2", 1, 1, 0);
+            invFury.EnsureGridSynchronized();
+
+            var furySel = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "plc_fury_t1", "plc_fury_t2" };
+            var furyOrder = new List<(string itemId, string placementId)>();
+            InventoryMultiSelectRules.ExecuteBatchUse(furySel, invFury, (itemId, placementId) =>
+            {
+                furyOrder.Add((itemId, placementId));
+                return (true, "ok");
+            });
+            Assert.AreEqual(2, furyOrder.Count);
+            Assert.AreEqual(("pot_fury_t2", "plc_fury_t2"), furyOrder[0], "Stronger tier pot_fury_t2 must be attempted before pot_fury_t1.");
+            Assert.AreEqual(("pot_fury_t1", "plc_fury_t1"), furyOrder[1]);
+
+            // Real DrinkBuffPotion run: t2 is consumed and applied, t1 is blocked and preserved.
+            var heroFury = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "hero_fury",
+                Name = "Kael",
+                IsPlayerTeam = true,
+                BaseMaxHp = 200,
+                CurrentHp = 200
+            };
+            furySel = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "plc_fury_t1", "plc_fury_t2" };
+            BatchUseResult furyReal = InventoryMultiSelectRules.ExecuteBatchUse(furySel, invFury, (itemId, placementId) =>
+            {
+                bool ok = PotionBuffSystem.DrinkBuffPotion(
+                    heroFury, itemId, backpack: null, fallbackInv: invFury, out string reason,
+                    preferMainInventoryOverBackpack: true, preferredPlacementId: placementId);
+                return (ok, reason);
+            });
+            Assert.AreEqual(1, furyReal.TotalUsed);
+            Assert.AreEqual(1, furyReal.TotalSkipped);
+            Assert.IsNull(invFury.GridPlacements.Find(p => p.PlacementId == "plc_fury_t2"), "pot_fury_t2 stack must be drained first.");
+            Assert.AreEqual(1, invFury.GridPlacements.Find(p => p.PlacementId == "plc_fury_t1")?.Quantity, "pot_fury_t1 stack must remain untouched.");
+            Assert.IsTrue(heroFury.ActivePotionBuffs != null && heroFury.ActivePotionBuffs.Exists(b => b.PotionId == "pot_fury_t2"));
+
+            // (2) Healing potions: pot_heal (T1) placed before pot_heal_t4 (T4) -> t4 must drain first.
+            var invHeal = new InventorySystem(maxWeight: 500f);
+            AddPlacedStack(invHeal, "plc_heal_t1", "pot_heal", 1, 0, 0);
+            AddPlacedStack(invHeal, "plc_heal_t4", "pot_heal_t4", 1, 1, 0);
+            invHeal.EnsureGridSynchronized();
+
+            var healSel = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "plc_heal_t1", "plc_heal_t4" };
+            var healOrder = new List<(string itemId, string placementId)>();
+            InventoryMultiSelectRules.ExecuteBatchUse(healSel, invHeal, (itemId, placementId) =>
+            {
+                healOrder.Add((itemId, placementId));
+                return (true, "ok");
+            });
+            Assert.AreEqual(2, healOrder.Count);
+            Assert.AreEqual(("pot_heal_t4", "plc_heal_t4"), healOrder[0], "Stronger tier pot_heal_t4 must be attempted before pot_heal.");
+            Assert.AreEqual(("pot_heal", "plc_heal_t1"), healOrder[1]);
+
+            // Real UseMedicalItem run: t4 is consumed and applied, t1 is blocked and preserved.
+            var heroHeal = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "hero_heal",
+                Name = "Kael",
+                IsPlayerTeam = true,
+                BaseMaxHp = 200,
+                CurrentHp = 20
+            };
+            healSel = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "plc_heal_t1", "plc_heal_t4" };
+            BatchUseResult healReal = InventoryMultiSelectRules.ExecuteBatchUse(healSel, invHeal, (itemId, placementId) =>
+            {
+                bool ok = ConsumableAndFoodRules.UseMedicalItem(
+                    itemId, heroHeal, backpack: null, fallbackInv: invHeal, requireBackpackOnly: false, out string reason,
+                    preferMainInventoryOverBackpack: true, preferredPlacementId: placementId);
+                return (ok, reason);
+            });
+            Assert.AreEqual(1, healReal.TotalUsed);
+            Assert.AreEqual(1, healReal.TotalSkipped);
+            Assert.IsNull(invHeal.GridPlacements.Find(p => p.PlacementId == "plc_heal_t4"), "pot_heal_t4 stack must be drained first.");
+            Assert.AreEqual(1, invHeal.GridPlacements.Find(p => p.PlacementId == "plc_heal_t1")?.Quantity, "pot_heal stack must remain untouched.");
+            Assert.IsTrue(heroHeal.ActivePotionBuffs != null && heroHeal.ActivePotionBuffs.Exists(b => b.PotionId == "pot_heal_t4"));
+        }
+
+        [Test]
+        public void DrinkBuffPotion_WithPreferredPlacementId_ConsumesCheckedBagStackAndLeavesBackpackUntouched()
+        {
+            var inv = new InventorySystem(maxWeight: 500f);
+            AddPlacedStack(inv, "plc_fury_unchecked", "pot_fury_t1", 2, 0, 0);
+            AddPlacedStack(inv, "plc_fury_checked", "pot_fury_t1", 2, 1, 0);
+            inv.EnsureGridSynchronized();
+
+            var backpack = new MedicalBackpackState();
+            backpack.StoredItems.Add(new ItemStack { ItemId = "pot_fury_t1", Quantity = 2 });
+
+            var unit = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "hero_exact_buff",
+                Name = "Kael",
+                IsPlayerTeam = true,
+                BaseMaxHp = 200,
+                CurrentHp = 200
+            };
+
+            bool ok = PotionBuffSystem.DrinkBuffPotion(
+                unit,
+                "pot_fury_t1",
+                backpack,
+                inv,
+                out string reason,
+                preferMainInventoryOverBackpack: true,
+                preferredPlacementId: "plc_fury_checked");
+
+            Assert.IsTrue(ok, reason);
+            Assert.AreEqual(1, inv.GridPlacements.Find(p => p.PlacementId == "plc_fury_checked")?.Quantity,
+                "Checked bag stack must be decremented.");
+            Assert.AreEqual(2, inv.GridPlacements.Find(p => p.PlacementId == "plc_fury_unchecked")?.Quantity,
+                "Unchecked duplicate bag stack must remain untouched.");
+            Assert.AreEqual(2, backpack.GetItemCount("pot_fury_t1"),
+                "MedicalBackpack must remain untouched when consuming a checked bag PlacementId.");
+
+            // Non-existent PlacementId must fail without falling through to unchecked stack or MedicalBackpack.
+            var unitMissing = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "hero_missing_buff",
+                Name = "Kael",
+                IsPlayerTeam = true,
+                BaseMaxHp = 200,
+                CurrentHp = 200
+            };
+            bool missingOk = PotionBuffSystem.DrinkBuffPotion(
+                unitMissing,
+                "pot_fury_t1",
+                backpack,
+                inv,
+                out _,
+                preferMainInventoryOverBackpack: true,
+                preferredPlacementId: "plc_does_not_exist");
+
+            Assert.IsFalse(missingOk);
+            Assert.AreEqual(1, inv.GridPlacements.Find(p => p.PlacementId == "plc_fury_checked")?.Quantity);
+            Assert.AreEqual(2, inv.GridPlacements.Find(p => p.PlacementId == "plc_fury_unchecked")?.Quantity);
+            Assert.AreEqual(2, backpack.GetItemCount("pot_fury_t1"));
+        }
+
+        [Test]
+        public void UseMedicalItem_WithPreferredPlacementId_ConsumesCheckedBagStackAndLeavesBackpackUntouched()
+        {
+            var inv = new InventorySystem(maxWeight: 500f);
+            AddPlacedStack(inv, "plc_heal_unchecked", "pot_heal", 2, 0, 0);
+            AddPlacedStack(inv, "plc_heal_checked", "pot_heal", 2, 1, 0);
+            inv.EnsureGridSynchronized();
+
+            var backpack = new MedicalBackpackState();
+            backpack.StoredItems.Add(new ItemStack { ItemId = "pot_heal", Quantity = 2 });
+
+            var unit = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "hero_exact_heal",
+                Name = "Kael",
+                IsPlayerTeam = true,
+                BaseMaxHp = 200,
+                CurrentHp = 20
+            };
+
+            bool ok = ConsumableAndFoodRules.UseMedicalItem(
+                "pot_heal",
+                unit,
+                backpack,
+                inv,
+                requireBackpackOnly: false,
+                out string reason,
+                preferMainInventoryOverBackpack: true,
+                preferredPlacementId: "plc_heal_checked");
+
+            Assert.IsTrue(ok, reason);
+            Assert.AreEqual(1, inv.GridPlacements.Find(p => p.PlacementId == "plc_heal_checked")?.Quantity,
+                "Checked bag stack must be decremented.");
+            Assert.AreEqual(2, inv.GridPlacements.Find(p => p.PlacementId == "plc_heal_unchecked")?.Quantity,
+                "Unchecked duplicate bag stack must remain untouched.");
+            Assert.AreEqual(2, backpack.GetItemCount("pot_heal"),
+                "MedicalBackpack must remain untouched when consuming a checked bag PlacementId.");
+
+            // Non-existent PlacementId must fail without falling through to unchecked stack or MedicalBackpack.
+            var unitMissing = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "hero_missing_heal",
+                Name = "Kael",
+                IsPlayerTeam = true,
+                BaseMaxHp = 200,
+                CurrentHp = 20
+            };
+            bool missingOk = ConsumableAndFoodRules.UseMedicalItem(
+                "pot_heal",
+                unitMissing,
+                backpack,
+                inv,
+                requireBackpackOnly: false,
+                out _,
+                preferMainInventoryOverBackpack: true,
+                preferredPlacementId: "plc_does_not_exist");
+
+            Assert.IsFalse(missingOk);
+            Assert.AreEqual(1, inv.GridPlacements.Find(p => p.PlacementId == "plc_heal_checked")?.Quantity);
+            Assert.AreEqual(2, inv.GridPlacements.Find(p => p.PlacementId == "plc_heal_unchecked")?.Quantity);
+            Assert.AreEqual(2, backpack.GetItemCount("pot_heal"));
+        }
     }
 }

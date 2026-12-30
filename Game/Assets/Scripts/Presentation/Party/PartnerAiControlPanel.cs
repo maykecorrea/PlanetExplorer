@@ -716,8 +716,24 @@ namespace PlanetDiscover.Presentation.Party
             if (!IsOpen) return;
             ApplyAnim(Time.unscaledDeltaTime);
             if (_anim < 0.12f) return;
+            // Não usa UIInputBlocker.AreGameplayKeysBlocked puro aqui: em Khar-Dûn o próprio PartnerAiPanel
+            // ativa khardun-scene-modals via MenuWorldRules.PartyAiPanel, o que bloquearia suas próprias teclas 1..4.
+            bool modeHotkeysBlocked =
+                GameInputBindings.IsListening
+                || GameInputBindings.IsTextInputFocused()
+                || UIInputBlocker.IsModalOpenFor("split-character-item-context-menu")
+                || Item3DFullInspectorModal.IsAnyOpen
+                || PotionActivationAlertModal.IsAnyOpen
+                || Time.frameCount <= PotionActivationAlertModal.LastDismissedFrame
+                || ClanManagementModalPanel.IsAnyOpen
+                || DeathRewindNoticeDriver.ConsumesCancelNow
+                || UIInputBlocker.IsModalOpenFor(SpaceDeathModalOverlay.InputGateOwner)
+                || UIInputBlocker.IsModalOpenFor(CosmicMapPathMinigameOverlay.ModalOwnerKey)
+                || UIInputBlocker.IsModalOpenFor("GlobalOnlineChatInput")
+                || HudShortcutsMenu.IsAnyBlockingInput
+                || SkillHotbarPickerModal.IsOpen;
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null)
+            if (kb != null && !modeHotkeysBlocked)
             {
                 if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) Mutate(s => s.Mode = PartnerAiMode.Aggressive);
                 else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Mutate(s => s.Mode = PartnerAiMode.Defensive);

@@ -1261,6 +1261,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // --- Alerta prioritário: Buraco Negro / Cometa / Sobrecarga de Arma / Combustível / Térmico / Atmosférico ---
+            var warnLang = GameSettingsManager.CurrentLanguage;
             if (_warningPillWrap != null)
                 _warningPillWrap.style.display = _starMapExpandedOpen ? DisplayStyle.None : DisplayStyle.Flex;
             if (_warningPill != null && _container != null)
@@ -1268,7 +1269,8 @@ namespace PlanetDiscover.Presentation.UI
                 float cw = _container.resolvedStyle.width;
                 if (!float.IsNaN(cw) && cw > 120f)
                 {
-                    float maxWarnW = Mathf.Clamp(cw - 48f, 320f, 1040f);
+                    float radarSafeW = cw - 708f;
+                    float maxWarnW = Mathf.Clamp(Mathf.Min(cw - 48f, radarSafeW > 320f ? radarSafeW : cw - 48f), 320f, 1040f);
                     if (Mathf.Abs(maxWarnW - _lastWarningMaxWidth) > 0.5f)
                     {
                         _lastWarningMaxWidth = maxWarnW;
@@ -1279,25 +1281,28 @@ namespace PlanetDiscover.Presentation.UI
             if (_flightCtrl.BlackHoleHorizonFlashTimer > 0.05f)
             {
                 Color wc = new Color(1.00f, 0.24f, 0.48f);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     "HORIZONTE DE EVENTOS! FORÇA DE MARÉ EXTREMA — USE DOBRA ESPACIAL [TAB] AGORA!",
+                    warnLang,
                     "EVENT HORIZON! EXTREME TIDAL CRUSH — ENGAGE QUANTUM WARP [TAB] NOW!"));
             }
             else if (tel.IsWarpEscapeRequired)
             {
                 Color wc = new Color(1.00f, 0.30f, 0.52f);
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     $"ARMADILHA GRAVITACIONAL ({tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt}) — FUGA APENAS COM DOBRA [TAB]!",
+                    warnLang,
                     $"GRAVITY WELL TRAP ({tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt}) — ESCAPE ONLY VIA WARP [TAB]!"));
             }
             else if (tel.IsNearBlackHole && !tel.WarpActive)
             {
                 Color wc = new Color(0.88f, 0.44f, 1.00f);
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
-                    $"ALERTA SINGULARIDADE: {tel.NearestBlackHoleName.ToUpperInvariant()} ({FormatSpaceDistance(tel.NearestBlackHoleDistance)} · MAG {magTxt})!",
-                    $"SINGULARITY ALERT: {tel.NearestBlackHoleName.ToUpperInvariant()} ({FormatSpaceDistance(tel.NearestBlackHoleDistance)} · MAG {magTxt})!"));
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
+                    $"ALERTA SINGULARIDADE: {tel.NearestBlackHoleName.ToUpperInvariant()} ({UniverseStarMapRules.FormatDistance(tel.NearestBlackHoleDistance, !LocalizationCatalog.IsPortuguese(warnLang))} · MAG {magTxt})!",
+                    warnLang,
+                    $"SINGULARITY ALERT: {tel.NearestBlackHoleName.ToUpperInvariant()} ({UniverseStarMapRules.FormatDistance(tel.NearestBlackHoleDistance, true)} · MAG {magTxt})!"));
             }
             else if (_flightCtrl != null && !_flightCtrl.IsSpaceShipDead && _flightCtrl.ShipCollisionFlashTimer > 0.01f)
             {
@@ -1310,80 +1315,87 @@ namespace PlanetDiscover.Presentation.UI
                     wc,
                     0.88f,
                     SpaceShipCollisionRules.GetHeadOnWarningBannerText(
-                        GameSettingsManager.CurrentLanguage,
+                        warnLang,
                         _flightCtrl.LastShipCollisionDamageHp,
                         pct));
             }
             else if (_flightCtrl.CometImpactFlashTimer > 0.05f)
             {
                 Color wc = new Color(1.00f, 0.28f, 0.22f);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     "IMPACTO DE COMETA DETECTADO! (-25% ESCUDO / CASCO)",
+                    warnLang,
                     "COMET IMPACT DETECTED! (-25% SHIELD / HULL)"));
             }
             else if (tel.IsCometProximityDanger)
             {
                 Color wc = new Color(1.00f, 0.56f, 0.18f);
                 string cometLabel = string.IsNullOrEmpty(tel.NearestCometName)
-                    ? LocalizationCatalog.T("COMETA", "COMET")
+                    ? MultiLanguageTextCatalog.Translate("COMETA", warnLang, "COMET")
                     : tel.NearestCometName.ToUpperInvariant();
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     $"PERIGO: COMETA EM ROTA DE COLISÃO ({cometLabel} · {tel.NearestCometDistance:0} m)!",
+                    warnLang,
                     $"DANGER: COMET ON COLLISION COURSE ({cometLabel} · {tel.NearestCometDistance:0} m)!"));
             }
             else if (combat.WeaponCharges.TryGetMostUrgentOverload(out var overloadedCh))
             {
-                var ovLang = GameSettingsManager.CurrentLanguage;
-                string ovTag = SpaceDockOverloadVfxRules.ResolveOverloadShortTag(ovLang.ToString());
+                string ovTag = SpaceDockOverloadVfxRules.ResolveOverloadShortTag(warnLang.ToString());
                 float ovPulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 11f);
                 Color wc = Color.Lerp(new Color(1.00f, 0.24f, 0.18f), new Color(1.00f, 0.72f, 0.26f), ovPulse);
-                ApplyWarningPillStyle(wc, 0.80f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.80f, MultiLanguageTextCatalog.Translate(
                     $"{ovTag} NA ARMA: {SpaceWeaponChargeBank.WeaponNamePt(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — RESFRIAMENTO LENTO ATÉ 100%!",
-                    $"WEAPON {ovTag}: {SpaceWeaponChargeBank.WeaponNameEn(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — SLOW THERMAL COOLDOWN TO 100%!",
-                    ovLang));
+                    warnLang,
+                    $"WEAPON {ovTag}: {SpaceWeaponChargeBank.WeaponNameEn(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — SLOW THERMAL COOLDOWN TO 100%!"));
             }
             else if (tel.IsWarpFuelDepleted)
             {
                 Color wc = new Color(1.00f, 0.24f, 0.28f);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     "COMBUSTÍVEL DE DOBRA ZERADO (0%) — AGUARDE RECARGA OU USE RESGATE DE EMERGÊNCIA!",
+                    warnLang,
                     "WARP FUEL DEPLETED (0%) — WAIT FOR RECHARGE OR USE EMERGENCY RECOVERY!"));
             }
             else if (tel.WarpActive && tel.WarpFuel01 <= 0.22f)
             {
                 Color wc = new Color(1.00f, 0.34f, 0.28f);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     $"ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO ({tel.WarpFuel01 * 100f:0}%) — COLAPSO IMINENTE!",
+                    warnLang,
                     $"ALERT: CRITICAL WARP FUEL ({tel.WarpFuel01 * 100f:0}%) — COLLAPSE IMMINENT!"));
             }
             else if (!tel.WarpActive && tel.WarpFuel01 <= 0.22f)
             {
                 Color wc = new Color(1.00f, 0.72f, 0.24f);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     $"AVISO PREVENTIVO: COMBUSTÍVEL DE DOBRA BAIXO ({tel.WarpFuel01 * 100f:0}%) — RECARREGUE ANTES DE VIAJAR!",
+                    warnLang,
                     $"PREVENTIVE ALERT: LOW WARP FUEL ({tel.WarpFuel01 * 100f:0}%) — REFUEL BEFORE JUMPING!"));
             }
             else if (tel.IsInSolarHeatZone)
             {
                 Color wc = new Color(1.00f, 0.46f, 0.24f);
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     $"TEMPESTADE TÉRMICA & MAGNÉTICA SOLAR (MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0.0} m/s²) — CAMPO DE FORÇA ATIVO!",
+                    warnLang,
                     $"SOLAR THERMAL & MAGNETIC STORM (MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0.0} m/s²) — FORCE FIELD ACTIVE!"));
             }
             else if (tel.IsInSolarMagneticStorm && !tel.WarpActive)
             {
                 Color wc = new Color(1.00f, 0.76f, 0.26f);
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     $"TEMPESTADE MAGNÉTICA SOLAR ATIVA · CAMPO {magTxt} (SOL HÉLIOS-ANU)",
+                    warnLang,
                     $"SOLAR MAGNETIC STORM ACTIVE · FIELD {magTxt} (SUN HELIOS-ANU)"));
             }
             else if (tel.IsInAtmosphereWarning)
             {
                 Color wc = new Color(1.00f, 0.82f, 0.32f);
-                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, MultiLanguageTextCatalog.Translate(
                     $"LIMITE ATMOSFÉRICO DE {tel.DominantBodyName.ToUpperInvariant()} — REPULSOR ATIVO",
+                    warnLang,
                     $"ATMOSPHERE LIMIT: {tel.DominantBodyName.ToUpperInvariant()} — REPULSOR ACTIVE"));
             }
             else if (_warningPill != null)
@@ -1397,6 +1409,19 @@ namespace PlanetDiscover.Presentation.UI
 
             // --- Faixa Tática dos Atos Cósmicos II–X (Pilones, Baterias, Comboio, Polaridade, EMP, Estase) ---
             RefreshCosmicTacticalStrip();
+
+            // Geometria do SpaceXpTopLeftCrystalDock (x:16..576, y:8..133) para zerar colisão vertical em 1280x720, 1440x900 e 1920x1080
+            var xpDock = _container?.Q<VisualElement>("SpaceXpTopLeftCrystalDock");
+            bool xpDockVis = xpDock != null && xpDock.style.display != DisplayStyle.None;
+            float xpBottom = 133f;
+            if (xpDockVis)
+            {
+                float rh = xpDock.resolvedStyle.height;
+                float rt = xpDock.resolvedStyle.top;
+                if (!float.IsNaN(rt) && !float.IsNaN(rh) && rh > 20f) xpBottom = Mathf.Max(xpBottom, rt + rh);
+            }
+            ApplyAutopilotPillClearance();
+
             if (_warningPillWrap != null)
             {
                 bool killActive = _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
@@ -1405,11 +1430,20 @@ namespace PlanetDiscover.Presentation.UI
                 bool autoVis = _autopilotPill != null && _autopilotPill.style.display == DisplayStyle.Flex;
                 bool bossVis = _bossBarCard != null && _bossBarCard.style.display == DisplayStyle.Flex;
                 float warnTop = 60f;
+                if (xpDockVis)
+                    warnTop = Mathf.Max(warnTop, xpBottom + 8f);
                 if (killActive)
                     // SpaceHardcoreKillHudView sets _hudHost.style.top = 268 inline (+70px height => y:268..338).
                     warnTop = Mathf.Max(warnTop, 346f);
                 if (autoVis)
-                    warnTop = Mathf.Max(warnTop, 92f);
+                {
+                    float autoTop = _autopilotPill.resolvedStyle.top;
+                    float autoH = _autopilotPill.resolvedStyle.height;
+                    float autoClear = (!float.IsNaN(autoTop) && !float.IsNaN(autoH) && autoH > 12f)
+                        ? (autoTop + autoH + 8f)
+                        : 92f;
+                    warnTop = Mathf.Max(warnTop, autoClear);
+                }
                 if (stripVis)
                 {
                     float stripH = _cosmicTacticalStrip.resolvedStyle.height;
@@ -1451,17 +1485,18 @@ namespace PlanetDiscover.Presentation.UI
                 bool isConfederatedCapital = StarMapAtlasRules.IsConfederatedCapitalPlanet(tel.DominantBodyId);
                 if (isPlanetaryMothership)
                 {
+                    string leaderXpFmt = SpaceUniverseStarMapView.FormatLocaleInteger(leaderPendingXp, warnLang);
                     _dockTitle.text = LocalizationCatalog.T("NAVE-MÃE PLANETÁRIA · BASE CENTRAL", "PLANETARY MOTHERSHIP · CENTRAL BASE");
                     _dockSub.text = leaderPendingXp > 0L
                         ? LocalizationCatalog.T(
-                            $"XP em risco: +{leaderPendingXp:N0} XP · Acoplagem liberada ({tel.AltitudeAboveDominantBody:0} m)",
-                            $"Unsaved XP at risk: +{leaderPendingXp:N0} XP · Docking clear ({tel.AltitudeAboveDominantBody:0} m)")
+                            $"XP em risco: +{leaderXpFmt} XP · Acoplagem liberada ({tel.AltitudeAboveDominantBody:0} m)",
+                            $"Unsaved XP at risk: +{leaderXpFmt} XP · Docking clear ({tel.AltitudeAboveDominantBody:0} m)")
                         : LocalizationCatalog.T(
                             $"Base Central segura · Checkpoint pronto ({tel.AltitudeAboveDominantBody:0} m)",
                             $"Central Base safe · Checkpoint ready ({tel.AltitudeAboveDominantBody:0} m)");
                     _dockLandBtn.SetEnabled(true);
                     _dockLandBtn.text = leaderPendingXp > 0L
-                        ? LocalizationCatalog.T($"[F] RETORNAR · SALVAR +{leaderPendingXp:N0} XP", $"[F] RETURN · BANK +{leaderPendingXp:N0} XP")
+                        ? LocalizationCatalog.T($"[F] RETORNAR · SALVAR +{leaderXpFmt} XP", $"[F] RETURN · BANK +{leaderXpFmt} XP")
                         : LocalizationCatalog.T("[F] RETORNAR À NAVE-MÃE (CHECKPOINT)", "[F] RETURN TO MOTHERSHIP (CHECKPOINT)");
                     _dockLandBtn.style.backgroundColor = new Color(0.06f, 0.50f, 0.36f, 0.98f);
                     _dockLandBtn.style.color = new Color(1.00f, 0.95f, 0.64f);
@@ -2215,18 +2250,28 @@ namespace PlanetDiscover.Presentation.UI
             rowBtn.tooltip = canEnter
                 ? (isEn ? "Click to land on the starter planet" : "Clique para entrar no planeta inicial")
                 : TerraNovaOrbitalEntryRules.FormatBlockedToast(bodyName, remGuards, isEn);
-            rowBtn.style.backgroundColor = canEnter
-                ? new Color(0.06f, 0.30f, 0.18f, 0.96f)
-                : new Color(0.26f, 0.05f, 0.07f, 0.94f);
+            if (_starAtlasModalStyleSheet != null)
+            {
+                ClearInlineButtonBoxColors(rowBtn);
+                rowBtn.EnableInClassList("sa-row--gate-open", canEnter);
+                rowBtn.EnableInClassList("sa-row--gate-locked", !canEnter);
+                rowBtn.EnableInClassList("sa-row--selected", selected);
+            }
+            else
+            {
+                rowBtn.style.backgroundColor = canEnter
+                    ? new Color(0.039f, 0.055f, 0.043f, 0.96f)
+                    : new Color(0.063f, 0.039f, 0.039f, 0.94f);
 
-            Color rim = canEnter
-                ? (selected ? new Color(1.00f, 0.86f, 0.30f, 1f) : new Color(0.36f, 1.00f, 0.62f, 0.95f))
-                : new Color(1.00f, 0.26f, 0.30f, selected ? 1f : 0.85f);
-            float bw = selected ? 2.0f : 1.4f;
-            rowBtn.style.borderTopWidth = bw; rowBtn.style.borderBottomWidth = bw;
-            rowBtn.style.borderLeftWidth = bw; rowBtn.style.borderRightWidth = bw;
-            rowBtn.style.borderTopColor = rim; rowBtn.style.borderBottomColor = rim;
-            rowBtn.style.borderLeftColor = rim; rowBtn.style.borderRightColor = rim;
+                Color rim = canEnter
+                    ? (selected ? new Color(1.00f, 0.86f, 0.30f, 1f) : new Color(0.36f, 1.00f, 0.62f, 0.95f))
+                    : new Color(1.00f, 0.26f, 0.30f, selected ? 1f : 0.85f);
+                float bw = selected ? 2.0f : 1.4f;
+                rowBtn.style.borderTopWidth = bw; rowBtn.style.borderBottomWidth = bw;
+                rowBtn.style.borderLeftWidth = bw; rowBtn.style.borderRightWidth = bw;
+                rowBtn.style.borderTopColor = rim; rowBtn.style.borderBottomColor = rim;
+                rowBtn.style.borderLeftColor = rim; rowBtn.style.borderRightColor = rim;
+            }
 
             if (nameLbl != null)
             {
@@ -2311,6 +2356,12 @@ namespace PlanetDiscover.Presentation.UI
             _propulsionControl = null;
             _tutorialOverlay?.Dispose();
             _tutorialOverlay = null;
+            _compactMap?.Dispose();
+            _compactMap = null;
+            _expandedMap?.Dispose();
+            _expandedMap = null;
+            _starMapSun3DStage?.Dispose();
+            _starMapSun3DStage = null;
             if (_container != null)
             {
                 _container.RemoveFromHierarchy();
@@ -2495,7 +2546,7 @@ namespace PlanetDiscover.Presentation.UI
             _lockShieldBg.style.width = 148;
             _lockShieldBg.style.height = 4;
             _lockShieldBg.style.marginBottom = 2;
-            _lockShieldBg.style.backgroundColor = new Color(0.05f, 0.10f, 0.22f, 0.92f);
+            _lockShieldBg.style.backgroundColor = new Color(0.05f, 0.05f, 0.06f, 0.92f);
             _lockShieldBg.style.borderTopLeftRadius = 2; _lockShieldBg.style.borderTopRightRadius = 2;
             _lockShieldBg.style.borderBottomLeftRadius = 2; _lockShieldBg.style.borderBottomRightRadius = 2;
             _lockShieldBg.style.overflow = Overflow.Hidden;
@@ -2671,7 +2722,7 @@ namespace PlanetDiscover.Presentation.UI
             bossShieldBg.pickingMode = PickingMode.Ignore;
             bossShieldBg.style.height = 6;
             bossShieldBg.style.marginBottom = 4;
-            bossShieldBg.style.backgroundColor = new Color(0.06f, 0.10f, 0.22f, 0.96f);
+            bossShieldBg.style.backgroundColor = new Color(0.05f, 0.05f, 0.06f, 0.96f);
             bossShieldBg.style.borderTopLeftRadius = 3; bossShieldBg.style.borderTopRightRadius = 3;
             bossShieldBg.style.borderBottomLeftRadius = 3; bossShieldBg.style.borderBottomRightRadius = 3;
             bossShieldBg.style.overflow = Overflow.Hidden;
@@ -2834,7 +2885,7 @@ namespace PlanetDiscover.Presentation.UI
 
             mapHeader.Add(CreateMapIconButton("-", LocalizationCatalog.T("Afastar", "Zoom out"), () => _compactMap.ZoomBy(1f / 1.35f)));
             mapHeader.Add(CreateMapIconButton("+", LocalizationCatalog.T("Aproximar", "Zoom in"), () => _compactMap.ZoomBy(1.35f)));
-            mapHeader.Add(CreateMapIconButton("NAVE", LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _compactMap.CenterOnShip()));
+            mapHeader.Add(CreateMapIconButton(LocalizationCatalog.T("NAVE", "SHIP"), LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _compactMap.CenterOnShip()));
             mapHeader.Add(CreateMapIconButton("[M]", LocalizationCatalog.T("[M] Abrir mapa expandido", "[M] Open expanded map"), () => SetStarMapExpanded(true)));
 
             _radarCard.Add(_compactMap.Root);
@@ -2945,6 +2996,7 @@ namespace PlanetDiscover.Presentation.UI
             _warningPill.style.width = StyleKeyword.Auto;
             _warningPill.style.minWidth = 280;
             _warningPill.style.maxWidth = 1040;
+            _warningPill.style.overflow = Overflow.Hidden;
             _warningPill.style.paddingLeft = 14;
             _warningPill.style.paddingRight = 14;
             _warningPill.style.paddingTop = 5;
@@ -3883,6 +3935,8 @@ namespace PlanetDiscover.Presentation.UI
             _cosmicTacticalObjLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _cosmicTacticalObjLbl.style.color = new Color(0.90f, 0.96f, 1.00f);
             _cosmicTacticalObjLbl.style.whiteSpace = WhiteSpace.Normal;
+            _cosmicTacticalObjLbl.style.width = Length.Percent(100f);
+            _cosmicTacticalObjLbl.style.flexShrink = 0;
             _cosmicTacticalObjLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             _cosmicTacticalStrip.Add(_cosmicTacticalObjLbl);
 
@@ -4674,7 +4728,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private Button CreateMapIconButton(string glyph, string tooltip, Action onClick)
         {
-            var b = CreateHudButton(glyph, new Color(0.05f, 0.16f, 0.30f, 0.94f));
+            var b = CreateHudButton(glyph, new Color(0.047f, 0.047f, 0.055f, 0.94f));
             b.tooltip = tooltip;
             b.style.minWidth = 24;
             b.style.height = 24;
@@ -4913,7 +4967,7 @@ namespace PlanetDiscover.Presentation.UI
                     btn.style.paddingRight = glyph.Length > 1 ? 11 : 0;
                     btn.style.marginLeft = 4;
                     btn.style.fontSize = 11;
-                    btn.style.backgroundColor = new Color(0.059f, 0.110f, 0.220f, 0.94f);
+                    btn.style.backgroundColor = new Color(0.047f, 0.047f, 0.055f, 0.94f);
                     btn.style.color = new Color(0.886f, 0.949f, 1.00f);
                     SetBorder(btn, 1f, new Color(0.463f, 0.682f, 0.878f, 0.44f));
                     SetRadius(btn, 5f);
@@ -4923,9 +4977,9 @@ namespace PlanetDiscover.Presentation.UI
 
             _expandedHeader.Add(StyledToolBtn("-", LocalizationCatalog.T("Afastar", "Zoom out"), () => _expandedMap.ZoomBy(1f / 1.35f)));
             _expandedHeader.Add(StyledToolBtn("+", LocalizationCatalog.T("Aproximar", "Zoom in"), () => _expandedMap.ZoomBy(1.35f)));
-            _expandedHeader.Add(StyledToolBtn("NAVE", LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _expandedMap.CenterOnShip()));
-            _expandedHeader.Add(StyledToolBtn("TUDO", LocalizationCatalog.T("Enquadrar sistema", "Fit system"), () => _expandedMap.ResetView()));
-            _atlasScaleBtn = StyledToolBtn("REAL", LocalizationCatalog.T("Alternar escala real / esquema legível", "Toggle real scale / readable schema"), OnAtlasScaleToggle);
+            _expandedHeader.Add(StyledToolBtn(LocalizationCatalog.T("NAVE", "SHIP"), LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _expandedMap.CenterOnShip()));
+            _expandedHeader.Add(StyledToolBtn(LocalizationCatalog.T("TUDO", "ALL"), LocalizationCatalog.T("Enquadrar sistema", "Fit system"), () => _expandedMap.ResetView()));
+            _atlasScaleBtn = StyledToolBtn(LocalizationCatalog.T("REAL", "REAL"), LocalizationCatalog.T("Alternar escala real / esquema legível", "Toggle real scale / readable schema"), OnAtlasScaleToggle);
             _expandedHeader.Add(_atlasScaleBtn);
 
             var closeBtn = CreateMapIconButton("X", LocalizationCatalog.T("[M] Fechar", "[M] Close"), () => SetStarMapExpanded(false));
@@ -5025,7 +5079,7 @@ namespace PlanetDiscover.Presentation.UI
             _expandedInfoLabel.style.flexShrink = 0;
             sideFooter.Add(_expandedInfoLabel);
 
-            _expandedAutopilotBtn = CreateHudButton(LocalizationCatalog.T("PILOTO AUTOMÁTICO", "AUTOPILOT"), new Color(0.051f, 0.129f, 0.243f, 0.95f));
+            _expandedAutopilotBtn = CreateHudButton(LocalizationCatalog.T("PILOTO AUTOMÁTICO", "AUTOPILOT"), new Color(0.047f, 0.047f, 0.055f, 0.95f));
             _expandedAutopilotBtn.AddToClassList("sa-btn-dark");
             _expandedAutopilotBtn.AddToClassList("pd-has-art-bg");
             _expandedAutopilotBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -5263,12 +5317,17 @@ namespace PlanetDiscover.Presentation.UI
                           : "<color=#9FD8FF>[SHIFT] segure p/ cursor · clique num planeta para voar até ele</color>";
             string name = AtlasDisplayName(body, en, out string ch);
             string chTxt = string.IsNullOrEmpty(ch) ? "" : $" <color=#FFCC55>{ch}</color>";
-            float dist = CosmicVec3.Distance(pw.Ship.Position, body.Position);
+            float dist3D = CosmicVec3.Distance(pw.Ship.Position, body.Position);
+            float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(dist3D, body.SurfaceRadius));
             int enemies = ctrl != null ? ctrl.CountAliveEnemiesNearPlanet(body.BodyId) : 0;
-            string enemyTxt = enemies > 0 ? (en ? $" · <color=#FF5A64>{enemies} enemies!</color>" : $" · <color=#FF5A64>{enemies} inimigos!</color>") : "";
+            string enemyTxt = enemies > 0
+                ? (en
+                    ? (enemies == 1 ? " · <color=#FF7A82>1 ship in orbit</color>" : $" · <color=#FF7A82>{enemies} ships in orbit</color>")
+                    : (enemies == 1 ? " · <color=#FF7A82>1 nave em órbita</color>" : $" · <color=#FF7A82>{enemies} naves em órbita</color>"))
+                : "";
             if (ctrl != null && ctrl.IsAutopilotEngaged)
             {
-                string eta = UniverseStarMapRules.FormatEta(ctrl.AutopilotEtaSeconds);
+                string eta = FormatEtaSafe(ctrl.AutopilotEtaSeconds);
                 string dTxt = UniverseStarMapRules.FormatDistance(ctrl.AutopilotDistanceToArrival, en);
                 bool warp = ctrl.AutopilotPhase == SpaceAutopilotPhase.WarpTransit;
                 pillText = en
@@ -5279,10 +5338,62 @@ namespace PlanetDiscover.Presentation.UI
                     : $"<color=#FFD866>PILOTO AUTOMÁTICO</color> → <b>{name}</b>{chTxt}\n{dTxt} · ETA {eta}{enemyTxt} · pousa ao chegar";
             }
             float cruise = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
-            string etaIdle = UniverseStarMapRules.FormatEta(dist / cruise);
+            string etaIdle = FormatEtaSafe(ComputeAtlasEtaSeconds(pw, body, dist3D, cruise));
             return en
-                ? $"TARGET <b>{name}</b>{chTxt} · {UniverseStarMapRules.FormatDistance(dist, true)} · ETA {etaIdle}{enemyTxt}\n<color=#9FD8FF>[SHIFT] cursor · click = autopilot · [M] map · [B] turbo</color>"
-                : $"ALVO <b>{name}</b>{chTxt} · {UniverseStarMapRules.FormatDistance(dist, false)} · ETA {etaIdle}{enemyTxt}\n<color=#9FD8FF>[SHIFT] cursor · clique = piloto auto · [M] mapa · [B] turbo</color>";
+                ? $"TARGET <b>{name}</b>{chTxt} · {UniverseStarMapRules.FormatDistance(alt, true)} · ETA {etaIdle}{enemyTxt}\n<color=#9FD8FF>[SHIFT] cursor · click = autopilot · [M] map · [B] turbo</color>"
+                : $"ALVO <b>{name}</b>{chTxt} · {UniverseStarMapRules.FormatDistance(alt, false)} · ETA {etaIdle}{enemyTxt}\n<color=#9FD8FF>[SHIFT] cursor · clique = piloto auto · [M] mapa · [B] turbo</color>";
+        }
+
+        private void ApplyAutopilotPillClearance()
+        {
+            if (_autopilotPill == null || _autopilotPill.style.display != DisplayStyle.Flex || _container == null)
+                return;
+
+            float cw = _container.resolvedStyle.width;
+            if (float.IsNaN(cw) || cw < 120f) cw = 1920f;
+            float radarLeft = cw - 342f;
+            var xpDock = _container.Q<VisualElement>("SpaceXpTopLeftCrystalDock");
+            bool xpDockVis = xpDock != null && xpDock.style.display != DisplayStyle.None;
+            if (xpDockVis)
+            {
+                float xpRight = 576f;
+                float xpBottom = 133f;
+                float rw = xpDock.resolvedStyle.width;
+                float rh = xpDock.resolvedStyle.height;
+                float rl = xpDock.resolvedStyle.left;
+                float rt = xpDock.resolvedStyle.top;
+                if (!float.IsNaN(rl) && !float.IsNaN(rw) && rw > 20f) xpRight = Mathf.Max(xpRight, rl + rw);
+                if (!float.IsNaN(rt) && !float.IsNaN(rh) && rh > 20f) xpBottom = Mathf.Max(xpBottom, rt + rh);
+
+                float safeL = xpRight + 12f;
+                float safeR = radarLeft - 12f;
+                float safeW = safeR - safeL;
+                if (safeW >= 420f)
+                {
+                    float cappedW = Mathf.Clamp(safeW, 240f, 900f);
+                    float autoW = _autopilotPill.resolvedStyle.width;
+                    bool fitsCentered = !float.IsNaN(autoW) && autoW > 20f
+                        && (cw * 0.5f - autoW * 0.5f >= safeL)
+                        && (cw * 0.5f + autoW * 0.5f <= safeR);
+                    _autopilotPill.style.top = 52f;
+                    _autopilotPill.style.maxWidth = cappedW;
+                    _autopilotPill.style.left = fitsCentered
+                        ? Length.Percent(50f)
+                        : new Length((safeL + safeR) * 0.5f, LengthUnit.Pixel);
+                }
+                else
+                {
+                    _autopilotPill.style.top = xpBottom + 8f;
+                    _autopilotPill.style.left = Length.Percent(50f);
+                    _autopilotPill.style.maxWidth = Mathf.Clamp(cw - 48f, 240f, 900f);
+                }
+            }
+            else
+            {
+                _autopilotPill.style.top = 52f;
+                _autopilotPill.style.left = Length.Percent(50f);
+                _autopilotPill.style.maxWidth = Mathf.Clamp(cw - 48f, 240f, 900f);
+            }
         }
 
         private void RefreshStarMaps(SpaceFlightPhysicsWorld pw)
@@ -5304,6 +5415,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _autopilotPill.text = pill;
                     _autopilotPill.style.opacity = 0.82f + 0.18f * Mathf.Sin(Time.unscaledTime * 3.2f);
+                    ApplyAutopilotPillClearance();
                 }
             }
             if (_starMapExpandedOpen) RefreshAtlasDetails(pw);
@@ -5344,7 +5456,7 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         else if (warpState == 2)
                         {
-                            _expandedWarpBtn.style.backgroundColor = new Color(0.063f, 0.298f, 0.365f, 0.96f);
+                            _expandedWarpBtn.style.backgroundColor = new Color(0.047f, 0.047f, 0.055f, 0.96f);
                             _expandedWarpBtn.style.color = new Color(0.84f, 0.98f, 1.00f);
                             SetBorder(_expandedWarpBtn, 1.5f, new Color(0.32f, 0.88f, 0.98f, 0.92f));
                             SetRadius(_expandedWarpBtn, 6f);
@@ -6031,7 +6143,7 @@ namespace PlanetDiscover.Presentation.UI
             _mineBlastBanner.AddToClassList("mine-blast-banner");
             _mineBlastFxRoot.Add(_mineBlastBanner);
 
-            _mineBlastBannerPill = new Label(LocalizationCatalog.T("DETONAÇÃO DE MINA CÓSMICA", "COSMIC MINE DETONATION"));
+            _mineBlastBannerPill = new Label(MultiLanguageTextCatalog.Translate("DETONAÇÃO DE MINA CÓSMICA", GameSettingsManager.CurrentLanguage, "COSMIC MINE DETONATION"));
             _mineBlastBannerPill.pickingMode = PickingMode.Ignore;
             _mineBlastBannerPill.AddToClassList("mine-blast-banner-pill");
             _mineBlastBanner.Add(_mineBlastBannerPill);
@@ -6105,7 +6217,7 @@ namespace PlanetDiscover.Presentation.UI
                 _mineBlastBanner.EnableInClassList("mine-blast-banner--active", showBanner);
                 if (showBanner && _mineBlastBannerPill != null)
                 {
-                    _mineBlastBannerPill.text = _flightCtrl.LastMineExplosionBannerText;
+                    _mineBlastBannerPill.text = MultiLanguageTextCatalog.Translate(_flightCtrl.LastMineExplosionBannerText, GameSettingsManager.CurrentLanguage);
                     Color bannerCol = hasExplosion
                         ? SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(_flightCtrl.LatestMineExplosionProgress01)
                         : new Color(0.74f, 0.25f, 1.00f, 1f);

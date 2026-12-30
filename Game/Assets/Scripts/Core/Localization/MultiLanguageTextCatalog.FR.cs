@@ -994,7 +994,47 @@ namespace PlanetDiscover.Core
             ["Olho do Astrolábio (Pet)"] = "Œil de l'Astrolabe (Familier)",
             ["Pantera Singular (Pet)"] = "Panthère Singulière (Familier)",
             ["Quelônio Cidadela (Pet)"] = "Chélonien Citadelle (Familier)",
-            ["Valquíria da Armada (Pet)"] = "Valkyrie de la Flotte (Familier)"
+            ["Valquíria da Armada (Pet)"] = "Valkyrie de la Flotte (Familier)",
+
+            // Menu contextuel 1..9 (compléments)
+            ["1. Uso Rápido"] = "1. Accès rapide",
+            ["Uso Rápido"] = "Accès rapide",
+            ["1. Descartar"] = "1. Jeter",
+            ["2. Descartar (1x)"] = "2. Jeter (1×)",
+            ["3. Descartar (1x)"] = "3. Jeter (1×)",
+
+            // Ressources d'inventaire (en-tête)
+            ["Orgânicos"] = "Organiques",
+            ["Minerais"] = "Minéraux",
+            ["Pó de Estrela"] = "Poussière d'étoile",
+            ["Matéria Orgânica"] = "Matière organique",
+            ["Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)"] = "Poussière d'étoile — utilisée pour améliorer le niveau des armes (+0 → +17)",
+
+            // Filtres du Hangar & Boutons de l'Atlas Stellaire
+            ["TODAS"] = "TOUTES",
+            ["ANU"] = "ANU",
+            ["ARCONTE"] = "ARCHONTE",
+            ["CAÇA"] = "CHASSE",
+            ["PESADA"] = "LOURDE",
+            ["RAIL/MÍSS."] = "RAIL/MISS.",
+            ["NAVE"] = "VAISS.",
+            ["TUDO"] = "TOUT",
+            ["REAL"] = "RÉEL",
+
+            // Alertes spatiales (HUD)
+            ["HORIZONTE DE EVENTOS! FORÇA DE MARÉ EXTREMA — USE DOBRA ESPACIAL [TAB] AGORA!"] = "HORIZON DES ÉVÉNEMENTS ! FORCE DE MARÉE EXTRÊME — ACTIVEZ LA DISTORSION [TAB] !",
+            ["HORIZONTE DE EVENTOS"] = "HORIZON DES ÉVÉNEMENTS",
+            ["ARMADILHA GRAVITACIONAL"] = "PIÈGE GRAVITATIONNEL",
+            ["ALERTA SINGULARIDADE"] = "ALERTE SINGULARITÉ",
+            ["COMETA"] = "COMÈTE",
+            ["IMPACTO DE COMETA DETECTADO! (-25% ESCUDO / CASCO)"] = "IMPACT DE COMÈTE DÉTECTÉ ! (-25 % BOUCLIER / COQUE)",
+            ["SOBRECARGA NA ARMA"] = "SURCHARGE D'ARME",
+            ["COMBUSTÍVEL DE DOBRA"] = "CARBURANT DE DISTORSION",
+            ["COMBUSTÍVEL DE DOBRA ZERADO (0%) — AGUARDE RECARGA OU USE RESGATE DE EMERGÊNCIA!"] = "CARBURANT DE DISTORSION ÉPUISÉ (0 %) — ATTENDEZ LA RECHARGE OU UTILISEZ LE SECOURS D'URGENCE !",
+            ["ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE"] = "ALERTE : CARBURANT DE DISTORSION FAIBLE · EFFONDREMENT IMMINENT",
+            ["TEMPESTADE TÉRMICA"] = "TEMPÊTE THERMIQUE",
+            ["TEMPESTADE MAGNÉTICA"] = "TEMPÊTE MAGNÉTIQUE",
+            ["LIMITE ATMOSFÉRICO"] = "LIMITE ATMOSPHÉRIQUE"
         };
 
         private static readonly RegexRule[] TemplatesFr =
@@ -1035,8 +1075,34 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^(\d+)\.\s*Equipar na Mão Esquerda$", "$1. Équiper en Main Gauche"),
             new RegexRule(@"^(\d+)\.\s*Ver na Aba Equip\.$", "$1. Voir dans Équip."),
             new RegexRule(@"^(\d+)\.\s*Equipar$", "$1. Équiper"),
-            new RegexRule(@"^(\d+)\.\s*Descartar(?:\s*\(1[×x]\))?$", "$1. Jeter"),
-            new RegexRule(@"^Descartar Pilha\s*\((\d+)[×x]\)$", "Jeter la pile ($1×)"),
+            new RegexRule(@"^(\d+)\.\s*Utilizar$", "$1. Utiliser"),
+            new RegexRule(@"^(\d+)\.\s*Uso Rápido$", "$1. Accès rapide"),
+            new RegexRule(@"^(\d+)\.\s*Encaixar Gema$", "$1. Sertir la gemme"),
+            new RegexRule(@"^(\d+)\.\s*Descartar Pilha\s*\(×(\d+)\)$", "$1. Jeter la pile (×$2)"),
+            new RegexRule(@"^(\d+)\.\s*Descartar Pilha\s*\((\d+)[×x]\)$", "$1. Jeter la pile (×$2)"),
+            new RegexRule(@"^Descartar Pilha\s*\(×(\d+)\)$", "Jeter la pile (×$1)"),
+            new RegexRule(@"^Descartar Pilha\s*\((\d+)[×x]\)$", "Jeter la pile (×$1)"),
+            new RegexRule(@"^(\d+)\.\s*Descartar\s*\(1[×x]\)$", "$1. Jeter (1×)"),
+            new RegexRule(@"^Descartar\s*\(1[×x]\)$", "Jeter (1×)"),
+            new RegexRule(@"^(\d+)\.\s*Descartar$", "$1. Jeter"),
+            // Ressources d'inventaire (en-tête)
+            new RegexRule(@"^\+(.+?)\s+Orgânicos$", "+$1 Organiques"),
+            new RegexRule(@"^(.+?)\s+Orgânicos$", "$1 Organiques"),
+            new RegexRule(@"^\+(.+?)\s+Minerais$", "+$1 Minéraux"),
+            new RegexRule(@"^(.+?)\s+Minerais$", "$1 Minéraux"),
+            new RegexRule(@"^\+(.+?)\s+Pó de Estrela$", "+$1 Poussière d'étoile"),
+            new RegexRule(@"^(.+?)\s+Pó de Estrela$", "$1 Poussière d'étoile"),
+            new RegexRule(@"^Pó de Estrela:\s*(.+)$", "Poussière d'étoile : $1"),
+            // Alertes spatiales (HUD)
+            new RegexRule(@"^ARMADILHA GRAVITACIONAL \((.+?) · MAG (.+?)\) — FUGA APENAS COM DOBRA \[TAB\]!$", "PIÈGE GRAVITATIONNEL ($1 · MAG $2) — FUITE UNIQUEMENT PAR DISTORSION [TAB] !"),
+            new RegexRule(@"^ALERTA SINGULARIDADE:\s*(.+?) \((.+?) · MAG (.+?)\)!$", "ALERTE SINGULARITÉ : $1 ($2 · MAG $3) !"),
+            new RegexRule(@"^PERIGO: COMETA EM ROTA DE COLISÃO \((.+?) · (.+?)\)!$", "DANGER : COMÈTE EN TRAJECTOIRE DE COLLISION ($1 · $2) !"),
+            new RegexRule(@"^(?:SOBRECARGA|SURCHARGE|ÜBERLAST|过载|حمل زائد|OVERLOAD) NA ARMA:\s*(.+?) \((\d+%)\) — RESFRIAMENTO LENTO ATÉ 100%!$", "SURCHARGE D'ARME : $1 ($2) — REFROIDISSEMENT LENT JUSQU'À 100 % !"),
+            new RegexRule(@"^ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO \((\d+%)\) — COLAPSO IMINENTE!$", "ALERTE : CARBURANT DE DISTORSION CRITIQUE ($1) — EFFONDREMENT IMMINENT !"),
+            new RegexRule(@"^AVISO PREVENTIVO: COMBUSTÍVEL DE DOBRA BAIXO \((\d+%)\) — RECARREGUE ANTES DE VIAJAR!$", "AVIS PRÉVENTIF : CARBURANT DE DISTORSION FAIBLE ($1) — FAITES LE PLEIN AVANT LE SAUT !"),
+            new RegexRule(@"^TEMPESTADE TÉRMICA & MAGNÉTICA SOLAR \(MAG (.+?) · GRAV (.+?)\) — CAMPO DE FORÇA ATIVO!$", "TEMPÊTE THERMIQUE ET MAGNÉTIQUE SOLAIRE (MAG $1 · GRAV $2) — CHAMP DE FORCE ACTIF !"),
+            new RegexRule(@"^TEMPESTADE MAGNÉTICA SOLAR ATIVA · CAMPO (.+?) \(SOL HÉLIOS-ANU\)$", "TEMPÊTE MAGNÉTIQUE SOLAIRE ACTIVE · CHAMP $1 (SOLEIL HÉLIOS-ANU)"),
+            new RegexRule(@"^LIMITE ATMOSFÉRICO DE\s+(.+?)\s*—\s*REPULSOR ATIVO$", "LIMITE ATMOSPHÉRIQUE DE $1 — RÉPULSEUR ACTIF"),
             new RegexRule(@"^(.+?)\s*·\s*(.+?) kg\s*·\s*Venda:\s*(.+?) (?:SOB|Soberanos)$", "$1  ·  $2 kg  ·  Vente : $3 SOB"),
             new RegexRule(@"^(.+?)\s*·\s*0[.,]0+\s*kg\s*·\s*0\s*(?:espaços|esp\.)$", "$1  ·  0,0 kg · 0 emplacements"),
             new RegexRule(@"^(.+?)\s*·\s*0\s*kg\s*·\s*0\s*(?:espaços|esp\.)$", "$1  ·  0 kg · 0 emplacements"),

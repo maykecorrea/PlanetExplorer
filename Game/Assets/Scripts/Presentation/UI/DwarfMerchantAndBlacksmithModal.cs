@@ -132,6 +132,7 @@ namespace PlanetDiscover.Presentation.UI
         public GemWorkbenchVenue GemVenue { get; set; } = GemWorkbenchVenue.DwarfWorkshop;
         /// <summary>Indica se a oficina do Anão foi aberta a partir da Nave-Mãe (habilita tutorial e replay "?").</summary>
         public bool OpenedFromShip { get; private set; }
+        private string _forgeBackdropOverridePath;
         private const string ShipDwarfTutorialIconPath = "Textures/UI/Tutorial/icon_tut_manual_grid";
         private float _gwArtTime;
         private IVisualElementScheduledItem _gwArtTicker;
@@ -350,9 +351,10 @@ namespace PlanetDiscover.Presentation.UI
             if (IsOpen) RebuildView();
         }
 
-        public void Open(DwarfModalView startView = DwarfModalView.ChoiceHub, bool openedFromShip = false)
+        public void Open(DwarfModalView startView = DwarfModalView.ChoiceHub, bool openedFromShip = false, string forgeBackdropOverridePath = null)
         {
             OpenedFromShip = openedFromShip;
+            _forgeBackdropOverridePath = string.IsNullOrWhiteSpace(forgeBackdropOverridePath) ? null : forgeBackdropOverridePath;
             if (_session?.KoorDwarfMerchant != null && _session.KoorDwarfMerchant.IsPresentInShipEngineRoom)
                 _session.SyncDwarfShipEquipmentStock();
 
@@ -398,6 +400,7 @@ namespace PlanetDiscover.Presentation.UI
             StopForgeEnchantVideo();
             Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists("UniversalShopInspector");
+            _forgeBackdropOverridePath = null;
             _showEnchantGlowGuidePopup = false;
             _dismantleResultPopup = null;
             _enchantResultModal = null;
@@ -3844,7 +3847,7 @@ namespace PlanetDiscover.Presentation.UI
                 var mBox = new VisualElement();
                 mBox.style.flexGrow = 1;
                 mBox.style.height = 60;
-                mBox.style.backgroundColor = open ? new Color(0.08f, 0.18f, 0.24f, 1.0f) : new Color(0f, 0f, 0f, 1.0f);
+                mBox.style.backgroundColor = open ? new Color(0.06f, 0.06f, 0.06f, 1.0f) : new Color(0f, 0f, 0f, 1.0f);
                 mBox.style.alignItems = Align.Center;
                 mBox.style.justifyContent = Justify.Center;
                 SetForgeBorder(mBox, open ? 1.5f : 1f, open ? GetEnhanceStageAuraColor(milestones[i]) : new Color(0.24f, 0.34f, 0.46f, 0.75f), 5f);
@@ -4098,7 +4101,7 @@ namespace PlanetDiscover.Presentation.UI
                     auraUnlockPill.style.fontSize = 9.5f;
                     auraUnlockPill.style.unityFontStyleAndWeight = FontStyle.Bold;
                     auraUnlockPill.style.color = new Color(0.86f, 0.72f, 1.00f);
-                    auraUnlockPill.style.backgroundColor = new Color(0.20f, 0.10f, 0.34f, 0.96f);
+                    auraUnlockPill.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.96f);
                     auraUnlockPill.style.paddingLeft = 6; auraUnlockPill.style.paddingRight = 6;
                     auraUnlockPill.style.paddingTop = 1; auraUnlockPill.style.paddingBottom = 1;
                     auraUnlockPill.style.marginLeft = 4;
@@ -4151,8 +4154,10 @@ namespace PlanetDiscover.Presentation.UI
             });
             altarStage.RegisterCallback<PointerLeaveEvent>(_ => _forgeParallaxTarget = Vector2.zero);
 
-            // 1) Abóbada escura do Santuário ANU (com folga -16px para paralaxe; fallback seguro para bg_blacksmith_forge_modal)
-            var vaultTex = Resources.Load<Texture2D>(ForgeSanctumVaultBgPath);
+            // 1) Abóbada escura do Santuário ANU (ou bg_aurea_forge quando aberto de Áurea-Nexo; fallback seguro para forge_sanctum_vault_bg / bg_blacksmith_forge_modal)
+            var vaultTex = !string.IsNullOrEmpty(_forgeBackdropOverridePath)
+                ? (Resources.Load<Texture2D>(_forgeBackdropOverridePath) ?? Resources.Load<Texture2D>(ForgeSanctumVaultBgPath))
+                : Resources.Load<Texture2D>(ForgeSanctumVaultBgPath);
             var altarAssetTex = Resources.Load<Texture2D>(ForgeEnergyAltarAssetResourcePath);
             if (vaultTex != null)
             {
@@ -4729,7 +4734,7 @@ namespace PlanetDiscover.Presentation.UI
             tierPill.style.unityFontStyleAndWeight = FontStyle.Bold;
             tierPill.style.letterSpacing = 1.0f;
             tierPill.style.color = new Color(0.62f, 0.94f, 1.00f);
-            tierPill.style.backgroundColor = new Color(0.06f, 0.16f, 0.28f, 0.96f);
+            tierPill.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.96f);
             tierPill.style.paddingLeft = 7; tierPill.style.paddingRight = 7;
             tierPill.style.paddingTop = 2; tierPill.style.paddingBottom = 2;
             SetForgeBorder(tierPill, 1f, new Color(0.36f, 0.86f, 1.00f, 0.56f), 5f);
@@ -4763,7 +4768,7 @@ namespace PlanetDiscover.Presentation.UI
                 maxCard.style.paddingLeft = 14; maxCard.style.paddingRight = 14;
                 maxCard.style.paddingTop = 14; maxCard.style.paddingBottom = 14;
                 maxCard.style.marginBottom = 10;
-                maxCard.style.backgroundColor = new Color(0.04f, 0.14f, 0.12f, 0.94f);
+                maxCard.style.backgroundColor = new Color(0.04f, 0.04f, 0.04f, 0.94f);
                 SetForgeBorder(maxCard, 1.2f, new Color(0.36f, 0.96f, 0.72f, 0.60f), 8f);
 
                 var maxT = new Label($"★ NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})") { pickingMode = PickingMode.Ignore };
@@ -4830,7 +4835,7 @@ namespace PlanetDiscover.Presentation.UI
             passivePill.style.marginTop = 8;
             passivePill.style.paddingLeft = 10; passivePill.style.paddingRight = 10;
             passivePill.style.paddingTop = 6; passivePill.style.paddingBottom = 6;
-            passivePill.style.backgroundColor = new Color(0.056f, 0.044f, 0.118f, 0.96f);
+            passivePill.style.backgroundColor = new Color(0.045f, 0.045f, 0.045f, 0.96f);
             SetForgeBorder(passivePill, 1f, new Color(0.68f, 0.54f, 1.00f, 0.44f), 6f);
 
             float sharedMasteryPct = masterySnap.SharedTypeDamageBonusPct * 100f;

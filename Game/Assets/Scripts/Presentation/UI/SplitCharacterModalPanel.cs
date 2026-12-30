@@ -174,8 +174,10 @@ namespace PlanetDiscover.Presentation.UI
         private readonly HashSet<string> _selectedBatchPlacementIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _batchDeleteConfirmArmed;
         private float _batchDeleteConfirmArmedAt;
+        private bool _batchUseInProgress;
         private static Texture2D _cachedBatchCheckIconTex;
         private const float BatchDeleteConfirmTimeoutSeconds = 4.0f;
+        private const float BatchDeleteConfirmMinArmSeconds = 0.35f;
         private float _lastSkillNodeClickTime;
         private string _lastSkillNodeClickedId = "";
 
@@ -718,6 +720,12 @@ namespace PlanetDiscover.Presentation.UI
                 HandleSpeedStatModalInput(); // SplitCharacterModalPanel.SpeedStat.cs
                 return;
             }
+            if (_batchDeleteConfirmArmed && Time.unscaledTime - _batchDeleteConfirmArmedAt > BatchDeleteConfirmTimeoutSeconds)
+            {
+                DisarmBatchDeleteConfirm();
+                if (!IsItemContextMenuOpen && _activeTab == CharacterModalTab.Inventory)
+                    RebuildLeftContent();
+            }
             if (IsItemContextMenuOpen)
             {
                 if (DesktopInputRouter.WasCloseModalPressed())
@@ -731,12 +739,6 @@ namespace PlanetDiscover.Presentation.UI
                     HandleItemContextMenuHotkeyInput(kb);
                 }
                 return;
-            }
-            if (_batchDeleteConfirmArmed && Time.unscaledTime - _batchDeleteConfirmArmedAt > BatchDeleteConfirmTimeoutSeconds)
-            {
-                DisarmBatchDeleteConfirm();
-                if (_activeTab == CharacterModalTab.Inventory)
-                    RebuildLeftContent();
             }
             if (DesktopInputRouter.WasCloseModalPressed())
             {
@@ -5231,6 +5233,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildHeaderOrganicChip(out Label valueLabel)
         {
+            var lang = UiLang;
             Color organicAccent = CosmicTheme.Hex(0x4ADE80);
             var chip = new VisualElement { name = "header_organic_chip" };
             chip.style.flexDirection = FlexDirection.Row;
@@ -5242,7 +5245,7 @@ namespace PlanetDiscover.Presentation.UI
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
-            chip.tooltip = "Matéria Orgânica";
+            chip.tooltip = MultiLanguageTextCatalog.Translate("Matéria Orgânica", lang, "Organic Matter");
             CosmicSkin.Attach(chip, CosmicSurface.Badge, organicAccent).Chamfer = CosmicTheme.ChamferBadge;
 
             var orgIcon = CosmicUi.ResourceIcon(CosmicTheme.IconOrganic, 22f, organicAccent);
@@ -5250,7 +5253,9 @@ namespace PlanetDiscover.Presentation.UI
             orgIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(orgIcon);
 
-            valueLabel = new Label("0 Orgânicos") { name = "header_organic_label" };
+            valueLabel = new Label($"0 {MultiLanguageTextCatalog.Translate("Orgânicos", lang, "Organics")}") { name = "header_organic_label" };
+            if (lang != GameLanguage.BR)
+                valueLabel.userData = PreLocalizedText.Marker;
             valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -5264,6 +5269,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildHeaderMineralsChip(out Label valueLabel)
         {
+            var lang = UiLang;
             Color mineralAccent = CosmicTheme.Cyan;
             var chip = new VisualElement { name = "header_minerals_chip" };
             chip.style.flexDirection = FlexDirection.Row;
@@ -5275,7 +5281,7 @@ namespace PlanetDiscover.Presentation.UI
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
-            chip.tooltip = "Minerais";
+            chip.tooltip = MultiLanguageTextCatalog.Translate("Minerais", lang, "Minerals");
             CosmicSkin.Attach(chip, CosmicSurface.Badge, mineralAccent).Chamfer = CosmicTheme.ChamferBadge;
 
             var minIcon = CosmicUi.ResourceIcon(CosmicTheme.IconMinerals, 22f, mineralAccent);
@@ -5283,7 +5289,9 @@ namespace PlanetDiscover.Presentation.UI
             minIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(minIcon);
 
-            valueLabel = new Label("0 Minerais") { name = "header_minerals_label" };
+            valueLabel = new Label($"0 {MultiLanguageTextCatalog.Translate("Minerais", lang, "Minerals")}") { name = "header_minerals_label" };
+            if (lang != GameLanguage.BR)
+                valueLabel.userData = PreLocalizedText.Marker;
             valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -5297,6 +5305,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildHeaderCrystalsChip(out Label valueLabel)
         {
+            var lang = UiLang;
             Color crystalAccent = CosmicTheme.Hex(0xC27BFF);
             var chip = new VisualElement { name = "header_crystals_chip" };
             chip.style.flexDirection = FlexDirection.Row;
@@ -5308,7 +5317,10 @@ namespace PlanetDiscover.Presentation.UI
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
-            chip.tooltip = "Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)";
+            chip.tooltip = MultiLanguageTextCatalog.Translate(
+                "Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)",
+                lang,
+                "Star Dust — used to upgrade weapon levels (+0 → +17)");
             CosmicSkin.Attach(chip, CosmicSurface.Badge, crystalAccent).Chamfer = CosmicTheme.ChamferBadge;
 
             var crysIcon = CosmicUi.ResourceIcon(CosmicTheme.IconCrystalDust, 22f, crystalAccent);
@@ -5316,7 +5328,9 @@ namespace PlanetDiscover.Presentation.UI
             crysIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(crysIcon);
 
-            valueLabel = new Label("0 Pó de Estrela") { name = "header_crystals_label" };
+            valueLabel = new Label($"0 {MultiLanguageTextCatalog.Translate("Pó de Estrela", lang, "Star Dust")}") { name = "header_crystals_label" };
+            if (lang != GameLanguage.BR)
+                valueLabel.userData = PreLocalizedText.Marker;
             valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -5442,20 +5456,33 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _headerSovereignsLabel.text = $"{gold:N0} SOB";
             }
+            var lang = UiLang;
+            if (_headerOrganicChip != null)
+                _headerOrganicChip.tooltip = MultiLanguageTextCatalog.Translate("Matéria Orgânica", lang, "Organic Matter");
             if (_headerOrganicLabel != null)
             {
                 int organic = _session?.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
-                _headerOrganicLabel.text = $"{organic:N0} Orgânicos";
+                _headerOrganicLabel.text = $"{organic:N0} {MultiLanguageTextCatalog.Translate("Orgânicos", lang, "Organics")}";
+                _headerOrganicLabel.userData = lang != GameLanguage.BR ? PreLocalizedText.Marker : null;
             }
+            if (_headerMineralsChip != null)
+                _headerMineralsChip.tooltip = MultiLanguageTextCatalog.Translate("Minerais", lang, "Minerals");
             if (_headerMineralsLabel != null)
             {
                 int minerals = _session?.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
-                _headerMineralsLabel.text = $"{minerals:N0} Minerais";
+                _headerMineralsLabel.text = $"{minerals:N0} {MultiLanguageTextCatalog.Translate("Minerais", lang, "Minerals")}";
+                _headerMineralsLabel.userData = lang != GameLanguage.BR ? PreLocalizedText.Marker : null;
             }
+            if (_headerCrystalsChip != null)
+                _headerCrystalsChip.tooltip = MultiLanguageTextCatalog.Translate(
+                    "Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)",
+                    lang,
+                    "Star Dust — used to upgrade weapon levels (+0 → +17)");
             if (_headerCrystalsLabel != null)
             {
                 int crystalDust = _session != null ? _session.CrystalDust : 0;
-                _headerCrystalsLabel.text = $"{crystalDust:N0} Pó de Estrela";
+                _headerCrystalsLabel.text = $"{crystalDust:N0} {MultiLanguageTextCatalog.Translate("Pó de Estrela", lang, "Star Dust")}";
+                _headerCrystalsLabel.userData = lang != GameLanguage.BR ? PreLocalizedText.Marker : null;
             }
 
             bool showSkillHeaderBadges = _activeTab == CharacterModalTab.SkillTree;
@@ -5583,7 +5610,7 @@ namespace PlanetDiscover.Presentation.UI
                     bannerReserveH += 38f;
             }
             if (_inventoryMultiSelectMode)
-                bannerReserveH += 48f;
+                bannerReserveH += containerAvailableW < 520f ? 112f : (containerAvailableW < 860f ? 80f : 48f);
 
             var ribbon = BuildInventoryCompartmentAndFilterRibbon(containerAvailableW, out float ribbonReserveH);
             float totalReserveH = ribbonReserveH + bannerReserveH + 4f;
@@ -5976,6 +6003,7 @@ namespace PlanetDiscover.Presentation.UI
                         if (_inventoryMultiSelectMode || evt.ctrlKey || evt.commandKey)
                         {
                             evt.StopPropagation();
+                            HideHoverComparisonTooltip();
                             CloseItemContextMenu();
                             CloseInventoryTypeFilterMenu();
                             ToggleBatchPlacementSelection(capturedPlacement.PlacementId);
@@ -6173,34 +6201,42 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ExecuteBatchUseSelected()
         {
-            if (_inventory == null || _selectedBatchPlacementIds.Count == 0) return;
-            DisarmBatchDeleteConfirm();
-            var lang = UiLang;
-            var result = InventoryMultiSelectRules.ExecuteBatchUse(
-                _selectedBatchPlacementIds,
-                _inventory,
-                itemId =>
-                {
-                    bool ok = TryConsumeItem(itemId, out string msg);
-                    return (ok, msg);
-                });
+            if (_batchUseInProgress || _inventory == null || _selectedBatchPlacementIds.Count == 0) return;
+            _batchUseInProgress = true;
+            try
+            {
+                DisarmBatchDeleteConfirm();
+                var lang = UiLang;
+                var result = InventoryMultiSelectRules.ExecuteBatchUse(
+                    _selectedBatchPlacementIds,
+                    _inventory,
+                    (itemId, placementId) =>
+                    {
+                        bool ok = TryConsumeItemFromPlacement(itemId, placementId, out string msg);
+                        return (ok, msg);
+                    });
 
-            var session = ResolveSession();
-            if (result.PotionsUsed > 0 && session != null && ReferenceEquals(session.Inventory, _inventory))
-                session.NotifyWorldPotionUsed(result.PotionsUsed);
-            if (result.TotalUsed > 0)
-                NotifyUnitEquipmentChanged();
-            session?.NotifyStateChanged();
+                var session = ResolveSession();
+                if (result.PotionsUsed > 0 && session != null && ReferenceEquals(session.Inventory, _inventory))
+                    session.NotifyWorldPotionUsed(result.PotionsUsed, fireStateChanged: false);
+                if (result.TotalUsed > 0)
+                    NotifyUnitEquipmentChanged();
+                session?.NotifyStateChanged();
 
-            string toast = InventorySortFilterLocalization.GetBatchUseResultToast(result.TotalUsed, result.TotalSkipped, lang);
-            if (result.TotalUsed == 0 && !string.IsNullOrEmpty(result.LastBlockReason))
-                toast = $"{toast} — {result.LastBlockReason}";
-            _feedback?.ShowToast(
-                toast,
-                result.TotalUsed > 0 ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage,
-                result.TotalUsed > 0 ? 2.4f : 2.6f);
-            RefreshHeaderResourceIndicators();
-            RefreshActiveTabContent();
+                string toast = InventorySortFilterLocalization.GetBatchUseResultToast(result.TotalUsed, result.TotalSkipped, lang);
+                if ((result.TotalUsed == 0 || result.TotalSkipped > 0) && !string.IsNullOrEmpty(result.LastBlockReason))
+                    toast = $"{toast} — {result.LastBlockReason}";
+                _feedback?.ShowToast(
+                    toast,
+                    result.TotalUsed > 0 ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage,
+                    result.TotalUsed > 0 ? 2.4f : 2.6f);
+                RefreshHeaderResourceIndicators();
+                RefreshActiveTabContent();
+            }
+            finally
+            {
+                _batchUseInProgress = false;
+            }
         }
 
         private void ExecuteBatchDeleteSelected()
@@ -6213,6 +6249,8 @@ namespace PlanetDiscover.Presentation.UI
                 RebuildLeftContent();
                 return;
             }
+            if ((Time.unscaledTime - _batchDeleteConfirmArmedAt) < BatchDeleteConfirmMinArmSeconds)
+                return;
 
             DisarmBatchDeleteConfirm();
             var lang = UiLang;
@@ -6434,7 +6472,7 @@ namespace PlanetDiscover.Presentation.UI
                 clearBtn.style.fontSize = 10f;
                 clearBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
                 clearBtn.style.color = filterAccent;
-                clearBtn.style.backgroundColor = new Color(0.06f, 0.16f, 0.26f, 0.96f);
+                clearBtn.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.96f);
                 clearBtn.style.marginLeft = 8f;
                 clearBtn.style.marginTop = clearBtn.style.marginBottom = 0f;
                 clearBtn.style.paddingLeft = clearBtn.style.paddingRight = 8f;
@@ -7608,6 +7646,10 @@ namespace PlanetDiscover.Presentation.UI
             _itemContextBackdrop.BringToFront();
             _itemContextMenu.BringToFront();
             PlanetDiscover.Presentation.Input.UIInputBlocker.SetModalOpen(ItemContextMenuModalOwnerId, true);
+            var priorFocused = _overlay.panel?.focusController?.focusedElement;
+            if (priorFocused != null && priorFocused != _itemContextMenu)
+                priorFocused.Blur();
+            _itemContextMenu.Focus();
 
             PositionItemContextMenu(pointerPos);
         }
@@ -7646,11 +7688,17 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!found) return false;
 
+            if (entry.Button == null
+                || !entry.Button.enabledSelf
+                || !entry.Button.enabledInHierarchy
+                || !entry.Button.visible
+                || entry.Button.resolvedStyle.display == DisplayStyle.None)
+            {
+                return false;
+            }
+
             _subModalClosedFrame = Time.frameCount;
             PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer();
-            if (entry.Button != null && !entry.Button.enabledSelf)
-                return true;
-
             entry.InvokeAction?.Invoke();
             return true;
         }
@@ -7658,6 +7706,11 @@ namespace PlanetDiscover.Presentation.UI
         private void HandleItemContextMenuHotkeyInput(UnityEngine.InputSystem.Keyboard kb)
         {
             if (kb == null || _itemContextHotkeyActions.Count == 0) return;
+            if (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed
+                || kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed
+                || kb.leftAltKey.isPressed || kb.rightAltKey.isPressed)
+                return;
+
             for (int i = 0; i < ItemContextMenuDigitKeys.Length; i++)
             {
                 if (PlanetDiscover.Presentation.Input.GameInputBindings.KeyWasPressed(kb, ItemContextMenuDigitKeys[i]))
@@ -7672,6 +7725,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             _itemContextHotkeyActions.Clear();
             PlanetDiscover.Presentation.Input.UIInputBlocker.SetModalOpen(ItemContextMenuModalOwnerId, false);
+            if (_itemContextMenu != null && _overlay?.panel?.focusController?.focusedElement == _itemContextMenu)
+                _itemContextMenu.Blur();
             if (_itemContextBackdrop != null) _itemContextBackdrop.style.display = DisplayStyle.None;
             if (_itemContextMenu != null) _itemContextMenu.style.display = DisplayStyle.None;
             Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);
@@ -7700,6 +7755,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_itemContextMenu == null)
             {
                 _itemContextMenu = new VisualElement { name = "inventory_item_context_menu" };
+                _itemContextMenu.focusable = true;
+                _itemContextMenu.tabIndex = -1;
                 _itemContextMenu.style.position = Position.Absolute;
                 _itemContextMenu.style.width = ItemContextMenuWidthFor(1920f);
                 _itemContextMenu.style.minWidth = 360;
@@ -7743,9 +7800,13 @@ namespace PlanetDiscover.Presentation.UI
             return Mathf.Max(260f, overlayH - 32f);
         }
 
-        private static Button CreateCleanContextButton(string text, string variantClass, Action onClick, float height = 50f)
+        private Button CreateCleanContextButton(string text, string variantClass, Action onClick, float height = 50f)
         {
-            var b = new Button(() => onClick?.Invoke()) { text = string.Empty };
+            var b = new Button(() =>
+            {
+                if (!IsItemContextMenuOpen) return;
+                onClick?.Invoke();
+            }) { text = string.Empty };
             b.AddToClassList("pd-ctx-btn");
             if (!string.IsNullOrEmpty(variantClass))
                 b.AddToClassList(variantClass);
@@ -10350,7 +10411,7 @@ namespace PlanetDiscover.Presentation.UI
                     }) { text = $"○ #{idx + 1} +Engastar" };
                     addBtn.style.fontSize = 9;
                     addBtn.style.color = new Color(0.50f, 0.90f, 1f);
-                    addBtn.style.backgroundColor = new Color(0.06f, 0.14f, 0.22f, 0.85f);
+                    addBtn.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.90f);
                     SetBorderWidth(addBtn.style, 1);
                     SetBorderColor(addBtn.style, new Color(0.28f, 0.72f, 0.92f, 0.75f));
                     SetBorderRadius(addBtn.style, 4);
@@ -10517,6 +10578,28 @@ namespace PlanetDiscover.Presentation.UI
                 return ConsumableAndFoodRules.EatBuffFood(_unit, itemId, _inventory, out msg);
 
             return ConsumableAndFoodRules.UseMedicalItem(itemId, _unit, _backpack, _inventory, requireBackpackOnly: false, out msg);
+        }
+
+        private bool TryConsumeItemFromPlacement(string itemId, string placementId, out string msg)
+        {
+            if (_unit == null)
+            {
+                msg = "Nenhum herói selecionado.";
+                return false;
+            }
+            if (PotionBuffSystem.IsBuffPotion(itemId))
+                return PotionBuffSystem.DrinkBuffPotion(
+                    _unit, itemId, _backpack, _inventory, out msg,
+                    preferMainInventoryOverBackpack: true, preferredPlacementId: placementId);
+
+            var def = ItemCatalog.Get(itemId);
+            if (def != null && def.Category == ItemCategory.Food)
+                return ConsumableAndFoodRules.EatBuffFood(
+                    _unit, itemId, _inventory, out msg, preferredPlacementId: placementId);
+
+            return ConsumableAndFoodRules.UseMedicalItem(
+                itemId, _unit, _backpack, _inventory, requireBackpackOnly: false, out msg,
+                preferMainInventoryOverBackpack: true, preferredPlacementId: placementId);
         }
 
         private static string BuildItemShortBonusText(ItemDefinition def)

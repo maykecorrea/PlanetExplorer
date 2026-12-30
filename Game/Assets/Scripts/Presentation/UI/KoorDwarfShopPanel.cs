@@ -53,6 +53,7 @@ namespace PlanetDiscover.Presentation.UI
         private Button _tutorialSkipBtn;
         private int _tutorialStepIndex;
         private bool _isTutorialOpen;
+        private bool _tutorialCompletedThisOpen;
         private bool _suppressShopEventAdvance;
         private VisualElement _pendingTutorialGeoTarget;
         private bool _tutorialResyncScheduled;
@@ -69,6 +70,9 @@ namespace PlanetDiscover.Presentation.UI
         private Label _toastLabel;
         private float _toastRemainingSeconds;
         private bool _isOpen;
+
+        /// <summary>True somente se o tutorial da loja foi explicitamente concluido/pulado nesta abertura.</summary>
+        public bool TutorialCompletedDuringLastOpen => _tutorialCompletedThisOpen;
 
         public event Action<bool> OnShopTutorialCompleted;
         public event Action OnTradeCompleted;
@@ -117,6 +121,7 @@ namespace PlanetDiscover.Presentation.UI
             _overrideShop = shopOverride;
             _theme = themeOverride ?? UniversalShopThemeSpec.CreateKoorCavernDwarf();
             _onClosed = onClosed;
+            _tutorialCompletedThisOpen = false;
 
             EnsureUi();
             _isOpen = true;
@@ -220,6 +225,7 @@ namespace PlanetDiscover.Presentation.UI
             _toastLabel = null;
             _toastRemainingSeconds = 0f;
             _isTutorialOpen = false;
+            _tutorialCompletedThisOpen = false;
         }
 
         private void Update()
@@ -452,6 +458,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             bool newlyCompleted = _session?.Chapter01Trilogy != null &&
                                   _session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial();
+            if (_session?.Chapter01Trilogy != null && _session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted)
+                _tutorialCompletedThisOpen = true;
             OnShopTutorialCompleted?.Invoke(newlyCompleted);
         }
 

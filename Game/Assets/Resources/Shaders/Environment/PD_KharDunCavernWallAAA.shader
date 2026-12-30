@@ -223,8 +223,8 @@ Shader "PlanetDiscover/KharDun/CavernWallAAA"
                 float aoTopY = _FloorAOBaseY + max(_FloorAOHeight, 0.001);
                 half floorFactor = (half)smoothstep(_FloorAOBaseY, aoTopY, posWS.y);
                 half floorContact = saturate(floorFactor * lerp(0.86h, 1.12h, nMed));
-                half ao = lerp(1.0h - _FloorAOStrength, 1.0h, floorContact);
-                albedo *= lerp(1.0h - _FloorAOStrength * 0.40h, 1.0h, floorContact);
+                half ao = lerp(1.0h - _FloorAOStrength * 0.73h, 1.0h, floorContact);
+                albedo *= lerp(1.0h - _FloorAOStrength * 0.23h, 1.0h, floorContact);
 
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
 
@@ -263,7 +263,7 @@ Shader "PlanetDiscover/KharDun/CavernWallAAA"
             #endif
                 inputData.fogCoord = InitializeInputDataFog(float4(posWS, 1.0), input.fogFactor);
                 inputData.vertexLighting = half3(0.0h, 0.0h, 0.0h);
-                inputData.bakedGI = max(SampleSH(inputData.normalWS), _AmbientFloorColor.rgb * lerp(0.55h, 1.0h, ao));
+                inputData.bakedGI = max(SampleSH(inputData.normalWS), _AmbientFloorColor.rgb * lerp(0.78h, 1.0h, ao));
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 inputData.shadowMask = half4(1.0h, 1.0h, 1.0h, 1.0h);
 

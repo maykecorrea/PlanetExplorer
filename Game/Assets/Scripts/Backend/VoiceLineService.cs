@@ -36,6 +36,7 @@ namespace PlanetDiscover.Backend
         private float _voiceVolumeOverride = DefaultVoiceVolume;
         private bool _hasVoiceVolumeOverride;
         private int _playbackGeneration;
+        private bool _currentClipUsesSfxVolume;
 
         public float SfxVolume
         {
@@ -195,7 +196,7 @@ namespace PlanetDiscover.Backend
         {
             _hasSfxVolumeOverride = true;
             _sfxVolumeOverride = Mathf.Clamp01(volume);
-            if (_voiceSource != null)
+            if (_voiceSource != null && _currentClipUsesSfxVolume && _voiceSource.isPlaying)
                 _voiceSource.volume = _sfxVolumeOverride;
         }
 
@@ -203,20 +204,21 @@ namespace PlanetDiscover.Backend
         {
             _hasVoiceVolumeOverride = true;
             _voiceVolumeOverride = Mathf.Clamp01(volume);
-            if (_voiceSource != null)
+            if (_voiceSource != null && !(_currentClipUsesSfxVolume && _voiceSource.isPlaying))
                 _voiceSource.volume = _voiceVolumeOverride;
         }
 
         public void SyncVolumeFromSettings()
         {
             _hasVoiceVolumeOverride = false;
-            if (_voiceSource != null)
+            if (_voiceSource != null && !(_currentClipUsesSfxVolume && _voiceSource.isPlaying))
                 _voiceSource.volume = VoiceVolume;
         }
 
         public void Stop()
         {
             _playbackGeneration++;
+            _currentClipUsesSfxVolume = false;
             if (_voiceSource != null && _voiceSource.isPlaying)
                 _voiceSource.Stop();
         }
@@ -244,7 +246,7 @@ namespace PlanetDiscover.Backend
             LastPlayedResourceKey = clipKey;
             LastPlayedText = text;
             OnVoiceLineTriggered?.Invoke(language, clipKey, text);
-            PlayLineInternal("hero_captain", text, clipKey, SfxVolume, onComplete);
+            PlayLineInternal("hero_captain", text, clipKey, SfxVolume, onComplete, usesSfxVolume: true);
         }
 
         public void PlayLine(string characterId, string text, string resourceClipKey = null, Action<bool, string> onComplete = null)
@@ -263,6 +265,7 @@ namespace PlanetDiscover.Backend
             if (localClip == null) return false;
             LastPlayedResourceKey = resourceClipKey;
             LastResolvedCharacterId = "enemy_boss";
+            _currentClipUsesSfxVolume = false;
             PlayClip(localClip, volumeOverride ?? VoiceVolume);
             return true;
         }
@@ -313,7 +316,7 @@ namespace PlanetDiscover.Backend
                 ?? Resources.Load<AudioClip>("Audio/KharDun/" + key);
         }
 
-        private void PlayLineInternal(string characterId, string text, string resourceClipKey, float volume, Action<bool, string> onComplete)
+        private void PlayLineInternal(string characterId, string text, string resourceClipKey, float volume, Action<bool, string> onComplete, bool usesSfxVolume = false)
         {
             EnsureAudioSource();
             int generation = ++_playbackGeneration;
@@ -333,6 +336,15 @@ namespace PlanetDiscover.Backend
                 var localClip = LoadDropInVoiceClip(resourceClipKey);
                 if (localClip != null)
                 {
+                    if (volume <= 0.001f)
+                    {
+                        if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop();
+                        _currentClipUsesSfxVolume = false;
+                        LastAppliedVolume = 0f;
+                        onComplete?.Invoke(false, "Muted");
+                        return;
+                    }
+                    _currentClipUsesSfxVolume = usesSfxVolume;
                     PlayClip(localClip, volume);
                     onComplete?.Invoke(true, "Resources");
                     return;
@@ -349,6 +361,15 @@ namespace PlanetDiscover.Backend
             string cacheKey = $"{resolvedId}::{spokenText}";
             if (_clipCache.TryGetValue(cacheKey, out var cached) && cached != null)
             {
+                if (volume <= 0.001f)
+                {
+                    if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop();
+                    _currentClipUsesSfxVolume = false;
+                    LastAppliedVolume = 0f;
+                    onComplete?.Invoke(false, "Muted");
+                    return;
+                }
+                _currentClipUsesSfxVolume = usesSfxVolume;
                 PlayClip(cached, volume);
                 onComplete?.Invoke(true, "MemoryCache");
                 return;
@@ -357,6 +378,7 @@ namespace PlanetDiscover.Backend
             if (volume <= 0.001f)
             {
                 if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop();
+                _currentClipUsesSfxVolume = false;
                 LastAppliedVolume = 0f;
                 onComplete?.Invoke(false, "Muted");
                 return;
@@ -368,7 +390,7 @@ namespace PlanetDiscover.Backend
                 return;
             }
 
-            StartCoroutine(RequestAndPlayCoroutine(resolvedId, spokenText, cacheKey, volume, generation, onComplete));
+            StartCoroutine(RequestAndPlayCoroutine(resolvedId, spokenText, cacheKey, volume, generation, usesSfxVolume, onComplete));
         }
 
         private void PlayClip(AudioClip clip, float volume)
@@ -384,7 +406,7 @@ namespace PlanetDiscover.Backend
             _voiceSource.Play();
         }
 
-        private IEnumerator RequestAndPlayCoroutine(string characterId, string text, string cacheKey, float volume, int generation, Action<bool, string> onComplete)
+        private IEnumerator RequestAndPlayCoroutine(string characterId, string text, string cacheKey, float volume, int generation, bool usesSfxVolume, Action<bool, string> onComplete)
         {
             var payload = new VoiceSpeakRequest
             {
@@ -424,6 +446,7 @@ namespace PlanetDiscover.Backend
                     yield break;
                 }
 
+                _currentClipUsesSfxVolume = usesSfxVolume;
                 PlayClip(clip, volume);
                 onComplete?.Invoke(true, "ElevenLabsServer");
             }

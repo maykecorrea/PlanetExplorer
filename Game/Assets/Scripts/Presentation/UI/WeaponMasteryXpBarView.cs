@@ -143,7 +143,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.paddingRight = compact ? 8 : 11;
             card.style.paddingTop = compact ? 6 : 8;
             card.style.paddingBottom = compact ? 6 : 8;
-            card.style.backgroundColor = new Color(0.025f, 0.045f, 0.092f, 0.94f);
+            card.style.backgroundColor = new Color(0.044f, 0.044f, 0.044f, 0.94f);
             card.style.borderTopWidth = 1.2f;
             card.style.borderBottomWidth = 1.2f;
             card.style.borderLeftWidth = 3f;
@@ -184,7 +184,7 @@ namespace PlanetDiscover.Presentation.UI
             rightPill.style.fontSize = compact ? 9.5f : 10.5f;
             rightPill.style.unityFontStyleAndWeight = FontStyle.Bold;
             rightPill.style.color = new Color(1.00f, 0.90f, 0.46f, 1f);
-            rightPill.style.backgroundColor = new Color(0.08f, 0.11f, 0.20f, 0.92f);
+            rightPill.style.backgroundColor = new Color(0.110f, 0.110f, 0.110f, 0.92f);
             rightPill.style.paddingLeft = 6;
             rightPill.style.paddingRight = 6;
             rightPill.style.paddingTop = 2;
@@ -316,7 +316,7 @@ namespace PlanetDiscover.Presentation.UI
             track.style.overflow = Overflow.Hidden;
             track.style.justifyContent = Justify.Center;
             track.style.alignItems = Align.Center;
-            track.style.backgroundColor = new Color(0.016f, 0.026f, 0.056f, 0.98f);
+            track.style.backgroundColor = new Color(0.026f, 0.026f, 0.026f, 0.98f);
             track.style.borderTopWidth = showCornerBevels ? 1.2f : 1f;
             track.style.borderBottomWidth = showCornerBevels ? 1.2f : 1f;
             track.style.borderLeftWidth = showCornerBevels ? 1.2f : 1f;

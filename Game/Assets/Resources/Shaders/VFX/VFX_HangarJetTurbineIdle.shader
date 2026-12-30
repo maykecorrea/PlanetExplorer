@@ -206,7 +206,12 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 float3 n = normalize(IN.normalWS);
                 float3 v = normalize(IN.viewDirWS);
                 half facing = saturate((half)abs(dot(n, v)));
-                half radialSoft = pow(max(facing, 0.0001h), max(1.0h, _FresnelPower));
+                // Exhaust axis is -Z in object space; non-uniform (r, r, plumeLen) scaling crushes inverse-transpose n.z near 0 deg aft.
+                float3 axisWS = TransformObjectToWorldDir(float3(0.0, 0.0, -1.0), true);
+                half axisAlign = saturate((half)abs(dot(axisWS, v)));
+                half aftCone = (half)smoothstep(0.18, 0.92, axisAlign);
+                half softFresnel = max(0.85h, _FresnelPower * 0.72h);
+                half radialSoft = pow(max(facing, 0.0001h), softFresnel);
 
                 float axial = saturate(IN.uv.y); // 0 = nozzle throat inside bell, 1 = exhaust tip
                 float isCombustion = (_FlameStyle < 1.5 || _FlameStyle > 3.5) ? 1.0 : 0.35;
@@ -226,6 +231,10 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 half n2Eff = lerp(n2, (half)(1.0 - trigTurb), flatNoise);
                 half turb = saturate(lerp(n1 * 0.54h + n2 * 0.62h, (half)(0.30 + 0.70 * trigTurb), flatNoise));
 
+                half axialFill = aftCone * (half)(0.68 - 0.30 * axial) * (0.70h + 0.30h * turb);
+                half radialSoftEff = saturate(radialSoft + axialFill * (1.0h - 0.45h * radialSoft));
+                half facingEff = max(facing, aftCone * (half)(0.80 - 0.24 * axial));
+
                 // Helical ion plasma ribbons along the plume cone
                 float tonguePhase = (IN.uv.x * 3.0 + axial * 1.65) * 6.2831853 - t * (7.5 + 4.0 * isCombustion) + (n1Eff - 0.5) * 2.4;
                 float tonguePhaseB = (IN.uv.x * 4.0 - axial * 2.45) * 6.2831853 - t * (10.5 + 5.0 * isCombustion) - (n2Eff - 0.5) * 2.1;
@@ -241,7 +250,7 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 float machFreq = _MachCount;
                 float machWaveRaw = cos(axial * machFreq * 6.2831853 - t * 6.8) * 0.5 + 0.5;
                 half machEnvelope = (half)((1.0 - smoothstep(0.18, 0.86, axial)) * smoothstep(0.08, 0.20, axial));
-                half machDiamond = pow(max((half)machWaveRaw, 0.0001h), 6.2h) * pow(max(facing, 0.0001h), 2.8h) * machEnvelope;
+                half machDiamond = pow(max((half)machWaveRaw, 0.0001h), 5.2h) * pow(max(facingEff, 0.0001h), 2.0h) * machEnvelope;
                 half3 machTint = lerp(_MachColor.rgb, _CoreColor.rgb, saturate((half)axial * 0.55h + 0.15h));
 
                 // Extra voltaic arc filaments for lightning-lance style (FlameStyle == 3)
@@ -253,8 +262,8 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 }
 
                 // Sapphire wake -> electric cyan mid -> icy-blue core & Mach diamonds
-                half coreMask = pow(max(facing, 0.0001h), 2.85h) * pow(max(saturate(1.0h - (half)axial * 1.18h), 0.0001h), 1.38h);
-                half throatGlow = pow(max(facing, 0.0001h), 2.0h) * exp(-(half)axial * 5.0h) * nozzleEntry;
+                half coreMask = pow(max(facingEff, 0.0001h), 2.25h) * pow(max(saturate(1.0h - (half)axial * 1.18h), 0.0001h), 1.38h);
+                half throatGlow = pow(max(facingEff, 0.0001h), 1.65h) * exp(-(half)axial * 4.2h) * nozzleEntry;
                 half3 bodyHue = lerp(_OuterColor.rgb, _WakeColor.rgb, (half)smoothstep(0.14, 0.90, axial + (0.35 - turb * 0.35)));
 
                 half3 rgb = bodyHue * (0.38h + 0.88h * turb + tongue * 0.66h);
@@ -262,7 +271,7 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 rgb += machTint * (machDiamond * 1.50h);
                 rgb *= (half)(breath * _IdleIntensity);
 
-                half alpha = saturate((radialSoft * (0.32h + 0.58h * turb + tongue * 0.30h) + machDiamond * 0.44h + throatGlow * 0.30h + voltaicCrack * 0.40h)
+                half alpha = saturate((radialSoftEff * (0.38h + 0.58h * turb + tongue * 0.30h) + machDiamond * 0.50h + throatGlow * 0.36h + voltaicCrack * 0.40h)
                                       * axialMask * _Alpha * IN.color.a);
                 return half4(rgb * IN.color.rgb, alpha);
             }
@@ -272,9 +281,15 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 float3 n = normalize(IN.normalWS);
                 float3 v = normalize(IN.viewDirWS);
                 half facing = saturate((half)abs(dot(n, v)));
-                half radialSoft = pow(max(facing, 0.0001h), max(1.0h, _FresnelPower));
+                float3 axisWS = TransformObjectToWorldDir(float3(0.0, 0.0, -1.0), true);
+                half axisAlign = saturate((half)abs(dot(axisWS, v)));
+                half aftCone = (half)smoothstep(0.18, 0.92, axisAlign);
+                half softFresnel = max(0.85h, _FresnelPower * 0.72h);
+                half radialSoft = pow(max(facing, 0.0001h), softFresnel);
 
                 float axial = saturate(IN.uv.y);
+                half axialHaze = aftCone * (half)(0.66 - 0.24 * axial);
+                half radialSoftEff = saturate(radialSoft + axialHaze * (1.0h - 0.45h * radialSoft));
                 float2 uv1 = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + sin(t * 2.6 + axial * 4.8) * 0.09, axial * 1.9 - t * (_SpinSpeed * 0.85)), _NoiseTex);
                 float2 uv2 = TRANSFORM_TEX(float2(IN.uv.x * 4.0 - cos(t * 2.1 + axial * 6.5) * 0.07, axial * 2.9 - t * (_SpinSpeed * 1.25)), _NoiseTex);
                 half w1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv1).r;
@@ -291,11 +306,11 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 half band = (half)(sin(axial * 19.0 - t * 9.5 + w1Eff * 5.2) * 0.5 + 0.5);
                 half entry = (half)smoothstep(0.0, 0.18, axial);
                 half tail = pow(max(saturate(1.0h - (half)axial), 0.0001h), 1.55h);
-                half mask = radialSoft * entry * tail;
+                half mask = radialSoftEff * entry * tail;
 
                 half3 hazeTint = lerp(_WakeColor.rgb * 0.88h, lerp(_OuterColor.rgb, _CoreColor.rgb, 0.30h), band);
-                half3 rgb = hazeTint * (0.24h + 0.68h * ripple) * (half)_IdleIntensity;
-                half alpha = saturate(mask * (0.12h + 0.24h * ripple) * _Alpha * IN.color.a);
+                half3 rgb = hazeTint * (0.28h + 0.72h * ripple) * (half)_IdleIntensity;
+                half alpha = saturate(mask * (0.34h + 0.42h * ripple) * _Alpha * IN.color.a);
                 return half4(rgb * IN.color.rgb, alpha);
             }
 

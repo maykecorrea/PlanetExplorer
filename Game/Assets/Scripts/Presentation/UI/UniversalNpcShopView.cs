@@ -50,6 +50,21 @@ namespace PlanetDiscover.Presentation.UI
         public string AffinityBarFillPath = "Textures/UI/Shop/shop_affinity_bar_fill";
         public string InspectorBoxFramePath = "Textures/UI/Shop/shop_inspector_box";
 
+        // Recorte 9-slice opcional (ativo quando SliceScale > 0f) e margem segura da moldura perimetral
+        public int PerimeterSliceLeft;
+        public int PerimeterSliceRight;
+        public int PerimeterSliceTop;
+        public int PerimeterSliceBottom;
+        public float PerimeterSliceScale;
+        public float PerimeterContentPaddingHorizontal = 12f;
+        public float PerimeterContentPaddingVertical = 12f;
+
+        public int TabBannerSliceLeft;
+        public int TabBannerSliceRight;
+        public int TabBannerSliceTop;
+        public int TabBannerSliceBottom;
+        public float TabBannerSliceScale;
+
         // Paleta de destaque personalizável por vendedor (padrão = bronze antigo + ciano cósmico)
         public Color AccentCyan = new Color(0.32f, 0.94f, 0.98f, 1f);
         public Color AccentGold = new Color(0.96f, 0.81f, 0.42f, 1f);
@@ -231,8 +246,20 @@ namespace PlanetDiscover.Presentation.UI
                 SellMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_sell",
                 CloseMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_close",
                 SquareButtonFramePath = string.Empty,
+                PerimeterSliceLeft = 192,
+                PerimeterSliceRight = 192,
+                PerimeterSliceTop = 112,
+                PerimeterSliceBottom = 112,
+                PerimeterSliceScale = 0.42f,
+                PerimeterContentPaddingHorizontal = 32f,
+                PerimeterContentPaddingVertical = 28f,
+                TabBannerSliceLeft = 128,
+                TabBannerSliceRight = 128,
+                TabBannerSliceTop = 38,
+                TabBannerSliceBottom = 38,
+                TabBannerSliceScale = 0.24f,
                 AccentGold = new Color(0.95f, 0.80f, 0.45f, 1f),
-                AccentCyan = new Color(0.42f, 0.90f, 0.94f, 1f),
+                AccentCyan = new Color(0.98f, 0.86f, 0.54f, 1f),
                 BronzeBorder = new Color(0.56f, 0.46f, 0.28f, 0.88f),
                 BackdropTint = new Color(0f, 0f, 0f, 0.96f),
                 CardBg = new Color(0.028f, 0.028f, 0.028f, 0.90f),
@@ -377,8 +404,20 @@ namespace PlanetDiscover.Presentation.UI
                 SellMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_sell",
                 CloseMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_close",
                 SquareButtonFramePath = string.Empty,
+                PerimeterSliceLeft = 192,
+                PerimeterSliceRight = 192,
+                PerimeterSliceTop = 112,
+                PerimeterSliceBottom = 112,
+                PerimeterSliceScale = 0.42f,
+                PerimeterContentPaddingHorizontal = 32f,
+                PerimeterContentPaddingVertical = 28f,
+                TabBannerSliceLeft = 128,
+                TabBannerSliceRight = 128,
+                TabBannerSliceTop = 38,
+                TabBannerSliceBottom = 38,
+                TabBannerSliceScale = 0.24f,
                 AccentGold = new Color(0.95f, 0.80f, 0.45f, 1f),
-                AccentCyan = new Color(0.42f, 0.90f, 0.94f, 1f),
+                AccentCyan = new Color(0.98f, 0.86f, 0.54f, 1f),
                 BronzeBorder = new Color(0.56f, 0.46f, 0.28f, 0.88f),
                 BackdropTint = new Color(0f, 0f, 0f, 0.96f),
                 CardBg = new Color(0.028f, 0.028f, 0.028f, 0.90f),
@@ -673,10 +712,12 @@ namespace PlanetDiscover.Presentation.UI
             _rootContainer.style.height = Length.Percent(100);
             _rootContainer.style.flexDirection = FlexDirection.Row;
             _rootContainer.style.alignItems = Align.Stretch;
-            _rootContainer.style.paddingLeft = 12;
-            _rootContainer.style.paddingRight = 12;
-            _rootContainer.style.paddingTop = 12;
-            _rootContainer.style.paddingBottom = 12;
+            float padH = _theme.PerimeterContentPaddingHorizontal > 0f ? _theme.PerimeterContentPaddingHorizontal : 12f;
+            float padV = _theme.PerimeterContentPaddingVertical > 0f ? _theme.PerimeterContentPaddingVertical : 12f;
+            _rootContainer.style.paddingLeft = padH;
+            _rootContainer.style.paddingRight = padH;
+            _rootContainer.style.paddingTop = padV;
+            _rootContainer.style.paddingBottom = padV;
             _rootContainer.style.backgroundColor = _theme.BackdropTint;
             _rootContainer.style.overflow = Overflow.Hidden;
             SetRadius(_rootContainer, 10f);
@@ -696,9 +737,10 @@ namespace PlanetDiscover.Presentation.UI
                 _rootContainer.Add(scrim);
             }
 
-            // Camada 1: Moldura perimetral dourada ornamentada com losango inferior
+            // Camada 1: Moldura perimetral (9-slice é adicionado acima das colunas ao final de BuildSkeleton; legado usa StretchToFill atrás)
             var perimTex = LoadTex(_theme.PerimeterFrameResourcePath);
-            if (perimTex != null)
+            bool useSlicedPerimeter = perimTex != null && _theme.PerimeterSliceScale > 0f;
+            if (perimTex != null && !useSlicedPerimeter)
             {
                 var perimImg = new Image { image = perimTex, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
                 StretchFill(perimImg);
@@ -718,7 +760,7 @@ namespace PlanetDiscover.Presentation.UI
             _leftColumn.style.justifyContent = Justify.FlexStart;
             _leftColumn.style.alignItems = Align.Stretch;
             _leftColumn.style.marginRight = 10;
-            _leftColumn.style.paddingTop = 58;
+            _leftColumn.style.paddingTop = useSlicedPerimeter ? Mathf.Max(12f, 58f - padV) : 58f;
             _leftColumn.style.paddingLeft = 10;
             _leftColumn.style.paddingRight = 4;
 
@@ -744,7 +786,7 @@ namespace PlanetDiscover.Presentation.UI
             vendorNameLbl.style.letterSpacing = 1.8f;
             vendorNameLbl.style.whiteSpace = WhiteSpace.Normal;
             vendorNameLbl.style.unityTextOutlineWidth = 1.1f;
-            vendorNameLbl.style.unityTextOutlineColor = new Color(0.03f, 0.04f, 0.08f, 1f);
+            vendorNameLbl.style.unityTextOutlineColor = new Color(0.04f, 0.035f, 0.025f, 1f);
             vendorNameLbl.style.textShadow = new TextShadow
             {
                 offset = new Vector2(0f, 1.5f),
@@ -754,7 +796,7 @@ namespace PlanetDiscover.Presentation.UI
             vendorNameLbl.style.marginBottom = 4;
             vendorHeaderCard.Add(vendorNameLbl);
 
-            // Divisor ornamental ouro + ciano com losango central
+            // Divisor ornamental ouro + âmbar com losango central
             var vendorOrnament = new VisualElement { pickingMode = PickingMode.Ignore };
             vendorOrnament.style.flexDirection = FlexDirection.Row;
             vendorOrnament.style.alignItems = Align.Center;
@@ -768,7 +810,7 @@ namespace PlanetDiscover.Presentation.UI
             ruleL.style.backgroundColor = new Color(0.92f, 0.76f, 0.38f, 0.56f);
             var beamL = new VisualElement { pickingMode = PickingMode.Ignore };
             beamL.style.width = 24; beamL.style.height = 1.5f;
-            beamL.style.backgroundColor = new Color(0.36f, 0.90f, 1.00f, 0.72f);
+            beamL.style.backgroundColor = new Color(0.88f, 0.72f, 0.36f, 0.78f);
             var gemDot = new VisualElement { pickingMode = PickingMode.Ignore };
             gemDot.style.width = 5; gemDot.style.height = 5;
             gemDot.style.marginLeft = 6; gemDot.style.marginRight = 6;
@@ -776,7 +818,7 @@ namespace PlanetDiscover.Presentation.UI
             gemDot.style.backgroundColor = new Color(1.00f, 0.90f, 0.56f, 1f);
             var beamR = new VisualElement { pickingMode = PickingMode.Ignore };
             beamR.style.width = 24; beamR.style.height = 1.5f;
-            beamR.style.backgroundColor = new Color(0.36f, 0.90f, 1.00f, 0.72f);
+            beamR.style.backgroundColor = new Color(0.88f, 0.72f, 0.36f, 0.78f);
             var ruleR = new VisualElement { pickingMode = PickingMode.Ignore };
             ruleR.style.flexGrow = 1; ruleR.style.height = 1;
             ruleR.style.backgroundColor = new Color(0.92f, 0.76f, 0.38f, 0.56f);
@@ -785,7 +827,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var vendorSubLbl = ShopUi.MakeLabel(
                 _theme.StringsAlreadyLocalized ? _theme.VendorSubtitle : ShopText.Data(_theme.VendorSubtitle),
-                11.5f, new Color(0.88f, 0.91f, 0.96f, 1f), true, TextAnchor.MiddleCenter);
+                11.5f, new Color(0.92f, 0.89f, 0.82f, 1f), true, TextAnchor.MiddleCenter);
             if (bodyFont != null)
                 vendorSubLbl.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(bodyFont));
             vendorSubLbl.style.letterSpacing = 0.9f;
@@ -893,7 +935,7 @@ namespace PlanetDiscover.Presentation.UI
             _affinityLabel.style.flexShrink = 1;
             _affinityLabel.style.minWidth = 0;
             _affinityLabel.style.marginRight = 4;
-            _affinityXpLabel = ShopUi.MakeLabel(string.Empty, 9.8f, new Color(0.84f, 0.90f, 0.96f), true, TextAnchor.MiddleRight);
+            _affinityXpLabel = ShopUi.MakeLabel(string.Empty, 9.8f, new Color(0.92f, 0.87f, 0.74f), true, TextAnchor.MiddleRight);
             _affinityXpLabel.style.flexShrink = 0;
             affinityHead.Add(_affinityLabel);
             affinityHead.Add(_affinityXpLabel);
@@ -947,7 +989,7 @@ namespace PlanetDiscover.Presentation.UI
             affinityTrack.Add(fillWell);
             _balanceAndAffinityBox.Add(affinityTrack);
 
-            _affinityHintLabel = ShopUi.MakeLabel(string.Empty, 9.8f, new Color(0.76f, 0.82f, 0.88f), false, TextAnchor.MiddleCenter);
+            _affinityHintLabel = ShopUi.MakeLabel(string.Empty, 9.8f, new Color(0.82f, 0.78f, 0.70f), false, TextAnchor.MiddleCenter);
             _affinityHintLabel.style.flexShrink = 0;
             _affinityHintLabel.style.whiteSpace = WhiteSpace.Normal;
             _affinityHintLabel.style.minWidth = 0;
@@ -1210,6 +1252,21 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.Add(inspectorWrap);
 
             _rootContainer.Add(rightCol);
+
+            if (useSlicedPerimeter)
+            {
+                var perimOverlay = new VisualElement { name = "ShopPerimeterFrameOverlay", pickingMode = PickingMode.Ignore };
+                StretchFill(perimOverlay);
+                perimOverlay.style.backgroundImage = new StyleBackground(perimTex);
+                perimOverlay.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+                perimOverlay.style.unitySliceLeft = _theme.PerimeterSliceLeft;
+                perimOverlay.style.unitySliceRight = _theme.PerimeterSliceRight;
+                perimOverlay.style.unitySliceTop = _theme.PerimeterSliceTop;
+                perimOverlay.style.unitySliceBottom = _theme.PerimeterSliceBottom;
+                perimOverlay.style.unitySliceScale = _theme.PerimeterSliceScale;
+                _rootContainer.Add(perimOverlay);
+            }
+
             _host.Add(_rootContainer);
         }
 
@@ -1317,10 +1374,19 @@ namespace PlanetDiscover.Presentation.UI
             bannerWrap.style.bottom = compactHeight ? 4 : 6;
 
             var bannerTex = LoadTex(isActive ? _theme.TabBannerActivePath : _theme.TabBannerInactivePath);
-            Image bannerImg = null;
-            if (bannerTex != null)
+            if (bannerTex != null && _theme.TabBannerSliceScale > 0f)
             {
-                bannerImg = new Image { image = bannerTex, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
+                bannerWrap.style.backgroundImage = new StyleBackground(bannerTex);
+                bannerWrap.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+                bannerWrap.style.unitySliceLeft = _theme.TabBannerSliceLeft;
+                bannerWrap.style.unitySliceRight = _theme.TabBannerSliceRight;
+                bannerWrap.style.unitySliceTop = _theme.TabBannerSliceTop;
+                bannerWrap.style.unitySliceBottom = _theme.TabBannerSliceBottom;
+                bannerWrap.style.unitySliceScale = _theme.TabBannerSliceScale;
+            }
+            else if (bannerTex != null)
+            {
+                var bannerImg = new Image { image = bannerTex, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
                 StretchFill(bannerImg);
                 bannerWrap.Add(bannerImg);
             }
@@ -1612,7 +1678,7 @@ namespace PlanetDiscover.Presentation.UI
                 emptyBox.style.paddingLeft = 16;
                 emptyBox.style.paddingRight = 16;
                 emptyBox.style.alignItems = Align.Center;
-                var emptyLbl = ShopUi.MakeLabel(ShopText.EmptyList(_activeMode), 14f, new Color(0.68f, 0.70f, 0.74f), false, TextAnchor.MiddleCenter);
+                var emptyLbl = ShopUi.MakeLabel(ShopText.EmptyList(_activeMode), 14f, new Color(0.76f, 0.73f, 0.68f), false, TextAnchor.MiddleCenter);
                 emptyLbl.style.whiteSpace = WhiteSpace.Normal;
                 emptyLbl.style.minWidth = 0;
                 emptyBox.Add(emptyLbl);
@@ -1750,7 +1816,7 @@ namespace PlanetDiscover.Presentation.UI
             pillRow.Add(BuildRarityPill(row.Rarity, row.Definition));
             if (row.Mode == ShopModeTab.Buy && owned > 0)
             {
-                var ownedLbl = ShopUi.MakeLabel(ShopText.OwnedChip(owned), 11.5f, new Color(0.45f, 0.92f, 1.0f));
+                var ownedLbl = ShopUi.MakeLabel(ShopText.OwnedChip(owned), 11.5f, new Color(0.94f, 0.82f, 0.50f));
                 ownedLbl.style.marginLeft = 8;
                 pillRow.Add(ownedLbl);
             }
@@ -1836,7 +1902,7 @@ namespace PlanetDiscover.Presentation.UI
             priceCol.Add(priceLine);
 
             var noteLbl = ShopUi.MakeLabel(FormatPriceNote(row, shop), 11.5f,
-                row.HasPriceDiscount ? _theme.AccentCyan : (row.HasPriceMarkup ? new Color(0.94f, 0.76f, 0.44f) : new Color(0.70f, 0.76f, 0.80f)));
+                row.HasPriceDiscount ? _theme.AccentCyan : (row.HasPriceMarkup ? new Color(0.94f, 0.76f, 0.44f) : new Color(0.78f, 0.74f, 0.66f)));
             noteLbl.style.whiteSpace = WhiteSpace.Normal;
             noteLbl.style.flexShrink = 1;
             noteLbl.style.minWidth = 0;
@@ -2095,7 +2161,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!enabled)
             {
                 c.QtyBox.style.backgroundColor = new Color(0f, 0f, 0f, 0.65f);
-                SetBorder(c.QtyBox, 1f, new Color(0.35f, 0.42f, 0.48f, 0.25f));
+                SetBorder(c.QtyBox, 1f, new Color(0.44f, 0.40f, 0.34f, 0.30f));
                 return;
             }
             if (c.QtyFocused)
@@ -2111,7 +2177,7 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 c.QtyBox.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
-                SetBorder(c.QtyBox, 1.2f, new Color(0.42f, 0.62f, 0.68f, 0.48f));
+                SetBorder(c.QtyBox, 1.2f, new Color(0.72f, 0.59f, 0.34f, 0.54f));
             }
         }
 
@@ -2457,7 +2523,7 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     ShopUi.SetText(_affinityLabel, ShopText.AffinityTitle(lv));
-                    _affinityLabel.style.color = new Color(0.82f, 0.87f, 0.94f);
+                    _affinityLabel.style.color = new Color(0.92f, 0.87f, 0.76f);
                     float into = shop != null ? shop.AffinityXpIntoLevel : 0f;
                     float span = shop != null ? shop.AffinityXpSpanForNextLevel : 100f;
                     ShopUi.SetText(_affinityXpLabel, MerchantAffinityRules.FormatXp(into, pt) + " / " + ShopLayoutMath.FormatAmount(Mathf.RoundToInt(span), pt) + " XP");
@@ -2665,7 +2731,7 @@ namespace PlanetDiscover.Presentation.UI
                 hintWrap.style.paddingRight = 16;
                 hintWrap.style.alignItems = Align.Center;
                 hintWrap.style.justifyContent = Justify.Center;
-                var hint = ShopUi.MakeLabel(ShopText.InspectorHint, 13.5f, new Color(0.66f, 0.70f, 0.74f), false, TextAnchor.MiddleCenter);
+                var hint = ShopUi.MakeLabel(ShopText.InspectorHint, 13.5f, new Color(0.76f, 0.73f, 0.66f), false, TextAnchor.MiddleCenter);
                 hint.style.width = Length.Percent(100);
                 hint.style.minWidth = 0;
                 hint.style.whiteSpace = WhiteSpace.Normal;
@@ -2738,11 +2804,11 @@ namespace PlanetDiscover.Presentation.UI
                 if (def != null)
                 {
                     float displayWeight = (def.IsHistorical || HistoricalItemRules.IsPet(def)) ? 0f : def.Weight;
-                    var wLbl = ShopUi.MakeLabel(ShopText.Weight(displayWeight), 11.5f, new Color(0.75f, 0.80f, 0.86f));
+                    var wLbl = ShopUi.MakeLabel(ShopText.Weight(displayWeight), 11.5f, new Color(0.84f, 0.80f, 0.72f));
                     wLbl.style.marginRight = 8;
                     badgeRow.Add(wLbl);
                 }
-                badgeRow.Add(ShopUi.MakeLabel(ShopText.OwnedChip(ownedQty), 11.5f, new Color(0.45f, 0.92f, 1.0f), true));
+                badgeRow.Add(ShopUi.MakeLabel(ShopText.OwnedChip(ownedQty), 11.5f, new Color(0.94f, 0.82f, 0.50f), true));
                 topSection.Add(badgeRow);
             }
             else
@@ -2791,11 +2857,11 @@ namespace PlanetDiscover.Presentation.UI
                 if (def != null)
                 {
                     float displayWeight = (def.IsHistorical || HistoricalItemRules.IsPet(def)) ? 0f : def.Weight;
-                    var wLbl = ShopUi.MakeLabel(ShopText.Weight(displayWeight), 11.5f, new Color(0.72f, 0.76f, 0.82f));
+                    var wLbl = ShopUi.MakeLabel(ShopText.Weight(displayWeight), 11.5f, new Color(0.82f, 0.78f, 0.70f));
                     wLbl.style.marginRight = 8;
                     badgeRow.Add(wLbl);
                 }
-                badgeRow.Add(ShopUi.MakeLabel(ShopText.OwnedChip(ownedQty), 11.5f, new Color(0.45f, 0.92f, 1.0f), true));
+                badgeRow.Add(ShopUi.MakeLabel(ShopText.OwnedChip(ownedQty), 11.5f, new Color(0.94f, 0.82f, 0.50f), true));
                 titleCol.Add(badgeRow);
                 headRow.Add(titleCol);
                 topSection.Add(headRow);
@@ -2831,7 +2897,7 @@ namespace PlanetDiscover.Presentation.UI
                 statsCard.style.paddingTop = 10;
                 statsCard.style.paddingBottom = 10;
                 statsCard.style.marginBottom = sectionGap;
-                SetBorder(statsCard, 1.2f, new Color(0.32f, 0.62f, 0.72f, 0.55f));
+                SetBorder(statsCard, 1.2f, new Color(0.76f, 0.62f, 0.32f, 0.56f));
                 SetRadius(statsCard, 6f);
 
                 var statsTitle = ShopUi.MakeLabel(ShopText.StatsTitle, 10.5f, _theme.AccentGold, true);
@@ -2867,7 +2933,7 @@ namespace PlanetDiscover.Presentation.UI
                     var effLbl = ShopUi.MakeLabel(
                         effText,
                         isSetHeader ? Mathf.Max(layout.StatFontSize, 12.5f) : layout.StatFontSize,
-                        isSetHeader ? new Color(1.00f, 0.90f, 0.56f) : new Color(0.90f, 0.96f, 1.0f),
+                        isSetHeader ? new Color(1.00f, 0.90f, 0.56f) : new Color(0.95f, 0.92f, 0.86f),
                         true,
                         TextAnchor.UpperLeft);
                     effLbl.style.whiteSpace = WhiteSpace.Normal;
@@ -2894,13 +2960,13 @@ namespace PlanetDiscover.Presentation.UI
                 descCard.style.paddingTop = 10;
                 descCard.style.paddingBottom = 10;
                 descCard.style.marginBottom = 4;
-                SetBorder(descCard, 1f, new Color(0.58f, 0.64f, 0.74f, 0.24f));
+                SetBorder(descCard, 1f, new Color(0.72f, 0.60f, 0.36f, 0.30f));
                 SetRadius(descCard, 6f);
 
                 var descLbl = ShopUi.MakeLabel(
                     descText,
                     descFontSize,
-                    new Color(0.86f, 0.89f, 0.94f),
+                    new Color(0.90f, 0.87f, 0.80f),
                     false,
                     TextAnchor.UpperLeft);
                 descLbl.name = "ShopInspectorDescLabel";

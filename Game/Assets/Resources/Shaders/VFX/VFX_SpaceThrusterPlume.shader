@@ -100,9 +100,13 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
                 float3 n = normalize(IN.normalWS);
                 float3 v = normalize(IN.viewDirWS);
 
-                // Soft volumetric cylinder falloff: brightest through center, silky zero at silhouette edges
+                // Soft volumetric cylinder falloff + axial aft-cone so straight-behind (0-30 deg) view stays rich and luminous
                 half facing = saturate(abs(dot(n, v)));
-                half radialSoft = pow(max(facing, 0.0001h), _FresnelPower);
+                float3 axisWS = TransformObjectToWorldDir(float3(0.0, -1.0, 0.0), true);
+                half axisAlign = saturate((half)abs(dot(axisWS, v)));
+                half aftCone = (half)smoothstep(0.18, 0.92, axisAlign);
+                half softFresnel = max(0.5h, _FresnelPower * 0.72h);
+                half radialSoft = pow(max(facing, 0.0001h), softFresnel);
 
                 float axial = saturate(IN.uv.y); // 0 at nozzle -> 1 at tip
                 float t = _Time.y;
@@ -114,6 +118,10 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
                 half n1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv1).r;
                 half n2 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv2).r;
                 half turb = saturate(n1 * 0.58h + n2 * 0.56h);
+
+                half axialFill = aftCone * (half)(0.68 - 0.28 * axial) * (0.72h + 0.28h * turb);
+                half radialSoftEff = saturate(radialSoft + axialFill * (1.0h - 0.45h * radialSoft));
+                half facingEff = max(facing, aftCone * (half)(0.80 - 0.22 * axial));
 
                 float helixA = sin((IN.uv.x * 2.0 + axial * 2.1) * 6.2831853 - t * (9.5 + _BoostBlend * 8.0)) * 0.5 + 0.5;
                 float helixB = sin((IN.uv.x * 3.0 - axial * 2.6) * 6.2831853 - t * (12.2 + _BoostBlend * 9.5)) * 0.5 + 0.5;
@@ -127,12 +135,12 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
                 // Crisp supersonic Mach shock diamonds pulsing fiercely along the plume core
                 float machFreq = _MachCount + _BoostBlend * 1.8;
                 float machSin = sin(axial * machFreq * 6.2831853 - t * (16.0 + _BoostBlend * 16.0)) * 0.5 + 0.5;
-                half machWave = pow(max(saturate((half)machSin), 0.0001h), lerp(5.2h, 4.4h, _BoostBlend));
-                half machStrength = machWave * pow(max(facing, 0.0001h), 2.6h) * saturate((_Throttle - 0.18h) * 1.45h) * (1.0h - (half)axial * 0.62h);
+                half machWave = pow(max(saturate((half)machSin), 0.0001h), lerp(4.8h, 4.1h, _BoostBlend));
+                half machStrength = machWave * pow(max(facingEff, 0.0001h), 2.0h) * saturate((_Throttle - 0.18h) * 1.45h) * (1.0h - (half)axial * 0.62h);
 
                 // Rich chromatic separation so 4 overlapping nozzles stay razor-vibrant (white-cyan core -> solar gold -> violet-cobalt wake!)
-                half coreMask = pow(max(facing, 0.0001h), lerp(3.0h, 3.8h, _BoostBlend)) * pow(max(saturate(1.0h - (half)axial * 1.10h), 0.0001h), 1.35h);
-                half throatGlow = pow(max(facing, 0.0001h), 2.1h) * exp(-(half)axial * 5.2h);
+                half coreMask = pow(max(facingEff, 0.0001h), lerp(2.3h, 3.0h, _BoostBlend)) * pow(max(saturate(1.0h - (half)axial * 1.10h), 0.0001h), 1.35h);
+                half throatGlow = pow(max(facingEff, 0.0001h), 1.65h) * exp(-(half)axial * 4.5h);
                 half3 outerHue = lerp(_OuterColor.rgb, _BoostColor.rgb, _BoostBlend * 0.78h);
                 half3 deepWakeHue = lerp(half3(0.20h, 0.42h, 2.05h), half3(0.88h, 0.24h, 2.15h), _BoostBlend);
                 half3 rimHue = lerp(outerHue, deepWakeHue, saturate((half)axial * 0.92h));
@@ -144,7 +152,7 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
                 plasmaRgb += machHue * (machStrength * (1.45h + _BoostBlend * 0.65h));
                 plasmaRgb *= (0.56h + 0.56h * saturate(_Throttle * 0.82h));
 
-                half alpha = saturate((radialSoft * (0.38h + 0.58h * turb + helix * 0.34h) + machStrength * 0.48h + throatGlow * 0.32h) * axialMask * _Alpha * IN.color.a);
+                half alpha = saturate((radialSoftEff * (0.38h + 0.58h * turb + helix * 0.34h) + machStrength * 0.48h + throatGlow * 0.34h) * axialMask * _Alpha * IN.color.a);
                 return half4(plasmaRgb * IN.color.rgb, alpha);
             }
             ENDHLSL

@@ -475,5 +475,134 @@ namespace PlanetDiscover.Tests.EditMode
                 Regex.IsMatch(code, @"Normalize\w*(?:Cavern|Wall|Stone|Material)\w*\s*\("),
                 "KharDunCenarioCExpansionBuilder.cs deve definir e invocar helper de normalizacao de material de parede.");
         }
+
+        [Test]
+        public void EnclosureController_UsesThreeTierChunkCaps_NeighborHaloSmoothing_AndResourcesLoadFirst()
+        {
+            string code = StripComments(ReadAssetText("Scripts", "Presentation", "Environment", "KharDunCavernEnclosureController.cs"));
+
+            string buildBody = ExtractMethodBody(code, @"\bMesh\s+BuildCliffChunkMesh\s*\([^)]*\)\s*\{");
+            Assert.IsFalse(
+                Regex.IsMatch(buildBody, @"\bhasProfile\b"),
+                "BuildCliffChunkMesh nao deve mais manter ramo legado de tampa 1-quad (!hasProfile).");
+
+            string[] capGuards =
+            {
+                @"x\s*==\s*x0\s*&&\s*p\.SolidWest",
+                @"x\s*==\s*x1\s*&&\s*p\.SolidEast",
+                @"y\s*==\s*y0\s*&&\s*p\.SolidNorth",
+                @"y\s*==\s*y1\s*&&\s*p\.SolidSouth"
+            };
+            foreach (string guard in capGuards)
+            {
+                Match capMatch = Regex.Match(buildBody, @"if\s*\(\s*" + guard + @"\s*\)\s*\{");
+                Assert.IsTrue(capMatch.Success, $"Guarda de tampa de chunk ausente: {guard}.");
+                string capBlock = ExtractBraceBlock(buildBody, buildBody.IndexOf('{', capMatch.Index));
+                Assert.IsTrue(
+                    Regex.IsMatch(capBlock, @"\bAddCliffFaceThreeTier\s*\("),
+                    $"Tampa de chunk '{guard}' deve emitir geometria 3-tier via AddCliffFaceThreeTier.");
+            }
+
+            Assert.IsTrue(Regex.IsMatch(buildBody, @"\bvar\s+haloVerts\s*=\s*new\s+List<Vector3>"),
+                "BuildCliffChunkMesh deve coletar vertices do halo vizinho em haloVerts.");
+            Assert.IsTrue(Regex.IsMatch(buildBody, @"\bx0\s*-\s*1\b") && Regex.IsMatch(buildBody, @"\bx1\s*\+\s*1\b"),
+                "Halo de suavizacao em BuildCliffChunkMesh deve abranger [x0 - 1, x1 + 1].");
+            Assert.IsTrue(Regex.IsMatch(buildBody, @"\by0\s*-\s*1\b") && Regex.IsMatch(buildBody, @"\by1\s*\+\s*1\b"),
+                "Halo de suavizacao em BuildCliffChunkMesh deve abranger [y0 - 1, y1 + 1].");
+            Assert.IsTrue(
+                Regex.IsMatch(buildBody, @"AddCellExposedFaces\s*\([^;]*\bhaloVerts\s*,\s*haloUvs\s*,\s*haloTris\s*\)"),
+                "Halo vizinho deve reutilizar AddCellExposedFaces para alimentar haloVerts/haloUvs/haloTris.");
+            Assert.IsTrue(
+                Regex.IsMatch(buildBody, @"SmoothSharedPositionNormals\s*\(\s*mesh\s*,\s*isCapVertex\s*,\s*haloVerts\s*,\s*haloTris\s*\)"),
+                "BuildCliffChunkMesh deve passar haloVerts e haloTris para SmoothSharedPositionNormals.");
+
+            string smoothBody = ExtractMethodBody(code, @"\bvoid\s+SmoothSharedPositionNormals\s*\([^)]*\)\s*\{");
+            Assert.IsTrue(
+                Regex.IsMatch(smoothBody, @"\bComputePerQuadVertexNormals\s*\(\s*haloVerts\s*,\s*haloTris\s*\)"),
+                "SmoothSharedPositionNormals deve calcular normais do halo via ComputePerQuadVertexNormals.");
+            Assert.IsTrue(
+                Regex.IsMatch(smoothBody, @"\bnormList\.Add\s*\(\s*haloNormals\s*\[\s*i\s*\]\s*\)"),
+                "SmoothSharedPositionNormals deve incorporar haloNormals nos buckets de posicao compartilhada.");
+
+            string createMatBody = ExtractMethodBody(code, @"\bMaterial\s+CreateCavernCliffMaterial\s*\([^)]*\)\s*\{");
+            int loadIdx = createMatBody.IndexOf("Resources.Load<Shader>(\"Shaders/Environment/PD_KharDunCavernWallAAA\")", StringComparison.Ordinal);
+            int findIdx = createMatBody.IndexOf("Shader.Find(\"PlanetDiscover/KharDun/CavernWallAAA\")", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(loadIdx, 0, "CreateCavernCliffMaterial deve carregar o shader via Resources.Load.");
+            Assert.GreaterOrEqual(findIdx, 0, "CreateCavernCliffMaterial deve manter fallback via Shader.Find.");
+            Assert.Less(loadIdx, findIdx, "CreateCavernCliffMaterial deve tentar Resources.Load antes de Shader.Find.");
+        }
+
+        [Test]
+        public void CavernWallAaaShader_BrightensDeepFloorGi_ToAtLeast078h()
+        {
+            string shader = StripComments(ReadAssetText("Resources", "Shaders", "Environment", "PD_KharDunCavernWallAAA.shader"));
+
+            Match giMatch = Regex.Match(
+                shader,
+                @"inputData\.bakedGI\s*=\s*max\s*\(\s*SampleSH\s*\([^)]+\)\s*,\s*_AmbientFloorColor\.rgb\s*\*\s*lerp\s*\(\s*(\d+(?:\.\d+)?)\s*h?\s*,\s*1\.0\s*h?\s*,\s*ao\s*\)\s*\)\s*;");
+            Assert.IsTrue(giMatch.Success,
+                "PD_KharDunCavernWallAAA.shader deve misturar _AmbientFloorColor.rgb com lerp(minGi, 1.0h, ao) em inputData.bakedGI.");
+
+            float minFloorGi = ParseInvariantFloat(giMatch.Groups[1].Value);
+            Assert.GreaterOrEqual(minFloorGi, 0.78f - 0.0001f,
+                $"Fator minimo de GI do piso em PD_KharDunCavernWallAAA.shader deve ser >= 0.78h (encontrado {minFloorGi}f).");
+            Assert.LessOrEqual(minFloorGi, 1.0f,
+                $"Fator minimo de GI do piso nao deve exceder 1.0h (encontrado {minFloorGi}f).");
+        }
+
+        [Test]
+        public void EdgeOccluderFader_UsesLargeCastBuffer_OverflowFallbacks_AndReverseSphereCast()
+        {
+            string code = StripComments(ReadAssetText("Scripts", "Presentation", "Environment", "KharDunEdgeOccluderFader.cs"));
+
+            Match bufferMatch = Regex.Match(code, @"\bRaycastHit\[\]\s+CastHits\s*=\s*new\s+RaycastHit\s*\[\s*(\d+)\s*\]\s*;");
+            Assert.IsTrue(bufferMatch.Success, "Campo estatico CastHits nao encontrado em KharDunEdgeOccluderFader.");
+            int bufferSize = int.Parse(bufferMatch.Groups[1].Value, CultureInfo.InvariantCulture);
+            Assert.GreaterOrEqual(bufferSize, 64,
+                $"CastHits deve ter capacidade >= 64 para evitar truncar hits em cavernas densas (encontrado {bufferSize}).");
+
+            string collectBody = ExtractMethodBody(code, @"\bvoid\s+CollectOccluders\s*\([^)]*\)\s*\{");
+            Assert.IsTrue(
+                Regex.IsMatch(collectBody, @"int\s+count\s*=\s*Physics\.SphereCastNonAlloc\s*\(\s*origin\s*,[^;]*\bCastHits\b[^;]*;"),
+                "CollectOccluders deve executar SphereCastNonAlloc frontal usando CastHits.");
+            Assert.IsTrue(
+                Regex.IsMatch(collectBody, @"if\s*\(\s*count\s*>=\s*CastHits\.Length\s*\)\s*\{[^}]*Physics\.SphereCastAll\s*\(\s*origin\s*,"),
+                "CollectOccluders deve fazer fallback para Physics.SphereCastAll quando o cast frontal saturar CastHits.");
+
+            Assert.IsTrue(
+                Regex.IsMatch(collectBody, @"int\s+revCount\s*=\s*Physics\.SphereCastNonAlloc\s*\([^;]*-\s*dir\s*,\s*CastHits\b[^;]*;"),
+                "CollectOccluders deve executar SphereCastNonAlloc reverso (-dir) usando CastHits.");
+            Assert.IsTrue(
+                Regex.IsMatch(collectBody, @"if\s*\(\s*revCount\s*>=\s*CastHits\.Length\s*\)\s*\{[^}]*Physics\.SphereCastAll\s*\("),
+                "CollectOccluders deve fazer fallback para Physics.SphereCastAll quando o cast reverso saturar CastHits.");
+        }
+
+        [Test]
+        public void CenarioCEpicDressingCatalog_KeepsMineRailFlush_AndMineCartSunk()
+        {
+            string code = StripComments(ReadAssetText("Scripts", "Core", "Story", "KharDunCenarioCEpicDressingCatalog.cs"));
+
+            float railYOff = ParseAddDriveYOffset(code, "Z4_Drive_MineRailS");
+            float cartYOff = ParseAddDriveYOffset(code, "Z4_Drive_MineCartS");
+
+            Assert.AreEqual(0f, railYOff, 0.0001f,
+                $"Z4_Drive_MineRailS deve ficar rente ao piso (yOff = 0f), encontrado {railYOff}f.");
+            Assert.AreEqual(-0.08f, cartYOff, 0.0001f,
+                $"Z4_Drive_MineCartS deve ficar assentado no piso (yOff = -0.08f), encontrado {cartYOff}f.");
+        }
+
+        private static float ParseAddDriveYOffset(string codeNoComments, string propId)
+        {
+            string pattern = @"AddDrive\s*\(\s*""" + Regex.Escape(propId) + @"""\s*,([^;]+)\)\s*;";
+            Match m = Regex.Match(codeNoComments, pattern, RegexOptions.Singleline);
+            Assert.IsTrue(m.Success, $"Chamada AddDrive nao encontrada para '{propId}'.");
+
+            string[] parts = m.Groups[1].Value.Split(',');
+            Assert.GreaterOrEqual(parts.Length, 9,
+                $"Chamada AddDrive('{propId}') deve informar yOff explicitamente (argumentos apos id: {parts.Length}).");
+
+            string raw = Regex.Replace(parts[8].Trim(), @"f$", string.Empty, RegexOptions.IgnoreCase);
+            return ParseInvariantFloat(raw);
+        }
     }
 }

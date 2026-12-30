@@ -56,7 +56,6 @@ namespace PlanetDiscover.Presentation.UI
 
         public const string MetalsIconPath = "Textures/UI/Items/res_metals";
         public const string MineralsIconPath = "Textures/UI/Items/res_minerals";
-        public const string OrganicIconPath = "Textures/UI/Items/res_organic";
         public const string SovereignsIconPath = CosmicTheme.IconSovereignCoin3D;
 
         private enum ForgeTabFilter
@@ -1654,11 +1653,22 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _activeTab = _activeTab == capturedTab ? ForgeTabFilter.All : capturedTab;
                     if (!string.IsNullOrEmpty(capturedEq) && ShipForgeBlueprintSystem.GetRecipeByItemId(capturedEq) != null)
-                        _selectedItemId = capturedEq;
+                        SelectRecipe(capturedEq);
                     RefreshAll();
                 });
 
                 _loadoutSlotsHost.Add(chip);
+            }
+        }
+
+        private void SelectRecipe(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return;
+            if (!string.Equals(_selectedItemId, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                _selectedItemId = itemId;
+                _feedbackMsg = "";
+                _feedbackIsError = false;
             }
         }
 
@@ -1744,7 +1754,7 @@ namespace PlanetDiscover.Presentation.UI
                 string capturedId = r.ItemId;
                 card.RegisterCallback<ClickEvent>(_ =>
                 {
-                    _selectedItemId = capturedId;
+                    SelectRecipe(capturedId);
                     RefreshRecipeGrid();
                     RefreshInspector();
                 });
@@ -3105,7 +3115,7 @@ namespace PlanetDiscover.Presentation.UI
                     string capturedId = r.ItemId;
                     var decNowBtn = new Button(() =>
                     {
-                        _selectedItemId = capturedId;
+                        SelectRecipe(capturedId);
                         OpenBlueprintUnlockModal(capturedId);
                     })
                     {

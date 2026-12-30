@@ -497,6 +497,136 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private struct CellCliffProfile
+        {
+            public float Wx0, Wx1, Wz0, Wz1;
+            public float H00, H10, H11, H01;
+            public float Low00, Low10, Low11, Low01;
+            public float High00, High10, High11, High01;
+            public float CellMaxTopY;
+            public bool SolidWest, SolidEast, SolidNorth, SolidSouth;
+            public float SJut1W, SJut2W, SJut1E, SJut2E;
+            public float NJut1E, NJut2E, NJut1W, NJut2W;
+            public float WJut1N, WJut2N, WJut1S, WJut2S;
+            public float EJut1S, EJut2S, EJut1N, EJut2N;
+        }
+
+        private static CellCliffProfile AddCellExposedFaces(
+            int x,
+            int y,
+            int width,
+            int height,
+            float tileSize,
+            float originX,
+            float originZ,
+            bool[,] isWall,
+            float baseY,
+            float uvScale,
+            float lowStrataAmp,
+            float highStrataAmp,
+            List<Vector3> verts,
+            List<Vector2> uvs,
+            List<int> tris)
+        {
+            CellCliffProfile p = default;
+            p.Wx0 = originX + x * tileSize;
+            p.Wx1 = p.Wx0 + tileSize;
+            // Grid Y cresce para o sul; mundo Z cresce para o norte
+            p.Wz0 = originZ + (height - 1 - y) * tileSize;
+            p.Wz1 = p.Wz0 + tileSize;
+
+            // Alturas 100% determinísticas por vértice de grade compartilhado (zero rasgos verticais entre tiles/chunks!)
+            p.H00 = VertexTopY(x, y, width, height);
+            p.H10 = VertexTopY(x + 1, y, width, height);
+            p.H11 = VertexTopY(x + 1, y + 1, width, height);
+            p.H01 = VertexTopY(x, y + 1, width, height);
+            p.CellMaxTopY = Mathf.Max(Mathf.Max(p.H00, p.H10), Mathf.Max(p.H11, p.H01));
+
+            p.Low00 = Mathf.Lerp(baseY, p.H00, 0.30f);
+            p.Low10 = Mathf.Lerp(baseY, p.H10, 0.30f);
+            p.Low11 = Mathf.Lerp(baseY, p.H11, 0.30f);
+            p.Low01 = Mathf.Lerp(baseY, p.H01, 0.30f);
+
+            p.High00 = Mathf.Lerp(baseY, p.H00, 0.66f);
+            p.High10 = Mathf.Lerp(baseY, p.H10, 0.66f);
+            p.High11 = Mathf.Lerp(baseY, p.H11, 0.66f);
+            p.High01 = Mathf.Lerp(baseY, p.H01, 0.66f);
+
+            p.SolidWest = IsWallAt(isWall, width, height, x - 1, y);
+            p.SolidEast = IsWallAt(isWall, width, height, x + 1, y);
+            p.SolidNorth = IsWallAt(isWall, width, height, x, y - 1);
+            p.SolidSouth = IsWallAt(isWall, width, height, x, y + 1);
+
+            // Face superior (cobre o teto dos blocos de rocha — emite sempre para fechar silhueta acima da câmera)
+            AddQuad(verts, uvs, tris,
+                new Vector3(p.Wx0, p.H01, p.Wz0),
+                new Vector3(p.Wx0, p.H00, p.Wz1),
+                new Vector3(p.Wx1, p.H10, p.Wz1),
+                new Vector3(p.Wx1, p.H11, p.Wz0),
+                uvScale, isHorizontal: true);
+
+            // Deslocamentos compartilhados de estratos nas faces expostas (reaproveitados nas tampas de borda do chunk
+            // para vedação 100% estanque sem entalhes nem frestas quando o chunk vizinho é ocultado).
+            if (!p.SolidSouth) // Face virada para -Z (sul)
+            {
+                bool straightW = p.SolidWest && !IsWallAt(isWall, width, height, x - 1, y + 1);
+                bool straightE = p.SolidEast && !IsWallAt(isWall, width, height, x + 1, y + 1);
+                p.SJut1W = straightW ? FaceStrataJitter(x, y + 1, 1) * lowStrataAmp : 0f;
+                p.SJut2W = straightW ? FaceStrataJitter(x, y + 1, 11) * highStrataAmp : 0f;
+                p.SJut1E = straightE ? FaceStrataJitter(x + 1, y + 1, 1) * lowStrataAmp : 0f;
+                p.SJut2E = straightE ? FaceStrataJitter(x + 1, y + 1, 11) * highStrataAmp : 0f;
+                AddCliffFaceThreeTier(verts, uvs, tris,
+                    new Vector3(p.Wx0, baseY, p.Wz0), new Vector3(p.Wx1, baseY, p.Wz0),
+                    new Vector3(p.Wx0, p.Low01, p.Wz0 - p.SJut1W), new Vector3(p.Wx1, p.Low11, p.Wz0 - p.SJut1E),
+                    new Vector3(p.Wx0, p.High01, p.Wz0 - p.SJut2W), new Vector3(p.Wx1, p.High11, p.Wz0 - p.SJut2E),
+                    new Vector3(p.Wx0, p.H01, p.Wz0), new Vector3(p.Wx1, p.H11, p.Wz0), uvScale);
+            }
+            if (!p.SolidNorth) // Face virada para +Z (norte)
+            {
+                bool straightE = p.SolidEast && !IsWallAt(isWall, width, height, x + 1, y - 1);
+                bool straightW = p.SolidWest && !IsWallAt(isWall, width, height, x - 1, y - 1);
+                p.NJut1E = straightE ? FaceStrataJitter(x + 1, y, 2) * lowStrataAmp : 0f;
+                p.NJut2E = straightE ? FaceStrataJitter(x + 1, y, 12) * highStrataAmp : 0f;
+                p.NJut1W = straightW ? FaceStrataJitter(x, y, 2) * lowStrataAmp : 0f;
+                p.NJut2W = straightW ? FaceStrataJitter(x, y, 12) * highStrataAmp : 0f;
+                AddCliffFaceThreeTier(verts, uvs, tris,
+                    new Vector3(p.Wx1, baseY, p.Wz1), new Vector3(p.Wx0, baseY, p.Wz1),
+                    new Vector3(p.Wx1, p.Low10, p.Wz1 + p.NJut1E), new Vector3(p.Wx0, p.Low00, p.Wz1 + p.NJut1W),
+                    new Vector3(p.Wx1, p.High10, p.Wz1 + p.NJut2E), new Vector3(p.Wx0, p.High00, p.Wz1 + p.NJut2W),
+                    new Vector3(p.Wx1, p.H10, p.Wz1), new Vector3(p.Wx0, p.H00, p.Wz1), uvScale);
+            }
+            if (!p.SolidWest) // Face virada para -X (oeste)
+            {
+                bool straightN = p.SolidNorth && !IsWallAt(isWall, width, height, x - 1, y - 1);
+                bool straightS = p.SolidSouth && !IsWallAt(isWall, width, height, x - 1, y + 1);
+                p.WJut1N = straightN ? FaceStrataJitter(x, y, 3) * lowStrataAmp : 0f;
+                p.WJut2N = straightN ? FaceStrataJitter(x, y, 13) * highStrataAmp : 0f;
+                p.WJut1S = straightS ? FaceStrataJitter(x, y + 1, 3) * lowStrataAmp : 0f;
+                p.WJut2S = straightS ? FaceStrataJitter(x, y + 1, 13) * highStrataAmp : 0f;
+                AddCliffFaceThreeTier(verts, uvs, tris,
+                    new Vector3(p.Wx0, baseY, p.Wz1), new Vector3(p.Wx0, baseY, p.Wz0),
+                    new Vector3(p.Wx0 - p.WJut1N, p.Low00, p.Wz1), new Vector3(p.Wx0 - p.WJut1S, p.Low01, p.Wz0),
+                    new Vector3(p.Wx0 - p.WJut2N, p.High00, p.Wz1), new Vector3(p.Wx0 - p.WJut2S, p.High01, p.Wz0),
+                    new Vector3(p.Wx0, p.H00, p.Wz1), new Vector3(p.Wx0, p.H01, p.Wz0), uvScale);
+            }
+            if (!p.SolidEast) // Face virada para +X (leste)
+            {
+                bool straightS = p.SolidSouth && !IsWallAt(isWall, width, height, x + 1, y + 1);
+                bool straightN = p.SolidNorth && !IsWallAt(isWall, width, height, x + 1, y - 1);
+                p.EJut1S = straightS ? FaceStrataJitter(x + 1, y + 1, 4) * lowStrataAmp : 0f;
+                p.EJut2S = straightS ? FaceStrataJitter(x + 1, y + 1, 14) * highStrataAmp : 0f;
+                p.EJut1N = straightN ? FaceStrataJitter(x + 1, y, 4) * lowStrataAmp : 0f;
+                p.EJut2N = straightN ? FaceStrataJitter(x + 1, y, 14) * highStrataAmp : 0f;
+                AddCliffFaceThreeTier(verts, uvs, tris,
+                    new Vector3(p.Wx1, baseY, p.Wz0), new Vector3(p.Wx1, baseY, p.Wz1),
+                    new Vector3(p.Wx1 + p.EJut1S, p.Low11, p.Wz0), new Vector3(p.Wx1 + p.EJut1N, p.Low10, p.Wz1),
+                    new Vector3(p.Wx1 + p.EJut2S, p.High11, p.Wz0), new Vector3(p.Wx1 + p.EJut2N, p.High10, p.Wz1),
+                    new Vector3(p.Wx1, p.H11, p.Wz0), new Vector3(p.Wx1, p.H10, p.Wz1), uvScale);
+            }
+
+            return p;
+        }
+
         private static Mesh BuildCliffChunkMesh(
             int width,
             int height,
@@ -526,203 +656,74 @@ namespace PlanetDiscover.Presentation
             {
                 if (!isWall[x, y]) continue;
 
-                float wx0 = originX + x * tileSize;
-                float wx1 = wx0 + tileSize;
-                // Grid Y cresce para o sul; mundo Z cresce para o norte
-                float wz0 = originZ + (height - 1 - y) * tileSize;
-                float wz1 = wz0 + tileSize;
-
-                // Alturas 100% determinísticas por vértice de grade compartilhado (zero rasgos verticais entre tiles/chunks!)
-                float h00 = VertexTopY(x, y, width, height);
-                float h10 = VertexTopY(x + 1, y, width, height);
-                float h11 = VertexTopY(x + 1, y + 1, width, height);
-                float h01 = VertexTopY(x, y + 1, width, height);
-
-                float cellMaxTopY = Mathf.Max(Mathf.Max(h00, h10), Mathf.Max(h11, h01));
-                if (cellMaxTopY > chunkMaxTopY) chunkMaxTopY = cellMaxTopY;
-
-                float low00 = Mathf.Lerp(baseY, h00, 0.30f);
-                float low10 = Mathf.Lerp(baseY, h10, 0.30f);
-                float low11 = Mathf.Lerp(baseY, h11, 0.30f);
-                float low01 = Mathf.Lerp(baseY, h01, 0.30f);
-
-                float high00 = Mathf.Lerp(baseY, h00, 0.66f);
-                float high10 = Mathf.Lerp(baseY, h10, 0.66f);
-                float high11 = Mathf.Lerp(baseY, h11, 0.66f);
-                float high01 = Mathf.Lerp(baseY, h01, 0.66f);
-
-                // Emite paredes verticais nas faces expostas + tampas herméticas nas bordas do chunk
-                bool solidWest = IsWallAt(isWall, width, height, x - 1, y);
-                bool solidEast = IsWallAt(isWall, width, height, x + 1, y);
-                bool solidNorth = IsWallAt(isWall, width, height, x, y - 1);
-                bool solidSouth = IsWallAt(isWall, width, height, x, y + 1);
-
-                // Face superior (cobre o teto dos blocos de rocha — emite sempre para fechar silhueta acima da câmera)
                 int faceStart = verts.Count;
-                AddQuad(verts, uvs, tris,
-                    new Vector3(wx0, h01, wz0),
-                    new Vector3(wx0, h00, wz1),
-                    new Vector3(wx1, h10, wz1),
-                    new Vector3(wx1, h11, wz0),
-                    uvScale, isHorizontal: true);
-
-                // Deslocamentos compartilhados de estratos nas faces expostas (reaproveitados nas tampas de borda do chunk
-                // para vedação 100% estanque sem entalhes nem frestas quando o chunk vizinho é ocultado).
-                float sJut1W = 0f, sJut2W = 0f, sJut1E = 0f, sJut2E = 0f;
-                float nJut1E = 0f, nJut2E = 0f, nJut1W = 0f, nJut2W = 0f;
-                float wJut1N = 0f, wJut2N = 0f, wJut1S = 0f, wJut2S = 0f;
-                float eJut1S = 0f, eJut2S = 0f, eJut1N = 0f, eJut2N = 0f;
-
-                if (!solidSouth) // Face virada para -Z (sul)
-                {
-                    bool straightW = solidWest && !IsWallAt(isWall, width, height, x - 1, y + 1);
-                    bool straightE = solidEast && !IsWallAt(isWall, width, height, x + 1, y + 1);
-                    sJut1W = straightW ? FaceStrataJitter(x, y + 1, 1) * lowStrataAmp : 0f;
-                    sJut2W = straightW ? FaceStrataJitter(x, y + 1, 11) * highStrataAmp : 0f;
-                    sJut1E = straightE ? FaceStrataJitter(x + 1, y + 1, 1) * lowStrataAmp : 0f;
-                    sJut2E = straightE ? FaceStrataJitter(x + 1, y + 1, 11) * highStrataAmp : 0f;
-                    AddCliffFaceThreeTier(verts, uvs, tris,
-                        new Vector3(wx0, baseY, wz0), new Vector3(wx1, baseY, wz0),
-                        new Vector3(wx0, low01, wz0 - sJut1W), new Vector3(wx1, low11, wz0 - sJut1E),
-                        new Vector3(wx0, high01, wz0 - sJut2W), new Vector3(wx1, high11, wz0 - sJut2E),
-                        new Vector3(wx0, h01, wz0), new Vector3(wx1, h11, wz0), uvScale);
-                }
-                if (!solidNorth) // Face virada para +Z (norte)
-                {
-                    bool straightE = solidEast && !IsWallAt(isWall, width, height, x + 1, y - 1);
-                    bool straightW = solidWest && !IsWallAt(isWall, width, height, x - 1, y - 1);
-                    nJut1E = straightE ? FaceStrataJitter(x + 1, y, 2) * lowStrataAmp : 0f;
-                    nJut2E = straightE ? FaceStrataJitter(x + 1, y, 12) * highStrataAmp : 0f;
-                    nJut1W = straightW ? FaceStrataJitter(x, y, 2) * lowStrataAmp : 0f;
-                    nJut2W = straightW ? FaceStrataJitter(x, y, 12) * highStrataAmp : 0f;
-                    AddCliffFaceThreeTier(verts, uvs, tris,
-                        new Vector3(wx1, baseY, wz1), new Vector3(wx0, baseY, wz1),
-                        new Vector3(wx1, low10, wz1 + nJut1E), new Vector3(wx0, low00, wz1 + nJut1W),
-                        new Vector3(wx1, high10, wz1 + nJut2E), new Vector3(wx0, high00, wz1 + nJut2W),
-                        new Vector3(wx1, h10, wz1), new Vector3(wx0, h00, wz1), uvScale);
-                }
-                if (!solidWest) // Face virada para -X (oeste)
-                {
-                    bool straightN = solidNorth && !IsWallAt(isWall, width, height, x - 1, y - 1);
-                    bool straightS = solidSouth && !IsWallAt(isWall, width, height, x - 1, y + 1);
-                    wJut1N = straightN ? FaceStrataJitter(x, y, 3) * lowStrataAmp : 0f;
-                    wJut2N = straightN ? FaceStrataJitter(x, y, 13) * highStrataAmp : 0f;
-                    wJut1S = straightS ? FaceStrataJitter(x, y + 1, 3) * lowStrataAmp : 0f;
-                    wJut2S = straightS ? FaceStrataJitter(x, y + 1, 13) * highStrataAmp : 0f;
-                    AddCliffFaceThreeTier(verts, uvs, tris,
-                        new Vector3(wx0, baseY, wz1), new Vector3(wx0, baseY, wz0),
-                        new Vector3(wx0 - wJut1N, low00, wz1), new Vector3(wx0 - wJut1S, low01, wz0),
-                        new Vector3(wx0 - wJut2N, high00, wz1), new Vector3(wx0 - wJut2S, high01, wz0),
-                        new Vector3(wx0, h00, wz1), new Vector3(wx0, h01, wz0), uvScale);
-                }
-                if (!solidEast) // Face virada para +X (leste)
-                {
-                    bool straightS = solidSouth && !IsWallAt(isWall, width, height, x + 1, y + 1);
-                    bool straightN = solidNorth && !IsWallAt(isWall, width, height, x + 1, y - 1);
-                    eJut1S = straightS ? FaceStrataJitter(x + 1, y + 1, 4) * lowStrataAmp : 0f;
-                    eJut2S = straightS ? FaceStrataJitter(x + 1, y + 1, 14) * highStrataAmp : 0f;
-                    eJut1N = straightN ? FaceStrataJitter(x + 1, y, 4) * lowStrataAmp : 0f;
-                    eJut2N = straightN ? FaceStrataJitter(x + 1, y, 14) * highStrataAmp : 0f;
-                    AddCliffFaceThreeTier(verts, uvs, tris,
-                        new Vector3(wx1, baseY, wz0), new Vector3(wx1, baseY, wz1),
-                        new Vector3(wx1 + eJut1S, low11, wz0), new Vector3(wx1 + eJut1N, low10, wz1),
-                        new Vector3(wx1 + eJut2S, high11, wz0), new Vector3(wx1 + eJut2N, high10, wz1),
-                        new Vector3(wx1, h11, wz0), new Vector3(wx1, h10, wz1), uvScale);
-                }
+                CellCliffProfile p = AddCellExposedFaces(
+                    x, y, width, height, tileSize, originX, originZ, isWall,
+                    baseY, uvScale, lowStrataAmp, highStrataAmp,
+                    verts, uvs, tris);
+                if (p.CellMaxTopY > chunkMaxTopY) chunkMaxTopY = p.CellMaxTopY;
                 MarkCapFlags(isCapVertex, verts.Count - faceStart, isCap: false);
 
-                // Tampas internas herméticas nas fronteiras do chunk: invisíveis quando o chunk vizinho está visível
-                // (back-face culled dentro da rocha) e fecham o corte como parede sólida quando o vizinho é ocultado!
+                // Tampas internas herméticas nas fronteiras do chunk: sempre em 3 estratos para eliminar T-junctions
+                // verticais contra faces expostas e tampas vizinhas quando o chunk adjacente é ocultado.
                 int capStart = verts.Count;
-                if (x == x0 && solidWest)
+                if (x == x0 && p.SolidWest)
                 {
-                    bool hasProfile = (nJut1W != 0f || nJut2W != 0f || sJut1W != 0f || sJut2W != 0f);
-                    if (!hasProfile)
-                    {
-                        AddQuad(verts, uvs, tris,
-                            new Vector3(wx0, baseY, wz1),
-                            new Vector3(wx0, h00, wz1),
-                            new Vector3(wx0, h01, wz0),
-                            new Vector3(wx0, baseY, wz0),
-                            uvScale, isHorizontal: false);
-                    }
-                    else
-                    {
-                        AddCliffFaceThreeTier(verts, uvs, tris,
-                            new Vector3(wx0, baseY, wz1), new Vector3(wx0, baseY, wz0),
-                            new Vector3(wx0, low00, wz1 + nJut1W), new Vector3(wx0, low01, wz0 - sJut1W),
-                            new Vector3(wx0, high00, wz1 + nJut2W), new Vector3(wx0, high01, wz0 - sJut2W),
-                            new Vector3(wx0, h00, wz1), new Vector3(wx0, h01, wz0), uvScale);
-                    }
+                    AddCliffFaceThreeTier(verts, uvs, tris,
+                        new Vector3(p.Wx0, baseY, p.Wz1), new Vector3(p.Wx0, baseY, p.Wz0),
+                        new Vector3(p.Wx0, p.Low00, p.Wz1 + p.NJut1W), new Vector3(p.Wx0, p.Low01, p.Wz0 - p.SJut1W),
+                        new Vector3(p.Wx0, p.High00, p.Wz1 + p.NJut2W), new Vector3(p.Wx0, p.High01, p.Wz0 - p.SJut2W),
+                        new Vector3(p.Wx0, p.H00, p.Wz1), new Vector3(p.Wx0, p.H01, p.Wz0), uvScale);
                 }
-                if (x == x1 && solidEast)
+                if (x == x1 && p.SolidEast)
                 {
-                    bool hasProfile = (sJut1E != 0f || sJut2E != 0f || nJut1E != 0f || nJut2E != 0f);
-                    if (!hasProfile)
-                    {
-                        AddQuad(verts, uvs, tris,
-                            new Vector3(wx1, baseY, wz0),
-                            new Vector3(wx1, h11, wz0),
-                            new Vector3(wx1, h10, wz1),
-                            new Vector3(wx1, baseY, wz1),
-                            uvScale, isHorizontal: false);
-                    }
-                    else
-                    {
-                        AddCliffFaceThreeTier(verts, uvs, tris,
-                            new Vector3(wx1, baseY, wz0), new Vector3(wx1, baseY, wz1),
-                            new Vector3(wx1, low11, wz0 - sJut1E), new Vector3(wx1, low10, wz1 + nJut1E),
-                            new Vector3(wx1, high11, wz0 - sJut2E), new Vector3(wx1, high10, wz1 + nJut2E),
-                            new Vector3(wx1, h11, wz0), new Vector3(wx1, h10, wz1), uvScale);
-                    }
+                    AddCliffFaceThreeTier(verts, uvs, tris,
+                        new Vector3(p.Wx1, baseY, p.Wz0), new Vector3(p.Wx1, baseY, p.Wz1),
+                        new Vector3(p.Wx1, p.Low11, p.Wz0 - p.SJut1E), new Vector3(p.Wx1, p.Low10, p.Wz1 + p.NJut1E),
+                        new Vector3(p.Wx1, p.High11, p.Wz0 - p.SJut2E), new Vector3(p.Wx1, p.High10, p.Wz1 + p.NJut2E),
+                        new Vector3(p.Wx1, p.H11, p.Wz0), new Vector3(p.Wx1, p.H10, p.Wz1), uvScale);
                 }
-                if (y == y0 && solidNorth)
+                if (y == y0 && p.SolidNorth)
                 {
-                    bool hasProfile = (eJut1N != 0f || eJut2N != 0f || wJut1N != 0f || wJut2N != 0f);
-                    if (!hasProfile)
-                    {
-                        AddQuad(verts, uvs, tris,
-                            new Vector3(wx1, baseY, wz1),
-                            new Vector3(wx1, h10, wz1),
-                            new Vector3(wx0, h00, wz1),
-                            new Vector3(wx0, baseY, wz1),
-                            uvScale, isHorizontal: false);
-                    }
-                    else
-                    {
-                        AddCliffFaceThreeTier(verts, uvs, tris,
-                            new Vector3(wx1, baseY, wz1), new Vector3(wx0, baseY, wz1),
-                            new Vector3(wx1 + eJut1N, low10, wz1), new Vector3(wx0 - wJut1N, low00, wz1),
-                            new Vector3(wx1 + eJut2N, high10, wz1), new Vector3(wx0 - wJut2N, high00, wz1),
-                            new Vector3(wx1, h10, wz1), new Vector3(wx0, h00, wz1), uvScale);
-                    }
+                    AddCliffFaceThreeTier(verts, uvs, tris,
+                        new Vector3(p.Wx1, baseY, p.Wz1), new Vector3(p.Wx0, baseY, p.Wz1),
+                        new Vector3(p.Wx1 + p.EJut1N, p.Low10, p.Wz1), new Vector3(p.Wx0 - p.WJut1N, p.Low00, p.Wz1),
+                        new Vector3(p.Wx1 + p.EJut2N, p.High10, p.Wz1), new Vector3(p.Wx0 - p.WJut2N, p.High00, p.Wz1),
+                        new Vector3(p.Wx1, p.H10, p.Wz1), new Vector3(p.Wx0, p.H00, p.Wz1), uvScale);
                 }
-                if (y == y1 && solidSouth)
+                if (y == y1 && p.SolidSouth)
                 {
-                    bool hasProfile = (wJut1S != 0f || wJut2S != 0f || eJut1S != 0f || eJut2S != 0f);
-                    if (!hasProfile)
-                    {
-                        AddQuad(verts, uvs, tris,
-                            new Vector3(wx0, baseY, wz0),
-                            new Vector3(wx0, h01, wz0),
-                            new Vector3(wx1, h11, wz0),
-                            new Vector3(wx1, baseY, wz0),
-                            uvScale, isHorizontal: false);
-                    }
-                    else
-                    {
-                        AddCliffFaceThreeTier(verts, uvs, tris,
-                            new Vector3(wx0, baseY, wz0), new Vector3(wx1, baseY, wz0),
-                            new Vector3(wx0 - wJut1S, low01, wz0), new Vector3(wx1 + eJut1S, low11, wz0),
-                            new Vector3(wx0 - wJut2S, high01, wz0), new Vector3(wx1 + eJut2S, high11, wz0),
-                            new Vector3(wx0, h01, wz0), new Vector3(wx1, h11, wz0), uvScale);
-                    }
+                    AddCliffFaceThreeTier(verts, uvs, tris,
+                        new Vector3(p.Wx0, baseY, p.Wz0), new Vector3(p.Wx1, baseY, p.Wz0),
+                        new Vector3(p.Wx0 - p.WJut1S, p.Low01, p.Wz0), new Vector3(p.Wx1 + p.EJut1S, p.Low11, p.Wz0),
+                        new Vector3(p.Wx0 - p.WJut2S, p.High01, p.Wz0), new Vector3(p.Wx1 + p.EJut2S, p.High11, p.Wz0),
+                        new Vector3(p.Wx0, p.H01, p.Wz0), new Vector3(p.Wx1, p.H11, p.Wz0), uvScale);
                 }
                 if (verts.Count > capStart)
                     MarkCapFlags(isCapVertex, verts.Count - capStart, isCap: true);
             }
 
             if (verts.Count == 0) return null;
+
+            // Faces expostas do anel vizinho (1 célula em volta, incluindo diagonais) alimentam a suavização global
+            // de normais para eliminar costuras de iluminação e quinas de 90° nas bordas entre chunks adjacentes.
+            var haloVerts = new List<Vector3>(512);
+            var haloUvs = new List<Vector2>(512);
+            var haloTris = new List<int>(768);
+            int hx0 = Mathf.Max(0, x0 - 1);
+            int hx1 = Mathf.Min(width - 1, x1 + 1);
+            int hy0 = Mathf.Max(0, y0 - 1);
+            int hy1 = Mathf.Min(height - 1, y1 + 1);
+            for (int nx = hx0; nx <= hx1; nx++)
+            for (int ny = hy0; ny <= hy1; ny++)
+            {
+                if (nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1) continue;
+                if (!isWall[nx, ny]) continue;
+                AddCellExposedFaces(
+                    nx, ny, width, height, tileSize, originX, originZ, isWall,
+                    baseY, uvScale, lowStrataAmp, highStrataAmp,
+                    haloVerts, haloUvs, haloTris);
+            }
 
             var mesh = new Mesh
             {
@@ -733,7 +734,7 @@ namespace PlanetDiscover.Presentation
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
-            SmoothSharedPositionNormals(mesh, isCapVertex);
+            SmoothSharedPositionNormals(mesh, isCapVertex, haloVerts, haloTris);
             mesh.RecalculateTangents(); // ESSENCIAL para o normal map desenhar relevo real nos paredões!
             mesh.RecalculateBounds();
             return mesh;
@@ -745,51 +746,96 @@ namespace PlanetDiscover.Presentation
                 isCapVertex.Add(isCap);
         }
 
+        private static Vector3Int QuantizePositionKey(Vector3 v)
+        {
+            return new Vector3Int(
+                Mathf.RoundToInt(v.x * 1000f),
+                Mathf.RoundToInt(v.y * 1000f),
+                Mathf.RoundToInt(v.z * 1000f));
+        }
+
+        private static Vector3[] ComputePerQuadVertexNormals(List<Vector3> verts, List<int> tris)
+        {
+            var normals = new Vector3[verts.Count];
+            for (int t = 0; t + 2 < tris.Count; t += 3)
+            {
+                int i0 = tris[t];
+                int i1 = tris[t + 1];
+                int i2 = tris[t + 2];
+                Vector3 fn = Vector3.Cross(verts[i1] - verts[i0], verts[i2] - verts[i0]);
+                normals[i0] += fn;
+                normals[i1] += fn;
+                normals[i2] += fn;
+            }
+            for (int i = 0; i < normals.Length; i++)
+            {
+                float sq = normals[i].sqrMagnitude;
+                normals[i] = sq > 1e-12f ? normals[i] / Mathf.Sqrt(sq) : Vector3.up;
+            }
+            return normals;
+        }
+
         /// <summary>
-        /// Suaviza normais de vértices que compartilham a mesma posição (quantizada em 1 mm):
-        /// envolve a luz suavemente em quinas verticais de 90° e entre estratos, mantendo arestas do topo
-        /// e tampas internas de borda de chunk limpas (zero costura de iluminação na fronteira de chunk).
+        /// Suaviza normais de vértices que compartilham a mesma posição (quantizada em 1 mm), incluindo as faces
+        /// expostas do halo de 1 célula dos chunks vizinhos: envolve a luz suavemente em quinas verticais de 90°
+        /// e entre estratos, mantendo arestas do topo e tampas internas de borda de chunk limpas (zero costura
+        /// de iluminação na fronteira de chunk).
         /// </summary>
-        private static void SmoothSharedPositionNormals(Mesh mesh, List<bool> isCapVertex)
+        private static void SmoothSharedPositionNormals(
+            Mesh mesh,
+            List<bool> isCapVertex,
+            List<Vector3> haloVerts = null,
+            List<int> haloTris = null)
         {
             Vector3[] verts = mesh.vertices;
             Vector3[] normals = mesh.normals;
             if (verts == null || normals == null || verts.Length != normals.Length || verts.Length == 0) return;
 
-            var buckets = new Dictionary<Vector3Int, List<int>>(verts.Length);
+            var buckets = new Dictionary<Vector3Int, List<Vector3>>(verts.Length);
+            var indexBuckets = new Dictionary<Vector3Int, List<int>>(verts.Length);
             for (int i = 0; i < verts.Length; i++)
             {
                 if (isCapVertex != null && i < isCapVertex.Count && isCapVertex[i]) continue;
-                var key = new Vector3Int(
-                    Mathf.RoundToInt(verts[i].x * 1000f),
-                    Mathf.RoundToInt(verts[i].y * 1000f),
-                    Mathf.RoundToInt(verts[i].z * 1000f));
-                if (!buckets.TryGetValue(key, out var list))
+                var key = QuantizePositionKey(verts[i]);
+                if (!indexBuckets.TryGetValue(key, out var idxList))
                 {
-                    list = new List<int>(4);
-                    buckets[key] = list;
+                    idxList = new List<int>(4);
+                    indexBuckets[key] = idxList;
+                    buckets[key] = new List<Vector3>(8);
                 }
-                list.Add(i);
+                idxList.Add(i);
+                buckets[key].Add(normals[i]);
+            }
+
+            if (haloVerts != null && haloTris != null && haloVerts.Count > 0 && haloTris.Count > 0)
+            {
+                Vector3[] haloNormals = ComputePerQuadVertexNormals(haloVerts, haloTris);
+                for (int i = 0; i < haloVerts.Count; i++)
+                {
+                    var key = QuantizePositionKey(haloVerts[i]);
+                    if (buckets.TryGetValue(key, out var normList))
+                        normList.Add(haloNormals[i]);
+                }
             }
 
             var smoothed = new Vector3[normals.Length];
             System.Array.Copy(normals, smoothed, normals.Length);
 
-            foreach (var kv in buckets)
+            foreach (var kv in indexBuckets)
             {
-                var group = kv.Value;
-                if (group.Count < 2) continue;
+                var idxGroup = kv.Value;
+                var normGroup = buckets[kv.Key];
+                if (normGroup.Count < 2) continue;
 
-                for (int a = 0; a < group.Count; a++)
+                for (int a = 0; a < idxGroup.Count; a++)
                 {
-                    int ia = group[a];
+                    int ia = idxGroup[a];
                     Vector3 na = normals[ia];
-                    Vector3 sum = na;
+                    Vector3 sum = Vector3.zero;
                     bool wallA = Mathf.Abs(na.y) < 0.72f;
-                    for (int b = 0; b < group.Count; b++)
+                    for (int b = 0; b < normGroup.Count; b++)
                     {
-                        if (a == b) continue;
-                        Vector3 nb = normals[group[b]];
+                        Vector3 nb = normGroup[b];
                         bool wallB = Mathf.Abs(nb.y) < 0.72f;
                         float minDot = (wallA && wallB) ? -0.05f : 0.25f;
                         if (Vector3.Dot(na, nb) >= minDot)
@@ -1507,8 +1553,8 @@ namespace PlanetDiscover.Presentation
 
         private static Material CreateCavernCliffMaterial(bool isCenarioB)
         {
-            Shader sh = Shader.Find("PlanetDiscover/KharDun/CavernWallAAA")
-                        ?? Resources.Load<Shader>("Shaders/Environment/PD_KharDunCavernWallAAA")
+            Shader sh = Resources.Load<Shader>("Shaders/Environment/PD_KharDunCavernWallAAA")
+                        ?? Shader.Find("PlanetDiscover/KharDun/CavernWallAAA")
                         ?? Shader.Find("Universal Render Pipeline/Lit")
                         ?? Shader.Find("Standard");
             var mat = new Material(sh) { name = isCenarioB ? "Mat_CavernHighCliff_B" : "Mat_CavernHighCliff_C" };
@@ -1581,9 +1627,7 @@ namespace PlanetDiscover.Presentation
         {
             var mat = CreateCavernCliffMaterial(isCenarioB);
             mat.name = isCenarioB ? "Mat_CavernRockAccent_B" : "Mat_CavernRockAccent_C";
-            var tiling = new Vector2(CliffTextureTiling, CliffTextureTiling);
-            if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", tiling);
-            if (mat.HasProperty("_MainTex")) mat.SetTextureScale("_MainTex", tiling);
+            // CavernWallAAA projeta estratos via _TriplanarScale em world-space; SetTextureScale em _BaseMap/_MainTex seria no-op.
             return mat;
         }
 

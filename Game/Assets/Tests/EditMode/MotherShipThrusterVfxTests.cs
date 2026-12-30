@@ -945,5 +945,136 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Less(bySlot["Port_Lower_Outer"].RadiusFrac, 0.02821f);
             Assert.Less(bySlot["Stbd_Lower_Outer"].RadiusFrac, 0.02821f);
         }
+
+        [Test]
+        public void ThrusterShaders_DefineAftConeRearViewSurvivalTerm()
+        {
+            string hangarRaw = ReadAssetFile("Resources/Shaders/VFX/VFX_HangarJetTurbineIdle.shader");
+            ScanSource(hangarRaw, out string hangarShader, out _, out _);
+
+            string idleBody = ExtractMethodBody(hangarShader, @"\bhalf4\s+fragIdlePlume\s*\([^)]*\)\s*\{");
+            Assert.IsTrue(
+                Regex.IsMatch(idleBody, @"TransformObjectToWorldDir\s*\(\s*float3\s*\(\s*0\.0\s*,\s*0\.0\s*,\s*-1\.0\s*\)\s*,\s*true\s*\)"),
+                "fragIdlePlume deve projetar o eixo de exaustao -Z para world space.");
+            Assert.IsTrue(
+                Regex.IsMatch(idleBody, @"\bhalf\s+aftCone\s*=\s*\(half\)\s*smoothstep\s*\(\s*0\.18\s*,\s*0\.92\s*,\s*axisAlign\s*\)\s*;"),
+                "fragIdlePlume deve calcular aftCone = smoothstep(0.18, 0.92, axisAlign).");
+            Assert.IsTrue(Regex.IsMatch(idleBody, @"\baxialFill\s*=\s*aftCone\b"),
+                "fragIdlePlume deve alimentar axialFill com aftCone.");
+            Assert.IsTrue(Regex.IsMatch(idleBody, @"\bfacingEff\s*=\s*max\s*\(\s*facing\s*,\s*aftCone\b"),
+                "fragIdlePlume deve sustentar facingEff com aftCone em visao traseira.");
+
+            string hazeBody = ExtractMethodBody(hangarShader, @"\bhalf4\s+fragHeatHaze\s*\([^)]*\)\s*\{");
+            Assert.IsTrue(
+                Regex.IsMatch(hazeBody, @"\bhalf\s+aftCone\s*=\s*\(half\)\s*smoothstep\s*\(\s*0\.18\s*,\s*0\.92\s*,\s*axisAlign\s*\)\s*;"),
+                "fragHeatHaze deve calcular aftCone = smoothstep(0.18, 0.92, axisAlign).");
+            Assert.IsTrue(Regex.IsMatch(hazeBody, @"\baxialHaze\s*=\s*aftCone\b"),
+                "fragHeatHaze deve alimentar axialHaze com aftCone.");
+
+            string spaceRaw = ReadAssetFile("Resources/Shaders/VFX/VFX_SpaceThrusterPlume.shader");
+            ScanSource(spaceRaw, out string spaceShader, out _, out _);
+
+            string spaceFragBody = ExtractMethodBody(spaceShader, @"\bhalf4\s+frag\s*\([^)]*\)\s*:\s*SV_Target\s*\{");
+            Assert.IsTrue(
+                Regex.IsMatch(spaceFragBody, @"TransformObjectToWorldDir\s*\(\s*float3\s*\(\s*0\.0\s*,\s*-1\.0\s*,\s*0\.0\s*\)\s*,\s*true\s*\)"),
+                "VFX_SpaceThrusterPlume.frag deve projetar o eixo de exaustao do cone para world space.");
+            Assert.IsTrue(
+                Regex.IsMatch(spaceFragBody, @"\bhalf\s+aftCone\s*=\s*\(half\)\s*smoothstep\s*\(\s*0\.18\s*,\s*0\.92\s*,\s*axisAlign\s*\)\s*;"),
+                "VFX_SpaceThrusterPlume.frag deve calcular aftCone = smoothstep(0.18, 0.92, axisAlign).");
+            Assert.IsTrue(Regex.IsMatch(spaceFragBody, @"\baxialFill\s*=\s*aftCone\b"),
+                "VFX_SpaceThrusterPlume.frag deve alimentar axialFill com aftCone.");
+            Assert.IsTrue(Regex.IsMatch(spaceFragBody, @"\bfacingEff\s*=\s*max\s*\(\s*facing\s*,\s*aftCone\b"),
+                "VFX_SpaceThrusterPlume.frag deve sustentar facingEff com aftCone em visao traseira.");
+        }
+
+        [Test]
+        public void FleetBattle_AttachesMotherShipThrustersToArk_AndDrivesExternally()
+        {
+            string raw = ReadAssetFile("Scripts/Presentation/SpaceFlightWorld3DController.FleetBattle.cs");
+            ScanSource(raw, out string codeNoComments, out _, out _);
+
+            string spawnBody = ExtractMethodBody(codeNoComments, @"\bint\s+SpawnArmadaFleetShip\s*\([^)]*\)\s*\{");
+            Assert.IsTrue(
+                Regex.IsMatch(spawnBody, @"SpaceFlightPhysicsWorld\.PlanetaryMothershipShipId"),
+                "SpawnArmadaFleetShip deve identificar a Arca via SpaceFlightPhysicsWorld.PlanetaryMothershipShipId.");
+            Assert.IsTrue(
+                Regex.IsMatch(spawnBody, @"arkThrusters\s*=\s*MotherShipThrusterVfxController\.AttachToPlanetaryMothership\s*\(\s*fitted\s*,\s*visualRadius\s*\)\s*;"),
+                "SpawnArmadaFleetShip deve anexar MotherShipThrusterVfxController.AttachToPlanetaryMothership(fitted, visualRadius).");
+            Assert.IsTrue(
+                Regex.IsMatch(spawnBody, @"arkThrusters\.ExternalStepDriven\s*=\s*true\s*;"),
+                "SpawnArmadaFleetShip deve marcar arkThrusters.ExternalStepDriven = true.");
+        }
+
+        [Test]
+        public void SpaceFlightWorld3DController_SyncsPlayerArkEightNozzles_AndPreservesCosmicBaseMeasuredOffsets()
+        {
+            string raw = ReadAssetFile(SpaceFlightControllerRelativePath);
+            ScanSource(raw, out string codeNoComments, out _, out _);
+
+            string recalBody = ExtractMethodBody(codeNoComments, @"\bvoid\s+RecalibrateShipMuzzlesAndThrustersToBounds\s*\([^)]*\)\s*\{");
+            Assert.IsTrue(Regex.IsMatch(recalBody, @"\bbool\s+isMeasuredCosmicBase\b"),
+                "RecalibrateShipMuzzlesAndThrustersToBounds deve preservar flag isMeasuredCosmicBase.");
+            StringAssert.Contains("\"ship_cosmic_base\"", recalBody,
+                "isMeasuredCosmicBase deve detectar ship_cosmic_base.");
+            StringAssert.Contains("CenterMainNozzleOffset * measuredScale", recalBody,
+                "Offsets medidos de ship_cosmic_base devem preservar CenterMainNozzleOffset.");
+            StringAssert.Contains("CenterLowerNozzleOffset * measuredScale", recalBody,
+                "Offsets medidos de ship_cosmic_base devem preservar CenterLowerNozzleOffset.");
+            StringAssert.Contains("PortRearNozzleOffset * measuredScale", recalBody,
+                "Offsets medidos de ship_cosmic_base devem preservar PortRearNozzleOffset.");
+            StringAssert.Contains("StarboardRearNozzleOffset * measuredScale", recalBody,
+                "Offsets medidos de ship_cosmic_base devem preservar StarboardRearNozzleOffset.");
+
+            int syncCalls = Regex.Matches(recalBody, @"\bSyncPlayerArkThrusterMode\s*\(\s*activeShipId\s*,\s*activeDef\s*\)\s*;").Count;
+            Assert.GreaterOrEqual(syncCalls, 2,
+                $"RecalibrateShipMuzzlesAndThrustersToBounds deve invocar SyncPlayerArkThrusterMode no fallback e no caminho normal (encontrado: {syncCalls}).");
+
+            string syncBody = ExtractMethodBody(codeNoComments, @"\bvoid\s+SyncPlayerArkThrusterMode\s*\([^)]*\)\s*\{");
+            StringAssert.Contains("SpaceFlightPhysicsWorld.PlanetaryMothershipShipId", syncBody,
+                "SyncPlayerArkThrusterMode deve detectar a Arca do jogador.");
+            Assert.IsTrue(
+                Regex.IsMatch(syncBody, @"_playerArkThrusters\s*=\s*MotherShipThrusterVfxController\.AttachToPlanetaryMothership\s*\(\s*arkVisualGo\s*,\s*arkRadius\s*\)\s*;"),
+                "SyncPlayerArkThrusterMode deve anexar o conjunto de 8 bocais na Arca do jogador.");
+            Assert.IsTrue(
+                Regex.IsMatch(syncBody, @"_playerArkThrusters\.ExternalStepDriven\s*=\s*true\s*;"),
+                "SyncPlayerArkThrusterMode deve marcar _playerArkThrusters.ExternalStepDriven = true.");
+            Assert.IsTrue(
+                Regex.IsMatch(syncBody, @"_shipThruster\.gameObject\.SetActive\s*\(\s*false\s*\)") &&
+                Regex.IsMatch(syncBody, @"SetPlayerTrailEnabled\s*\(\s*_shipTrail\s*,\s*false\s*\)") &&
+                Regex.IsMatch(syncBody, @"_shipEngineLight\.enabled\s*=\s*false\s*;"),
+                "SyncPlayerArkThrusterMode deve desligar os 4 propulsores/trilhas/luz legados ao pilotar a Arca.");
+            Assert.IsTrue(
+                Regex.IsMatch(syncBody, @"_playerArkThrusters\.DisposeRuntimeResources\s*\(\s*\)\s*;") &&
+                Regex.IsMatch(syncBody, @"_shipThruster\.gameObject\.SetActive\s*\(\s*true\s*\)") &&
+                Regex.IsMatch(syncBody, @"SetPlayerTrailEnabled\s*\(\s*_shipTrail\s*,\s*true\s*\)") &&
+                Regex.IsMatch(syncBody, @"_shipEngineLight\.enabled\s*=\s*true\s*;"),
+                "SyncPlayerArkThrusterMode deve descartar _playerArkThrusters e reativar os propulsores legados nas demais naves.");
+        }
+
+        [Test]
+        public void PlayableShipVisualHelper_LowersArkEmissiveOverdrive_To078()
+        {
+            string raw = ReadAssetFile("Scripts/Presentation/PlayableShipVisualHelper.cs");
+            ScanSource(raw, out string codeNoComments, out _, out _);
+
+            string applyBody = ExtractMethodBody(codeNoComments, @"\bvoid\s+ApplyShipMaterials\s*\([^)]*\)\s*\{");
+            Assert.IsTrue(
+                Regex.IsMatch(applyBody, @"\bbool\s+isArk\s*=\s*string\.Equals\s*\(\s*def\.ShipId\s*,\s*""ship_anu_ark_planetary"""),
+                "ApplyShipMaterials deve identificar ship_anu_ark_planetary via isArk.");
+
+            Match emMatch = Regex.Match(
+                applyBody,
+                @"mat\.SetColor\s*\(\s*""_EmissionColor""\s*,\s*Color\.white\s*\*\s*\(\s*isArk\s*\?\s*(\d+(?:\.\d+)?)\s*f?\s*:\s*(\d+(?:\.\d+)?)\s*f?\s*\)\s*\)\s*;");
+            Assert.IsTrue(emMatch.Success,
+                "ApplyShipMaterials deve calibrar _EmissionColor com multiplicador especifico para isArk.");
+
+            float arkMult = ParseInvariantFloat(emMatch.Groups[1].Value);
+            float standardMult = ParseInvariantFloat(emMatch.Groups[2].Value);
+            Assert.Greater(arkMult, 0f, "Multiplicador emissivo da Arca deve permanecer > 0.");
+            Assert.LessOrEqual(arkMult, 0.78f + 0.0001f,
+                $"Multiplicador emissivo da Arca deve permanecer <= 0.78f (encontrado {arkMult}f).");
+            Assert.Less(arkMult, standardMult,
+                $"Multiplicador emissivo da Arca ({arkMult}f) deve ser menor que o padrao ({standardMult}f).");
+        }
     }
 }

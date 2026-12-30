@@ -368,7 +368,7 @@ namespace PlanetDiscover.Presentation.UI
                 row.style.paddingBottom = 6;
                 row.style.marginBottom = 4;
                 row.style.backgroundColor = s.AssignedToMarshalFleet
-                    ? new Color(0.08f, 0.20f, 0.30f, 0.92f)
+                    ? new Color(0.182f, 0.182f, 0.182f, 0.92f)
                     : new Color(0.028f, 0.028f, 0.028f, 0.85f);
                 SetRadius(row, 6f);
 
@@ -398,7 +398,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 var toggleBtn = CreateBtn("",
-                    s.AssignedToMarshalFleet ? new Color(0.14f, 0.48f, 0.36f, 0.95f) : new Color(0.24f, 0.26f, 0.34f, 0.92f));
+                    s.AssignedToMarshalFleet ? new Color(0.14f, 0.48f, 0.36f, 0.95f) : new Color(0.262f, 0.262f, 0.262f, 0.92f));
                 if (s.AssignedToMarshalFleet)
                     CosmicUi.SetButtonIconAndText(toggleBtn, IconCheckPath, T("NA FROTA", "IN FLEET"), 13f, 4f);
                 else
@@ -438,7 +438,7 @@ namespace PlanetDiscover.Presentation.UI
                 : T("[ESPAÇO] CÂMERA LENTA TÁTICA (0.25x)", "[SPACE] TACTICAL SLOW-MO (0.25x)");
             _slowMoBtn.style.backgroundColor = battle.TacticalSlowMoActive
                 ? new Color(0.12f, 0.54f, 0.74f, 0.98f)
-                : new Color(0.12f, 0.22f, 0.38f, 0.92f);
+                : new Color(0.210f, 0.210f, 0.210f, 0.92f);
 
             _retreatBtn.text = battle.IsChargingManualRetreat
                 ? T($"CANCELAR RETIRADA ({battle.ManualRetreatProgress01 * 100f:0}%)", $"CANCEL RETREAT ({battle.ManualRetreatProgress01 * 100f:0}%)")
@@ -546,7 +546,7 @@ namespace PlanetDiscover.Presentation.UI
                     ? new Color(0.42f, 0.12f, 0.56f, 0.94f)
                     : focused
                         ? new Color(0.42f, 0.28f, 0.06f, 0.96f)
-                        : new Color(0.08f, 0.12f, 0.20f, 0.90f);
+                        : new Color(0.117f, 0.117f, 0.117f, 0.90f);
 
                 Color rim = focused ? new Color(1.00f, 0.84f, 0.24f) : new Color(0.32f, 0.52f, 0.72f, 0.55f);
                 SetBorder(btn, focused ? 2f : 1f, rim);
@@ -643,7 +643,7 @@ namespace PlanetDiscover.Presentation.UI
             CosmicUi.SetButtonIconAndText(btn, iconPath, label + cdTxt, 18f, 6f);
             btn.style.backgroundColor = active
                 ? new Color(0.14f, 0.54f, 0.44f, 0.98f)
-                : new Color(0.08f, 0.14f, 0.24f, 0.92f);
+                : new Color(0.134f, 0.134f, 0.134f, 0.92f);
         }
 
         private void UpdateSkillBtn(int idx, OrbitalFlagshipSkillId skill, string iconPath, string label, OrbitalBattleSimulation battle, bool highlightCounter)
@@ -658,14 +658,14 @@ namespace PlanetDiscover.Presentation.UI
                 ? new Color(0.78f, 0.54f, 0.10f, 0.98f)
                 : ready
                     ? new Color(0.12f, 0.36f, 0.62f, 0.96f)
-                    : new Color(0.12f, 0.14f, 0.20f, 0.84f);
+                    : new Color(0.140f, 0.140f, 0.140f, 0.84f);
         }
 
         private static void StyleFormationButton(Button btn, bool selected)
         {
             btn.style.backgroundColor = selected
                 ? new Color(0.74f, 0.52f, 0.10f, 0.98f)
-                : new Color(0.10f, 0.18f, 0.30f, 0.92f);
+                : new Color(0.172f, 0.172f, 0.172f, 0.92f);
         }
 
         private void EnsureBuilt()
@@ -794,9 +794,9 @@ namespace PlanetDiscover.Presentation.UI
             formRow.style.marginTop = 12;
             _briefingPanel.Add(formRow);
 
-            _formSpearBtn = CreateBtn("", new Color(0.10f, 0.18f, 0.30f));
-            _formPhalanxBtn = CreateBtn("", new Color(0.10f, 0.18f, 0.30f));
-            _formFlankBtn = CreateBtn("", new Color(0.10f, 0.18f, 0.30f));
+            _formSpearBtn = CreateBtn("", new Color(0.172f, 0.172f, 0.172f));
+            _formPhalanxBtn = CreateBtn("", new Color(0.172f, 0.172f, 0.172f));
+            _formFlankBtn = CreateBtn("", new Color(0.172f, 0.172f, 0.172f));
             _formSpearBtn.style.flexGrow = 1; _formSpearBtn.style.height = 38; _formSpearBtn.style.marginRight = 8;
             _formPhalanxBtn.style.flexGrow = 1; _formPhalanxBtn.style.height = 38; _formPhalanxBtn.style.marginRight = 8;
             _formFlankBtn.style.flexGrow = 1; _formFlankBtn.style.height = 38;
@@ -901,7 +901,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var qeBg = new VisualElement();
             qeBg.style.height = 8; qeBg.style.marginTop = 4;
-            qeBg.style.backgroundColor = new Color(0.08f, 0.12f, 0.22f);
+            qeBg.style.backgroundColor = new Color(0.119f, 0.119f, 0.119f);
             topLeft.Add(qeBg);
             _quantumFill = new VisualElement();
             _quantumFill.style.height = 8;
@@ -913,7 +913,7 @@ namespace PlanetDiscover.Presentation.UI
             ctrlRow.style.marginTop = 8;
             topLeft.Add(ctrlRow);
 
-            _slowMoBtn = CreateBtn("", new Color(0.12f, 0.22f, 0.38f));
+            _slowMoBtn = CreateBtn("", new Color(0.210f, 0.210f, 0.210f));
             _slowMoBtn.style.flexGrow = 1; _slowMoBtn.style.marginRight = 6;
             _slowMoBtn.clicked += () => { _session?.ActiveOrbitalBattle?.ToggleTacticalSlowMo(); RefreshNow(); };
             ctrlRow.Add(_slowMoBtn);
@@ -955,7 +955,7 @@ namespace PlanetDiscover.Presentation.UI
             _eventBanner.Add(_eventBannerText);
 
             var evBarBg = new VisualElement();
-            evBarBg.style.height = 5; evBarBg.style.marginTop = 5; evBarBg.style.backgroundColor = new Color(0.10f, 0.10f, 0.16f);
+            evBarBg.style.height = 5; evBarBg.style.marginTop = 5; evBarBg.style.backgroundColor = new Color(0.104f, 0.104f, 0.104f);
             _eventBanner.Add(evBarBg);
             _eventProgressFill = new VisualElement();
             _eventProgressFill.style.height = 5;
@@ -1030,7 +1030,7 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < 3; i++)
             {
                 var p = postures[i];
-                var b = CreateBtn("", new Color(0.08f, 0.14f, 0.24f));
+                var b = CreateBtn("", new Color(0.134f, 0.134f, 0.134f));
                 b.style.width = 216; b.style.height = 44;
                 if (i < 2) b.style.marginRight = 8;
                 b.clicked += () =>

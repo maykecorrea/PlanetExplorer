@@ -312,7 +312,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private GameLanguage ResolveCityLanguage()
         {
-            return _session != null ? _session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+            return _session != null ? _session.ActiveLanguage : LocalizationCatalog.ActiveLanguage;
         }
 
         private string ResolveLocalizedStationName(AureaNexoAssetSlotSpec spec)
@@ -523,6 +523,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             string heroName = ResolveHeroDisplayNameForDialogue();
             GameLanguage lang = ResolveCityLanguage();
 
+            panel.SetLanguage(lang);
             panel.SetPortraits(npcTex, heroTex, heroName);
             _activeNpcDialogueStation = st;
             _activeNpcDialogueLines = BuildNpcDialogueLines(st.Spec, heroName, lang);
@@ -602,25 +603,41 @@ namespace PlanetDiscover.Presentation.AureaNexo
             return sprite;
         }
 
+        private AureaNexoStationKind ResolveQuickActionStationKindForDialogue(AureaNexoAssetSlotSpec spec)
+        {
+            if (spec == null) return AureaNexoStationKind.None;
+            if (AureaNexoShopCatalog.IsQuickServiceStation(spec.StationKind))
+                return spec.StationKind;
+            if (IsInsideInterior && _activeInteriorSpec != null &&
+                string.Equals(_activeInteriorSpec.HostNpcSlotId, spec.SlotId, StringComparison.OrdinalIgnoreCase) &&
+                AureaNexoShopCatalog.IsQuickServiceStation(_activeInteriorSpec.PrimaryStationKind))
+            {
+                return _activeInteriorSpec.PrimaryStationKind;
+            }
+            return AureaNexoStationKind.None;
+        }
+
         private void ShowActiveNpcDialogueLine()
         {
             if (_npcDialoguePanel == null || _activeNpcDialogueLines == null ||
                 _activeNpcDialogueIndex < 0 || _activeNpcDialogueIndex >= _activeNpcDialogueLines.Count)
                 return;
 
+            GameLanguage lang = ResolveCityLanguage();
+            _npcDialoguePanel.SetLanguage(lang);
             var line = _activeNpcDialogueLines[_activeNpcDialogueIndex];
             _npcDialoguePanel.ShowLine(line, _activeNpcDialogueIndex, _activeNpcDialogueLines.Count);
 
-            if (_activeNpcDialogueStation != null &&
-                _activeNpcDialogueStation.Spec != null &&
-                AureaNexoShopCatalog.IsQuickServiceStation(_activeNpcDialogueStation.Spec.StationKind) &&
+            AureaNexoStationKind quickKind = _activeNpcDialogueStation != null
+                ? ResolveQuickActionStationKindForDialogue(_activeNpcDialogueStation.Spec)
+                : AureaNexoStationKind.None;
+            if (quickKind != AureaNexoStationKind.None &&
                 _session != null &&
                 _session.HasCompletedNpcFirstConversation(
                     AureaNexoShopCatalog.GetNpcFirstConversationKey(_activeNpcDialogueStation.Spec.SlotId)))
             {
-                var kind = _activeNpcDialogueStation.Spec.StationKind;
-                string label = AureaNexoLocalizationCatalog.GetDialogueGoToServiceLabel(kind, ResolveCityLanguage());
-                Sprite icon = LoadQuickServiceIconSprite(kind);
+                string label = AureaNexoLocalizationCatalog.GetDialogueGoToServiceLabel(quickKind, lang);
+                Sprite icon = LoadQuickServiceIconSprite(quickKind);
                 _npcDialoguePanel.SetQuickAction(label, icon, JumpFromDialogueToStationService);
             }
             else
@@ -635,7 +652,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (_activeNpcDialogueStation == null || _activeNpcDialogueStation.Spec == null) return false;
 
             var spec = _activeNpcDialogueStation.Spec;
-            if (!AureaNexoShopCatalog.IsQuickServiceStation(spec.StationKind)) return false;
+            if (ResolveQuickActionStationKindForDialogue(spec) == AureaNexoStationKind.None) return false;
 
             string key = AureaNexoShopCatalog.GetNpcFirstConversationKey(spec.SlotId);
             if (_session == null || !_session.HasCompletedNpcFirstConversation(key)) return false;
@@ -711,7 +728,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 }
 
                 var kind = finishedStation.Spec.StationKind;
-                if (kind == AureaNexoStationKind.NpcDialogue) return;
+                if (kind == AureaNexoStationKind.NpcDialogue)
+                {
+                    kind = ResolveQuickActionStationKindForDialogue(finishedStation.Spec);
+                    if (kind == AureaNexoStationKind.None) return;
+                }
 
                 // Almirante Kora abre um Console de Comando das Docas seguro (evita descarregar a cena por acidente após o diálogo).
                 if (kind == AureaNexoStationKind.ImperialDocksLaunchSpace)

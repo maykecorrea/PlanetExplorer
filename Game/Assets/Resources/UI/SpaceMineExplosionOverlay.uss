@@ -93,6 +93,8 @@
     min-width: 240px;
     max-width: 820px;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     flex-shrink: 0;
 }
 

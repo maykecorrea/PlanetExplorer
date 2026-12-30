@@ -678,5 +678,202 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
         }
+
+        private static readonly string[] PreviouslySkippedResourceUiUssFiles =
+        {
+            "ArmorSetBonusesPanel.uss",
+            "CharacterNavBridge.uss",
+            "DeathRewindNoticeModal.uss",
+            "DreamSleepPrelude.uss",
+            "FarmInventoryTab.uss",
+            "PlanetDiscoverGlobalTypography.uss",
+            "SpaceBlackHoleAndMagneticOverlay.uss",
+            "SpaceMissileLockOverlay.uss",
+            "SpaceSolarAtmosphere.uss",
+            "SpaceStarMapSun.uss",
+            "TreasureChestLootModal.uss"
+        };
+
+        private static readonly string[] Batch2ZeroBlueUssFiles =
+        {
+            // Explicitly audited Batch-2 modal/HUD surfaces (12)
+            "ShipForgeModal.uss",
+            "HangarShipSelectModal.uss",
+            "HangarFleetBuilder.uss",
+            "DwarfWorkshopHubModal.uss",
+            "SpaceDeathModal.uss",
+            "SpaceStarAtlasModal.uss",
+            "BossBuffWarningModal.uss",
+            "CosmicMiniToastModal.uss",
+            "ProfessionConstellation.uss",
+            "TerraNovaBaseAaa.uss",
+            "PlanetaryConquestModals.uss",
+            "MissionsJournalTab.uss",
+            // Additional Batch-2 neutralized modal/panel USS files (6)
+            "AureaNexoDistrictModals.uss",
+            "ClanOrganizationTab.uss",
+            "KitchenCookingModal.uss",
+            "MotherShipPropulsionTutorial.uss",
+            "MotherShipReactorControl.uss",
+            "ShipEquipmentModal.uss"
+        };
+
+        private static void AssertCsBackgroundAssignmentNeutralZeroBlue(string codeNoComments, string fileLabel, string targetVar)
+        {
+            var rx = new Regex(
+                @"\b" + Regex.Escape(targetVar) + @"\.style\.backgroundColor\s*=\s*([^;]+);",
+                RegexOptions.Singleline);
+            Match m = rx.Match(codeNoComments);
+            Assert.IsTrue(m.Success, $"{fileLabel}: atribuicao '{targetVar}.style.backgroundColor' nao encontrada.");
+            CsColor c = ParseCsColorLiteral(m.Groups[1].Value, $"{fileLabel}.{targetVar}.style.backgroundColor");
+            AssertNeutralZeroBlue(c, $"{fileLabel}.{targetVar}.style.backgroundColor");
+        }
+
+        [Test]
+        public void All61ResourceUiUssFiles_HaveBalancedBraces_AndZeroForbiddenUnicode()
+        {
+            string uiRoot = Path.Combine(ResolveAssetsRoot(), "Resources", "UI");
+            Assert.IsTrue(Directory.Exists(uiRoot), $"Diretorio ausente: {uiRoot}");
+
+            string[] fullPaths = Directory.GetFiles(uiRoot, "*.uss", SearchOption.AllDirectories);
+            var relPaths = new List<string>(fullPaths.Length);
+            var relSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < fullPaths.Length; i++)
+            {
+                string rel = fullPaths[i].Substring(uiRoot.Length)
+                    .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    .Replace(Path.DirectorySeparatorChar, '/');
+                relPaths.Add(rel);
+                relSet.Add(rel);
+            }
+
+            relPaths.Sort(StringComparer.Ordinal);
+            Assert.GreaterOrEqual(relPaths.Count, 61,
+                $"Esperados ao menos 61 arquivos USS em Resources/UI (encontrados: {relPaths.Count}).");
+
+            for (int i = 0; i < PreviouslySkippedResourceUiUssFiles.Length; i++)
+            {
+                string expected = PreviouslySkippedResourceUiUssFiles[i];
+                Assert.IsTrue(relSet.Contains(expected),
+                    $"Arquivo USS anteriormente ignorado nao encontrado em Resources/UI: {expected}");
+            }
+
+            var unicodeViolations = new List<string>();
+            for (int i = 0; i < relPaths.Count; i++)
+            {
+                string rel = relPaths[i];
+                string cssNoComments = StripCssComments(ReadUss(rel));
+                AssertBalancedBraces(cssNoComments, rel);
+
+                string[] lines = cssNoComments.Split('\n');
+                for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
+                {
+                    string line = lines[lineIdx];
+                    for (int k = 0; k < line.Length; k++)
+                    {
+                        int cp = char.IsHighSurrogate(line, k) && k + 1 < line.Length && char.IsLowSurrogate(line, k + 1)
+                            ? char.ConvertToUtf32(line, k++)
+                            : line[k];
+                        if (IsForbiddenIconCodePoint(cp))
+                        {
+                            unicodeViolations.Add($"{rel}:{lineIdx + 1} U+{cp:X4}");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            Assert.IsEmpty(unicodeViolations,
+                "Glifos/emojis Unicode proibidos encontrados nos USS de Resources/UI:\n"
+                + string.Join("\n", unicodeViolations));
+        }
+
+        [Test]
+        public void Batch2NeutralizedModalUssFiles_HaveZeroDarkBlueBackgrounds()
+        {
+            var unique = new HashSet<string>(Batch2ZeroBlueUssFiles, StringComparer.OrdinalIgnoreCase);
+            Assert.AreEqual(Batch2ZeroBlueUssFiles.Length, unique.Count,
+                "A lista Batch2ZeroBlueUssFiles nao pode conter duplicatas.");
+
+            var rawDeclRx = new Regex(@"(?<![A-Za-z0-9_-])background-color\s*:", RegexOptions.IgnoreCase);
+            var propRx = new Regex(@"(?<![A-Za-z0-9_-])background-color\s*:\s*([^;!}]+)", RegexOptions.IgnoreCase);
+            var violations = new List<string>();
+
+            for (int i = 0; i < Batch2ZeroBlueUssFiles.Length; i++)
+            {
+                string rel = Batch2ZeroBlueUssFiles[i];
+                string cssNoComments = StripCssComments(ReadUss(rel));
+                AssertBalancedBraces(cssNoComments, rel);
+
+                int rawCount = rawDeclRx.Matches(cssNoComments).Count;
+                int matchedCount = 0;
+
+                foreach (Match block in Regex.Matches(cssNoComments, @"([^{}]+)\{([^{}]*)\}"))
+                {
+                    string selector = NormalizeSelector(block.Groups[1].Value);
+                    foreach (Match prop in propRx.Matches(block.Groups[2].Value))
+                    {
+                        matchedCount++;
+                        string raw = prop.Groups[1].Value.Trim();
+                        CssColor c = ParseCssColor(raw, $"{rel} [{selector}] background-color");
+                        float maxRgb = Math.Max(c.R, Math.Max(c.G, c.B));
+                        if (c.A > 0f && maxRgb <= 130f && (c.B - c.R) > 3f)
+                        {
+                            violations.Add(
+                                $"{rel} [{selector}] background-color='{raw}' (r={c.R:0.##}, g={c.G:0.##}, b={c.B:0.##}, a={c.A:0.###}, b-r={c.B - c.R:0.##})");
+                        }
+                    }
+                }
+
+                Assert.AreEqual(rawCount, matchedCount,
+                    $"{rel}: contagem de background-color divergente (raw={rawCount}, matched={matchedCount}).");
+            }
+
+            Assert.IsEmpty(violations,
+                "Fundos escuros azulados (max<=130, a>0, b-r>3) encontrados nos USS da Batch 2:\n"
+                + string.Join("\n", violations));
+        }
+
+        [Test]
+        public void Batch2NeutralizedCSharpSurfaces_HaveNeutralZeroBlueBackgrounds()
+        {
+            string pdCode = StripCSharpComments(ReadAssetFile("Scripts/Presentation/UI/PDDesignSystem.cs"));
+            AssertCsFieldNeutralZeroBlue(pdCode, "PDDesignSystem", "SapphireBg");
+            AssertCsFieldNeutralZeroBlue(pdCode, "PDDesignSystem", "SapphireHover");
+
+            string loginCode = StripCSharpComments(ReadAssetFile("Scripts/Presentation/UI/LoginAndMainMenuPanel.cs"));
+            AssertCsFieldNeutralZeroBlue(loginCode, "LoginAndMainMenuPanel", "ColSapphireFill");
+            AssertCsFieldNeutralZeroBlue(loginCode, "LoginAndMainMenuPanel", "ColSapphireHover");
+
+            Match eyeAssign = Regex.Match(
+                loginCode,
+                @"\beyeBtn\.style\.backgroundColor\s*=\s*([^;]+);",
+                RegexOptions.Singleline);
+            Assert.IsTrue(eyeAssign.Success, "LoginAndMainMenuPanel: atribuicao 'eyeBtn.style.backgroundColor' nao encontrada.");
+            MatchCollection eyeColors = Regex.Matches(
+                eyeAssign.Groups[1].Value,
+                @"new\s+(?:UnityEngine\.)?Color\s*\([^)]+\)");
+            Assert.Greater(eyeColors.Count, 0,
+                "LoginAndMainMenuPanel.eyeBtn.style.backgroundColor: nenhum literal 'new Color(...)' encontrado.");
+            for (int i = 0; i < eyeColors.Count; i++)
+            {
+                CsColor c = ParseCsColorLiteral(eyeColors[i].Value, $"LoginAndMainMenuPanel.eyeBtn.style.backgroundColor[{i}]");
+                AssertNeutralZeroBlue(c, $"LoginAndMainMenuPanel.eyeBtn.style.backgroundColor[{i}]");
+            }
+
+            string act1Code = StripCSharpComments(ReadAssetFile("Scripts/Presentation/UI/CosmicAct1IntroOverlay.cs"));
+            string[] act1Targets =
+            {
+                "_missionModalBackdrop",
+                "interiorFill",
+                "innerFrame",
+                "nameplate",
+                "objBox",
+                "_dialogueBar"
+            };
+            for (int i = 0; i < act1Targets.Length; i++)
+                AssertCsBackgroundAssignmentNeutralZeroBlue(act1Code, "CosmicAct1IntroOverlay", act1Targets[i]);
+        }
     }
 }

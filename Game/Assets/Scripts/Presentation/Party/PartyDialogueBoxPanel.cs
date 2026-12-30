@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.Party
@@ -12,7 +13,7 @@ namespace PlanetDiscover.Presentation.Party
     /// <summary>
     /// Caixa de diálogo cinematográfica (Diablo IV): faixas de cinema, caixa com a moldura bg_dialogue_box,
     /// retrato 3D vivo SEM moldura de quem fala (Valerius à esquerda, herói à direita, narrador sem retrato), placa com o nome
-    /// e texto em máquina de escrever. Clique/F/Enter completa a fala e depois avança; Esc pula o diálogo.
+    /// e texto em máquina de escrever. Clique/F/Enter completa a fala e depois avança; Q aciona atalho rápido; Esc pula o diálogo.
     /// O input do herói fica pausado e o cursor aparece (PartyUiInputGate).
     /// </summary>
     public sealed class PartyDialogueBoxPanel : MonoBehaviour
@@ -26,6 +27,9 @@ namespace PlanetDiscover.Presentation.Party
         // Banner textures are 768x220; dividing by 5.5 keeps the beveled hex caps unstretched at height 40.
         private const float BannerPpuMultiplier = 5.5f;
         private static readonly Color QuickActionGoldText = new Color(0.965f, 0.875f, 0.667f, 1f); // #F6DFAA
+        private static readonly Color QuickActionKeycapBg = new Color(0.06f, 0.07f, 0.11f, 0.96f);
+        private static readonly Color QuickActionKeycapBorder = new Color(0.847f, 0.706f, 0.424f, 0.92f);
+        private const string QuickActionKeyLabel = "Q";
 
         private const float ActionRowBottomY = 14f;
         private const float HintsCenteredWidth = 560f;
@@ -39,6 +43,8 @@ namespace PlanetDiscover.Presentation.Party
 
         private static Sprite _cachedBannerActiveSprite;
         private static Sprite _cachedBannerIdleSprite;
+        private static Font _cachedCjkFont;
+        private static Font _cachedArabicFont;
 
         public Canvas Canvas { get; private set; }
         public bool IsOpen { get; private set; }
@@ -55,7 +61,7 @@ namespace PlanetDiscover.Presentation.Party
         private RectTransform _quickActionRt, _quickActionContentRt, _hintClickKeycap;
         private Button _quickActionButton;
         private Image _quickActionBgImage, _quickActionIconImage;
-        private Text _quickActionLabel;
+        private Text _quickActionLabel, _quickActionKeycapLabel;
         private Action _onQuickAction;
         private Text _hintAdvanceLabel, _hintClickLabel, _hintSkipLabel;
         private RawImage _leftRaw, _rightRaw;
@@ -63,6 +69,8 @@ namespace PlanetDiscover.Presentation.Party
         private GlobalCosmicChatTheme.UguiChatChrome _boxChrome;
         private Image _namePlateBorder;
         private CanvasGroup _group;
+        private GameLanguage? _languageOverride;
+        private GameLanguage? _appliedFontLanguage;
         private string _fullText = "";
         private float _visibleChars;
         private float _fade;
@@ -105,7 +113,11 @@ namespace PlanetDiscover.Presentation.Party
                 compact: false,
                 insertBehindChildren: false);
 
-            _bodyText = PartyUiKit.Label(_box, "Body", "", PartyUiKit.BodyFont, 25, GlobalCosmicChatTheme.BodyWhiteText, TextAnchor.UpperLeft);
+            var activeLang = ResolveActiveLanguage();
+            Font initBodyFont = ResolveFontForLanguage(activeLang, PartyUiKit.BodyFont);
+            Font initTitleFont = ResolveFontForLanguage(activeLang, PartyUiKit.TitleFont);
+
+            _bodyText = PartyUiKit.Label(_box, "Body", "", initBodyFont, 25, GlobalCosmicChatTheme.BodyWhiteText, TextAnchor.UpperLeft);
             // falas longas (a 1ª de Valerius tem ~230 caracteres) encolhem em vez de cortar; o resto invisível do
             // typewriter entra na medida, então o tamanho não "pula" enquanto digita
             _bodyText.resizeTextForBestFit = true;
@@ -115,7 +127,7 @@ namespace PlanetDiscover.Presentation.Party
             _bodyText.lineSpacing = 1.12f;
             GlobalCosmicChatTheme.StyleUguiText(_bodyText, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
 
-            _counterText = PartyUiKit.Label(_box, "Counter", "", PartyUiKit.BodyFont, 15, GlobalCosmicChatTheme.HintIceText, TextAnchor.MiddleRight);
+            _counterText = PartyUiKit.Label(_box, "Counter", "", initBodyFont, 15, GlobalCosmicChatTheme.HintIceText, TextAnchor.MiddleRight);
             PartyUiKit.Place((RectTransform)_counterText.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-34, -18), new Vector2(120, 26));
             GlobalCosmicChatTheme.StyleUguiText(_counterText, isSpeaker: false, isHint: true);
 
@@ -126,17 +138,15 @@ namespace PlanetDiscover.Presentation.Party
             var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
             hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
-            var activeLang = LocalizationCatalog.ActiveLanguage;
             PartyUiKit.Keycap(hints, "F", 34f);
-            _hintAdvanceLabel = HintLabel(hints, AureaNexoLocalizationCatalog.GetDialogueAdvanceLabel(activeLang));
-            _hintClickKeycap = PartyUiKit.Keycap(hints, LocalizationCatalog.T("Clique", "Click"), 34f);
+            _hintAdvanceLabel = HintLabel(hints, AureaNexoLocalizationCatalog.GetDialogueAdvanceLabel(activeLang), activeLang, initBodyFont);
+            _hintClickKeycap = PartyUiKit.Keycap(hints, AureaNexoLocalizationCatalog.GetDialogueClickLabel(activeLang), 34f);
             _hintClickLabel = _hintClickKeycap.Find("K")?.GetComponent<Text>();
-            HintLabel(hints, "  ");
+            HintLabel(hints, "  ", activeLang, initBodyFont);
             PartyUiKit.Keycap(hints, "Esc", 34f);
-            _hintSkipLabel = HintLabel(hints, AureaNexoLocalizationCatalog.GetDialogueSkipLabel(activeLang));
-            RefreshHintLabels();
+            _hintSkipLabel = HintLabel(hints, AureaNexoLocalizationCatalog.GetDialogueSkipLabel(activeLang), activeLang, initBodyFont);
 
-            BuildQuickActionButton();
+            BuildQuickActionButton(initBodyFont);
 
             _leftPortrait = BuildPortrait(_box, "PortraitLeft", true, out _leftRaw, out _leftFallback);
             _rightPortrait = BuildPortrait(_box, "PortraitRight", false, out _rightRaw, out _rightFallback);
@@ -147,42 +157,147 @@ namespace PlanetDiscover.Presentation.Party
             _namePlateBorder = GlobalCosmicChatTheme.CreateSlicedLayer(_namePlate, "NamePlateBorder", GlobalCosmicChatTheme.RoundedSprite,
                 new Color(GlobalCosmicChatTheme.MentorAccentGold.r, GlobalCosmicChatTheme.MentorAccentGold.g, GlobalCosmicChatTheme.MentorAccentGold.b, 0.90f), -2f);
             GlobalCosmicChatTheme.CreateSlicedLayer(_namePlate, "NamePlateBody", GlobalCosmicChatTheme.DeepBlackCssBodySprite, Color.white, 0f);
-            _nameText = PartyUiKit.Label(_namePlate, "Name", "", PartyUiKit.TitleFont, 22, GlobalCosmicChatTheme.SpeakerGoldText, TextAnchor.MiddleCenter, FontStyle.Bold);
+            _nameText = PartyUiKit.Label(_namePlate, "Name", "", initTitleFont, 22, GlobalCosmicChatTheme.SpeakerGoldText, TextAnchor.MiddleCenter, FontStyle.Bold);
             PartyUiKit.Stretch((RectTransform)_nameText.transform, 24, 2, 24, 2);
             GlobalCosmicChatTheme.StyleUguiText(_nameText, isSpeaker: true);
+
+            _appliedFontLanguage = null;
+            ApplyFontsForLanguage(activeLang);
+            RefreshHintLabels();
 
             Canvas.gameObject.SetActive(false);
         }
 
-        private static Text HintLabel(Transform parent, string s)
+        public void SetLanguage(GameLanguage language)
         {
-            var t = PartyUiKit.Label(parent, "H", s, PartyUiKit.BodyFont, 15, PartyUiKit.TextSoft, TextAnchor.MiddleLeft);
-            SetHintLabelWidth(t, s);
+            _languageOverride = language;
+            ApplyFontsForLanguage(language);
+            RefreshHintLabels();
+        }
+
+        private GameLanguage ResolveActiveLanguage()
+        {
+            return _languageOverride ?? LocalizationCatalog.ActiveLanguage;
+        }
+
+        private static bool ContainsCjkCharacters(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if ((c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x3000 && c <= 0x303F))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool ContainsArabicCharacters(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if ((c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) || (c >= 0x08A0 && c <= 0x08FF))
+                    return true;
+            }
+            return false;
+        }
+
+        private static Font ResolveFontForLanguage(GameLanguage lang, Font latinFallback)
+        {
+            if (lang == GameLanguage.CH)
+            {
+                if (_cachedCjkFont == null)
+                    _cachedCjkFont = TryCreateOsFont(new[] { "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "WenQuanYi Zen Hei", "Segoe UI", "Arial" }, 24);
+                return _cachedCjkFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            if (lang == GameLanguage.AR)
+            {
+                if (_cachedArabicFont == null)
+                    _cachedArabicFont = TryCreateOsFont(new[] { "Segoe UI", "Tahoma", "Noto Sans Arabic", "DejaVu Sans", "Arial" }, 24);
+                return _cachedArabicFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            return latinFallback ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        private static Font ResolveFontForText(GameLanguage lang, string text, Font latinFallback)
+        {
+            if (lang == GameLanguage.CH || ContainsCjkCharacters(text))
+                return ResolveFontForLanguage(GameLanguage.CH, latinFallback);
+            if (lang == GameLanguage.AR || ContainsArabicCharacters(text))
+                return ResolveFontForLanguage(GameLanguage.AR, latinFallback);
+            return ResolveFontForLanguage(lang, latinFallback);
+        }
+
+        private static Font TryCreateOsFont(string[] candidates, int size)
+        {
+            try
+            {
+                var font = Font.CreateDynamicFontFromOSFont(candidates, size);
+                if (font != null) return font;
+            }
+            catch
+            {
+                // Ambiente headless/CI sem fontes OS registradas cai com segurança em LegacyRuntime.ttf
+            }
+            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        private void ApplyFontsForLanguage(GameLanguage lang)
+        {
+            if (_appliedFontLanguage == lang) return;
+            _appliedFontLanguage = lang;
+
+            Font titleFont = ResolveFontForLanguage(lang, PartyUiKit.TitleFont);
+            Font bodyFont = ResolveFontForLanguage(lang, PartyUiKit.BodyFont);
+
+            if (_nameText != null) _nameText.font = titleFont;
+            if (_leftFallback != null) _leftFallback.font = titleFont;
+            if (_rightFallback != null) _rightFallback.font = titleFont;
+            if (_bodyText != null) _bodyText.font = bodyFont;
+            if (_counterText != null) _counterText.font = bodyFont;
+            if (_hintAdvanceLabel != null) _hintAdvanceLabel.font = bodyFont;
+            if (_hintClickLabel != null) _hintClickLabel.font = bodyFont;
+            if (_hintSkipLabel != null) _hintSkipLabel.font = bodyFont;
+            if (_quickActionLabel != null) _quickActionLabel.font = bodyFont;
+        }
+
+        private static Text HintLabel(Transform parent, string s, GameLanguage lang, Font font)
+        {
+            var t = PartyUiKit.Label(parent, "H", s, font, 15, PartyUiKit.TextSoft,
+                lang == GameLanguage.AR ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
+            SetHintLabelWidth(t, s, lang);
             return t;
         }
 
-        private static void SetHintLabelWidth(Text label, string s)
+        private static void SetHintLabelWidth(Text label, string s, GameLanguage lang)
         {
             if (label == null) return;
             string safe = s ?? string.Empty;
-            float w = safe.Trim().Length == 0 ? 10f : Mathf.Max(34f, 10f + safe.Length * 8.2f);
+            float perChar = lang == GameLanguage.CH ? 16f : (lang == GameLanguage.AR ? 11f : 8.2f);
+            float w = safe.Trim().Length == 0 ? 10f : Mathf.Max(34f, 10f + safe.Length * perChar);
             ((RectTransform)label.transform).sizeDelta = new Vector2(w, 34f);
         }
 
         private void RefreshHintLabels()
         {
-            var lang = LocalizationCatalog.ActiveLanguage;
+            var lang = ResolveActiveLanguage();
+            ApplyFontsForLanguage(lang);
+            TextAnchor hintAlign = lang == GameLanguage.AR ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             if (_hintAdvanceLabel != null)
             {
                 string adv = AureaNexoLocalizationCatalog.GetDialogueAdvanceLabel(lang);
                 _hintAdvanceLabel.text = adv;
-                SetHintLabelWidth(_hintAdvanceLabel, adv);
+                _hintAdvanceLabel.alignment = hintAlign;
+                SetHintLabelWidth(_hintAdvanceLabel, adv, lang);
             }
             if (_hintClickLabel != null && _hintClickKeycap != null)
             {
                 string clk = AureaNexoLocalizationCatalog.GetDialogueClickLabel(lang);
                 _hintClickLabel.text = clk;
-                float kw = Mathf.Max(34f, 18f + clk.Length * 11f);
+                float perChar = lang == GameLanguage.CH ? 16f : 11f;
+                float kw = Mathf.Max(34f, 18f + clk.Length * perChar);
                 _hintClickKeycap.sizeDelta = new Vector2(kw, 34f);
                 var le = _hintClickKeycap.GetComponent<LayoutElement>();
                 if (le != null)
@@ -195,8 +310,11 @@ namespace PlanetDiscover.Presentation.Party
             {
                 string skp = AureaNexoLocalizationCatalog.GetDialogueSkipLabel(lang);
                 _hintSkipLabel.text = skp;
-                SetHintLabelWidth(_hintSkipLabel, skp);
+                _hintSkipLabel.alignment = hintAlign;
+                SetHintLabelWidth(_hintSkipLabel, skp, lang);
             }
+            if (_hintsRt != null)
+                LayoutRebuilder.MarkLayoutForRebuild(_hintsRt);
         }
 
         private static Sprite LoadBannerSprite(string resourcePath, ref Sprite cache)
@@ -215,7 +333,7 @@ namespace PlanetDiscover.Presentation.Party
             return cache;
         }
 
-        private void BuildQuickActionButton()
+        private void BuildQuickActionButton(Font initialBodyFont)
         {
             if (_box == null || _quickActionRt != null) return;
             _quickActionRt = PartyUiKit.Place(
@@ -241,7 +359,7 @@ namespace PlanetDiscover.Presentation.Party
                 _quickActionBgImage.sprite = HudUiKit.WhiteSprite;
                 _quickActionBgImage.color = new Color(0.05f, 0.06f, 0.09f, 0.96f);
                 var outline = _quickActionRt.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color(0.847f, 0.706f, 0.424f, 0.92f);
+                outline.effectColor = QuickActionKeycapBorder;
                 outline.effectDistance = new Vector2(1.5f, -1.5f);
             }
 
@@ -259,14 +377,36 @@ namespace PlanetDiscover.Presentation.Party
             _quickActionButton.colors = colors;
             _quickActionButton.onClick.AddListener(OnQuickActionButtonClicked);
 
-            _quickActionContentRt = PartyUiKit.Stretch(PartyUiKit.Rect(_quickActionRt, "Content"), 18f, 3f, 18f, 3f);
+            // 14px left/right clears the 10.5px beveled hex caps on the 768x220 banner sprite (58 / 5.5).
+            _quickActionContentRt = PartyUiKit.Stretch(PartyUiKit.Rect(_quickActionRt, "Content"), 14f, 3f, 14f, 3f);
             var hlg = _quickActionContentRt.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 7f;
+            hlg.spacing = 6f;
             hlg.childAlignment = TextAnchor.MiddleCenter;
             hlg.childControlWidth = true;
             hlg.childControlHeight = false;
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
+
+            var keycapRt = PartyUiKit.Rect(_quickActionContentRt, "KeycapQ");
+            keycapRt.sizeDelta = new Vector2(22f, 22f);
+            var keycapBg = keycapRt.gameObject.AddComponent<Image>();
+            keycapBg.sprite = HudUiKit.WhiteSprite;
+            keycapBg.color = QuickActionKeycapBg;
+            keycapBg.raycastTarget = false;
+            var keycapOutline = keycapRt.gameObject.AddComponent<Outline>();
+            keycapOutline.effectColor = QuickActionKeycapBorder;
+            keycapOutline.effectDistance = new Vector2(1f, -1f);
+            var keycapLe = keycapRt.gameObject.AddComponent<LayoutElement>();
+            keycapLe.minWidth = 22f;
+            keycapLe.preferredWidth = 22f;
+            keycapLe.minHeight = 22f;
+            keycapLe.preferredHeight = 22f;
+            keycapLe.flexibleWidth = 0f;
+            _quickActionKeycapLabel = PartyUiKit.Label(
+                keycapRt, "Key", QuickActionKeyLabel, PartyUiKit.BodyFont, 12,
+                QuickActionGoldText, TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
+            _quickActionKeycapLabel.raycastTarget = false;
+            PartyUiKit.Stretch((RectTransform)_quickActionKeycapLabel.transform, 1f, 0f, 1f, 0f);
 
             var iconRt = PartyUiKit.Rect(_quickActionContentRt, "Icon");
             iconRt.sizeDelta = new Vector2(22f, 22f);
@@ -282,10 +422,10 @@ namespace PlanetDiscover.Presentation.Party
             iconRt.gameObject.SetActive(false);
 
             _quickActionLabel = PartyUiKit.Label(
-                _quickActionContentRt, "Label", "", PartyUiKit.BodyFont, 15,
+                _quickActionContentRt, "Label", "", initialBodyFont ?? PartyUiKit.BodyFont, 15,
                 QuickActionGoldText, TextAnchor.MiddleCenter, FontStyle.Bold, shadow: true);
             _quickActionLabel.resizeTextForBestFit = true;
-            _quickActionLabel.resizeTextMinSize = 12;
+            _quickActionLabel.resizeTextMinSize = 11;
             _quickActionLabel.resizeTextMaxSize = 16;
             _quickActionLabel.raycastTarget = false;
             var labelRt = (RectTransform)_quickActionLabel.transform;
@@ -363,6 +503,7 @@ namespace PlanetDiscover.Presentation.Party
         public void Close()
         {
             ClearQuickAction();
+            _languageOverride = null;
             if (!IsOpen) return;
             IsOpen = false;
             VoiceLineService.Instance?.Stop();
@@ -553,7 +694,10 @@ namespace PlanetDiscover.Presentation.Party
             var btn = go.GetComponent<Button>();
             btn.targetGraphic = img;
             btn.onClick.AddListener(() => onClick?.Invoke());
-            var lbl = PartyUiKit.Label(go.transform, "Lbl", label ?? "", PartyUiKit.BodyFont, isStacked ? 15 : 16,
+            var lbl = PartyUiKit.Label(
+                go.transform, "Lbl", label ?? "",
+                ResolveFontForText(ResolveActiveLanguage(), label, PartyUiKit.BodyFont),
+                isStacked ? 15 : 16,
                 isClose ? new Color(1.00f, 0.86f, 0.88f, 1f) : new Color(1.00f, 0.96f, 0.84f, 1f),
                 TextAnchor.MiddleCenter, FontStyle.Bold);
             lbl.resizeTextForBestFit = true;
@@ -589,7 +733,12 @@ namespace PlanetDiscover.Presentation.Party
 
             _onQuickAction = onTriggered;
             if (_quickActionLabel != null)
-                _quickActionLabel.text = label.Trim();
+            {
+                string trimmed = label.Trim();
+                _quickActionLabel.font = ResolveFontForText(ResolveActiveLanguage(), trimmed, PartyUiKit.BodyFont);
+                _quickActionLabel.text = trimmed;
+                _quickActionLabel.alignment = TextAnchor.MiddleCenter;
+            }
             if (_quickActionIconImage != null)
             {
                 _quickActionIconImage.sprite = icon;
@@ -685,8 +834,11 @@ namespace PlanetDiscover.Presentation.Party
             ApplyPortrait(_leftRaw, _leftFallback, leftTex, npcInit);
             ApplyPortrait(_rightRaw, _rightFallback, rightTex, string.IsNullOrEmpty(_heroName) ? "K" : _heroName.Substring(0, 1));
 
+            GameLanguage activeLang = ResolveActiveLanguage();
             _namePlate.gameObject.SetActive(true);
-            _nameText.text = narrator ? PlanetDiscover.Core.LocalizationCatalog.T("Crônicas de ANU", "Chronicles of ANU") : CurrentSpeaker;
+            string displaySpeaker = narrator ? PlanetDiscover.Core.LocalizationCatalog.T("Crônicas de ANU", "Chronicles of ANU", activeLang) : CurrentSpeaker;
+            _nameText.font = ResolveFontForText(activeLang, displaySpeaker, PartyUiKit.TitleFont);
+            _nameText.text = displaySpeaker;
             Color accent = narrator
                 ? GlobalCosmicChatTheme.NarratorAccentIndigo
                 : (isNpcLeft ? GlobalCosmicChatTheme.MentorAccentGold : GlobalCosmicChatTheme.HeroAccentCyan);
@@ -722,8 +874,12 @@ namespace PlanetDiscover.Presentation.Party
             float bottomPad = hasChoicesArea ? choicesAreaBottomPad : (HasQuickAction ? BodyBottomPadWithQuickAction : BodyBottomPadDefault);
             bodyRt.offsetMin = new Vector2(l, bottomPad);
             bodyRt.offsetMax = new Vector2(-r, -46f);
+            _bodyText.font = ResolveFontForText(activeLang, _fullText, PartyUiKit.BodyFont);
             _bodyText.fontStyle = narrator ? FontStyle.Italic : FontStyle.Normal;
-            _bodyText.alignment = narrator ? TextAnchor.UpperCenter : TextAnchor.UpperLeft;
+            bool isArabicBody = activeLang == GameLanguage.AR || ContainsArabicCharacters(_fullText);
+            _bodyText.alignment = narrator
+                ? TextAnchor.UpperCenter
+                : (isArabicBody ? TextAnchor.UpperRight : TextAnchor.UpperLeft);
             _bodyText.color = GlobalCosmicChatTheme.BodyWhiteText;
             _bodyText.text = "";
 
@@ -772,6 +928,13 @@ namespace PlanetDiscover.Presentation.Party
 
         private Action _onInteractiveClosed;
 
+        private static bool WasQuickActionShortcutPressed()
+        {
+            if (GameInputBindings.IsListening || GameInputBindings.IsTextInputFocused()) return false;
+            var kb = Keyboard.current;
+            return kb != null && kb.qKey.wasPressedThisFrame;
+        }
+
         private void Update()
         {
             if (!IsOpen) return;
@@ -790,6 +953,11 @@ namespace PlanetDiscover.Presentation.Party
                 SkipRequested?.Invoke();
                 return;
             }
+            if (HasQuickAction && !_hasActiveChoices && WasQuickActionShortcutPressed())
+            {
+                TriggerQuickAction();
+                return;
+            }
             if (DesktopInputRouter.WasInteractOrConfirmPressed())
             {
                 if (_hasActiveChoices) { CompleteTyping(); return; }
@@ -800,6 +968,7 @@ namespace PlanetDiscover.Presentation.Party
         private void OnDisable()
         {
             ClearQuickAction();
+            _languageOverride = null;
             if (IsOpen)
             {
                 VoiceLineService.Instance?.Stop();

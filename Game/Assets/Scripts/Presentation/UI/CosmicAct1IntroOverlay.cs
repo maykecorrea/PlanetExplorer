@@ -108,7 +108,7 @@ namespace PlanetDiscover.Presentation.UI
             _missionModalBackdrop.style.position = Position.Absolute;
             _missionModalBackdrop.style.left = 0; _missionModalBackdrop.style.top = 0;
             _missionModalBackdrop.style.right = 0; _missionModalBackdrop.style.bottom = 0;
-            _missionModalBackdrop.style.backgroundColor = new Color(0.01f, 0.03f, 0.08f, 0.56f);
+            _missionModalBackdrop.style.backgroundColor = new Color(0.029f, 0.029f, 0.029f, 0.56f);
             _missionModalBackdrop.style.alignItems = Align.Center;
             _missionModalBackdrop.style.justifyContent = Justify.Center;
             _missionModalBackdrop.style.display = DisplayStyle.None;
@@ -130,7 +130,7 @@ namespace PlanetDiscover.Presentation.UI
             interiorFill.style.position = Position.Absolute;
             interiorFill.style.left = 10; interiorFill.style.right = 10;
             interiorFill.style.top = 10; interiorFill.style.bottom = 10;
-            interiorFill.style.backgroundColor = new Color(0.03f, 0.07f, 0.14f, 0.96f);
+            interiorFill.style.backgroundColor = new Color(0.067f, 0.067f, 0.067f, 0.96f);
             interiorFill.style.overflow = Overflow.Hidden;
 
             var bgTex = Resources.Load<Texture2D>(BgAct1BridgePath);
@@ -151,7 +151,7 @@ namespace PlanetDiscover.Presentation.UI
             innerFrame.style.marginTop = 10; innerFrame.style.marginBottom = 10;
             innerFrame.style.paddingLeft = 46; innerFrame.style.paddingRight = 46;
             innerFrame.style.paddingTop = 34; innerFrame.style.paddingBottom = 34;
-            innerFrame.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.80f);
+            innerFrame.style.backgroundColor = new Color(0.067f, 0.067f, 0.067f, 0.80f);
             innerFrame.style.flexDirection = FlexDirection.Row;
             innerFrame.style.alignItems = Align.Stretch;
             innerFrame.style.flexShrink = 1;
@@ -199,7 +199,7 @@ namespace PlanetDiscover.Presentation.UI
             nameplate.style.flexShrink = 0;
             nameplate.style.paddingLeft = 12; nameplate.style.paddingRight = 12;
             nameplate.style.paddingTop = 8; nameplate.style.paddingBottom = 8;
-            nameplate.style.backgroundColor = new Color(0.02f, 0.05f, 0.11f, 0.90f);
+            nameplate.style.backgroundColor = new Color(0.048f, 0.048f, 0.048f, 0.90f);
             nameplate.style.borderTopWidth = 2f;
             nameplate.style.borderTopColor = new Color(0.28f, 0.92f, 1.00f, 0.85f);
             nameplate.style.borderLeftWidth = 0f;
@@ -297,7 +297,7 @@ namespace PlanetDiscover.Presentation.UI
             objBox.style.width = Length.Percent(100);
             objBox.style.paddingLeft = 20; objBox.style.paddingRight = 20;
             objBox.style.paddingTop = 16; objBox.style.paddingBottom = 16;
-            objBox.style.backgroundColor = new Color(0.02f, 0.05f, 0.11f, 0.90f);
+            objBox.style.backgroundColor = new Color(0.048f, 0.048f, 0.048f, 0.90f);
             objBox.style.marginBottom = 0;
             SetBorder(objBox, 1f, new Color(0.24f, 0.88f, 1.00f, 0.42f));
             SetRadius(objBox, 8f);
@@ -427,7 +427,7 @@ namespace PlanetDiscover.Presentation.UI
             _dialogueBar.style.overflow = Overflow.Hidden;
             _dialogueBar.style.paddingLeft = 0; _dialogueBar.style.paddingRight = 0;
             _dialogueBar.style.paddingTop = 0; _dialogueBar.style.paddingBottom = 0;
-            _dialogueBar.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.92f);
+            _dialogueBar.style.backgroundColor = new Color(0.067f, 0.067f, 0.067f, 0.92f);
             _dialogueBar.style.flexDirection = FlexDirection.Row;
             _dialogueBar.style.alignItems = Align.Stretch;
             _dialogueBar.style.display = DisplayStyle.None;

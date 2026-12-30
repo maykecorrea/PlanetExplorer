@@ -1846,6 +1846,34 @@ namespace PlanetDiscover.Core
             ["Você tem 12 pontos para distribuir entre Impulso (mais velocidade), Eficiência (menos gasto) e Resfriamento (motor mais frio). Clique em - / + ou direto nas barras luminosas."] = "You have 12 points to distribute across Thrust (more speed), Efficiency (less burn), and Cooling (cooler engine). Click - / + or directly on the glowing bars.",
             ["5. Subsistemas (Upgrades)"] = "5. Subsystems (Upgrades)",
             ["Evolua Motor Warp, Tanque, Estabilizador e Escudo Planetário para ir mais longe e entrar em planetas perigosos. Cada evolução abre um comparativo mostrando o Antes e o Depois."] = "Upgrade the Warp Engine, Tank, Stabilizer, and Planetary Shield to travel farther and enter hazardous planets. Each upgrade opens a Before and After comparison.",
+
+            // Recursos de Inventário (Tooltips)
+            ["Matéria Orgânica"] = "Organic Matter",
+            ["Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)"] = "Star Dust — used to upgrade weapon level (+0 → +17)",
+
+            // Filtros do Hangar & Botões do Atlas Estelar
+            ["ANU"] = "ANU",
+            ["ARCONTE"] = "ARCHON",
+            ["CAÇA"] = "FIGHTER",
+            ["PESADA"] = "HEAVY",
+            ["RAIL/MÍSS."] = "ARTY",
+            ["TUDO"] = "ALL",
+            ["REAL"] = "REAL",
+
+            // Alertas Espaciais (HUD)
+            ["HORIZONTE DE EVENTOS! FORÇA DE MARÉ EXTREMA — USE DOBRA ESPACIAL [TAB] AGORA!"] = "EVENT HORIZON! EXTREME TIDAL CRUSH — ENGAGE QUANTUM WARP [TAB] NOW!",
+            ["HORIZONTE DE EVENTOS"] = "EVENT HORIZON",
+            ["ARMADILHA GRAVITACIONAL"] = "GRAVITY WELL TRAP",
+            ["ALERTA SINGULARIDADE"] = "SINGULARITY ALERT",
+            ["COMETA"] = "COMET",
+            ["IMPACTO DE COMETA DETECTADO! (-25% ESCUDO / CASCO)"] = "COMET IMPACT DETECTED! (-25% SHIELD / HULL)",
+            ["SOBRECARGA NA ARMA"] = "WEAPON OVERLOAD",
+            ["COMBUSTÍVEL DE DOBRA"] = "WARP FUEL",
+            ["COMBUSTÍVEL DE DOBRA ZERADO (0%) — AGUARDE RECARGA OU USE RESGATE DE EMERGÊNCIA!"] = "WARP FUEL DEPLETED (0%) — WAIT FOR RECHARGE OR USE EMERGENCY RECOVERY!",
+            ["ALERTA: COMBUSTÍVEL DE DOBRA BAIXO · COLAPSO IMINENTE"] = "WARNING: LOW WARP FUEL · WORMHOLE COLLAPSE IMMINENT",
+            ["TEMPESTADE TÉRMICA"] = "THERMAL STORM",
+            ["TEMPESTADE MAGNÉTICA"] = "MAGNETIC STORM",
+            ["LIMITE ATMOSFÉRICO"] = "ATMOSPHERE LIMIT",
         };
 
         // =====================================================================
@@ -1921,6 +1949,14 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^V\. ORBITAL:\s*(.+?)\s*\|\s*ESCAPE:\s*(.+)$", "ORBITAL V: $1  |  ESCAPE: $2"),
             new RegexRule(@"^ÓRBITA DE\s+(.+)$", "ORBIT OF $1"),
             new RegexRule(@"^LIMITE ATMOSFÉRICO DE\s+(.+?)\s*—\s*REPULSOR ATIVO$", "$1 ATMOSPHERIC BOUNDARY — REPULSOR ACTIVE"),
+            new RegexRule(@"^ARMADILHA GRAVITACIONAL \((.+?) · MAG (.+?)\) — FUGA APENAS COM DOBRA \[TAB\]!$", "GRAVITY WELL TRAP ($1 · MAG $2) — ESCAPE ONLY VIA WARP [TAB]!"),
+            new RegexRule(@"^ALERTA SINGULARIDADE:\s*(.+?) \((.+?) · MAG (.+?)\)!$", "SINGULARITY ALERT: $1 ($2 · MAG $3)!"),
+            new RegexRule(@"^PERIGO: COMETA EM ROTA DE COLISÃO \((.+?) · (.+?)\)!$", "DANGER: COMET ON COLLISION COURSE ($1 · $2)!"),
+            new RegexRule(@"^(?:SOBRECARGA|OVERLOAD) NA ARMA:\s*(.+?) \((\d+%)\) — RESFRIAMENTO LENTO ATÉ 100%!$", "WEAPON OVERLOAD: $1 ($2) — SLOW THERMAL COOLDOWN TO 100%!"),
+            new RegexRule(@"^ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO \((\d+%)\) — COLAPSO IMINENTE!$", "ALERT: CRITICAL WARP FUEL ($1) — COLLAPSE IMMINENT!"),
+            new RegexRule(@"^AVISO PREVENTIVO: COMBUSTÍVEL DE DOBRA BAIXO \((\d+%)\) — RECARREGUE ANTES DE VIAJAR!$", "PREVENTIVE ALERT: LOW WARP FUEL ($1) — REFUEL BEFORE JUMPING!"),
+            new RegexRule(@"^TEMPESTADE TÉRMICA & MAGNÉTICA SOLAR \(MAG (.+?) · GRAV (.+?)\) — CAMPO DE FORÇA ATIVO!$", "SOLAR THERMAL & MAGNETIC STORM (MAG $1 · GRAV $2) — FORCE FIELD ACTIVE!"),
+            new RegexRule(@"^TEMPESTADE MAGNÉTICA SOLAR ATIVA · CAMPO (.+?) \(SOL HÉLIOS-ANU\)$", "SOLAR MAGNETIC STORM ACTIVE · FIELD $1 (SUN HELIOS-ANU)"),
             new RegexRule(@"^Colônia Nv\.(\d+) ativa\s*·\s*Distância:\s*(.+)$", "Colony Lv.$1 active · Distance: $2"),
             new RegexRule(@"^Planeta pronto para operação de conquista\s*·\s*Distância:\s*(.+)$", "Planet ready for conquest · Distance: $1"),
 
@@ -2092,6 +2128,9 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^(.+?) Pó de Estrela$", "$1 Star Dust"),
             new RegexRule(@"^Pó de Estrela:\s*(.+)$", "Star Dust: $1"),
             new RegexRule(@"^\+(.+?) Orgânicos$", "+$1 Organics"),
+            new RegexRule(@"^(.+?)\s+Orgânicos$", "$1 Organics"),
+            new RegexRule(@"^\+(.+?)\s+Minerais$", "+$1 Minerals"),
+            new RegexRule(@"^(.+?)\s+Minerais$", "$1 Minerals"),
             new RegexRule(@"^(.+?) (?:SOB|Soberanos)$", "$1 SOB"),
             new RegexRule(@"^(.+?) desbloqueia no Nível (\d+)\.$", "$1 unlocks at Level $2."),
             new RegexRule(@"^\[EVENTO\]\s*(.+)$", "[EVENT] $1"),

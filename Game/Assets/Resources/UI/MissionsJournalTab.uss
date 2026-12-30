@@ -276,12 +276,12 @@
 }
 
 .pd-missions-subtab-btn-active {
-    background-color: rgba(24, 42, 76, 0.96);
+    background-color: rgba(24, 24, 26, 0.96);
     border-color: rgb(246, 202, 98);
 }
 
 .pd-missions-subtab-btn-active:hover {
-    background-color: rgba(30, 50, 88, 0.98);
+    background-color: rgba(34, 34, 36, 0.98);
     border-color: rgb(255, 224, 138);
 }
 
@@ -334,7 +334,7 @@
 
 .pd-missions-toast-ok {
     color: rgb(198, 255, 228);
-    background-color: rgba(10, 48, 36, 0.94);
+    background-color: rgba(16, 16, 18, 0.94);
     border-color: rgba(74, 240, 178, 0.78);
 }
 
@@ -398,7 +398,7 @@
 }
 
 .pd-missions-card-ready {
-    background-color: rgba(8, 32, 28, 0.92);
+    background-color: rgba(12, 12, 14, 0.92);
 }
 
 .pd-missions-card-done {
@@ -461,13 +461,13 @@
 
 .pd-missions-tag-cyan {
     color: rgb(164, 242, 255);
-    background-color: rgba(12, 40, 66, 0.92);
+    background-color: rgba(18, 18, 20, 0.92);
     border-color: rgba(84, 224, 255, 0.60);
 }
 
 .pd-missions-tag-emerald {
     color: rgb(166, 255, 218);
-    background-color: rgba(10, 52, 38, 0.94);
+    background-color: rgba(18, 18, 20, 0.94);
     border-color: rgba(74, 242, 174, 0.74);
 }
 
@@ -562,7 +562,7 @@
 }
 
 .pd-missions-list-row-ready {
-    background-color: rgba(8, 34, 30, 0.94);
+    background-color: rgba(12, 12, 14, 0.94);
 }
 
 .pd-missions-list-row-gold {
@@ -738,7 +738,7 @@
 
 .pd-missions-chip-dust {
     color: rgb(168, 244, 255);
-    background-color: rgba(12, 42, 68, 0.92);
+    background-color: rgba(18, 18, 20, 0.92);
     border-color: rgba(88, 226, 255, 0.56);
 }
 
@@ -750,13 +750,13 @@
 
 .pd-missions-chip-xp {
     color: rgb(214, 192, 255);
-    background-color: rgba(34, 20, 62, 0.92);
+    background-color: rgba(18, 18, 20, 0.92);
     border-color: rgba(170, 128, 255, 0.56);
 }
 
 .pd-missions-chip-jp {
     color: rgb(174, 255, 214);
-    background-color: rgba(12, 46, 36, 0.92);
+    background-color: rgba(18, 18, 20, 0.92);
     border-color: rgba(74, 236, 168, 0.56);
 }
 
@@ -892,7 +892,7 @@
 }
 
 .pd-root .pd-missions-root Button.pd-missions-cta-emerald {
-    background-color: rgba(10, 96, 86, 0.96);
+    background-color: rgba(22, 22, 24, 0.96);
     border-color: rgb(88, 255, 224);
     color: rgb(232, 255, 250);
     text-shadow: 0 0 8px rgba(68, 255, 224, 0.78);
@@ -970,12 +970,12 @@
 }
 
 .pd-missions-stance-compassion {
-    background-color: rgba(14, 52, 40, 0.86);
+    background-color: rgba(18, 18, 20, 0.86);
     border-color: rgba(74, 222, 158, 0.56);
 }
 
 .pd-missions-stance-thirdway {
-    background-color: rgba(28, 24, 66, 0.88);
+    background-color: rgba(18, 18, 20, 0.88);
     border-color: rgba(146, 134, 255, 0.58);
 }
 
@@ -1029,7 +1029,7 @@
 
 .pd-missions-node-done {
     color: rgb(164, 255, 214);
-    background-color: rgba(12, 48, 36, 0.88);
+    background-color: rgba(16, 16, 18, 0.88);
     border-color: rgba(74, 232, 168, 0.56);
 }
 

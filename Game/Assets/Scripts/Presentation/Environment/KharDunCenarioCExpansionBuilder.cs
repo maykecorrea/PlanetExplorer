@@ -75,7 +75,8 @@ namespace PlanetDiscover.Presentation
         private readonly Dictionary<Material, Material> _normalizedStoneMatCache = new Dictionary<Material, Material>();
         private readonly Dictionary<Material, Material> _clampedMagmaMatCache = new Dictionary<Material, Material>();
         private readonly List<Material> _runtimeOwnedMaterials = new List<Material>();
-        private static readonly Color CavernWallStoneTint = new Color(0.92f, 0.88f, 0.98f, 1f);
+        private static readonly Color CavernWallStoneTint = new Color(0.94f, 0.90f, 1.00f, 1f);
+        private static readonly Color CavernWallAmbientFloorColor = new Color(0.15f, 0.15f, 0.24f, 1f);
 
         private Material TrackRuntimeMaterial(Material mat)
         {
@@ -94,6 +95,12 @@ namespace PlanetDiscover.Presentation
                 else DestroyImmediate(mat);
             }
             _runtimeOwnedMaterials.Clear();
+            if (_cachedLanternCageEmissionMask != null)
+            {
+                if (Application.isPlaying) Destroy(_cachedLanternCageEmissionMask);
+                else DestroyImmediate(_cachedLanternCageEmissionMask);
+                _cachedLanternCageEmissionMask = null;
+            }
             _clampedMagmaMatCache.Clear();
             _normalizedStoneMatCache.Clear();
             _pbrMatCache.Clear();
@@ -1172,6 +1179,7 @@ namespace PlanetDiscover.Presentation
                 ScaleAndGroundProp(inst.transform, floorY + spec.VerticalOffsetMeters, spec.TargetHeightMeters, spec.Role);
                 ApplySmartSolidPropCollider(inst, spec.Role, activePath);
                 AttachCavernLightPillarTipLightIfNeeded(inst, activePath, spec.ColorVariant);
+                AttachCrystalLanternCageInnerLightIfNeeded(inst, activePath, spec.ColorVariant);
 
                 if (activePath.IndexOf("door_cosmic_portal_arch", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
@@ -1290,7 +1298,7 @@ namespace PlanetDiscover.Presentation
                 PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(inst, resolvedPath);
                 EnsureNoMissingOrPinkMaterial(inst, stem);
                 if (IsCavernStoneDriveAsset(assetId))
-                    NormalizeCavernWallStoneMaterial(inst);
+                    NormalizeCavernWallStoneMaterial(inst, IsModularCavernWallAsset(assetId));
                 ScaleAndGroundProp(inst.transform, floorY + yOff, targetH, KharDunCenarioCPropRole.WallPerimeter);
                 if (IsSolidStructuralDriveAsset(assetId))
                     colliderCount += AddStructuralProxyCollider(colRoot, inst, assetId, resolvedPath);
@@ -1620,15 +1628,20 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static bool IsCavernStoneDriveAsset(string assetId)
+        private static bool IsModularCavernWallAsset(string assetId)
         {
             return string.Equals(assetId, "cav_wall_straight_4m", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(assetId, "cav_wall_corner_4m", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "cav_wall_corner_4m", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsCavernStoneDriveAsset(string assetId)
+        {
+            return IsModularCavernWallAsset(assetId)
                 || string.Equals(assetId, "cav_pillar_stalactite_col", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(assetId, "cav_rubble_cavein_skirt", StringComparison.OrdinalIgnoreCase);
         }
 
-        private void NormalizeCavernWallStoneMaterial(GameObject go)
+        private void NormalizeCavernWallStoneMaterial(GameObject go, bool matchCavernWallAaa = false)
         {
             if (go == null) return;
             var renderers = go.GetComponentsInChildren<Renderer>(true);
@@ -1647,7 +1660,7 @@ namespace PlanetDiscover.Presentation
                     if (src == null) continue;
                     if (!_normalizedStoneMatCache.TryGetValue(src, out var normalized) || normalized == null)
                     {
-                        normalized = TrackRuntimeMaterial(BuildNormalizedCavernWallStoneMaterial(src));
+                        normalized = TrackRuntimeMaterial(BuildNormalizedCavernWallStoneMaterial(src, matchCavernWallAaa));
                         _normalizedStoneMatCache[src] = normalized;
                         _normalizedStoneMatCache[normalized] = normalized;
                     }
@@ -1658,12 +1671,59 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static Material BuildNormalizedCavernWallStoneMaterial(Material src)
+        private static Material BuildNormalizedCavernWallStoneMaterial(Material src, bool matchCavernWallAaa = false)
         {
-            var copy = new Material(src)
+            bool isEmissive = src.IsKeywordEnabled("_EMISSION")
+                              && src.HasProperty("_EmissionColor")
+                              && src.GetColor("_EmissionColor").maxColorComponent > 0.01f;
+
+            Material copy = null;
+            bool usingCavernWallAaa = false;
+            if (matchCavernWallAaa && !isEmissive)
             {
-                name = (src.name ?? "CavernStone") + "_CavStoneNorm"
-            };
+                Shader wallSh = Resources.Load<Shader>("Shaders/Environment/PD_KharDunCavernWallAAA")
+                                ?? Shader.Find("PlanetDiscover/KharDun/CavernWallAAA");
+                var strataAlb = Resources.Load<Texture2D>(KharDunCavernEnclosureController.WallStrataAlbedoResource);
+                if (wallSh != null && strataAlb != null)
+                {
+                    var strataNrm = Resources.Load<Texture2D>(KharDunCavernEnclosureController.WallStrataNormalResource);
+                    var strataEm = Resources.Load<Texture2D>(KharDunCavernEnclosureController.WallStrataEmissiveResource);
+                    copy = new Material(wallSh)
+                    {
+                        name = (src.name ?? "CavernWall") + "_CavStoneNorm",
+                        enableInstancing = true
+                    };
+                    if (copy.HasProperty("_BaseMap")) copy.SetTexture("_BaseMap", strataAlb);
+                    if (copy.HasProperty("_MainTex")) copy.SetTexture("_MainTex", strataAlb);
+                    if (strataNrm != null && copy.HasProperty("_BumpMap"))
+                    {
+                        copy.SetTexture("_BumpMap", strataNrm);
+                        if (copy.HasProperty("_BumpScale")) copy.SetFloat("_BumpScale", 1.65f);
+                        copy.EnableKeyword("_NORMALMAP");
+                    }
+                    if (copy.HasProperty("_TriplanarScale")) copy.SetFloat("_TriplanarScale", 0.20f);
+                    if (copy.HasProperty("_FloorAOBaseY")) copy.SetFloat("_FloorAOBaseY", 0.85f);
+                    if (copy.HasProperty("_FloorAOHeight")) copy.SetFloat("_FloorAOHeight", 1.95f);
+                    if (copy.HasProperty("_FloorAOStrength")) copy.SetFloat("_FloorAOStrength", 0.52f);
+                    if (copy.HasProperty("_TopRimColor")) copy.SetColor("_TopRimColor", new Color(0.05f, 0.04f, 0.10f, 1f));
+                    if (strataEm != null && copy.HasProperty("_EmissionColor"))
+                    {
+                        copy.EnableKeyword("_EMISSION");
+                        copy.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                        if (copy.HasProperty("_EmissionMap")) copy.SetTexture("_EmissionMap", strataEm);
+                        copy.SetColor("_EmissionColor", new Color(0.48f, 0.30f, 0.68f, 1f));
+                    }
+                    usingCavernWallAaa = true;
+                }
+            }
+
+            if (copy == null)
+            {
+                copy = new Material(src)
+                {
+                    name = (src.name ?? "CavernStone") + "_CavStoneNorm"
+                };
+            }
 
             bool hadMetallicGlossMap = copy.HasProperty("_MetallicGlossMap") && copy.GetTexture("_MetallicGlossMap") != null;
             if (hadMetallicGlossMap)
@@ -1673,20 +1733,23 @@ namespace PlanetDiscover.Presentation
             }
             if (copy.HasProperty("_Metallic"))
             {
-                float maxMetallic = hadMetallicGlossMap ? 0.08f : 0.12f;
-                copy.SetFloat("_Metallic", Mathf.Min(copy.GetFloat("_Metallic"), maxMetallic));
+                float maxMetallic = (usingCavernWallAaa || hadMetallicGlossMap) ? 0.08f : 0.12f;
+                float curMetallic = usingCavernWallAaa ? 0.08f : copy.GetFloat("_Metallic");
+                copy.SetFloat("_Metallic", Mathf.Min(curMetallic, maxMetallic));
             }
             if (copy.HasProperty("_Smoothness"))
             {
-                float maxSmoothness = hadMetallicGlossMap ? 0.28f : 0.36f;
-                copy.SetFloat("_Smoothness", Mathf.Min(copy.GetFloat("_Smoothness"), maxSmoothness));
+                float maxSmoothness = (usingCavernWallAaa || hadMetallicGlossMap) ? 0.28f : 0.36f;
+                float curSmoothness = usingCavernWallAaa ? 0.28f : copy.GetFloat("_Smoothness");
+                copy.SetFloat("_Smoothness", Mathf.Min(curSmoothness, maxSmoothness));
             }
 
-            bool isEmissive = copy.IsKeywordEnabled("_EMISSION")
-                              && copy.HasProperty("_EmissionColor")
-                              && copy.GetColor("_EmissionColor").maxColorComponent > 0.01f;
             if (!isEmissive && copy.HasProperty("_BaseColor"))
                 copy.SetColor("_BaseColor", CavernWallStoneTint);
+            if (!isEmissive && copy.HasProperty("_Color"))
+                copy.SetColor("_Color", CavernWallStoneTint);
+            if (copy.HasProperty("_AmbientFloorColor"))
+                copy.SetColor("_AmbientFloorColor", CavernWallAmbientFloorColor);
 
             return copy;
         }
@@ -2014,6 +2077,8 @@ namespace PlanetDiscover.Presentation
                     if (!_aureaLoader.ApplyAssetMaterials(inst, assetFileName))
                         AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, assetFileName);
                     EnsureNoMissingOrPinkMaterial(inst, assetFileName);
+                    if (assetFileName.Equals("prop_crystal_lantern_cage", StringComparison.OrdinalIgnoreCase))
+                        ApplyCrystalLanternCageMaterialOverride(inst, variant);
                     break;
                 }
 
@@ -2223,6 +2288,165 @@ namespace PlanetDiscover.Presentation
             env.Priority = 1.85f;
             env.AllowShadows = false;
             env.CullDistance = 34f;
+        }
+
+        private Texture2D _cachedLanternCageEmissionMask;
+
+        private void ApplyCrystalLanternCageMaterialOverride(GameObject inst, string variant)
+        {
+            if (inst == null) return;
+            string v = string.IsNullOrEmpty(variant) ? "cyan" : variant.ToLowerInvariant();
+            string cacheKey = "an_lantern_cage_" + v;
+            if (!_pbrMatCache.TryGetValue(cacheKey, out var mat) || mat == null)
+            {
+                var albedo = Resources.Load<Texture2D>("Textures/AureaNexo/Assets/prop_crystal_lantern_cage_albedo");
+                if (albedo == null) return;
+                var normal = Resources.Load<Texture2D>("Textures/AureaNexo/Assets/prop_crystal_lantern_cage_normal");
+                if (_cachedLanternCageEmissionMask == null)
+                    _cachedLanternCageEmissionMask = BuildCrystalLanternEmissionMask(albedo);
+
+                bool isViolet = string.Equals(v, "violet", StringComparison.OrdinalIgnoreCase);
+                bool isAmber = string.Equals(v, "amber", StringComparison.OrdinalIgnoreCase);
+                bool hasMask = _cachedLanternCageEmissionMask != null;
+
+                // Com _EmissionMap mascarado apenas no frasco/reflexos internos, aplicamos HDR limpo sem lavar o ferro escuro!
+                // Em fallback sem ReadPixels (ex.: -nographics), mantém emissão sutil segura para não estourar a gaiola metálica.
+                Color emCol = hasMask
+                    ? (isViolet
+                        ? new Color(1.45f, 0.78f, 2.25f, 1f)
+                        : (isAmber ? new Color(2.15f, 1.25f, 0.45f, 1f) : new Color(0.68f, 1.75f, 2.25f, 1f)))
+                    : (isViolet
+                        ? new Color(0.28f, 0.22f, 0.42f, 1f)
+                        : (isAmber ? new Color(0.38f, 0.26f, 0.14f, 1f) : new Color(0.20f, 0.38f, 0.50f, 1f)));
+
+                mat = TrackRuntimeMaterial(BuildLitMaterial(
+                    "AN_Epic_CrystalLanternCage_" + v,
+                    albedo,
+                    normal,
+                    metallicGloss: null,
+                    emissive: hasMask ? _cachedLanternCageEmissionMask : null,
+                    baseTint: Color.white,
+                    metallic: 0.28f,
+                    smoothness: 0.66f,
+                    bumpScale: 1.10f,
+                    emissionColor: emCol));
+
+                if (mat != null && mat.HasProperty("_EmissionColor"))
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    mat.SetColor("_EmissionColor", emCol);
+                }
+
+                _pbrMatCache[cacheKey] = mat;
+            }
+
+            if (mat != null)
+                AssignSingleMaterial(inst, mat);
+        }
+
+        private static Texture2D BuildCrystalLanternEmissionMask(Texture2D sourceAlbedo)
+        {
+            if (sourceAlbedo == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                return null;
+
+            int w = sourceAlbedo.width;
+            int h = sourceAlbedo.height;
+            if (w <= 0 || h <= 0) return null;
+
+            RenderTexture prevActive = RenderTexture.active;
+            RenderTexture rt = null;
+            Texture2D readable = null;
+            try
+            {
+                rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                Graphics.Blit(sourceAlbedo, rt);
+                RenderTexture.active = rt;
+
+                readable = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: false, linear: false);
+                readable.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                var pixels = readable.GetPixels32();
+
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    var p = pixels[i];
+                    float r = p.r / 255f;
+                    float g = p.g / 255f;
+                    float b = p.b / 255f;
+                    float maxCh = Mathf.Max(r, Mathf.Max(g, b));
+
+                    // Isola tanto o cristal ciano/ametista quanto o núcleo quente-água sem vazar para ferro escuro ou bronze.
+                    float satCool = Mathf.Clamp01((b - r - 0.03f) / 0.18f) * Mathf.Clamp01((maxCh - 0.42f) / 0.25f);
+                    float iceCore = Mathf.Clamp01((Mathf.Min(g, b) - 0.70f) / 0.18f) * Mathf.Clamp01((b - r + 0.02f) / 0.08f);
+                    float mask = Mathf.Max(satCool, iceCore);
+
+                    pixels[i] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(p.r * mask), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(p.g * mask), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(p.b * mask), 0, 255),
+                        255);
+                }
+
+                var maskTex = new Texture2D(w, h, TextureFormat.RGBA32, mipChain: true, linear: false)
+                {
+                    name = "PD_LanternCage_CrystalEmissionMask",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                maskTex.SetPixels32(pixels);
+                maskTex.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+                return maskTex;
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+                if (rt != null) RenderTexture.ReleaseTemporary(rt);
+                if (readable != null)
+                {
+                    if (Application.isPlaying) Destroy(readable);
+                    else DestroyImmediate(readable);
+                }
+            }
+        }
+
+        private static void AttachCrystalLanternCageInnerLightIfNeeded(GameObject inst, string resourcePath, string variant)
+        {
+            if (inst == null || string.IsNullOrEmpty(resourcePath)) return;
+            if (resourcePath.IndexOf("prop_crystal_lantern_cage", StringComparison.OrdinalIgnoreCase) < 0) return;
+            if (PerformanceProfile.IsLowSpec) return;
+            if (inst.transform.Find("Light_LanternCageCore") != null) return;
+
+            if (!TryComputeRendererBounds(inst.transform, out Bounds b)) return;
+
+            bool isViolet = string.Equals(variant, "violet", StringComparison.OrdinalIgnoreCase);
+            bool isAmber = string.Equals(variant, "amber", StringComparison.OrdinalIgnoreCase);
+            var lg = new GameObject("Light_LanternCageCore");
+            lg.transform.SetParent(inst.transform, true);
+            // Núcleo real do frasco cristalino medido em Blender 4.0.2 (z ∈ [0.20, 1.15] sobre altura bruta 2.40m => ~0.30).
+            lg.transform.position = new Vector3(b.center.x, b.min.y + b.size.y * 0.30f, b.center.z);
+
+            var light = lg.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = isViolet
+                ? new Color(0.76f, 0.54f, 1.00f)
+                : (isAmber ? new Color(1.00f, 0.74f, 0.36f) : new Color(0.50f, 0.90f, 1.00f));
+            light.intensity = 5.4f;
+            light.range = 8.5f;
+            light.shadows = LightShadows.None;
+
+            var env = lg.AddComponent<KharDunEnvLight>();
+            env.LightMode = KharDunEnvLight.Mode.CrystalPulse;
+            env.BaseIntensity = 5.4f;
+            env.BaseRange = 8.5f;
+            env.PulseAmount = 0.10f;
+            env.PulseAnchor = inst.transform;
+            env.Priority = 1.65f;
+            env.AllowShadows = false;
+            env.CullDistance = 30f;
         }
 
         private Material ResolveKharDunNativePropPbr(string assetFileName)

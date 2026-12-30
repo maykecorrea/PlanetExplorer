@@ -7552,11 +7552,12 @@ namespace PlanetDiscover.Presentation
             _dwarfShopPanel.Open(Session, onClosed: () =>
             {
                 if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso &&
+                    _dwarfShopPanel != null &&
+                    _dwarfShopPanel.TutorialCompletedDuringLastOpen &&
                     Session?.Chapter01Trilogy != null &&
-                    !Session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted)
+                    Session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted)
                 {
-                    bool newlyCompleted = Session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial();
-                    HandleDwarfShopTutorialCompleted(newlyCompleted);
+                    SyncSceneVisualsWithProgress();
                 }
             });
         }

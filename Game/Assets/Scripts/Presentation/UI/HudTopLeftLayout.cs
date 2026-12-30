@@ -86,7 +86,7 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color AnuGoldBright = new Color(0.97f, 0.87f, 0.56f, 1f);
         public static readonly Color AnuGoldRim = new Color(0.72f, 0.58f, 0.30f, 0.78f);
         public static readonly Color AnuCyan = new Color(0.28f, 0.88f, 1.00f, 1f);
-        public static readonly Color AnuObsidianBg = new Color(0.03f, 0.05f, 0.09f, 0.92f);
+        public static readonly Color AnuObsidianBg = new Color(0.049f, 0.049f, 0.049f, 0.92f);
         public static readonly Color AnuTitleIvory = new Color(0.96f, 0.97f, 1.00f, 1f);
 
         private static Texture2D _texHeroChassis, _texPartyPlate, _texPillBadge, _texBuffSocket;

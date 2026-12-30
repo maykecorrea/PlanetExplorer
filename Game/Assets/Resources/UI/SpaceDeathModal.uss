@@ -589,7 +589,7 @@
     -unity-text-align: middle-center;
     color: #f4f9ff;
     background-image: none;
-    background-color: rgba(14, 48, 78, 0.94);
+    background-color: rgba(43, 43, 43, 0.94);
     border-width: 1.5px;
     border-top-width: 1.5px;
     border-bottom-width: 2.5px;
@@ -608,7 +608,7 @@
 
 .pd-sd-btn-primary:hover,
 .pd-sd-root Button.pd-sd-btn-primary:hover {
-    background-color: rgba(24, 78, 120, 0.98);
+    background-color: rgba(53, 53, 53, 0.98);
     border-color: #aef4ff;
     border-top-color: #fff2c8;
     border-bottom-color: #5ce6ff;
@@ -620,7 +620,7 @@
 
 .pd-sd-btn-primary:active,
 .pd-sd-root Button.pd-sd-btn-primary:active {
-    background-color: rgba(12, 60, 96, 1.0);
+    background-color: rgba(49, 49, 49, 1.0);
     border-color: #e8f1ff;
     border-top-color: #e5ca87;
     border-bottom-color: #5ce6ff;
@@ -664,7 +664,7 @@
     -unity-text-align: middle-center;
     color: #e8f1ff;
     background-image: none;
-    background-color: rgba(16, 17, 42, 0.86);
+    background-color: rgba(19, 19, 19, 0.86);
     border-width: 1.5px;
     border-top-width: 1.5px;
     border-bottom-width: 2px;
@@ -683,7 +683,7 @@
 
 .pd-sd-btn-secondary:hover,
 .pd-sd-root Button.pd-sd-btn-secondary:hover {
-    background-color: rgba(34, 28, 78, 0.94);
+    background-color: rgba(33, 33, 33, 0.94);
     border-color: #9b7dff;
     border-top-color: #e8f1ff;
     border-bottom-color: #5ce6ff;
@@ -695,7 +695,7 @@
 
 .pd-sd-btn-secondary:active,
 .pd-sd-root Button.pd-sd-btn-secondary:active {
-    background-color: rgba(44, 34, 96, 0.98);
+    background-color: rgba(41, 41, 41, 0.98);
     border-color: #e8f1ff;
     border-top-color: #e8f1ff;
     border-bottom-color: #9b7dff;

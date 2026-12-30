@@ -149,52 +149,74 @@ namespace PlanetDiscover.Presentation.Input
             if (UIInputBlocker.IsModalOpenFor(UI.SpaceDeathModalOverlay.InputGateOwner) && GameInputBindings.WasPressed(GameInputAction.Cancel)) return false;
             if (UI.HudShortcutsMenu.TryConsumeCancel()) return true;
 
-            for (int i = 0; i < CharacterTabActions.Length; i++)
-            {
-                var action = CharacterTabActions[i];
-                if (!GameInputBindings.WasPressed(action)) continue;
-                if (!TryMapToCharacterTab(action, out var tab)) continue;
-                host.ToggleCharacterTab?.Invoke(tab);
-                return true;
-            }
+            // Bloqueia [I]/[C]/[O]/[K]/[P]/[F6]/[J]/[M]/[N]/[F5]/[Y] e Gamepad Select/Start enquanto um
+            // menu de contexto de item, sub-modal ou modal bloqueante está aberto — sem usar IsModalOpen puro,
+            // pois cenas como a Nave-Mãe marcam o modal raiz da Ficha como dono de IsModalOpen e ainda
+            // dependem de [I]/[C]/[O]/[K] para fechar/trocar abas quando nenhum sub-modal está aberto.
+            const string itemContextMenuModalOwnerId = "split-character-item-context-menu";
+            bool blockPanelShortcuts =
+                UIInputBlocker.IsModalOpenFor(itemContextMenuModalOwnerId)
+                || UI.Item3DFullInspectorModal.IsAnyOpen
+                || UI.PotionActivationAlertModal.IsAnyOpen
+                || Time.frameCount <= UI.PotionActivationAlertModal.LastDismissedFrame
+                || UI.ClanManagementModalPanel.IsAnyOpen
+                || UI.DeathRewindNoticeDriver.ConsumesCancelNow
+                || UIInputBlocker.IsModalOpenFor(UI.SpaceDeathModalOverlay.InputGateOwner)
+                || UIInputBlocker.IsModalOpenFor(UI.CosmicMapPathMinigameOverlay.ModalOwnerKey)
+                || UI.SkillHotbarPickerModal.IsOpen
+                || UIInputBlocker.IsModalOpenFor("GlobalOnlineChatInput")
+                || GameInputBindings.IsListening
+                || GameInputBindings.IsTextInputFocused();
 
-            var gp = Gamepad.current;
-            if (gp != null && gp.selectButton.wasPressedThisFrame)
+            if (!blockPanelShortcuts)
             {
-                host.ToggleCharacterTab?.Invoke(UI.CharacterModalTab.Inventory);
-                return true;
-            }
+                for (int i = 0; i < CharacterTabActions.Length; i++)
+                {
+                    var action = CharacterTabActions[i];
+                    if (!GameInputBindings.WasPressed(action)) continue;
+                    if (!TryMapToCharacterTab(action, out var tab)) continue;
+                    host.ToggleCharacterTab?.Invoke(tab);
+                    return true;
+                }
 
-            if (GameInputBindings.WasPressed(GameInputAction.Journal))
-            {
-                host.ToggleJournal?.Invoke();
-                return true;
-            }
+                var gp = Gamepad.current;
+                if (gp != null && gp.selectButton.wasPressedThisFrame)
+                {
+                    host.ToggleCharacterTab?.Invoke(UI.CharacterModalTab.Inventory);
+                    return true;
+                }
 
-            if (GameInputBindings.WasPressed(GameInputAction.Map))
-            {
-                host.ToggleMap?.Invoke();
-                return true;
-            }
+                if (GameInputBindings.WasPressed(GameInputAction.Journal))
+                {
+                    host.ToggleJournal?.Invoke();
+                    return true;
+                }
 
-            if (GameInputBindings.WasPressed(GameInputAction.Minimap))
-            {
-                host.CycleMinimap?.Invoke();
-                return true;
-            }
+                if (GameInputBindings.WasPressed(GameInputAction.Map))
+                {
+                    host.ToggleMap?.Invoke();
+                    return true;
+                }
 
-            if (GameInputBindings.WasPressed(GameInputAction.QuickSave)
-                || (gp != null && gp.startButton.wasPressedThisFrame))
-            {
-                host.QuickSave?.Invoke();
-                return true;
-            }
+                if (GameInputBindings.WasPressed(GameInputAction.Minimap))
+                {
+                    host.CycleMinimap?.Invoke();
+                    return true;
+                }
 
-            // Controle da IA dos parceiros (Y por padrão). Só cenas com party preenchem TogglePartyAi.
-            if (host.TogglePartyAi != null && GameInputBindings.WasPressed(GameInputAction.PartyAI))
-            {
-                host.TogglePartyAi();
-                return true;
+                if (GameInputBindings.WasPressed(GameInputAction.QuickSave)
+                    || (gp != null && gp.startButton.wasPressedThisFrame))
+                {
+                    host.QuickSave?.Invoke();
+                    return true;
+                }
+
+                // Controle da IA dos parceiros (Y por padrão). Só cenas com party preenchem TogglePartyAi.
+                if (host.TogglePartyAi != null && GameInputBindings.WasPressed(GameInputAction.PartyAI))
+                {
+                    host.TogglePartyAi();
+                    return true;
+                }
             }
 
             if (GameInputBindings.WasPressed(GameInputAction.Cancel))
