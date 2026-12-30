@@ -182,13 +182,25 @@ locks_push() {
 # Le campo de um arquivo de reserva
 lf() { sed -n "s/^$2=//p" "$1" | head -1; }
 
-# Lista todas as reservas: path|agent|task|branch|since|expires|arquivo
+# Lista todas as reservas: path|agent|task|branch|since|expires|arquivo (bash puro, zero subshells)
 locks_list_raw() {
-  local f
+  local f line k v lp la lt lb ls le hp ha ht hb hs he
   for f in "$LW"/locks/*.lock; do
     [ -f "$f" ] || continue
-    printf '%s|%s|%s|%s|%s|%s|%s\n' "$(lf "$f" path)" "$(lf "$f" agent)" "$(lf "$f" task)" \
-      "$(lf "$f" branch)" "$(lf "$f" since)" "$(lf "$f" expires)" "$f"
+    lp=""; la=""; lt=""; lb=""; ls=""; le=""
+    hp=0; ha=0; ht=0; hb=0; hs=0; he=0
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="${line%$'\r'}"
+      case "$line" in
+        path=*)    [ "$hp" -eq 0 ] && { lp="${line#path=}"; hp=1; } ;;
+        agent=*)   [ "$ha" -eq 0 ] && { la="${line#agent=}"; ha=1; } ;;
+        task=*)    [ "$ht" -eq 0 ] && { lt="${line#task=}"; ht=1; } ;;
+        branch=*)  [ "$hb" -eq 0 ] && { lb="${line#branch=}"; hb=1; } ;;
+        since=*)   [ "$hs" -eq 0 ] && { ls="${line#since=}"; hs=1; } ;;
+        expires=*) [ "$he" -eq 0 ] && { le="${line#expires=}"; he=1; } ;;
+      esac
+    done < "$f"
+    printf '%s|%s|%s|%s|%s|%s|%s\n' "$lp" "$la" "$lt" "$lb" "$ls" "$le" "$f"
   done
 }
 
@@ -721,19 +733,49 @@ changed_files() {
 
 # Verifica lista (stdin). rc 1 se houver violacao. HOT_STRICT=0 so avisa nos quentes.
 check_list() {
-  local me="$1" bad=0 f fl
+  local me="$1" bad=0 f now line lp la lexp pat found_fl hot mine
+  local -a lock_lines=() hot_pats=()
+  local -a lk_path=() lk_agent=() lk_exp=() lk_raw=()
+  now="$(now_epoch)"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    IFS='|' read -r lp la _ _ _ lexp _ <<<"$line"
+    lk_path+=("$lp"); lk_agent+=("$la"); lk_exp+=("$lexp"); lk_raw+=("$line")
+  done < <(locks_list_raw)
+  while IFS= read -r pat; do
+    [ -n "$pat" ] || continue
+    hot_pats+=("$pat")
+  done < <(HOT_FILE_LIST)
+  local i n_locks="${#lk_path[@]}"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    if fl="$(find_foreign_lock "$f" "$me")"; then
+    found_fl=""; mine=0
+    for ((i = 0; i < n_locks; i++)); do
+      lp="${lk_path[$i]}"; la="${lk_agent[$i]}"; lexp="${lk_exp[$i]}"
+      if [ "$la" = "$me" ]; then
+        if [ "$f" = "$lp" ] || { [[ "$lp" == */ ]] && [[ "$f" == "$lp"* ]]; }; then mine=1; fi
+        continue
+      fi
+      if is_int "$lexp" && [ "$lexp" -lt "$now" ]; then continue; fi
+      if overlaps "$f" "$lp"; then found_fl="${lk_raw[$i]}"; break; fi
+    done
+    if [ -n "$found_fl" ]; then
       printf '%s[agent] BLOQUEADO%s %s esta reservado por outro agente:\n' "$c_red" "$c_off" "$f" >&2
-      fmt_lock "$fl" >&2; bad=1; continue
+      fmt_lock "$found_fl" >&2; bad=1; continue
     fi
-    if is_hot "$f" && ! find_my_lock "$f" "$me"; then
-      if [ "${HOT_STRICT:-1}" = "0" ]; then
-        warn "$f e arquivo QUENTE e nao foi reservado."
-      else
-        printf '%s[agent] BLOQUEADO%s %s e arquivo QUENTE (compartilhado) e voce nao reservou.\n' "$c_red" "$c_off" "$f" >&2
-        echo "  -> rode: tools/agent/agent.sh claim \"$f\"" >&2; bad=1
+    if [ "$mine" -eq 0 ]; then
+      hot=0
+      for pat in "${hot_pats[@]}"; do
+        # shellcheck disable=SC2053
+        if [[ "$f" == $pat ]]; then hot=1; break; fi
+      done
+      if [ "$hot" -eq 1 ]; then
+        if [ "${HOT_STRICT:-1}" = "0" ]; then
+          warn "$f e arquivo QUENTE e nao foi reservado."
+        else
+          printf '%s[agent] BLOQUEADO%s %s e arquivo QUENTE (compartilhado) e voce nao reservou.\n' "$c_red" "$c_off" "$f" >&2
+          echo "  -> rode: tools/agent/agent.sh claim \"$f\"" >&2; bad=1
+        fi
       fi
     fi
   done
