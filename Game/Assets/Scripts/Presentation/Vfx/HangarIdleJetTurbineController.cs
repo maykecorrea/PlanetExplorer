@@ -423,7 +423,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 _rearGlowLight.type = LightType.Point;
                 _rearGlowLight.color = palette.LightColor;
                 _rearGlowLight.range = Mathf.Clamp(fitRadius * 2.65f, 4.0f, 14.0f);
-                _baseLightIntensity = (hologramDim ? 0.45f : 2.15f) * _globalBaseIntensity;
+                _baseLightIntensity = (hologramDim ? 0.45f : 1.15f) * _globalBaseIntensity;
                 _rearGlowLight.intensity = _baseLightIntensity;
                 _rearGlowLight.shadows = LightShadows.None;
             }
@@ -510,7 +510,8 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (visible && _nozzles.Count > 0)
                 {
                     float avg = sumBreath / _nozzles.Count;
-                    _rearGlowLight.intensity = _baseLightIntensity * _intensityMultiplier * avg;
+                    float lightPulseMult = Mathf.Clamp(_intensityMultiplier * avg, 0f, 1.35f);
+                    _rearGlowLight.intensity = _baseLightIntensity * lightPulseMult;
                 }
             }
         }
@@ -991,10 +992,10 @@ namespace PlanetDiscover.Presentation.Vfx
                     // Plasma iônico elétrico calibrado para ACES Tonemapping (R baixo evita whiteout; safira -> ciano -> azul-gelo)!
                     return new NozzlePalette(
                         style,
-                        coreHdr: new Color(0.32f, 1.58f, 3.05f, 1f),
-                        outerHdr: new Color(0.05f, 0.78f, 2.42f, 1f),
+                        coreHdr: new Color(0.24f, 1.18f, 2.20f, 1f),
+                        outerHdr: new Color(0.04f, 0.56f, 1.72f, 1f),
                         wakeHdr: new Color(0.02f, 0.22f, 1.28f, 1f),
-                        machHdr: new Color(0.26f, 1.88f, 3.25f, 1f),
+                        machHdr: new Color(0.20f, 1.32f, 2.25f, 1f),
                         smokeMid: new Color(0.11f, 0.28f, 0.50f, 1f),
                         smokeTip: new Color(0.03f, 0.08f, 0.16f, 1f),
                         lightColor: new Color(0.14f, 0.72f, 1.00f, 1f),

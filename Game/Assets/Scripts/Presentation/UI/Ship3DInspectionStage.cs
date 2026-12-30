@@ -39,9 +39,19 @@ namespace PlanetDiscover.Presentation.UI
         private Light _rimLight;
         private Light _fillLight;
         private Light _bounceLight;
-        private readonly List<Light> _suppressedSceneLights = new List<Light>(8);
+        private readonly List<Light> _suppressedSceneLights = new List<Light>(16);
         private bool _stageLightsActive;
         private bool _savedFogEnabled;
+        private AmbientMode _savedAmbientMode;
+        private Color _savedAmbientLight;
+        private Color _savedAmbientSkyColor;
+        private Color _savedAmbientEquatorColor;
+        private Color _savedAmbientGroundColor;
+        private float _savedAmbientIntensity;
+        private Material _savedSkybox;
+        private DefaultReflectionMode _savedDefaultReflectionMode;
+        private Texture _savedCustomReflectionTexture;
+        private float _savedReflectionIntensity;
 
         private float _yawDegrees = DefaultYawDegrees;
         private float _pitchDegrees = DefaultPitchDegrees;
@@ -52,10 +62,12 @@ namespace PlanetDiscover.Presentation.UI
         private bool _stageVisible;
 
         private const float EquipPulseDuration = 0.62f;
-        private const float BaseRimIntensity = 3.6f;
-        private const float BaseBounceIntensity = 1.85f;
-        private static readonly Color BaseRimColor = new Color(0.20f, 0.88f, 1.00f);
-        private static readonly Color BaseBounceColor = new Color(0.18f, 0.88f, 1.00f);
+        private const float BaseRimIntensity = 1.65f;
+        private const float RimPulseBoost = 0.85f;
+        private const float BaseBounceIntensity = 0.62f;
+        private const float BouncePulseBoost = 0.45f;
+        private static readonly Color BaseRimColor = new Color(0.52f, 0.82f, 1.00f);
+        private static readonly Color BaseBounceColor = new Color(0.36f, 0.62f, 0.86f);
         private static readonly Color PulseRimColor = new Color(1.00f, 0.82f, 0.28f);
 
         public RenderTexture StageTexture => _renderTex;
@@ -166,15 +178,38 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_stageLightsActive) return false;
             _stageLightsActive = true;
-            _savedFogEnabled = RenderSettings.fog;
-            RenderSettings.fog = false;
-            _suppressedSceneLights.Clear();
 
+            _savedFogEnabled = RenderSettings.fog;
+            _savedAmbientMode = RenderSettings.ambientMode;
+            _savedAmbientLight = RenderSettings.ambientLight;
+            _savedAmbientSkyColor = RenderSettings.ambientSkyColor;
+            _savedAmbientEquatorColor = RenderSettings.ambientEquatorColor;
+            _savedAmbientGroundColor = RenderSettings.ambientGroundColor;
+            _savedAmbientIntensity = RenderSettings.ambientIntensity;
+            _savedSkybox = RenderSettings.skybox;
+            _savedDefaultReflectionMode = RenderSettings.defaultReflectionMode;
+            _savedCustomReflectionTexture = RenderSettings.customReflectionTexture;
+            _savedReflectionIntensity = RenderSettings.reflectionIntensity;
+
+            RenderSettings.fog = false;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.14f, 0.17f, 0.23f);
+            RenderSettings.ambientEquatorColor = new Color(0.09f, 0.10f, 0.13f);
+            RenderSettings.ambientGroundColor = new Color(0.03f, 0.035f, 0.045f);
+            RenderSettings.ambientIntensity = 1.0f;
+            RenderSettings.skybox = null;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = Vfx.HangarShipStudioEnvironment.GetOrCreateHangarStudioCubemap();
+            RenderSettings.reflectionIntensity = 0.78f;
+
+            _suppressedSceneLights.Clear();
             var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             for (int i = 0; i < sceneLights.Length; i++)
             {
                 var l = sceneLights[i];
-                if (l == null || !l.enabled || l.type != LightType.Directional)
+                if (l == null || !l.enabled)
+                    continue;
+                if (_stageRoot != null && l.transform.IsChildOf(_stageRoot.transform))
                     continue;
                 l.enabled = false;
                 _suppressedSceneLights.Add(l);
@@ -186,7 +221,18 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_stageLightsActive) return;
             _stageLightsActive = false;
+
             RenderSettings.fog = _savedFogEnabled;
+            RenderSettings.ambientMode = _savedAmbientMode;
+            RenderSettings.ambientLight = _savedAmbientLight;
+            RenderSettings.ambientSkyColor = _savedAmbientSkyColor;
+            RenderSettings.ambientEquatorColor = _savedAmbientEquatorColor;
+            RenderSettings.ambientGroundColor = _savedAmbientGroundColor;
+            RenderSettings.ambientIntensity = _savedAmbientIntensity;
+            RenderSettings.skybox = _savedSkybox;
+            RenderSettings.defaultReflectionMode = _savedDefaultReflectionMode;
+            RenderSettings.customReflectionTexture = _savedCustomReflectionTexture;
+            RenderSettings.reflectionIntensity = _savedReflectionIntensity;
 
             for (int i = 0; i < _suppressedSceneLights.Count; i++)
             {
@@ -243,12 +289,12 @@ namespace PlanetDiscover.Presentation.UI
                 env = Mathf.Sin((_equipPulseRemaining / EquipPulseDuration) * Mathf.PI);
                 if (_rimLight != null)
                 {
-                    _rimLight.intensity = BaseRimIntensity + env * 2.6f;
+                    _rimLight.intensity = BaseRimIntensity + env * RimPulseBoost;
                     _rimLight.color = Color.Lerp(BaseRimColor, PulseRimColor, env * 0.85f);
                 }
                 if (_bounceLight != null)
                 {
-                    _bounceLight.intensity = BaseBounceIntensity + env * 2.0f;
+                    _bounceLight.intensity = BaseBounceIntensity + env * BouncePulseBoost;
                     _bounceLight.color = Color.Lerp(BaseBounceColor, PulseRimColor, env * 0.80f);
                 }
                 if (_turntableRoot != null)
@@ -432,11 +478,11 @@ namespace PlanetDiscover.Presentation.UI
                     lineShader);
             }
 
-            // Iluminação cinematográfica 4 pontos de estúdio (Warm Key + Electric Cyan Rim + Cool Indigo Fill + Drydock Bounce)
-            _keyLight = AddStageLight("ShipKeyLight", new Vector3(3.5f, 4.4f, 3.8f), new Color(1.00f, 0.94f, 0.84f), 3.4f, 24f);
-            _rimLight = AddStageLight("ShipRimLight", new Vector3(-3.8f, 2.0f, -3.2f), BaseRimColor, BaseRimIntensity, 24f);
-            _fillLight = AddStageLight("ShipFillLight", new Vector3(0.6f, -1.8f, 3.8f), new Color(0.36f, 0.56f, 0.98f), 0.95f, 22f);
-            _bounceLight = AddStageLight("ShipTurntableBounceLight", new Vector3(0f, -1.35f, 0f), BaseBounceColor, BaseBounceIntensity, 6.5f);
+            // Iluminação de estúdio cinema 3 pontos + rebote suave de piso calibrada para LDR (allowHDR = false)
+            _keyLight = AddStageLight("ShipKeyLight", new Vector3(4.2f, 5.0f, 4.4f), new Color(1.00f, 0.94f, 0.85f), 2.15f, 26f);
+            _rimLight = AddStageLight("ShipRimLight", new Vector3(-4.4f, 2.4f, -3.8f), BaseRimColor, BaseRimIntensity, 26f);
+            _fillLight = AddStageLight("ShipFillLight", new Vector3(1.8f, -1.2f, 4.4f), new Color(0.48f, 0.60f, 0.80f), 0.55f, 22f);
+            _bounceLight = AddStageLight("ShipTurntableBounceLight", new Vector3(0f, -2.0f, 0.8f), BaseBounceColor, BaseBounceIntensity, 10f);
 
             var camGo = new GameObject("Ship3DStageCamera");
             camGo.transform.SetParent(_stageRoot.transform, false);
@@ -582,8 +628,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 mat.SetTexture("_MetallicGlossMap", metallic);
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
-                mat.SetFloat("_Metallic", 1.0f);
-                mat.SetFloat("_Smoothness", 0.88f);
+                mat.SetFloat("_Metallic", 0.92f);
+                mat.SetFloat("_Smoothness", 0.68f);
             }
             else
             {
@@ -594,7 +640,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 mat.SetTexture("_EmissionMap", emissive);
                 mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", Color.white * 1.55f);
+                mat.SetColor("_EmissionColor", Color.white * 0.68f);
             }
 
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))

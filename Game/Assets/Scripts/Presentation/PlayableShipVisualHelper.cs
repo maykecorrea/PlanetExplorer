@@ -157,10 +157,10 @@ namespace PlanetDiscover.Presentation
                     float u = x / (float)sz;
                     float v = y / (float)sz;
 
-                    // Escovado anisotrópico aeroespacial fino (zero aspecto de tijolo!)
-                    float brush = Mathf.Sin(v * Mathf.PI * 2f * 96f + Mathf.Sin(u * Mathf.PI * 2f * 2f) * 0.4f) * 0.022f
-                                + Mathf.Sin(v * Mathf.PI * 2f * 41f - u * Mathf.PI * 2f * 3f) * 0.016f
-                                + Mathf.Cos(u * Mathf.PI * 2f * 7f + v * Mathf.PI * 2f * 13f) * 0.010f;
+                    // Escovado acetinado macro de fuselagem (sem ondas de alta frequencia que geram serrilhado especular)
+                    float brush = Mathf.Sin(v * Mathf.PI * 2f * 18f + Mathf.Sin(u * Mathf.PI * 2f * 2f) * 0.35f) * 0.008f
+                                + Mathf.Sin(v * Mathf.PI * 2f * 9f - u * Mathf.PI * 2f * 2f) * 0.006f
+                                + Mathf.Cos(u * Mathf.PI * 2f * 4f + v * Mathf.PI * 2f * 6f) * 0.004f;
 
                     // Grandes painéis assimétricos de fuselagem (evita padrão repetitivo de tijolo!)
                     float seam = 0f;
@@ -205,7 +205,7 @@ namespace PlanetDiscover.Presentation
                 filterMode = FilterMode.Trilinear
             };
             var px = new Color32[sz * sz];
-            const float strength = 2.65f;
+            const float strength = 0.72f;
             for (int y = 0; y < sz; y++)
             {
                 int ym = (y - 1 + sz) % sz;
@@ -352,7 +352,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
                     mat.mainTexture = albedo;
-                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.90f, 0.92f, 0.95f, 1f));
                 }
                 else
                 {
@@ -363,13 +363,13 @@ namespace PlanetDiscover.Presentation
                 {
                     mat.EnableKeyword("_NORMALMAP");
                     mat.SetTexture("_BumpMap", normal);
-                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.25f);
-                    // Micro-relevo aeroespacial extra (juntas de titânio, rebites e escovado metálico) em TODAS as 11 naves PBR!
-                    ApplyShipDetailNormal(mat, 0.34f, new Vector2(6f, 6f), asPrimaryBump: false);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.78f);
+                    // Micro-relevo acetinado sutil (juntas de titanio e escovado macro) sem serrilhado especular.
+                    ApplyShipDetailNormal(mat, 0.10f, new Vector2(3f, 3f), asPrimaryBump: false);
                 }
                 else
                 {
-                    ApplyShipDetailNormal(mat, 0.58f, new Vector2(5f, 5f), asPrimaryBump: true);
+                    ApplyShipDetailNormal(mat, 0.42f, new Vector2(3f, 3f), asPrimaryBump: true);
                 }
 
                 bool isArk = string.Equals(def.ShipId, "ship_anu_ark_planetary", StringComparison.OrdinalIgnoreCase);
@@ -377,9 +377,9 @@ namespace PlanetDiscover.Presentation
                 {
                     mat.EnableKeyword("_METALLICSPECGLOSSMAP");
                     mat.SetTexture("_MetallicGlossMap", metallic);
-                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
-                    // Arca Planetária ANU tem canal alpha máximo menor (198 vs 255) — compensa suavemente para brilhar como as demais!
-                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", isArk ? 0.96f : 0.88f);
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.92f);
+                    // Arca Planetaria ANU tem canal alpha maximo menor (198 vs 255) - compensa suavemente sem estouro especular.
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", isArk ? 0.72f : 0.68f);
                 }
                 else
                 {
@@ -396,8 +396,8 @@ namespace PlanetDiscover.Presentation
                 {
                     mat.EnableKeyword("_EMISSION");
                     mat.SetTexture("_EmissionMap", emissive);
-                    // Evita anéis de bocal chapados em branco puro — na Arca Planetária reduz para a pluma 3D e íris dominarem!
-                    mat.SetColor("_EmissionColor", Color.white * (isArk ? 0.78f : 1.18f));
+                    // Evita aneis/bocais estourados em branco puro nos palcos LDR - na Arca Planetaria reduz para a pluma 3D e iris dominarem.
+                    mat.SetColor("_EmissionColor", Color.white * (isArk ? 0.50f : 0.68f));
                 }
 
                 createdMaterialsOut?.Add(mat);
@@ -427,24 +427,24 @@ namespace PlanetDiscover.Presentation
 
             var matHull = MakeAceMat(litShader, $"Mat_{def.ShipId}_Hull", hullCol, 0.80f, 0.74f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
             var matArmor = MakeAceMat(litShader, $"Mat_{def.ShipId}_Armor", armorCol, 0.88f, 0.62f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matCanopy = MakeAceMat(litShader, $"Mat_{def.ShipId}_Canopy", canopyCol, 0.22f, 0.96f, new Color(0.14f, 0.72f, 1.00f), 0.55f, createdMaterialsOut);
-            var matAccent = MakeAceMat(litShader, $"Mat_{def.ShipId}_Accent", accent, 0.65f, 0.82f, accent, 1.15f, createdMaterialsOut);
-            var matNozzle = MakeAceMat(litShader, $"Mat_{def.ShipId}_Nozzle", new Color(0.10f, 0.12f, 0.16f, 1f), 0.92f, 0.68f, Color.Lerp(new Color(0.18f, 0.86f, 1.00f), accent, 0.45f), 1.45f, createdMaterialsOut, withHullDetail: true);
+            var matCanopy = MakeAceMat(litShader, $"Mat_{def.ShipId}_Canopy", canopyCol, 0.22f, 0.84f, new Color(0.14f, 0.72f, 1.00f), 0.55f, createdMaterialsOut);
+            var matAccent = MakeAceMat(litShader, $"Mat_{def.ShipId}_Accent", accent, 0.65f, 0.74f, accent, 0.75f, createdMaterialsOut);
+            var matNozzle = MakeAceMat(litShader, $"Mat_{def.ShipId}_Nozzle", new Color(0.10f, 0.12f, 0.16f, 1f), 0.92f, 0.68f, Color.Lerp(new Color(0.18f, 0.86f, 1.00f), accent, 0.45f), 0.80f, createdMaterialsOut, withHullDetail: true);
 
             // Materiais dedicados para Lança-Trilho Hélios (ANU) e Foice do Vazio (Arconte)
-            var matIvory = MakeAceMat(litShader, $"Mat_{def.ShipId}_Ivory", new Color(0.84f, 0.86f, 0.90f, 1f), 0.38f, 0.80f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matBrass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Brass", new Color(0.90f, 0.70f, 0.26f, 1f), 0.94f, 0.86f, new Color(1.00f, 0.78f, 0.26f), 0.18f, createdMaterialsOut, withHullDetail: true);
-            var matSteel = MakeAceMat(litShader, $"Mat_{def.ShipId}_Steel", new Color(0.48f, 0.52f, 0.60f, 1f), 0.90f, 0.78f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
+            var matIvory = MakeAceMat(litShader, $"Mat_{def.ShipId}_Ivory", new Color(0.84f, 0.86f, 0.90f, 1f), 0.38f, 0.72f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
+            var matBrass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Brass", new Color(0.90f, 0.70f, 0.26f, 1f), 0.94f, 0.76f, new Color(1.00f, 0.78f, 0.26f), 0.18f, createdMaterialsOut, withHullDetail: true);
+            var matSteel = MakeAceMat(litShader, $"Mat_{def.ShipId}_Steel", new Color(0.48f, 0.52f, 0.60f, 1f), 0.90f, 0.74f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
             var matGraphite = MakeAceMat(litShader, $"Mat_{def.ShipId}_Graphite", new Color(0.12f, 0.14f, 0.19f, 1f), 0.82f, 0.58f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matIonCyan = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonCyan", new Color(0.18f, 0.88f, 1.00f, 1f), 0.20f, 0.95f, new Color(0.16f, 0.84f, 1.00f), 1.65f, createdMaterialsOut);
-            var matCoreGold = MakeAceMat(litShader, $"Mat_{def.ShipId}_CoreGold", new Color(1.00f, 0.80f, 0.28f, 1f), 0.18f, 0.98f, new Color(1.00f, 0.76f, 0.24f), 1.95f, createdMaterialsOut);
+            var matIonCyan = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonCyan", new Color(0.18f, 0.88f, 1.00f, 1f), 0.20f, 0.76f, new Color(0.16f, 0.84f, 1.00f), 0.82f, createdMaterialsOut);
+            var matCoreGold = MakeAceMat(litShader, $"Mat_{def.ShipId}_CoreGold", new Color(1.00f, 0.80f, 0.28f, 1f), 0.18f, 0.76f, new Color(1.00f, 0.76f, 0.24f), 0.85f, createdMaterialsOut);
 
-            var matAmethystGlass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Amethyst", new Color(0.32f, 0.10f, 0.56f, 1f), 0.28f, 0.98f, new Color(0.68f, 0.22f, 1.00f), 0.95f, createdMaterialsOut);
+            var matAmethystGlass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Amethyst", new Color(0.32f, 0.10f, 0.56f, 1f), 0.28f, 0.84f, new Color(0.68f, 0.22f, 1.00f), 0.72f, createdMaterialsOut);
             var matCarbonCeramic = MakeAceMat(litShader, $"Mat_{def.ShipId}_Carbon", new Color(0.08f, 0.08f, 0.12f, 1f), 0.72f, 0.56f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matTitaniumViolet = MakeAceMat(litShader, $"Mat_{def.ShipId}_TitanViolet", new Color(0.28f, 0.20f, 0.40f, 1f), 0.90f, 0.80f, new Color(0.48f, 0.16f, 0.78f), 0.14f, createdMaterialsOut, withHullDetail: true);
-            var matSatinPlatinum = MakeAceMat(litShader, $"Mat_{def.ShipId}_Platinum", new Color(0.78f, 0.78f, 0.86f, 1f), 0.92f, 0.88f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matIonViolet = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonViolet", new Color(0.72f, 0.24f, 1.00f, 1f), 0.20f, 0.96f, new Color(0.78f, 0.20f, 1.00f), 1.75f, createdMaterialsOut);
-            var matCoronaCrimson = MakeAceMat(litShader, $"Mat_{def.ShipId}_Corona", new Color(1.00f, 0.28f, 0.72f, 1f), 0.15f, 0.98f, new Color(1.00f, 0.22f, 0.68f), 1.95f, createdMaterialsOut);
+            var matTitaniumViolet = MakeAceMat(litShader, $"Mat_{def.ShipId}_TitanViolet", new Color(0.28f, 0.20f, 0.40f, 1f), 0.90f, 0.74f, new Color(0.48f, 0.16f, 0.78f), 0.14f, createdMaterialsOut, withHullDetail: true);
+            var matSatinPlatinum = MakeAceMat(litShader, $"Mat_{def.ShipId}_Platinum", new Color(0.78f, 0.78f, 0.86f, 1f), 0.92f, 0.76f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
+            var matIonViolet = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonViolet", new Color(0.72f, 0.24f, 1.00f, 1f), 0.20f, 0.76f, new Color(0.78f, 0.20f, 1.00f), 0.82f, createdMaterialsOut);
+            var matCoronaCrimson = MakeAceMat(litShader, $"Mat_{def.ShipId}_Corona", new Color(1.00f, 0.28f, 0.72f, 1f), 0.15f, 0.76f, new Color(1.00f, 0.22f, 0.68f), 0.85f, createdMaterialsOut);
 
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {
@@ -503,7 +503,7 @@ namespace PlanetDiscover.Presentation
             mat.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             mat.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
             if (withHullDetail)
-                ApplyShipDetailNormal(mat, 0.56f, new Vector2(5f, 5f), asPrimaryBump: true);
+                ApplyShipDetailNormal(mat, 0.36f, new Vector2(3f, 3f), asPrimaryBump: true);
             if (emissionIntensity > 0.01f && mat.HasProperty("_EmissionColor"))
             {
                 mat.EnableKeyword("_EMISSION");

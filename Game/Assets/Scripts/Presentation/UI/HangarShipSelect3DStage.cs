@@ -55,6 +55,8 @@ namespace PlanetDiscover.Presentation.UI
         private Color _savedAmbientSky;
         private Color _savedAmbientEquator;
         private Color _savedAmbientGround;
+        private float _savedAmbientIntensity;
+        private Material _savedSkybox;
         private DefaultReflectionMode _savedReflMode;
         private Texture _savedReflTex;
         private float _savedReflIntensity;
@@ -271,7 +273,7 @@ namespace PlanetDiscover.Presentation.UI
                     _idleTurbines.SetIdleIntensityMultiplier(1.0f + env * 0.55f);
                 if (_rimAccentLight != null)
                 {
-                    _rimAccentLight.intensity = 3.6f + env * 3.8f;
+                    _rimAccentLight.intensity = 1.75f + env * 0.90f;
                     _rimAccentLight.color = Color.Lerp(_activeAccent, new Color(1.00f, 0.86f, 0.34f), env * 0.75f);
                 }
                 if (_pulseRemaining <= 0f)
@@ -311,7 +313,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_rimAccentLight != null)
             {
                 _rimAccentLight.color = _activeAccent;
-                _rimAccentLight.intensity = 3.6f;
+                _rimAccentLight.intensity = 1.75f;
             }
             if (_innerRingLr != null)
             {
@@ -360,11 +362,11 @@ namespace PlanetDiscover.Presentation.UI
             _ringInner = BuildHoloRing("AceTurntableRingInner", 1.72f, 0.042f, new Color(0.24f, 0.90f, 1.00f, 0.86f), 56, -1.14f, out _innerRingLr);
             BuildHoloRing("AceTurntableRingCore", 0.92f, 0.020f, new Color(1.00f, 0.76f, 0.24f, 0.45f), 40, -1.13f, out _);
 
-            // Iluminação cinematográfica 4 pontos Ace Combat (Key frio + Rim assinatura + Contra-luz âmbar + Bounce inferior)
-            _keyLight = AddStageLight("AceKeyLight", new Vector3(3.8f, 5.2f, 4.4f), new Color(0.94f, 0.97f, 1.00f), 4.9f, 26f);
-            _rimAccentLight = AddStageLight("AceRimAccentLight", new Vector3(-4.4f, 2.2f, -3.6f), _activeAccent, 3.6f, 26f);
-            _amberSideLight = AddStageLight("AceAmberRimLight", new Vector3(4.2f, 1.4f, -2.8f), new Color(1.00f, 0.66f, 0.24f), 2.7f, 24f);
-            _underFillLight = AddStageLight("AceDeckBounceLight", new Vector3(0.0f, -3.2f, 2.8f), new Color(0.28f, 0.76f, 1.00f), 1.9f, 20f);
+            // Iluminação cinematográfica 4 pontos estilo estúdio Hollywood (Key quente suave + Rim assinatura + Contra-luz champanhe + Bounce inferior)
+            _keyLight = AddStageLight("AceKeyLight", new Vector3(3.8f, 5.2f, 4.4f), new Color(1.00f, 0.95f, 0.88f), 2.35f, 26f);
+            _rimAccentLight = AddStageLight("AceRimAccentLight", new Vector3(-4.4f, 2.2f, -3.6f), _activeAccent, 1.75f, 26f);
+            _amberSideLight = AddStageLight("AceAmberRimLight", new Vector3(4.2f, 1.4f, -2.8f), new Color(0.96f, 0.74f, 0.44f), 1.05f, 24f);
+            _underFillLight = AddStageLight("AceDeckBounceLight", new Vector3(0.0f, -3.2f, 2.8f), new Color(0.28f, 0.76f, 1.00f), 0.68f, 20f);
 
             var camGo = new GameObject("AceShip3DStageCamera");
             camGo.transform.SetParent(_stageRoot.transform, false);
@@ -437,25 +439,30 @@ namespace PlanetDiscover.Presentation.UI
             _savedAmbientSky = RenderSettings.ambientSkyColor;
             _savedAmbientEquator = RenderSettings.ambientEquatorColor;
             _savedAmbientGround = RenderSettings.ambientGroundColor;
+            _savedAmbientIntensity = RenderSettings.ambientIntensity;
+            _savedSkybox = RenderSettings.skybox;
             _savedReflMode = RenderSettings.defaultReflectionMode;
             _savedReflTex = RenderSettings.customReflectionTexture;
             _savedReflIntensity = RenderSettings.reflectionIntensity;
 
             RenderSettings.fog = false;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.32f, 0.40f, 0.54f);
-            RenderSettings.ambientEquatorColor = new Color(0.22f, 0.24f, 0.30f);
-            RenderSettings.ambientGroundColor = new Color(0.08f, 0.10f, 0.14f);
+            RenderSettings.ambientSkyColor = new Color(0.15f, 0.18f, 0.24f);
+            RenderSettings.ambientEquatorColor = new Color(0.09f, 0.10f, 0.13f);
+            RenderSettings.ambientGroundColor = new Color(0.03f, 0.035f, 0.045f);
+            RenderSettings.ambientIntensity = 1.0f;
+            RenderSettings.skybox = null;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = Vfx.HangarShipStudioEnvironment.GetOrCreateHangarStudioCubemap();
-            RenderSettings.reflectionIntensity = 1.65f;
+            RenderSettings.reflectionIntensity = 0.80f;
             _suppressedSceneLights.Clear();
 
             var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             for (int i = 0; i < sceneLights.Length; i++)
             {
                 var l = sceneLights[i];
-                if (l == null || !l.enabled || l.type != LightType.Directional) continue;
+                if (l == null || !l.enabled) continue;
+                if (_stageRoot != null && l.transform.IsChildOf(_stageRoot.transform)) continue;
                 l.enabled = false;
                 _suppressedSceneLights.Add(l);
             }
@@ -471,6 +478,8 @@ namespace PlanetDiscover.Presentation.UI
             RenderSettings.ambientSkyColor = _savedAmbientSky;
             RenderSettings.ambientEquatorColor = _savedAmbientEquator;
             RenderSettings.ambientGroundColor = _savedAmbientGround;
+            RenderSettings.ambientIntensity = _savedAmbientIntensity;
+            RenderSettings.skybox = _savedSkybox;
             RenderSettings.defaultReflectionMode = _savedReflMode;
             RenderSettings.customReflectionTexture = _savedReflTex;
             RenderSettings.reflectionIntensity = _savedReflIntensity;
