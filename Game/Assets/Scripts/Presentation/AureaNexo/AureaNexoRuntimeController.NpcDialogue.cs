@@ -222,6 +222,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private int _activeNpcDialogueIndex;
         private RuntimeStation _activeNpcDialogueStation;
         private int _npcDialogueClosedFrame = -1;
+        private AureaNexoStaticNpcLivingDriver _activeDialogueNpcDriver;
 
         public PartyDialogueBoxPanel NpcDialoguePanel => _npcDialoguePanel;
         public bool IsNpcDialogueOpen => _npcDialoguePanel != null && _npcDialoguePanel.IsOpen;
@@ -406,10 +407,105 @@ namespace PlanetDiscover.Presentation.AureaNexo
             return false;
         }
 
+        private AureaNexoStaticNpcLivingDriver ResolveDialogueNpcDriver(RuntimeStation st)
+        {
+            if (st == null || st.Spec == null)
+                return null;
+
+            if (st.StationComponent != null)
+            {
+                var direct = st.StationComponent.GetComponent<AureaNexoStaticNpcLivingDriver>()
+                          ?? st.StationComponent.GetComponentInChildren<AureaNexoStaticNpcLivingDriver>();
+                if (direct != null)
+                    return direct;
+            }
+
+            string trimmed = string.IsNullOrWhiteSpace(st.Spec.SlotId) ? string.Empty : st.Spec.SlotId.Trim();
+
+            if (IsInsideInterior && _activeInteriorRoom != null)
+            {
+                if (!string.IsNullOrEmpty(trimmed))
+                {
+                    for (int i = 0; i < _activeInteriorRoom.Stations.Count; i++)
+                    {
+                        var comp = _activeInteriorRoom.Stations[i]?.StationComponent;
+                        if (comp == null) continue;
+                        if (_interiorStationBindings.TryGetValue(comp, out var binding) &&
+                            binding != null &&
+                            binding.ActionKind == InteriorStationActionKind.HostNpc &&
+                            string.Equals(binding.NpcSlotId, trimmed, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var interiorDriver = comp.GetComponent<AureaNexoStaticNpcLivingDriver>()
+                                              ?? comp.GetComponentInChildren<AureaNexoStaticNpcLivingDriver>();
+                            if (interiorDriver != null)
+                                return interiorDriver;
+                        }
+                    }
+                }
+
+                var roomDriver = FindNearestNpcLivingDriver(_activeInteriorRoom.NpcBodyTransforms, trimmed, st.WorldPos, maxDistSq: 1.0f);
+                if (roomDriver != null)
+                    return roomDriver;
+            }
+
+            return FindNearestNpcLivingDriver(_npcBodyTransforms, trimmed, st.WorldPos, maxDistSq: 1.0f);
+        }
+
+        private static AureaNexoStaticNpcLivingDriver FindNearestNpcLivingDriver(
+            List<Transform> bodyTransforms,
+            string slotId,
+            Vector3 worldPos,
+            float maxDistSq)
+        {
+            if (bodyTransforms == null || bodyTransforms.Count == 0)
+                return null;
+
+            AureaNexoStaticNpcLivingDriver closest = null;
+            float bestDistSq = maxDistSq;
+            string expectedSlotName = string.IsNullOrEmpty(slotId) ? string.Empty : $"Slot_{slotId}";
+
+            for (int i = 0; i < bodyTransforms.Count; i++)
+            {
+                Transform tr = bodyTransforms[i];
+                if (tr == null) continue;
+
+                var driver = tr.GetComponent<AureaNexoStaticNpcLivingDriver>()
+                          ?? tr.GetComponentInChildren<AureaNexoStaticNpcLivingDriver>();
+                if (driver == null) continue;
+
+                if (!string.IsNullOrEmpty(expectedSlotName) &&
+                    string.Equals(tr.name, expectedSlotName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return driver;
+                }
+
+                if (!string.IsNullOrEmpty(slotId))
+                {
+                    var comp = tr.GetComponent<AureaNexoInteractableStation>();
+                    if (comp != null && string.Equals(comp.SlotId, slotId, StringComparison.OrdinalIgnoreCase))
+                        return driver;
+                }
+
+                float distSq = (tr.position - worldPos).sqrMagnitude;
+                if (distSq <= bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    closest = driver;
+                }
+            }
+
+            return closest;
+        }
+
         private void OpenNpcDialogue(RuntimeStation st)
         {
             if (st == null || st.Spec == null) return;
             CloseServiceModal();
+            if (_activeDialogueNpcDriver != null)
+            {
+                _activeDialogueNpcDriver.SetTalking(false);
+                _activeDialogueNpcDriver = null;
+            }
             var panel = EnsureNpcDialoguePanel();
             if (panel == null) return;
 
@@ -431,6 +527,14 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _activeNpcDialogueStation = st;
             _activeNpcDialogueLines = BuildNpcDialogueLines(st.Spec, heroName, lang);
             _activeNpcDialogueIndex = 0;
+
+            _activeDialogueNpcDriver = ResolveDialogueNpcDriver(st);
+            if (_activeDialogueNpcDriver != null)
+            {
+                _activeDialogueNpcDriver.SetHeroTarget(_heroActor != null ? _heroActor.transform : null);
+                _activeDialogueNpcDriver.SetTalking(true);
+                _activeDialogueNpcDriver.TriggerGreetingPulse();
+            }
 
             if (_activeNpcDialogueLines != null && _activeNpcDialogueLines.Count > 0)
                 ShowActiveNpcDialogueLine();
@@ -553,6 +657,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public void SkipNpcDialogue()
         {
             OnNpcDialogueSkipRequested();
+            if (_activeDialogueNpcDriver != null)
+            {
+                _activeDialogueNpcDriver.SetTalking(false);
+                _activeDialogueNpcDriver = null;
+            }
         }
 
         private void OnNpcDialogueAdvanceRequested()
@@ -564,6 +673,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (_activeNpcDialogueLines != null && _activeNpcDialogueIndex < _activeNpcDialogueLines.Count)
             {
                 ShowActiveNpcDialogueLine();
+                var nextLine = _activeNpcDialogueLines[_activeNpcDialogueIndex];
+                if (nextLine != null && !string.Equals(nextLine.PortraitKey, "hero", StringComparison.OrdinalIgnoreCase))
+                    _activeDialogueNpcDriver?.TriggerGreetingPulse();
                 return;
             }
             CloseNpcDialogue(triggerFollowup: true);
@@ -581,6 +693,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _activeNpcDialogueStation = null;
             _activeNpcDialogueLines = null;
             _activeNpcDialogueIndex = 0;
+            _activeDialogueNpcDriver?.SetTalking(false);
+            _activeDialogueNpcDriver = null;
             _npcDialogueClosedFrame = Time.frameCount;
 
             if (_npcDialoguePanel != null && _npcDialoguePanel.IsOpen)

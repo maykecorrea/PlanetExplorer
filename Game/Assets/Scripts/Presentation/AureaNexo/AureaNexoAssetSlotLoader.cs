@@ -733,15 +733,26 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
             if (metTex != null && mat.HasProperty("_MetallicGlossMap"))
             {
+                bool isStandardShader = mat.shader != null
+                    && string.Equals(mat.shader.name, "Standard", StringComparison.Ordinal);
+                float smoothScale = smoothnessOverride ?? 1f;
                 mat.SetTexture("_MetallicGlossMap", metTex);
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothnessOverride ?? 1f);
-                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothScale);
+                if (isStandardShader && mat.HasProperty("_GlossMapScale")) mat.SetFloat("_GlossMapScale", smoothScale);
+                mat.EnableKeyword(isStandardShader ? "_METALLICGLOSSMAP" : "_METALLICSPECGLOSSMAP");
             }
             else
             {
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", Mathf.Clamp01(it.metallic));
-                float sm = smoothnessOverride ?? Mathf.Clamp(it.smoothness, 0.08f, 0.92f);
+                bool missingConfiguredMetMap = metTex == null
+                    && !string.IsNullOrEmpty(metallicPath)
+                    && it.metallic >= 0.9f
+                    && it.smoothness >= 0.9f;
+                float metVal = missingConfiguredMetMap ? 0.08f : Mathf.Clamp01(it.metallic);
+                float sm = missingConfiguredMetMap
+                    ? (smoothnessOverride ?? 0.34f)
+                    : (smoothnessOverride ?? Mathf.Clamp(it.smoothness, 0.08f, 0.92f));
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metVal);
                 if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", sm);
                 if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", sm);
             }
@@ -986,6 +997,22 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 {
                     visualRoot = BuildArchitecturalProxy(slotRoot.transform, spec);
                     report.ProxyActiveCount++;
+                }
+
+                // 0) Driver procedural vivo para NPCs estaticos nomeados (ex.: Npc_Plaza_Guide_E e Npc_Plaza_Sentinel_N)
+                if (spec.Category == AureaNexoAssetCategory.Npc && visualRoot != null)
+                {
+                    float expectedHeight = Mathf.Max(0.25f, spec.ExpectedSizeY);
+                    if (slotRoot.GetComponent<Collider>() == null)
+                    {
+                        var triggerCol = slotRoot.AddComponent<CapsuleCollider>();
+                        triggerCol.isTrigger = true;
+                        triggerCol.direction = 1; // Y axis
+                        triggerCol.radius = Mathf.Max(0.32f, Mathf.Min(spec.ExpectedSizeX, spec.ExpectedSizeZ) * 0.45f);
+                        triggerCol.height = Mathf.Max(triggerCol.radius * 2f, expectedHeight);
+                        triggerCol.center = new Vector3(0f, expectedHeight * 0.5f, 0f);
+                    }
+                    AureaNexoStaticNpcLivingDriver.Attach(slotRoot, spec.SlotId, spec.YawDegrees, expectedHeight);
                 }
 
                 // 1) Rotação ambiente (Astrolábio, Esfera Celeste, Obeliscos, Waypoints)

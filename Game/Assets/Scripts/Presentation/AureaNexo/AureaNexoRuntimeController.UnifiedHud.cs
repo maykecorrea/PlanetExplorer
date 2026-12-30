@@ -161,7 +161,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     var dropCtrl = WorldGroundDroppedItemsController.EnsureForScene(gameObject.scene, _session);
                     dropCtrl?.RegisterHeroAnchor(
                         _heroActor,
-                        (pos, fallbackY) => SampleActiveWalkableFloorY(pos.x, pos.z, out _));
+                        (pos, fallbackY) =>
+                        {
+                            float fy = SampleActiveWalkableFloorY(pos.x, pos.z, out bool walkable);
+                            return walkable ? fy : fallbackY;
+                        });
                 }
             }
 
@@ -363,9 +367,22 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _lastHeroLeaderId = leaderId;
                 Vector3 prevPos = _heroActor.position;
                 float prevYaw = _heroActor.eulerAngles.y;
+                float resolvedFloorY;
+                if (IsInsideInterior && _activeInteriorSpec != null && _activeInteriorRoom != null)
+                {
+                    float sampledInteriorY = SampleActiveWalkableFloorY(prevPos.x, prevPos.z, out bool interiorWalkable);
+                    resolvedFloorY = interiorWalkable
+                        ? sampledInteriorY
+                        : _activeInteriorRoom.PocketOrigin.y + _activeInteriorSpec.FloorY;
+                }
+                else
+                {
+                    float sampledFloorY = AureaNexoWorldData.SampleWalkableFloorY(prevPos.x, prevPos.z, out bool walkable);
+                    resolvedFloorY = walkable ? sampledFloorY : _floorY;
+                }
                 var replaced = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
                     existingPlaceholder: _heroActor.gameObject,
-                    fallbackSpawnPos: new Vector3(prevPos.x, _floorY, prevPos.z),
+                    fallbackSpawnPos: new Vector3(prevPos.x, resolvedFloorY, prevPos.z),
                     fallbackYawDegrees: prevYaw,
                     session: _session,
                     parent: null,
@@ -376,13 +393,25 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     _heroRig = replaced;
                     _heroActor = replaced.Transform;
                     _heroActor.name = "Hero_AureaNexo";
+                    _jumpOffsetY = 0f;
+                    _jumpVelocityY = 0f;
+                    _floorY = resolvedFloorY;
                     _heroActor.position = new Vector3(prevPos.x, _floorY + _heroRig.FootOffsetY, prevPos.z);
                     _heroActor.rotation = Quaternion.Euler(0f, prevYaw, 0f);
                     EnforceHeroTruceHolster();
+                    var npcDrivers = FindObjectsByType<AureaNexoStaticNpcLivingDriver>(
+                        FindObjectsInactive.Include,
+                        FindObjectsSortMode.None);
+                    for (int i = 0; i < npcDrivers.Length; i++)
+                        npcDrivers[i]?.SetHeroTarget(_heroActor);
                     var dropCtrl = WorldGroundDroppedItemsController.FindForScene(gameObject.scene);
                     dropCtrl?.RegisterHeroAnchor(
                         _heroActor,
-                        (pos, fallbackY) => SampleActiveWalkableFloorY(pos.x, pos.z, out _));
+                        (pos, fallbackY) =>
+                        {
+                            float fy = SampleActiveWalkableFloorY(pos.x, pos.z, out bool walkable);
+                            return walkable ? fy : fallbackY;
+                        });
                 }
             }
 
