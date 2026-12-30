@@ -362,7 +362,7 @@
     position: relative;
     min-width: 460px;
     max-width: 556px;
-    padding: 34px 48px 19px 44px;
+    padding: 44px 48px 19px 44px;
     border-width: 0;
     border-radius: 0;
     background-color: transparent;
