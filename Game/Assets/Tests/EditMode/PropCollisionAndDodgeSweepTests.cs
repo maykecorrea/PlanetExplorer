@@ -46,7 +46,9 @@ namespace PlanetDiscover.Tests.EditMode
         public void Catalog_BasaltColumnsAreSolidMeshAccurate_FloraIsDecoration()
         {
             Assert.IsTrue(SolidWorldPropColliders.IsSolidPropName("prop_basalt_columns"));
-            Assert.AreEqual(SolidWorldPropColliders.ColliderStyle.MeshAccurate, SolidWorldPropColliders.StyleFor("prop_basalt_columns"));
+            Assert.AreEqual(SolidWorldPropColliders.ColliderStyle.ConvexColMesh, SolidWorldPropColliders.StyleFor("prop_basalt_columns"));
+            Assert.IsFalse(SolidWorldPropColliders.UsesNonConvexMeshCollider("prop_basalt_columns"));
+            Assert.IsTrue(SolidWorldPropColliders.UsesColMesh("prop_basalt_columns"));
             Assert.IsTrue(SolidWorldPropColliders.IsSolidPropName("prop_cliff_ledge_block"));
             Assert.AreEqual(SolidWorldPropColliders.ColliderStyle.Box, SolidWorldPropColliders.StyleFor("prop_cliff_ledge_block"));
             Assert.AreEqual(SolidWorldPropColliders.ColliderStyle.Capsule, SolidWorldPropColliders.StyleFor("prop_stalagmite_a"));
@@ -64,8 +66,8 @@ namespace PlanetDiscover.Tests.EditMode
         public void EnsureOn_ColumnsUseDecimatedColMesh_NotAGiantParentBox()
         {
             var cluster = new GameObject("prop_basalt_columns");
-            // Três colunas separadas. Com o _col decimado (cb3bde5) o conjunto ganha UM MeshCollider não convexo com a
-            // malha de colisão — os vãos entre as colunas continuam livres — e nunca uma caixa única no raiz.
+            // Aglomerado sólido único de basalto (1 componente estanque, sem vão caminhável):
+            // usa UM MeshCollider CONVEXO com o _col decimado para bloquear também no interior do casco.
             var a = CreateMeshColumn(cluster.transform, "col_a", new Vector3(-1.2f, 1.0f, 0f), new Vector3(0.5f, 2.0f, 0.5f));
             var b = CreateMeshColumn(cluster.transform, "col_b", new Vector3(0f, 1.0f, 0f), new Vector3(0.5f, 2.0f, 0.5f));
             var c = CreateMeshColumn(cluster.transform, "col_c", new Vector3(1.2f, 1.0f, 0f), new Vector3(0.5f, 2.0f, 0.5f));
@@ -75,7 +77,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNull(cluster.GetComponent<Collider>(), "O raiz do conjunto não recebe uma caixa única.");
             var mc = a.GetComponent<MeshCollider>();
             Assert.IsNotNull(mc);
-            Assert.IsFalse(mc.convex);
+            Assert.IsTrue(mc.convex, "prop_basalt_columns é um aglomerado sólido: MeshCollider deve ser convexo.");
             Assert.IsNotNull(mc.sharedMesh);
             Assert.AreNotSame(a.GetComponent<MeshFilter>().sharedMesh, mc.sharedMesh, "Usa o _col decimado, não a malha visual.");
             Assert.IsNull(b.GetComponent<Collider>());
@@ -279,7 +281,7 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(
                         mc.sharedMesh.name.IndexOf("_col", System.StringComparison.OrdinalIgnoreCase) >= 0,
                         name + " MeshCollider deve usar a malha _col, veio " + mc.sharedMesh.name);
-                    // Arco/passagem/escada/colunas: non-convex; pedra maciça (cluster, sword_rock, fissured): casco convexo.
+                    // Arco/passagem/escada/entrada: non-convex; pedra maciça (cluster, colunas de basalto, sword_rock, fissured): casco convexo.
                     Assert.AreEqual(!SolidWorldPropColliders.UsesNonConvexMeshCollider(name), mc.convex, name);
                 }
             }
@@ -375,6 +377,106 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(nav.FindPath(0, 1, 4, 1, path), "O A* contorna a célula ocupada.");
             foreach (var p in path)
                 Assert.IsFalse(p.GridX == 2 && p.GridY == 1, "Não atravessa a célula do prop.");
+        }
+
+        [Test]
+        public void BasaltColumns_ConvexMeshCollider_BlocksCapsuleAtRimAndDeepInside()
+        {
+            // Escala 2.5× (mesma ordem dos clusters âncora da Fase 2): um MeshCollider não-convexo oco
+            // deixaria a cápsula central (r=0.25m) inteiramente dentro da casca com 0 acertos no PhysX.
+            var go = CreateMeshColumn(null, "prop_basalt_columns", Vector3.zero, new Vector3(2.5f, 2.5f, 2.5f));
+            Mesh visual = go.GetComponent<MeshFilter>().sharedMesh;
+
+            int added = SolidWorldPropColliders.EnsureOn(go);
+            Assert.AreEqual(1, added);
+            Physics.SyncTransforms();
+
+            var mc = go.GetComponentInChildren<MeshCollider>();
+            Collider activeCol = mc != null ? (Collider)mc : go.GetComponentInChildren<BoxCollider>();
+            Assert.IsNotNull(activeCol, "prop_basalt_columns precisa ter collider sólido (MeshCollider convexo ou BoxCollider fallback).");
+            if (mc != null)
+            {
+                Assert.IsTrue(mc.convex, "prop_basalt_columns deve usar MeshCollider convexo (volume sólido).");
+                Assert.AreNotSame(visual, mc.sharedMesh, "Nunca usa a malha visual no MeshCollider.");
+            }
+
+            Bounds b = activeCol.bounds;
+            Vector3 deepInside = new Vector3(b.center.x, 0f, b.center.z);
+            Vector3 deepBottom = new Vector3(b.center.x, b.min.y + Mathf.Min(1.0f, b.size.y * 0.30f), b.center.z);
+            Vector3 deepTop = new Vector3(b.center.x, b.min.y + Mathf.Min(2.0f, b.size.y * 0.60f), b.center.z);
+
+            var hits = new Collider[8];
+            int deepHits = Physics.OverlapCapsuleNonAlloc(
+                deepBottom, deepTop, 0.25f, hits, CharacterCollisionSweep.ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+            Assert.Greater(deepHits, 0, "OverlapCapsuleNonAlloc precisa retornar acerto PROFUNDAMENTE dentro de prop_basalt_columns.");
+
+            Assert.IsTrue(CharacterCollisionSweep.IsBlockedAt(deepInside, 0f),
+                "Cápsula no interior profundo de prop_basalt_columns precisa ser bloqueada.");
+
+            Vector3 rim = new Vector3(b.max.x - 0.15f, 0f, b.center.z);
+            Assert.IsTrue(CharacterCollisionSweep.IsBlockedAt(rim, 0f),
+                "Cápsula na borda de prop_basalt_columns precisa ser bloqueada.");
+
+            Vector3 outside = new Vector3(b.max.x + 2.5f, 0f, b.center.z);
+            Assert.IsFalse(CharacterCollisionSweep.IsBlockedAt(outside, 0f),
+                "Ponto fora do aglomerado de basalto permanece livre.");
+        }
+
+        [Test]
+        public void EnsureOn_StaticBatchedStalagmite_ValidRendererBounds_BuildsUprightWorldCapsule()
+        {
+            var combinedLocal = new Mesh { name = "Combined Mesh (root: scene) 42" };
+            combinedLocal.vertices = new[]
+            {
+                new Vector3(-1f, 0f, -1f), new Vector3(1f, 0f, -1f),
+                new Vector3(1f, 0f, 1f), new Vector3(-1f, 3f, 1f)
+            };
+            combinedLocal.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            combinedLocal.RecalculateBounds();
+
+            var stalag = new GameObject("ZA_prop_stalagmite_a");
+            stalag.transform.position = new Vector3(3f, 0f, 4f);
+            stalag.transform.rotation = Quaternion.Euler(0f, 45f, 0f);
+            var mf = stalag.AddComponent<MeshFilter>();
+            mf.sharedMesh = combinedLocal;
+            stalag.AddComponent<MeshRenderer>();
+
+            Assert.IsTrue(SolidWorldPropColliders.IsStaticBatchedMesh(mf));
+            int added = SolidWorldPropColliders.EnsureOn(stalag);
+            Assert.AreEqual(1, added, "ZA_prop_stalagmite_a com Static Batching e bounds válidos não pode perder o collider.");
+            Physics.SyncTransforms();
+
+            Transform child = stalag.transform.Find(SolidWorldPropColliders.StaticBatchColliderChildName);
+            Assert.IsNotNull(child, "Deve criar filho upright PD_StaticBatchCol sem distorção de rotação.");
+            Assert.AreEqual(Quaternion.identity, child.rotation, "Cápsula fallback de Static Batching permanece vertical no mundo.");
+            var cap = child.GetComponent<CapsuleCollider>();
+            Assert.IsNotNull(cap);
+            Assert.AreEqual(1, cap.direction);
+            Assert.IsTrue(CharacterCollisionSweep.IsBlockedAt(new Vector3(3f, 0f, 4f), 0f));
+            Assert.AreEqual(0, SolidWorldPropColliders.EnsureOn(stalag), "Idempotente: não duplica PD_StaticBatchCol.");
+        }
+
+        [Test]
+        public void EnsureOn_StaticBatchedStalagmite_OversizedCombinedMesh_DoesNotCreateGiantColliderOrCorruptWorldBounds()
+        {
+            var giant = new Mesh { name = "Combined Mesh (root: scene) 99" };
+            giant.vertices = new[] { new Vector3(-60f, 0f, -60f), new Vector3(60f, 20f, 60f), new Vector3(60f, 0f, -60f) };
+            giant.triangles = new[] { 0, 1, 2 };
+            giant.RecalculateBounds();
+
+            var stalag = new GameObject("ZA_prop_stalagmite_a");
+            stalag.transform.position = new Vector3(10f, 0f, 10f);
+            var mf = stalag.AddComponent<MeshFilter>();
+            mf.sharedMesh = giant;
+            stalag.AddComponent<MeshRenderer>();
+
+            Bounds wb = SolidWorldPropColliders.WorldBoundsOf(mf);
+            Assert.AreEqual(Vector3.zero, wb.size, "WorldBoundsOf nunca pode vazar os bounds do Combined Mesh gigante.");
+
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Warning, new Regex("Combined Mesh"));
+            int added = SolidWorldPropColliders.EnsureOn(stalag);
+            Assert.AreEqual(0, added, "Nunca cria collider gigante quando renderer bounds excedem MaxStaticBatchPropExtentMeters.");
+            Assert.AreEqual(0, stalag.GetComponentsInChildren<Collider>(true).Length);
         }
 
         private static bool TryReadModelIsReadable(string modelName, out bool readable, out string source)

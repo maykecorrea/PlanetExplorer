@@ -26,15 +26,15 @@ namespace PlanetDiscover.Presentation.UI
         private const float DockCrystalAuraHeightPx = 116f;
         private const float DockCrystalFlareSizePx = 82f;
 
-        private const float SlotOctWidthPx = 68f;
-        private const float SlotOctHeightPx = 71f;
+        private const float SlotOctWidthPx = 60f;
+        private const float SlotOctHeightPx = 62f;
         private const float SlotOuterBleedPx = 10f;
-        private const float SlotCoronaSizePx = 118f;
-        private const float SlotPlasmaSizePx = 84f;
-        private const float SlotBezelRadiusX = 33.5f;
-        private const float SlotBezelRadiusY = 34.5f;
-        private const float SlotShroudRadiusX = 32.5f;
-        private const float SlotShroudRadiusY = 33.5f;
+        private const float SlotCoronaSizePx = 108f;
+        private const float SlotPlasmaSizePx = 74f;
+        private const float SlotBezelRadiusX = 29.5f;
+        private const float SlotBezelRadiusY = 30.5f;
+        private const float SlotShroudRadiusX = 28.5f;
+        private const float SlotShroudRadiusY = 29.5f;
 
         private const float ChargeFullEpsilon = 0.995f;
         private const float FlashVisibleThreshold = 0.01f;
@@ -332,7 +332,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (slotAnchor != null)
             {
-                // Corona octogonal oca (118px) abracando ambas as arestas da moldura dourada; centro permanece livre para o "%".
+                // Corona octogonal oca (108px) abracando ambas as arestas da moldura dourada; centro permanece livre para o "%".
                 int btnIdx = btn != null ? slotAnchor.IndexOf(btn) : -1;
                 if (btnIdx >= 0)
                 {
@@ -480,14 +480,14 @@ namespace PlanetDiscover.Presentation.UI
 
             if (isOverloaded)
             {
-                bool isPt = LocalizationCatalog.IsPortuguese(LocalizationCatalog.ActiveLanguage);
-                string overloadTag = SpaceDockOverloadVfxRules.ResolveOverloadShortTag(isPt);
+                string overloadTag = SpaceDockOverloadVfxRules.ResolveOverloadShortTag(
+                    ResolveLanguageCode(GameSettingsManager.CurrentLanguage));
                 float p = Mathf.Clamp01(overloadPulse01);
 
                 nameLbl.EnableInClassList(OverloadPillStateClass, true);
                 if (nameLbl.text != overloadTag)
                     nameLbl.text = overloadTag;
-                nameLbl.style.top = SlotOctHeightPx + 1f;
+                nameLbl.style.top = SlotOctHeightPx - 1f;
                 nameLbl.style.whiteSpace = WhiteSpace.NoWrap;
                 nameLbl.style.backgroundColor = OverloadPillBgColor;
                 SetBorder(nameLbl, 1.25f, Color.Lerp(OverloadPillBorderLow, OverloadPillBorderHigh, p));
@@ -501,11 +501,25 @@ namespace PlanetDiscover.Presentation.UI
             {
                 nameLbl.EnableInClassList(OverloadPillStateClass, false);
                 nameLbl.text = safeBaseTag;
-                nameLbl.style.top = SlotOctHeightPx - 1f;
+                nameLbl.style.top = SlotOctHeightPx - 3f;
                 nameLbl.style.whiteSpace = WhiteSpace.NoWrap;
                 nameLbl.style.backgroundColor = NormalPillBgColor;
                 SetBorder(nameLbl, 1f, NormalPillBorderColor);
                 nameLbl.style.color = NormalPillTextColor;
+            }
+        }
+
+        private static string ResolveLanguageCode(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR: return "BR";
+                case GameLanguage.PT: return "PT";
+                case GameLanguage.FR: return "FR";
+                case GameLanguage.AL: return "AL";
+                case GameLanguage.AR: return "AR";
+                case GameLanguage.CH: return "CH";
+                default: return "EN";
             }
         }
 

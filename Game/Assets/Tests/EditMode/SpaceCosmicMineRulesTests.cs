@@ -236,6 +236,157 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(expectedAfter, remAfter, 0.05f);
         }
 
+        [Test]
+        public void EjectSpeed_Is48AndClearsPlayerSafeRadiusByArmDelay()
+        {
+            Assert.AreEqual(48f, SpaceCosmicMineRules.EjectSpeed, 0.0001f);
+            Assert.AreEqual(16f, SpaceCosmicMineRules.PlayerSafeRadius, 0.0001f);
+            Assert.AreEqual(0.55f, SpaceCosmicMineRules.ArmDelay, 0.0001f);
+
+            // Simulate TickCosmicMinesAndExplosions damping (velDamp = 1 - exp(-1.25 * dt)) at 60 Hz from 0 m.
+            const float dampingRate = 1.25f;
+            const int steps = 33;
+            float dt = SpaceCosmicMineRules.ArmDelay / steps;
+            float velDamp = 1f - (float)System.Math.Exp(-dampingRate * dt);
+            float vel = SpaceCosmicMineRules.EjectSpeed;
+            float distFromOrigin = 0f;
+            for (int i = 0; i < steps; i++)
+            {
+                vel += (0f - vel) * velDamp;
+                distFromOrigin += vel * dt;
+            }
+
+            Assert.Greater(distFromOrigin, SpaceCosmicMineRules.PlayerSafeRadius,
+                "EjectSpeed=48 m/s com amortecimento 1.25/s deve ultrapassar PlayerSafeRadius (16 m) ate 0.55 s.");
+
+            // Confere tambem a integral continua exata v0/k * (1 - exp(-k * t)).
+            float continuousDist = (SpaceCosmicMineRules.EjectSpeed / dampingRate) *
+                                   (1f - (float)System.Math.Exp(-dampingRate * SpaceCosmicMineRules.ArmDelay));
+            Assert.Greater(continuousDist, SpaceCosmicMineRules.PlayerSafeRadius);
+        }
+
+        [Test]
+        public void ShouldMineProximityDetonateLive_RespectsLiveRadiusAndOwnerClearance()
+        {
+            float trig = SpaceCosmicMineRules.LiveTriggerRadius;
+            Assert.AreEqual(36f, trig, 0.0001f);
+
+            // Desarmada nunca detona.
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(false, 4f, 25f));
+
+            // Armada: respeita LiveTriggerRadius = 36 m e folga padrao de 9.5 m da Nave-Mae.
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, trig, 9.5f));
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, 12f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, trig + 0.01f, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, 9.49f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, 5.2f));
+
+            // Folga customizada valida, negativa (clamp 0) e invalida (fallback 9.5 m).
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, 15.99f, minOwnerClearance: 16f));
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, 16f, minOwnerClearance: 16f));
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, 0f, minOwnerClearance: -5f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, 9.49f, minOwnerClearance: float.NaN));
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, 9.5f, minOwnerClearance: float.PositiveInfinity));
+
+            // Blindagem contra NaN, infinito e distancias negativas.
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, float.NaN, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, float.PositiveInfinity, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, float.NegativeInfinity, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, -0.01f, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, float.NaN));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, float.PositiveInfinity));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, float.NegativeInfinity));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonateLive(true, 10f, -0.01f));
+        }
+
+        [Test]
+        public void ShouldMineMagneticLatch_RespectsMagneticRadiusAndHullClearance()
+        {
+            float mag = SpaceCosmicMineRules.MagneticTriggerRadius;
+            Assert.AreEqual(60f, mag, 0.0001f);
+
+            // Desarmada nao atraca magneticamente.
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(false, 10f, 25f));
+
+            // Armada: permite atracao dentro de 60 m mesmo abaixo de PlayerSafeRadius (16 m), desde que >= 8.0 m.
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, mag, 8.0f));
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 45f, 12f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, mag + 0.01f, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, 7.99f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, 5.2f));
+
+            // Blindagem contra NaN, infinito e distancias negativas.
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, float.NaN, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, float.PositiveInfinity, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, float.NegativeInfinity, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, -1f, 25f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, float.NaN));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, float.PositiveInfinity));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, float.NegativeInfinity));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, -0.01f));
+        }
+
+        [Test]
+        public void ComputeMineBlastVisualRadiusLive_StaysBoundedAndClearsShipHull()
+        {
+            const float liveClearance = 2.0f;
+            const float liveOuterShellFactor = 1.15f;
+
+            for (float d = 6f; d <= 80f; d += 0.5f)
+            {
+                float r = SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(d);
+                Assert.IsFalse(float.IsNaN(r) || float.IsInfinity(r), $"Raio visual live invalido para d={d:0.0}.");
+                Assert.GreaterOrEqual(r, SpaceCosmicMineRules.VisualMinRadius,
+                    $"Raio visual live abaixo do minimo para d={d:0.0}.");
+                Assert.LessOrEqual(r, SpaceCosmicMineRules.VisualMaxRadius,
+                    $"Raio visual live acima do maximo para d={d:0.0}.");
+
+                if (r > SpaceCosmicMineRules.VisualMinRadius)
+                {
+                    float maxSafe = (d - liveClearance) / liveOuterShellFactor;
+                    Assert.Less(r, maxSafe,
+                        $"Raio visual live a {d:0.0} m deve ficar abaixo de (d - 2.0) / 1.15.");
+                }
+            }
+
+            // Atinge >= 11.5 m a partir de ~15.24 m e supera a curva legada em media distancia.
+            Assert.GreaterOrEqual(SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(15.25f), 11.5f);
+            Assert.Greater(
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(20f),
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadius(20f));
+
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMaxRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(500f), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMinRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(0f), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMinRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(-5f), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMinRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(float.NaN), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMinRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(float.NegativeInfinity), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMaxRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(float.PositiveInfinity), 0.001f);
+        }
+
+        [Test]
+        public void CritDamageMultiplier_Is145AndAppliesToCoreCritOnly()
+        {
+            Assert.AreEqual(1.45f, SpaceCosmicMineRules.CritDamageMultiplier, 0.0001f);
+
+            const float baseDamage = 100f;
+            float coreFalloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(0f, SpaceCosmicMineRules.BlastRadius, out bool coreCrit);
+            Assert.IsTrue(coreCrit);
+            float coreFinal = baseDamage * coreFalloff * (coreCrit ? SpaceCosmicMineRules.CritDamageMultiplier : 1f);
+            Assert.AreEqual(145f, coreFinal, 0.001f);
+
+            float edgeFalloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(
+                SpaceCosmicMineRules.BlastRadius, SpaceCosmicMineRules.BlastRadius, out bool edgeCrit);
+            Assert.IsFalse(edgeCrit);
+            float edgeFinal = baseDamage * edgeFalloff * (edgeCrit ? SpaceCosmicMineRules.CritDamageMultiplier : 1f);
+            Assert.AreEqual(baseDamage * SpaceCosmicMineRules.MinDamageFalloff, edgeFinal, 0.001f);
+        }
+
         private static MothershipCombatState TriggerMineOverload(MothershipComputedStats stats)
         {
             var combat = new MothershipCombatState();

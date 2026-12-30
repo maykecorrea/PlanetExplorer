@@ -26,6 +26,8 @@ namespace PlanetDiscover.Presentation
         private const float PropDrawDistanceLowSpec = 46f;
         private const float MinPropSpacingMeters = 1.35f;
         private const float PropSpacingRadiusFactor = 0.50f;
+        public const float MinRockMarginMeters = 1.4f;
+        public const float RockMarginRadiusFactor = 0.72f;
 
         private readonly struct PropCatalogEntry
         {
@@ -198,7 +200,7 @@ namespace PlanetDiscover.Presentation
 
                     // SignedDistAt > 0 = dentro da rocha / não-andável (mantém pedras grandes fora das estradas e bordas!)
                     float sd = hf.SignedDistAt(x, z);
-                    if (sd < 0.65f || sd > 9.2f) continue;
+                    if (sd < MinRockMarginMeters || sd > 9.8f) continue;
 
                     if (IsNearAnySocket(grid, x, z, 5.2f)) continue;
                     if (IsNearAnyArenaCenter(grid, x, z, 2.2f)) continue;
@@ -290,7 +292,7 @@ namespace PlanetDiscover.Presentation
                         plan.CaveXZ, caveYaw, posXZ.x, posXZ.y, fwdMin: -3.0f, fwdMax: 29.0f, halfWidth: 10.5f, archRadius: 11.5f)) continue;
 
                     float sd = hf.SignedDistAt(posXZ.x, posXZ.y);
-                    if (sd < 0.48f) continue;
+                    if (sd < MinRockMarginMeters) continue;
                     if (IsNearAnySocket(grid, posXZ.x, posXZ.y, 4.8f)) continue;
                     if (IsNearAnyArenaCenter(grid, posXZ.x, posXZ.y, 2.2f)) continue;
 
@@ -316,6 +318,9 @@ namespace PlanetDiscover.Presentation
                     scale = Mathf.Clamp(scale, 0.70f, 2.50f);
 
                     float propRadius = EstimatePropHorizontalRadius(entry.AssetKey, scale);
+                    float minSd = Mathf.Max(MinRockMarginMeters, propRadius * RockMarginRadiusFactor);
+                    if (sd < minSd) continue;
+
                     if (OverlapsPlacedProp(posXZ, propRadius, memberFootprints) ||
                         OverlapsPlacedProp(posXZ, propRadius, placedProps))
                     {
@@ -522,7 +527,8 @@ namespace PlanetDiscover.Presentation
                 ApplyWorldMatrix(go.transform, colM);
                 var mc = go.AddComponent<MeshCollider>();
                 mc.sharedMesh = tpl.CollisionMesh;
-                mc.convex = !tpl.UsesNonConvexColMesh;
+                // Aglomerados fechados (ex.: prop_basalt_columns) precisam ser convexos para bloquear também por dentro.
+                mc.convex = !tpl.UsesNonConvexColMesh || IsSolidBasaltColumnAsset(assetKey);
                 return true;
             }
 
@@ -565,6 +571,10 @@ namespace PlanetDiscover.Presentation
             box.size = new Vector3(lb.size.x * shrink, lb.size.y, lb.size.z * shrink);
             return true;
         }
+
+        private static bool IsSolidBasaltColumnAsset(string assetKey) =>
+            !string.IsNullOrEmpty(assetKey) &&
+            assetKey.IndexOf("column", StringComparison.OrdinalIgnoreCase) >= 0;
 
         private static bool IsFiniteVector(Vector3 v) =>
             !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) &&
@@ -697,7 +707,8 @@ namespace PlanetDiscover.Presentation
                 {
                     tpl.CollisionMesh = colMesh;
                     tpl.UsesColMesh = true;
-                    tpl.UsesNonConvexColMesh = colStyle == SolidWorldPropColliders.ColliderStyle.MeshAccurate;
+                    tpl.UsesNonConvexColMesh = colStyle == SolidWorldPropColliders.ColliderStyle.MeshAccurate
+                        && !IsSolidBasaltColumnAsset(assetKey);
                     if (matchesRoot && matchesPart0)
                     {
                         float rootErr = (colSize - combined.size).sqrMagnitude;

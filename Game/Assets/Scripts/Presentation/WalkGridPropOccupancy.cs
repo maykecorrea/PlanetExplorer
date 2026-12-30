@@ -7,8 +7,9 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Marca na malha de navegação as células ocupadas por props sólidos, para o A* do
     /// clique-para-mover contornar em vez de parar. Células de MeshCollider não-convexo
-    /// (ex.: colunas de basalto com vão) só bloqueiam se a cápsula do herói no <b>centro</b>
+    /// (ex.: arcos e passagens abertas) só bloqueiam se a cápsula do herói no <b>centro</b>
     /// da célula colidir — o AABB do conjunto inteiro não fecha o vão.
+    /// Conjuntos sólidos convexos (ex.: colunas de basalto) bloqueiam também no interior do casco.
     /// </summary>
     public static class WalkGridPropOccupancy
     {

@@ -419,6 +419,42 @@ namespace PlanetDiscover.Core.Cosmos
             return pt ? "SOBRECARGA" : "OVERLOAD";
         }
 
+        public static string ResolveOverloadShortTag(string languageCode)
+        {
+            if (string.IsNullOrWhiteSpace(languageCode))
+            {
+                return "OVERLOAD";
+            }
+
+            string code = languageCode.Trim().ToUpperInvariant();
+            switch (code)
+            {
+                case "BR":
+                case "PT":
+                case "PT-BR":
+                case "PT-PT":
+                    return "SOBRECARGA";
+                case "FR":
+                case "FR-FR":
+                    return "SURCHARGE";
+                case "AL":
+                case "DE":
+                case "DE-DE":
+                    return "ÜBERLAST";
+                case "AR":
+                case "AR-SA":
+                    return "حمل زائد";
+                case "CH":
+                case "ZH":
+                case "ZH-CN":
+                    return "过载";
+                case "EN":
+                case "EN-US":
+                default:
+                    return "OVERLOAD";
+            }
+        }
+
         private static string[] BuildPercentStrings()
         {
             var table = new string[101];

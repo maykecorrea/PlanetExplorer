@@ -7,6 +7,13 @@ namespace PlanetDiscover.Core.SquadBattle
 {
     public sealed partial class SquadBattleSim
     {
+        private const float IdleChaseLeashRadius = 16f;
+        private const int MaxUnreachableGoalRetries = 3;
+        private const float PathRetryBackoffSeconds = 0.45f;
+        private readonly Dictionary<int, Vec2> _idleLeashAnchor = new Dictionary<int, Vec2>();
+        private readonly Dictionary<int, int> _unreachableGoalRetries = new Dictionary<int, int>();
+        private readonly Dictionary<int, Vec2> _lastUnreachableGoal = new Dictionary<int, Vec2>();
+
         /// <summary>Avança a simulação. Chame com passos fixos (<see cref="FixedStep"/>) para resultados determinísticos.</summary>
         public void Tick(float dt)
         {
@@ -327,11 +334,23 @@ namespace PlanetDiscover.Core.SquadBattle
                     altar = e;
                     if (e.Building.StructureBranch == SquadStructureBranch.GeneralAltar) break;
                 }
-            if (altar == null) { h.ReviveTimer = 2f; return; }
+            Vec2 revivePos;
+            if (altar != null)
+            {
+                float half = altar.Footprint * SquadGrid.TileSize * 0.5f + 1.5f;
+                revivePos = Grid.NearestWalkable(altar.Pos + new Vec2(h.Faction == SquadFaction.Void ? -half : half, 0f));
+            }
+            else
+            {
+                // Fallback seguro quando Base Principal ainda nao foi construida ou foi destruida (ex.: inicio de Terra Nova).
+                Vec2 fallbackBase = ActiveMap != null ? ResolveInitialBaseAnchor(h.Faction) : h.HomePos;
+                if (fallbackBase.SqrLength < 0.01f) fallbackBase = ResolveInitialBaseAnchor(h.Faction);
+                Vec2 offset = h.Faction == SquadFaction.Void ? new Vec2(-4f, -4f) : new Vec2(4f, 4f);
+                revivePos = Grid.NearestWalkable(fallbackBase + offset);
+            }
             h.HeroDead = false;
             ClearStatusOnHeroDeath(h);
-            float half = altar.Footprint * SquadGrid.TileSize * 0.5f + 1.5f;
-            h.Pos = Grid.NearestWalkable(altar.Pos + new Vec2(h.Faction == SquadFaction.Void ? -half : half, 0f));
+            h.Pos = revivePos;
             RefreshHeroStats(h, true);
             h.Hp = h.MaxHp; h.Mana = h.MaxMana;
             h.Queue.Clear(); BeginOrder(h, new SquadOrder());
@@ -374,6 +393,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 TickIdle(e, dt, holdPosition: true);
                 return;
             }
+
+            if (e.Order.Type != SquadOrderType.None && e.Order.Type != SquadOrderType.Stop)
+                _idleLeashAnchor.Remove(e.Id);
 
             switch (e.Order.Type)
             {
@@ -530,21 +552,37 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void TickIdle(SquadEntity e, float dt, bool holdPosition)
         {
-            if (e.ManualMoveGraceTimer > 0f) return;
+            if (e.ManualMoveGraceTimer > 0f) { _idleLeashAnchor.Remove(e.Id); return; }
             e.Velocity = Vec2.Zero;
-            if (!CanAttack(e) || e.IsWorker || e.Leashing) return;
+            if (!CanAttack(e) || e.IsWorker || e.Leashing) { _idleLeashAnchor.Remove(e.Id); return; }
             if (e.IsCreep && !e.Leashing && e.TargetId == 0) return; // criaturas só acordam via cérebro do acampamento
             var t = GetAlive(e.TargetId);
             if (t == null || !IsValidAutoTarget(e, t)) t = AcquireTarget(e, holdPosition ? AttackRangeOf(e) + 0.5f : AcquireRange(e));
             e.TargetId = t?.Id ?? 0;
-            if (t == null) return;
+            if (t == null) { _idleLeashAnchor.Remove(e.Id); return; }
             if (holdPosition)
             {
                 if (DistanceEdge(e, t) <= AttackRangeOf(e)) { Face(e, t.Pos); if (e.AttackTimer <= 0f) PerformAttack(e, t); }
                 else e.TargetId = 0;
                 return;
             }
-            // Ataque automático com coleira: não persegue longe da posição de descanso.
+            // Ataque automático com coleira: não persegue longe da posição de descanso / início do engajamento.
+            if (!e.IsCreep)
+            {
+                if (!_idleLeashAnchor.TryGetValue(e.Id, out Vec2 anchor))
+                {
+                    anchor = e.Pos;
+                    _idleLeashAnchor[e.Id] = anchor;
+                }
+                float maxLeash = Math.Max(IdleChaseLeashRadius, AttackRangeOf(e) + 4f);
+                if (Vec2.Distance(e.Pos, anchor) > maxLeash || Vec2.Distance(t.Pos, anchor) > maxLeash + AttackRangeOf(e))
+                {
+                    e.TargetId = 0;
+                    _idleLeashAnchor.Remove(e.Id);
+                    BeginOrder(e, SquadOrder.Move(anchor));
+                    return;
+                }
+            }
             TickAttackTarget(e, dt, t, finishWhenDead: false);
         }
 
@@ -628,6 +666,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void PerformAttack(SquadEntity e, SquadEntity t)
         {
+            if (e.IsDefendingStance) e.IsDefendingStance = false;
             e.AttackTimer = AttackCooldownOf(e);
             e.AttackAnimTimer = 0.45f;
             if (e.Unit != null && (e.Unit.StartsCloaked || (e.Tags & SquadUnitTags.Cloaked) != 0))
@@ -730,11 +769,17 @@ namespace PlanetDiscover.Core.SquadBattle
             t.ManualMoveGraceTimer = 0f;
             t.AttackTimer = 0f;
             t.AttackAnimTimer = 0f;
+            _idleLeashAnchor.Remove(t.Id);
+            _unreachableGoalRetries.Remove(t.Id);
+            _lastUnreachableGoal.Remove(t.Id);
         }
 
         private void Kill(SquadEntity killer, SquadEntity t)
         {
             t.Hp = 0f;
+            _idleLeashAnchor.Remove(t.Id);
+            _unreachableGoalRetries.Remove(t.Id);
+            _lastUnreachableGoal.Remove(t.Id);
             Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = t.Id, TargetId = killer?.Id ?? 0, Point = t.Pos, Faction = t.Faction });
             if (t.Faction != SquadFaction.Neutral) Player(t.Faction).Losses++;
             if (killer != null && killer.Faction != SquadFaction.Neutral)
@@ -874,16 +919,73 @@ namespace PlanetDiscover.Core.SquadBattle
             }
         }
 
+        private void RecordUnreachableGoalAttempt(SquadEntity e, Vec2 goal, float dt, bool chasing)
+        {
+            e.RepathTimer = PathRetryBackoffSeconds;
+            int retries = 1;
+            if (_lastUnreachableGoal.TryGetValue(e.Id, out Vec2 prevBadGoal)
+                && Vec2.Distance(prevBadGoal, goal) <= 1.0f
+                && _unreachableGoalRetries.TryGetValue(e.Id, out int prevRetries))
+            {
+                retries = prevRetries + 1;
+            }
+            _lastUnreachableGoal[e.Id] = goal;
+            _unreachableGoalRetries[e.Id] = retries;
+            e.Path.Clear();
+            e.Velocity = Vec2.Zero;
+            UpdateBuildStuckTimer(e, dt);
+            if (retries < MaxUnreachableGoalRetries) return;
+
+            _unreachableGoalRetries.Remove(e.Id);
+            _lastUnreachableGoal.Remove(e.Id);
+            if (chasing)
+            {
+                e.TargetId = 0;
+                if (e.Order.Type == SquadOrderType.Attack)
+                    CompleteOrder(e);
+            }
+            else if (e.Order.Type == SquadOrderType.Build)
+            {
+                RefundBuildOrder(e.Faction, e.Order);
+                Alert(e.Faction, SquadCommandResultText.Pt(SquadCommandResult.InvalidPlacement), e.Order.Point);
+                e.Order = new SquadOrder();
+                CompleteOrder(e);
+            }
+            else if (e.Order.Type == SquadOrderType.LanePush)
+            {
+                e.TargetId = 0;
+                CompleteOrder(e);
+            }
+            else
+            {
+                e.Leashing = false;
+                if (e.Order.Type == SquadOrderType.Patrol)
+                    e.Order = new SquadOrder();
+                CompleteOrder(e);
+            }
+        }
+
         /// <summary>Segue o caminho A* (ou linha direta se for nave aérea) até <paramref name="goal"/>. Retorna true ao chegar.</summary>
         private bool MoveTowards(SquadEntity e, Vec2 goal, float arriveRadius, float dt, bool chasing = false)
         {
             if (e.SiegeModeActive || e.EnsnareTimer > 0f) { e.Velocity = Vec2.Zero; UpdateBuildStuckTimer(e, dt); return false; }
             float distGoal = Vec2.Distance(e.Pos, goal);
-            if (distGoal <= arriveRadius) { e.Velocity = Vec2.Zero; e.BuildStuckTimer = 0f; _buildProgressAnchor.Remove(e.Id); _buildProgressTime.Remove(e.Id); return true; }
+            if (distGoal <= arriveRadius)
+            {
+                e.Velocity = Vec2.Zero;
+                e.BuildStuckTimer = 0f;
+                _buildProgressAnchor.Remove(e.Id);
+                _buildProgressTime.Remove(e.Id);
+                _unreachableGoalRetries.Remove(e.Id);
+                _lastUnreachableGoal.Remove(e.Id);
+                return true;
+            }
 
             // Naves aéreas, drones e naves cósmicas (camada != Ground) sobrevoam cordilheiras e construções diretamente!
             if (e.IsEffectivelyFlying)
             {
+                _unreachableGoalRetries.Remove(e.Id);
+                _lastUnreachableGoal.Remove(e.Id);
                 float fSpeed = MoveSpeedOf(e);
                 var toF = goal - e.Pos;
                 var dirF = toF * (1f / Math.Max(0.0001f, distGoal));
@@ -898,20 +1000,52 @@ namespace PlanetDiscover.Core.SquadBattle
             }
 
             e.RepathTimer -= dt;
-            bool needPath = e.Path.Count == 0 || e.PathIndex >= e.Path.Count || Vec2.Distance(e.PathGoal, goal) > (chasing ? 1.5f : 0.6f) || e.RepathTimer <= 0f;
+            bool goalMoved = Vec2.Distance(e.PathGoal, goal) > (chasing ? 1.5f : 0.6f);
+            bool pathExhausted = e.Path.Count > 0 && e.PathIndex >= e.Path.Count;
+            bool needPath = goalMoved || e.RepathTimer <= 0f || pathExhausted;
             if (needPath)
             {
                 e.Path = Grid.FindPath(e.Pos, goal, 6000, e.Radius);
                 e.PathIndex = 0; e.PathGoal = goal; e.RepathTimer = chasing ? 0.8f : 3f;
-                if (e.Path.Count == 0) { e.Velocity = Vec2.Zero; UpdateBuildStuckTimer(e, dt); return false; }
+                if (e.Path.Count == 0)
+                {
+                    RecordUnreachableGoalAttempt(e, goal, dt, chasing);
+                    return false;
+                }
+                if (Vec2.Distance(e.Path[e.Path.Count - 1], goal) <= Math.Max(arriveRadius, SquadGrid.TileSize * 1.25f))
+                {
+                    _unreachableGoalRetries.Remove(e.Id);
+                    _lastUnreachableGoal.Remove(e.Id);
+                }
+            }
+            if (e.Path.Count == 0 || e.PathIndex >= e.Path.Count)
+            {
+                e.Velocity = Vec2.Zero;
+                UpdateBuildStuckTimer(e, dt);
+                return false;
             }
             var wp = e.Path[e.PathIndex];
             bool last = e.PathIndex == e.Path.Count - 1;
-            if (last) wp = Grid.IsWalkableWorld(goal) ? goal : wp;
+            bool isPartialUnreachable = last && Vec2.Distance(wp, goal) > Math.Max(arriveRadius, SquadGrid.TileSize * 1.25f);
+            if (last && !isPartialUnreachable) wp = Grid.IsWalkableWorld(goal) ? goal : wp;
             float speed = MoveSpeedOf(e);
             var to = wp - e.Pos;
             float dist = to.Length;
             if (dist < 0.55f && !last) { e.PathIndex++; UpdateBuildStuckTimer(e, dt); return false; }
+            if (isPartialUnreachable && dist <= Math.Max(0.8f, arriveRadius))
+            {
+                if (e.RepathTimer > PathRetryBackoffSeconds) e.RepathTimer = PathRetryBackoffSeconds;
+                if (e.RepathTimer <= dt)
+                {
+                    RecordUnreachableGoalAttempt(e, goal, dt, chasing);
+                }
+                else
+                {
+                    e.Velocity = Vec2.Zero;
+                    UpdateBuildStuckTimer(e, dt);
+                }
+                return false;
+            }
             var dir = to * (1f / Math.Max(0.0001f, dist));
             var step = dir * Math.Min(dist, speed * dt);
             var next = e.Pos + step;
@@ -919,7 +1053,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 // desliza nos eixos
                 var nx = new Vec2(next.X, e.Pos.Z); var nz = new Vec2(e.Pos.X, next.Z);
-                if (Grid.IsWalkableWorld(nx)) next = nx; else if (Grid.IsWalkableWorld(nz)) next = nz; else { e.RepathTimer = 0f; next = e.Pos; }
+                if (Grid.IsWalkableWorld(nx)) next = nx; else if (Grid.IsWalkableWorld(nz)) next = nz; else { e.RepathTimer = PathRetryBackoffSeconds; next = e.Pos; }
             }
             var moved = next - e.Pos;
             e.Velocity = moved * (1f / dt);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -715,7 +716,9 @@ namespace PlanetDiscover.Presentation
         {
             killedCount = 0;
             var state = ActiveCosmicMechanicState;
-            if (state == null || !(baseDamage > 0f) || !(radius > 0f)) return 0;
+            if (state == null || float.IsNaN(baseDamage) || float.IsInfinity(baseDamage) ||
+                float.IsNaN(radius) || float.IsInfinity(radius) || baseDamage <= 0f || radius <= 0f)
+                return 0;
 
             int hitCount = 0;
 
@@ -727,12 +730,12 @@ namespace PlanetDiscover.Presentation
                 float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(centerW, nodeW), node.HitRadius);
                 if (!(edge <= radius)) continue;
 
-                float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edge, radius, out _);
-                float dmg = baseDamage * falloff;
+                float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edge, radius, out bool crit);
+                float dmg = baseDamage * falloff * (crit ? SpaceCosmicMineRules.CritDamageMultiplier : 1f);
                 if (!(dmg > 0f)) continue;
 
                 bool wasAlive = node.Alive;
-                DamageCosmicSubObjective(node, dmg, nodeW, state);
+                DamageCosmicSubObjective(node, dmg, nodeW, state, isCrit: crit);
                 hitCount++;
                 if (wasAlive && !node.Alive)
                     killedCount++;
@@ -746,11 +749,15 @@ namespace PlanetDiscover.Presentation
                 float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(centerW, mineW), mine.HitRadius);
                 if (!(edge <= radius)) continue;
 
-                mine.Alive = false;
-                mine.Root.SetActive(false);
-                SpawnSpaceExplosion(mineW, scale: 1.1f, isBossExplosion: false);
+                float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edge, radius, out bool crit);
+                float dmg = baseDamage * falloff * (crit ? SpaceCosmicMineRules.CritDamageMultiplier : 1f);
+                if (!(dmg > 0f)) continue;
+
+                bool wasAlive = mine.Alive;
+                DamageCosmicGravityMine(mine, dmg, mineW, isCrit: crit);
                 hitCount++;
-                killedCount++;
+                if (wasAlive && !mine.Alive)
+                    killedCount++;
             }
 
             return hitCount;
@@ -794,17 +801,19 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void DamageCosmicSubObjective(CosmicSubObjectiveNode node, float damage, Vector3 worldPos, CosmicActMechanicRuntimeState state)
+        private void DamageCosmicSubObjective(CosmicSubObjectiveNode node, float damage, Vector3 worldPos, CosmicActMechanicRuntimeState state, bool isCrit = false)
         {
             if (node == null || !node.Alive) return;
             node.Hp -= damage;
             bool killed = node.Hp <= 0f;
             if (killed || HitMarkerKind != SpaceHitMarkerKind.Kill || HitMarkerTimer <= 0f)
             {
-                HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : SpaceHitMarkerKind.Normal;
-                HitMarkerTimer = killed ? 0.35f : 0.18f;
+                HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
+                HitMarkerTimer = killed ? 0.35f : (isCrit ? 0.22f : 0.18f);
             }
-            PushDamagePopup(worldPos + Vector3.up * 4f, $"{damage:0}", new Color(0.45f, 0.96f, 1.00f), false, killed);
+            string dmgText = isCrit ? $"{damage:0}!" : $"{damage:0}";
+            Color dmgCol = isCrit ? new Color(1.00f, 0.86f, 0.26f) : new Color(0.45f, 0.96f, 1.00f);
+            PushDamagePopup(worldPos + Vector3.up * 4f, dmgText, dmgCol, isCrit, killed || isCrit);
 
             if (killed)
             {
@@ -818,6 +827,91 @@ namespace PlanetDiscover.Presentation
                     $"{node.LabelPt} destruído! ({state.SubObjectivesDestroyed}/{state.SubObjectivesTotal})",
                     $"{node.LabelEn} destroyed! ({state.SubObjectivesDestroyed}/{state.SubObjectivesTotal})"));
             }
+        }
+
+        private void DamageCosmicGravityMine(CosmicSubObjectiveNode mine, float damage, Vector3 worldPos, bool isCrit = false)
+        {
+            if (mine == null || !mine.Alive || float.IsNaN(damage) || float.IsInfinity(damage) || damage <= 0f) return;
+            mine.Hp -= damage;
+            bool killed = mine.Hp <= 0f;
+            if (killed || HitMarkerKind != SpaceHitMarkerKind.Kill || HitMarkerTimer <= 0f)
+            {
+                HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
+                HitMarkerTimer = killed ? 0.35f : (isCrit ? 0.22f : 0.18f);
+            }
+            string dmgText = isCrit ? $"{damage:0}!" : $"{damage:0}";
+            Color dmgCol = isCrit ? new Color(1.00f, 0.86f, 0.26f) : new Color(0.96f, 0.44f, 0.72f);
+            PushDamagePopup(worldPos + Vector3.up * 3.5f, dmgText, dmgCol, isCrit, killed || isCrit);
+
+            if (killed)
+            {
+                mine.Hp = 0f;
+                mine.Alive = false;
+                if (mine.Root != null) mine.Root.SetActive(false);
+                SpawnSpaceExplosion(worldPos, scale: 1.1f, isBossExplosion: false);
+                SpawnUniqueRingWaveVfx(worldPos, new Color(0.96f, 0.28f, 0.62f), 3.5f, 28f, 0.65f);
+                TotalSpaceKills++;
+                CurrentKillStreak++;
+                GrantCosmicGravityMineKillRewards(mine, worldPos, isCrit);
+            }
+        }
+
+        private void GrantCosmicGravityMineKillRewards(CosmicSubObjectiveNode mine, Vector3 boomPos, bool isCrit)
+        {
+            int gold = 0;
+            int xp = 0;
+            int jp = 0;
+            int dust = 0;
+            int leaderLevelsGained = 0;
+
+            if (_session != null)
+            {
+                int heroLevel = ResolveMainHeroLevel();
+                int enemyLevel = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
+                    PhysicsWorld?.Telemetry.DominantBodyId,
+                    _session.Galaxy,
+                    heroLevel,
+                    isBoss: false,
+                    isRoamer: false);
+                BalancedEnemySnapshot snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(enemyLevel, MonsterCombatRank.Soldier);
+                gold = Mathf.Max(1, Mathf.RoundToInt(snap.SovereignsReward * 0.35f));
+                xp = Mathf.Max(1, Mathf.RoundToInt(snap.XpReward * 0.35f));
+                jp = Mathf.Max(1, Mathf.RoundToInt(snap.JobPointsReward * 0.35f));
+                dust = Mathf.Max(0, Mathf.RoundToInt(snap.CrystalDustReward * 0.25f));
+
+                if (_session.Inventory != null)
+                    _session.Inventory.Gold += gold;
+                if (dust > 0)
+                    _session.CrystalDust += dust;
+                if (_session.PlayerSquad != null)
+                {
+                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                    {
+                        var u = _session.PlayerSquad[i];
+                        if (u != null && u.IsAlive)
+                        {
+                            var res = ExperienceSystem.AwardExperience(u, xp, jp, null);
+                            if (i == 0) leaderLevelsGained = res.levelsGained;
+                        }
+                    }
+                }
+            }
+
+            string namePt = mine != null && !string.IsNullOrEmpty(mine.LabelPt) ? mine.LabelPt : "Mina Gravitacional";
+            string nameEn = mine != null && !string.IsNullOrEmpty(mine.LabelEn) ? mine.LabelEn : "Gravity Mine";
+            EmitHardcoreKillHudEvent(
+                targetName: TLocal(namePt, nameEn),
+                coins: gold,
+                xpGain: xp,
+                levelsGained: leaderLevelsGained,
+                isCrit: isCrit,
+                isBoss: false,
+                isPlayerBreakup: false,
+                explosionWorldPos: boomPos);
+
+            OnToastMessage?.Invoke(TLocal(
+                $"{namePt} neutralizada! (+{gold} SOB · +{xp} XP · Sequência ×{CurrentKillStreak})",
+                $"{nameEn} neutralized! (+{gold} SOB · +{xp} XP · Streak ×{CurrentKillStreak})"));
         }
 
         private void TickGravityMines(float dt, CosmicActMechanicRuntimeState state)

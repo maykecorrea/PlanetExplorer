@@ -543,7 +543,16 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    OverrideStateClip(HeroMotionState.SprintForward, ActiveProfile.RunClip);
+                    if (IsInCombatStance)
+                    {
+                        OverrideStateClip(HeroMotionState.HeroWalk1, p.WalkForwardClip);
+                        OverrideStateClip(HeroMotionState.RunForward, p.RunForwardClip);
+                        OverrideStateClip(HeroMotionState.SprintForward, p.RunForwardClip);
+                    }
+                    else
+                    {
+                        OverrideStateClip(HeroMotionState.SprintForward, ActiveProfile.RunClip);
+                    }
                     OverrideStateClip(HeroMotionState.ArcherSpecialDodge, ActiveProfile.DodgeClip);
                 }
 
@@ -643,8 +652,12 @@ namespace PlanetDiscover.Presentation
         /// tocando a animação real de sacar ou embainhar a arma!
         /// </summary>
         public void SetCombatStance(bool inCombat, bool playTransitionAnim = true)
+            => SetCombatStance(inCombat, playTransitionAnim, forceRefresh: false);
+
+        public void SetCombatStance(bool inCombat, bool playTransitionAnim, bool forceRefresh)
         {
-            if (IsInCombatStance == inCombat) return;
+            bool stanceChanged = IsInCombatStance != inCombat;
+            if (!stanceChanged && !forceRefresh) return;
             IsInCombatStance = inCombat;
 
             if (!_isMonsterHumanoidLocomotion)
@@ -678,7 +691,7 @@ namespace PlanetDiscover.Presentation
             }
             EnsureFastGaitClip();
 
-            if (playTransitionAnim && !IsDead)
+            if (playTransitionAnim && stanceChanged && !IsDead)
                 TriggerActionAnimation(inCombat ? HeroMotionState.EquipWeapon : HeroMotionState.SheathWeapon, 0.72f);
             else if (_graphInitialized && _actionOverrideTimer <= 0f && !IsDead)
                 PlayClipForCurrentState(instant: false, previousState: CurrentState);
@@ -2080,7 +2093,8 @@ namespace PlanetDiscover.Presentation
             // para que a espada/arma na mão execute o arco completo de golpe sem ficar travada em 24°!
             bool isFreeSwingAction = _actionOverrideTimer > 0f || IsDead;
             float targetClampWeight = isFreeSwingAction ? 0f : 1f;
-            float dt = Application.isPlaying ? Mathf.Clamp(Time.deltaTime, 0.001f, 0.05f) : 1f;
+            float rawSleeveDt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            float dt = Application.isPlaying ? Mathf.Clamp(rawSleeveDt, 0.001f, 0.05f) : 1f;
             _sleeveClampWeight = Mathf.MoveTowards(_sleeveClampWeight, targetClampWeight, dt * 12f);
 
             if (_sleeveClampWeight <= 0.01f) return;
@@ -2106,7 +2120,8 @@ namespace PlanetDiscover.Presentation
         private void ApplyProceduralTurnBanking()
         {
             if (_spineBankBone == null || !Application.isPlaying) return;
-            float dt = Mathf.Clamp(Time.deltaTime, 0.001f, 0.05f);
+            float rawBankDt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            float dt = Mathf.Clamp(rawBankDt, 0.001f, 0.05f);
             float yaw = transform.eulerAngles.y;
             float targetBank = 0f;
             if (_hasPrevYaw && (CurrentState == HeroMotionState.RunForward || CurrentState == HeroMotionState.SprintForward || CurrentState == HeroMotionState.Jog))

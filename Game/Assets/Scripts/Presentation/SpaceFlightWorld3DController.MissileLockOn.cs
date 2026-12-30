@@ -2,6 +2,7 @@ using System;
 using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -73,6 +74,7 @@ namespace PlanetDiscover.Presentation
         private bool _missilePrevEffectiveHold;
         private bool _missileSuppressLockReleaseFire;
         private bool _missileSawLockedThisHold;
+        private bool _missileRequireReleaseBeforeAcquire;
         private float _missileHoldElapsedSec;
         private float _missileTapHintCooldown;
         private float _missileOverloadFeedbackCooldown;
@@ -96,6 +98,11 @@ namespace PlanetDiscover.Presentation
 
         public event Action<SpaceMissileLockEvent> OnRemoteMissileLockReceived;
 
+        /// <summary>
+        /// Ponto de entrada para eventos remotos de travamento/lancamento RWR.
+        /// Gancho futuro: conectar aqui o relay WebSocket de PvP quando os pacotes de naves
+        /// remotas estiverem replicados no cliente (sem lancar excecoes mortas enquanto offline).
+        /// </summary>
         public void ReceiveRemoteMissileLock(SpaceMissileLockEvent evt)
         {
             if (evt.Phase == SpaceMissileLockEventPhase.Cleared)
@@ -133,10 +140,140 @@ namespace PlanetDiscover.Presentation
 
         public void SetHudMissileHeld(bool held)
         {
-            if (held && !_hudMissileHeld && CombatState.MissileLock.IsLocked)
+            if (!held)
+            {
+                _hudMissileHeld = false;
+                return;
+            }
+
+            if (!IsActive || _isSpaceShipDead || _shipRoot == null || PhysicsWorld == null || IsShipWarping() || IsMissileModalBlocked())
+            {
+                ResetMissileHoldAndLockState(clearIncomingWarning: true);
+                return;
+            }
+
+            if (IsMissileWeaponUnavailable())
+            {
+                _hudMissileHeld = true;
+                _hudMissileTapFireQueued = false;
+                return;
+            }
+
+            if (!_hudMissileHeld && CombatState.MissileLock.IsLocked)
                 _hudMissileTapFireQueued = true;
 
-            _hudMissileHeld = held;
+            _hudMissileHeld = true;
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+                ClearMissileInputOnFocusLost();
+        }
+
+        private void OnApplicationPause(bool pause)
+        {
+            if (pause)
+                ClearMissileInputOnFocusLost();
+        }
+
+        private void ClearMissileInputOnFocusLost()
+        {
+            _hudMissileHeld = false;
+            _hudMissileTapFireQueued = false;
+            _missilePrevEffectiveHold = false;
+            _missileSuppressLockReleaseFire = false;
+            _missileSawLockedThisHold = false;
+            _missileRequireReleaseBeforeAcquire = false;
+            _missileHoldElapsedSec = 0f;
+            StopMissileSeekerLoop();
+            if (CombatState?.MissileLock != null && CombatState.MissileLock.IsAcquiring)
+            {
+                CombatState.MissileLock.Reset();
+                _currentMissileLockSnapshot = default;
+            }
+        }
+
+        private bool IsShipWarping()
+        {
+            return PhysicsWorld != null && PhysicsWorld.Ship != null && PhysicsWorld.Ship.WarpActive;
+        }
+
+        private static bool IsMissileModalBlocked()
+        {
+            return UIInputBlocker.IsModalOpen;
+        }
+
+        private bool IsMissileWeaponUnavailable()
+        {
+            var missiles = CombatState?.WeaponCharges?.Missiles;
+            return missiles == null || missiles.IsOverloaded || missiles.ReadyShots <= 0;
+        }
+
+        private void ResetMissileHoldAndLockState(bool clearIncomingWarning)
+        {
+            if (CombatState?.MissileLock != null && CombatState.MissileLock.HasActiveTarget)
+                CombatState.MissileLock.Reset();
+
+            if (clearIncomingWarning)
+            {
+                CombatState?.IncomingMissileWarning?.Reset();
+                _missileRwrPulseTimer = 0f;
+                if (_missileRwrWarnSrc != null && _missileRwrWarnSrc.isPlaying)
+                    _missileRwrWarnSrc.Stop();
+            }
+
+            StopMissileSeekerLoop();
+            _hudMissileHeld = false;
+            _hudMissileTapFireQueued = false;
+            _missilePrevEffectiveHold = false;
+            _missileSuppressLockReleaseFire = false;
+            _missileSawLockedThisHold = false;
+            _missileRequireReleaseBeforeAcquire = false;
+            _missileHoldElapsedSec = 0f;
+            _currentMissileLockSnapshot = default;
+        }
+
+        private void ClearActiveMissileLockForUnavailableWeapon()
+        {
+            if (CombatState?.MissileLock != null && CombatState.MissileLock.HasActiveTarget)
+                CombatState.MissileLock.Reset();
+            StopMissileSeekerLoop();
+            _missileSuppressLockReleaseFire = false;
+            _missileSawLockedThisHold = false;
+            _missileHoldElapsedSec = 0f;
+            _currentMissileLockSnapshot = default;
+        }
+
+        private void EmitMissileUnavailableFeedback()
+        {
+            if (_missileOverloadFeedbackCooldown > 0f)
+                return;
+
+            CombatState.WeaponCharges.CanFirePeek(
+                MothershipSkillId.MissileSalvo,
+                out string failReason,
+                out bool blockedByCadenceOnly);
+            if (blockedByCadenceOnly)
+                return;
+
+            var ch = CombatState.WeaponCharges.GetChannel(MothershipSkillId.MissileSalvo);
+            if (ch != null && ch.IsOverloaded)
+            {
+                _missileOverloadFeedbackCooldown = MissileOverloadToastCooldownSec;
+                _lowEnergyToastCooldown = Mathf.Max(_lowEnergyToastCooldown, MissileOverloadToastCooldownSec);
+                // Atualiza o alerta de sobrecarga apenas uma vez no pressionamento, nunca por frame.
+                CombatState.WeaponCharges.CanFire(MothershipSkillId.MissileSalvo, out string overloadMsg, out _);
+                string toast = !string.IsNullOrEmpty(overloadMsg) ? overloadMsg : failReason;
+                if (!string.IsNullOrEmpty(toast))
+                    OnToastMessage?.Invoke(toast);
+            }
+            else if (!string.IsNullOrEmpty(failReason))
+            {
+                _missileOverloadFeedbackCooldown = MissileOverloadToastCooldownSec;
+                _lowEnergyToastCooldown = Mathf.Max(_lowEnergyToastCooldown, MissileOverloadToastCooldownSec);
+                OnToastMessage?.Invoke(failReason);
+            }
         }
 
         public bool ProcessMissileLockInput(
@@ -167,22 +304,28 @@ namespace PlanetDiscover.Presentation
             bool singleFrameTap = !effectiveHold && !prevHold && keyboardAllowed && keyPressed && keyReleased;
             _missilePrevEffectiveHold = effectiveHold;
 
+            bool modalBlocked = IsMissileModalBlocked();
             bool shipDeadOrWarping = !IsActive
                 || _isSpaceShipDead
                 || _shipRoot == null
                 || PhysicsWorld == null
-                || (PhysicsWorld.Ship != null && PhysicsWorld.Ship.WarpActive);
+                || IsShipWarping();
 
-            if (shipDeadOrWarping)
+            if (shipDeadOrWarping || modalBlocked)
             {
-                if (CombatState.MissileLock.HasActiveTarget)
-                    CombatState.MissileLock.Reset();
-                StopMissileSeekerLoop();
-                _missileSuppressLockReleaseFire = false;
-                _missileSawLockedThisHold = false;
-                _missileHoldElapsedSec = 0f;
-                _hudMissileTapFireQueued = false;
-                _currentMissileLockSnapshot = default;
+                ResetMissileHoldAndLockState(clearIncomingWarning: true);
+                return false;
+            }
+
+            // Bloqueia aquisicao e limpa travamento ativo quando sobrecarregado ou sem municao pronta
+            // (evita tom de seeker e reticula de trava falsa durante 0.95s com 0 misseis).
+            if (IsMissileWeaponUnavailable())
+            {
+                ClearActiveMissileLockForUnavailableWeapon();
+                if (holdJustReleased)
+                    _missileRequireReleaseBeforeAcquire = false;
+                if (holdJustPressed || firePressed || singleFrameTap)
+                    EmitMissileUnavailableFeedback();
                 return false;
             }
 
@@ -196,14 +339,16 @@ namespace PlanetDiscover.Presentation
                 _missileHoldElapsedSec += dt;
             }
 
+            bool acquireHoldAllowed = effectiveHold && !_missileRequireReleaseBeforeAcquire;
             bool wasLockedBeforeTick = CombatState.MissileLock.IsLocked;
             bool wasAcquiringBeforeTick = CombatState.MissileLock.IsAcquiring;
 
-            MissileLockCandidate candidate = TrySelectMissileLockCandidate(allowMaintainExisting: true, holdActive: effectiveHold);
-            bool canMaintainOrAcquire = wasLockedBeforeTick || _hudMissileHeld || (readLiveInput && keysAllowed);
+            MissileLockCandidate candidate = TrySelectMissileLockCandidate(allowMaintainExisting: true, holdActive: acquireHoldAllowed);
+            bool canMaintainOrAcquire = wasLockedBeforeTick
+                || (!_missileRequireReleaseBeforeAcquire && (_hudMissileHeld || (readLiveInput && keysAllowed)));
 
             var lockState = CombatState.MissileLock;
-            if (effectiveHold && !firePressed && lockState.IsLocked && candidate.Valid)
+            if (acquireHoldAllowed && !firePressed && lockState.IsLocked && candidate.Valid)
             {
                 bool targetChanged = candidate.Kind != lockState.TargetKind
                     || candidate.Index != lockState.TargetIndex
@@ -216,7 +361,7 @@ namespace PlanetDiscover.Presentation
 
             lockState.Tick(
                 dt,
-                effectiveHold,
+                acquireHoldAllowed,
                 canMaintainOrAcquire,
                 candidate.Valid,
                 candidate.Kind,
@@ -230,7 +375,7 @@ namespace PlanetDiscover.Presentation
             if (justLocked)
             {
                 _missileSawLockedThisHold = true;
-                _missileSuppressLockReleaseFire = effectiveHold;
+                _missileSuppressLockReleaseFire = acquireHoldAllowed;
                 StopMissileSeekerLoop();
                 PlayMissileLockConfirmedSfx();
             }
@@ -243,7 +388,7 @@ namespace PlanetDiscover.Presentation
                 StopMissileSeekerLoop();
             }
 
-            if (CombatState.MissileLock.IsLocked && effectiveHold && _missileSuppressLockReleaseFire)
+            if (CombatState.MissileLock.IsLocked && acquireHoldAllowed && _missileSuppressLockReleaseFire)
                 _missileSawLockedThisHold = true;
 
             bool firedThisFrame = false;
@@ -251,7 +396,7 @@ namespace PlanetDiscover.Presentation
             {
                 bool canFire = CombatState.WeaponCharges.CanFirePeek(
                     MothershipSkillId.MissileSalvo,
-                    out string failReason,
+                    out _,
                     out bool blockedByCadenceOnly);
 
                 if (canFire)
@@ -260,9 +405,10 @@ namespace PlanetDiscover.Presentation
                     {
                         firedThisFrame = true;
                         _missileSawLockedThisHold = true;
+                        // Exige soltar e pressionar novamente antes de adquirir outro alvo apos disparar.
+                        _missileRequireReleaseBeforeAcquire = effectiveHold;
                         CombatState.MissileLock.TryConsumeFire(out _, out _, out _);
-                        var chAfter = CombatState.WeaponCharges.GetChannel(MothershipSkillId.MissileSalvo);
-                        if (chAfter != null && chAfter.IsOverloaded)
+                        if (IsMissileWeaponUnavailable())
                         {
                             CombatState.MissileLock.Reset();
                             StopMissileSeekerLoop();
@@ -271,39 +417,27 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (!blockedByCadenceOnly)
                 {
-                    var ch = CombatState.WeaponCharges.GetChannel(MothershipSkillId.MissileSalvo);
-                    if (ch != null && ch.IsOverloaded)
+                    if (IsMissileWeaponUnavailable())
                     {
                         CombatState.MissileLock.Reset();
                         StopMissileSeekerLoop();
-                        if (_missileOverloadFeedbackCooldown <= 0f)
-                        {
-                            _missileOverloadFeedbackCooldown = MissileOverloadToastCooldownSec;
-                            _lowEnergyToastCooldown = Mathf.Max(_lowEnergyToastCooldown, MissileOverloadToastCooldownSec);
-                            // Atualiza o alerta de sobrecarga apenas uma vez no pressionamento, nunca por frame.
-                            CombatState.WeaponCharges.CanFire(MothershipSkillId.MissileSalvo, out string overloadMsg, out _);
-                            string toast = !string.IsNullOrEmpty(overloadMsg) ? overloadMsg : failReason;
-                            if (!string.IsNullOrEmpty(toast))
-                                OnToastMessage?.Invoke(toast);
-                        }
                     }
-                    else if (!string.IsNullOrEmpty(failReason) && _missileOverloadFeedbackCooldown <= 0f)
-                    {
-                        _missileOverloadFeedbackCooldown = MissileOverloadToastCooldownSec;
-                        _lowEnergyToastCooldown = Mathf.Max(_lowEnergyToastCooldown, MissileOverloadToastCooldownSec);
-                        OnToastMessage?.Invoke(failReason);
-                    }
+                    EmitMissileUnavailableFeedback();
                 }
             }
 
             if (holdJustReleased)
             {
+                bool wasWaitingReleaseAfterFire = _missileRequireReleaseBeforeAcquire;
                 bool shouldShowTapHint = !wasLockedBeforeTick
                     && !CombatState.MissileLock.IsLocked
                     && !_missileSawLockedThisHold
+                    && !wasWaitingReleaseAfterFire
+                    && !firedThisFrame
                     && _missileHoldElapsedSec < MissileTapHintMaxHoldSec
                     && !_missileSuppressLockReleaseFire;
 
+                _missileRequireReleaseBeforeAcquire = false;
                 _missileSuppressLockReleaseFire = false;
                 _missileSawLockedThisHold = false;
                 _missileHoldElapsedSec = 0f;
@@ -316,7 +450,7 @@ namespace PlanetDiscover.Presentation
                         "Hold [2] to lock onto a target before firing!"));
                 }
             }
-            else if (singleFrameTap && !wasLockedBeforeTick && !CombatState.MissileLock.IsLocked && _missileTapHintCooldown <= 0f)
+            else if (singleFrameTap && !wasLockedBeforeTick && !CombatState.MissileLock.IsLocked && !firedThisFrame && _missileTapHintCooldown <= 0f)
             {
                 _missileTapHintCooldown = MissileTapHintCooldownSec;
                 OnToastMessage?.Invoke(TLocal(
@@ -362,6 +496,7 @@ namespace PlanetDiscover.Presentation
             _missilePrevEffectiveHold = false;
             _missileSuppressLockReleaseFire = false;
             _missileSawLockedThisHold = false;
+            _missileRequireReleaseBeforeAcquire = false;
             _missileHoldElapsedSec = 0f;
             _missileTapHintCooldown = 0f;
             _missileOverloadFeedbackCooldown = 0f;
@@ -374,12 +509,20 @@ namespace PlanetDiscover.Presentation
             if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f)
                 dt = 0f;
 
+            if (!IsActive || _isSpaceShipDead || _shipRoot == null || PhysicsWorld == null || IsShipWarping() || IsMissileModalBlocked())
+            {
+                ResetMissileHoldAndLockState(clearIncomingWarning: true);
+                return;
+            }
+
+            if (IsMissileWeaponUnavailable())
+                ClearActiveMissileLockForUnavailableWeapon();
+
             RefreshMissileLockUiSnapshot();
 
             bool canPlaySpaceAudio = Application.isPlaying && IsActive && !_isSpaceShipDead;
-            bool shipWarping = PhysicsWorld != null && PhysicsWorld.Ship != null && PhysicsWorld.Ship.WarpActive;
 
-            if (canPlaySpaceAudio && !shipWarping && CombatState.MissileLock.IsAcquiring)
+            if (canPlaySpaceAudio && !IsMissileWeaponUnavailable() && CombatState.MissileLock.IsAcquiring)
             {
                 EnsureMissileLockAudioSources();
                 if (_missileSeekerLoopSrc != null && _missileSeekerLoopClip != null)
@@ -520,25 +663,57 @@ namespace PlanetDiscover.Presentation
                 _missileRwrWarnSrc.Stop();
         }
 
+        private bool TryResolveMissileAimRay(out Vector3 aimOrigin, out Vector3 aimDir)
+        {
+            if (_shipRoot == null)
+            {
+                aimOrigin = Vector3.zero;
+                aimDir = Vector3.forward;
+                return false;
+            }
+
+            if (TryGetCameraAimRay(out aimOrigin, out aimDir))
+                return true;
+
+            aimOrigin = _shipRoot.transform.position;
+            aimDir = _shipRoot.transform.forward.sqrMagnitude > 0.0001f
+                ? _shipRoot.transform.forward.normalized
+                : Vector3.forward;
+            return true;
+        }
+
         private void RefreshMissileLockUiSnapshot()
         {
             var lockState = CombatState.MissileLock;
-            if (!lockState.HasActiveTarget || _shipRoot == null)
+            if (!lockState.HasActiveTarget)
             {
                 _currentMissileLockSnapshot = default;
                 return;
             }
 
-            Vector3 shipPos = _shipRoot.transform.position;
-            Vector3 shipFwd = _shipRoot.transform.forward.sqrMagnitude > 0.0001f
-                ? _shipRoot.transform.forward.normalized
-                : Vector3.forward;
+            if (!IsActive || _isSpaceShipDead || _shipRoot == null || PhysicsWorld == null || IsShipWarping() || IsMissileModalBlocked())
+            {
+                ResetMissileHoldAndLockState(clearIncomingWarning: true);
+                return;
+            }
+
+            if (IsMissileWeaponUnavailable())
+            {
+                ClearActiveMissileLockForUnavailableWeapon();
+                return;
+            }
+
+            if (!TryResolveMissileAimRay(out Vector3 aimOrigin, out Vector3 aimDir))
+            {
+                _currentMissileLockSnapshot = default;
+                return;
+            }
 
             MissileLockCandidate target = ResolveCandidateByKey(
                 lockState.TargetKind,
                 lockState.TargetIndex,
-                shipPos,
-                shipFwd);
+                aimOrigin,
+                aimDir);
 
             if (!target.Valid)
             {
@@ -568,20 +743,8 @@ namespace PlanetDiscover.Presentation
 
         private MissileLockCandidate TrySelectMissileLockCandidate(bool allowMaintainExisting, bool holdActive = false)
         {
-            if (_shipRoot == null) return default;
-
-            Vector3 shipPos = _shipRoot.transform.position;
-            Vector3 shipFwd = _shipRoot.transform.forward.sqrMagnitude > 0.0001f
-                ? _shipRoot.transform.forward.normalized
-                : Vector3.forward;
-
-            Vector3 aimOrigin;
-            Vector3 aimDir;
-            if (!TryGetCameraAimRay(out aimOrigin, out aimDir))
-            {
-                aimOrigin = shipPos;
-                aimDir = shipFwd;
-            }
+            if (!TryResolveMissileAimRay(out Vector3 aimOrigin, out Vector3 aimDir))
+                return default;
 
             var lockState = CombatState.MissileLock;
             MissileLockCandidate existing = default;
@@ -663,6 +826,8 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            // Gancho futuro PvP: iterar alvos SpaceMissileTargetKind.RemotePlayer aqui quando
+            // o relay WebSocket replicar naves remotas neste controlador.
             return best;
         }
 
@@ -706,19 +871,24 @@ namespace PlanetDiscover.Presentation
                     return BuildSpaceMonsterCandidate(index, aimOrigin, aimDir);
                 case SpaceMissileTargetKind.FleetHostile:
                     return BuildFleetHostileCandidate(index, aimOrigin, aimDir);
+                case SpaceMissileTargetKind.RemotePlayer:
+                    // Gancho futuro de relay WebSocket PvP: naves de jogadores remotos ainda
+                    // nao sao replicadas neste controlador; retorna default sem excecoes mortas.
+                    return default;
+                case SpaceMissileTargetKind.None:
                 default:
                     return default;
             }
         }
 
-        private MissileLockCandidate BuildGuardCandidate(int index, Vector3 shipPos, Vector3 shipFwd)
+        private MissileLockCandidate BuildGuardCandidate(int index, Vector3 aimOrigin, Vector3 aimDir)
         {
             if (index < 0 || index >= _enemyGuards.Count) return default;
             EnemyGuardShip g = _enemyGuards[index];
             if (g == null || !g.IsAlive || g.Root == null) return default;
 
             Vector3 worldPos = g.Root.position;
-            ComputeKinematics(shipPos, shipFwd, worldPos, out float dist, out float dot);
+            ComputeKinematics(aimOrigin, aimDir, worldPos, out float dist, out float dot);
             return new MissileLockCandidate
             {
                 Valid = true,
@@ -734,14 +904,14 @@ namespace PlanetDiscover.Presentation
             };
         }
 
-        private MissileLockCandidate BuildSpaceMonsterCandidate(int index, Vector3 shipPos, Vector3 shipFwd)
+        private MissileLockCandidate BuildSpaceMonsterCandidate(int index, Vector3 aimOrigin, Vector3 aimDir)
         {
             if (index < 0 || index >= _spaceMonsters.Count) return default;
             SpaceMonsterEntity m = _spaceMonsters[index];
             if (m == null || !m.IsAlive || m.Root == null) return default;
 
             Vector3 worldPos = m.Root.position;
-            ComputeKinematics(shipPos, shipFwd, worldPos, out float dist, out float dot);
+            ComputeKinematics(aimOrigin, aimDir, worldPos, out float dist, out float dot);
             string speciesId = m.Species != null ? (m.Species.SpeciesId ?? string.Empty) : string.Empty;
             string name = m.Species != null
                 ? TLocal(m.Species.NamePt, m.Species.NameEn)
@@ -764,14 +934,14 @@ namespace PlanetDiscover.Presentation
             };
         }
 
-        private MissileLockCandidate BuildFleetHostileCandidate(int index, Vector3 shipPos, Vector3 shipFwd)
+        private MissileLockCandidate BuildFleetHostileCandidate(int index, Vector3 aimOrigin, Vector3 aimDir)
         {
             if (_fleetEngine == null || index < 0 || index >= _fleetEngine.AgentCount) return default;
             var a = _fleetEngine.CurrentAgents[index];
             if (a.Alive == 0 || a.Faction != SpaceFleetFaction.HostileArchon) return default;
 
             Vector3 worldPos = SpaceOriginOffset + new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
-            ComputeKinematics(shipPos, shipFwd, worldPos, out float dist, out float dot);
+            ComputeKinematics(aimOrigin, aimDir, worldPos, out float dist, out float dot);
             FleetShipRuntimeMeta meta = index < _fleetShipMetas.Count ? _fleetShipMetas[index] : null;
             string catalogId = meta != null ? (meta.ShipCatalogId ?? string.Empty) : string.Empty;
             string callsign = meta != null ? (meta.Callsign ?? string.Empty) : string.Empty;
@@ -793,11 +963,11 @@ namespace PlanetDiscover.Presentation
             };
         }
 
-        private static void ComputeKinematics(Vector3 shipPos, Vector3 shipFwd, Vector3 targetWorldPos, out float dist, out float dot)
+        private static void ComputeKinematics(Vector3 aimOrigin, Vector3 aimDir, Vector3 targetWorldPos, out float dist, out float dot)
         {
-            Vector3 to = targetWorldPos - shipPos;
+            Vector3 to = targetWorldPos - aimOrigin;
             dist = to.magnitude;
-            dot = dist > 0.001f ? Vector3.Dot(shipFwd, to / dist) : 1f;
+            dot = dist > 0.001f ? Vector3.Dot(aimDir, to / dist) : 1f;
         }
 
         private static bool IsInMissileAcquireEnvelope(MissileLockCandidate c)

@@ -669,11 +669,14 @@ namespace PlanetDiscover.Presentation.UI
             return Mathf.Clamp(Mathf.Round(avail), XpDockMinWidthPx, XpDockMaxWidthPx);
         }
 
+        public const float CenterBannerHalfWidthReservePx = 296f;
+
         public static float ComputeTopLeftXpWidth(float panelWidth)
         {
             if (float.IsNaN(panelWidth) || panelWidth <= 10f) panelWidth = 1920f;
-            // Canto superior esquerdo: mantém folga segura antes do Banner Central de Abates (largura máx 400px -> meia 200px) e dos atalhos direitos.
-            float avail = panelWidth * 0.5f - 220f - XpDockLeftMarginPx;
+            // Canto superior esquerdo: reserva meia-largura do story-hud-card central (max 556px -> 278px + 18px de folga = 296px)
+            // para 0px de sobreposição tanto em 1280x720 quanto em 1440x900 (e acima do Banner de Abates, meia 200px).
+            float avail = panelWidth * 0.5f - CenterBannerHalfWidthReservePx - XpDockLeftMarginPx;
             return Mathf.Clamp(Mathf.Round(avail), 320f, XpDockMaxWidthPx);
         }
 

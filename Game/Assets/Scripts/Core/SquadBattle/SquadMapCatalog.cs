@@ -762,6 +762,8 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             var main = sim.PlaceBuilding(SquadCatalog.VoidMain, SquadFaction.Void, start, complete: true);
             if (main != null) main.IsPrimaryCitadel = true;
+            int mainFootprint = SquadCatalog.Building(SquadCatalog.VoidMain)?.FootprintTiles ?? 4;
+            Vec2 basePos = main != null ? main.Pos : sim.Grid.SnapBuildingCenter(start, mainFootprint);
             sim.PlaceBuilding(SquadCatalog.VoidBarracks, SquadFaction.Void, start + new Vec2(-12f, -2f), complete: true);
             sim.PlaceBuilding(SquadConquestCatalog.VoidMonsterPit, SquadFaction.Void, start + new Vec2(-2f, -12f), complete: true);
             sim.PlaceBuilding(SquadConquestCatalog.VoidShipyard, SquadFaction.Void, start + new Vec2(8f, -12f), complete: true);
@@ -786,23 +788,23 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, new Vec2(m.WorldSize * 0.66f, m.WorldSize * 0.66f), complete: true);
 
             // Recursos da Base Arconde (Minerais, Metais e 3 nódulos de Matéria Orgânica espelhados)
-            AddMineralArc(sim, main.Pos, 14f, 7, 1800, 20f);
-            sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(-3f, 15f), 1500);
-            sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(15f, -3f), 1500);
-            sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(13f, 11f), 1400);
-            sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(-8f, 14f), 1400);
-            sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(14f, -8f), 1400);
-            m.Decor.Add(new SquadDecor { Kind = "spore_node", Pos = main.Pos + new Vec2(13f, 11f), Scale = 1.0f, YawDeg = 200f });
+            AddMineralArc(sim, basePos, 14f, 7, 1800, 20f);
+            sim.SpawnResource(PlanetResourceType.Metals, basePos + new Vec2(-3f, 15f), 1500);
+            sim.SpawnResource(PlanetResourceType.Metals, basePos + new Vec2(15f, -3f), 1500);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, basePos + new Vec2(13f, 11f), 1400);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, basePos + new Vec2(-8f, 14f), 1400);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, basePos + new Vec2(14f, -8f), 1400);
+            m.Decor.Add(new SquadDecor { Kind = "spore_node", Pos = basePos + new Vec2(13f, 11f), Scale = 1.0f, YawDeg = 200f });
 
             for (int i = 0; i < StartWorkers; i++)
             {
-                var w = sim.SpawnUnit(SquadCatalog.VoidWorker, SquadFaction.Void, main.Pos + new Vec2(3f - i * 2f, 5f));
+                var w = sim.SpawnUnit(SquadCatalog.VoidWorker, SquadFaction.Void, basePos + new Vec2(3f - i * 2f, 5f));
                 if (w == null) continue;
                 var rType = i == 2 ? PlanetResourceType.OrganicMatter : (i >= 3 ? PlanetResourceType.Metals : PlanetResourceType.Minerals);
                 var node = sim.NearestResource(w.Pos, rType, 45f) ?? sim.NearestResource(w.Pos, PlanetResourceType.Minerals, 50f);
                 if (node != null) sim.IssueOrder(w, SquadOrder.Gather(node.Id));
             }
-            sim.SetRally(main, start - new Vec2(10f, 10f), 0);
+            if (main != null) sim.SetRally(main, start - new Vec2(10f, 10f), 0);
         }
 
         private static void BuildBase(SquadBattleSim sim, SquadMapLayout m, SquadFaction f, Vec2 start, bool mirrored)

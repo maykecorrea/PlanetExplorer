@@ -165,7 +165,7 @@ namespace PlanetDiscover.Presentation.UI
             public Color Accent;
         }
 
-        private readonly List<ResourceChipView> _resChips = new List<ResourceChipView>(4);
+        private readonly List<ResourceChipView> _resChips = new List<ResourceChipView>(3);
         public IReadOnlyList<ResourceChipView> ResourceChips => _resChips;
         public HeroIdentityCardInteraction CardInteraction => _cardInteraction;
         public HeroStatusEffectsTray StatusEffectsTray => _statusTray;
@@ -538,15 +538,13 @@ namespace PlanetDiscover.Presentation.UI
                 _lastCosmicClockTooltip = $"{session.Clock.FormatCosmicFullSummary()} · Rotação do Anão em {session.Clock.HoursUntilNext24hRotation}h";
             }
 
-            if (_resChips.Count >= 4 && session.Inventory != null)
+            if (_resChips.Count >= 3 && session.Inventory != null)
             {
                 int met = session.ResourceMine != null ? session.ResourceMine.Metals : 0;
                 int min = session.ResourceMine != null ? session.ResourceMine.Minerals : 0;
-                int org = session.ResourceMine != null ? session.ResourceMine.OrganicMatter : 0;
                 SetChipValue(_resChips[0], session.Inventory.Gold);
                 SetChipValue(_resChips[1], met);
                 SetChipValue(_resChips[2], min);
-                SetChipValue(_resChips[3], org);
             }
 
             if (_portraitFrame != null)
@@ -2326,7 +2324,6 @@ namespace PlanetDiscover.Presentation.UI
             _resChips.Add(CreateResourceChip(card.transform, "sovereigns", "SOB", CosmicTheme.IconSovereigns, HudTopLeftLayout.AnuGoldBright));
             _resChips.Add(CreateResourceChip(card.transform, "metals", "Metais", CosmicTheme.IconMetals, CosmicTheme.Hex(0xCADAEF)));
             _resChips.Add(CreateResourceChip(card.transform, "minerals", "Minerais", CosmicTheme.IconMinerals, CosmicTheme.Hex(0x7AE8FF)));
-            _resChips.Add(CreateResourceChip(card.transform, "organic", "Matéria Orgânica", CosmicTheme.IconOrganic, CosmicTheme.Hex(0x72ECA2)));
 
             // Linha de sobrevivência: Fome (âmbar-ouro) e Sede (ciano-éter) com brilho vítreo
             BuildHeroSurvivalBars(card.transform);

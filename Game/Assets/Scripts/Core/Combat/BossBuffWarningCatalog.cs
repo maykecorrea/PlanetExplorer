@@ -52,9 +52,14 @@ namespace PlanetDiscover.Core
     public static class BossBuffWarningCatalog
     {
         public const string ColossoSubterraneoId = "boss_colosso";
+        public const string CrystalBeetleAlphaId = "monster_besouro_cristal_alfa";
+        public const string ScarabGeneralId = "monster_escaravelho_general";
+        public const string StoneColossusGeneralId = "monster_colosso_pedra_general";
+        public const string CenarioCDeepGolemId = "Socket_MiniBoss_C_DeepGolem";
+        public const string CenarioCAbyssScarabId = "Socket_MiniBoss_C_AbyssScarab";
         public const string DefaultFallbackPortraitPath = "Textures/UI/BossWarning/icon_boss_warn_skull_sigil";
 
-        private static readonly List<BossBuffWarningEntry> Entries = new List<BossBuffWarningEntry>(29);
+        private static readonly List<BossBuffWarningEntry> Entries = new List<BossBuffWarningEntry>(34);
         private static readonly Dictionary<string, BossBuffWarningEntry> ById =
             new Dictionary<string, BossBuffWarningEntry>(StringComparer.OrdinalIgnoreCase);
 
@@ -196,6 +201,58 @@ namespace PlanetDiscover.Core
                 "Unterirdischer Koloss",
                 "地下巨像",
                 "العملاق الجوفي");
+
+            // Fase 1 — Khar-Dûn (Cenário C: Mini-Bosses e Generais da Caverna)
+            Add(
+                StoneColossusGeneralId, 1, 11, false,
+                "Textures/UI/Bestiary/monster_colosso_pedra_general",
+                "General Colosso de Pedra da Crosta",
+                "General Colosso de Pedra da Crosta",
+                "General Crust Stone Colossus",
+                "Général Colosse de Pierre de la Croûte",
+                "General Krusten-Steinkoloss",
+                "地壳石像巨兽将军",
+                "الجنرال العملاق الحجري للقشرة");
+            Add(
+                ScarabGeneralId, 1, 11, false,
+                "Textures/UI/Bestiary/monster_escaravelho_general",
+                "General Escaravelho Ósseo da Crosta",
+                "General Escaravelho Ósseo da Crosta",
+                "General Crust Bone Scarab",
+                "Général Scarabée Osseux de la Croûte",
+                "General Krusten-Knochenskarabäus",
+                "地壳骸骨圣甲虫将军",
+                "الجنرال الجعران العظمي للقشرة");
+            Add(
+                CenarioCDeepGolemId, 1, 12, false,
+                "Textures/UI/Bestiary/monster_colosso_pedra_general",
+                "General das Profundezas · Colosso de Pedra",
+                "General das Profundezas · Colosso de Pedra",
+                "General of the Depths · Stone Colossus",
+                "Général des Profondeurs · Colosse de Pierre",
+                "General der Tiefen · Steinkoloss",
+                "深渊将军·石像巨兽",
+                "جنرال الأعماق · العملاق الحجري");
+            Add(
+                CenarioCAbyssScarabId, 1, 13, false,
+                "Textures/UI/Bestiary/monster_escaravelho_general",
+                "General do Abismo · Escaravelho Ósseo",
+                "General do Abismo · Escaravelho Ósseo",
+                "Abyssal General · Bone Scarab",
+                "Général des Abysses · Scarabée Osseux",
+                "Abgrund-General · Knochenskarabäus",
+                "深渊将军·骸骨圣甲虫",
+                "جنرال الهاوية · الجعران العظمي");
+            Add(
+                CrystalBeetleAlphaId, 1, 17, false,
+                "Textures/UI/Bestiary/monster_besouro_cristal",
+                "Besouro de Cristal Alfa",
+                "Besouro de Cristal Alfa",
+                "Alpha Crystal Beetle",
+                "Scarabée de Cristal Alpha",
+                "Alpha-Kristallkäfer",
+                "阿尔法水晶甲虫",
+                "خنفساء الكريستال ألفا");
 
             // Fase 1 — Khar-Dûn (Cenário A: 5 Mini-Bosses Estratégicos)
             Add(

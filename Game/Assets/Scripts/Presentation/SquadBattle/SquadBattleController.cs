@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Presentation.UI.PlanetaryConquest;
@@ -136,12 +138,29 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var sim = new SquadBattleSim(map.WidthTiles, map.HeightTiles, dynamicSeed);
             sim.InitialBonusSupplyExpedition = Math.Max(0, initialBonusSupply);
 
+            var activeSession = SquadBattleLauncher.ActiveSession;
+            string leaderModelPathOverride = !string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId)
+                ? GameSettingsManager.GetHeroModelResourcePath()
+                : (activeSession?.Avatar != null && activeSession.Avatar.IsConfigured
+                    ? activeSession.Avatar.BodyModelResourcePath
+                    : null);
             var heroes = new List<SquadHeroDef>();
             var ids = partyIds != null && partyIds.Count > 0 ? partyIds : (IList<string>)SquadHeroFactory.DefaultPartyIds;
             foreach (var id in ids)
             {
-                if (heroes.Count >= 3) break;
-                var h = SquadHeroFactory.BuildFromParty(id, SquadFaction.Expedition, protagonistName);
+                if (heroes.Count >= 5) break;
+                var liveUnit = FindLivePartyUnit(activeSession, id);
+                Func<string, int, List<ClassSkillBarSlotData>> skillProvider = liveUnit != null
+                    ? (Func<string, int, List<ClassSkillBarSlotData>>)((classId, maxLevel) =>
+                        ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(
+                            liveUnit,
+                            overrideClassId: string.IsNullOrWhiteSpace(liveUnit.ArcanaClassId)
+                                ? (string.IsNullOrWhiteSpace(classId) ? null : classId)
+                                : liveUnit.ArcanaClassId,
+                            cooldownRemainingProvider: null,
+                            levelOverride: Math.Max(1, Math.Max(liveUnit.Level, maxLevel))))
+                    : null;
+                var h = SquadHeroFactory.BuildFromParty(id, SquadFaction.Expedition, protagonistName, skillProvider, leaderModelPathOverride);
                 if (h != null) heroes.Add(h);
             }
 
@@ -174,6 +193,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 : $"CONQUISTA DE {pName.ToUpperInvariant()} - destrua a Cidadela Arconde (NE) para liberar o MODO BASE!";
 
             InitWithActiveState(null, intro);
+        }
+
+        private static CombatUnitState FindLivePartyUnit(GameSession session, string memberId)
+        {
+            if (session?.PlayerSquad == null || string.IsNullOrWhiteSpace(memberId)) return null;
+            for (int i = 0; i < session.PlayerSquad.Count; i++)
+            {
+                var u = session.PlayerSquad[i];
+                if (u != null && string.Equals(u.UnitId, memberId, StringComparison.OrdinalIgnoreCase))
+                    return u;
+            }
+            return null;
         }
 
         private void InitWithActiveState(SquadBattleSession session, string introAlert)
@@ -1242,7 +1273,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var victim = Sim.GetAlive(ev.TargetId) ?? Sim.Get(ev.TargetId);
                     if (victim != null && _views.TryGetValue(victim.Id, out var hv) && hv != null)
-                        hv.TriggerHitReaction(victim.IsDefendingStance);
+                    {
+                        var attacker = ev.SourceId != 0 ? (Sim.GetAlive(ev.SourceId) ?? Sim.Get(ev.SourceId)) : null;
+                        hv.TriggerHitReaction(victim.IsDefendingStance, attacker != null ? (Vector3?)ToWorld(attacker.Pos) : null);
+                    }
                     break;
                 }
                 case SquadEventType.Attack:
@@ -2009,15 +2043,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_terraNovaHud == null) return;
             if (Sim.TerraNovaTutorial != null)
             {
-                Sim.TerraNovaTutorial.OnCompletedCallback += () =>
-                {
-                    SquadBattleLauncher.ActiveSession?.MarkTerraNovaRtsTutorialCompleted();
-                };
                 Sim.TerraNovaTutorial.OnStepChanged += next =>
                 {
                     if (next == TerraNovaTutorialStep.Completed)
                     {
-                        SquadBattleLauncher.ActiveSession?.MarkTerraNovaRtsTutorialCompleted();
                         _hud.PushAlert(LocalizationCatalog.T(
                             "[RTS] TUTORIAL CONCLUÍDO! Batalha RTS ao vivo - destrua a Base Inimiga!",
                             "[RTS] TUTORIAL COMPLETE! Live RTS battle - destroy the Enemy Base!"),

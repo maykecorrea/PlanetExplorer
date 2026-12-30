@@ -31,7 +31,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void CenarioC_PostBossCollapse_DoorDilemma_SaveKoor_DwarfTalk_25sEscape_AndMinimapTargets()
+        public void CenarioC_PostBossCollapse_DoorDilemma_SaveKoor_DwarfTalk_2MinEscape_AndMinimapTargets()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "pd_cenarioC_collapse_" + Guid.NewGuid().ToString("N"));
             try
@@ -237,7 +237,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void CenarioC_EscapeWithin25s_StopsTimer_RoutesBackThroughCenarioBAndA_ToCrashedShipDialogueAndVideo()
+        public void CenarioC_EscapeWithin2Min_StopsTimer_RoutesBackThroughCenarioBAndA_ToCrashedShipDialogueAndVideo()
         {
             using (var session = new GameSession())
             {
@@ -248,11 +248,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(session.TalkToDwarfForCenarioCEvacuation().Ok);
                 Assert.IsTrue(session.CenarioCBossDilemma.EvacuationCountdownActive);
 
-                // Saiu da caverna do Cenário C dentro dos 25s -> encerra o cronômetro e inicia retorno pelos mapas!
+                // Saiu da caverna do Cenário C dentro dos 2 minutos (02:00) -> encerra o cronômetro e inicia retorno pelos mapas!
                 session.CenarioCBossDilemma.BeginReturnJourneyToCrashedShip();
                 session.Chapter01Trilogy.UpdateObjectiveAfterCenarioCDilemma(session.CenarioCBossDilemma);
 
-                Assert.IsFalse(session.CenarioCBossDilemma.EvacuationCountdownActive, "Timer de 25s deve encerrar assim que sair da caverna.");
+                Assert.IsFalse(session.CenarioCBossDilemma.EvacuationCountdownActive, "Timer de 2 minutos deve encerrar assim que sair da caverna.");
                 Assert.IsFalse(session.CenarioCBossDilemma.IsCavernCollapsing);
                 Assert.IsTrue(session.CenarioCBossDilemma.PendingReturnToCrashedShip);
                 Assert.IsFalse(session.CenarioCBossDilemma.DwarfShipRepairCutsceneCompleted);

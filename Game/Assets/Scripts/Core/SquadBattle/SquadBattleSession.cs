@@ -72,7 +72,7 @@ namespace PlanetDiscover.Core.SquadBattle
             var ids = partyMemberIds != null && partyMemberIds.Count > 0 ? partyMemberIds : (IList<string>)SquadHeroFactory.DefaultPartyIds;
             foreach (var id in ids)
             {
-                if (heroes.Count >= 3) break;
+                if (heroes.Count >= 5) break;
                 var h = SquadHeroFactory.BuildFromParty(id, SquadFaction.Expedition, protagonistName, skillProvider);
                 if (h != null) heroes.Add(h);
             }

@@ -8,8 +8,9 @@ namespace PlanetDiscover.Presentation
     /// Catálogo e binder de colliders para props e estruturas sólidas do cenário.
     /// Os FBX de Khar-Dûn (e Stage 01) importam com <c>addColliders: 0</c> e o dresser
     /// instancia o modelo sem collider: o herói entra no meio das colunas de basalto.
-    /// Em um conjunto (ex.: <c>prop_basalt_columns</c>, uma malha só com várias colunas),
-    /// usa MeshCollider não-convexo — um Box no bounds conjunto fecharia os vãos.
+    /// Em conjuntos sólidos fechados (ex.: <c>prop_basalt_columns</c>), usa MeshCollider CONVEXO com a malha <c>_col</c>
+    /// (casco sólido para que <c>OverlapCapsuleNonAlloc</c> bloqueie também por dentro).
+    /// Non-convex fica restrito a peças abertas caminháveis (arcos, passagens, escadas e entrada da caverna).
     /// Decoração rasteira (flora, cogumelos, decalques, pedrinhas) fica de fora.
     /// Idempotente: se o objeto já tem collider, não duplica.
     /// </summary>
@@ -364,6 +365,29 @@ namespace PlanetDiscover.Presentation
                 && m.name.StartsWith("Combined Mesh", StringComparison.Ordinal);
         }
 
+        private static bool IsValidStaticBatchRendererBounds(Bounds wb)
+        {
+            if (!IsFinite(wb.center) || !IsFinite(wb.size)) return false;
+            if (wb.size.sqrMagnitude <= 1e-6f) return false;
+            return wb.size.x <= MaxStaticBatchPropExtentMeters
+                && wb.size.y <= MaxStaticBatchPropExtentMeters
+                && wb.size.z <= MaxStaticBatchPropExtentMeters;
+        }
+
+        private static bool HasStaticBatchedWithoutValidBounds(MeshFilter[] filters)
+        {
+            if (filters == null) return false;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (IsStaticBatchedMesh(mf, mr) && (mr == null || !IsValidStaticBatchRendererBounds(mr.bounds)))
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Obtém os bounds locais seguros de um MeshFilter. Se a malha sofreu Static Batching, usa o AABB real
         /// do MeshRenderer (em espaço de mundo) convertido para o espaço local do transform; se o bounds for
@@ -379,14 +403,10 @@ namespace PlanetDiscover.Presentation
                 localBounds = mf.sharedMesh.bounds;
                 return localBounds.size.sqrMagnitude > 1e-8f;
             }
-            if (mr == null) return false;
-            Bounds wb = mr.bounds;
-            if (wb.size.sqrMagnitude <= 1e-6f) return false;
-            if (wb.size.x > MaxStaticBatchPropExtentMeters ||
-                wb.size.y > MaxStaticBatchPropExtentMeters ||
-                wb.size.z > MaxStaticBatchPropExtentMeters)
+            if (mr == null || !IsValidStaticBatchRendererBounds(mr.bounds))
                 return false;
 
+            Bounds wb = mr.bounds;
             Transform tr = mf.transform;
             Vector3 min = wb.min;
             Vector3 max = wb.max;
@@ -407,8 +427,13 @@ namespace PlanetDiscover.Presentation
         public static Bounds WorldBoundsOf(MeshFilter mf)
         {
             var mr = mf.GetComponent<MeshRenderer>();
-            if (IsStaticBatchedMesh(mf, mr) && mr != null && mr.bounds.size.sqrMagnitude > 1e-6f)
-                return mr.bounds;
+            if (IsStaticBatchedMesh(mf, mr))
+            {
+                if (mr != null && IsValidStaticBatchRendererBounds(mr.bounds))
+                    return mr.bounds;
+                // Nunca cai para mf.sharedMesh.bounds ("Combined Mesh") quando o renderer não tem bounds individuais válidos.
+                return new Bounds(mf.transform.position, Vector3.zero);
+            }
             Bounds lb = mf.sharedMesh.bounds;
             Matrix4x4 m = mf.transform.localToWorldMatrix;
             Vector3 c = m.MultiplyPoint3x4(lb.center);
@@ -472,11 +497,11 @@ namespace PlanetDiscover.Presentation
             if (string.IsNullOrEmpty(name)) return ColliderStyle.Box;
             if (IsCompoundHullProp(name)) return ColliderStyle.CompoundPrimitives;
             string n = NormalizePropName(name);
-            // Non-convex (_col) só onde a forma é aberta: passa por baixo/entre (arco, passagem, entrada, escada, colunas com vão).
-            if (n.Contains("column") || n.Contains("arch") || n.Contains("passage") || n.Contains("stairs") || n.Contains("entrance"))
+            // Non-convex (_col) só onde a forma é aberta e caminhável: passa por baixo/entre (arco, passagem, entrada, escada).
+            if (n.Contains("arch") || n.Contains("passage") || n.Contains("stairs") || n.Contains("entrance"))
                 return ColliderStyle.MeshAccurate;
-            // Pedra maciça: casco convexo da _col (regra: pedra = esfera/caixa/casco convexo).
-            if (n.Contains("cluster") || n.Contains("sword_rock") || n.Contains("fissured"))
+            // Pedra maciça e aglomerado fechado (ex.: prop_basalt_columns): casco convexo da _col (sólido também por dentro).
+            if (n.Contains("column") || n.Contains("cluster") || n.Contains("sword_rock") || n.Contains("fissured"))
                 return ColliderStyle.ConvexColMesh;
             if (n.Contains("stalagmite") || n.Contains("lantern") || n.Contains("pedestal") ||
                 n.Contains("tree") || n.Contains("pillar") || n.Contains("crystal_0"))
@@ -715,6 +740,12 @@ namespace PlanetDiscover.Presentation
                 if (HasExcludedDescendantBetween(mf.transform, unit.transform)) continue;
                 if (IsDecorationName(mf.name)) continue;
                 if (IsLowGroundDecoration(mf)) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (IsStaticBatchedMesh(mf, mr))
+                {
+                    if (TryAddStaticBatchedWorldCollider(mf, mr, ColliderStyle.Box, shrink)) added++;
+                    continue;
+                }
                 if (!TryGetLocalMeshBounds(mf, out Bounds lb)) continue;
                 var box = mf.gameObject.AddComponent<BoxCollider>();
                 box.center = lb.center;
@@ -796,10 +827,12 @@ namespace PlanetDiscover.Presentation
 
         private static readonly System.Collections.Generic.Dictionary<int, bool> GroundCache = new System.Collections.Generic.Dictionary<int, bool>();
 
+        public const string StaticBatchColliderChildName = "PD_StaticBatchCol";
+
         private const string CenarioCExpansionRootName = "KharDun_CenarioC_5xExpansion";
         private static readonly string[] ManagedChildColliderNames =
         {
-            "PD_SolidPropCol", "PD_ArchSideJambs", "PD_WalkableBridgeDeck"
+            "PD_SolidPropCol", "PD_ArchSideJambs", "PD_WalkableBridgeDeck", StaticBatchColliderChildName
         };
 
         private static bool IsUnderCenarioCExpansion(Transform tr)
@@ -841,7 +874,10 @@ namespace PlanetDiscover.Presentation
             var filters = prop.GetComponentsInChildren<MeshFilter>(true);
 
             // Cópia pequena demais (pedrinha/cristalzinho escalado pelo gerador) = rasteiro: sem collider.
-            var cat = CategoryFor(prop);
+            // Se o prop sofreu Static Batching sem bounds válidos no renderer, não rebaixa para SmallClutter.
+            var cat = HasStaticBatchedWithoutValidBounds(filters)
+                ? CategoryFor(prop.name, LargeSize)
+                : CategoryFor(prop);
             if (IsVisualOnlyCategory(cat))
             {
                 LastStrippedCount += StripColliders(prop);
@@ -857,7 +893,8 @@ namespace PlanetDiscover.Presentation
 
             if (style == ColliderStyle.MeshAccurate || style == ColliderStyle.ConvexColMesh)
             {
-                bool convex = style == ColliderStyle.ConvexColMesh;
+                bool convex = style == ColliderStyle.ConvexColMesh
+                    || NormalizePropName(prop.name).Contains("column");
                 if (TryLoadCollisionMesh(prop.name, out Mesh colMesh))
                 {
                     Transform host = null;
@@ -927,6 +964,59 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        private static bool TryAddStaticBatchedWorldCollider(MeshFilter mf, MeshRenderer mr, ColliderStyle style, float boxShrink = 1f)
+        {
+            if (mf == null || mf.sharedMesh == null) return false;
+            if (mf.transform.Find(StaticBatchColliderChildName) != null) return false;
+
+            if (mr == null || !IsValidStaticBatchRendererBounds(mr.bounds))
+            {
+                Debug.LogWarning(
+                    $"[SolidWorldPropColliders] Malha com Static Batching '{mf.sharedMesh.name}' em '{mf.name}' " +
+                    $"sem bounds válidos por renderer (<= {MaxStaticBatchPropExtentMeters:0}m); collider de Combined Mesh ignorado.");
+                return false;
+            }
+
+            Bounds wb = mr.bounds;
+            var child = new GameObject(StaticBatchColliderChildName);
+            child.transform.SetParent(mf.transform, false);
+            child.transform.rotation = Quaternion.identity;
+            Vector3 ls = child.transform.lossyScale;
+            if (!IsFinite(ls))
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(child);
+                else UnityEngine.Object.DestroyImmediate(child);
+                return false;
+            }
+            float sX = Mathf.Clamp(Mathf.Abs(ls.x), 0.01f, 500f);
+            float sY = Mathf.Clamp(Mathf.Abs(ls.y), 0.01f, 500f);
+            float sZ = Mathf.Clamp(Mathf.Abs(ls.z), 0.01f, 500f);
+
+            if (style == ColliderStyle.Capsule)
+            {
+                float sXZ = Mathf.Max(sX, sZ);
+                float avgFoot = (Mathf.Min(wb.size.x, wb.size.z) + Mathf.Max(wb.size.x, wb.size.z)) * 0.5f;
+                float radius = Mathf.Max(0.05f, avgFoot * 0.34f);
+                float height = Mathf.Max(wb.size.y, radius * 2f);
+                child.transform.position = new Vector3(wb.center.x, wb.min.y, wb.center.z);
+                var cap = child.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.radius = radius / sXZ;
+                cap.height = height / sY;
+                cap.center = new Vector3(0f, height * 0.5f / sY, 0f);
+            }
+            else
+            {
+                child.transform.position = wb.center;
+                var box = child.AddComponent<BoxCollider>();
+                box.center = Vector3.zero;
+                box.size = new Vector3(wb.size.x * boxShrink / sX, wb.size.y / sY, wb.size.z * boxShrink / sZ);
+            }
+
+            ApplyObstacleLayer(child);
+            return true;
+        }
+
         private static bool TryAddCollider(MeshFilter mf, ColliderStyle style)
         {
             var go = mf.gameObject;
@@ -935,6 +1025,10 @@ namespace PlanetDiscover.Presentation
                 // A malha visual nunca entra no collider; sem _col o chamador cai em CompoundPrimitives.
                 style = ColliderStyle.CompoundPrimitives;
             }
+
+            var mr = mf.GetComponent<MeshRenderer>();
+            if (IsStaticBatchedMesh(mf, mr))
+                return TryAddStaticBatchedWorldCollider(mf, mr, style);
 
             if (!TryGetLocalMeshBounds(mf, out Bounds lb))
                 return false;

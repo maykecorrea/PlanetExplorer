@@ -932,7 +932,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void ResolveMissileDestination_PrefersCrosshairTargetOverStaleMissileLock()
+        public void ResolveMissileDestination_PrefersConfirmedMissileLockOverCrosshairTarget()
         {
             var bossA = MakeCandidate(
                 SpaceMissileTargetKind.FleetHostile,
@@ -962,6 +962,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Source = SpaceTargetSource.CrosshairAim
             };
 
+            // Confirmed alive missile lock takes priority over crosshair target.
             int resolved = SpaceAimTargetingRules.ResolveMissileDestinationIndex(
                 candidates,
                 missileLockConfirmed: true,
@@ -970,12 +971,23 @@ namespace PlanetDiscover.Tests.EditMode
                 missileLockIndex: bossA.Index,
                 activeTarget: activeCrosshair);
 
-            Assert.AreEqual(1, resolved);
+            Assert.AreEqual(0, resolved);
 
-            // If crosshair ship dies before launch, fall back to confirmed alive missile lock.
-            pirateB.IsAlive = false;
-            candidates[1] = pirateB;
-            int fallbackToLock = SpaceAimTargetingRules.ResolveMissileDestinationIndex(
+            // When lock is absent, fall back to crosshair target.
+            int unlockedFallback = SpaceAimTargetingRules.ResolveMissileDestinationIndex(
+                candidates,
+                missileLockConfirmed: false,
+                missileLockKind: bossA.Kind,
+                missileLockId: bossA.Id,
+                missileLockIndex: bossA.Index,
+                activeTarget: activeCrosshair);
+
+            Assert.AreEqual(1, unlockedFallback);
+
+            // When confirmed locked target dies before launch, fall back to crosshair target.
+            bossA.IsAlive = false;
+            candidates[0] = bossA;
+            int deadLockFallback = SpaceAimTargetingRules.ResolveMissileDestinationIndex(
                 candidates,
                 missileLockConfirmed: true,
                 missileLockKind: bossA.Kind,
@@ -983,7 +995,7 @@ namespace PlanetDiscover.Tests.EditMode
                 missileLockIndex: bossA.Index,
                 activeTarget: activeCrosshair);
 
-            Assert.AreEqual(0, fallbackToLock);
+            Assert.AreEqual(1, deadLockFallback);
         }
 
         [Test]

@@ -98,7 +98,6 @@ namespace PlanetDiscover.Presentation
         private Label _walletSob;
         private Label _walletMet;
         private Label _walletMin;
-        private Label _walletOrg;
         private Label _status;
         private Label _roleDesc;
         private Label _hint;
@@ -1296,11 +1295,9 @@ namespace PlanetDiscover.Presentation
             _walletSob = CreateWalletChip("0 SOB", "tn-res-chip--sob");
             _walletMet = CreateWalletChip("0M", "tn-res-chip--met");
             _walletMin = CreateWalletChip("0Min", "tn-res-chip--min");
-            _walletOrg = CreateWalletChip("0Org", "tn-res-chip--org");
             resStrip.Add(_walletSob);
             resStrip.Add(_walletMet);
             resStrip.Add(_walletMin);
-            resStrip.Add(_walletOrg);
             walletBar.Add(resStrip);
             _panel.Add(walletBar);
 
@@ -1570,12 +1567,10 @@ namespace PlanetDiscover.Presentation
             int gold = _session.Inventory != null ? _session.Inventory.Gold : 0;
             int metals = _session.ResourceMine != null ? _session.ResourceMine.Metals : 0;
             int minerals = _session.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
-            int organic = _session.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
 
             _walletSob.text = $"{gold:N0} SOB";
             _walletMet.text = en ? $"{metals} Metals" : $"{metals} Metais";
             _walletMin.text = en ? $"{minerals} Minerals" : $"{minerals} Minerais";
-            _walletOrg.text = $"{organic} Org";
 
             int builtCount = 0;
             int total = 0;

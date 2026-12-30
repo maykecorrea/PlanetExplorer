@@ -209,8 +209,13 @@ namespace PlanetDiscover.Core.SquadBattle
             int onOrganic = 0;
             foreach (var w in workers)
             {
-                if (w.Order.Type != SquadOrderType.Gather) continue;
-                var nodeType = _sim.GetAlive(w.GatherNodeId)?.ResourceType;
+                if (w.Order.Type != SquadOrderType.Gather && w.Order.Type != SquadOrderType.ReturnCargo) continue;
+                var aliveNode = _sim.GetAlive(w.GatherNodeId);
+                PlanetResourceType? nodeType = aliveNode != null
+                    ? (PlanetResourceType?)aliveNode.ResourceType
+                    : (w.Carry > 0 ? (PlanetResourceType?)w.CarryType : (w.HasLastGatherPos ? (PlanetResourceType?)w.LastGatherType : null));
+                if (w.Order.Type == SquadOrderType.ReturnCargo && w.Carry > 0)
+                    nodeType = w.CarryType;
                 if (nodeType == PlanetResourceType.Metals) onMetal++;
                 else if (nodeType == PlanetResourceType.OrganicMatter) onOrganic++;
             }
@@ -437,7 +442,9 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void TrainArmy()
         {
-            foreach (var b in Mine(e => e.IsCompleteBuilding && e.Building.Trains.Length > 0 && !e.Building.IsMain))
+            foreach (var b in Mine(e => e.IsCompleteBuilding && e.Building.Trains.Length > 0 && !e.Building.IsMain
+                && e.DefId != SquadConquestCatalog.VoidMineExtractor
+                && e.Building.StructureBranch != SquadStructureBranch.MineRefinery))
             {
                 if (b.Production.Count >= 2) continue;
                 string pick = PickUnit(b);
@@ -682,8 +689,16 @@ namespace PlanetDiscover.Core.SquadBattle
                             || (u.Order.Type == SquadOrderType.AttackMove && Vec2.Distance(u.Order.Point, enemyBase.Pos) > 14f))
                             ids.Add(u.Id);
                     foreach (var h in castableHeroes)
-                        if (h.Hp01 >= 0.45f && h.Order.Type == SquadOrderType.None)
+                    {
+                        if (h.Hp01 < 0.45f || h.IsDefendingStance) continue;
+                        bool joinWave = h.Order.Type == SquadOrderType.None
+                            || h.Order.Type == SquadOrderType.Stop
+                            || h.Order.Type == SquadOrderType.LanePush
+                            || h.Order.Type == SquadOrderType.Move
+                            || (h.Order.Type == SquadOrderType.AttackMove && Vec2.Distance(h.Order.Point, enemyBase.Pos) > 14f);
+                        if (joinWave)
                             ids.Add(h.Id);
+                    }
                     if (ids.Count > 0) _sim.IssueGroupOrder(ids, SquadOrder.AttackMove(enemyBase.Pos));
                     return;
                 }

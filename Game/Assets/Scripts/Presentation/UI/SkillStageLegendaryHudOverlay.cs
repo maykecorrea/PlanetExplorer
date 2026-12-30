@@ -38,15 +38,56 @@ namespace PlanetDiscover.Presentation.UI
         private float _edgePulse;
         private ActiveSkillStageSnapshot _renderSnap;
 
+        private VisualElement _cachedSpaceHostRoot;
+        private VisualElement _cachedSpaceHudRoot;
+        private VisualElement _cachedStoryUxRoot;
+        private VisualElement _cachedStoryHudWrap;
+        private VisualElement _cachedStoryHudCard;
+        private VisualElement _cachedCosmicStrip;
+        private VisualElement _cachedAutopilotPill;
+        private VisualElement _cachedBossBar;
+        private VisualElement _cachedKillHudModal;
+        private VisualElement _cachedWarningPill;
+        private int _lastSpaceHudChildCount = -1;
+        private float _nextSpaceHostLookupTime;
+
         private const float BannerWidthPx = 500f;
         private const float BannerHeightPx = 93f;
         private const float SocketCenterX = 84f;   // 241 / 1440 * 500
         private const float SocketCenterY = 46.5f; // 134 / 268 * 93
+        private const float SpaceStoryFallbackBottomPx = 264f;
+        private const float SpaceTopObstacleGapPx = 12f;
+        private const float SpaceNonLegendaryMaxTopPx = 365f;
+        private const float SpaceLegendaryMaxTopPx = 385f;
+
+        public static bool IsBannerVisible { get; private set; }
+        public static float ActiveBannerBottomPx { get; private set; }
 
         public static float ComputeBannerTopPx(bool targetHeaderVisible, float targetHeaderBottomY)
         {
             if (!targetHeaderVisible) return 18f;
             return Mathf.Max(92f, targetHeaderBottomY + 8f);
+        }
+
+        public static float ComputeBannerTopPx(
+            bool targetHeaderVisible,
+            float targetHeaderBottomY,
+            bool spaceStoryHudVisible,
+            float spaceTopObstacleBottomY = 0f)
+        {
+            float top = ComputeBannerTopPx(targetHeaderVisible, targetHeaderBottomY);
+            if (spaceStoryHudVisible)
+            {
+                float storyClearTop = Mathf.Max(
+                    SpaceStoryFallbackBottomPx + SpaceTopObstacleGapPx,
+                    spaceTopObstacleBottomY + SpaceTopObstacleGapPx);
+                top = Mathf.Max(top, storyClearTop);
+            }
+            else if (spaceTopObstacleBottomY > 0f)
+            {
+                top = Mathf.Max(top, spaceTopObstacleBottomY + SpaceTopObstacleGapPx);
+            }
+            return top;
         }
 
         public static SkillStageLegendaryHudOverlay EnsureMounted(Transform parentHint = null)
@@ -63,6 +104,8 @@ namespace PlanetDiscover.Presentation.UI
         private static void ResetStatic()
         {
             _instance = null;
+            IsBannerVisible = false;
+            ActiveBannerBottomPx = 0f;
         }
 
         private void Awake()
@@ -81,7 +124,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
-            if (_instance == this) _instance = null;
+            if (_instance == this)
+            {
+                _instance = null;
+                IsBannerVisible = false;
+                ActiveBannerBottomPx = 0f;
+            }
             if (_ownedPanelSettings != null)
             {
                 if (Application.isPlaying) Destroy(_ownedPanelSettings);
@@ -278,6 +326,8 @@ namespace PlanetDiscover.Presentation.UI
                     _bannerCard.style.display = DisplayStyle.None;
                     _edgeFractureLayer.style.display = DisplayStyle.None;
                 }
+                IsBannerVisible = false;
+                ActiveBannerBottomPx = 0f;
                 return;
             }
 
@@ -285,16 +335,38 @@ namespace PlanetDiscover.Presentation.UI
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             bool leg = snap.IsAscendedLegendary;
 
+            ProbeSpaceTopHudClearance(out bool storyHudVisible, out float spaceTopObstacleBottomY);
+            float bannerTopPx = ComputeBannerTopPx(
+                CombatTargetHeaderHud.AnyHeaderVisible,
+                CombatTargetHeaderHud.ActiveHeaderBottomReferenceY,
+                storyHudVisible,
+                spaceTopObstacleBottomY);
+
             // Fade suave de entrada e saída
             float u = Mathf.Clamp01(snap.TotalProgress01);
             float fade = u < 0.08f ? (u / 0.08f) : (u > 0.88f ? (1f - u) / 0.12f : 1f);
             fade = Mathf.Clamp01(fade);
 
+            // Se ATO I + banners de combate empilharem demais no topo central, evita invadir a mira com banner rotineiro
+            if (storyHudVisible && !leg && bannerTopPx > SpaceNonLegendaryMaxTopPx)
+            {
+                if (_bannerCard.style.display != DisplayStyle.None)
+                    _bannerCard.style.display = DisplayStyle.None;
+                if (_edgeFractureLayer.style.display != DisplayStyle.None)
+                    _edgeFractureLayer.style.display = DisplayStyle.None;
+                IsBannerVisible = false;
+                ActiveBannerBottomPx = 0f;
+                return;
+            }
+
+            if (storyHudVisible && leg && bannerTopPx > SpaceLegendaryMaxTopPx)
+                bannerTopPx = SpaceLegendaryMaxTopPx;
+
             _bannerCard.style.display = DisplayStyle.Flex;
             _bannerCard.style.opacity = fade;
-            _bannerCard.style.top = ComputeBannerTopPx(
-                CombatTargetHeaderHud.AnyHeaderVisible,
-                CombatTargetHeaderHud.ActiveHeaderBottomReferenceY);
+            _bannerCard.style.top = bannerTopPx;
+            IsBannerVisible = fade > 0.02f;
+            ActiveBannerBottomPx = IsBannerVisible ? (bannerTopPx + BannerHeightPx) : 0f;
 
             Color accent = leg
                 ? ParseColor(snap.AccentColorHex, new Color(1f, 0.84f, 0.36f))
@@ -392,6 +464,150 @@ namespace PlanetDiscover.Presentation.UI
             p.LineTo(new Vector2(ox + dx * sx * 0.34f, oy + dy * sy * 0.75f));
             p.LineTo(new Vector2(ox + dx * sx * 0.58f, oy + dy * sy * 0.96f));
             p.Stroke();
+        }
+
+        private void ProbeSpaceTopHudClearance(out bool storyHudVisible, out float topObstacleBottomY)
+        {
+            storyHudVisible = false;
+            topObstacleBottomY = 0f;
+
+            EnsureSpaceHudRefs();
+            if (_cachedSpaceHudRoot == null || !IsElementVisibleInHierarchy(_cachedSpaceHudRoot, _cachedSpaceHostRoot))
+                return;
+
+            float rootTopY = float.IsNaN(_cachedSpaceHudRoot.worldBound.yMin) ? 0f : _cachedSpaceHudRoot.worldBound.yMin;
+            storyHudVisible = _cachedStoryHudWrap != null
+                && _cachedStoryHudWrap.style.display != DisplayStyle.None
+                && (_cachedStoryUxRoot == null || _cachedStoryUxRoot.style.display != DisplayStyle.None)
+                && IsElementVisibleInHierarchy(_cachedStoryHudWrap, _cachedSpaceHudRoot);
+
+            float ownPanelH = _root != null ? _root.resolvedStyle.height : float.NaN;
+            if (storyHudVisible)
+            {
+                float storyBottom = MeasureElementBottomY(_cachedStoryHudCard, _cachedSpaceHudRoot, rootTopY, ownPanelH);
+                if (storyBottom <= 0f)
+                    storyBottom = MeasureElementBottomY(_cachedStoryHudWrap, _cachedSpaceHudRoot, rootTopY, ownPanelH);
+                topObstacleBottomY = Mathf.Max(topObstacleBottomY, storyBottom > 0f ? storyBottom : SpaceStoryFallbackBottomPx);
+            }
+
+            AccumulateElementBottomY(_cachedCosmicStrip, _cachedSpaceHudRoot, rootTopY, ownPanelH, ref topObstacleBottomY);
+            AccumulateElementBottomY(_cachedAutopilotPill, _cachedSpaceHudRoot, rootTopY, ownPanelH, ref topObstacleBottomY);
+            AccumulateElementBottomY(_cachedBossBar, _cachedSpaceHudRoot, rootTopY, ownPanelH, ref topObstacleBottomY);
+            AccumulateElementBottomY(_cachedKillHudModal, _cachedSpaceHudRoot, rootTopY, ownPanelH, ref topObstacleBottomY);
+            AccumulateElementBottomY(_cachedWarningPill, _cachedSpaceHudRoot, rootTopY, ownPanelH, ref topObstacleBottomY);
+        }
+
+        private void EnsureSpaceHudRefs()
+        {
+            if (_cachedSpaceHostRoot == null || _cachedSpaceHostRoot.panel == null)
+            {
+                if (Time.unscaledTime < _nextSpaceHostLookupTime)
+                    return;
+                _nextSpaceHostLookupTime = Time.unscaledTime + 0.5f;
+
+                var uiMgr = FindFirstObjectByType<UIThemeAndPanelManager>();
+                _cachedSpaceHostRoot = uiMgr != null ? uiMgr.Root : null;
+                if (_cachedSpaceHostRoot == null)
+                {
+                    var standaloneGo = GameObject.Find("SpaceFlightHud_UIDoc");
+                    var standaloneDoc = standaloneGo != null ? standaloneGo.GetComponent<UIDocument>() : null;
+                    _cachedSpaceHostRoot = standaloneDoc != null ? standaloneDoc.rootVisualElement : null;
+                }
+                _cachedSpaceHudRoot = null;
+                _lastSpaceHudChildCount = -1;
+            }
+
+            if (_cachedSpaceHostRoot == null)
+            {
+                ClearSpaceHudRefs();
+                return;
+            }
+
+            if (_cachedSpaceHudRoot == null || _cachedSpaceHudRoot.parent != _cachedSpaceHostRoot)
+            {
+                _cachedSpaceHudRoot = _cachedSpaceHostRoot.Q("space_flight_hud_root");
+                _lastSpaceHudChildCount = -1;
+            }
+
+            if (_cachedSpaceHudRoot == null)
+            {
+                ClearSpaceHudRefs();
+                return;
+            }
+
+            if (_cachedSpaceHudRoot.childCount == _lastSpaceHudChildCount)
+                return;
+
+            _lastSpaceHudChildCount = _cachedSpaceHudRoot.childCount;
+            _cachedStoryUxRoot = _cachedSpaceHudRoot.Q("ArmadaUniqueSkillUxRoot");
+            _cachedStoryHudWrap = _cachedStoryUxRoot?.Q(className: "story-hud-wrap");
+            _cachedStoryHudCard = _cachedStoryHudWrap?.Q(className: "story-hud-card");
+            _cachedCosmicStrip = _cachedSpaceHudRoot.Q("CosmicActTacticalStrip");
+            _cachedAutopilotPill = _cachedSpaceHudRoot.Q("SpaceAutopilotPill");
+            _cachedBossBar = _cachedSpaceHudRoot.Q("SpaceOrbitalBossBar");
+            _cachedKillHudModal = _cachedSpaceHudRoot.Q("SpaceHardcoreKillHudModal");
+            _cachedWarningPill = _cachedSpaceHudRoot.Q("SpaceWarningPill");
+        }
+
+        private void ClearSpaceHudRefs()
+        {
+            _cachedSpaceHudRoot = null;
+            _cachedStoryUxRoot = null;
+            _cachedStoryHudWrap = null;
+            _cachedStoryHudCard = null;
+            _cachedCosmicStrip = null;
+            _cachedAutopilotPill = null;
+            _cachedBossBar = null;
+            _cachedKillHudModal = null;
+            _cachedWarningPill = null;
+            _lastSpaceHudChildCount = -1;
+        }
+
+        private static bool IsElementVisibleInHierarchy(VisualElement el, VisualElement stopAt)
+        {
+            VisualElement cur = el;
+            while (cur != null)
+            {
+                if (cur.style.display == DisplayStyle.None)
+                    return false;
+                if (cur.panel != null && cur.resolvedStyle.display == DisplayStyle.None)
+                    return false;
+                if (cur == stopAt)
+                    break;
+                cur = cur.parent;
+            }
+            return true;
+        }
+
+        private static void AccumulateElementBottomY(
+            VisualElement el,
+            VisualElement spaceRoot,
+            float rootTopY,
+            float ownPanelH,
+            ref float maxBottomY)
+        {
+            if (el == null || !IsElementVisibleInHierarchy(el, spaceRoot)) return;
+            float bottom = MeasureElementBottomY(el, spaceRoot, rootTopY, ownPanelH);
+            if (bottom > maxBottomY)
+                maxBottomY = bottom;
+        }
+
+        private static float MeasureElementBottomY(
+            VisualElement el,
+            VisualElement spaceRoot,
+            float rootTopY,
+            float ownPanelH)
+        {
+            if (el == null || el.panel == null) return 0f;
+            Rect wb = el.worldBound;
+            if (float.IsNaN(wb.yMax) || float.IsNaN(wb.height) || wb.height < 8f) return 0f;
+            float bottom = wb.yMax - rootTopY;
+            if (bottom <= 0f) return 0f;
+
+            float spacePanelH = spaceRoot.resolvedStyle.height;
+            if (!float.IsNaN(ownPanelH) && ownPanelH > 200f && !float.IsNaN(spacePanelH) && spacePanelH > 200f)
+                return bottom * (ownPanelH / spacePanelH);
+            return bottom;
         }
 
         private static Color ParseColor(string hex, Color fallback)

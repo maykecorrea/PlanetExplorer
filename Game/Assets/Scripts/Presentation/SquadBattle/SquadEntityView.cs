@@ -184,6 +184,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private int _attackComboStep;
         private float _lastAttackEventTime = -999f;
         private bool _guardStanceActive;
+        private bool _guardStanceUsesLoopClip;
         private string _equippedWeaponPath;
         private string _humanoidProfileId;
         private float _rangedAttackRange;
@@ -475,14 +476,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             {
                                 _anim.UseUnscaledTime = true;
                                 _anim.SetFootPlantingEnabled(false);
-                                _anim.SetCombatStance(true, playTransitionAnim: false);
-                                _anim.SetCombatReadyIdle(true);
                                 _weaponCtrl = TryAttachHumanoidWeapons(m, animator, _humanoidProfileId);
-                                if (_weaponCtrl != null)
-                                {
-                                    _anim.SetCombatStance(true, playTransitionAnim: false);
-                                    _anim.SetCombatReadyIdle(true);
-                                }
+                                if (_weaponCtrl != null && _anim.ActiveWeaponPreset != null)
+                                    _anim.ApplyWeaponMotionStyle(_anim.ActiveWeaponStyle, refreshCurrentClip: false);
+                                _anim.SetCombatStance(true, playTransitionAnim: false, forceRefresh: true);
+                                _anim.SetCombatReadyIdle(true);
                             }
                         }
                         else
@@ -1380,6 +1378,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void TriggerAttack(SquadEntity e)
         {
             _guardStanceActive = false;
+            _guardStanceUsesLoopClip = false;
             _attackKick = 1f;
             float atkDur = Mathf.Clamp(e != null && e.Unit != null ? e.Unit.AttackCooldown * 0.78f : 0.85f, 0.38f, 1.2f);
             if (_planetaryAnim != null)
@@ -1474,7 +1473,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _anim.TriggerActionAnimation(meleeState, atkDur);
         }
 
-        public void TriggerHitReaction(bool isBlocked)
+        public void TriggerHitReaction(bool isBlocked) => TriggerHitReaction(isBlocked, null);
+
+        public void TriggerHitReaction(bool isBlocked, Vector3? attackerWorldPos)
         {
             if (IsDying) return;
             _hitFlashTimer = isBlocked ? 0.14f : 0.22f;
@@ -1484,26 +1485,36 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (isBlocked)
             {
+                if (_anim.IsActionCommitted) return;
                 _guardStanceActive = false;
+                _guardStanceUsesLoopClip = false;
                 _hitReactCooldown = 0.28f;
                 _anim.TriggerActionAnimation(HeroMotionState.BlockReactLarge, 0.45f);
                 return;
             }
 
             if (_hitReactCooldown <= 0f
+                && !_anim.IsActionCommitted
                 && _anim.CurrentState != HeroMotionState.Dying
                 && _anim.CurrentState != HeroMotionState.MagicCast1
                 && _anim.CurrentState != HeroMotionState.MagicHeal)
             {
-                _guardStanceActive = false;
-                _hitReactCooldown = 0.55f;
-                _anim.TriggerDirectionalHit(transform.position + transform.forward * 2f);
+                Vector3 hitFromPos = attackerWorldPos.HasValue
+                    ? attackerWorldPos.Value
+                    : (transform.position + transform.forward * 2f);
+                if (_anim.TriggerTimedHitReact(hitFromPos, 0.42f))
+                {
+                    _guardStanceActive = false;
+                    _guardStanceUsesLoopClip = false;
+                    _hitReactCooldown = 0.55f;
+                }
             }
         }
 
         public void TriggerCast(string skillId, Vector3 at)
         {
             _guardStanceActive = false;
+            _guardStanceUsesLoopClip = false;
             _attackKick = 1f;
             if (_planetaryAnim != null)
             {
@@ -1528,6 +1539,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _dyingTimer = 0f;
             _hitFlashTimer = 0f;
             _guardStanceActive = false;
+            _guardStanceUsesLoopClip = false;
             SetSelected(false);
             if (_teamGlow != null) _teamGlow.SetActive(false);
             ApplyHelperQuadVisibility();
@@ -1616,17 +1628,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         && speed <= 0.25f && e.AttackAnimTimer <= 0f;
                     if (wantsGuardIdle)
                     {
-                        if (_anim.ActionOverrideRemaining <= 0f && !_guardStanceActive)
+                        if (_anim.ActionOverrideRemaining <= 0f && (!_guardStanceActive || !_guardStanceUsesLoopClip))
                         {
                             string blockClip = ResolveBlockIdleClipName();
-                            if (!_anim.PlayCombatIdleClip(blockClip, 0.16f))
+                            if (_anim.PlayCombatIdleClip(blockClip, 0.16f))
+                            {
+                                _guardStanceActive = true;
+                                _guardStanceUsesLoopClip = true;
+                            }
+                            else
+                            {
                                 _anim.TriggerActionAnimation(HeroMotionState.BlockIdle, 1.8f);
-                            _guardStanceActive = true;
+                                _guardStanceActive = true;
+                                _guardStanceUsesLoopClip = false;
+                            }
                         }
                     }
                     else
                     {
                         _guardStanceActive = false;
+                        _guardStanceUsesLoopClip = false;
                         _anim.SetCombatStance(true, playTransitionAnim: false);
                         _anim.SetCombatReadyIdle(true);
                         _anim.UpdateArenaCombatLocomotion(worldVel, currentYaw, 0f, dt);

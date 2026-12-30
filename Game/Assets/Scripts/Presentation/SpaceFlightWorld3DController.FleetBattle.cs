@@ -531,6 +531,17 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private float GetHostileFleetMineHitRadius(int index)
+        {
+            if (index >= 0 && index < _fleetShipMetas.Count && _fleetShipMetas[index] != null)
+            {
+                float r = _fleetShipMetas[index].VisualRadius;
+                if (!float.IsNaN(r) && !float.IsInfinity(r) && r > 0f)
+                    return r;
+            }
+            return 4.0f;
+        }
+
         internal bool TryGetNearestHostileFleetEdgeDistance(Vector3 worldPos, out float edgeDist, out Vector3 nearestWorldPos)
         {
             edgeDist = float.MaxValue;
@@ -545,7 +556,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
                 Vector3 agentWorld = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
-                float visualRadius = i < _fleetShipMetas.Count && _fleetShipMetas[i] != null ? _fleetShipMetas[i].VisualRadius : 4.0f;
+                float visualRadius = GetHostileFleetMineHitRadius(i);
                 float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(worldPos, agentWorld), visualRadius);
                 if (edge < edgeDist)
                 {
@@ -571,13 +582,13 @@ namespace PlanetDiscover.Presentation
             {
                 if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
                 Vector3 agentWorld = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
-                float visualRadius = i < _fleetShipMetas.Count && _fleetShipMetas[i] != null ? _fleetShipMetas[i].VisualRadius : 4.0f;
+                float visualRadius = GetHostileFleetMineHitRadius(i);
                 float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(centerW, agentWorld), visualRadius);
                 if (edge > radius) continue;
 
                 float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edge, radius, out bool isCrit);
                 bool aliveBefore = agents[i].Alive != 0;
-                DamageSingleHostileFleetAgent(i, baseDamage * falloff, isCrit, fromPlayer: true);
+                DamageSingleHostileFleetAgent(i, baseDamage * falloff, isCrit, fromPlayer: true, applyCritMultiplier: true);
                 hitCount++;
                 if (aliveBefore && _fleetEngine.CurrentAgents[i].Alive == 0)
                     killedCount++;
@@ -623,13 +634,17 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
-        private void DamageSingleHostileFleetAgent(int index, float damage, bool isCrit = false, bool fromPlayer = true, bool triggerRecentHit = true)
+        private void DamageSingleHostileFleetAgent(int index, float damage, bool isCrit = false, bool fromPlayer = true, bool triggerRecentHit = true, bool applyCritMultiplier = false)
         {
             if (_fleetEngine == null || index < 0 || index >= _fleetEngine.AgentCount) return;
+            float safeDamage = (float.IsNaN(damage) || float.IsInfinity(damage)) ? 0f : Mathf.Max(0f, damage);
+            // Callers like lasers/missiles/beams already scale crit damage; ramming passes exact HP ratio; mines set applyCritMultiplier = true.
+            if (isCrit && applyCritMultiplier && safeDamage > 0f)
+                safeDamage *= SpaceCosmicMineRules.CritDamageMultiplier;
             var agents = _fleetEngine.CurrentAgents;
             Vector3 wp = SpaceOriginOffset + new Vector3(agents[index].Position.X, agents[index].Position.Y, agents[index].Position.Z);
             bool wasPlayerTagged = _fleetEngine.WasRecentlyTaggedByPlayer(index);
-            if (_fleetEngine.DamageAgent(index, damage, out bool killed))
+            if (_fleetEngine.DamageAgent(index, safeDamage, out bool killed))
             {
                 FleetShipRuntimeMeta meta = index < _fleetShipMetas.Count ? _fleetShipMetas[index] : null;
                 bool isBoss = meta != null && meta.IsBoss;
@@ -641,7 +656,7 @@ namespace PlanetDiscover.Presentation
                         HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
                         HitMarkerTimer = killed ? 0.36f : 0.20f;
                     }
-                    PushDamagePopup(wp + Vector3.up * 2.2f, isCrit ? $"{damage:0}!" : $"{damage:0}", isCrit ? new Color(1.00f, 0.86f, 0.26f) : new Color(0.45f, 0.94f, 1.00f), isCrit, isBig: isBoss || isCrit);
+                    PushDamagePopup(wp + Vector3.up * 2.2f, isCrit ? $"{safeDamage:0}!" : $"{safeDamage:0}", isCrit ? new Color(1.00f, 0.86f, 0.26f) : new Color(0.45f, 0.94f, 1.00f), isCrit, isBig: isBoss || isCrit);
                 }
 
                 if (killed)

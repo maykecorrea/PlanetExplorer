@@ -51,7 +51,7 @@ namespace PlanetDiscover.Core.Cosmos
         public const float DefaultMaxAcquireRangeMeters = 780f;
         public const float DefaultMaxMaintainRangeMeters = 960f;
         public const float DefaultAcquireMinCos = 0.72f;
-        public const float DefaultMaintainMinCos = 0.25f;
+        public const float DefaultMaintainMinCos = 0.45f;
         public const float DefaultLossGraceSec = 0.35f;
 
         public float AcquireDurationSec { get; set; } = DefaultAcquireDurationSec;
@@ -92,6 +92,14 @@ namespace PlanetDiscover.Core.Cosmos
             Progress01 = 0f;
             HoldTimeRemaining = 0f;
             LossGraceRemaining = 0f;
+        }
+
+        /// <summary>
+        /// Indica se o seeker pode iniciar ou manter aquisicao de travamento dado o estado termico e municao pronta.
+        /// </summary>
+        public static bool ShouldAllowMissileLockAcquisition(bool isOverloaded, int readyShots)
+        {
+            return !isOverloaded && readyShots > 0;
         }
 
         public bool Tick(
@@ -183,7 +191,7 @@ namespace PlanetDiscover.Core.Cosmos
                         TargetKind = candidateKind;
                         TargetId = candidateId ?? string.Empty;
                         TargetIndex = candidateIndex;
-                        Progress01 = 0f;
+                        Progress01 = Clamp01(dt / safeAcquireDuration);
                         HoldTimeRemaining = 0f;
                         LossGraceRemaining = DefaultLossGraceSec;
                     }

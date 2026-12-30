@@ -253,7 +253,7 @@ namespace PlanetDiscover.Core.SquadBattle
         private void CheckStep2Completion()
         {
             if (Step != TerraNovaTutorialStep.Step2_BuildMinersAndGather) return;
-            if (MinersQueuedInStep >= 1 && MineralsDeliveredInStep > 0 && OrganicDeliveredInStep > 0)
+            if (MinersQueuedInStep >= 1 && MineralsDeliveredInStep > 0 && MetalsDeliveredInStep > 0 && OrganicDeliveredInStep > 0)
                 AdvanceTo(TerraNovaTutorialStep.Step3_TrainSoldiers);
         }
 

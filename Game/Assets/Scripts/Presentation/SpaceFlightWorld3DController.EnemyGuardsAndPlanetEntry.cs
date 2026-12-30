@@ -527,10 +527,15 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            if (skill == MothershipSkillId.CosmicMine && PlayerCapMineCount >= MaxActiveCosmicMines)
+            if (skill == MothershipSkillId.CosmicMine)
             {
-                DetonateAllActiveMinesRemotely();
-                return true;
+                if (_shipRoot == null || _worldRoot == null)
+                    return false;
+                if (PlayerCapMineCount >= MaxActiveCosmicMines)
+                {
+                    DetonateAllActiveMinesRemotely();
+                    return true;
+                }
             }
 
             SyncMothershipStatsToPhysics(refillVitals: false);
@@ -607,10 +612,6 @@ namespace PlanetDiscover.Presentation
                 SpawnStarFlash(ventPos, new Color(1.00f, 0.28f, 0.14f), 4.2f, 0.30f, lightIntensity: 5.5f);
                 SpawnSpaceShockwaveRing(ventPos, st.rotation, new Color(1.00f, 0.24f, 0.16f), 0.7f, 6.2f, 0.36f);
                 SpawnSparkBurst(ventPos, new Color(1.00f, 0.44f, 0.16f), 20, speed: 16f);
-                PushDamagePopup(st.position + Vector3.up * 2.6f,
-                    TLocal($"SOBRECARGA: {SpaceWeaponChargeBank.WeaponNamePt(skill).ToUpperInvariant()}!",
-                           $"OVERLOAD: {SpaceWeaponChargeBank.WeaponNameEn(skill).ToUpperInvariant()}!"),
-                    new Color(1.00f, 0.28f, 0.22f), isCrit: false, isBig: true);
             }
             _lowEnergyToastCooldown = 1.4f;
             if (!string.IsNullOrEmpty(overloadMessage))
@@ -1381,14 +1382,14 @@ namespace PlanetDiscover.Presentation
                 missileKeyHeld = kb != null && keysAllowed && !shiftHeld && (kb.digit2Key.isPressed || kb.numpad2Key.isPressed);
                 missileKeyReleased = kb != null && (kb.digit2Key.wasReleasedThisFrame || kb.numpad2Key.wasReleasedThisFrame);
 
-                // [7] Minas Cósmicas: toque ou segure para soltar até 7 seguidas (14,3% cada)
-                bool minePressed = kb != null && keysAllowed && !shiftHeld && (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame);
-                bool mineHeld = kb != null && keysAllowed && !shiftHeld && (kb.digit7Key.isPressed || kb.numpad7Key.isPressed);
+                // [7] Minas Cósmicas: toque ou segure para soltar até 7 seguidas (14,3% cada; Shift+1..6 são exclusivas das Skills Únicas)
+                bool minePressed = kb != null && keysAllowed && (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame);
+                bool mineHeld = kb != null && keysAllowed && (kb.digit7Key.isPressed || kb.numpad7Key.isPressed);
                 if (minePressed)
                 {
                     TriggerShipSkill(MothershipSkillId.CosmicMine);
                 }
-                else if (mineHeld && PlayerCapMineCount < MaxActiveCosmicMines && CombatState.WeaponCharges.CanFire(MothershipSkillId.CosmicMine, out _, out _))
+                else if (mineHeld && PlayerCapMineCount < MaxActiveCosmicMines && CombatState.WeaponCharges.CanFirePeek(MothershipSkillId.CosmicMine, out _, out _))
                 {
                     TriggerShipSkill(MothershipSkillId.CosmicMine);
                 }
@@ -2503,8 +2504,10 @@ namespace PlanetDiscover.Presentation
             int explicitSmIdx = -1;
             int explicitFleetIdx = -1;
 
+            SpaceMissileLockState missileLock = CombatState?.MissileLock;
+            bool hasConfirmedMissileLock = missileLock != null && missileLock.IsLocked;
             bool hasUnifiedTarget = ResolveUnifiedMissileDestination(out missileTarget, out explicitSmIdx, out explicitFleetIdx);
-            if (!hasUnifiedTarget)
+            if (!hasUnifiedTarget && !hasConfirmedMissileLock)
             {
                 if (AiAimAssistEnabled && TryFindAiAimAssistTarget(300f, 0.80f, out EnemyGuardShip assistEnemy, out _, out _))
                     missileTarget = assistEnemy;
@@ -3952,6 +3955,8 @@ namespace PlanetDiscover.Presentation
             bool aliveBefore = g.IsAlive;
 
             float safeDamage = (float.IsNaN(damage) || float.IsInfinity(damage)) ? 0f : Mathf.Max(0f, damage);
+            if (isCrit && safeDamage > 0f)
+                safeDamage *= SpaceCosmicMineRules.CritDamageMultiplier;
             g.IsChasing = true;
             g.ShieldRegenDelay = 4.5f;
 

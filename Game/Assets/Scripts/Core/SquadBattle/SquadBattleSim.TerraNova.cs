@@ -79,6 +79,17 @@ namespace PlanetDiscover.Core.SquadBattle
             if (main.UnderConstruction)
             {
                 int pct = (int)Math.Round(Math.Max(0f, Math.Min(1f, main.BuildProgress)) * 100f);
+                if (!HasWorkerBuildingOrRepairing(faction, main))
+                {
+                    var helper = FindBestBuilderWorker(faction, main.Pos);
+                    if (helper != null && OrderRepair(new[] { helper.Id }, main.Id, queue: false) == SquadCommandResult.Ok)
+                    {
+                        feedback = LocalizationCatalog.T(
+                            $"Base Principal em construção ({pct}%) - coletor enviado para acelerar a obra!",
+                            $"Main Base under construction ({pct}%) - collector dispatched to speed it up!");
+                        return false;
+                    }
+                }
                 feedback = LocalizationCatalog.T(
                     $"Base Principal em construção ({pct}%).",
                     $"Main Base under construction ({pct}%).");
@@ -283,13 +294,46 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             if (completedMain == null)
             {
-                feedback = LocalizationCatalog.T(
-                    "Base Principal ainda está em construção.",
-                    "Main Base is still under construction.");
+                int pct = (int)Math.Round(Math.Max(0f, Math.Min(1f, anyMain.BuildProgress)) * 100f);
+                if (HasWorkerBuildingOrRepairing(faction, anyMain))
+                {
+                    feedback = LocalizationCatalog.T(
+                        $"Base Principal em construção ({pct}%) - aguarde finalizar para treinar o Minerador.",
+                        $"Main Base is under construction ({pct}%) - wait for completion to train a Miner.");
+                }
+                else
+                {
+                    var helper = FindBestBuilderWorker(faction, anyMain.Pos);
+                    if (helper != null && OrderRepair(new[] { helper.Id }, anyMain.Id, queue: false) == SquadCommandResult.Ok)
+                    {
+                        feedback = LocalizationCatalog.T(
+                            $"Base Principal em construção ({pct}%) - coletor enviado para acelerar a obra! Treine o Minerador ao concluir.",
+                            $"Main Base is under construction ({pct}%) - collector dispatched to speed up construction! Train a Miner once finished.");
+                    }
+                    else
+                    {
+                        feedback = LocalizationCatalog.T(
+                            $"Base Principal em construção ({pct}%) - aguarde finalizar para treinar o Minerador.",
+                            $"Main Base is under construction ({pct}%) - wait for completion to train a Miner.");
+                    }
+                }
                 return false;
             }
 
             feedback = LocalizeCommandResult(bestResult);
+            return false;
+        }
+
+        private bool HasWorkerBuildingOrRepairing(SquadFaction faction, SquadEntity building)
+        {
+            if (building == null) return false;
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var w = Entities[i];
+                if (!w.Alive || w.Faction != faction || !w.IsWorker) continue;
+                if (w.Order.Type == SquadOrderType.Build && w.Order.BuildingId == building.DefId) return true;
+                if (w.Order.Type == SquadOrderType.Repair && w.Order.TargetId == building.Id) return true;
+            }
             return false;
         }
 
@@ -682,6 +726,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private static void CancelOrdersForManualMove(SquadEntity h)
         {
+            if (h == null) return;
+            h.IsDefendingStance = false;
             switch (h.Order.Type)
             {
                 case SquadOrderType.Move:

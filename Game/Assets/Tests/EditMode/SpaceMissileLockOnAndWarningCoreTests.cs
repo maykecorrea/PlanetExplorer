@@ -452,7 +452,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void MissileLock_SwitchingCandidateWhileAcquiring_ResetsProgressToZero()
+        public void MissileLock_SwitchingCandidateWhileAcquiring_PreservesFrameDtProgress()
         {
             var lockState = new SpaceMissileLockState();
             lockState.Tick(
@@ -490,7 +490,18 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(SpaceMissileTargetKind.SpaceMonster, lockState.TargetKind);
             Assert.AreEqual("monster_b", lockState.TargetId);
             Assert.AreEqual(2, lockState.TargetIndex);
-            Assert.AreEqual(0f, lockState.Progress01, 0.0001f);
+            Assert.AreEqual(0.15f / 0.95f, lockState.Progress01, 0.0001f);
+        }
+
+        [Test]
+        public void MissileLock_ShouldAllowMissileLockAcquisition_RespectsOverloadAndAmmo()
+        {
+            Assert.IsTrue(SpaceMissileLockState.ShouldAllowMissileLockAcquisition(isOverloaded: false, readyShots: 1));
+            Assert.IsTrue(SpaceMissileLockState.ShouldAllowMissileLockAcquisition(isOverloaded: false, readyShots: 5));
+            Assert.IsFalse(SpaceMissileLockState.ShouldAllowMissileLockAcquisition(isOverloaded: true, readyShots: 5));
+            Assert.IsFalse(SpaceMissileLockState.ShouldAllowMissileLockAcquisition(isOverloaded: true, readyShots: 0));
+            Assert.IsFalse(SpaceMissileLockState.ShouldAllowMissileLockAcquisition(isOverloaded: false, readyShots: 0));
+            Assert.IsFalse(SpaceMissileLockState.ShouldAllowMissileLockAcquisition(isOverloaded: false, readyShots: -1));
         }
 
         [Test]
