@@ -7,11 +7,13 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.FendaDestrocos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -288,6 +290,9 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 fb.transform.position = spawnPos + Vector3.up;
                 _heroActor = fb.transform;
             }
+
+            if (_heroActor != null)
+                HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, "Scene_FendaDestrocos");
         }
 
         private void ApplySavedWorldVisualState()
@@ -505,6 +510,17 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         private bool TryStepFendaCandidate(Vector3 cur, float candX, float candZ, out float nextY)
         {
             if (IsFendaAirlockBlocked(cur, candX, candZ)) { nextY = _floorY; return false; }
+            bool isFlying = _session != null && _session.IsMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+            if (isFlying)
+            {
+                float maxBound = FendaDestrocosWorldData.HalfExtentMeters;
+                if (Mathf.Abs(candX) > maxBound || Mathf.Abs(candZ) > maxBound) { nextY = _floorY; return false; }
+                float sampledY = FendaDestrocosWorldData.SampleWalkableFloorY(candX, candZ, out bool okFly);
+                nextY = okFly
+                    ? (Mathf.Abs(sampledY - _floorY) <= 2.8f ? sampledY : Mathf.MoveTowards(_floorY, sampledY, 0.5f))
+                    : _floorY;
+                return true;
+            }
             nextY = FendaDestrocosWorldData.SampleWalkableFloorY(candX, candZ, out bool ok);
             if (!ok || Mathf.Abs(nextY - _floorY) > 2.8f) return false;
             _heroIgnoreScratch[0] = _heroActor;
@@ -547,10 +563,23 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
             float castMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
             float habitatSpeedMult = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMult * habitatSpeedMult;
+            bool isMounted = _session != null && _session.IsMounted;
+            bool isFlying = isMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+            float mountSpeedOverride = (isMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f)
+                ? _session.ActiveMountSpeedMetersPerSec
+                : 0f;
+            float speed = mountSpeedOverride > 0.01f
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(
+                    isCrouching: false,
+                    isWalking: false,
+                    isSprinting: sprint,
+                    waterMult: 1f,
+                    speedStatMult: 1f,
+                    mountSpeedOverrideMetersPerSec: mountSpeedOverride)
+                : HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMult * habitatSpeedMult;
             Vector3 cur = _heroActor.position;
             FendaDestrocosWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
-            if (!curOk)
+            if (!isFlying && !curOk)
             {
                 _heroIgnoreScratch[0] = _heroActor;
                 if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
@@ -570,7 +599,9 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             {
                 float stepLen = speed * dt;
                 Vector3 desired = cur + wishDir * stepLen;
-                Vector3 next = SlideBodyStep(_heroActor, cur, desired, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
+                Vector3 next = isFlying
+                    ? desired
+                    : SlideBodyStep(_heroActor, cur, desired, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
                 float dx = next.x - cur.x;
                 float dz = next.z - cur.z;
                 if (TryStepFendaCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
@@ -601,7 +632,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
             bool lowGrav = _habitatDirector?.CurrentHabitat != null
                         && _habitatDirector.CurrentHabitat.EnvironmentEffect == HabitatEnvironmentEffect.ZeroGLowGravity;
-            if (_grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
+            if (!isMounted && _grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
             {
                 _jumpVelY = lowGrav ? 7.6f : 6.8f; _grounded = false;
             }
@@ -617,14 +648,14 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             _heroActor.position = cur;
 
             var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
-            if (animCtrl != null)
+            if (!isMounted && animCtrl != null)
                 animCtrl.SetExplorationLocomotion(wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f, sprint, _floorY, dt);
 
             _riftHazardTick -= dt;
             if (_riftHazardTick <= 0f)
             {
                 bool inAnomaly = FendaDestrocosWorldData.IsSurfaceRiftAnomaly(cur.x, cur.z);
-                if (inAnomaly && _floorY < 4.5f && cur.y <= _floorY + 0.65f)
+                if (!isFlying && inAnomaly && _floorY < 4.5f && cur.y <= _floorY + 0.65f)
                 {
                     _riftHazardTick = 1.25f;
                     ApplyDamageToHero(Mathf.Max(26, _heroUnit != null ? _heroUnit.MaxHp / 22 : 45), "DISTORCAO DE VACUO", DamagePopupKind.Dark);

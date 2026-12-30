@@ -80,6 +80,49 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Calcula a velocidade horizontal efetiva em m/s.
+        /// Quando montado (<paramref name="mountSpeedOverrideMetersPerSec"/> &gt; 0,01 m/s),
+        /// retorna diretamente a velocidade da montaria (sem distorção por postura a pé ou água,
+        /// pois a antigravidade flutua sobre a superfície); caso contrário, delega para
+        /// <see cref="ComputeTargetSpeedMetersPerSec"/>.
+        /// </summary>
+        public static float ComputeEffectiveSpeedMetersPerSec(
+            bool isCrouching,
+            bool isWalking,
+            bool isSprinting,
+            float waterMult,
+            float speedStatMult,
+            float mountSpeedOverrideMetersPerSec)
+        {
+            if (mountSpeedOverrideMetersPerSec > 0.01f)
+                return mountSpeedOverrideMetersPerSec;
+            return ComputeTargetSpeedMetersPerSec(isCrouching, isWalking, isSprinting, waterMult, speedStatMult);
+        }
+
+        /// <summary>
+        /// Converte a velocidade horizontal efetiva (m/s) para unidades de tile/s,
+        /// respeitando o override de montaria quando ativo.
+        /// </summary>
+        public static float ComputeEffectiveSpeedTilesPerSec(
+            float tileSizeMeters,
+            bool isCrouching,
+            bool isWalking,
+            bool isSprinting,
+            float waterMult,
+            float speedStatMult,
+            float mountSpeedOverrideMetersPerSec)
+        {
+            float scale = tileSizeMeters > 0.01f ? tileSizeMeters : TileScaleMeters;
+            return ComputeEffectiveSpeedMetersPerSec(
+                isCrouching,
+                isWalking,
+                isSprinting,
+                waterMult,
+                speedStatMult,
+                mountSpeedOverrideMetersPerSec) / scale;
+        }
+
+        /// <summary>
         /// Projeta a entrada 2D (WASD / analógico esquerdo) no plano horizontal usando o yaw da câmera
         /// (sem depender do transform atrasado por Lerp da câmera — zero deriva lateral ao girar).
         /// </summary>

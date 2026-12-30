@@ -6,10 +6,12 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -325,6 +327,9 @@ namespace PlanetDiscover.Presentation.NoZero
                 fb.transform.position = spawnPos + Vector3.up;
                 _heroActor = fb.transform;
             }
+
+            if (_heroActor != null)
+                HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, "Scene_NoZero");
         }
 
         private void ApplySavedWorldVisualState()
@@ -479,11 +484,25 @@ namespace PlanetDiscover.Presentation.NoZero
             }
         }
 
-        private bool TryStepNoZeroCandidate(Vector3 cur, float candX, float candZ, out float nextFloorY)
+        private bool IsHeroMounted => _session != null && _session.IsMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f;
+        private bool IsHeroFlying => IsHeroMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+
+        private bool TryStepNoZeroCandidate(Vector3 cur, float candX, float candZ, out float nextFloorY, bool isFlying = false)
         {
+            if (Mathf.Abs(candX) > NoZeroWorldData.HalfExtentMeters || Mathf.Abs(candZ) > NoZeroWorldData.HalfExtentMeters)
+            {
+                nextFloorY = _floorY;
+                return false;
+            }
             bool gateBlocked = !_progress.MetronomeGateOpened && NoZeroWorldData.IsCrossingPhaseBarrier(cur.x, cur.z, candX, candZ);
             if (gateBlocked) { nextFloorY = _floorY; return false; }
-            nextFloorY = NoZeroWorldData.SampleWalkableFloorY(candX, candZ, out bool nextWalkable);
+            float sampledY = NoZeroWorldData.SampleWalkableFloorY(candX, candZ, out bool nextWalkable);
+            if (isFlying)
+            {
+                nextFloorY = nextWalkable ? sampledY : _floorY;
+                return true;
+            }
+            nextFloorY = sampledY;
             if (!nextWalkable || Mathf.Abs(nextFloorY - _floorY) > 2.8f) return false;
             _heroIgnoreScratch[0] = _heroActor;
             float sweepY = Mathf.Abs(nextFloorY - _floorY) <= 0.75f ? nextFloorY : _floorY;
@@ -528,39 +547,48 @@ namespace PlanetDiscover.Presentation.NoZero
 
             float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
             float habSpeedMult = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habSpeedMult;
+            bool isMounted = IsHeroMounted;
+            bool isFlying = IsHeroFlying;
+            float speed = isMounted
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, 1f, 1f, _session.ActiveMountSpeedMetersPerSec)
+                : HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habSpeedMult;
             Vector3 cur = _heroActor.position;
-            NoZeroWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
-            if (!curOk)
+            if (!isFlying)
             {
-                _heroIgnoreScratch[0] = _heroActor;
-                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
-                        cur,
-                        (Vector3 p, out float gy) =>
-                        {
-                            if (!_progress.MetronomeGateOpened && NoZeroWorldData.IsCrossingPhaseBarrier(cur.x, cur.z, p.x, p.z))
-                            { gy = _floorY; return false; }
-                            gy = NoZeroWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
-                            return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
-                        },
-                        out Vector3 snapped, out float snappedY, 16f))
+                NoZeroWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
+                if (!curOk)
                 {
-                    cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
+                    _heroIgnoreScratch[0] = _heroActor;
+                    if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
+                            cur,
+                            (Vector3 p, out float gy) =>
+                            {
+                                if (!_progress.MetronomeGateOpened && NoZeroWorldData.IsCrossingPhaseBarrier(cur.x, cur.z, p.x, p.z))
+                                { gy = _floorY; return false; }
+                                gy = NoZeroWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                                return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
+                            },
+                            out Vector3 snapped, out float snappedY, 16f))
+                    {
+                        cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
+                    }
                 }
             }
             if (wishDir.sqrMagnitude > 0.001f)
             {
                 float stepLen = speed * dt;
-                Vector3 next = SlideNoZeroBodyStep(_heroActor, cur, cur + wishDir * stepLen, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
+                Vector3 next = isFlying
+                    ? cur + wishDir * stepLen
+                    : SlideNoZeroBodyStep(_heroActor, cur, cur + wishDir * stepLen, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
                 float dx = next.x - cur.x;
                 float dz = next.z - cur.z;
-                if (TryStepNoZeroCandidate(cur, cur.x + dx, cur.z + dz, out float nextFloorY))
+                if (TryStepNoZeroCandidate(cur, cur.x + dx, cur.z + dz, out float nextFloorY, isFlying))
                 {
                     cur.x += dx; cur.z += dz; _floorY = nextFloorY;
                 }
-                else if (Mathf.Abs(dx) > 1e-4f && TryStepNoZeroCandidate(cur, cur.x + dx, cur.z, out float yX))
+                else if (Mathf.Abs(dx) > 1e-4f && TryStepNoZeroCandidate(cur, cur.x + dx, cur.z, out float yX, isFlying))
                 { cur.x += dx; _floorY = yX; }
-                else if (Mathf.Abs(dz) > 1e-4f && TryStepNoZeroCandidate(cur, cur.x, cur.z + dz, out float yZ))
+                else if (Mathf.Abs(dz) > 1e-4f && TryStepNoZeroCandidate(cur, cur.x, cur.z + dz, out float yZ, isFlying))
                 { cur.z += dz; _floorY = yZ; }
                 else
                 {
@@ -572,7 +600,7 @@ namespace PlanetDiscover.Presentation.NoZero
                         float scale = Mathf.Max(0.45f, cos) * stepLen;
                         float rx = cur.x + (wishDir.x * cos - wishDir.z * sin) * scale;
                         float rz = cur.z + (wishDir.x * sin + wishDir.z * cos) * scale;
-                        if (TryStepNoZeroCandidate(cur, rx, rz, out float ry))
+                        if (TryStepNoZeroCandidate(cur, rx, rz, out float ry, isFlying))
                         { cur.x = rx; cur.z = rz; _floorY = ry; break; }
                     }
                 }
@@ -586,11 +614,22 @@ namespace PlanetDiscover.Presentation.NoZero
                 }
             }
 
+            if (isFlying)
+            {
+                cur.x = Mathf.Clamp(cur.x, -NoZeroWorldData.HalfExtentMeters, NoZeroWorldData.HalfExtentMeters);
+                cur.z = Mathf.Clamp(cur.z, -NoZeroWorldData.HalfExtentMeters, NoZeroWorldData.HalfExtentMeters);
+            }
+
             // Pulo padrão global ([ '/~ ] / Gamepad A — Espaço é reservado para Auto-Attack!)
-            if (_grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
+            if (!isMounted && _grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
             {
                 _jumpVelY = 6.9f;
                 _grounded = false;
+            }
+            if (isMounted)
+            {
+                _jumpVelY = 0f;
+                _grounded = true;
             }
             if (!_grounded)
             {
@@ -611,16 +650,19 @@ namespace PlanetDiscover.Presentation.NoZero
 
             _heroActor.position = cur;
 
-            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
-            if (animCtrl != null)
+            if (!isMounted)
             {
-                float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
-                animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+                var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+                if (animCtrl != null)
+                {
+                    float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
+                    animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+                }
             }
 
             // Dano de alerta se encostar na fenda temporal fora das passarelas
             _riftHazardTick -= dt;
-            if (_riftHazardTick <= 0f && (NoZeroWorldData.IsTemporalRiftVoid(cur.x, cur.z) || NoZeroWorldData.IsOpticFiberTrench(cur.x, cur.z)))
+            if (!isFlying && _riftHazardTick <= 0f && (NoZeroWorldData.IsTemporalRiftVoid(cur.x, cur.z) || NoZeroWorldData.IsOpticFiberTrench(cur.x, cur.z)))
             {
                 float checkY = NoZeroWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool onDeck);
                 if (!onDeck && cur.y <= checkY + 0.5f)
@@ -630,7 +672,8 @@ namespace PlanetDiscover.Presentation.NoZero
                 }
             }
 
-            EnforceNoZeroCharacterBodySeparation();
+            if (!isFlying)
+                EnforceNoZeroCharacterBodySeparation();
         }
 
         private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _noZeroBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(24);
@@ -639,7 +682,7 @@ namespace PlanetDiscover.Presentation.NoZero
         private Vector3 SlideNoZeroBodyStep(Transform mover, Vector3 from, Vector3 desired, float moverRadius)
         {
             _noZeroBodyScratch.Clear();
-            if (_heroActor != null && _heroActor != mover && _heroActor.gameObject.activeInHierarchy)
+            if (!IsHeroFlying && _heroActor != null && _heroActor != mover && _heroActor.gameObject.activeInHierarchy)
                 _noZeroBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_heroActor.position.x, _heroActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
             if (_rheaFollowActor != null && _rheaFollowActor != mover && _rheaFollowActor.gameObject.activeInHierarchy)
                 _noZeroBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_rheaFollowActor.position.x, _rheaFollowActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius, true, 1.0f));
@@ -662,8 +705,12 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             if (_heroActor == null) return;
             _noZeroHandleScratch.Clear();
-            int heroIdx = 0;
-            _noZeroHandleScratch.Add(new WorldBodyHandle(_heroActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            int heroIdx = -1;
+            if (!IsHeroFlying)
+            {
+                heroIdx = _noZeroHandleScratch.Count;
+                _noZeroHandleScratch.Add(new WorldBodyHandle(_heroActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            }
             int compIdx = -1;
             if (_rheaFollowActor != null && _rheaFollowActor.gameObject.activeInHierarchy)
             {

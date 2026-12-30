@@ -964,6 +964,8 @@ namespace PlanetDiscover.Backend
                 snap.Inventory.OverflowMailbox ??= new List<ItemStack>();
                 if (snap.Inventory.OwnedPetIds == null)
                     snap.Inventory.OwnedPetIds = new List<string>();
+                snap.Inventory.OwnedMountIds ??= new List<string>();
+                snap.Inventory.EquippedMountId ??= "";
                 snap.Inventory.FarmStacks ??= new List<ItemStack>();
                 snap.Inventory.HistoricalStacks ??= new List<ItemStack>();
             }
@@ -1006,6 +1008,8 @@ namespace PlanetDiscover.Backend
                 snap.Inventory.OverflowMailbox ??= new List<ItemStack>();
                 if (snap.Inventory.OwnedPetIds == null)
                     snap.Inventory.OwnedPetIds = new List<string>();
+                snap.Inventory.OwnedMountIds ??= new List<string>();
+                snap.Inventory.EquippedMountId ??= "";
                 snap.Inventory.FarmStacks ??= new List<ItemStack>();
                 snap.Inventory.HistoricalStacks ??= new List<ItemStack>();
                 snap.Inventory.MigratePetsFromBag();

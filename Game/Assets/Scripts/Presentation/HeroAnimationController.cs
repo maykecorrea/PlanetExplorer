@@ -2157,13 +2157,22 @@ namespace PlanetDiscover.Presentation
         {
             // Mantém a pose limpa do Animator Humanoid Mixamo, girando o corpo inteiro no Hips quando necessário (StanceYaw.cs),
             // aplicando a camada AAA de ergonomia de punho/antebraço + dedos e o clamp fisiológico cervical.
-            ApplyStanceBodyYawCorrection();
+            if (!IsMountedPoseActive)
+                ApplyStanceBodyYawCorrection();
 
             if (_cachedWeaponController == null)
             {
                 _cachedWeaponController = GetComponent<CharacterWeaponAttachmentController>()
                     ?? GetComponentInChildren<CharacterWeaponAttachmentController>()
                     ?? GetComponentInParent<CharacterWeaponAttachmentController>();
+            }
+
+            if (IsMountedPoseActive)
+            {
+                ForceHolsterWeaponsForMount();
+                ApplyMountedPoseLateUpdate();
+                ApplyPhysiologicalCervicalClamp();
+                return;
             }
 
             // Embainhamento automático AAA fora de combate (hubs como Nave-Mãe, Aurea Nexo e exploração pacífica):
@@ -2725,6 +2734,11 @@ namespace PlanetDiscover.Presentation
             float groundSpeedMetersPerSec = -1f)
         {
             if (IsDead) return;
+            if (IsMountedPoseActive)
+            {
+                HandleMountedUpdateLocomotion();
+                return;
+            }
             _lastLocomotionFrame = Time.frameCount;
             _pendingReturnToIdleAfterOverride = false;
             if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) dt = 0f;
