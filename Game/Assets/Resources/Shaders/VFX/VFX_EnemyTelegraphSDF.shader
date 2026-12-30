@@ -6,13 +6,18 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
         [HDR] _SecondaryColor ("Secondary Accent HDR Color", Color) = (3.2, 1.75, 0.35, 1.0)
         _NoiseTex ("Noise Pack A (R=fBM, G=Streak, B=Voronoi, A=Dissolve)", 2D) = "gray" {}
         _LutTex ("Optional Heat / Theme 1D LUT", 2D) = "white" {}
-        [Enum(LineBeam,0,SafePocketRing,1,ClockRay360,2,ConeWedge,3)] _PatternMode ("Pattern Mode", Float) = 0.0
+        [Enum(LineBeam,0,SafePocketRing,1,ClockRay360,2,ConeWedge,3,ExpandingShockRing,4)] _PatternMode ("Pattern Mode", Float) = 0.0
         _Progress ("Telegraph Progress (0..1)", Range(0.0, 1.0)) = 0.0
         _DangerPulse ("Danger Pulse Strength", Range(0.0, 2.0)) = 1.0
         _Alpha ("Global Alpha", Range(0.0, 1.0)) = 1.0
         _EdgeSharpness ("SDF Edge Sharpness", Range(1.0, 80.0)) = 28.0
         _ScrollSpeed ("Noise & Sweep Scroll Speed", Range(-6.0, 6.0)) = 1.6
         _ArcRadians ("Cone Arc Span (Radians)", Range(0.1, 6.283185)) = 1.047198
+        _InnerRadius ("Inner / Safe Pocket Radius", Range(0.05, 0.85)) = 0.42
+        _RayCount ("Clock Ray Count", Range(2, 16)) = 12
+        _RayWidth ("Clock Ray Half-Width", Range(0.008, 0.12)) = 0.032
+        _PhaseRad ("Clock Phase Offset (Rad)", Float) = 0.0
+        [HDR] _SafeTint ("Safe Pocket Tint", Color) = (0.12, 0.95, 0.62, 0.45)
     }
 
     SubShader
@@ -75,6 +80,11 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
                 float _EdgeSharpness;
                 float _ScrollSpeed;
                 float _ArcRadians;
+                float _InnerRadius;
+                float _RayCount;
+                float _RayWidth;
+                float _PhaseRad;
+                half4 _SafeTint;
             CBUFFER_END
 
             float SdBox(float2 p, float2 halfExtents)
@@ -151,6 +161,7 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
                 float energyHalo = 0.0;
                 float heatBias = 0.0;
                 float quadMask = 1.0;
+                float safeCueMask = 0.0;
 
                 float2 pSafe = (abs(p.x) + abs(p.y) < 1e-5) ? float2(0.0, 1e-5) : p;
 
@@ -198,7 +209,7 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
                     float ang = atan2(pSafe.y, pSafe.x);
 
                     float outerR = 0.90;
-                    float innerR = 0.42;
+                    float innerR = clamp(_InnerRadius, 0.05, 0.85);
                     float sdOuter = r - outerR;
                     float sdInner = innerR - r;
                     float sd = max(sdOuter, sdInner);
@@ -226,15 +237,29 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
                     energyHalo = exp(-haloDist * haloDist * 480.0) * (0.45 + 0.95 * (float)fbm) * quadMask;
                     energyHalo = saturate(energyHalo + inside * sweepFill * (float)voronoi * 0.42);
 
-                    float bandT = saturate((r - innerR) / (outerR - innerR));
+                    float bandT = saturate((r - innerR) / max(outerR - innerR, 0.01));
                     heatBias = saturate(sweepFill * 0.50 + sweepFront * 0.55 + borderMask * 0.42 + bandT * 0.24);
+
+                    // Subtle emerald safe-zone ring cue strictly inside r < innerR so players read "stand inside".
+                    float safeEdge = 1.0 - smoothstep(innerR - aa, innerR + aa, r);
+                    float safeCueOffset = min(0.075, innerR * 0.36);
+                    float safeInnerRing = EvalSharpLine(r - (innerR - safeCueOffset), 0.014, aa);
+                    float safeDashRing = EvalSharpLine(r - (innerR - safeCueOffset * 1.85), 0.009, aa) * dashSafe;
+                    float safeSoftWash = smoothstep(innerR * 0.48, innerR, r) * safeEdge * 0.24;
+                    safeCueMask = saturate(max(safeInnerRing * 0.85, safeDashRing * 0.62) * safeEdge + safeSoftWash);
                 }
                 else if (_PatternMode < 2.5)
                 {
-                    // Mode 2: ClockRay360 (12-ray clock compass + clockwise sweep hand + radial pulse)
+                    // Mode 2: ClockRay360 (configurable N-ray clock compass + clockwise sweep hand + radial pulse)
                     quadMask = 1.0 - smoothstep(0.955, 0.995, r);
                     float ang = atan2(pSafe.x, pSafe.y);
-                    float ang01 = frac(ang / PD_TAU);
+                    float rayCount = clamp(floor(_RayCount + 0.5), 2.0, 16.0);
+                    float rayHalf = clamp(_RayWidth, 0.008, 0.12);
+                    float rayCore = rayHalf * 0.375;
+                    float minorCore = rayHalf * 0.3125;
+                    float minorHalf = rayHalf * 0.8125;
+                    float angPhased = ang - _PhaseRad;
+                    float ang01 = frac(angPhased / PD_TAU);
 
                     float outerR = 0.90;
                     float sd = r - outerR;
@@ -246,9 +271,9 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
                     borderMask = outerLine;
 
                     float radialAng = max(r, 0.06);
-                    float majorRay = 1.0 - smoothstep(0.012 / radialAng, 0.032 / radialAng, abs(sin(ang * 6.0)));
+                    float majorRay = 1.0 - smoothstep(rayCore / radialAng, rayHalf / radialAng, abs(sin(angPhased * (rayCount * 0.5))));
                     majorRay *= smoothstep(0.14, 0.20, r) * inside;
-                    float minorTick = (1.0 - smoothstep(0.010 / radialAng, 0.026 / radialAng, abs(sin(ang * 12.0))))
+                    float minorTick = (1.0 - smoothstep(minorCore / radialAng, minorHalf / radialAng, abs(sin(angPhased * rayCount))))
                                     * smoothstep(0.75, 0.78, r) * inside;
                     detailMask = saturate(max(midRing * 0.65, max(innerRing * 0.85, max(majorRay * 0.78, minorTick * 0.90))));
 
@@ -273,7 +298,7 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
 
                     heatBias = saturate(sweepFill * 0.50 + sweepFront * 0.58 + borderMask * 0.36 + detailMask * 0.25);
                 }
-                else
+                else if (_PatternMode < 3.5)
                 {
                     // Mode 3: ConeWedge (exact centered sector SDF anchored at apex (0,0) pointing +Y)
                     quadMask = 1.0 - smoothstep(0.955, 0.995, r);
@@ -300,6 +325,56 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
                     energyHalo = saturate(energyHalo + sweepFill * (float)fbm * 0.38 * inside);
 
                     heatBias = saturate(sweepFill * 0.48 + sweepFront * 0.58 + borderMask * 0.40 + saturate(r / outerR) * 0.22);
+                }
+                else
+                {
+                    // Mode 4: ExpandingShockRing (SDF shockwave ring expanding from _InnerRadius * 0.15 to 0.90)
+                    quadMask = 1.0 - smoothstep(0.955, 0.995, r);
+                    float ang = atan2(pSafe.y, pSafe.x);
+
+                    float outerR = 0.90;
+                    float startR = clamp(_InnerRadius, 0.05, 0.85) * 0.15;
+                    float waveR = lerp(startR, outerR, prog);
+                    float trailWidth = lerp(0.08, 0.22, prog);
+
+                    float sdOuter = r - outerR;
+                    float sdWave = r - waveR;
+                    float inside = 1.0 - smoothstep(-aa, aa, sdOuter);
+
+                    float outerLimitLine = EvalSharpLine(sdOuter, 0.015 + urgencyF * 0.007, aa);
+                    float originLine = EvalSharpLine(r - startR, 0.010, aa);
+                    borderMask = saturate(max(outerLimitLine * 0.88, originLine * 0.45));
+
+                    float outerDash = smoothstep(-0.15, 0.25, sin(ang * 24.0 - tScroll * 0.80));
+                    float outerDashRim = EvalSharpLine(r - (outerR - 0.045), 0.008, aa) * outerDash;
+                    float midGuide = EvalSharpLine(r - lerp(startR, outerR, 0.5), 0.007, aa) * inside;
+
+                    float leadingEdge = EvalSharpLine(sdWave, 0.026 + urgencyF * 0.012, max(0.008, aa)) * inside;
+                    float echoR = max(0.0, waveR - trailWidth * 0.42);
+                    float echoRing = EvalSharpLine(r - echoR, 0.012, max(0.009, aa)) * inside
+                                   * smoothstep(0.05, 0.20, prog) * (0.45 + 0.55 * (float)streak);
+                    sweepFront = saturate(max(leadingEdge, echoRing * 0.72));
+
+                    float distBehind = waveR - r;
+                    float behindMask = 1.0 - smoothstep(-aa, aa * 1.5, sdWave);
+                    float trailFalloff = exp(-max(0.0, distBehind) / max(0.04, trailWidth * 0.55));
+                    float trailNoise = 0.65 + 0.50 * (float)fbm * (0.75 + 0.45 * (float)voronoi);
+                    float trailScale = 0.30 + 0.70 * smoothstep(0.0, 0.06, prog);
+                    float trailingGlow = saturate(trailFalloff * behindMask * inside * trailNoise * trailScale);
+                    sweepFill = saturate(trailingGlow * (0.85 + 0.25 * prog));
+
+                    detailMask = saturate(max(midGuide * 0.45, max(echoRing * 0.65, outerDashRim * 0.50)));
+                    baseFill = inside * (0.08 + 0.10 * (float)fbm);
+
+                    float waveHaloDist = abs(sdWave + edgeFbm * 1.10);
+                    float outerHaloDist = abs(sdOuter + edgeFbm * 0.90);
+                    energyHalo = exp(-waveHaloDist * waveHaloDist * 320.0) * (0.55 + 0.95 * (float)fbm) * inside;
+                    energyHalo = saturate(energyHalo
+                                        + exp(-outerHaloDist * outerHaloDist * 520.0) * (0.28 + 0.45 * (float)fbm) * quadMask
+                                        + trailingGlow * (float)dissolve * 0.45);
+
+                    float trailHeat = (1.0 - saturate(distBehind / max(0.08, trailWidth))) * behindMask;
+                    heatBias = saturate(sweepFill * 0.48 + sweepFront * 0.65 + borderMask * 0.30 + trailHeat * 0.22);
                 }
 
                 // Final 0.25 urgency pulse (sharp accelerating alert oscillation near impact)
@@ -338,15 +413,19 @@ Shader "PlanetDiscover/VFX/EnemyTelegraphSDF"
                 half3 frontRgb = frontTint * (frontM * (1.65h + urgencyFlash * 0.85h));
                 half3 haloRgb = energyColor * (haloM * (0.75h + urgencyFlash * 0.50h));
 
+                half safeM = (half)safeCueMask * saturate(_SafeTint.a);
+                half3 safeRgb = _SafeTint.rgb * (safeM * 1.15h) * ambientPulse * IN.color.rgb * masterAlpha;
                 half3 glowRgb = (fillRgb + borderRgb + frontRgb + haloRgb) * ambientPulse * IN.color.rgb * masterAlpha;
-                glowRgb = min(glowRgb, half3(16.0h, 16.0h, 16.0h));
+                glowRgb = min(glowRgb + safeRgb, half3(16.0h, 16.0h, 16.0h));
 
                 // Subtle contrast backing strictly beneath borders, front wave, and dense fill for bright desert readability.
                 half backingShape = saturate(borderM * 0.95h + frontM * 0.72h + sweepM * 0.36h + detailM * 0.32h + fillM * 0.25h);
-                half backAlpha = saturate(backingShape * 0.42h * masterAlpha);
-                half glowAlpha = saturate((fillM * 0.35h + sweepM * 0.55h + frontM * 0.85h + borderM * 0.85h + detailM * 0.50h + haloM * 0.45h) * masterAlpha);
+                half dangerBackAlpha = saturate(backingShape * 0.42h * masterAlpha);
+                half safeBackAlpha = saturate(safeM * 0.22h * masterAlpha);
+                half backAlpha = saturate(dangerBackAlpha + safeBackAlpha);
+                half glowAlpha = saturate((fillM * 0.35h + sweepM * 0.55h + frontM * 0.85h + borderM * 0.85h + detailM * 0.50h + haloM * 0.45h + safeM * 0.55h) * masterAlpha);
 
-                half3 outRgb = (_Color.rgb * 0.08h) * backAlpha + glowRgb;
+                half3 outRgb = (_Color.rgb * 0.08h) * dangerBackAlpha + (_SafeTint.rgb * 0.08h) * safeBackAlpha + glowRgb;
                 half outAlpha = saturate(backAlpha + glowAlpha * 0.18h);
 
                 outRgb = MixFogColor(outRgb, half3(0.0h, 0.0h, 0.0h), IN.fogFactor);

@@ -38,6 +38,7 @@ namespace PlanetDiscover.Presentation.Combat
         private const float HitFlashCooldownSec = 0.18f;
         private const float MaxCombatLineYDelta = 3.5f;
         private const float ReflectDamageRatio = 0.25f;
+        private const int MaxSkillsPerMonster = 6;
 
         private static readonly float ConeBreathCosHalfAngle = Mathf.Cos(ConeBreathHalfAngleDeg * Mathf.Deg2Rad);
         private static Mesh _coneTelegraphMesh;
@@ -70,12 +71,16 @@ namespace PlanetDiscover.Presentation.Combat
             public float RespawnTimer;
             public float PhaseOffset;
             public float AttackCooldown;
-            public readonly float[] SkillCooldowns = new float[3];
+            public readonly float[] SkillCooldowns = new float[MaxSkillsPerMonster];
             public int CastingSkillIndex = -1;
             public float CastElapsed;
             public float CastDuration;
             public Vector3 CastForward = Vector3.forward;
             public GameObject TelegraphRingGo;
+            public bool ActiveCastUsesPositionalUltVfx;
+            public float ActiveCastUltRadius;
+            public string ActiveCastUltPaletteKey;
+            public Vector3 ActiveCastUltOrigin;
             public GameObject ActiveWardDomeGo;
             public float DefendTimer;
             public float ReactiveDefendCooldown;
@@ -139,6 +144,8 @@ namespace PlanetDiscover.Presentation.Combat
         private readonly List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData> _debuffSnapshot = new List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData>(6);
 
         private PlanetaryMonsterSkillUxOverlay _uiOverlay;
+        private BossPositionalUltimateVfxController _positionalUltVfx;
+        private GameObject _positionalUltVfxGo;
         private uint _rngState = 0x9E3779B9u;
         private System.Random _managedRng;
         private int _respawnCounter;
@@ -239,9 +246,14 @@ namespace PlanetDiscover.Presentation.Combat
                     if (inst != null && inst.TelegraphRingGo != null && inst.TelegraphRingGo.activeSelf)
                         inst.TelegraphRingGo.SetActive(false);
                 }
+                if (_positionalUltVfxGo != null && _positionalUltVfxGo.activeSelf)
+                    _positionalUltVfxGo.SetActive(false);
                 HideOverlay();
                 return;
             }
+
+            if (_positionalUltVfxGo != null && !_positionalUltVfxGo.activeSelf)
+                _positionalUltVfxGo.SetActive(true);
 
             EnsureOverlayMounted();
             _uiOverlay?.SetVisible(true);
@@ -294,7 +306,8 @@ namespace PlanetDiscover.Presentation.Combat
                 inst.HitSparkCooldown = Mathf.Max(0f, inst.HitSparkCooldown - dt);
                 inst.ReactiveDefendCooldown = Mathf.Max(0f, inst.ReactiveDefendCooldown - dt);
                 inst.AttackCooldown = Mathf.Max(0f, inst.AttackCooldown - dt);
-                for (int s = 0; s < 3; s++)
+                int skillCount = GetSkillCount(inst.Species);
+                for (int s = 0; s < skillCount; s++)
                 {
                     // Cooldown real comeca apos concluir/cancelar a conjuracao daquele slot.
                     if (inst.CastingSkillIndex != s)
@@ -460,6 +473,8 @@ namespace PlanetDiscover.Presentation.Combat
                 inst.AnimDriver?.TickAnimation(dt, speed01, rollDeg, inst.DefendTimer > 0f, inst.PhaseOffset);
             }
 
+            _positionalUltVfx?.Tick(dt);
+
             // 4. Atualiza Overlay UI Toolkit (Cartao Tatico + Banner de Telegrafia + Pilulas de Debuff)
             if (!overlaySuppressed)
                 UpdateUiOverlay(dt, heroPos, isPortuguese, activeSelectedTarget);
@@ -610,12 +625,14 @@ namespace PlanetDiscover.Presentation.Combat
                 if (inst.Alive)
                 {
                     inst.Ward = inst.MaxWard;
-                    for (int s = 0; s < 3; s++)
+                    int skillCount = GetSkillCount(inst.Species);
+                    for (int s = 0; s < skillCount; s++)
                         inst.SkillCooldowns[s] = Mathf.Max(inst.SkillCooldowns[s], 2.0f + s * 1.2f);
                 }
             }
             _activeDebuffs.Clear();
             _debuffSnapshot.Clear();
+            _positionalUltVfx?.CancelAll();
             HideOverlay();
         }
 
@@ -638,6 +655,7 @@ namespace PlanetDiscover.Presentation.Combat
             _debuffSnapshot.Clear();
 
             HideAndDisposeOverlay();
+            DisposePositionalUltVfx();
 
             if (_rosterRoot != null)
             {
@@ -657,11 +675,47 @@ namespace PlanetDiscover.Presentation.Combat
                 ClearDefendState(inst);
             }
             HideAndDisposeOverlay();
+            DisposePositionalUltVfx();
         }
 
         private void OnDestroy()
         {
             Dispose();
+        }
+
+        private BossPositionalUltimateVfxController EnsurePositionalUltVfxController()
+        {
+            if (_disposed) return null;
+            if (_positionalUltVfx != null) return _positionalUltVfx;
+
+            var host = new GameObject($"PM_PositionalUltVfx_{_mapId}");
+            host.transform.SetParent(_rosterRoot != null ? _rosterRoot : transform, false);
+            _positionalUltVfxGo = host;
+            _positionalUltVfx = host.AddComponent<BossPositionalUltimateVfxController>();
+            _positionalUltVfx.SetGroundSampler(SampleFloorForUltVfx);
+            return _positionalUltVfx;
+        }
+
+        private void DisposePositionalUltVfx()
+        {
+            if (_positionalUltVfx != null)
+            {
+                _positionalUltVfx.CancelAll();
+                _positionalUltVfx.Dispose();
+                _positionalUltVfx = null;
+            }
+            if (_positionalUltVfxGo != null)
+            {
+                Destroy(_positionalUltVfxGo);
+                _positionalUltVfxGo = null;
+            }
+        }
+
+        private float SampleFloorForUltVfx(float x, float z)
+        {
+            if (_sampleFloor == null) return float.NaN;
+            float y = _sampleFloor(x, z, out bool walkable);
+            return walkable && !float.IsNaN(y) && !float.IsInfinity(y) ? y : float.NaN;
         }
 
         private void EnsureOverlayMounted()
@@ -801,7 +855,8 @@ namespace PlanetDiscover.Presentation.Combat
                 SecondaryColor = secondary
             };
 
-            for (int s = 0; s < 3; s++)
+            int skillCount = GetSkillCount(species);
+            for (int s = 0; s < skillCount; s++)
                 inst.SkillCooldowns[s] = 1.5f + s * 2.2f + NextFloat01() * 1.5f;
 
             return inst;
@@ -1039,7 +1094,7 @@ namespace PlanetDiscover.Presentation.Combat
             if (inst.DefendTimer > 0f || IsActionBlockedByStatus(inst))
                 return false;
 
-            // 2. Rotacao de 3 skills com portao estrito de max. 1 telegrafo ofensivo simultaneo
+            // 2. Rotacao de ate 6 skills com portao estrito de max. 1 telegrafo ofensivo simultaneo
             if (canStartNewTelegraph && !IsCastBlockedByStatus(inst))
             {
                 float hpPct = inst.Hp / Mathf.Max(1f, inst.MaxHp);
@@ -1073,6 +1128,7 @@ namespace PlanetDiscover.Presentation.Combat
 
         private bool StartSkillCast(PlanetaryMonsterInstance inst, int slotIndex, Vector3 heroPos)
         {
+            if (inst == null || inst.Species == null || slotIndex < 0 || slotIndex >= MaxSkillsPerMonster) return false;
             var skill = inst.Species.GetSkill(slotIndex);
             if (skill == null || inst.Root == null) return false;
 
@@ -1173,6 +1229,33 @@ namespace PlanetDiscover.Presentation.Combat
             }
 
             float ringRadius = ResolveTelegraphRadius(inst.Species, skill);
+            bool isApexPositionalUlt = inst.Species.ThreatTier == PlanetaryMonsterThreatTier.Apex
+                                       && GetSkillCount(inst.Species) == MaxSkillsPerMonster
+                                       && slotIndex == MaxSkillsPerMonster - 1
+                                       && skill.IsUltimate;
+            if (isApexPositionalUlt)
+            {
+                var ultVfx = EnsurePositionalUltVfxController();
+                if (ultVfx != null)
+                {
+                    Vector3 ultOrigin = new Vector3(inst.Root.position.x, inst.Agent.FloorY, inst.Root.position.z);
+                    float ultRadius = TriggerApexPositionalUltimateVfx(
+                        ultVfx,
+                        inst,
+                        skill,
+                        ultOrigin,
+                        inst.CastForward,
+                        castDur,
+                        ringRadius,
+                        out string paletteKey);
+                    inst.ActiveCastUsesPositionalUltVfx = true;
+                    inst.ActiveCastUltRadius = ultRadius;
+                    inst.ActiveCastUltPaletteKey = paletteKey;
+                    inst.ActiveCastUltOrigin = ultOrigin;
+                    return true;
+                }
+            }
+
             inst.TelegraphRingGo = WorldSculptedPrimitiveUtility.CreateTelegraphDisc(
                 $"PM_Telegraph_{inst.SpawnId}",
                 _rosterRoot,
@@ -1204,15 +1287,23 @@ namespace PlanetDiscover.Presentation.Combat
                 castForward = Vector3.forward;
             castForward.Normalize();
 
+            bool wasPositionalUlt = inst.ActiveCastUsesPositionalUltVfx;
+            float ultBurstRadius = inst.ActiveCastUltRadius;
+            string ultPaletteKey = inst.ActiveCastUltPaletteKey;
+            Vector3 ultOrigin = inst.ActiveCastUltOrigin;
+
             Vector3 ringPos = inst.TelegraphRingGo != null
                 ? inst.TelegraphRingGo.transform.position
-                : (inst.Root != null ? inst.Root.position : heroPos);
+                : (wasPositionalUlt ? ultOrigin : (inst.Root != null ? inst.Root.position : heroPos));
             CancelActiveCast(inst);
             if (skill == null || inst.Root == null) return;
 
             // WardBastion ja criou o unico domo rastreado em StartSkillCast; nao dispara payload ofensivo nem segundo domo.
             if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion || skill.DamageMultiplier <= 0.01f)
                 return;
+
+            if (wasPositionalUlt && _positionalUltVfx != null)
+                _positionalUltVfx.TriggerDetonationBurst(ultOrigin, Mathf.Max(6f, ultBurstRadius * 0.55f), ultPaletteKey);
 
             float hitRadius = ResolveTelegraphRadius(inst.Species, skill);
             Color pri = ParseHexColor(skill.PrimaryHex, inst.PrimaryColor);
@@ -1464,7 +1555,8 @@ namespace PlanetDiscover.Presentation.Combat
             inst.Statuses.Clear();
             CancelActiveCast(inst);
             CleanupWardDome(inst);
-            for (int s = 0; s < 3; s++)
+            int skillCount = GetSkillCount(inst.Species);
+            for (int s = 0; s < skillCount; s++)
                 inst.SkillCooldowns[s] = 1.5f + s * 2.0f;
 
             bool isGrounded = inst.Species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
@@ -1514,7 +1606,8 @@ namespace PlanetDiscover.Presentation.Combat
             inst.AggroHoldTimer = 0f;
             inst.InCombat = false;
             inst.Statuses.Clear();
-            for (int s = 0; s < 3; s++)
+            int skillCount = GetSkillCount(inst.Species);
+            for (int s = 0; s < skillCount; s++)
                 inst.SkillCooldowns[s] = 1.5f + s * 1.8f;
             if (inst.Agent != null)
             {
@@ -1533,6 +1626,12 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void CancelActiveCast(PlanetaryMonsterInstance inst)
         {
+            if (inst.Root != null && _positionalUltVfx != null)
+                _positionalUltVfx.CancelForCaster(inst.Root);
+            inst.ActiveCastUsesPositionalUltVfx = false;
+            inst.ActiveCastUltRadius = 0f;
+            inst.ActiveCastUltPaletteKey = null;
+            inst.ActiveCastUltOrigin = Vector3.zero;
             inst.CastingSkillIndex = -1;
             inst.CastElapsed = 0f;
             inst.CastDuration = 0f;
@@ -1663,13 +1762,20 @@ namespace PlanetDiscover.Presentation.Combat
             PlanetaryMonsterSkillUxOverlay.PlanetaryTargetCardData targetData = default;
             if (cardTarget != null && cardTarget.Root != null)
             {
-                var sk0 = cardTarget.Species.GetSkill(0);
-                var sk1 = cardTarget.Species.GetSkill(1);
-                var sk2 = cardTarget.Species.GetSkill(2);
+                int skillCount = GetSkillCount(cardTarget.Species);
+                var sk0 = skillCount > 0 ? cardTarget.Species.GetSkill(0) : null;
+                var sk1 = skillCount > 1 ? cardTarget.Species.GetSkill(1) : null;
+                var sk2 = skillCount > 2 ? cardTarget.Species.GetSkill(2) : null;
+                var sk3 = skillCount > 3 ? cardTarget.Species.GetSkill(3) : null;
+                var sk4 = skillCount > 4 ? cardTarget.Species.GetSkill(4) : null;
+                var sk5 = skillCount > 5 ? cardTarget.Species.GetSkill(5) : null;
 
-                float cd0 = sk0 != null && sk0.CooldownSec > 0.01f ? Mathf.Clamp01(cardTarget.SkillCooldowns[0] / sk0.CooldownSec) : 0f;
-                float cd1 = sk1 != null && sk1.CooldownSec > 0.01f ? Mathf.Clamp01(cardTarget.SkillCooldowns[1] / sk1.CooldownSec) : 0f;
-                float cd2 = sk2 != null && sk2.CooldownSec > 0.01f ? Mathf.Clamp01(cardTarget.SkillCooldowns[2] / sk2.CooldownSec) : 0f;
+                float cd0 = ComputeSkillCooldown01(sk0, cardTarget.SkillCooldowns[0]);
+                float cd1 = ComputeSkillCooldown01(sk1, cardTarget.SkillCooldowns[1]);
+                float cd2 = ComputeSkillCooldown01(sk2, cardTarget.SkillCooldowns[2]);
+                float cd3 = ComputeSkillCooldown01(sk3, cardTarget.SkillCooldowns[3]);
+                float cd4 = ComputeSkillCooldown01(sk4, cardTarget.SkillCooldowns[4]);
+                float cd5 = ComputeSkillCooldown01(sk5, cardTarget.SkillCooldowns[5]);
 
                 targetData = new PlanetaryMonsterSkillUxOverlay.PlanetaryTargetCardData
                 {
@@ -1686,12 +1792,19 @@ namespace PlanetDiscover.Presentation.Combat
                     ActiveCastProgress01 = cardTarget.CastingSkillIndex >= 0 && cardTarget.CastDuration > 0.01f
                         ? Mathf.Clamp01(cardTarget.CastElapsed / cardTarget.CastDuration)
                         : 0f,
+                    SkillCount = skillCount,
                     Skill0Cooldown01 = cd0,
                     Skill1Cooldown01 = cd1,
                     Skill2Cooldown01 = cd2,
-                    Skill0Ready = cardTarget.SkillCooldowns[0] <= 0.01f,
-                    Skill1Ready = cardTarget.SkillCooldowns[1] <= 0.01f,
-                    Skill2Ready = cardTarget.SkillCooldowns[2] <= 0.01f
+                    Skill3Cooldown01 = cd3,
+                    Skill4Cooldown01 = cd4,
+                    Skill5Cooldown01 = cd5,
+                    Skill0Ready = skillCount > 0 && cardTarget.SkillCooldowns[0] <= 0.01f,
+                    Skill1Ready = skillCount > 1 && cardTarget.SkillCooldowns[1] <= 0.01f,
+                    Skill2Ready = skillCount > 2 && cardTarget.SkillCooldowns[2] <= 0.01f,
+                    Skill3Ready = skillCount > 3 && cardTarget.SkillCooldowns[3] <= 0.01f,
+                    Skill4Ready = skillCount > 4 && cardTarget.SkillCooldowns[4] <= 0.01f,
+                    Skill5Ready = skillCount > 5 && cardTarget.SkillCooldowns[5] <= 0.01f
                 };
             }
 
@@ -1906,6 +2019,107 @@ namespace PlanetDiscover.Presentation.Combat
         private static bool IsBeneficialStatus(StatusEffectType effect)
         {
             return effect != StatusEffectType.None && !EnemyCombatBarRules.IsDebuffStatus(effect);
+        }
+
+        private static int GetSkillCount(PlanetaryMonsterSpeciesDef species)
+        {
+            if (species == null || species.Skills == null) return 0;
+            return Mathf.Clamp(species.Skills.Count, 0, MaxSkillsPerMonster);
+        }
+
+        private static float ComputeSkillCooldown01(PlanetaryMonsterSkillDef skill, float remainingSec)
+        {
+            if (skill == null || skill.CooldownSec <= 0.01f) return 0f;
+            return Mathf.Clamp01(remainingSec / skill.CooldownSec);
+        }
+
+        private static float TriggerApexPositionalUltimateVfx(
+            BossPositionalUltimateVfxController ultVfx,
+            PlanetaryMonsterInstance inst,
+            PlanetaryMonsterSkillDef skill,
+            Vector3 origin,
+            Vector3 castForward,
+            float castDur,
+            float fallbackRadius,
+            out string paletteKey)
+        {
+            paletteKey = !string.IsNullOrEmpty(skill.PrimaryHex)
+                ? skill.PrimaryHex
+                : (inst.Species != null && !string.IsNullOrEmpty(inst.Species.PrimaryHex) ? inst.Species.PrimaryHex : "thermal");
+
+            BossPositionalUltimateDef preset = null;
+            if (!string.IsNullOrEmpty(skill.SkillId))
+                BossPositionalUltimateRules.TryGetPresetForSkill(skill.SkillId, out preset);
+            if (preset == null && inst.Species != null && !string.IsNullOrEmpty(inst.Species.SpeciesId))
+                BossPositionalUltimateRules.TryGetPresetForSkill(inst.Species.SpeciesId + "_s6", out preset);
+
+            BossUltimateBeatDef beat0 = preset != null && preset.Beats != null && preset.Beats.Count > 0
+                ? preset.Beats[0]
+                : null;
+
+            float outerRadius = preset != null && preset.ArenaRadiusMeters > 1f
+                ? preset.ArenaRadiusMeters
+                : Mathf.Max(14f, fallbackRadius * 2.2f);
+            if (beat0 != null && beat0.OuterRadius > 1f)
+                outerRadius = beat0.OuterRadius;
+
+            PositionalUltimatePattern pattern = beat0 != null
+                ? beat0.Pattern
+                : (preset != null ? preset.Pattern : MapDeliveryToUltimatePattern(skill.DeliveryKind));
+
+            switch (pattern)
+            {
+                case PositionalUltimatePattern.SweepingStraightLines:
+                {
+                    float lineWidth = beat0 != null && beat0.LineWidth > 0.2f ? beat0.LineWidth : 2.8f;
+                    ultVfx.TriggerSweepingLineTelegraph(inst.Root, origin, castForward, outerRadius, lineWidth, castDur, paletteKey);
+                    break;
+                }
+                case PositionalUltimatePattern.ClockRays360:
+                {
+                    int rayCount = beat0 != null && beat0.RayCount >= 2 ? beat0.RayCount : 8;
+                    float rayHalfRad = beat0 != null && beat0.RayHalfWidthRad > 0.005f ? beat0.RayHalfWidthRad : 0.08f;
+                    float rayWidthNorm = Mathf.Clamp(rayHalfRad * 0.5f, 0.016f, 0.08f);
+                    float spin = beat0 != null ? beat0.SpinRadPerSec : 0.65f;
+                    float startPhase = Mathf.Atan2(castForward.x, castForward.z);
+                    ultVfx.TriggerClockRays360Telegraph(inst.Root, origin, outerRadius, rayCount, rayWidthNorm, startPhase, spin, castDur, paletteKey);
+                    break;
+                }
+                case PositionalUltimatePattern.ExpandingShockRings:
+                {
+                    float innerRadius = beat0 != null && beat0.InnerRadius > 0.2f
+                        ? beat0.InnerRadius
+                        : Mathf.Max(2.0f, outerRadius * 0.16f);
+                    ultVfx.TriggerExpandingShockRingTelegraph(inst.Root, origin, innerRadius, outerRadius, castDur, paletteKey);
+                    break;
+                }
+                default:
+                {
+                    float innerSafeRadius = (beat0 != null && beat0.SafePockets != null && beat0.SafePockets.Count > 0 && beat0.SafePockets[0].Radius > 0.2f)
+                        ? beat0.SafePockets[0].Radius
+                        : Mathf.Clamp(outerRadius * 0.36f, 3.0f, 8.5f);
+                    ultVfx.TriggerSafePocketTelegraph(inst.Root, origin, outerRadius, innerSafeRadius, castDur, paletteKey);
+                    break;
+                }
+            }
+
+            return outerRadius;
+        }
+
+        private static PositionalUltimatePattern MapDeliveryToUltimatePattern(PlanetaryMonsterSkillDelivery delivery)
+        {
+            switch (delivery)
+            {
+                case PlanetaryMonsterSkillDelivery.MultiBeam:
+                    return PositionalUltimatePattern.ClockRays360;
+                case PlanetaryMonsterSkillDelivery.ConeBreath:
+                case PlanetaryMonsterSkillDelivery.LungeRush:
+                    return PositionalUltimatePattern.SweepingStraightLines;
+                case PlanetaryMonsterSkillDelivery.GroundNova:
+                    return PositionalUltimatePattern.ExpandingShockRings;
+                default:
+                    return PositionalUltimatePattern.SafePocketCircles;
+            }
         }
 
         private static MonsterCombatRank ResolveRank(PlanetaryMonsterSpeciesDef species)

@@ -11,7 +11,8 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// Camada AAA de UI-UX em tempo real para os 60 Monstros Planetários articulados (Mapas 3–9) e 5 Mini-Bosses Estratégicos (Khar-Dûn Cenário A):
     /// 1) Cartão Tático do Alvo Travado (topo-centro, top 52px, livre do ZoneBanner 5..43px) com moldura PNG real,
-    ///    retrato circular, aro ornamental para Elite/Apex/Mini-Boss, barras de Escudo/Defesa e HP, e 3 slots vivos de skills PNG.
+    ///    retrato circular, aro ornamental para Elite/Apex/Mini-Boss, barras de Escudo/Defesa e HP, e 3 slots vivos de skills PNG
+    ///    (ou grade tática compacta 2x3 para os 9 Guardiões Apex com 6 skills).
     /// 2) Banner de Telemetria/Conjuração da Skill Inimiga + Sigilo PNG rotativo +
     ///    Canvas Painter2D em tela cheia personalizado para TODOS os 65 arquétipos de PlanetaryMonsterSkillUxArchetype.
     /// 3) Faixa de até 6 Debuffs Ativos no Jogador (bottom 248px, livre da barra inferior 0..235px).
@@ -30,14 +31,21 @@ namespace PlanetDiscover.Presentation.UI
             public float Ward;
             public float MaxWard;
             public bool IsDefendingStance;
-            public int ActiveCastSlotIndex; // -1 none, 0..2 casting
+            public int ActiveCastSlotIndex; // -1 none, 0..5 casting
             public float ActiveCastProgress01;
+            public int SkillCount; // 0 treated as legacy 3
             public float Skill0Cooldown01;
             public float Skill1Cooldown01;
             public float Skill2Cooldown01;
+            public float Skill3Cooldown01;
+            public float Skill4Cooldown01;
+            public float Skill5Cooldown01;
             public bool Skill0Ready;
             public bool Skill1Ready;
             public bool Skill2Ready;
+            public bool Skill3Ready;
+            public bool Skill4Ready;
+            public bool Skill5Ready;
         }
 
         public struct PlanetaryTelegraphData
@@ -2995,17 +3003,32 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private const int LegacySkillSlotCount = 3;
+        private const int MaxSkillSlotCount = 6;
+        private const string ProceduralSigilClockRay = "Textures/VFX/NextGen/mask_sigil_clock_ray_360";
+        private const string ProceduralSigilSafePocket = "Textures/VFX/NextGen/mask_sigil_safe_pocket";
+        private const string ProceduralSigilSweepingBeam = "Textures/VFX/NextGen/mask_sigil_sweeping_beam";
+        private static readonly float[] LegacySlotLefts = { 468f, 527.5f, 586.5f };
+        private static readonly float[] CompactSlotLefts = { 468f, 526f, 584f };
+        private static readonly float[] CompactSlotTops = { 52f, 88f };
+        private static readonly Color UltCrimsonColor = new Color(0.95f, 0.24f, 0.40f);
+        private static readonly Color UltCastBaseColor = new Color(1.00f, 0.26f, 0.42f);
+        private static readonly Color NormalCastBaseColor = new Color(1.00f, 0.82f, 0.30f);
+
         private sealed class SkillSlotWidgets
         {
             public VisualElement SlotWrap;
             public VisualElement IconBox;
             public Image IconImg;
+            public VisualElement AccentBar;
             public VisualElement CdCurtain;
             public Label StateLbl;
+            public Label MetaLbl;
             public VisualElement CastBarBg;
             public VisualElement CastBarFill;
             public Label ShortNameLbl;
             public Label UltBadge;
+            public bool UsingProceduralSigil;
         }
 
         private sealed class DebuffPillWidgets
@@ -3032,7 +3055,7 @@ namespace PlanetDiscover.Presentation.UI
         private bool _countedActive;
         private bool _targetCardVisible;
 
-        // Target lock 3-skill tactical card
+        // Target lock 3-skill (legacy) / 6-skill (Apex 2x3) tactical card
         private VisualElement _targetWrap;
         private Image _targetPortraitImg;
         private Image _targetPortraitBezelImg;
@@ -3046,8 +3069,10 @@ namespace PlanetDiscover.Presentation.UI
         private Label _wardValLbl;
         private VisualElement _hpFill;
         private Label _hpValLbl;
-        private readonly SkillSlotWidgets[] _skillSlots = new SkillSlotWidgets[3];
+        private VisualElement _apexGridBackdrop;
+        private readonly SkillSlotWidgets[] _skillSlots = new SkillSlotWidgets[MaxSkillSlotCount];
         private string _renderedTargetSpeciesId = "";
+        private int _renderedTargetSkillCount;
 
         // Fullscreen telegraph canvas + rotating PNG sigil + castbar banner
         private PlanetaryThreatArchetypeCanvas _threatCanvas;
@@ -3063,6 +3088,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _telegraphHintLbl;
         private Label _telegraphEffectLbl;
         private string _lastTelegraphIconPath = "";
+        private bool _telegraphIconIsSigil;
         private string _lastTelegraphMiniPath = "";
         private string _lastTelegraphSigilPath = "";
 
@@ -3331,13 +3357,21 @@ namespace PlanetDiscover.Presentation.UI
             mid.Add(hRow);
             card.Add(mid);
 
-            // Live 3-Skill Icon Tray aligned over the 3 golden L-brackets in frame_pm_target_skills_tray.png
-            float[] slotLefts = { 468f, 527.5f, 586.5f };
-            for (int i = 0; i < 3; i++)
+            // Backdrop used only in compact 2x3 mode (6-skill Apex) to cleanly cover the 3 painted L-brackets
+            _apexGridBackdrop = new VisualElement { name = "PlanetaryMonsterApexGridBackdrop", pickingMode = PickingMode.Ignore };
+            _apexGridBackdrop.AddToClassList("pm-skill-grid-backdrop");
+            _apexGridBackdrop.style.display = DisplayStyle.None;
+            card.Add(_apexGridBackdrop);
+
+            // Live 3-Skill (legacy tray) / 6-Skill (compact 2x3 Apex) strictly non-clickable slots
+            for (int i = 0; i < MaxSkillSlotCount; i++)
             {
                 var slotWrap = new VisualElement { pickingMode = PickingMode.Ignore };
                 slotWrap.AddToClassList("pm-skill-slot");
-                slotWrap.style.left = slotLefts[i];
+                if (i < LegacySkillSlotCount)
+                    slotWrap.style.left = LegacySlotLefts[i];
+                else
+                    slotWrap.style.display = DisplayStyle.None;
 
                 var iconBox = new VisualElement { pickingMode = PickingMode.Ignore };
                 iconBox.AddToClassList("pm-skill-icon-box");
@@ -3345,6 +3379,11 @@ namespace PlanetDiscover.Presentation.UI
                 var iconImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
                 iconImg.AddToClassList("pm-skill-icon-img");
                 iconBox.Add(iconImg);
+
+                // Crisp geometric USS bar shown in compact 2x3 Apex mode (especially for procedural sigil slots 3..5)
+                var accentBar = new VisualElement { pickingMode = PickingMode.Ignore };
+                accentBar.AddToClassList("pm-skill-accent-bar");
+                iconBox.Add(accentBar);
 
                 // Anchored bottom: 0 in USS so shrinking height drains top-to-bottom as cooldown ticks down.
                 var curtain = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -3355,22 +3394,24 @@ namespace PlanetDiscover.Presentation.UI
                 stateLbl.AddToClassList("pm-skill-state-lbl");
                 iconBox.Add(stateLbl);
 
+                slotWrap.Add(iconBox);
+
+                // Cast bar lives on slotWrap so legacy mode aligns inside the 48x48 icon and compact mode spans the tile bottom.
                 var castBg = new VisualElement { pickingMode = PickingMode.Ignore };
                 castBg.AddToClassList("pm-skill-cast-bar-bg");
                 var castFill = new VisualElement { pickingMode = PickingMode.Ignore };
                 castFill.AddToClassList("pm-skill-cast-bar-fill");
                 castBg.Add(castFill);
-                iconBox.Add(castBg);
+                slotWrap.Add(castBg);
 
-                slotWrap.Add(iconBox);
+                var metaLbl = new Label("") { pickingMode = PickingMode.Ignore };
+                metaLbl.AddToClassList("pm-skill-meta-lbl");
+                slotWrap.Add(metaLbl);
 
-                Label ultBadge = null;
-                if (i == 2)
-                {
-                    ultBadge = new Label("ULT") { pickingMode = PickingMode.Ignore };
-                    ultBadge.AddToClassList("pm-skill-ult-badge");
-                    slotWrap.Add(ultBadge);
-                }
+                var ultBadge = new Label("ULT") { pickingMode = PickingMode.Ignore };
+                ultBadge.AddToClassList("pm-skill-ult-badge");
+                ultBadge.style.display = DisplayStyle.None;
+                slotWrap.Add(ultBadge);
 
                 var shortLbl = new Label("") { pickingMode = PickingMode.Ignore };
                 shortLbl.AddToClassList("pm-skill-short-name");
@@ -3382,12 +3423,15 @@ namespace PlanetDiscover.Presentation.UI
                     SlotWrap = slotWrap,
                     IconBox = iconBox,
                     IconImg = iconImg,
+                    AccentBar = accentBar,
                     CdCurtain = curtain,
                     StateLbl = stateLbl,
+                    MetaLbl = metaLbl,
                     CastBarBg = castBg,
                     CastBarFill = castFill,
                     ShortNameLbl = shortLbl,
-                    UltBadge = ultBadge
+                    UltBadge = ultBadge,
+                    UsingProceduralSigil = false
                 };
             }
 
@@ -3511,6 +3555,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             _sigilAngleDeg = 0f;
             _lastTelegraphIconPath = "";
+            _telegraphIconIsSigil = false;
             _lastTelegraphMiniPath = "";
             _lastTelegraphSigilPath = "";
             for (int i = 0; i < _debuffPool.Count; i++)
@@ -3536,30 +3581,55 @@ namespace PlanetDiscover.Presentation.UI
             Color pri = ParseHex(def.PrimaryHex, new Color(1.00f, 0.55f, 0.32f));
             Color sec = ParseHex(def.SecondaryHex, new Color(1.00f, 0.85f, 0.42f));
 
+            // 0 is treated as legacy 3-skill layout so callers that omit SkillCount (e.g. StrategicMiniBosses) never show uninitialized slots 3..5.
+            int skillCount = data.SkillCount > 0
+                ? Mathf.Clamp(data.SkillCount, 1, MaxSkillSlotCount)
+                : LegacySkillSlotCount;
+            bool useCompactGrid = skillCount > LegacySkillSlotCount;
+
             bool speciesChanged = !string.Equals(_renderedTargetSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase);
-            if (speciesChanged || _targetPortraitImg.image == null)
+            bool layoutChanged = _renderedTargetSkillCount != skillCount;
+            if (speciesChanged || layoutChanged || _targetPortraitImg.image == null)
             {
                 _renderedTargetSpeciesId = speciesId;
-                Texture2D pTex = LoadTex(def.PortraitResourcePath);
-                _targetPortraitImg.image = pTex;
-                _targetPortraitImg.style.display = pTex != null ? DisplayStyle.Flex : DisplayStyle.None;
-                if (_targetPortraitImg.parent != null)
+                _renderedTargetSkillCount = skillCount;
+
+                if (speciesChanged || _targetPortraitImg.image == null)
                 {
-                    _targetPortraitImg.parent.style.backgroundColor = pTex != null
-                        ? new StyleColor(StyleKeyword.Null)
-                        : new Color(pri.r * 0.28f, pri.g * 0.28f, pri.b * 0.28f, 0.96f);
+                    Texture2D pTex = LoadTex(def.PortraitResourcePath);
+                    _targetPortraitImg.image = pTex;
+                    _targetPortraitImg.style.display = pTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (_targetPortraitImg.parent != null)
+                    {
+                        _targetPortraitImg.parent.style.backgroundColor = pTex != null
+                            ? new StyleColor(StyleKeyword.Null)
+                            : new Color(pri.r * 0.28f, pri.g * 0.28f, pri.b * 0.28f, 0.96f);
+                    }
                 }
 
-                for (int i = 0; i < 3; i++)
+                for (int i = 0; i < skillCount; i++)
                 {
+                    var slot = _skillSlots[i];
                     var sk = def.GetSkill(i);
+                    bool skIsUlt = sk != null && sk.IsUltimate;
                     string iconPath = ResolveSkillIconPath(def, i, sk);
                     Texture2D sTex = LoadTex(iconPath);
-                    _skillSlots[i].IconImg.image = sTex;
-                    _skillSlots[i].IconImg.style.display = sTex != null ? DisplayStyle.Flex : DisplayStyle.None;
-                    _skillSlots[i].IconBox.style.backgroundColor = sTex != null
+                    bool usingSigil = false;
+                    if (sTex == null && (useCompactGrid || i >= LegacySkillSlotCount))
+                    {
+                        sTex = LoadTex(ResolveProceduralSigilPath(i, sk, skIsUlt));
+                        usingSigil = sTex != null;
+                    }
+                    slot.IconImg.image = sTex;
+                    slot.IconImg.style.display = sTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                    slot.UsingProceduralSigil = usingSigil;
+                    if (!usingSigil)
+                        slot.IconImg.tintColor = Color.white;
+                    slot.IconBox.style.backgroundColor = (sTex != null && !usingSigil)
                         ? new StyleColor(StyleKeyword.Null)
-                        : new Color(pri.r * 0.24f, pri.g * 0.24f, pri.b * 0.24f, 0.95f);
+                        : (usingSigil
+                            ? new Color(0f, 0f, 0f, 0.95f)
+                            : new Color(pri.r * 0.24f, pri.g * 0.24f, pri.b * 0.24f, 0.95f));
                 }
             }
 
@@ -3589,7 +3659,6 @@ namespace PlanetDiscover.Presentation.UI
             string displayName = isPt ? def.NamePt : def.NameEn;
             string upperName = (string.IsNullOrEmpty(displayName) ? speciesId : displayName).ToUpperInvariant();
             _targetNameLbl.text = upperName;
-            _targetNameLbl.tooltip = upperName;
             if (upperName.Length > 30)
                 _targetNameLbl.style.fontSize = 9.5f;
             else if (upperName.Length > 26)
@@ -3628,21 +3697,54 @@ namespace PlanetDiscover.Presentation.UI
             _hpFill.style.backgroundColor = StyleKeyword.Null;
             _hpValLbl.text = $"{FormatCompact(data.Hp)} / {FormatCompact(maxHp)}";
 
-            float[] cds = { data.Skill0Cooldown01, data.Skill1Cooldown01, data.Skill2Cooldown01 };
-            bool[] readyFlags = { data.Skill0Ready, data.Skill1Ready, data.Skill2Ready };
+            if (_apexGridBackdrop != null)
+                _apexGridBackdrop.style.display = useCompactGrid ? DisplayStyle.Flex : DisplayStyle.None;
+
             float castPulse = 0.5f + 0.5f * Mathf.Sin(_animClock * 14f);
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < MaxSkillSlotCount; i++)
             {
                 var slot = _skillSlots[i];
-                var sk = def.GetSkill(i);
-                bool casting = data.ActiveCastSlotIndex == i;
-                float cd01 = SafeClamp01(cds[i]);
-                bool onCd = !casting && (!readyFlags[i] || cd01 > 0.02f);
+                if (i >= skillCount)
+                {
+                    slot.SlotWrap.style.display = DisplayStyle.None;
+                    continue;
+                }
 
+                var sk = def.GetSkill(i);
+                bool isUlt = sk != null && sk.IsUltimate;
+                bool casting = data.ActiveCastSlotIndex == i;
+                float cd01 = SafeClamp01(GetSkillCooldown01(in data, i));
+                bool onCd = !casting && (!GetSkillReady(in data, i) || cd01 > 0.02f);
+                Color skPri = ParseHex(sk != null ? sk.PrimaryHex : null, pri);
+                Color skSec = ParseHex(sk != null ? sk.SecondaryHex : null, sec);
+
+                slot.SlotWrap.style.display = DisplayStyle.Flex;
+                slot.SlotWrap.EnableInClassList("pm-skill-slot--compact", useCompactGrid);
                 slot.SlotWrap.EnableInClassList("pm-skill-slot--casting", casting);
+                slot.SlotWrap.EnableInClassList("pm-skill-slot--ult", isUlt);
+                slot.IconBox.EnableInClassList("pm-skill-icon-box--compact", useCompactGrid);
                 slot.IconBox.EnableInClassList("pm-skill-icon-box--casting", casting);
                 slot.IconBox.EnableInClassList("pm-skill-icon-box--cd", onCd);
+                slot.AccentBar.EnableInClassList("pm-skill-accent-bar--compact", useCompactGrid);
+                slot.StateLbl.EnableInClassList("pm-skill-state-lbl--compact", useCompactGrid);
+                slot.MetaLbl.EnableInClassList("pm-skill-meta-lbl--compact", useCompactGrid);
+                slot.CastBarBg.EnableInClassList("pm-skill-cast-bar-bg--compact", useCompactGrid);
+                slot.ShortNameLbl.EnableInClassList("pm-skill-short-name--compact", useCompactGrid);
+
+                if (useCompactGrid)
+                {
+                    slot.SlotWrap.style.left = CompactSlotLefts[i % 3];
+                    slot.SlotWrap.style.top = CompactSlotTops[i / 3];
+                    slot.UltBadge.style.display = DisplayStyle.None;
+                }
+                else
+                {
+                    slot.SlotWrap.style.left = LegacySlotLefts[i];
+                    slot.SlotWrap.style.top = StyleKeyword.Null;
+                    slot.UltBadge.style.display = isUlt ? DisplayStyle.Flex : DisplayStyle.None;
+                    ClearBorderColor(slot.SlotWrap);
+                }
 
                 if (casting)
                 {
@@ -3650,29 +3752,63 @@ namespace PlanetDiscover.Presentation.UI
                     slot.StateLbl.text = "";
                     slot.CastBarBg.style.display = DisplayStyle.Flex;
                     slot.CastBarFill.style.width = Length.Percent(SafeClamp01(data.ActiveCastProgress01) * 100f);
-                    Color baseCast = i == 2 ? new Color(1.00f, 0.26f, 0.42f) : new Color(1.00f, 0.82f, 0.30f);
+                    Color baseCast = isUlt ? UltCastBaseColor : NormalCastBaseColor;
                     Color hiCast = Color.Lerp(baseCast, Color.white, castPulse * 0.45f);
                     slot.CastBarFill.style.backgroundColor = hiCast;
                     SetBorderColor(slot.IconBox, hiCast);
+                    if (useCompactGrid)
+                    {
+                        SetBorderColor(slot.SlotWrap, hiCast);
+                        slot.AccentBar.style.backgroundColor = hiCast;
+                        slot.MetaLbl.text = isUlt ? "ULT" : "CAST";
+                        slot.MetaLbl.style.color = hiCast;
+                    }
+                    if (slot.UsingProceduralSigil)
+                        slot.IconImg.tintColor = hiCast;
                 }
                 else if (onCd)
                 {
                     slot.CdCurtain.style.height = Length.Percent(cd01 * 100f);
+                    string cdText;
                     if (sk != null && sk.CooldownSec > 0.01f && cd01 > 0.005f)
-                        slot.StateLbl.text = $"{sk.CooldownSec * cd01:0.0}s";
+                    {
+                        float remSec = sk.CooldownSec * cd01;
+                        cdText = (useCompactGrid && remSec >= 10f) ? $"{remSec:0}s" : $"{remSec:0.0}s";
+                    }
                     else if (cd01 > 0.005f)
-                        slot.StateLbl.text = $"{Mathf.RoundToInt(cd01 * 100f)}%";
+                        cdText = $"{Mathf.RoundToInt(cd01 * 100f)}%";
                     else
-                        slot.StateLbl.text = "CD";
+                        cdText = "CD";
+                    slot.StateLbl.text = useCompactGrid ? "" : cdText;
                     slot.CastBarBg.style.display = DisplayStyle.None;
-                    SetBorderColor(slot.IconBox, new Color(0.50f, 0.54f, 0.62f, 0.50f));
+                    Color cdBorder = new Color(0.50f, 0.54f, 0.62f, 0.50f);
+                    SetBorderColor(slot.IconBox, cdBorder);
+                    if (useCompactGrid)
+                    {
+                        SetBorderColor(slot.SlotWrap, new Color(0.42f, 0.44f, 0.50f, 0.52f));
+                        slot.AccentBar.style.backgroundColor = new Color(0.45f, 0.45f, 0.48f, 0.72f);
+                        slot.MetaLbl.text = cdText;
+                        slot.MetaLbl.style.color = new Color(0.76f, 0.78f, 0.82f);
+                    }
+                    if (slot.UsingProceduralSigil)
+                        slot.IconImg.tintColor = new Color(0.52f, 0.54f, 0.58f, 0.82f);
                 }
                 else
                 {
                     slot.CdCurtain.style.height = Length.Percent(0f);
-                    slot.StateLbl.text = slot.IconImg.image == null ? $"S{i + 1}" : "";
+                    slot.StateLbl.text = (!useCompactGrid && slot.IconImg.image == null) ? $"S{i + 1}" : "";
                     slot.CastBarBg.style.display = DisplayStyle.None;
-                    SetBorderColor(slot.IconBox, i == 2 ? Color.Lerp(pri, sec, 0.45f) : pri);
+                    Color readyColor = isUlt ? UltCrimsonColor : (useCompactGrid ? Color.Lerp(skPri, skSec, i >= LegacySkillSlotCount ? 0.35f : 0f) : pri);
+                    SetBorderColor(slot.IconBox, readyColor);
+                    if (useCompactGrid)
+                    {
+                        SetBorderColor(slot.SlotWrap, isUlt ? UltCrimsonColor : Color.Lerp(readyColor, new Color(0.95f, 0.86f, 0.66f), 0.20f));
+                        slot.AccentBar.style.backgroundColor = readyColor;
+                        slot.MetaLbl.text = isUlt ? "ULT" : $"S{i + 1}";
+                        slot.MetaLbl.style.color = isUlt ? new Color(1.00f, 0.52f, 0.62f) : new Color(0.96f, 0.90f, 0.81f);
+                    }
+                    if (slot.UsingProceduralSigil)
+                        slot.IconImg.tintColor = isUlt ? UltCastBaseColor : Color.Lerp(skPri, skSec, 0.28f);
                 }
 
                 string rawName = sk != null ? (isPt ? sk.NamePt : sk.NameEn) : $"S{i + 1}";
@@ -3693,6 +3829,7 @@ namespace PlanetDiscover.Presentation.UI
                     _threatCanvas.MarkDirtyRepaint();
                     _sigilAngleDeg = 0f;
                     _lastTelegraphIconPath = "";
+                    _telegraphIconIsSigil = false;
                     _lastTelegraphMiniPath = "";
                     _lastTelegraphSigilPath = "";
                 }
@@ -3713,16 +3850,27 @@ namespace PlanetDiscover.Presentation.UI
             _telegraphBanner.style.opacity = 1f;
 
             string iconPath = ResolveSkillIconPath(species, skill.SlotIndex, skill);
-            if (!string.Equals(_lastTelegraphIconPath, iconPath, StringComparison.OrdinalIgnoreCase) || _telegraphIconImg.image == null)
+            string fallbackSigil = ResolveProceduralSigilPath(skill.SlotIndex, skill, skill.IsUltimate);
+            string desiredIconKey = !string.IsNullOrEmpty(iconPath) ? iconPath : ("sigil:" + fallbackSigil);
+            if (!string.Equals(_lastTelegraphIconPath, desiredIconKey, StringComparison.OrdinalIgnoreCase) || _telegraphIconImg.image == null)
             {
-                _lastTelegraphIconPath = iconPath;
+                _lastTelegraphIconPath = desiredIconKey;
                 Texture2D icTex = LoadTex(iconPath);
+                _telegraphIconIsSigil = false;
+                if (icTex == null)
+                {
+                    icTex = LoadTex(fallbackSigil);
+                    _telegraphIconIsSigil = icTex != null;
+                }
                 _telegraphIconImg.image = icTex;
                 _telegraphIconImg.style.display = icTex != null ? DisplayStyle.Flex : DisplayStyle.None;
-                _telegraphIconWrap.style.backgroundColor = icTex != null
+                _telegraphIconWrap.style.backgroundColor = (icTex != null && !_telegraphIconIsSigil)
                     ? new StyleColor(StyleKeyword.Null)
-                    : new Color(pri.r * 0.25f, pri.g * 0.25f, pri.b * 0.25f, 0.96f);
+                    : new Color(0f, 0f, 0f, 0.96f);
             }
+            _telegraphIconImg.tintColor = _telegraphIconIsSigil
+                ? (skill.IsUltimate ? new Color(1.00f, 0.32f, 0.46f) : Color.Lerp(pri, sec, 0.25f))
+                : Color.white;
 
             string miniPath = species.PortraitResourcePath ?? "";
             if (!string.Equals(_lastTelegraphMiniPath, miniPath, StringComparison.OrdinalIgnoreCase) || _telegraphMiniPortraitImg.image == null)
@@ -3982,14 +4130,67 @@ namespace PlanetDiscover.Presentation.UI
             return second > 0 ? s.Substring(0, second) : s;
         }
 
+        private static string ResolveProceduralSigilPath(int slotIndex, PlanetaryMonsterSkillDef sk, bool isUlt)
+        {
+            if (isUlt)
+                return ProceduralSigilClockRay;
+            if (sk != null)
+            {
+                switch (sk.DeliveryKind)
+                {
+                    case PlanetaryMonsterSkillDelivery.GroundNova:
+                    case PlanetaryMonsterSkillDelivery.HazardZone:
+                    case PlanetaryMonsterSkillDelivery.WardBastion:
+                    case PlanetaryMonsterSkillDelivery.VortexPull:
+                        return ProceduralSigilSafePocket;
+                    case PlanetaryMonsterSkillDelivery.ProjectileVolley:
+                    case PlanetaryMonsterSkillDelivery.ConeBreath:
+                    case PlanetaryMonsterSkillDelivery.LungeRush:
+                    case PlanetaryMonsterSkillDelivery.MultiBeam:
+                        return ProceduralSigilSweepingBeam;
+                }
+            }
+            return (slotIndex % 2 == 0) ? ProceduralSigilSafePocket : ProceduralSigilSweepingBeam;
+        }
+
         private static string ResolveSkillIconPath(PlanetaryMonsterSpeciesDef species, int slotIndex, PlanetaryMonsterSkillDef sk)
         {
             if (sk != null && !string.IsNullOrEmpty(sk.IconResourcePath))
                 return sk.IconResourcePath;
+            if (slotIndex < 0 || slotIndex >= LegacySkillSlotCount)
+                return "";
             string speciesId = species != null ? (species.SpeciesId ?? "") : "";
             if (StrategicMiniBossCatalog.IsStrategicMiniBossId(speciesId))
                 return StrategicMiniBossCatalog.GetSkillIconResourcePath(speciesId, slotIndex);
             return PlanetaryMonsterCatalog.GetSkillIconResourcePath(speciesId, slotIndex);
+        }
+
+        private static float GetSkillCooldown01(in PlanetaryTargetCardData data, int slotIndex)
+        {
+            switch (slotIndex)
+            {
+                case 0: return data.Skill0Cooldown01;
+                case 1: return data.Skill1Cooldown01;
+                case 2: return data.Skill2Cooldown01;
+                case 3: return data.Skill3Cooldown01;
+                case 4: return data.Skill4Cooldown01;
+                case 5: return data.Skill5Cooldown01;
+                default: return 0f;
+            }
+        }
+
+        private static bool GetSkillReady(in PlanetaryTargetCardData data, int slotIndex)
+        {
+            switch (slotIndex)
+            {
+                case 0: return data.Skill0Ready;
+                case 1: return data.Skill1Ready;
+                case 2: return data.Skill2Ready;
+                case 3: return data.Skill3Ready;
+                case 4: return data.Skill4Ready;
+                case 5: return data.Skill5Ready;
+                default: return true;
+            }
         }
 
         private static float SafeFinite(float val)
@@ -4016,6 +4217,15 @@ namespace PlanetDiscover.Presentation.UI
             el.style.borderBottomColor = c;
             el.style.borderLeftColor = c;
             el.style.borderRightColor = c;
+        }
+
+        private static void ClearBorderColor(VisualElement el)
+        {
+            if (el == null) return;
+            el.style.borderTopColor = StyleKeyword.Null;
+            el.style.borderBottomColor = StyleKeyword.Null;
+            el.style.borderLeftColor = StyleKeyword.Null;
+            el.style.borderRightColor = StyleKeyword.Null;
         }
 
         private static Texture2D LoadTex(string resPath)
@@ -4058,7 +4268,9 @@ namespace PlanetDiscover.Presentation.UI
             }
             _debuffPool.Clear();
             _renderedTargetSpeciesId = "";
+            _renderedTargetSkillCount = 0;
             _lastTelegraphIconPath = "";
+            _telegraphIconIsSigil = false;
             _lastTelegraphMiniPath = "";
             _lastTelegraphSigilPath = "";
             _sigilAngleDeg = 0f;
@@ -4077,6 +4289,7 @@ namespace PlanetDiscover.Presentation.UI
             _wardValLbl = null;
             _hpFill = null;
             _hpValLbl = null;
+            _apexGridBackdrop = null;
             Array.Clear(_skillSlots, 0, _skillSlots.Length);
 
             _sigilImg = null;

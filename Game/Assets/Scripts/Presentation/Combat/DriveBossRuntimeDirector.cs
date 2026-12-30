@@ -64,9 +64,6 @@ namespace PlanetDiscover.Presentation.Combat
         private static readonly int DstBlendId = Shader.PropertyToID("_DstBlend");
         private static readonly int SrcBlendAlphaId = Shader.PropertyToID("_SrcBlendAlpha");
         private static readonly int DstBlendAlphaId = Shader.PropertyToID("_DstBlendAlpha");
-        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
-        private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
-        private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
 
         private static readonly Dictionary<DriveBossPhaseId, DriveBossRuntimeDirector> ActiveDirectors =
             new Dictionary<DriveBossPhaseId, DriveBossRuntimeDirector>(8);
@@ -75,6 +72,8 @@ namespace PlanetDiscover.Presentation.Combat
         {
             public DriveBossDef Def;
             public string BossId;
+            public bool IsFaltando;
+            public bool IsMiniBoss;
             public Color PrimaryColor;
             public Color SecondaryColor;
             public Vector3 AnchorPos;
@@ -105,12 +104,26 @@ namespace PlanetDiscover.Presentation.Combat
             public float RespawnTimer = -1f;
             public float BossCastPauseTimer;
 
-            public readonly float[] SkillCooldowns = new float[DriveBossPackCatalog.SkillsPerBoss];
-            public readonly bool[] SkillJustReady = new bool[DriveBossPackCatalog.SkillsPerBoss];
-            public readonly DriveBossSkillSlotState[] SkillSlotStates =
-                new DriveBossSkillSlotState[DriveBossPackCatalog.SkillsPerBoss];
+            public float[] SkillCooldowns;
+            public bool[] SkillJustReady;
+            public DriveBossSkillSlotState[] SkillSlotStates;
 
             public int ActiveCastSlot = -1;
+            public bool ActiveCastUsesPositionalVfx;
+            public PositionalUltimatePattern ActivePosUltPattern;
+            public PositionalUltimatePattern ActivePosUltBeatPattern;
+            public Vector3 ActivePosUltOrigin;
+            public float ActivePosUltYawRad;
+            public float ActivePosUltArenaRadius;
+            public float ActivePosUltInnerRadius;
+            public float ActivePosUltSafePocketRadius;
+            public float ActivePosUltLineLength;
+            public float ActivePosUltLineWidth;
+            public int ActivePosUltRayCount;
+            public float ActivePosUltRayHalfWidthRad;
+            public float ActivePosUltStartPhaseRad;
+            public float ActivePosUltSpinRadPerSec;
+            public string ActivePosUltPatternKey = string.Empty;
             public float CastElapsed;
             public float CastDuration;
             public Vector3 CastOriginPos;
@@ -170,9 +183,18 @@ namespace PlanetDiscover.Presentation.Combat
         private readonly List<BossRuntime> _bosses = new List<BossRuntime>(4);
         private readonly Dictionary<string, BossRuntime> _bossById =
             new Dictionary<string, BossRuntime>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Vector3> _customAnchorOverrides =
+            new Dictionary<string, Vector3>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _faltandoBossIds =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _miniBossIds =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _loggedMissingPrefabs =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<EmergenceVfxSlot> _emergencePool = new List<EmergenceVfxSlot>(MaxEmergencePoolSize);
         private readonly List<ActiveDebuffEntry> _activeDebuffs = new List<ActiveDebuffEntry>(MaxDebuffPills);
         private readonly List<DriveBossDebuffState> _debuffSnapshot = new List<DriveBossDebuffState>(MaxDebuffPills);
+        private readonly SafePocketZone[] _singleSafePocketBuffer = new SafePocketZone[1];
 
         private readonly List<Material> _ownedMaterials = new List<Material>(8);
         private readonly List<Mesh> _ownedMeshes = new List<Mesh>(6);
@@ -190,6 +212,7 @@ namespace PlanetDiscover.Presentation.Combat
         private Texture2D _softGlowTex;
         private MaterialPropertyBlock _mpb;
 
+        private BossPositionalUltimateVfxController _posUltVfx;
         private DriveBossSkillUxOverlay _uiOverlay;
         private Transform _bossesRoot;
         private Transform _vfxRoot;
@@ -224,7 +247,8 @@ namespace PlanetDiscover.Presentation.Combat
 
         /// <summary>
         /// Garante um <see cref="DriveBossRuntimeDirector"/> para a fase informada.
-        /// Caso a fase possua 0 Drive Bosses no catálogo (ex.: SelvaVyr), não cria nada e retorna null.
+        /// Aceita <paramref name="customAnchorOverrides"/> opcional para ancorar chefes/mini-bosses
+        /// (incluindo entradas de <see cref="DriveBossFaltandoCatalog"/>) em centros de habitat dinamicos.
         /// </summary>
         public static DriveBossRuntimeDirector EnsureForPhase(
             DriveBossPhaseId phase,
@@ -233,9 +257,14 @@ namespace PlanetDiscover.Presentation.Combat
             Func<Vector3, Vector3> groundSampler,
             Func<Vector3> getHeroPos,
             Action<float, string> applyHeroDamage,
-            Func<float> getHeroHp01)
+            Func<float> getHeroHp01,
+            IReadOnlyDictionary<string, Vector3> customAnchorOverrides = null)
         {
-            IReadOnlyList<DriveBossDef> defs = DriveBossPackCatalog.GetBossesForPhase(phase);
+            List<DriveBossDef> defs = CollectPhaseDefs(
+                phase,
+                customAnchorOverrides,
+                out HashSet<string> faltandoIds,
+                out HashSet<string> miniBossIds);
             if (defs == null || defs.Count == 0)
                 return null;
 
@@ -243,7 +272,8 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 if (existing != null && existing.gameObject != null && !existing._disposed)
                 {
-                    existing.RebindCallbacks(anchorCenter, groundSampler, getHeroPos, applyHeroDamage, getHeroHp01);
+                    existing.RebindCallbacks(anchorCenter, groundSampler, getHeroPos, applyHeroDamage, getHeroHp01, customAnchorOverrides);
+                    existing.RegisterMissingBossDefs(defs, faltandoIds, miniBossIds);
                     return existing;
                 }
                 ActiveDirectors.Remove(phase);
@@ -254,14 +284,14 @@ namespace PlanetDiscover.Presentation.Combat
                 hostGo.transform.SetParent(parent, worldPositionStays: false);
 
             var director = hostGo.AddComponent<DriveBossRuntimeDirector>();
-            director.Initialize(phase, defs, anchorCenter, groundSampler, getHeroPos, applyHeroDamage, getHeroHp01);
+            director.Initialize(phase, defs, faltandoIds, miniBossIds, anchorCenter, groundSampler, getHeroPos, applyHeroDamage, getHeroHp01, customAnchorOverrides);
             ActiveDirectors[phase] = director;
             return director;
         }
 
         /// <summary>
-        /// Sobrecarga por identificador textual canônico (ex.: "planet_ferrum", "CoracaoAnu").
-        /// Retorna null com segurança caso o identificador não corresponda a fase com Drive Bosses.
+        /// Sobrecarga por identificador textual canonico (ex.: "planet_ferrum", "CoracaoAnu", "SelvaVyr").
+        /// Retorna null com seguranca caso o identificador nao corresponda a fase com chefes.
         /// </summary>
         public static DriveBossRuntimeDirector EnsureForPhase(
             string phasePlanetId,
@@ -270,12 +300,13 @@ namespace PlanetDiscover.Presentation.Combat
             Func<Vector3, Vector3> groundSampler,
             Func<Vector3> getHeroPos,
             Action<float, string> applyHeroDamage,
-            Func<float> getHeroHp01)
+            Func<float> getHeroHp01,
+            IReadOnlyDictionary<string, Vector3> customAnchorOverrides = null)
         {
             if (!DriveBossPackCatalog.TryMapPhaseId(phasePlanetId, out DriveBossPhaseId phase))
                 return null;
 
-            return EnsureForPhase(phase, parent, anchorCenter, groundSampler, getHeroPos, applyHeroDamage, getHeroHp01);
+            return EnsureForPhase(phase, parent, anchorCenter, groundSampler, getHeroPos, applyHeroDamage, getHeroHp01, customAnchorOverrides);
         }
 
         /// <summary>
@@ -288,12 +319,13 @@ namespace PlanetDiscover.Presentation.Combat
             Func<Vector3, Vector3> groundSampler,
             Func<Vector3> getHeroPos,
             Action<float, string> applyHeroDamage,
-            Func<float> getHeroHp01)
+            Func<float> getHeroHp01,
+            IReadOnlyDictionary<string, Vector3> customAnchorOverrides = null)
         {
             if (!DriveBossPackCatalog.TryMapPhaseId(mapId.ToString(), out DriveBossPhaseId phase))
                 return null;
 
-            return EnsureForPhase(phase, parent, anchorCenter, groundSampler, getHeroPos, applyHeroDamage, getHeroHp01);
+            return EnsureForPhase(phase, parent, anchorCenter, groundSampler, getHeroPos, applyHeroDamage, getHeroHp01, customAnchorOverrides);
         }
 
         /// <summary>
@@ -462,28 +494,374 @@ namespace PlanetDiscover.Presentation.Combat
             _globalCastGapTimer = 0f;
         }
 
+        /// <summary>
+        /// Resolve a definicao de chefe (tanto <see cref="DriveBossPackCatalog"/> quanto
+        /// entradas adaptadas de <see cref="DriveBossFaltandoCatalog"/>).
+        /// </summary>
+        public bool TryGetBossDef(string bossId, out DriveBossDef def)
+        {
+            def = null;
+            if (string.IsNullOrWhiteSpace(bossId))
+                return false;
+
+            string key = bossId.Trim();
+            if (_bossById.TryGetValue(key, out BossRuntime runtime) && runtime != null && runtime.Def != null)
+            {
+                def = runtime.Def;
+                return true;
+            }
+
+            DriveBossDef baseDef = DriveBossPackCatalog.FindById(key);
+            if (baseDef != null)
+            {
+                def = baseDef;
+                return true;
+            }
+
+            DriveBossFaltandoDef faltandoDef = DriveBossFaltandoCatalog.FindById(key);
+            if (faltandoDef != null)
+            {
+                def = ConvertFaltandoToRuntimeDef(faltandoDef);
+                return def != null;
+            }
+
+            return false;
+        }
+
+        public bool IsMiniBoss(string bossId)
+        {
+            if (string.IsNullOrWhiteSpace(bossId))
+                return false;
+
+            string key = bossId.Trim();
+            if (_miniBossIds.Contains(key))
+                return true;
+
+            DriveBossFaltandoDef faltandoDef = DriveBossFaltandoCatalog.FindById(key);
+            return faltandoDef != null && faltandoDef.Rank == DriveBossFaltandoRank.MiniBoss;
+        }
+
         private void RebindCallbacks(
             Vector3 anchorCenter,
             Func<Vector3, Vector3> groundSampler,
             Func<Vector3> getHeroPos,
             Action<float, string> applyHeroDamage,
-            Func<float> getHeroHp01)
+            Func<float> getHeroHp01,
+            IReadOnlyDictionary<string, Vector3> customAnchorOverrides = null)
         {
             _anchorCenter = anchorCenter;
             if (groundSampler != null) _groundSampler = groundSampler;
             if (getHeroPos != null) _getHeroPos = getHeroPos;
             if (applyHeroDamage != null) _applyHeroDamage = applyHeroDamage;
             if (getHeroHp01 != null) _getHeroHp01 = getHeroHp01;
+            ApplyCustomAnchorOverrides(customAnchorOverrides);
+        }
+
+        private void ApplyCustomAnchorOverrides(IReadOnlyDictionary<string, Vector3> overrides)
+        {
+            if (overrides == null)
+                return;
+
+            foreach (KeyValuePair<string, Vector3> kv in overrides)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key))
+                    continue;
+                Vector3 v = kv.Value;
+                if (float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z)
+                    || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z))
+                {
+                    continue;
+                }
+                _customAnchorOverrides[kv.Key.Trim()] = v;
+            }
+        }
+
+        private static bool ContainsKeyIgnoreCase(IReadOnlyDictionary<string, Vector3> dict, string targetKey)
+        {
+            if (dict == null || string.IsNullOrWhiteSpace(targetKey))
+                return false;
+
+            string trimmed = targetKey.Trim();
+            if (dict.ContainsKey(trimmed))
+                return true;
+
+            foreach (KeyValuePair<string, Vector3> kv in dict)
+            {
+                if (string.Equals(kv.Key?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static List<DriveBossDef> CollectPhaseDefs(
+            DriveBossPhaseId phase,
+            IReadOnlyDictionary<string, Vector3> customAnchorOverrides,
+            out HashSet<string> faltandoIds,
+            out HashSet<string> miniBossIds)
+        {
+            var result = new List<DriveBossDef>(8);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            faltandoIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            miniBossIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            IReadOnlyList<DriveBossDef> baseDefs = DriveBossPackCatalog.GetBossesForPhase(phase);
+            bool hasBaseDefs = baseDefs != null && baseDefs.Count > 0;
+            if (hasBaseDefs)
+            {
+                for (int i = 0; i < baseDefs.Count; i++)
+                {
+                    DriveBossDef def = baseDefs[i];
+                    if (def == null || string.IsNullOrWhiteSpace(def.BossId))
+                        continue;
+                    if (seen.Add(def.BossId.Trim()))
+                        result.Add(def);
+                }
+            }
+
+            if (!hasBaseDefs || (customAnchorOverrides != null && customAnchorOverrides.Count > 0))
+            {
+                IReadOnlyList<DriveBossFaltandoDef> faltandoDefs = DriveBossFaltandoCatalog.GetForPhase(phase);
+                if (faltandoDefs != null)
+                {
+                    for (int i = 0; i < faltandoDefs.Count; i++)
+                    {
+                        DriveBossFaltandoDef bf = faltandoDefs[i];
+                        if (bf == null || string.IsNullOrWhiteSpace(bf.Id))
+                            continue;
+
+                        string id = bf.Id.Trim();
+                        if (hasBaseDefs && !ContainsKeyIgnoreCase(customAnchorOverrides, id))
+                            continue;
+                        if (!seen.Add(id))
+                            continue;
+
+                        DriveBossDef adapted = ConvertFaltandoToRuntimeDef(bf);
+                        if (adapted == null)
+                            continue;
+
+                        result.Add(adapted);
+                        faltandoIds.Add(id);
+                        if (bf.Rank == DriveBossFaltandoRank.MiniBoss)
+                            miniBossIds.Add(id);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        private static DriveBossDef ConvertFaltandoToRuntimeDef(DriveBossFaltandoDef bf)
+        {
+            if (bf == null || string.IsNullOrWhiteSpace(bf.Id))
+                return null;
+
+            string id = bf.Id.Trim();
+            bool isBossRank = bf.Rank == DriveBossFaltandoRank.Boss;
+            int srcCount = bf.Skills != null ? bf.Skills.Count : 0;
+            var skills = new List<DriveBossSkillDef>(srcCount);
+
+            if (bf.Skills != null)
+            {
+                for (int i = 0; i < bf.Skills.Count; i++)
+                {
+                    DriveBossFaltandoSkillDef sk = bf.Skills[i];
+                    if (sk == null)
+                        continue;
+
+                    bool isWardOnly = sk.DamageFractionMaxHp <= 0.001f;
+                    float dmgFraction = (sk.IsUltimate && isBossRank)
+                        ? BossPositionalUltimateRules.ClampUltimateDamageFraction(sk.DamageFractionMaxHp)
+                        : Mathf.Max(0f, sk.DamageFractionMaxHp);
+
+                    skills.Add(new DriveBossSkillDef
+                    {
+                        SkillId = !string.IsNullOrWhiteSpace(sk.SkillId) ? sk.SkillId.Trim() : $"{id}_s{sk.SlotIndex + 1}",
+                        SlotIndex = sk.SlotIndex,
+                        NameBr = sk.NamePt ?? string.Empty,
+                        NameEn = sk.NameEn ?? string.Empty,
+                        DescriptionBr = sk.CuePt ?? string.Empty,
+                        DescriptionEn = sk.CueEn ?? string.Empty,
+                        CounterplayHintBr = sk.CuePt ?? string.Empty,
+                        CounterplayHintEn = sk.CueEn ?? string.Empty,
+                        IconResourcePath = string.Empty,
+                        DeliveryKind = InferDeliveryKindFromFaltandoSkill(sk),
+                        AnimKind = sk.IsUltimate
+                            ? DriveBossAnimKind.Skill
+                            : (isWardOnly
+                                ? DriveBossAnimKind.Defend
+                                : (sk.CastSec >= 1.3f ? DriveBossAnimKind.CastMagic : DriveBossAnimKind.Attack)),
+                        StatusEffect = StatusEffectType.None,
+                        StatusDurationSec = 0f,
+                        CastTimeSec = Mathf.Max(0.45f, sk.CastSec),
+                        CooldownSec = Mathf.Max(2.0f, sk.CooldownSec),
+                        RangeMeters = Mathf.Max(3.2f, sk.RangeMeters > 0.1f ? sk.RangeMeters : sk.RadiusMeters),
+                        DamageMultiplier = isWardOnly ? 0f : Mathf.Clamp(dmgFraction * 5.0f, 0.85f, 3.80f),
+                        DamageFractionMaxHp = dmgFraction,
+                        GrantsWardPct = isWardOnly ? 0.18f : 0f,
+                        IsUltimate = sk.IsUltimate,
+                        UltPatternKey = sk.UltPatternKey ?? string.Empty,
+                        PrimaryHex = bf.PalettePrimaryHex ?? string.Empty,
+                        SecondaryHex = bf.PaletteAccentHex ?? string.Empty,
+                        MinPhase = sk.IsUltimate ? 2 : (sk.SlotIndex >= 3 ? 2 : 1)
+                    });
+                }
+            }
+
+            float scaleMeters = bf.ScaleMeters > 0.5f ? bf.ScaleMeters : 3.2f;
+            float aggroMeters = bf.AggroMeters > 4f ? bf.AggroMeters : 22f;
+            float leashMeters = bf.LeashMeters > aggroMeters + 8f ? bf.LeashMeters : aggroMeters + 24f;
+
+            return new DriveBossDef
+            {
+                BossId = id,
+                ZipNumber = 0,
+                PhaseId = bf.Phase,
+                PhasePlanetId = DriveBossPackCatalog.GetPhasePlanetIdString(bf.Phase),
+                PhaseLabel = DriveBossPackCatalog.GetPhaseLabel(bf.Phase),
+                Level = bf.Level > 0 ? bf.Level : 1,
+                IsPhaseFinalBoss = bf.IsPhaseFinalBoss,
+                RigArchetype = MapFaltandoRigArchetype(bf.RigArchetype),
+                ScaleMeters = scaleMeters,
+                MaxHp = Mathf.Max(100f, bf.MaxHp),
+                Attack = Mathf.Max(1f, bf.Attack),
+                Defense = Mathf.Max(0f, bf.Defense),
+                AggroRangeMeters = aggroMeters,
+                LeashRangeMeters = leashMeters,
+                RespawnSeconds = DriveBossPackCatalog.DefaultRespawnSeconds,
+                Phase2HpFraction = DriveBossPackCatalog.DefaultPhase2HpFraction,
+                Phase3HpFraction = DriveBossPackCatalog.DefaultPhase3HpFraction,
+                EnrageSeconds = bf.EnrageSec > 1f ? bf.EnrageSec : DriveBossPackCatalog.DefaultEnrageSeconds,
+                PrimaryHex = !string.IsNullOrWhiteSpace(bf.PalettePrimaryHex) ? bf.PalettePrimaryHex : "#F5B841",
+                SecondaryHex = !string.IsNullOrWhiteSpace(bf.PaletteAccentHex) ? bf.PaletteAccentHex : "#38C6D9",
+                NameBr = bf.NamePt ?? id,
+                NameEn = bf.NameEn ?? id,
+                TitleBr = isBossRank ? "Chefe de Campo" : "Mini-Chefe de Campo",
+                TitleEn = isBossRank ? "Field Boss" : "Field Mini-Boss",
+                ModelResourcePath = DriveBossPackCatalog.GetModelResourcePath(id),
+                TexturePrefix = DriveBossPackCatalog.GetTexturePrefix(id),
+                PortraitResourcePath = string.Empty,
+                SigilResourcePath = string.Empty,
+                Skills = skills
+            };
+        }
+
+        private static DriveBossRigArchetype MapFaltandoRigArchetype(DriveBossFaltandoRigArchetype rig)
+        {
+            switch (rig)
+            {
+                case DriveBossFaltandoRigArchetype.BipedTail:
+                case DriveBossFaltandoRigArchetype.BloatedBipedTail:
+                case DriveBossFaltandoRigArchetype.Serpentine:
+                    return DriveBossRigArchetype.BipedTail;
+                case DriveBossFaltandoRigArchetype.BipedFourArm:
+                    return DriveBossRigArchetype.BipedFourArmRobed;
+                case DriveBossFaltandoRigArchetype.BipedFourArmTail:
+                    return DriveBossRigArchetype.BipedFourArmTail;
+                case DriveBossFaltandoRigArchetype.Quadruped:
+                case DriveBossFaltandoRigArchetype.QuadrupedFungalBrute:
+                case DriveBossFaltandoRigArchetype.MultiHeaded:
+                    return DriveBossRigArchetype.Quadruped;
+                case DriveBossFaltandoRigArchetype.Crustacean:
+                case DriveBossFaltandoRigArchetype.TentacleBrain:
+                    return DriveBossRigArchetype.Crustacean;
+                default:
+                    return DriveBossRigArchetype.Biped;
+            }
+        }
+
+        private static DriveBossDeliveryKind InferDeliveryKindFromFaltandoSkill(DriveBossFaltandoSkillDef sk)
+        {
+            if (sk == null)
+                return DriveBossDeliveryKind.SlamRing;
+
+            string pat = sk.UltPatternKey ?? string.Empty;
+            if (pat.IndexOf("SweepingStraightLines", StringComparison.OrdinalIgnoreCase) >= 0
+                || pat.IndexOf("Line", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return DriveBossDeliveryKind.LineBeam;
+            }
+            if (pat.IndexOf("ExpandingShockRings", StringComparison.OrdinalIgnoreCase) >= 0
+                || pat.IndexOf("ClockRays360", StringComparison.OrdinalIgnoreCase) >= 0
+                || pat.IndexOf("MultiBeatSequence", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return DriveBossDeliveryKind.RadialNova;
+            }
+            if (pat.IndexOf("SafePocketCircles", StringComparison.OrdinalIgnoreCase) >= 0)
+                return DriveBossDeliveryKind.SlamRing;
+
+            if (sk.DamageFractionMaxHp <= 0.001f)
+                return DriveBossDeliveryKind.WardBarrier;
+            if (sk.RangeMeters >= 18f)
+                return DriveBossDeliveryKind.MeteorDrop;
+            if (sk.RadiusMeters >= 8f)
+                return DriveBossDeliveryKind.RadialNova;
+            if (sk.RangeMeters >= 12f)
+                return DriveBossDeliveryKind.LineBeam;
+            if (sk.RangeMeters >= 8f)
+                return DriveBossDeliveryKind.FrontalCone;
+            return DriveBossDeliveryKind.SlamRing;
+        }
+
+        private void RegisterMissingBossDefs(
+            IReadOnlyList<DriveBossDef> defs,
+            HashSet<string> faltandoIds,
+            HashSet<string> miniBossIds)
+        {
+            if (!_initialized || _disposed || defs == null)
+                return;
+
+            var validDefs = new List<DriveBossDef>(defs.Count);
+            int finalBossCount = 0;
+            for (int i = 0; i < defs.Count; i++)
+            {
+                DriveBossDef def = defs[i];
+                if (def == null || string.IsNullOrWhiteSpace(def.BossId))
+                    continue;
+                validDefs.Add(def);
+                if (def.IsPhaseFinalBoss)
+                    finalBossCount++;
+            }
+
+            int totalCount = validDefs.Count;
+            if (totalCount == 0)
+                return;
+
+            bool reserveNorthForFinalBoss = totalCount >= 3 && finalBossCount == 1;
+            int nonFinalOrdinal = 0;
+            for (int i = 0; i < totalCount; i++)
+            {
+                DriveBossDef def = validDefs[i];
+                int slotIndex = (reserveNorthForFinalBoss && !def.IsPhaseFinalBoss) ? nonFinalOrdinal++ : i;
+                string bossKey = def.BossId.Trim();
+                if (_bossById.ContainsKey(bossKey))
+                    continue;
+
+                bool isFaltando = faltandoIds != null && faltandoIds.Contains(bossKey);
+                bool isMiniBoss = miniBossIds != null && miniBossIds.Contains(bossKey);
+
+                Vector3 spawnPos = ComputeAnchorPositionForIndex(def, slotIndex, totalCount, reserveNorthForFinalBoss, _anchorCenter);
+                BossRuntime runtime = SpawnBossInstance(def, spawnPos, isFaltando, isMiniBoss);
+                if (runtime != null)
+                {
+                    _bosses.Add(runtime);
+                    _bossById[runtime.BossId] = runtime;
+                    if (isFaltando) _faltandoBossIds.Add(runtime.BossId);
+                    if (isMiniBoss) _miniBossIds.Add(runtime.BossId);
+                }
+            }
         }
 
         private void Initialize(
             DriveBossPhaseId phase,
             IReadOnlyList<DriveBossDef> defs,
+            HashSet<string> faltandoIds,
+            HashSet<string> miniBossIds,
             Vector3 anchorCenter,
             Func<Vector3, Vector3> groundSampler,
             Func<Vector3> getHeroPos,
             Action<float, string> applyHeroDamage,
-            Func<float> getHeroHp01)
+            Func<float> getHeroHp01,
+            IReadOnlyDictionary<string, Vector3> customAnchorOverrides)
         {
             _phaseId = phase;
             _anchorCenter = anchorCenter;
@@ -492,6 +870,11 @@ namespace PlanetDiscover.Presentation.Combat
             _applyHeroDamage = applyHeroDamage;
             _getHeroHp01 = getHeroHp01;
             _mpb = new MaterialPropertyBlock();
+
+            _customAnchorOverrides.Clear();
+            ApplyCustomAnchorOverrides(customAnchorOverrides);
+            _faltandoBossIds.Clear();
+            _miniBossIds.Clear();
 
             _bossesRoot = new GameObject("DriveBosses_Roster").transform;
             _bossesRoot.SetParent(transform, worldPositionStays: false);
@@ -521,13 +904,17 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 DriveBossDef def = validDefs[i];
                 int slotIndex = (reserveNorthForFinalBoss && !def.IsPhaseFinalBoss) ? nonFinalOrdinal++ : i;
+                bool isFaltando = faltandoIds != null && faltandoIds.Contains(def.BossId);
+                bool isMiniBoss = miniBossIds != null && miniBossIds.Contains(def.BossId);
 
                 Vector3 spawnPos = ComputeAnchorPositionForIndex(def, slotIndex, count, reserveNorthForFinalBoss, anchorCenter);
-                BossRuntime runtime = SpawnBossInstance(def, spawnPos);
+                BossRuntime runtime = SpawnBossInstance(def, spawnPos, isFaltando, isMiniBoss);
                 if (runtime != null)
                 {
                     _bosses.Add(runtime);
                     _bossById[runtime.BossId] = runtime;
+                    if (isFaltando) _faltandoBossIds.Add(runtime.BossId);
+                    if (isMiniBoss) _miniBossIds.Add(runtime.BossId);
                 }
             }
 
@@ -542,6 +929,12 @@ namespace PlanetDiscover.Presentation.Combat
             bool reserveNorthForFinalBoss,
             Vector3 center)
         {
+            if (def != null && !string.IsNullOrWhiteSpace(def.BossId)
+                && _customAnchorOverrides.TryGetValue(def.BossId.Trim(), out Vector3 customOverride))
+            {
+                return SampleGroundSafe(customOverride);
+            }
+
             Vector3 rawPos;
             if (totalCount <= 1)
             {
@@ -572,8 +965,25 @@ namespace PlanetDiscover.Presentation.Combat
             return SampleGroundSafe(rawPos);
         }
 
-        private BossRuntime SpawnBossInstance(DriveBossDef def, Vector3 anchorPos)
+        private BossRuntime SpawnBossInstance(DriveBossDef def, Vector3 anchorPos, bool isFaltando, bool isMiniBoss)
         {
+            if (def == null || string.IsNullOrWhiteSpace(def.BossId))
+                return null;
+
+            GameObject prefab = null;
+            if (!string.IsNullOrEmpty(def.ModelResourcePath))
+                prefab = Resources.Load<GameObject>(def.ModelResourcePath);
+
+            if (prefab == null)
+            {
+                if (_loggedMissingPrefabs.Add(def.BossId))
+                {
+                    Debug.LogWarning(
+                        $"[DriveBossRuntimeDirector] Skipping boss '{def.BossId}': FBX prefab not found at Resources/{def.ModelResourcePath} (pending GLB->FBX conversion).");
+                }
+                return null;
+            }
+
             Color primary = ParseHexColor(def.PrimaryHex, new Color(0.88f, 0.62f, 0.24f));
             Color secondary = ParseHexColor(def.SecondaryHex, new Color(0.36f, 0.78f, 0.96f));
             float scaleMeters = Mathf.Clamp(def.ScaleMeters > 0.5f ? def.ScaleMeters : 3.2f, 1.2f, 20f);
@@ -584,7 +994,7 @@ namespace PlanetDiscover.Presentation.Combat
             rootGo.transform.position = anchorPos;
             rootGo.transform.rotation = Quaternion.identity;
 
-            Transform visualTransform = InstantiateBossVisual(def, rootGo.transform, scaleMeters, primary, secondary);
+            Transform visualTransform = InstantiateBossVisualPrefab(def, prefab, rootGo.transform, scaleMeters);
 
             var collider = rootGo.AddComponent<CapsuleCollider>();
             collider.radius = hitRadius;
@@ -607,10 +1017,16 @@ namespace PlanetDiscover.Presentation.Combat
                 : (def.RigArchetype == DriveBossRigArchetype.Crustacean ? 4.4f : 5.0f);
             float preferredRange = Mathf.Clamp(scaleMeters * 1.15f + 2.2f, 3.2f, 7.2f);
 
+            int defSkillsCount = def.Skills != null ? def.Skills.Count : 0;
+            int cooldownArraySize = Math.Max(DriveBossPackCatalog.SkillsPerBoss, defSkillsCount);
+            int slotStateArraySize = defSkillsCount > 0 ? defSkillsCount : DriveBossPackCatalog.SkillsPerBoss;
+
             var runtime = new BossRuntime
             {
                 Def = def,
                 BossId = def.BossId,
+                IsFaltando = isFaltando,
+                IsMiniBoss = isMiniBoss,
                 PrimaryColor = primary,
                 SecondaryColor = secondary,
                 AnchorPos = anchorPos,
@@ -636,7 +1052,11 @@ namespace PlanetDiscover.Presentation.Combat
                 EnrageElapsed = 0f,
                 DeathTimer = -1f,
                 RespawnTimer = -1f,
-                ActiveCastSlot = -1
+                SkillCooldowns = new float[cooldownArraySize],
+                SkillJustReady = new bool[cooldownArraySize],
+                SkillSlotStates = new DriveBossSkillSlotState[slotStateArraySize],
+                ActiveCastSlot = -1,
+                ActiveCastUsesPositionalVfx = false
             };
 
             InitializeSkillSlotStates(runtime);
@@ -645,33 +1065,18 @@ namespace PlanetDiscover.Presentation.Combat
             return runtime;
         }
 
-        private Transform InstantiateBossVisual(
+        private static Transform InstantiateBossVisualPrefab(
             DriveBossDef def,
+            GameObject prefab,
             Transform parent,
-            float targetHeightMeters,
-            Color primary,
-            Color secondary)
+            float targetHeightMeters)
         {
-            GameObject visualGo = null;
-            if (!string.IsNullOrEmpty(def.ModelResourcePath))
-            {
-                GameObject prefab = Resources.Load<GameObject>(def.ModelResourcePath);
-                if (prefab != null)
-                {
-                    visualGo = Instantiate(prefab, parent);
-                    visualGo.name = $"Visual_{def.BossId}";
-                    visualGo.transform.localPosition = Vector3.zero;
-                    visualGo.transform.localRotation = Quaternion.identity;
-                    visualGo.transform.localScale = Vector3.one;
-                    NormalizeVisualScaleAndGround(visualGo.transform, targetHeightMeters);
-                }
-            }
-
-            if (visualGo == null)
-            {
-                visualGo = CreateProceduralFallbackVisual(def, parent, targetHeightMeters, primary, secondary);
-            }
-
+            GameObject visualGo = Instantiate(prefab, parent);
+            visualGo.name = $"Visual_{def.BossId}";
+            visualGo.transform.localPosition = Vector3.zero;
+            visualGo.transform.localRotation = Quaternion.identity;
+            visualGo.transform.localScale = Vector3.one;
+            NormalizeVisualScaleAndGround(visualGo.transform, targetHeightMeters);
             return visualGo.transform;
         }
 
@@ -734,64 +1139,6 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private GameObject CreateProceduralFallbackVisual(
-            DriveBossDef def,
-            Transform parent,
-            float heightMeters,
-            Color primary,
-            Color secondary)
-        {
-            var visualGo = new GameObject($"VisualFallback_{def.BossId}");
-            visualGo.transform.SetParent(parent, worldPositionStays: false);
-
-            Shader litShader = FindUrpLitShader();
-            var bodyMat = CreateUrpOpaqueMaterial(
-                $"DB_FallbackBody_{def.BossId}",
-                litShader,
-                Color.Lerp(new Color(0.14f, 0.14f, 0.16f), primary, 0.35f),
-                primary * 0.65f,
-                metallic: 0.45f,
-                smoothness: 0.52f);
-            var crestMat = CreateUrpOpaqueMaterial(
-                $"DB_FallbackCrest_{def.BossId}",
-                litShader,
-                Color.Lerp(primary, secondary, 0.5f),
-                secondary * 1.45f,
-                metallic: 0.68f,
-                smoothness: 0.72f);
-
-            float bodyRadius = Mathf.Max(0.45f, heightMeters * 0.24f);
-
-            var torso = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            torso.name = "Torso";
-            torso.transform.SetParent(visualGo.transform, worldPositionStays: false);
-            torso.transform.localPosition = new Vector3(0f, heightMeters * 0.48f, 0f);
-            torso.transform.localScale = new Vector3(bodyRadius * 2f, heightMeters * 0.42f, bodyRadius * 1.75f);
-            DestroyImmediateSafe(torso.GetComponent<Collider>());
-            var torsoMr = torso.GetComponent<MeshRenderer>();
-            if (torsoMr != null && bodyMat != null) torsoMr.sharedMaterial = bodyMat;
-
-            var core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            core.name = "CoreCrest";
-            core.transform.SetParent(visualGo.transform, worldPositionStays: false);
-            core.transform.localPosition = new Vector3(0f, heightMeters * 0.84f, 0f);
-            core.transform.localScale = Vector3.one * (bodyRadius * 1.15f);
-            DestroyImmediateSafe(core.GetComponent<Collider>());
-            var coreMr = core.GetComponent<MeshRenderer>();
-            if (coreMr != null && crestMat != null) coreMr.sharedMaterial = crestMat;
-
-            var shoulderBar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            shoulderBar.name = "Mantle";
-            shoulderBar.transform.SetParent(visualGo.transform, worldPositionStays: false);
-            shoulderBar.transform.localPosition = new Vector3(0f, heightMeters * 0.68f, 0f);
-            shoulderBar.transform.localScale = new Vector3(bodyRadius * 3.1f, heightMeters * 0.14f, bodyRadius * 0.9f);
-            DestroyImmediateSafe(shoulderBar.GetComponent<Collider>());
-            var shMr = shoulderBar.GetComponent<MeshRenderer>();
-            if (shMr != null && crestMat != null) shMr.sharedMaterial = crestMat;
-
-            return visualGo;
-        }
-
         private void Update()
         {
             if (!_initialized || _disposed)
@@ -804,6 +1151,11 @@ namespace PlanetDiscover.Presentation.Combat
             TickAnnouncementTimer(unscaledDt);
             TickEmergenceVfxPool(dt);
             TickActiveDebuffs(dt);
+            if (_posUltVfx != null)
+                _posUltVfx.Tick(dt);
+
+            if (_bosses.Count == 0)
+                return;
 
             if (_globalCastGapTimer > 0f)
                 _globalCastGapTimer = Mathf.Max(0f, _globalCastGapTimer - dt);
@@ -921,7 +1273,7 @@ namespace PlanetDiscover.Presentation.Combat
                     boss.AnimDriver?.SetMoving(false);
                 }
 
-                // IA justa de 4 skills: apenas 1 telegrafo ofensivo ativo por vez no diretor.
+                // IA justa de ate 6 skills: apenas 1 telegrafo ofensivo ativo por vez no diretor.
                 bool canStartOffensive = activeTelegraphOwnerIndex < 0
                     && _globalCastGapTimer <= 0f
                     && boss.BossCastPauseTimer <= 0f;
@@ -1208,9 +1560,17 @@ namespace PlanetDiscover.Presentation.Combat
             Color pri = ParseHexColor(skill.PrimaryHex, boss.PrimaryColor);
             boss.TelegraphColor = pri;
 
+            ResetPositionalUltimateState(boss);
             if (isOffensiveTelegraph)
             {
-                SpawnGroundTelegraph(boss, skill, pri);
+                if (skill.IsUltimate && TriggerPositionalUltimateVfx(boss, skill, castDur))
+                {
+                    boss.ActiveCastUsesPositionalVfx = true;
+                }
+                else
+                {
+                    SpawnGroundTelegraph(boss, skill, pri);
+                }
                 return true;
             }
 
@@ -1252,7 +1612,26 @@ namespace PlanetDiscover.Presentation.Combat
             float castRadius = boss.CastRadius;
             float castLength = boss.CastLength;
 
+            bool usedPositionalVfx = boss.ActiveCastUsesPositionalVfx;
+            PositionalUltimatePattern posUltBeatPattern = boss.ActivePosUltBeatPattern;
+            Vector3 posUltOrigin = boss.ActivePosUltOrigin;
+            float posUltYawRad = boss.ActivePosUltYawRad;
+            float posUltArenaRadius = boss.ActivePosUltArenaRadius;
+            float posUltInnerRadius = boss.ActivePosUltInnerRadius;
+            float posUltSafePocketRadius = boss.ActivePosUltSafePocketRadius;
+            float posUltLineLength = boss.ActivePosUltLineLength;
+            float posUltLineWidth = boss.ActivePosUltLineWidth;
+            int posUltRayCount = boss.ActivePosUltRayCount;
+            float posUltRayHalfWidthRad = boss.ActivePosUltRayHalfWidthRad;
+            float posUltStartPhaseRad = boss.ActivePosUltStartPhaseRad;
+            float posUltSpinRadPerSec = boss.ActivePosUltSpinRadPerSec;
+            float posUltElapsedSec = Mathf.Clamp(boss.CastElapsed, 0f, Mathf.Max(0f, boss.CastDuration));
+
+            ResetPositionalUltimateState(boss);
             DestroyGroundTelegraph(boss);
+            if (usedPositionalVfx && _posUltVfx != null && boss.Root != null)
+                _posUltVfx.CancelForCaster(boss.Root);
+
             boss.ActiveCastSlot = -1;
             boss.CastElapsed = 0f;
             boss.CastDuration = 0f;
@@ -1291,12 +1670,58 @@ namespace PlanetDiscover.Presentation.Combat
             float burstRadius = skill.DeliveryKind == DriveBossDeliveryKind.WardBarrier
                 ? Mathf.Clamp(scaleMeters * 1.3f, 3.0f, 7.5f)
                 : Mathf.Clamp(castRadius * 1.05f, 3.0f, MaxAoeRadiusMeters + 1.0f);
-            PlayEmergenceVfx(burstPos, burstRadius, pri, sec);
+
+            if (usedPositionalVfx)
+            {
+                Vector3 posForward = new Vector3(Mathf.Sin(posUltYawRad), 0f, Mathf.Cos(posUltYawRad));
+                burstPos = posUltBeatPattern == PositionalUltimatePattern.SweepingStraightLines
+                    ? SampleGroundSafe(posUltOrigin + posForward * Mathf.Min(posUltLineLength * 0.5f, MaxBeamLengthMeters * 0.5f))
+                    : posUltOrigin;
+                burstRadius = posUltBeatPattern == PositionalUltimatePattern.SweepingStraightLines
+                    ? Mathf.Clamp(Mathf.Max(posUltLineWidth * 1.5f, 6f), 6f, 32f)
+                    : Mathf.Clamp(posUltArenaRadius, 6f, 32f);
+            }
+
+            if (skill.IsUltimate)
+            {
+                BossPositionalUltimateVfxController posVfx = EnsurePositionalUltVfxController();
+                if (posVfx != null)
+                {
+                    string paletteKey = !string.IsNullOrWhiteSpace(skill.PrimaryHex)
+                        ? skill.PrimaryHex
+                        : boss.PrimaryHexSafe();
+                    posVfx.TriggerDetonationBurst(burstPos, Mathf.Clamp(burstRadius, 6f, 32f), paletteKey);
+                }
+                else
+                {
+                    PlayEmergenceVfx(burstPos, burstRadius, pri, sec);
+                }
+            }
+            else
+            {
+                PlayEmergenceVfx(burstPos, burstRadius, pri, sec);
+            }
 
             if (skill.DamageMultiplier <= 0.01f || boss.Def == null)
                 return;
 
-            bool heroHit = IsHeroInsideDelivery(skill.DeliveryKind, heroPos, castOriginPos, castTargetPos, castForward, castRadius, castLength);
+            bool heroHit = usedPositionalVfx
+                ? EvaluatePositionalUltimateHit(
+                    heroPos,
+                    posUltBeatPattern,
+                    posUltOrigin,
+                    posUltYawRad,
+                    posUltArenaRadius,
+                    posUltInnerRadius,
+                    posUltSafePocketRadius,
+                    posUltLineLength,
+                    posUltLineWidth,
+                    posUltRayCount,
+                    posUltRayHalfWidthRad,
+                    posUltStartPhaseRad,
+                    posUltSpinRadPerSec,
+                    posUltElapsedSec)
+                : IsHeroInsideDelivery(skill.DeliveryKind, heroPos, castOriginPos, castTargetPos, castForward, castRadius, castLength);
             if (!heroHit)
                 return;
 
@@ -1311,6 +1736,93 @@ namespace PlanetDiscover.Presentation.Combat
                 && skill.StatusDurationSec > 0.1f)
             {
                 AddOrRefreshDebuff(skill.StatusEffect, skill.StatusDurationSec, skill.PrimaryHex);
+            }
+        }
+
+        private bool EvaluatePositionalUltimateHit(
+            Vector3 heroPos,
+            PositionalUltimatePattern beatPattern,
+            Vector3 origin,
+            float yawRad,
+            float arenaRadius,
+            float innerRadius,
+            float safePocketRadius,
+            float lineLength,
+            float lineWidth,
+            int rayCount,
+            float rayHalfWidthRad,
+            float startPhaseRad,
+            float spinRadPerSec,
+            float elapsedSec)
+        {
+            switch (beatPattern)
+            {
+                case PositionalUltimatePattern.SafePocketCircles:
+                {
+                    _singleSafePocketBuffer[0] = new SafePocketZone(origin.x, origin.z, safePocketRadius);
+                    return BossPositionalUltimateRules.EvaluateSafePocketHit(
+                        heroPos.x,
+                        heroPos.z,
+                        origin.x,
+                        origin.z,
+                        arenaRadius,
+                        _singleSafePocketBuffer);
+                }
+                case PositionalUltimatePattern.SweepingStraightLines:
+                {
+                    float dirX = Mathf.Sin(yawRad);
+                    float dirZ = Mathf.Cos(yawRad);
+                    var line = new SweepingLineZone(origin.x, origin.z, dirX, dirZ, lineLength, lineWidth * 0.5f);
+                    return BossPositionalUltimateRules.EvaluateSweepingLineHit(heroPos.x, heroPos.z, line);
+                }
+                case PositionalUltimatePattern.ClockRays360:
+                {
+                    // VFX_EnemyTelegraphSDF measures ClockRay360 angle via atan2(dx, dz),
+                    // whereas BossPositionalUltimateRules uses atan2(dz, dx) = PI/2 - atan2(dx, dz).
+                    float visualPhaseRad = startPhaseRad + elapsedSec * spinRadPerSec;
+                    float rulePhaseRad = Mathf.PI * 0.5f - visualPhaseRad;
+                    var cfg = new ClockRayConfig(
+                        origin.x,
+                        origin.z,
+                        arenaRadius,
+                        rayCount,
+                        rayHalfWidthRad,
+                        rulePhaseRad,
+                        blinkGapActive: false);
+                    return BossPositionalUltimateRules.EvaluateClockRayHit(heroPos.x, heroPos.z, cfg);
+                }
+                case PositionalUltimatePattern.ExpandingShockRings:
+                {
+                    var ring = new ShockRingZone(origin.x, origin.z, innerRadius, arenaRadius);
+                    return BossPositionalUltimateRules.EvaluateExpandingRingHit(heroPos.x, heroPos.z, ring);
+                }
+                case PositionalUltimatePattern.MultiBeatSequence:
+                {
+                    _singleSafePocketBuffer[0] = new SafePocketZone(origin.x, origin.z, safePocketRadius);
+                    bool hitOutsidePocket = BossPositionalUltimateRules.EvaluateSafePocketHit(
+                        heroPos.x,
+                        heroPos.z,
+                        origin.x,
+                        origin.z,
+                        arenaRadius,
+                        _singleSafePocketBuffer);
+                    if (!hitOutsidePocket)
+                        return false;
+
+                    float visualPhaseRad = startPhaseRad + elapsedSec * spinRadPerSec;
+                    float rulePhaseRad = Mathf.PI * 0.5f - visualPhaseRad;
+                    var cfg = new ClockRayConfig(
+                        origin.x,
+                        origin.z,
+                        arenaRadius,
+                        rayCount,
+                        rayHalfWidthRad,
+                        rulePhaseRad,
+                        blinkGapActive: false);
+                    return BossPositionalUltimateRules.EvaluateClockRayHit(heroPos.x, heroPos.z, cfg);
+                }
+                default:
+                    return false;
             }
         }
 
@@ -1401,7 +1913,11 @@ namespace PlanetDiscover.Presentation.Combat
             boss.DeathTimer = -1f;
 
             if (boss.Root != null)
+            {
+                if (_posUltVfx != null)
+                    _posUltVfx.CancelForCaster(boss.Root);
                 boss.Root.gameObject.SetActive(false);
+            }
 
             float respawnSec = boss.Def != null ? boss.Def.RespawnSeconds : DriveBossPackCatalog.DefaultRespawnSeconds;
             if (respawnSec < 0f)
@@ -1487,10 +2003,284 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void CancelActiveCast(BossRuntime boss)
         {
+            if (boss == null)
+                return;
             DestroyGroundTelegraph(boss);
+            if (_posUltVfx != null && boss.Root != null)
+                _posUltVfx.CancelForCaster(boss.Root);
+            ResetPositionalUltimateState(boss);
             boss.ActiveCastSlot = -1;
             boss.CastElapsed = 0f;
             boss.CastDuration = 0f;
+        }
+
+        private static void ResetPositionalUltimateState(BossRuntime boss)
+        {
+            if (boss == null)
+                return;
+            boss.ActiveCastUsesPositionalVfx = false;
+            boss.ActivePosUltPattern = PositionalUltimatePattern.SafePocketCircles;
+            boss.ActivePosUltBeatPattern = PositionalUltimatePattern.SafePocketCircles;
+            boss.ActivePosUltOrigin = Vector3.zero;
+            boss.ActivePosUltYawRad = 0f;
+            boss.ActivePosUltArenaRadius = 0f;
+            boss.ActivePosUltInnerRadius = 0f;
+            boss.ActivePosUltSafePocketRadius = 0f;
+            boss.ActivePosUltLineLength = 0f;
+            boss.ActivePosUltLineWidth = 0f;
+            boss.ActivePosUltRayCount = 0;
+            boss.ActivePosUltRayHalfWidthRad = 0f;
+            boss.ActivePosUltStartPhaseRad = 0f;
+            boss.ActivePosUltSpinRadPerSec = 0f;
+            boss.ActivePosUltPatternKey = string.Empty;
+        }
+
+        private BossPositionalUltimateVfxController EnsurePositionalUltVfxController()
+        {
+            if (_disposed)
+                return null;
+            if (_posUltVfx != null)
+                return _posUltVfx;
+
+            var host = new GameObject("DriveBosses_PositionalUltVfx");
+            host.transform.SetParent(transform, worldPositionStays: false);
+            _posUltVfx = host.AddComponent<BossPositionalUltimateVfxController>();
+            _posUltVfx.SetGroundSampler((x, z) => SampleGroundSafe(new Vector3(x, _anchorCenter.y, z)).y);
+            return _posUltVfx;
+        }
+
+        private bool TriggerPositionalUltimateVfx(BossRuntime boss, DriveBossSkillDef skill, float castDur)
+        {
+            if (boss == null || boss.Root == null || skill == null)
+                return false;
+
+            BossPositionalUltimateVfxController vfx = EnsurePositionalUltVfxController();
+            if (vfx == null)
+                return false;
+
+            BossPositionalUltimateRules.TryGetPresetForSkill(skill.SkillId, out BossPositionalUltimateDef preset);
+            BossUltimateBeatDef firstBeat = (preset != null && preset.Beats != null && preset.Beats.Count > 0)
+                ? preset.Beats[0]
+                : null;
+
+            PositionalUltimatePattern pattern = ResolveUltPattern(skill, preset);
+            string paletteKey = !string.IsNullOrWhiteSpace(skill.PrimaryHex)
+                ? skill.PrimaryHex
+                : boss.PrimaryHexSafe();
+
+            float outerRadius = firstBeat != null && firstBeat.OuterRadius > 1.5f
+                ? firstBeat.OuterRadius
+                : (preset != null && preset.ArenaRadiusMeters > 1.5f
+                    ? preset.ArenaRadiusMeters
+                    : Mathf.Clamp(boss.CastRadius, 12f, 38f));
+
+            string resolvedPatternKey = preset != null
+                ? preset.Pattern.ToString()
+                : (!string.IsNullOrWhiteSpace(skill.UltPatternKey) ? skill.UltPatternKey.Trim() : pattern.ToString());
+
+            boss.ActivePosUltPattern = pattern;
+            boss.ActivePosUltPatternKey = resolvedPatternKey;
+
+            if (pattern == PositionalUltimatePattern.MultiBeatSequence)
+            {
+                if (firstBeat != null && firstBeat.Pattern != PositionalUltimatePattern.MultiBeatSequence)
+                {
+                    if (TriggerSinglePositionalPatternVfx(
+                        vfx,
+                        boss,
+                        skill,
+                        firstBeat.Pattern,
+                        firstBeat,
+                        outerRadius,
+                        castDur,
+                        paletteKey))
+                    {
+                        return true;
+                    }
+
+                    ResetPositionalUltimateState(boss);
+                    return false;
+                }
+
+                float safeOuter = Mathf.Clamp(outerRadius, 2.0f, 180f);
+                float innerSafe = safeOuter * 0.34f;
+                if (firstBeat != null && firstBeat.SafePockets != null && firstBeat.SafePockets.Count > 0
+                    && firstBeat.SafePockets[0].Radius > 0.5f)
+                {
+                    innerSafe = firstBeat.SafePockets[0].Radius;
+                }
+                innerSafe = Mathf.Clamp(innerSafe, safeOuter * 0.06f, safeOuter * 0.88f);
+                int rayCount = Mathf.Clamp(firstBeat != null && firstBeat.RayCount >= 2 ? firstBeat.RayCount : 6, 2, 16);
+                float rayWidth = 0.032f;
+                float spin = firstBeat != null ? firstBeat.SpinRadPerSec : 0.45f;
+
+                boss.ActivePosUltBeatPattern = PositionalUltimatePattern.MultiBeatSequence;
+                boss.ActivePosUltOrigin = boss.CastOriginPos;
+                boss.ActivePosUltYawRad = Mathf.Atan2(boss.CastForward.x, boss.CastForward.z);
+                boss.ActivePosUltArenaRadius = safeOuter;
+                boss.ActivePosUltSafePocketRadius = innerSafe;
+                boss.ActivePosUltRayCount = rayCount;
+                boss.ActivePosUltRayHalfWidthRad = rayWidth;
+                boss.ActivePosUltStartPhaseRad = 0f;
+                boss.ActivePosUltSpinRadPerSec = spin;
+
+                vfx.TriggerSafePocketTelegraph(boss.Root, boss.CastOriginPos, safeOuter, innerSafe, castDur, paletteKey);
+                vfx.TriggerClockRays360Telegraph(boss.Root, boss.CastOriginPos, safeOuter, rayCount, rayWidth, 0f, spin, castDur, paletteKey);
+                return true;
+            }
+
+            if (TriggerSinglePositionalPatternVfx(
+                vfx,
+                boss,
+                skill,
+                pattern,
+                firstBeat,
+                outerRadius,
+                castDur,
+                paletteKey))
+            {
+                return true;
+            }
+
+            ResetPositionalUltimateState(boss);
+            return false;
+        }
+
+        private static bool TriggerSinglePositionalPatternVfx(
+            BossPositionalUltimateVfxController vfx,
+            BossRuntime boss,
+            DriveBossSkillDef skill,
+            PositionalUltimatePattern beatPattern,
+            BossUltimateBeatDef beat,
+            float outerRadius,
+            float castDur,
+            string paletteKey)
+        {
+            boss.ActivePosUltBeatPattern = beatPattern;
+            boss.ActivePosUltYawRad = Mathf.Atan2(boss.CastForward.x, boss.CastForward.z);
+
+            switch (beatPattern)
+            {
+                case PositionalUltimatePattern.SafePocketCircles:
+                {
+                    float safeOuter = Mathf.Clamp(outerRadius, 1.5f, 180f);
+                    float innerSafe = safeOuter * 0.36f;
+                    if (beat != null && beat.SafePockets != null && beat.SafePockets.Count > 0
+                        && beat.SafePockets[0].Radius > 0.5f)
+                    {
+                        innerSafe = beat.SafePockets[0].Radius;
+                    }
+                    innerSafe = Mathf.Clamp(innerSafe, safeOuter * 0.06f, safeOuter * 0.88f);
+                    Vector3 center = skill.DeliveryKind == DriveBossDeliveryKind.MeteorDrop
+                        ? boss.CastTargetPos
+                        : boss.CastOriginPos;
+
+                    boss.ActivePosUltOrigin = center;
+                    boss.ActivePosUltArenaRadius = safeOuter;
+                    boss.ActivePosUltSafePocketRadius = innerSafe;
+
+                    vfx.TriggerSafePocketTelegraph(boss.Root, center, safeOuter, innerSafe, castDur, paletteKey);
+                    return true;
+                }
+                case PositionalUltimatePattern.SweepingStraightLines:
+                {
+                    float length = Mathf.Clamp(boss.CastLength > 4f ? boss.CastLength : outerRadius, 12f, 44f);
+                    float width = beat != null && beat.LineWidth > 0.5f
+                        ? Mathf.Clamp(beat.LineWidth, 1.5f, 12f)
+                        : Mathf.Clamp(boss.CastRadius * 2f, 2.8f, 9f);
+
+                    boss.ActivePosUltOrigin = boss.CastOriginPos;
+                    boss.ActivePosUltArenaRadius = length;
+                    boss.ActivePosUltLineLength = length;
+                    boss.ActivePosUltLineWidth = width;
+
+                    vfx.TriggerSweepingLineTelegraph(boss.Root, boss.CastOriginPos, boss.CastForward, length, width, castDur, paletteKey);
+                    return true;
+                }
+                case PositionalUltimatePattern.ClockRays360:
+                {
+                    float safeOuter = Mathf.Clamp(outerRadius, 2.0f, 180f);
+                    int rayCount = Mathf.Clamp(beat != null && beat.RayCount >= 2 ? beat.RayCount : 8, 2, 16);
+                    float rayWidth = beat != null && beat.RayHalfWidthRad > 0.008f
+                        ? Mathf.Clamp(beat.RayHalfWidthRad, 0.008f, 0.10f)
+                        : 0.036f;
+                    float spin = beat != null ? beat.SpinRadPerSec : 0.55f;
+
+                    boss.ActivePosUltOrigin = boss.CastOriginPos;
+                    boss.ActivePosUltArenaRadius = safeOuter;
+                    boss.ActivePosUltRayCount = rayCount;
+                    boss.ActivePosUltRayHalfWidthRad = rayWidth;
+                    boss.ActivePosUltStartPhaseRad = 0f;
+                    boss.ActivePosUltSpinRadPerSec = spin;
+
+                    vfx.TriggerClockRays360Telegraph(boss.Root, boss.CastOriginPos, safeOuter, rayCount, rayWidth, 0f, spin, castDur, paletteKey);
+                    return true;
+                }
+                case PositionalUltimatePattern.ExpandingShockRings:
+                {
+                    float safeOuter = Mathf.Clamp(outerRadius, 2.0f, 200f);
+                    float innerR = beat != null && beat.InnerRadius > 0.25f
+                        ? Mathf.Min(beat.InnerRadius, safeOuter * 0.70f)
+                        : 1.8f;
+                    innerR = Mathf.Clamp(innerR, 0.2f, safeOuter * 0.85f);
+
+                    boss.ActivePosUltOrigin = boss.CastOriginPos;
+                    boss.ActivePosUltArenaRadius = safeOuter;
+                    boss.ActivePosUltInnerRadius = innerR;
+
+                    vfx.TriggerExpandingShockRingTelegraph(boss.Root, boss.CastOriginPos, innerR, safeOuter, castDur, paletteKey);
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        }
+
+        private static PositionalUltimatePattern ResolveUltPattern(
+            DriveBossSkillDef skill,
+            BossPositionalUltimateDef preset)
+        {
+            if (preset != null)
+                return preset.Pattern;
+
+            string key = skill != null ? (skill.UltPatternKey ?? string.Empty) : string.Empty;
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                if (key.IndexOf("MultiBeat", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return PositionalUltimatePattern.MultiBeatSequence;
+                if (key.IndexOf("SafePocket", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return PositionalUltimatePattern.SafePocketCircles;
+                if (key.IndexOf("Sweep", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("Line", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return PositionalUltimatePattern.SweepingStraightLines;
+                }
+                if (key.IndexOf("Clock", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("Ray", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return PositionalUltimatePattern.ClockRays360;
+                }
+                if (key.IndexOf("Ring", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("Shock", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return PositionalUltimatePattern.ExpandingShockRings;
+                }
+            }
+
+            if (skill != null)
+            {
+                if (skill.DeliveryKind == DriveBossDeliveryKind.LineBeam)
+                    return PositionalUltimatePattern.SweepingStraightLines;
+                if (skill.DeliveryKind == DriveBossDeliveryKind.MeteorDrop)
+                    return PositionalUltimatePattern.SafePocketCircles;
+                if (skill.DeliveryKind == DriveBossDeliveryKind.SlamRing
+                    || skill.DeliveryKind == DriveBossDeliveryKind.RadialNova)
+                {
+                    return PositionalUltimatePattern.ExpandingShockRings;
+                }
+            }
+
+            return PositionalUltimatePattern.ClockRays360;
         }
 
         private void SpawnGroundTelegraph(BossRuntime boss, DriveBossSkillDef skill, Color tint)
@@ -1837,6 +2627,17 @@ namespace PlanetDiscover.Presentation.Combat
                     ? Mathf.Clamp01(caster.CastElapsed / caster.CastDuration)
                     : 0f;
 
+                string ultPatternKey = skill.UltPatternKey ?? string.Empty;
+                if (caster.ActiveCastUsesPositionalVfx && !string.IsNullOrEmpty(caster.ActivePosUltPatternKey))
+                {
+                    ultPatternKey = caster.ActivePosUltPatternKey;
+                }
+                else if (skill.IsUltimate
+                    && BossPositionalUltimateRules.TryGetPresetForSkill(skill.SkillId, out BossPositionalUltimateDef hudPreset))
+                {
+                    ultPatternKey = hudPreset.Pattern.ToString();
+                }
+
                 return new DriveBossTelegraphState
                 {
                     Active = true,
@@ -1852,7 +2653,8 @@ namespace PlanetDiscover.Presentation.Combat
                     PrimaryHex = skill.PrimaryHex,
                     SecondaryHex = skill.SecondaryHex,
                     AnnouncementTitle = annTitle,
-                    IsPhaseAnnouncement = false
+                    IsPhaseAnnouncement = false,
+                    UltPatternKey = ultPatternKey
                 };
             }
 
@@ -1875,7 +2677,8 @@ namespace PlanetDiscover.Presentation.Combat
                     PrimaryHex = _announcementPrimaryHex,
                     SecondaryHex = _announcementSecondaryHex,
                     AnnouncementTitle = annTitle,
-                    IsPhaseAnnouncement = true
+                    IsPhaseAnnouncement = true,
+                    UltPatternKey = string.Empty
                 };
             }
 
@@ -1963,7 +2766,7 @@ namespace PlanetDiscover.Presentation.Combat
 
         private static void InitializeSkillSlotStates(BossRuntime boss)
         {
-            if (boss == null || boss.Def == null || boss.Def.Skills == null)
+            if (boss == null || boss.Def == null || boss.Def.Skills == null || boss.SkillSlotStates == null)
                 return;
 
             for (int s = 0; s < boss.SkillSlotStates.Length; s++)
@@ -1984,20 +2787,27 @@ namespace PlanetDiscover.Presentation.Combat
 
         private static void SyncSkillSlotStates(BossRuntime boss)
         {
+            if (boss == null || boss.Def == null || boss.SkillSlotStates == null)
+                return;
+
             for (int s = 0; s < boss.SkillSlotStates.Length; s++)
             {
                 DriveBossSkillDef sk = (boss.Def.Skills != null && s < boss.Def.Skills.Count)
                     ? boss.Def.Skills[s]
                     : null;
                 int minPhase = sk != null ? Mathf.Max(1, sk.MinPhase) : 1;
+                float cdRem = (boss.SkillCooldowns != null && s < boss.SkillCooldowns.Length)
+                    ? Mathf.Max(0f, boss.SkillCooldowns[s])
+                    : 0f;
+                bool justReady = boss.SkillJustReady != null && s < boss.SkillJustReady.Length && boss.SkillJustReady[s];
                 boss.SkillSlotStates[s] = new DriveBossSkillSlotState
                 {
                     SlotIndex = s,
-                    CooldownRemaining = Mathf.Max(0f, boss.SkillCooldowns[s]),
+                    CooldownRemaining = cdRem,
                     CooldownTotal = sk != null ? Mathf.Max(0.1f, sk.CooldownSec) : 1f,
                     IsCasting = boss.Alive && boss.ActiveCastSlot == s,
                     IsUnlocked = boss.PhaseNumber >= minPhase,
-                    JustBecameReady = boss.SkillJustReady[s]
+                    JustBecameReady = justReady
                 };
             }
         }
@@ -2352,36 +3162,6 @@ namespace PlanetDiscover.Presentation.Combat
             return m;
         }
 
-        private Material CreateUrpOpaqueMaterial(
-            string matName,
-            Shader shader,
-            Color baseColor,
-            Color emissionColor,
-            float metallic,
-            float smoothness)
-        {
-            if (shader == null) return null;
-
-            var m = new Material(shader)
-            {
-                name = matName,
-                hideFlags = HideFlags.DontSave
-            };
-
-            if (m.HasProperty(BaseColorId)) m.SetColor(BaseColorId, baseColor);
-            if (m.HasProperty(ColorId)) m.SetColor(ColorId, baseColor);
-            if (m.HasProperty(MetallicId)) m.SetFloat(MetallicId, metallic);
-            if (m.HasProperty(SmoothnessId)) m.SetFloat(SmoothnessId, smoothness);
-            if (m.HasProperty(EmissionColorId))
-            {
-                m.EnableKeyword("_EMISSION");
-                m.SetColor(EmissionColorId, emissionColor);
-            }
-
-            _ownedMaterials.Add(m);
-            return m;
-        }
-
         private static Shader FindUrpVfxShader(bool preferParticles)
         {
             Shader s = Shader.Find(preferParticles
@@ -2396,15 +3176,6 @@ namespace PlanetDiscover.Presentation.Combat
 
             s = Shader.Find("Universal Render Pipeline/Lit");
             return s;
-        }
-
-        private static Shader FindUrpLitShader()
-        {
-            Shader s = Shader.Find("Universal Render Pipeline/Lit");
-            if (s != null) return s;
-            s = Shader.Find("Universal Render Pipeline/Simple Lit");
-            if (s != null) return s;
-            return Shader.Find("Universal Render Pipeline/Unlit");
         }
 
         private static float GetAggroRange(BossRuntime boss)
@@ -2516,17 +3287,16 @@ namespace PlanetDiscover.Presentation.Combat
                 DestroyImmediate(obj);
         }
 
-        private static void DestroyImmediateSafe(UnityEngine.Object obj)
-        {
-            if (obj == null) return;
-            if (Application.isPlaying)
-                Destroy(obj);
-            else
-                DestroyImmediate(obj);
-        }
-
         private void OnDisable()
         {
+            for (int i = 0; i < _bosses.Count; i++)
+            {
+                CancelActiveCast(_bosses[i]);
+            }
+
+            if (_posUltVfx != null)
+                _posUltVfx.CancelAll();
+
             if (_uiOverlay != null)
             {
                 _uiOverlay.HideAll();
@@ -2560,6 +3330,18 @@ namespace PlanetDiscover.Presentation.Combat
             }
             _bosses.Clear();
             _bossById.Clear();
+            _customAnchorOverrides.Clear();
+            _faltandoBossIds.Clear();
+            _miniBossIds.Clear();
+            _loggedMissingPrefabs.Clear();
+
+            if (_posUltVfx != null)
+            {
+                _posUltVfx.CancelAll();
+                _posUltVfx.Dispose();
+                DestroySafe(_posUltVfx.gameObject);
+                _posUltVfx = null;
+            }
 
             for (int i = 0; i < _emergencePool.Count; i++)
             {
