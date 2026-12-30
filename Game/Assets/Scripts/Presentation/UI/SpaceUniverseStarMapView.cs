@@ -39,10 +39,27 @@ namespace PlanetDiscover.Presentation.UI
         {
             public string Id;
             public int Kind;
-            public float Rx, Rz;     // posição real (m)
+            public float Rx, Ry, Rz; // posição real (m)
             public float Wx, Wz;     // posição exibida (esquema ou real)
             public float SurfaceR;
+            public float DockOrbitR;
             public float OrbitR;
+            public float SemiMajorAxis;
+            public float Eccentricity;
+            public float InclinationDeg;
+            public float LonAscNodeDeg;
+            public float ArgPeriapsisDeg;
+            public float OrbitPeriodDays;
+            public float RealOrbitalVelKmS;
+            public float GameOrbitalVelMS;
+            public float MassEarthUnits;
+            public float BulkDensityGPerCm3;
+            public float SurfaceGravityG;
+            public float EscapeVelocityKmS;
+            public float RotationPeriodHours;
+            public float AxialTiltDeg;
+            public bool IsRetrograde;
+            public CosmicVec3 Velocity;
             public float Rpx;
             public Color Col;
             public string Name;
@@ -137,7 +154,8 @@ namespace PlanetDiscover.Presentation.UI
         private string _selectedId;
         private string _autopilotId;
         private float _shipX, _shipZ, _shipHeading;
-        private float _shipRx, _shipRz;
+        private float _shipRx, _shipRy, _shipRz;
+        private CosmicVec3 _shipVel;
         private bool _hasShip;
         private bool _tweenActive;
         private float _tweenPanX, _tweenPanZ, _tweenZoom;
@@ -414,10 +432,44 @@ namespace PlanetDiscover.Presentation.UI
         {
             while (_markerPool.Count <= idx) _markerPool.Add(new Marker());
             var m = _markerPool[idx];
-            m.Id = null; m.Kind = KindPlanet; m.Rx = m.Rz = m.Wx = m.Wz = 0f; m.SurfaceR = m.OrbitR = m.Rpx = 0f;
+            m.Id = null; m.Kind = KindPlanet; m.Rx = m.Ry = m.Rz = m.Wx = m.Wz = 0f;
+            m.SurfaceR = m.DockOrbitR = m.OrbitR = m.Rpx = 0f;
+            m.SemiMajorAxis = m.Eccentricity = m.InclinationDeg = m.LonAscNodeDeg = m.ArgPeriapsisDeg = 0f;
+            m.OrbitPeriodDays = m.RealOrbitalVelKmS = m.GameOrbitalVelMS = 0f;
+            m.MassEarthUnits = m.BulkDensityGPerCm3 = m.SurfaceGravityG = m.EscapeVelocityKmS = 0f;
+            m.RotationPeriodHours = m.AxialTiltDeg = 0f;
+            m.IsRetrograde = false;
+            m.Velocity = CosmicVec3.Zero;
             m.Name = ""; m.Subtitle = ""; m.Chapter = ""; m.Section = StarMapSection.Exploration;
             m.Enemies = 0; m.Conquered = m.FirstBase = m.Locked = m.Dim = m.IsPlanetHub = false; m.VisualIdx = 0;
             return m;
+        }
+
+        private static void CopyBodyPhysicsToMarker(Marker m, CelestialBodyPhysicsState b)
+        {
+            m.Rx = b.Position.X;
+            m.Ry = b.Position.Y;
+            m.Rz = b.Position.Z;
+            m.Velocity = b.Velocity;
+            m.SurfaceR = b.SurfaceRadius;
+            m.DockOrbitR = b.DockingOrbitRadius;
+            m.OrbitR = (float)Math.Sqrt(m.Rx * m.Rx + m.Rz * m.Rz);
+            m.SemiMajorAxis = b.SemiMajorAxis;
+            m.Eccentricity = b.Eccentricity;
+            m.InclinationDeg = b.InclinationDeg;
+            m.LonAscNodeDeg = b.LongitudeOfAscendingNodeDeg;
+            m.ArgPeriapsisDeg = b.ArgumentOfPeriapsisDeg;
+            m.OrbitPeriodDays = (float)b.RealOrbitPeriodDays;
+            m.RealOrbitalVelKmS = (float)b.RealOrbitalVelocityKmPerSec;
+            m.GameOrbitalVelMS = b.Velocity.Magnitude;
+            m.MassEarthUnits = b.MassEarthUnits;
+            m.BulkDensityGPerCm3 = b.BulkDensityGPerCm3;
+            m.SurfaceGravityG = b.SurfaceGravityG;
+            m.EscapeVelocityKmS = b.EscapeVelocityKmPerSec;
+            m.RotationPeriodHours = b.RotationPeriodHours;
+            m.AxialTiltDeg = b.AxialTiltDeg;
+            m.IsRetrograde = b.IsRetrograde;
+            m.VisualIdx = b.VisualPlanetIndex;
         }
 
         private void EnsureSchematicLayout(SpaceFlightPhysicsWorld pw)
@@ -476,7 +528,9 @@ namespace PlanetDiscover.Presentation.UI
 
             var ship = pw.Ship;
             _shipRx = ship.Position.X;
+            _shipRy = ship.Position.Y;
             _shipRz = ship.Position.Z;
+            _shipVel = ship.Velocity;
 
             _markers.Clear();
             _extentPts.Clear();
@@ -496,11 +550,7 @@ namespace PlanetDiscover.Presentation.UI
                 var m = NewMarker(mi);
                 m.Id = b.BodyId;
                 m.Kind = b.IsStar ? KindSun : KindPlanet;
-                m.Rx = b.Position.X;
-                m.Rz = b.Position.Z;
-                m.SurfaceR = b.SurfaceRadius;
-                m.OrbitR = (float)Math.Sqrt(m.Rx * m.Rx + m.Rz * m.Rz);
-                m.VisualIdx = b.VisualPlanetIndex;
+                CopyBodyPhysicsToMarker(m, b);
                 _extentPts.Add(b.Position);
                 if (b.IsStar)
                 {
@@ -530,7 +580,8 @@ namespace PlanetDiscover.Presentation.UI
 
                     if (m.Section == StarMapSection.Secret && !StarMapSecretDiscovery.IsDiscovered(b.BodyId, m.Conquered, session))
                     {
-                        float d = (float)Math.Sqrt((m.Rx - _shipRx) * (m.Rx - _shipRx) + (m.Rz - _shipRz) * (m.Rz - _shipRz));
+                        float dx = m.Rx - _shipRx, dy = m.Ry - _shipRy, dz = m.Rz - _shipRz;
+                        float d = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
                         if (StarMapAtlasRules.ShouldRevealSecret(d, b.SurfaceRadius))
                         {
                             StarMapSecretDiscovery.MarkDiscovered(b.BodyId, session);
@@ -561,8 +612,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 var m = NewMarker(mi++);
                 m.Id = h.BodyId; m.Kind = KindHub; m.IsPlanetHub = isConfedCapital;
-                m.Rx = h.Position.X; m.Rz = h.Position.Z; m.SurfaceR = h.SurfaceRadius;
-                m.OrbitR = (float)Math.Sqrt(m.Rx * m.Rx + m.Rz * m.Rz);
+                CopyBodyPhysicsToMarker(m, h);
                 m.VisualIdx = isConfedCapital ? 27 : h.VisualPlanetIndex;
                 m.Col = isCentralMothership
                     ? new Color(0.24f, 0.96f, 0.88f, 1f)
@@ -1127,6 +1177,61 @@ namespace PlanetDiscover.Presentation.UI
 
         // ============================ TOOLTIP ============================
 
+        private static string FormatMapNum(double value, string fmt, bool en)
+        {
+            string s = value.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
+            return en ? s : s.Replace('.', ',');
+        }
+
+        private float ComputeMarkerEtaSeconds(Marker m, float dist3D, float cruiseSpeed)
+        {
+            float arrR = SpaceAutopilotRules.ComputeArrivalRadius(m.DockOrbitR, m.SurfaceR);
+            CosmicVec3 shipPos = new CosmicVec3(_shipRx, _shipRy, _shipRz);
+            CosmicVec3 targetPos = new CosmicVec3(m.Rx, m.Ry, m.Rz);
+            float effectiveSpeed = cruiseSpeed;
+            if (dist3D > 1e-3f)
+            {
+                float shipRadial = CosmicQuat.Dot(_shipVel, (targetPos - shipPos) * (1f / dist3D));
+                if (shipRadial > effectiveSpeed) effectiveSpeed = shipRadial;
+            }
+            return SpaceAutopilotRules.ComputeRelativeClosingEtaSeconds(shipPos, targetPos, m.Velocity, arrR, effectiveSpeed);
+        }
+
+        private static string FormatEtaSafe(float eta)
+        {
+            return float.IsInfinity(eta) || float.IsNaN(eta) ? "--" : UniverseStarMapRules.FormatEta(eta);
+        }
+
+        private static string FormatMarkerPhysicsBlock(Marker m, bool en, bool expanded)
+        {
+            string massUnit = en ? "M Earth" : "M Terra";
+            string massStr = FormatMapNum(m.MassEarthUnits, m.MassEarthUnits >= 10f ? "0" : "0.00", en);
+            string densStr = FormatMapNum(m.BulkDensityGPerCm3, "0.00", en);
+            string gravStr = FormatMapNum(m.SurfaceGravityG, "0.00", en);
+            string escStr = FormatMapNum(m.EscapeVelocityKmS, "0.0", en);
+            string periodStr = FormatMapNum(m.OrbitPeriodDays, m.OrbitPeriodDays >= 100f ? "0" : "0.0", en);
+            string orbKmS = FormatMapNum(m.RealOrbitalVelKmS, "0.0", en);
+            string gameMS = FormatMapNum(m.GameOrbitalVelMS, "0.0", en);
+            string dayStr = FormatMapNum(Math.Abs((double)m.RotationPeriodHours), "0.0", en);
+            string retroTag = m.IsRetrograde ? (en ? " (Retrograde)" : " (Retrógrado)") : "";
+            string tiltStr = FormatMapNum(m.AxialTiltDeg, "0.0", en);
+            string eccStr = FormatMapNum(m.Eccentricity, "0.00", en);
+            string incStr = FormatMapNum(m.InclinationDeg, "0.0", en);
+
+            if (!expanded)
+                return $"<color=#C9DCF2>{massStr} {massUnit} · {gravStr} g · {periodStr} d · {dayStr} h{retroTag}</color>";
+
+            if (en)
+            {
+                return $"<color=#C9DCF2>{massStr} {massUnit} · {densStr} g/cm³ · {gravStr} g · Esc {escStr} km/s</color>\n"
+                     + $"<color=#B4CCE8>Orbit: {periodStr} d · {orbKmS} km/s ({gameMS} m/s) · e {eccStr} · i {incStr}°</color>\n"
+                     + $"<color=#B4CCE8>Day: {dayStr} h{retroTag} · Tilt: {tiltStr}°</color>";
+            }
+            return $"<color=#C9DCF2>{massStr} {massUnit} · {densStr} g/cm³ · {gravStr} g · Esc {escStr} km/s</color>\n"
+                 + $"<color=#B4CCE8>Órbita: {periodStr} d · {orbKmS} km/s ({gameMS} m/s) · e {eccStr} · i {incStr}°</color>\n"
+                 + $"<color=#B4CCE8>Dia: {dayStr} h{retroTag} · Incl.: {tiltStr}°</color>";
+        }
+
         private void RefreshTooltip(SpaceFlightWorld3DController ctrl, SpaceFlightPhysicsWorld pw, bool en)
         {
             if (!_cursorInside || _dragging)
@@ -1143,7 +1248,8 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var m = _markers[_hoverIdx];
-            float dist = (float)Math.Sqrt((m.Rx - _shipRx) * (m.Rx - _shipRx) + (m.Rz - _shipRz) * (m.Rz - _shipRz));
+            float dx = m.Rx - _shipRx, dy = m.Ry - _shipRy, dz = m.Rz - _shipRz;
+            float dist = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
             float cruise = Math.Max(1f, pw.Ship.MaxNormalSpeed * Math.Max(0.15f, pw.Ship.SpeedLimiterRatio));
             // Planetas/hubs: altitude acima da superfície (PlanetOrbitZoneRules.Altitude), não distância ao centro.
             float shownDist = (m.Kind == KindPlanet || m.Kind == KindHub) ? Math.Max(0f, PlanetOrbitZoneRules.Altitude(dist, m.SurfaceR)) : dist;
@@ -1161,7 +1267,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (string.Equals(m.Id, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
             {
-                string eta = UniverseStarMapRules.FormatEta(dist / cruise);
+                string eta = FormatEtaSafe(ComputeMarkerEtaSeconds(m, dist, cruise));
+                string physBlock = FormatMarkerPhysicsBlock(m, en, IsExpanded);
                 var session = _session?.Invoke();
                 long pendingXp = (session?.PlayerSquad != null && session.PlayerSquad.Count > 0)
                     ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(session.PlayerSquad[0])
@@ -1176,22 +1283,24 @@ namespace PlanetDiscover.Presentation.UI
                 string hint = IsExpanded
                     ? (en ? "Click: focus · Double-click: return & save XP" : "Clique: focar · Duplo clique: retornar e salvar XP")
                     : (en ? "Click: fly back to Central Base & save XP" : "Clique: voar para a Base Central e salvar XP");
-                body = $"<color=#7CF0E0>{m.Subtitle}</color>\n{distTxt} · ETA {eta}\n{xpLine}\n<color=#9FD8FF>{hint}</color>";
+                body = $"<color=#7CF0E0>{m.Subtitle}</color>\n{distTxt} · ETA {eta}\n{xpLine}\n{physBlock}\n<color=#9FD8FF>{hint}</color>";
             }
             else if (m.IsPlanetHub)
             {
-                string eta = UniverseStarMapRules.FormatEta(dist / cruise);
+                string eta = FormatEtaSafe(ComputeMarkerEtaSeconds(m, dist, cruise));
+                string physBlock = FormatMarkerPhysicsBlock(m, en, IsExpanded);
                 string servicesLine = en
                     ? "<color=#FFD866>Capital Ecumenopolis · Safe Harbor (9 Districts)</color>\nForge · Exchange · Bank · Apothecary · Clans · Shipyard"
                     : "<color=#FFD866>Capital Ecumenópole · Porto Seguro (9 Distritos)</color>\nForja · Bolsa · Banco · Botica · Clãs · Estaleiro";
                 string hint = IsExpanded
                     ? (en ? "Click: focus · Double-click: travel to Capital" : "Clique: focar · Duplo clique: viajar à Capital")
                     : (en ? "Click: travel & land in Aurea-Nexo" : "Clique: viajar e pousar em Áurea-Nexo");
-                body = $"<color=#9FC8F0>{m.Subtitle}</color>\n{distTxt} · ETA {eta}\n{servicesLine}\n<color=#9FD8FF>{hint}</color>";
+                body = $"<color=#9FC8F0>{m.Subtitle}</color>\n{distTxt} · ETA {eta}\n{servicesLine}\n{physBlock}\n<color=#9FD8FF>{hint}</color>";
             }
             else
             {
-                string eta = UniverseStarMapRules.FormatEta(dist / cruise);
+                string eta = FormatEtaSafe(ComputeMarkerEtaSeconds(m, dist, cruise));
+                string physBlock = FormatMarkerPhysicsBlock(m, en, IsExpanded);
                 string sub = string.IsNullOrEmpty(m.Subtitle) ? "" : $"<color=#9FC8F0>{m.Subtitle}</color>\n";
                 string status = m.FirstBase
                     ? (en ? "Your 1st base" : "Sua 1ª base")
@@ -1203,13 +1312,13 @@ namespace PlanetDiscover.Presentation.UI
                 string hint = IsExpanded
                     ? (en ? "Click: focus · Double-click: travel · Right-click: select" : "Clique: focar · Duplo clique: viajar · Botão direito: selecionar")
                     : (en ? "Click: travel (autopilot + landing) · Right-click: select" : "Clique: viajar (piloto automático + pouso) · Botão direito: selecionar");
-                body = $"{sub}{status} · {distTxt} · ETA {eta}\n{enemies}{lockTxt}\n<color=#9FD8FF>{hint}</color>";
+                body = $"{sub}{status} · {distTxt} · ETA {eta}\n{enemies}{lockTxt}\n{physBlock}\n<color=#9FD8FF>{hint}</color>";
             }
             _tooltipBody.text = body;
             _tooltip.style.display = DisplayStyle.Flex;
             float tipW = IsExpanded ? 340f : 256f;
             float resolvedH = _tooltip.resolvedStyle.height;
-            float tipH = !float.IsNaN(resolvedH) && resolvedH > 16f ? resolvedH : 148f;
+            float tipH = !float.IsNaN(resolvedH) && resolvedH > 16f ? resolvedH : (IsExpanded ? 216f : 176f);
             float left = m.P.X + m.Rpx + 12f;
             if (left + tipW > _w - 4f) left = Math.Max(4f, m.P.X - m.Rpx - 12f - tipW);
             float top = Math.Max(4f, Math.Min(Math.Max(4f, _h - tipH - 8f), m.P.Y - 20f));
@@ -1449,8 +1558,8 @@ namespace PlanetDiscover.Presentation.UI
                     var m = _markers[i];
                     if (m.Kind != KindPlanet && m.Kind != KindHub) continue;
                     bool isTarget = string.Equals(m.Id, _selectedId, StringComparison.OrdinalIgnoreCase);
-                    Color oc = isTarget ? new Color(1.00f, 0.80f, 0.26f, 0.32f) : new Color(m.Col.r, m.Col.g, m.Col.b, m.Section == StarMapSection.Story ? 0.16f : 0.08f);
-                    Circle(p, sun, m.OrbitR * scale, oc, isTarget ? 1.4f : 1f);
+                    Color oc = isTarget ? new Color(1.00f, 0.80f, 0.26f, 0.36f) : new Color(m.Col.r, m.Col.g, m.Col.b, m.Section == StarMapSection.Story ? 0.18f : 0.09f);
+                    DrawKeplerOrbitEllipse(p, m, sun, scale, w, h, oc, isTarget ? 1.4f : 1f, 72);
                 }
             }
 
@@ -1935,6 +2044,31 @@ namespace PlanetDiscover.Presentation.UI
             p.lineWidth = width;
             p.BeginPath();
             p.Arc(c, r, Angle.Degrees(0f), Angle.Degrees(360f));
+            p.Stroke();
+        }
+
+        private void DrawKeplerOrbitEllipse(Painter2D p, Marker m, Vector2 sunFallback, float scale, float w, float h, Color col, float width, int segments)
+        {
+            if (m.SemiMajorAxis <= 1f)
+            {
+                Circle(p, sunFallback, m.OrbitR * scale, col, width);
+                return;
+            }
+            int segs = Math.Max(24, segments);
+            float step = Mathf.PI * 2f / segs;
+            p.strokeColor = col;
+            p.lineWidth = width;
+            p.BeginPath();
+            for (int k = 0; k < segs; k++)
+            {
+                CosmicVec3 wp = PlanetOrbitalPhysicsCatalog.SampleKeplerOrbitPoint3D(
+                    m.SemiMajorAxis, m.Eccentricity, m.InclinationDeg,
+                    m.LonAscNodeDeg, m.ArgPeriapsisDeg, k * step);
+                StarMapPoint sp = UniverseStarMapRules.WorldToMap(wp.X, wp.Z, _panX, _panZ, scale, w, h);
+                if (k == 0) p.MoveTo(new Vector2(sp.X, sp.Y));
+                else p.LineTo(new Vector2(sp.X, sp.Y));
+            }
+            p.ClosePath();
             p.Stroke();
         }
 

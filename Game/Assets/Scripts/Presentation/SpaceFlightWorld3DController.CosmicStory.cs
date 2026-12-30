@@ -254,7 +254,7 @@ namespace PlanetDiscover.Presentation
             Vector3 spawnPos = msPos - msFwd * distanceMeters + msRight * sideOffsetMeters + Vector3.up * elevMeters;
             Vector3 lookDir = (msPos - spawnPos).normalized;
             PhysicsWorld.Ship.Position = new CosmicVec3(spawnPos.x, spawnPos.y, spawnPos.z);
-            PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
+            PhysicsWorld.Ship.Velocity = hub != null ? hub.Velocity : CosmicVec3.Zero;
             PhysicsWorld.Ship.LocalAngularVelocity = CosmicVec3.Zero;
             PhysicsWorld.Ship.CruiseThrottleRatio = 0f;
             Quaternion q = Quaternion.LookRotation(lookDir, Vector3.up);

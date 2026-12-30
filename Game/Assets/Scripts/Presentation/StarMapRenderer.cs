@@ -68,6 +68,7 @@ namespace PlanetDiscover.Presentation
         private sealed class OrbitingBody
         {
             public Transform Pivot;
+            public Transform TiltHolder;
             public Transform SpinTransform;
             public Transform SunReference;
             public Material PlanetMaterial;
@@ -75,8 +76,12 @@ namespace PlanetDiscover.Presentation
             public float SemiMajorAxis;
             public float Eccentricity;
             public float InclinationDeg;
+            public float LongitudeOfAscendingNodeDeg;
+            public float ArgumentOfPeriapsisDeg;
+            public float MeanAnomalyRad;
             public float CurrentAngleRad;
             public float AngularSpeedRadPerSec;
+            public float AxialTiltDeg;
             public float AxialSpinDegPerSec;
             public string NavigablePlanetId;
         }
@@ -176,17 +181,38 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Calcula a posição local 3D de um corpo em órbita elíptica inclinada real.
+        /// Calcula a posição local 3D de um corpo em órbita Kepleriana exata (foco real no Sol) via catálogo orbital.
         /// </summary>
-        public static Vector3 EvaluateKeplerianOrbitPosition(float semiMajorAxis, float eccentricity, float inclinationDeg, float angleRad)
+        public static Vector3 EvaluateKeplerianOrbitPosition(float semiMajorAxis, float eccentricity, float inclinationDeg, float meanAnomalyRad)
         {
-            float e = Mathf.Clamp(eccentricity, 0f, 0.35f);
-            float b = semiMajorAxis * Mathf.Sqrt(1f - e * e);
-            float x = Mathf.Cos(angleRad) * semiMajorAxis - (semiMajorAxis * e * 0.45f);
-            float z = Mathf.Sin(angleRad) * b;
-            float incRad = inclinationDeg * Mathf.Deg2Rad;
-            float y = Mathf.Sin(angleRad) * semiMajorAxis * Mathf.Sin(incRad);
-            return new Vector3(x, y, z);
+            return EvaluateKeplerianOrbitPosition(semiMajorAxis, eccentricity, inclinationDeg, 0f, 0f, meanAnomalyRad);
+        }
+
+        /// <summary>
+        /// Calcula a posição local 3D de um corpo em órbita Kepleriana exata com rotação 3D completa (Ω, i, ω).
+        /// </summary>
+        public static Vector3 EvaluateKeplerianOrbitPosition(
+            float semiMajorAxis,
+            float eccentricity,
+            float inclinationDeg,
+            float longitudeOfAscendingNodeDeg,
+            float argumentOfPeriapsisDeg,
+            float meanAnomalyRad)
+        {
+            PlanetOrbitalPhysicsCatalog.EvaluateKeplerOrbit3D(
+                semiMajorAxis,
+                eccentricity,
+                inclinationDeg,
+                longitudeOfAscendingNodeDeg,
+                argumentOfPeriapsisDeg,
+                meanAnomalyRad,
+                0f,
+                out CosmicVec3 pos,
+                out _,
+                out _,
+                out _,
+                out _);
+            return new Vector3(pos.X, pos.Y, pos.Z);
         }
 
         public void Initialize(PixelArtGenerator art)
@@ -315,7 +341,6 @@ namespace PlanetDiscover.Presentation
             float[] navRadii = { 9.2f, 13.0f, 16.8f, 20.6f, 24.4f, 28.2f, 32.0f, 35.8f, 39.8f, 44.0f, 48.5f };
             float[] navScales = { 1.38f, 1.46f, 1.54f, 1.58f, 1.52f, 1.44f, 1.50f, 1.56f, 1.62f, 1.66f, 1.78f };
             float[] navAngles = { 0.35f, 1.25f, 2.20f, 3.15f, 4.10f, 5.05f, 0.85f, 1.95f, 2.95f, 4.55f, 5.75f };
-            float[] navTilts = { 23.4f, 14.0f, 26.7f, 11.2f, 19.5f, 16.0f, 9.5f, 21.8f, 28.4f, 15.2f, 7.5f };
 
             int planetCount = galaxy.Planets != null ? galaxy.Planets.Count : 0;
             int planetSlot = 0;
@@ -329,7 +354,13 @@ namespace PlanetDiscover.Presentation
                 float r = planetSlot < navRadii.Length ? navRadii[planetSlot] : (52f + (planetSlot - navRadii.Length) * 4.5f);
                 float sc = planetSlot < navScales.Length ? navScales[planetSlot] : 1.50f;
                 float ang = planetSlot < navAngles.Length ? navAngles[planetSlot] : (planetSlot * 1.15f);
-                float tilt = planetSlot < navTilts.Length ? navTilts[planetSlot] : 18f;
+                var profile = PlanetOrbitalPhysicsCatalog.GetProfile(p.PlanetId, p.Name, fallbackIndex: planetSlot);
+                float ecc = 0.03f + (planetSlot % 3) * 0.015f;
+                float inc = (planetSlot % 2 == 0 ? 1f : -1f) * (1.4f + (planetSlot % 5) * 0.65f);
+                float tilt = profile.AxialTiltDeg;
+                float spinDegPerSec = PlanetOrbitalPhysicsCatalog.ComputeSpinDegPerSec(profile.RotationPeriodHours);
+                float nu0 = PlanetOrbitalPhysicsCatalog.WrapAngleRad(ang - (profile.LongitudeOfAscendingNodeDeg + profile.ArgumentOfPeriapsisDeg) * Mathf.Deg2Rad);
+                float meanAnom0 = (float)PlanetOrbitalPhysicsCatalog.TrueToMeanAnomaly(nu0, ecc);
                 var look = GetOfficialPlanetLook(modelIdx);
 
                 var body = SpawnOrbitingPlanet(
@@ -339,15 +370,17 @@ namespace PlanetDiscover.Presentation
                     look,
                     sunRef: _localSunTransform,
                     orbitRadius: r,
-                    eccentricity: 0.03f + (planetSlot % 3) * 0.015f,
-                    inclinationDeg: (planetSlot % 2 == 0 ? 1f : -1f) * (1.4f + (planetSlot % 5) * 0.65f),
-                    initialAngleRad: ang,
+                    eccentricity: ecc,
+                    inclinationDeg: inc,
+                    initialAngleRad: meanAnom0,
                     baseKeplerRate: 9.5f,
                     planetScale: sc,
                     axialTiltDeg: tilt,
-                    axialSpinDegPerSec: 12f + (planetSlot % 4) * 3.5f,
+                    axialSpinDegPerSec: spinDegPerSec,
                     orbitLineColor: new Color(look.AtmosphereColor.r, look.AtmosphereColor.g, look.AtmosphereColor.b, 0.26f),
-                    navigablePlanetId: p.PlanetId);
+                    navigablePlanetId: p.PlanetId,
+                    longitudeOfAscendingNodeDeg: profile.LongitudeOfAscendingNodeDeg,
+                    argumentOfPeriapsisDeg: profile.ArgumentOfPeriapsisDeg);
 
                 _planetRoots[p.PlanetId] = body.Pivot.gameObject;
                 planetSlot++;
@@ -458,6 +491,7 @@ namespace PlanetDiscover.Presentation
                     SemiMajorAxis = galOrbitR,
                     Eccentricity = 0.04f,
                     InclinationDeg = (s % 2 == 0 ? 2.5f : -2.5f),
+                    MeanAnomalyRad = startAng,
                     CurrentAngleRad = startAng,
                     AngularSpeedRadPerSec = ComputeKeplerianAngularSpeed(galOrbitR, 14f),
                     AxialSpinDegPerSec = 0f
@@ -545,6 +579,7 @@ namespace PlanetDiscover.Presentation
                     SemiMajorAxis = clusterR,
                     Eccentricity = 0.05f,
                     InclinationDeg = (g % 2 == 0 ? 4f : -4f),
+                    MeanAnomalyRad = gAng,
                     CurrentAngleRad = gAng,
                     AngularSpeedRadPerSec = ComputeKeplerianAngularSpeed(clusterR, 28f),
                     AxialSpinDegPerSec = 9f + g * 1.5f
@@ -579,6 +614,7 @@ namespace PlanetDiscover.Presentation
                     SemiMajorAxis = qr,
                     Eccentricity = 0.06f,
                     InclinationDeg = (float)(qRng.NextDouble() * 14.0 - 7.0),
+                    MeanAnomalyRad = qa,
                     CurrentAngleRad = qa,
                     AngularSpeedRadPerSec = ComputeKeplerianAngularSpeed(qr, 34f),
                     AxialSpinDegPerSec = 0f
@@ -870,16 +906,19 @@ namespace PlanetDiscover.Presentation
             float axialTiltDeg,
             float axialSpinDegPerSec,
             Color orbitLineColor,
-            string navigablePlanetId)
+            string navigablePlanetId,
+            float longitudeOfAscendingNodeDeg = 0f,
+            float argumentOfPeriapsisDeg = 0f)
         {
-            DrawOrbitRing(parent, orbitRadius, eccentricity, inclinationDeg, orbitLineColor, 64);
+            DrawOrbitRing(parent, orbitRadius, eccentricity, inclinationDeg, orbitLineColor, 72,
+                longitudeOfAscendingNodeDeg, argumentOfPeriapsisDeg);
 
             var pivot = new GameObject(objName + "_OrbitPivot").transform;
             pivot.SetParent(parent, false);
 
             var tiltHolder = new GameObject("AxialTilt").transform;
             tiltHolder.SetParent(pivot, false);
-            tiltHolder.localRotation = Quaternion.Euler(0f, 0f, axialTiltDeg);
+            tiltHolder.localRotation = Quaternion.Euler(0f, 0f, -axialTiltDeg);
 
             GameObject visual = null;
             if (planetModelIndex >= 1 && planetModelIndex <= 11)
@@ -900,7 +939,7 @@ namespace PlanetDiscover.Presentation
             }
             StripCollidersRecursive(visual);
 
-            Material planetMat = ApplyRealisticPlanetMaterial(visual, look, sunRef);
+            Material planetMat = ApplyRealisticPlanetMaterial(visual, look, sunRef, axialSpinDegPerSec < 0f);
             Material atmoMat = AttachAtmosphereHalo(tiltHolder, visual, look, sunRef, planetScale);
 
             visual.transform.localPosition = Vector3.zero;
@@ -915,9 +954,11 @@ namespace PlanetDiscover.Presentation
                 tag.PlanetId = navigablePlanetId;
             }
 
+            float wrappedM0 = PlanetOrbitalPhysicsCatalog.WrapAngleRad(initialAngleRad);
             var body = new OrbitingBody
             {
                 Pivot = pivot,
+                TiltHolder = tiltHolder,
                 SpinTransform = visual.transform,
                 SunReference = sunRef,
                 PlanetMaterial = planetMat,
@@ -925,8 +966,12 @@ namespace PlanetDiscover.Presentation
                 SemiMajorAxis = orbitRadius,
                 Eccentricity = eccentricity,
                 InclinationDeg = inclinationDeg,
-                CurrentAngleRad = initialAngleRad,
+                LongitudeOfAscendingNodeDeg = longitudeOfAscendingNodeDeg,
+                ArgumentOfPeriapsisDeg = argumentOfPeriapsisDeg,
+                MeanAnomalyRad = wrappedM0,
+                CurrentAngleRad = wrappedM0,
                 AngularSpeedRadPerSec = ComputeKeplerianAngularSpeed(orbitRadius, baseKeplerRate),
+                AxialTiltDeg = axialTiltDeg,
                 AxialSpinDegPerSec = axialSpinDegPerSec,
                 NavigablePlanetId = navigablePlanetId
             };
@@ -938,7 +983,7 @@ namespace PlanetDiscover.Presentation
         /// Aplica o material fotorrealista 2K (Albedo+Smoothness, Normal Map Triplanar, Emissivo, Nuvens e Fresnel)
         /// diretamente sobre qualquer malha 3D original (planet_1..11.fbx), ignorando UVs low-poly antigos!
         /// </summary>
-        private Material ApplyRealisticPlanetMaterial(GameObject planetObj, PlanetSurfaceLook look, Transform sunRef)
+        private Material ApplyRealisticPlanetMaterial(GameObject planetObj, PlanetSurfaceLook look, Transform sunRef, bool isRetrograde = false)
         {
             int texIdx = ((Mathf.Max(1, look.TextureIndex) - 1) % 11) + 1;
             var albedo = Resources.Load<Texture2D>($"Textures/Planets/planet_{texIdx}_albedo")
@@ -964,7 +1009,7 @@ namespace PlanetDiscover.Presentation
                 if (_sharedCloudsTexture != null) mat.SetTexture("_CloudMap", _sharedCloudsTexture);
                 mat.SetColor("_CloudTint", look.CloudTint);
                 mat.SetFloat("_CloudOpacity", look.CloudOpacity);
-                mat.SetFloat("_CloudSpeed", look.CloudSpeed);
+                mat.SetFloat("_CloudSpeed", isRetrograde ? -Mathf.Abs(look.CloudSpeed) : look.CloudSpeed);
 
                 mat.SetFloat("_SmoothnessScale", look.SmoothnessScale);
                 mat.SetFloat("_Metallic", look.Metallic);
@@ -1053,9 +1098,18 @@ namespace PlanetDiscover.Presentation
         {
             _secretPlanetPlasmaRibbons.Clear();
             const float orbitRadius = 56.5f;
-            const float eccentricity = 0.08f;
-            const float inclinationDeg = 11.5f;
+            const float eccentricity = 0.02f;
+            const float inclinationDeg = 7.5f;
+            const float initialAngleRad = 3.3161f;
             const float planetScale = 1.88f;
+            var secretProfile = PlanetOrbitalPhysicsCatalog.GetProfile(
+                SecretPlanetBiomeRegistry.SecretPlanetId,
+                SecretPlanetBiomeRegistry.SecretPlanetDisplayName);
+            float ascNodeDeg = secretProfile.LongitudeOfAscendingNodeDeg;
+            float argPeriDeg = secretProfile.ArgumentOfPeriapsisDeg;
+            float axialTiltDeg = secretProfile.AxialTiltDeg;
+            float spinDegPerSec = PlanetOrbitalPhysicsCatalog.ComputeSpinDegPerSec(secretProfile.RotationPeriodHours);
+            float meanAnom0 = PlanetOrbitalPhysicsCatalog.WrapAngleRad(initialAngleRad);
 
             var ringGo = new GameObject("OrbitRing_SecretPlanetAether");
             ringGo.transform.SetParent(parent, false);
@@ -1071,8 +1125,10 @@ namespace PlanetDiscover.Presentation
             lr.endColor = orbitCol;
             for (int i = 0; i < 72; i++)
             {
-                float a = (i / 72f) * Mathf.PI * 2f;
-                lr.SetPosition(i, EvaluateKeplerianOrbitPosition(orbitRadius, eccentricity, inclinationDeg, a));
+                float eccAnom = (i / 72f) * Mathf.PI * 2f;
+                CosmicVec3 pt = PlanetOrbitalPhysicsCatalog.SampleKeplerOrbitPoint3D(
+                    orbitRadius, eccentricity, inclinationDeg, ascNodeDeg, argPeriDeg, eccAnom);
+                lr.SetPosition(i, new Vector3(pt.X, pt.Y, pt.Z));
             }
             _secretPlanetOrbitRingGo = ringGo;
 
@@ -1082,7 +1138,7 @@ namespace PlanetDiscover.Presentation
 
             var tiltHolder = new GameObject("AxialTilt").transform;
             tiltHolder.SetParent(pivot, false);
-            tiltHolder.localRotation = Quaternion.Euler(0f, 0f, 18.5f);
+            tiltHolder.localRotation = Quaternion.Euler(0f, 0f, -axialTiltDeg);
 
             GameObject visual = null;
             var prefab = Resources.Load<GameObject>(SecretPlanetBiomeRegistry.ModelResourcePath);
@@ -1172,6 +1228,7 @@ namespace PlanetDiscover.Presentation
             _orbitingBodies.Add(new OrbitingBody
             {
                 Pivot = pivot,
+                TiltHolder = tiltHolder,
                 SpinTransform = visual.transform,
                 SunReference = sunRef,
                 PlanetMaterial = surfaceMat,
@@ -1179,9 +1236,13 @@ namespace PlanetDiscover.Presentation
                 SemiMajorAxis = orbitRadius,
                 Eccentricity = eccentricity,
                 InclinationDeg = inclinationDeg,
-                CurrentAngleRad = 2.65f,
+                LongitudeOfAscendingNodeDeg = ascNodeDeg,
+                ArgumentOfPeriapsisDeg = argPeriDeg,
+                MeanAnomalyRad = meanAnom0,
+                CurrentAngleRad = meanAnom0,
                 AngularSpeedRadPerSec = ComputeKeplerianAngularSpeed(orbitRadius, 8.8f),
-                AxialSpinDegPerSec = 9.5f,
+                AxialTiltDeg = axialTiltDeg,
+                AxialSpinDegPerSec = spinDegPerSec,
                 NavigablePlanetId = SecretPlanetBiomeRegistry.SecretPlanetId
             });
 
@@ -1471,7 +1532,15 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void DrawOrbitRing(Transform parent, float semiMajor, float ecc, float incDeg, Color color, int segments)
+        private void DrawOrbitRing(
+            Transform parent,
+            float semiMajor,
+            float ecc,
+            float incDeg,
+            Color color,
+            int segments,
+            float longitudeOfAscendingNodeDeg = 0f,
+            float argumentOfPeriapsisDeg = 0f)
         {
             var go = new GameObject("OrbitRing");
             go.transform.SetParent(parent, false);
@@ -1486,8 +1555,10 @@ namespace PlanetDiscover.Presentation
             lr.endColor = color;
             for (int i = 0; i < segments; i++)
             {
-                float a = (i / (float)segments) * Mathf.PI * 2f;
-                lr.SetPosition(i, EvaluateKeplerianOrbitPosition(semiMajor, ecc, incDeg, a));
+                float eccAnom = (i / (float)segments) * Mathf.PI * 2f;
+                CosmicVec3 pt = PlanetOrbitalPhysicsCatalog.SampleKeplerOrbitPoint3D(
+                    semiMajor, ecc, incDeg, longitudeOfAscendingNodeDeg, argumentOfPeriapsisDeg, eccAnom);
+                lr.SetPosition(i, new Vector3(pt.X, pt.Y, pt.Z));
             }
         }
 
@@ -1534,8 +1605,22 @@ namespace PlanetDiscover.Presentation
             {
                 var b = _orbitingBodies[i];
                 if (b.Pivot == null) continue;
-                b.CurrentAngleRad += b.AngularSpeedRadPerSec * dt;
-                b.Pivot.localPosition = EvaluateKeplerianOrbitPosition(b.SemiMajorAxis, b.Eccentricity, b.InclinationDeg, b.CurrentAngleRad);
+                b.MeanAnomalyRad = PlanetOrbitalPhysicsCatalog.WrapAngleRad(b.MeanAnomalyRad + b.AngularSpeedRadPerSec * dt);
+                b.CurrentAngleRad = b.MeanAnomalyRad;
+                PlanetOrbitalPhysicsCatalog.EvaluateKeplerOrbit3D(
+                    b.SemiMajorAxis,
+                    b.Eccentricity,
+                    b.InclinationDeg,
+                    b.LongitudeOfAscendingNodeDeg,
+                    b.ArgumentOfPeriapsisDeg,
+                    b.MeanAnomalyRad,
+                    b.AngularSpeedRadPerSec,
+                    out CosmicVec3 kPos,
+                    out _,
+                    out _,
+                    out _,
+                    out _);
+                b.Pivot.localPosition = new Vector3(kPos.X, kPos.Y, kPos.Z);
                 if (b.SpinTransform != null && Mathf.Abs(b.AxialSpinDegPerSec) > 0.01f)
                     b.SpinTransform.Rotate(Vector3.up, b.AxialSpinDegPerSec * dt, Space.Self);
 

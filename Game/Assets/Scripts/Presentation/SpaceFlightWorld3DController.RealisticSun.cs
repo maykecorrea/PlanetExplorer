@@ -336,8 +336,12 @@ namespace PlanetDiscover.Presentation
         {
             if (_sunCoreTransform == null) return;
 
-            // Rotação axial lenta e majestosa da fotosfera + contra-rotação suave das 2 coroas
-            _sunCoreTransform.Rotate(Vector3.up, 2.2f * dt, Space.Self);
+            // Rotação axial física da fotosfera (catálogo solar ~609.12 h -> 0.354°/s) + contra-rotação suave das 2 coroas
+            float sunSpin = 0.354f;
+            var sunBody = PhysicsWorld?.GetBody(PlanetDiscover.Core.Cosmos.SpaceFlightPhysicsWorld.CentralSunId);
+            if (sunBody != null && Mathf.Abs(sunBody.SpinDegPerSec) > 0.001f)
+                sunSpin = sunBody.SpinDegPerSec;
+            _sunCoreTransform.Rotate(Vector3.up, sunSpin * dt, Space.Self);
             if (_sunCorona != null)
                 _sunCorona.Rotate(new Vector3(0.18f, 1f, 0.08f).normalized, 4.5f * dt, Space.Self);
             if (_sunCoronaOuter != null)

@@ -16,6 +16,8 @@ namespace PlanetDiscover.Presentation
         public string LabelPt = "";
         public string LabelEn = "";
         public Vector3 LocalPos;
+        public string AnchorBodyId = "";
+        public Vector3 AnchorOffsetLocal;
         public float InteractionRadius = 90f;
         public bool IsCompleted;
         public GameObject VisualGo;
@@ -492,6 +494,17 @@ namespace PlanetDiscover.Presentation
                 var m = _spaceEventMarkers[i];
                 if (m == null || m.IsCompleted) continue;
 
+                if (!string.IsNullOrEmpty(m.AnchorBodyId) && PhysicsWorld != null)
+                {
+                    var anchorBody = PhysicsWorld.GetBody(m.AnchorBodyId);
+                    if (anchorBody != null)
+                    {
+                        m.LocalPos = ToV3(anchorBody.Position) + m.AnchorOffsetLocal;
+                        if (m.VisualGo != null)
+                            m.VisualGo.transform.localPosition = m.LocalPos;
+                    }
+                }
+
                 if (m.VisualGo != null)
                     m.VisualGo.transform.Rotate(Vector3.up, dt * 36f, Space.Self);
 
@@ -593,6 +606,18 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            string anchorBodyId = "";
+            Vector3 anchorOffsetLocal = Vector3.zero;
+            if (PhysicsWorld != null && !string.IsNullOrEmpty(contract.SectorPlanetId))
+            {
+                var anchorBody = PhysicsWorld.GetBody(contract.SectorPlanetId);
+                if (anchorBody != null)
+                {
+                    anchorBodyId = anchorBody.BodyId ?? contract.SectorPlanetId;
+                    anchorOffsetLocal = localPos - ToV3(anchorBody.Position);
+                }
+            }
+
             _spaceEventMarkers.Add(new SpaceEventWorldMarker
             {
                 BountyId = contract.BountyId,
@@ -600,6 +625,8 @@ namespace PlanetDiscover.Presentation
                 LabelPt = ptLabel,
                 LabelEn = enLabel,
                 LocalPos = localPos,
+                AnchorBodyId = anchorBodyId,
+                AnchorOffsetLocal = anchorOffsetLocal,
                 InteractionRadius = radius,
                 IsCompleted = false,
                 VisualGo = go,

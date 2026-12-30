@@ -130,6 +130,7 @@ namespace PlanetDiscover.Presentation
         private Shader _realisticPlanetShader;
         private Shader _atmosphereShader;
         private Texture2D _cloudsTex;
+        private static readonly int SunWorldPosShaderId = Shader.PropertyToID("_SunWorldPos");
 
         private Camera _flightCamera;
         private Vector3 _cameraVel;
@@ -540,6 +541,7 @@ namespace PlanetDiscover.Presentation
             ClearSecretPlanetResources();
             ClearMockPlanetRuntimeMaterials();
             ClearCachedSpaceProceduralMaterials();
+            _planetCloudLayers.Clear();
         }
 
         private void ApplyJetFlightCursorLock(bool wantLocked)
@@ -642,6 +644,7 @@ namespace PlanetDiscover.Presentation
             _planetRoots.Clear();
             _planetSpinTargets.Clear();
             _planetDockRings.Clear();
+            _planetCloudLayers.Clear();
             _asteroidTransforms.Clear();
             _spawnedMagneticDistortionShellCount = 0;
 
@@ -1680,7 +1683,7 @@ namespace PlanetDiscover.Presentation
 
             Material mat;
             // Modelos planet_cosmos_* possuem UVs próprias do GLB original -> usar URP/Lit para exibir 100% das texturas reais!
-            // Modelos legados/esferas podem usar PD_RealisticPlanet com _SunWorldPos corrigido para SpaceOriginOffset (Y=1800)!
+            // Modelos legados/esferas usam PD_RealisticPlanet com _SunWorldPos sincronizado ao Sol central em tempo real.
             if (!isCosmosGlb && _realisticPlanetShader != null && _realisticPlanetShader.isSupported && albedo != null)
             {
                 mat = new Material(_realisticPlanetShader);
@@ -1693,7 +1696,10 @@ namespace PlanetDiscover.Presentation
                 mat.SetFloat("_CloudOpacity", 0.22f);
                 mat.SetFloat("_AmbientSpace", PlanetVisualRules.AmbientFor(bodyId));
                 mat.SetFloat("_AtmosphereIntensity", 0.45f);
-                mat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+                Vector3 sunPos = _sunCoreTransform != null
+                    ? _sunCoreTransform.position
+                    : (_worldRoot != null ? _worldRoot.position : SpaceOriginOffset);
+                mat.SetVector(SunWorldPosShaderId, new Vector4(sunPos.x, sunPos.y, sunPos.z, 1f));
             }
             else
             {
@@ -1737,7 +1743,7 @@ namespace PlanetDiscover.Presentation
             lr.useWorldSpace = false;
             lr.loop = true;
             lr.textureMode = LineTextureMode.Stretch;
-            lr.widthMultiplier = Mathf.Lerp(0.42f, 1.35f, Mathf.Clamp01(body.SemiMajorAxis / 18000f));
+            lr.widthMultiplier = Mathf.Lerp(0.85f, 2.4f, Mathf.Clamp01(body.SemiMajorAxis / 18000f));
             lr.material = _orbitLineMat ?? _lineMat;
 
             bool isFirstBase = string.Equals(body.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
@@ -1752,18 +1758,17 @@ namespace PlanetDiscover.Presentation
 
             const int segs = 144;
             lr.positionCount = segs;
-            var probe = new CelestialBodyPhysicsState
-            {
-                SemiMajorAxis = body.SemiMajorAxis,
-                Eccentricity = body.Eccentricity,
-                InclinationDeg = body.InclinationDeg,
-                AngularSpeedRadPerSec = body.AngularSpeedRadPerSec
-            };
             for (int i = 0; i < segs; i++)
             {
-                probe.OrbitalAngleRad = (i / (float)segs) * Mathf.PI * 2f;
-                SpaceFlightPhysicsWorld.EvaluateKeplerPositionAndVelocity(probe);
-                lr.SetPosition(i, ToV3(probe.Position));
+                float eccAnom = (i / (float)segs) * Mathf.PI * 2f;
+                CosmicVec3 pt = PlanetOrbitalPhysicsCatalog.SampleKeplerOrbitPoint3D(
+                    body.SemiMajorAxis,
+                    body.Eccentricity,
+                    body.InclinationDeg,
+                    body.LongitudeOfAscendingNodeDeg,
+                    body.ArgumentOfPeriapsisDeg,
+                    eccAnom);
+                lr.SetPosition(i, ToV3(pt));
             }
         }
 
@@ -2517,11 +2522,33 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void SyncSunWorldPosToMaterialList(List<Material> mats, Vector4 sunWorldPosVec)
+        {
+            if (mats == null) return;
+            for (int i = 0; i < mats.Count; i++)
+            {
+                var mat = mats[i];
+                if (mat != null && mat.HasProperty(SunWorldPosShaderId))
+                    mat.SetVector(SunWorldPosShaderId, sunWorldPosVec);
+            }
+        }
+
+        private void SyncPlanetSunWorldPos()
+        {
+            Vector3 sunPos = _sunCoreTransform != null
+                ? _sunCoreTransform.position
+                : (_worldRoot != null ? _worldRoot.position : SpaceOriginOffset);
+            Vector4 sunVec = new Vector4(sunPos.x, sunPos.y, sunPos.z, 1f);
+            SyncSunWorldPosToMaterialList(_spaceWorldOwnedMats, sunVec);
+            SyncSunWorldPosToMaterialList(_secretPlanetExteriorMaterials, sunVec);
+        }
+
         private void SyncAllVisuals(float dt)
         {
             if (PhysicsWorld == null) return;
 
             SyncRealisticCentralSunVisuals(dt);
+            SyncPlanetSunWorldPos();
 
             for (int i = 0; i < PhysicsWorld.Bodies.Count; i++)
             {
@@ -2529,8 +2556,8 @@ namespace PlanetDiscover.Presentation
                 if (b == null || b.IsStar) continue;
                 if (_planetRoots.TryGetValue(b.BodyId, out var pTr) && pTr != null)
                     pTr.localPosition = ToV3(b.Position);
-                if (_planetSpinTargets.TryGetValue(b.BodyId, out var spin) && spin != null)
-                    spin.Rotate(Vector3.up, 9f * dt, Space.Self);
+                if (dt != 0f && _planetSpinTargets.TryGetValue(b.BodyId, out var spin) && spin != null)
+                    spin.Rotate(Vector3.up, b.SpinDegPerSec * dt, Space.Self);
             }
             TickPlanetCloudLayers(dt);
             TickSecretPlanetExteriorVisuals(dt);
@@ -2584,8 +2611,21 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
-                if (_planetSpinTargets.TryGetValue(h.BodyId, out var hSpin) && hSpin != null)
-                    hSpin.Rotate(Vector3.up, 2.2f * dt, Space.Self);
+                if (dt != 0f)
+                {
+                    if (_planetSpinTargets.TryGetValue(h.BodyId, out var hSpin) && hSpin != null)
+                    {
+                        hSpin.Rotate(Vector3.up, h.SpinDegPerSec * dt, Space.Self);
+                    }
+                    else if (_planetRoots.TryGetValue(h.BodyId, out var hubPivot) && hubPivot != null)
+                    {
+                        var tiltRoot = hubPivot.Find("PlanetAxialTiltRoot");
+                        if (tiltRoot == null) tiltRoot = hubPivot;
+                        var spinGroup = tiltRoot.Find("PlanetaConfederadoGalactico_SpinGroup");
+                        if (spinGroup != null)
+                            spinGroup.Rotate(Vector3.up, h.SpinDegPerSec * dt, Space.Self);
+                    }
+                }
             }
 
             for (int i = 0; i < PhysicsWorld.Asteroids.Count && i < _asteroidTransforms.Count; i++)

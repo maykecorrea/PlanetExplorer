@@ -251,7 +251,9 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
                 half3 twilightCol = lerp(_AtmosphereColor.rgb, half3(1.0h, 0.46h, 0.16h), 0.52h);
 
                 // 4) Crisp Orbital Ocean/Ice/Crystal Specular Sun Glint (Fresnel-weighted)
-                float3 H = normalize(L + V);
+                float3 halfVec = L + V;
+                float halfLen = length(halfVec);
+                float3 H = halfLen > 1e-4 ? (halfVec / halfLen) : Ngeo;
                 half ndh = saturate(dot(N, H));
                 half ndv = saturate(dot(Ngeo, V));
                 half invNdv = max(1.0h - ndv, 0.0001h);
@@ -262,19 +264,22 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
                 half3 specCol = lerp(half3(1.0h, 0.97h, 0.92h), albedo, _Metallic);
 
                 // 5) Swirling 4K meteorological cloud shadow + optional baked-in thin haze
-                float2 cloudUV = float2(frac(sphUV.x + _Time.y * _CloudSpeed), sphUV.y);
+                // The 3D PlanetCloudLayer handles primary differential spin around the tilted axis,
+                // so _CloudSpeed acts only as subtle secondary atmospheric shear (matching its 0.08x drift).
+                float2 cloudUV = float2(frac(sphUV.x + _Time.y * ((float)_CloudSpeed * 0.08)), sphUV.y);
                 float2 shadowUV = float2(frac(cloudUV.x - 0.0035), saturate(cloudUV.y - 0.0025));
                 half4 cloudSample = SAMPLE_TEXTURE2D_GRAD(_CloudMap, sampler_CloudMap, cloudUV, duvdx, duvdy);
                 half cloudAlpha = saturate(cloudSample.a * _CloudOpacity);
                 half cloudShadow = SAMPLE_TEXTURE2D_GRAD(_CloudMap, sampler_CloudMap, shadowUV, duvdx, duvdy).a * saturate(_CloudOpacity * 1.45h + 0.18h) * 0.36h;
 
-                half3 surfaceLit = albedo * (_AmbientSpace + diffuse * (1.0h - cloudShadow) * 1.30h);
+                half ambientFill = clamp(_AmbientSpace, 0.01h, 0.35h);
+                half3 surfaceLit = albedo * (ambientFill + diffuse * (1.0h - cloudShadow) * 1.30h);
                 surfaceLit += spec * specCol * (1.0h - cloudAlpha * 0.85h);
                 surfaceLit += twilight * twilightCol * (albedo * 0.85h + 0.15h);
 
                 // Clouds are softly lit by the sun and warm slightly at the twilight terminator
                 half3 cloudSunCol = lerp(half3(1.0h, 0.99h, 0.97h), half3(1.0h, 0.72h, 0.48h), twilight * 1.6h);
-                half3 cloudLit = cloudSample.rgb * _CloudTint.rgb * (_AmbientSpace * 0.55h + saturate(ndlGeo * 0.88h + 0.12h) * dayMask * 1.24h * cloudSunCol);
+                half3 cloudLit = cloudSample.rgb * _CloudTint.rgb * (ambientFill * 0.55h + saturate(ndlGeo * 0.88h + 0.12h) * dayMask * 1.24h * cloudSunCol);
                 half3 litCol = lerp(surfaceLit, cloudLit, cloudAlpha);
 
                 // 6) Night-side Cities / Bioluminescence / Volcanic Magma / Rift Emission
@@ -284,7 +289,7 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
                 half3 emission = emTex * _EmissionColor.rgb * _EmissionStrength * nightFactor * emissiveBoost * (1.0h - cloudAlpha * 0.55h);
 
                 // 7) Rayleigh Atmospheric Fresnel Rim Scattering (strongest on the sunlit limb!)
-                half fresnel = pow(invNdv, _AtmospherePower);
+                half fresnel = pow(max(invNdv, 0.0001h), max(_AtmospherePower, 0.0001h));
                 half sunRimWeight = saturate(ndlGeo * 0.76h + 0.34h);
                 half3 atmosphere = _AtmosphereColor.rgb * fresnel * _AtmosphereIntensity * sunRimWeight;
 

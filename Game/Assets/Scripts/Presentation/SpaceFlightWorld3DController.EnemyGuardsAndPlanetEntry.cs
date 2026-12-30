@@ -1207,6 +1207,7 @@ namespace PlanetDiscover.Presentation
         // =====================================================================
         private readonly Dictionary<string, float> _playerAltitudeByPlanet = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, float> _planetSurfaceRadiusById = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Vector3> _planetVelocityById = new Dictionary<string, Vector3>(StringComparer.OrdinalIgnoreCase);
         private string _closestPlanetBySurfaceId = "";
         private float _closestPlanetAltitude = float.MaxValue;
         private float _secondClosestPlanetAltitude = float.MaxValue;
@@ -1224,6 +1225,7 @@ namespace PlanetDiscover.Presentation
                 if (b == null || b.IsStar) continue;
                 if (!_planetRoots.TryGetValue(b.BodyId, out var tf) || tf == null) continue;
                 _planetSurfaceRadiusById[b.BodyId] = b.SurfaceRadius;
+                _planetVelocityById[b.BodyId] = ToV3(b.Velocity);
                 float alt = PlanetOrbitZoneRules.Altitude(Vector3.Distance(playerPos, tf.position), b.SurfaceRadius);
                 _playerAltitudeByPlanet[b.BodyId] = alt;
                 if (alt < _closestPlanetAltitude)
@@ -1235,6 +1237,19 @@ namespace PlanetDiscover.Presentation
                 else if (alt < _secondClosestPlanetAltitude)
                 {
                     _secondClosestPlanetAltitude = alt;
+                }
+            }
+
+            var hubs = PhysicsWorld.OrbitalHubs;
+            if (hubs != null)
+            {
+                for (int i = 0; i < hubs.Count; i++)
+                {
+                    var hub = hubs[i];
+                    if (hub == null || hub.IsStar || string.IsNullOrEmpty(hub.BodyId)) continue;
+                    if (!_planetRoots.TryGetValue(hub.BodyId, out var hubTf) || hubTf == null) continue;
+                    _planetSurfaceRadiusById[hub.BodyId] = hub.SurfaceRadius;
+                    _planetVelocityById[hub.BodyId] = ToV3(hub.Velocity);
                 }
             }
         }
@@ -1454,6 +1469,9 @@ namespace PlanetDiscover.Presentation
 
                 Vector3 prevPos = guard.Root.position;
                 Vector3 planetPos = planetTf.position;
+                Vector3 planetDelta = _planetVelocityById.TryGetValue(guard.PlanetId, out Vector3 hostPlanetVel)
+                    ? hostPlanetVel * dt
+                    : Vector3.zero;
                 float distToPlayer = Vector3.Distance(prevPos, playerPos);
                 float distPlayerToPlanet = Vector3.Distance(playerPos, planetPos);
 
@@ -1634,7 +1652,7 @@ namespace PlanetDiscover.Presentation
                     guard.Root.rotation = Quaternion.RotateTowards(guard.Root.rotation, targetRot, (guard.IsBoss ? 22f : 32f) * dt);
 
                     float chaseSpd = SpaceGuardAggroRules.PursuitSpeed(guard.IsBoss, nonPlayerDist) * speedMult;
-                    guard.Root.position += guard.Root.forward * (chaseSpd * dt);
+                    guard.Root.position += planetDelta + guard.Root.forward * (chaseSpd * dt);
 
                     float engageFireRange = targetIsMothership ? 1500f : 720f;
                     float boltSpeed = targetIsMothership ? 240f : 210f;
@@ -1715,7 +1733,7 @@ namespace PlanetDiscover.Presentation
                     guard.Root.rotation = Quaternion.RotateTowards(guard.Root.rotation, targetRot, (guard.IsBoss ? 22f : 32f) * dt);
 
                     float chaseSpd = SpaceGuardAggroRules.PursuitSpeed(guard.IsBoss, distToPlayer) * speedMult;
-                    guard.Root.position += guard.Root.forward * (chaseSpd * dt);
+                    guard.Root.position += planetDelta + guard.Root.forward * (chaseSpd * dt);
 
                     Vector3 dir = toPlayerDir;
                     guard.FireCooldown -= dt;
@@ -1744,18 +1762,24 @@ namespace PlanetDiscover.Presentation
                         Mathf.Cos(guard.OrbitAngle) * guard.OrbitRadius,
                         guard.OrbitElevation,
                         Mathf.Sin(guard.OrbitAngle) * guard.OrbitRadius);
-                    Vector3 moveDir = desiredPos - guard.Root.position;
+                    // Carrega a guarda no referencial orbital do planeta hospedeiro para que 32/58 m/s limite apenas a velocidade relativa.
+                    Vector3 carriedPos = guard.Root.position + planetDelta;
+                    Vector3 moveDir = desiredPos - carriedPos;
                     if (moveDir.sqrMagnitude > 0.04f)
                     {
                         // Volta à órbita mais rápido quando foi arrastada para longe pela perseguição
                         float returnSpd = moveDir.sqrMagnitude > 150f * 150f ? 58f : 32f;
                         Vector3 orbitDir = moveDir.normalized;
-                        bool steeredFromMs = hasMothershipTarget && ApplyMothershipOutwardSteer(guard.Root.position, msWorldPos, guard.AiTurnSign, ref orbitDir);
+                        bool steeredFromMs = hasMothershipTarget && ApplyMothershipOutwardSteer(carriedPos, msWorldPos, guard.AiTurnSign, ref orbitDir);
                         guard.Root.position = steeredFromMs
-                            ? guard.Root.position + orbitDir * (returnSpd * dt)
-                            : Vector3.MoveTowards(guard.Root.position, desiredPos, returnSpd * dt);
+                            ? carriedPos + orbitDir * (returnSpd * dt)
+                            : Vector3.MoveTowards(carriedPos, desiredPos, returnSpd * dt);
                         Quaternion rot = Quaternion.LookRotation(orbitDir, Vector3.up);
                         guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, rot, Mathf.Clamp01(dt * (steeredFromMs ? 6.0f : 3.5f)));
+                    }
+                    else
+                    {
+                        guard.Root.position = carriedPos;
                     }
                     guard.ThrusterRig?.ApplyState(0.78f, 0f, guard.Root.position, now, 0f);
                 }

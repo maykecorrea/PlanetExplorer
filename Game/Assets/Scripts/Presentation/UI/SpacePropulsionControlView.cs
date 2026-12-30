@@ -1279,9 +1279,35 @@ namespace PlanetDiscover.Presentation.UI
                 : LocalizationCatalog.T(
                     $"ÓRBITA: {tel.DominantBodyName} ({formatDistance(tel.AltitudeAboveDominantBody)}){massSuffix}",
                     $"ORBIT: {tel.DominantBodyName} ({formatDistance(tel.AltitudeAboveDominantBody)}){massSuffix}");
+            string rotOrbSuffix = "";
+            if (!tel.IsNearBlackHole && !string.IsNullOrEmpty(tel.DominantBodyId) && flightCtrl.PhysicsWorld != null)
+            {
+                var domBody = flightCtrl.PhysicsWorld.GetBody(tel.DominantBodyId);
+                if (domBody != null && !domBody.IsStar)
+                {
+                    bool en = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+                    double absDayH = Math.Abs((double)domBody.RotationPeriodHours);
+                    string dayStr = Mathf.Abs(domBody.RotationPeriodHours).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                    if (!en) dayStr = dayStr.Replace('.', ',');
+                    string retroTag = domBody.IsRetrograde ? " (R)" : "";
+                    double orbKmS = domBody.RealOrbitalVelocityKmPerSec;
+                    if (orbKmS > 0.05)
+                    {
+                        string vKmStr = orbKmS.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                        if (!en) vKmStr = vKmStr.Replace('.', ',');
+                        rotOrbSuffix = $" | {vKmStr} km/s · {dayStr}h{retroTag}";
+                    }
+                    else if (absDayH > 0.05)
+                    {
+                        rotOrbSuffix = $" | {dayStr}h{retroTag}";
+                    }
+                }
+            }
             _hudOrbitSub.text = tel.IsWarpEscapeRequired
                 ? LocalizationCatalog.T($"ESCAPE IMPOSSÍVEL SEM DOBRA  |  MAG {magFormatted}", $"WARP ESCAPE ONLY  |  MAG {magFormatted}")
-                : $"V.ORB {tel.CircularOrbitalVelocity:0}  |  ESC {tel.EscapeVelocity:0} m/s";
+                : (string.IsNullOrEmpty(rotOrbSuffix)
+                    ? $"V.ORB {tel.CircularOrbitalVelocity:0} · ESC {tel.EscapeVelocity:0} m/s"
+                    : $"V.ORB {tel.CircularOrbitalVelocity:0} · ESC {tel.EscapeVelocity:0}{rotOrbSuffix}");
             _hudKillsSub.text = flightCtrl.TotalSpaceKills > 0
                 ? LocalizationCatalog.T($"ABATES: {flightCtrl.TotalSpaceKills}  ·  SEQ ×{flightCtrl.CurrentKillStreak}", $"KILLS: {flightCtrl.TotalSpaceKills}  ·  STREAK ×{flightCtrl.CurrentKillStreak}")
                 : LocalizationCatalog.T("ALVO: [R] TROCAR  ·  COMBATE 8 FASES", "TARGET: [R] CYCLE  ·  8-PHASE COMBAT");
@@ -1423,9 +1449,21 @@ namespace PlanetDiscover.Presentation.UI
         private static string FormatBodyMassTag(float massEarth, CelestialGravityClass gClass)
         {
             if (massEarth <= 0.01f) return "";
-            if (gClass == CelestialGravityClass.SolarStar) return " · 1,0 M";
-            if (gClass == CelestialGravityClass.BlackHoleSingularity) return $" · {massEarth / 333000f:0.0} M";
-            return massEarth >= 10f ? $" · {massEarth:0} M" : $" · {massEarth:0.0} M";
+            bool en = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+            string earthUnit = en ? "M Earth" : "M Terra";
+            string sunUnit = en ? "M Sun" : "M Sol";
+            if (gClass == CelestialGravityClass.SolarStar)
+                return en ? $" · 1.0 {sunUnit}" : $" · 1,0 {sunUnit}";
+            if (gClass == CelestialGravityClass.BlackHoleSingularity)
+            {
+                string s = (massEarth / PlanetOrbitalPhysicsCatalog.SunMassEarthUnits).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                if (!en) s = s.Replace('.', ',');
+                return $" · {s} {sunUnit}";
+            }
+            string fmt = massEarth >= 10f ? "0" : "0.0";
+            string mStr = massEarth.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
+            if (!en) mStr = mStr.Replace('.', ',');
+            return $" · {mStr} {earthUnit}";
         }
     }
 }
