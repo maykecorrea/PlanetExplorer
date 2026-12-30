@@ -55,7 +55,8 @@ namespace PlanetDiscover.Tests.EditMode
             unit.AutoLevelUpEnabled = false;
             try
             {
-                var (gained, _, _) = ExperienceSystem.AwardExperience(unit, 400, 50);
+                int twoLevelXp = ExperienceSystem.XpForNextLevel(1) + ExperienceSystem.XpForNextLevel(2);
+                var (gained, _, _) = ExperienceSystem.AwardExperience(unit, twoLevelXp, 50);
                 Assert.GreaterOrEqual(gained, 2);
                 Assert.AreEqual(gained, eventLevels);
                 Assert.AreEqual(gained * ExperienceSystem.AttributePointsPerLevel, unit.UnspentAttributePoints);
@@ -211,7 +212,7 @@ namespace PlanetDiscover.Tests.EditMode
             tempSession.OnUnitLeveledUp += (_, __) => disposedSessionEvents++;
             var tempLeader = tempSession.PlayerSquad[0];
             tempSession.Dispose();
-            ExperienceSystem.AwardExperience(tempLeader, 300, 10);
+            ExperienceSystem.AwardExperience(tempLeader, ExperienceSystem.XpForNextLevel(tempLeader.Level), 10);
             Assert.AreEqual(0, disposedSessionEvents);
 
             // RestoreCoreState(null, ...) preserva idempotência de BindClockEvents (HandleNewDay dispara 1x por dia)
@@ -467,7 +468,7 @@ namespace PlanetDiscover.Tests.EditMode
             var session = new GameSession(9191);
             var hero = session.PlayerSquad[0];
             hero.AutoLevelUpEnabled = false;
-            ExperienceSystem.AwardExperience(hero, 300, 100);
+            ExperienceSystem.AwardExperience(hero, ExperienceSystem.XpForNextLevel(hero.Level), 100);
             session.SpendHeroAttributePoint(hero.UnitId, CoreAttributeType.Strength);
             hero.Resistances.Cosmic = 35;
             session.UnlockOrUpgradeUnitSkill(hero.UnitId, "skill_first_aid");
@@ -655,7 +656,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var diskSession = new GameSession(5051);
                 diskSession.ConfigureSaveRepository(repo);
                 diskSession.PlayerSquad[0].AutoLevelUpEnabled = false;
-                ExperienceSystem.AwardExperience(diskSession.PlayerSquad[0], 300, 10);
+                ExperienceSystem.AwardExperience(diskSession.PlayerSquad[0], ExperienceSystem.XpForNextLevel(diskSession.PlayerSquad[0].Level), 10);
                 diskSession.SpendHeroAttributePoint(diskSession.PlayerSquad[0].UnitId, CoreAttributeType.Strength);
                 int expectedStr = diskSession.PlayerSquad[0].Strength;
                 int expectedUnspent = diskSession.PlayerSquad[0].UnspentAttributePoints;

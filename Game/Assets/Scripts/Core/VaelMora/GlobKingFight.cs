@@ -72,7 +72,8 @@ namespace PlanetDiscover.Core.VaelMora
 
         private readonly Random _rng; private int _cycle, _nextId; private float _coreT, _mouthCd, _crashX, _inflateHitCd; private bool _struck, _hit, _specialQueued;
 
-        public GlobKingFight(int baseHp = 22500, int seed = 7) { BaseHp = baseHp; MaxHp = Hp = baseHp; _rng = new Random(seed); }
+        // +200% (3x) base HP aligned with ProgressionBalanceCurve.MonsterHpScaleMultiplier (was 22500; Form 2 135000).
+        public GlobKingFight(int baseHp = 67500, int seed = 7) { BaseHp = baseHp; MaxHp = Hp = baseHp; _rng = new Random(seed); }
 
         public float DamageMultiplier => CoreExposed ? CoreMultiplier : ArmorMultiplier;
         public int Damage(int raw)

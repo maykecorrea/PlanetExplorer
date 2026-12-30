@@ -1,3 +1,4 @@
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Environment;
@@ -157,7 +158,7 @@ namespace PlanetDiscover.Presentation
             {
                 e.Level = PlanetDiscover.Core.Combat.MapDepthLevelRules.CenarioAGeneralDragonLevel;
                 e.Rank = MonsterCombatRank.General;
-                e.MaxHp = Mathf.Max(e.MaxHp, 1650);
+                e.MaxHp = Mathf.Max(e.MaxHp, Mathf.RoundToInt(1650f * ProgressionBalanceCurve.MonsterHpScaleMultiplier));
                 e.Hp = e.MaxHp;
                 e.Atk = Mathf.Max(e.Atk, 68);
                 e.Def = Mathf.Max(e.Def, 32);

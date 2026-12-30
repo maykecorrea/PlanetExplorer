@@ -76,12 +76,17 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(JackpotGoblinRules.CanAttemptRandomSpawn(300f, true, false));
             Assert.IsFalse(JackpotGoblinRules.CanAttemptRandomSpawn(300f, false, true));
             Assert.GreaterOrEqual(JackpotGoblinRules.MinSpawnCooldownSeconds, 3600f);
+            Assert.AreEqual(3600.0f, JackpotGoblinRules.MinSpawnCooldownSeconds, 0.0001f);
             Assert.GreaterOrEqual(JackpotGoblinRules.InitialGraceAfterSceneLoadSeconds, 180f);
             Assert.GreaterOrEqual(JackpotGoblinRules.SpawnCheckIntervalSeconds, 60f);
             Assert.Greater(JackpotGoblinRules.SpawnChancePerCheck, 0f);
             Assert.LessOrEqual(JackpotGoblinRules.SpawnChancePerCheck, 0.005f);
+            Assert.AreEqual(0.002f, JackpotGoblinRules.SpawnChancePerCheck, 0.00001f);
 
             Assert.IsTrue(JackpotGoblinRules.RollSpawnChance(JackpotGoblinRules.SpawnChancePerCheck * 0.5));
+            Assert.IsTrue(JackpotGoblinRules.RollSpawnChance(0.0019));
+            Assert.IsFalse(JackpotGoblinRules.RollSpawnChance(0.0020));
+            Assert.IsFalse(JackpotGoblinRules.RollSpawnChance(0.0039));
             Assert.IsFalse(JackpotGoblinRules.RollSpawnChance(0.01));
             Assert.IsFalse(JackpotGoblinRules.RollSpawnChance(0.50));
             Assert.AreEqual("01:00", JackpotGoblinRules.FormatCountdown(60f));
@@ -244,6 +249,19 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Greater(def, 4, $"Defesa no nivel {lv} deve exceder o valor fixo antigo (4).");
                 Assert.Greater(def, prevDef, $"Defesa deve escalar monotonicamente entre niveis {lv - 1} e {lv}.");
                 prevDef = def;
+            }
+
+            Assert.AreEqual(666, JackpotGoblinRules.ComputeMaxHpForLevel(1));
+            Assert.AreEqual(1422, JackpotGoblinRules.ComputeMaxHpForLevel(7));
+            int prevHp = JackpotGoblinRules.ComputeMaxHpForLevel(1);
+            for (int lv = 2; lv <= 100; lv++)
+            {
+                int bonus = lv > 15 ? (lv - 15) * 45 : 0;
+                int expectedHp = (int)System.Math.Round(System.Math.Max(220, 180 + lv * 42 + bonus) * 3.0f);
+                int hp = JackpotGoblinRules.ComputeMaxHpForLevel(lv);
+                Assert.AreEqual(expectedHp, hp, $"HP no nivel {lv} deve refletir escala 3.0x.");
+                Assert.Greater(hp, prevHp, $"HP deve escalar monotonicamente entre niveis {lv - 1} e {lv}.");
+                prevHp = hp;
             }
         }
 

@@ -206,8 +206,9 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(ExperienceSystem.UnlockSkill(unit, "skill_first_aid", out _));
             Assert.IsTrue(unit.UnlockedSkillIds.Contains("skill_first_aid"));
 
-            // Ganha 400 XP e 50 JP (matando bicho) -> sobe de nível e pode alternar entre as 3 classes básicas
-            var (gained, _, _) = ExperienceSystem.AwardExperience(unit, 400, 50);
+            // Ganha XP suficiente para 2 níveis (Lv.1 -> Lv.3) e 50 JP (matando bicho) -> sobe de nível e pode alternar entre as 3 classes básicas
+            int twoLevelXp = ExperienceSystem.XpForNextLevel(1) + ExperienceSystem.XpForNextLevel(2);
+            var (gained, _, _) = ExperienceSystem.AwardExperience(unit, twoLevelXp, 50);
             Assert.GreaterOrEqual(gained, 2);
             Assert.GreaterOrEqual(unit.Level, 3);
             Assert.AreEqual(2, unit.GetOrCreateJobProgress(JobType.Colonist).JobLevel);

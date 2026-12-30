@@ -870,7 +870,7 @@ namespace PlanetDiscover.Core.Cosmos
                 SeparationRadiusMeters = sepR,
                 AggroRangeMeters = aggroRange,
                 PreferredCombatRangeMeters = prefRange,
-                MaxHp = hp,
+                MaxHp = Math.Max(1f, (float)Math.Round(hp * PlanetDiscover.Core.Combat.ProgressionBalanceCurve.MonsterHpScaleMultiplier)),
                 MaxBioShield = shield,
                 ShieldRegenPerSec = shieldRegen,
                 Attack = atk,

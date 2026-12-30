@@ -12,8 +12,8 @@ namespace PlanetDiscover.Presentation.Dream
     public sealed class DreamNightmare
     {
         public const int MaxAlive = 5;
-        public const float EchoHp = 175f, EchoSpeed = 4.3f, EchoAttackRange = 2.65f, EchoDamage = 14f, EchoWindup = 0.55f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier, EchoCooldown = 1.5f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier; // t679u +50%
-        public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = 2.0f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier; // t679u +50% (2,0 → 1,33 s)
+        public const float EchoHp = 175f * PlanetDiscover.Core.Combat.ProgressionBalanceCurve.MonsterHpScaleMultiplier, EchoSpeed = 4.3f, EchoAttackRange = 2.65f, EchoDamage = 14f, EchoWindup = 0.55f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier, EchoCooldown = 1.5f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier; // t679u +50%; EchoHp +200% (3x = 525)
+        public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = (2.0f / CombatTuning.BaseAttackSpeedMultiplier) / CombatTuning.PlayerAttackSpeedMultiplier; // t679u +50% base, -25% jogador (1,33 -> 1,78 s)
         public const float WaveInterval = 22f;
 
         public const string NightmareBossResourcePath = "DreamAssets/dream_nightmare_boss";

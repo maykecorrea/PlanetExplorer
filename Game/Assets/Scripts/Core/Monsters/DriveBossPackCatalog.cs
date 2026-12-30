@@ -1161,7 +1161,7 @@ namespace PlanetDiscover.Core
                 IsPhaseFinalBoss = isPhaseFinalBoss,
                 RigArchetype = rig,
                 ScaleMeters = scaleMeters,
-                MaxHp = maxHp,
+                MaxHp = Math.Max(1f, (float)Math.Round(maxHp * PlanetDiscover.Core.Combat.ProgressionBalanceCurve.MonsterHpScaleMultiplier)),
                 Attack = attack,
                 Defense = defense,
                 AggroRangeMeters = aggroRange,

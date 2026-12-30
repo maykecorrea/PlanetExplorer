@@ -60,14 +60,14 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var u = NewHero();
             float before = AttackSpeedRules.AttacksPerSecond(u);
-            Assert.AreEqual(CombatTuning.BaseAttackSpeedMultiplier / 2.2f, before, 0.001f, "Herói base: 1,5 / 2,2 ≈ 0,68 ataques/s.");
+            Assert.AreEqual((CombatTuning.BaseAttackSpeedMultiplier * CombatTuning.PlayerAttackSpeedMultiplier) / 2.2f, before, 0.001f, "Herói base: (1,5 * 0,75) / 2,2 ≈ 0,51 ataques/s.");
             Assert.IsTrue(ExperienceSystem.SpendAttributePoint(u, CoreAttributeType.Dexterity, out _));
             var s = AttributeChangeSummary.Build(u, CoreAttributeType.Dexterity);
             var aps = s.Lines.Find(l => l.Kind == AttributeStatKind.AttackSpeed);
             Assert.IsTrue(aps.Changed, "Cada ponto de Destreza muda a Velocidade de Ataque.");
             Assert.AreEqual(1, aps.StepEvery);
             Assert.Greater(AttackSpeedRules.AttacksPerSecond(u), before);
-            Assert.AreEqual("0,68/s", AttributeChangeSummary.FormatValue(AttributeStatKind.AttackSpeed, before, PlanetDiscover.Core.GameLanguage.BR));
+            Assert.AreEqual("0,51/s", AttributeChangeSummary.FormatValue(AttributeStatKind.AttackSpeed, before, PlanetDiscover.Core.GameLanguage.BR));
         }
 
         [Test]

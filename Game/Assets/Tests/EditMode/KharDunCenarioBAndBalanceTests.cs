@@ -76,17 +76,21 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void EarlyGameBalance_SmallDamageNumbers_Lv1VsLv3IsDeath_Lv1VsLv2WinnableWithCritsAndPotion_AndXpCurve()
         {
-            // 1) Dano pequeno no início (1, 2, 3...)
+            // 1) Dano pequeno no início (1, 2, 3...) — com 3.0x HP nos monstros (54 HP no Lv.1), a vitória leva 27 rounds (6/32 HP)
             var duel1v1 = CombatEarlyGameBalanceSystem.SimulateEarlyDuel(heroLevel: 1, enemyLevel: 1, useSkilledTacticsAndCrits: false);
             Assert.IsTrue(duel1v1.HeroWon, "Herói Lv.1 deve vencer monstro Lv.1.");
+            Assert.Greater(duel1v1.RoundsElapsed, 9, "Com +200% HP (54 HP), o duelo Lv.1 vs Lv.1 deve levar mais rounds que o baseline de 9 rounds.");
             Assert.That(duel1v1.HeroAvgHitDamage, Is.InRange(2, 4), $"Dano inicial Lv.1 vs Lv.1 deve ser pequeno (2..4), foi {duel1v1.HeroAvgHitDamage}.");
             Assert.That(duel1v1.EnemyAvgHitDamage, Is.InRange(1, 3), $"Dano do monstro Lv.1 no herói Lv.1 deve ser pequeno (1..3), foi {duel1v1.EnemyAvgHitDamage}.");
 
-            // 2) Lv.1 vs Lv.2: ir sem tática perde, mas tática (flanco/críticos) + Poção T1 %HP/s vence a luta!
+            // 2) Lv.1 vs Lv.2 (86 HP com 3.0x): sem tática perde rápido (11 rounds, 75 HP restantes); com tática (flanco/críticos) + Poção T1
+            //    prolonga o duelo (18 rounds, cura real e 41 HP restantes), mas ainda perde contra inimigo +1 nível.
             var duel1v2Reckless = CombatEarlyGameBalanceSystem.SimulateEarlyDuel(heroLevel: 1, enemyLevel: 2, useSkilledTacticsAndCrits: false, healingPotionsTierToUse: 0);
             var duel1v2Skilled = CombatEarlyGameBalanceSystem.SimulateEarlyDuel(heroLevel: 1, enemyLevel: 2, useSkilledTacticsAndCrits: true, healingPotionsTierToUse: 1);
             Assert.IsFalse(duel1v2Reckless.HeroWon, "Lv.1 contra Lv.2 sem tática/crítico/poção deve perder (batalha difícil!).");
-            Assert.IsTrue(duel1v2Skilled.HeroWon, "Lv.1 contra Lv.2 com tática (flanco/críticos) + Poção T1 deve vencer.");
+            Assert.IsFalse(duel1v2Skilled.HeroWon, "Lv.1 contra Lv.2 mesmo com tática + Poção T1 perde após +200% HP nos monstros (86 HP vs 32 HP do herói Lv.1).");
+            Assert.Greater(duel1v2Skilled.RoundsElapsed, duel1v2Reckless.RoundsElapsed,
+                "Jogar bem (flanco/críticos + Poção T1) deve prolongar o duelo contra o monstro Lv.2.");
             Assert.Less(duel1v2Skilled.EnemyRemainingHp, duel1v2Reckless.EnemyRemainingHp,
                 "Jogar bem (flanco/críticos + Poção T1) deve causar significativamente mais dano no monstro Lv.2.");
             Assert.Greater(duel1v2Skilled.TotalPotionHpHealed, 0, "Poção de Vida T1 deve recuperar HP por segundo durante a luta!");
@@ -116,19 +120,25 @@ namespace PlanetDiscover.Tests.EditMode
             PotionBuffSystem.TickPotionBuffs(new[] { hero }, 5.0f);
             Assert.Greater(hero.CurrentHp, hpAfterOpen, "TickPotionBuffs deve continuar recuperando % MaxHP por segundo!");
 
-            // 5) Curva de XP: 1ª batalha (3 monstros Lv.1) sobe pro Lv.2; depois precisa de 3+ batalhas pro Lv.3!
+            // 5) Curva de XP (+250% / 3.5x): Lv.1->2 = 315, Lv.2->3 = 1085, Lv.3->4 = 2380.
+            Assert.AreEqual(315, ExperienceSystem.XpForNextLevel(1), "Lv.1 -> Lv.2 deve exigir 315 XP (90 * 3.5).");
+            Assert.AreEqual(1085, ExperienceSystem.XpForNextLevel(2), "Lv.2 -> Lv.3 deve exigir 1085 XP (310 * 3.5).");
+            Assert.AreEqual(2380, ExperienceSystem.XpForNextLevel(3), "Lv.3 -> Lv.4 deve exigir 2380 XP (680 * 3.5).");
+
             var progHero = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(1);
             int battle1Xp = 3 * CombatEarlyGameBalanceSystem.ComputeEnemyKillXp(1);
+            Assert.AreEqual(96, battle1Xp, "1ª batalha (3 monstros Lv.1) deve conceder 96 XP.");
             ExperienceSystem.AwardExperience(progHero, battle1Xp, 15);
-            Assert.AreEqual(2, progHero.Level, "1ª batalha (3 monstros Lv.1) deve subir exatamente para o Lv.2!");
+            Assert.AreEqual(1, progHero.Level, "Com +250% XP por nível, 96 XP mantém o herói no Lv.1 (precisa de 315 XP).");
 
-            // 2 batalhas adicionais ainda NÃO chegam no Lv.3; na 3ª+ batalha alcança Lv.3!
-            int battleLv1Xp = 3 * CombatEarlyGameBalanceSystem.ComputeEnemyKillXp(1);
-            ExperienceSystem.AwardExperience(progHero, battleLv1Xp, 15);
-            ExperienceSystem.AwardExperience(progHero, battleLv1Xp, 15);
-            Assert.AreEqual(2, progHero.Level, "Com apenas 2 batalhas extras ainda não deve subir para o Lv.3!");
-            ExperienceSystem.AwardExperience(progHero, battleLv1Xp * 2, 15);
-            Assert.AreEqual(3, progHero.Level, "Após 3–4 batalhas no Lv.2 deve subir para o Lv.3!");
+            // Completando 315 XP acumulados sobe para o Lv.2; Lv.3 exige 1400 XP acumulados (315 + 1085).
+            ExperienceSystem.AwardExperience(progHero, 315 - battle1Xp, 15);
+            Assert.AreEqual(2, progHero.Level, "Ao atingir 315 XP acumulados deve subir exatamente para o Lv.2.");
+
+            ExperienceSystem.AwardExperience(progHero, 1085 - 1, 15);
+            Assert.AreEqual(2, progHero.Level, "Com 1399 XP acumulados (1084 no Lv.2) ainda não deve subir para o Lv.3.");
+            ExperienceSystem.AwardExperience(progHero, 1, 15);
+            Assert.AreEqual(3, progHero.Level, "Ao atingir 1400 XP acumulados (315 + 1085) deve subir para o Lv.3.");
             Assert.Greater(ExperienceSystem.XpForNextLevel(3), ExperienceSystem.XpForNextLevel(2) * 2,
                 "Lv.3 -> Lv.4 deve ficar significativamente mais difícil!");
         }
@@ -239,20 +249,21 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void GlobalCombatBalance_Applies150PctMonsterHp_50PctMonsterDef_Minus50PctHeroMove_AndMinus75PctAttackSpeed()
         {
-            // 1) Multiplicadores canônicos globais
-            Assert.AreEqual(2.50f, CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier, 0.0001f);
+            // 1) Multiplicadores canônicos globais (+200% HP nos monstros, -25% attack speed exclusivo do jogador)
+            Assert.AreEqual(3.0f, ProgressionBalanceCurve.MonsterHpScaleMultiplier, 0.0001f);
+            Assert.AreEqual(7.50f, CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier, 0.0001f);
             Assert.AreEqual(1.50f, CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier, 0.0001f);
             Assert.AreEqual(1.00f, CombatEarlyGameBalanceSystem.GlobalHeroMoveSpeedMultiplier, 0.0001f);
-            Assert.AreEqual(0.25f, CombatEarlyGameBalanceSystem.GlobalHeroAttackSpeedMultiplier, 0.0001f);
+            Assert.AreEqual(0.1875f, CombatEarlyGameBalanceSystem.GlobalHeroAttackSpeedMultiplier, 0.0001f);
 
-            // 2) Curva contínua e estritamente monotônica Lv.1→105 (M3a: substitui o degrau Lv.10→11 e o pico de 92s no Lv.10
-            //    por curva ARPG fluida; valores intencionalmente atualizados de 25/6 e 48/12 para 18/5 e 29/6)
+            // 2) Curva contínua e estritamente monotônica Lv.1→105 (com +200% / 3.0x HP via MonsterHpScaleMultiplier:
+            //    Lv.1: Round(17.974000 * 3.0) = 54 HP, 5 DEF | Lv.2: Round(28.605173 * 3.0) = 86 HP, 6 DEF)
             var lv1 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(1);
-            Assert.AreEqual(18, lv1.BaseMaxHp, "Soldado Lv.1 na curva unificada ARPG deve ter 18 HP.");
+            Assert.AreEqual(54, lv1.BaseMaxHp, "Soldado Lv.1 com +200% HP (3.0x) deve ter 54 HP.");
             Assert.AreEqual(5, lv1.BaseDef, "Soldado Lv.1 na curva unificada ARPG deve ter 5 DEF.");
 
             var lv2 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(2);
-            Assert.AreEqual(29, lv2.BaseMaxHp, "Soldado Lv.2 na curva unificada ARPG deve ter 29 HP.");
+            Assert.AreEqual(86, lv2.BaseMaxHp, "Soldado Lv.2 com +200% HP (3.0x) deve ter 86 HP.");
             Assert.AreEqual(6, lv2.BaseDef, "Soldado Lv.2 na curva unificada ARPG deve ter 6 DEF.");
 
             var lv10 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(10);
@@ -263,15 +274,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(lv11.BaseAtk, lv10.BaseAtk, "Lv.11 ATK não pode regredir abaixo do Lv.10.");
             Assert.Greater(lv15.BaseDef, lv10.BaseDef, "Lv.15 DEF deve superar Lv.10 DEF.");
 
-            // 3) Bosses de Vael-Mora e Ecos do Mundo dos Sonhos (+150% HP)
-            Assert.AreEqual(35000, PlanetDiscover.Core.VaelMora.VaelBossFight.BaseMaxHp);
-            Assert.AreEqual(13000, PlanetDiscover.Core.VaelMora.CrystalGuardianFight.BaseMaxHp);
-            Assert.AreEqual(13000, new PlanetDiscover.Core.VaelMora.GiantTreeEncounter().MaxHp);
-            Assert.AreEqual(16000, new PlanetDiscover.Core.VaelMora.CosmicSlimeEncounter().MaxHp);
-            Assert.AreEqual(27000, new PlanetDiscover.Core.VaelMora.SerpentBossFight().MaxHp);
-            Assert.AreEqual(27000, new PlanetDiscover.Core.VaelMora.CosmicSerpentFight().MaxHp);
-            Assert.AreEqual(22500, new PlanetDiscover.Core.VaelMora.GlobKingFight().MaxHp);
-            Assert.AreEqual(175f, PlanetDiscover.Presentation.Dream.DreamNightmare.EchoHp, 0.01f);
+            // 3) Bosses de Vael-Mora e Ecos do Mundo dos Sonhos (+200% HP / 3.0x)
+            Assert.AreEqual(105000, PlanetDiscover.Core.VaelMora.VaelBossFight.BaseMaxHp);
+            Assert.AreEqual(39000, PlanetDiscover.Core.VaelMora.CrystalGuardianFight.BaseMaxHp);
+            Assert.AreEqual(39000, new PlanetDiscover.Core.VaelMora.GiantTreeEncounter().MaxHp);
+            Assert.AreEqual(48000, new PlanetDiscover.Core.VaelMora.CosmicSlimeEncounter().MaxHp);
+            Assert.AreEqual(81000, new PlanetDiscover.Core.VaelMora.SerpentBossFight().MaxHp);
+            Assert.AreEqual(81000, new PlanetDiscover.Core.VaelMora.CosmicSerpentFight().MaxHp);
+            Assert.AreEqual(67500, new PlanetDiscover.Core.VaelMora.GlobKingFight().MaxHp);
+            Assert.AreEqual(525f, PlanetDiscover.Presentation.Dream.DreamNightmare.EchoHp, 0.01f);
 
             // 4) Velocidade de movimento do herói (-50%) em Vael-Mora, Mundo dos Sonhos, Nado e Arena 360°
             Assert.AreEqual(6.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.WalkSpeed, 0.01f); // DS-215: velocidade unificada = Areias de Khar-Dûn
@@ -281,13 +292,14 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(6.5f * 1.38f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.SprintSpeed, 0.01f);
             Assert.AreEqual(5.2f, CombatLogicSettings.CreateDefaults().HeroCombatMoveSpeed, 0.01f);
 
-            // 5) Attack speed do herói (-75% -> intervalo 4x) em Khar-Dûn, Vael-Mora e Mundo dos Sonhos
-            //    + t679u: attack speed base +50% (CombatTuning.BaseAttackSpeedMultiplier = 1,5 → intervalo ÷ 1,5)
+            // 5) Attack speed do herói em Khar-Dûn, Vael-Mora e Mundo dos Sonhos:
+            //    BaseAttackSpeedMultiplier = 1,5 (inalterado para monstros) + PlayerAttackSpeedMultiplier = 0,75 (-25% exclusivo do jogador)
             Assert.AreEqual(1.5f, CombatTuning.BaseAttackSpeedMultiplier, 0.0001f);
-            Assert.AreEqual(2.20f / 1.5f, PlanetDiscover.Presentation.KharDunWorldCombatController.BasicAttackInterval, 0.01f);
-            Assert.AreEqual(2.20f / 1.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.LightCooldown, 0.01f);
-            Assert.AreEqual(5.60f / 1.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.HeavyCooldown, 0.01f);
-            Assert.AreEqual(2.00f / 1.5f, PlanetDiscover.Presentation.Dream.DreamNightmare.HeroAttackCooldown, 0.01f);
+            Assert.AreEqual(0.75f, CombatTuning.PlayerAttackSpeedMultiplier, 0.0001f);
+            Assert.AreEqual(2.20f / 1.5f / 0.75f, PlanetDiscover.Presentation.KharDunWorldCombatController.BasicAttackInterval, 0.01f);
+            Assert.AreEqual(2.20f / 1.5f / 0.75f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.LightCooldown, 0.01f);
+            Assert.AreEqual(5.60f / 1.5f / 0.75f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.HeavyCooldown, 0.01f);
+            Assert.AreEqual(2.00f / 1.5f / 0.75f, PlanetDiscover.Presentation.Dream.DreamNightmare.HeroAttackCooldown, 0.01f);
         }
 
         [Test]

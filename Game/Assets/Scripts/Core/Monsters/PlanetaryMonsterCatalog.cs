@@ -2868,7 +2868,7 @@ namespace PlanetDiscover.Core.Monsters
                 SeparationRadiusMeters = sepR,
                 AggroRangeMeters = aggroR,
                 PreferredCombatRangeMeters = prefR,
-                MaxHp = hp,
+                MaxHp = Math.Max(1f, (float)Math.Round(hp * PlanetDiscover.Core.Combat.ProgressionBalanceCurve.MonsterHpScaleMultiplier)),
                 MaxWard = ward,
                 Attack = atk,
                 SkillPower = sp,

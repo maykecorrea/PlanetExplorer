@@ -41,7 +41,7 @@ namespace PlanetDiscover.Tests.VaelMora
             var scaledUnit = VaelMoraCombatRules.MobUnit(scaledBruteDef);
             Assert.AreEqual(scaledUnit.MaxHp, scaledUnit.CurrentHp);
             Assert.Less(scaledUnit.MaxHp, VaelMoraCombatRules.MobMaxHp(brute));
-            Assert.Less(scaledUnit.MaxHp, 700, "Slime Bruto escalado para Lv.8 não pode ser esponja de 1213 HP contra herói Lv.7");
+            Assert.Less(scaledUnit.MaxHp, 2100, "Slime Bruto escalado para Lv.8 não pode ser esponja acima de 2100 HP (+200% / 3.0x HP scale) contra herói Lv.7");
         }
 
         [Test]

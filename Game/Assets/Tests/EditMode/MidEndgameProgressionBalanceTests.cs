@@ -64,7 +64,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(p55.EnemyAtkMultiplier, p25.EnemyAtkMultiplier);
             Assert.Greater(p25.EnemyAtkMultiplier, p10.EnemyAtkMultiplier);
 
-            // Faixa 1 (Lv.10 Fácil): jogador preparado com tática vence mesmo com monstros +150% HP / +50% DEF
+            // Faixa 1 (Lv.10 Fácil): jogador preparado com tática vence mesmo com monstros +200% HP (3.0x) na curva unificada
             var easyPrepared = ProgressionBalanceCurve.SimulateBandEncounter(10, preparedBuild: true, useTacticalSkillsAndPotions: true);
             Assert.IsTrue(easyPrepared.HeroWon, "Faixa 1 (Lv.10) deve ser vencível por jogador preparado com tática e poção.");
 
@@ -105,7 +105,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void UnifiedEnemyCurve_IsStrictlyMonotonicLv1To105_HitsArpgTtkBands_AndScalesJpAndRewards()
         {
-            float heroAttackInterval = 2.20f / CombatTuning.BaseAttackSpeedMultiplier;
+            float heroAttackInterval = 2.20f / (CombatTuning.BaseAttackSpeedMultiplier * CombatTuning.PlayerAttackSpeedMultiplier);
             const float arpgRotationMult = 1.40f;
 
             var ranks = new[] { MonsterCombatRank.Soldier, MonsterCombatRank.General, MonsterCombatRank.UniqueBoss };
@@ -172,7 +172,12 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            // Proporções General (~2.2x) e Boss (~6-10x) + janelas oficiais de TTK ARPG em todos os 100 níveis (Lv.1..100)
+            // Proporções General (~2.2x) e Boss (~6-10x) + janelas oficiais de TTK ARPG escaladas por HP/AS em todos os 100 níveis (Lv.1..100)
+            float ttkScale = ProgressionBalanceCurve.MonsterHpScaleMultiplier / CombatTuning.PlayerAttackSpeedMultiplier;
+            float band1Min = 6.0f * ttkScale, band1Max = 14.0f * ttkScale;
+            float band2Min = 10.0f * ttkScale, band2Max = 18.0f * ttkScale;
+            float band3Min = 14.0f * ttkScale, band3Max = 24.0f * ttkScale;
+            float band4Min = 18.0f * ttkScale, band4Max = 30.0f * ttkScale;
             for (int lv = 1; lv <= 100; lv++)
             {
                 var soldier = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(lv, MonsterCombatRank.Soldier);
@@ -191,13 +196,13 @@ namespace PlanetDiscover.Tests.EditMode
                 float ttk = (soldier.MaxHp / (hit * arpgRotationMult)) * heroAttackInterval;
 
                 if (lv <= 15)
-                    Assert.That(ttk, Is.InRange(6.0f, 14.0f), $"Faixa 1 TTK fora de 6–14s no Lv.{lv}: {ttk:0.00}s");
+                    Assert.That(ttk, Is.InRange(band1Min, band1Max), $"Faixa 1 TTK fora de {band1Min:0}–{band1Max:0}s no Lv.{lv}: {ttk:0.00}s");
                 else if (lv <= 35)
-                    Assert.That(ttk, Is.InRange(10.0f, 18.0f), $"Faixa 2 TTK fora de 10–18s no Lv.{lv}: {ttk:0.00}s");
+                    Assert.That(ttk, Is.InRange(band2Min, band2Max), $"Faixa 2 TTK fora de {band2Min:0}–{band2Max:0}s no Lv.{lv}: {ttk:0.00}s");
                 else if (lv <= 75)
-                    Assert.That(ttk, Is.InRange(14.0f, 24.0f), $"Faixa 3 TTK fora de 14–24s no Lv.{lv}: {ttk:0.00}s");
+                    Assert.That(ttk, Is.InRange(band3Min, band3Max), $"Faixa 3 TTK fora de {band3Min:0}–{band3Max:0}s no Lv.{lv}: {ttk:0.00}s");
                 else
-                    Assert.That(ttk, Is.InRange(18.0f, 30.0f), $"Faixa 4 TTK fora de 18–30s no Lv.{lv}: {ttk:0.00}s");
+                    Assert.That(ttk, Is.InRange(band4Min, band4Max), $"Faixa 4 TTK fora de {band4Min:0}–{band4Max:0}s no Lv.{lv}: {ttk:0.00}s");
             }
 
             // M3a FIX-6: casts inválidos de MonsterCombatRank normalizam de forma limpa para MonsterCombatRank.Soldier

@@ -2977,9 +2977,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             _curPower = heavy ? VaelMoraCombatRules.HeavyPower : 1f;
             _curReachBonus = 0f; _curHalfAngle = isRanged ? 45f : 75f;
             _atkCd = heavy ? HeavyCooldown : HeroBasicAttackInterval;
-            _atkImpactT = heavy ? HeavyImpact : (isRanged ? CombatTuning.FasterSeconds(0.18f) : LightImpact);
+            _atkImpactT = heavy ? HeavyImpact : (isRanged ? CombatTuning.PlayerAdjustedSeconds(CombatTuning.FasterSeconds(0.18f)) : LightImpact);
             Vector3 tp = ResolveAttackAimPoint(isRanged ? profile.ReachMeters : 2.6f);
-            if (heavy) { _comboStep = 0; _heroAnim?.TriggerWeaponComboAttack(tp, 0.85f * CombatTuning.BaseAttackSpeedMultiplier); }
+            if (heavy) { _comboStep = 0; _heroAnim?.TriggerWeaponComboAttack(tp, 0.85f * CombatTuning.BaseAttackSpeedMultiplier * CombatTuning.PlayerAttackSpeedMultiplier); }
             else
             {
                 bool chained = _comboWindowT > 0f;
