@@ -11,14 +11,17 @@ namespace PlanetDiscover.Presentation.Combat
     /// Controlador universal de animacao Idle + Combate para monstros de Fases 3-10 e SquadBattle:
     /// - Path 1 (Legacy Animation): anexa MonsterAnimationController e chama Initialize(modelId)
     ///   para reproduzir Idle_Authored_&lt;id&gt;, Walk/Run/Fly, Attack, Skill, Hit e Death.
-    /// - Path 2 (Generic Animator + clipes embutidos): monta PlayableGraph manual com AnimationMixerPlayable
-    ///   para os 7 slots (Idle, Walk, Attack, Skill, Skill2, Hit, Death) e aplica fallback procedural sutil
-    ///   somente nos slots ausentes.
-    /// - Path 3 (malha estatica/fallback sem rig): anexa MonsterProceduralCombatStance com AmbientIdleEnabled = true
-    ///   e feedback procedural sutil de ataque/skill/hit/morte.
+    ///   - Path 2 (Generic Animator + clipes embutidos): monta PlayableGraph manual com AnimationMixerPlayable
+    ///     para os 7 slots (Idle, Walk, Attack, Skill, Skill2, Hit, Death) e slot opcional Spawn (indice 7)
+    ///     quando o FBX possui clipe real de Spawn, aplicando fallback procedural sutil somente nos slots ausentes.
+    ///   - Path 3 (malha estatica/fallback sem rig): anexa MonsterProceduralCombatStance com AmbientIdleEnabled = true
+    ///     e feedback procedural sutil de spawn/ataque/skill/hit/morte.
     /// </summary>
     public sealed class UniversalMonsterIdleAndCombatAnimator : MonoBehaviour
     {
+        private const int SpawnSlotIndex = KharDunCustomMonsterClipRules.ClipCount;
+        private const float DefaultSpawnDuration = 0.65f;
+
         private enum AnimPath
         {
             None = 0,
@@ -29,6 +32,8 @@ namespace PlanetDiscover.Presentation.Combat
 
         private static readonly Dictionary<string, AnimationClip[]> ClipCache =
             new Dictionary<string, AnimationClip[]>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, AnimationClip> SpawnClipCache =
+            new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
 
         private AnimPath _path = AnimPath.None;
         private string _modelId = string.Empty;
@@ -45,6 +50,9 @@ namespace PlanetDiscover.Presentation.Combat
         private readonly bool[] _hasClip = new bool[KharDunCustomMonsterClipRules.ClipCount];
         private readonly float[] _clipDurations = new float[KharDunCustomMonsterClipRules.ClipCount];
         private readonly float[] _weights = new float[KharDunCustomMonsterClipRules.ClipCount];
+        private AnimationClipPlayable _spawnPlayable;
+        private bool _hasSpawnClip;
+        private float _spawnClipDuration = DefaultSpawnDuration;
 
         private Vector3 _baseLocalPos;
         private Quaternion _baseLocalRot = Quaternion.identity;
@@ -52,6 +60,7 @@ namespace PlanetDiscover.Presentation.Combat
         private Vector3 _appliedPosOffset;
         private Quaternion _appliedRotOffset = Quaternion.identity;
         private bool _hasAppliedProcedural;
+        private bool _hasAppliedProceduralScale;
 
         private float _phase;
         private float _clock;
@@ -62,6 +71,7 @@ namespace PlanetDiscover.Presentation.Combat
         private bool _combatAlert;
         private bool _isDead;
         private bool _hasSquadEntityParent;
+        private bool _legacyHasActiveSpawnClip;
 
         private float _attackT = -1f;
         private float _attackDur = KharDunCustomMonsterClipRules.DefaultAttackDuration;
@@ -74,6 +84,8 @@ namespace PlanetDiscover.Presentation.Combat
         private float _hitT = -1f;
         private float _hitDur = KharDunCustomMonsterClipRules.DefaultHitDuration;
         private float _deathT = -1f;
+        private float _spawnT = -1f;
+        private float _spawnDur = DefaultSpawnDuration;
 
         public bool HasActiveAnimator =>
             _path == AnimPath.Legacy
@@ -81,11 +93,17 @@ namespace PlanetDiscover.Presentation.Combat
                 : (_path == AnimPath.GenericPlayable && _graph.IsValid());
 
         public bool IsDead => _isDead;
+        public bool IsSpawning => !_isDead && _spawnT >= 0f;
         public bool UseUnscaledTime { get; set; }
         /// <summary>Quando true, suprime a inclinacao procedural de morte (78 deg) para evitar somar com um driver pai (ex.: SquadEntityView).</summary>
         public bool SuppressProceduralDeathTip { get; set; }
 
-        public static void ClearClipCache() => ClipCache.Clear();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ClearClipCache()
+        {
+            ClipCache.Clear();
+            SpawnClipCache.Clear();
+        }
 
         public static UniversalMonsterIdleAndCombatAnimator Attach(
             GameObject visualInst, string modelResourcePath, float visualHeightMeters)
@@ -236,10 +254,33 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private static AnimationClip[] LoadIndexedClips(string modelResourcePath)
+        private static bool IsSpawnClipName(string name)
         {
+            if (string.IsNullOrEmpty(name)) return false;
+            if (name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) return false;
+            if (PlanetaryMonsterAnimRules.TryParseClipName(name, out var state)
+                && state == PlanetaryMonsterAnimState.Spawn)
+            {
+                return true;
+            }
+            int bar = name.LastIndexOf('|');
+            string clean = (bar >= 0 ? name.Substring(bar + 1) : name).Trim();
+            if (clean.EndsWith(".001", StringComparison.Ordinal))
+                clean = clean.Substring(0, clean.Length - 4).Trim();
+            return string.Equals(clean, "respawn", StringComparison.OrdinalIgnoreCase)
+                || clean.EndsWith("_spawn", StringComparison.OrdinalIgnoreCase)
+                || clean.EndsWith("_respawn", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static AnimationClip[] LoadIndexedClips(string modelResourcePath, out AnimationClip spawnClip)
+        {
+            spawnClip = null;
             if (string.IsNullOrEmpty(modelResourcePath)) return null;
-            if (ClipCache.TryGetValue(modelResourcePath, out var cached)) return cached;
+            if (ClipCache.TryGetValue(modelResourcePath, out var cached))
+            {
+                SpawnClipCache.TryGetValue(modelResourcePath, out spawnClip);
+                return cached;
+            }
 
             var bySlot = new AnimationClip[KharDunCustomMonsterClipRules.ClipCount];
             try
@@ -256,6 +297,10 @@ namespace PlanetDiscover.Presentation.Combat
                             if (bySlot[(int)slot] == null)
                                 bySlot[(int)slot] = c;
                         }
+                        else if (spawnClip == null && IsSpawnClipName(c.name))
+                        {
+                            spawnClip = c;
+                        }
                     }
                 }
             }
@@ -265,19 +310,20 @@ namespace PlanetDiscover.Presentation.Combat
             }
 
             ClipCache[modelResourcePath] = bySlot;
+            SpawnClipCache[modelResourcePath] = spawnClip;
             return bySlot;
         }
 
         private bool TryBuildPlayableGraph(Animator animator, string modelResourcePath)
         {
-            var clips = LoadIndexedClips(modelResourcePath);
+            var clips = LoadIndexedClips(modelResourcePath, out var spawnClip);
             if (clips == null) return false;
 
             int validCount = 0;
             for (int i = 0; i < clips.Length; i++)
                 if (clips[i] != null) validCount++;
 
-            if (validCount == 0) return false;
+            if (validCount == 0 && spawnClip == null) return false;
 
             animator.enabled = true;
             animator.applyRootMotion = false;
@@ -287,12 +333,15 @@ namespace PlanetDiscover.Presentation.Combat
             _graph = PlayableGraph.Create("UniversalMonster_" + _modelId);
             _graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
             var output = AnimationPlayableOutput.Create(_graph, "Monster", animator);
-            _mixer = AnimationMixerPlayable.Create(_graph, KharDunCustomMonsterClipRules.ClipCount);
+            int mixerInputCount = spawnClip != null
+                ? (KharDunCustomMonsterClipRules.ClipCount + 1)
+                : KharDunCustomMonsterClipRules.ClipCount;
+            _mixer = AnimationMixerPlayable.Create(_graph, mixerInputCount);
             output.SetSourcePlayable(_mixer);
 
             int defaultSlot = clips[(int)CustomMonsterClip.Idle] != null
                 ? (int)CustomMonsterClip.Idle
-                : FindFirstValidClipSlot(clips);
+                : (validCount > 0 ? FindFirstValidClipSlot(clips) : -1);
 
             for (int i = 0; i < KharDunCustomMonsterClipRules.ClipCount; i++)
             {
@@ -306,6 +355,17 @@ namespace PlanetDiscover.Presentation.Combat
                 _playables[i] = p;
                 _hasClip[i] = true;
                 _clipDurations[i] = Mathf.Max(0.20f, c.length);
+            }
+
+            if (spawnClip != null)
+            {
+                _spawnPlayable = AnimationClipPlayable.Create(_graph, spawnClip);
+                _spawnPlayable.SetApplyFootIK(false);
+                _spawnPlayable.SetTime(0.0);
+                _graph.Connect(_spawnPlayable, 0, _mixer, SpawnSlotIndex);
+                _mixer.SetInputWeight(SpawnSlotIndex, defaultSlot < 0 ? 1f : 0f);
+                _hasSpawnClip = true;
+                _spawnClipDuration = Mathf.Max(0.20f, spawnClip.length);
             }
 
             _attackDur = _hasClip[(int)CustomMonsterClip.Attack]
@@ -478,10 +538,18 @@ namespace PlanetDiscover.Presentation.Combat
             if (anim[desired] != null)
                 return desired;
 
+            bool wantsSpawn = string.Equals(desired, "Spawn", StringComparison.OrdinalIgnoreCase);
+
             foreach (AnimationState st in anim)
             {
                 if (st == null || string.IsNullOrEmpty(st.name))
                     continue;
+                if (wantsSpawn)
+                {
+                    if (IsSpawnClipName(st.name))
+                        return st.name;
+                    continue;
+                }
                 if (KharDunCustomMonsterClipRules.TryParseClipName(st.name, out CustomMonsterClip parsed))
                 {
                     if ((string.Equals(desired, "Skill2", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Skill2)
@@ -494,6 +562,72 @@ namespace PlanetDiscover.Presentation.Combat
             }
 
             return null;
+        }
+
+        public void PlaySpawn(float duration = DefaultSpawnDuration)
+        {
+            if (_isDead) return;
+
+            float effectiveDur = (!float.IsNaN(duration) && !float.IsInfinity(duration) && duration > 0.05f)
+                ? Mathf.Clamp(duration, 0.15f, 4.0f)
+                : DefaultSpawnDuration;
+
+            _attackT = -1f;
+            _skillT = -1f;
+            _skill2T = -1f;
+            _hitT = -1f;
+            _spawnT = 0f;
+            _spawnDur = effectiveDur;
+            _legacyHasActiveSpawnClip = false;
+
+            if (_path == AnimPath.Legacy && _legacy != null)
+            {
+                string spawnStateName = FindLegacyClipStateName(_legacyAnim, "Spawn");
+                if (!string.IsNullOrEmpty(spawnStateName))
+                {
+                    AnimationState st = _legacyAnim != null ? _legacyAnim[spawnStateName] : null;
+                    bool hasSpeedOverride = false;
+                    if (st != null && !float.IsNaN(st.length) && !float.IsInfinity(st.length) && st.length > 0.05f)
+                    {
+                        hasSpeedOverride = true;
+                        st.speed = Mathf.Clamp(st.length / _spawnDur, 0.35f, 3.0f);
+                        _spawnDur = Mathf.Clamp(st.length / st.speed, 0.15f, 4.0f);
+                    }
+                    _legacyHasActiveSpawnClip = true;
+                    _legacy.TriggerAction(spawnStateName, _spawnDur, preserveSpeed: hasSpeedOverride);
+                    return;
+                }
+
+                UndoProceduralOffset();
+                ApplyProceduralSpawnTransform();
+                return;
+            }
+
+            if (_path == AnimPath.GenericPlayable && _graph.IsValid())
+            {
+                if (_hasSpawnClip)
+                {
+                    _spawnPlayable.SetTime(0.0);
+                    for (int i = 0; i < KharDunCustomMonsterClipRules.ClipCount; i++)
+                    {
+                        if (!_hasClip[i]) continue;
+                        _mixer.SetInputWeight(i, 0f);
+                    }
+                    _mixer.SetInputWeight(SpawnSlotIndex, 1f);
+                    _graph.Evaluate(0f);
+                    return;
+                }
+
+                UndoProceduralOffset();
+                ApplyProceduralSpawnTransform();
+                return;
+            }
+
+            if (_path == AnimPath.ProceduralFallback)
+            {
+                UndoProceduralOffset();
+                ApplyProceduralSpawnTransform();
+            }
         }
 
         public void PlayHit()
@@ -513,6 +647,8 @@ namespace PlanetDiscover.Presentation.Combat
         public void PlayDeath()
         {
             if (_isDead) return;
+            UndoProceduralOffset();
+
             _isDead = true;
             _isMoving = false;
             _moveSpeed = 0f;
@@ -521,6 +657,8 @@ namespace PlanetDiscover.Presentation.Combat
             _skillT = -1f;
             _skill2T = -1f;
             _hitT = -1f;
+            _spawnT = -1f;
+            _legacyHasActiveSpawnClip = false;
             _deathT = 0f;
 
             if (_stance != null)
@@ -553,6 +691,9 @@ namespace PlanetDiscover.Presentation.Combat
             _skill2Dur = _skill2BaseDur;
             _hitT = -1f;
             _deathT = -1f;
+            _spawnT = -1f;
+            _spawnDur = DefaultSpawnDuration;
+            _legacyHasActiveSpawnClip = false;
             _idleLoopClock = _phase;
             _walkLoopClock = _phase * 0.65f;
 
@@ -583,6 +724,11 @@ namespace PlanetDiscover.Presentation.Combat
                     if (!_hasClip[i]) continue;
                     _playables[i].SetTime(i == defaultSlot ? (_idleLoopClock % _clipDurations[i]) : 0.0);
                     _mixer.SetInputWeight(i, i == defaultSlot ? 1f : 0f);
+                }
+                if (_hasSpawnClip)
+                {
+                    _spawnPlayable.SetTime(0.0);
+                    _mixer.SetInputWeight(SpawnSlotIndex, defaultSlot < 0 ? 1f : 0f);
                 }
                 _graph.Evaluate(0f);
             }
@@ -616,6 +762,10 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 TickProceduralFallback();
             }
+            else if (_path == AnimPath.Legacy)
+            {
+                TickLegacySpawnOverlay();
+            }
         }
 
         private void AdvanceOneShotTimers(float dt)
@@ -626,6 +776,15 @@ namespace PlanetDiscover.Presentation.Combat
                 return;
             }
 
+            if (_spawnT >= 0f)
+            {
+                _spawnT += dt;
+                if (_spawnT >= _spawnDur)
+                {
+                    _spawnT = -1f;
+                    _legacyHasActiveSpawnClip = false;
+                }
+            }
             if (_attackT >= 0f)
             {
                 _attackT += dt;
@@ -710,6 +869,16 @@ namespace PlanetDiscover.Presentation.Combat
                 _weights[(int)CustomMonsterClip.Death] = 0f;
             }
 
+            float spawnWeight = 0f;
+            bool allowSpawnClip = _hasSpawnClip && _spawnT >= 0f && _deathT < 0f
+                && _attackT < 0f && _skillT < 0f && _skill2T < 0f && _hitT < 0f;
+            if (allowSpawnClip)
+            {
+                float remaining = Mathf.Max(0f, _spawnDur - _spawnT);
+                float fadeOutWindow = Mathf.Min(0.18f, Mathf.Max(0.05f, _spawnDur * 0.22f));
+                spawnWeight = Mathf.Clamp01(remaining / fadeOutWindow);
+            }
+
             float total = 0f;
             for (int i = 0; i < _weights.Length; i++)
                 if (_hasClip[i]) total += _weights[i];
@@ -720,9 +889,11 @@ namespace PlanetDiscover.Presentation.Combat
                     ? (int)CustomMonsterClip.Idle
                     : FindFirstValidLoadedSlot();
                 if (fallbackSlot >= 0) { _weights[fallbackSlot] = 1f; total = 1f; }
+                else if (_hasSpawnClip) { spawnWeight = 1f; }
             }
 
             float invTotal = total > 1e-4f ? 1f / total : 1f;
+            float baseScale = 1f - spawnWeight;
             bool redirectSkill2ToSkill = _skill2T >= 0f && !_hasClip[(int)CustomMonsterClip.Skill2] && _hasClip[(int)CustomMonsterClip.Skill];
             bool redirectSkillToAttack = _skillT >= 0f && !_hasClip[(int)CustomMonsterClip.Skill] && _hasClip[(int)CustomMonsterClip.Attack];
             bool redirectSkill2ToAttack = _skill2T >= 0f && !_hasClip[(int)CustomMonsterClip.Skill2] && !_hasClip[(int)CustomMonsterClip.Skill] && _hasClip[(int)CustomMonsterClip.Attack];
@@ -770,7 +941,17 @@ namespace PlanetDiscover.Presentation.Combat
                         break;
                 }
 
-                _mixer.SetInputWeight(i, _weights[i] * invTotal);
+                _mixer.SetInputWeight(i, _weights[i] * invTotal * baseScale);
+            }
+
+            if (_hasSpawnClip)
+            {
+                if (_spawnT >= 0f)
+                {
+                    float maxSpawnTime = Mathf.Max(0.01f, _spawnClipDuration - 0.01f);
+                    _spawnPlayable.SetTime(Mathf.Clamp01(_spawnT / Mathf.Max(0.10f, _spawnDur)) * maxSpawnTime);
+                }
+                _mixer.SetInputWeight(SpawnSlotIndex, spawnWeight);
             }
 
             _graph.Evaluate(0f);
@@ -784,7 +965,8 @@ namespace PlanetDiscover.Presentation.Combat
                 applySkill: (_skillT >= 0f && !hasAnySkillClip)
                             || (_skill2T >= 0f && !_hasClip[(int)CustomMonsterClip.Skill2] && !hasAnySkillClip),
                 applyHit: _hitT >= 0f && !_hasClip[(int)CustomMonsterClip.Hit],
-                applyDeath: _deathT >= 0f && !_hasClip[(int)CustomMonsterClip.Death]);
+                applyDeath: _deathT >= 0f && !_hasClip[(int)CustomMonsterClip.Death],
+                applySpawn: _spawnT >= 0f && !_hasSpawnClip && !_isDead);
         }
 
         private void TickProceduralFallback()
@@ -799,7 +981,21 @@ namespace PlanetDiscover.Presentation.Combat
                 applyAttack: _attackT >= 0f && !_isDead,
                 applySkill: (_skillT >= 0f || _skill2T >= 0f) && !_isDead,
                 applyHit: _hitT >= 0f && !_isDead,
-                applyDeath: _deathT >= 0f);
+                applyDeath: _deathT >= 0f,
+                applySpawn: _spawnT >= 0f && !_isDead);
+        }
+
+        private void TickLegacySpawnOverlay()
+        {
+            if (_isDead || _legacyHasActiveSpawnClip || _spawnT < 0f)
+            {
+                if (_hasAppliedProcedural || _hasAppliedProceduralScale)
+                    UndoProceduralOffset();
+                return;
+            }
+
+            UndoProceduralOffset();
+            ApplyProceduralSpawnTransform();
         }
 
         private void ApplyProceduralOffsets(
@@ -808,7 +1004,8 @@ namespace PlanetDiscover.Presentation.Combat
             bool applyAttack,
             bool applySkill,
             bool applyHit,
-            bool applyDeath)
+            bool applyDeath,
+            bool applySpawn = false)
         {
             Vector3 posOff = Vector3.zero;
             float pitchDeg = 0f;
@@ -827,6 +1024,13 @@ namespace PlanetDiscover.Presentation.Combat
             }
             else
             {
+                if (applySpawn && _spawnT >= 0f)
+                {
+                    EvaluateSpawnCurve(_spawnT, _spawnDur, _visualHeight, out float spawnScaleMul, out float spawnPosY);
+                    posOff.y += spawnPosY;
+                    transform.localScale = _baseLocalScale * spawnScaleMul;
+                    _hasAppliedProceduralScale = true;
+                }
                 if (applyIdle)
                 {
                     MonsterProceduralCombatStance.EvaluateAmbientIdle(_clock + _phase, out float ip, out float isw);
@@ -877,14 +1081,54 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
+        private void ApplyProceduralSpawnTransform()
+        {
+            if (_spawnT < 0f) return;
+            EvaluateSpawnCurve(_spawnT, _spawnDur, _visualHeight, out float spawnScaleMul, out float spawnPosY);
+            _appliedPosOffset = new Vector3(0f, spawnPosY, 0f);
+            _appliedRotOffset = Quaternion.identity;
+            transform.localPosition = _baseLocalPos + _appliedPosOffset;
+            transform.localRotation = _baseLocalRot;
+            transform.localScale = _baseLocalScale * spawnScaleMul;
+            _hasAppliedProcedural = true;
+            _hasAppliedProceduralScale = true;
+        }
+
+        private static void EvaluateSpawnCurve(
+            float elapsed,
+            float duration,
+            float height,
+            out float scaleMul,
+            out float posY)
+        {
+            float t01 = Mathf.Clamp01(elapsed / Mathf.Max(0.10f, duration));
+            float inv = 1f - t01;
+            float easeOut = 1f - inv * inv * inv;
+            float rise = Mathf.Clamp01(t01 / 0.62f);
+            float rInv = 1f - rise;
+            float scaleBase = Mathf.Lerp(0.18f, 1.0f, 1f - rInv * rInv * rInv);
+            float overshoot = t01 > 0.35f
+                ? Mathf.Sin(Mathf.Clamp01((t01 - 0.35f) / 0.65f) * Mathf.PI) * 0.06f
+                : 0f;
+            scaleMul = scaleBase + overshoot;
+            posY = Mathf.Lerp(-0.35f * height, 0f, easeOut);
+        }
+
         private void UndoProceduralOffset()
         {
-            if (!_hasAppliedProcedural) return;
-            transform.localPosition = _baseLocalPos;
-            transform.localRotation = _baseLocalRot;
-            _appliedPosOffset = Vector3.zero;
-            _appliedRotOffset = Quaternion.identity;
-            _hasAppliedProcedural = false;
+            if (_hasAppliedProcedural)
+            {
+                transform.localPosition = _baseLocalPos;
+                transform.localRotation = _baseLocalRot;
+                _appliedPosOffset = Vector3.zero;
+                _appliedRotOffset = Quaternion.identity;
+                _hasAppliedProcedural = false;
+            }
+            if (_hasAppliedProceduralScale)
+            {
+                transform.localScale = _baseLocalScale;
+                _hasAppliedProceduralScale = false;
+            }
         }
 
         private static string ExtractModelId(string resourcePath, string fallbackName)

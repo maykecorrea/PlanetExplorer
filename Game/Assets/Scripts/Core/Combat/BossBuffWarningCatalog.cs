@@ -59,7 +59,7 @@ namespace PlanetDiscover.Core
         public const string CenarioCAbyssScarabId = "Socket_MiniBoss_C_AbyssScarab";
         public const string DefaultFallbackPortraitPath = "Textures/UI/BossWarning/icon_boss_warn_skull_sigil";
 
-        private static readonly List<BossBuffWarningEntry> Entries = new List<BossBuffWarningEntry>(34);
+        private static readonly List<BossBuffWarningEntry> Entries = new List<BossBuffWarningEntry>(46);
         private static readonly Dictionary<string, BossBuffWarningEntry> ById =
             new Dictionary<string, BossBuffWarningEntry>(StringComparer.OrdinalIgnoreCase);
 
@@ -553,6 +553,128 @@ namespace PlanetDiscover.Core
                 "Architekt Malakor — Herrscher des Zersplitterten Äthers",
                 "建筑师马拉科尔——碎裂以太之主",
                 "المعماري مالاكور — سيد الأثير المحطم");
+
+            // Drive Bosses (db_110..db_121 — Fases 3 a 10)
+            Add(
+                "db_110_capitao_nevoa", 9, 92, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_110_capitao_nevoa",
+                "Capitão Abissal da Névoa",
+                "Capitão Abissal da Névoa",
+                "Abyssal Mist Captain",
+                "Capitaine Abyssal de la Brume",
+                "Abgrund-Nebelkapitän",
+                "深渊迷雾舰长",
+                "قبطان الضباب السحيق");
+            Add(
+                "db_111_tita_carmesim", 3, 34, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_111_tita_carmesim",
+                "Titã Carmesim da Forja",
+                "Titã Carmesim da Forja",
+                "Crimson Forge Titan",
+                "Titan Cramoisi de la Forge",
+                "Karminroter Schmiedetitan",
+                "绯红熔炉泰坦",
+                "عملاق المسبك القرمزي");
+            Add(
+                "db_112_comandante_fenda", 7, 82, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_112_comandante_fenda",
+                "Comandante da Fenda Sombria",
+                "Comandante da Fenda Sombria",
+                "Shadow Rift Commander",
+                "Commandant de la Faille Sombre",
+                "Kommandant des Dunklen Risses",
+                "暗影裂隙指挥官",
+                "قائد الصدع المظلم");
+            Add(
+                "db_113_vanguarda_bicefala", 8, 88, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_113_vanguarda_bicefala",
+                "Vanguarda Bicéfala do Eclipse",
+                "Vanguarda Bicéfala do Eclipse",
+                "Bicephalous Eclipse Vanguard",
+                "Avant-Garde Bicéphale de l'Éclipse",
+                "Zweiköpfige Vorhut der Finsternis",
+                "日蚀双首先锋",
+                "طليعة الكسوف ذات الرأسين");
+            Add(
+                "db_114_arauto_runico", 10, 95, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_114_arauto_runico",
+                "Arauto Rúnico de ANU",
+                "Arauto Rúnico de ANU",
+                "Runic Herald of ANU",
+                "Héraut Runique d'ANU",
+                "Runenherold von ANU",
+                "阿努符文先驱",
+                "بشير أنو الروني");
+            Add(
+                "db_115_senhor_draconico", 10, 96, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_115_senhor_draconico",
+                "Senhor Dracônico Áureo",
+                "Senhor Dracónico Áureo",
+                "Gilded Draconic Lord",
+                "Seigneur Draconique Doré",
+                "Goldener Drachenfürst",
+                "曜金龙王",
+                "سيد التنانين الذهبي");
+            Add(
+                "db_116_lobo_astral", 8, 85, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_116_lobo_astral",
+                "Lobo Astral do Eclipse",
+                "Lobo Astral do Eclipse",
+                "Astral Eclipse Wolf",
+                "Loup Astral de l'Éclipse",
+                "Astralwolf der Finsternis",
+                "日蚀星界巨狼",
+                "ذئب الكسوف النجمي");
+            Add(
+                "db_117_colosso_ametista", 5, 65, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_117_colosso_ametista",
+                "Colosso de Ametista do Vazio",
+                "Colosso de Ametista do Vazio",
+                "Void Amethyst Colossus",
+                "Colosse d'Améthyste du Néant",
+                "Amethyst-Koloss der Leere",
+                "虚空紫晶巨像",
+                "عملاق الجمشت الفراغي");
+            Add(
+                "db_118_arquiteto_soberano", 10, 100, true,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_118_arquiteto_soberano",
+                "Soberano Fraturado Malakor",
+                "Soberano Fraturado Malakor",
+                "Fractured Sovereign Malakor",
+                "Souverain Fracturé Malakor",
+                "Zersplitterter Herrscher Malakor",
+                "裂骸君主马拉科尔",
+                "الحاكم المنشطر مالاكور");
+            Add(
+                "db_119_tita_fraturado", 10, 98, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_119_tita_fraturado",
+                "Titã Fraturado de ANU",
+                "Titã Fraturado de ANU",
+                "Fractured Titan of ANU",
+                "Titan Fracturé d'ANU",
+                "Zersplitterter Titan von ANU",
+                "阿努裂骸泰坦",
+                "عملاق أنو المنشطر");
+            Add(
+                "db_120_oraculo_opala", 5, 68, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_120_oraculo_opala",
+                "Oráculo Psíquico de Opala",
+                "Oráculo Psíquico de Opala",
+                "Opal Psychic Oracle",
+                "Oracle Psychique d'Opale",
+                "Psychisches Opal-Orakel",
+                "蛋白石心灵先知",
+                "عراف الأوبال النفسي");
+            Add(
+                "db_121_guardiao_aureo", 4, 44, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_121_guardiao_aureo",
+                "Guardião Real do Tempo",
+                "Guardião Real do Tempo",
+                "Royal Time Guardian",
+                "Gardien Royal du Temps",
+                "Königlicher Wächter der Zeit",
+                "皇家时间守卫",
+                "الحارس الملكي للزمن");
         }
     }
 }

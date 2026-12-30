@@ -85,15 +85,33 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 Statuses.Clear();
                 if (TelegraphRingGo != null) { Destroy(TelegraphRingGo); TelegraphRingGo = null; }
                 if (HitCollider != null) HitCollider.enabled = true;
-                if (Root != null) Root.position = HomePos;
+                if (Root != null)
+                {
+                    Root.position = HomePos;
+                    if (Alive) Root.gameObject.SetActive(true);
+                }
                 Animator?.ResetAlive();
+                if (Alive) Animator?.PlaySpawn();
             }
         }
 
         private const float DeathAnimHideDelaySeconds = 1.05f;
+        // Separated from Malakor (0,364) and throne horde:
+        // DriveBoss (4 bosses, R=24m) in Crystal Wing of the Future (Y=3.2m, 394.8m from Malakor, 0/216 unwalkable).
+        private const float DriveBossAnchorX = 270f;
+        private const float DriveBossAnchorZ = 76f;
+        // DriveMonster (2 mobs, ring 14..42m + 7.5m patrol) in Golden Wing of the Past (Y=3.2m, 388.9m from Malakor, 0/216 unwalkable).
+        private const float DriveMonsterAnchorX = -278f;
+        private const float DriveMonsterAnchorZ = 92f;
         private readonly List<CoracaoAnuEnemyRuntime> _enemies = new List<CoracaoAnuEnemyRuntime>();
         private CoracaoAnuEnemyRuntime _selectedEnemy;
+        private string _selectedDriveBossId = "";
+        private string _selectedDriveMonsterId = "";
         private UnifiedWorldCombatService _combatService;
+        private DriveBossRuntimeDirector _driveBossDirector;
+        private readonly List<DriveBossCombatProxy> _driveBossProxies = new List<DriveBossCombatProxy>(4);
+        private DriveMonsterFieldDirector _driveMonsterDirector;
+        private readonly List<DriveMonsterCombatProxy> _driveMonsterProxies = new List<DriveMonsterCombatProxy>(4);
         private float _lastEnemyClickTime;
         private string _lastEnemyClickId = "";
         private Transform _overheadBarsParent;
@@ -103,6 +121,48 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private UnifiedWorldCombatService EnsureCombatService()
             => _combatService ?? (_combatService = new UnifiedWorldCombatService(this, 1010));
+
+        private bool HasAliveSelectedDriveBoss()
+            => _driveBossDirector != null
+                && !string.IsNullOrEmpty(_selectedDriveBossId)
+                && _driveBossDirector.IsBossAlive(_selectedDriveBossId);
+
+        private bool HasAliveSelectedDriveMonster()
+            => _driveMonsterDirector != null
+                && !string.IsNullOrEmpty(_selectedDriveMonsterId)
+                && _driveMonsterDirector.IsMonsterAlive(_selectedDriveMonsterId);
+
+        private bool HasAnyAliveSelectedDriveTarget()
+            => HasAliveSelectedDriveBoss() || HasAliveSelectedDriveMonster();
+
+        private bool HasAnyAliveSelectedTarget()
+            => (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                || HasAnyAliveSelectedDriveTarget();
+
+        private void ClearAllSelectedTargets()
+        {
+            _selectedEnemy = null;
+            _selectedDriveBossId = "";
+            _selectedDriveMonsterId = "";
+        }
+
+        private void ClearDeadSelectedTargets()
+        {
+            if (_selectedEnemy != null && (!_selectedEnemy.Alive || _selectedEnemy.Root == null))
+                _selectedEnemy = null;
+            if (!string.IsNullOrEmpty(_selectedDriveBossId) && !HasAliveSelectedDriveBoss())
+                _selectedDriveBossId = "";
+            if (!string.IsNullOrEmpty(_selectedDriveMonsterId) && !HasAliveSelectedDriveMonster())
+                _selectedDriveMonsterId = "";
+        }
+
+        private void ClearDriveProxyStatuses()
+        {
+            for (int i = 0; i < _driveBossProxies.Count; i++)
+                _driveBossProxies[i]?.StatusList.Clear();
+            for (int i = 0; i < _driveMonsterProxies.Count; i++)
+                _driveMonsterProxies[i]?.StatusList.Clear();
+        }
 
         GameSession IWorldCombatHost.Session => _session;
         CombatUnitState IWorldCombatHost.HeroUnit => _heroUnit;
@@ -160,7 +220,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         public void ResetAliveBossesAndTelegraphs()
         {
-            _selectedEnemy = null;
+            ClearAllSelectedTargets();
             ClearHeroAndSquadStatuses();
             for (int i = 0; i < _enemies.Count; i++)
             {
@@ -180,28 +240,125 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     e.BossPhase = 1;
                     e.StasisShieldActive = false;
                     e.StasisShieldTimer = 0f;
+                    e.DeathHideTimer = -1f;
                     e.AttackCooldown = 1.4f;
                     e.SkillCooldown = 5.0f;
                     e.Statuses.Clear();
-                    if (e.Root != null) e.Root.position = e.HomePos;
+                    if (e.HitCollider != null) e.HitCollider.enabled = true;
+                    if (e.Root != null)
+                    {
+                        e.Root.position = e.HomePos;
+                        e.Root.gameObject.SetActive(true);
+                    }
                     e.Animator?.ResetAlive();
+                    e.Animator?.PlaySpawn();
                 }
             }
+            _driveBossDirector?.ResetActiveEncountersOnHeroDeath();
+            _driveMonsterDirector?.ResetActiveOnHeroDeath();
+            ClearDriveProxyStatuses();
         }
 
         bool IWorldCombatHost.TryGetCurrentCombatTarget(float maxRange, out IWorldCombatTarget target)
         {
-            CoracaoAnuEnemyRuntime chosen = null;
-            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
-                if (Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position) <= maxRange)
-                    chosen = _selectedEnemy;
-            if (chosen == null && _heroActor != null)
+            target = null;
+            if (_heroActor == null || maxRange <= 0f) return false;
+
+            ClearDeadSelectedTargets();
+            Vector3 heroPos = _heroActor.position;
+
+            // Preserve explicit selections so closer Drive bosses/monsters never steal focus.
+            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
             {
-                chosen = FindNearestAliveEnemy(_heroActor.position, maxRange);
-                if (chosen != null) _selectedEnemy = chosen;
+                if (Vector3.Distance(heroPos, _selectedEnemy.Root.position) <= maxRange)
+                {
+                    target = _selectedEnemy;
+                    return true;
+                }
+                return false;
             }
-            target = chosen;
-            return chosen != null;
+            if (HasAliveSelectedDriveBoss())
+            {
+                if (TryResolveDriveBossProxyById(_selectedDriveBossId, out var selDb, out Vector3 selDbPos)
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, selDbPos.y)
+                    && ComputeHorizontalSurfaceDistance(heroPos, selDbPos, selDb.HitRadius) <= maxRange)
+                {
+                    target = selDb;
+                    return true;
+                }
+                return false;
+            }
+            if (HasAliveSelectedDriveMonster())
+            {
+                if (TryResolveDriveMonsterProxyById(_selectedDriveMonsterId, out var selDm, out Vector3 selDmPos)
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, selDmPos.y)
+                    && ComputeHorizontalSurfaceDistance(heroPos, selDmPos, selDm.HitRadius) <= maxRange)
+                {
+                    target = selDm;
+                    return true;
+                }
+                return false;
+            }
+
+            IWorldCombatTarget bestTarget = null;
+            float bestSurf = float.MaxValue;
+            CoracaoAnuEnemyRuntime bestLegacy = null;
+            string bestDbId = "";
+            string bestDmId = "";
+
+            CoracaoAnuEnemyRuntime nearLegacy = FindNearestAliveEnemy(heroPos, maxRange);
+            if (nearLegacy != null && nearLegacy.Root != null)
+            {
+                bestTarget = nearLegacy;
+                bestLegacy = nearLegacy;
+                bestSurf = ComputeHorizontalSurfaceDistance(heroPos, nearLegacy.Root.position, ResolveEnemyBodyRadius(nearLegacy));
+            }
+            if (TryFindBestDriveBossCandidate(null, heroPos, maxRange, checkLos: false, out var dbProxy, out Vector3 dbPos))
+            {
+                float dbSurf = ComputeHorizontalSurfaceDistance(heroPos, dbPos, dbProxy.HitRadius);
+                if (dbSurf < bestSurf)
+                {
+                    bestTarget = dbProxy;
+                    bestLegacy = null;
+                    bestDbId = dbProxy.BossId;
+                    bestDmId = "";
+                    bestSurf = dbSurf;
+                }
+            }
+            if (TryFindBestDriveMonsterCandidate(null, heroPos, maxRange, checkLos: false, out var dmProxy, out Vector3 dmPos))
+            {
+                float dmSurf = ComputeHorizontalSurfaceDistance(heroPos, dmPos, dmProxy.HitRadius);
+                if (dmSurf < bestSurf)
+                {
+                    bestTarget = dmProxy;
+                    bestLegacy = null;
+                    bestDbId = "";
+                    bestDmId = dmProxy.MonsterId;
+                    bestSurf = dmSurf;
+                }
+            }
+
+            if (bestTarget == null) return false;
+            if (bestLegacy != null)
+            {
+                _selectedEnemy = bestLegacy;
+                _selectedDriveBossId = "";
+                _selectedDriveMonsterId = "";
+            }
+            else if (!string.IsNullOrEmpty(bestDbId))
+            {
+                _selectedEnemy = null;
+                _selectedDriveBossId = bestDbId;
+                _selectedDriveMonsterId = "";
+            }
+            else if (!string.IsNullOrEmpty(bestDmId))
+            {
+                _selectedEnemy = null;
+                _selectedDriveBossId = "";
+                _selectedDriveMonsterId = bestDmId;
+            }
+            target = bestTarget;
+            return true;
         }
 
         void IWorldCombatHost.CollectAliveCombatTargets(List<IWorldCombatTarget> output)
@@ -209,6 +366,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             if (output == null) return;
             for (int i = 0; i < _enemies.Count; i++)
                 if (_enemies[i] != null && _enemies[i].Alive && _enemies[i].Root != null) output.Add(_enemies[i]);
+            AppendAliveDriveBossTargets(output);
+            AppendAliveDriveMonsterTargets(output);
         }
 
         private void SpawnAllCoracaoAnuEnemies()
@@ -221,6 +380,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnSingleEnemy(specs[i], host.transform, loader);
             if (_progress != null && _progress.DilemmaChoice != CoracaoAnuDilemmaChoice.None)
                 SpawnDilemmaHordeIfNeeded();
+            InitializeDriveBossDirector();
+            InitializeDriveMonsterDirector();
         }
 
         private void SpawnSingleEnemy(CoracaoAnuEnemySpawnSpec spec, Transform parent, CoracaoAnuAssetSlotLoader loader)
@@ -336,23 +497,77 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             if (MainCamera == null) return;
             Ray ray = MainCamera.ScreenPointToRay(screenPos);
-            if (EnsureCombatService().TryHandleJackpotClick(ray)) return;
+            var svc = EnsureCombatService();
+            if (svc.TryHandleJackpotClick(ray)) return;
             if (Physics.Raycast(ray, out var hit, 220f))
             {
                 var clicked = FindEnemyByTransform(hit.transform);
                 if (clicked != null && clicked.Alive)
                 {
                     _selectedEnemy = clicked;
-                    EnsureCombatService().CancelJackpotChase();
+                    _selectedDriveBossId = "";
+                    _selectedDriveMonsterId = "";
+                    svc.CancelJackpotChase();
                     bool isDouble = string.Equals(_lastEnemyClickId, clicked.Spec.SpawnId, StringComparison.Ordinal)
                                  && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
                     _lastEnemyClickId = clicked.Spec.SpawnId;
                     _lastEnemyClickTime = Time.unscaledTime;
                     if (isDouble) AutoAttackToggleState.Enabled = true;
+                    if (isDouble || AutoAttackToggleState.Enabled)
+                    {
+                        svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                        _hasMoveTarget = false;
+                    }
+                    return;
+                }
+                if (TryResolveClickedDriveBoss(hit.transform, out string clickedDbId, out Vector3 clickedDbPos))
+                {
+                    _selectedEnemy = null;
+                    _selectedDriveBossId = clickedDbId;
+                    _selectedDriveMonsterId = "";
+                    svc.CancelJackpotChase();
+                    bool isDouble = string.Equals(_lastEnemyClickId, clickedDbId, StringComparison.Ordinal)
+                                 && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
+                    _lastEnemyClickId = clickedDbId;
+                    _lastEnemyClickTime = Time.unscaledTime;
+                    if (isDouble) AutoAttackToggleState.Enabled = true;
+                    if (isDouble || AutoAttackToggleState.Enabled)
+                    {
+                        svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                        _hasMoveTarget = false;
+                    }
+                    else
+                    {
+                        float by = CoracaoAnuWorldData.SampleWalkableFloorY(clickedDbPos.x, clickedDbPos.z, out bool dbOk);
+                        if (dbOk) { _moveTargetPos = new Vector3(clickedDbPos.x, by, clickedDbPos.z); _hasMoveTarget = true; }
+                    }
+                    return;
+                }
+                if (TryResolveClickedDriveMonster(hit.transform, out string clickedDmId, out Vector3 clickedDmPos))
+                {
+                    _selectedEnemy = null;
+                    _selectedDriveBossId = "";
+                    _selectedDriveMonsterId = clickedDmId;
+                    svc.CancelJackpotChase();
+                    bool isDouble = string.Equals(_lastEnemyClickId, clickedDmId, StringComparison.Ordinal)
+                                 && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
+                    _lastEnemyClickId = clickedDmId;
+                    _lastEnemyClickTime = Time.unscaledTime;
+                    if (isDouble) AutoAttackToggleState.Enabled = true;
+                    if (isDouble || AutoAttackToggleState.Enabled)
+                    {
+                        svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                        _hasMoveTarget = false;
+                    }
+                    else
+                    {
+                        float my = CoracaoAnuWorldData.SampleWalkableFloorY(clickedDmPos.x, clickedDmPos.z, out bool dmOk);
+                        if (dmOk) { _moveTargetPos = new Vector3(clickedDmPos.x, my, clickedDmPos.z); _hasMoveTarget = true; }
+                    }
                     return;
                 }
                 float y = CoracaoAnuWorldData.SampleWalkableFloorY(hit.point.x, hit.point.z, out bool ok);
-                if (ok) { _moveTargetPos = new Vector3(hit.point.x, y, hit.point.z); _hasMoveTarget = true; EnsureCombatService().CancelJackpotChase(); }
+                if (ok) { _moveTargetPos = new Vector3(hit.point.x, y, hit.point.z); _hasMoveTarget = true; svc.CancelJackpotChase(); }
             }
         }
 
@@ -360,85 +575,99 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             var svc = EnsureCombatService();
             svc.Tick(dt, allowHotbarInput: true);
+            ClearDeadSelectedTargets();
             var kb = Keyboard.current;
             if (kb != null && kb.spaceKey.wasPressedThisFrame)
             {
                 bool on = AutoAttackToggleState.Toggle();
-                if (on && (_selectedEnemy == null || !_selectedEnemy.Alive) && _heroActor != null)
+                if (on && !HasAnyAliveSelectedTarget() && _heroActor != null)
                 {
-                    _selectedEnemy = FindBestAutoAttackLegacyEnemy(svc, _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                    TryAcquireBestAutoAttackTarget(svc, _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
                 }
             }
-            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, _selectedEnemy, 3.5f, ref _moveTargetPos, ref _hasMoveTarget))
+            IWorldCombatTarget jackpotSelected = ResolveActiveSelectedCombatTarget();
+            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, jackpotSelected, 3.5f, ref _moveTargetPos, ref _hasMoveTarget))
             {
                 TickAllEnemiesAi(dt); UpdateTargetHeaderAndOverheadBars(); return;
             }
             if (svc.CanRunPlanetAutoAttack(dt, AutoAttackToggleState.Enabled, ref _moveTargetPos, ref _hasMoveTarget, out bool manualAutoPaused))
             {
-                if (_selectedEnemy != null && !svc.IsPlanetTargetValidForAutoAttack(_selectedEnemy, AutoAttackToggleRules.LeashMeters))
+                float heroBasicRange = ResolveHeroBasicAttackRange();
+                ClearDeadSelectedTargets();
+                if (!HasAnyAliveSelectedTarget() && _heroActor != null)
                 {
-                    _selectedEnemy = null;
-                    svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                    TryAcquireBestAutoAttackTarget(svc, _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
                 }
-                if ((_selectedEnemy == null || !_selectedEnemy.Alive) && _heroActor != null)
+                if (HasAliveSelectedDriveBoss())
                 {
-                    _selectedEnemy = FindBestAutoAttackLegacyEnemy(svc, _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                    TryTickSelectedDriveBossAutoAttack(svc, dt, heroBasicRange, ref _moveTargetPos, ref _hasMoveTarget);
                 }
-                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
+                else if (HasAliveSelectedDriveMonster())
                 {
-                    Vector3 heroPos = _heroActor.position;
-                    Vector3 targetPos = _selectedEnemy.Root.position;
-                    Vector3 toE = targetPos - heroPos; toE.y = 0f;
-                    float heroBasicRange = ResolveHeroBasicAttackRange();
-                    float surfaceDist = AutoCombatRules.SurfaceDistance(
-                        new Vector2(heroPos.x, heroPos.z),
-                        new Vector2(targetPos.x, targetPos.z),
-                        ResolveEnemyBodyRadius(_selectedEnemy));
-                    if (surfaceDist > heroBasicRange)
+                    TryTickSelectedDriveMonsterAutoAttack(svc, dt, heroBasicRange, ref _moveTargetPos, ref _hasMoveTarget);
+                }
+                else
+                {
+                    if (_selectedEnemy != null && !svc.IsPlanetTargetValidForAutoAttack(_selectedEnemy, AutoAttackToggleRules.LeashMeters))
                     {
-                        if (svc.CheckPlanetAutoChaseStuck(_selectedEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
+                        _selectedEnemy = null;
+                        svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                    }
+                    if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
+                    {
+                        Vector3 heroPos = _heroActor.position;
+                        Vector3 targetPos = _selectedEnemy.Root.position;
+                        Vector3 toE = targetPos - heroPos; toE.y = 0f;
+                        float surfaceDist = AutoCombatRules.SurfaceDistance(
+                            new Vector2(heroPos.x, heroPos.z),
+                            new Vector2(targetPos.x, targetPos.z),
+                            ResolveEnemyBodyRadius(_selectedEnemy));
+                        if (surfaceDist > heroBasicRange)
                         {
-                            _selectedEnemy = null;
+                            if (svc.CheckPlanetAutoChaseStuck(_selectedEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
+                            {
+                                _selectedEnemy = null;
+                            }
+                            else
+                            {
+                                Vector3 goal = targetPos;
+                                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, _selectedEnemy.Root))
+                                {
+                                    Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                                        heroPos,
+                                        targetPos,
+                                        lookaheadMeters: 2.5f,
+                                        ref _autoChaseDetourSide,
+                                        isPointBlocked: p =>
+                                        {
+                                            float py = CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                                            return !ok || Mathf.Abs(py - _floorY) > 2.8f;
+                                        },
+                                        ignoreRootA: _heroActor,
+                                        ignoreRootB: _selectedEnemy.Root);
+                                    if (detourDir.sqrMagnitude > 0.001f)
+                                    {
+                                        Vector3 cand = heroPos + detourDir * 2.5f;
+                                        cand.y = CoracaoAnuWorldData.SampleWalkableFloorY(cand.x, cand.z, out _);
+                                        goal = cand;
+                                    }
+                                }
+                                svc.SetPlanetAutoMoveGoal(goal, ref _moveTargetPos, ref _hasMoveTarget);
+                            }
                         }
                         else
                         {
-                            Vector3 goal = targetPos;
-                            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, _selectedEnemy.Root))
-                            {
-                                Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
-                                    heroPos,
-                                    targetPos,
-                                    lookaheadMeters: 2.5f,
-                                    ref _autoChaseDetourSide,
-                                    isPointBlocked: p =>
-                                    {
-                                        float py = CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
-                                        return !ok || Mathf.Abs(py - _floorY) > 2.8f;
-                                    },
-                                    ignoreRootA: _heroActor,
-                                    ignoreRootB: _selectedEnemy.Root);
-                                if (detourDir.sqrMagnitude > 0.001f)
-                                {
-                                    Vector3 cand = heroPos + detourDir * 2.5f;
-                                    cand.y = CoracaoAnuWorldData.SampleWalkableFloorY(cand.x, cand.z, out _);
-                                    goal = cand;
-                                }
-                            }
-                            svc.SetPlanetAutoMoveGoal(goal, ref _moveTargetPos, ref _hasMoveTarget);
+                            svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                            if (toE.sqrMagnitude > 0.01f)
+                                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
+                            if (svc.BasicAttackCooldown <= 0f) svc.ExecuteBasicAttack(_selectedEnemy);
                         }
-                    }
-                    else
-                    {
-                        svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
-                        if (toE.sqrMagnitude > 0.01f)
-                            _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
-                        if (svc.BasicAttackCooldown <= 0f) svc.ExecuteBasicAttack(_selectedEnemy);
                     }
                 }
             }
             else if (manualAutoPaused)
             {
-                _selectedEnemy = null;
+                ClearAllSelectedTargets();
             }
             TickAllEnemiesAi(dt);
             UpdateTargetHeaderAndOverheadBars();
@@ -486,6 +715,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                             if (e.HitCollider != null) e.HitCollider.enabled = true;
                             e.Root.gameObject.SetActive(true);
                             e.Animator?.ResetAlive();
+                            e.Animator?.PlaySpawn();
                         }
                     }
                     continue;
@@ -695,9 +925,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             if (ReferenceEquals(_selectedEnemy, e))
             {
-                _selectedEnemy = (AutoAttackToggleState.Enabled && _heroActor != null)
-                    ? FindBestAutoAttackLegacyEnemy(EnsureCombatService(), _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters)
-                    : null;
+                _selectedEnemy = null;
+                if (AutoAttackToggleState.Enabled && _heroActor != null && !HasAnyAliveSelectedDriveTarget())
+                    TryAcquireBestAutoAttackTarget(EnsureCombatService(), _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
             }
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
@@ -720,7 +950,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             if (_heroUnit.CurrentHp > 0
                 && AutoAttackToggleState.Enabled
                 && _heroActor != null
-                && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                && (_selectedEnemy == null || !_selectedEnemy.Alive)
+                && !HasAnyAliveSelectedDriveTarget())
             {
                 var svc = EnsureCombatService();
                 Vector3 heroPos = _heroActor.position;
@@ -741,10 +972,16 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                         retaliate = attacker;
                     }
                 }
-                if (retaliate == null)
-                    retaliate = FindBestAutoAttackLegacyEnemy(svc, heroPos, AutoAttackToggleRules.LeashMeters);
                 if (retaliate != null)
+                {
                     _selectedEnemy = retaliate;
+                    _selectedDriveBossId = "";
+                    _selectedDriveMonsterId = "";
+                }
+                else
+                {
+                    TryAcquireBestAutoAttackTarget(svc, heroPos, AutoAttackToggleRules.LeashMeters);
+                }
             }
 
             _unifiedCompactHud?.Refresh(_session);
@@ -756,9 +993,12 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             if (_isRewindingDeath) return;
             _isRewindingDeath = true;
             AutoAttackToggleState.Enabled = false;
-            _selectedEnemy = null;
+            ClearAllSelectedTargets();
             ClearHeroAndSquadStatuses();
             EnsureCombatService().HandleHeroDeathRewind();
+            _driveBossDirector?.ResetActiveEncountersOnHeroDeath();
+            _driveMonsterDirector?.ResetActiveOnHeroDeath();
+            ClearDriveProxyStatuses();
             _session?.ForfeitSessionUnconsolidatedXpOnDeath(out _, out _);
 
             TimeLoopRewindOverlay.Play(PlanetDiscover.Core.LocalizationCatalog.T(
@@ -766,7 +1006,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 "Defeated in the Heart of ANU — Returning to the last Checkpoint..."), midRestore: () =>
             {
                 _isRewindingDeath = false;
-                _selectedEnemy = null;
+                ClearAllSelectedTargets();
                 ClearHeroAndSquadStatuses();
                 ResetAliveBossesAndTelegraphs();
                 if (_session?.PlayerSquad != null)
@@ -813,29 +1053,36 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             if (_targetHeader != null)
             {
-                var shown = (_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 18f);
-                if (shown == null || !shown.Alive || shown.Root == null) _targetHeader.Hide();
+                if (_heroActor == null || HasAnyAliveSelectedDriveTarget())
+                {
+                    _targetHeader.Hide();
+                }
                 else
                 {
-                    float dist = Vector3.Distance(_heroActor.position, shown.Root.position);
-                    string name = IsEnglish ? shown.Spec.DisplayNameEn : shown.Spec.DisplayNamePt;
-                    bool showCast = shown.TelegraphTimer > 0.01f && !string.IsNullOrEmpty(shown.ActiveSkillName);
-                    float heroPct = _heroUnit != null && _heroUnit.MaxHp > 0 ? Mathf.Clamp01((float)_heroUnit.CurrentHp / _heroUnit.MaxHp) : 1f;
-                    _targetHeader.RefreshForWorldTarget(
-                        shown.Spec.SpeciesId, name, shown.Spec.Level,
-                        Mathf.CeilToInt(shown.Hp), Mathf.CeilToInt(shown.MaxHp), dist,
-                        shown.Spec.IsMiniBoss || shown.Spec.IsFinalBoss,
-                        _heroUnit != null ? _heroUnit.Name : "Portador",
-                        _heroUnit != null ? _heroUnit.Level : 100,
-                        heroPct, shown.Statuses,
-                        showCast ? shown.ActiveSkillName : null,
-                        showCast ? shown.TelegraphTimer : 0f,
-                        showCast ? shown.TelegraphDuration : 0f,
-                        null, showCast ? (Color?)new Color(1.00f, 0.80f, 0.30f) : null, IsEnglish);
+                    var shown = (_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 18f);
+                    if (shown == null || !shown.Alive || shown.Root == null) _targetHeader.Hide();
+                    else
+                    {
+                        float dist = Vector3.Distance(_heroActor.position, shown.Root.position);
+                        string name = IsEnglish ? shown.Spec.DisplayNameEn : shown.Spec.DisplayNamePt;
+                        bool showCast = shown.TelegraphTimer > 0.01f && !string.IsNullOrEmpty(shown.ActiveSkillName);
+                        float heroPct = _heroUnit != null && _heroUnit.MaxHp > 0 ? Mathf.Clamp01((float)_heroUnit.CurrentHp / _heroUnit.MaxHp) : 1f;
+                        _targetHeader.RefreshForWorldTarget(
+                            shown.Spec.SpeciesId, name, shown.Spec.Level,
+                            Mathf.CeilToInt(shown.Hp), Mathf.CeilToInt(shown.MaxHp), dist,
+                            shown.Spec.IsMiniBoss || shown.Spec.IsFinalBoss,
+                            _heroUnit != null ? _heroUnit.Name : "Portador",
+                            _heroUnit != null ? _heroUnit.Level : 100,
+                            heroPct, shown.Statuses,
+                            showCast ? shown.ActiveSkillName : null,
+                            showCast ? shown.TelegraphTimer : 0f,
+                            showCast ? shown.TelegraphDuration : 0f,
+                            null, showCast ? (Color?)new Color(1.00f, 0.80f, 0.30f) : null, IsEnglish);
+                    }
                 }
             }
 
-            if (_hudCanvas == null || MainCamera == null) return;
+            if (_hudCanvas == null || MainCamera == null || _heroActor == null) return;
             if (_overheadBarsParent == null)
             {
                 var g = new GameObject("CoracaoAnu_OverheadEnemyBars", typeof(RectTransform));
@@ -941,6 +1188,616 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
             if (has && inst.transform.parent != null)
                 inst.transform.localPosition += new Vector3(0f, inst.transform.parent.position.y - combined.min.y, 0f);
+        }
+
+        private sealed class DriveBossCombatProxy : IWorldCombatTarget
+        {
+            public DriveBossRuntimeDirector Director;
+            public string BossId = "";
+            public DriveBossDef Def;
+            public Vector3 Pos;
+            public float HitRadius;
+            public Transform BossRoot;
+            public bool IsEnglish;
+            public readonly List<ActiveStatusEffect> StatusList = new List<ActiveStatusEffect>();
+
+            string IWorldCombatTarget.SpawnId => BossId;
+            string IWorldCombatTarget.SpeciesId => BossId;
+            string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(IsEnglish) : BossId;
+            int IWorldCombatTarget.Level => Def != null ? Def.Level : 1;
+            bool IWorldCombatTarget.IsMiniBoss => Def != null && !Def.IsPhaseFinalBoss;
+            bool IWorldCombatTarget.IsFinalBoss => Def != null && Def.IsPhaseFinalBoss;
+            bool IWorldCombatTarget.IsBoss => true;
+            MonsterCombatRank IWorldCombatTarget.Rank => (Def != null && Def.IsPhaseFinalBoss) ? MonsterCombatRank.UniqueBoss : MonsterCombatRank.General;
+            bool IWorldCombatTarget.Alive { get => Director != null && Director.IsBossAlive(BossId); set { } }
+            float IWorldCombatTarget.Hp { get => Director != null && Director.IsBossAlive(BossId) ? 1f : 0f; set { } }
+            float IWorldCombatTarget.MaxHp => Def != null ? Def.MaxHp : 1f;
+            float IWorldCombatTarget.Defense => Def != null ? Def.Defense : 0f;
+            float IWorldCombatTarget.VisualHeightMeters => Def != null ? Def.ScaleMeters : 3.2f;
+            int IWorldCombatTarget.BossPhase { get => 1; set { } }
+            Vector3 IWorldCombatTarget.WorldPosition => (BossRoot != null && BossRoot.gameObject.activeInHierarchy) ? BossRoot.position : Pos;
+            Vector3 IWorldCombatTarget.HomePosition => (BossRoot != null && BossRoot.gameObject.activeInHierarchy) ? BossRoot.position : Pos;
+            Transform IWorldCombatTarget.Transform => (BossRoot != null && BossRoot.gameObject.activeInHierarchy) ? BossRoot : null;
+            List<ActiveStatusEffect> IWorldCombatTarget.Statuses => StatusList;
+
+            void IWorldCombatTarget.ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element, RelativeArc? attackArc)
+            {
+                if (Director == null || string.IsNullOrEmpty(BossId) || rawDamage <= 0) return;
+                if (!Director.IsBossAlive(BossId)) return;
+                Vector3 hitPos = (BossRoot != null && BossRoot.gameObject.activeInHierarchy) ? BossRoot.position : Pos;
+                Director.RegisterExternalDamage(BossId, rawDamage);
+                float height = Def != null ? Def.ScaleMeters : 3.2f;
+                Vector3 popPos = hitPos + Vector3.up * (height + 0.35f);
+                FloatingDamageNumberSystem.Spawn(popPos, rawDamage, FloatingDamageNumberSystem.ResolveKindFromHit(null, element), isCrit, attackArc: attackArc);
+                if (!string.IsNullOrEmpty(skillTag))
+                    FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.95f, 0, DamagePopupKind.Status, false, false, skillTag);
+            }
+
+            void IWorldCombatTarget.ResetBossEncounterState()
+            {
+                StatusList.Clear();
+            }
+        }
+
+        private static float ComputeHorizontalSurfaceDistance(Vector3 fromPos, Vector3 targetPos, float targetRadius)
+            => AutoCombatRules.SurfaceDistance(
+                new Vector2(fromPos.x, fromPos.z),
+                new Vector2(targetPos.x, targetPos.z),
+                Mathf.Max(0.45f, targetRadius));
+
+        private static float ComputeDriveBossHitRadius(DriveBossDef def)
+        {
+            float scaleMeters = (def != null && def.ScaleMeters > 0.5f) ? def.ScaleMeters : 3.2f;
+            return Mathf.Clamp(scaleMeters * 0.42f, 0.9f, 4.0f);
+        }
+
+        private static float ComputeDriveMonsterHitRadius(DriveMonsterDef def)
+        {
+            float scaleMeters = (def != null && def.ScaleMeters > 0.4f) ? def.ScaleMeters : 2.1f;
+            return Mathf.Clamp(scaleMeters * 0.44f, 0.65f, 3.0f);
+        }
+
+        private IWorldCombatTarget ResolveActiveSelectedCombatTarget()
+        {
+            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                return _selectedEnemy;
+            if (HasAliveSelectedDriveBoss()
+                && TryResolveDriveBossProxyById(_selectedDriveBossId, out var dbProxy, out _))
+                return dbProxy;
+            if (HasAliveSelectedDriveMonster()
+                && TryResolveDriveMonsterProxyById(_selectedDriveMonsterId, out var dmProxy, out _))
+                return dmProxy;
+            return null;
+        }
+
+        private bool TryAcquireBestAutoAttackTarget(UnifiedWorldCombatService svc, Vector3 heroPos, float maxDist)
+        {
+            if (maxDist <= 0f) return false;
+
+            CoracaoAnuEnemyRuntime bestLegacy = FindBestAutoAttackLegacyEnemy(svc, heroPos, maxDist);
+            float bestSurf = float.MaxValue;
+            string bestDbId = "";
+            string bestDmId = "";
+
+            if (bestLegacy != null && bestLegacy.Root != null)
+                bestSurf = ComputeHorizontalSurfaceDistance(heroPos, bestLegacy.Root.position, ResolveEnemyBodyRadius(bestLegacy));
+
+            if (TryFindBestDriveBossCandidate(svc, heroPos, maxDist, checkLos: true, out var dbProxy, out Vector3 dbPos))
+            {
+                float dbSurf = ComputeHorizontalSurfaceDistance(heroPos, dbPos, dbProxy.HitRadius);
+                if (dbSurf < bestSurf)
+                {
+                    bestLegacy = null;
+                    bestDbId = dbProxy.BossId;
+                    bestDmId = "";
+                    bestSurf = dbSurf;
+                }
+            }
+
+            if (TryFindBestDriveMonsterCandidate(svc, heroPos, maxDist, checkLos: true, out var dmProxy, out Vector3 dmPos))
+            {
+                float dmSurf = ComputeHorizontalSurfaceDistance(heroPos, dmPos, dmProxy.HitRadius);
+                if (dmSurf < bestSurf)
+                {
+                    bestLegacy = null;
+                    bestDbId = "";
+                    bestDmId = dmProxy.MonsterId;
+                    bestSurf = dmSurf;
+                }
+            }
+
+            if (bestLegacy != null)
+            {
+                _selectedEnemy = bestLegacy;
+                _selectedDriveBossId = "";
+                _selectedDriveMonsterId = "";
+                return true;
+            }
+            if (!string.IsNullOrEmpty(bestDbId))
+            {
+                _selectedEnemy = null;
+                _selectedDriveBossId = bestDbId;
+                _selectedDriveMonsterId = "";
+                return true;
+            }
+            if (!string.IsNullOrEmpty(bestDmId))
+            {
+                _selectedEnemy = null;
+                _selectedDriveBossId = "";
+                _selectedDriveMonsterId = bestDmId;
+                return true;
+            }
+            return false;
+        }
+
+        private void InitializeDriveBossDirector()
+        {
+            float ay = CoracaoAnuWorldData.SampleWalkableFloorY(DriveBossAnchorX, DriveBossAnchorZ, out _);
+            _driveBossDirector = DriveBossRuntimeDirector.EnsureForPhase(
+                DriveBossPhaseId.CoracaoAnu,
+                transform,
+                new Vector3(DriveBossAnchorX, ay, DriveBossAnchorZ),
+                p =>
+                {
+                    float y = CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                    return new Vector3(p.x, ok ? y : p.y, p.z);
+                },
+                () => _heroActor != null ? _heroActor.position : new Vector3(float.NaN, float.NaN, float.NaN),
+                ApplyDriveBossDamageToHero,
+                () => _isRewindingDeath ? 0f : ((_heroUnit != null && _heroUnit.MaxHp > 0) ? Mathf.Clamp01((float)_heroUnit.CurrentHp / _heroUnit.MaxHp) : 1f));
+        }
+
+        private void ApplyDriveBossDamageToHero(float rawDamage, string label)
+        {
+            if (float.IsNaN(rawDamage) || float.IsInfinity(rawDamage) || rawDamage <= 0f) return;
+            if (_heroUnit == null || _heroActor == null || _isRewindingDeath) return;
+            ApplyDamageToHero(Mathf.Max(1, Mathf.RoundToInt(rawDamage)), label, DamagePopupKind.IncomingEnemyDamage);
+        }
+
+        private Transform FindDriveBossTransform(string bossId)
+        {
+            if (_driveBossDirector == null || string.IsNullOrEmpty(bossId)) return null;
+            Transform roster = _driveBossDirector.transform.Find("DriveBosses_Roster");
+            if (roster == null) return null;
+            Transform bossTf = roster.Find("DB_Boss_" + bossId);
+            return (bossTf != null && bossTf.gameObject.activeInHierarchy) ? bossTf : null;
+        }
+
+        private bool TryResolveClickedDriveBoss(Transform hit, out string bossId, out Vector3 worldPos)
+        {
+            bossId = string.Empty;
+            worldPos = Vector3.zero;
+            if (hit == null || _driveBossDirector == null) return false;
+            Transform roster = _driveBossDirector.transform.Find("DriveBosses_Roster");
+            if (roster == null || !hit.IsChildOf(roster)) return false;
+
+            Transform bossTf = hit;
+            while (bossTf != null && bossTf.parent != roster)
+                bossTf = bossTf.parent;
+            if (bossTf == null || !bossTf.gameObject.activeInHierarchy) return false;
+
+            const string prefix = "DB_Boss_";
+            string objName = bossTf.name;
+            if (!objName.StartsWith(prefix, StringComparison.Ordinal) || objName.Length <= prefix.Length)
+                return false;
+
+            string parsedId = objName.Substring(prefix.Length);
+            if (!_driveBossDirector.IsBossAlive(parsedId)) return false;
+
+            bossId = parsedId;
+            worldPos = bossTf.position;
+            return true;
+        }
+
+        private void AppendAliveDriveBossTargets(List<IWorldCombatTarget> output)
+        {
+            if (output == null || _driveBossDirector == null) return;
+            IReadOnlyList<DriveBossDef> defs = DriveBossPackCatalog.GetBossesForPhase(DriveBossPhaseId.CoracaoAnu);
+            if (defs == null) return;
+            for (int i = 0; i < defs.Count; i++)
+            {
+                DriveBossDef def = defs[i];
+                if (def == null || string.IsNullOrEmpty(def.BossId)) continue;
+                if (!_driveBossDirector.IsBossAlive(def.BossId)) continue;
+                Transform bossTf = FindDriveBossTransform(def.BossId);
+                if (bossTf == null) continue;
+                output.Add(GetOrCreateDriveBossProxy(def.BossId, bossTf.position, ComputeDriveBossHitRadius(def), bossTf));
+            }
+        }
+
+        private bool TryResolveDriveBossProxyById(string bossId, out DriveBossCombatProxy proxy, out Vector3 worldPos)
+        {
+            proxy = null;
+            worldPos = Vector3.zero;
+            if (_driveBossDirector == null || string.IsNullOrEmpty(bossId)) return false;
+            if (!_driveBossDirector.IsBossAlive(bossId)) return false;
+            Transform bossTf = FindDriveBossTransform(bossId);
+            if (bossTf == null) return false;
+            DriveBossDef def = DriveBossPackCatalog.FindById(bossId);
+            worldPos = bossTf.position;
+            proxy = GetOrCreateDriveBossProxy(bossId, worldPos, ComputeDriveBossHitRadius(def), bossTf);
+            return true;
+        }
+
+        private DriveBossCombatProxy GetOrCreateDriveBossProxy(string bossId, Vector3 worldPos, float hitRadius, Transform bossRoot)
+        {
+            for (int i = 0; i < _driveBossProxies.Count; i++)
+            {
+                var existing = _driveBossProxies[i];
+                if (existing != null && string.Equals(existing.BossId, bossId, StringComparison.OrdinalIgnoreCase))
+                {
+                    existing.Director = _driveBossDirector;
+                    existing.Pos = worldPos;
+                    existing.HitRadius = hitRadius;
+                    existing.BossRoot = bossRoot;
+                    existing.IsEnglish = IsEnglish;
+                    return existing;
+                }
+            }
+            var proxy = new DriveBossCombatProxy
+            {
+                Director = _driveBossDirector,
+                BossId = bossId,
+                Def = DriveBossPackCatalog.FindById(bossId),
+                Pos = worldPos,
+                HitRadius = hitRadius,
+                BossRoot = bossRoot,
+                IsEnglish = IsEnglish
+            };
+            _driveBossProxies.Add(proxy);
+            return proxy;
+        }
+
+        private bool TryFindBestDriveBossCandidate(
+            UnifiedWorldCombatService svc,
+            Vector3 heroPos,
+            float maxRange,
+            bool checkLos,
+            out DriveBossCombatProxy proxy,
+            out Vector3 worldPos)
+        {
+            proxy = null;
+            worldPos = Vector3.zero;
+            if (_driveBossDirector == null || maxRange <= 0f) return false;
+            if (!_driveBossDirector.TryGetNearestAliveBoss(heroPos, maxRange + 4.0f, out string bossId, out Vector3 dbPos, out float hitRadius))
+                return false;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, dbPos.y))
+                return false;
+            if (ComputeHorizontalSurfaceDistance(heroPos, dbPos, hitRadius) > maxRange)
+                return false;
+
+            Transform bossTf = FindDriveBossTransform(bossId);
+            if (bossTf == null) return false;
+            if (checkLos && !CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, dbPos, _heroActor, bossTf))
+                return false;
+
+            proxy = GetOrCreateDriveBossProxy(bossId, dbPos, hitRadius, bossTf);
+            worldPos = dbPos;
+            return true;
+        }
+
+        private bool TryTickSelectedDriveBossAutoAttack(
+            UnifiedWorldCombatService svc,
+            float dt,
+            float attackRange,
+            ref Vector3 moveTargetPos,
+            ref bool hasMoveTarget)
+        {
+            if (svc == null || _heroActor == null || !HasAliveSelectedDriveBoss()) return false;
+            if (!TryResolveDriveBossProxyById(_selectedDriveBossId, out var dbProxy, out Vector3 dbPos))
+            {
+                _selectedDriveBossId = "";
+                svc.ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
+                return false;
+            }
+            Vector3 heroPos = _heroActor.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, dbPos.y)
+                || ComputeHorizontalSurfaceDistance(heroPos, dbPos, dbProxy.HitRadius) > AutoAttackToggleRules.LeashMeters)
+            {
+                _selectedDriveBossId = "";
+                svc.ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
+                return false;
+            }
+            return TickDriveTargetChaseOrAttack(svc, dbProxy, dbPos, dbProxy.HitRadius, dbProxy.BossRoot, dt, attackRange, ref moveTargetPos, ref hasMoveTarget, clearOnStuck: () => _selectedDriveBossId = "");
+        }
+
+        private bool TickDriveTargetChaseOrAttack(
+            UnifiedWorldCombatService svc,
+            IWorldCombatTarget target,
+            Vector3 targetPos,
+            float targetHitRadius,
+            Transform targetTf,
+            float dt,
+            float attackRange,
+            ref Vector3 moveTargetPos,
+            ref bool hasMoveTarget,
+            Action clearOnStuck)
+        {
+            Vector3 heroPos = _heroActor.position;
+            Vector3 toTarget = targetPos - heroPos;
+            toTarget.y = 0f;
+            float surfDist = ComputeHorizontalSurfaceDistance(heroPos, targetPos, targetHitRadius);
+            if (surfDist > attackRange)
+            {
+                if (svc.CheckPlanetAutoChaseStuck(target, dt, ref moveTargetPos, ref hasMoveTarget))
+                {
+                    clearOnStuck?.Invoke();
+                    return false;
+                }
+                Vector3 goal = targetPos;
+                if (targetTf != null && !CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, targetTf))
+                {
+                    Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                        heroPos,
+                        targetPos,
+                        lookaheadMeters: 2.5f,
+                        ref _autoChaseDetourSide,
+                        isPointBlocked: p =>
+                        {
+                            float py = CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                            return !ok || Mathf.Abs(py - _floorY) > 2.8f;
+                        },
+                        ignoreRootA: _heroActor,
+                        ignoreRootB: targetTf);
+                    if (detourDir.sqrMagnitude > 0.001f)
+                    {
+                        Vector3 cand = heroPos + detourDir * 2.5f;
+                        cand.y = CoracaoAnuWorldData.SampleWalkableFloorY(cand.x, cand.z, out _);
+                        goal = cand;
+                    }
+                }
+                svc.SetPlanetAutoMoveGoal(goal, ref moveTargetPos, ref hasMoveTarget);
+                return true;
+            }
+
+            svc.ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
+            if (toTarget.sqrMagnitude > 0.01f)
+                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toTarget.normalized, Vector3.up), 14f * dt);
+            if (svc.BasicAttackCooldown <= 0f)
+                svc.ExecuteBasicAttack(target);
+            return true;
+        }
+
+        private sealed class DriveMonsterCombatProxy : IWorldCombatTarget
+        {
+            public DriveMonsterFieldDirector Director;
+            public string MonsterId = "";
+            public DriveMonsterDef Def;
+            public Vector3 Pos;
+            public float HitRadius;
+            public Transform MonsterRoot;
+            public bool IsEnglish;
+            public readonly List<ActiveStatusEffect> StatusList = new List<ActiveStatusEffect>();
+
+            string IWorldCombatTarget.SpawnId => MonsterId;
+            string IWorldCombatTarget.SpeciesId => MonsterId;
+            string IWorldCombatTarget.DisplayName => Def != null ? Def.GetName(IsEnglish) : MonsterId;
+            int IWorldCombatTarget.Level => Def != null ? Def.Level : 1;
+            bool IWorldCombatTarget.IsMiniBoss => false;
+            bool IWorldCombatTarget.IsFinalBoss => false;
+            bool IWorldCombatTarget.IsBoss => false;
+            MonsterCombatRank IWorldCombatTarget.Rank => MonsterCombatRank.Soldier;
+            bool IWorldCombatTarget.Alive { get => Director != null && Director.IsMonsterAlive(MonsterId); set { } }
+            float IWorldCombatTarget.Hp { get => Director != null && Director.IsMonsterAlive(MonsterId) ? 1f : 0f; set { } }
+            float IWorldCombatTarget.MaxHp => Def != null ? Def.MaxHp : 1f;
+            float IWorldCombatTarget.Defense => Def != null ? Def.Defense : 0f;
+            float IWorldCombatTarget.VisualHeightMeters => Def != null ? Def.ScaleMeters : 2.1f;
+            int IWorldCombatTarget.BossPhase { get => 1; set { } }
+            Vector3 IWorldCombatTarget.WorldPosition => (MonsterRoot != null && MonsterRoot.gameObject.activeInHierarchy) ? MonsterRoot.position : Pos;
+            Vector3 IWorldCombatTarget.HomePosition => (MonsterRoot != null && MonsterRoot.gameObject.activeInHierarchy) ? MonsterRoot.position : Pos;
+            Transform IWorldCombatTarget.Transform => (MonsterRoot != null && MonsterRoot.gameObject.activeInHierarchy) ? MonsterRoot : null;
+            List<ActiveStatusEffect> IWorldCombatTarget.Statuses => StatusList;
+
+            void IWorldCombatTarget.ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element, RelativeArc? attackArc)
+            {
+                if (Director == null || string.IsNullOrEmpty(MonsterId) || rawDamage <= 0) return;
+                if (!Director.IsMonsterAlive(MonsterId)) return;
+                Vector3 hitPos = (MonsterRoot != null && MonsterRoot.gameObject.activeInHierarchy) ? MonsterRoot.position : Pos;
+                Director.RegisterExternalDamage(MonsterId, rawDamage);
+                float height = Def != null ? Def.ScaleMeters : 2.1f;
+                Vector3 popPos = hitPos + Vector3.up * (height + 0.35f);
+                FloatingDamageNumberSystem.Spawn(popPos, rawDamage, FloatingDamageNumberSystem.ResolveKindFromHit(null, element), isCrit, attackArc: attackArc);
+                if (!string.IsNullOrEmpty(skillTag))
+                    FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.95f, 0, DamagePopupKind.Status, false, false, skillTag);
+            }
+
+            void IWorldCombatTarget.ResetBossEncounterState()
+            {
+                StatusList.Clear();
+            }
+        }
+
+        private void InitializeDriveMonsterDirector()
+        {
+            float ay = CoracaoAnuWorldData.SampleWalkableFloorY(DriveMonsterAnchorX, DriveMonsterAnchorZ, out _);
+            _driveMonsterDirector = DriveMonsterFieldDirector.EnsureForPhase(
+                DriveBossPhaseId.CoracaoAnu,
+                transform,
+                new Vector3(DriveMonsterAnchorX, ay, DriveMonsterAnchorZ),
+                p =>
+                {
+                    float y = CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                    return new Vector3(p.x, ok ? y : p.y, p.z);
+                },
+                () => _heroActor != null ? _heroActor.position : new Vector3(float.NaN, float.NaN, float.NaN),
+                ApplyDriveMonsterDamageToHero,
+                () => _isRewindingDeath ? 0f : ((_heroUnit != null && _heroUnit.MaxHp > 0) ? Mathf.Clamp01((float)_heroUnit.CurrentHp / _heroUnit.MaxHp) : 1f));
+        }
+
+        private void ApplyDriveMonsterDamageToHero(float rawDamage, string label)
+        {
+            if (float.IsNaN(rawDamage) || float.IsInfinity(rawDamage) || rawDamage <= 0f) return;
+            if (_heroUnit == null || _heroActor == null || _isRewindingDeath) return;
+            ApplyDamageToHero(Mathf.Max(1, Mathf.RoundToInt(rawDamage)), label, DamagePopupKind.IncomingEnemyDamage);
+        }
+
+        private static bool TryExtractDriveMonsterIdFromSlotName(string slotName, out string monsterId)
+        {
+            monsterId = string.Empty;
+            const string prefix = "DM_Slot";
+            if (string.IsNullOrEmpty(slotName) || !slotName.StartsWith(prefix, StringComparison.Ordinal))
+                return false;
+            int digitsStart = prefix.Length;
+            int underscore = slotName.IndexOf('_', digitsStart);
+            if (underscore <= digitsStart || underscore + 1 >= slotName.Length)
+                return false;
+            for (int i = digitsStart; i < underscore; i++)
+            {
+                char c = slotName[i];
+                if (c < '0' || c > '9')
+                    return false;
+            }
+            monsterId = slotName.Substring(underscore + 1);
+            return !string.IsNullOrEmpty(monsterId);
+        }
+
+        private Transform FindDriveMonsterTransform(string monsterId)
+        {
+            if (_driveMonsterDirector == null || string.IsNullOrEmpty(monsterId)) return null;
+            Transform roster = _driveMonsterDirector.transform.Find("DriveMonsters_Roster");
+            if (roster == null) return null;
+            for (int i = roster.childCount - 1; i >= 0; i--)
+            {
+                Transform child = roster.GetChild(i);
+                if (child == null || !child.gameObject.activeInHierarchy) continue;
+                if (TryExtractDriveMonsterIdFromSlotName(child.name, out string parsedId)
+                    && string.Equals(parsedId, monsterId, StringComparison.OrdinalIgnoreCase))
+                    return child;
+            }
+            return null;
+        }
+
+        private bool TryResolveClickedDriveMonster(Transform hit, out string monsterId, out Vector3 worldPos)
+        {
+            monsterId = string.Empty;
+            worldPos = Vector3.zero;
+            if (hit == null || _driveMonsterDirector == null) return false;
+            Transform roster = _driveMonsterDirector.transform.Find("DriveMonsters_Roster");
+            if (roster == null || !hit.IsChildOf(roster)) return false;
+
+            Transform slotTf = hit;
+            while (slotTf != null && slotTf.parent != roster)
+                slotTf = slotTf.parent;
+            if (slotTf == null || !slotTf.gameObject.activeInHierarchy) return false;
+
+            if (!TryExtractDriveMonsterIdFromSlotName(slotTf.name, out string parsedId)) return false;
+            if (!_driveMonsterDirector.IsMonsterAlive(parsedId)) return false;
+
+            monsterId = parsedId;
+            worldPos = slotTf.position;
+            return true;
+        }
+
+        private void AppendAliveDriveMonsterTargets(List<IWorldCombatTarget> output)
+        {
+            if (output == null || _driveMonsterDirector == null) return;
+            IReadOnlyList<DriveMonsterDef> defs = DriveMonsterPackCatalog.GetMonstersForPhase(DriveBossPhaseId.CoracaoAnu);
+            if (defs == null) return;
+            for (int i = 0; i < defs.Count; i++)
+            {
+                DriveMonsterDef def = defs[i];
+                if (def == null || string.IsNullOrEmpty(def.MonsterId)) continue;
+                if (!_driveMonsterDirector.IsMonsterAlive(def.MonsterId)) continue;
+                Transform monsterTf = FindDriveMonsterTransform(def.MonsterId);
+                if (monsterTf == null) continue;
+                output.Add(GetOrCreateDriveMonsterProxy(def.MonsterId, monsterTf.position, ComputeDriveMonsterHitRadius(def), monsterTf));
+            }
+        }
+
+        private bool TryResolveDriveMonsterProxyById(string monsterId, out DriveMonsterCombatProxy proxy, out Vector3 worldPos)
+        {
+            proxy = null;
+            worldPos = Vector3.zero;
+            if (_driveMonsterDirector == null || string.IsNullOrEmpty(monsterId)) return false;
+            if (!_driveMonsterDirector.IsMonsterAlive(monsterId)) return false;
+            Transform monsterTf = FindDriveMonsterTransform(monsterId);
+            if (monsterTf == null) return false;
+            DriveMonsterDef def = DriveMonsterPackCatalog.FindById(monsterId);
+            worldPos = monsterTf.position;
+            proxy = GetOrCreateDriveMonsterProxy(monsterId, worldPos, ComputeDriveMonsterHitRadius(def), monsterTf);
+            return true;
+        }
+
+        private DriveMonsterCombatProxy GetOrCreateDriveMonsterProxy(string monsterId, Vector3 worldPos, float hitRadius, Transform monsterRoot)
+        {
+            for (int i = 0; i < _driveMonsterProxies.Count; i++)
+            {
+                var existing = _driveMonsterProxies[i];
+                if (existing != null && string.Equals(existing.MonsterId, monsterId, StringComparison.OrdinalIgnoreCase))
+                {
+                    existing.Director = _driveMonsterDirector;
+                    existing.Pos = worldPos;
+                    existing.HitRadius = hitRadius;
+                    existing.MonsterRoot = monsterRoot;
+                    existing.IsEnglish = IsEnglish;
+                    return existing;
+                }
+            }
+            var proxy = new DriveMonsterCombatProxy
+            {
+                Director = _driveMonsterDirector,
+                MonsterId = monsterId,
+                Def = DriveMonsterPackCatalog.FindById(monsterId),
+                Pos = worldPos,
+                HitRadius = hitRadius,
+                MonsterRoot = monsterRoot,
+                IsEnglish = IsEnglish
+            };
+            _driveMonsterProxies.Add(proxy);
+            return proxy;
+        }
+
+        private bool TryFindBestDriveMonsterCandidate(
+            UnifiedWorldCombatService svc,
+            Vector3 heroPos,
+            float maxRange,
+            bool checkLos,
+            out DriveMonsterCombatProxy proxy,
+            out Vector3 worldPos)
+        {
+            proxy = null;
+            worldPos = Vector3.zero;
+            if (_driveMonsterDirector == null || maxRange <= 0f) return false;
+            if (!_driveMonsterDirector.TryGetNearestAliveMonster(heroPos, maxRange + 4.0f, out string monsterId, out Vector3 dmPos, out float hitRadius))
+                return false;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, dmPos.y))
+                return false;
+            if (ComputeHorizontalSurfaceDistance(heroPos, dmPos, hitRadius) > maxRange)
+                return false;
+
+            Transform monsterTf = FindDriveMonsterTransform(monsterId);
+            if (monsterTf == null) return false;
+            if (checkLos && !CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, dmPos, _heroActor, monsterTf))
+                return false;
+
+            proxy = GetOrCreateDriveMonsterProxy(monsterId, dmPos, hitRadius, monsterTf);
+            worldPos = dmPos;
+            return true;
+        }
+
+        private bool TryTickSelectedDriveMonsterAutoAttack(
+            UnifiedWorldCombatService svc,
+            float dt,
+            float attackRange,
+            ref Vector3 moveTargetPos,
+            ref bool hasMoveTarget)
+        {
+            if (svc == null || _heroActor == null || !HasAliveSelectedDriveMonster()) return false;
+            if (!TryResolveDriveMonsterProxyById(_selectedDriveMonsterId, out var dmProxy, out Vector3 dmPos))
+            {
+                _selectedDriveMonsterId = "";
+                svc.ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
+                return false;
+            }
+            Vector3 heroPos = _heroActor.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, dmPos.y)
+                || ComputeHorizontalSurfaceDistance(heroPos, dmPos, dmProxy.HitRadius) > AutoAttackToggleRules.LeashMeters)
+            {
+                _selectedDriveMonsterId = "";
+                svc.ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
+                return false;
+            }
+            return TickDriveTargetChaseOrAttack(svc, dmProxy, dmPos, dmProxy.HitRadius, dmProxy.MonsterRoot, dt, attackRange, ref moveTargetPos, ref hasMoveTarget, clearOnStuck: () => _selectedDriveMonsterId = "");
         }
     }
 }

@@ -415,10 +415,207 @@ namespace PlanetDiscover.Core.Monsters
             return list;
         }
 
+        private static List<BestiaryMonsterEntry> _driveBossEntries;
+
+        /// <summary>
+        /// Entradas dedicadas dos 12 Drive Bosses (zips 110–121) construídas a partir de <see cref="DriveBossPackCatalog.AllBosses"/>,
+        /// sem alterar <see cref="AllMonsters"/>, <see cref="PlanetaryMonsterCodexEntries"/> nem <see cref="SpaceMonsterCodexEntries"/>.
+        /// </summary>
+        public static IReadOnlyList<BestiaryMonsterEntry> DriveBossCodexEntries
+        {
+            get
+            {
+                if (_driveBossEntries == null)
+                    _driveBossEntries = BuildDriveBossCodexEntries();
+                return _driveBossEntries;
+            }
+        }
+
+        public static BestiaryMonsterEntry GetDriveBossMonster(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            var list = DriveBossCodexEntries;
+            string clean = speciesId.Trim();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].SpeciesId, clean, StringComparison.OrdinalIgnoreCase))
+                    return list[i];
+            }
+            return null;
+        }
+
+        private static List<BestiaryMonsterEntry> BuildDriveBossCodexEntries()
+        {
+            var bosses = DriveBossPackCatalog.AllBosses;
+            var result = new List<BestiaryMonsterEntry>(bosses.Count);
+            for (int i = 0; i < bosses.Count; i++)
+            {
+                var def = bosses[i];
+                if (def == null) continue;
+
+                PlanetBiome biome;
+                ElementType strongEl;
+                ElementType weakEl;
+                MonsterTier mTier;
+                var drops = new List<MonsterDropEntry>();
+
+                switch (def.PhaseId)
+                {
+                    case DriveBossPhaseId.FerrumIX:
+                        biome = PlanetBiome.Volcanic;
+                        strongEl = ElementType.Fire;
+                        weakEl = ElementType.Water;
+                        mTier = MonsterTier.Tier4_Legendary;
+                        drops.Add(D("drop_magma", 0.95f, 1, 3, 2));
+                        drops.Add(D("ore_meteor", 0.85f, 1, 2, 3));
+                        drops.Add(D("pot_fury_t2", 0.55f, 1, 1, 3));
+                        drops.Add(D("eq_t3_hv_fortaleza", 0.28f, 1, 1, 3));
+                        drops.Add(D("ring_str_t3", 0.26f, 1, 1, 3));
+                        break;
+
+                    case DriveBossPhaseId.NoZero:
+                        biome = PlanetBiome.Crystalline;
+                        strongEl = ElementType.Cosmic;
+                        weakEl = ElementType.Lightning;
+                        mTier = MonsterTier.Tier4_Legendary;
+                        drops.Add(D("ore_crystal", 0.95f, 1, 3, 2));
+                        drops.Add(D("drop_void", 0.85f, 1, 2, 3));
+                        drops.Add(D("pot_arcane_t2", 0.55f, 1, 1, 3));
+                        drops.Add(D("eq_t3_lt_nebulosa", 0.28f, 1, 1, 3));
+                        drops.Add(D("ring_prot_t3", 0.26f, 1, 1, 3));
+                        break;
+
+                    case DriveBossPhaseId.MiragemDeVidro:
+                        biome = PlanetBiome.Arid;
+                        strongEl = ElementType.Light;
+                        weakEl = ElementType.Dark;
+                        mTier = MonsterTier.Tier5_UltraLegendary;
+                        drops.Add(D("drop_void", 0.95f, 1, 3, 3));
+                        drops.Add(D("ore_meteor", 0.85f, 1, 2, 3));
+                        drops.Add(D("pot_crit_t1", 0.58f, 1, 1, 3));
+                        drops.Add(D("eq_t4_md_equilibrio", 0.28f, 1, 1, 4));
+                        drops.Add(D("ring_int_t4", 0.26f, 1, 1, 4));
+                        break;
+
+                    case DriveBossPhaseId.SelvaVyr:
+                        biome = PlanetBiome.Temperate;
+                        strongEl = ElementType.Earth;
+                        weakEl = ElementType.Fire;
+                        mTier = MonsterTier.Tier5_UltraLegendary;
+                        drops.Add(D("drop_slime", 0.95f, 1, 3, 2));
+                        drops.Add(D("ore_crystal", 0.88f, 1, 2, 3));
+                        drops.Add(D("pot_panacea", 0.58f, 1, 2, 3));
+                        drops.Add(D("eq_t4_hv_santuario", 0.28f, 1, 1, 4));
+                        drops.Add(D("ring_dex_t4", 0.26f, 1, 1, 4));
+                        break;
+
+                    case DriveBossPhaseId.FendaDestrocos:
+                        biome = PlanetBiome.Crystalline;
+                        strongEl = ElementType.Cosmic;
+                        weakEl = ElementType.Lightning;
+                        mTier = MonsterTier.Tier6_UniqueCosmic;
+                        drops.Add(D("item_warp_fuel", 0.95f, 1, 3, 3));
+                        drops.Add(D("drop_void", 0.90f, 2, 3, 4));
+                        drops.Add(D("ore_meteor", 0.88f, 1, 2, 4));
+                        drops.Add(D("eq_t5_hv_monolito", 0.26f, 1, 1, 5));
+                        drops.Add(D("ring_str_t5", 0.24f, 1, 1, 5));
+                        break;
+
+                    case DriveBossPhaseId.EclipsePerpetuo:
+                        biome = PlanetBiome.Arid;
+                        strongEl = ElementType.Dark;
+                        weakEl = ElementType.Light;
+                        mTier = MonsterTier.Tier6_UniqueCosmic;
+                        drops.Add(D("drop_void", 0.95f, 2, 3, 4));
+                        drops.Add(D("pot_reflect_veil", 0.62f, 1, 2, 5));
+                        drops.Add(D("eq_t5_md_infinito", 0.26f, 1, 1, 5));
+                        drops.Add(D("ring_int_t5", 0.24f, 1, 1, 5));
+                        drops.Add(D("eq_t6_lt_luz_zero", 0.18f, 1, 1, 6));
+                        break;
+
+                    case DriveBossPhaseId.MarDeNevoa:
+                        biome = PlanetBiome.Oceanic;
+                        strongEl = ElementType.Lightning;
+                        weakEl = ElementType.Earth;
+                        mTier = MonsterTier.Tier6_UniqueCosmic;
+                        drops.Add(D("ore_crystal", 0.98f, 2, 4, 4));
+                        drops.Add(D("drop_void", 0.94f, 2, 3, 4));
+                        drops.Add(D("pot_mana_rare", 0.62f, 1, 2, 5));
+                        drops.Add(D("eq_t5_md_infinito", 0.26f, 1, 1, 5));
+                        drops.Add(D("ring_prot_t6", 0.20f, 1, 1, 6));
+                        break;
+
+                    case DriveBossPhaseId.CoracaoAnu:
+                    default:
+                        biome = PlanetBiome.Crystalline;
+                        strongEl = ElementType.Cosmic;
+                        weakEl = ElementType.Light;
+                        mTier = MonsterTier.Tier6_UniqueCosmic;
+                        drops.Add(D("ore_crystal", 1.00f, 2, 4, 4));
+                        drops.Add(D("drop_void", 0.95f, 2, 4, 4));
+                        drops.Add(D("pot_supreme_anu", def.IsPhaseFinalBoss ? 0.85f : 0.45f, 1, def.IsPhaseFinalBoss ? 2 : 1, 5));
+                        drops.Add(D("eq_t6_md_borboleta", def.IsPhaseFinalBoss ? 0.25f : 0.14f, 1, 1, 6));
+                        drops.Add(D("ring_prot_t6", def.IsPhaseFinalBoss ? 0.22f : 0.14f, 1, 1, 6));
+                        break;
+                }
+
+                bool isCaster = string.Equals(def.BossId, DriveBossPackCatalog.IdArautoRunico, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(def.BossId, DriveBossPackCatalog.IdOraculoOpala, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(def.BossId, DriveBossPackCatalog.IdArquitetoSoberano, StringComparison.OrdinalIgnoreCase);
+
+                result.Add(new BestiaryMonsterEntry
+                {
+                    SpeciesId = def.BossId,
+                    Name = def.NameBr,
+                    PlanetId = def.PhasePlanetId,
+                    PlanetDisplayName = def.PhaseLabel,
+                    Biome = biome,
+                    MinLevel = def.Level,
+                    MaxLevel = def.Level,
+                    Tier = mTier,
+                    Rank = MonsterCombatRank.UniqueBoss,
+                    IsBoss = true,
+                    ModelAssetId = def.BossId,
+                    Behavior = isCaster ? MonsterBehaviorType.Artillery : MonsterBehaviorType.Aggressive,
+                    StrongElement = strongEl,
+                    WeakElement = weakEl,
+                    HabitatNote = $"{def.PhaseLabel} · {def.TitleBr}",
+                    PortraitResourcePath = def.PortraitResourcePath,
+                    Concept3DResourcePath = def.PortraitResourcePath,
+                    Drops = drops,
+                    Skills = ConvertDriveBossSkills(def.Skills)
+                });
+            }
+            return result;
+        }
+
+        private static List<BestiarySkillEntry> ConvertDriveBossSkills(IReadOnlyList<DriveBossSkillDef> skills)
+        {
+            var list = new List<BestiarySkillEntry>();
+            if (skills == null) return list;
+            for (int i = 0; i < skills.Count; i++)
+            {
+                var sk = skills[i];
+                if (sk == null) continue;
+                list.Add(new BestiarySkillEntry
+                {
+                    SkillId = sk.SkillId,
+                    Name = sk.NameBr,
+                    CooldownSec = sk.CooldownSec,
+                    CastTimeSec = sk.CastTimeSec,
+                    CounterplayHint = sk.CounterplayHintBr,
+                    IconResourcePath = sk.IconResourcePath,
+                    IsUltimate = sk.IsUltimate,
+                    PrimaryHex = sk.PrimaryHex
+                });
+            }
+            return list;
+        }
+
         private static List<BestiaryMonsterEntry> _allCodexEntries;
 
         /// <summary>
-        /// União deduplicada de todo o Códice exibível na UI (AllMonsters + Strategic Mini-Bosses + Planetários AAA + Espaciais AAA).
+        /// União deduplicada de todo o Códice exibível na UI (AllMonsters + Strategic Mini-Bosses + Planetários AAA + Espaciais AAA + Drive Bosses).
         /// Mantém <see cref="AllMonsters"/> inalterado para compatibilidade com testes e regras de planetas.
         /// </summary>
         public static IReadOnlyList<BestiaryMonsterEntry> AllCodexEntries
@@ -428,7 +625,7 @@ namespace PlanetDiscover.Core.Monsters
                 EnsureInitialized();
                 if (_allCodexEntries == null)
                 {
-                    var list = new List<BestiaryMonsterEntry>(_entries.Count + 80);
+                    var list = new List<BestiaryMonsterEntry>(_entries.Count + 96);
                     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                     void AppendUnique(IReadOnlyList<BestiaryMonsterEntry> source)
@@ -447,20 +644,22 @@ namespace PlanetDiscover.Core.Monsters
                     AppendUnique(StrategicMiniBossCodexEntries);
                     AppendUnique(PlanetaryMonsterCodexEntries);
                     AppendUnique(SpaceMonsterCodexEntries);
+                    AppendUnique(DriveBossCodexEntries);
                     _allCodexEntries = list;
                 }
                 return _allCodexEntries;
             }
         }
 
-        /// <summary>Busca uma criatura em todo o códice (clássicos, aliases, mini-bosses estratégicos, planetários e espaciais).</summary>
+        /// <summary>Busca uma criatura em todo o códice (clássicos, aliases, mini-bosses estratégicos, planetários, espaciais e drive bosses).</summary>
         public static BestiaryMonsterEntry GetCodexEntry(string speciesId)
         {
             if (string.IsNullOrWhiteSpace(speciesId)) return null;
             return GetMonster(speciesId)
                 ?? GetStrategicMiniBossMonster(speciesId)
                 ?? GetPlanetaryMonster(speciesId)
-                ?? GetSpaceMonster(speciesId);
+                ?? GetSpaceMonster(speciesId)
+                ?? GetDriveBossMonster(speciesId);
         }
 
         public static IReadOnlyList<BestiarySkillEntry> GetSkillsForSpecies(string speciesId)
@@ -496,6 +695,10 @@ namespace PlanetDiscover.Core.Monsters
             var mb = StrategicMiniBossCatalog.GetBySpeciesId(clean);
             if (mb?.Species != null && !string.IsNullOrWhiteSpace(mb.Species.PortraitResourcePath))
                 return mb.Species.PortraitResourcePath;
+
+            var db = DriveBossPackCatalog.FindById(clean);
+            if (db != null && !string.IsNullOrWhiteSpace(db.PortraitResourcePath))
+                return db.PortraitResourcePath;
 
             return null;
         }
