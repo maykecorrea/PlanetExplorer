@@ -149,5 +149,130 @@ namespace PlanetDiscover.Tests.EditMode
                 if (charge != null) Object.DestroyImmediate(charge.gameObject);
             }
         }
+
+        [Test]
+        public void EnemyAggroPriority_ExtraAllyThreeTargetOverloads_AndTwoTargetBackCompat()
+        {
+            Assert.AreEqual(0, (int)EnemyPriorityTargetKind.None);
+            Assert.AreEqual(1, (int)EnemyPriorityTargetKind.Hero);
+            Assert.AreEqual(2, (int)EnemyPriorityTargetKind.Partner);
+            Assert.AreEqual(3, (int)EnemyPriorityTargetKind.ExtraAlly);
+
+            // Priority 1: ExtraAlly as recent alive attacker wins even when Hero/Partner are closer
+            Assert.AreEqual(EnemyPriorityTargetKind.ExtraAlly, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.ExtraAlly, 4.5f,
+                heroAlive: true, heroDistance: 1.5f,
+                partnerAlive: true, partnerDistance: 2.0f,
+                extraAllyAlive: true, extraAllyDistance: 12.0f));
+
+            // Priority 1 symmetry: Hero or Partner as recent alive attacker still beats closer ExtraAlly
+            Assert.AreEqual(EnemyPriorityTargetKind.Partner, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.Partner, 3.0f,
+                heroAlive: true, heroDistance: 9.0f,
+                partnerAlive: true, partnerDistance: 10.0f,
+                extraAllyAlive: true, extraAllyDistance: 1.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.Hero, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.Hero, 3.0f,
+                heroAlive: true, heroDistance: 11.0f,
+                partnerAlive: true, partnerDistance: 2.5f,
+                extraAllyAlive: true, extraAllyDistance: 1.2f));
+
+            // Priority 2: closest living ExtraAlly wins when no active recent attacker
+            Assert.AreEqual(EnemyPriorityTargetKind.ExtraAlly, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.None, 0f,
+                heroAlive: true, heroDistance: 8.0f,
+                partnerAlive: true, partnerDistance: 5.0f,
+                extraAllyAlive: true, extraAllyDistance: 2.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.ExtraAlly, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.ExtraAlly, 0f,
+                heroAlive: true, heroDistance: 8.0f,
+                partnerAlive: true, partnerDistance: 5.0f,
+                extraAllyAlive: true, extraAllyDistance: 2.0f));
+
+            // Fallback when ExtraAlly is downed or distant: falls back cleanly to Hero or Partner
+            Assert.AreEqual(EnemyPriorityTargetKind.Hero, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.ExtraAlly, 5.0f,
+                heroAlive: true, heroDistance: 3.0f,
+                partnerAlive: true, partnerDistance: 6.0f,
+                extraAllyAlive: false, extraAllyDistance: 0.5f));
+            Assert.AreEqual(EnemyPriorityTargetKind.Partner, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.None, 0f,
+                heroAlive: true, heroDistance: 7.5f,
+                partnerAlive: true, partnerDistance: 2.5f,
+                extraAllyAlive: true, extraAllyDistance: 24.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.ExtraAlly, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.None, 0f,
+                heroAlive: false, heroDistance: 1.0f,
+                partnerAlive: false, partnerDistance: 1.0f,
+                extraAllyAlive: true, extraAllyDistance: 15.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.None, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.ExtraAlly, 5.0f,
+                heroAlive: false, heroDistance: 1.0f,
+                partnerAlive: false, partnerDistance: 1.0f,
+                extraAllyAlive: false, extraAllyDistance: 1.0f));
+
+            // 3-target SelectClosestLivingTarget overloads
+            Assert.AreEqual(EnemyPriorityTargetKind.ExtraAlly, EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroAlive: true, heroDistance: 6.0f,
+                partnerAlive: true, partnerDistance: 4.0f,
+                extraAllyAlive: true, extraAllyDistance: 1.8f));
+            Assert.AreEqual(EnemyPriorityTargetKind.Partner, EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroAlive: true, heroDistance: 6.0f,
+                partnerAlive: true, partnerDistance: 3.2f,
+                extraAllyAlive: false, extraAllyDistance: 0.4f));
+            Assert.AreEqual(EnemyPriorityTargetKind.Hero, EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroAlive: true, heroDistance: 2.2f,
+                partnerAlive: true, partnerDistance: 5.0f,
+                extraAllyAlive: true, extraAllyDistance: 22.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.ExtraAlly, EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroAlive: false, heroDistance: 1.0f,
+                partnerAlive: false, partnerDistance: 1.0f,
+                extraAllyAlive: true, extraAllyDistance: 9.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.None, EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroAlive: false, heroDistance: 1.0f,
+                partnerAlive: false, partnerDistance: 1.0f,
+                extraAllyAlive: false, extraAllyDistance: 1.0f));
+
+            // Backwards-compatibility of legacy 2-target overloads
+            Assert.AreEqual(EnemyPriorityTargetKind.Partner, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.Partner, 3.0f,
+                heroAlive: true, heroDistance: 1.5f,
+                partnerAlive: true, partnerDistance: 8.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.Hero, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.Hero, 3.0f,
+                heroAlive: true, heroDistance: 8.0f,
+                partnerAlive: true, partnerDistance: 1.5f));
+            Assert.AreEqual(EnemyPriorityTargetKind.Partner, EnemyAggroPriorityRules.SelectCombatTarget(
+                EnemyPriorityTargetKind.ExtraAlly, 3.0f,
+                heroAlive: true, heroDistance: 7.0f,
+                partnerAlive: true, partnerDistance: 2.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.Hero, EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroAlive: true, heroDistance: 3.0f,
+                partnerAlive: true, partnerDistance: 8.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.Partner, EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroAlive: true, heroDistance: 8.0f,
+                partnerAlive: true, partnerDistance: 3.0f));
+            Assert.AreEqual(EnemyPriorityTargetKind.None, EnemyAggroPriorityRules.SelectClosestLivingTarget(
+                heroAlive: false, heroDistance: 1.0f,
+                partnerAlive: false, partnerDistance: 1.0f));
+        }
+
+        [Test]
+        public void EnemyRespawnRules_ClearanceForRadius_ScalesWithLargeBodyRadius()
+        {
+            float smallClearance = EnemyRespawnRules.ClearanceForRadius(0.45f);
+            float generalClearance = EnemyRespawnRules.ClearanceForRadius(1.10f);
+            float alphaClearance = EnemyRespawnRules.ClearanceForRadius(1.45f);
+
+            Assert.Greater(alphaClearance, smallClearance);
+            Assert.Greater(generalClearance, smallClearance);
+            Assert.Greater(alphaClearance, generalClearance);
+
+            Assert.AreEqual(EnemyRespawnRules.SpawnClearanceMeters, smallClearance, 1e-5f);
+            Assert.AreEqual(1.45f, generalClearance, 1e-5f);
+            Assert.AreEqual(1.80f, alphaClearance, 1e-5f);
+            Assert.AreEqual(EnemyRespawnRules.SpawnClearanceMeters, EnemyRespawnRules.ClearanceForRadius(float.NaN), 1e-5f);
+            Assert.AreEqual(EnemyRespawnRules.SpawnClearanceMeters, EnemyRespawnRules.ClearanceForRadius(-1.5f), 1e-5f);
+        }
     }
 }

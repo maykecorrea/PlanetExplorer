@@ -240,5 +240,66 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(clip, "guarda dos humanoides (Pro Melee Axe standing idle)");
             Assert.IsTrue(clip.isLooping || clip.length > 0.5f);
         }
+
+        [Test]
+        public void VisionProbeHeights_KeepsWaistProbeAt072_AndClampsTallMonsterEyeHeight()
+        {
+            Assert.AreEqual(0.72f, MonsterPerceptionRules.WaistObstacleProbeHeightMeters, 1e-5f);
+
+            // Besouro Alfa height (3.25m): waist stays at 0.72m while eye probe is clamped to [0.85, 1.75]m
+            // so tall monsters do not look straight over medium-height arena pillars.
+            MonsterPerceptionRules.ComputeVisionProbeHeights(3.25f, out float alfaWaistY, out float alfaEyeY);
+            Assert.AreEqual(0.72f, alfaWaistY, 1e-5f);
+            Assert.AreEqual(1.75f, alfaEyeY, 1e-5f);
+            Assert.Greater(alfaEyeY, alfaWaistY);
+
+            // Standard humanoid (1.80m -> 1.44m eye) stays unclipped within [0.85, 1.75]m
+            MonsterPerceptionRules.ComputeVisionProbeHeights(1.80f, out float midWaistY, out float midEyeY);
+            Assert.AreEqual(0.72f, midWaistY, 1e-5f);
+            Assert.AreEqual(1.44f, midEyeY, 1e-5f);
+
+            // Short or NaN heights clamp cleanly to lower bound 0.85m while waist remains 0.72m
+            MonsterPerceptionRules.ComputeVisionProbeHeights(0.50f, out float lowWaistY, out float lowEyeY);
+            Assert.AreEqual(0.72f, lowWaistY, 1e-5f);
+            Assert.AreEqual(0.85f, lowEyeY, 1e-5f);
+
+            MonsterPerceptionRules.ComputeVisionProbeHeights(float.NaN, out float nanWaistY, out float nanEyeY);
+            Assert.AreEqual(0.72f, nanWaistY, 1e-5f);
+            Assert.AreEqual(0.85f, nanEyeY, 1e-5f);
+        }
+
+        [Test]
+        public void DirectChaseVisibility_RequiresBothPerceptionAndClearBodyLineOfSight()
+        {
+            // Wall or waist prop occluding body must prevent phantom proximity aggro
+            Assert.IsFalse(MonsterPerceptionRules.ResolveDirectChaseVisibility(inProximity: true, coneSees: true, hasBodyClearLoS: false));
+            Assert.IsFalse(MonsterPerceptionRules.ResolveDirectChaseVisibility(inProximity: true, coneSees: false, hasBodyClearLoS: false));
+            Assert.IsFalse(MonsterPerceptionRules.ResolveDirectChaseVisibility(inProximity: false, coneSees: true, hasBodyClearLoS: false));
+            Assert.IsFalse(MonsterPerceptionRules.ResolveDirectChaseVisibility(inProximity: false, coneSees: false, hasBodyClearLoS: true));
+            Assert.IsFalse(MonsterPerceptionRules.ResolveDirectChaseVisibility(inProximity: false, coneSees: false, hasBodyClearLoS: false));
+
+            // Clear body LoS combined with proximity or sight cone allows direct chase visibility
+            Assert.IsTrue(MonsterPerceptionRules.ResolveDirectChaseVisibility(inProximity: true, coneSees: true, hasBodyClearLoS: true));
+            Assert.IsTrue(MonsterPerceptionRules.ResolveDirectChaseVisibility(inProximity: true, coneSees: false, hasBodyClearLoS: true));
+            Assert.IsTrue(MonsterPerceptionRules.ResolveDirectChaseVisibility(inProximity: false, coneSees: true, hasBodyClearLoS: true));
+        }
+
+        [Test]
+        public void ShouldLungeSafe_RejectsBlockedBodySweepInsideTrigger_AndAllowsClearCorridor()
+        {
+            Assert.AreEqual(0.82f, MonsterAggressionRules.LungeSafeBodyRadiusFactor, 1e-5f);
+
+            // Inside LungeTriggerMeters (3.5m > 2.2m attackRange) with ready cooldowns:
+            Assert.IsTrue(MonsterAggressionRules.ShouldLunge(3.5f, 2.2f, 0f, 0f));
+            Assert.IsFalse(MonsterAggressionRules.ShouldLungeSafe(3.5f, 2.2f, 0f, 0f, hasBodyClearLunge: false));
+            Assert.IsTrue(MonsterAggressionRules.ShouldLungeSafe(3.5f, 2.2f, 0f, 0f, hasBodyClearLunge: true));
+
+            // Even in open corridor, lunge cooldown, attack cooldown slack, and distance bounds apply
+            Assert.IsFalse(MonsterAggressionRules.ShouldLungeSafe(3.5f, 2.2f, 0f, 0.5f, hasBodyClearLunge: true));
+            Assert.IsFalse(MonsterAggressionRules.ShouldLungeSafe(3.5f, 2.2f, MonsterAggressionRules.LungeCdSlackSeconds + 0.05f, 0f, hasBodyClearLunge: true));
+            Assert.IsTrue(MonsterAggressionRules.ShouldLungeSafe(3.5f, 2.2f, MonsterAggressionRules.LungeCdSlackSeconds, 0f, hasBodyClearLunge: true));
+            Assert.IsFalse(MonsterAggressionRules.ShouldLungeSafe(1.9f, 2.2f, 0f, 0f, hasBodyClearLunge: true));
+            Assert.IsFalse(MonsterAggressionRules.ShouldLungeSafe(MonsterAggressionRules.LungeTriggerMeters + 0.25f, 2.2f, 0f, 0f, hasBodyClearLunge: true));
+        }
     }
 }
