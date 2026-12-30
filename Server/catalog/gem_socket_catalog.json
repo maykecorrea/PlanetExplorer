@@ -937,6 +937,18 @@
             "unique": false
         },
         {
+            "id": "bot_t2_lt_falcao",
+            "slot": "Feet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "bot_t2_md_vanguarda",
+            "slot": "Feet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
             "id": "bot_t3_botas_antigrav",
             "slot": "Feet",
             "gemSlots": 2,
@@ -962,6 +974,24 @@
         },
         {
             "id": "cal_t2_grevas_obsidiana",
+            "slot": "LegShinKnee",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "cal_t2_hv_colosso",
+            "slot": "LegShinKnee",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "cal_t2_lt_falcao",
+            "slot": "LegShinKnee",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "cal_t2_md_vanguarda",
             "slot": "LegShinKnee",
             "gemSlots": 1,
             "unique": false
@@ -1022,6 +1052,18 @@
         },
         {
             "id": "elm_t2_elmo_prismático",
+            "slot": "Headpiece",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "elm_t2_lt_falcao",
+            "slot": "Headpiece",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "elm_t2_md_vanguarda",
             "slot": "Headpiece",
             "gemSlots": 1,
             "unique": false
@@ -1095,6 +1137,12 @@
         {
             "id": "eq_dual_pistols",
             "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "eq_escudo_do_destino",
+            "slot": "Shield",
             "gemSlots": 2,
             "unique": false
         },
@@ -1363,6 +1411,18 @@
             "unique": false
         },
         {
+            "id": "esc_2m_t5_monolito_runico",
+            "slot": "Shield",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "esc_t2_casco_tartaruga_viva",
+            "slot": "Shield",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
             "id": "esc_t2_escudo_safira",
             "slot": "Shield",
             "gemSlots": 1,
@@ -1375,9 +1435,27 @@
             "unique": false
         },
         {
+            "id": "esc_t3_olho_observador",
+            "slot": "Shield",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
             "id": "esc_t4_muralha_solar",
             "slot": "Shield",
             "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "esc_t4_sarcofago_farao",
+            "slot": "Shield",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "esc_t5_baluarte_cranio_abissal",
+            "slot": "Shield",
+            "gemSlots": 4,
             "unique": false
         },
         {
@@ -1387,7 +1465,19 @@
             "unique": false
         },
         {
+            "id": "luv_t2_lt_falcao",
+            "slot": "Gloves",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
             "id": "luv_t2_manoplas_titanio",
+            "slot": "Gloves",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "luv_t2_md_vanguarda",
             "slot": "Gloves",
             "gemSlots": 1,
             "unique": false
@@ -1489,6 +1579,42 @@
             "unique": false
         },
         {
+            "id": "neck_alq_cryo_catalyst_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_cryo_catalyst_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_cryo_catalyst_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_cryo_catalyst_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_cryo_catalyst_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_cryo_catalyst_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_alq_defib_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -1561,6 +1687,42 @@
             "unique": false
         },
         {
+            "id": "neck_alq_mutagen_geyser_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_mutagen_geyser_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_mutagen_geyser_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_mutagen_geyser_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_mutagen_geyser_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_alq_mutagen_geyser_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_alq_nanosoro_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -1628,6 +1790,42 @@
         },
         {
             "id": "neck_alq_panacea_nova_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_convergencia_prismatica_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_convergencia_prismatica_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_convergencia_prismatica_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_convergencia_prismatica_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_convergencia_prismatica_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_convergencia_prismatica_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -1885,6 +2083,42 @@
             "unique": false
         },
         {
+            "id": "neck_anu_singularidade_soberana_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_singularidade_soberana_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_singularidade_soberana_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_singularidade_soberana_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_singularidade_soberana_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_anu_singularidade_soberana_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_anu_terceiro_olho_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -1916,6 +2150,42 @@
         },
         {
             "id": "neck_anu_terceiro_olho_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_arc_antimatter_collapse_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_arc_antimatter_collapse_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_arc_antimatter_collapse_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_arc_antimatter_collapse_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_arc_antimatter_collapse_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_arc_antimatter_collapse_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -2317,6 +2587,42 @@
             "unique": false
         },
         {
+            "id": "neck_ati_orbital_rail_prism_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_orbital_rail_prism_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_orbital_rail_prism_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_orbital_rail_prism_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_orbital_rail_prism_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_orbital_rail_prism_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_ati_photon_rain_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -2389,6 +2695,42 @@
             "unique": false
         },
         {
+            "id": "neck_ati_ricochet_salvo_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_ricochet_salvo_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_ricochet_salvo_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_ricochet_salvo_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_ricochet_salvo_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ati_ricochet_salvo_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_cav_abis_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -2420,6 +2762,42 @@
         },
         {
             "id": "neck_cav_abis_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_abyssal_crescent_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_abyssal_crescent_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_abyssal_crescent_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_abyssal_crescent_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_abyssal_crescent_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_abyssal_crescent_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -2605,6 +2983,42 @@
             "unique": false
         },
         {
+            "id": "neck_cav_singularity_fold_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_singularity_fold_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_singularity_fold_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_singularity_fold_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_singularity_fold_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_cav_singularity_fold_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_cro_float_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -2636,6 +3050,42 @@
         },
         {
             "id": "neck_cro_float_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_gravity_inversion_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_gravity_inversion_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_gravity_inversion_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_gravity_inversion_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_gravity_inversion_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_gravity_inversion_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -2821,6 +3271,42 @@
             "unique": false
         },
         {
+            "id": "neck_cro_time_barrier_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_time_barrier_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_time_barrier_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_time_barrier_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_time_barrier_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_cro_time_barrier_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_emi_alpha_sleep_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -2888,6 +3374,42 @@
         },
         {
             "id": "neck_emi_attune_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_harmonic_decree_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_harmonic_decree_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_harmonic_decree_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_harmonic_decree_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_harmonic_decree_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_harmonic_decree_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -3001,6 +3523,42 @@
             "unique": false
         },
         {
+            "id": "neck_emi_sovereign_aegis_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_sovereign_aegis_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_sovereign_aegis_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_sovereign_aegis_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_sovereign_aegis_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_emi_sovereign_aegis_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_emi_verdict_doom_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -3104,6 +3662,42 @@
         },
         {
             "id": "neck_esp_phase_barrage_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_phase_decoy_slash_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_phase_decoy_slash_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_phase_decoy_slash_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_phase_decoy_slash_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_phase_decoy_slash_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_phase_decoy_slash_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -3248,6 +3842,294 @@
         },
         {
             "id": "neck_esp_venom_blade_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_wormhole_ambush_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_wormhole_ambush_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_wormhole_ambush_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_wormhole_ambush_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_wormhole_ambush_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_esp_wormhole_ambush_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_campo_estase_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_campo_estase_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_campo_estase_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_campo_estase_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_campo_estase_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_campo_estase_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_dobra_realidade_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_dobra_realidade_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_dobra_realidade_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_dobra_realidade_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_dobra_realidade_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_dobra_realidade_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_fratura_espaco_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_fratura_espaco_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_fratura_espaco_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_fratura_espaco_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_fratura_espaco_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_fratura_espaco_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_juizo_eternidade_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_juizo_eternidade_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_juizo_eternidade_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_juizo_eternidade_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_juizo_eternidade_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_juizo_eternidade_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_lamina_cronos_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_lamina_cronos_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_lamina_cronos_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_lamina_cronos_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_lamina_cronos_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_lamina_cronos_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_pulso_aceleracao_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_pulso_aceleracao_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_pulso_aceleracao_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_pulso_aceleracao_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_pulso_aceleracao_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_pulso_aceleracao_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_reversao_quantica_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_reversao_quantica_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_reversao_quantica_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_reversao_quantica_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_reversao_quantica_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ete_reversao_quantica_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -3433,6 +4315,42 @@
             "unique": false
         },
         {
+            "id": "neck_hol_hardlight_bulwark_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_hardlight_bulwark_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_hardlight_bulwark_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_hardlight_bulwark_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_hardlight_bulwark_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_hardlight_bulwark_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_hol_mimic_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -3572,6 +4490,42 @@
         },
         {
             "id": "neck_hol_prism_beam_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_prism_refraction_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_prism_refraction_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_prism_refraction_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_prism_refraction_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_prism_refraction_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_hol_prism_refraction_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -3901,6 +4855,42 @@
             "unique": false
         },
         {
+            "id": "neck_lan_hypervelocity_lance_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_hypervelocity_lance_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_hypervelocity_lance_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_hypervelocity_lance_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_hypervelocity_lance_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_hypervelocity_lance_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_lan_low_jump_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -4081,6 +5071,42 @@
             "unique": false
         },
         {
+            "id": "neck_lan_sonic_dive_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_sonic_dive_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_sonic_dive_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_sonic_dive_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_sonic_dive_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_lan_sonic_dive_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_lan_thrust_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -4225,6 +5251,42 @@
             "unique": false
         },
         {
+            "id": "neck_leg_bal_sky_broadside_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_sky_broadside_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_sky_broadside_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_sky_broadside_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_sky_broadside_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_sky_broadside_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_leg_bal_star_salvo_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -4256,6 +5318,42 @@
         },
         {
             "id": "neck_leg_bal_star_salvo_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_tidal_grapeshot_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_tidal_grapeshot_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_tidal_grapeshot_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_tidal_grapeshot_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_tidal_grapeshot_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_bal_tidal_grapeshot_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -4333,6 +5431,42 @@
             "unique": false
         },
         {
+            "id": "neck_leg_beo_hex_nullifier_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_hex_nullifier_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_hex_nullifier_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_hex_nullifier_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_hex_nullifier_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_hex_nullifier_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_leg_beo_petrify_blade_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -4400,6 +5534,42 @@
         },
         {
             "id": "neck_leg_beo_shock_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_void_verdict_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_void_verdict_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_void_verdict_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_void_verdict_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_void_verdict_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_beo_void_verdict_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -4549,6 +5719,78 @@
             "unique": false
         },
         {
+            "id": "neck_leg_cld_portal_finisher_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_portal_finisher_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_portal_finisher_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_portal_finisher_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_portal_finisher_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_portal_finisher_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_sonic_climhazzard_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_sonic_climhazzard_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_sonic_climhazzard_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_sonic_climhazzard_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_sonic_climhazzard_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_cld_sonic_climhazzard_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_leg_gem_abissal_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -4580,6 +5822,42 @@
         },
         {
             "id": "neck_leg_gem_abissal_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_antimatter_twin_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_antimatter_twin_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_antimatter_twin_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_antimatter_twin_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_antimatter_twin_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_antimatter_twin_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -4693,6 +5971,42 @@
             "unique": false
         },
         {
+            "id": "neck_leg_gem_prism_harmony_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_prism_harmony_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_prism_harmony_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_prism_harmony_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_prism_harmony_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_gem_prism_harmony_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_leg_mel_break_armor_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -4796,6 +6110,78 @@
         },
         {
             "id": "neck_leg_mel_break_weapon_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_cryo_fracture_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_cryo_fracture_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_cryo_fracture_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_cryo_fracture_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_cryo_fracture_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_cryo_fracture_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_gravity_crush_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_gravity_crush_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_gravity_crush_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_gravity_crush_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_gravity_crush_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mel_gravity_crush_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -4945,6 +6331,42 @@
             "unique": false
         },
         {
+            "id": "neck_leg_mus_rail_prism_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_rail_prism_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_rail_prism_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_rail_prism_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_rail_prism_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_rail_prism_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_leg_mus_seal_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -4981,6 +6403,42 @@
             "unique": false
         },
         {
+            "id": "neck_leg_mus_sonic_snare_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_sonic_snare_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_sonic_snare_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_sonic_snare_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_sonic_snare_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_mus_sonic_snare_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_leg_orl_armor_shatter_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -5012,6 +6470,78 @@
         },
         {
             "id": "neck_leg_orl_armor_shatter_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_phantom_iaido_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_phantom_iaido_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_phantom_iaido_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_phantom_iaido_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_phantom_iaido_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_phantom_iaido_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_rift_dominion_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_rift_dominion_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_rift_dominion_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_rift_dominion_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_rift_dominion_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_orl_rift_dominion_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -5233,6 +6763,78 @@
             "unique": false
         },
         {
+            "id": "neck_leg_pal_seraph_ascension_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_seraph_ascension_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_seraph_ascension_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_seraph_ascension_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_seraph_ascension_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_seraph_ascension_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_solar_bastion_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_solar_bastion_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_solar_bastion_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_solar_bastion_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_solar_bastion_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_pal_solar_bastion_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_leg_pal_split_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -5377,6 +6979,42 @@
             "unique": false
         },
         {
+            "id": "neck_leg_rei_magma_ascent_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_magma_ascent_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_magma_ascent_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_magma_ascent_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_magma_ascent_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_magma_ascent_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_leg_rei_solar_breath_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -5408,6 +7046,42 @@
         },
         {
             "id": "neck_leg_rei_solar_breath_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_tidal_surge_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_tidal_surge_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_tidal_surge_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_tidal_surge_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_tidal_surge_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_leg_rei_tidal_surge_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -5701,6 +7375,42 @@
             "unique": false
         },
         {
+            "id": "neck_lum_sol_retrogrado_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_lum_sol_retrogrado_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_lum_sol_retrogrado_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_lum_sol_retrogrado_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_lum_sol_retrogrado_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_lum_sol_retrogrado_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_mon_aura_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -5989,6 +7699,42 @@
             "unique": false
         },
         {
+            "id": "neck_nuc_antimatter_orbit_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_antimatter_orbit_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_antimatter_orbit_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_antimatter_orbit_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_antimatter_orbit_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_antimatter_orbit_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_nuc_big_bang_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -6020,6 +7766,42 @@
         },
         {
             "id": "neck_nuc_big_bang_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_celestial_ascension_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_celestial_ascension_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_celestial_ascension_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_celestial_ascension_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_celestial_ascension_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_nuc_celestial_ascension_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -6272,6 +8054,42 @@
         },
         {
             "id": "neck_ora_chrono_dart_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ora_chrono_rewind_strike_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ora_chrono_rewind_strike_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ora_chrono_rewind_strike_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ora_chrono_rewind_strike_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ora_chrono_rewind_strike_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ora_chrono_rewind_strike_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -6709,6 +8527,42 @@
             "unique": false
         },
         {
+            "id": "neck_psi_astral_singularity_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_astral_singularity_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_astral_singularity_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_astral_singularity_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_astral_singularity_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_astral_singularity_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_psi_atheist_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -6889,6 +8743,42 @@
             "unique": false
         },
         {
+            "id": "neck_psi_resonance_shatter_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_resonance_shatter_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_resonance_shatter_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_resonance_shatter_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_resonance_shatter_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_psi_resonance_shatter_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_psi_silence_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -6956,6 +8846,42 @@
         },
         {
             "id": "neck_ron_ashura_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_cryo_iaido_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_cryo_iaido_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_cryo_iaido_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_cryo_iaido_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_cryo_iaido_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_cryo_iaido_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -7141,6 +9067,42 @@
             "unique": false
         },
         {
+            "id": "neck_ron_phantom_zanshin_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_phantom_zanshin_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_phantom_zanshin_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_phantom_zanshin_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_phantom_zanshin_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ron_phantom_zanshin_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_saq_backstab_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -7208,6 +9170,42 @@
         },
         {
             "id": "neck_saq_charm_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_mirage_feint_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_mirage_feint_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_mirage_feint_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_mirage_feint_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_mirage_feint_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_mirage_feint_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -7357,6 +9355,42 @@
             "unique": false
         },
         {
+            "id": "neck_saq_vault_breaker_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_vault_breaker_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_vault_breaker_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_vault_breaker_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_vault_breaker_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_saq_vault_breaker_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_sin_barrier_chord_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -7388,6 +9422,42 @@
         },
         {
             "id": "neck_sin_barrier_chord_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_celestial_choir_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_celestial_choir_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_celestial_choir_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_celestial_choir_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_celestial_choir_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_celestial_choir_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -7496,6 +9566,42 @@
         },
         {
             "id": "neck_sin_resonance_atk_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_sonic_crescendo_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_sonic_crescendo_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_sonic_crescendo_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_sonic_crescendo_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_sonic_crescendo_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sin_sonic_crescendo_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -8257,6 +10363,258 @@
             "unique": false
         },
         {
+            "id": "neck_sol_bencao_alvorada_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_bencao_alvorada_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_bencao_alvorada_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_bencao_alvorada_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_bencao_alvorada_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_bencao_alvorada_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_chama_aurora_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_chama_aurora_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_chama_aurora_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_chama_aurora_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_chama_aurora_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_chama_aurora_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_julgamento_radiante_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_julgamento_radiante_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_julgamento_radiante_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_julgamento_radiante_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_julgamento_radiante_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_julgamento_radiante_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_manto_solar_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_manto_solar_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_manto_solar_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_manto_solar_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_manto_solar_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_manto_solar_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_pilares_fogo_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_pilares_fogo_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_pilares_fogo_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_pilares_fogo_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_pilares_fogo_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_pilares_fogo_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_raio_helio_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_raio_helio_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_raio_helio_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_raio_helio_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_raio_helio_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_raio_helio_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_supernova_eterna_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_supernova_eterna_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_supernova_eterna_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_supernova_eterna_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_supernova_eterna_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_sol_supernova_eterna_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_suc_adapt_armor_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -8401,6 +10759,42 @@
             "unique": false
         },
         {
+            "id": "neck_suc_magnet_barricade_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_magnet_barricade_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_magnet_barricade_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_magnet_barricade_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_magnet_barricade_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_magnet_barricade_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_suc_rush_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -8432,6 +10826,42 @@
         },
         {
             "id": "neck_suc_rush_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_scrap_nova_burst_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_scrap_nova_burst_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_scrap_nova_burst_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_scrap_nova_burst_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_scrap_nova_burst_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_suc_scrap_nova_burst_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -8581,6 +11011,42 @@
             "unique": false
         },
         {
+            "id": "neck_tec_prism_pirouette_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_prism_pirouette_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_prism_pirouette_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_prism_pirouette_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_prism_pirouette_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_prism_pirouette_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_tec_siphon_dance_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -8653,6 +11119,42 @@
             "unique": false
         },
         {
+            "id": "neck_tec_tidal_veil_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_tidal_veil_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_tidal_veil_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_tidal_veil_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_tidal_veil_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_tec_tidal_veil_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_tec_weaken_step_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -8720,6 +11222,42 @@
         },
         {
             "id": "neck_ter_cryo_bloom_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_magma_vent_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_magma_vent_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_magma_vent_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_magma_vent_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_magma_vent_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_magma_vent_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -8905,6 +11443,78 @@
             "unique": false
         },
         {
+            "id": "neck_ter_zero_g_crystal_bloom_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_zero_g_crystal_bloom_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_zero_g_crystal_bloom_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_zero_g_crystal_bloom_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_zero_g_crystal_bloom_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_ter_zero_g_crystal_bloom_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_van_aegis_fortress_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_van_aegis_fortress_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_van_aegis_fortress_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_van_aegis_fortress_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_van_aegis_fortress_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_van_aegis_fortress_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_van_bastion_taunt_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -9085,6 +11695,42 @@
             "unique": false
         },
         {
+            "id": "neck_van_seismic_cataclysm_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_van_seismic_cataclysm_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_van_seismic_cataclysm_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_van_seismic_cataclysm_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_van_seismic_cataclysm_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_van_seismic_cataclysm_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "neck_van_titan_slam_t1",
             "slot": "Necklace",
             "gemSlots": 1,
@@ -9116,6 +11762,258 @@
         },
         {
             "id": "neck_van_titan_slam_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_buraco_negro_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_buraco_negro_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_buraco_negro_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_buraco_negro_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_buraco_negro_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_buraco_negro_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_chuva_meteoros_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_chuva_meteoros_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_chuva_meteoros_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_chuva_meteoros_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_chuva_meteoros_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_chuva_meteoros_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_colapso_apocalipse_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_colapso_apocalipse_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_colapso_apocalipse_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_colapso_apocalipse_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_colapso_apocalipse_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_colapso_apocalipse_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_invocar_espectro_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_invocar_espectro_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_invocar_espectro_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_invocar_espectro_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_invocar_espectro_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_invocar_espectro_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_maldicao_abissal_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_maldicao_abissal_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_maldicao_abissal_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_maldicao_abissal_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_maldicao_abissal_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_maldicao_abissal_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_nevoa_venenosa_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_nevoa_venenosa_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_nevoa_venenosa_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_nevoa_venenosa_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_nevoa_venenosa_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_nevoa_venenosa_t6",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_toque_entropia_t1",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_toque_entropia_t2",
+            "slot": "Necklace",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_toque_entropia_t3",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_toque_entropia_t4",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_toque_entropia_t5",
+            "slot": "Necklace",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "neck_vaz_toque_entropia_t6",
             "slot": "Necklace",
             "gemSlots": 3,
             "unique": false
@@ -9571,9 +12469,45 @@
             "unique": false
         },
         {
+            "id": "w1m_t2_adaga_ametista",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w1m_t2_adaga_veneno",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w1m_t2_espada_dente_marinho",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w1m_t2_machadinha_fossil",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
             "id": "w1m_t2_sabre_foton",
             "slot": "Weapon",
             "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w1m_t3_espada_coral_sangue",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "w1m_t3_espada_magma_quebrada",
+            "slot": "Weapon",
+            "gemSlots": 2,
             "unique": false
         },
         {
@@ -9583,9 +12517,33 @@
             "unique": false
         },
         {
+            "id": "w1m_t3_maca_lagrimas_ouro",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "w1m_t3_maca_sino_vazio",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "w1m_t4_espada_esqueleto",
+            "slot": "Weapon",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
             "id": "w1m_t4_lamina_supernova",
             "slot": "Weapon",
             "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "w1r_t2_grimorio_colmeia_dourada",
+            "slot": "Weapon",
+            "gemSlots": 1,
             "unique": false
         },
         {
@@ -9595,7 +12553,31 @@
             "unique": false
         },
         {
+            "id": "w1r_t2_pistola_polvo_tinta",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w1r_t3_grimorio_olho_abissal",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "w1r_t3_pistola_coracao_carmesim",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
             "id": "w1r_t3_pistolas_quanticas",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "w1r_t3_varinha_mao_luz",
             "slot": "Weapon",
             "gemSlots": 2,
             "unique": false
@@ -9613,7 +12595,31 @@
             "unique": false
         },
         {
+            "id": "w2m_t2_machado_gelo_glacial",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w2m_t2_marreta_gravidade",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w2m_t3_espada_brasa_vulcanica",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
             "id": "w2m_t3_machado_plasma",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "w2m_t3_machado_presa_predador",
             "slot": "Weapon",
             "gemSlots": 2,
             "unique": false
@@ -9631,9 +12637,57 @@
             "unique": false
         },
         {
+            "id": "w2m_t4_machado_mariposa_eclipse",
+            "slot": "Weapon",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "w2m_t4_martelo_tubarao_abissal",
+            "slot": "Weapon",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "w2m_t4_totem_tres_senhores",
+            "slot": "Weapon",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "w2r_t2_arco_galhada_ancestral",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
             "id": "w2r_t2_cajado_eter",
             "slot": "Weapon",
             "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w2r_t2_rifle_sonoro_osso",
+            "slot": "Weapon",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "w2r_t3_arco_escorpiao_veneno",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "w2r_t3_cajado_mao_destruicao",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "w2r_t3_rifle_arraia_estelar",
+            "slot": "Weapon",
+            "gemSlots": 2,
             "unique": false
         },
         {
@@ -10169,6 +13223,10 @@
         },
         {
             "id": "wpn_espada_do_destino",
+            "reason": "historical"
+        },
+        {
+            "id": "wpn_leg_grao_arquiteto",
             "reason": "historical"
         }
     ]

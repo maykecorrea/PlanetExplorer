@@ -329,6 +329,26 @@ namespace PlanetDiscover.Backend
                 }
             }
 
+            // Armazenamento exclusivo de Itens Históricos / Únicos de Missão (peso 0 / espaço 0)
+            if (inv != null && inv.HistoricalStacks != null)
+            {
+                for (int i = 0; i < inv.HistoricalStacks.Count && payload.items.Count < 350; i++)
+                {
+                    var st = inv.HistoricalStacks[i];
+                    if (st == null || string.IsNullOrEmpty(st.ItemId) || st.Quantity <= 0) continue;
+                    var def = ItemCatalog.Get(st.ItemId) ?? ItemCatalog.Get(st.ItemId.ToLowerInvariant());
+                    string canonicalId = def != null && !string.IsNullOrEmpty(def.Id) ? def.Id : st.ItemId;
+                    bool isGem = IsGemOrCrystal(canonicalId, def);
+                    var dto = BuildInventoryItemDto(canonicalId, def, st.Quality, st.Quantity, isGem);
+                    payload.items.Add(dto);
+                    if (isGem)
+                    {
+                        payload.gems.Add(dto);
+                        gemAndCrystalCount += st.Quantity;
+                    }
+                }
+            }
+
             // Pets companheiros fora da mochila (OwnedPetIds, peso 0 / espaço 0)
             if (inv != null && inv.OwnedPetIds != null && inv.OwnedPetIds.Count > 0)
             {
