@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.VaelMora
 {
@@ -104,8 +105,9 @@ namespace PlanetDiscover.Core.VaelMora
     public sealed class VaelBossFight
     {
         // ---- números de design
-        // +200% (3x) base HP aligned with ProgressionBalanceCurve.MonsterHpScaleMultiplier (was 35000).
+        // +200% (3x) base HP aligned with BossEncounterCatalog (105k Vael 2x / 39k CrystalGuardian 1x).
         public const int BaseMaxHp = 105000;
+        public const int Encounter1xHp = 39000;
         public const float EchoDelay = 2.5f, EchoTrailLinger = 0.6f, EcoWindup = 1.0f;
         public const float SentenceCircleSeconds = 1.8f, SentenceEarlyDashFraction = 0.7f, SentenceRadius = 3.5f; public const int SentenceCircles = 3;
         public const float PendulumPlant = 1.2f, RingStep = 0.6f, RingFuse = 0.9f, ClockHandDegPerSec = 40f, ClockHandHalfWidthDeg = 5f;
@@ -120,6 +122,10 @@ namespace PlanetDiscover.Core.VaelMora
             { "feixe", 70f }, { "estase", 260f }, { "t1", 120f }, { "t2", 150f }, { "t3", 350f },
         };
 
+        public readonly BossEncounterTier Tier;
+        public readonly BossTierStats TierStats;
+        public int Level => TierStats.Level;
+        public float Scale => TierStats.VisualScaleMultiplier;
         public readonly VaelArenaGeometry Arena;
         public int MaxHp { get; }
         public int Hp { get; private set; }
@@ -180,8 +186,25 @@ namespace PlanetDiscover.Core.VaelMora
         public VaelBossFight(VaelArenaGeometry arena, int maxHp = BaseMaxHp, int seed = 7)
         {
             Arena = arena ?? VaelArenaGeometry.Default(new VmVec2(0f, 0f));
-            MaxHp = maxHp; Hp = maxHp; _vaelPos = Arena.Center; _rng = new Random(seed);
+            Tier = maxHp == Encounter1xHp ? BossEncounterTier.Encounter1x : BossEncounterTier.Rematch2x;
+            TierStats = BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraVael, Tier);
+            bool isCanonical = maxHp == BaseMaxHp || maxHp == Encounter1xHp;
+            MaxHp = Hp = isCanonical ? TierStats.MaxHp : maxHp;
+            _vaelPos = Arena.Center;
+            _rng = new Random(seed);
         }
+
+        public VaelBossFight(VaelArenaGeometry arena, BossEncounterTier tier, int seed = 7)
+        {
+            Arena = arena ?? VaelArenaGeometry.Default(new VmVec2(0f, 0f));
+            Tier = tier;
+            TierStats = BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraVael, tier);
+            MaxHp = Hp = TierStats.MaxHp;
+            _vaelPos = Arena.Center;
+            _rng = new Random(seed);
+        }
+
+        public float HitDamage(float perThousand) => perThousand * TierStats.DamageMultiplier;
 
         public static VaelFace FaceOf(VaelSkill s)
         {

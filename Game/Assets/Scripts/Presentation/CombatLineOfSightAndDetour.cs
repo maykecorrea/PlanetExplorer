@@ -18,12 +18,15 @@ namespace PlanetDiscover.Presentation
         private static readonly float[] SmartDetourAnglesDeg = { 0f, 28f, -28f, 56f, -56f, 84f, -84f, 112f, -112f, 140f, -140f, 180f };
         private static readonly List<DetourRayProbe> SmartDetourProbeScratch = new List<DetourRayProbe>(12);
         private static readonly Transform[] Ignore3Buffer = new Transform[3];
+        private const float MaxForgivenArenaRimHeightMeters = 1.45f;
+        private const float SecondaryTorsoRayHeightMeters = 1.55f;
 
         /// <summary>
         /// Verifica se há linha de visão livre entre dois pontos de combate (peito ~0,95 m + ombro ~1,45 m +
         /// varredura esférica fina contra pilares e quinas), retornando false se qualquer parede, raiz, tronco,
         /// pilar, rocha ou edificação sólida bloquear o segmento.
-        /// Ignora triggers, terrenos/pisos planos caminháveis e os próprios atores/monstros.
+        /// Ignora triggers, terrenos/pisos planos caminháveis, degraus baixos do altar (JudgmentAltar_Tier &lt;= 1,45 m)
+        /// e os próprios atores/monstros.
         /// </summary>
         public static bool HasCombatLineOfSight(
             Vector3 fromFeetOrPos,
@@ -32,22 +35,112 @@ namespace PlanetDiscover.Presentation
             Transform ignoreRootB = null,
             float rayHeight = 0.95f)
         {
+            float minGroundY = Mathf.Min(fromFeetOrPos.y, toFeetOrPos.y);
+            float maxForgivenRimTopY = minGroundY + MaxForgivenArenaRimHeightMeters;
+
             Vector3 aLow = fromFeetOrPos + Vector3.up * rayHeight;
             Vector3 bLow = toFeetOrPos + Vector3.up * rayHeight;
-            if (SegmentHitsWorldObstacle(aLow, bLow, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.10f))
-                return false;
+            if (SegmentHitsWorldObstacle(
+                    aLow,
+                    bLow,
+                    out RaycastHit blockingHit,
+                    ignoreRootA,
+                    ignoreRootB,
+                    endpointTrim: 0.10f,
+                    minRequiredTopY: float.NegativeInfinity,
+                    layerMask: Physics.DefaultRaycastLayers,
+                    maxForgivenArenaRimTopY: maxForgivenRimTopY))
+            {
+                return PassesTorsoFallbackOverAltarRim(
+                    blockingHit, fromFeetOrPos, toFeetOrPos, ignoreRootA, ignoreRootB, rayHeight);
+            }
 
             // Segundo raio na altura do ombro/cabeça (~1,45 m) evita atravessar paredes/arcos com fresta inferior
             Vector3 aHigh = fromFeetOrPos + Vector3.up * (rayHeight + 0.50f);
             Vector3 bHigh = toFeetOrPos + Vector3.up * (rayHeight + 0.50f);
-            if (SegmentHitsWorldObstacle(aHigh, bHigh, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.10f))
-                return false;
+            if (SegmentHitsWorldObstacle(
+                    aHigh,
+                    bHigh,
+                    out blockingHit,
+                    ignoreRootA,
+                    ignoreRootB,
+                    endpointTrim: 0.10f,
+                    minRequiredTopY: float.NegativeInfinity,
+                    layerMask: Physics.DefaultRaycastLayers,
+                    maxForgivenArenaRimTopY: maxForgivenRimTopY))
+            {
+                return PassesTorsoFallbackOverAltarRim(
+                    blockingHit, fromFeetOrPos, toFeetOrPos, ignoreRootA, ignoreRootB, rayHeight);
+            }
 
             // SphereCast estreito (raio 0,12 m) pega frestas finas entre blocos/pilares de parede
-            if (SegmentSphereHitsWorldObstacle(aLow, bLow, 0.12f, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.12f))
-                return false;
+            if (SegmentSphereHitsWorldObstacle(
+                    aLow,
+                    bLow,
+                    0.12f,
+                    out blockingHit,
+                    ignoreRootA,
+                    ignoreRootB,
+                    endpointTrim: 0.12f,
+                    maxForgivenArenaRimTopY: maxForgivenRimTopY))
+            {
+                return PassesTorsoFallbackOverAltarRim(
+                    blockingHit, fromFeetOrPos, toFeetOrPos, ignoreRootA, ignoreRootB, rayHeight);
+            }
 
             return true;
+        }
+
+        private static bool PassesTorsoFallbackOverAltarRim(
+            RaycastHit blockingHit,
+            Vector3 fromFeetOrPos,
+            Vector3 toFeetOrPos,
+            Transform ignoreRootA,
+            Transform ignoreRootB,
+            float rayHeight)
+        {
+            // Degrau/borda baixa do altar (<= 1,45 m): revalida na altura do torso (1,55 m) para
+            // alvos altos/elevados sem permitir atravessar paredes, pilares ou cobertura comum.
+            if (!IsLowArenaRimBevelCandidate(blockingHit, fromFeetOrPos, toFeetOrPos))
+                return false;
+
+            float fallbackRimTopY = Mathf.Max(fromFeetOrPos.y, toFeetOrPos.y) + MaxForgivenArenaRimHeightMeters;
+            if (SegmentHitsWorldObstacle(
+                    fromFeetOrPos + Vector3.up * rayHeight,
+                    toFeetOrPos + Vector3.up * rayHeight,
+                    out _,
+                    ignoreRootA,
+                    ignoreRootB,
+                    endpointTrim: 0.10f,
+                    minRequiredTopY: float.NegativeInfinity,
+                    layerMask: Physics.DefaultRaycastLayers,
+                    maxForgivenArenaRimTopY: fallbackRimTopY))
+                return false;
+
+            float torsoHeight = Mathf.Max(rayHeight + 0.60f, SecondaryTorsoRayHeightMeters);
+            Vector3 aTorso = fromFeetOrPos + Vector3.up * torsoHeight;
+            Vector3 bTorso = toFeetOrPos + Vector3.up * torsoHeight;
+            if (SegmentHitsWorldObstacle(
+                    aTorso,
+                    bTorso,
+                    out _,
+                    ignoreRootA,
+                    ignoreRootB,
+                    endpointTrim: 0.10f,
+                    minRequiredTopY: float.NegativeInfinity,
+                    layerMask: Physics.DefaultRaycastLayers,
+                    maxForgivenArenaRimTopY: fallbackRimTopY))
+                return false;
+
+            return !SegmentSphereHitsWorldObstacle(
+                aTorso,
+                bTorso,
+                0.12f,
+                out RaycastHit _,
+                ignoreRootA,
+                ignoreRootB,
+                endpointTrim: 0.12f,
+                maxForgivenArenaRimTopY: fallbackRimTopY);
         }
 
         /// <summary>
@@ -211,7 +304,32 @@ namespace PlanetDiscover.Presentation
             float minRequiredTopY,
             int layerMask)
         {
-            hitPoint = endWorld;
+            bool blocked = SegmentHitsWorldObstacle(
+                startWorld,
+                endWorld,
+                out RaycastHit closestHit,
+                ignoreRootA,
+                ignoreRootB,
+                endpointTrim,
+                minRequiredTopY,
+                layerMask,
+                float.NegativeInfinity);
+            hitPoint = blocked ? closestHit.point : endWorld;
+            return blocked;
+        }
+
+        private static bool SegmentHitsWorldObstacle(
+            Vector3 startWorld,
+            Vector3 endWorld,
+            out RaycastHit closestHit,
+            Transform ignoreRootA,
+            Transform ignoreRootB,
+            float endpointTrim,
+            float minRequiredTopY,
+            int layerMask,
+            float maxForgivenArenaRimTopY)
+        {
+            closestHit = default;
             Vector3 delta = endWorld - startWorld;
             float dist = delta.magnitude;
             if (dist <= Mathf.Max(0.05f, endpointTrim * 2f + 0.05f))
@@ -240,10 +358,12 @@ namespace PlanetDiscover.Presentation
                     continue;
                 if (minRequiredTopY > float.NegativeInfinity && hit.collider.bounds.max.y <= minRequiredTopY)
                     continue;
+                if (maxForgivenArenaRimTopY > float.NegativeInfinity && IsLowForgivenArenaRim(hit, maxForgivenArenaRimTopY))
+                    continue;
                 if (hit.distance < closest)
                 {
                     closest = hit.distance;
-                    hitPoint = hit.point;
+                    closestHit = hit;
                     blocked = true;
                 }
             }
@@ -257,9 +377,33 @@ namespace PlanetDiscover.Presentation
             out Vector3 hitPoint,
             Transform ignoreRootA,
             Transform ignoreRootB,
-            float endpointTrim)
+            float endpointTrim,
+            float maxForgivenArenaRimTopY = float.NegativeInfinity)
         {
-            hitPoint = endWorld;
+            bool blocked = SegmentSphereHitsWorldObstacle(
+                startWorld,
+                endWorld,
+                radius,
+                out RaycastHit closestHit,
+                ignoreRootA,
+                ignoreRootB,
+                endpointTrim,
+                maxForgivenArenaRimTopY);
+            hitPoint = blocked ? closestHit.point : endWorld;
+            return blocked;
+        }
+
+        private static bool SegmentSphereHitsWorldObstacle(
+            Vector3 startWorld,
+            Vector3 endWorld,
+            float radius,
+            out RaycastHit closestHit,
+            Transform ignoreRootA,
+            Transform ignoreRootB,
+            float endpointTrim,
+            float maxForgivenArenaRimTopY = float.NegativeInfinity)
+        {
+            closestHit = default;
             Vector3 delta = endWorld - startWorld;
             float dist = delta.magnitude;
             if (dist <= Mathf.Max(0.10f, endpointTrim * 2f + radius + 0.05f))
@@ -288,10 +432,12 @@ namespace PlanetDiscover.Presentation
                 if (hit.distance <= 0.0001f) continue;
                 if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB))
                     continue;
+                if (maxForgivenArenaRimTopY > float.NegativeInfinity && IsLowForgivenArenaRim(hit, maxForgivenArenaRimTopY))
+                    continue;
                 if (hit.distance < closest)
                 {
                     closest = hit.distance;
-                    hitPoint = hit.point;
+                    closestHit = hit;
                     blocked = true;
                 }
             }
@@ -671,6 +817,31 @@ namespace PlanetDiscover.Presentation
                 || n.IndexOf("Water", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        private static bool IsLowArenaRimName(string name)
+        {
+            return !string.IsNullOrEmpty(name)
+                && name.StartsWith("JudgmentAltar_Tier", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsLowForgivenArenaRim(RaycastHit hit, float maxForgivenRimTopY)
+        {
+            Collider col = hit.collider;
+            if (col == null || !IsLowArenaRimName(col.name)) return false;
+            Bounds b = col.bounds;
+            return b.size.y <= MaxForgivenArenaRimHeightMeters
+                && b.max.y <= maxForgivenRimTopY;
+        }
+
+        private static bool IsLowArenaRimBevelCandidate(RaycastHit hit, Vector3 fromFeetOrPos, Vector3 toFeetOrPos)
+        {
+            Collider col = hit.collider;
+            if (col == null || !IsLowArenaRimName(col.name)) return false;
+            Bounds b = col.bounds;
+            float maxGroundY = Mathf.Max(fromFeetOrPos.y, toFeetOrPos.y);
+            return b.size.y <= MaxForgivenArenaRimHeightMeters
+                && b.max.y <= maxGroundY + MaxForgivenArenaRimHeightMeters;
+        }
+
         private static bool IsActorOrFxName(string n)
         {
             if (string.IsNullOrEmpty(n)) return false;
@@ -679,6 +850,12 @@ namespace PlanetDiscover.Presentation
                 || n.StartsWith("Monster_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("Boss_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("StrategicMiniBoss_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("PROC_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Serpent_Colossus", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("PH_GuardiaoDoCristal", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("PH_Soldado", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Soldado_Lanceiro_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Soldado_Mago_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("Pet_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("FX_", StringComparison.OrdinalIgnoreCase)
                 || n.StartsWith("WorldLoot", StringComparison.OrdinalIgnoreCase)

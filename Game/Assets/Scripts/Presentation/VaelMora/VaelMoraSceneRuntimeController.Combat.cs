@@ -60,6 +60,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         private int _queuedSkillSlot = -1;
         private ClassSkillBarSlotData _queuedSupportSlot;
         private const float AutoHuntChainRadiusMeters = AutoAttackToggleRules.AggroRadiusMeters;
+        private const float WhiffExtraMeters = 1.0f;            // tolerância de alcance no impacto (paridade Khar-Dûn)
+        private const float MinVmMeleeStrikeReachMeters = 2.9f; // piso unificado com ResolveHeroStrikeSurface (Guardians.cs)
+        private const float RangedGraceExtraMeters = 8.0f;      // margem generosa para disparo não sumir se o alvo se afastar no windup
         private const float VmStuckCheckSeconds = 1.2f;
         private const float VmStuckMinProgressMeters = 0.15f;
         private readonly Dictionary<SurfaceMob, float> _vmUnreachableMobs = new Dictionary<SurfaceMob, float>(16);
@@ -134,7 +137,170 @@ namespace PlanetDiscover.Presentation.VaelMora
             => WeaponBasicAttackDynamics.ResolveForUnit(_heroUnit, _heroWeapon?.ActiveRightModelPath);
 
         private float ResolveHeroSlotRangeMeters(ClassSkillBarSlotData s)
-            => WeaponBasicAttackDynamics.ResolveBasicOrSlotRangeMeters(s, _heroUnit, _heroWeapon?.ActiveRightModelPath);
+        {
+            float baseRange = WeaponBasicAttackDynamics.ResolveBasicOrSlotRangeMeters(s, _heroUnit, _heroWeapon?.ActiveRightModelPath);
+            if (s == null || s.IsBasicFreeSkill)
+            {
+                var profile = ResolveHeroBasicWeaponProfile();
+                if (profile == null || !profile.IsRanged)
+                    return Mathf.Max(MinVmMeleeStrikeReachMeters, baseRange);
+            }
+            return baseRange;
+        }
+
+        private static float ResolveHeroBasicStrikeReachMeters(WeaponBasicAttackProfile profile)
+        {
+            if (profile != null && profile.IsRanged)
+                return profile.ReachMeters;
+            float profileReach = profile != null ? profile.ReachMeters : MinVmMeleeStrikeReachMeters;
+            return Mathf.Max(MinVmMeleeStrikeReachMeters, profileReach);
+        }
+
+        private bool CanSkillCancelCurrentBasicRecovery()
+        {
+            return _heroAnim != null
+                && _heroAnim.IsTimedActionActive
+                && CombatFluidityRules.CanSkillCancelBasicRecovery(
+                    _heroAnim.IsTimedActionActive,
+                    !string.IsNullOrEmpty(_heroAnim.CurrentTimedActionTag) && _heroAnim.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
+                    _heroAnim.TimedActionElapsed,
+                    _heroAnim.CurrentTimedAction.ImpactSeconds);
+        }
+
+        private bool IsQueuedSkillReadyToCancelBasic(ClassSkillBarSlotData slot)
+        {
+            if (slot == null || !slot.HasSkill || slot.IsBasicFreeSkill || !slot.IsUnlocked) return false;
+            if (_heroUnit != null)
+            {
+                if (_heroUnit.GetEffectiveSkillCooldown(slot.SkillId) > 0.05f) return false;
+                if (_heroUnit.CurrentMp < slot.MpCost) return false;
+                if (_heroUnit.Statuses != null && !MapStatusRules.CanUseSkills(_heroUnit.Statuses)) return false;
+            }
+            return true;
+        }
+
+        private Transform ResolveBossIgnoreTransform(VmBossTargetKind kind, Transform visualTransform)
+        {
+            if (kind == VmBossTargetKind.CosmicSerpent && World != null && World.SerpentRoot != null)
+                return World.SerpentRoot;
+            if (visualTransform != null) return visualTransform;
+            if (World == null) return null;
+            switch (kind)
+            {
+                case VmBossTargetKind.AncestralTree: return World.GiantTree;
+                case VmBossTargetKind.CosmicSerpent: return World.SerpentRoot;
+                case VmBossTargetKind.ArenaBoss: return World.CrystalGuardian;
+                default: return null;
+            }
+        }
+
+        private bool TryResolveVmTargetTransformAtPos(Vector3 toPos, out Transform targetRoot, out float bodyRadius)
+        {
+            targetRoot = null;
+            bodyRadius = 0f;
+
+            for (int i = 0; i < _vmSkillPos.Count; i++)
+            {
+                if ((_vmSkillPos[i] - toPos).sqrMagnitude <= 0.0004f)
+                {
+                    if (i < _vmSkillCands.Count && _vmSkillCands[i] != null && _vmSkillCands[i].T != null)
+                    {
+                        targetRoot = _vmSkillCands[i].T;
+                        bodyRadius = i < _vmSkillRadii.Count ? _vmSkillRadii[i] : Mathf.Max(0.45f, _vmSkillCands[i].Body);
+                        return true;
+                    }
+                    break;
+                }
+            }
+
+            if (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && (_lockedTarget.T.position - toPos).sqrMagnitude <= 0.25f)
+            {
+                targetRoot = _lockedTarget.T;
+                bodyRadius = Mathf.Max(0.45f, _lockedTarget.Body);
+                return true;
+            }
+
+            Vector3 heroFeet = _hero != null ? _hero.position - Vector3.up * _heroFoot : toPos;
+            if (_lockedBossKind != VmBossTargetKind.None
+                && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, heroFeet, out Vector3 lockedBossPos, out _, out float lockedBossR, out _, out Transform lockedBossT)
+                && (lockedBossPos - toPos).sqrMagnitude <= 1.0f)
+            {
+                targetRoot = ResolveBossIgnoreTransform(_lockedBossKind, lockedBossT);
+                bodyRadius = lockedBossR;
+                return targetRoot != null;
+            }
+
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null) continue;
+                if ((m.T.position - toPos).sqrMagnitude <= 0.25f)
+                {
+                    targetRoot = m.T;
+                    bodyRadius = Mathf.Max(0.45f, m.Body);
+                    return true;
+                }
+            }
+
+            if (World != null && World.GiantTree != null && !Tree.IsResolved && (World.GiantTree.position - toPos).sqrMagnitude <= 1.5f)
+            {
+                targetRoot = World.GiantTree;
+                bodyRadius = AncestralTreeBodyRadius;
+                return true;
+            }
+            if (World != null && World.SerpentRoot != null && !SerpentFight.IsResolved
+                && TryGetBossTargetInfo(VmBossTargetKind.CosmicSerpent, -1, heroFeet, out Vector3 serpPos, out _, out float serpR, out _, out Transform serpT)
+                && (serpPos - toPos).sqrMagnitude <= 2.0f)
+            {
+                targetRoot = ResolveBossIgnoreTransform(VmBossTargetKind.CosmicSerpent, serpT);
+                bodyRadius = serpR;
+                return targetRoot != null;
+            }
+            if (Mode == VmMode.Arena
+                && TryGetBossTargetInfo(VmBossTargetKind.ArenaBoss, -1, heroFeet, out Vector3 arenaPos, out _, out float arenaR, out _, out Transform arenaT)
+                && (arenaPos - toPos).sqrMagnitude <= 1.5f)
+            {
+                targetRoot = ResolveBossIgnoreTransform(VmBossTargetKind.ArenaBoss, arenaT);
+                bodyRadius = arenaR;
+                return targetRoot != null;
+            }
+            return false;
+        }
+
+        private bool HasVmCombatLineOfSightWithBodyFallback(Vector3 fromPos, Vector3 toPos, Transform targetRoot, float bodyRadius)
+        {
+            if (CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, toPos, _hero, targetRoot))
+                return true;
+
+            if (bodyRadius <= 0.45f)
+                return false;
+
+            Vector3 flat = Flat(toPos - fromPos);
+            float dist = flat.magnitude;
+            if (dist <= 0.2f)
+                return true;
+
+            Vector3 dir = flat / dist;
+            Vector3 perp = new Vector3(-dir.z, 0f, dir.x);
+            float sideOffset = Mathf.Min(bodyRadius * 0.65f, dist * 0.45f);
+            if (sideOffset >= 0.25f)
+            {
+                if (CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, toPos + perp * sideOffset, _hero, targetRoot))
+                    return true;
+                if (CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, toPos - perp * sideOffset, _hero, targetRoot))
+                    return true;
+            }
+
+            // Ponto frontal na casca do alvo evita auto-bloqueio de chefes largos cujo centro fica atrás do colisor.
+            float frontInset = Mathf.Min(bodyRadius * 0.72f, Mathf.Max(0f, dist - 0.35f));
+            if (frontInset >= 0.35f)
+            {
+                Vector3 frontPoint = toPos - dir * frontInset;
+                if (CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, frontPoint, _hero, targetRoot))
+                    return true;
+            }
+            return false;
+        }
 
         private static bool IsSupportSlot(ClassSkillBarSlotData s)
             => s != null
@@ -254,14 +420,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                 TickUnitStatuses(_heroUnit, dt, _hero, isHero: true);
             }
 
-            if (_queuedSupportSlot != null && (_heroAnim == null || !_heroAnim.IsActionCommitted))
+            bool canCancelForSupport = _queuedSupportSlot != null && IsQueuedSkillReadyToCancelBasic(_queuedSupportSlot) && CanSkillCancelCurrentBasicRecovery();
+            if (_queuedSupportSlot != null && (_heroAnim == null || !_heroAnim.IsActionCommitted || canCancelForSupport))
             {
                 if (_heroUnit == null || !_heroUnit.IsOnGlobalCooldown)
                 {
                     var q = _queuedSupportSlot;
                     _queuedSupportSlot = null;
                     if (Mode != VmMode.Dead && _heroUnit != null && _heroUnit.GetEffectiveSkillCooldown(q.SkillId) <= 0.05f && _heroUnit.CurrentMp >= q.MpCost)
+                    {
+                        if (canCancelForSupport) _heroAnim.CancelTimedAction(blendToIdle: false);
                         ExecuteSupportSkill(q);
+                    }
                 }
             }
 
@@ -515,7 +685,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (IsSolidAbyssWallCollider(_vmSpecterRayHits[i].collider)) return false;
                 return true;
             }
-            return CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, toPos, _hero, null);
+            TryResolveVmTargetTransformAtPos(toPos, out Transform targetRoot, out float targetBody);
+            return HasVmCombatLineOfSightWithBodyFallback(fromPos, toPos, targetRoot, targetBody);
         }
 
         private Vector3 ResolveSafeVaelMoraSpecterSpawnPos(Vector3 desired, Vector3 anchor)
@@ -1617,6 +1788,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
                         CameraOrbitInput.CancelGesture();
                 }
+                return;
+            }
+
+            if (leftPressed && !rightPressed && !CameraOrbitInput.IsOrbiting)
+            {
+                _lockedTarget = null;
+                ClearLockedBossTarget();
+                _queuedSkillSlot = -1;
+                _explicitClickedTarget = false;
+                _autoHuntChainActive = false;
+                _bufferedAttack = false;
+                _autoRetargetSeconds = 0f;
             }
         }
 
@@ -1687,18 +1870,72 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             bool enemyClickedNow = !keysBlocked && _clickedEnemyThisFrame;
 
-            if (movingWithKeys)
+            bool manualEscapePressed = !keysBlocked && !IsVmHeroCastingActive && GameInputBindings.WasPressed(GameInputAction.Cancel);
+            if (manualEscapePressed)
             {
                 _autoRetargetSeconds = 0f;
                 ResetVmMobStuckTracker();
-                if (!enemyClickedNow)
+                _autoHuntChainActive = false;
+                _explicitClickedTarget = false;
+                _lockedTarget = null;
+                ClearLockedBossTarget();
+                _queuedSkillSlot = -1;
+                _bufferedAttack = false;
+            }
+            else if (!IsVmHeroCastingActive && movingWithKeys && !enemyClickedNow)
+            {
+                // Soft-Lock fluido (paridade Khar-Dûn): WASD/Setas movem livremente sem apagar alvo travado,
+                // fila de skill [1-8], ataque em buffer ou cadeia de auto-caça enquanto o alvo estiver vivo no alcance!
+                _autoRetargetSeconds = 0f;
+                ResetVmMobStuckTracker();
+                var softSlots = _queuedSkillSlot >= 0 ? GetLiveSkillSlots() : null;
+                ClassSkillBarSlotData softSlot = softSlots != null && _queuedSkillSlot < softSlots.Count ? softSlots[_queuedSkillSlot] : null;
+                float activeReach = ResolveHeroSlotRangeMeters(softSlot);
+                Vector2 feet2 = new Vector2(feet.x, feet.z);
+
+                if (_lockedTarget != null)
                 {
-                    _autoHuntChainActive = false;
-                    _explicitClickedTarget = false;
-                    _lockedTarget = null;
-                    ClearLockedBossTarget();
-                    _queuedSkillSlot = -1;
-                    _bufferedAttack = false;
+                    bool mobAlive = _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy;
+                    float mobSurfDist = mobAlive
+                        ? AutoCombatRules.SurfaceDistance(feet2, new Vector2(_lockedTarget.T.position.x, _lockedTarget.T.position.z), Mathf.Max(0.55f, _lockedTarget.Body))
+                        : 999f;
+                    float mobSoftLockMax = Mathf.Max(CombatFluidityRules.SoftLockMaxBreakDistanceMeters, activeReach + 2.0f);
+                    float mobCheckDist = mobSurfDist <= mobSoftLockMax
+                        ? Mathf.Min(mobSurfDist, CombatFluidityRules.SoftLockMaxBreakDistanceMeters)
+                        : mobSurfDist;
+                    if (!CombatFluidityRules.ShouldKeepSoftLockWhileMoving(mobAlive, mobCheckDist, false))
+                    {
+                        _lockedTarget = null;
+                        _explicitClickedTarget = false;
+                        _autoHuntChainActive = false;
+                        _queuedSkillSlot = -1;
+                        _bufferedAttack = false;
+                    }
+                }
+
+                if (_lockedBossKind != VmBossTargetKind.None)
+                {
+                    bool bossAlive = TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bossCheckPos, out _, out float bossCheckR, out _, out _);
+                    float bossSurfDist = bossAlive
+                        ? AutoCombatRules.SurfaceDistance(feet2, new Vector2(bossCheckPos.x, bossCheckPos.z), bossCheckR)
+                        : 999f;
+                    float bossSoftLockMax = Mathf.Max(CombatFluidityRules.SoftLockMaxBreakDistanceMeters, activeReach + 2.0f);
+                    if (bossAlive && _lockedBossKind == VmBossTargetKind.CosmicSerpent && activeReach >= 6f)
+                        bossSoftLockMax = Mathf.Max(bossSoftLockMax, Mathf.Max(34f, activeReach + 18f));
+                    else if (bossAlive && _lockedBossKind == VmBossTargetKind.ArenaBoss && Vael != null && Vael.Fight != null && Vael.Fight.CrystalVulnerable && activeReach >= 6f)
+                        bossSoftLockMax = Mathf.Max(bossSoftLockMax, activeReach + 30f);
+
+                    float bossCheckDist = bossSurfDist <= bossSoftLockMax
+                        ? Mathf.Min(bossSurfDist, CombatFluidityRules.SoftLockMaxBreakDistanceMeters)
+                        : bossSurfDist;
+                    if (!CombatFluidityRules.ShouldKeepSoftLockWhileMoving(bossAlive, bossCheckDist, false))
+                    {
+                        ClearLockedBossTarget();
+                        _explicitClickedTarget = false;
+                        _autoHuntChainActive = false;
+                        _queuedSkillSlot = -1;
+                        _bufferedAttack = false;
+                    }
                 }
             }
 
@@ -1836,7 +2073,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_lockedBossKind != VmBossTargetKind.None)
             {
                 ResetVmMobStuckTracker();
-                if (!TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bossPos, out _, out float bossRadius, out _, out _))
+                if (!TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bossPos, out _, out float bossRadius, out _, out Transform bossVisualT))
                 {
                     ClearLockedBossTarget();
                     _queuedSkillSlot = -1;
@@ -1847,9 +2084,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var bSlots = _queuedSkillSlot >= 0 ? GetLiveSkillSlots() : null;
                 ClassSkillBarSlotData bQueuedSlot = bSlots != null && _queuedSkillSlot < bSlots.Count ? bSlots[_queuedSkillSlot] : null;
                 float bReach = ResolveHeroSlotRangeMeters(bQueuedSlot);
+                Transform bossIgnoreT = ResolveBossIgnoreTransform(_lockedBossKind, bossVisualT);
 
                 bool bInReach = IsBossInStrikeReach(_lockedBossKind, _lockedBossIndex, feet, bReach, _autoInReach);
-                bool bHasLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(feet, bossPos, _hero, null);
+                bool bHasLos = HasVmCombatLineOfSightWithBodyFallback(feet, bossPos, bossIgnoreT, bossRadius);
                 if (bInReach && !bHasLos) bInReach = false;
                 _autoInReach = bInReach;
                 var bAct = AutoCombatRules.Decide(targetable: true, heroRooted: RootSnared, inReach: bInReach);
@@ -1859,12 +2097,16 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 if (bAct == AutoCombatAction.Approach)
                 {
-                    if (movingWithKeys) { ClearLockedBossTarget(); _queuedSkillSlot = -1; return Vector3.zero; }
+                    if (movingWithKeys) return Vector3.zero;
                     return CombatLineOfSightAndDetour.ChooseDetourDirection(
                         feet, bossPos, 2.2f, ref _heroDetourSide,
                         pt => IsHeroInAcid(pt) || VaelMoraLayout.IsChasm(new VmVec2(pt.x, pt.z)),
-                        _hero, null);
+                        _hero, bossIgnoreT);
                 }
+
+                // Se o jogador está dirigindo com WASD/Setas sem skill na fila, preserva o soft-lock e cede o controle ao movimento manual.
+                if (movingWithKeys && bQueuedSlot == null)
+                    return Vector3.zero;
 
                 // No alcance do Boss: para, encara o Boss e executa skill enfileirada ou combo contínuo!
                 _clickMoveGoal = null;
@@ -1879,10 +2121,19 @@ namespace PlanetDiscover.Presentation.VaelMora
                 bool bPressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame() || _clickedEnemyThisFrame
                     || (!bMouseLeftNow && (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))));
 
-                if (IsVmHeroCastingActive || (_heroAnim != null && _heroAnim.IsActionCommitted))
+                bool bCanCancelBasic = !IsVmHeroCastingActive
+                    && IsQueuedSkillReadyToCancelBasic(bQueuedSlot)
+                    && CanSkillCancelCurrentBasicRecovery();
+                if (IsVmHeroCastingActive || (_heroAnim != null && _heroAnim.IsActionCommitted && !bCanCancelBasic))
                 {
                     if (bPressedAgain || bAttackHeld) _bufferedAttack = true;
                     return Vector3.zero;
+                }
+                if (bCanCancelBasic)
+                {
+                    _heroAnim.CancelTimedAction(blendToIdle: false);
+                    if (bFace.sqrMagnitude > 0.001f)
+                        _hero.rotation = Quaternion.LookRotation(bFace.normalized, Vector3.up);
                 }
 
                 if (bQueuedSlot != null)
@@ -1896,7 +2147,6 @@ namespace PlanetDiscover.Presentation.VaelMora
                         else if (!TryStartVmSkillCast(bSlotIdx, bQueuedSlot, null, _lockedBossKind, _lockedBossIndex, isSupport: false, isFreeCast: false, isAbyssLegacy: false))
                             ExecuteTypedSurfaceSkillOnBoss(bSlotIdx, bQueuedSlot, _lockedBossKind, _lockedBossIndex);
                     }
-                    if (movingWithKeys) ClearLockedBossTarget();
                     return Vector3.zero;
                 }
 
@@ -1904,7 +2154,6 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     _bufferedAttack = false;
                     StartSurfaceBasicStrikeOnBoss(_lockedBossKind, _lockedBossIndex);
-                    if (movingWithKeys) ClearLockedBossTarget();
                 }
                 return Vector3.zero;
             }
@@ -1926,7 +2175,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Vector3 tp = _lockedTarget.T.position;
 
             bool rawInReach = AutoCombatRules.InReach(new Vector2(feet.x, feet.z), new Vector2(tp.x, tp.z), bodyRadius, reachSurface, _autoInReach);
-            bool hasMobLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(feet, tp, _hero, _lockedTarget.T);
+            bool hasMobLos = HasVmCombatLineOfSightWithBodyFallback(feet, tp, _lockedTarget.T, bodyRadius);
             bool inReach = rawInReach && hasMobLos; // alvo atrás de raiz/parede: obriga contornar antes de atacar!
             _autoInReach = inReach;
             var autoAct = AutoCombatRules.Decide(targetable: true, heroRooted: RootSnared, inReach: inReach);
@@ -1939,7 +2188,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (autoAct == AutoCombatAction.Approach)
             {
-                if (movingWithKeys) { ResetVmMobStuckTracker(); _lockedTarget = null; _queuedSkillSlot = -1; return Vector3.zero; }
+                if (movingWithKeys) { ResetVmMobStuckTracker(); return Vector3.zero; }
                 bool animLocked = IsVmHeroCastingActive || (_heroAnim != null && _heroAnim.IsActionCommitted);
                 if (_vmStuckMob != _lockedTarget || animLocked)
                 {
@@ -1971,6 +2220,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _hero, _lockedTarget.T);
             }
 
+            // Se o jogador está dirigindo com WASD/Setas sem skill na fila, preserva o soft-lock e cede o controle ao movimento manual.
+            if (movingWithKeys && queuedSlot == null)
+            {
+                ResetVmMobStuckTracker();
+                return Vector3.zero;
+            }
+
             // No alcance: encara o alvo e executa skill enfileirada ou combo contínuo!
             ResetVmMobStuckTracker();
             _clickMoveGoal = null;
@@ -1985,10 +2241,19 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool pressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame() || _clickedEnemyThisFrame
                 || (!mouseLeftNow && (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))));
 
-            if (IsVmHeroCastingActive || (_heroAnim != null && _heroAnim.IsActionCommitted))
+            bool canCancelBasic = !IsVmHeroCastingActive
+                && IsQueuedSkillReadyToCancelBasic(queuedSlot)
+                && CanSkillCancelCurrentBasicRecovery();
+            if (IsVmHeroCastingActive || (_heroAnim != null && _heroAnim.IsActionCommitted && !canCancelBasic))
             {
                 if (pressedAgain || attackHeld) _bufferedAttack = true;
                 return Vector3.zero;
+            }
+            if (canCancelBasic)
+            {
+                _heroAnim.CancelTimedAction(blendToIdle: false);
+                if (faceDir.sqrMagnitude > 0.001f)
+                    _hero.rotation = Quaternion.LookRotation(faceDir.normalized, Vector3.up);
             }
 
             if (queuedSlot != null)
@@ -2002,7 +2267,6 @@ namespace PlanetDiscover.Presentation.VaelMora
                     else if (!TryStartVmSkillCast(slotIdx, queuedSlot, _lockedTarget, VmBossTargetKind.None, -1, isSupport: false, isFreeCast: false, isAbyssLegacy: false))
                         ExecuteTypedSurfaceSkill(slotIdx, queuedSlot, _lockedTarget);
                 }
-                if (movingWithKeys) _lockedTarget = null;
                 return Vector3.zero;
             }
 
@@ -2016,7 +2280,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     tgt.Aggro);
                 _bufferedAttack = false;
                 StartSurfaceBasicStrike(tgt);
-                if (movingWithKeys || (_lockedTarget == tgt && !_autoHuntChainActive && !_explicitClickedTarget && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.Def != null && tgt.Def.IsElite, false, !tgt.Aggro)))
+                if (_lockedTarget == tgt && !_autoHuntChainActive && !_explicitClickedTarget && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.Def != null && tgt.Def.IsElite, false, !tgt.Aggro))
                     _lockedTarget = null;
             }
             return Vector3.zero;
@@ -2084,10 +2348,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             if (!CanPayAndCastSlot(s)) return false;
 
-            // 1) Suporte (cura/buff): sai na hora (ou inicia canalização via SkillCastRules) sem precisar de inimigo
+            // 1) Suporte (cura/buff): sai na hora (ou cancela recuperação de ataque básico / inicia canalização via SkillCastRules) sem precisar de inimigo
             if (IsSupportSlot(s))
             {
-                if (_heroAnim != null && _heroAnim.IsActionCommitted) { _queuedSupportSlot = s; return true; }
+                bool canCancelBasicSupport = CanSkillCancelCurrentBasicRecovery();
+                if (_heroAnim != null && _heroAnim.IsActionCommitted && !canCancelBasicSupport) { _queuedSupportSlot = s; return true; }
+                if (canCancelBasicSupport) _heroAnim.CancelTimedAction(blendToIdle: false);
                 if (!TryStartVmSkillCast(slotIndex, s, null, VmBossTargetKind.None, -1, isSupport: true, isFreeCast: false, isAbyssLegacy: false))
                     ExecuteSupportSkill(s);
                 return true;
@@ -2097,6 +2363,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var spec = SkillDeliveryRules.ForSlot(s);
             if (!s.IsBasicFreeSkill && (spec.Type == SkillDeliveryType.AreaAroundSelf || spec.Type == SkillDeliveryType.GroundTarget))
             {
+                if (CanSkillCancelCurrentBasicRecovery()) _heroAnim.CancelTimedAction(blendToIdle: false);
                 if (!TryStartVmSkillCast(slotIndex, s, null, VmBossTargetKind.None, -1, isSupport: false, isFreeCast: true, isAbyssLegacy: false))
                     ExecuteFreeCastSurfaceSkill(slotIndex, s, spec);
                 return true;
@@ -2533,7 +2800,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             var profile = ResolveHeroBasicWeaponProfile();
             bool isRanged = profile != null && profile.IsRanged;
-            float strikeReach = isRanged ? profile.ReachMeters : 3.6f;
+            float strikeReach = ResolveHeroBasicStrikeReachMeters(profile);
             ElementType elem = isRanged ? profile.ImpactElement : ElementType.Physical;
 
             Vector3 tp = target != null && target.T != null ? target.T.position : ResolveAttackAimPoint(strikeReach);
@@ -2583,15 +2850,40 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         if (target != null && target.Alive && target.T != null)
                         {
-                            float dist = Vector3.Distance(Flat(curFeet), Flat(target.T.position));
-                            if (dist > strikeReach + target.Body + 4.5f) return;
+                            float bodyR = Mathf.Max(0.45f, target.Body);
+                            Vector3 flatDelta = Flat(target.T.position - curFeet);
+                            float dist = flatDelta.magnitude;
+                            float maxGraceDist = strikeReach + bodyR + RangedGraceExtraMeters;
+                            bool withinGrace = dist <= maxGraceDist;
 
-                            Vector3 aimPos = target.T.position + Vector3.up * (MobHeight(target.Kind) * 0.55f);
+                            Vector3 rawAimPos = target.T.position + Vector3.up * (MobHeight(target.Kind) * 0.55f);
+                            Vector3 aimPos = withinGrace
+                                ? rawAimPos
+                                : new Vector3(
+                                    curFeet.x + (dist > 0.001f ? flatDelta.x / dist : _hero.forward.x) * maxGraceDist,
+                                    rawAimPos.y,
+                                    curFeet.z + (dist > 0.001f ? flatDelta.z / dist : _hero.forward.z) * maxGraceDist);
                             var runner = WeaponBasicProjectileRunner.EnsureFor(this);
                             if (runner == null)
                             {
-                                ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, elem, tag, StatusEffectType.None);
-                                TryDamageJackpotFromTargetedBasic(strikeReach, true, power, finisher);
+                                if (withinGrace)
+                                {
+                                    ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, elem, tag, StatusEffectType.None);
+                                    TryDamageJackpotFromTargetedBasic(strikeReach, true, power, finisher);
+                                }
+                                return;
+                            }
+
+                            if (!withinGrace)
+                            {
+                                // Nunca descarta silenciosamente o disparo: projeta até o alcance máximo na direção atual do alvo.
+                                runner.LaunchWeaponBurst(
+                                    profile,
+                                    useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(_hero, _heroWeapon, _heroAnim, profile, aimPos, useOffHand),
+                                    aimPos,
+                                    null,
+                                    null,
+                                    capturedStep);
                                 return;
                             }
 
@@ -2620,8 +2912,9 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                     if (target != null && target.Alive && target.T != null)
                     {
+                        float bodyR = Mathf.Max(0.45f, target.Body);
                         float dist = Vector3.Distance(Flat(curFeet), Flat(target.T.position));
-                        if (dist <= strikeReach + target.Body)
+                        if (dist <= strikeReach + bodyR + WhiffExtraMeters)
                         {
                             ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, elem, tag, StatusEffectType.None);
                             TryDamageJackpotFromTargetedBasic(strikeReach, false, power, finisher);
@@ -2661,7 +2954,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         private bool HasVmSkillLineOfSight(Vector3 fromPos, Vector3 toPos)
-            => CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, toPos, _hero, null);
+        {
+            TryResolveVmTargetTransformAtPos(toPos, out Transform targetRoot, out float targetBody);
+            return HasVmCombatLineOfSightWithBodyFallback(fromPos, toPos, targetRoot, targetBody);
+        }
 
         private void CollectSurfaceMobCandidates(List<SurfaceMob> mobs, List<Vector3> pos, List<float> radii)
         {
@@ -2692,7 +2988,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < _vmSkillHits.Count; i++)
             {
                 var m = _vmSkillCands[_vmSkillHits[i]];
-                if (m.Alive && m.T != null && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, m.T.position, _hero, m.T))
+                if (m.Alive && m.T != null && HasVmCombatLineOfSightWithBodyFallback(heroFeet, m.T.position, m.T, Mathf.Max(0.45f, m.Body)))
                     ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
             TryDamageJackpotInArea(center, spec.RadiusMeters, Mathf.Max(0.75f, s.PowerMultiplier), heavy);
@@ -2894,7 +3190,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (m == null || !m.Alive || m.T == null || _hero == null) return;
             Vector3 hp = _hero.position - Vector3.up * _heroFoot;
             Vector3 ep = m.T.position;
-            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(hp, ep, _hero, m.T)) return;
+            if (!HasVmCombatLineOfSightWithBodyFallback(hp, ep, m.T, Mathf.Max(0.45f, m.Body))) return;
 
             float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(hp.y, ep.y);
             var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, m.T.eulerAngles.y);

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
@@ -705,6 +706,23 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ---------------------------------------------------------------- combate submerso (mesmos tempos; impactos mais graves)
+        private static float AbyssMobBodyRadius(VaelMoraMobKind kind)
+        {
+            switch (kind)
+            {
+                case VaelMoraMobKind.SlimeDivisorMeduso:
+                case VaelMoraMobKind.CriaturaDaFossa:
+                    return 1.3f;
+                case VaelMoraMobKind.SlimeAcidoComum:
+                case VaelMoraMobKind.SlimeEspinhoCristal:
+                    return 0.8f;
+                case VaelMoraMobKind.SlimeMiniDivisor:
+                    return 0.65f;
+                default:
+                    return Mathf.Max(0.6f, VaelMoraMobPlacement.BodyRadius(kind));
+            }
+        }
+
         private void TickAbyssCombat(float dt)
         {
             _atkCd -= dt;
@@ -722,8 +740,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 var b = s.Brain;
                 if (b.State == SlimeAiState.Morto) continue;
+                float bodyR = AbyssMobBodyRadius(b.Kind);
+                float effReach = reach + bodyR;
                 float dx = b.X - SwimX, dy = b.Y - SwimY;
-                if ((!around && dx * face < -0.6f) || dx * dx + dy * dy > reach * reach) continue;
+                if ((!around && dx * face < -(0.6f + bodyR * 0.5f)) || dx * dx + dy * dy > effReach * effReach) continue;
                 int dealt = b.TakeDamage(HeroHitOnMob(VaelMoraMobCatalog.Get(b.Kind), s.DepthLevelBonus));
                 if (dealt > 0)
                 {
@@ -771,9 +791,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                         StrikeResonantCrystal(i);
                     hit = true;
                 }
+                int globRaw = HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef);
                 if (Slime.Phase == GuardianPhase.Combate && GlobCombat != null)
                 {
-                    if (StrikeGlob(reach, HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef))) hit = true;
+                    if (StrikeGlob(reach, globRaw)) hit = true;
                     goto glob_done;
                 }
                 if (World.CosmicSlime != null)
@@ -782,16 +803,22 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if ((new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude < reach + 5.0f)
                     {
                         bool wasPeace = Slime.Phase != GuardianPhase.Combate;
-                        int dealtSlime = Slime.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef));
-                        if (dealtSlime > 0)
-                            FloatingDamageNumberSystem.Spawn(World.CosmicSlime.position + Vector3.up * 1.5f, dealtSlime, DamagePopupKind.Physical, _lastHitWasCrit);
+                        if (wasPeace) Slime.StartCombat();
+                        if (GlobCombat == null) BeginGlobCombat();
+                        Vector2 hitArena = new Vector2(sc.x, sc.y) - GlobCenterLab;
+                        ApplyGlobHit(globRaw, hitArena);
                         if (wasPeace)
                         {
                             _hud?.Banner(Ui("vaelmora.ui.slime_angry"), 2.5f);
                             ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena5GlobGanancia12xLine, 5.5f);
                             _slimeAtkCd = 2f;
                         }
-                        if (Slime.IsResolved) OnSlimeResolved();
+                        if (GlobCombat != null && GlobCombat.Defeated)
+                        {
+                            Slime.ApplyDamageToBody(1 << 24);
+                            EndGlobCombat();
+                            if (Slime.IsResolved) OnSlimeResolved();
+                        }
                         hit = true;
                     }
                 }

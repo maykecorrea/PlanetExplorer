@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.VaelMora;
 using UnityEngine;
 
@@ -39,7 +40,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void BeginGlobCombat()
         {
-            GlobCombat = new GlobKingFight { TransitionLength = BossVideoHook.KnownLength(BossVideoHook.GlobForm12x) };
+            int form1Hp = BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraGlob, BossEncounterTier.Encounter1x).MaxHp;
+            GlobCombat = new GlobKingFight(form1Hp) { TransitionLength = BossVideoHook.KnownLength(BossVideoHook.GlobForm12x) };
             _globHasLastPos = false;
             _globSmashBarkCd = 4f;
             _globHalfHpBarkForm = 0;
@@ -155,9 +157,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (World.CosmicSlime == null) return;
             var t = World.CosmicSlime; // filho da raiz da câmara (origem = centro da arena)
             if (GlobCombat.Form == 2)
-            {   // 12x: corpo gigante ao fundo, segue o x do boss; continua ciano-cristal
-                var goal = new Vector3(GlobCombat.BossX * 0.5f, 6f + GlobCombat.BossY * 0.3f, Glob12xBodyZ);
-                t.localPosition = Vector3.Lerp(t.localPosition, goal, 1f - Mathf.Exp(-3f * dt));
+            {   // 12x visual / 2x HP (135000): mantém Z ao fundo para leitura dos avisos, mas alinha XY exatamente à hurtbox (sem desync BossX*0.5 / 6+BossY*0.3).
+                var goal = new Vector3(GlobCombat.BossX, GlobCombat.BossY, Glob12xBodyZ);
+                t.localPosition = Vector3.Lerp(t.localPosition, goal, 1f - Mathf.Exp(-8f * dt));
                 t.localScale = Vector3.Lerp(t.localScale, new Vector3(7f, 7f, 5f) * GlobKingFight.Form2VisualScale * 0.55f, 1f - Mathf.Exp(-4f * dt));
                 ApplyGlobTitanLook(true);
             }
@@ -171,23 +173,64 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
-        private bool StrikeGlob(float reach, int raw)
+        /// <summary>
+        /// Segmento vertical da hurtbox na arena 2D (alinhado ao X/Y real do Glob):
+        /// - Forma 1: cobre até próximo do piso em HomeY (-3) e na subida/silhueta de Esmagamento (BossY=7) para acerto corpo a corpo limpo.
+        /// - Forma 2 (12x visual / 2x HP = 135000): cobre do leito (FloorY + 2) até BossY com raio generoso.
+        /// </summary>
+        private void GetGlobHurtboxSegment(out Vector2 segBottom, out Vector2 segTop, out float radius)
         {
-            if (GlobCombat == null) return false;
-            var l = GL; float hr = (GlobCombat.CoreExposed ? 5.5f : 4.5f) * GlobCombat.GeoScale;
-            if ((new Vector2(GlobCombat.BossX, GlobCombat.BossY) - l).magnitude > reach + hr) return false;
+            float g = GlobCombat != null ? GlobCombat.GeoScale : 1f;
+            bool f2 = GlobCombat != null && GlobCombat.Form >= 2;
+            float bx = GlobCombat != null ? GlobCombat.BossX : GlobKingFight.HomeX;
+            float by = GlobCombat != null ? GlobCombat.BossY : GlobKingFight.HomeY;
+            float coreOrBodyR = (GlobCombat != null && GlobCombat.CoreExposed ? 6.0f : 5.2f) * g;
+            float inflatedR = GlobCombat != null ? GlobCombat.BodyRadius * 0.85f : 0f;
+            float baseR = Mathf.Max(coreOrBodyR, inflatedR);
+
+            float bottomY = f2
+                ? Mathf.Min(by, GlobKingFight.FloorY + 2.0f)
+                : Mathf.Min(by, by <= GlobKingFight.HomeY + 1.0f ? GlobKingFight.FloorY + 2.5f : by - 4.0f);
+            if (!f2 && GlobCombat != null && GlobCombat.Current == GlobSkill.Esmagamento)
+                bottomY = Mathf.Min(bottomY, GlobKingFight.FloorY + 4.5f);
+
+            segBottom = new Vector2(bx, bottomY);
+            segTop = new Vector2(bx, Mathf.Max(bottomY, by));
+            radius = f2 ? Mathf.Max(baseR, 7.5f) : baseR;
+        }
+
+        private Vector2 ClosestGlobHurtboxPoint(Vector2 heroArenaPos, out float radius)
+        {
+            GetGlobHurtboxSegment(out Vector2 bot, out Vector2 top, out radius);
+            return new Vector2(bot.x, Mathf.Clamp(heroArenaPos.y, bot.y, top.y));
+        }
+
+        private int ApplyGlobHit(int raw, Vector2 hitArenaPos)
+        {
+            if (GlobCombat == null) return 0;
             int d = GlobCombat.Damage(raw);
             if (d > 0)
             {
                 GlobModel?.PlayHit();
-                Vector3 hitPop = GW(GlobCombat.BossX, GlobCombat.BossY, -1.2f) + Vector3.up * 1.4f;
+                Vector3 hitPop = GW(hitArenaPos.x, hitArenaPos.y, -1.2f) + Vector3.up * 1.4f;
                 FloatingDamageNumberSystem.Spawn(hitPop, d,
                     GlobCombat.CoreExposed ? DamagePopupKind.Cosmic : DamagePopupKind.Physical,
                     _lastHitWasCrit || GlobCombat.CoreExposed);
                 if (World != null && World.CosmicSlime != null && Application.isPlaying)
                     TargetHitFlash.Flash(World.CosmicSlime, _lastHitWasCrit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, 0.10f);
+                if (GlobCombat.CoreExposed && _treeVfx != null)
+                    _treeVfx.Spawn(GV + "glob_z6_crystal_fracture_lines", GW(hitArenaPos.x, hitArenaPos.y, -1f), 5f, new Color(0.7f, 1.4f, 1.5f), 0.4f, TreeVfx.Facing.Billboard, 1.2f);
             }
-            if (d > 0 && GlobCombat.CoreExposed && _treeVfx != null) _treeVfx.Spawn(GV + "glob_z6_crystal_fracture_lines", GW(GlobCombat.BossX, GlobCombat.BossY, -1f), 5f, new Color(0.7f, 1.4f, 1.5f), 0.4f, TreeVfx.Facing.Billboard, 1.2f);
+            return d;
+        }
+
+        private bool StrikeGlob(float reach, int raw)
+        {
+            if (GlobCombat == null) return false;
+            var l = GL;
+            Vector2 closest = ClosestGlobHurtboxPoint(l, out float hr);
+            if ((closest - l).magnitude > reach + hr) return false;
+            ApplyGlobHit(raw, closest);
             return true;
         }
 

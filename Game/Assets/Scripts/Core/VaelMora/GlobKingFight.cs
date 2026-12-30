@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.VaelMora
 {
@@ -23,7 +24,7 @@ namespace PlanetDiscover.Core.VaelMora
     /// Rei Glob, O Grande Comedor (GUARDIANS_DESIGN §3) — 2D submerso, coordenadas da arena (x → direita, y ↑; origem no centro da câmara).
     /// 5 skills + Especial "Tudo Que Afunda é Meu" (50%), núcleo exposto 4 s (×2); fora dele a gelatina cristalina dá ×0,4. Sem postura.
     /// Forma 12x: ao zerar a forma 1 → VideoStart (Video_04_GlobForma12x); nos últimos 0,4 s do vídeo começa a forma 2 = MESMAS skills,
-    /// escala visual 12x, geometria ×1,5, dano ×1,8, recuperação mais curta, núcleo 5 s.
+    /// escala visual 12x (somente visual!), HP ×2 (135.000 via BossEncounterCatalog), geometria ×1,5, dano ×1,8, recuperação mais curta, núcleo 5 s.
     /// </summary>
     public sealed class GlobKingFight
     {
@@ -39,14 +40,22 @@ namespace PlanetDiscover.Core.VaelMora
         public const float SpecialHp = 0.5f, InflateSeconds = 1.5f, InflateRadius = 12f, BeamWarnSeconds = 1f, BeamHalf = 1.4f, BeamRange = 40f;
         public const float RicochetSpeed = 7f, RicochetLife = 4f, SuckFrom = 3.5f, ExpelAt = 5.5f, SuckForce = 6f, ExpelImpulse = 14f;
         public const float CoreSeconds1 = 4f, CoreSeconds2 = 5f, ArmorMultiplier = 0.4f, CoreMultiplier = 2f;
+        /// <summary>12x = escala visual apenas; HP da forma 2 é 2.0x (135.000) e dano é 1.8x (via BossEncounterCatalog).</summary>
         public const float Form2VisualScale = 12f, Form2GeometryScale = 1.5f, Form2DamageMultiplier = 1.8f, Form2HpMultiplier = 2f, CrossfadeSeconds = 0.4f;
         public const float DmgLane = 240f, DmgDash = 300f, DmgOrb = 150f, DmgMouth = 260f, DmgBubble = 180f, DmgCloud = 60f, DmgCrash = 320f, DmgWave = 200f,
             DmgInflate = 220f, DmgBeam = 280f, DmgRicochet = 160f;
         public static readonly GlobSkill[] Rotation = { GlobSkill.ChuvaSucata, GlobSkill.Arrancada, GlobSkill.Vortice, GlobSkill.JatoBolhas, GlobSkill.Esmagamento };
         public static readonly float[] BeamAngles = { 150f, 170f, 190f, 210f, 230f };
 
+        public static BossTierStats Form1Stats => BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraGlob, BossEncounterTier.Encounter1x);
+        public static BossTierStats Form2Stats => BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraGlob, BossEncounterTier.Rematch2x);
+        public BossEncounterTier Tier => Form == 2 ? BossEncounterTier.Rematch2x : BossEncounterTier.Encounter1x;
+        public BossTierStats TierStats => Form == 2 ? Form2Stats : Form1Stats;
+        public int Level => TierStats.Level;
+        public float Form2HpScale => Form2Stats.MaxHp / (float)Math.Max(1, Form1Stats.MaxHp);
+
         public int Form { get; private set; } = 1;
-        public float VisualScale => Form == 2 ? Form2VisualScale : 1f;
+        public float VisualScale => TierStats.VisualScaleMultiplier;
         public float GeoScale => Form == 2 ? Form2GeometryScale : 1f;
         public float CoreSeconds => Form == 2 ? CoreSeconds2 : CoreSeconds1;
         public int BaseHp { get; }
@@ -70,10 +79,32 @@ namespace PlanetDiscover.Core.VaelMora
         public readonly List<GlobCloud> Clouds = new List<GlobCloud>();
         public readonly List<GlobWave> Waves = new List<GlobWave>();
 
-        private readonly Random _rng; private int _cycle, _nextId; private float _coreT, _mouthCd, _crashX, _inflateHitCd; private bool _struck, _hit, _specialQueued;
+        private readonly Random _rng; private readonly int _form2HpOverride; private int _cycle, _nextId; private float _coreT, _mouthCd, _crashX, _inflateHitCd; private bool _struck, _hit, _specialQueued;
 
-        // +200% (3x) base HP aligned with ProgressionBalanceCurve.MonsterHpScaleMultiplier (was 22500; Form 2 135000).
-        public GlobKingFight(int baseHp = 67500, int seed = 7) { BaseHp = baseHp; MaxHp = Hp = baseHp; _rng = new Random(seed); }
+        // Form 1 (67.500) and Form 2 (135.000, 2.0x HP / 1.8x dmg / 12.0x visual scale) driven by BossEncounterCatalog.
+        public GlobKingFight(int baseHp = 67500, int seed = 7)
+        {
+            var f1 = Form1Stats;
+            var f2 = Form2Stats;
+            bool isDefault = baseHp <= 0 || baseHp == f1.MaxHp;
+            BaseHp = isDefault ? f1.MaxHp : baseHp;
+            _form2HpOverride = isDefault
+                ? f2.MaxHp
+                : (int)Math.Round(baseHp * (f2.MaxHp / (float)Math.Max(1, f1.MaxHp)));
+            MaxHp = Hp = BaseHp;
+            _rng = new Random(seed);
+        }
+
+        public GlobKingFight(BossEncounterTier tier, int seed = 7)
+        {
+            var f1 = Form1Stats;
+            var f2 = Form2Stats;
+            BaseHp = f1.MaxHp;
+            _form2HpOverride = f2.MaxHp;
+            Form = tier == BossEncounterTier.Rematch2x ? 2 : 1;
+            MaxHp = Hp = Form == 2 ? _form2HpOverride : BaseHp;
+            _rng = new Random(seed);
+        }
 
         public float DamageMultiplier => CoreExposed ? CoreMultiplier : ArmorMultiplier;
         public int Damage(int raw)
@@ -82,7 +113,7 @@ namespace PlanetDiscover.Core.VaelMora
             int d = Math.Min(Hp, Math.Max(1, (int)Math.Round(raw * DamageMultiplier)));
             Hp -= d; return d;
         }
-        public float HitDamage(float perThousand) => perThousand * (Form == 2 ? Form2DamageMultiplier : 1f);
+        public float HitDamage(float perThousand) => perThousand * TierStats.DamageMultiplier;
         public void Force(GlobSkill s, float hx, float hy, List<GlobEvent> ev) { if (!Transitioning && !Defeated && Current != GlobSkill.TudoQueAfunda) Start(s, hx, hy, ev); }
 
         public void Tick(float dt, float hx, float hy, bool heroInvulnerable, bool heroSheltered, List<GlobEvent> ev)
@@ -166,7 +197,7 @@ namespace PlanetDiscover.Core.VaelMora
 
         private float MouthX => BossX - 3f * GeoScale;
         private void Move(List<GlobEvent> ev) => ev.Add(new GlobEvent { Kind = GlobEventKind.BossMove, Skill = Current, X = BossX, Y = BossY });
-        private void End() { Current = GlobSkill.Nenhuma; SkillT = 0f; Lanes.Clear(); Recover = Form == 2 ? 1.1f : 1.6f; BodyRadius = 4f; }
+        private void End() { Current = GlobSkill.Nenhuma; SkillT = 0f; Lanes.Clear(); Recover = 1.6f / Math.Max(0.1f, TierStats.RecoverySpeedMultiplier); BodyRadius = 4f; }
         private void Home(List<GlobEvent> ev) { BossX = HomeX; BossY = HomeY; BodyRadius = 4f; Move(ev); }
 
         private void TickRain(float prev, float hx, float hy, bool inv, List<GlobEvent> ev)
@@ -307,8 +338,8 @@ namespace PlanetDiscover.Core.VaelMora
 
         private void BeginForm2(List<GlobEvent> ev)
         {
-            Transitioning = false; Form = 2; MaxHp = Hp = (int)(BaseHp * Form2HpMultiplier); SpecialsDone = 0; _cycle = 0; Recover = 1.5f;
-            ev.Add(new GlobEvent { Kind = GlobEventKind.Form2Begin, Value = Form2VisualScale });
+            Transitioning = false; Form = 2; MaxHp = Hp = _form2HpOverride; SpecialsDone = 0; _cycle = 0; Recover = 1.5f;
+            ev.Add(new GlobEvent { Kind = GlobEventKind.Form2Begin, Value = Form2Stats.VisualScaleMultiplier });
         }
 
         private void Hit(List<GlobEvent> ev, float dmg, float x, float y) => ev.Add(new GlobEvent { Kind = GlobEventKind.HeroHit, Skill = Current, Value = dmg, X = x, Y = y });

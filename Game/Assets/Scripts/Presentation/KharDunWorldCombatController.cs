@@ -806,6 +806,30 @@ namespace PlanetDiscover.Presentation
             bodyH = Mathf.Max(bodyR * 2f + 0.02f, rawH);
         }
 
+        /// <summary>
+        /// Raio real do corpo/alvo para clique, hover, habilidades (AoE/cone/linha/projétil), Investida,
+        /// Passo Dimensional e alcance corpo-a-corpo do parceiro.
+        /// Cobre Boss (2,2 m), Mini-Bosses Estratégicos (HitRadiusMeters, ex.: Dragão 3C = 1,65 m)
+        /// e Generais (1,10–1,45 m conforme arquétipo).
+        /// </summary>
+        private static float EffectiveTargetBodyRadius(WorldEnemy e)
+        {
+            if (e == null) return 0f;
+            if (e.IsBoss) return BossBodyExtra;
+            float r = Mathf.Max(0f, e.Radius);
+            if (e.MiniBossSpecies != null && e.MiniBossSpecies.HitRadiusMeters > r)
+                r = e.MiniBossSpecies.HitRadiusMeters;
+            if (e.IsStrategicMiniBoss && r < 1.35f)
+                r = 1.35f;
+            else if (e.Rank == MonsterCombatRank.General)
+            {
+                if (e.CustomAnim != null && r < 1.35f) r = 1.35f;
+                else if (e.Crab != null && r < 1.10f) r = 1.10f;
+                else if (r < 0.70f) r = 0.70f;
+            }
+            return r;
+        }
+
         private bool TryFindClearSpawnPosition(
             Transform visual,
             float x,
@@ -2178,12 +2202,12 @@ namespace PlanetDiscover.Presentation
                     if (!IsTargetable(e)) { ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!"); return; }
                     Vector3 epNow = EnemyPos(e);
                     if (FlatDist(HeroPos, epNow) > reach) return; // saiu do alcance: golpe no ar
-                    if (!HasClearAttackLineOfSightForTarget(HeroPos, e, _scene.HeroTransform))
+                    if (!HasMeleeImpactLineOfSight(HeroPos, e, reach, startValidated: true))
                     {
                         ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
                         return; // parede/obstáculo no meio
                     }
-                    PerformHeroStrike(e, power, isSkill, effectiveElement, finisher, tag, forceMagicStat);
+                    PerformHeroStrike(e, power, isSkill, effectiveElement, finisher, tag, forceMagicStat, closeMeleeLoSValidated: true);
                 }
             });
         }
@@ -2197,7 +2221,7 @@ namespace PlanetDiscover.Presentation
             Vector3 dir = ep - from; dir.y = 0f;
             if (dir.sqrMagnitude < 0.0001f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
             dir.y = 0f; dir.Normalize();
-            float behind = 1.1f + (e.IsBoss ? 1.2f : 0f);
+            float behind = Mathf.Max(1.1f, EffectiveTargetBodyRadius(e) + 0.65f);
             Vector3 side = new Vector3(-dir.z, 0f, dir.x);
             // Costas primeiro; se não der (parede/borda), flancos diagonais.
             Vector3[] cands = { ep + dir * behind, ep + (dir + side).normalized * behind, ep + (dir - side).normalized * behind };
@@ -2240,8 +2264,23 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private bool HasMeleeImpactLineOfSight(Vector3 heroPos, WorldEnemy e, float reach, bool startValidated)
+        {
+            if (e == null) return false;
+            Vector3 epGround = GroundAt(e);
+            if (!GridLineClear(heroPos, epGround))
+                return false; // parede lógica/penhasco/portão selado sempre bloqueia
+            if (HasClearAttackLineOfSightForTarget(heroPos, e, _scene != null ? _scene.HeroTransform : null))
+                return true;
+            if (!startValidated)
+                return false;
+            float body = EffectiveTargetBodyRadius(e);
+            float dist = FlatDist(heroPos, EnemyPos(e));
+            return dist <= Mathf.Min(reach, body + 2.6f);
+        }
+
         /// <summary>Impacto do golpe do herói (chamado no tempo do impacto do clip ou na chegada do projétil 3D): dano, reação, empurrão, hit-stop.</summary>
-        private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null, bool forceMagicStat = false)
+        private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null, bool forceMagicStat = false, bool closeMeleeLoSValidated = false)
         {
             if (e == null || IsEmerging(e)) return; // ainda saindo da terra: invulnerável
             if (!IsTargetable(e))
@@ -2249,11 +2288,18 @@ namespace PlanetDiscover.Presentation
                 ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!");
                 return;
             }
-            // Trava final absoluta contra ataque pelas paredes (2D WalkGrid + 3D Physics)
-            if (!HasClearAttackLineOfSightForTarget(HeroPos, e, _scene != null ? _scene.HeroTransform : null))
+            // Trava final contra ataque pelas paredes (2D WalkGrid + 3D Physics), sem cancelar contato corpo-a-corpo já validado por micro-clip no colisor do alvo
+            if (!closeMeleeLoSValidated
+                && !HasClearAttackLineOfSightForTarget(HeroPos, e, _scene != null ? _scene.HeroTransform : null))
             {
-                ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
-                return;
+                float body = EffectiveTargetBodyRadius(e);
+                bool closeContactClear = GridLineClear(HeroPos, GroundAt(e))
+                    && FlatDist(HeroPos, EnemyPos(e)) <= body + 1.25f;
+                if (!closeContactClear)
+                {
+                    ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                    return;
+                }
             }
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);
@@ -2403,7 +2449,7 @@ namespace PlanetDiscover.Presentation
             bool partnerRanged = partnerProfile != null && partnerProfile.IsRanged;
             float partnerReach = partnerRanged
                 ? (partnerProfile.ReachMeters + TargetBodyRadius(e))
-                : (e.IsBoss ? 5.5f : 3.5f);
+                : (e.IsBoss ? 5.5f : 3.5f + EffectiveTargetBodyRadius(e));
             if (FlatDist(pt.position, EnemyPos(e)) > partnerReach) return;
             if (!HasClearAttackLineOfSightForTarget(pt.position, e, pt)) return;
 
@@ -2503,7 +2549,8 @@ namespace PlanetDiscover.Presentation
             var pt = _scene.PartnerTransform;
             if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0 || !IsAlive(e)) return;
             bool partnerRanged = partnerProfile != null && partnerProfile.IsRanged;
-            if (!partnerRanged && FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f) + WhiffExtraMeters) return;
+            float partnerMeleeReach = e.IsBoss ? 5.5f : (3.5f + EffectiveTargetBodyRadius(e));
+            if (!partnerRanged && FlatDist(pt.position, EnemyPos(e)) > partnerMeleeReach + WhiffExtraMeters) return;
 
             ElementType el = partnerRanged ? partnerProfile.ImpactElement : ElementType.Physical;
             int offense = WeaponBasicAttackDynamics.ResolveOffenseStat(p, el, partnerProfile != null && partnerProfile.UsesMagicStat);
@@ -3218,7 +3265,8 @@ namespace PlanetDiscover.Presentation
             float mult = isBarrage ? (isCenterBolt ? KharDunLavaWolfRules.MagmaBarrageDamageMultiplier : 0.65f) : 1.0f;
             _incomingMonsterHit = e;
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.EffectiveDef, false, mult);
-            ApplyDamageToParty(unit, tpOk, dmg, e.T != null ? e.T.position : impactPos, element: ElementType.Fire);
+            bool targetIsAlly = tpOk || (extraOk && !ReferenceEquals(unit, Hero));
+            ApplyDamageToParty(unit, targetIsAlly, dmg, e.T != null ? e.T.position : impactPos, element: ElementType.Fire);
 
             // Habilidade Rajada de Magma tem chance de aplicar Queimadura (Burn) — agora respeita resistência a Fogo, imunidade, equipamento e acerto real.
             if (_lastPartyHitLanded && isBarrage && isCenterBolt && e.Rng != null)
@@ -3444,8 +3492,9 @@ namespace PlanetDiscover.Presentation
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
             _incomingMonsterHit = e; // ApplyDamageToParty: Soldado Nv.1–2 em paridade = 1; Nv.3+ ou nível superior aplica escala real; General mantém DPS
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.EffectiveDef, false, h * arcMult);
-            ResolveArmedAttackImpact(e, tp, unit, targetPartner, ref dmg);
-            ApplyDamageToParty(unit, targetPartner, dmg, p);
+            bool targetIsAlly = targetPartner || (targetExtra && !ReferenceEquals(unit, Hero));
+            ResolveArmedAttackImpact(e, tp, unit, targetIsAlly, ref dmg);
+            ApplyDamageToParty(unit, targetIsAlly, dmg, p);
             // Golpe severo (Mayke t414u): hit-stop de 60 ms + tremor leve no herói, no máximo 1 a cada 0,35 s (bando não trava o jogo)
             float now = Time.unscaledTime;
             if (unit.CurrentHp >= 0 && MonsterAttackRules.ShouldApplyIncomingHitStop(now, _lastIncomingHitStopAt) && _lastPartyHitLanded)
@@ -4372,7 +4421,8 @@ namespace PlanetDiscover.Presentation
                 Vector3 mid = basePos + Vector3.up * (e.Height * 0.5f);
                 Vector3 s = cam.WorldToScreenPoint(mid);
                 if (s.z <= 0f) continue;
-                Vector3 sEdge = cam.WorldToScreenPoint(mid + cam.transform.right * (e.IsBoss ? 2.6f : 0.75f));
+                float hoverRadius = e.IsBoss ? 2.6f : Mathf.Max(0.75f, EffectiveTargetBodyRadius(e));
+                Vector3 sEdge = cam.WorldToScreenPoint(mid + cam.transform.right * hoverRadius);
                 Vector3 sTop = cam.WorldToScreenPoint(basePos + Vector3.up * e.Height);
                 float rx = Mathf.Max(28f, Mathf.Abs(sEdge.x - s.x));
                 float ry = Mathf.Max(36f, Mathf.Abs(sTop.y - s.y) * 1.1f);
@@ -4785,7 +4835,7 @@ namespace PlanetDiscover.Presentation
             {
                 bool showHover = _hovered != null && _hovered != _target;
                 _hoverRing.gameObject.SetActive(showHover);
-                if (showHover) PlaceRing(_hoverRing, GroundAt(_hovered), _hovered.IsBoss ? 3.2f : 0.9f);
+                if (showHover) PlaceRing(_hoverRing, GroundAt(_hovered), _hovered.IsBoss ? 3.2f : Mathf.Max(0.9f, EffectiveTargetBodyRadius(_hovered) * 1.15f));
                 bool showTarget = IsTargetable(_target);
                 _targetRing.gameObject.SetActive(showTarget);
                 if (_targetHalo != null) _targetHalo.gameObject.SetActive(showTarget);

@@ -11,7 +11,7 @@ namespace PlanetDiscover.Core.VaelMora
     /// </summary>
     public static class VaelMoraCombatRules
     {
-        /// <summary>Nível de referência do herói nesta fase quando não há sessão (mobs Lv.13–18; guardiões Lv.18–19).</summary>
+        /// <summary>Nível de referência do herói nesta fase quando não há sessão (mobs Lv.13–18; guardiões Lv.19–25 conforme MapDepthLevelRules).</summary>
         public const int DefaultHeroLevel = 18;
         /// <summary>Referências do catálogo de papéis (média dos mobs comuns) — 1,0× = inimigo padrão da curva.</summary>
         public const float RoleRefHp = 420f, RoleRefAtk = 36f, RoleRefDef = 16f;
@@ -63,8 +63,11 @@ namespace PlanetDiscover.Core.VaelMora
 
         public static bool IsHeavySkill(float powerMultiplier) => powerMultiplier >= HeavySkillThreshold;
 
-        // Perfis de defesa dos guardiões (alvos sem CombatUnitState próprio)
-        public const int TreeLevel = 18, SerpentLevel = 18, SlimeLevel = 18, CrystalGuardianLevel = 19;
+        // Perfis de defesa dos guardiões (alvos sem CombatUnitState próprio) — alinhados a MapDepthLevelRules e BossEncounterCatalog.
+        public const int TreeLevel = MapDepthLevelRules.Phase2ForestLevel;
+        public const int SerpentLevel = MapDepthLevelRules.Phase2SerpentLevel;
+        public const int SlimeLevel = MapDepthLevelRules.Phase2GlobCavernLevel;
+        public const int CrystalGuardianLevel = 19;
         public static int TreeDef => GuardianDef(TreeLevel, 1.1f);
         public static int SerpentHeadDef => GuardianDef(SerpentLevel, 1.0f);
         public static int SlimeDef => GuardianDef(SlimeLevel, 0.8f);

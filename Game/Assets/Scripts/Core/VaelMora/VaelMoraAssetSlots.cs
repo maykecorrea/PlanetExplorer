@@ -29,9 +29,12 @@ namespace PlanetDiscover.Core.VaelMora
         public const string DropInRoot = "Models/VaelMora/";
         public const string Procedural = "procedural";
 
-        private static VaelMoraAssetSlot S(string id, string zone, string expected, string fallback, AssetSlotKind kind = AssetSlotKind.Modelo3D) =>
+        private static VaelMoraAssetSlot S(string id, string zone, string expected, string fallback, AssetSlotKind kind = AssetSlotKind.Modelo3D, string dropInOverride = null) =>
             new VaelMoraAssetSlot { Id = id, Kind = kind, Zone = zone, ExpectedPt = expected, Fallback = fallback,
-                DropInResourcePath = kind == AssetSlotKind.Icone2D ? "Textures/UI/Items/" + id : kind == AssetSlotKind.Audio ? "Audio/VaelMora/" + id : DropInRoot + id };
+                DropInResourcePath = !string.IsNullOrEmpty(dropInOverride) ? dropInOverride
+                    : kind == AssetSlotKind.Icone2D ? "Textures/UI/Items/" + id
+                    : kind == AssetSlotKind.Audio ? "Audio/VaelMora/" + id
+                    : DropInRoot + id };
 
         public static readonly VaelMoraAssetSlot[] All =
         {
@@ -67,7 +70,7 @@ namespace PlanetDiscover.Core.VaelMora
             S("templo_nucleo_pendulo", "Templo do Pêndulo", "Núcleo do Pêndulo (orbitando).", "Models/Crystals/cristal_destino_02"),
             S("estatua_sabio_anu", "Templo do Pêndulo", "Estátua do sábio de ANU (em pé no Passado / caída-rampa no Presente).", Procedural),
             // 5 Clareira Ancestral
-            S("boss_gigante_arvore", "Clareira Ancestral", "Boss 1 — Árvore Ancestral (galhos de vidro, casca pesada, cerne que abre). Modelo do Mayke pendente; placeholder procedural em pé (o prop antigo deitava).", Procedural),
+            S("boss_gigante_arvore", "Clareira Ancestral", "Boss 1 — Árvore Ancestral (galhos de vidro, casca pesada, cerne que abre). Modelo real rigado em Models/VaelMora/Bosses/boss_arvore_ancestral (12 clipes, LOD0/1/2).", "Models/VaelMora/Bosses/boss_arvore_ancestral", dropInOverride: "Models/VaelMora/Bosses/boss_arvore_ancestral"),
             S("ponte_colossal_raizes", "Clareira Ancestral", "Ponte colossal de raízes sobre a ravina.", Procedural),
             S("bolsa_acido_raizes", "Clareira Ancestral", "Bolsão de ácido corroendo raízes (3).", Procedural),
             S("veios_cristal_solo", "Clareira Ancestral", "Veios verdes no solo apontando para os focos ácidos.", Procedural),
@@ -114,12 +117,12 @@ namespace PlanetDiscover.Core.VaelMora
             S("mob_guardiao_cristal_bosque", "Bosque de Vidro", "Guardião de Cristal errante — monstro43d do Mayke.", Procedural),
             S("mob_aracnideo_osseo", "Grande Caverna da Serpente", "Aracnídeo Ósseo da Caverna — modelo 3D rigado multi-LOD (Salto Ósseo + Teia Venenosa).", "Models/VaelMora/Mobs/mob_aracnideo_osseo"),
             S("mob_aracnideo_veneno", "Grande Caverna da Serpente", "Matriarca Abissal de Obsidiana — variante elite rigada multi-LOD (Erupção de Espinhos + Rajada de Ácido).", "Models/VaelMora/Mobs/mob_aracnideo_veneno"),
-            S("mob_arvore_broto_de_vidro", "Bosque/Clareira", "Broto de Vidro (enxame).", Procedural),
-            S("mob_arvore_tronco_escudo", "Bosque/Clareira", "Tronco-Escudo (escudo frontal de galhos).", "Models/Props/tree"),
-            S("mob_arvore_flor_esporo", "Bosque/Clareira", "Flor-Esporo / Tecelã de Raiz.", "Models/Stage01Props/prop_flower_alien_01"),
-            S("mob_drone_ordem_crepuscular", "Bosque de Vidro", "Drone de patrulha da Ordem Crepuscular.", "Models/Props/collector_concept_02_hover_drone"),
-            S("mob_sentinela_elite_anu", "Ruínas Afundadas", "Elite opcional (marcador de caveira).", "Models/Monsters/monster_abyssal_paladin"),
-            S("mob_sentinela_de_cristal", "Templo do Pêndulo", "Sentinela de Cristal (só no Passado).", "Models/Monsters/monster_anu_titan"),
+            S("mob_arvore_broto_de_vidro", "Bosque/Clareira", "Broto de Vidro (enxame rápido).", "Models/Fase2/monster_f2_general_carapaca"),
+            S("mob_arvore_tronco_escudo", "Bosque/Clareira", "Tronco-Escudo (escudo frontal de galhos).", "Models/Fase2/monster_f2_guerreiro_arvore"),
+            S("mob_arvore_flor_esporo", "Bosque/Clareira", "Flor-Esporo / Tecelã de Raiz.", "Models/Fase2/monster_f2_mago_arvore"),
+            S("mob_drone_ordem_crepuscular", "Bosque de Vidro", "Drone de patrulha da Ordem Crepuscular.", "Models/Fase2/monster_f2_robo_sentinela"),
+            S("mob_sentinela_elite_anu", "Ruínas Afundadas", "Elite opcional (marcador de caveira).", "Models/Fase2/monster_f2_colosso_dourado"),
+            S("mob_sentinela_de_cristal", "Templo do Pêndulo", "Sentinela de Cristal (só no Passado).", "Models/Fase2/monster_f2_soldado_serpente"),
             // Party
             S("party_aurelia_solis", "Party", "Modelo DEDICADO da Aurelia Solis (nome canônico 'Aurelia' em todo texto). Placeholder atual: malha Legendary_01_AngelicaSolis (só a malha; nome nunca exibido).", "Models/Characters/Legendaries/Legendary_01_AngelicaSolis"),
             S("party_valerius_korr", "Party", "Valerius Korr.", "Models/Characters/Legendaries/Legendary_02_ValeriusKorr"),

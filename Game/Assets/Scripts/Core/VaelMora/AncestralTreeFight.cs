@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.VaelMora
 {
@@ -55,8 +56,12 @@ namespace PlanetDiscover.Core.VaelMora
         // ---- dano em ‰ da vida do herói (o controller converte com Hazard)
         public const float DmgSpike = 220f, DmgLeaf = 200f, DmgShard = 45f, DmgWave = 260f, DmgSweep = 300f, DmgPulse = 240f, DmgSpear = 280f, DmgLancer = 110f, DmgArcher = 80f;
 
+        public readonly BossEncounterTier Tier;
+        public readonly BossTierStats TierStats;
         public readonly bool Rematch;
-        public float Scale => Rematch ? RematchScale : 1f;
+        public int Level => TierStats.Level;
+        public int MaxHp { get; }
+        public float Scale => TierStats.VisualScaleMultiplier;
         public int PulseCount => Rematch ? 5 : 3;
         public float PulseEvery => Rematch ? PulseIntervalRematch : PulseInterval;
         public float ShardLife => Rematch ? ShardSecondsRematch : ShardSeconds;
@@ -92,7 +97,21 @@ namespace PlanetDiscover.Core.VaelMora
         private float _pulseFront = -1f; private int _pulseIdx; private float _pulseNext; private bool _pulseHit;
         private static readonly TreeSkill[] Rotation = { TreeSkill.ErupcaoRaizes, TreeSkill.ChuvaFolhas, TreeSkill.ChamadoClareira, TreeSkill.MareRio, TreeSkill.ErupcaoRaizes, TreeSkill.ChuvaFolhas, TreeSkill.MareRio };
 
-        public AncestralTreeFight(bool rematch = false, int seed = 7) { Rematch = rematch; _rng = new Random(seed); }
+        public AncestralTreeFight(bool rematch = false, int seed = 7)
+            : this(rematch ? BossEncounterTier.Rematch2x : BossEncounterTier.Encounter1x, seed)
+        {
+        }
+
+        public AncestralTreeFight(BossEncounterTier tier, int seed = 7)
+        {
+            Tier = tier;
+            Rematch = tier == BossEncounterTier.Rematch2x;
+            TierStats = BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraTree, tier);
+            MaxHp = TierStats.MaxHp;
+            _rng = new Random(seed);
+        }
+
+        public float HitDamage(float perThousand) => perThousand * TierStats.DamageMultiplier;
 
         // ================================================================ dano no tronco
         /// <summary>Multiplicador do golpe do herói no tronco agora (casca / base exposta / cerne crítico, −25% com soldados).</summary>
@@ -204,7 +223,8 @@ namespace PlanetDiscover.Core.VaelMora
                         var so = new TreeSoldier { Id = ++_soldierId, Archer = i % 2 == 1, X = (float)Math.Cos(a) * r, Z = (float)Math.Sin(a) * r };
                         if (Rematch) { so.Shielded = true; so.Scale = 1.5f; }
                         // +200% (3x) HP aligned with ProgressionBalanceCurve.MonsterHpScaleMultiplier (1950/2700 normal, 3900/5400 rematch).
-                        so.MaxHp = so.Hp = (so.Archer ? 650 : 900) * (int)Math.Round(PlanetDiscover.Core.Combat.ProgressionBalanceCurve.MonsterHpScaleMultiplier) * (Rematch ? 2 : 1);
+                        int addMult = Math.Max(1, (int)Math.Round(TierStats.ExtraAddsMultiplier));
+                        so.MaxHp = so.Hp = (so.Archer ? 650 : 900) * (int)Math.Round(ProgressionBalanceCurve.MonsterHpScaleMultiplier) * addMult;
                         Soldiers.Add(so);
                         ev.Add(new TreeEvent { Kind = TreeEventKind.SoldierSpawn, Skill = s, X = so.X, Z = so.Z, Index = so.Id, Value = so.Scale });
                     }

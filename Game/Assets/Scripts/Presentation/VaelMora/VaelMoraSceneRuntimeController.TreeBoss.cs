@@ -16,8 +16,15 @@ namespace PlanetDiscover.Presentation.VaelMora
     public sealed partial class VaelMoraSceneRuntimeController
     {
         public AncestralTreeFight TreeFight { get; private set; }
-        /// <summary>Revanche ("Aquilo que é eterno, sempre volta"): o gatilho dos Frutos/Ganância ainda não existe neste branch.</summary>
+        /// <summary>Revanche ("Aquilo que e eterno, sempre volta"): o gatilho dos Frutos/Ganancia ainda nao existe neste branch.</summary>
         public bool TreeRematch;
+        public BossEncounterTier TreeEncounterTier => TreeRematch ? BossEncounterTier.Rematch2x : BossEncounterTier.Encounter1x;
+        public BossTierStats ActiveTreeTierStats => _treeTierStats;
+        public int TreeEffectiveMaxHp => _treeEffectiveMaxHp > 0 ? _treeEffectiveMaxHp : (Tree != null ? Tree.MaxHp : 0);
+        public int TreeEffectiveHp => _treeEffectiveMaxHp > 0 ? _treeEffectiveHp : (Tree != null ? Tree.Hp : 0);
+
+        private BossTierStats _treeTierStats;
+        private int _treeEffectiveMaxHp, _treeEffectiveHp;
         private TreeVfx _treeVfx;
         private AncestralTreeHud _treeHud;
         private readonly List<TreeEvent> _treeEv = new List<TreeEvent>();
@@ -28,6 +35,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private bool _treeChoiceOpen, _treeChoiceVoicePlayed, _treeLightingApplied;
         private Vector3 _treeBaseScale;
         private readonly List<TreeVfx.Fx> _treeActiveFx = new List<TreeVfx.Fx>();
+
+        private float GetTreeHpFraction() => TreeEffectiveMaxHp > 0 ? Mathf.Clamp01(TreeEffectiveHp / (float)TreeEffectiveMaxHp) : 0f;
 
         private Vector3 TreeCenter => VaelMoraVisuals.W(VaelMoraLayout.GiantTreeArena, _treeFloorY);
         private Vector3 TreeW(float x, float z, float up = 0f) => TreeCenter + new Vector3(x, up, z);
@@ -228,7 +237,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             _treeFloorY = feet.y;
             _treeGolpeBarkCd = 4f;
             _treeLastInvulnT = _invulnT;
-            TreeFight = new AncestralTreeFight(TreeRematch);
+            _treeTierStats = BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraTree, TreeEncounterTier);
+            TreeFight = new AncestralTreeFight(TreeEncounterTier);
+            _treeEffectiveMaxHp = _treeTierStats != null && _treeTierStats.MaxHp > 0
+                ? _treeTierStats.MaxHp
+                : (TreeFight.MaxHp > 0 ? TreeFight.MaxHp : (Tree != null ? Tree.MaxHp : 39000));
+            float startHpFrac = Tree != null && Tree.MaxHp > 0 ? Mathf.Clamp01(Tree.Hp / (float)Tree.MaxHp) : 1f;
+            _treeEffectiveHp = Tree != null && Tree.Hp <= 0
+                ? 0
+                : Mathf.Max(1, Mathf.RoundToInt(_treeEffectiveMaxHp * startHpFrac));
             if (_treeVfx == null) { _treeVfx = TreeVfx.Ensure(World.SurfaceRoot); _treeVfx.Cam = _cam; }
             if (_treeHud == null) _treeHud = AncestralTreeHud.Create(_cam);
             HideOtherBossHuds("tree");
@@ -243,14 +260,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _treeAmbient = RenderSettings.ambientLight;
                     _treeLightingApplied = true;
                 }
-                RenderSettings.sun.color = new Color(1f, 0.8f, 0.72f); // crepúsculo do vídeo de intro
+                RenderSettings.sun.color = new Color(1f, 0.8f, 0.72f); // crepusculo do video de intro
                 RenderSettings.ambientLight = new Color(0.42f, 0.4f, 0.5f);
             }
             if (World.GiantTree != null)
             {
                 if (_treeBaseScale == Vector3.zero) _treeBaseScale = World.GiantTree.localScale;
-                World.GiantTree.localScale = _treeBaseScale * TreeFight.Scale; // revanche visivelmente maior (placeholder)
-                var away = Flat(World.GiantTree.position - feet); // placeholder olha para o herói (frente do treant = −Z local)
+                float visualScale = _treeTierStats != null && _treeTierStats.VisualScaleMultiplier > 0f
+                    ? _treeTierStats.VisualScaleMultiplier
+                    : TreeFight.Scale;
+                World.GiantTree.localScale = _treeBaseScale * visualScale; // revanche visivelmente maior
+                var away = Flat(World.GiantTree.position - feet); // placeholder olha para o heroi (frente do treant = -Z local)
                 if (away.sqrMagnitude > 1f) World.GiantTree.rotation = Quaternion.LookRotation(away.normalized, Vector3.up);
             }
             TreeModelBegin();
@@ -294,7 +314,59 @@ namespace PlanetDiscover.Presentation.VaelMora
             _treeEv.Clear();
             _treeGolpeBarkCd = 0f;
             _treeLastInvulnT = _invulnT;
+            _treeTierStats = null;
+            _treeEffectiveMaxHp = 0;
+            _treeEffectiveHp = 0;
             TreeFight = null;
+        }
+
+        private void SyncExternalTreeHpDrop()
+        {
+            if (_treeEffectiveMaxHp <= 0 || Tree == null || Tree.MaxHp <= 0) return;
+            if (_treeEffectiveMaxHp <= Tree.MaxHp)
+            {
+                _treeEffectiveHp = Tree.Hp;
+                return;
+            }
+            int expectedTreeHp = _treeEffectiveHp <= 0
+                ? 0
+                : Mathf.CeilToInt((_treeEffectiveHp / (float)_treeEffectiveMaxHp) * Tree.MaxHp);
+            if (Tree.Hp < expectedTreeHp)
+            {
+                _treeEffectiveHp = Tree.Hp <= 0
+                    ? 0
+                    : Mathf.Max(1, Mathf.RoundToInt(_treeEffectiveMaxHp * (Tree.Hp / (float)Tree.MaxHp)));
+            }
+        }
+
+        /// <summary>
+        /// Garante que soldados recem-invocados reflitam TierStats.ExtraAddsMultiplier exatamente uma vez.
+        /// AncestralTreeFight ja multiplica o MaxHp dos soldados por ExtraAddsMultiplier (3900/5400 na revanche 2x),
+        /// entao nao duplicamos a quantidade de soldados (evita escalonamento 4x).
+        /// </summary>
+        private void EnsureTreeExtraAddsScaling(List<TreeEvent> events)
+        {
+            if (TreeFight == null || _treeTierStats == null) return;
+            float tierAddMul = _treeTierStats.ExtraAddsMultiplier > 0f ? _treeTierStats.ExtraAddsMultiplier : 1f;
+            float fightAddMul = TreeFight.TierStats != null && TreeFight.TierStats.ExtraAddsMultiplier > 0f
+                ? TreeFight.TierStats.ExtraAddsMultiplier
+                : 1f;
+            float missingScale = tierAddMul / Mathf.Max(1f, fightAddMul);
+            if (missingScale <= 1.001f) return;
+
+            for (int i = 0; i < events.Count; i++)
+            {
+                if (events[i].Kind != TreeEventKind.SoldierSpawn) continue;
+                int id = events[i].Index;
+                for (int s = 0; s < TreeFight.Soldiers.Count; s++)
+                {
+                    var soldier = TreeFight.Soldiers[s];
+                    if (soldier.Id != id) continue;
+                    soldier.MaxHp = Mathf.Max(1, Mathf.RoundToInt(soldier.MaxHp * missingScale));
+                    soldier.Hp = soldier.MaxHp;
+                    break;
+                }
+            }
         }
 
         private void TickTreeBoss(float dt, Vector3 feet)
@@ -325,28 +397,45 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             if (TreeFight == null) BeginTreeFight(feet);
             if (TreeFight == null) return;
+            SyncExternalTreeHpDrop();
             if (_treeGolpeBarkCd > 0f) _treeGolpeBarkCd -= dt;
             HideOtherBossHuds("tree");
             if (_treeHud != null && !_treeHud.Visible) _treeHud.Show(true);
-            // Acompanha o herói suavemente durante o combate (exceto quando o galho está cravado no chão)
+            // Acompanha o heroi suavemente durante o combate (exceto quando o galho esta cravado no chao)
             if (World.GiantTree != null && !TreeFight.BranchStuck)
             {
-                var away = Flat(World.GiantTree.position - feet); // frente do treant = −Z local
+                var away = Flat(World.GiantTree.position - feet); // frente do treant = -Z local
                 if (away.sqrMagnitude > 1f)
                     World.GiantTree.rotation = Quaternion.Slerp(World.GiantTree.rotation, Quaternion.LookRotation(away.normalized, Vector3.up), 1f - Mathf.Exp(-2.2f * dt));
             }
             bool elevated = feet.y > _treeFloorY + 0.9f;
+            float recoveryMul = _treeTierStats != null && _treeTierStats.RecoverySpeedMultiplier > 0f
+                ? _treeTierStats.RecoverySpeedMultiplier
+                : 1f;
+            float fightDt = dt;
+            if (recoveryMul > 1.001f
+                && TreeFight.Current == TreeSkill.Nenhuma
+                && !TreeFight.BranchStuck
+                && !TreeFight.CoreOpen
+                && TreeFight.Recover > 0f)
+            {
+                // Accelerate idle recovery between skills without overshooting into the next skill.
+                float extra = Mathf.Min(dt * (recoveryMul - 1f), TreeFight.Recover);
+                fightDt = dt + extra;
+            }
+            float treeHpFrac = GetTreeHpFraction();
             _treeEv.Clear();
-            TreeFight.Tick(dt, local.x, local.z, _invulnT > 0f, elevated, Tree.Hp / (float)Tree.MaxHp, _treeEv);
+            TreeFight.Tick(fightDt, local.x, local.z, _invulnT > 0f, elevated, treeHpFrac, _treeEv);
+            EnsureTreeExtraAddsScaling(_treeEv);
             foreach (var e in _treeEv) PresentTreeEvent(e, feet);
             SyncTreeSoldiers();
             if (_treeWall != null) _treeWall.gameObject.SetActive(TreeFight.WallClosed);
             SetCanopyDark(TreeFight.CanopyDark);
-            _treeHud?.Set(Tree.Hp / (float)Tree.MaxHp, TreeFight.AliveSoldiers, TreeFight.SoldierDefenseActive,
+            _treeHud?.Set(treeHpFrac, TreeFight.AliveSoldiers, TreeFight.SoldierDefenseActive,
                 TreeRematch ? LocalizationCatalog.T("ÁRVORE ANCESTRAL — O QUE É ETERNO VOLTA", "ANCESTRAL TREE — WHAT IS ETERNAL RETURNS", Lang) : LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang));
         }
 
-        /// <summary>Golpe do herói: soldados no alcance e o tronco (casca / base exposta / cerne, −25% com soldados).</summary>
+        /// <summary>Golpe do heroi: soldados no alcance e o tronco (casca / base exposta / cerne, -25% com soldados).</summary>
         private bool StrikeTreeBoss(Vector3 feet, float reach)
         {
             if (TreeFight == null) return false;
@@ -362,7 +451,22 @@ namespace PlanetDiscover.Presentation.VaelMora
             return hit;
         }
 
-        private int TreeTrunkDamage(int raw) => TreeFight != null ? TreeFight.ModifyDamage(raw) : raw;
+        private int TreeTrunkDamage(int raw)
+        {
+            int dmg = TreeFight != null ? TreeFight.ModifyDamage(raw) : raw;
+            if (dmg <= 0 || _treeEffectiveMaxHp <= 0 || Tree == null || Tree.MaxHp <= 0)
+                return dmg;
+            if (_treeEffectiveMaxHp <= Tree.MaxHp)
+            {
+                _treeEffectiveHp = Mathf.Max(0, Tree.Hp - dmg);
+                return dmg;
+            }
+            _treeEffectiveHp = Mathf.Max(0, _treeEffectiveHp - dmg);
+            int desiredTreeHp = _treeEffectiveHp <= 0
+                ? 0
+                : Mathf.CeilToInt((_treeEffectiveHp / (float)_treeEffectiveMaxHp) * Tree.MaxHp);
+            return Mathf.Max(0, Tree.Hp - desiredTreeHp);
+        }
 
         private void PresentTreeEvent(TreeEvent e, Vector3 feet)
         {
@@ -520,15 +624,21 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 if (go == null)
                 {
-                    // placeholder: soldado de madeira-vidro (modelo do Mayke pendente)
-                    go = VaelMoraVisuals.Prim(PrimitiveType.Capsule, (s.Archer ? "PH_SoldadoArqueiro_" : "PH_SoldadoLanceiro_") + s.Id, World.SurfaceRoot, Vector3.zero, new Vector3(0.9f, 1.1f, 0.9f) * s.Scale,
+                    // placeholder: raiz no chao (y=0) alinhada com o FBX real; corpo elevado como filho
+                    go = new GameObject((s.Archer ? "PH_SoldadoArqueiro_" : "PH_SoldadoLanceiro_") + s.Id);
+                    go.transform.SetParent(World.SurfaceRoot, false);
+                    VaelMoraVisuals.Prim(PrimitiveType.Capsule, "PH_Body", go.transform, new Vector3(0f, 1.1f * s.Scale, 0f), new Vector3(0.9f, 1.1f, 0.9f) * s.Scale,
                         VaelMoraVisuals.Lit(s.Archer ? "ph_soldier_archer" : "ph_soldier_lancer", s.Archer ? new Color(0.45f, 0.8f, 0.75f) : new Color(0.35f, 0.55f, 0.3f), 0.6f, 0f, new Color(0.1f, 0.5f, 0.25f)), false);
-                    if (s.Shielded) VaelMoraVisuals.Prim(PrimitiveType.Cube, "PH_EscudoDeVidro", go.transform, new Vector3(0f, 0f, 0.6f), new Vector3(1.2f, 1.2f, 0.12f), VaelMoraVisuals.Fresnel("ph_glass_shield", new Color(0.7f, 1f, 0.95f), 0.5f), false);
+                    if (s.Shielded)
+                        CreateTreeSoldierGlassWard(go.transform, new Vector3(0f, 1.2f * s.Scale, 0.85f * s.Scale), s.Scale, "PH_EscudoDeVidro");
                     _treeSoldierGo[s.Id] = go;
                 }
                 go.SetActive(s.Alive);
                 if (!s.Alive) continue;
-                var pos = TreeW(s.X, s.Z, 1.1f * s.Scale);
+                var phWard = go.transform.Find("PH_EscudoDeVidro");
+                if (phWard != null && phWard.gameObject.activeSelf != s.Shielded)
+                    phWard.gameObject.SetActive(s.Shielded);
+                var pos = TreeW(s.X, s.Z, 0f);
                 var to = Flat(_hero.position - pos);
                 go.transform.position = pos;
                 if (to.sqrMagnitude > 0.01f) go.transform.rotation = Quaternion.LookRotation(to);

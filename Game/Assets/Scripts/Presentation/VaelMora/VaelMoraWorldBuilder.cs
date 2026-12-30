@@ -1206,20 +1206,40 @@ namespace PlanetDiscover.Presentation.VaelMora
                         Quaternion.Euler(0f, -ang * Mathf.Rad2Deg + 90f, 0f));
                 }
             }
-            var tree = SlotOrPrim(w, "boss_gigante_arvore", root, G(a.X, a.Z), 28f, PrimitiveType.Capsule, new Vector3(6f, 14f, 6f), Lit("bark_big", new Color(0.32f, 0.26f, 0.2f)), 90f);
-            w.GiantTree = tree.transform;
-            if (tree.name.StartsWith("PROC_"))
+            // Tenta sempre o modelo real rigado boss_arvore_ancestral.fbx (12 clipes, LOD0/1/2) ANTES do slot estatico
+            // boss_gigante_arvore.fbx (179 KB sem rig) ou do fallback procedural PROC_boss_gigante_arvore.
+            // Suporte com frente -Z (o runtime gira o suporte para o heroi); o FBX olha para +Z.
+            // Rotacao inicial -90 graus faz a frente (-Z do holder) encarar o Leste (+X), de frente para quem chega pela Ponte de Raizes.
+            var treePos = G(a.X, a.Z);
+            var holder = new GameObject("Boss_ArvoreAncestral").transform;
+            holder.SetParent(root, false);
+            holder.position = treePos;
+            holder.rotation = Quaternion.Euler(0f, -90f, 0f);
+            var model = VaelMoraBossModel.Spawn(VaelMoraBossModels.Tree, holder, Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
+            if (model != null)
             {
-                tree.GetComponent<Renderer>().enabled = false; // capsula fica só como colisor
-                // modelo real (monstro33d): suporte com frente −Z (o runtime gira o suporte para o herói); o FBX olha para +Z
-                // rotação inicial −90° faz a frente (−Z do holder) encarar o Leste (+X), de frente para quem chega pela Ponte de Raízes!
-                var holder = new GameObject("Boss_ArvoreAncestral").transform;
-                holder.SetParent(root, false);
-                holder.position = G(a.X, a.Z);
-                holder.rotation = Quaternion.Euler(0f, -90f, 0f);
-                var model = VaelMoraBossModel.Spawn(VaelMoraBossModels.Tree, holder, Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
-                if (model != null) { w.GiantTree = holder; w.PlaceholderLog.Add("boss_gigante_arvore: modelo real boss_arvore_ancestral (28 m, LOD0/1/2)"); }
-                else { Object.DestroyImmediate(holder.gameObject); w.GiantTree = BuildTreantPlaceholder(root, G(a.X, a.Z)).transform; }
+                AddTrunkCollider(holder.gameObject, 3.0f, 28f);
+                w.GiantTree = holder;
+                w.PlaceholderLog.Add("boss_gigante_arvore: modelo real boss_arvore_ancestral (28 m, LOD0/1/2)");
+            }
+            else
+            {
+                Object.DestroyImmediate(holder.gameObject);
+                var tree = SlotOrPrim(w, "boss_gigante_arvore", root, treePos, 28f, PrimitiveType.Capsule, new Vector3(6f, 14f, 6f), Lit("bark_big", new Color(0.32f, 0.26f, 0.2f)), 90f);
+                if (tree.name.StartsWith("PROC_"))
+                {
+                    if (tree.TryGetComponent<Renderer>(out var pr)) pr.enabled = false;
+                    foreach (var c in tree.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                    var treant = BuildTreantPlaceholder(root, treePos);
+                    AddTrunkCollider(treant, 3.0f, 28f);
+                    w.GiantTree = treant.transform;
+                    Object.DestroyImmediate(tree);
+                }
+                else
+                {
+                    AddTrunkCollider(tree, 3.0f, 28f);
+                    w.GiantTree = tree.transform;
+                }
             }
             var treeTalkGo = Anchor(root, "Tree_Talk", G(a.X + 9f, a.Z, 1f));
             Sculpt(PrimitiveType.Cylinder, "TreeTalk_RuneBase", treeTalkGo.transform, new Vector3(0f, -0.82f, 0f), new Vector3(1.5f, 0.04f, 1.5f), Gold(false), false);
@@ -3342,9 +3362,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             // Guardião do Cristal (placeholder procedural: núcleo octaédrico + fragmentos + escudo)
             var g = new GameObject("PH_GuardiaoDoCristal").transform; g.SetParent(root, false); g.localPosition = new Vector3(0f, 0.6f, 0f);
+            bool hasRealGuardianBoss =
+                Resources.Load<GameObject>(VaelMoraCrystalGuardianBoss.PrefabResourcePath) != null
+                || Resources.Load<GameObject>(VaelMoraCrystalGuardianBoss.ModelResourcePath) != null;
             var gm = Crystal("crystal_guardian", new Color(0.55f, 0.55f, 0.95f), new Color(1.3f, 1.3f, 2.4f));
             Sculpt(PrimitiveType.Cube, "Core", g, new Vector3(0f, 5.2f, 0f), new Vector3(2.6f, 2.6f, 2.6f), gm, false, Quaternion.Euler(45f, 0f, 45f));
-            Sculpt(PrimitiveType.Cube, "Torso", g, new Vector3(0f, 3.0f, 0f), new Vector3(2.2f, 3.4f, 1.4f), gm, true, Quaternion.Euler(0f, 45f, 0f));
+            // Quando o modelo real boss_guardiao_cristal está ativo, omite o BoxCollider fantasma do placeholder Torso.
+            Sculpt(PrimitiveType.Cube, "Torso", g, new Vector3(0f, 3.0f, 0f), new Vector3(2.2f, 3.4f, 1.4f), gm, !hasRealGuardianBoss, Quaternion.Euler(0f, 45f, 0f));
             Sculpt(PrimitiveType.Cube, "Head", g, new Vector3(0f, 7.4f, 0f), new Vector3(1.3f, 1.6f, 1.3f), gm, false, Quaternion.Euler(0f, 45f, 0f));
             for (int s2 = -1; s2 <= 1; s2 += 2)
             {

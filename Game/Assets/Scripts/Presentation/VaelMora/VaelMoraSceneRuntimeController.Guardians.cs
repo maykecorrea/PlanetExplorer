@@ -40,7 +40,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             public Vector3 Knockback;
             public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
             // fase 3 (modelos do Mayke): rig por script, ronda, investida + streaming visual por distância (50x mobs a 60 FPS)
-            public VaelMoraMobRig Rig; public GameObject VisualGo; public bool VisualSpawned; public bool IsSwarm;
+            public VaelMoraMobRig Rig; public KharDunCustomMonsterAnimator CustomAnim; public GameObject VisualGo; public bool VisualSpawned; public bool IsSwarm;
+            public bool BrotoFusing;
             public Vector3[] Patrol; public int PatrolIdx; public float PatrolWait, DeathT, DashT; public Vector3 DashDir; public bool DashHit;
             // navegação (fase 3): caminho A* em volta da trilha de raízes/destroços + desvio local
             public List<VmVec2> Path; public int PathIdx; public float PathTime = -99f; public VmVec2 PathGoal; public int SteerSide = 1;
@@ -85,8 +86,140 @@ namespace PlanetDiscover.Presentation.VaelMora
             return MapDepthLevelRules.ComputeVaelMoraSurfaceDepthBonus(p.x, p.z);
         }
 
+        private static readonly Dictionary<string, Material> _runtimeFase2MatCache = new Dictionary<string, Material>(System.StringComparer.OrdinalIgnoreCase);
+
+        private void EnsureGiantTreeBossModelWired()
+        {
+            if (World == null || World.GiantTree == null) return;
+            if (World.GiantTree.GetComponentInChildren<VaelMoraBossModel>(true) != null) return;
+            if (!string.Equals(World.GiantTree.name, "ART_boss_gigante_arvore", System.StringComparison.Ordinal)) return;
+            if (Resources.Load<GameObject>(VaelMoraBossModels.Tree.ModelPath) == null) return;
+
+            var oldTree = World.GiantTree;
+            var holder = new GameObject("Boss_ArvoreAncestral").transform;
+            holder.SetParent(oldTree.parent, false);
+            holder.position = oldTree.position;
+            holder.rotation = Quaternion.Euler(0f, -90f, 0f);
+            var model = VaelMoraBossModel.Spawn(VaelMoraBossModels.Tree, holder, Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
+            if (model != null)
+            {
+                oldTree.gameObject.SetActive(false);
+                World.GiantTree = holder;
+            }
+            else
+            {
+                SafeDestroyObj(holder.gameObject);
+            }
+        }
+
+        private static string ResolveFase2AssetIdForKind(VaelMoraMobKind k)
+        {
+            var def = VaelMoraMobCatalog.Get(k);
+            var slot = def != null ? VaelMoraAssetSlots.Get(def.AssetSlotId) : null;
+            if (slot == null || string.IsNullOrEmpty(slot.Fallback)) return null;
+            const string prefix = "Models/Fase2/";
+            if (!slot.Fallback.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)) return null;
+            string id = slot.Fallback.Substring(prefix.Length).Trim();
+            return id.StartsWith("monster_f2_", System.StringComparison.OrdinalIgnoreCase) ? id : null;
+        }
+
+        private static Material GetOrBuildFase2RuntimeMaterial(string assetId)
+        {
+            string texBase = "Textures/Fase2/" + assetId;
+            if (_runtimeFase2MatCache.TryGetValue(assetId, out var cached) && cached != null)
+                return cached;
+
+            var sh = VaelMoraVisuals.LitShader;
+            if (sh == null) return null;
+            var m = new Material(sh) { name = "VM_RT_" + assetId };
+            var alb = Resources.Load<Texture2D>(texBase + "_albedo");
+            var nrm = Resources.Load<Texture2D>(texBase + "_normal");
+            var ms = Resources.Load<Texture2D>(texBase + "_metallic_smoothness");
+            if (alb != null && m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", alb);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (nrm != null && m.HasProperty("_BumpMap"))
+            {
+                m.SetTexture("_BumpMap", nrm);
+                if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", 1.0f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            if (ms != null && m.HasProperty("_MetallicGlossMap"))
+            {
+                m.SetTexture("_MetallicGlossMap", ms);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 1.0f);
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.85f);
+                m.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
+            else
+            {
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.15f);
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.45f);
+            }
+            // Nota: monster_f2_robo_sentinela_emissive.png tem atlas UV divergente do albedo atual;
+            // nao vincular automaticamente ate o re-bake/re-export UV estar alinhado.
+            _runtimeFase2MatCache[assetId] = m;
+            return m;
+        }
+
+        private static void ApplyFase2MonsterMaterialsIfNeeded(GameObject go, string assetId)
+        {
+            if (go == null || string.IsNullOrEmpty(assetId)) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0)
+                {
+                    var built = GetOrBuildFase2RuntimeMaterial(assetId);
+                    if (built != null) r.sharedMaterial = built;
+                    continue;
+                }
+
+                bool changed = false;
+                for (int mi = 0; mi < mats.Length; mi++)
+                {
+                    var cur = mats[mi];
+                    bool needsFull = cur == null || (cur.HasProperty("_BaseMap") && cur.GetTexture("_BaseMap") == null);
+                    if (needsFull)
+                    {
+                        var built = GetOrBuildFase2RuntimeMaterial(assetId);
+                        if (built != null) { mats[mi] = built; changed = true; }
+                    }
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
+        }
+
+        private static KharDunCustomMonsterAnimator TryConfigureFase2MonsterVisual(SurfaceMob m, GameObject go)
+        {
+            if (m == null || go == null) return null;
+            if (!go.name.StartsWith("PH_", System.StringComparison.Ordinal)) return null;
+            string assetId = ResolveFase2AssetIdForKind(m.Kind);
+            if (string.IsNullOrEmpty(assetId)) return null;
+
+            ApplyFase2MonsterMaterialsIfNeeded(go, assetId);
+            if (!PlanetDiscover.Core.Monsters.MonsterSkillCatalog.TryGetProfile(assetId, out var profile))
+                return null;
+
+            var customAnim = KharDunCustomMonsterAnimator.Attach(go.transform, profile);
+            if (customAnim != null && customAnim.GetComponent<Collider>() == null)
+            {
+                var col = customAnim.gameObject.AddComponent<CapsuleCollider>();
+                col.isTrigger = true;
+                float r = Mathf.Max(0.4f, m.Body);
+                float h = Mathf.Max(r * 2f, MobHeight(m.Kind));
+                col.radius = r;
+                col.height = h;
+                col.center = new Vector3(0f, h * 0.5f, 0f);
+            }
+            return customAnim;
+        }
+
         private void SpawnMobs()
         {
+            EnsureGiantTreeBossModelWired();
             Vector3 heroStart = _hero != null ? _hero.position : VaelMoraVisuals.W(VaelMoraLayout.PlayerSpawn, 0f);
             float immediateSqr = (MobVisualSpawnRadius + 10f) * (MobVisualSpawnRadius + 10f);
 
@@ -124,7 +257,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (m == null || m.VisualSpawned || m.T == null) return;
             m.VisualSpawned = true;
             var go = CreateMobVisual(m.Kind, m.T, out var rig);
-            if (rig == null && go != null) go.transform.localPosition = Vector3.zero;
+            if (rig == null && go != null)
+            {
+                float fittedY = go.transform.localPosition.y;
+                go.transform.localPosition = new Vector3(0f, fittedY, 0f);
+            }
             if (IsPhase3SurfaceMob(m.Kind))
             {
                 float gy = ProbeGround(m.T.position + Vector3.up * 3f, out bool gf);
@@ -134,7 +271,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     m.Home = m.T.position;
                 }
             }
-            m.VisualGo = go;
+            KharDunCustomMonsterAnimator customAnim = rig == null ? TryConfigureFase2MonsterVisual(m, go) : null;
+            m.CustomAnim = customAnim;
+            m.VisualGo = customAnim != null ? customAnim.gameObject : go;
             m.Rig = rig;
             m.Label = MakeLabel(m.T, MobHeight(m.Kind) + 0.8f);
             if (_unifiedHudBuilt || IsSurfaceCombatOverlayActive)
@@ -270,12 +409,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     if (m.VisualGo != null && m.VisualGo.activeSelf) m.VisualGo.SetActive(false);
                     if (m.Rig != null && m.Rig.enabled) m.Rig.enabled = false;
+                    if (m.CustomAnim != null && m.CustomAnim.enabled) m.CustomAnim.enabled = false;
                     if (m.Label != null && m.Label.gameObject.activeSelf) m.Label.gameObject.SetActive(false);
                     continue;
                 }
                 else if (dSqr <= spawnSqr)
                 {
-                    if (m.VisualGo != null && !m.VisualGo.activeSelf) m.VisualGo.SetActive(true);
+                    if (m.VisualGo != null && !m.VisualGo.activeSelf)
+                    {
+                        m.VisualGo.SetActive(true);
+                        if (m.CustomAnim != null) { m.CustomAnim.enabled = true; m.CustomAnim.SyncPosition(); }
+                    }
                     if (m.Label != null && !hideLegacyLabels && !m.Label.gameObject.activeSelf) m.Label.gameObject.SetActive(true);
                 }
 
@@ -319,6 +463,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 float d = Mathf.Sqrt(dSqr);
                 if (m.Rig != null) m.Rig.enabled = d < MobRigCullDistance;
+                if (m.CustomAnim != null) m.CustomAnim.enabled = d < MobRigCullDistance || m.Aggro;
                 if (d > MobRigCullDistance && !m.Aggro) continue;
                 if (!m.Aggro && d < (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? 18f : (IsCavernArachnidMob(m.Kind) ? 16f : 13f)) && Mathf.Abs(mp.y - feet.y) < 8f)
                 {
@@ -332,6 +477,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     m.Aggro = false;
                     m.Hp = MobMaxHp(m);
                     m.Telegraph = false;
+                    m.BrotoFusing = false;
                     m.DashT = 0f;
                     m.IsLeaping = false;
                     m.ActiveSkillName = null;
@@ -339,8 +485,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
 
                 bool mobCanAct = m.Statuses.Count == 0 || MapStatusRules.CanAct(m.Statuses);
+                if (m.CustomAnim != null)
+                {
+                    m.CustomAnim.Frozen = !mobCanAct;
+                    m.CustomAnim.CombatAlert = m.Aggro;
+                }
                 float mobDt = dt * (m.Statuses.Count > 0 ? MapStatusRules.MoveSpeedMultiplier(m.Statuses) : 1f);
-                float bodyExtra = Mathf.Max(0f, VaelMoraMobPlacement.BodyRadius(m.Kind) - 0.5f);
+                float effectiveBody = Mathf.Max(m.Body, m.Kind == VaelMoraMobKind.SentinelaEliteDeAnu ? 1f : 0f);
+                float bodyExtra = Mathf.Max(0f, effectiveBody - 0.5f);
                 float meleeStop = 2.75f + bodyExtra;
                 float meleeTrigger = 3.25f + bodyExtra;
                 float hurtR = 3.55f + bodyExtra;
@@ -373,7 +525,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                     { var face = m.Detouring && m.MoveDir.sqrMagnitude > 0.01f ? m.MoveDir : to; if (face.sqrMagnitude > 0.01f && m.DashT <= 0f) m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(face.normalized), 1f - Mathf.Exp(-6f * dt)); }
                     if (m.Kind == VaelMoraMobKind.BrotoDeVidro)
                     {
-                        if (TreeMobRules.TickBrotoFuse(ref m.Fuse, dt, d < 3f && hasLegLos, m.HitThisFrame))
+                        bool inFuse = d < 3f && hasLegLos;
+                        if (inFuse && !m.BrotoFusing)
+                        {
+                            m.BrotoFusing = true;
+                            m.CustomAnim?.PlaySkill(false, TreeMobRules.BrotoFuseSeconds, 0.35f);
+                        }
+                        else if (!inFuse && m.Fuse <= 0.01f)
+                        {
+                            m.BrotoFusing = false;
+                        }
+                        if (TreeMobRules.TickBrotoFuse(ref m.Fuse, dt, inFuse, m.HitThisFrame))
                         {
                             if (d < TreeMobRules.BrotoExplosionRadius + 0.5f && hasLegLos) DamageHero(MobHitOnHero(m, 2.5f), mp);
                             KillMob(m);
@@ -387,7 +549,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             if (o.Alive && o != m && IsTreeMob(o.Kind) && Vector3.Distance(o.T.position, mp) < TreeMobRules.SporeHealRadius)
                                 o.Hp = Mathf.Min(MobMaxHp(o), o.Hp + Mathf.CeilToInt(TreeMobRules.SporeHealPerSecond(MobMaxHp(o)) * dt));
                         m.SnareCd -= dt;
-                        if (m.SnareCd <= 0f && d < 10f && hasLegLos) { m.SnareCd = TreeMobRules.RootSnareInterval; _rootSnareT = TreeMobRules.RootSnareSeconds; _hud.Toast(Ui("vaelmora.ui.snared"), 1.5f); }
+                        if (m.SnareCd <= 0f && d < 10f && hasLegLos) { m.SnareCd = TreeMobRules.RootSnareInterval; _rootSnareT = TreeMobRules.RootSnareSeconds; m.CustomAnim?.PlaySkill(false, 0.55f, 0.5f); _hud.Toast(Ui("vaelmora.ui.snared"), 1.5f); }
                     }
                     else if (m.Def.MoveSpeed > 0f && !m.Telegraph)
                     {
@@ -406,19 +568,32 @@ namespace PlanetDiscover.Presentation.VaelMora
                                 StepMob(m, mp, step, feet, steer: true);
                             }
                         }
-                        else if (m.Kind != VaelMoraMobKind.BrotoDeVidro && d < meleeStop - 0.55f && to.sqrMagnitude > 0.0001f)
+                        else if (m.Kind != VaelMoraMobKind.BrotoDeVidro && m.Kind != VaelMoraMobKind.TroncoEscudo && d < meleeStop - 0.55f && to.sqrMagnitude > 0.0001f)
                         {
-                            var back = -to.normalized * (m.Def.MoveSpeed * 0.45f * mobDt);
-                            if (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular)
+                            // Em vez de recuar para fora dos golpes melee do jogador, circula lateralmente mantendo postura dentro do alcance.
+                            m.FlankSwitchTimer -= mobDt;
+                            if (m.FlankSwitchTimer <= 0f)
                             {
-                                var np = mp + back;
-                                float gy = ProbeGround(np, out bool f);
-                                if (f && gy - mp.y < 1f && !VaelMoraLayout.IsAcidWater(new VmVec2(np.x, np.z)) && !VaelMoraLayout.IsChasm(new VmVec2(np.x, np.z)))
-                                { np.y = gy + 2.5f; m.T.position = np; }
+                                m.FlankSwitchTimer = 2.4f;
+                                m.FlankDir = m.FlankDir >= 0f ? -1f : 1f;
                             }
-                            else
+                            Vector3 dirToHero = to.normalized;
+                            Vector3 tangent = new Vector3(-dirToHero.z, 0f, dirToHero.x) * m.FlankDir;
+                            var circleStep = tangent * (m.Def.MoveSpeed * 0.30f * mobDt);
+                            float nextDist = Vector3.Distance(Flat(mp + circleStep), Flat(feet));
+                            if (nextDist <= meleeStop)
                             {
-                                StepMob(m, mp, back, null, steer: true);
+                                if (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular)
+                                {
+                                    var np = mp + circleStep;
+                                    float gy = ProbeGround(np, out bool f);
+                                    if (f && gy - mp.y < 1f && !VaelMoraLayout.IsAcidWater(new VmVec2(np.x, np.z)) && !VaelMoraLayout.IsChasm(new VmVec2(np.x, np.z)) && CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T))
+                                    { np.y = gy + 2.5f; m.T.position = np; }
+                                }
+                                else
+                                {
+                                    StepMob(m, mp, circleStep, feet, steer: true);
+                                }
                             }
                         }
                     }
@@ -426,7 +601,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     m.AtkCd -= dt;
                     if (m.Kind != VaelMoraMobKind.BrotoDeVidro && m.Kind != VaelMoraMobKind.FlorEsporoTecelaDeRaiz)
                     {
-                        if (!m.Telegraph && m.AtkCd <= 0f && d < meleeTrigger && hasLegLos) { m.Telegraph = true; m.Timer = EnemyTelegraph; }
+                        if (!m.Telegraph && m.AtkCd <= 0f && d < meleeTrigger && hasLegLos) { m.Telegraph = true; m.Timer = EnemyTelegraph; m.CustomAnim?.PlayAttack(EnemyTelegraph); }
                         if (m.Telegraph)
                         {
                             m.Timer -= dt;
@@ -681,7 +856,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var fwd = _hero.forward; fwd.y = 0f; fwd.Normalize();
             var weaponProfile = ResolveHeroBasicWeaponProfile();
             bool isRangedWeapon = weaponProfile != null && weaponProfile.IsRanged;
-            float baseReach = isRangedWeapon ? weaponProfile.ReachMeters : (heavy ? 3.3f : 2.9f);
+            float meleeMinReach = heavy ? 3.3f : 2.9f;
+            float baseReach = isRangedWeapon ? weaponProfile.ReachMeters : (weaponProfile != null ? Mathf.Max(meleeMinReach, weaponProfile.ReachMeters) : meleeMinReach);
             float reach = CurrentReach(baseReach);
             ElementType strikeElem = isRangedWeapon ? weaponProfile.ImpactElement : ElementType.Physical;
 
@@ -703,7 +879,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 if (!m.Alive || !m.T.gameObject.activeInHierarchy) continue;
                 var to = Flat(m.T.position - feet);
-                if (to.magnitude > reach + (m.Kind == VaelMoraMobKind.SentinelaEliteDeAnu ? 1f : 0f)) continue;
+                float mobBody = Mathf.Max(m.Body, m.Kind == VaelMoraMobKind.SentinelaEliteDeAnu ? 1f : 0f);
+                if (to.magnitude > reach + mobBody) continue;
                 if (to.sqrMagnitude > 0.01f && Vector3.Angle(fwd, to) > _curHalfAngle) continue;
                 ApplySurfaceHeroStrikeOnMob(m, _curPower, heavy, heavy, strikeElem, LastCastSkillId, StatusEffectType.None);
                 hitAny = true;
@@ -1097,12 +1274,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _vmTargetHeader?.TriggerHitFeedback(dmg, isCrit);
 
             if (m.Hp <= 0) KillMob(m, fromPartner ? attacker : null);
-            else m.Rig?.PlayHit();
+            else { m.Rig?.PlayHit(); m.CustomAnim?.PlayHit(); }
         }
 
         private void KillMob(SurfaceMob m, CombatUnitState killer = null)
         {
-            m.Alive = false; m.Telegraph = false; m.DashT = 0f; m.ShowBarTimer = 0f; m.ActiveSkillName = null; m.Statuses.Clear();
+            m.Alive = false; m.Telegraph = false; m.BrotoFusing = false; m.DashT = 0f; m.ShowBarTimer = 0f; m.ActiveSkillName = null; m.Statuses.Clear();
             if (_lockedTarget == m)
             {
                 _lockedTarget = null;
@@ -1129,6 +1306,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     assetHint: m.Kind.ToString());
             }
             if (m.Rig != null && m.T.gameObject.activeInHierarchy) { m.Rig.enabled = true; m.Rig.PlayDeath(); m.DeathT = VaelMoraMobRig.DeathSeconds; }
+            else if (m.CustomAnim != null && m.T.gameObject.activeInHierarchy) { m.CustomAnim.enabled = true; m.CustomAnim.Frozen = false; m.CustomAnim.PlayDeath(); m.DeathT = m.CustomAnim.DeathDurationSeconds; }
             else m.T.gameObject.SetActive(false);
 
             GrantVaelMoraMobKillRewards(m, killer);
@@ -1376,6 +1554,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void TickGuardiansSurface(float dt, Vector3 feet)
         {
+            EnsureGiantTreeBossModelWired();
             TickTreeBoss(dt, feet); // Árvore Ancestral: AncestralTreeFight (GUARDIANS_DESIGN §1)
             TickCosmicSerpent(dt, feet); // combate novo (GUARDIANS_DESIGN §2); TickSerpentFight antigo fica sem uso
         }

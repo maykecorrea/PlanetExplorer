@@ -108,7 +108,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(48000, new CosmicSlimeEncounter().MaxHp);
             Assert.AreEqual(81000, new SerpentBossFight().MaxHp);
             Assert.AreEqual(81000, new CosmicSerpentFight().MaxHp);
-            Assert.AreEqual(810000, new CosmicSerpentFight(rematch: true).MaxHp);
+            Assert.AreEqual(162000, new CosmicSerpentFight(rematch: true).MaxHp);
             Assert.AreEqual(67500, new GlobKingFight().MaxHp);
         }
 
