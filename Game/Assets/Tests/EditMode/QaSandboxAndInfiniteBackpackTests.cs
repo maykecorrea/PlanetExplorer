@@ -25,8 +25,16 @@ namespace PlanetDiscover.Tests.EditMode
 
             inv.EnsureGridSynchronized();
             Assert.AreEqual(0, inv.OverflowMailbox.Count, "InfiniteBackpack não pode mandar itens para OverflowMailbox.");
-            Assert.AreEqual(ids.Count, inv.Stacks.Count);
-            Assert.AreEqual(ids.Count, inv.GridPlacements.Count);
+            int nonHistoricalExpected = 0;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                Assert.AreEqual(1, inv.GetCount(ids[i]), $"Item '{ids[i]}' deve existir exatamente 1x.");
+                if (!InventorySystem.IsHistoricalItem(ids[i]))
+                    nonHistoricalExpected++;
+            }
+            Assert.AreEqual(nonHistoricalExpected, inv.Stacks.Count);
+            Assert.AreEqual(nonHistoricalExpected, inv.GridPlacements.Count);
+            Assert.AreEqual(ids.Count, inv.Stacks.Count + inv.HistoricalStacks.Count);
             Assert.Greater(inv.EffectiveGridRows, InventorySystem.GridRows, "EffectiveGridRows deve expandir além das 8 linhas padrão.");
         }
 
@@ -136,7 +144,7 @@ namespace PlanetDiscover.Tests.EditMode
             var second = QaSandboxAccountGrantRules.ApplyQaSandboxGrant(inv, sideQuests, squad);
             Assert.AreEqual(0, second.EquipmentAdded);
             Assert.AreEqual(0, second.ClassesUnlocked);
-            Assert.AreEqual(first.TotalEquipmentCatalogCount, inv.Stacks.Count);
+            Assert.AreEqual(first.TotalEquipmentCatalogCount, inv.Stacks.Count + inv.HistoricalStacks.Count);
         }
 
         [Test]

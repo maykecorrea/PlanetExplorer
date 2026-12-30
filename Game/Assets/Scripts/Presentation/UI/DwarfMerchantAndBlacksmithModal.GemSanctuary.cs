@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Presentation.Party;
 
 namespace PlanetDiscover.Presentation.UI
@@ -1264,6 +1266,7 @@ namespace PlanetDiscover.Presentation.UI
             var hexIronTex = GemSanctuaryArt.LoadSprite(GemSanctuaryArt.TexHexSocketIron);
             var socketRingTex = GemSanctuaryArt.LoadSprite(GemSanctuaryArt.TexSocketRing);
             bool hasSelectedBagGem = !string.IsNullOrEmpty(_selectedGemId) && inv != null && inv.GetCount(_selectedGemId) > 0;
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
             int cardsBuilt = 0;
 
             if (unit != null)
@@ -1274,7 +1277,9 @@ namespace PlanetDiscover.Presentation.UI
                     string eqId = EquipmentManager.GetEquippedItemId(unit, slot);
                     if (string.IsNullOrEmpty(eqId)) continue;
 
-                    var eqDef = ItemCatalog.Get(eqId);
+                    var eqDef = ItemCatalog.Get(eqId)
+                                ?? (!string.IsNullOrEmpty(eqId) ? ItemCatalog.Get(eqId.Trim().ToLowerInvariant()) : null);
+                    bool isHistorical = HistoricalItemRules.IsHistorical(eqDef);
                     var socketViews = GemSocketRules.GetSocketViews(unit, slot);
                     int unlocked = GemSocketManager.GetUnlockedSlotCount(unit, slot);
                     int filled = 0;
@@ -1289,12 +1294,30 @@ namespace PlanetDiscover.Presentation.UI
                     if (isSelectedCard) card.AddToClassList("pd-gs-eq-card--active");
                     if (cardFrameTex != null)
                         card.style.backgroundImage = new StyleBackground(cardFrameTex);
+                    if (isHistorical)
+                    {
+                        Color histCardBorder = new Color(
+                            HistoricalItemRules.ColorR,
+                            HistoricalItemRules.ColorG,
+                            HistoricalItemRules.ColorB,
+                            isSelectedCard ? 0.90f : 0.45f);
+                        SetForgeBorder(card, isSelectedCard ? 1.4f : 1.0f, histCardBorder, 5f);
+                    }
 
                     var topRow = new VisualElement();
                     topRow.AddToClassList("pd-gs-eq-top");
 
                     var iconWrap = new VisualElement();
                     iconWrap.AddToClassList("pd-gs-eq-icon-wrap");
+                    if (isHistorical)
+                    {
+                        Color histIconBorder = new Color(
+                            HistoricalItemRules.ColorR,
+                            HistoricalItemRules.ColorG,
+                            HistoricalItemRules.ColorB,
+                            isSelectedCard ? 0.95f : 0.72f);
+                        SetForgeBorder(iconWrap, isSelectedCard ? 1.5f : 1.2f, histIconBorder, 4f);
+                    }
                     var eqTex = SplitCharacterModalPanel.ResolveItemIconTexture(eqId) ?? GemSanctuaryArt.LoadFallbackEquipIcon(slot);
                     if (eqTex != null)
                     {
@@ -1306,14 +1329,29 @@ namespace PlanetDiscover.Presentation.UI
 
                     var meta = new VisualElement();
                     meta.AddToClassList("pd-gs-eq-meta");
-                    var eqName = new Label((eqDef?.Name ?? eqId).ToUpperInvariant());
+                    string localizedEqName = eqDef != null
+                        ? (isHistorical
+                            ? HistoricalInventoryLocalization.GetItemName(eqDef, lang)
+                            : LocalizationCatalog.TranslateText(eqDef.Name ?? eqId, lang))
+                        : eqId;
+                    if (string.IsNullOrEmpty(localizedEqName))
+                        localizedEqName = eqDef?.Name ?? eqId;
+                    var eqName = new Label(localizedEqName.ToUpperInvariant());
+                    if (lang != GameLanguage.BR)
+                        eqName.userData = PreLocalizedText.Marker;
                     eqName.AddToClassList("pd-gs-eq-name");
+                    if (isHistorical)
+                        eqName.style.color = new StyleColor(new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB));
                     ApplyHubFont(eqName, titleFont);
                     meta.Add(eqName);
 
-                    string slotLbl = GetSanctuarySlotLabel(slot);
-                    string tierTag = eqDef != null && (int)eqDef.RarityTier > 0 ? $" · T{(int)eqDef.RarityTier}" : "";
-                    var eqSub = new Label($"{slotLbl}{tierTag}\n{filled}/{unlocked} SOCKETS");
+                    string slotLbl = GetSanctuarySlotLabel(slot, lang);
+                    string tierTag = isHistorical
+                        ? $" · {HistoricalItemRules.TierLabel(lang)}"
+                        : (eqDef != null && (int)eqDef.RarityTier > 0 ? $" · T{(int)eqDef.RarityTier}" : "");
+                    var eqSub = new Label($"{slotLbl}{tierTag}\n{filled}/{unlocked} {GetSanctuarySocketsWord(lang)}");
+                    if (lang != GameLanguage.BR)
+                        eqSub.userData = PreLocalizedText.Marker;
                     eqSub.AddToClassList("pd-gs-eq-sub");
                     ApplyHubFont(eqSub, bodyFont);
                     meta.Add(eqSub);
@@ -1723,21 +1761,45 @@ namespace PlanetDiscover.Presentation.UI
             return col;
         }
 
-        private static string GetSanctuarySlotLabel(EquipmentSlot slot)
+        private static string GetSanctuarySlotLabel(EquipmentSlot slot) =>
+            GetSanctuarySlotLabel(slot, LocalizationCatalog.ActiveLanguage);
+
+        private static string GetSanctuarySlotLabel(EquipmentSlot slot, GameLanguage lang)
         {
             switch (slot)
             {
-                case EquipmentSlot.Weapon: return "ARMA";
-                case EquipmentSlot.Shield: return "SECUNDÁRIA";
-                case EquipmentSlot.Headpiece: return "ELMO";
-                case EquipmentSlot.Armor: return "ARMADURA";
-                case EquipmentSlot.LegShinKnee: return "PERNEIRA";
-                case EquipmentSlot.Feet: return "BOTAS";
-                case EquipmentSlot.Gloves: return "LUVAS";
-                case EquipmentSlot.Necklace: return "COLAR";
-                case EquipmentSlot.Ring: return "ANEL";
-                default: return slot.ToString().ToUpperInvariant();
+                case EquipmentSlot.Weapon:       return PickSlotLang(lang, "ARMA", "WEAPON", "ARME", "WAFFE", "武器", "سلاح");
+                case EquipmentSlot.Shield:       return PickSlotLang(lang, "SECUNDÁRIA", "OFF-HAND", "MAIN SEC.", "NEBENHAND", "副手", "يد ثانوية");
+                case EquipmentSlot.Headpiece:    return PickSlotLang(lang, "ELMO", "HELMET", "CASQUE", "HELM", "头盔", "خوذة");
+                case EquipmentSlot.Armor:        return PickSlotLang(lang, "ARMADURA", "ARMOR", "ARMURE", "RÜSTUNG", "护甲", "درع");
+                case EquipmentSlot.Forearm:      return PickSlotLang(lang, "ANTEBRAÇO", "FOREARM", "AVANT-BRAS", "UNTERARM", "前臂", "ساعد");
+                case EquipmentSlot.Arm:          return PickSlotLang(lang, "BRAÇADEIRA", "ARM", "BRAS", "ARM", "臂甲", "ذراع");
+                case EquipmentSlot.LegShinKnee:  return PickSlotLang(lang, "PERNEIRA", "LEGS", "JAMBES", "BEINE", "护腿", "ساقان");
+                case EquipmentSlot.Feet:         return PickSlotLang(lang, "BOTAS", "BOOTS", "BOTTES", "STIEFEL", "战靴", "أحذية");
+                case EquipmentSlot.Gloves:       return PickSlotLang(lang, "LUVAS", "GLOVES", "GANTS", "HANDSCHUHE", "手套", "قفازات");
+                case EquipmentSlot.Necklace:     return PickSlotLang(lang, "COLAR", "NECKLACE", "COLLIER", "HALSKETTE", "项链", "قلادة");
+                case EquipmentSlot.Ring:         return PickSlotLang(lang, "ANEL", "RING", "ANNEAU", "RING", "戒指", "خاتم");
+                case EquipmentSlot.Ring2:        return PickSlotLang(lang, "ANEL II", "RING II", "ANNEAU II", "RING II", "戒指 II", "خاتم II");
+                case EquipmentSlot.HiddenWeapon: return PickSlotLang(lang, "ARMA OCULTA", "HIDDEN WEAPON", "ARME CACHÉE", "VERSTECKTE WAFFE", "暗器", "سلاح خفي");
+                case EquipmentSlot.Pet:          return PickSlotLang(lang, "COMPANHEIRO", "COMPANION", "COMPAGNON", "BEGLEITER", "伙伴", "مرافق");
+                default:                         return slot.ToString().ToUpperInvariant();
             }
         }
+
+        private static string PickSlotLang(GameLanguage lang, string pt, string en, string fr, string al, string ch, string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return en;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.AR: return ar;
+                default:              return pt;
+            }
+        }
+
+        private static string GetSanctuarySocketsWord(GameLanguage lang) =>
+            PickSlotLang(lang, "ENCAIXES", "SOCKETS", "EMPLACEMENTS", "FASSUNGEN", "镶孔", "المقابس");
     }
 }

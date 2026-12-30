@@ -99,13 +99,13 @@ namespace PlanetDiscover.Core.Localization
 
         /// <summary>Tooltip explicativo do compartimento Mochila.</summary>
         public static string GetBagCompartmentTooltip(GameLanguage lang) => Pick(lang,
-            "Itens de aventura, combate, poções e nave",
-            "Itens de aventura, combate, poções e nave",
-            "Adventure, combat, potion, and ship items",
-            "Objets d'aventure, de combat, potions et vaisseau",
-            "Abenteuer-, Kampf-, Trank- und Schiffsgegenstände",
-            "冒险、战斗、药水与飞船物品",
-            "عناصر المغامرة والقتال والجرعات والسفينة");
+            "Itens de aventura, combate, poções e nave (Fazenda, Históricos e Pets ficam em abas exclusivas de 0 kg)",
+            "Itens de aventura, combate, poções e nave (Fazenda, Históricos e Pets ficam em separadores exclusivos de 0 kg)",
+            "Adventure, combat, potion, and ship items (Farm, Historical, and Pet items stay in exclusive 0 kg tabs)",
+            "Objets d'aventure, de combat, potions et vaisseau (Ferme, Historiques et Familiers ont leurs onglets exclusifs à 0 kg)",
+            "Abenteuer-, Kampf-, Trank- und Schiffsgegenstände (Farm, Historisch und Begleiter bleiben in eigenen 0-kg-Reitern)",
+            "冒险、战斗、药水与飞船物品（农场、历史遗物与宠物存放在专属 0 kg 标签页）",
+            "عناصر المغامرة والقتال والجرعات والسفينة (تُحفظ عناصر المزرعة والتاريخية والمرافقين في تبويبات حصرية بوزن 0 kg)");
 
         /// <summary>Rótulo da aba do compartimento exclusivo Fazenda.</summary>
         public static string GetFarmCompartmentLabel(GameLanguage lang) => Pick(lang,

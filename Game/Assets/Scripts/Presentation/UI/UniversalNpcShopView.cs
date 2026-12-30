@@ -1678,7 +1678,7 @@ namespace PlanetDiscover.Presentation.UI
                 Key = rowKey,
                 Row = row,
                 Quantity = ShopLayoutMath.ClampQuantity(savedQty, maxAllowed),
-                RarityBorder = GetRarityBorderColor(row.Rarity)
+                RarityBorder = GetRarityBorderColor(row.Rarity, row.Definition)
             };
             _rowQuantities[rowKey] = c.Quantity;
             bool isSelected = string.Equals(rowKey, _selectedRowKey, StringComparison.OrdinalIgnoreCase);
@@ -1724,8 +1724,9 @@ namespace PlanetDiscover.Presentation.UI
             infoCol.style.justifyContent = Justify.Center;
             infoCol.style.marginRight = 6;
 
+            bool isHistoricalRow = row.Definition != null && row.Definition.IsHistorical;
             var nameLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), 18f,
-                row.Rarity == EquipmentRarityTier.Normal ? ShopUi.TextMain : GetRarityColor(row.Rarity), true);
+                (!isHistoricalRow && row.Rarity == EquipmentRarityTier.Normal) ? ShopUi.TextMain : GetRarityColor(row.Rarity, row.Definition), true);
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
             nameLbl.style.flexShrink = 1;
             nameLbl.style.minWidth = 0;
@@ -1736,7 +1737,7 @@ namespace PlanetDiscover.Presentation.UI
             pillRow.style.alignItems = Align.Center;
             pillRow.style.flexWrap = Wrap.Wrap;
             pillRow.style.marginTop = 4;
-            pillRow.Add(BuildRarityPill(row.Rarity));
+            pillRow.Add(BuildRarityPill(row.Rarity, row.Definition));
             if (row.Mode == ShopModeTab.Buy && owned > 0)
             {
                 var ownedLbl = ShopUi.MakeLabel(ShopText.OwnedChip(owned), 11.5f, new Color(0.45f, 0.92f, 1.0f));
@@ -2183,7 +2184,14 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildRarityPill(EquipmentRarityTier rarity)
         {
-            bool isBoss = rarity == EquipmentRarityTier.BossUnique;
+            return BuildRarityPill(rarity, null);
+        }
+
+        private VisualElement BuildRarityPill(EquipmentRarityTier rarity, ItemDefinition def)
+        {
+            bool isHistorical = def != null && def.IsHistorical;
+            bool isBoss = !isHistorical && (rarity == EquipmentRarityTier.BossUnique || (def != null && BossUniqueItemRules.IsBossExclusive(def)));
+            EquipmentRarityTier effectiveTier = isBoss ? EquipmentRarityTier.BossUnique : rarity;
             var pill = new VisualElement { pickingMode = PickingMode.Ignore };
             pill.style.alignSelf = Align.FlexStart;
             pill.style.paddingLeft = 8; pill.style.paddingRight = 8;
@@ -2191,10 +2199,12 @@ namespace PlanetDiscover.Presentation.UI
             pill.style.backgroundColor = isBoss
                 ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.96f)
                 : new Color(0.032f, 0.032f, 0.032f, 0.95f);
-            SetBorder(pill, isBoss ? 1.3f : 1f, GetRarityBorderColor(rarity));
+            SetBorder(pill, (isBoss || isHistorical) ? 1.3f : 1f, GetRarityBorderColor(effectiveTier, def));
             SetRadius(pill, 4f);
-            string label = isBoss ? "★ " + ShopText.RarityLabel(rarity) : ShopText.RarityLabel(rarity);
-            pill.Add(ShopUi.MakeLabel(label, 10.5f, GetRarityColor(rarity), true, TextAnchor.MiddleCenter));
+            string label = isHistorical
+                ? "◆ " + HistoricalItemRules.TierLabel(LocalizationCatalog.ActiveLanguage)
+                : (isBoss ? "★ " + ShopText.RarityLabel(effectiveTier) : ShopText.RarityLabel(effectiveTier));
+            pill.Add(ShopUi.MakeLabel(label, 10.5f, GetRarityColor(effectiveTier, def), true, TextAnchor.MiddleCenter));
             return pill;
         }
 
@@ -2675,7 +2685,10 @@ namespace PlanetDiscover.Presentation.UI
                 showcaseFrame.style.marginBottom = sectionGap;
                 topSection.Add(showcaseFrame);
 
-                var titleLbl = ShopUi.MakeLabel(displayName, layout.TitleFontSize, new Color(0.98f, 0.95f, 0.88f), true, TextAnchor.MiddleCenter);
+                Color titleColor = (def != null && def.IsHistorical)
+                    ? GetRarityColor(row.Rarity, def)
+                    : new Color(0.98f, 0.95f, 0.88f);
+                var titleLbl = ShopUi.MakeLabel(displayName, layout.TitleFontSize, titleColor, true, TextAnchor.MiddleCenter);
                 titleLbl.style.width = Length.Percent(100);
                 titleLbl.style.minWidth = 0;
                 titleLbl.style.flexShrink = 1;
@@ -2693,12 +2706,13 @@ namespace PlanetDiscover.Presentation.UI
                 badgeRow.style.flexShrink = 0;
                 badgeRow.style.marginBottom = sectionGap;
 
-                var rarityPill = BuildRarityPill(row.Rarity);
+                var rarityPill = BuildRarityPill(row.Rarity, def);
                 rarityPill.style.marginRight = 8;
                 badgeRow.Add(rarityPill);
                 if (def != null)
                 {
-                    var wLbl = ShopUi.MakeLabel(ShopText.Weight(def.Weight), 11.5f, new Color(0.75f, 0.80f, 0.86f));
+                    float displayWeight = (def.IsHistorical || HistoricalItemRules.IsPet(def)) ? 0f : def.Weight;
+                    var wLbl = ShopUi.MakeLabel(ShopText.Weight(displayWeight), 11.5f, new Color(0.75f, 0.80f, 0.86f));
                     wLbl.style.marginRight = 8;
                     badgeRow.Add(wLbl);
                 }
@@ -2726,7 +2740,10 @@ namespace PlanetDiscover.Presentation.UI
                 titleCol.style.flexShrink = 1;
                 titleCol.style.minWidth = 0;
 
-                var nameLbl = ShopUi.MakeLabel(displayName, layout.TitleFontSize, new Color(0.97f, 0.94f, 0.87f), true);
+                Color nameColor = (def != null && def.IsHistorical)
+                    ? GetRarityColor(row.Rarity, def)
+                    : new Color(0.97f, 0.94f, 0.87f);
+                var nameLbl = ShopUi.MakeLabel(displayName, layout.TitleFontSize, nameColor, true);
                 nameLbl.style.width = Length.Percent(100);
                 nameLbl.style.minWidth = 0;
                 nameLbl.style.flexShrink = 1;
@@ -2741,13 +2758,14 @@ namespace PlanetDiscover.Presentation.UI
                 badgeRow.style.flexWrap = Wrap.Wrap;
                 badgeRow.style.marginTop = 5;
 
-                var rarityPill = BuildRarityPill(row.Rarity);
+                var rarityPill = BuildRarityPill(row.Rarity, def);
                 rarityPill.style.marginRight = 8;
                 badgeRow.Add(rarityPill);
 
                 if (def != null)
                 {
-                    var wLbl = ShopUi.MakeLabel(ShopText.Weight(def.Weight), 11.5f, new Color(0.72f, 0.76f, 0.82f));
+                    float displayWeight = (def.IsHistorical || HistoricalItemRules.IsPet(def)) ? 0f : def.Weight;
+                    var wLbl = ShopUi.MakeLabel(ShopText.Weight(displayWeight), 11.5f, new Color(0.72f, 0.76f, 0.82f));
                     wLbl.style.marginRight = 8;
                     badgeRow.Add(wLbl);
                 }
@@ -2870,7 +2888,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildInspectorArtShowcase(string itemId, EquipmentRarityTier rarity, float height, float fixedWidth = -1f)
         {
-            Color rb = GetRarityBorderColor(rarity);
+            var def = !string.IsNullOrEmpty(itemId) ? ItemCatalog.Get(itemId) : null;
+            Color rb = GetRarityBorderColor(rarity, def);
             var opts = Item3DViewportOptions.CreateDefault(ShopInspector3DOwnerKey, rb);
             opts.Interactive = true;
             opts.ShowCompactToolbar = true;
@@ -2958,7 +2977,8 @@ namespace PlanetDiscover.Presentation.UI
             bool highlightCyan = false)
         {
             // Quadrado com a ARTE ocupando todo o espaço: sem disco/medalhão atrás, só um fundo escuro na cor da raridade.
-            Color rb = GetRarityBorderColor(rarity);
+            var def = !string.IsNullOrEmpty(itemId) ? ItemCatalog.Get(itemId) : null;
+            Color rb = GetRarityBorderColor(rarity, def);
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
             box.style.width = size;
             box.style.height = size;
@@ -3095,6 +3115,15 @@ namespace PlanetDiscover.Presentation.UI
                 : $"{(int)row.Mode}_{row.ItemId}";
         }
 
+        private static Color GetRarityColor(EquipmentRarityTier tier, ItemDefinition def)
+        {
+            if (def != null && def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            if (def != null && BossUniqueItemRules.IsBossExclusive(def))
+                return new Color(BossUniqueItemRules.GoldAccentR, BossUniqueItemRules.GoldAccentG, BossUniqueItemRules.GoldAccentB, 1f);
+            return GetRarityColor(tier);
+        }
+
         private static Color GetRarityColor(EquipmentRarityTier tier)
         {
             switch (tier)
@@ -3107,6 +3136,15 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentRarityTier.BossUnique: return new Color(BossUniqueItemRules.GoldAccentR, BossUniqueItemRules.GoldAccentG, BossUniqueItemRules.GoldAccentB, 1f);
                 default: return new Color(0.78f, 0.76f, 0.72f);
             }
+        }
+
+        private static Color GetRarityBorderColor(EquipmentRarityTier tier, ItemDefinition def)
+        {
+            if (def != null && def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            if (def != null && BossUniqueItemRules.IsBossExclusive(def))
+                return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 0.98f);
+            return GetRarityBorderColor(tier);
         }
 
         private static Color GetRarityBorderColor(EquipmentRarityTier tier)

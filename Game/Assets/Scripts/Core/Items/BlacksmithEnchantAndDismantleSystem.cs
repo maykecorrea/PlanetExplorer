@@ -1025,6 +1025,15 @@ namespace PlanetDiscover.Core.Items
             if (!IsWeaponOrShield(sacDef))
                 return Fail("Somente armas/escudos secundários podem ser sacrificados como XP.");
 
+            if (HistoricalItemRules.IsProtected(sacDef)
+                || HistoricalItemRules.IsProtected(sacrificeWeaponId)
+                || sacDef.IsStoryBound
+                || sacDef.IsSellProtected
+                || sacDef.IsBossUnique
+                || BossUniqueItemRules.IsBossExclusive(sacDef)
+                || BossUniqueItemRules.IsBossExclusive(sacrificeWeaponId))
+                return Fail("Este item histórico/único não pode ser sacrificado.");
+
             int targetTier = Math.Max(1, Math.Min(6, (int)targetDef.RarityTier));
             int sacTier = Math.Max(1, Math.Min(6, (int)sacDef.RarityTier));
             if (sacTier != targetTier)

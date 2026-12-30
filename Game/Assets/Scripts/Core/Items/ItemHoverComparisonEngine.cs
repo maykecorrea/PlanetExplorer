@@ -82,7 +82,7 @@ namespace PlanetDiscover.Core.Items
                     ? EquipmentManager.GetSlotDisplayName(candidate.EquipSlot)
                     : GetCategoryDisplayNamePtBr(candidate),
                 IsEquippable = candidate.EquipSlot != EquipmentSlot.None && candidate.EquipSlot != EquipmentSlot.Backpack,
-                TotalWeightKg = Math.Max(0f, candidate.Weight) * qty,
+                TotalWeightKg = (candidate.IsHistorical || HistoricalItemRules.IsPet(candidate)) ? 0f : Math.Max(0f, candidate.Weight) * qty,
                 SellPriceSovereigns = candidate.CanSell ? Math.Max(1, (int)Math.Round(candidate.BasePrice * 0.25f)) : 0
             };
 
@@ -99,9 +99,11 @@ namespace PlanetDiscover.Core.Items
             if (!report.IsEquippable)
             {
                 report.Verdict = ItemComparisonVerdict.NotEquippable;
-                report.VerdictLabel = candidate.IsMedicalSupply || PotionBuffSystem.IsBuffPotion(candidate.Id)
-                    ? "CONSUMÍVEL (CLIQUE DIREITO OU 2× PARA DETALHES)"
-                    : "ITEM / RECURSO NA BOLSA";
+                report.VerdictLabel = candidate.IsHistorical
+                    ? "ITEM HISTÓRICO · 0 KG · 0 ESPAÇOS"
+                    : (candidate.IsMedicalSupply || PotionBuffSystem.IsBuffPotion(candidate.Id)
+                        ? "CONSUMÍVEL (CLIQUE DIREITO OU 2× PARA DETALHES)"
+                        : "ITEM / RECURSO NA BOLSA");
                 return report;
             }
 

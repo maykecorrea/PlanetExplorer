@@ -527,6 +527,10 @@ namespace PlanetDiscover.Presentation.UI
             thumbSlot.style.position = Position.Relative;
             thumbSlot.style.overflow = Overflow.Visible;
 
+            bool isHistoricalEquipped = isEquipped && def.IsHistorical;
+            Color histEquippedRose = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            Color histEquippedGold = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
+
             var thumbBox = new VisualElement { name = $"equip_slot_thumb_{slot}", pickingMode = PickingMode.Ignore };
             thumbBox.AddToClassList("pd-equip-sibling-thumb");
             thumbBox.style.justifyContent = Justify.Center;
@@ -534,12 +538,14 @@ namespace PlanetDiscover.Presentation.UI
             thumbBox.style.backgroundColor = hasSiblingGlow
                 ? Color.Lerp(new Color(0f, 0f, 0f, 1f), siblingFillColor, isUnifiedSiblingFull ? 0.65f : 0.35f)
                 : new Color(0f, 0f, 0f, 1f);
-            SetBorderWidth(thumbBox.style, isSelected ? 2.2f : (isUnifiedSiblingFull ? 2.1f : (hasSiblingGlow ? 1.8f : (isEquipped ? 1.6f : 1.4f))));
+            SetBorderWidth(thumbBox.style, isSelected ? 2.2f : (isUnifiedSiblingFull ? 2.1f : (hasSiblingGlow ? 1.8f : (isHistoricalEquipped ? 1.9f : (isEquipped ? 1.6f : 1.4f)))));
             SetBorderColor(thumbBox.style, isSelected
                 ? CosmicTheme.Gold
                 : (hasSiblingGlow
                     ? CosmicTheme.WithAlpha(isUnifiedSiblingFull ? siblingGlowColor : siblingColor, isUnifiedSiblingFull ? 0.98f : 0.78f)
-                    : (isEquipped ? new Color(0.36f, 0.58f, 0.80f, 0.70f) : new Color(0.32f, 0.46f, 0.68f, 0.48f))));
+                    : (isEquipped
+                        ? (isHistoricalEquipped ? histEquippedRose : new Color(0.36f, 0.58f, 0.80f, 0.70f))
+                        : new Color(0.32f, 0.46f, 0.68f, 0.48f))));
             SetBorderRadius(thumbBox.style, 7f);
             thumbBox.style.position = Position.Absolute;
             thumbBox.style.left = 0;
@@ -582,7 +588,9 @@ namespace PlanetDiscover.Presentation.UI
                 ? CosmicTheme.Gold
                 : (isUnifiedSiblingFull
                     ? Color.Lerp(Color.white, siblingGlowColor, 0.48f)
-                    : (isEquipped ? CosmicTheme.TextTitle : new Color(0.84f, 0.90f, 0.98f, 0.92f)));
+                    : (isHistoricalEquipped
+                        ? histEquippedRose
+                        : (isEquipped ? CosmicTheme.TextTitle : new Color(0.84f, 0.90f, 0.98f, 0.92f))));
             slotTitle.style.whiteSpace = WhiteSpace.NoWrap;
             slotTitle.style.overflow = Overflow.Hidden;
             slotTitle.style.textOverflow = TextOverflow.Ellipsis;
@@ -663,7 +671,26 @@ namespace PlanetDiscover.Presentation.UI
             rightZone.style.flexShrink = 0;
             rightZone.style.minWidth = isEquipped ? 0 : 94;
 
-            if (isEquipped && def != null && BossUniqueItemRules.IsBossExclusive(def))
+            if (isHistoricalEquipped)
+            {
+                var histBadge = new VisualElement { name = $"equip_slot_historical_badge_{slot}", pickingMode = PickingMode.Ignore };
+                histBadge.style.flexDirection = FlexDirection.Row;
+                histBadge.style.alignItems = Align.Center;
+                histBadge.style.paddingLeft = 7; histBadge.style.paddingRight = 7;
+                histBadge.style.paddingTop = 2; histBadge.style.paddingBottom = 2;
+                histBadge.style.marginRight = matchingSet != null ? 5 : 0;
+                histBadge.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.96f);
+                SetBorderWidth(histBadge.style, 1.2f);
+                SetBorderColor(histBadge.style, histEquippedGold);
+                SetBorderRadius(histBadge.style, 4f);
+                var histLbl = new Label("◆ " + HistoricalItemRules.TierLabel(UiLang)) { pickingMode = PickingMode.Ignore };
+                histLbl.style.fontSize = 9f;
+                histLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                histLbl.style.color = histEquippedRose;
+                histBadge.Add(histLbl);
+                rightZone.Add(histBadge);
+            }
+            else if (isEquipped && def != null && BossUniqueItemRules.IsBossExclusive(def))
             {
                 var bossBadge = new VisualElement { name = $"equip_slot_boss_badge_{slot}", pickingMode = PickingMode.Ignore };
                 bossBadge.style.flexDirection = FlexDirection.Row;
@@ -1066,15 +1093,17 @@ namespace PlanetDiscover.Presentation.UI
                 var curDef = ItemCatalog.Get(equippedId);
                 if (curDef != null)
                 {
+                    bool curIsHist = curDef.IsHistorical;
+                    Color curHistRose = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
                     var curBox = new VisualElement();
                     curBox.style.flexDirection = FlexDirection.Row;
                     curBox.style.alignItems = Align.Center;
                     curBox.style.marginBottom = 10;
                     curBox.style.paddingTop = 6; curBox.style.paddingBottom = 6;
                     curBox.style.paddingLeft = 8; curBox.style.paddingRight = 8;
-                    curBox.style.backgroundColor = new Color(0.11f, 0.09f, 0.04f, 0.82f);
+                    curBox.style.backgroundColor = curIsHist ? new Color(0.03f, 0.03f, 0.03f, 0.94f) : new Color(0.11f, 0.09f, 0.04f, 0.82f);
                     SetBorderWidth(curBox.style, 1f);
-                    SetBorderColor(curBox.style, new Color(0.94f, 0.78f, 0.36f, 0.65f));
+                    SetBorderColor(curBox.style, curIsHist ? curHistRose : new Color(0.94f, 0.78f, 0.36f, 0.65f));
                     SetBorderRadius(curBox.style, 6f);
 
                     curBox.Add(BuildMiniEquipIcon(equippedId, curDef, 42f));
@@ -1085,7 +1114,7 @@ namespace PlanetDiscover.Presentation.UI
                         : 0;
                     var curTag = new Label(curEqLv > 0 ? $"EQUIPADO: {curDef.Name} +{curEqLv}" : $"EQUIPADO: {curDef.Name}");
                     curTag.style.fontSize = 11.5f; curTag.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    curTag.style.color = CosmicTheme.Gold;
+                    curTag.style.color = curIsHist ? curHistRose : CosmicTheme.Gold;
                     curTag.style.whiteSpace = WhiteSpace.NoWrap; curTag.style.overflow = Overflow.Hidden; curTag.style.textOverflow = TextOverflow.Ellipsis;
                     var curStats = new Label(BuildItemShortBonusText(curDef));
                     curStats.style.fontSize = 10; curStats.style.color = new Color(0.88f, 0.90f, 0.96f);
@@ -1201,10 +1230,14 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var (itemId, def, qty) = candidates[i];
                 string capId = itemId;
-                bool isBossUnique = BossUniqueItemRules.IsBossExclusive(def);
+                bool isHistorical = def != null && def.IsHistorical;
+                bool isBossUnique = !isHistorical && BossUniqueItemRules.IsBossExclusive(def);
+                Color histRose = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+                Color histGold = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
                 Color bossCrimson = new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
                 Color bossGold = new Color(BossUniqueItemRules.GoldAccentR, BossUniqueItemRules.GoldAccentG, BossUniqueItemRules.GoldAccentB, 1f);
-                Color tierColor = isBossUnique ? bossCrimson : GetTierHighlightColor(def.RarityTier);
+                Color tierColor = isHistorical ? histRose : (isBossUnique ? bossCrimson : GetTierHighlightColor(def.RarityTier));
+                bool hasTierAccent = isHistorical || isBossUnique || def.RarityTier >= EquipmentRarityTier.Legendary;
 
                 var card = new VisualElement { name = $"equip_bag_card_{itemId}" };
                 card.style.flexDirection = FlexDirection.Row;
@@ -1215,8 +1248,8 @@ namespace PlanetDiscover.Presentation.UI
                 card.style.backgroundColor = isBossUnique
                     ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.92f)
                     : EquipCardDarkBg;
-                SetBorderWidth(card.style, isBossUnique ? 1.5f : 1.2f);
-                SetBorderColor(card.style, def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : EquipSubtleBorder);
+                SetBorderWidth(card.style, (isHistorical || isBossUnique) ? 1.5f : 1.2f);
+                SetBorderColor(card.style, hasTierAccent ? tierColor : EquipSubtleBorder);
                 SetBorderRadius(card.style, 7f);
 
                 card.Add(BuildMiniEquipIcon(itemId, def, 44f, showCompareArrow: true, compareSlot: drawerTargetSlot));
@@ -1229,10 +1262,26 @@ namespace PlanetDiscover.Presentation.UI
                 string candTitle = candLv > 0 ? $"{def.Name} +{candLv}" : def.Name;
                 var nLbl = new Label(qty > 1 ? $"{candTitle} x{qty}" : candTitle);
                 nLbl.style.fontSize = 12; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nLbl.style.color = isBossUnique ? bossGold : (def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : CosmicTheme.TextTitle);
+                nLbl.style.color = isHistorical ? histRose : (isBossUnique ? bossGold : (def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : CosmicTheme.TextTitle));
                 nLbl.style.whiteSpace = WhiteSpace.Normal;   // nome completo (quebra em 2 linhas) em vez de reticências; o card tem altura automática
                 info.Add(nLbl);
-                if (isBossUnique)
+                if (isHistorical)
+                {
+                    var histPill = new Label("◆ " + HistoricalItemRules.TierLabel(UiLang)) { name = $"equip_bag_historical_badge_{itemId}", pickingMode = PickingMode.Ignore };
+                    histPill.style.alignSelf = Align.FlexStart;
+                    histPill.style.fontSize = 9;
+                    histPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    histPill.style.color = histRose;
+                    histPill.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.95f);
+                    histPill.style.paddingLeft = 6; histPill.style.paddingRight = 6;
+                    histPill.style.paddingTop = 1; histPill.style.paddingBottom = 1;
+                    histPill.style.marginTop = 2; histPill.style.marginBottom = 2;
+                    SetBorderWidth(histPill.style, 1f);
+                    SetBorderColor(histPill.style, histGold);
+                    SetBorderRadius(histPill.style, 4f);
+                    info.Add(histPill);
+                }
+                else if (isBossUnique)
                 {
                     var bossPill = new Label(BossUniqueItemRules.TierBadgePt) { name = $"equip_bag_boss_badge_{itemId}", pickingMode = PickingMode.Ignore };
                     bossPill.style.alignSelf = Align.FlexStart;
@@ -1259,7 +1308,7 @@ namespace PlanetDiscover.Presentation.UI
                 var eqBadge = new Label("EQUIPAR") { pickingMode = PickingMode.Ignore };
                 eqBadge.style.fontSize = 10;
                 eqBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
-                eqBadge.style.color = CosmicTheme.Cyan;
+                eqBadge.style.color = isHistorical ? histRose : CosmicTheme.Cyan;
                 eqBadge.style.marginLeft = 8;
                 eqBadge.style.flexShrink = 0;
                 card.Add(eqBadge);
@@ -1282,7 +1331,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (string.Equals(_hoveredEquipCandidateId, capId, StringComparison.OrdinalIgnoreCase))
                         _hoveredEquipCandidateId = "";
-                    SetBorderColor(card.style, def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : EquipSubtleBorder);
+                    SetBorderColor(card.style, hasTierAccent ? tierColor : EquipSubtleBorder);
                     card.style.backgroundColor = isBossUnique
                         ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.92f)
                         : EquipCardDarkBg;
@@ -1395,6 +1444,21 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            if (_inventory.HistoricalStacks != null)
+            {
+                for (int i = 0; i < _inventory.HistoricalStacks.Count; i++)
+                {
+                    var st = _inventory.HistoricalStacks[i];
+                    if (st == null || string.IsNullOrEmpty(st.ItemId) || st.Quantity <= 0) continue;
+                    var def = ItemCatalog.Get(st.ItemId) ?? ItemCatalog.Get(st.ItemId.ToLowerInvariant());
+                    if (def == null || def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack) continue;
+                    string canonicalId = def.Id;
+                    if (!seen.Add(canonicalId)) continue;
+                    if (DoesItemMatchSlotFilter(def, slot, _unit))
+                        count++;
+                }
+            }
+
             if (_inventory.GridPlacements != null)
             {
                 for (int i = 0; i < _inventory.GridPlacements.Count; i++)
@@ -1433,6 +1497,23 @@ namespace PlanetDiscover.Presentation.UI
                         if (qty > 0)
                             result.Add((canonicalId, def, qty));
                     }
+                }
+            }
+
+            if (_inventory.HistoricalStacks != null)
+            {
+                for (int i = 0; i < _inventory.HistoricalStacks.Count; i++)
+                {
+                    var st = _inventory.HistoricalStacks[i];
+                    if (st == null || string.IsNullOrEmpty(st.ItemId) || st.Quantity <= 0) continue;
+                    var def = ItemCatalog.Get(st.ItemId) ?? ItemCatalog.Get(st.ItemId.ToLowerInvariant());
+                    if (def == null || def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack) continue;
+                    string canonicalId = def.Id;
+                    if (!seen.Add(canonicalId)) continue;
+                    if (_equipFilterBySlot && !DoesItemMatchSlotFilter(def, _selectedEquipSlot, _unit)) continue;
+                    int qty = _inventory.GetCount(canonicalId);
+                    if (qty > 0)
+                        result.Add((canonicalId, def, qty));
                 }
             }
 
@@ -1700,6 +1781,18 @@ namespace PlanetDiscover.Presentation.UI
             return box;
         }
 
+        private static Color ResolveEquipmentBorderAccentColor(ItemDefinition def)
+        {
+            if (def == null) return EquipSubtleBorder;
+            if (def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            if (BossUniqueItemRules.IsBossExclusive(def))
+                return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
+            if (def.RarityTier >= EquipmentRarityTier.Legendary)
+                return GetTierHighlightColor(def.RarityTier);
+            return EquipSubtleBorder;
+        }
+
         private VisualElement BuildMiniEquipIcon(string itemId, ItemDefinition def, float size, bool showCompareArrow = false, EquipmentSlot compareSlot = EquipmentSlot.None)
         {
             var box = new VisualElement();
@@ -1710,10 +1803,8 @@ namespace PlanetDiscover.Presentation.UI
             box.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
             box.style.justifyContent = Justify.Center;
             box.style.alignItems = Align.Center;
-            SetBorderWidth(box.style, 1f);
-            SetBorderColor(box.style, def != null && def.RarityTier >= EquipmentRarityTier.Legendary
-                ? GetTierHighlightColor(def.RarityTier)
-                : EquipSubtleBorder);
+            SetBorderWidth(box.style, (def != null && def.IsHistorical) ? 1.4f : 1f);
+            SetBorderColor(box.style, ResolveEquipmentBorderAccentColor(def));
             SetBorderRadius(box.style, 6f);
 
             var tex = ResolveItemIconForHolder(itemId, _unit);

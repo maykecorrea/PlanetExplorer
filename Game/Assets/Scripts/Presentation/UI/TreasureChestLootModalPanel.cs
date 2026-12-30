@@ -678,10 +678,15 @@ namespace PlanetDiscover.Presentation.UI
                 if (!string.IsNullOrEmpty(cleanEffect) && string.Equals(cleanEffect.Trim(), cleanDesc.Trim(), StringComparison.OrdinalIgnoreCase))
                     cleanEffect = string.Empty;
 
-                Color rarityCol = CosmicTheme.RarityColor(drop.RarityTier);
-                int tierNum = ResolveDisplayTierNumber(def, drop.RarityTier);
-                string rarityName = TreasureChestModalTextCatalog.RarityName(drop.RarityTier, lang);
-                string tierPillText = TreasureChestModalTextCatalog.TierLabel(tierNum, rarityName, lang);
+                bool isHistorical = def != null && def.IsHistorical;
+                bool isBoss = !isHistorical && (drop.RarityTier == EquipmentRarityTier.BossUnique || (def != null && BossUniqueItemRules.IsBossExclusive(def)));
+                EquipmentRarityTier effectiveTier = isBoss ? EquipmentRarityTier.BossUnique : drop.RarityTier;
+                Color rarityCol = ResolveItemRarityColor(def, effectiveTier);
+                int tierNum = ResolveDisplayTierNumber(def, effectiveTier);
+                string rarityName = TreasureChestModalTextCatalog.RarityName(effectiveTier, lang);
+                string tierPillText = isHistorical
+                    ? HistoricalItemRules.TierLabel(lang)
+                    : TreasureChestModalTextCatalog.TierLabel(tierNum, rarityName, lang);
                 string catKey = TreasureChestDisplayCatalog.FormatCategoryKey(def);
                 string catText = TreasureChestModalTextCatalog.CategoryLabel(catKey, lang);
 
@@ -739,7 +744,7 @@ namespace PlanetDiscover.Presentation.UI
                 topLine.Add(nameLbl);
 
                 var tierPill = CreateStyledLabel("ChestItemTier", "tc-tier-pill", Color.Lerp(rarityCol, Color.white, 0.20f), fixedTypo: true);
-                SetUniformBorderColor(tierPill, CosmicTheme.WithAlpha(rarityCol, 0.60f));
+                SetUniformBorderColor(tierPill, CosmicTheme.WithAlpha(rarityCol, isHistorical ? 0.72f : 0.60f));
                 SetPreLocalizedText(tierPill, tierPillText);
                 topLine.Add(tierPill);
 
@@ -792,7 +797,10 @@ namespace PlanetDiscover.Presentation.UI
             GameLanguage lang = GetActiveLanguage();
             _tooltip.Clear();
 
-            Color rarityCol = CosmicTheme.RarityColor(drop.RarityTier);
+            bool isHistorical = def != null && def.IsHistorical;
+            bool isBoss = !isHistorical && (drop.RarityTier == EquipmentRarityTier.BossUnique || (def != null && BossUniqueItemRules.IsBossExclusive(def)));
+            EquipmentRarityTier effectiveTier = isBoss ? EquipmentRarityTier.BossUnique : drop.RarityTier;
+            Color rarityCol = ResolveItemRarityColor(def, effectiveTier);
             SetUniformBorderColor(_tooltip, CosmicTheme.WithAlpha(rarityCol, 0.72f));
 
             string rawName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty);
@@ -803,8 +811,10 @@ namespace PlanetDiscover.Presentation.UI
                 : cleanName);
             _tooltip.Add(titleLbl);
 
-            int tierNum = ResolveDisplayTierNumber(def, drop.RarityTier);
-            string tierText = TreasureChestModalTextCatalog.TierLabel(tierNum, TreasureChestModalTextCatalog.RarityName(drop.RarityTier, lang), lang);
+            int tierNum = ResolveDisplayTierNumber(def, effectiveTier);
+            string tierText = isHistorical
+                ? HistoricalItemRules.TierLabel(lang)
+                : TreasureChestModalTextCatalog.TierLabel(tierNum, TreasureChestModalTextCatalog.RarityName(effectiveTier, lang), lang);
             string catText = TreasureChestModalTextCatalog.CategoryLabel(TreasureChestDisplayCatalog.FormatCategoryKey(def), lang);
             var metaParts = new List<string>(4) { tierText };
             if (!string.IsNullOrWhiteSpace(catText)) metaParts.Add(catText);
@@ -815,9 +825,12 @@ namespace PlanetDiscover.Presentation.UI
 
             if (report != null)
             {
-                if (report.SellPriceSovereigns > 0)
+                bool sellProtected = def != null && (def.IsHistorical || def.IsSellProtected);
+                if (!sellProtected && report.SellPriceSovereigns > 0)
                     metaParts.Add(TreasureChestModalTextCatalog.SellValueLabel(lang, TreasureChestDisplayCatalog.FormatInteger(report.SellPriceSovereigns, lang)));
-                if (report.TotalWeightKg > 0.001f)
+                if (isHistorical)
+                    metaParts.Add(HistoricalInventoryLocalization.GetTooltipMetaWeightSpaceSuffix(lang));
+                else if (report.TotalWeightKg > 0.001f)
                     metaParts.Add(TreasureChestModalTextCatalog.WeightLabel(lang, TreasureChestDisplayCatalog.FormatDecimal(report.TotalWeightKg, 2, lang)));
             }
 
@@ -1456,13 +1469,24 @@ namespace PlanetDiscover.Presentation.UI
 
         private static int ResolveDisplayTierNumber(ItemDefinition def, EquipmentRarityTier rarity)
         {
-            if (rarity == EquipmentRarityTier.BossUnique)
+            if (def != null && def.IsHistorical)
+                return 0;
+            if (rarity == EquipmentRarityTier.BossUnique || (def != null && BossUniqueItemRules.IsBossExclusive(def)))
                 return 0;
             bool isEquipmentOrGem = def == null
                 || def.Category == ItemCategory.Equipment
                 || (!string.IsNullOrEmpty(def.Id) && def.Id.StartsWith("gem_", StringComparison.OrdinalIgnoreCase))
                 || rarity >= EquipmentRarityTier.Rare;
             return isEquipmentOrGem ? Mathf.Clamp((int)rarity, 1, 6) : 0;
+        }
+
+        private static Color ResolveItemRarityColor(ItemDefinition def, EquipmentRarityTier rarity)
+        {
+            if (def != null && def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            if (rarity == EquipmentRarityTier.BossUnique || (def != null && BossUniqueItemRules.IsBossExclusive(def)))
+                return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
+            return CosmicTheme.RarityColor(rarity);
         }
 
         private static GameLanguage GetActiveLanguage()

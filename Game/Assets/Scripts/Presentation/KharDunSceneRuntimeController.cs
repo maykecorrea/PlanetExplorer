@@ -5993,41 +5993,27 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        private static void AccumulateInventoryStackCounts(List<ItemStack> stacks, Dictionary<string, long> counts)
+        {
+            if (stacks == null || counts == null) return;
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                var s = stacks[i];
+                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                counts.TryGetValue(s.ItemId, out long prev);
+                counts[s.ItemId] = prev + s.Quantity;
+            }
+        }
+
         private static Dictionary<string, long> SnapshotInventoryItemCounts(InventorySystem inventory)
         {
             if (inventory == null) return null;
-            var counts = new Dictionary<string, long>(StringComparer.Ordinal);
-            if (inventory.Stacks != null)
-            {
-                for (int i = 0; i < inventory.Stacks.Count; i++)
-                {
-                    var s = inventory.Stacks[i];
-                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
-                    counts.TryGetValue(s.ItemId, out long prev);
-                    counts[s.ItemId] = prev + s.Quantity;
-                }
-            }
-            if (inventory.OverflowMailbox != null)
-            {
-                for (int i = 0; i < inventory.OverflowMailbox.Count; i++)
-                {
-                    var s = inventory.OverflowMailbox[i];
-                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
-                    counts.TryGetValue(s.ItemId, out long prev);
-                    counts[s.ItemId] = prev + s.Quantity;
-                }
-            }
+            var counts = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            AccumulateInventoryStackCounts(inventory.Stacks, counts);
             // Include FarmStacks so farm items routed outside Stacks (seeds, crops, animal products, fertilizer, feed, medkit) are counted.
-            if (inventory.FarmStacks != null)
-            {
-                for (int i = 0; i < inventory.FarmStacks.Count; i++)
-                {
-                    var s = inventory.FarmStacks[i];
-                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
-                    counts.TryGetValue(s.ItemId, out long prev);
-                    counts[s.ItemId] = prev + s.Quantity;
-                }
-            }
+            AccumulateInventoryStackCounts(inventory.FarmStacks, counts);
+            AccumulateInventoryStackCounts(inventory.HistoricalStacks, counts);
+            AccumulateInventoryStackCounts(inventory.OverflowMailbox, counts);
             return counts;
         }
 

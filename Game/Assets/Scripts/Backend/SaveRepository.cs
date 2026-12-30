@@ -856,6 +856,7 @@ namespace PlanetDiscover.Backend
                 if (snap.Inventory.OwnedPetIds == null)
                     snap.Inventory.OwnedPetIds = new List<string>();
                 snap.Inventory.FarmStacks ??= new List<ItemStack>();
+                snap.Inventory.HistoricalStacks ??= new List<ItemStack>();
             }
 
             return JsonUtility.ToJson(snap, true);
@@ -891,8 +892,10 @@ namespace PlanetDiscover.Backend
                 if (snap.Inventory.OwnedPetIds == null)
                     snap.Inventory.OwnedPetIds = new List<string>();
                 snap.Inventory.FarmStacks ??= new List<ItemStack>();
+                snap.Inventory.HistoricalStacks ??= new List<ItemStack>();
                 snap.Inventory.MigratePetsFromBag();
                 snap.Inventory.MigrateFarmItemsFromBag();
+                snap.Inventory.MigrateHistoricalItemsFromBag();
             }
 
             session.RestoreCoreState(

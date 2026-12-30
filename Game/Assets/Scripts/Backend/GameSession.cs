@@ -11065,6 +11065,17 @@ namespace PlanetDiscover.Backend
                         return true;
                 }
             }
+            if (Inventory != null && Inventory.HistoricalStacks != null)
+            {
+                for (int i = 0; i < Inventory.HistoricalStacks.Count; i++)
+                {
+                    var stack = Inventory.HistoricalStacks[i];
+                    if (stack == null || stack.Quantity <= 0 || string.IsNullOrEmpty(stack.ItemId)) continue;
+                    var def = ItemCatalog.Get(stack.ItemId) ?? ItemCatalog.Get(stack.ItemId.ToLowerInvariant());
+                    if (def != null && def.EquipSlot == EquipmentSlot.Shield)
+                        return true;
+                }
+            }
             return false;
         }
 
@@ -11987,8 +11998,10 @@ namespace PlanetDiscover.Backend
             {
                 if (Inventory.OwnedPetIds == null) Inventory.OwnedPetIds = new List<string>();
                 Inventory.FarmStacks ??= new List<ItemStack>();
+                Inventory.HistoricalStacks ??= new List<ItemStack>();
                 Inventory.MigratePetsFromBag();
                 Inventory.MigrateFarmItemsFromBag();
+                Inventory.MigrateHistoricalItemsFromBag();
             }
             Livestock = livestock;
             Upgrades = upgrades;

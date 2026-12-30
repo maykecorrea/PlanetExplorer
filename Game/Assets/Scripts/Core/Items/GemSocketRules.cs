@@ -447,6 +447,19 @@ namespace PlanetDiscover.Core.Items
             return CanFitBatchAfterRemoval(inv, null, 0, batch);
         }
 
+        private static ItemDefinition ResolveItemDef(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return null;
+            return ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+        }
+
+        private static bool IsZeroSpaceCompartmentDef(ItemDefinition def)
+        {
+            return def != null && (HistoricalItemRules.IsHistorical(def)
+                || HistoricalItemRules.IsPet(def)
+                || InventorySystem.IsFarmItem(def));
+        }
+
         private static bool CanFitBatchAfterRemoval(
             InventorySystem inv,
             string removeItemId,
@@ -469,6 +482,16 @@ namespace PlanetDiscover.Core.Items
             if (toRemove > 0)
             {
                 if (string.IsNullOrEmpty(removeItemId)) return false;
+                if (HistoricalItemRules.IsHistorical(ResolveItemDef(removeItemId)) && inv.HistoricalStacks != null)
+                {
+                    for (int i = inv.HistoricalStacks.Count - 1; i >= 0 && toRemove > 0; i--)
+                    {
+                        var hs = inv.HistoricalStacks[i];
+                        if (hs == null || hs.Quantity <= 0 || !string.Equals(hs.ItemId, removeItemId, StringComparison.OrdinalIgnoreCase)) continue;
+                        int take = Math.Min(toRemove, hs.Quantity);
+                        toRemove -= take;
+                    }
+                }
                 for (int i = stackCount - 1; i >= 0 && toRemove > 0; i--)
                 {
                     var s = stacks[i];
@@ -496,22 +519,33 @@ namespace PlanetDiscover.Core.Items
             for (int i = 0; i < stackCount; i++)
             {
                 if (weightQty[i] <= 0) continue;
-                var def = ItemCatalog.Get(stacks[i].ItemId);
+                var def = ResolveItemDef(stacks[i]?.ItemId);
+                if (IsZeroSpaceCompartmentDef(def)) continue;
                 float unitW = def != null ? Math.Max(0f, def.Weight) : 0.25f;
                 baseWeight += (double)unitW * weightQty[i];
             }
             double totalWeight = Math.Round(baseWeight, 2);
+            bool anyBagItemToAdd = false;
             for (int i = 0; i < addItems.Count; i++)
             {
                 var addDef = ItemCatalog.Get(addItems[i].itemId);
+                if (IsZeroSpaceCompartmentDef(addDef)) continue;
+                anyBagItemToAdd = true;
                 totalWeight += (double)Math.Max(0f, addDef.Weight) * (long)addItems[i].qty;
             }
+            if (!anyBagItemToAdd)
+                return true;
             if (totalWeight > (double)inv.MaxWeight + 0.0001d)
                 return false;
 
             int liveStacks = 0;
             for (int i = 0; i < stackCount; i++)
-                if (gridQty[i] > 0) liveStacks++;
+            {
+                if (gridQty[i] <= 0) continue;
+                var def = ResolveItemDef(stacks[i]?.ItemId);
+                if (IsZeroSpaceCompartmentDef(def)) continue;
+                liveStacks++;
+            }
 
             bool syncedPlacements = inv.GridPlacements != null && inv.GridPlacements.Count == stackCount;
             int rows = Math.Max(InventorySystem.GridRows, inv.EffectiveGridRows);
@@ -533,6 +567,7 @@ namespace PlanetDiscover.Core.Items
             {
                 string addId = addItems[a].itemId;
                 var addDef = ItemCatalog.Get(addId);
+                if (IsZeroSpaceCompartmentDef(addDef)) continue;
                 int maxStack = Math.Max(1, addDef.MaxStack);
                 int itemW = Math.Max(1, addDef.GridWidth);
                 int itemH = Math.Max(1, addDef.GridHeight);
@@ -577,15 +612,29 @@ namespace PlanetDiscover.Core.Items
         internal static List<(ItemQuality quality, int qty)> SnapshotRemovedStacks(InventorySystem inv, string itemId, int quantity)
         {
             var snapshot = new List<(ItemQuality quality, int qty)>();
-            if (inv?.Stacks == null || string.IsNullOrEmpty(itemId) || quantity <= 0) return snapshot;
+            if (inv == null || string.IsNullOrEmpty(itemId) || quantity <= 0) return snapshot;
             int remaining = quantity;
-            for (int i = inv.Stacks.Count - 1; i >= 0 && remaining > 0; i--)
+            if (HistoricalItemRules.IsHistorical(ResolveItemDef(itemId)) && inv.HistoricalStacks != null)
             {
-                var s = inv.Stacks[i];
-                if (s == null || s.Quantity <= 0 || s.ItemId != itemId) continue;
-                int take = Math.Min(remaining, s.Quantity);
-                snapshot.Add((s.Quality, take));
-                remaining -= take;
+                for (int i = inv.HistoricalStacks.Count - 1; i >= 0 && remaining > 0; i--)
+                {
+                    var hs = inv.HistoricalStacks[i];
+                    if (hs == null || hs.Quantity <= 0 || !string.Equals(hs.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                    int take = Math.Min(remaining, hs.Quantity);
+                    snapshot.Add((hs.Quality, take));
+                    remaining -= take;
+                }
+            }
+            if (inv.Stacks != null)
+            {
+                for (int i = inv.Stacks.Count - 1; i >= 0 && remaining > 0; i--)
+                {
+                    var s = inv.Stacks[i];
+                    if (s == null || s.Quantity <= 0 || s.ItemId != itemId) continue;
+                    int take = Math.Min(remaining, s.Quantity);
+                    snapshot.Add((s.Quality, take));
+                    remaining -= take;
+                }
             }
             return snapshot;
         }
@@ -848,6 +897,15 @@ namespace PlanetDiscover.Core.Items
             if (inv?.Stacks != null)
             {
                 foreach (var st in inv.Stacks)
+                {
+                    if (st == null || st.Quantity <= 0 || !IsSocketableId(st.ItemId)) continue;
+                    bag.TryGetValue(st.ItemId, out int q);
+                    bag[st.ItemId] = q + st.Quantity;
+                }
+            }
+            if (inv?.HistoricalStacks != null)
+            {
+                foreach (var st in inv.HistoricalStacks)
                 {
                     if (st == null || st.Quantity <= 0 || !IsSocketableId(st.ItemId)) continue;
                     bag.TryGetValue(st.ItemId, out int q);

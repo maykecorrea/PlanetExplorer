@@ -122,7 +122,7 @@ namespace PlanetDiscover.Presentation.UI
                     for (int i = 0; i < inv.Stacks.Count; i++)
                     {
                         var st = inv.Stacks[i];
-                        if (st == null || st.Quantity <= 0) continue;
+                        if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
                         string canonical = ResolveCanonicalPetId(st.ItemId);
                         if (!string.IsNullOrEmpty(canonical))
                             distinct.Add(canonical);
@@ -1654,7 +1654,7 @@ namespace PlanetDiscover.Presentation.UI
                     for (int i = 0; i < inv.Stacks.Count; i++)
                     {
                         var st = inv.Stacks[i];
-                        if (st == null || st.Quantity <= 0) continue;
+                        if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
                         var def = ResolvePetDefinition(st.ItemId);
                         if (def == null) continue;
                         GetOrCreate(def).StoredCount += st.Quantity;

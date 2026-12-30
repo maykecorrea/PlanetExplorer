@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 
 namespace PlanetDiscover.Core.Items
 {
@@ -22,10 +23,12 @@ namespace PlanetDiscover.Core.Items
         public const string NoteNoSellPt = "Não pode ser vendido ou descartado";
         public const string NoteNoSellEn = "Cannot be sold or discarded";
 
-        /// <summary>Cor AAA exclusiva (verde-azulado profundo com brilho dourado no texto): #2EE6C9.</summary>
-        public const float ColorR = 0.18f, ColorG = 0.90f, ColorB = 0.79f;
-        /// <summary>Ouro de acento usado no contorno/brilho do selo histórico: #F2C14E.</summary>
-        public const float AccentR = 0.95f, AccentG = 0.76f, AccentB = 0.31f;
+        /// <summary>Cor AAA exclusiva (Rosa-Quartzo Astral Imperial): #FF78C8.</summary>
+        public const float ColorR = 1.00f, ColorG = 0.47f, ColorB = 0.78f;
+        /// <summary>Ouro Champanhe Soberano usado no contorno/brilho do selo histórico: #FFE285.</summary>
+        public const float AccentR = 1.00f, AccentG = 0.89f, AccentB = 0.52f;
+        public const string HexPrimary = "#FF78C8";
+        public const string HexAccent = "#FFE285";
 
         private static readonly HashSet<string> HistoricalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -43,12 +46,19 @@ namespace PlanetDiscover.Core.Items
         /// <summary>Ids históricos fixos (sem os Cristais do Destino, que vêm do DestinyCrystalCatalog).</summary>
         public static IEnumerable<string> FixedHistoricalIds => HistoricalIds;
 
-        /// <summary>Marca o item como histórico no registro do catálogo (ItemCatalog.Add).</summary>
+        /// <summary>Marca o item como histórico no registro do catálogo (ItemCatalog.Add) e garante peso 0.</summary>
         public static void ApplyFlags(ItemDefinition def)
         {
             if (def == null || string.IsNullOrEmpty(def.Id)) return;
             if (HistoricalIds.Contains(def.Id) || def.Id.StartsWith("frag_0", StringComparison.OrdinalIgnoreCase) || DestinyCrystalGems.IsDestinyCrystal(def.Id))
+            {
                 def.IsStoryBound = true;
+                def.Weight = 0f;
+            }
+            else if (def.IsStoryBound)
+            {
+                def.Weight = 0f;
+            }
         }
 
         public static bool IsHistorical(ItemDefinition def) => def != null && def.IsStoryBound;
@@ -65,23 +75,105 @@ namespace PlanetDiscover.Core.Items
         /// <summary>Pode aparecer em lista de loja (compra, venda ou recompra)?</summary>
         public static bool CanListInShop(ItemDefinition def) => def != null && !IsProtected(def);
 
-        public static string TierLabel(bool pt) => pt ? TierLabelPt : TierLabelEn;
-        public static string NoSellNote(bool pt) => pt ? NoteNoSellPt : NoteNoSellEn;
+        public static string TierLabel(bool pt) => TierLabel(pt ? GameLanguage.BR : GameLanguage.EN);
+        public static string NoSellNote(bool pt) => NoSellNote(pt ? GameLanguage.BR : GameLanguage.EN);
+
+        public static string TierLabel(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT: return TierLabelPt;
+                case GameLanguage.EN: return TierLabelEn;
+                case GameLanguage.FR: return "HISTORIQUE / UNIQUE";
+                case GameLanguage.AL: return "HISTORISCH / EINZIGARTIG";
+                case GameLanguage.CH: return "历史 / 唯一";
+                case GameLanguage.AR: return "تاريخي / فريد";
+                default:              return TierLabelPt;
+            }
+        }
+
+        public static string NoSellNote(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT: return NoteNoSellPt;
+                case GameLanguage.EN: return NoteNoSellEn;
+                case GameLanguage.FR: return "Ne peut être ni vendu ni jeté";
+                case GameLanguage.AL: return "Kann nicht verkauft oder weggeworfen werden";
+                case GameLanguage.CH: return "无法出售或丢弃";
+                case GameLanguage.AR: return "لا يمكن بيعه أو التخلص منه";
+                default:              return NoteNoSellPt;
+            }
+        }
 
         /// <summary>Mensagem de recusa (venda) em PT/EN.</summary>
-        public static string SellRefusal(ItemDefinition def, bool pt)
+        public static string SellRefusal(ItemDefinition def, bool pt) => SellRefusal(def, pt ? GameLanguage.BR : GameLanguage.EN);
+
+        /// <summary>Mensagem de recusa (venda) nos 7 idiomas oficiais.</summary>
+        public static string SellRefusal(ItemDefinition def, GameLanguage lang)
         {
             string n = def?.Name ?? "?";
-            if (IsPet(def)) return pt ? $"{n} é um Pet companheiro e não pode ser vendido." : $"{n} is a companion Pet and cannot be sold.";
-            return pt ? $"{n} é um item histórico e não pode ser vendido." : $"{n} is a historical item and cannot be sold.";
+            if (IsPet(def))
+            {
+                switch (lang)
+                {
+                    case GameLanguage.BR:
+                    case GameLanguage.PT: return $"{n} é um Pet companheiro e não pode ser vendido.";
+                    case GameLanguage.EN: return $"{n} is a companion Pet and cannot be sold.";
+                    case GameLanguage.FR: return $"{n} est un familier compagnon et ne peut pas être vendu.";
+                    case GameLanguage.AL: return $"{n} ist ein Begleiter-Haustier und kann nicht verkauft werden.";
+                    case GameLanguage.CH: return $"{n} 是伙伴宠物，无法出售。";
+                    case GameLanguage.AR: return $"{n} مرافق ولا يمكن بيعه.";
+                    default:              return $"{n} é um Pet companheiro e não pode ser vendido.";
+                }
+            }
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT: return $"{n} é um item histórico e não pode ser vendido.";
+                case GameLanguage.EN: return $"{n} is a historical item and cannot be sold.";
+                case GameLanguage.FR: return $"{n} est un objet historique et ne peut pas être vendu.";
+                case GameLanguage.AL: return $"{n} ist ein historischer Gegenstand und kann nicht verkauft werden.";
+                case GameLanguage.CH: return $"{n} 是历史物品，无法出售。";
+                case GameLanguage.AR: return $"{n} عنصر تاريخي ولا يمكن بيعه.";
+                default:              return $"{n} é um item histórico e não pode ser vendido.";
+            }
         }
 
         /// <summary>Mensagem de recusa (descarte) em PT/EN.</summary>
-        public static string DiscardRefusal(ItemDefinition def, bool pt)
+        public static string DiscardRefusal(ItemDefinition def, bool pt) => DiscardRefusal(def, pt ? GameLanguage.BR : GameLanguage.EN);
+
+        /// <summary>Mensagem de recusa (descarte) nos 7 idiomas oficiais.</summary>
+        public static string DiscardRefusal(ItemDefinition def, GameLanguage lang)
         {
             string n = def?.Name ?? "?";
-            if (IsPet(def)) return pt ? $"{n} é um Pet companheiro e não pode ser descartado." : $"{n} is a companion Pet and cannot be discarded.";
-            return pt ? $"{n} é um item histórico e não pode ser descartado." : $"{n} is a historical item and cannot be discarded.";
+            if (IsPet(def))
+            {
+                switch (lang)
+                {
+                    case GameLanguage.BR:
+                    case GameLanguage.PT: return $"{n} é um Pet companheiro e não pode ser descartado.";
+                    case GameLanguage.EN: return $"{n} is a companion Pet and cannot be discarded.";
+                    case GameLanguage.FR: return $"{n} est un familier compagnon et ne peut pas être jeté.";
+                    case GameLanguage.AL: return $"{n} ist ein Begleiter-Haustier und kann nicht weggeworfen werden.";
+                    case GameLanguage.CH: return $"{n} 是伙伴宠物，无法丢弃。";
+                    case GameLanguage.AR: return $"{n} مرافق ولا يمكن التخلص منه.";
+                    default:              return $"{n} é um Pet companheiro e não pode ser descartado.";
+                }
+            }
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT: return $"{n} é um item histórico e não pode ser descartado.";
+                case GameLanguage.EN: return $"{n} is a historical item and cannot be discarded.";
+                case GameLanguage.FR: return $"{n} est un objet historique et ne peut pas être jeté.";
+                case GameLanguage.AL: return $"{n} ist ein historischer Gegenstand und kann nicht weggeworfen werden.";
+                case GameLanguage.CH: return $"{n} 是历史物品，无法丢弃。";
+                case GameLanguage.AR: return $"{n} عنصر تاريخي ولا يمكن التخلص منه.";
+                default:              return $"{n} é um item histórico e não pode ser descartado.";
+            }
         }
     }
 }

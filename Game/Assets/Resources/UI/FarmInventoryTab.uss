@@ -148,6 +148,31 @@
     color: #FFFFFF;
 }
 
+.pd-inv-comp-btn--historical-active,
+.pd-inv-comp-btn--historical-active:hover,
+#inventory_compartment_bar .pd-inv-comp-btn--historical-active,
+#inventory_compartment_bar .pd-inv-comp-btn--historical-active:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn--historical-active,
+#inventory_compartment_bar Button.pd-inv-comp-btn--historical-active:hover {
+    background-color: #0E0B0E;
+    border-width: 1.5px;
+    border-color: rgba(255, 120, 200, 0.92);
+    border-bottom-width: 2px;
+    border-bottom-color: #FFE285;
+    color: #FFD1EE;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--historical-active:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn--historical-active:hover {
+    background-color: #181016;
+    border-color: #FF94D5;
+    border-bottom-color: #FFF0B3;
+    color: #FFFFFF;
+}
+
 #inventory_compartment_bar .pd-inv-comp-btn Label,
 #farm_inventory_root .pd-inv-comp-btn Label {
     font-size: 11.5px;
@@ -164,6 +189,14 @@
 
 #inventory_compartment_bar .pd-inv-comp-btn--farm-active Label {
     color: #DCFFF0;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--historical-active Label {
+    color: #FFD1EE;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--historical-active:hover Label {
+    color: #FFFFFF;
 }
 
 .pd-inv-comp-badge,
@@ -201,6 +234,13 @@
     background-color: #081209;
     border-color: rgba(52, 211, 153, 0.76);
     color: #7BF4C4;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--historical-active .pd-inv-comp-badge,
+#inventory_compartment_bar .pd-inv-comp-btn--historical-active Label.pd-inv-comp-badge {
+    background-color: #0C090C;
+    border-color: rgba(255, 226, 133, 0.72);
+    color: #FFE285;
 }
 
 /* Sub-faixa de filtros rapidos (Mochila 9 categorias | Fazenda 5 categorias) */
@@ -770,6 +810,619 @@
 #farm_inventory_root Scroller .unity-scroller__low-button,
 #farm_inventory_root Scroller .unity-scroller__high-button,
 #farm_inventory_root Scroller .unity-repeat-button {
+    display: none;
+    width: 0;
+    height: 0;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: transparent;
+    background-image: none;
+}
+
+/* ============================================================================
+ * 3. VISAO EXCLUSIVA DE HISTORICOS & RELIQUIAS (OBSIDIANA + ROSA ASTRAL + OURO)
+ *    Paleta: Obsidiana Neutra (#080808 / #0C090C / #0E0B0E)
+ *            + Rosa Astral Imperial (#FF78C8) + Ouro Soberano (#FFE285)
+ * ============================================================================ */
+#historical_inventory_root {
+    position: relative;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background-color: #080808;
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.38);
+    border-top-color: rgba(255, 226, 133, 0.48);
+    border-radius: 10px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+}
+
+#historical_header_banner {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-bottom: 2px;
+    background-color: #0C090C;
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.36);
+    border-top-color: rgba(255, 226, 133, 0.44);
+    border-radius: 8px;
+}
+
+#historical_telemetry_pills {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    max-width: 100%;
+}
+
+.pd-hist-struct-pill,
+#historical_inventory_root .pd-hist-struct-pill,
+#historical_inventory_root Label.pd-hist-struct-pill {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    background-color: #0C090C;
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.50);
+    border-radius: 7px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-top: 0;
+    margin-bottom: 4px;
+    margin-left: 0;
+    margin-right: 8px;
+    color: #FFD1EE;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+}
+
+#historical_inventory_root .pd-hist-struct-pill Label {
+    color: #FFD1EE;
+    font-size: 11px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+#historical_inventory_split {
+    flex-direction: row;
+    align-items: stretch;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    margin-top: 8px;
+}
+
+#historical_grid_scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    background-color: #080808;
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.18);
+    border-radius: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 8px;
+    padding-right: 6px;
+}
+
+#historical_inventory_split > #historical_grid_scroll {
+    flex-grow: 6;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-right: 12px;
+}
+
+#historical_cards_grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: stretch;
+    padding-right: 4px;
+}
+
+#historical_inspector_panel {
+    flex-direction: column;
+    flex-shrink: 1;
+    min-width: 280px;
+    min-height: 0;
+    overflow: hidden;
+    background-color: #0C090C;
+    border-width: 1px;
+    border-color: rgba(255, 226, 133, 0.36);
+    border-top-color: rgba(255, 120, 200, 0.50);
+    border-radius: 9px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+#historical_inventory_split > #historical_inspector_panel {
+    flex-grow: 4;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 300px;
+}
+
+#historical_inspector_scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    padding-right: 4px;
+}
+
+.pd-hist-card,
+#historical_inventory_root .pd-hist-card,
+#historical_inventory_root Button.pd-hist-card {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 0;
+    flex-basis: 156px;
+    min-width: 144px;
+    max-width: 210px;
+    margin-top: 0;
+    margin-left: 0;
+    margin-right: 8px;
+    margin-bottom: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 9px;
+    padding-right: 9px;
+    background-color: #0C090C;
+    background-image: none;
+    border-width: 1.2px;
+    border-color: rgba(255, 120, 200, 0.30);
+    border-radius: 8px;
+    overflow: hidden;
+    translate: 0 0;
+    scale: 1 1;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-hist-card:hover,
+#historical_inventory_root .pd-hist-card:hover,
+#historical_inventory_root Button.pd-hist-card:hover {
+    background-color: #161016;
+    border-color: rgba(255, 120, 200, 0.86);
+    translate: 0 0;
+    scale: 1.012 1.012;
+}
+
+.pd-hist-card:active,
+#historical_inventory_root .pd-hist-card:active,
+#historical_inventory_root Button.pd-hist-card:active {
+    background-color: #0B080B;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+}
+
+.pd-hist-card--selected,
+.pd-hist-card--selected:hover,
+#historical_inventory_root .pd-hist-card--selected,
+#historical_inventory_root .pd-hist-card--selected:hover,
+#historical_inventory_root Button.pd-hist-card--selected,
+#historical_inventory_root Button.pd-hist-card--selected:hover {
+    background-color: #1C1119;
+    border-width: 2px;
+    border-color: #FF78C8;
+    border-bottom-color: #FFE285;
+    translate: 0 0;
+    scale: 1.015 1.015;
+}
+
+.pd-hist-card-icon-wrap,
+#historical_inventory_root .pd-hist-card-icon-wrap {
+    position: relative;
+    height: 84px;
+    min-height: 84px;
+    justify-content: center;
+    align-items: center;
+    background-color: #000000;
+    margin-bottom: 6px;
+    border-width: 1.2px;
+    border-color: rgba(255, 120, 200, 0.52);
+    border-radius: 7px;
+}
+
+#historical_inventory_root .pd-hist-card--selected .pd-hist-card-icon-wrap {
+    border-color: rgba(255, 226, 133, 0.82);
+}
+
+.pd-hist-card-tag,
+#historical_inventory_root .pd-hist-card-tag,
+#historical_inventory_root Label.pd-hist-card-tag {
+    flex-shrink: 0;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 7px;
+    padding-right: 7px;
+    margin: 0;
+    border-radius: 5px;
+    background-color: #080808;
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.56);
+    color: #FFD1EE;
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#historical_inspector_category,
+#historical_inventory_root #historical_inspector_category,
+#historical_inventory_root Label#historical_inspector_category.pd-hist-card-tag {
+    flex-shrink: 1;
+    white-space: normal;
+    max-width: 100%;
+}
+
+.pd-hist-card-title,
+#historical_inventory_root .pd-hist-card-title,
+#historical_inventory_root Label.pd-hist-card-title {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #FFD1EE;
+    white-space: normal;
+    -unity-text-align: middle-left;
+    margin-top: 0;
+    margin-left: 0;
+    margin-right: 0;
+    margin-bottom: 3px;
+    padding: 0;
+}
+
+.pd-hist-card-footer,
+#historical_inventory_root .pd-hist-card-footer {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    margin-top: 2px;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 0;
+    padding: 0;
+}
+
+.pd-hist-card-qty,
+#historical_inventory_root .pd-hist-card-qty,
+#historical_inventory_root Label.pd-hist-card-qty {
+    flex-shrink: 0;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 6px;
+    padding-right: 6px;
+    margin-top: 1px;
+    margin-bottom: 1px;
+    margin-left: 0;
+    margin-right: 4px;
+    border-radius: 5px;
+    background-color: #080808;
+    border-width: 1px;
+    border-color: rgba(255, 226, 133, 0.72);
+    color: #FFE285;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+.pd-hist-card-weight,
+#historical_inventory_root .pd-hist-card-weight,
+#historical_inventory_root Label.pd-hist-card-weight {
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+    color: #FF9CD8;
+    font-size: 10px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-right;
+}
+
+.pd-hist-inspector-card,
+#historical_inventory_root .pd-hist-inspector-card {
+    flex-direction: column;
+    background-color: #080808;
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.30);
+    border-top-color: rgba(255, 226, 133, 0.36);
+    border-radius: 8px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-bottom: 9px;
+}
+
+.pd-hist-inspector-card-title,
+#historical_inventory_root .pd-hist-inspector-card-title,
+#historical_inventory_root Label.pd-hist-inspector-card-title {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #FFE285;
+    margin-top: 0;
+    margin-left: 0;
+    margin-right: 0;
+    margin-bottom: 6px;
+    padding: 0;
+    white-space: normal;
+}
+
+.pd-hist-stat-row,
+#historical_inventory_root .pd-hist-stat-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-left: 8px;
+    padding-right: 8px;
+    margin-bottom: 4px;
+    border-radius: 5px;
+    background-color: #0C090C;
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.18);
+}
+
+#historical_inventory_root .pd-hist-stat-row Label {
+    font-size: 11.5px;
+    color: #EBDCE6;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-hist-stat-key,
+#historical_inventory_root .pd-hist-stat-key,
+#historical_inventory_root Label.pd-hist-stat-key,
+#historical_inventory_root .pd-hist-stat-row Label.pd-hist-stat-key {
+    font-size: 11.5px;
+    color: #CCB8C6;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 8px;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+.pd-hist-stat-val,
+#historical_inventory_root .pd-hist-stat-val,
+#historical_inventory_root Label.pd-hist-stat-val,
+#historical_inventory_root .pd-hist-stat-row Label.pd-hist-stat-val {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #FFD1EE;
+    -unity-text-align: middle-right;
+    white-space: normal;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-hist-action-btn,
+#historical_inventory_root .pd-hist-action-btn,
+#historical_inventory_root Button.pd-hist-action-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 1;
+    max-width: 100%;
+    height: auto;
+    min-height: 34px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 14px;
+    padding-right: 14px;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    margin-left: 0;
+    margin-right: 6px;
+    background-color: #1A0F17;
+    background-image: none;
+    border-width: 1.5px;
+    border-color: rgba(255, 120, 200, 0.84);
+    border-bottom-width: 2px;
+    border-bottom-color: #FFE285;
+    border-radius: 7px;
+    color: #FFE285;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.94);
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-hist-action-btn:hover,
+#historical_inventory_root .pd-hist-action-btn:hover,
+#historical_inventory_root Button.pd-hist-action-btn:hover {
+    background-color: #291423;
+    border-color: #FF94D5;
+    border-bottom-color: #FFF0B3;
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1.01 1.01;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96);
+}
+
+.pd-hist-action-btn:active,
+#historical_inventory_root .pd-hist-action-btn:active,
+#historical_inventory_root Button.pd-hist-action-btn:active {
+    background-color: #120A10;
+    border-color: #FFE285;
+    border-bottom-color: #FF78C8;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+}
+
+.pd-hist-action-btn:disabled,
+#historical_inventory_root .pd-hist-action-btn:disabled,
+#historical_inventory_root Button.pd-hist-action-btn:disabled {
+    opacity: 0.45;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+#historical_inventory_root .pd-hist-action-btn Label {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #FFE285;
+    margin: 0;
+    padding: 0;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+#historical_inventory_root .pd-hist-action-btn:hover Label {
+    color: #FFFFFF;
+}
+
+.pd-hist-empty-box,
+#historical_inventory_root .pd-hist-empty-box {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    flex-grow: 1;
+    min-height: 220px;
+    padding-top: 32px;
+    padding-bottom: 32px;
+    padding-left: 24px;
+    padding-right: 24px;
+    margin-top: 8px;
+    background-color: #0C090C;
+    border-width: 1px;
+    border-color: rgba(255, 120, 200, 0.38);
+    border-top-color: rgba(255, 226, 133, 0.44);
+    border-radius: 10px;
+}
+
+/* Barra de rolagem obsidiana + rosa astral + ouro dentro da aba Historicos */
+#historical_inventory_root Scroller.unity-scroller--vertical {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    margin-left: 6px;
+    margin-right: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+#historical_inventory_root Scroller.unity-scroller--vertical > .unity-scroller__slider,
+#historical_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__input,
+#historical_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+#historical_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
+    left: 3px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    background-color: #050505;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(255, 226, 133, 0.36);
+    border-radius: 3px;
+}
+
+#historical_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    min-height: 36px;
+    left: 2px;
+    right: auto;
+    margin: 0;
+    background-color: rgba(255, 120, 200, 0.78);
+    background-image: none;
+    border-width: 1.5px;
+    border-color: rgba(255, 226, 133, 0.90);
+    border-radius: 4px;
+    transition-property: background-color, border-color, width, left;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+#historical_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    left: 1px;
+    background-color: rgba(255, 226, 133, 0.96);
+    border-color: #FF78C8;
+}
+
+#historical_inventory_root Scroller .unity-base-slider__dragger-border {
+    display: none;
+    border-width: 0;
+    background-color: transparent;
+}
+
+#historical_inventory_root Scroller .unity-scroller__low-button,
+#historical_inventory_root Scroller .unity-scroller__high-button,
+#historical_inventory_root Scroller .unity-repeat-button {
     display: none;
     width: 0;
     height: 0;

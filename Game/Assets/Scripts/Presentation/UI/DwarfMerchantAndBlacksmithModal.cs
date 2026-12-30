@@ -3159,11 +3159,12 @@ namespace PlanetDiscover.Presentation.UI
             card.Add(title);
 
             // Caixa destacada com DESENHO GRANDE (96x96) do item desmontado + taxa paga
+            Color dismantleItemCol = GetDismantleTierColor(ItemCatalog.Get(data.ItemId), data.Tier);
             var itemBox = new VisualElement();
             itemBox.style.flexDirection = FlexDirection.Row;
             itemBox.style.alignItems = Align.Center;
             itemBox.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 0.96f);
-            SetForgeBorder(itemBox, 1.4f, GetDismantleTierColor(data.Tier), 10f);
+            SetForgeBorder(itemBox, 1.4f, dismantleItemCol, 10f);
             itemBox.style.paddingLeft = 16; itemBox.style.paddingRight = 16;
             itemBox.style.paddingTop = 12; itemBox.style.paddingBottom = 12;
             itemBox.style.marginBottom = 16;
@@ -3175,7 +3176,7 @@ namespace PlanetDiscover.Presentation.UI
             itemThumb.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
             itemThumb.style.paddingLeft = 6; itemThumb.style.paddingRight = 6;
             itemThumb.style.paddingTop = 6; itemThumb.style.paddingBottom = 6;
-            SetForgeBorder(itemThumb, 1.6f, GetDismantleTierColor(data.Tier), 10f);
+            SetForgeBorder(itemThumb, 1.6f, dismantleItemCol, 10f);
             var itemTex = SplitCharacterModalPanel.ResolveItemIconTexture(data.ItemId);
             if (itemTex != null)
             {
@@ -3638,9 +3639,12 @@ namespace PlanetDiscover.Presentation.UI
             gridWrap.style.justifyContent = Justify.FlexStart;
 
             int minGridSlots = Math.Max(20, candidateIds.Count);
+            Color histRoseColor = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
             for (int i = 0; i < minGridSlots; i++)
             {
                 string wId = i < candidateIds.Count ? candidateIds[i] : null;
+                var wDef = !string.IsNullOrEmpty(wId) ? ItemCatalog.Get(wId) : null;
+                bool wHist = wDef != null && wDef.IsHistorical;
                 bool isSel = !string.IsNullOrEmpty(wId) && string.Equals(wId, _selectedForgeWeaponId, StringComparison.OrdinalIgnoreCase);
                 bool isEquipped = !string.IsNullOrEmpty(wId) && hero != null && string.Equals(wId, hero.EquippedWeaponId, StringComparison.OrdinalIgnoreCase);
                 int lv = !string.IsNullOrEmpty(wId) ? (_session?.WeaponEnchants?.GetEnhanceLevel(wId) ?? 0) : 0;
@@ -3657,7 +3661,12 @@ namespace PlanetDiscover.Presentation.UI
                 slot.style.overflow = Overflow.Hidden;
                 slot.style.paddingLeft = 5; slot.style.paddingRight = 5;
                 slot.style.paddingTop = 5; slot.style.paddingBottom = 5;
-                SetForgeBorder(slot, isSel ? 2.4f : 1.2f, isSel ? cyanAccent : new Color(0.24f, 0.34f, 0.46f, 0.85f), 8f);
+                Color slotBorder = isSel
+                    ? (wHist ? histRoseColor : cyanAccent)
+                    : (wHist
+                        ? new Color(histRoseColor.r, histRoseColor.g, histRoseColor.b, 0.78f)
+                        : new Color(0.24f, 0.34f, 0.46f, 0.85f));
+                SetForgeBorder(slot, isSel ? 2.4f : (wHist ? 1.6f : 1.2f), slotBorder, 8f);
 
                 if (!string.IsNullOrEmpty(wId))
                 {
@@ -3692,7 +3701,7 @@ namespace PlanetDiscover.Presentation.UI
                         eqTag.style.left = 2; eqTag.style.top = 1;
                         eqTag.style.fontSize = 8.5f;
                         eqTag.style.unityFontStyleAndWeight = FontStyle.Bold;
-                        eqTag.style.color = cyanAccent;
+                        eqTag.style.color = wHist ? histRoseColor : cyanAccent;
                         eqTag.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
                         eqTag.style.paddingLeft = 2; eqTag.style.paddingRight = 2;
                         slot.Add(eqTag);
@@ -3726,6 +3735,9 @@ namespace PlanetDiscover.Presentation.UI
             detTop.style.alignItems = Align.Center;
             detTop.style.marginBottom = 8;
 
+            bool targetIsHistorical = targetDef != null && targetDef.IsHistorical;
+            Color targetColor = targetIsHistorical ? histRoseColor : cyanAccent;
+
             var selThumb = new VisualElement();
             selThumb.style.width = 80; selThumb.style.height = 80;
             selThumb.style.flexShrink = 0;
@@ -3735,7 +3747,7 @@ namespace PlanetDiscover.Presentation.UI
             selThumb.style.justifyContent = Justify.Center;
             selThumb.style.paddingLeft = 4; selThumb.style.paddingRight = 4;
             selThumb.style.paddingTop = 4; selThumb.style.paddingBottom = 4;
-            SetForgeBorder(selThumb, 2.0f, cyanAccent, 6f);
+            SetForgeBorder(selThumb, 2.0f, targetColor, 6f);
             if (!string.IsNullOrEmpty(_selectedForgeWeaponId))
             {
                 var stex = SplitCharacterModalPanel.ResolveItemIconTexture(_selectedForgeWeaponId);
@@ -3754,7 +3766,7 @@ namespace PlanetDiscover.Presentation.UI
             var detName = new Label(targetDef != null ? $"{targetDef.Name}  +{curLv}/{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}" : "Selecione uma arma");
             detName.style.fontSize = 13.5f;
             detName.style.unityFontStyleAndWeight = FontStyle.Bold;
-            detName.style.color = new Color(0.56f, 0.92f, 1.0f);
+            detName.style.color = targetIsHistorical ? histRoseColor : new Color(0.56f, 0.92f, 1.0f);
             detName.style.whiteSpace = WhiteSpace.Normal;
             detMeta.Add(detName);
 
@@ -4424,10 +4436,13 @@ namespace PlanetDiscover.Presentation.UI
             nameplate.style.paddingLeft = 14; nameplate.style.paddingRight = 14;
             nameplate.style.paddingTop = 6; nameplate.style.paddingBottom = 6;
             nameplate.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
-            nameplate.style.borderTopColor = new Color(0.96f, 0.80f, 0.38f, 0.85f);
-            nameplate.style.borderBottomColor = new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.78f);
-            nameplate.style.borderLeftColor = new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.72f);
-            nameplate.style.borderRightColor = new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.72f);
+            Color nameplateAccent = targetIsHistorical ? histRoseColor : stageAuraColor;
+            nameplate.style.borderTopColor = targetIsHistorical
+                ? new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 0.90f)
+                : new Color(0.96f, 0.80f, 0.38f, 0.85f);
+            nameplate.style.borderBottomColor = new Color(nameplateAccent.r, nameplateAccent.g, nameplateAccent.b, 0.78f);
+            nameplate.style.borderLeftColor = new Color(nameplateAccent.r, nameplateAccent.g, nameplateAccent.b, 0.72f);
+            nameplate.style.borderRightColor = new Color(nameplateAccent.r, nameplateAccent.g, nameplateAccent.b, 0.72f);
             nameplate.style.borderTopWidth = 1.6f; nameplate.style.borderBottomWidth = 1.6f;
             nameplate.style.borderLeftWidth = 1.6f; nameplate.style.borderRightWidth = 1.6f;
             nameplate.style.borderTopLeftRadius = 14f; nameplate.style.borderTopRightRadius = 14f;
@@ -4436,7 +4451,7 @@ namespace PlanetDiscover.Presentation.UI
             var leftGem = new VisualElement { pickingMode = PickingMode.Ignore };
             leftGem.style.width = 7; leftGem.style.height = 7;
             leftGem.style.marginRight = 9;
-            leftGem.style.backgroundColor = stageAuraColor;
+            leftGem.style.backgroundColor = nameplateAccent;
             leftGem.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
             nameplate.Add(leftGem);
 
@@ -4445,7 +4460,9 @@ namespace PlanetDiscover.Presentation.UI
             altarBadge.style.fontSize = 13.5f;
             altarBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
             altarBadge.style.letterSpacing = 0.6f;
-            altarBadge.style.color = Color.Lerp(stageAuraColor, new Color(1.00f, 0.94f, 0.74f, 1f), 0.35f);
+            altarBadge.style.color = targetIsHistorical
+                ? histRoseColor
+                : Color.Lerp(stageAuraColor, new Color(1.00f, 0.94f, 0.74f, 1f), 0.35f);
             altarBadge.style.marginLeft = 0; altarBadge.style.marginRight = 0;
             altarBadge.style.marginTop = 0; altarBadge.style.marginBottom = 0;
             altarBadge.style.paddingLeft = 0; altarBadge.style.paddingRight = 0;
@@ -4455,7 +4472,7 @@ namespace PlanetDiscover.Presentation.UI
             var rightGem = new VisualElement { pickingMode = PickingMode.Ignore };
             rightGem.style.width = 7; rightGem.style.height = 7;
             rightGem.style.marginLeft = 9;
-            rightGem.style.backgroundColor = new Color(1.00f, 0.76f, 0.30f, 1f);
+            rightGem.style.backgroundColor = targetIsHistorical ? histRoseColor : new Color(1.00f, 0.76f, 0.30f, 1f);
             rightGem.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
             nameplate.Add(rightGem);
 
@@ -5192,8 +5209,19 @@ namespace PlanetDiscover.Presentation.UI
                 case 3: return new Color(0.34f, 0.76f, 1.00f, 1f);
                 case 4: return new Color(0.76f, 0.48f, 1.00f, 1f);
                 case 5: return new Color(1.00f, 0.80f, 0.28f, 1f);
+                case 6: return new Color(1.00f, 0.92f, 0.45f, 1f);
+                case 7: return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
                 default: return new Color(0.74f, 0.82f, 0.92f, 1f);
             }
+        }
+
+        private static Color GetDismantleTierColor(ItemDefinition def, int tier)
+        {
+            if (def != null && def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            if (def != null && (def.IsBossUnique || def.RarityTier == EquipmentRarityTier.BossUnique || BossUniqueItemRules.IsBossExclusive(def)))
+                return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
+            return GetDismantleTierColor(tier);
         }
 
         private void ExecuteDismantle(string itemId, string itemName, BlacksmithDismantlePreview preview, int count)
@@ -5342,7 +5370,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var e = entries[i];
                 bool isSel = (i == selectedIdx);
-                Color tierCol = GetDismantleTierColor(e.Preview.Tier);
+                Color tierCol = GetDismantleTierColor(ItemCatalog.Get(e.ItemId), e.Preview.Tier);
                 string capturedId = e.ItemId;
 
                 var card = new VisualElement();
@@ -5477,7 +5505,7 @@ namespace PlanetDiscover.Presentation.UI
             if (selectedIdx >= 0)
             {
                 var sel = entries[selectedIdx];
-                Color selTierCol = GetDismantleTierColor(sel.Preview.Tier);
+                Color selTierCol = GetDismantleTierColor(ItemCatalog.Get(sel.ItemId), sel.Preview.Tier);
                 long curGold = _session?.Inventory?.Gold ?? 0;
                 int curMetals = _session?.ResourceMine?.Metals ?? 0;
                 int curMinerals = _session?.ResourceMine?.Minerals ?? 0;
@@ -6206,7 +6234,11 @@ namespace PlanetDiscover.Presentation.UI
             iconFrame.AddToClassList("pd-gw-equip-icon-frame");
             if (eqDef != null)
             {
-                Color tierCol = GetGemTierAccentColor((int)eqDef.RarityTier);
+                Color tierCol = eqDef.IsHistorical
+                    ? new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f)
+                    : (BossUniqueItemRules.IsBossExclusive(eqDef)
+                        ? new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f)
+                        : GetGemTierAccentColor((int)eqDef.RarityTier));
                 iconFrame.style.borderTopColor = tierCol;
                 iconFrame.style.borderBottomColor = tierCol;
                 iconFrame.style.borderLeftColor = tierCol;
@@ -6226,6 +6258,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var nameLbl = new Label(eqDef?.Name ?? eqId) { pickingMode = PickingMode.Ignore };
             nameLbl.AddToClassList("pd-gw-equip-name");
+            if (eqDef != null && eqDef.IsHistorical)
+                nameLbl.style.color = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
             ApplyHubFont(nameLbl, bodyFont);
             infoCol.Add(nameLbl);
 
@@ -7336,6 +7370,7 @@ namespace PlanetDiscover.Presentation.UI
                 case 4: return new Color(0.98f, 0.78f, 0.34f, 0.94f);
                 case 5: return new Color(1.00f, 0.52f, 0.32f, 0.96f);
                 case 6: return new Color(0.48f, 0.96f, 1.00f, 1.00f);
+                case 7: return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1.00f);
                 default: return new Color(0.72f, 0.64f, 0.44f, 0.65f);
             }
         }
@@ -7412,8 +7447,18 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (p == null || string.IsNullOrEmpty(p.ItemId)) continue;
                     var def = ItemCatalog.Get(p.ItemId);
-                    if (def != null && (def.EquipSlot == EquipmentSlot.Weapon || def.EquipSlot == EquipmentSlot.Shield) && seen.Add(p.ItemId))
-                        list.Add(p.ItemId);
+                    if (def != null && (def.EquipSlot == EquipmentSlot.Weapon || def.EquipSlot == EquipmentSlot.Shield) && seen.Add(def.Id))
+                        list.Add(def.Id);
+                }
+            }
+            if (_session?.Inventory?.HistoricalStacks != null)
+            {
+                foreach (var st in _session.Inventory.HistoricalStacks)
+                {
+                    if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                    var def = ItemCatalog.Get(st.ItemId) ?? ItemCatalog.Get(st.ItemId.ToLowerInvariant());
+                    if (def != null && (def.EquipSlot == EquipmentSlot.Weapon || def.EquipSlot == EquipmentSlot.Shield) && seen.Add(def.Id))
+                        list.Add(def.Id);
                 }
             }
             return list;

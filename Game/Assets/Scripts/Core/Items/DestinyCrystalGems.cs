@@ -269,7 +269,7 @@ namespace PlanetDiscover.Core.Items
                     RarityTier = EquipmentRarityTier.Legendary,
                     BasePrice = 0,
                     MaxStack = 1,
-                    Weight = 0.1f,
+                    Weight = 0f,
                     IsStoryBound = true,
                     ThumbnailResourcePath = d.IconResourcePath,
                     ResourceModelPath = $"Models/Crystals/cristal_destino_{d.FragmentNumber:00}",

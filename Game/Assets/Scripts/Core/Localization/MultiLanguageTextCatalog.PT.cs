@@ -311,7 +311,16 @@ namespace PlanetDiscover.Core
             ["Semente"] = "Semente",
             ["Colheita"] = "Colheita",
             ["Consumível"] = "Consumível",
-            ["Minério"] = "Minério"
+            ["Minério"] = "Minério",
+
+            // Itens Históricos / Únicos & Cristal da Gênese Viva
+            ["HISTÓRICO / ÚNICO"] = "HISTÓRICO / ÚNICO",
+            ["◆ HISTÓRICO / ÚNICO"] = "◆ HISTÓRICO / ÚNICO",
+            ["Não pode ser vendido ou descartado"] = "Não pode ser vendido ou descartado",
+            ["[BLOQ] Não pode ser vendido ou descartado"] = "[BLOQ] Não pode ser vendido ou descartado",
+            ["Itens históricos e Pets não estão à venda."] = "Itens históricos e Pets não estão à venda.",
+            ["ITEM HISTÓRICO · 0 KG · 0 ESPAÇOS"] = "ITEM HISTÓRICO · 0 KG · 0 ESPAÇOS",
+            ["Cristal da Gênese Viva"] = "Cristal da Génese Viva"
         };
 
         private static readonly RegexRule[] TemplatesPt =
@@ -321,6 +330,11 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^(?:Espectro do Vazio invocado|Void Specter summoned) (?:por|for) (\d+(?:[.,]\d+)?)s!$", "Espectro do Vazio invocado por $1s!"),
             new RegexRule(@"^(\d+)\s+Espectros do Vazio invocados (?:por|for) (\d+(?:[.,]\d+)?)s!$", "$1 Espectros do Vazio invocados por $2s!"),
             new RegexRule(@"^(.+?)\s+invocou um Espectro do Vazio por (\d+(?:[.,]\d+)?)s!$", "$1 invocou um Espectro do Vazio por $2s!"),
+            new RegexRule(@"^(.+) é um item histórico e não pode ser vendido\.$", "$1 é um item histórico e não pode ser vendido."),
+            new RegexRule(@"^(.+) é um item histórico e não pode ser descartado\.$", "$1 é um item histórico e não pode ser descartado."),
+            new RegexRule(@"^(.+) é um item histórico e não está à venda\.$", "$1 é um item histórico e não está à venda."),
+            new RegexRule(@"\bGênese\b", "Génese"),
+            new RegexRule(@"\bgênese\b", "génese"),
             new RegexRule(@"\bAutônomo\b", "Autónomo"),
             new RegexRule(@"\bautônomo\b", "autónomo"),
             new RegexRule(@"\bAutônoma\b", "Autónoma"),
@@ -358,6 +372,7 @@ namespace PlanetDiscover.Core
 
         private static readonly GlossaryEntry[] GlossaryPt =
         {
+            new GlossaryEntry("cristal da gênese viva", "Cristal da Génese Viva"),
             new GlossaryEntry("void specters", "Espectros do Vazio"),
             new GlossaryEntry("void specter", "Espectro do Vazio"),
             new GlossaryEntry("specters", "Espectros"),
