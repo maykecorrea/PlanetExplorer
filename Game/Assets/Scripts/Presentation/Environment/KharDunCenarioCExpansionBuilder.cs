@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.AureaNexo;
+using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -17,7 +18,7 @@ namespace PlanetDiscover.Presentation
     /// 2) Revisa/remove props legados mal posicionados ou duplicados (ex.: pedestais brancos amontoados em checkpoints)
     ///    e garante PBR real em props assados restantes;
     /// 3) Gera pisos 3D de pedra detalhada (albedo + normal + tangentes + MeshCollider + degraus) para toda a
-    ///    área expandida 5× e a nova Fenda de Magma na Cidadela Final;
+    ///    planta 180×74 contínua (aposentando os pisos legados CavC_* e EnvF1_ChaoForaDoGrid) e a nova Fenda de Magma na Cidadela Final;
     /// 4) Reposiciona os sockets do Boss, Auto-Checkpoint de entrada, Fenda de Magma, Galeria Desabando,
     ///    luzes de luta e pilares monumentais AAA dos 2 portões (Obeliscos Flutuantes de Áurea-Nexo + Pilares da Serpente);
     /// 5) Instancia todos os novos sockets (E6..E15, Generais Profundos, 4 novos Baús), visuais 3D dos inimigos
@@ -36,9 +37,30 @@ namespace PlanetDiscover.Presentation
         public const int FloorSubCellsPerTile = 2;
         public const float FloorSubStepMeters = KharDunCenarioCGridData.TileSizeMeters / FloorSubCellsPerTile; // 0.8m
         public const float StepBevelDropMeters = 0.22f;
-        public const float StepBevelInsetMeters = 0.08f;
+        public const float StepBevelOutsetMeters = 0.02f;
+        public const float FloorSkirtBottomY = -4.2f;
+
+        private static readonly string[] LegacyCavCFloorPrefixes =
+        {
+            "CavC_BossArena_",
+            "CavC_CidadeDoKoor_",
+            "CavC_Corridor_",
+            "CavC_EncounterArena_",
+            "CavC_MiniBossArena_",
+            "CavC_ChestPocket_",
+            "CavC_EntryPortal_",
+            "CavC_CollapsingGallery_",
+            "CavC_CavernRock_",
+            "CavC_MagmaRift"
+        };
+
+        private static readonly int PropBaseMap = Shader.PropertyToID("_BaseMap");
+        private static readonly int PropMainTex = Shader.PropertyToID("_MainTex");
+        private static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int PropColor = Shader.PropertyToID("_Color");
 
         public int BuiltFloorChunkCount { get; private set; }
+        public int DeactivatedLegacyFloorCount { get; private set; }
         public int SpawnedExpansionEnemyCount { get; private set; }
         public int SpawnedExpansionPropCount { get; private set; }
         public int SpawnedStructuralDriveCount { get; private set; }
@@ -51,7 +73,31 @@ namespace PlanetDiscover.Presentation
         private AureaNexoAssetSlotLoader _aureaLoader;
         private readonly Dictionary<string, Material> _pbrMatCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<Material, Material> _normalizedStoneMatCache = new Dictionary<Material, Material>();
+        private readonly Dictionary<Material, Material> _clampedMagmaMatCache = new Dictionary<Material, Material>();
+        private readonly List<Material> _runtimeOwnedMaterials = new List<Material>();
         private static readonly Color CavernWallStoneTint = new Color(0.92f, 0.88f, 0.98f, 1f);
+
+        private Material TrackRuntimeMaterial(Material mat)
+        {
+            if (mat != null)
+                _runtimeOwnedMaterials.Add(mat);
+            return mat;
+        }
+
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _runtimeOwnedMaterials.Count; i++)
+            {
+                var mat = _runtimeOwnedMaterials[i];
+                if (mat == null) continue;
+                if (Application.isPlaying) Destroy(mat);
+                else DestroyImmediate(mat);
+            }
+            _runtimeOwnedMaterials.Clear();
+            _clampedMagmaMatCache.Clear();
+            _normalizedStoneMatCache.Clear();
+            _pbrMatCache.Clear();
+        }
 
         public static KharDunCenarioCExpansionBuilder EnsureInScene(KharDunSceneRuntimeController runtime, KharDunCenarioCGridData grid)
         {
@@ -71,16 +117,20 @@ namespace PlanetDiscover.Presentation
         {
             _aureaLoader = new AureaNexoAssetSlotLoader();
 
-            // 1. Abre a antiga parede oeste, desativa o Boss antigo e revisa/repara props assados repetitivos ou sem textura
+            // 1. Abre a antiga parede oeste, desativa o Boss/cristal quebrado antigo, EnvF1_ChaoForaDoGrid e revisa/repara props assados
             ClearLegacyWesternBoundaryAndOldBoss(grid);
 
-            // 2. Constrói pisos 3D esculpidos contínuos (0.8m sub-grid) + bordas chanfradas + Fenda de Magma no extremo oeste
-            Material floorMat = CreateCavernStoneFloorMaterial(out bool usedCustomFloor);
-            Material bossFloorMat = CreateBossCitadelFloorMaterial(out bool usedCustomBossFloor);
+            // 2. Constrói pisos 3D esculpidos contínuos (0.8m sub-grid) para 100% da planta 180×74 + Fenda de Magma no extremo oeste
+            Material floorMat = TrackRuntimeMaterial(CreateCavernStoneFloorMaterial(out bool usedCustomFloor));
+            Material bossFloorMat = TrackRuntimeMaterial(CreateBossCitadelFloorMaterial(out bool usedCustomBossFloor));
             UsingCavernFloorShader = usedCustomFloor || usedCustomBossFloor;
-            Material magmaMat = CreateMagmaRiftMaterial();
+            Material magmaMat = TrackRuntimeMaterial(CreateMagmaRiftMaterial());
             BuildExpandedFloorChunks(grid, floorMat, bossFloorMat);
             BuildFinalMagmaRiftFloor(grid, magmaMat);
+            Physics.SyncTransforms();
+
+            // 2b. SOMENTE DEPOIS dos novos MeshColliders contínuos 180×74 prontos e sincronizados, aposenta TODOS os pisos legados CavC_* e EnvF1_ChaoForaDoGrid
+            DeactivateLegacyCavCFloorMeshes();
             Physics.SyncTransforms();
 
             // 3. Reposiciona sockets do Boss / Checkpoint / Magma / Galeria para o EXTREMO OESTE e cria os novos sockets 5×
@@ -106,28 +156,48 @@ namespace PlanetDiscover.Presentation
 
         private void ClearLegacyWesternBoundaryAndOldBoss(KharDunCenarioCGridData grid)
         {
-            // Esconde malhas assadas de parede/magma da planta antiga 60×44:
+            // Esconde malhas assadas de parede/magma/solo externo da planta antiga 60×44 (inclusive inativas):
             // o KharDunCavernEnclosureController recria TODOS os paredões (detalhados, com tangentes e textura seamless)
-            // para toda a planta 180×74, e este construtor cria a nova Fenda de Magma lá no final oeste!
-            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            // para toda a planta 180×74, este construtor gera 100% do piso contínuo + nova Fenda de Magma no extremo oeste,
+            // e aposenta todos os 13 pisos CavC_* legados em DeactivateLegacyCavCFloorMeshes() logo após Physics.SyncTransforms().
+            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < allTransforms.Length; i++)
             {
                 var tr = allTransforms[i];
-                if (tr == null || !tr.gameObject.activeInHierarchy) continue;
-                string n = tr.name;
+                // Nunca toca em objetos criados por este builder (checar ANTES de qualquer desativação!)
+                if (tr == null || tr.IsChildOf(transform)) continue;
 
-                // Desativa estáticos assados de CavernRock e MagmaRift antigos
-                if (n.StartsWith("CavC_CavernRock_", StringComparison.Ordinal) ||
-                    n.StartsWith("CavC_MagmaRift", StringComparison.Ordinal))
+                string n = tr.name;
+                bool wasActive = tr.gameObject.activeSelf;
+
+                // Desativa estáticos assados de CavernRock, MagmaRift e solo externo EnvF1_ChaoForaDoGrid antigos
+                if (IsLegacyNonWalkableCavCMesh(n))
                 {
-                    tr.gameObject.SetActive(false);
+                    if (wasActive)
+                    {
+                        tr.gameObject.SetActive(false);
+                        RetiredLegacyPropCount++;
+                    }
+                    continue;
+                }
+
+                // Oculta cristal_destino_02 legado (malha sem textura sobre o antigo ponto da fenda de magma, agora corredor)
+                if (n.StartsWith("cristal_destino_02", StringComparison.OrdinalIgnoreCase)
+                    && tr.GetComponentInParent<CheckpointMonolithVisual>() == null)
+                {
+                    if (wasActive)
+                    {
+                        tr.gameObject.SetActive(false);
+                        RetiredLegacyPropCount++;
+                    }
                     continue;
                 }
 
                 // Desativa o visual assado do Boss que estava no ponto antigo (X≈13.6, Z≈36.0)
                 if (KharDunCrabRules.IsBossCrabName(n) && tr.position.x > -40f)
                 {
-                    tr.gameObject.SetActive(false);
+                    if (wasActive)
+                        tr.gameObject.SetActive(false);
                     continue;
                 }
 
@@ -138,17 +208,14 @@ namespace PlanetDiscover.Presentation
                     // Só age na raiz do prop legado (evita contar sub-malhas)
                     if (tr.parent == null || !KharDunCenarioCEpicDressingCatalog.ShouldRetireLegacyBakedProp(tr.parent.name, tr.parent.position.x, tr.parent.position.z, grid))
                     {
-                        tr.gameObject.SetActive(false);
-                        RetiredLegacyPropCount++;
+                        if (wasActive)
+                        {
+                            tr.gameObject.SetActive(false);
+                            RetiredLegacyPropCount++;
+                        }
                     }
                     continue;
                 }
-
-                // Garante textura PBR em props legados assados que permaneceram na cena (nunca branco liso!)
-                RepairUntexturedLegacyKharDunPropIfNeeded(tr);
-
-                // Nunca toca em objetos criados por este builder ou pelo enclausuramento AAA novo
-                if (tr.IsChildOf(transform)) continue;
 
                 // Remove TODOS os blocos legados de borda (Edge_*), teto preto, fake glows e lanternas primitivas
                 // da planta antiga 60×44 — o KharDunCavernEnclosureController + catálogo limpo substituem tudo isso
@@ -160,8 +227,11 @@ namespace PlanetDiscover.Presentation
                     || n.Equals("EnvF1_GlowCristais", StringComparison.Ordinal)
                     || n.Equals("LuzAAA_Lanternas", StringComparison.Ordinal))
                 {
-                    tr.gameObject.SetActive(false);
-                    RetiredLegacyPropCount++;
+                    if (wasActive)
+                    {
+                        tr.gameObject.SetActive(false);
+                        RetiredLegacyPropCount++;
+                    }
                     continue;
                 }
 
@@ -183,11 +253,61 @@ namespace PlanetDiscover.Presentation
 
                 if (isLegacyRandomClutter && tr.GetComponentInParent<CheckpointMonolithVisual>() == null)
                 {
-                    tr.gameObject.SetActive(false);
-                    RetiredLegacyPropCount++;
+                    if (wasActive)
+                    {
+                        tr.gameObject.SetActive(false);
+                        RetiredLegacyPropCount++;
+                    }
                     continue;
                 }
+
+                // Garante textura PBR em props legados assados que permaneceram ativos na cena (nunca branco liso!)
+                if (tr.gameObject.activeInHierarchy)
+                    RepairUntexturedLegacyKharDunPropIfNeeded(tr);
             }
+        }
+
+        private static bool IsLegacyNonWalkableCavCMesh(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName)) return false;
+            return objectName.StartsWith("CavC_CavernRock_", StringComparison.Ordinal)
+                || objectName.StartsWith("CavC_MagmaRift", StringComparison.Ordinal)
+                || objectName.Equals("EnvF1_ChaoForaDoGrid", StringComparison.Ordinal);
+        }
+
+        public static bool IsLegacyCavCFloorMeshName(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName)) return false;
+            if (objectName.Equals("EnvF1_ChaoForaDoGrid", StringComparison.Ordinal)) return true;
+            for (int i = 0; i < LegacyCavCFloorPrefixes.Length; i++)
+            {
+                if (objectName.StartsWith(LegacyCavCFloorPrefixes[i], StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        private void DeactivateLegacyCavCFloorMeshes()
+        {
+            if (BuiltFloorChunkCount <= 0) return;
+
+            var all = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            int deactivated = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                var tr = all[i];
+                if (tr == null || tr.IsChildOf(transform)) continue;
+                if (!IsLegacyCavCFloorMeshName(tr.name)) continue;
+
+                // Segurança extra: só desativa objetos com MeshRenderer/MeshCollider de chão/rocha (nunca containers/sockets/triggers)
+                if (tr.GetComponent<MeshRenderer>() == null && tr.GetComponent<MeshCollider>() == null) continue;
+                if (tr.gameObject.activeSelf)
+                {
+                    tr.gameObject.SetActive(false);
+                    deactivated++;
+                }
+            }
+            DeactivatedLegacyFloorCount = deactivated;
         }
 
         private void RepairUntexturedLegacyKharDunPropIfNeeded(Transform tr)
@@ -203,22 +323,44 @@ namespace PlanetDiscover.Presentation
             else if (low.StartsWith("prop_crystal_pedestal", StringComparison.Ordinal)) stem = "prop_crystal_pedestal";
             if (stem == null) return;
 
+            Material pbr = null;
             var renderers = tr.GetComponentsInChildren<MeshRenderer>(true);
             for (int r = 0; r < renderers.Length; r++)
             {
                 var mr = renderers[r];
                 if (mr == null) continue;
-                var cur = mr.sharedMaterial;
-                bool needsFix = cur == null
-                    || cur.shader == null
-                    || cur.shader.name.Contains("Error")
-                    || (cur.HasProperty("_BaseMap") && cur.GetTexture("_BaseMap") == null && cur.mainTexture == null);
-                if (!needsFix) continue;
+                var mats = mr.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
 
-                Material pbr = stem == "prop_crystal_pedestal"
-                    ? KharDunSceneRuntimeController.ResolveCrystalPedestalBasePbrMaterial()
-                    : ResolveKharDunNativePropPbr(stem);
-                if (pbr != null) mr.sharedMaterial = pbr;
+                bool dirty = false;
+                Material[] updated = null;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    var cur = mats[m];
+                    bool missingShader = cur == null
+                        || cur.shader == null
+                        || cur.shader.name.Contains("Error")
+                        || !cur.shader.isSupported;
+                    if (!missingShader && !IsUntexturedWhiteMaterial(cur)) continue;
+
+                    if (pbr == null)
+                    {
+                        pbr = stem == "prop_crystal_pedestal"
+                            ? KharDunSceneRuntimeController.ResolveCrystalPedestalBasePbrMaterial()
+                            : ResolveKharDunNativePropPbr(stem);
+                    }
+                    if (pbr == null) break;
+
+                    if (!dirty)
+                    {
+                        updated = new Material[mats.Length];
+                        Array.Copy(mats, updated, mats.Length);
+                        dirty = true;
+                    }
+                    updated[m] = pbr;
+                }
+                if (dirty)
+                    mr.sharedMaterials = updated;
             }
         }
 
@@ -233,16 +375,6 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Margem (m) além da pegada do prop em que ainda conta como "tocando" chão andável.</summary>
         public const float LegacyEdgeWalkableMarginMeters = 0.8f;
-
-        private static bool LegacyEdgeIntrudesWalkable(Transform root, KharDunCenarioCGridData grid)
-        {
-            if (root == null || grid == null) return false;
-            var renderers = root.GetComponentsInChildren<Renderer>(false);
-            if (renderers.Length == 0) return false;
-            Bounds b = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
-            return BoundsTouchWalkable(b, grid, LegacyEdgeWalkableMarginMeters);
-        }
 
         /// <summary>O retângulo XZ de <paramref name="b"/> (+margem) cobre alguma célula andável do grid?</summary>
         public static bool BoundsTouchWalkable(Bounds b, KharDunCenarioCGridData grid, float margin)
@@ -299,7 +431,9 @@ namespace PlanetDiscover.Presentation
             int latZ = h * FloorSubCellsPerTile + 1;
             var sumY = new float[latW, latZ];
             countY = new int[latW, latZ];
-            var legacySeamVert = new bool[latW, latZ];
+            var touchedBoss = new bool[latW, latZ];
+            var bossUniform = new bool[latW, latZ];
+            var bossBaseY = new float[latW, latZ];
             nearWaterOrMagmaMap = new bool[w, h];
 
             // Marca células próximas à água subterrânea (elev <= 0) ou à Fenda de Magma
@@ -320,18 +454,18 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Acumula alturas esculpidas em todos os sub-vértices (0.8m) dos tiles expandidos
+            // Acumula alturas esculpidas em todos os sub-vértices (0.8m) de 100% dos tiles caminháveis (180×74 contínuo)
             for (int x = 0; x < w; x++)
             for (int y = 0; y < h; y++)
             {
                 if (!grid.Walkable[x, y]) continue;
-                if (KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x, y)) continue;
 
                 var kind = grid.Kinds[x, y];
                 int elev = grid.ElevationSteps[x, y];
                 float baseY = elev * elevStep;
                 bool nearWall = HasNeighborRockOrOutOfBounds(grid, x, y);
                 bool nearStep = HasWalkableNeighborWithDifferentElev(grid, x, y, elev);
+                bool isBossFightCell = grid.IsBossFightCell(x, y);
 
                 int ixBase = x * FloorSubCellsPerTile;
                 int izBase = (h - 1 - y) * FloorSubCellsPerTile;
@@ -347,11 +481,24 @@ namespace PlanetDiscover.Presentation
                     float sy = KharDunTerrainSculptRules.SampleCavernCSculptedFloorY(
                         x, y, (byte)kind, elev, elevStep, wx, wz, nearWall, nearStep);
 
-                    // Costura sem degrau/fresta com o piso assado legado 60×44 (leste)
-                    if (IsVertexOnLegacyFloorSeam(x, y, dx, dz))
+                    // Suaviza micro-relevo junto a sockets interativos (0.9..2.8m) para props, NPCs e monólitos assentarem sem flutuar
+                    float socketDamp = KharDunTerrainSculptRules.ComputeSocketFlattenFactor(wx, wz, grid);
+                    sy = Mathf.Lerp(baseY, sy, socketDamp);
+
+                    // Na arena de combate do Boss, garante estritamente |y - grid.GetWorldYAt| <= 0.08m (< 0.12m dos testes/telegraphs)
+                    if (isBossFightCell)
                     {
-                        legacySeamVert[ix, iz] = true;
-                        sy = baseY;
+                        sy = baseY + Mathf.Clamp((sy - baseY) * 0.28f, -0.08f, 0.08f);
+                        if (!touchedBoss[ix, iz])
+                        {
+                            touchedBoss[ix, iz] = true;
+                            bossUniform[ix, iz] = true;
+                            bossBaseY[ix, iz] = baseY;
+                        }
+                        else if (!Mathf.Approximately(bossBaseY[ix, iz], baseY))
+                        {
+                            bossUniform[ix, iz] = false;
+                        }
                     }
 
                     sumY[ix, iz] += sy;
@@ -363,17 +510,11 @@ namespace PlanetDiscover.Presentation
             for (int ix = 0; ix < latW; ix++)
             for (int iz = 0; iz < latZ; iz++)
             {
-                if (countY[ix, iz] <= 0) continue;
-                if (legacySeamVert[ix, iz])
-                {
-                    // Garante altura exatamente alinhada ao piso legado na costura leste
-                    int approxGx = Mathf.Clamp(ix / FloorSubCellsPerTile, 0, w - 1);
-                    int approxGy = Mathf.Clamp((h - 1) - (iz / FloorSubCellsPerTile), 0, h - 1);
-                    latticeY[ix, iz] = grid.GetWorldYAt(approxGx, approxGy);
-                }
-                else
+                if (countY[ix, iz] > 0)
                 {
                     latticeY[ix, iz] = sumY[ix, iz] / countY[ix, iz];
+                    if (touchedBoss[ix, iz] && bossUniform[ix, iz])
+                        latticeY[ix, iz] = bossBaseY[ix, iz] + Mathf.Clamp(latticeY[ix, iz] - bossBaseY[ix, iz], -0.08f, 0.08f);
                 }
             }
         }
@@ -404,16 +545,6 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
-        private static bool IsVertexOnLegacyFloorSeam(int x, int y, int dx, int dz)
-        {
-            int dirX = dx == 0 ? -1 : (dx == FloorSubCellsPerTile ? 1 : 0);
-            int dirY = dz == 0 ? 1 : (dz == FloorSubCellsPerTile ? -1 : 0);
-            if (dirX != 0 && KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x + dirX, y)) return true;
-            if (dirY != 0 && KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x, y + dirY)) return true;
-            if (dirX != 0 && dirY != 0 && KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x + dirX, y + dirY)) return true;
-            return false;
-        }
-
         private void TryEmitFloorChunk(
             Transform parent,
             KharDunCenarioCGridData grid,
@@ -440,7 +571,6 @@ namespace PlanetDiscover.Presentation
             for (int y = y0; y <= y1; y++)
             {
                 if (!grid.Walkable[x, y]) continue;
-                if (KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x, y)) continue;
 
                 bool isBossTile = grid.Kinds[x, y] == KharDunCenarioCTileKind.BossArena;
                 if (isBossTile != bossOnly) continue;
@@ -477,7 +607,7 @@ namespace PlanetDiscover.Presentation
                     AddQuadWithColors(verts, uvs, colors, tris, v0, v1, v2, v3, c0, c1, c2, c3, uvScale, horizontal: true);
                 }
 
-                // Bordas chanfradas/bevel apenas contra Fenda de Magma, abismo/fora do mapa ou queda íngreme (> 1 degrau)
+                // Saias sólidas verticais (topY -> -4.2f) e chanfros externos em toda aresta exposta, troca de malha BossFloor5x/Floor5x (gx=19|20) ou degrau
                 EmitBeveledEdgeIfDrop(verts, uvs, colors, tris, grid, latticeY, x, y, x - 1, y,
                     ixBase, izBase + FloorSubCellsPerTile, 0, -1, Vector3.left, skirtDepth, uvScale, kindByte, nearSpecial);
                 EmitBeveledEdgeIfDrop(verts, uvs, colors, tris, grid, latticeY, x, y, x + 1, y,
@@ -526,15 +656,21 @@ namespace PlanetDiscover.Presentation
             byte kindByte, bool nearSpecial)
         {
             bool inBounds = grid.InBounds(nx, ny);
-            bool isMagmaNeighbor = inBounds && grid.Kinds[nx, ny] == KharDunCenarioCTileKind.MagmaRift;
-            if (inBounds && grid.Kinds[nx, ny] == KharDunCenarioCTileKind.CavernRock)
-                return; // Parede rochosa alta já fecha este lado
-            if (inBounds && grid.Walkable[nx, ny])
-                return; // A malha contínua já costura todos os vizinhos caminháveis sem degraus de 90°!
+            bool neighborWalkable = inBounds && grid.Walkable[nx, ny];
+            bool isBossBoundary = neighborWalkable &&
+                ((grid.Kinds[nx, ny] == KharDunCenarioCTileKind.BossArena) != (grid.Kinds[x, y] == KharDunCenarioCTileKind.BossArena));
+            bool isStepDrop = neighborWalkable && grid.ElevationSteps[nx, ny] != grid.ElevationSteps[x, y];
 
+            if (neighborWalkable && !isBossBoundary && !isStepDrop)
+                return;
+
+            bool isMagmaNeighbor = inBounds && grid.Kinds[nx, ny] == KharDunCenarioCTileKind.MagmaRift;
             float neighborY = inBounds ? grid.GetWorldYAt(nx, ny) : grid.GetWorldYAt(x, y) - skirtDepth;
             byte edgeKind = isMagmaNeighbor ? (byte)KharDunCenarioCTileKind.MagmaRift : kindByte;
-            Vector3 insetDir = -outwardDir * StepBevelInsetMeters;
+
+            // Costuras caminháveis (BossFloor5x/Floor5x em gx=19|20 e degraus) usam queda puramente vertical;
+            // arestas externas (rocha/magma/borda) usam chanfro externo suave (+outwardDir) sem undercut escuro.
+            Vector3 chamferDir = neighborWalkable ? Vector3.zero : outwardDir * StepBevelOutsetMeters;
 
             for (int s = 0; s < FloorSubCellsPerTile; s++)
             {
@@ -550,18 +686,27 @@ namespace PlanetDiscover.Presentation
 
                 var topA = new Vector3(wxA, latticeY[ixA, izA], wzA);
                 var topB = new Vector3(wxB, latticeY[ixB, izB], wzB);
-                float botY = Mathf.Min(neighborY - 0.25f, Mathf.Min(topA.y, topB.y) - 0.70f);
-
-                var bevA = new Vector3(topA.x + insetDir.x, topA.y - StepBevelDropMeters, topA.z + insetDir.z);
-                var bevB = new Vector3(topB.x + insetDir.x, topB.y - StepBevelDropMeters, topB.z + insetDir.z);
-                var botA = new Vector3(bevA.x, botY, bevA.z);
-                var botB = new Vector3(bevB.x, botY, bevB.z);
+                float botY = Mathf.Min(FloorSkirtBottomY, Mathf.Min(neighborY - 0.25f, Mathf.Min(topA.y, topB.y) - 0.70f));
 
                 Color cTop = ComputeCavernCSlopeColor(edgeKind, (wxA + wxB) * 0.5f, (wzA + wzB) * 0.5f, 0.70f, nearSpecial || isMagmaNeighbor);
                 Color cBot = ComputeCavernCSlopeColor(edgeKind, (wxA + wxB) * 0.5f, (wzA + wzB) * 0.5f, 0.96f, nearSpecial || isMagmaNeighbor);
 
-                AddQuadWithColors(verts, uvs, colors, tris, bevA, topA, topB, bevB, cTop, cTop, cTop, cTop, uvScale, horizontal: false);
-                AddQuadWithColors(verts, uvs, colors, tris, botA, bevA, bevB, botB, cBot, cTop, cTop, cBot, uvScale, horizontal: false);
+                if (neighborWalkable)
+                {
+                    var botA = new Vector3(topA.x, botY, topA.z);
+                    var botB = new Vector3(topB.x, botY, topB.z);
+                    AddQuadWithColors(verts, uvs, colors, tris, botA, topA, topB, botB, cBot, cTop, cTop, cBot, uvScale, horizontal: false);
+                }
+                else
+                {
+                    var bevA = new Vector3(topA.x + chamferDir.x, topA.y - StepBevelDropMeters, topA.z + chamferDir.z);
+                    var bevB = new Vector3(topB.x + chamferDir.x, topB.y - StepBevelDropMeters, topB.z + chamferDir.z);
+                    var botA = new Vector3(bevA.x, botY, bevA.z);
+                    var botB = new Vector3(bevB.x, botY, bevB.z);
+
+                    AddQuadWithColors(verts, uvs, colors, tris, bevA, topA, topB, bevB, cTop, cTop, cTop, cTop, uvScale, horizontal: false);
+                    AddQuadWithColors(verts, uvs, colors, tris, botA, bevA, bevB, botB, cBot, cTop, cTop, cBot, uvScale, horizontal: false);
+                }
             }
         }
 
@@ -748,8 +893,7 @@ namespace PlanetDiscover.Presentation
         {
             // Models/KharDun/ primeiro: só esse FBX tem o remap de material do importer (o de Props/ vinha branco liso).
             var prefab = Resources.Load<GameObject>("Models/KharDun/treasure_chest_anu")
-                      ?? Resources.Load<GameObject>("Models/Props/treasure_chest_anu")
-                      ?? Resources.Load<GameObject>("Models/Stage01Props/treasure_chest_anu");
+                      ?? Resources.Load<GameObject>("Models/Props/treasure_chest_anu");
             if (prefab == null) return;
 
             var inst = Instantiate(prefab, pos, rot, parent);
@@ -928,6 +1072,30 @@ namespace PlanetDiscover.Presentation
                 go.transform.SetParent(parent, false);
                 go.transform.position = pos + Vector3.up * 1.8f;
                 go.transform.localScale = new Vector3(0.85f, 1.8f, 0.85f);
+
+                var fallbackMat = ResolveKharDunNativePropPbr("cavern_light_pillar_4sides")
+                                  ?? KharDunSceneRuntimeController.ResolveCrystalPedestalBasePbrMaterial();
+                if (fallbackMat == null)
+                {
+                    fallbackMat = TrackRuntimeMaterial(BuildLitMaterial(
+                        "KD_GatePylonFallback_Mat",
+                        Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_wall_strata_albedo"),
+                        Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_wall_strata_normal"),
+                        null,
+                        null,
+                        new Color(0.74f, 0.78f, 0.90f, 1f),
+                        metallic: 0.14f,
+                        smoothness: 0.34f,
+                        bumpScale: 1.1f,
+                        emissionColor: null));
+                }
+                var mr = go.GetComponent<MeshRenderer>();
+                if (mr != null && fallbackMat != null)
+                {
+                    mr.sharedMaterial = fallbackMat;
+                    mr.shadowCastingMode = ShadowCastingMode.On;
+                    mr.receiveShadows = true;
+                }
             }
             ApplySmartSolidPropCollider(go, KharDunCenarioCPropRole.CitadelSentinel, resourcePath);
             AttachCavernLightPillarTipLightIfNeeded(go, resourcePath, "cyan");
@@ -993,9 +1161,14 @@ namespace PlanetDiscover.Presentation
 
                 string fileName = Path.GetFileNameWithoutExtension(activePath);
                 if (loadedFromDrive)
+                {
+                    PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(inst, activePath);
                     EnsureNoMissingOrPinkMaterial(inst, fileName);
+                }
                 else
+                {
                     ApplyCuratedPropPbr(inst, spec.Library, fileName, spec.ColorVariant);
+                }
                 ScaleAndGroundProp(inst.transform, floorY + spec.VerticalOffsetMeters, spec.TargetHeightMeters, spec.Role);
                 ApplySmartSolidPropCollider(inst, spec.Role, activePath);
                 AttachCavernLightPillarTipLightIfNeeded(inst, activePath, spec.ColorVariant);
@@ -1097,10 +1270,10 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            GameObject SpawnDrivePiece(string assetId, string name, float gx, float gy, float yawDeg, float targetH, float yOff, bool allowNearMagma = false)
+            GameObject SpawnDrivePiece(string assetId, string name, float gx, float gy, float yawDeg, float targetH, float yOff, bool allowNearMagma = false, int baseTileX = -1, int baseTileY = -1)
             {
-                int ix = Mathf.Clamp(Mathf.RoundToInt(gx), 0, KharDunCenarioCGridData.Width - 1);
-                int iy = Mathf.Clamp(Mathf.RoundToInt(gy), 0, KharDunCenarioCGridData.Height - 1);
+                int ix = Mathf.Clamp(baseTileX >= 0 ? baseTileX : Mathf.RoundToInt(gx), 0, KharDunCenarioCGridData.Width - 1);
+                int iy = Mathf.Clamp(baseTileY >= 0 ? baseTileY : Mathf.RoundToInt(gy), 0, KharDunCenarioCGridData.Height - 1);
 
                 GameObject prefab = ResolveDriveAssetWithFallback(assetId, prefabCache, out string resolvedPath);
                 if (prefab == null) return null;
@@ -1114,6 +1287,7 @@ namespace PlanetDiscover.Presentation
                 inst.name = name;
                 StripCollidersSafe(inst);
                 string stem = string.IsNullOrEmpty(resolvedPath) ? assetId : Path.GetFileNameWithoutExtension(resolvedPath);
+                PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(inst, resolvedPath);
                 EnsureNoMissingOrPinkMaterial(inst, stem);
                 if (IsCavernStoneDriveAsset(assetId))
                     NormalizeCavernWallStoneMaterial(inst);
@@ -1162,13 +1336,16 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // 2. Percorre o perímetro das galerias expandidas (Setores 2, 3 e 4) para integrar saias de desabamento,
-            //    veios de cristal em parede, colunas de estalactites e paredes/esquinas rochosas modulares Drive.
+            // 2. Percorre o perímetro das galerias expandidas (Setores 2, 3 e 4) em stride-4 (6,4 m) determinístico
+            //    encostando saias de desabamento, veios de cristal, colunas de estalactites e paredes/esquinas na face da rocha.
             bool IsClearOfSocketsAndBossCenter(float gx, float gy, float minClearMeters)
             {
-                // Nunca fecha o centro de combate do Boss nem os portões de acesso
+                int rgx = Mathf.RoundToInt(gx);
+                int rgy = Mathf.RoundToInt(gy);
+                // Nunca fecha nenhuma célula de combate da Cidadela do Boss nem os portões de acesso
+                if (grid.IsBossFightCell(rgx, rgy)) return false;
                 if (gx >= 5.5f && gx <= 16.5f && gy >= 25.0f && gy <= 46.5f) return false;
-                if (KharDunCenarioCGridData.IsAnyBossArenaGateTile(Mathf.RoundToInt(gx), Mathf.RoundToInt(gy))) return false;
+                if (KharDunCenarioCGridData.IsAnyBossArenaGateTile(rgx, rgy)) return false;
                 // Evita poluir a Cidade do Koor e o túnel inicial leste
                 if (gx >= 145f && gy >= 26f && gy <= 56f) return false;
 
@@ -1190,8 +1367,8 @@ namespace PlanetDiscover.Presentation
 
             const int w = KharDunCenarioCGridData.Width;
             const int h = KharDunCenarioCGridData.Height;
-            for (int x = 3; x < w - 3; x += 6)
-            for (int y = 3; y < h - 3; y += 6)
+            for (int x = 3; x < w - 3; x += 4)
+            for (int y = 3; y < h - 3; y += 4)
             {
                 if (!grid.Walkable[x, y]) continue;
                 if (KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x, y)) continue;
@@ -1215,23 +1392,33 @@ namespace PlanetDiscover.Presentation
                 else if (rockW) yaw = 90f;
                 else yaw = 270f;
 
+                // Encosta o módulo contra a face de CavernRock (sem invadir o centro da passagem)
+                float nudgeX = (rockE ? 1f : 0f) - (rockW ? 1f : 0f);
+                float nudgeY = (rockS ? 1f : 0f) - (rockN ? 1f : 0f);
+                float nudgeMag = (Mathf.Abs(nudgeX) > 0.01f && Mathf.Abs(nudgeY) > 0.01f) ? 0.28f : 0.40f;
+                float spawnGx = x + nudgeX * nudgeMag;
+                float spawnGy = y + nudgeY * nudgeMag;
+
+                if (!IsClearOfSocketsAndBossCenter(spawnGx, spawnGy, 3.0f)) continue;
+                if (!IsClearOfEpicPropsAndBossGatePylons(spawnGx, spawnGy)) continue;
+
                 int hash = ((x * 73856093) ^ (y * 19349663)) & 0x7FFFFFFF;
                 if (rockCount >= 2)
                 {
                     if ((hash & 1) == 0)
-                        SpawnDrivePiece("cav_wall_corner_4m", $"CavCorner_{x}_{y}", x, y, yaw, 5.6f, -0.18f);
+                        SpawnDrivePiece("cav_wall_corner_4m", $"CavCorner_{x}_{y}", spawnGx, spawnGy, yaw, 5.6f, -0.18f, baseTileX: x, baseTileY: y);
                     else
-                        SpawnDrivePiece("cav_pillar_stalactite_col", $"CavStalCol_{x}_{y}", x, y, (hash % 360), 8.2f, -0.18f);
+                        SpawnDrivePiece("cav_pillar_stalactite_col", $"CavStalCol_{x}_{y}", spawnGx, spawnGy, yaw, 8.2f, -0.18f, baseTileX: x, baseTileY: y);
                 }
                 else
                 {
-                    int roll = hash % 4;
+                    int roll = hash % 3;
                     if (roll == 0)
-                        SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", x, y, yaw, 2.2f, -0.14f);
+                        SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", spawnGx, spawnGy, yaw, 2.2f, -0.14f, baseTileX: x, baseTileY: y);
                     else if (roll == 1)
-                        SpawnDrivePiece("cav_crystal_wall_vein", $"CavVein_{x}_{y}", x, y, yaw, 3.8f, -0.12f);
-                    else if (roll == 2)
-                        SpawnDrivePiece("cav_wall_straight_4m", $"CavWall_{x}_{y}", x, y, yaw, 5.4f, -0.18f);
+                        SpawnDrivePiece("cav_crystal_wall_vein", $"CavVein_{x}_{y}", spawnGx, spawnGy, yaw, 3.8f, -0.12f, baseTileX: x, baseTileY: y);
+                    else
+                        SpawnDrivePiece("cav_wall_straight_4m", $"CavWall_{x}_{y}", spawnGx, spawnGy, yaw, 5.4f, -0.18f, baseTileX: x, baseTileY: y);
                 }
             }
 
@@ -1317,6 +1504,15 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        private static string SanitizeColliderHostName(string instanceId)
+        {
+            string safe = string.IsNullOrEmpty(instanceId) ? "SolidProp" : instanceId;
+            // Evita o token "skirt" de SolidWorldPropColliders.StrongGroundTokens para que
+            // CharacterCollisionSweep nao trate as saias de desabamento como piso caminhavel.
+            safe = safe.Replace("Skirt", "CaveIn").Replace("skirt", "cavein");
+            return "Col_" + safe;
+        }
+
         private static int AddStructuralProxyCollider(Transform colRoot, GameObject inst, string assetId, string resourcePath)
         {
             if (colRoot == null || inst == null) return 0;
@@ -1331,7 +1527,7 @@ namespace PlanetDiscover.Presentation
             float wz = lb.size.z * sz;
             if (wx < 0.08f && wz < 0.08f) return 0;
 
-            var proxy = new GameObject($"Col_{inst.name}");
+            var proxy = new GameObject(SanitizeColliderHostName(inst.name));
             proxy.transform.SetParent(colRoot, false);
             proxy.transform.SetPositionAndRotation(inst.transform.position, inst.transform.rotation);
             proxy.transform.localScale = Vector3.one;
@@ -1367,7 +1563,7 @@ namespace PlanetDiscover.Presentation
             return 1;
         }
 
-        private static void ClampMagmaCascadeEmission(GameObject cascade, float maxEmissionIntensity)
+        private void ClampMagmaCascadeEmission(GameObject cascade, float maxEmissionIntensity)
         {
             if (cascade == null) return;
             var renderers = cascade.GetComponentsInChildren<Renderer>(true);
@@ -1383,34 +1579,42 @@ namespace PlanetDiscover.Presentation
                 {
                     var src = mats[m];
                     if (src == null) continue;
-                    string mn = src.name ?? string.Empty;
-                    bool isLavaSlot =
-                        mn.IndexOf("magma", StringComparison.OrdinalIgnoreCase) >= 0
-                        || mn.IndexOf("lava", StringComparison.OrdinalIgnoreCase) >= 0
-                        || mn.IndexOf("ember", StringComparison.OrdinalIgnoreCase) >= 0
-                        || mn.IndexOf("glow", StringComparison.OrdinalIgnoreCase) >= 0
-                        || mn.IndexOf("molten", StringComparison.OrdinalIgnoreCase) >= 0;
-                    var copy = new Material(src);
-                    if (copy.HasProperty("_EmissionColor"))
+                    if (!_clampedMagmaMatCache.TryGetValue(src, out var copy) || copy == null)
                     {
-                        if (isLavaSlot)
+                        string mn = src.name ?? string.Empty;
+                        bool isLavaSlot =
+                            mn.IndexOf("magma", StringComparison.OrdinalIgnoreCase) >= 0
+                            || mn.IndexOf("lava", StringComparison.OrdinalIgnoreCase) >= 0
+                            || mn.IndexOf("ember", StringComparison.OrdinalIgnoreCase) >= 0
+                            || mn.IndexOf("glow", StringComparison.OrdinalIgnoreCase) >= 0
+                            || mn.IndexOf("molten", StringComparison.OrdinalIgnoreCase) >= 0;
+                        copy = TrackRuntimeMaterial(new Material(src)
                         {
-                            Color ec = copy.GetColor("_EmissionColor");
-                            float peak = Mathf.Max(ec.r, Mathf.Max(ec.g, ec.b));
-                            if (peak > maxEmissionIntensity && peak > 0.001f)
+                            name = (src.name ?? "MagmaCascade") + "_Clamped"
+                        });
+                        if (copy.HasProperty("_EmissionColor"))
+                        {
+                            if (isLavaSlot)
                             {
-                                float s = maxEmissionIntensity / peak;
-                                copy.SetColor("_EmissionColor", new Color(ec.r * s, ec.g * s, ec.b * s, ec.a));
+                                Color ec = copy.GetColor("_EmissionColor");
+                                float peak = Mathf.Max(ec.r, Mathf.Max(ec.g, ec.b));
+                                if (peak > maxEmissionIntensity && peak > 0.001f)
+                                {
+                                    float s = maxEmissionIntensity / peak;
+                                    copy.SetColor("_EmissionColor", new Color(ec.r * s, ec.g * s, ec.b * s, ec.a));
+                                }
+                            }
+                            else
+                            {
+                                copy.SetColor("_EmissionColor", Color.black);
+                                copy.DisableKeyword("_EMISSION");
                             }
                         }
-                        else
-                        {
-                            copy.SetColor("_EmissionColor", Color.black);
-                            copy.DisableKeyword("_EMISSION");
-                        }
+                        _clampedMagmaMatCache[src] = copy;
+                        _clampedMagmaMatCache[copy] = copy;
                     }
                     updated[m] = copy;
-                    changed = true;
+                    if (copy != src) changed = true;
                 }
                 if (changed) r.sharedMaterials = updated;
             }
@@ -1443,7 +1647,7 @@ namespace PlanetDiscover.Presentation
                     if (src == null) continue;
                     if (!_normalizedStoneMatCache.TryGetValue(src, out var normalized) || normalized == null)
                     {
-                        normalized = BuildNormalizedCavernWallStoneMaterial(src);
+                        normalized = TrackRuntimeMaterial(BuildNormalizedCavernWallStoneMaterial(src));
                         _normalizedStoneMatCache[src] = normalized;
                         _normalizedStoneMatCache[normalized] = normalized;
                     }
@@ -1748,10 +1952,12 @@ namespace PlanetDiscover.Presentation
                     Physics.SyncTransforms();
                     if (TryComputeRendererBounds(tr, out Bounds postB))
                     {
-                        if (postB.size.y > 0.22f)
+                        // Nao achata malhas 3D altas (> 0.65m) em panquecas de 14cm; preserva proporcao vertical
+                        // e aplica apenas compressao suave (>= 0.55f) em relevos rasos (0.22..0.65m).
+                        if (postB.size.y > 0.22f && postB.size.y <= 0.65f)
                         {
                             Vector3 ls = tr.localScale;
-                            ls.y *= (0.14f / postB.size.y);
+                            ls.y *= Mathf.Max(0.55f, 0.22f / postB.size.y);
                             tr.localScale = ls;
                             Physics.SyncTransforms();
                             TryComputeRendererBounds(tr, out postB);
@@ -1972,14 +2178,14 @@ namespace PlanetDiscover.Presentation
             if (_pbrMatCache.TryGetValue(key, out var cached) && cached != null) return cached;
             var alb = Resources.Load<Texture2D>(albedoRes) ?? Resources.Load<Texture2D>("Textures/KharDun/cavern_light_pillar_4sides_albedo");
             var nrm = Resources.Load<Texture2D>(normalRes);
-            var mat = BuildLitMaterial(
+            var mat = TrackRuntimeMaterial(BuildLitMaterial(
                 "KD_LightPillar_" + key,
                 alb, nrm, null, null,
                 baseTint: baseTint,
                 metallic: metallic,
                 smoothness: smoothness,
                 bumpScale: bumpScale,
-                emissionColor: null);
+                emissionColor: null));
             _pbrMatCache[key] = mat;
             return mat;
         }
@@ -2038,14 +2244,14 @@ namespace PlanetDiscover.Presentation
                 ? new Color(1.35f, 1.45f, 1.65f, 1f)
                 : (isBioFlora ? new Color(0.14f, 0.42f, 0.50f, 1f) : (Color?)null);
 
-            var mat = BuildLitMaterial(
+            var mat = TrackRuntimeMaterial(BuildLitMaterial(
                 "KD_Epic_" + assetFileName,
                 albedo, normal, metallicMap, effectiveEmissive,
                 baseTint: new Color(0.92f, 0.92f, 0.96f, 1f),
                 metallic: isBioFlora ? 0.04f : 0.16f,
                 smoothness: isBioFlora ? 0.42f : 0.36f,
                 bumpScale: 1.15f,
-                emissionColor: emColor);
+                emissionColor: emColor));
 
             _pbrMatCache[key] = mat;
             return mat;
@@ -2077,14 +2283,14 @@ namespace PlanetDiscover.Presentation
             var metallic = Resources.Load<Texture2D>(prefix + "_metallic");
             var emissive = Resources.Load<Texture2D>(prefix + "_emissive");
 
-            var mat = BuildLitMaterial(
+            var mat = TrackRuntimeMaterial(BuildLitMaterial(
                 "SH_Epic_" + assetFileName,
                 albedo, normal, metallic, emissive,
                 baseTint: new Color(0.94f, 0.92f, 0.90f, 1f),
                 metallic: metallic != null ? 0.78f : 0.45f,
                 smoothness: 0.54f,
                 bumpScale: 1.05f,
-                emissionColor: emissive != null ? new Color(1.45f, 1.15f, 0.75f, 1f) : (Color?)null);
+                emissionColor: emissive != null ? new Color(1.45f, 1.15f, 0.75f, 1f) : (Color?)null));
 
             _pbrMatCache[key] = mat;
             return mat;
@@ -2104,14 +2310,14 @@ namespace PlanetDiscover.Presentation
                 ? (isViolet ? new Color(0.42f, 0.16f, 0.65f, 1f) : new Color(0.10f, 0.45f, 0.52f, 1f))
                 : (Color?)null;
 
-            var mat = BuildLitMaterial(
+            var mat = TrackRuntimeMaterial(BuildLitMaterial(
                 "S1_Epic_" + assetFileName,
                 albedo, null, null, isBio ? albedo : null,
                 baseTint: Color.white,
                 metallic: 0.06f,
                 smoothness: isBio ? 0.52f : 0.34f,
                 bumpScale: 1.0f,
-                emissionColor: em);
+                emissionColor: em));
 
             _pbrMatCache[key] = mat;
             return mat;
@@ -2129,14 +2335,15 @@ namespace PlanetDiscover.Presentation
                 var mask = Resources.Load<Texture2D>(dir + pieceId + "_mask");
                 var emit = Resources.Load<Texture2D>(dir + pieceId + "_emit");
 
-                mat = BuildLitMaterial(
+                // Pedra esculpida fosca (<= 0.36f) — evita brilho plastico quando ha *_mask
+                mat = TrackRuntimeMaterial(BuildLitMaterial(
                     "VM_Epic_" + pieceId,
                     albedo, normal, mask, emit,
                     baseTint: new Color(0.90f, 0.90f, 0.95f, 1f),
-                    metallic: mask != null ? 0.95f : 0.12f,
-                    smoothness: mask != null ? 0.92f : 0.36f,
+                    metallic: mask != null ? 0.22f : 0.12f,
+                    smoothness: 0.34f,
                     bumpScale: 1.05f,
-                    emissionColor: emit != null ? new Color(1.35f, 1.45f, 1.55f, 1f) : (Color?)null);
+                    emissionColor: emit != null ? new Color(1.35f, 1.45f, 1.55f, 1f) : (Color?)null));
 
                 _pbrMatCache[key] = mat;
             }
@@ -2216,6 +2423,19 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static bool IsUntexturedWhiteMaterial(Material sm)
+        {
+            if (sm == null) return false;
+            Texture baseTex = sm.HasProperty(PropBaseMap) ? sm.GetTexture(PropBaseMap) : null;
+            Texture mainTex = sm.HasProperty(PropMainTex) ? sm.GetTexture(PropMainTex) : null;
+            if (baseTex != null || mainTex != null) return false;
+
+            Color c = sm.HasProperty(PropBaseColor)
+                ? sm.GetColor(PropBaseColor)
+                : (sm.HasProperty(PropColor) ? sm.GetColor(PropColor) : Color.white);
+            return c.r >= 0.80f && c.g >= 0.80f && c.b >= 0.80f;
+        }
+
         private static void EnsureNoMissingOrPinkMaterial(GameObject go, string hint)
         {
             if (go == null) return;
@@ -2229,7 +2449,11 @@ namespace PlanetDiscover.Presentation
                 if (mats == null || mats.Length == 0) { anyBroken = true; break; }
                 for (int m = 0; m < mats.Length; m++)
                 {
-                    if (mats[m] == null || mats[m].shader == null || mats[m].shader.name.Contains("Error"))
+                    Material sm = mats[m];
+                    bool missingShader = sm == null || sm.shader == null
+                        || sm.shader.name.Contains("Error")
+                        || !sm.shader.isSupported;
+                    if (missingShader || IsUntexturedWhiteMaterial(sm))
                     {
                         anyBroken = true;
                         break;
@@ -2307,7 +2531,7 @@ namespace PlanetDiscover.Presentation
             Color tint = new Color(0.84f, 0.86f, 0.92f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
-            if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", tint);
+            if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", Color.white);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.34f);
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.08f);
             return mat;
@@ -2320,7 +2544,7 @@ namespace PlanetDiscover.Presentation
             Color tint = new Color(0.80f, 0.74f, 0.88f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
-            if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", tint);
+            if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", Color.white);
             if (mat.HasProperty("_MineralGlowColor")) mat.SetColor("_MineralGlowColor", new Color(0.88f, 0.34f, 0.22f, 1f));
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.42f);
             return mat;
@@ -2328,7 +2552,7 @@ namespace PlanetDiscover.Presentation
 
         private static Material CreateMagmaRiftMaterial()
         {
-            Shader magmaSh = Shader.Find("PlanetDiscover/KharDun/Magma");
+            Shader magmaSh = Resources.Load<Shader>("Shaders/Environment/PD_KharDunMagma") ?? Shader.Find("PlanetDiscover/KharDun/Magma");
             if (magmaSh != null)
             {
                 var magmaMat = new Material(magmaSh) { name = "Mat_Cavern5x_MagmaRift_AAA", enableInstancing = true };

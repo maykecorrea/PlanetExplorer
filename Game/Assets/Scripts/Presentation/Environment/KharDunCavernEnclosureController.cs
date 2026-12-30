@@ -14,7 +14,7 @@ namespace PlanetDiscover.Presentation
     /// 1) Ergue paredões rochosos esculpidos em 3 estratos (19,5–28,5 m) com textura seamless tileable
     ///    (<c>khardun_cavern_wall_strata_{albedo,normal,emissive}</c>) + tangentes reais (<c>RecalculateTangents</c>)
     ///    e iluminação mineral legível — eliminando completamente paredes pretas chapadas sem detalhe;
-    /// 2) Divide as paredes altas em chunks espaciais (~9,6 m) ligados ao <see cref="KharDunEdgeOccluderFader"/>
+    /// 2) Divide as paredes altas em chunks espaciais (~6,4 m) ligados ao <see cref="KharDunEdgeOccluderFader"/>
     ///    na layer IgnoreRaycast (2), de modo que apenas o paredão entre câmera e herói fique translúcido;
     /// 3) Posiciona formações rochosas de obsidiana com veios cristalinos (<c>cavern_obsidian_cliff_a</c>)
     ///    ao longo dos paredões e cantos estratégicos;
@@ -39,7 +39,7 @@ namespace PlanetDiscover.Presentation
         public const float InteriorWallMaxHeightMeters = 24.5f;
         public const float PerimeterWallHeightMeters = 28.5f;
         public const float OuterHorizonRingHeightMeters = 46.0f;
-        public const int ChunkSizeCells = 8;
+        public const int ChunkSizeCells = 4;
         /// <summary>Escala uniforme (xz) das formacoes de rocha; altura = xz x ate <see cref="CliffMaxVerticalStretch"/>.</summary>
         public const float CliffUniformScaleMin = 3.4f;
         public const float CliffUniformScaleMax = 5.6f;
@@ -133,7 +133,7 @@ namespace PlanetDiscover.Presentation
 
             Material wallMat = CreateCavernCliffMaterial(isCenarioB);
             Material darkVoidMat = CreateAbyssVoidMaterial(isCenarioB);
-            var faderRenderers = new List<Renderer>(192);
+            var faderRenderers = new List<Renderer>(512);
 
             BuiltWallChunkCount = 0;
             SpawnedObsidianCliffCount = 0;
@@ -150,9 +150,10 @@ namespace PlanetDiscover.Presentation
 
             Physics.SyncTransforms();
 
-            // 3. Anel perimetral monumental UV-tiled de 46 m + abismo escuro sob o mapa
-            BuildOuterCavernHorizonEnclosure(width, height, tileSize, originX, originZ, wallMat, darkVoidMat);
-            DarkenLegacyHorizonSkirt(darkVoidMat);
+            // 3. Anel perimetral monumental UV-tiled de 46 m + abismo escuro cobrindo 100% do mapa (incl. Cidadela Final a oeste)
+            ComputeAbyssBounds(width, height, tileSize, originX, originZ, isCenarioB, out Vector3 abyssCenter, out Vector3 abyssSize);
+            BuildOuterCavernHorizonEnclosure(width, height, tileSize, originX, originZ, wallMat, darkVoidMat, abyssCenter, abyssSize);
+            DarkenLegacyHorizonSkirt(darkVoidMat, abyssCenter, abyssSize, isCenarioB);
             ApplyClosedCavernFogAndCamera(runtime, isCenarioB);
 
             // 3b. No Cenário B, reconstrói o piso contínuo esculpido (0.8m) + bordas chanfradas + dressing Drive AAA antes das poças
@@ -182,12 +183,11 @@ namespace PlanetDiscover.Presentation
             AtmosphereVfx = CavernAtmosphereVfxController.EnsureForKharDunCavern(
                 transform, isCenarioB, poolCenters, boundsMin, boundsMax, isWalkableGround);
 
-            // 5b. No Cenário B, desliga apenas os MeshRenderers das paredes legadas quebradas antes de filtrar no fader
-            if (isCenarioB)
-                HideBrokenCenarioBLegacyWallRenderers();
+            // 5b. Desliga apenas os MeshRenderers das paredes legadas quebradas (no Cenário C também inclui Edge_* e EnvF1_ChaoForaDoGrid)
+            HideBrokenCenarioBLegacyWallRenderers(isCenarioB, transform);
 
-            // 6. Registra chunks e rochas altas no KharDunEdgeOccluderFader (layer 2 IgnoreRaycast) para nunca tampar o herói
-            RegisterWithOccluderFader(faderRenderers);
+            // 6. Registra chunks e rochas altas ativos no KharDunEdgeOccluderFader (layer 2 IgnoreRaycast) para nunca tampar o herói
+            RegisterWithOccluderFader(faderRenderers, isCenarioB);
         }
 
         private void BuildCavernWaterPools(
@@ -1085,6 +1085,26 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static void ComputeAbyssBounds(
+            int width,
+            int height,
+            float tileSize,
+            float originX,
+            float originZ,
+            bool isCenarioB,
+            out Vector3 center,
+            out Vector3 size)
+        {
+            float mapW = width * tileSize;
+            float mapH = height * tileSize;
+            float minX = isCenarioB ? originX - 160f : Mathf.Min(originX - 160f, -280f);
+            float maxX = isCenarioB ? originX + mapW + 160f : Mathf.Max(originX + mapW + 160f, 180f);
+            float minZ = isCenarioB ? originZ - 160f : Mathf.Min(originZ - 160f, -120f);
+            float maxZ = isCenarioB ? originZ + mapH + 160f : Mathf.Max(originZ + mapH + 160f, 180f);
+            center = new Vector3((minX + maxX) * 0.5f, -5.8f, (minZ + maxZ) * 0.5f);
+            size = new Vector3(maxX - minX, 0.5f, maxZ - minZ);
+        }
+
         private void BuildOuterCavernHorizonEnclosure(
             int width,
             int height,
@@ -1092,7 +1112,9 @@ namespace PlanetDiscover.Presentation
             float originX,
             float originZ,
             Material wallMat,
-            Material darkVoidMat)
+            Material darkVoidMat,
+            Vector3 abyssCenter,
+            Vector3 abyssSize)
         {
             var ringRoot = new GameObject("CavernOuterHorizonEnclosure").transform;
             ringRoot.SetParent(transform, false);
@@ -1120,10 +1142,10 @@ namespace PlanetDiscover.Presentation
                 new Vector3(originX + mapW + pad + thick * 0.5f, centerY, cz),
                 new Vector3(thick, wallH, mapH + pad * 2f + thick * 2f), wallMat);
 
-            // Chão abissal escuro sob o mapa
+            // Chão abissal escuro sob 100% do mapa (garante X in [-280..180], Z in [-120..180] no Cenário C)
             CreateTiledWallSlab(ringRoot, "OuterAbyss_FloorMask",
-                new Vector3(cx, -5.8f, cz),
-                new Vector3(mapW + 320f, 0.5f, mapH + 320f), darkVoidMat);
+                abyssCenter,
+                abyssSize, darkVoidMat);
 
             HasOuterHorizonRing = true;
         }
@@ -1178,7 +1200,7 @@ namespace PlanetDiscover.Presentation
             tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 3);
         }
 
-        private static void DarkenLegacyHorizonSkirt(Material darkVoidMat)
+        private static void DarkenLegacyHorizonSkirt(Material darkVoidMat, Vector3 abyssCenter, Vector3 abyssSize, bool isCenarioB)
         {
             if (darkVoidMat == null) return;
             string[] legacyNames = { "KharDun_CenB_AbyssBedrock_Skirt", "KharDun_CenC_DeepBedrock_Skirt" };
@@ -1188,6 +1210,35 @@ namespace PlanetDiscover.Presentation
                 if (skirt == null) continue;
                 var mr = skirt.GetComponent<MeshRenderer>();
                 if (mr != null) mr.sharedMaterial = darkVoidMat;
+
+                // No Cenário C, o skirt legado parava em X=-162 (antes da Cidadela Final em -187.2); expande para cobrir todo o mundo 180×74.
+                if (!isCenarioB && string.Equals(legacyNames[i], "KharDun_CenC_DeepBedrock_Skirt", StringComparison.Ordinal))
+                {
+                    var tr = skirt.transform;
+                    if (Quaternion.Angle(tr.rotation, Quaternion.identity) < 1f)
+                    {
+                        var mf = skirt.GetComponent<MeshFilter>();
+                        if (mf != null && mf.sharedMesh != null)
+                        {
+                            Vector3 meshSize = mf.sharedMesh.bounds.size;
+                            Vector3 meshCenter = mf.sharedMesh.bounds.center;
+                            Vector3 pScale = tr.parent != null ? tr.parent.lossyScale : Vector3.one;
+                            float absPx = Mathf.Max(1e-4f, Mathf.Abs(pScale.x));
+                            float absPz = Mathf.Max(1e-4f, Mathf.Abs(pScale.z));
+                            Vector3 scale = tr.localScale;
+                            if (meshSize.x > 0.01f)
+                                scale.x = Mathf.Max(Mathf.Abs(scale.x), abyssSize.x / (meshSize.x * absPx));
+                            if (meshSize.z > 0.01f)
+                                scale.z = Mathf.Max(Mathf.Abs(scale.z), abyssSize.z / (meshSize.z * absPz));
+                            tr.localScale = scale;
+
+                            Vector3 pos = tr.position;
+                            pos.x = abyssCenter.x - meshCenter.x * scale.x * pScale.x;
+                            pos.z = abyssCenter.z - meshCenter.z * scale.z * pScale.z;
+                            tr.position = pos;
+                        }
+                    }
+                }
             }
         }
 
@@ -1300,46 +1351,109 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// No Cenário B, desliga apenas os MeshRenderers das paredes legadas quebradas (+1,9 cm de folga,
-        /// inversões 180° e shader URP/Lit desalinhado), mantendo Colliders e hierarquia intactos.
+        /// Desliga apenas os MeshRenderers das paredes legadas quebradas (+1,9 cm de folga, inversões 180° e shader
+        /// URP/Lit desalinhado), mantendo Colliders e hierarquia intactos. No Cenário C também desliga todos os
+        /// Edge_* da planta 60×44 (incluindo os 17 sobre a costura X=-1,3) e desativa EnvF1_ChaoForaDoGrid.
         /// </summary>
-        private static void HideBrokenCenarioBLegacyWallRenderers()
+        private static void HideBrokenCenarioBLegacyWallRenderers(bool isCenarioB, Transform selfRoot = null)
         {
             var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < allTransforms.Length; i++)
             {
                 var tr = allTransforms[i];
-                if (tr == null) continue;
+                if (tr == null || (selfRoot != null && tr.IsChildOf(selfRoot))) continue;
                 string objName = tr.name;
                 if (string.IsNullOrEmpty(objName)) continue;
 
-                bool isLegacyCavBWall = objName.StartsWith("CavB_CavernWall_Lv", StringComparison.Ordinal);
-                bool isLegacyBordasWall = false;
-                if (!isLegacyCavBWall && objName.StartsWith("Edge_cave_wall_straight_01", StringComparison.Ordinal))
+                if (isCenarioB)
                 {
-                    var p = tr.parent;
-                    while (p != null)
+                    bool isLegacyCavBWall = objName.StartsWith("CavB_CavernWall_Lv", StringComparison.Ordinal);
+                    bool isLegacyBordasWall = false;
+                    if (!isLegacyCavBWall && objName.StartsWith("Edge_cave_wall_straight_01", StringComparison.Ordinal))
                     {
-                        if (string.Equals(p.name, "EnvF1_Bordas", StringComparison.Ordinal))
-                        {
-                            isLegacyBordasWall = true;
-                            break;
-                        }
-                        p = p.parent;
+                        isLegacyBordasWall = HasAncestorNamed(tr, "EnvF1_Bordas");
+                    }
+
+                    if (!isLegacyCavBWall && !isLegacyBordasWall) continue;
+
+                    var mrs = tr.GetComponentsInChildren<MeshRenderer>(true);
+                    for (int m = 0; m < mrs.Length; m++)
+                    {
+                        if (mrs[m] != null) mrs[m].enabled = false;
                     }
                 }
-
-                if (!isLegacyCavBWall && !isLegacyBordasWall) continue;
-
-                var mrs = tr.GetComponentsInChildren<MeshRenderer>(true);
-                for (int m = 0; m < mrs.Length; m++)
+                else
                 {
-                    if (mrs[m] != null) mrs[m].enabled = false;
+                    bool isOuterGround = string.Equals(objName, "EnvF1_ChaoForaDoGrid", StringComparison.Ordinal);
+                    bool isLegacyBordasRoot = string.Equals(objName, "EnvF1_Bordas", StringComparison.Ordinal);
+                    bool isLegacyEdgeWall = objName.StartsWith("Edge_cave_wall_", StringComparison.Ordinal)
+                                            || objName.StartsWith("Edge_prop_", StringComparison.Ordinal)
+                                            || (objName.StartsWith("Edge_", StringComparison.Ordinal) && HasAncestorNamed(tr, "EnvF1_Bordas"));
+
+                    if (!isOuterGround && !isLegacyBordasRoot && !isLegacyEdgeWall) continue;
+
+                    var mrs = tr.GetComponentsInChildren<MeshRenderer>(true);
+                    for (int m = 0; m < mrs.Length; m++)
+                    {
+                        if (mrs[m] != null) mrs[m].enabled = false;
+                    }
+
+                    if (isOuterGround)
+                        tr.gameObject.SetActive(false);
                 }
             }
         }
 
-        private void RegisterWithOccluderFader(List<Renderer> newRenderers)
+        private static bool HasAncestorNamed(Transform tr, string ancestorName)
+        {
+            if (tr == null) return false;
+            var p = tr.parent;
+            while (p != null)
+            {
+                if (string.Equals(p.name, ancestorName, StringComparison.Ordinal))
+                    return true;
+                p = p.parent;
+            }
+            return false;
+        }
+
+        private static bool IsDeadCenarioCLegacyEdgeRenderer(Renderer r, bool isCenarioB)
+        {
+            if (isCenarioB || r == null) return false;
+            var tr = r.transform;
+            while (tr != null)
+            {
+                string n = tr.name;
+                if (!string.IsNullOrEmpty(n)
+                    && (string.Equals(n, "EnvF1_Bordas", StringComparison.Ordinal)
+                        || n.StartsWith("Edge_", StringComparison.Ordinal)))
+                {
+                    return true;
+                }
+                tr = tr.parent;
+            }
+            return false;
+        }
+
+        private static bool IsCavernWallOrCliffRenderer(Renderer r)
+        {
+            if (r == null) return false;
+            var tr = r.transform;
+            while (tr != null)
+            {
+                string n = tr.name;
+                if (!string.IsNullOrEmpty(n)
+                    && (n.StartsWith("CavernWallChunk", StringComparison.Ordinal)
+                        || n.StartsWith("ObsidianCliff", StringComparison.Ordinal)))
+                {
+                    return true;
+                }
+                tr = tr.parent;
+            }
+            return false;
+        }
+
+        private void RegisterWithOccluderFader(List<Renderer> newRenderers, bool isCenarioB)
         {
             if (newRenderers == null || newRenderers.Count == 0) return;
             var fader = FindFirstObjectByType<KharDunEdgeOccluderFader>();
@@ -1364,13 +1478,27 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < fader.EdgeRenderers.Length; i++)
                 {
                     var r = fader.EdgeRenderers[i];
-                    if (r != null && r.enabled && seen.Add(r)) merged.Add(r);
+                    if (r != null && r.enabled && r.gameObject.activeInHierarchy && !IsDeadCenarioCLegacyEdgeRenderer(r, isCenarioB) && seen.Add(r))
+                        merged.Add(r);
                 }
             }
             for (int i = 0; i < newRenderers.Count; i++)
             {
                 var r = newRenderers[i];
-                if (r != null && r.enabled && seen.Add(r)) merged.Add(r);
+                if (r != null && r.enabled && r.gameObject.activeInHierarchy && seen.Add(r))
+                    merged.Add(r);
+            }
+
+            // Evita corrida de ocultamento permanente: restaura qualquer chunk/rocha preso em ShadowsOnly antes de RebuildCache().
+            for (int i = 0; i < merged.Count; i++)
+            {
+                var r = merged[i];
+                if (r != null && r.gameObject.activeInHierarchy
+                    && r.shadowCastingMode == ShadowCastingMode.ShadowsOnly
+                    && IsCavernWallOrCliffRenderer(r))
+                {
+                    r.shadowCastingMode = ShadowCastingMode.On;
+                }
             }
 
             fader.EdgeRenderers = merged.ToArray();
@@ -1467,7 +1595,7 @@ namespace PlanetDiscover.Presentation
             var mat = new Material(sh) { name = "Mat_CavernAbyssVoid" };
             Color col = isCenarioB
                 ? new Color(0.022f, 0.032f, 0.056f, 1f)
-                : new Color(0.028f, 0.022f, 0.042f, 1f);
+                : new Color(0.045f, 0.042f, 0.068f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", col);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.02f);

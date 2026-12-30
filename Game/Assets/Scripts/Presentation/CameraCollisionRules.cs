@@ -549,6 +549,7 @@ namespace PlanetDiscover.Presentation
 
         private readonly Dictionary<Renderer, HiddenEntry> _hidden = new Dictionary<Renderer, HiddenEntry>(16);
         private readonly List<Renderer> _restoreScratch = new List<Renderer>(16);
+        private readonly List<Renderer> _rendererScratch = new List<Renderer>(16);
         private static readonly RaycastHit[] CastHits = new RaycastHit[32];
         private static readonly Collider[] OverlapHits = new Collider[32];
         private static readonly Collider[] MeshOverlapHits = new Collider[16];
@@ -622,6 +623,12 @@ namespace PlanetDiscover.Presentation
                     _restoreScratch.Add(kv.Key);
                     continue;
                 }
+                // Cede posse imediatamente se um KharDunEdgeOccluderFader ativo assumiu o renderer.
+                if (KharDunEdgeOccluderFader.IsRendererManagedByActiveFader(kv.Key))
+                {
+                    _restoreScratch.Add(kv.Key);
+                    continue;
+                }
                 float age = now - kv.Value.LastSeenTime;
                 if (immediate ? age > 0.0001f : age >= ReleaseDelaySeconds)
                 {
@@ -631,14 +638,18 @@ namespace PlanetDiscover.Presentation
             }
             for (int i = 0; i < _restoreScratch.Count; i++)
                 _hidden.Remove(_restoreScratch[i]);
+            _restoreScratch.Clear();
         }
 
         public void RestoreAll()
         {
+            _rendererScratch.Clear();
+            _restoreScratch.Clear();
             if (_hidden.Count == 0) return;
             foreach (var kv in _hidden)
             {
-                if (kv.Key != null) RestoreRenderer(kv.Key, kv.Value);
+                if (kv.Key != null && !KharDunEdgeOccluderFader.IsRendererManagedByActiveFader(kv.Key))
+                    RestoreRenderer(kv.Key, kv.Value);
             }
             _hidden.Clear();
         }
@@ -655,10 +666,9 @@ namespace PlanetDiscover.Presentation
         private static bool HasSkipToken(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
-            string low = name.ToLowerInvariant();
             for (int i = 0; i < SkipTokens.Length; i++)
             {
-                if (low.Contains(SkipTokens[i])) return true;
+                if (name.IndexOf(SkipTokens[i], StringComparison.OrdinalIgnoreCase) >= 0) return true;
             }
             return false;
         }
@@ -683,19 +693,28 @@ namespace PlanetDiscover.Presentation
             bool checkDirectMeshOverlap = false)
         {
             Transform root = ResolveVisualRoot(col);
-            var renderers = root.GetComponentsInChildren<Renderer>(false);
-            if (renderers == null || renderers.Length == 0) return;
+            _rendererScratch.Clear();
+            root.GetComponentsInChildren(false, _rendererScratch);
+            if (_rendererScratch.Count == 0) return;
 
             Vector3 delta = camPos - heroAim;
             float dist = delta.magnitude;
             Ray segRay = dist > 0.05f ? new Ray(heroAim, delta / dist) : default;
+            int meshOverlapState = 0; // 0 = unchecked, 1 = touched, -1 = not touched
 
-            for (int i = 0; i < renderers.Length; i++)
+            for (int i = 0; i < _rendererScratch.Count; i++)
             {
-                var r = renderers[i];
+                var r = _rendererScratch[i];
                 if (r == null || !r.gameObject.activeInHierarchy) continue;
                 if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
                 if (HasSkipToken(r.name)) continue;
+
+                // Não disputa renderers gerenciados por um KharDunEdgeOccluderFader ativo.
+                if (KharDunEdgeOccluderFader.IsRendererManagedByActiveFader(r))
+                {
+                    _hidden.Remove(r);
+                    continue;
+                }
 
                 Bounds b = r.bounds;
                 if (b.max.y <= heroFeet.y + MinOccluderTopAboveFeet) continue;
@@ -708,16 +727,20 @@ namespace PlanetDiscover.Presentation
                     bool hitsSeg = dist > 0.05f && expanded.IntersectRay(segRay, out float hitDist) && hitDist >= 0f && hitDist <= dist + 0.05f;
                     if (!insideCam && !hitsSeg) continue;
                     // Para malha grande (ex.: maciço), exige sobreposição real com o collider (não apenas AABB solto).
-                    if (checkDirectMeshOverlap)
+                    if (checkDirectMeshOverlap && !hitsSeg)
                     {
-                        int overlapMask = CameraCollisionRules.EnvironmentLayerMask | (1 << KharDunEdgeOccluderFader.OccluderLayer);
-                        int nearCount = Physics.OverlapSphereNonAlloc(camPos, MeshOverlapRadius, MeshOverlapHits, overlapMask, QueryTriggerInteraction.Ignore);
-                        bool touched = false;
-                        for (int k = 0; k < nearCount; k++)
+                        if (meshOverlapState == 0)
                         {
-                            if (MeshOverlapHits[k] == col) { touched = true; break; }
+                            int overlapMask = CameraCollisionRules.EnvironmentLayerMask | (1 << KharDunEdgeOccluderFader.OccluderLayer);
+                            int nearCount = Physics.OverlapSphereNonAlloc(camPos, MeshOverlapRadius, MeshOverlapHits, overlapMask, QueryTriggerInteraction.Ignore);
+                            bool touched = false;
+                            for (int k = 0; k < nearCount; k++)
+                            {
+                                if (MeshOverlapHits[k] == col) { touched = true; break; }
+                            }
+                            meshOverlapState = touched ? 1 : -1;
                         }
-                        if (!touched && !hitsSeg) continue;
+                        if (meshOverlapState < 0) continue;
                     }
                 }
 
@@ -728,12 +751,16 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
-                // Não disputa renderers que já estão em ShadowsOnly por outro sistema (ex.: KharDunEdgeOccluderFader).
-                if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) continue;
+                if (!r.enabled) continue;
+
+                // Nunca grava ShadowsOnly como modo original (evita parede permanentemente invisível em corrida entre faders).
+                ShadowCastingMode originalMode = r.shadowCastingMode == ShadowCastingMode.ShadowsOnly
+                    ? ShadowCastingMode.On
+                    : r.shadowCastingMode;
 
                 var entry = new HiddenEntry
                 {
-                    OriginalMode = r.shadowCastingMode,
+                    OriginalMode = originalMode,
                     OriginalEnabled = r.enabled,
                     LastSeenTime = now
                 };
@@ -743,12 +770,15 @@ namespace PlanetDiscover.Presentation
                 else
                     r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             }
+            _rendererScratch.Clear();
         }
 
         private static void RestoreRenderer(Renderer r, HiddenEntry entry)
         {
             if (r == null) return;
-            r.shadowCastingMode = entry.OriginalMode;
+            r.shadowCastingMode = entry.OriginalMode == ShadowCastingMode.ShadowsOnly
+                ? ShadowCastingMode.On
+                : entry.OriginalMode;
             r.enabled = entry.OriginalEnabled;
         }
     }

@@ -191,7 +191,6 @@ namespace PlanetDiscover.Core.Story
             CarveArena(ox + 18, oy + 21, ox + 25, oy + 28, 1, 2);
             CarvePath(ox + 23, oy + 26, ox + 29, oy + 31, 2, KharDunCenarioCTileKind.Corridor, 1);
             CarveRect(ox + 18, oy + 28, ox + 21, oy + 37, KharDunCenarioCTileKind.Corridor, 1);
-            CarveRect(ox + 19, oy + 33, ox + 23, oy + 36, KharDunCenarioCTileKind.ChestPocket, 2);
             CarvePath(ox + 19, oy + 22, ox + 20, oy + 20, 2, KharDunCenarioCTileKind.Corridor, 1);
 
             // 7. Antigo vestíbulo do Mini-Chefe (General do Portão Leste)
@@ -206,6 +205,8 @@ namespace PlanetDiscover.Core.Story
             CarveRect(ox + 3, oy + 30, ox + 9, oy + 38, KharDunCenarioCTileKind.Corridor, 0);
             CarvePath(ox + 16, oy + 35, ox + 26, oy + 35, 1, KharDunCenarioCTileKind.Corridor, 1);
             CarveRect(ox + 16, oy + 34, ox + 21, oy + 37, KharDunCenarioCTileKind.Corridor, 1);
+            // Preserva o bolso elevado do Baú Sul (Socket_Chest_C_South em 141,49) após o corredor leste-oeste.
+            CarveRect(ox + 19, oy + 33, ox + 23, oy + 36, KharDunCenarioCTileKind.ChestPocket, 2);
 
             // =========================================================================
             // SETOR 2 (CENTRO-LESTE — gx 72..121, gy 4..69): GALERIAS DAS ÁGUAS SUBTERRÂNEAS
