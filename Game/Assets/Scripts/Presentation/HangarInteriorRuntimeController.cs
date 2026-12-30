@@ -156,6 +156,16 @@ namespace PlanetDiscover.Presentation
         private FogMode _prevFogMode;
         private Color _prevFogColor;
         private float _prevFogDensity;
+        private bool _savedRenderLightingEnv;
+        private AmbientMode _prevAmbientMode;
+        private Color _prevAmbientLight;
+        private Color _prevAmbientSkyColor;
+        private Color _prevAmbientEquatorColor;
+        private Color _prevAmbientGroundColor;
+        private float _prevAmbientIntensity;
+        private DefaultReflectionMode _prevDefaultReflectionMode;
+        private Texture _prevCustomReflectionTexture;
+        private float _prevReflectionIntensity;
         private HangarForgeLavaVfxController _forgeLavaVfx;
         private HangarTacticalConsoleLiveController _tacticalConsoleLive;
         private readonly List<Material> _runtimeMaterials = new List<Material>();
@@ -223,6 +233,7 @@ namespace PlanetDiscover.Presentation
             if (Application.isPlaying)
                 GameCursorTheme.SetSoftwareCursorDesired(false);
             RestoreHangarFogState();
+            RestoreHangarRenderLightingState();
         }
 
         private void OnDestroy()
@@ -230,6 +241,7 @@ namespace PlanetDiscover.Presentation
             CleanupUnifiedHangarHudSubscriptions();
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             RestoreHangarFogState();
+            RestoreHangarRenderLightingState();
             _worldPrompt.Dispose();
             ClearCustomPadShip();
             for (int i = 0; i < _runtimeMaterials.Count; i++)
@@ -249,6 +261,21 @@ namespace PlanetDiscover.Presentation
             RenderSettings.fogColor = _prevFogColor;
             RenderSettings.fogDensity = _prevFogDensity;
             _savedFogEnv = false;
+        }
+
+        private void RestoreHangarRenderLightingState()
+        {
+            if (!_savedRenderLightingEnv) return;
+            RenderSettings.ambientMode = _prevAmbientMode;
+            RenderSettings.ambientLight = _prevAmbientLight;
+            RenderSettings.ambientSkyColor = _prevAmbientSkyColor;
+            RenderSettings.ambientEquatorColor = _prevAmbientEquatorColor;
+            RenderSettings.ambientGroundColor = _prevAmbientGroundColor;
+            RenderSettings.ambientIntensity = _prevAmbientIntensity;
+            RenderSettings.defaultReflectionMode = _prevDefaultReflectionMode;
+            RenderSettings.customReflectionTexture = _prevCustomReflectionTexture;
+            RenderSettings.reflectionIntensity = _prevReflectionIntensity;
+            _savedRenderLightingEnv = false;
         }
 
         private void OnModalUnitEquipmentChanged(CombatUnitState unit)
@@ -452,15 +479,15 @@ namespace PlanetDiscover.Presentation
                 {
                     mat.EnableKeyword("_NORMALMAP");
                     mat.SetTexture("_BumpMap", nrm);
-                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", isStarfighterMat ? 1.28f : 0.96f);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", isStarfighterMat ? 0.78f : 0.96f);
                 }
 
                 if (met != null && mat.HasProperty("_MetallicGlossMap"))
                 {
                     mat.EnableKeyword("_METALLICSPECGLOSSMAP");
                     mat.SetTexture("_MetallicGlossMap", met);
-                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
-                    float sm = isStarfighterMat ? 0.86f
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", isStarfighterMat ? 0.92f : 1.0f);
+                    float sm = isStarfighterMat ? 0.62f
                              : isDeckFloorMat ? 0.66f
                              : Mathf.Clamp01(e.smoothness > 0.05f ? e.smoothness : 0.65f);
                     if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", sm);
@@ -481,7 +508,7 @@ namespace PlanetDiscover.Presentation
                     mat.EnableKeyword("_EMISSION");
                     mat.SetTexture("_EmissionMap", emi);
                     float emiScale = isStarfighterMat
-                        ? 1.15f
+                        ? 0.68f
                         : Mathf.Clamp(e.emissionStrength > 0.05f ? e.emissionStrength * 0.55f : 1.15f, 0.55f, 2.8f);
                     mat.SetColor("_EmissionColor", Color.white * emiScale);
                 }
@@ -522,14 +549,27 @@ namespace PlanetDiscover.Presentation
         // =========================================================================
         private void EnsureLightsAndAtmosphereVfx()
         {
-            // IBL Trilight + Cubemap HDR de estúdio do Hangar: dá vida metálica espelhada AAA a TODAS as naves e ao piso!
+            // IBL Trilight + Cubemap HDR de estúdio do Hangar: dá vida metálica equilibrada AAA a TODAS as naves e ao piso sem estourar o ambiente!
+            if (!_savedRenderLightingEnv)
+            {
+                _prevAmbientMode = RenderSettings.ambientMode;
+                _prevAmbientLight = RenderSettings.ambientLight;
+                _prevAmbientSkyColor = RenderSettings.ambientSkyColor;
+                _prevAmbientEquatorColor = RenderSettings.ambientEquatorColor;
+                _prevAmbientGroundColor = RenderSettings.ambientGroundColor;
+                _prevAmbientIntensity = RenderSettings.ambientIntensity;
+                _prevDefaultReflectionMode = RenderSettings.defaultReflectionMode;
+                _prevCustomReflectionTexture = RenderSettings.customReflectionTexture;
+                _prevReflectionIntensity = RenderSettings.reflectionIntensity;
+                _savedRenderLightingEnv = true;
+            }
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.30f, 0.37f, 0.48f);
-            RenderSettings.ambientEquatorColor = new Color(0.20f, 0.22f, 0.26f);
-            RenderSettings.ambientGroundColor = new Color(0.08f, 0.09f, 0.12f);
+            RenderSettings.ambientSkyColor = new Color(0.18f, 0.22f, 0.30f);
+            RenderSettings.ambientEquatorColor = new Color(0.12f, 0.13f, 0.16f);
+            RenderSettings.ambientGroundColor = new Color(0.05f, 0.06f, 0.08f);
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = Vfx.HangarShipStudioEnvironment.GetOrCreateHangarStudioCubemap();
-            RenderSettings.reflectionIntensity = 1.45f;
+            RenderSettings.reflectionIntensity = 0.78f;
             if (!_savedFogEnv)
             {
                 _prevFogEnabled = RenderSettings.fog;
@@ -578,7 +618,7 @@ namespace PlanetDiscover.Presentation
                 _lightsAndFxRoot.transform,
                 new Vector3(-0.25f, 2.8f, 1.85f),
                 new Vector3(26f, 16f, 34f),
-                intensity: 1.65f);
+                intensity: 0.82f);
 
             BuildForgeMoltenLavaAaaVfx();
             BuildTacticalConsoleLiveScreens();
@@ -605,7 +645,7 @@ namespace PlanetDiscover.Presentation
             // 1) Key Spot superior com sombra suave destacando fuselagem, asas e derivas no pad
             var keySpot = AddSpotLight(rigRoot.transform, "L_HeroPadKeySpot",
                 padCenter + new Vector3(1.6f, 8.2f, 2.4f), padCenter,
-                new Color(0.92f, 0.96f, 1.00f), intensity: 46f, range: 22f, spotAngle: 62f, shadows: true);
+                new Color(0.92f, 0.96f, 1.00f), intensity: 22f, range: 22f, spotAngle: 62f, shadows: true);
             keySpot.innerSpotAngle = 28f;
             keySpot.shadowStrength = 0.72f;
             keySpot.shadowBias = 0.03f;
@@ -614,20 +654,20 @@ namespace PlanetDiscover.Presentation
             // 2) Rim traseiro frio destacando os bocais de turbina e o contorno da asa
             var rearRim = AddSpotLight(rigRoot.transform, "L_HeroPadRearRimSpot",
                 padCenter + new Vector3(-2.8f, 3.8f, -6.2f), padCenter + new Vector3(0f, 0.1f, -1.2f),
-                new Color(0.62f, 0.86f, 1.00f), intensity: 28f, range: 18f, spotAngle: 72f, shadows: false);
+                new Color(0.62f, 0.86f, 1.00f), intensity: 13f, range: 18f, spotAngle: 72f, shadows: false);
             rearRim.innerSpotAngle = 32f;
 
             // 3) Rim quente âmbar vindo da Forja Fundida (+X) para contraste quente/frio AAA
             AddChildPointLight(rigRoot.transform, "L_HeroPadForgeRim",
-                padCenter + new Vector3(5.6f, 1.9f, -1.2f), new Color(1.00f, 0.62f, 0.24f), 11.5f, 15f);
+                padCenter + new Vector3(5.6f, 1.9f, -1.2f), new Color(1.00f, 0.62f, 0.24f), 5.8f, 15f);
 
             // 4) Preenchimento suave frio ciano vindo da Mesa Tática (-X)
             AddChildPointLight(rigRoot.transform, "L_HeroPadCyanFill",
-                padCenter + new Vector3(-5.4f, 1.6f, 1.0f), new Color(0.32f, 0.82f, 1.00f), 7.8f, 14f);
+                padCenter + new Vector3(-5.4f, 1.6f, 1.0f), new Color(0.32f, 0.82f, 1.00f), 4.0f, 14f);
 
             // 5) Rebote baixo iluminando trens de pouso, pilones e mísseis sob as asas
             AddChildPointLight(rigRoot.transform, "L_HeroPadUnderBounce",
-                padCenter + new Vector3(0.0f, -1.35f, -0.6f), new Color(0.55f, 0.72f, 0.92f), 4.4f, 9.5f);
+                padCenter + new Vector3(0.0f, -1.35f, -0.6f), new Color(0.55f, 0.72f, 0.92f), 2.4f, 9.5f);
 
             // 6) Sombra de contato AO suave plantando fisicamente a aeronave no piso metálico (reajustada em SyncActiveShipOnHangarPad)
             Shader fbUnlit = Shader.Find("Universal Render Pipeline/Unlit") ?? PlayableShipVisualHelper.ResolveShipLitShader();
