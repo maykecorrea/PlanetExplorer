@@ -73,6 +73,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private FerrumIXInteractableStation _nearestStation;
         private WorldLootDrop3D _nearestLootDrop;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private Action<WorldLootDrop3D> _onPickLootDrop;
         private bool _narrativeModalOpen;
         private GameObject _narrativeModalPanel;
         private Text _narrativeModalTitle;
@@ -768,19 +769,27 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 _nearestShrine = _habitatDirector.FindNearestShrine(_heroActor.position, 4.8f);
             }
 
-            if (_nearestLootDrop != null)
+            if (_nearestLootDrop != null && lootMgr != null && _heroActor != null)
             {
-                string txt = WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), socketIsName: false);
-                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f, txt, true, dt);
+                if (_onPickLootDrop == null) _onPickLootDrop = CollectLootDrop;
+                lootMgr.ConfigureLateralLootPrompt(
+                    _worldPrompt,
+                    _nearestLootDrop,
+                    _heroActor.position,
+                    4.2f,
+                    CurrentLang,
+                    _onPickLootDrop);
             }
             else if (_nearestStation != null)
             {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
                 string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
                 string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
                 _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
             }
             else if (_nearestShrine != null)
             {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
                 string title = _nearestShrine.GetTitle(IsEnglish);
                 string prefix = IsEnglish ? "Read Lore Shrine" : "Ler Santuário de Lore";
                 string txt = WorldInteractPromptView.CurrentInteractText($"{prefix} · {title}", socketIsName: false);
@@ -788,6 +797,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
             else
             {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
                 _worldPrompt.Hide(dt);
             }
 
@@ -800,12 +810,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             if (_nearestLootDrop != null)
             {
-                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
-                if (lootMgr != null && _session != null)
-                {
-                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
-                    _unifiedCompactHud?.Refresh(_session);
-                }
+                CollectLootDrop(_nearestLootDrop);
                 return;
             }
             if (_nearestStation != null)
@@ -816,6 +821,16 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_nearestShrine != null && _habitatDirector != null)
             {
                 _habitatDirector.TryReadShrine(_nearestShrine, out _);
+            }
+        }
+
+        private void CollectLootDrop(WorldLootDrop3D drop)
+        {
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _session != null && drop != null)
+            {
+                lootMgr.TryCollect(drop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                _unifiedCompactHud?.Refresh(_session);
             }
         }
 

@@ -798,7 +798,47 @@ namespace PlanetDiscover.Presentation
         private bool _hasNotifiedZoneExit;
         private int _discardSequence;
 
+        private const int MaxNearbyGroundCandidates = 24;
+        private const float VerticalPickupToleranceMeters = 4.5f;
+
+        private readonly List<WorldGroundDropPickup3D> _nearbyGroundScratch =
+            new List<WorldGroundDropPickup3D>(MaxNearbyGroundCandidates);
+        private readonly List<float> _nearbyDistSqScratch =
+            new List<float>(MaxNearbyGroundCandidates);
+        private readonly List<NearbyLootPromptEntry> _secondaryEntryScratch =
+            new List<NearbyLootPromptEntry>(GroundLootLateralLayoutRules.MaxSecondaryRows);
+        private readonly WorldGroundDropPickup3D[] _secondaryDropSlots =
+            new WorldGroundDropPickup3D[GroundLootLateralLayoutRules.MaxSecondaryRows];
+        private readonly Action[] _secondaryClickActions =
+            new Action[GroundLootLateralLayoutRules.MaxSecondaryRows];
+        private readonly WorldGroundDropPickup3D[] _curSecondaryDrops =
+            new WorldGroundDropPickup3D[GroundLootLateralLayoutRules.MaxSecondaryRows];
+        private readonly int[] _curSecondaryLockStates =
+            new int[GroundLootLateralLayoutRules.MaxSecondaryRows];
+        private readonly WorldGroundDropPickup3D[] _lastSecondaryDrops =
+            new WorldGroundDropPickup3D[GroundLootLateralLayoutRules.MaxSecondaryRows];
+        private readonly string[] _lastSecondaryDropIds =
+            new string[GroundLootLateralLayoutRules.MaxSecondaryRows];
+        private readonly int[] _lastSecondaryQuantities =
+            new int[GroundLootLateralLayoutRules.MaxSecondaryRows];
+        private readonly int[] _lastSecondaryLockStates =
+            new int[GroundLootLateralLayoutRules.MaxSecondaryRows];
+
         private WorldGroundDropPickup3D _focusedPickup;
+        private bool _hasCachedPromptState;
+        private int _lastPromptSignature;
+        private WorldGroundDropPickup3D _lastFocusedPromptDrop;
+        private string _lastFocusedDropId = string.Empty;
+        private int _lastFocusedQuantity;
+        private int _lastFocusedLockState = -1;
+        private Color? _lastFocusedAccent;
+        private int _lastNearbyGroundCount;
+        private int _lastSecondaryCount;
+        private GameLanguage _lastPromptLang;
+        private bool _lastUsingGamepad;
+        private string _lastRawKeyGlyph = string.Empty;
+        private string _lastPromptKeycap = "F";
+        private string _lastFormattedPromptText = string.Empty;
 
         public WorldGroundDropSystem DropSystem => _dropSystem;
         public IReadOnlyList<WorldGroundDropPickup3D> ActivePickups => _pickups;
@@ -1565,6 +1605,7 @@ namespace PlanetDiscover.Presentation
             }
             _pickups.Clear();
             _focusedPickup = null;
+            ResetLateralPromptCache();
             _interactPrompt.Dispose();
 
             int clearedCore = 0;
@@ -1689,6 +1730,7 @@ namespace PlanetDiscover.Presentation
             if (_pickups.Count == 0)
             {
                 if (_focusedPickup != null) _focusedPickup = null;
+                ResetLateralPromptCache();
                 if (_interactPrompt.HasCustomModalBuilt)
                     _interactPrompt.Tick(Camera.main, Vector3.zero, string.Empty, false, Time.unscaledDeltaTime);
                 return;
@@ -1706,28 +1748,406 @@ namespace PlanetDiscover.Presentation
                 TryHandleMouseClick(cam, screenPos, heroPos, hero, session, ShowFallbackToast);
             }
 
-            // 4) Prompt flutuante AAA [F] no item descartado mais próximo
+            // 4) Prompt lateral AAA [F] no trilho direito para itens descartados próximos
             _focusedPickup = FindNearestPickup(heroPos, WorldGroundDropZoneRules.DefaultInteractRangeMeters);
             bool canShowPrompt = _focusedPickup != null && !UIInputBlocker.AreConfirmKeysBlocked;
 
             if (canShowPrompt)
             {
-                _interactPrompt.Ensure(transform, null, OnInteractPromptClicked);
-                GameLanguage lang = session != null ? session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
-                string promptVerb = _focusedPickup.BuildPromptText(CurrentAccountId, NowUnixSeconds, lang);
-                string formatted = WorldInteractPromptView.CurrentInteractText(promptVerb, socketIsName: false);
-                _interactPrompt.SetAccentOverride(_focusedPickup.PromptAccentColor);
-                _interactPrompt.Tick(cam, _focusedPickup.GetPromptAnchorWorldPosition(), formatted, true, Time.unscaledDeltaTime);
+                UpdateLateralLootPrompt(cam, heroPos, session);
 
                 if (DesktopInputRouter.WasInteractOrConfirmPressed())
                 {
                     TryPickupDrop(_focusedPickup, session, hero, ShowFallbackToast);
                 }
             }
-            else if (_interactPrompt.HasCustomModalBuilt)
+            else
             {
-                _interactPrompt.Tick(cam, Vector3.zero, string.Empty, false, Time.unscaledDeltaTime);
+                ResetLateralPromptCache();
+                if (_interactPrompt.HasCustomModalBuilt)
+                    _interactPrompt.Tick(cam, Vector3.zero, string.Empty, false, Time.unscaledDeltaTime);
             }
+        }
+
+        private void UpdateLateralLootPrompt(Camera cam, Vector3 heroPos, GameSession session)
+        {
+            _interactPrompt.Ensure(transform, null, OnInteractPromptClicked);
+            _interactPrompt.SetDockMode(WorldPromptDockMode.RightRailBelowQuest);
+
+            GameLanguage lang = session != null ? session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+            string accountId = CurrentAccountId;
+            double nowUnix = NowUnixSeconds;
+
+            bool usingGamepad = DesktopInputRouter.IsUsingGamepad;
+            string rawKeyGlyph = usingGamepad
+                ? DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract)
+                : GameInputBindings.KeycapOf(GameInputAction.Interact);
+            if (!string.Equals(rawKeyGlyph, _lastRawKeyGlyph, StringComparison.Ordinal))
+            {
+                _lastRawKeyGlyph = rawKeyGlyph;
+                _lastPromptKeycap = StripOuterBrackets(rawKeyGlyph);
+            }
+            string keycap = _lastPromptKeycap;
+
+            FillNearbyGroundPickups(
+                heroPos,
+                WorldGroundDropZoneRules.DefaultInteractRangeMeters,
+                _nearbyGroundScratch,
+                _nearbyDistSqScratch,
+                MaxNearbyGroundCandidates);
+
+            bool focusedInNearby = false;
+            int secondaryCount = 0;
+            int maxSecondary = GroundLootLateralLayoutRules.MaxSecondaryRows;
+            for (int i = 0; i < _nearbyGroundScratch.Count; i++)
+            {
+                WorldGroundDropPickup3D candidate = _nearbyGroundScratch[i];
+                if (candidate == null) continue;
+                if (candidate == _focusedPickup)
+                {
+                    focusedInNearby = true;
+                    continue;
+                }
+                if (secondaryCount < maxSecondary)
+                {
+                    _curSecondaryDrops[secondaryCount] = candidate;
+                    _curSecondaryLockStates[secondaryCount] = ComputePickupLockState(candidate, accountId, nowUnix);
+                    secondaryCount++;
+                }
+            }
+
+            int totalNearby = focusedInNearby ? _nearbyGroundScratch.Count : _nearbyGroundScratch.Count + 1;
+            int focusedQty = _focusedPickup.Record != null ? _focusedPickup.Record.Quantity : _focusedPickup.Quantity;
+            string focusedDropId = _focusedPickup.DropId;
+            int focusedLockState = ComputePickupLockState(_focusedPickup, accountId, nowUnix);
+            Color? focusedAccent = _focusedPickup.PromptAccentColor;
+
+            int signature = ComputePromptSignature(
+                lang,
+                usingGamepad,
+                keycap,
+                totalNearby,
+                _focusedPickup,
+                focusedDropId,
+                focusedQty,
+                focusedLockState,
+                focusedAccent,
+                secondaryCount);
+
+            _interactPrompt.SetAccentOverride(focusedAccent);
+
+            if (!MatchesCachedPromptState(
+                    signature,
+                    lang,
+                    usingGamepad,
+                    keycap,
+                    totalNearby,
+                    _focusedPickup,
+                    focusedDropId,
+                    focusedQty,
+                    focusedLockState,
+                    focusedAccent,
+                    secondaryCount))
+            {
+                EnsureSecondaryClickActions();
+
+                string focusedTranslated = GroundLootLocalizationCatalog.TranslateItemNameReadOnly(_focusedPickup.DisplayName, lang);
+                string primaryVerb;
+                if (focusedLockState == 0)
+                    primaryVerb = GroundLootLocalizationCatalog.FormatPrivate(FormatDropNameWithQty(focusedTranslated, focusedQty), lang);
+                else if (focusedLockState > 0)
+                    primaryVerb = GroundLootLocalizationCatalog.FormatProtected(focusedLockState, FormatDropNameWithQty(focusedTranslated, focusedQty), lang);
+                else
+                    primaryVerb = GroundLootLocalizationCatalog.FormatPickupAction(focusedTranslated, focusedQty, lang);
+
+                _lastFormattedPromptText = usingGamepad
+                    ? (rawKeyGlyph + " " + primaryVerb).Trim()
+                    : GameInputBindings.FormatInteractPrompt(primaryVerb);
+
+                _secondaryEntryScratch.Clear();
+                for (int i = 0; i < _secondaryDropSlots.Length; i++)
+                {
+                    _secondaryDropSlots[i] = null;
+                    _lastSecondaryDrops[i] = null;
+                    _lastSecondaryDropIds[i] = null;
+                    _lastSecondaryQuantities[i] = 0;
+                    _lastSecondaryLockStates[i] = -1;
+                }
+
+                Color fallbackAccent = new Color(0.76f, 0.86f, 0.96f, 1f);
+                for (int i = 0; i < secondaryCount; i++)
+                {
+                    WorldGroundDropPickup3D secDrop = _curSecondaryDrops[i];
+                    int secQty = secDrop.Record != null ? secDrop.Record.Quantity : secDrop.Quantity;
+                    int secLock = _curSecondaryLockStates[i];
+                    string secTranslated = GroundLootLocalizationCatalog.TranslateItemNameReadOnly(secDrop.DisplayName, lang);
+                    string secNameWithQty = FormatDropNameWithQty(secTranslated, secQty);
+                    string secLabel;
+                    if (secLock == 0)
+                        secLabel = GroundLootLocalizationCatalog.FormatPrivate(secNameWithQty, lang);
+                    else if (secLock > 0)
+                        secLabel = GroundLootLocalizationCatalog.FormatProtected(secLock, secNameWithQty, lang);
+                    else
+                        secLabel = secNameWithQty;
+
+                    _secondaryDropSlots[i] = secDrop;
+                    _lastSecondaryDrops[i] = secDrop;
+                    _lastSecondaryDropIds[i] = secDrop.DropId;
+                    _lastSecondaryQuantities[i] = secQty;
+                    _lastSecondaryLockStates[i] = secLock;
+
+                    Color rowAccent = secDrop.PromptAccentColor ?? fallbackAccent;
+                    _secondaryEntryScratch.Add(new NearbyLootPromptEntry(secLabel, rowAccent, _secondaryClickActions[i]));
+                }
+
+                bool showListChrome = totalNearby > 1;
+                string headerText = showListChrome ? GroundLootLocalizationCatalog.SectionHeader(lang) : null;
+                string countBadgeText = showListChrome ? GroundLootLocalizationCatalog.FormatNearbyCount(totalNearby, lang) : null;
+                int hiddenCount = Math.Max(0, totalNearby - 1 - secondaryCount);
+                string overflowText = hiddenCount > 0 ? GroundLootLocalizationCatalog.FormatOverflowMore(hiddenCount, lang) : null;
+                string hintText = GroundLootLocalizationCatalog.FormatKeyOrClickHint(keycap, lang);
+                bool useUnicodeFallbackFont = GroundLootLocalizationCatalog.RequiresUnicodeFallbackFont(lang);
+
+                _interactPrompt.SetLateralLootContext(
+                    headerText,
+                    countBadgeText,
+                    vacuumBonusText: null,
+                    hintText,
+                    _secondaryEntryScratch,
+                    overflowText,
+                    useUnicodeFallbackFont);
+
+                _hasCachedPromptState = true;
+                _lastPromptSignature = signature;
+                _lastPromptLang = lang;
+                _lastUsingGamepad = usingGamepad;
+                _lastNearbyGroundCount = totalNearby;
+                _lastFocusedPromptDrop = _focusedPickup;
+                _lastFocusedDropId = focusedDropId;
+                _lastFocusedQuantity = focusedQty;
+                _lastFocusedLockState = focusedLockState;
+                _lastFocusedAccent = focusedAccent;
+                _lastSecondaryCount = secondaryCount;
+            }
+
+            for (int i = 0; i < secondaryCount; i++)
+                _curSecondaryDrops[i] = null;
+
+            _interactPrompt.Tick(cam, Vector3.zero, _lastFormattedPromptText, true, Time.unscaledDeltaTime, textAlreadyLocalized: true);
+        }
+
+        private void FillNearbyGroundPickups(
+            Vector3 heroPos,
+            float maxRadiusMeters,
+            List<WorldGroundDropPickup3D> results,
+            List<float> distSqScratch,
+            int maxResults)
+        {
+            results.Clear();
+            distSqScratch.Clear();
+            if (maxResults <= 0 || maxRadiusMeters <= 0f || float.IsNaN(maxRadiusMeters) || float.IsInfinity(maxRadiusMeters))
+                return;
+
+            float maxDistSq = maxRadiusMeters * maxRadiusMeters;
+            for (int i = 0; i < _pickups.Count; i++)
+            {
+                WorldGroundDropPickup3D p = _pickups[i];
+                if (p == null || !p.CanInteract || !p.gameObject.activeInHierarchy) continue;
+
+                Vector3 pos = p.transform.position;
+                if (Mathf.Abs(pos.y - heroPos.y) > VerticalPickupToleranceMeters) continue;
+
+                float dx = pos.x - heroPos.x;
+                float dz = pos.z - heroPos.z;
+                float dSq = dx * dx + dz * dz;
+                if (dSq > maxDistSq) continue;
+
+                int count = results.Count;
+                if (count >= maxResults && dSq >= distSqScratch[count - 1]) continue;
+
+                int insertIdx = count;
+                while (insertIdx > 0 && dSq < distSqScratch[insertIdx - 1])
+                    insertIdx--;
+
+                if (count < maxResults)
+                {
+                    results.Add(p);
+                    distSqScratch.Add(dSq);
+                    count++;
+                }
+
+                for (int j = count - 1; j > insertIdx; j--)
+                {
+                    results[j] = results[j - 1];
+                    distSqScratch[j] = distSqScratch[j - 1];
+                }
+
+                results[insertIdx] = p;
+                distSqScratch[insertIdx] = dSq;
+            }
+        }
+
+        private void EnsureSecondaryClickActions()
+        {
+            if (_secondaryClickActions[0] != null) return;
+            for (int i = 0; i < _secondaryClickActions.Length; i++)
+            {
+                int slot = i;
+                _secondaryClickActions[i] = () => OnSecondaryDropClicked(slot);
+            }
+        }
+
+        private void OnSecondaryDropClicked(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _secondaryDropSlots.Length) return;
+            WorldGroundDropPickup3D drop = _secondaryDropSlots[slotIndex];
+            if (drop == null || !drop.CanInteract) return;
+            TryPickupDrop(drop, ResolveSession(), ResolveHeroTransform(), ShowFallbackToast);
+        }
+
+        private void ResetLateralPromptCache()
+        {
+            _nearbyGroundScratch.Clear();
+            _nearbyDistSqScratch.Clear();
+            _secondaryEntryScratch.Clear();
+            for (int i = 0; i < _secondaryDropSlots.Length; i++)
+            {
+                _secondaryDropSlots[i] = null;
+                _curSecondaryDrops[i] = null;
+                _curSecondaryLockStates[i] = -1;
+                _lastSecondaryDrops[i] = null;
+                _lastSecondaryDropIds[i] = null;
+                _lastSecondaryQuantities[i] = 0;
+                _lastSecondaryLockStates[i] = -1;
+            }
+            _hasCachedPromptState = false;
+            _lastPromptSignature = 0;
+            _lastFocusedPromptDrop = null;
+            _lastFocusedDropId = string.Empty;
+            _lastFocusedQuantity = 0;
+            _lastFocusedLockState = -1;
+            _lastFocusedAccent = null;
+            _lastNearbyGroundCount = 0;
+            _lastSecondaryCount = 0;
+            _lastFormattedPromptText = string.Empty;
+        }
+
+        private bool MatchesCachedPromptState(
+            int signature,
+            GameLanguage lang,
+            bool usingGamepad,
+            string keycap,
+            int totalNearby,
+            WorldGroundDropPickup3D focusedDrop,
+            string focusedDropId,
+            int focusedQty,
+            int focusedLockState,
+            Color? focusedAccent,
+            int secondaryCount)
+        {
+            if (!_hasCachedPromptState
+                || _lastPromptSignature != signature
+                || _lastPromptLang != lang
+                || _lastUsingGamepad != usingGamepad
+                || _lastNearbyGroundCount != totalNearby
+                || _lastFocusedPromptDrop != focusedDrop
+                || _lastFocusedQuantity != focusedQty
+                || _lastFocusedLockState != focusedLockState
+                || _lastSecondaryCount != secondaryCount
+                || !NullableColorEquals(_lastFocusedAccent, focusedAccent)
+                || !string.Equals(_lastPromptKeycap, keycap, StringComparison.Ordinal)
+                || !string.Equals(_lastFocusedDropId, focusedDropId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < secondaryCount; i++)
+            {
+                WorldGroundDropPickup3D secDrop = _curSecondaryDrops[i];
+                int secQty = secDrop.Record != null ? secDrop.Record.Quantity : secDrop.Quantity;
+                if (_lastSecondaryDrops[i] != secDrop
+                    || _lastSecondaryQuantities[i] != secQty
+                    || _lastSecondaryLockStates[i] != _curSecondaryLockStates[i]
+                    || !string.Equals(_lastSecondaryDropIds[i], secDrop.DropId, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int ComputePickupLockState(WorldGroundDropPickup3D pickup, string viewerAccountId, double nowUnixSeconds)
+        {
+            if (pickup == null || pickup.Record == null)
+                return -1;
+
+            bool locked = !pickup.Record.CanBePickedUpBy(viewerAccountId, nowUnixSeconds, out GroundDropClaimFailure fail, out double remProt)
+                && fail == GroundDropClaimFailure.OwnerProtected;
+            if (!locked)
+                return -1;
+
+            return !double.IsInfinity(remProt) ? Math.Max(1, (int)Math.Ceiling(remProt)) : 0;
+        }
+
+        private static string FormatDropNameWithQty(string translatedName, int quantity)
+        {
+            if (quantity > 1)
+                return $"{translatedName} ×{quantity}";
+            return translatedName;
+        }
+
+        private int ComputePromptSignature(
+            GameLanguage lang,
+            bool usingGamepad,
+            string keycap,
+            int totalNearby,
+            WorldGroundDropPickup3D focusedDrop,
+            string focusedDropId,
+            int focusedQty,
+            int focusedLockState,
+            Color? focusedAccent,
+            int secondaryCount)
+        {
+            unchecked
+            {
+                int h = (int)2166136261;
+                h = (h * 16777619) ^ (int)lang;
+                h = (h * 16777619) ^ (usingGamepad ? 1 : 0);
+                h = (h * 16777619) ^ (keycap != null ? keycap.GetHashCode() : 0);
+                h = (h * 16777619) ^ totalNearby;
+                h = (h * 16777619) ^ (focusedDrop != null ? focusedDrop.LegacyInstanceId() : 0);
+                h = (h * 16777619) ^ (focusedDropId != null ? focusedDropId.GetHashCode() : 0);
+                h = (h * 16777619) ^ focusedQty;
+                h = (h * 16777619) ^ focusedLockState;
+                h = (h * 16777619) ^ (focusedAccent.HasValue ? focusedAccent.Value.GetHashCode() : 0);
+                h = (h * 16777619) ^ secondaryCount;
+                for (int i = 0; i < secondaryCount; i++)
+                {
+                    WorldGroundDropPickup3D secDrop = _curSecondaryDrops[i];
+                    int secQty = secDrop.Record != null ? secDrop.Record.Quantity : secDrop.Quantity;
+                    h = (h * 16777619) ^ (secDrop != null ? secDrop.LegacyInstanceId() : 0);
+                    h = (h * 16777619) ^ (secDrop.DropId != null ? secDrop.DropId.GetHashCode() : 0);
+                    h = (h * 16777619) ^ secQty;
+                    h = (h * 16777619) ^ _curSecondaryLockStates[i];
+                }
+                return h;
+            }
+        }
+
+        private static bool NullableColorEquals(Color? a, Color? b)
+        {
+            if (a.HasValue != b.HasValue) return false;
+            return !a.HasValue || (Vector4)a.Value == (Vector4)b.Value;
+        }
+
+        private static string StripOuterBrackets(string glyph)
+        {
+            if (string.IsNullOrWhiteSpace(glyph)) return "F";
+            string trimmed = glyph.Trim();
+            if (trimmed.Length >= 2 && trimmed[0] == '[' && trimmed[trimmed.Length - 1] == ']')
+                trimmed = trimmed.Substring(1, trimmed.Length - 2).Trim();
+            return string.IsNullOrEmpty(trimmed) ? "F" : trimmed;
         }
 
         private void OnInteractPromptClicked()

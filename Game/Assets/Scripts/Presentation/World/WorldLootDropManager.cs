@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -37,9 +38,60 @@ namespace PlanetDiscover.Presentation
         private static readonly List<WorldLootDropManager> ActiveManagers =
             new List<WorldLootDropManager>(4);
 
+        private static readonly Color DefaultSobLootAccent = new Color(1.00f, 0.82f, 0.30f, 1f);
+        private const int MaxLateralNearbyScan = 24;
+
+        private struct CachedDropSnapshot
+        {
+            public WorldLootDrop3D Drop;
+            public int Quantity;
+            public int SobAmount;
+            public EquipmentRarityTier RarityTier;
+            public string DisplayName;
+
+            public bool Matches(WorldLootDrop3D drop)
+            {
+                return ReferenceEquals(Drop, drop)
+                    && drop != null
+                    && Quantity == drop.Quantity
+                    && SobAmount == drop.SobAmount
+                    && RarityTier == drop.RarityTier
+                    && string.Equals(DisplayName, drop.DisplayName, StringComparison.Ordinal);
+            }
+
+            public static CachedDropSnapshot Capture(WorldLootDrop3D drop)
+            {
+                return new CachedDropSnapshot
+                {
+                    Drop = drop,
+                    Quantity = drop != null ? drop.Quantity : 0,
+                    SobAmount = drop != null ? drop.SobAmount : 0,
+                    RarityTier = drop != null ? drop.RarityTier : EquipmentRarityTier.Normal,
+                    DisplayName = drop != null ? drop.DisplayName : null
+                };
+            }
+        }
+
         private readonly List<WorldLootDrop3D> _drops = new List<WorldLootDrop3D>(32);
         private readonly List<WorldLootDrop3D> _vacuumCandidates = new List<WorldLootDrop3D>(16);
         private readonly List<float> _vacuumCandidateDistSq = new List<float>(16);
+        private readonly List<float> _nearbyDistSqScratch = new List<float>(MaxLateralNearbyScan);
+        private readonly List<WorldLootDrop3D> _lateralNearbyScratch = new List<WorldLootDrop3D>(MaxLateralNearbyScan);
+        private readonly List<NearbyLootPromptEntry> _lateralSecondaryScratch = new List<NearbyLootPromptEntry>(GroundLootLateralLayoutRules.MaxSecondaryRows);
+        private readonly List<CachedDropSnapshot> _lastLateralNearbySnapshots = new List<CachedDropSnapshot>(MaxLateralNearbyScan);
+        private readonly WorldLootDrop3D[] _lateralSecondaryDropSlots = new WorldLootDrop3D[GroundLootLateralLayoutRules.MaxSecondaryRows];
+        private Action[] _lateralSecondaryClickActions;
+        private Action<WorldLootDrop3D> _lateralOnPickDrop;
+        private WorldInteractPromptView _lastLateralPrompt;
+        private CachedDropSnapshot _lastLateralFocusedSnapshot;
+        private GameLanguage _lastLateralLang;
+        private bool _lastLateralUsingGamepad;
+        private string _lastLateralKeycap;
+        private bool _lastLateralHasCallback;
+        private bool _lastLateralVacuumEnabled;
+        private int _lastLateralTotalNearby;
+        private string _lastLateralFormatted;
+        private bool _hasLateralCache;
         private Transform _container;
         private bool _hasSceneHandle;
         private int _sceneHandle;
@@ -154,6 +206,24 @@ namespace PlanetDiscover.Presentation
             _drops.Clear();
             _vacuumCandidates.Clear();
             _vacuumCandidateDistSq.Clear();
+            ClearLateralPromptCache();
+        }
+
+        private void ClearLateralPromptCache()
+        {
+            _nearbyDistSqScratch.Clear();
+            _lateralNearbyScratch.Clear();
+            _lateralSecondaryScratch.Clear();
+            _lastLateralNearbySnapshots.Clear();
+            for (int i = 0; i < _lateralSecondaryDropSlots.Length; i++)
+                _lateralSecondaryDropSlots[i] = null;
+            _lateralSecondaryClickActions = null;
+            _lateralOnPickDrop = null;
+            _lastLateralPrompt = null;
+            _lastLateralFocusedSnapshot = default;
+            _lastLateralKeycap = null;
+            _lastLateralFormatted = null;
+            _hasLateralCache = false;
         }
 
         private void Update()
@@ -261,6 +331,263 @@ namespace PlanetDiscover.Presentation
                 }
             }
             return best;
+        }
+
+        /// <summary>
+        /// Preenche <paramref name="results"/> com drops coletáveis ativos dentro do raio XZ <paramref name="radiusMeters"/>
+        /// e <c>|dy| &lt;= 4.5m</c>, ordenados do mais próximo ao mais distante e limitados a <paramref name="maxResults"/>.
+        /// Zero alocações de GC por chamada.
+        /// </summary>
+        public void FillNearbyCollectibles(
+            Vector3 heroPos,
+            float radiusMeters,
+            List<WorldLootDrop3D> results,
+            int maxResults = 8)
+        {
+            if (results == null) return;
+            results.Clear();
+            if (float.IsNaN(radiusMeters) || float.IsInfinity(radiusMeters) || radiusMeters <= 0f || maxResults <= 0)
+                return;
+
+            PruneNulls();
+            _nearbyDistSqScratch.Clear();
+            float rSq = radiusMeters * radiusMeters;
+
+            for (int i = 0; i < _drops.Count; i++)
+            {
+                var d = _drops[i];
+                if (d == null || !d.CanCollect || !d.gameObject.activeInHierarchy) continue;
+                Vector3 p = d.transform.position;
+                if (Mathf.Abs(p.y - heroPos.y) > MaxCollectVerticalDeltaMeters) continue;
+                float dx = p.x - heroPos.x;
+                float dz = p.z - heroPos.z;
+                float dSq = dx * dx + dz * dz;
+                if (dSq > rSq) continue;
+
+                if (results.Count == maxResults && dSq >= _nearbyDistSqScratch[maxResults - 1])
+                    continue;
+
+                int insertIdx = results.Count;
+                if (insertIdx < maxResults)
+                {
+                    results.Add(d);
+                    _nearbyDistSqScratch.Add(dSq);
+                }
+                else
+                {
+                    insertIdx = maxResults - 1;
+                    results[insertIdx] = d;
+                    _nearbyDistSqScratch[insertIdx] = dSq;
+                }
+
+                while (insertIdx > 0 && _nearbyDistSqScratch[insertIdx - 1] > dSq)
+                {
+                    results[insertIdx] = results[insertIdx - 1];
+                    _nearbyDistSqScratch[insertIdx] = _nearbyDistSqScratch[insertIdx - 1];
+                    results[insertIdx - 1] = d;
+                    _nearbyDistSqScratch[insertIdx - 1] = dSq;
+                    insertIdx--;
+                }
+            }
+
+            _nearbyDistSqScratch.Clear();
+        }
+
+        /// <summary>
+        /// Configura o prompt lateral direito compartilhado (<see cref="WorldPromptDockMode.RightRailBelowQuest"/>)
+        /// para drops 3D de monstros/chão com localização nos 7 idiomas, contagem de saque próximo,
+        /// bônus de aspiração e até 3 linhas secundárias clicáveis — com cache para zero GC em regime estável.
+        /// </summary>
+        public void ConfigureLateralLootPrompt(
+            WorldInteractPromptView prompt,
+            WorldLootDrop3D focusedDrop,
+            Vector3 heroPos,
+            float radiusMeters,
+            GameLanguage lang,
+            Action<WorldLootDrop3D> onPickDrop)
+        {
+            if (prompt == null || focusedDrop == null)
+                return;
+            if (!focusedDrop.CanCollect)
+            {
+                prompt.Hide(Time.unscaledDeltaTime);
+                return;
+            }
+
+            bool dockChanged = prompt.DockMode != WorldPromptDockMode.RightRailBelowQuest;
+            prompt.SetDockMode(WorldPromptDockMode.RightRailBelowQuest);
+
+            FillNearbyCollectibles(heroPos, radiusMeters, _lateralNearbyScratch, MaxLateralNearbyScan);
+
+            bool focusedIncluded = false;
+            for (int i = 0; i < _lateralNearbyScratch.Count; i++)
+            {
+                if (_lateralNearbyScratch[i] == focusedDrop)
+                {
+                    focusedIncluded = true;
+                    break;
+                }
+            }
+            int totalNearby = focusedIncluded ? _lateralNearbyScratch.Count : _lateralNearbyScratch.Count + 1;
+
+            bool usingGamepad = DesktopInputRouter.IsUsingGamepad;
+            string keyGlyph = usingGamepad
+                ? DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract)
+                : null;
+            string keycap = usingGamepad
+                ? StripBrackets(keyGlyph)
+                : GameInputBindings.KeycapOf(GameInputAction.Interact);
+
+            _lateralOnPickDrop = onPickDrop;
+            bool hasCallback = onPickDrop != null;
+            bool vacuumEnabled = EnablePlayModeInteractVacuum;
+
+            bool needsRebuild = dockChanged
+                || !_hasLateralCache
+                || !ReferenceEquals(_lastLateralPrompt, prompt)
+                || !_lastLateralFocusedSnapshot.Matches(focusedDrop)
+                || _lastLateralLang != lang
+                || _lastLateralUsingGamepad != usingGamepad
+                || !string.Equals(_lastLateralKeycap, keycap, StringComparison.Ordinal)
+                || _lastLateralHasCallback != hasCallback
+                || _lastLateralVacuumEnabled != vacuumEnabled
+                || _lastLateralTotalNearby != totalNearby
+                || _lastLateralNearbySnapshots.Count != _lateralNearbyScratch.Count;
+
+            if (!needsRebuild)
+            {
+                for (int i = 0; i < _lateralNearbyScratch.Count; i++)
+                {
+                    if (!_lastLateralNearbySnapshots[i].Matches(_lateralNearbyScratch[i]))
+                    {
+                        needsRebuild = true;
+                        break;
+                    }
+                }
+            }
+
+            if (needsRebuild)
+            {
+                _hasLateralCache = true;
+                _lastLateralPrompt = prompt;
+                _lastLateralFocusedSnapshot = CachedDropSnapshot.Capture(focusedDrop);
+                _lastLateralLang = lang;
+                _lastLateralUsingGamepad = usingGamepad;
+                _lastLateralKeycap = keycap;
+                _lastLateralHasCallback = hasCallback;
+                _lastLateralVacuumEnabled = vacuumEnabled;
+                _lastLateralTotalNearby = totalNearby;
+
+                _lastLateralNearbySnapshots.Clear();
+                for (int i = 0; i < _lateralNearbyScratch.Count; i++)
+                    _lastLateralNearbySnapshots.Add(CachedDropSnapshot.Capture(_lateralNearbyScratch[i]));
+
+                string focusedName = FormatDropItemName(focusedDrop, lang);
+                int focusedQty = focusedDrop.Kind == WorldLootKind.SobCoins ? 1 : focusedDrop.Quantity;
+                string pickupAction = GroundLootLocalizationCatalog.FormatPickupAction(focusedName, focusedQty, lang);
+                _lastLateralFormatted = usingGamepad
+                    ? (string.IsNullOrEmpty(keyGlyph) ? pickupAction : keyGlyph + " " + pickupAction)
+                    : GameInputBindings.FormatInteractPrompt(pickupAction);
+
+                EnsureLateralClickActions();
+                _lateralSecondaryScratch.Clear();
+                for (int i = 0; i < _lateralSecondaryDropSlots.Length; i++)
+                    _lateralSecondaryDropSlots[i] = null;
+
+                if (totalNearby > 1)
+                {
+                    int slot = 0;
+                    int maxSecondary = _lateralSecondaryDropSlots.Length;
+                    for (int i = 0; i < _lateralNearbyScratch.Count && slot < maxSecondary; i++)
+                    {
+                        var candidate = _lateralNearbyScratch[i];
+                        if (candidate == null || candidate == focusedDrop) continue;
+                        _lateralSecondaryDropSlots[slot] = candidate;
+                        string rowLabel = BuildSecondaryDropLabel(candidate, lang);
+                        Color rowAccent = candidate.PromptAccentColor ?? DefaultSobLootAccent;
+                        Action rowClick = hasCallback ? _lateralSecondaryClickActions[slot] : null;
+                        _lateralSecondaryScratch.Add(new NearbyLootPromptEntry(rowLabel, rowAccent, rowClick));
+                        slot++;
+                    }
+                }
+
+                string headerText = null;
+                string countBadgeText = null;
+                string vacuumBonusText = null;
+                string overflowText = null;
+                if (totalNearby > 1)
+                {
+                    headerText = GroundLootLocalizationCatalog.SectionHeader(lang);
+                    countBadgeText = GroundLootLocalizationCatalog.FormatNearbyCount(totalNearby, lang);
+                    if (vacuumEnabled)
+                        vacuumBonusText = GroundLootLocalizationCatalog.FormatVacuumBonus(totalNearby - 1, lang);
+                    int hiddenCount = totalNearby - 1 - _lateralSecondaryScratch.Count;
+                    if (hiddenCount > 0)
+                        overflowText = GroundLootLocalizationCatalog.FormatOverflowMore(hiddenCount, lang);
+                }
+
+                string hintText = GroundLootLocalizationCatalog.FormatKeyOrClickHint(keycap, lang);
+                bool useUnicodeFallbackFont = GroundLootLocalizationCatalog.RequiresUnicodeFallbackFont(lang);
+                prompt.SetLateralLootContext(
+                    headerText,
+                    countBadgeText,
+                    vacuumBonusText,
+                    hintText,
+                    _lateralSecondaryScratch,
+                    overflowText,
+                    useUnicodeFallbackFont);
+            }
+
+            prompt.SetAccentOverride(focusedDrop.PromptAccentColor);
+            prompt.Tick(null, Vector3.zero, _lastLateralFormatted, true, Time.unscaledDeltaTime, textAlreadyLocalized: true);
+        }
+
+        private void EnsureLateralClickActions()
+        {
+            if (_lateralSecondaryClickActions != null) return;
+            int count = _lateralSecondaryDropSlots.Length;
+            _lateralSecondaryClickActions = new Action[count];
+            for (int i = 0; i < count; i++)
+            {
+                int slotIndex = i;
+                _lateralSecondaryClickActions[i] = () => InvokeLateralSecondarySlot(slotIndex);
+            }
+        }
+
+        private void InvokeLateralSecondarySlot(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _lateralSecondaryDropSlots.Length) return;
+            var target = _lateralSecondaryDropSlots[slotIndex];
+            if (target != null && target.CanCollect)
+                _lateralOnPickDrop?.Invoke(target);
+        }
+
+        private static string FormatDropItemName(WorldLootDrop3D drop, GameLanguage lang)
+        {
+            if (drop.Kind == WorldLootKind.SobCoins)
+                return string.IsNullOrEmpty(drop.DisplayName) ? $"{drop.SobAmount:N0} SOB" : drop.DisplayName;
+
+            string rawName = string.IsNullOrWhiteSpace(drop.DisplayName) ? drop.ItemId : drop.DisplayName;
+            string translated = GroundLootLocalizationCatalog.TranslateItemNameReadOnly(rawName, lang);
+            return string.IsNullOrWhiteSpace(translated) ? (string.IsNullOrWhiteSpace(rawName) ? "Item" : rawName) : translated;
+        }
+
+        private static string BuildSecondaryDropLabel(WorldLootDrop3D drop, GameLanguage lang)
+        {
+            string name = FormatDropItemName(drop, lang);
+            if (drop.Kind == WorldLootKind.SobCoins || drop.Quantity <= 1)
+                return name;
+            return $"{name} ×{drop.Quantity}";
+        }
+
+        private static string StripBrackets(string keyGlyph)
+        {
+            if (string.IsNullOrWhiteSpace(keyGlyph))
+                return "F";
+            string trimmed = keyGlyph.Trim();
+            if (trimmed.Length >= 2 && trimmed[0] == '[' && trimmed[trimmed.Length - 1] == ']')
+                return trimmed.Substring(1, trimmed.Length - 2).Trim();
+            return trimmed;
         }
 
         /// <summary>
@@ -714,6 +1041,7 @@ namespace PlanetDiscover.Presentation
                 else DestroyImmediate(d.gameObject);
             }
             _drops.Clear();
+            ClearLateralPromptCache();
         }
 
         private void RegisterDrop(WorldLootDrop3D drop)

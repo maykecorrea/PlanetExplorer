@@ -69,6 +69,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         private HabitatLoreShrineStation _nearestShrine;
         private WorldLootDrop3D _nearestLootDrop;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private Action<WorldLootDrop3D> _onPickLootDrop;
         private bool _narrativeModalOpen;
         private Text _zoneBannerText;
         private GameObject _toastRootGo;
@@ -665,24 +666,36 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             if (_nearestLootDrop == null && _nearestStation == null && _habitatDirector != null && _heroActor != null)
                 _nearestShrine = _habitatDirector.FindNearestShrine(_heroActor.position, 4.8f);
 
-            if (_nearestLootDrop != null)
+            if (_nearestLootDrop != null && lootMgr != null && _heroActor != null)
             {
-                string txt = WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), socketIsName: false);
-                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f, txt, true, dt);
+                if (_onPickLootDrop == null) _onPickLootDrop = CollectLootDrop;
+                lootMgr.ConfigureLateralLootPrompt(
+                    _worldPrompt,
+                    _nearestLootDrop,
+                    _heroActor.position,
+                    4.2f,
+                    GameSettingsManager.CurrentLanguage,
+                    _onPickLootDrop);
             }
             else if (_nearestStation != null)
             {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
                 string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
                 string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
                 _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
             }
             else if (_nearestShrine != null)
             {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
                 string label = _nearestShrine.GetTitle(IsEnglish);
                 string txt = WorldInteractPromptView.CurrentInteractText(IsEnglish ? $"Inspect: {label}" : $"Ler Marco: {label}", socketIsName: false);
                 _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
             }
-            else _worldPrompt.Hide(dt);
+            else
+            {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
+                _worldPrompt.Hide(dt);
+            }
 
             var kb = Keyboard.current;
             if (kb != null && kb.fKey.wasPressedThisFrame) ExecuteCurrentInteract();
@@ -692,12 +705,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         {
             if (_nearestLootDrop != null)
             {
-                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
-                if (lootMgr != null && _session != null)
-                {
-                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
-                    _unifiedCompactHud?.Refresh(_session);
-                }
+                CollectLootDrop(_nearestLootDrop);
                 return;
             }
             if (_nearestStation != null)
@@ -707,6 +715,16 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             }
             if (_nearestShrine != null && _habitatDirector != null)
                 _habitatDirector.TryReadShrine(_nearestShrine, out _);
+        }
+
+        private void CollectLootDrop(WorldLootDrop3D drop)
+        {
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _session != null && drop != null)
+            {
+                lootMgr.TryCollect(drop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                _unifiedCompactHud?.Refresh(_session);
+            }
         }
 
         private void HandleStationInteraction(EclipsePerpetuoInteractableStation st)

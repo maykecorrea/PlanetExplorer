@@ -59,6 +59,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         private HabitatLoreShrineStation _nearestShrine;
         private WorldLootDrop3D _nearestLootDrop;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private Action<WorldLootDrop3D> _onPickLootDrop;
         private bool _narrativeModalOpen;
         private PartyDialogueBoxPanel _unifiedDialogueModal;
         private Text _zoneBannerText;
@@ -407,16 +408,34 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 if (_nearestStation == null && _world.HabitatDirector != null)
                     _nearestShrine = _world.HabitatDirector.FindNearestShrine(_heroActor.position, 5.2f);
             }
-            if (_nearestLootDrop != null)
-                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f,
-                    WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), false), true, dt);
+            if (_nearestLootDrop != null && lootMgr != null && _heroActor != null)
+            {
+                if (_onPickLootDrop == null) _onPickLootDrop = CollectLootDrop;
+                lootMgr.ConfigureLateralLootPrompt(
+                    _worldPrompt,
+                    _nearestLootDrop,
+                    _heroActor.position,
+                    4.2f,
+                    GameSettingsManager.CurrentLanguage,
+                    _onPickLootDrop);
+            }
             else if (_nearestStation != null)
+            {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
                 _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset,
                     WorldInteractPromptView.CurrentInteractText(IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt, false), true, dt);
+            }
             else if (_nearestShrine != null)
+            {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
                 _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset,
                     WorldInteractPromptView.CurrentInteractText(_nearestShrine.GetTitle(IsEnglish), false), true, dt);
-            else _worldPrompt.Hide(dt);
+            }
+            else
+            {
+                _worldPrompt.SetDockMode(WorldPromptDockMode.WorldProjected);
+                _worldPrompt.Hide(dt);
+            }
 
             var kb = Keyboard.current;
             if (kb != null && kb.fKey.wasPressedThisFrame) ExecuteCurrentInteract();
@@ -426,16 +445,21 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             if (_nearestLootDrop != null)
             {
-                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
-                if (lootMgr != null && _session != null)
-                {
-                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
-                    _unifiedCompactHud?.Refresh(_session);
-                }
+                CollectLootDrop(_nearestLootDrop);
                 return;
             }
             if (_nearestStation != null) HandleStation(_nearestStation);
             else if (_nearestShrine != null) _world?.HabitatDirector?.TryReadShrine(_nearestShrine, out _);
+        }
+
+        private void CollectLootDrop(WorldLootDrop3D drop)
+        {
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _session != null && drop != null)
+            {
+                lootMgr.TryCollect(drop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                _unifiedCompactHud?.Refresh(_session);
+            }
         }
 
         private void HandleStation(CoracaoAnuInteractableStation st)
