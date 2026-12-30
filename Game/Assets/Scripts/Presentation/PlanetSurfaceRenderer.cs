@@ -3215,7 +3215,7 @@ namespace PlanetDiscover.Presentation
         {
             if (uAnim == null || string.IsNullOrEmpty(unitId)) return;
             float now = Time.time;
-            float baseCycle = AttackSpeedRules.BaseIntervalSeconds / CombatTuning.BaseAttackSpeedMultiplier;
+            float baseCycle = AttackSpeedRules.BaseIntervalSeconds / CombatTuning.BaseAttackSpeedMultiplier / CombatTuning.PlayerAttackSpeedMultiplier;
             float since = 99f;
             float cycle = baseCycle;
             if (_arenaLastAutoAttackAt.TryGetValue(unitId, out var last))
@@ -3247,7 +3247,7 @@ namespace PlanetDiscover.Presentation
                 wpnCtrl?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(step), Mathf.Max(0.36f, impact + 0.20f));
             if (!info.Valid)
             {
-                uAnim.TriggerWeaponComboAttack(targetPos, CombatTuning.BaseAttackSpeedMultiplier);
+                uAnim.TriggerWeaponComboAttack(targetPos, CombatTuning.BaseAttackSpeedMultiplier * CombatTuning.PlayerAttackSpeedMultiplier);
                 TrySpawnArenaRangedAutoAttackProjectile(session, unitId, uAnim, targetPos);
                 return;
             }

@@ -803,13 +803,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ? bossAim
                 : ResolveAttackAimPoint(strikeReach);
 
-            float impact = isRanged ? CombatTuning.FasterSeconds(finisher ? 0.24f : 0.18f) : (finisher ? CombatTuning.FasterSeconds(0.44f) : LightImpact);
+            float impact = isRanged ? CombatTuning.PlayerAdjustedSeconds(CombatTuning.FasterSeconds(finisher ? 0.24f : 0.18f)) : (finisher ? CombatTuning.PlayerAdjustedSeconds(CombatTuning.FasterSeconds(0.44f)) : LightImpact);
             if (_heroAnim != null)
             {
                 _heroAnim.SyncBasicVisualComboStep(_comboStep - 1, AttackTimingRules.BasicAttackChainLength);
                 string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st, _heroUnit?.EquippedWeaponId);
                 float blend = chained ? HeroAnimationController.IntraComboBlendSeconds : HeroAnimationController.StrikeBlendSeconds;
-                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, blend, CombatTuning.FasterPlayback(0.55f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(isRanged ? 0.85f : 1.05f));
+                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, blend, CombatTuning.PlayerAdjustedPlayback(CombatTuning.FasterPlayback(0.55f)), CombatTuning.PlayerAdjustedPlayback(CombatTuning.FasterPlayback(2.2f)), CombatTuning.PlayerAdjustedSeconds(CombatTuning.FasterSeconds(isRanged ? 0.85f : 1.05f)));
                 if (info.Valid) impact = info.ImpactSeconds;
                 if (profile != null)
                 {

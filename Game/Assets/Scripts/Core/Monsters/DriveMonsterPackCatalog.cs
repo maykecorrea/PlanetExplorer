@@ -320,7 +320,7 @@ namespace PlanetDiscover.Core
                 NameEn = nameEn,
                 Level = level,
                 ScaleMeters = scaleMeters,
-                MaxHp = maxHp,
+                MaxHp = Math.Max(1f, (float)Math.Round(maxHp * PlanetDiscover.Core.Combat.ProgressionBalanceCurve.MonsterHpScaleMultiplier)),
                 Attack = attack,
                 Defense = defense,
                 AggroRangeMeters = aggroRangeMeters,

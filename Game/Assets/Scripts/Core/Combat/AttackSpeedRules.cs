@@ -9,11 +9,11 @@ namespace PlanetDiscover.Core.Combat
     /// É a mesma que o combate usa (intervalo do golpe básico) e que a tela de atributos, a ficha do herói e os
     /// tooltips mostram — mesmo nome ("Velocidade de Ataque") e mesma unidade (/s) em todo lugar.
     ///
-    ///   ataques/s = (CombatTuning.BaseAttackSpeedMultiplier / 2,20 s)        base (1,5 / 2,2 = 0,68/s)
+    ///   ataques/s = ((CombatTuning.BaseAttackSpeedMultiplier * CombatTuning.PlayerAttackSpeedMultiplier) / 2,20 s)  base (1,125 / 2,2 = 0,51/s)
     ///             × (1 + Destreza × 3% por ponto acima de 10, teto +100%)     destreza
     ///             × tipo da arma equipada (leve +10%, normal 0%, pesada -10%) arma
     ///             × (1 + bônus % de equipamentos/gemas/anéis/conjuntos)       itens
-    ///   limitado a [0,40 ; 2,00]/s.
+    ///   limitado a [0,40 ; 2,50]/s.
     /// Haste/Slow/poções continuam multiplicando por cima, em tempo real, dentro do combate.
     /// </summary>
     public static class AttackSpeedRules
@@ -26,8 +26,8 @@ namespace PlanetDiscover.Core.Combat
         public const float DualPistolsSpeedMultiplier = 1.28f;
         public const float DualWieldMeleeSpeedMultiplier = 1.10f;
 
-        /// <summary>Ataques/s do herói nível 1 base (Destreza 10, sem arma): 1,5 / 2,2.</summary>
-        public static float BaseAttacksPerSecond => CombatTuning.BaseAttackSpeedMultiplier / BaseIntervalSeconds;
+        /// <summary>Ataques/s do herói nível 1 base (Destreza 10, sem arma): (1,5 * 0,75) / 2,2 (~0,51/s).</summary>
+        public static float BaseAttacksPerSecond => (CombatTuning.BaseAttackSpeedMultiplier * CombatTuning.PlayerAttackSpeedMultiplier) / BaseIntervalSeconds;
 
         public static float DexBonus(int dexDelta)
         {

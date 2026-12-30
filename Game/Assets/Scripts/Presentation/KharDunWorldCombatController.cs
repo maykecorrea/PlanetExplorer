@@ -116,11 +116,11 @@ namespace PlanetDiscover.Presentation
         /// <summary>Hook de VFX: skill de passo teleportou o herói (tag, de, para).</summary>
         public event Action<string, Vector3, Vector3> HeroBlink;
 
-        // Golpe básico 2,20 s (−75% attack speed → 25% da velocidade original de 0,55 s); aliado a cada 2,2 s. Monstro: MonsterAttackRules (0,95 s comum / 1,1 s General, início a início).
-        public const float BasicAttackInterval = 2.20f / CombatTuning.BaseAttackSpeedMultiplier; // t679u: +50% attack speed (2,20 → 1,47 s)
-        /// <summary>Intervalo do golpe básico do herói: fórmula única de ataques/s (base 1,5/2,2 + Destreza + arma + itens).</summary>
+        // Golpe básico base 2,20 s (1,5x base * 0,75x jogador/aliados -> ~1,96 s); aliado usa o mesmo intervalo. Monstro: MonsterAttackRules (0,95 s comum / 1,1 s General, início a início).
+        public const float BasicAttackInterval = (2.20f / CombatTuning.BaseAttackSpeedMultiplier) / CombatTuning.PlayerAttackSpeedMultiplier; // -25% attack speed jogador/party (1,47 s -> 1,96 s)
+        /// <summary>Intervalo do golpe básico do herói: fórmula única de ataques/s (base (1,5*0,75)/2,2 + Destreza + arma + itens).</summary>
         private float HeroBasicAttackInterval => AttackSpeedRules.IntervalSeconds(Hero);
-        private const float PartnerAttackInterval = 2.2f / CombatTuning.BaseAttackSpeedMultiplier;
+        private const float PartnerAttackInterval = (2.2f / CombatTuning.BaseAttackSpeedMultiplier) / CombatTuning.PlayerAttackSpeedMultiplier;
         private const float HeroFlinchMinGapSeconds = 1.0f;
         private float _heroFlinchAt = -99f, _partnerFlinchAt = -99f;
         private const float LeashMeters = 22f;

@@ -153,7 +153,7 @@ namespace PlanetDiscover.Presentation.UI
             pctRt.anchorMax = new Vector2(1f, 1f);
             pctRt.offsetMin = Vector2.zero;
             pctRt.offsetMax = Vector2.zero;
-            PercentText = CreateLabel(pctGo.transform, "ExpPctTxt", "0/90 · 0%", cosmicDisplayFont, 13,
+            PercentText = CreateLabel(pctGo.transform, "ExpPctTxt", "0/315 · 0%", cosmicDisplayFont, 13,
                 TextAnchor.MiddleRight, new Color(0.84f, 0.92f, 0.98f, 0.96f));
             PercentText.fontStyle = FontStyle.Bold;
             AddCrispContour(PercentText.gameObject, 1.0f);
@@ -283,7 +283,7 @@ namespace PlanetDiscover.Presentation.UI
             vrt.anchorMax = Vector2.one;
             vrt.offsetMin = new Vector2(24f, 2f);
             vrt.offsetMax = new Vector2(-24f, -2f);
-            ValueText = CreateLabel(valGo.transform, "ExpTxt", "0 / 90", font, 12,
+            ValueText = CreateLabel(valGo.transform, "ExpTxt", "0 / 315", font, 12,
                 TextAnchor.MiddleCenter, new Color(1.00f, 0.99f, 1.00f, 0f));
             ValueText.enabled = false;
 

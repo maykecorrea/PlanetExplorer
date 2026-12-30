@@ -83,6 +83,8 @@ namespace PlanetDiscover.Core.Combat
     ///     * Lv. 76 → 100: Extremamente Difícil, MAS JUSTO (29,5 a 45 batalhas/nível no pico Lv.99 — ~1h–1h30/nível, JAMAIS 30 dias!).
     /// - Sincronizada com os 6 Tiers de Equipamentos (T1: 1–18, T2: 19–35, T3: 36–54, T4: 55–72, T5: 73–88, T6: 89–100).
     /// - Todas as recompensas monetárias expressas oficialmente em Soberanos.
+    /// - Multiplicadores globais vigentes: <see cref="MonsterHpScaleMultiplier"/> (3,0x HP de monstros, +200%)
+    ///   e <see cref="XpRequirementMultiplier"/> (3,5x XP exigido por nível, +250%, preservando a razão entre níveis).
     /// </summary>
     public static class ProgressionBalanceCurve
     {
@@ -90,6 +92,10 @@ namespace PlanetDiscover.Core.Combat
         public const int MaxHeroLevel = 100;
         public const int NormalBattleEnemyCount = 3;
         public const float MaxAllowedNormalBattlesPerLevel = 46.0f; // Garantia anti-parede (nunca 30 dias p/ 1 nível!)
+        /// <summary>Multiplicador global de HP dos monstros (+200% = 3,0x).</summary>
+        public const float MonsterHpScaleMultiplier = 3.0f;
+        /// <summary>Multiplicador global de XP exigido por nível (+250% = 3,5x, preservando a razão de crescimento).</summary>
+        public const float XpRequirementMultiplier = 3.5f;
 
         public static ProgressionDifficultyBand GetDifficultyBand(int level)
         {
@@ -158,20 +164,33 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// XP necessário para avançar do nível `level` para `level + 1` (Lv. 1 → 100).
-        /// Preserva os marcos exatos do início (Lv.1=90, Lv.2=310, Lv.3=680) e escala de forma
-        /// estritamente monotônica acoplada ao ritmo justo de batalhas por faixa (4→45 lutas).
+        /// XP necessário para avançar do nível `level` para `level + 1` (Lv. 1 -> 100).
+        /// Aplica <see cref="XpRequirementMultiplier"/> (3,5x, +250%) sobre os marcos base (Lv.1=90->315, Lv.2=310->1085, Lv.3=680->2380)
+        /// e escala de forma estritamente monotônica preservando a razão entre níveis.
         /// </summary>
         public static int XpRequiredForLevel(int level)
         {
             int lv = Math.Clamp(level, MinHeroLevel, MaxHeroLevel);
-            if (lv == 1) return 90;
-            if (lv == 2) return 310;
-            if (lv == 3) return 680;
-
-            int battleXp = ComputeNormalEnemyKillXp(lv) * NormalBattleEnemyCount;
-            float targetBattles = GetTargetNormalBattlesForLevel(lv);
-            return Math.Max(750, (int)Math.Round(battleXp * targetBattles));
+            int baseReq;
+            if (lv == 1)
+            {
+                baseReq = 90;
+            }
+            else if (lv == 2)
+            {
+                baseReq = 310;
+            }
+            else if (lv == 3)
+            {
+                baseReq = 680;
+            }
+            else
+            {
+                int battleXp = ComputeNormalEnemyKillXp(lv) * NormalBattleEnemyCount;
+                float targetBattles = GetTargetNormalBattlesForLevel(lv);
+                baseReq = Math.Max(750, (int)Math.Round(battleXp * targetBattles));
+            }
+            return Math.Max(1, (int)Math.Round(baseReq * XpRequirementMultiplier));
         }
 
         /// <summary>
@@ -294,9 +313,9 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Fonte única de verdade (Lv.1 → 105) para HP, ATK, MAG, DEF, MDEF, XP, JP, Soberanos (SOB) e Pó de Cristal.
-        /// Curva contínua e estritamente monotônica sem degrau no Lv.10→11 e calibrada para TTK ARPG fluido:
-        /// Faixa 1 (6–14s), Faixa 2 (10–18s), Faixa 3 (14–24s), Faixa 4 (18–30s); Generais ~2.2× HP; Chefes ~6.8× HP (~7.6× TTK).
+        /// Fonte única de verdade (Lv.1 -> 105) para HP, ATK, MAG, DEF, MDEF, XP, JP, Soberanos (SOB) e Pó de Cristal.
+        /// Curva contínua e estritamente monotônica sem degrau no Lv.10->11; MaxHp aplica <see cref="MonsterHpScaleMultiplier"/> (3,0x, +200%),
+        /// preservando ATK, MAG, DEF, MDEF, XP, JP, SOB e Pó de Cristal. Generais ~2.2x HP; Chefes ~6.8x HP.
         /// </summary>
         public static BalancedEnemySnapshot EvaluateEnemyStatsForLevel(int enemyLevel, MonsterCombatRank rank)
         {
@@ -340,7 +359,7 @@ namespace PlanetDiscover.Core.Combat
                 DifficultyBand = diff.Band,
                 DifficultyLabelPt = diff.LabelPt,
                 RecommendedGearTier = gearTier,
-                MaxHp = Math.Max(16, (int)Math.Round(rawHp * rankProfile.HpMultiplier)),
+                MaxHp = Math.Max(16, (int)Math.Round(rawHp * rankProfile.HpMultiplier * MonsterHpScaleMultiplier)),
                 Atk = Math.Max(8, (int)Math.Round(rawAtk * rankProfile.AtkMultiplier)),
                 Mag = Math.Max(8, (int)Math.Round(rawMag * rankProfile.AtkMultiplier)),
                 Def = Math.Max(4, (int)Math.Round(rawDef * rankProfile.DefMultiplier)),

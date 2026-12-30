@@ -1679,7 +1679,7 @@ namespace PlanetDiscover.Presentation.Dream
                         : null;
                     _heroAnim.SyncBasicVisualComboStep(comboStep - 1, DreamBasicComboTracker.StepCount);
                     string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st, dreamWeaponId);
-                    _heroAnim.PlayTimedAction(clip, st, PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.18f), basicTag, aimPos, HeroAnimationController.IntraComboBlendSeconds, PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(0.7f), PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(2.2f), PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.85f));
+                    _heroAnim.PlayTimedAction(clip, st, CombatTuning.PlayerAdjustedSeconds(CombatTuning.FasterSeconds(0.18f)), basicTag, aimPos, HeroAnimationController.IntraComboBlendSeconds, CombatTuning.PlayerAdjustedPlayback(CombatTuning.FasterPlayback(0.7f)), CombatTuning.PlayerAdjustedPlayback(CombatTuning.FasterPlayback(2.2f)), CombatTuning.PlayerAdjustedSeconds(CombatTuning.FasterSeconds(0.85f)));
                 }
 
                 var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();
@@ -1853,7 +1853,7 @@ namespace PlanetDiscover.Presentation.Dream
                 string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st, dreamWeaponId);
                 if (isRangedWeapon)
                 {
-                    _heroAnim.PlayTimedAction(clip, st, PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.18f), basicTag, aimPos, HeroAnimationController.IntraComboBlendSeconds, PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(0.7f), PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(2.2f), PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.85f));
+                    _heroAnim.PlayTimedAction(clip, st, CombatTuning.PlayerAdjustedSeconds(CombatTuning.FasterSeconds(0.18f)), basicTag, aimPos, HeroAnimationController.IntraComboBlendSeconds, CombatTuning.PlayerAdjustedPlayback(CombatTuning.FasterPlayback(0.7f)), CombatTuning.PlayerAdjustedPlayback(CombatTuning.FasterPlayback(2.2f)), CombatTuning.PlayerAdjustedSeconds(CombatTuning.FasterSeconds(0.85f)));
                 }
                 else
                 {

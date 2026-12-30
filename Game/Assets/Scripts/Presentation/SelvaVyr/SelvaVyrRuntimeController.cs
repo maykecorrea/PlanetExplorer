@@ -747,7 +747,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 }
                 if (fired)
                 {
-                    _nyraSkillCooldown = 2.6f;
+                    _nyraSkillCooldown = CombatTuning.PlayerAdjustedSeconds(2.6f);
                     if (_heroUnit != null && _heroUnit.CurrentHp > 0 && _heroUnit.CurrentHp < _heroUnit.MaxHp)
                     {
                         int heal = Mathf.Max(25, _heroUnit.MaxHp / 25);

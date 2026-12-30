@@ -730,7 +730,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 int danteDmg = Mathf.Max(48, (_heroUnit != null ? _heroUnit.EffectiveAtk : 120) / 2);
                 if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(dPos, _selectedEnemy.Root.position) <= 22f)
                 {
-                    _danteFireCooldown = 2.4f;
+                    _danteFireCooldown = CombatTuning.PlayerAdjustedSeconds(2.4f);
                     Vector3 aim = (_selectedEnemy.Root.position - dPos);
                     aim.y = 0f;
                     if (aim.sqrMagnitude > 0.01f) _danteFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
@@ -738,7 +738,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
                 else if (TryFireCompanionAtPlanetaryTarget(_danteFollowActor, 22f, danteDmg, "DANTE · TIRO CIRÚRGICO"))
                 {
-                    _danteFireCooldown = 2.4f;
+                    _danteFireCooldown = CombatTuning.PlayerAdjustedSeconds(2.4f);
                 }
             }
         }

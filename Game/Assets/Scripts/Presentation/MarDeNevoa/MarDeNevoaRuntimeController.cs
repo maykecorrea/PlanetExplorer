@@ -631,12 +631,12 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 int dmg = Mathf.Max(100, (_heroUnit != null ? _heroUnit.EffectiveAtk : 260) * 65 / 100);
                 if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(_darianFollowActor.position, _selectedEnemy.Root.position) <= 22f)
                 {
-                    _darianCooldown = 2.8f;
+                    _darianCooldown = CombatTuning.PlayerAdjustedSeconds(2.8f);
                     DealDamageToEnemy(_selectedEnemy, dmg, false, "DARIAN · DISPARO CORSARIO", ElementType.Lightning);
                 }
                 else if (TryFireCompanionAtPlanetaryTarget(_darianFollowActor, 22f, dmg, "DARIAN · DISPARO CORSARIO"))
                 {
-                    _darianCooldown = 2.8f;
+                    _darianCooldown = CombatTuning.PlayerAdjustedSeconds(2.8f);
                 }
             }
         }

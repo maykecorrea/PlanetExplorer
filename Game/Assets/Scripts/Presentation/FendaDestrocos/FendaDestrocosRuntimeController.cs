@@ -683,12 +683,12 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 int dmg = Mathf.Max(110, (_heroUnit != null ? _heroUnit.EffectiveAtk : 260) * 6 / 10);
                 if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(_kieranFollowActor.position, _selectedEnemy.Root.position) <= 22f)
                 {
-                    _kieranSkillCooldown = 2.6f;
+                    _kieranSkillCooldown = CombatTuning.PlayerAdjustedSeconds(2.6f);
                     DealDamageToEnemy(_selectedEnemy, dmg, isCrit: false, "KIERAN · CORTE DIMENSIONAL", ElementType.Dark);
                 }
                 else if (TryFireCompanionAtPlanetaryTarget(_kieranFollowActor, 22f, dmg, "KIERAN · CORTE DIMENSIONAL"))
                 {
-                    _kieranSkillCooldown = 2.6f;
+                    _kieranSkillCooldown = CombatTuning.PlayerAdjustedSeconds(2.6f);
                 }
             }
         }

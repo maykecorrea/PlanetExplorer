@@ -66,14 +66,16 @@ namespace PlanetDiscover.Core.Combat
     public static class CombatEarlyGameBalanceSystem
     {
         /// <summary>
-        /// Constantes globais legadas mantidas para compatibilidade de Arena/2D e testes pinados.
-        /// O balanceamento planetário Lv.1→105 delega diretamente à curva ARPG contínua em <see cref="ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(int, MonsterCombatRank)"/>.
+        /// Constantes globais legadas mantidas para compatibilidade de Arena/2D e testes pinados,
+        /// derivadas de <see cref="ProgressionBalanceCurve.MonsterHpScaleMultiplier"/> (3,0x HP de monstros)
+        /// e <see cref="CombatTuning.PlayerAttackSpeedMultiplier"/> (0,75x velocidade de ataque do jogador).
+        /// O balanceamento planetário Lv.1->105 delega diretamente à curva ARPG contínua em <see cref="ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(int, MonsterCombatRank)"/>.
         /// </summary>
-        public const float GlobalMonsterHpMultiplier = 2.50f;
+        public const float GlobalMonsterHpMultiplier = 2.50f * ProgressionBalanceCurve.MonsterHpScaleMultiplier;
         public const float GlobalMonsterDefMultiplier = 1.50f;
         public const float GlobalHeroMoveSpeedMultiplier = 1.00f;
-        public const float GlobalHeroAttackSpeedMultiplier = 0.25f;
-        public const float GlobalHeroAttackIntervalMultiplier = 4.00f;
+        public const float GlobalHeroAttackSpeedMultiplier = 0.25f * CombatTuning.PlayerAttackSpeedMultiplier;
+        public const float GlobalHeroAttackIntervalMultiplier = 4.00f / CombatTuning.PlayerAttackSpeedMultiplier;
 
         public static readonly HealingPotionTierSpec[] HealingPotionTiers =
         {

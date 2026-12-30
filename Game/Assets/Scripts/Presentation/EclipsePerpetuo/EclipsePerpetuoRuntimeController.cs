@@ -656,7 +656,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                         : Vector3.Distance(_noxianFollowActor.position, _selectedEnemy.Root.position);
                     if (d <= 24f)
                     {
-                        _twinsSkillCooldown = 2.5f;
+                        _twinsSkillCooldown = CombatTuning.PlayerAdjustedSeconds(2.5f);
                         DealDamageToEnemy(_selectedEnemy, dmg, isCrit: false, "GEMEOS · DANCA DO CREPUSCULO", ElementType.Light);
                     }
                 }
@@ -669,11 +669,11 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                         if (aimN.sqrMagnitude > 0.01f)
                             _noxianFollowActor.rotation = Quaternion.LookRotation(aimN.normalized, Vector3.up);
                     }
-                    _twinsSkillCooldown = 2.5f;
+                    _twinsSkillCooldown = CombatTuning.PlayerAdjustedSeconds(2.5f);
                 }
                 else if (_seleneFollowActor != null && _noxianFollowActor != null && TryFireCompanionAtPlanetaryTarget(_noxianFollowActor, 24f, dmg, "GEMEOS · DANCA DO CREPUSCULO"))
                 {
-                    _twinsSkillCooldown = 2.5f;
+                    _twinsSkillCooldown = CombatTuning.PlayerAdjustedSeconds(2.5f);
                 }
             }
         }

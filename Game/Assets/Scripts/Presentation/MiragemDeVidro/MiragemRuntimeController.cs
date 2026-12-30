@@ -759,7 +759,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 int lucienDmg = Mathf.Max(85, (_heroUnit != null ? _heroUnit.EffectiveAtk : 220) * 55 / 100);
                 if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(lPos, _selectedEnemy.Root.position) <= 22f)
                 {
-                    _lucienStrikeCooldown = 2.3f;
+                    _lucienStrikeCooldown = CombatTuning.PlayerAdjustedSeconds(2.3f);
                     Vector3 aim = _selectedEnemy.Root.position - lPos;
                     aim.y = 0f;
                     if (aim.sqrMagnitude > 0.01f) _lucienFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
@@ -767,7 +767,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }
                 else if (TryFireCompanionAtPlanetaryTarget(_lucienFollowActor, 22f, lucienDmg, "LUCIEN · LÂMINA NEURAL"))
                 {
-                    _lucienStrikeCooldown = 2.3f;
+                    _lucienStrikeCooldown = CombatTuning.PlayerAdjustedSeconds(2.3f);
                 }
             }
         }

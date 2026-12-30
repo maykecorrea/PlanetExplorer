@@ -372,7 +372,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             AltarClaimed = classAlreadyUnlocked || relicAlreadyClaimed;
             GuardianDefeated = AltarClaimed || guardianAlreadyDefeated;
             _guardianRewardsGranted = guardianAlreadyDefeated || AltarClaimed;
-            GuardianMaxHp = Mathf.Max(CurrentSpec.GuardianMaxHpBase, snap.MaxHp);
+            GuardianMaxHp = Mathf.Max(Mathf.RoundToInt(CurrentSpec.GuardianMaxHpBase * ProgressionBalanceCurve.MonsterHpScaleMultiplier), snap.MaxHp);
             GuardianHp = GuardianDefeated ? 0 : GuardianMaxHp;
             _guardianAtk = Mathf.Max(CurrentSpec.GuardianAtkBase, snap.Atk);
 

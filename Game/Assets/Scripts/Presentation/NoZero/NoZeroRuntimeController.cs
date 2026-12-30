@@ -738,7 +738,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 int rheaDmg = Mathf.Max(68, Mathf.RoundToInt((_heroUnit != null ? _heroUnit.EffectiveAtk : 155) * 0.58f));
                 if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(rPos, _selectedEnemy.Root.position) <= 20f)
                 {
-                    _rheaStrikeCooldown = 2.3f;
+                    _rheaStrikeCooldown = CombatTuning.PlayerAdjustedSeconds(2.3f);
                     Vector3 aim = _selectedEnemy.Root.position - rPos;
                     aim.y = 0f;
                     if (aim.sqrMagnitude > 0.01f)
@@ -752,7 +752,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 }
                 else if (TryFireCompanionAtPlanetaryTarget(_rheaFollowActor, 20f, rheaDmg, "RHEA · CORTE DESMONTADOR"))
                 {
-                    _rheaStrikeCooldown = 2.3f;
+                    _rheaStrikeCooldown = CombatTuning.PlayerAdjustedSeconds(2.3f);
                 }
             }
         }

@@ -53,7 +53,7 @@ namespace PlanetDiscover.Core.Monsters
         public const float MinSpawnCooldownSeconds = 3600.0f;
         public const float InitialGraceAfterSceneLoadSeconds = 180.0f;
         public const float SpawnCheckIntervalSeconds = 60.0f;
-        public const float SpawnChancePerCheck = 0.004f;
+        public const float SpawnChancePerCheck = 0.002f;
         public const int SectorLevelBonus = 3;
 
         /// <summary>0 m = nunca foge por proximidade; só começa a correr quando leva dano do jogador.</summary>
@@ -242,7 +242,7 @@ namespace PlanetDiscover.Core.Monsters
 
         public static bool RollSpawnChance(double uniform01)
         {
-            return uniform01 >= 0.0 && uniform01 < SpawnChancePerCheck;
+            return uniform01 >= 0.0 && uniform01 < (double)(decimal)SpawnChancePerCheck;
         }
 
         public static int GetDefaultSectorMonsterLevel(string sceneName)
@@ -308,7 +308,8 @@ namespace PlanetDiscover.Core.Monsters
         {
             int lv = Math.Max(1, goblinLevel);
             int highTierBonus = lv > 15 ? (lv - 15) * 45 : 0;
-            return Math.Max(220, 180 + lv * 42 + highTierBonus);
+            int baseHp = Math.Max(220, 180 + lv * 42 + highTierBonus);
+            return Math.Max(1, (int)Math.Round(baseHp * PlanetDiscover.Core.Combat.ProgressionBalanceCurve.MonsterHpScaleMultiplier));
         }
 
         /// <summary>
