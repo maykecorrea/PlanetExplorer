@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core
 {
@@ -192,7 +193,7 @@ namespace PlanetDiscover.Core
         {
             // Fase 1 — Khar-Dûn (Cenário C: Chefe Final)
             Add(
-                ColossoSubterraneoId, 1, 10, true,
+                ColossoSubterraneoId, 1, MapDepthLevelRules.CenarioCBossLevel, true,
                 "Textures/UI/Portraits/portrait_boss_colosso_subterraneo",
                 "Colosso Subterrâneo",
                 "Colosso Subterrâneo",
@@ -308,7 +309,7 @@ namespace PlanetDiscover.Core
 
             // Fase 2 — Vael-Mora (4 Chefes)
             Add(
-                "vm_boss_tree", 2, 18, false,
+                "vm_boss_tree", 2, BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraTree, BossEncounterTier.Encounter1x).Level, false,
                 "Textures/UI/Portraits/portrait_boss_gigante_arvore",
                 "Árvore Ancestral",
                 "Árvore Ancestral",
@@ -318,7 +319,7 @@ namespace PlanetDiscover.Core
                 "远古巨树",
                 "الشجرة العريقة");
             Add(
-                "vm_boss_serpent", 2, 18, false,
+                "vm_boss_serpent", 2, BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraSerpent, BossEncounterTier.Encounter1x).Level, false,
                 "Textures/UI/Portraits/portrait_boss_serpente_cosmica",
                 "Serpente Cósmica",
                 "Serpente Cósmica",
@@ -328,7 +329,7 @@ namespace PlanetDiscover.Core
                 "宇宙巨蛇",
                 "الأفعى الكونية");
             Add(
-                "vm_boss_glob", 2, 18, false,
+                "vm_boss_glob", 2, BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraGlob, BossEncounterTier.Encounter1x).Level, false,
                 "Textures/UI/Portraits/portrait_boss_glob_king",
                 "Glob — O Grande Comedor",
                 "Glob — O Grande Comedor",
@@ -338,7 +339,7 @@ namespace PlanetDiscover.Core
                 "格洛布——大吞噬者",
                 "غلوب — الملتهم العظيم");
             Add(
-                "vm_boss_vael", 2, 19, true,
+                "vm_boss_vael", 2, BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraVael, BossEncounterTier.Encounter1x).Level, true,
                 "Textures/UI/Portraits/portrait_boss_guardiao_cristal",
                 "Vael — O Mestre do Tempo",
                 "Vael — O Mestre do Tempo",

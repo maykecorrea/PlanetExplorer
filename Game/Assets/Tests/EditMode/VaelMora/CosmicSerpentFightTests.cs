@@ -127,7 +127,7 @@ namespace PlanetDiscover.Tests.VaelMora
         public void Revanche_SameSkills_TenTimesBiggerStronger_SlamCollapsesEdge()
         {
             var r = new CosmicSerpentFight(true); var n = new CosmicSerpentFight(false);
-            Assert.AreEqual(10f, r.Scale); Assert.AreEqual(n.MaxHp * 10, r.MaxHp);
+            Assert.AreEqual(1.5f, r.Scale); Assert.AreEqual(n.MaxHp * 2, r.MaxHp);
             Assert.Greater(r.HitDamage(100f), n.HitDamage(100f));
             _ev.Clear(); r.Force(CosmicSerpentSkill.MarteloDePedra, 0f, 8f, _ev);
             var ev = Run(r, 1.4f, t => (0f, 8f), inv: true);

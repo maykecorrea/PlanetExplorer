@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.VaelMora
 {
@@ -24,7 +25,7 @@ namespace PlanetDiscover.Core.VaelMora
     /// Direita botes), sem adds, HP único compartilhado. Coordenadas locais: altar/centro do mármore em (0,0), a falésia (corpo) em +Z.
     /// SEM postura e SEM stagger: punição só na cabeça do Meio no chão (3,5 s após o Martelo; 5 s após o Especial, crítico).
     /// Fora das janelas as escamas absorvem (×0,4, mesma regra aprovada da casca da Árvore).
-    /// Revanche: mesmas skills, 10× maior/mais forte, cabeças sem revezamento e cada Martelo derruba um trecho da borda.
+    /// Revanche (2x via BossEncounterCatalog): mesmas skills, HP ×2 (162.000), escala visual ×1,5, dano ×1,6, cabeças sem revezamento e cada Martelo derruba um trecho da borda.
     /// </summary>
     public sealed class CosmicSerpentFight
     {
@@ -37,11 +38,14 @@ namespace PlanetDiscover.Core.VaelMora
         public const float PincerAt = 1.3f, PincerGapInner = 2.5f, PincerGapOuter = 6.5f;
         public const float SpecialHp1 = 0.65f, SpecialHp2 = 0.25f, FloodSeconds = 6f;
         public const float ScaleArmor = 0.4f, WindowMultiplier = 1f, SpecialWindowMultiplier = 2f, RecoverSeconds = 1.4f;
-        public const float RematchScale = 10f, RematchHpMultiplier = 10f, RematchDamageMultiplier = 1.6f;
+        public const float RematchScale = 1.5f, RematchHpMultiplier = 2f, RematchDamageMultiplier = 1.6f;
         public const float DmgStrike = 260f, DmgSlam = 300f, DmgShard = 160f, DmgPool = 70f, DmgBreath = 90f, DmgPincer = 280f, DmgFlood = 80f, DmgCrash = 320f;
 
+        public readonly BossEncounterTier Tier;
+        public readonly BossTierStats TierStats;
         public readonly bool Rematch;
-        public float Scale => Rematch ? RematchScale : 1f;
+        public int Level => TierStats.Level;
+        public float Scale => TierStats.VisualScaleMultiplier;
         public int MaxHp { get; }
         public int Hp { get; private set; }
         public bool Defeated => Hp <= 0;
@@ -71,10 +75,33 @@ namespace PlanetDiscover.Core.VaelMora
         private float _stageT;
         private static readonly CosmicSerpentSkill[] Rotation = { CosmicSerpentSkill.BoteSeco, CosmicSerpentSkill.GotejoCorrosivo, CosmicSerpentSkill.MarteloDePedra, CosmicSerpentSkill.SoproDeOzonio, CosmicSerpentSkill.BoteSeco, CosmicSerpentSkill.CercoTresLinguas, CosmicSerpentSkill.MarteloDePedra };
 
-        // +200% (3x) base HP aligned with ProgressionBalanceCurve.MonsterHpScaleMultiplier (was 27000; rematch 810000).
+        // 1x (81.000) and 2x rematch (162.000, replacing old 810.000 10x jump) driven by BossEncounterCatalog.
         public CosmicSerpentFight(bool rematch = false, int baseHp = 81000, int seed = 11)
+            : this(rematch ? BossEncounterTier.Rematch2x : BossEncounterTier.Encounter1x, baseHp, seed)
         {
-            Rematch = rematch; MaxHp = Hp = (int)(baseHp * (rematch ? RematchHpMultiplier : 1f)); _rng = new Random(seed);
+        }
+
+        public CosmicSerpentFight(BossEncounterTier tier, int seed = 11)
+            : this(tier, 0, seed)
+        {
+        }
+
+        private CosmicSerpentFight(BossEncounterTier tier, int baseHpOverride, int seed)
+        {
+            Tier = tier;
+            Rematch = tier == BossEncounterTier.Rematch2x;
+            TierStats = BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraSerpent, tier);
+            var baseStats = BossEncounterCatalog.GetStats(BossEncounterCatalog.IdVaelMoraSerpent, BossEncounterTier.Encounter1x);
+            if (baseHpOverride > 0 && baseHpOverride != baseStats.MaxHp)
+            {
+                float hpMult = TierStats.MaxHp / (float)Math.Max(1, baseStats.MaxHp);
+                MaxHp = Hp = (int)Math.Round(baseHpOverride * hpMult);
+            }
+            else
+            {
+                MaxHp = Hp = TierStats.MaxHp;
+            }
+            _rng = new Random(seed);
         }
 
         public static SerpentSide HeadOf(CosmicSerpentSkill s) =>
@@ -109,7 +136,7 @@ namespace PlanetDiscover.Core.VaelMora
             {
                 if (_queued) { _queued = false; Start(CosmicSerpentSkill.JuizoTresBocas, hx, hz, ev); return; }
                 if (MidHeadDown) return;
-                Recover -= dt * (Rematch ? 2f : 1f); // revanche: sem revezamento
+                Recover -= dt * TierStats.RecoverySpeedMultiplier; // revanche: sem revezamento
                 if (Recover <= HeadWarnSeconds && WarnHead == null) { var nx = Rotation[_cycle % Rotation.Length]; WarnHead = HeadOf(nx); ev.Add(new CosmicSerpentEvent { Kind = CosmicSerpentEventKind.HeadWarn, Head = WarnHead.Value, Skill = nx, Value = HeadWarnSeconds }); }
                 if (Recover <= 0f) Start(Rotation[_cycle++ % Rotation.Length], hx, hz, ev);
                 return;
@@ -304,7 +331,7 @@ namespace PlanetDiscover.Core.VaelMora
         }
 
         private static void Hit(List<CosmicSerpentEvent> ev, CosmicSerpentSkill s, float dmg, float x, float z) => ev.Add(new CosmicSerpentEvent { Kind = CosmicSerpentEventKind.HeroHit, Skill = s, Value = dmg, X = x, Z = z });
-        public float HitDamage(float perThousand) => perThousand * (Rematch ? RematchDamageMultiplier : 1f);
+        public float HitDamage(float perThousand) => perThousand * TierStats.DamageMultiplier;
         private static float Dist(float ax, float az, float bx, float bz) { float dx = ax - bx, dz = az - bz; return (float)Math.Sqrt(dx * dx + dz * dz); }
         private static float SegDist(float px, float pz, float ax, float az, float bx, float bz)
         {

@@ -167,9 +167,9 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreNotEqual(MonsterAttackRules.HumanoidClipFor(MonsterAttackMove.ComboDuplo, 0, 0), MonsterAttackRules.HumanoidClipFor(MonsterAttackMove.ComboDuplo, 1, 0), "combo: 2 golpes diferentes");
             foreach (var clipName in new[] { MonsterAttackRules.HumanoidStrikeClipA, MonsterAttackRules.HumanoidStrikeClipB, MonsterAttackRules.HumanoidComboClip2, MonsterAttackRules.HumanoidLungeClip })
                 Assert.IsNotNull(HeroAnimationController.LoadClipByResourceName(clipName), clipName);
-            Assert.IsTrue(MonsterAttackRules.ShouldApplyIncomingHitStop(1f, 0f));
+            Assert.IsTrue(MonsterAttackRules.ShouldApplyIncomingHitStop(1.6f, 0f));
             Assert.IsFalse(MonsterAttackRules.ShouldApplyIncomingHitStop(1.1f, 1f), "bando não trava o jogo");
-            Assert.That(MonsterAttackRules.IncomingHitStopSeconds, Is.InRange(0.05f, 0.08f));
+            Assert.That(MonsterAttackRules.IncomingHitStopSeconds, Is.InRange(0.02f, 0.035f));
             Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(0.8f, 0f, 2.6f, 0.016f), 1e-5f, "não entra dentro do alvo");
             Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(1.6f, 0f, 2.6f, 0.016f), 1e-5f, "não cola peito a peito no herói");
             Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(3f, 2.6f, 2.6f, 0.016f), 1e-5f, "teto do avanço");

@@ -14,7 +14,7 @@ namespace PlanetDiscover.Core.Monsters
     /// - todo golpe de monstro no herói disparava hit-stop global (Time.timeScale 0,04).
     ///
     /// Agora (pedido do Mayke: "dano 1, porém muito mais rápido"): golpe a cada 0,95 s (início a início),
-    /// impacto em 0,22 s, clip nunca abaixo de 1,0x, dano 1 nos comuns; no herói, hit-stop curto de 60 ms limitado (1 a cada 0,35 s).
+    /// impacto em 0,22 s, clip nunca abaixo de 1,0x, dano 1 nos comuns; no herói, hit-stop curto de 25 ms limitado (1 a cada 1,5 s).
     /// </summary>
     /// <summary>Ataques dos monstros comuns (2–3 por tipo).</summary>
     public enum MonsterAttackMove { Golpe = 0, Investida = 1, ComboDuplo = 2 }
@@ -58,8 +58,9 @@ namespace PlanetDiscover.Core.Monsters
         public const float CommonCrabComboRate = 2.2f * PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
 
         // ===== Impacto no herói: hit-stop curto + tremor leve (limitado para bando não travar o jogo) =====
-        public const float IncomingHitStopSeconds = 0.06f;
-        public const float IncomingHitStopMinGapSeconds = 0.35f;
+        // 25 ms / 1,5 s evita empilhamento de Time.timeScale em bandos (antes 60 ms a cada 0,35 s travava junto com o hit-stop do herói).
+        public const float IncomingHitStopSeconds = 0.025f;
+        public const float IncomingHitStopMinGapSeconds = 1.5f;
         public const float IncomingShakeAmplitude = 0.2f;
         public const float IncomingShakeSeconds = 0.12f;
 

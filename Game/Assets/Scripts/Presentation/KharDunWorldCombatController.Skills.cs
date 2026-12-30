@@ -1287,7 +1287,8 @@ namespace PlanetDiscover.Presentation
                 }
                 case SkillDeliveryType.Dash:
                 {
-                    float stop = 1.1f + (e.IsBoss ? 1.2f : 0f); // mesma distância de contato do Passo Dimensional
+                    float targetBody = EffectiveTargetBodyRadius(e);
+                    float stop = Mathf.Max(1.1f, targetBody + 0.65f); // para fora do corpo real (ex.: Dragão 3C = 1,65 m -> 2,30 m)
                     float want = Mathf.Clamp(FlatDist(hp, tp) - stop, 0f, d.RangeMeters);
                     Vector3 end = ClampPointToClearLine(hp, hp + dir * want);
                     ShowLineTelegraph(s.SkillId, new Vector3(hp.x, groundY, hp.z), new Vector3(end.x, groundY, end.z), 0.35f, impact * 0.45f);
@@ -1313,7 +1314,7 @@ namespace PlanetDiscover.Presentation
                             _heroDrive = new HeroDrive { From = curPos, To = end, Look = EnemyPos(target), Duration = dur };
                         }
                     });
-                    float reach = 2.4f + (e.IsBoss ? BossBodyExtra : 0f) + WhiffExtraMeters;
+                    float reach = 2.4f + targetBody + WhiffExtraMeters;
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = impact,
@@ -1390,7 +1391,7 @@ namespace PlanetDiscover.Presentation
                 if (e.IsBoss && (!_bossEngaged || (e.Boss != null && e.Boss.Brain != null && e.Boss.Brain.IsVanishedInSpecial))) continue;
                 _skillCands.Add(e);
                 _skillPos.Add(GroundAt(e));
-                _skillBody.Add(e.IsBoss ? BossBodyExtra : 0f);
+                _skillBody.Add(EffectiveTargetBodyRadius(e));
             }
         }
 

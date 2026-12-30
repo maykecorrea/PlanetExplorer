@@ -33,6 +33,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         private VmBossTargetKind _lockedBossKind;
         private int _lockedBossIndex = -1;
         private readonly List<TreeEvent> _bossStrikeTreeEv = new List<TreeEvent>(4);
+        private const float SerpentHeadLowStartY = 10.5f;
+        private const float SerpentHeadLowEndY = 16.0f;
+        private static readonly List<Collider> s_retiredTreeSiblingCols = new List<Collider>(8);
+        private static readonly List<Collider> s_siblingColScratch = new List<Collider>(8);
 
         public VmBossTargetKind LockedBossTargetKind => _lockedBossKind;
         public int LockedBossTargetIndex => _lockedBossIndex;
@@ -109,7 +113,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (preferredIndex >= 0 && preferredIndex < 3 && rig.Heads[preferredIndex] != null)
             {
-                if (rig.Heads[preferredIndex].position.y <= _serpFloorY + 14f)
+                if (rig.Heads[preferredIndex].position.y <= _serpFloorY + SerpentHeadLowEndY)
                     return preferredIndex;
             }
 
@@ -120,7 +124,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (rig.Heads[i] == null) continue;
                 Vector3 hp = rig.Heads[i].position;
                 float d = Vector3.Distance(feet + Vector3.up, hp);
-                if (hp.y <= _serpFloorY + 12f) d -= 25f; // prioriza cabeça abaixada no chão
+                float headBlend = 1f - Mathf.InverseLerp(_serpFloorY + SerpentHeadLowStartY, _serpFloorY + SerpentHeadLowEndY, hp.y);
+                d -= 25f * headBlend; // prioriza cabeça abaixada no chão sem salto brusco
                 if (d < bestScore) { bestScore = d; best = i; }
             }
             return best;
@@ -173,32 +178,25 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
                     int hIdx = ResolveBestSerpentHeadIndex(heroFeet, index);
                     float scale = Mathf.Max(1f, World.SerpentRoot.localScale.x);
-                    if (rig != null && rig.Heads[hIdx] != null)
+                    Vector3 front = SerpentFrontAltarAimPoint();
+                    Vector3 frontFlat = new Vector3(front.x, _serpFloorY, front.z);
+                    if (rig != null && rig.Heads != null && hIdx >= 0 && hIdx < rig.Heads.Length && rig.Heads[hIdx] != null)
                     {
                         Vector3 hp = rig.Heads[hIdx].position;
-                        if (hp.y <= _serpFloorY + 12f)
-                        {
-                            worldPos = new Vector3(hp.x, _serpFloorY, hp.z);
-                            aimPoint = hp;
-                            bodyRadius = 4.8f * scale;
-                            height = 6.5f * scale;
-                        }
-                        else
-                        {
-                            // Cabeças erguidas no penhasco: permite golpear a frente das escamas na borda norte do altar (×0,4) ou usar skills à distância!
-                            Vector3 front = SerpentFrontAltarAimPoint();
-                            worldPos = new Vector3(front.x, _serpFloorY, front.z);
-                            aimPoint = hp;
-                            bodyRadius = 5.2f;
-                            height = 8.0f;
-                        }
+                        Vector3 headFlat = new Vector3(hp.x, _serpFloorY, hp.z);
+                        // Transição contínua entre a cabeça abaixada e a borda frontal do altar (evita salto ao cruzar +12 m).
+                        float headBlend = 1f - Mathf.InverseLerp(_serpFloorY + SerpentHeadLowStartY, _serpFloorY + SerpentHeadLowEndY, hp.y);
+                        worldPos = Vector3.Lerp(frontFlat, headFlat, headBlend);
+                        aimPoint = Vector3.Lerp(front + Vector3.up * 0.6f, hp, headBlend);
+                        bodyRadius = Mathf.Lerp(5.2f * scale, 4.8f * scale, headBlend);
+                        height = Mathf.Lerp(8.0f * scale, 6.5f * scale, headBlend);
                         visualTransform = SerpentModel != null && SerpentModel.Model != null ? SerpentModel.Model.transform : rig.Heads[hIdx];
                         return true;
                     }
-                    worldPos = SerpentFrontAltarAimPoint();
-                    aimPoint = worldPos + Vector3.up * 2.0f;
-                    bodyRadius = 5.0f;
-                    height = 8.0f;
+                    worldPos = frontFlat;
+                    aimPoint = front + Vector3.up * 0.6f;
+                    bodyRadius = 5.2f * scale;
+                    height = 8.0f * scale;
                     visualTransform = World.SerpentRoot;
                     return true;
                 }
@@ -236,9 +234,14 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (kind == VmBossTargetKind.CosmicSerpent)
             {
-                if (reachSurface >= 6f)
-                    return Vector3.Distance(Flat(heroFeet), Flat(SerpAltarW)) <= Mathf.Max(34f, reachSurface + 18f);
-                return AutoCombatRules.InReach(new Vector2(heroFeet.x, heroFeet.z), new Vector2(worldPos.x, worldPos.z), bodyRadius, Mathf.Max(reachSurface, 3.0f), wasInReach);
+                Vector2 hero2 = new Vector2(heroFeet.x, heroFeet.z);
+                Vector3 front = SerpentFrontAltarAimPoint();
+                Vector2 front2 = new Vector2(front.x, front.z);
+                float effReach = Mathf.Max(reachSurface, 3.0f);
+                if (AutoCombatRules.InReach(hero2, new Vector2(worldPos.x, worldPos.z), bodyRadius, effReach, wasInReach))
+                    return true;
+                float scale = World != null && World.SerpentRoot != null ? Mathf.Max(1f, World.SerpentRoot.localScale.x) : 1f;
+                return AutoCombatRules.InReach(hero2, front2, Mathf.Max(bodyRadius, 5.2f * scale), effReach, wasInReach);
             }
 
             if (kind == VmBossTargetKind.ArenaBoss && Vael != null && Vael.Fight != null && Vael.Fight.CrystalVulnerable && reachSurface >= 6f)
@@ -487,6 +490,52 @@ namespace PlanetDiscover.Presentation.VaelMora
             return false;
         }
 
+        private bool HasLineOfSightToGiantTree(Vector3 fromFeet, Vector3 treePos)
+        {
+            Transform tree = World != null ? World.GiantTree : null;
+            Transform parent = tree != null ? tree.parent : null;
+            if (parent == null)
+                return CombatLineOfSightAndDetour.HasCombatLineOfSight(fromFeet, treePos, _hero, tree);
+
+            s_retiredTreeSiblingCols.Clear();
+            try
+            {
+                int childCount = parent.childCount;
+                for (int i = 0; i < childCount; i++)
+                {
+                    Transform sibling = parent.GetChild(i);
+                    if (sibling == null || sibling == tree) continue;
+                    string n = sibling.name;
+                    if (!n.StartsWith("PROC_boss_gigante_arvore", StringComparison.OrdinalIgnoreCase)
+                        && !n.StartsWith("ART_boss_gigante_arvore", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    sibling.GetComponentsInChildren(true, s_siblingColScratch);
+                    for (int j = 0; j < s_siblingColScratch.Count; j++)
+                    {
+                        Collider col = s_siblingColScratch[j];
+                        if (col != null && col.enabled)
+                        {
+                            col.enabled = false;
+                            s_retiredTreeSiblingCols.Add(col);
+                        }
+                    }
+                    s_siblingColScratch.Clear();
+                }
+
+                return CombatLineOfSightAndDetour.HasCombatLineOfSight(fromFeet, treePos, _hero, tree);
+            }
+            finally
+            {
+                for (int i = 0; i < s_retiredTreeSiblingCols.Count; i++)
+                {
+                    if (s_retiredTreeSiblingCols[i] != null)
+                        s_retiredTreeSiblingCols[i].enabled = true;
+                }
+                s_retiredTreeSiblingCols.Clear();
+                s_siblingColScratch.Clear();
+            }
+        }
+
         private bool FindAutoBossTarget(Vector3 fromFeet, float maxSurfaceDist, out VmBossTargetKind kind, out int index, out float bestScore)
         {
             kind = VmBossTargetKind.None;
@@ -521,7 +570,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float surf = AutoCombatRules.SurfaceDistance(f2, new Vector2(tp.x, tp.z), AncestralTreeBodyRadius);
                 if (surf <= clampedMax
                     && AutoAttackToggleRules.HasVerticalDeltaOk(fromFeet.y, tp.y)
-                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(fromFeet, tp, _hero, World.GiantTree))
+                    && HasLineOfSightToGiantTree(fromFeet, tp))
                 {
                     float score = AutoCombatRules.TargetScore(surf, isBoss: true, isGenesisNode: false, engaged: true);
                     if (score < bestScore) { bestScore = score; kind = VmBossTargetKind.AncestralTree; index = 0; }
@@ -664,9 +713,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (dealt > 0)
                     {
                         var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
-                        Vector3 hitPos = (rig != null && rig.Heads[hIdx] != null && rig.Heads[hIdx].position.y <= _serpFloorY + 14f)
-                            ? rig.Heads[hIdx].position + Vector3.up * 1.2f
-                            : SerpentFrontAltarAimPoint() + Vector3.up * 1.4f;
+                        Vector3 altarHitPos = SerpentFrontAltarAimPoint() + Vector3.up * 1.4f;
+                        Vector3 hitPos = altarHitPos;
+                        if (rig != null && rig.Heads != null && hIdx >= 0 && hIdx < rig.Heads.Length && rig.Heads[hIdx] != null)
+                        {
+                            Vector3 hp = rig.Heads[hIdx].position;
+                            float headBlend = 1f - Mathf.InverseLerp(_serpFloorY + SerpentHeadLowStartY, _serpFloorY + SerpentHeadLowEndY, hp.y);
+                            hitPos = Vector3.Lerp(altarHitPos, hp + Vector3.up * 1.2f, headBlend);
+                        }
                         Transform flashT = SerpentModel != null && SerpentModel.Model != null ? SerpentModel.Model.transform : World.SerpentRoot;
                         bool critVisual = _lastHitWasCrit || (side == SerpentSide.Meio && SerpentCombat.MidDownIsSpecialWindow);
                         SpawnBossHitFeedback(hitPos, flashT, dealt, element, critVisual, heavy, isSkill, feet);
