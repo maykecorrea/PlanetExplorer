@@ -74,6 +74,18 @@ namespace PlanetDiscover.Presentation.Environment
             return FixKind.Wall;
         }
 
+        private const string CavernWallShaderName = "PlanetDiscover/KharDun/CavernWallAAA";
+        private const string CavernWallShaderResource = "Shaders/Environment/PD_KharDunCavernWallAAA";
+        private const string CavernFloorShaderName = "PlanetDiscover/KharDun/CavernFloorAAA";
+        private const string CavernFloorShaderResource = "Shaders/Environment/PD_KharDunCavernFloorAAA";
+
+        private static readonly string[] ProtectedSlotTokens =
+        {
+            "chalcedony", "crystal", "cristal", "cristal_destino", "facet",
+            "glow", "water", "agua", "água", "puddle", "pool",
+            "barrier", "barreira", "forcefield", "flame", "ember", "lantern"
+        };
+
         private static Material _floorMat;
         private static Material _wallMat;
         private static readonly MaterialPropertyBlock Block = new MaterialPropertyBlock();
@@ -83,10 +95,7 @@ namespace PlanetDiscover.Presentation.Environment
             get
             {
                 if (_floorMat == null)
-                    _floorMat = BuildLit("Mat_KoorSanitizer_StoneFloor",
-                        "Textures/KharDun/khardun_cavern_floor_stone_albedo",
-                        "Textures/KharDun/khardun_cavern_floor_stone_normal",
-                        new Color(0.84f, 0.86f, 0.92f, 1f));
+                    _floorMat = BuildFloorMaterial();
                 return _floorMat;
             }
         }
@@ -96,21 +105,78 @@ namespace PlanetDiscover.Presentation.Environment
             get
             {
                 if (_wallMat == null)
-                    _wallMat = BuildLit("Mat_KoorSanitizer_WallStrata",
-                        KharDunCavernEnclosureController.WallStrataAlbedoResource,
-                        KharDunCavernEnclosureController.WallStrataNormalResource,
-                        new Color(0.88f, 0.80f, 0.96f, 1f));
+                    _wallMat = BuildWallMaterial();
                 return _wallMat;
             }
         }
 
-        private static Material BuildLit(string name, string albedoPath, string normalPath, Color tint)
+        private static Material BuildFloorMaterial()
         {
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader custom = Resources.Load<Shader>(CavernFloorShaderResource) ?? Shader.Find(CavernFloorShaderName);
+            Shader sh = custom ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             if (sh == null) return null;
-            var mat = new Material(sh) { name = name, enableInstancing = true };
-            var alb = Resources.Load<Texture2D>(albedoPath);
-            var nrm = Resources.Load<Texture2D>(normalPath);
+
+            var mat = new Material(sh) { name = "Mat_KoorSanitizer_StoneFloor", enableInstancing = true };
+            var alb = Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_floor_stone_albedo");
+            var nrm = Resources.Load<Texture2D>("Textures/KharDun/khardun_cavern_floor_stone_normal");
+            var strataAlb = Resources.Load<Texture2D>(KharDunCavernEnclosureController.WallStrataAlbedoResource);
+            var strataNrm = Resources.Load<Texture2D>(KharDunCavernEnclosureController.WallStrataNormalResource);
+            var primaryAlb = alb != null ? alb : strataAlb;
+            var secondaryAlb = strataAlb != null ? strataAlb : alb;
+            var primaryNrm = nrm != null ? nrm : strataNrm;
+            var secondaryNrm = strataNrm != null ? strataNrm : nrm;
+
+            if (primaryAlb != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", primaryAlb);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", primaryAlb);
+                if (mat.HasProperty("_DryStoneMap")) mat.SetTexture("_DryStoneMap", primaryAlb);
+                if (mat.HasProperty("_WetMossMap")) mat.SetTexture("_WetMossMap", primaryAlb);
+            }
+            if (secondaryAlb != null)
+            {
+                if (mat.HasProperty("_RubbleMap")) mat.SetTexture("_RubbleMap", secondaryAlb);
+                if (mat.HasProperty("_ScorchMap")) mat.SetTexture("_ScorchMap", secondaryAlb);
+            }
+            if (primaryNrm != null)
+            {
+                if (mat.HasProperty("_BumpMap"))
+                {
+                    mat.SetTexture("_BumpMap", primaryNrm);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.35f);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                if (mat.HasProperty("_DryStoneNormal")) mat.SetTexture("_DryStoneNormal", primaryNrm);
+                if (mat.HasProperty("_WetMossNormal")) mat.SetTexture("_WetMossNormal", primaryNrm);
+            }
+            if (secondaryNrm != null)
+            {
+                if (mat.HasProperty("_RubbleNormal")) mat.SetTexture("_RubbleNormal", secondaryNrm);
+                if (mat.HasProperty("_ScorchNormal")) mat.SetTexture("_ScorchNormal", secondaryNrm);
+            }
+
+            // Tom levemente elevado para não esmagar para preto em cantos sem luz direta.
+            var tint = new Color(0.90f, 0.92f, 0.96f, 1f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            // CavernFloorAAA multiplica _BaseColor * _CavernTint: mantém _CavernTint branco para não escurecer ao quadrado.
+            if (mat.HasProperty("_CavernTint")) mat.SetColor("_CavernTint", Color.white);
+            if (mat.HasProperty("_CavernAmbientFill")) mat.SetColor("_CavernAmbientFill", new Color(0.045f, 0.050f, 0.065f, 0f));
+            ApplyCommonOpaqueDefaults(mat, 0.32f);
+            return mat;
+        }
+
+        private static Material BuildWallMaterial()
+        {
+            Shader custom = Resources.Load<Shader>(CavernWallShaderResource) ?? Shader.Find(CavernWallShaderName);
+            Shader sh = custom ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (sh == null) return null;
+
+            var mat = new Material(sh) { name = "Mat_KoorSanitizer_WallStrata", enableInstancing = true };
+            var alb = Resources.Load<Texture2D>(KharDunCavernEnclosureController.WallStrataAlbedoResource);
+            var nrm = Resources.Load<Texture2D>(KharDunCavernEnclosureController.WallStrataNormalResource);
+            var emissive = Resources.Load<Texture2D>(KharDunCavernEnclosureController.WallStrataEmissiveResource);
+
             if (alb != null)
             {
                 if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", alb);
@@ -119,13 +185,43 @@ namespace PlanetDiscover.Presentation.Environment
             if (nrm != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", nrm);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.65f);
                 mat.EnableKeyword("_NORMALMAP");
             }
+
+            // Tom levemente elevado para casar com os paredões e evitar cantos apagados.
+            var tint = new Color(0.92f, 0.88f, 0.98f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.34f);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.08f);
+            if (mat.HasProperty("_TriplanarScale")) mat.SetFloat("_TriplanarScale", 0.20f);
+            if (mat.HasProperty("_AmbientFloorColor")) mat.SetColor("_AmbientFloorColor", new Color(0.15f, 0.15f, 0.24f, 1f));
+            if (mat.HasProperty("_FloorAOBaseY")) mat.SetFloat("_FloorAOBaseY", 0.85f);
+            if (mat.HasProperty("_FloorAOHeight")) mat.SetFloat("_FloorAOHeight", 1.95f);
+            if (mat.HasProperty("_FloorAOStrength")) mat.SetFloat("_FloorAOStrength", 0.52f);
+            if (mat.HasProperty("_TopRimColor")) mat.SetColor("_TopRimColor", new Color(0.05f, 0.04f, 0.10f, 1f));
+            if (custom != null && emissive != null && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", emissive);
+                mat.SetColor("_EmissionColor", new Color(0.48f, 0.30f, 0.68f, 1f));
+            }
+            ApplyCommonOpaqueDefaults(mat, 0.28f);
             return mat;
+        }
+
+        private static void ApplyCommonOpaqueDefaults(Material mat, float smoothness)
+        {
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 2f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", Mathf.Min(smoothness, 0.35f));
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+        }
+
+        private static bool IsTriplanarCavernShader(Material m)
+        {
+            if (m == null || m.shader == null) return false;
+            string sn = m.shader.name ?? string.Empty;
+            return sn == CavernWallShaderName || sn == CavernFloorShaderName;
         }
 
         private static bool HasAlbedo(Material m)
@@ -133,6 +229,7 @@ namespace PlanetDiscover.Presentation.Environment
             if (m == null) return false;
             if (m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) return true;
             if (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null) return true;
+            if (m.HasProperty("_DryStoneMap") && m.GetTexture("_DryStoneMap") != null) return true;
             return false;
         }
 
@@ -160,6 +257,24 @@ namespace PlanetDiscover.Presentation.Environment
             if (m == null) return false;
             if (m.IsKeywordEnabled("_EMISSION")) return true;
             if (m.HasProperty("_EmissionMap") && m.GetTexture("_EmissionMap") != null) return true;
+            return false;
+        }
+
+        private static bool ShouldSkipSlot(Material sm, bool isError, bool hasAlbedo, bool isTransparent, bool isEmissive)
+        {
+            if (sm == null) return false;
+            if (isTransparent) return true;
+            if (isError) return false;
+
+            // Preserva qualquer slot já mapeado com albedo ou _EMISSION (incluindo cristal_destino, serpent, água, barreira).
+            if (hasAlbedo || isEmissive) return true;
+
+            string smn = (sm.name ?? string.Empty).ToLowerInvariant();
+            for (int i = 0; i < ProtectedSlotTokens.Length; i++)
+                if (smn.Contains(ProtectedSlotTokens[i])) return true;
+
+            // Preserva acabamentos metálicos intencionais em props multi-material (ex.: anéis/hastes sem textura).
+            if (sm.HasProperty("_Metallic") && sm.GetFloat("_Metallic") >= 0.5f) return true;
             return false;
         }
 
@@ -192,55 +307,88 @@ namespace PlanetDiscover.Presentation.Environment
                 scanned++;
 
                 var mats = mr.sharedMaterials;
-                bool anyBad = false;
-                bool allNull = mats == null || mats.Length == 0;
-                if (!allNull)
+                string path = null;
+                Vector3 boundsSize = default;
+                bool hasBounds = false;
+                Material[] outMats = null;
+                Material chosenReplacement = null;
+                int replacedSlots = 0;
+                FixKind lastKind = FixKind.None;
+                Material probe = null;
+
+                if (mats == null || mats.Length == 0)
+                {
+                    path = PathOf(mr.transform);
+                    boundsSize = mr.bounds.size;
+                    var kind = Classify(path, true, false, false, false, false, boundsSize);
+                    if (kind == FixKind.None) continue;
+
+                    var replacement = kind == FixKind.Floor ? FloorMaterial : WallMaterial;
+                    if (replacement == null) continue;
+
+                    outMats = new[] { replacement };
+                    chosenReplacement = replacement;
+                    replacedSlots = 1;
+                    lastKind = kind;
+                }
+                else
                 {
                     for (int m = 0; m < mats.Length; m++)
                     {
                         var sm = mats[m];
-                        if (sm == null) { anyBad = true; continue; }
-                        if (IsTransparent(sm)) { anyBad = false; break; }
-                        // Slot de cristal (facetas) num prop: não é superfície de cenário.
-                        string smn = (sm.name ?? string.Empty).ToLowerInvariant();
-                        if (smn.Contains("chalcedony") || smn.Contains("crystal") || smn.Contains("cristal") || smn.Contains("facet")) { anyBad = false; break; }
-                        if (IsErrorShader(sm)) { anyBad = true; continue; }
-                        if (!HasAlbedo(sm) && !IsEmissive(sm)) anyBad = true;
+                        bool isNull = sm == null;
+                        bool isError = !isNull && IsErrorShader(sm);
+                        bool hasAlbedo = !isNull && HasAlbedo(sm);
+                        bool isTransparent = !isNull && IsTransparent(sm);
+                        bool isEmissive = !isNull && IsEmissive(sm);
+
+                        if (ShouldSkipSlot(sm, isError, hasAlbedo, isTransparent, isEmissive))
+                            continue;
+
+                        if (path == null) path = PathOf(mr.transform);
+                        if (!hasBounds) { boundsSize = mr.bounds.size; hasBounds = true; }
+
+                        var kind = Classify(path, isNull, isError, hasAlbedo, isTransparent, isEmissive, boundsSize);
+                        if (kind == FixKind.None) continue;
+
+                        var replacement = kind == FixKind.Floor ? FloorMaterial : WallMaterial;
+                        if (replacement == null) continue;
+
+                        if (outMats == null)
+                        {
+                            outMats = new Material[mats.Length];
+                            Array.Copy(mats, outMats, mats.Length);
+                            probe = sm;
+                        }
+                        outMats[m] = replacement;
+                        chosenReplacement = replacement;
+                        replacedSlots++;
+                        lastKind = kind;
                     }
                 }
-                else anyBad = true;
-                if (!anyBad) continue;
 
-                Material probe = null;
-                if (mats != null) for (int m = 0; m < mats.Length; m++) if (mats[m] != null) { probe = mats[m]; break; }
-
-                var kind = Classify(
-                    PathOf(mr.transform),
-                    probe == null,
-                    probe != null && IsErrorShader(probe),
-                    probe != null && HasAlbedo(probe),
-                    probe != null && IsTransparent(probe),
-                    probe != null && IsEmissive(probe),
-                    mr.bounds.size);
-                if (kind == FixKind.None) continue;
-
-                var replacement = kind == FixKind.Floor ? FloorMaterial : WallMaterial;
-                if (replacement == null) continue;
-
-                int slots = mats != null && mats.Length > 0 ? mats.Length : 1;
-                var outMats = new Material[slots];
-                for (int m = 0; m < slots; m++) outMats[m] = replacement;
+                if (outMats == null || replacedSlots == 0) continue;
                 mr.sharedMaterials = outMats;
 
-                var mf = mr.GetComponent<MeshFilter>();
-                if (mf != null && mf.sharedMesh != null)
+                if (!IsTriplanarCavernShader(chosenReplacement))
                 {
-                    EnsureProjectedUvs(mf, fixedMeshes);
-                    ApplyTiling(mr, mf.sharedMesh);
+                    var mf = mr.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                    {
+                        EnsureProjectedUvs(mf, fixedMeshes);
+                        for (int m = 0; m < outMats.Length; m++)
+                        {
+                            bool slotChanged = mats == null || m >= mats.Length || !ReferenceEquals(mats[m], outMats[m]);
+                            if (slotChanged && !IsTriplanarCavernShader(outMats[m]))
+                                ApplyTiling(mr, mf.sharedMesh, m);
+                        }
+                    }
                 }
+
                 fixedCount++;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                Debug.Log($"[KoorTexFix] {kind}: {PathOf(mr.transform)} (mat={(probe != null ? probe.name : "null")}, shader={(probe != null && probe.shader != null ? probe.shader.name : "-")}, size={mr.bounds.size})");
+                int totalSlots = outMats.Length;
+                Debug.Log($"[KoorTexFix] {lastKind}: {path} (slots={replacedSlots}/{totalSlots}, mat={(probe != null ? probe.name : "null")}, shader={(probe != null && probe.shader != null ? probe.shader.name : "-")}, size={boundsSize})");
 #endif
             }
 
@@ -274,10 +422,10 @@ namespace PlanetDiscover.Presentation.Environment
         }
 
         /// <summary>
-        /// Malhas com UV 0..1 (quads/planos/cubos padrão) recebem escala de textura proporcional ao tamanho, para a
-        /// textura não esticar. Malhas com UV já em espaço de mundo (faixa de UV grande) ficam como estão.
+        /// Malhas com UV 0..1 (quads/planos/cubos padrão) recebem escala de textura proporcional ao tamanho apenas no
+        /// slot corrigido, para a textura não esticar nem alterar slots saudáveis do mesmo renderer.
         /// </summary>
-        private static void ApplyTiling(MeshRenderer mr, Mesh mesh)
+        private static void ApplyTiling(MeshRenderer mr, Mesh mesh, int materialIndex)
         {
             if (mesh == null || !mesh.isReadable) return;
             var uv = mesh.uv;
@@ -289,11 +437,12 @@ namespace PlanetDiscover.Presentation.Environment
             Vector3 s = mr.bounds.size;
             float su = Mathf.Max(1f, Mathf.Max(s.x, s.z) / MetersPerTile);
             float sv = Mathf.Max(1f, (s.y > 0.35f * Mathf.Max(s.x, s.z) ? s.y : Mathf.Min(s.x, s.z)) / MetersPerTile);
-            mr.GetPropertyBlock(Block);
+            Block.Clear();
+            mr.GetPropertyBlock(Block, materialIndex);
             var st = new Vector4(su, sv, 0f, 0f);
             Block.SetVector("_BaseMap_ST", st);
             Block.SetVector("_MainTex_ST", st);
-            mr.SetPropertyBlock(Block);
+            mr.SetPropertyBlock(Block, materialIndex);
         }
     }
 }

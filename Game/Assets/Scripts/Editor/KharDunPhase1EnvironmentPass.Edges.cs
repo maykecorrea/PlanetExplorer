@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PlanetDiscover.Core.Story;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -18,10 +19,10 @@ namespace PlanetDiscover.EditorTools
             public bool StraightWall;
             public float Advance = 0.78f;
             /// <summary>Maior largura/profundidade (m) de uma peça. Os modelos de penhasco são achatados: escalar só pela
-            /// altura gerava blocos de 50–75 m que invadiam o mapa e sombreavam o deserto inteiro. Acima disso a peça é
-            /// esticada só em Y (até <see cref="MaxYStretch"/>).</summary>
+            /// altura gerava blocos de 50–75 m que invadiam o mapa e sombreavam o deserto inteiro. Acima disso a peça
+            /// preserva proporções naturais de rocha (esticamento em Y limitado a <see cref="MaxYStretch"/>).</summary>
             public float MaxFootprint = 12f;
-            public float MaxYStretch = 2.2f;
+            public float MaxYStretch = 1.15f;
         }
 
         private struct EdgeSide
@@ -53,6 +54,36 @@ namespace PlanetDiscover.EditorTools
         private static readonly Color TintEntrance = new Color(0.62f, 0.62f, 0.66f);
         private static readonly Color TintCave = new Color(0.52f, 0.57f, 0.67f);
         private static readonly Color TintCaveDeep = new Color(0.44f, 0.48f, 0.57f);
+        private static readonly Color CaveCeilingColor = new Color(0.045f, 0.048f, 0.072f, 1f);
+
+        private static void GetGridWorldBounds(SceneCtx ctx, out float minX, out float maxX, out float minZ, out float maxZ)
+        {
+            if (ctx.Kind == Cenario.C)
+            {
+                minX = KharDunCenarioCGridData.WorldOriginX;
+                minZ = KharDunCenarioCGridData.WorldOriginZ;
+                float widthMeters = Mathf.Max(ctx.Wm, KharDunCenarioCGridData.Width * KharDunCenarioCGridData.TileSizeMeters);
+                float heightMeters = Mathf.Max(ctx.Hm, KharDunCenarioCGridData.Height * KharDunCenarioCGridData.TileSizeMeters);
+                maxX = minX + widthMeters;
+                maxZ = minZ + heightMeters;
+                return;
+            }
+
+            minX = 0f;
+            minZ = 0f;
+            maxX = ctx.Wm;
+            maxZ = ctx.Hm;
+        }
+
+        private static float EdgeGroundY(SceneCtx ctx, float wx, float wz, float minX, float maxX, float minZ, float maxZ)
+        {
+            if (ctx.GroundOverride != null || ctx.Kind != Cenario.C)
+                return ctx.RingGroundY(wx, wz);
+            float dx = Mathf.Max(0f, Mathf.Max(minX - wx, wx - maxX));
+            float dz = Mathf.Max(0f, Mathf.Max(minZ - wz, wz - maxZ));
+            float d = Mathf.Sqrt(dx * dx + dz * dz);
+            return -0.06f + 0.02f * d;
+        }
 
         private static void BuildEdges(SceneCtx ctx, Transform parent, List<Renderer> outRenderers)
         {
@@ -73,20 +104,21 @@ namespace PlanetDiscover.EditorTools
                     new RingSpec { OffsetMin = 22f, OffsetMax = 30f, HeightMin = 18f, HeightMax = 28f, Shadows = false, Advance = 0.7f, MaxFootprint = 22f }
                 };
 
-            Vector3 center = new Vector3(ctx.Wm * 0.5f, 0f, ctx.Hm * 0.5f);
+            GetGridWorldBounds(ctx, out float minX, out float maxX, out float minZ, out float maxZ);
+            Vector3 center = new Vector3((minX + maxX) * 0.5f, 0f, (minZ + maxZ) * 0.5f);
             for (int r = 0; r < rings.Length; r++)
             {
                 RingSpec ring = rings[r];
                 float o = (ring.OffsetMin + ring.OffsetMax) * 0.5f;
                 // Nenhuma peça do anel pode entrar no retângulo do grid + a folga mínima do anel.
                 float inset = ring.StraightWall ? 0.05f : Mathf.Max(0.5f, ring.OffsetMin * 0.6f);
-                Rect keepOut = Rect.MinMaxRect(-inset, -inset, ctx.Wm + inset, ctx.Hm + inset);
+                Rect keepOut = Rect.MinMaxRect(minX - inset, minZ - inset, maxX + inset, maxZ + inset);
                 EdgeSide[] sides =
                 {
-                    new EdgeSide(new Vector3(-o, 0f, -o), new Vector3(ctx.Wm + o, 0f, -o), Vector3.back),
-                    new EdgeSide(new Vector3(ctx.Wm + o, 0f, ctx.Hm + o), new Vector3(-o, 0f, ctx.Hm + o), Vector3.forward),
-                    new EdgeSide(new Vector3(-o, 0f, ctx.Hm + o), new Vector3(-o, 0f, -o), Vector3.left),
-                    new EdgeSide(new Vector3(ctx.Wm + o, 0f, -o), new Vector3(ctx.Wm + o, 0f, ctx.Hm + o), Vector3.right)
+                    new EdgeSide(new Vector3(minX - o, 0f, minZ - o), new Vector3(maxX + o, 0f, minZ - o), Vector3.back),
+                    new EdgeSide(new Vector3(maxX + o, 0f, maxZ + o), new Vector3(minX - o, 0f, maxZ + o), Vector3.forward),
+                    new EdgeSide(new Vector3(minX - o, 0f, maxZ + o), new Vector3(minX - o, 0f, minZ - o), Vector3.left),
+                    new EdgeSide(new Vector3(maxX + o, 0f, minZ - o), new Vector3(maxX + o, 0f, maxZ + o), Vector3.right)
                 };
 
                 foreach (EdgeSide side in sides)
@@ -110,7 +142,7 @@ namespace PlanetDiscover.EditorTools
                             float dArch = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(ctx.ArchPos.x, ctx.ArchPos.z));
                             h *= Mathf.Lerp(1.35f, 1f, Smooth01((dArch - 15f) / 30f));
                         }
-                        p.y = ctx.RingGroundY(p.x, p.z) - (0.35f + h * 0.04f);
+                        p.y = EdgeGroundY(ctx, p.x, p.z, minX, maxX, minZ, maxZ) - (0.35f + h * 0.04f);
 
                         EdgePick pick = PickEdgeAsset(ctx, p, ring.StraightWall, rng);
                         Material mat = EdgeMaterial(pick.Asset, pick.TintKey, pick.Tint);
@@ -123,14 +155,14 @@ namespace PlanetDiscover.EditorTools
                 // Cantos: fecham a quina do retângulo.
                 Vector3[] corners =
                 {
-                    new Vector3(-o, 0f, -o), new Vector3(ctx.Wm + o, 0f, -o),
-                    new Vector3(-o, 0f, ctx.Hm + o), new Vector3(ctx.Wm + o, 0f, ctx.Hm + o)
+                    new Vector3(minX - o, 0f, minZ - o), new Vector3(maxX + o, 0f, minZ - o),
+                    new Vector3(minX - o, 0f, maxZ + o), new Vector3(maxX + o, 0f, maxZ + o)
                 };
                 foreach (Vector3 cpos in corners)
                 {
                     Vector3 p = cpos;
                     float h = ring.HeightMax * 1.1f;
-                    p.y = ctx.RingGroundY(p.x, p.z) - (0.35f + h * 0.04f);
+                    p.y = EdgeGroundY(ctx, p.x, p.z, minX, maxX, minZ, maxZ) - (0.35f + h * 0.04f);
                     Vector3 inward = center - p;
                     inward.y = 0f;
                     EdgePick pick = PickEdgeAsset(ctx, p, false, rng);
@@ -262,7 +294,7 @@ namespace PlanetDiscover.EditorTools
                 if (maxFootprint > 0f && horiz * s > maxFootprint)
                 {
                     s = maxFootprint / horiz;
-                    sy = Mathf.Min(height / b0.size.y, s * Mathf.Max(1f, maxYStretch));
+                    sy = Mathf.Min(height / b0.size.y, s * Mathf.Clamp(maxYStretch, 1f, 1.15f));
                 }
                 inst.transform.localScale = Vector3.Scale(inst.transform.localScale, new Vector3(s, sy, s));
             }
@@ -340,22 +372,36 @@ namespace PlanetDiscover.EditorTools
         private static void BuildCaveCeiling(SceneCtx ctx, Transform parent)
         {
             const float margin = 40f;
-            const float y = 30f; // acima da câmera tática (zoom máximo 40 m a 38° ≈ 25 m de altura)
-            float xa = -margin, xb = ctx.Wm + margin, za = -margin, zb = ctx.Hm + margin;
+            const float y = 48f; // bem acima da câmera tática e dos paredões externos
+            GetGridWorldBounds(ctx, out float minX, out float maxX, out float minZ, out float maxZ);
+            float xa = minX - margin, xb = maxX + margin, za = minZ - margin, zb = maxZ + margin;
+
+            // Apenas uma aba perimetral fora do retângulo jogável: evita quad preto chapado voltado para baixo
+            // diretamente sobre salas caminháveis e acompanha WorldOriginX/Z + dimensões reais do grid.
+            var verts = new List<Vector3>(16);
+            var normals = new List<Vector3>(16);
+            var uvs = new List<Vector2>(16);
+            var colors = new List<Color>(16);
+            var tris = new List<int>(24);
+            AddCeilingQuad(verts, normals, uvs, colors, tris, xa, xb, za, minZ, y, xa, xb, za, zb); // sul
+            AddCeilingQuad(verts, normals, uvs, colors, tris, xa, xb, maxZ, zb, y, xa, xb, za, zb); // norte
+            AddCeilingQuad(verts, normals, uvs, colors, tris, xa, minX, minZ, maxZ, y, xa, xb, za, zb); // oeste
+            AddCeilingQuad(verts, normals, uvs, colors, tris, maxX, xb, minZ, maxZ, y, xa, xb, za, zb); // leste
+
             var mesh = new Mesh { name = $"EnvFase1_CaveCeiling_{ctx.Kind}" };
-            mesh.SetVertices(new List<Vector3> { new Vector3(xa, y, za), new Vector3(xb, y, za), new Vector3(xb, y, zb), new Vector3(xa, y, zb) });
-            mesh.SetNormals(new List<Vector3> { Vector3.down, Vector3.down, Vector3.down, Vector3.down });
-            mesh.SetUVs(0, new List<Vector2> { Vector2.zero, Vector2.right, Vector2.one, Vector2.up });
-            mesh.SetColors(new List<Color> { Color.white, Color.white, Color.white, Color.white });
-            mesh.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0); // ordem horária vista de baixo = face para baixo
+            mesh.SetVertices(verts);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(tris, 0);
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             mesh = PersistMesh(mesh, $"{MeshDir}/EnvFase1_CaveCeiling_{ctx.Kind}.asset");
 
-            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
-            var mat = GetOrCreateMaterial("Mat_EnvF1_CaveCeiling", unlit, m =>
+            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit");
+            var mat = GetOrCreateMaterial("Mat_EnvF1_CaveCeiling", shader, m =>
             {
-                m.SetColor("_BaseColor", new Color(0.012f, 0.014f, 0.020f));
+                m.SetColor("_BaseColor", CaveCeilingColor);
             });
 
             var go = new GameObject("EnvF1_TetoEscuroDaCaverna");
@@ -366,6 +412,38 @@ namespace PlanetDiscover.EditorTools
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
             GameObjectUtility.SetStaticEditorFlags(go, EnvStaticFlags);
+        }
+
+        private static void AddCeilingQuad(
+            List<Vector3> verts, List<Vector3> normals, List<Vector2> uvs, List<Color> colors, List<int> tris,
+            float x0, float x1, float z0, float z1, float y, float xa, float xb, float za, float zb)
+        {
+            if (x1 <= x0 || z1 <= z0) return;
+            float spanX = Mathf.Max(0.001f, xb - xa);
+            float spanZ = Mathf.Max(0.001f, zb - za);
+            int b = verts.Count;
+            verts.Add(new Vector3(x0, y, z0));
+            verts.Add(new Vector3(x1, y, z0));
+            verts.Add(new Vector3(x1, y, z1));
+            verts.Add(new Vector3(x0, y, z1));
+            normals.Add(Vector3.down);
+            normals.Add(Vector3.down);
+            normals.Add(Vector3.down);
+            normals.Add(Vector3.down);
+            uvs.Add(new Vector2((x0 - xa) / spanX, (z0 - za) / spanZ));
+            uvs.Add(new Vector2((x1 - xa) / spanX, (z0 - za) / spanZ));
+            uvs.Add(new Vector2((x1 - xa) / spanX, (z1 - za) / spanZ));
+            uvs.Add(new Vector2((x0 - xa) / spanX, (z1 - za) / spanZ));
+            colors.Add(Color.white);
+            colors.Add(Color.white);
+            colors.Add(Color.white);
+            colors.Add(Color.white);
+            tris.Add(b);
+            tris.Add(b + 1);
+            tris.Add(b + 2);
+            tris.Add(b);
+            tris.Add(b + 2);
+            tris.Add(b + 3); // ordem horária vista de baixo = face para baixo
         }
     }
 }

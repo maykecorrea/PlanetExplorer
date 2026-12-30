@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PlanetDiscover.Core.Story
 {
@@ -33,6 +34,9 @@ namespace PlanetDiscover.Core.Story
         public const float SocketBlendOuterRadiusMeters = 8.6f;
 
         public const float MaxCavernFloorDelta = 0.275f;
+        public const float CavernSocketInnerRadiusMeters = 0.9f;
+        public const float CavernSocketOuterRadiusMeters = 2.8f;
+        public const float CavernSocketMinReliefFactor = 0.15f;
 
         private const int SeedA = 4109;
         private const int SeedB = 7331;
@@ -432,6 +436,112 @@ namespace PlanetDiscover.Core.Story
             }
 
             return baseY + Clamp(delta, -MaxCavernFloorDelta, MaxCavernFloorDelta);
+        }
+
+        // ------------------------------------------------------------------ Cavernas B & C: suavização junto a sockets
+
+        public static float ComputeSocketFlattenFactor(
+            float wx,
+            float wz,
+            KharDunCenarioBGridData grid,
+            float innerRadiusMeters = CavernSocketInnerRadiusMeters,
+            float outerRadiusMeters = CavernSocketOuterRadiusMeters,
+            float minFactor = CavernSocketMinReliefFactor)
+        {
+            if (!IsFinite(wx) || !IsFinite(wz) || grid == null || grid.Sockets == null || grid.Sockets.Count == 0)
+                return 1f;
+
+            float minDistSq = float.PositiveInfinity;
+            for (int i = 0; i < grid.Sockets.Count; i++)
+            {
+                var s = grid.Sockets[i];
+                if (s == null) continue;
+                float sx = KharDunCenarioBGridData.GridToWorldX(s.GridX);
+                float sz = KharDunCenarioBGridData.GridToWorldZ(s.GridY);
+                float dx = wx - sx;
+                float dz = wz - sz;
+                float d2 = dx * dx + dz * dz;
+                if (IsFinite(d2) && d2 < minDistSq) minDistSq = d2;
+            }
+
+            return float.IsInfinity(minDistSq)
+                ? 1f
+                : EvaluateSocketFlattenFactor((float)Math.Sqrt(minDistSq), innerRadiusMeters, outerRadiusMeters, minFactor);
+        }
+
+        public static float ComputeSocketFlattenFactor(
+            float wx,
+            float wz,
+            KharDunCenarioCGridData grid,
+            float innerRadiusMeters = CavernSocketInnerRadiusMeters,
+            float outerRadiusMeters = CavernSocketOuterRadiusMeters,
+            float minFactor = CavernSocketMinReliefFactor)
+        {
+            if (!IsFinite(wx) || !IsFinite(wz) || grid == null || grid.Sockets == null || grid.Sockets.Count == 0)
+                return 1f;
+
+            float minDistSq = float.PositiveInfinity;
+            for (int i = 0; i < grid.Sockets.Count; i++)
+            {
+                var s = grid.Sockets[i];
+                if (s == null) continue;
+                float sx = KharDunCenarioCGridData.GridToWorldX(s.GridX);
+                float sz = KharDunCenarioCGridData.GridToWorldZ(s.GridY);
+                float dx = wx - sx;
+                float dz = wz - sz;
+                float d2 = dx * dx + dz * dz;
+                if (IsFinite(d2) && d2 < minDistSq) minDistSq = d2;
+            }
+
+            return float.IsInfinity(minDistSq)
+                ? 1f
+                : EvaluateSocketFlattenFactor((float)Math.Sqrt(minDistSq), innerRadiusMeters, outerRadiusMeters, minFactor);
+        }
+
+        public static float ComputeSocketFlattenFactor(
+            float wx,
+            float wz,
+            IReadOnlyList<(float x, float z)> socketPositionsXZ,
+            float innerRadiusMeters = CavernSocketInnerRadiusMeters,
+            float outerRadiusMeters = CavernSocketOuterRadiusMeters,
+            float minFactor = CavernSocketMinReliefFactor)
+        {
+            if (!IsFinite(wx) || !IsFinite(wz) || socketPositionsXZ == null || socketPositionsXZ.Count == 0)
+                return 1f;
+
+            float minDistSq = float.PositiveInfinity;
+            for (int i = 0; i < socketPositionsXZ.Count; i++)
+            {
+                var p = socketPositionsXZ[i];
+                if (!IsFinite(p.x) || !IsFinite(p.z)) continue;
+                float dx = wx - p.x;
+                float dz = wz - p.z;
+                float d2 = dx * dx + dz * dz;
+                if (IsFinite(d2) && d2 < minDistSq) minDistSq = d2;
+            }
+
+            return float.IsInfinity(minDistSq)
+                ? 1f
+                : EvaluateSocketFlattenFactor((float)Math.Sqrt(minDistSq), innerRadiusMeters, outerRadiusMeters, minFactor);
+        }
+
+        private static float EvaluateSocketFlattenFactor(
+            float minDistMeters,
+            float innerRadiusMeters,
+            float outerRadiusMeters,
+            float minFactor)
+        {
+            if (!IsFinite(minDistMeters)) return 1f;
+
+            float safeInner = IsFinite(innerRadiusMeters) ? Math.Max(0f, innerRadiusMeters) : CavernSocketInnerRadiusMeters;
+            float safeOuter = IsFinite(outerRadiusMeters) ? Math.Max(safeInner, outerRadiusMeters) : Math.Max(safeInner, CavernSocketOuterRadiusMeters);
+            float safeMin = Clamp01(IsFinite(minFactor) ? minFactor : CavernSocketMinReliefFactor);
+
+            if (minDistMeters >= safeOuter) return 1f;
+            if (minDistMeters <= safeInner) return safeMin;
+            float span = safeOuter - safeInner;
+            if (span <= 1e-6f) return 1f;
+            return Lerp(safeMin, 1f, (minDistMeters - safeInner) / span);
         }
 
         // ------------------------------------------------------------------ Cavernas B & C: 4 camadas de piso
