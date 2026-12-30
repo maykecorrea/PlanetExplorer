@@ -1,6 +1,6 @@
 /* ============================================================================
  * PLANET DISCOVER — BLACK HOLE SINGULARITY & MAGNETIC STORM OVERLAY (AAA USS)
- * Camada full-screen (picking-mode: ignore) reativa a:
+ * Camada full-screen (ignore em C#) reativa a:
  *  - Tempestades Magnéticas Planetárias e Solares (bordas elétricas ciano/ouro)
  *  - Poço Gravitacional & Horizonte de Eventos de Buracos Negros (lenteamento
  *    violeta/carmesim + alerta pulsante "FUGA APENAS POR DOBRA ESPACIAL [TAB]")
@@ -93,7 +93,7 @@
 /* Card de Emergência de Singularidade no Topo-Centro (Fuga apenas com Dobra [TAB]) */
 .bh-escape-banner-wrap {
     position: absolute;
-    top: 108px;
+    top: 178px;
     left: 0;
     right: 0;
     align-items: center;

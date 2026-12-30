@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Characters;
@@ -228,12 +229,55 @@ namespace PlanetDiscover.Backend
         public void WriteRawSlotFromCloud(string slotName, string rawContent)
         {
             if (string.IsNullOrEmpty(slotName) || rawContent == null) return;
-            Directory.CreateDirectory(_baseDirectory);
-            string path = GetPath(slotName);
-            string tmp = path + ".tmp";
-            File.WriteAllText(tmp, rawContent);
+            WriteFileAtomically(GetPath(slotName), rawContent);
+        }
+
+        private static void WriteFileAtomically(string path, string content)
+        {
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, content);
+                if (File.Exists(path))
+                {
+                    try
+                    {
+                        File.Replace(tmp, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                    }
+                    catch (PlatformNotSupportedException)
+                    {
+                        ReplaceViaMoveFallback(tmp, path);
+                    }
+                    catch (IOException)
+                    {
+                        ReplaceViaMoveFallback(tmp, path);
+                    }
+                }
+                else
+                {
+                    File.Move(tmp, path);
+                }
+            }
+            finally
+            {
+                if (File.Exists(tmp))
+                {
+                    try { File.Delete(tmp); } catch { /* ignore cleanup failure */ }
+                }
+            }
+        }
+
+        private static void ReplaceViaMoveFallback(string tmp, string path)
+        {
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_0_OR_GREATER
+            File.Move(tmp, path, overwrite: true);
+#else
             if (File.Exists(path)) File.Delete(path);
             File.Move(tmp, path);
+#endif
         }
 
         /// <summary>Apaga o slot local SEM disparar SlotDeleted (apagado em outro PC).</summary>
@@ -327,11 +371,11 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>Retorna o slot manual (1..4) pertencente à campanha informada, ou 0 se nenhum corresponder.</summary>
-        public int FindManualSlotForCampaign(string campaignId)
+        public int FindManualSlotForCampaign(string campaignId, string accountIdHint = null)
         {
             string clean = SanitizeCampaignId(campaignId);
             if (string.IsNullOrEmpty(clean)) return 0;
-            var summaries = GetAllSlotSummaries();
+            var summaries = GetAllSlotSummaries(accountIdHint);
             for (int i = 0; i < summaries.Length; i++)
             {
                 if (summaries[i] != null && summaries[i].Exists &&
@@ -347,11 +391,11 @@ namespace PlanetDiscover.Backend
         /// Retorna o slot manual (1..4) mais recentemente salvo pertencente à campanha informada (último save spot do jogador),
         /// ou 0 se nenhum slot pertencer a essa campanha.
         /// </summary>
-        public int FindMostRecentManualSlotForCampaign(string campaignId)
+        public int FindMostRecentManualSlotForCampaign(string campaignId, string accountIdHint = null)
         {
             string clean = SanitizeCampaignId(campaignId);
             if (string.IsNullOrEmpty(clean)) return 0;
-            var summaries = GetAllSlotSummaries();
+            var summaries = GetAllSlotSummaries(accountIdHint);
             int bestSlot = 0;
             string bestIso = "";
             for (int i = 0; i < summaries.Length; i++)
@@ -361,7 +405,7 @@ namespace PlanetDiscover.Backend
                 if (!string.Equals(SanitizeCampaignId(s.CampaignId), clean, StringComparison.OrdinalIgnoreCase))
                     continue;
                 string iso = s.SavedAtIso ?? "";
-                if (bestSlot == 0 || string.CompareOrdinal(iso, bestIso) > 0)
+                if (bestSlot == 0 || CompareSavedTimestamps(iso, bestIso) > 0)
                 {
                     bestSlot = s.SlotIndex;
                     bestIso = iso;
@@ -374,12 +418,12 @@ namespace PlanetDiscover.Backend
         /// Verifica se um slot manual pertence à campanha atual (ou está vazio), impedindo que um auto-checkpoint
         /// sobrescreva o save de outra campanha!
         /// </summary>
-        public bool IsManualSlotOwnedByOrEmpty(int slotIndex, string campaignId)
+        public bool IsManualSlotOwnedByOrEmpty(int slotIndex, string campaignId, string accountIdHint = null)
         {
             if (slotIndex < 1 || slotIndex > TotalManualSaveSlots) return false;
             string slotName = GetManualSlotName(slotIndex);
             if (!Exists(slotName)) return true;
-            if (!TryReadSlotMetadata(slotName, out var meta)) return false;
+            if (!TryReadSlotMetadata(slotName, out var meta, accountIdHint)) return false;
             string cleanExpected = SanitizeCampaignId(campaignId);
             string cleanSlot = SanitizeCampaignId(meta.CampaignId);
             return !string.IsNullOrEmpty(cleanExpected)
@@ -445,10 +489,10 @@ namespace PlanetDiscover.Backend
         /// Verifica se existe <c>boss_autocheckpoint.json</c> pertencente EXCLUSIVAMENTE à campanha informada,
         /// impedindo que um novo jogo ou outra campanha puxe o checkpoint do Colosso de outro save!
         /// </summary>
-        public bool HasBossEntryAutoCheckpointForCampaign(string expectedCampaignId, bool allowLegacyUnbound = false)
+        public bool HasBossEntryAutoCheckpointForCampaign(string expectedCampaignId, bool allowLegacyUnbound = false, string accountIdHint = null)
         {
             if (!Exists(BossAutoCheckpointSlotName)) return false;
-            if (!TryReadSlotMetadata(BossAutoCheckpointSlotName, out var meta)) return false;
+            if (!TryReadSlotMetadata(BossAutoCheckpointSlotName, out var meta, accountIdHint)) return false;
             string cleanExpected = SanitizeCampaignId(expectedCampaignId);
             string cleanFound = SanitizeCampaignId(meta.CampaignId);
             if (string.IsNullOrEmpty(cleanFound))
@@ -460,7 +504,7 @@ namespace PlanetDiscover.Backend
         public bool TryLoadBossEntryAutoCheckpointForCampaign(GameSession session, string expectedCampaignId, bool allowLegacyUnbound = false)
         {
             if (session == null) return false;
-            if (!HasBossEntryAutoCheckpointForCampaign(expectedCampaignId, allowLegacyUnbound))
+            if (!HasBossEntryAutoCheckpointForCampaign(expectedCampaignId, allowLegacyUnbound, session.ActiveAccountId))
                 return false;
             return Load(session, BossAutoCheckpointSlotName);
         }
@@ -521,13 +565,47 @@ namespace PlanetDiscover.Backend
             }
             if (raw.StartsWith("CHK1:", StringComparison.Ordinal))
             {
-                string acc = string.IsNullOrWhiteSpace(accountIdHint) ? "DEFAULT_ACC" : accountIdHint;
-                if (!CryptoVault.VerifyAndDecryptPayload(raw.Substring(5).Trim(), out string unwrapped, acc) || string.IsNullOrEmpty(unwrapped))
-                    return null;
-                string[] parts = unwrapped.Split(new[] { '|' }, 4);
-                return parts.Length == 4 ? parts[3] : null;
+                string trimmedEnv = raw.Substring(5).Trim();
+                string primaryAcc = string.IsNullOrWhiteSpace(accountIdHint) ? "DEFAULT_ACC" : accountIdHint.Trim();
+                if (CryptoVault.VerifyAndDecryptPayload(trimmedEnv, out string unwrapped, primaryAcc) && !string.IsNullOrEmpty(unwrapped))
+                {
+                    string[] parts = unwrapped.Split(new[] { '|' }, 4);
+                    return parts.Length == 4 ? parts[3] : null;
+                }
+                if (string.IsNullOrWhiteSpace(accountIdHint) && VpsAccountBackend.ActiveBackend != null)
+                {
+                    string activeAcc = VpsAccountBackend.ActiveBackend.ActiveRemoteAccountId;
+                    if (!string.IsNullOrWhiteSpace(activeAcc)
+                        && !string.Equals(activeAcc.Trim(), primaryAcc, StringComparison.Ordinal)
+                        && CryptoVault.VerifyAndDecryptPayload(trimmedEnv, out string activeUnwrapped, activeAcc.Trim())
+                        && !string.IsNullOrEmpty(activeUnwrapped))
+                    {
+                        string[] parts = activeUnwrapped.Split(new[] { '|' }, 4);
+                        return parts.Length == 4 ? parts[3] : null;
+                    }
+                }
+                return null;
             }
             return raw;
+        }
+
+        private static bool TryParseSavedAtUtc(string iso, out DateTime utc)
+        {
+            utc = DateTime.MinValue;
+            if (string.IsNullOrWhiteSpace(iso)) return false;
+            return DateTime.TryParse(
+                iso.Trim(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                out utc);
+        }
+
+        private static int CompareSavedTimestamps(string isoA, string isoB)
+        {
+            bool okA = TryParseSavedAtUtc(isoA, out DateTime dtA);
+            bool okB = TryParseSavedAtUtc(isoB, out DateTime dtB);
+            if (okA && okB) return dtA.CompareTo(dtB);
+            return string.CompareOrdinal(isoA ?? "", isoB ?? "");
         }
 
         private static void PopulateSummaryFromSnapshot(SaveSlotSummary summary, GameSaveSnapshot snap)
@@ -591,13 +669,13 @@ namespace PlanetDiscover.Backend
             }
         }
 
-        public SaveSlotSummary[] GetAllSlotSummaries()
+        public SaveSlotSummary[] GetAllSlotSummaries(string accountIdHint = null)
         {
             var result = new SaveSlotSummary[TotalManualSaveSlots];
             for (int i = 1; i <= TotalManualSaveSlots; i++)
             {
                 string slotName = GetManualSlotName(i);
-                TryReadSlotMetadata(slotName, out var summary);
+                TryReadSlotMetadata(slotName, out var summary, accountIdHint);
                 summary.SlotIndex = i;
                 summary.SlotName = slotName;
                 result[i - 1] = summary;
@@ -629,7 +707,7 @@ namespace PlanetDiscover.Backend
                     continue;
                 string iso = summary.SavedAtIso ?? "";
                 DateTime writeUtc = File.GetLastWriteTimeUtc(GetPath(slotName));
-                int isoCmp = string.CompareOrdinal(iso, bestIso);
+                int isoCmp = CompareSavedTimestamps(iso, bestIso);
                 if (bestSummary == null || isoCmp > 0 || (isoCmp == 0 && writeUtc >= bestWriteUtc))
                 {
                     bestIso = iso;
@@ -652,16 +730,37 @@ namespace PlanetDiscover.Backend
                             continue;
                         string iso = cpSummary.SavedAtIso ?? "";
                         DateTime writeUtc = File.GetLastWriteTimeUtc(file);
-                        int isoCmp = string.CompareOrdinal(iso, bestIso);
+                        int isoCmp = CompareSavedTimestamps(iso, bestIso);
                         bool sameCampaignAsBest = bestSummary != null
                             && !string.IsNullOrWhiteSpace(bestSummary.CampaignId)
                             && string.Equals(SanitizeCampaignId(bestSummary.CampaignId), SanitizeCampaignId(cpSummary.CampaignId), StringComparison.OrdinalIgnoreCase);
 
-                        // Mesmo segundo & mesma campanha -> preserva o slot manual visível (save_slot_X).
-                        // Timestamp ISO mais novo ou outra campanha gravada mais tarde no mesmo segundo -> cp_* vence!
-                        bool isNewer = bestSummary == null
-                            || isoCmp > 0
-                            || (isoCmp == 0 && !sameCampaignAsBest && writeUtc > bestWriteUtc);
+                        bool isNewer;
+                        if (bestSummary == null)
+                        {
+                            isNewer = true;
+                        }
+                        else if (sameCampaignAsBest)
+                        {
+                            // Preserva o slot manual visível quando o auto-checkpoint pertence ao mesmo disparo de ActivateAndPersistCheckpoint.
+                            bool sameCheckpointBurst = false;
+                            if (TryParseSavedAtUtc(bestIso, out DateTime bestDt) && TryParseSavedAtUtc(iso, out DateTime cpDt))
+                            {
+                                double deltaMs = (cpDt - bestDt).TotalMilliseconds;
+                                sameCheckpointBurst = deltaMs >= 0.0 && deltaMs <= 1000.0
+                                    && string.Equals(bestSummary.LocationLabel ?? "", cpSummary.LocationLabel ?? "", StringComparison.Ordinal)
+                                    && string.Equals(bestSummary.ActiveSceneName ?? "", cpSummary.ActiveSceneName ?? "", StringComparison.Ordinal);
+                            }
+                            else if (isoCmp == 0)
+                            {
+                                sameCheckpointBurst = true;
+                            }
+                            isNewer = !sameCheckpointBurst && (isoCmp > 0 || (isoCmp == 0 && writeUtc > bestWriteUtc));
+                        }
+                        else
+                        {
+                            isNewer = isoCmp > 0 || (isoCmp == 0 && writeUtc > bestWriteUtc);
+                        }
                         if (isNewer)
                         {
                             bestIso = iso;
@@ -690,6 +789,7 @@ namespace PlanetDiscover.Backend
 
         public string SerializeToJson(GameSession session)
         {
+            if (session == null) throw new ArgumentNullException(nameof(session));
             var snap = new GameSaveSnapshot
             {
                 Version = 8,
@@ -697,7 +797,7 @@ namespace PlanetDiscover.Backend
                 AccountId = session.ActiveAccountId ?? "",
                 ActiveSaveSlot = session.ActiveSaveSlot,
                 ActiveSceneName = session.CurrentSaveSceneName ?? "",
-                SavedAtIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                SavedAtIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
                 LocationLabel = string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
                     ? (session.ActivePlanet != null ? session.ActivePlanet.Name : "Khar-Dûn")
                     : session.CurrentSaveLocationLabel,
@@ -748,9 +848,9 @@ namespace PlanetDiscover.Backend
                 HabitatDiscovery = session.HabitatDiscovery != null ? session.HabitatDiscovery.Clone() : new HabitatDiscoveryProgress(),
                 CrystalDust = session.CrystalDust,
                 PvPProfile = session.PvPProfile,
-                Squad = new List<CombatUnitState>(session.PlayerSquad),
-                ReserveSquad = new List<CombatUnitState>(session.ReserveSquad),
-                PartyVitalsAtSave = ConsumableAndFoodRules.CapturePartyVitals(session.PlayerSquad),
+                Squad = session.PlayerSquad != null ? new List<CombatUnitState>(session.PlayerSquad) : new List<CombatUnitState>(),
+                ReserveSquad = session.ReserveSquad != null ? new List<CombatUnitState>(session.ReserveSquad) : new List<CombatUnitState>(),
+                PartyVitalsAtSave = session.PlayerSquad != null ? ConsumableAndFoodRules.CapturePartyVitals(session.PlayerSquad) : new List<PartyVitalSnapshot>(),
                 LastCheckpointSocketName = session.LastCheckpointSocketName,
                 AutoSavedFirstEntryPlanets = session.AutoSavedFirstEntryPlanets != null
                     ? new List<string>(session.AutoSavedFirstEntryPlanets)
@@ -778,8 +878,8 @@ namespace PlanetDiscover.Backend
                     ? new List<string>(session.StarMapSecretDiscoveries)
                     : new List<string>(),
                 PreferredWavePreset = string.IsNullOrWhiteSpace(session.PreferredWavePreset) ? "Balanced" : session.PreferredWavePreset,
-                ActiveEvent = session.Events.CurrentEvent,
-                HasActiveEvent = session.Events.CurrentEvent != null,
+                ActiveEvent = session.Events != null ? session.Events.CurrentEvent : null,
+                HasActiveEvent = session.Events != null && session.Events.CurrentEvent != null,
                 HasAutoSavedSpaceEntry = session.HasAutoSavedSpaceEntry,
                 HasSavedGameMode = true,
                 SavedGameMode = (int)session.CurrentMode,
@@ -834,25 +934,34 @@ namespace PlanetDiscover.Backend
                 }
             }
 
-            foreach (var kv in session.PlanetGrids)
+            if (session.PlanetGrids != null)
             {
-                var exported = kv.Value.ExportModifiedChunks();
-                if (exported.Count == 0) continue;
-
-                var pDto = new SerializedPlanetGridDto { PlanetId = kv.Key };
-                foreach (var c in exported)
+                foreach (var kv in session.PlanetGrids)
                 {
-                    pDto.ModifiedChunks.Add(new SerializedChunkDto
+                    if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                    var exported = kv.Value.ExportModifiedChunks();
+                    if (exported == null || exported.Count == 0) continue;
+
+                    var pDto = new SerializedPlanetGridDto { PlanetId = kv.Key };
+                    foreach (var c in exported)
                     {
-                        ChunkKey = c.Key,
-                        Cells = c.Value
-                    });
+                        if (string.IsNullOrEmpty(c.Key) || c.Value == null) continue;
+                        pDto.ModifiedChunks.Add(new SerializedChunkDto
+                        {
+                            ChunkKey = c.Key,
+                            Cells = c.Value
+                        });
+                    }
+                    if (pDto.ModifiedChunks.Count > 0)
+                        snap.PlanetGrids.Add(pDto);
                 }
-                snap.PlanetGrids.Add(pDto);
             }
 
             if (snap.Inventory != null)
             {
+                snap.Inventory.Stacks ??= new List<ItemStack>();
+                snap.Inventory.GridPlacements ??= new List<InventoryGridPlacement>();
+                snap.Inventory.OverflowMailbox ??= new List<ItemStack>();
                 if (snap.Inventory.OwnedPetIds == null)
                     snap.Inventory.OwnedPetIds = new List<string>();
                 snap.Inventory.FarmStacks ??= new List<ItemStack>();
@@ -862,7 +971,7 @@ namespace PlanetDiscover.Backend
             return JsonUtility.ToJson(snap, true);
         }
 
-        public void DeserializeFromJson(GameSession session, string json)
+        public void DeserializeFromJson(GameSession session, string json, bool isRewind = false)
         {
             var snap = JsonUtility.FromJson<GameSaveSnapshot>(json);
             if (snap == null) throw new InvalidDataException("Snapshot JSON inválido.");
@@ -872,7 +981,7 @@ namespace PlanetDiscover.Backend
             {
                 foreach (var pDto in snap.PlanetGrids)
                 {
-                    if (pDto == null || snap.Galaxy == null) continue;
+                    if (pDto == null || string.IsNullOrEmpty(pDto.PlanetId) || snap.Galaxy == null) continue;
                     var planet = snap.Galaxy.GetPlanetOrSecret(pDto.PlanetId);
                     if (planet == null) continue;
                     var grid = new WorldGrid3D(planet.SurfaceSeed, planet.Biome);
@@ -880,7 +989,10 @@ namespace PlanetDiscover.Backend
                     if (pDto.ModifiedChunks != null)
                     {
                         foreach (var c in pDto.ModifiedChunks)
+                        {
+                            if (c == null || string.IsNullOrEmpty(c.ChunkKey) || c.Cells == null) continue;
                             map[c.ChunkKey] = c.Cells;
+                        }
                     }
                     grid.ImportModifiedChunks(map);
                     session.PlanetGrids[pDto.PlanetId] = grid;
@@ -889,6 +1001,9 @@ namespace PlanetDiscover.Backend
 
             if (snap.Inventory != null)
             {
+                snap.Inventory.Stacks ??= new List<ItemStack>();
+                snap.Inventory.GridPlacements ??= new List<InventoryGridPlacement>();
+                snap.Inventory.OverflowMailbox ??= new List<ItemStack>();
                 if (snap.Inventory.OwnedPetIds == null)
                     snap.Inventory.OwnedPetIds = new List<string>();
                 snap.Inventory.FarmStacks ??= new List<ItemStack>();
@@ -950,8 +1065,11 @@ namespace PlanetDiscover.Backend
             SessionUnconsolidatedXpRules.EnsureBaselineInitialized(session.ReserveSquad);
             // Engaste de Gemas: vincula saves antigos ao item equipado e devolve gemas órfãs/adulteradas à bolsa.
             // (uma chamada só com ativo + reserva: a unicidade dos Cristais do Destino vale para o grupo inteiro)
-            var gemUnits = new System.Collections.Generic.List<PlanetDiscover.Core.Combat.CombatUnitState>(session.PlayerSquad);
-            gemUnits.AddRange(session.ReserveSquad);
+            var gemUnits = session.PlayerSquad != null
+                ? new System.Collections.Generic.List<PlanetDiscover.Core.Combat.CombatUnitState>(session.PlayerSquad)
+                : new System.Collections.Generic.List<PlanetDiscover.Core.Combat.CombatUnitState>();
+            if (session.ReserveSquad != null)
+                gemUnits.AddRange(session.ReserveSquad);
             GemSocketRules.SanitizeParty(gemUnits, session.Inventory);
             session.SyncDestinyCrystalGems(); // fragmentos já coletados → Cristais do Destino na bolsa (migração de saves antigos)
             session.RestoreLostHistoricalItems(); // itens históricos vendidos por versões antigas voltam à bolsa
@@ -1016,7 +1134,7 @@ namespace PlanetDiscover.Backend
             session.RestoreCompletedNpcFirstConversationIds(snap.CompletedNpcFirstConversationIds);
             session.RestorePhaseEnigmaSolvedFlags(snap.PhaseEnigmaSolvedFlags);
             session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
-            if (Application.isPlaying && VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline)
+            if (!isRewind && Application.isPlaying && VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline)
             {
                 VpsAccountBackend.ActiveBackend.SyncGameProfileAndClaimPortalPurchases(session);
                 if (QaSandboxAccountGrantRules.IsQaTesterEmail(VpsAccountBackend.ActiveBackend.ActiveRemoteEmail)
@@ -1103,10 +1221,9 @@ namespace PlanetDiscover.Backend
                 Debug.Log("[Save] ignorado: o Portador está sonhando (" + slotName + ").");
                 return false;
             }
-            Directory.CreateDirectory(_baseDirectory);
             string json = SerializeToJson(session);
             string encrypted = "ENC1:" + CryptoVault.EncryptAndSignPayload(json, slotName);
-            File.WriteAllText(GetPath(slotName), encrypted);
+            WriteFileAtomically(GetPath(slotName), encrypted);
             RaiseSlotWritten(slotName, encrypted);
             return true;
         }
@@ -1114,9 +1231,8 @@ namespace PlanetDiscover.Backend
         public void WriteCheckpointEnvelope(string slotName, string encryptedEnvelope)
         {
             if (string.IsNullOrEmpty(slotName) || string.IsNullOrEmpty(encryptedEnvelope)) return;
-            Directory.CreateDirectory(_baseDirectory);
             string rawChk = "CHK1:" + encryptedEnvelope;
-            File.WriteAllText(GetPath(slotName), rawChk);
+            WriteFileAtomically(GetPath(slotName), rawChk);
             RaiseSlotWritten(slotName, rawChk);
         }
 
@@ -1164,11 +1280,14 @@ namespace PlanetDiscover.Backend
                 DeserializeFromJson(session, plainJson);
                 session.CheckpointVault.BindLastActivatedCampaignId(session.CampaignId);
 
-                session.HeroWorldX = restoredDisc.Position3D.X;
-                session.HeroWorldZ = restoredDisc.Position3D.Z;
-                session.HeroMapTile = new TileCoord(
-                    (int)Math.Round(restoredDisc.Position3D.X),
-                    (int)Math.Round(restoredDisc.Position3D.Z));
+                if (session.CurrentMode != GameModeState.SpaceFlight3D)
+                {
+                    session.HeroWorldX = restoredDisc.Position3D.X;
+                    session.HeroWorldZ = restoredDisc.Position3D.Z;
+                    session.HeroMapTile = new TileCoord(
+                        (int)Math.Round(restoredDisc.Position3D.X),
+                        (int)Math.Round(restoredDisc.Position3D.Z));
+                }
                 return true;
             }
 
@@ -1210,9 +1329,8 @@ namespace PlanetDiscover.Backend
                 return false;
             }
 
-            Directory.CreateDirectory(_baseDirectory);
             string rawChk = "CHK1:" + encryptedEnvelope;
-            File.WriteAllText(GetPath(slotName), rawChk);
+            WriteFileAtomically(GetPath(slotName), rawChk);
             RaiseSlotWritten(slotName, rawChk);
             return true;
         }
@@ -1247,14 +1365,14 @@ namespace PlanetDiscover.Backend
 
             if (!string.IsNullOrEmpty(restoredJson))
             {
-                DeserializeFromJson(session, restoredJson);
+                DeserializeFromJson(session, restoredJson, isRewind: true);
             }
             if (session != null)
             {
                 bool hasSnap = !string.IsNullOrEmpty(restoredJson);
                 ConsumableAndFoodRules.ApplyRewoundPartyVitals(session.PlayerSquad, session.LastLoadedPartyVitals, hasSnap);
             }
-            if (session != null)
+            if (session != null && session.CurrentMode != GameModeState.SpaceFlight3D)
             {
                 session.HeroWorldX = respawnPos.X;
                 session.HeroWorldZ = respawnPos.Z;

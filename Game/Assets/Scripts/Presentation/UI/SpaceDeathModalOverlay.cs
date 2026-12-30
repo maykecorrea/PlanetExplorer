@@ -288,7 +288,6 @@ namespace PlanetDiscover.Presentation.UI
             if (callback == null) return;
 
             _actionTriggered = true;
-            GameAudioManager.PlaySfxGlobal(GameSfxKind.TimeLoopRewind, 0.88f);
             Close();
             callback.Invoke();
         }

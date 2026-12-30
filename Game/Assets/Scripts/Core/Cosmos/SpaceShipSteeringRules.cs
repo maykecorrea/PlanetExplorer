@@ -37,23 +37,38 @@ namespace PlanetDiscover.Core.Cosmos
             return 1.0f + ((s - 1.0f) / (MaxSensitivity - 1.0f)) * 0.48f;
         }
 
+        /// <summary>Piso minimo de dt (250 Hz) na deflexao por mouse para evitar salto a 1.0 com 1 px em FPS ultra-alto.</summary>
+        public const float MinDeflectionDtSeconds = 0.004f;
+
         /// <summary>Deflexão [-1,1] para um delta de mouse (px no frame) e dt (s).</summary>
         public static float Deflection(float mouseDeltaPixels, float dt, float sensitivity)
         {
-            if (dt <= 1e-5f) return 0f;
-            float rate = mouseDeltaPixels / dt;
+            if (!IsFinite(mouseDeltaPixels) || !IsFinite(dt) || dt <= 1e-5f) return 0f;
+            float safeDt = Math.Max(MinDeflectionDtSeconds, dt);
+            float rate = mouseDeltaPixels / safeDt;
+            if (!IsFinite(rate)) return mouseDeltaPixels < 0f ? -1f : 1f;
             float n = rate * ClampSensitivity(sensitivity) / FullDeflectionPixelsPerSecond;
+            if (!IsFinite(n)) return mouseDeltaPixels < 0f ? -1f : 1f;
             float a = Math.Min(1f, Math.Abs(n));
             float curved = (float)Math.Pow(a, ResponseExponent);
+            if (!IsFinite(curved)) return 0f;
             return n < 0f ? -curved : curved;
         }
 
         /// <summary>Suavização exponencial independente do FPS.</summary>
         public static float Smooth(float current, float target, float dt)
         {
-            if (dt <= 0f) return current;
+            if (!IsFinite(current)) return IsFinite(target) ? target : 0f;
+            if (!IsFinite(target) || !IsFinite(dt) || dt <= 0f) return current;
             float k = 1f - (float)Math.Exp(-SmoothingRate * dt);
-            return current + (target - current) * k;
+            if (!IsFinite(k)) return current;
+            float result = current + (target - current) * k;
+            return IsFinite(result) ? result : current;
+        }
+
+        private static bool IsFinite(float v)
+        {
+            return !float.IsNaN(v) && !float.IsInfinity(v);
         }
 
         /// <summary>

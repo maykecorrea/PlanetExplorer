@@ -23,7 +23,7 @@
 
 .armada-ux-banner {
     position: absolute;
-    top: 96px;
+    top: 278px;
     flex-direction: row;
     align-items: center;
     padding: 8px 18px 8px 10px;
@@ -99,7 +99,7 @@
 /* ---- Dynamic 2-to-6 Unique Skill Dock (Bottom Center above Vitals Dock) ---- */
 .armada-dock-wrap {
     position: absolute;
-    bottom: 204px;
+    bottom: 198px;
     left: 0;
     right: 0;
     align-items: center;
@@ -109,10 +109,10 @@
 .armada-ship-strip {
     flex-direction: row;
     align-items: center;
-    max-width: 100%;
-    padding: 4px 14px;
-    margin-bottom: 6px;
-    border-radius: 16px;
+    max-width: 96%;
+    padding: 2px 12px;
+    margin-bottom: 4px;
+    border-radius: 14px;
     background-color: rgba(5, 5, 5, 0.86);
     border-width: 1px;
     border-color: rgba(74, 218, 255, 0.45);
@@ -154,8 +154,8 @@
 }
 
 .armada-mini-btn {
-    height: 22px;
-    padding: 0 9px;
+    height: 20px;
+    padding: 0 8px;
     margin-left: 4px;
     border-radius: 6px;
     border-width: 1px;
@@ -177,8 +177,9 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    padding: 6px 10px;
-    border-radius: 14px;
+    max-width: 96%;
+    padding: 4px 8px;
+    border-radius: 12px;
     background-color: rgba(0, 0, 0, 0.84);
     border-width: 1.5px;
     border-color: rgba(66, 206, 255, 0.42);
@@ -186,11 +187,11 @@
 
 .armada-skill-slot {
     width: 82px;
-    height: 86px;
+    height: 68px;
     margin-left: 4px;
     margin-right: 4px;
-    padding: 4px;
-    border-radius: 10px;
+    padding: 3px;
+    border-radius: 9px;
     border-width: 1.5px;
     border-color: rgba(88, 212, 255, 0.62);
     background-color: rgba(9, 9, 9, 0.92);
@@ -218,9 +219,9 @@
 }
 
 .armada-skill-icon-box {
-    width: 46px;
-    height: 46px;
-    border-radius: 7px;
+    width: 38px;
+    height: 38px;
+    border-radius: 6px;
     overflow: hidden;
     background-color: rgba(0, 0, 0, 0.9);
     border-width: 1px;
@@ -562,7 +563,7 @@
 .story-radio-card {
     position: absolute;
     left: 20px;
-    top: 120px;
+    top: 184px;
     width: 340px;
     padding: 9px 13px;
     border-radius: 10px;
@@ -604,13 +605,15 @@
 }
 
 .story-result-card {
-    width: 560px;
-    padding: 22px 26px;
+    width: 640px;
+    max-width: 92%;
+    padding: 26px 32px;
     border-radius: 16px;
     background-color: rgba(7, 7, 7, 0.97);
     border-width: 2px;
     border-color: #FFD859;
     align-items: center;
+    overflow: hidden;
 }
 
 .story-result-kicker {
@@ -697,12 +700,6 @@
     margin-right: 6px;
     flex-shrink: 0;
     -unity-background-scale-mode: scale-to-fit;
-}
-
-.story-result-card {
-    width: 640px;
-    padding: 26px 32px;
-    overflow: hidden;
 }
 
 .story-result-bg-art {

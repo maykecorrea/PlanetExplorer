@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation
 {
@@ -33,6 +35,9 @@ namespace PlanetDiscover.Presentation
         private const float MothershipBaseSalvoIntervalSeconds = 1.05f;
         private const float MothershipRetaliationSalvoIntervalSeconds = 0.80f;
         private const float MothershipIdleScanIntervalSeconds = 0.12f;
+        private const float MothershipShieldHitSfxCooldownSeconds = 0.55f;
+        private const float MothershipHullAlarmSfxCooldownSeconds = 3.0f;
+        private const float MothershipSfxMaxAudibleDistanceMeters = 1600f;
 
         private static readonly Vector3[] MothershipTurretLocalOffsets =
         {
@@ -40,6 +45,14 @@ namespace PlanetDiscover.Presentation
             new Vector3(58f, 22f, 42f),   // Estibordo (proa)
             new Vector3(0f, 28f, 42f),    // Dorsal (proa)
             new Vector3(0f, -28f, -42f),  // Ventral (popa)
+        };
+
+        private static readonly Vector3[] MothershipBreachLocalOffsets =
+        {
+            new Vector3(-48f, 16f, 26f),
+            new Vector3(52f, -10f, 12f),
+            new Vector3(-18f, 24f, -34f),
+            new Vector3(28f, -18f, -28f),
         };
 
         private static readonly Color MothershipBeamCoreCyan = new Color(0.28f, 0.96f, 1.00f);
@@ -94,6 +107,14 @@ namespace PlanetDiscover.Presentation
         private int _msDefenseSalvoCount;
         private int _msDefenseTurretCursor;
         private int _msDefenseThreatSeq;
+        private float _msShieldHitSfxLastTime = -10f;
+        private float _msHullAlarmSfxLastTime = -10f;
+        private bool _msHullAlarm60Played;
+        private bool _msHullAlarm30Played;
+        private GameObject _msDamageVfxRoot;
+        private ParticleSystem[] _msDamageSmokeSystems;
+        private ParticleSystem[] _msDamageEmberSystems;
+        private bool _msDamageVfxBuilt;
 
         internal int MothershipDefenseSalvoCount => _msDefenseSalvoCount;
         internal bool HasActiveMothershipThreat =>
@@ -270,21 +291,42 @@ namespace PlanetDiscover.Presentation
             BoostRetaliationCadence(hadThreat);
         }
 
-        /// <summary>Limpa rastreadores de ameaca, contadores de salva e cooldown das torres da Nave-Mae.</summary>
+        /// <summary>Remove uma entrada especifica de ameaca de frota (usado ao abater ou reciclar slot de agente).</summary>
+        internal void RemoveMothershipFleetThreat(int agentIndex)
+        {
+            for (int i = _msFleetThreats.Count - 1; i >= 0; i--)
+            {
+                if (_msFleetThreats[i].AgentIndex == agentIndex)
+                {
+                    int last = _msFleetThreats.Count - 1;
+                    _msFleetThreats[i] = _msFleetThreats[last];
+                    _msFleetThreats.RemoveAt(last);
+                }
+            }
+        }
+
+        /// <summary>Limpa rastreadores de ameaca, contadores de salva, alarmes, VFX de dano e cooldown das torres da Nave-Mae.</summary>
         internal void ResetMothershipDefenseState()
         {
             _msFleetThreats.Clear();
             _msGuardThreats.Clear();
             _msMonsterThreats.Clear();
+            Array.Clear(_msSelectedTargets, 0, _msSelectedTargets.Length);
             _msDefenseSalvoTimer = 0.25f;
             _msDefenseSalvoCount = 0;
             _msDefenseTurretCursor = 0;
             _msDefenseThreatSeq = 0;
+            _msShieldHitSfxLastTime = -10f;
+            _msHullAlarmSfxLastTime = -10f;
+            _msHullAlarm60Played = false;
+            _msHullAlarm30Played = false;
+            DisposeMothershipDamageVfx();
         }
 
         /// <summary>
         /// Executa o ciclo das torres defensivas da Nave-Mae Planetaria em todos os modos (Atos e Voo Livre).
         /// Em <paramref name="showcaseOnly"/>, dispara os feixes visuais sem aplicar dano letal nem avancar vitorias.
+        /// Pos-vitoria de historia, continua defendendo contra ameacas ambientes nao-historia (guardas e monstros).
         /// </summary>
         internal void TickPlanetaryMothershipDefenses(float dt, bool showcaseOnly, bool allowDefenseFire)
         {
@@ -294,11 +336,12 @@ namespace PlanetDiscover.Presentation
             if (!allowDefenseFire || _isSpaceShipDead)
                 return;
 
-            if (IsCosmicStoryBattleActive && CosmicStoryBattleResolved)
-                return;
-
             if (GetPlanetaryMothershipHub() == null && _planetaryMothershipVisual == null)
                 return;
+
+            Vector3 msLocal = GetMothershipLocalPosition();
+            Vector3 msWorld = SpaceOriginOffset + msLocal;
+            UpdateMothershipHullDamageFeedback(msWorld, allowSfx: !showcaseOnly);
 
             if (dt > 0f)
                 _msDefenseSalvoTimer -= dt;
@@ -306,11 +349,8 @@ namespace PlanetDiscover.Presentation
             if (_msDefenseSalvoTimer > 0f)
                 return;
 
-            Vector3 msLocal = GetMothershipLocalPosition();
-            Vector3 msWorld = SpaceOriginOffset + msLocal;
-            bool underThreat = HasActiveMothershipThreat;
-
-            int selectedCount = GatherMothershipSalvoTargets(msLocal);
+            bool skipStoryFleetTargets = IsCosmicStoryBattleActive && CosmicStoryBattleResolved;
+            int selectedCount = GatherMothershipSalvoTargets(msLocal, skipStoryFleetTargets);
             if (selectedCount <= 0)
             {
                 _msDefenseSalvoTimer = MothershipIdleScanIntervalSeconds;
@@ -319,12 +359,16 @@ namespace PlanetDiscover.Presentation
 
             bool applyDamage = !showcaseOnly && (_fleetEngine == null || !_fleetEngine.PreventHostileKillsDuringIntro);
             int shotsFired = 0;
+            bool anySelectedIsRetaliation = false;
 
             for (int i = 0; i < selectedCount; i++)
             {
                 var target = _msSelectedTargets[i];
                 if (!IsMothershipTargetStillAlive(target))
                     continue;
+
+                if (target.IsRetaliation)
+                    anySelectedIsRetaliation = true;
 
                 Vector3 localHullPt = MothershipTurretLocalOffsets[_msDefenseTurretCursor & 3];
                 _msDefenseTurretCursor++;
@@ -346,7 +390,7 @@ namespace PlanetDiscover.Presentation
             if (shotsFired > 0)
             {
                 _msDefenseSalvoCount++;
-                _msDefenseSalvoTimer = underThreat
+                _msDefenseSalvoTimer = anySelectedIsRetaliation
                     ? MothershipRetaliationSalvoIntervalSeconds
                     : MothershipBaseSalvoIntervalSeconds;
 
@@ -364,6 +408,236 @@ namespace PlanetDiscover.Presentation
             float cap = alreadyUnderThreat ? MothershipRetaliationSalvoIntervalSeconds : 0.05f;
             if (_msDefenseSalvoTimer > cap)
                 _msDefenseSalvoTimer = cap;
+            if (GetPlanetaryMothershipHub() != null || _planetaryMothershipVisual != null)
+                NotifyMothershipShieldHitSfx(SpaceOriginOffset + GetMothershipLocalPosition());
+        }
+
+        private float ResolveMothershipSfxAttenuation(Vector3 worldPos)
+        {
+            Vector3 listenerPos;
+            if (_flightCamera != null)
+                listenerPos = _flightCamera.transform.position;
+            else if (PhysicsWorld?.Ship != null)
+                listenerPos = SpaceOriginOffset + new Vector3(PhysicsWorld.Ship.Position.X, PhysicsWorld.Ship.Position.Y, PhysicsWorld.Ship.Position.Z);
+            else
+                return 0.6f;
+
+            float dist = Vector3.Distance(worldPos, listenerPos);
+            if (dist >= MothershipSfxMaxAudibleDistanceMeters) return 0f;
+            if (dist <= 160f) return 1f;
+            float t = Mathf.Clamp01(1f - (dist - 160f) / (MothershipSfxMaxAudibleDistanceMeters - 160f));
+            return t * t;
+        }
+
+        internal void NotifyMothershipShieldHitSfx(Vector3 hitWorldPos)
+        {
+            if (!Application.isPlaying || _isSpaceShipDead) return;
+            float now = Time.unscaledTime;
+            if (now - _msShieldHitSfxLastTime < MothershipShieldHitSfxCooldownSeconds) return;
+            float atten = ResolveMothershipSfxAttenuation(hitWorldPos);
+            if (atten <= 0.04f) return;
+            _msShieldHitSfxLastTime = now;
+            MysticAudioRuntimeService.PlayGeneral("shield_aether_bloom", hitWorldPos, 0.42f * atten, is2D: true, pitchJitter: 0.05f);
+        }
+
+        private void UpdateMothershipHullDamageFeedback(Vector3 msWorld, bool allowSfx)
+        {
+            bool defendStoryMothership = IsMothershipDefenseMissionActive && !CosmicStoryBattleResolved && MothershipDefenseMaxHp > 0.1f;
+            if (!defendStoryMothership)
+            {
+                if (_msDamageVfxRoot != null && _msDamageVfxRoot.activeSelf)
+                    SetMothershipDamageVfxEmission(0f, 0f, active: false);
+                return;
+            }
+
+            float hpFrac = MothershipDefenseHpNormalized;
+
+            if (allowSfx && Application.isPlaying)
+            {
+                float now = Time.unscaledTime;
+                if (hpFrac > 0.72f)
+                {
+                    _msHullAlarm60Played = false;
+                    _msHullAlarm30Played = false;
+                }
+                else if (hpFrac > 0.40f)
+                {
+                    _msHullAlarm30Played = false;
+                }
+
+                if (!_msHullAlarm60Played && hpFrac <= 0.60f && hpFrac > 0.30f
+                    && now - _msHullAlarmSfxLastTime >= MothershipHullAlarmSfxCooldownSeconds)
+                {
+                    _msHullAlarm60Played = true;
+                    _msHullAlarmSfxLastTime = now;
+                    float atten = Mathf.Max(0.45f, ResolveMothershipSfxAttenuation(msWorld));
+                    MysticAudioRuntimeService.PlayGeneral("rts_warning_horn", msWorld, 0.52f * atten, is2D: true, pitchJitter: 0.02f);
+                }
+                else if (!_msHullAlarm30Played && hpFrac <= 0.30f && hpFrac > 0.001f
+                         && now - _msHullAlarmSfxLastTime >= MothershipHullAlarmSfxCooldownSeconds)
+                {
+                    _msHullAlarm30Played = true;
+                    _msHullAlarmSfxLastTime = now;
+                    float atten = Mathf.Max(0.55f, ResolveMothershipSfxAttenuation(msWorld));
+                    MysticAudioRuntimeService.PlayGeneral("rts_warning_horn", msWorld, 0.74f * atten, is2D: true, pitchJitter: 0.03f);
+                }
+            }
+
+            if (_planetaryMothershipVisual != null && hpFrac < 0.70f)
+            {
+                EnsureMothershipDamageVfx();
+                float sev = Mathf.Clamp01((0.70f - hpFrac) / 0.55f);
+                int activePoints = hpFrac <= 0.30f ? MothershipBreachLocalOffsets.Length : (hpFrac <= 0.50f ? 3 : 2);
+                SetMothershipDamageVfxEmission(Mathf.Lerp(6f, 20f, sev), Mathf.Lerp(5f, 18f, sev), active: true, activeBreachCount: activePoints);
+            }
+            else if (_msDamageVfxRoot != null && _msDamageVfxRoot.activeSelf)
+            {
+                SetMothershipDamageVfxEmission(0f, 0f, active: false);
+            }
+        }
+
+        private void EnsureMothershipDamageVfx()
+        {
+            if (_msDamageVfxBuilt && _msDamageVfxRoot != null) return;
+            if (_planetaryMothershipVisual == null) return;
+
+            _msDamageVfxRoot = new GameObject("MothershipDamageVfxRoot");
+            _msDamageVfxRoot.transform.SetParent(_planetaryMothershipVisual, false);
+            _msDamageVfxRoot.transform.localPosition = Vector3.zero;
+            _msDamageVfxRoot.transform.localRotation = Quaternion.identity;
+
+            int count = MothershipBreachLocalOffsets.Length;
+            _msDamageSmokeSystems = new ParticleSystem[count];
+            _msDamageEmberSystems = new ParticleSystem[count];
+
+            Texture2D softTex = CreateSoftSpaceDustTexture();
+            Material smokeMat = SkillWorldVfx.MaterialFor(softTex, additive: false);
+            Material emberMat = SkillWorldVfx.MaterialFor(softTex, additive: true);
+
+            for (int i = 0; i < count; i++)
+            {
+                var breachGo = new GameObject($"MsHullBreach_{i}");
+                breachGo.transform.SetParent(_msDamageVfxRoot.transform, false);
+                breachGo.transform.localPosition = MothershipBreachLocalOffsets[i];
+
+                // Smoke plume
+                var smokeGo = new GameObject("Smoke");
+                smokeGo.transform.SetParent(breachGo.transform, false);
+                var smokePs = smokeGo.AddComponent<ParticleSystem>();
+                var sm = smokePs.main;
+                sm.loop = true;
+                sm.playOnAwake = false;
+                sm.simulationSpace = ParticleSystemSimulationSpace.World;
+                sm.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.8f);
+                sm.startSpeed = new ParticleSystem.MinMaxCurve(4f, 11f);
+                sm.startSize = new ParticleSystem.MinMaxCurve(6.5f, 16.0f);
+                sm.maxParticles = 48;
+                sm.startColor = new ParticleSystem.MinMaxGradient(new Color(0.18f, 0.14f, 0.13f, 0.55f), new Color(0.42f, 0.22f, 0.12f, 0.42f));
+                var sem = smokePs.emission;
+                sem.rateOverTime = 0f;
+                var ssh = smokePs.shape;
+                ssh.enabled = true;
+                ssh.shapeType = ParticleSystemShapeType.Sphere;
+                ssh.radius = 5.5f;
+                var scol = smokePs.colorOverLifetime;
+                scol.enabled = true;
+                var sgrad = new Gradient();
+                sgrad.SetKeys(
+                    new[] { new GradientColorKey(new Color(0.95f, 0.46f, 0.16f), 0f), new GradientColorKey(new Color(0.16f, 0.14f, 0.14f), 0.35f), new GradientColorKey(new Color(0.08f, 0.08f, 0.10f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.48f, 0.18f), new GradientAlphaKey(0f, 1f) });
+                scol.color = sgrad;
+                var spr = smokeGo.GetComponent<ParticleSystemRenderer>();
+                if (spr != null)
+                {
+                    if (smokeMat != null) spr.sharedMaterial = smokeMat;
+                    spr.shadowCastingMode = ShadowCastingMode.Off;
+                    spr.receiveShadows = false;
+                }
+                _msDamageSmokeSystems[i] = smokePs;
+
+                // Incandescent ember/spark burst
+                var emberGo = new GameObject("Embers");
+                emberGo.transform.SetParent(breachGo.transform, false);
+                var emberPs = emberGo.AddComponent<ParticleSystem>();
+                var em = emberPs.main;
+                em.loop = true;
+                em.playOnAwake = false;
+                em.simulationSpace = ParticleSystemSimulationSpace.World;
+                em.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 1.1f);
+                em.startSpeed = new ParticleSystem.MinMaxCurve(10f, 26f);
+                em.startSize = new ParticleSystem.MinMaxCurve(0.6f, 1.9f);
+                em.maxParticles = 40;
+                em.startColor = new ParticleSystem.MinMaxGradient(new Color(1.00f, 0.90f, 0.42f, 1f), new Color(1.00f, 0.38f, 0.10f, 1f));
+                var eem = emberPs.emission;
+                eem.rateOverTime = 0f;
+                var esh = emberPs.shape;
+                esh.enabled = true;
+                esh.shapeType = ParticleSystemShapeType.Sphere;
+                esh.radius = 4.2f;
+                var ecol = emberPs.colorOverLifetime;
+                ecol.enabled = true;
+                var egrad = new Gradient();
+                egrad.SetKeys(
+                    new[] { new GradientColorKey(new Color(1.00f, 0.94f, 0.56f), 0f), new GradientColorKey(new Color(1.00f, 0.42f, 0.10f), 0.55f), new GradientColorKey(new Color(0.75f, 0.12f, 0.03f), 1f) },
+                    new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.85f, 0.5f), new GradientAlphaKey(0f, 1f) });
+                ecol.color = egrad;
+                var epr = emberGo.GetComponent<ParticleSystemRenderer>();
+                if (epr != null)
+                {
+                    if (emberMat != null) epr.sharedMaterial = emberMat;
+                    epr.renderMode = ParticleSystemRenderMode.Stretch;
+                    epr.velocityScale = 0.06f;
+                    epr.lengthScale = 2.4f;
+                    epr.shadowCastingMode = ShadowCastingMode.Off;
+                    epr.receiveShadows = false;
+                }
+                _msDamageEmberSystems[i] = emberPs;
+            }
+
+            _msDamageVfxBuilt = true;
+        }
+
+        private void SetMothershipDamageVfxEmission(float smokeRate, float emberRate, bool active, int activeBreachCount = 4)
+        {
+            if (_msDamageVfxRoot != null && _msDamageVfxRoot.activeSelf != active)
+                _msDamageVfxRoot.SetActive(active);
+
+            if (_msDamageSmokeSystems != null)
+            {
+                for (int i = 0; i < _msDamageSmokeSystems.Length; i++)
+                {
+                    var ps = _msDamageSmokeSystems[i];
+                    if (ps == null) continue;
+                    bool on = active && i < activeBreachCount && smokeRate > 0.05f;
+                    var em = ps.emission;
+                    em.rateOverTime = on ? smokeRate : 0f;
+                    if (on && !ps.isPlaying) ps.Play();
+                    else if (!on && ps.isPlaying) ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+                }
+            }
+            if (_msDamageEmberSystems != null)
+            {
+                for (int i = 0; i < _msDamageEmberSystems.Length; i++)
+                {
+                    var ps = _msDamageEmberSystems[i];
+                    if (ps == null) continue;
+                    bool on = active && i < activeBreachCount && emberRate > 0.05f;
+                    var em = ps.emission;
+                    em.rateOverTime = on ? emberRate : 0f;
+                    if (on && !ps.isPlaying) ps.Play();
+                    else if (!on && ps.isPlaying) ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+                }
+            }
+        }
+
+        private void DisposeMothershipDamageVfx()
+        {
+            if (_msDamageVfxRoot != null)
+                SafeDestroy(_msDamageVfxRoot);
+            _msDamageVfxRoot = null;
+            _msDamageSmokeSystems = null;
+            _msDamageEmberSystems = null;
+            _msDamageVfxBuilt = false;
         }
 
         private void PruneAndDecayMothershipThreats(float dt)
@@ -427,24 +701,27 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private int GatherMothershipSalvoTargets(Vector3 msLocal)
+        private int GatherMothershipSalvoTargets(Vector3 msLocal, bool skipStoryFleetTargets)
         {
             int selected = 0;
 
             // Prioridade 1: atacantes recentes da Nave-Mae (retaliacao imediata, do mais recente ao mais antigo).
             while (selected < MothershipMaxTargetsPerSalvo)
             {
-                if (!TryFindBestThreatTarget(msLocal, selected, out var bestThreat))
+                if (!TryFindBestThreatTarget(msLocal, selected, skipStoryFleetTargets, out var bestThreat))
                     break;
                 _msSelectedTargets[selected++] = bestThreat;
             }
 
-            // Prioridade 2: agentes hostis Arconte mais proximos dentro de 1400m.
-            while (selected < MothershipMaxTargetsPerSalvo)
+            // Prioridade 2: agentes hostis Arconte mais proximos dentro de 1400m (ignora pos-vitoria da historia).
+            if (!skipStoryFleetTargets)
             {
-                if (!TryFindClosestFleetHostile(msLocal, selected, out var bestFleet))
-                    break;
-                _msSelectedTargets[selected++] = bestFleet;
+                while (selected < MothershipMaxTargetsPerSalvo)
+                {
+                    if (!TryFindClosestFleetHostile(msLocal, selected, out var bestFleet))
+                        break;
+                    _msSelectedTargets[selected++] = bestFleet;
+                }
             }
 
             // Prioridade 3: guardas/piratas espaciais mais proximos dentro de 1400m.
@@ -466,14 +743,14 @@ namespace PlanetDiscover.Presentation
             return selected;
         }
 
-        private bool TryFindBestThreatTarget(Vector3 msLocal, int selectedCount, out MothershipSelectedTarget best)
+        private bool TryFindBestThreatTarget(Vector3 msLocal, int selectedCount, bool skipStoryFleetTargets, out MothershipSelectedTarget best)
         {
             best = default;
             bool found = false;
             int bestOrder = int.MinValue;
             float bestDistSq = float.MaxValue;
 
-            if (_fleetEngine != null)
+            if (!skipStoryFleetTargets && _fleetEngine != null)
             {
                 var agents = _fleetEngine.CurrentAgents;
                 int agentCount = _fleetEngine.AgentCount;
@@ -728,19 +1005,41 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private float ResolveMothershipDefenseCapScale()
+        {
+            string planetId = _session?.ActivePlanet?.PlanetId ?? PhysicsWorld?.Telemetry.DominantBodyId ?? "";
+            int enemyLv = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
+                planetId,
+                _session?.Galaxy,
+                ResolveMainHeroLevel(),
+                isBoss: false,
+                isRoamer: !IsCosmicStoryBattleActive);
+            float scale = SpaceEnemyScalingRules.EvaluateFleetProgressionHpMult(enemyLv);
+            if (IsCosmicStoryBattleActive && ActiveCosmicStoryAct != null)
+            {
+                float actScale = SpaceEnemyScalingRules.EvaluateStoryActHostileHpMult(ActiveCosmicStoryAct.ActNumber);
+                scale = Mathf.Max(scale, actScale);
+            }
+            return Mathf.Clamp(scale, 1.0f, 3.0f);
+        }
+
         private void ApplyMothershipDefenseDamageToTarget(MothershipSelectedTarget target)
         {
+            float capScale = ResolveMothershipDefenseCapScale();
+            float minScale = Mathf.Lerp(1.0f, capScale, 0.5f);
+
             switch (target.Kind)
             {
                 case MothershipTargetKind.FleetHostile:
                 {
                     if (_fleetEngine == null || target.FleetAgentIndex < 0 || target.FleetAgentIndex >= _fleetEngine.AgentCount)
                         return;
+                    float fleetCapScale = IsPlayerKillQuotaMissionActive ? Mathf.Min(capScale, 1.35f) : capScale;
                     float maxHp = _fleetEngine.CurrentAgents[target.FleetAgentIndex].MaxHealth;
                     float dmg = Mathf.Clamp(
                         maxHp * (target.IsRetaliation ? 0.14f : 0.12f),
-                        18f,
-                        target.IsRetaliation ? 58f : 48f);
+                        18f * Mathf.Lerp(1.0f, fleetCapScale, 0.5f),
+                        (target.IsRetaliation ? 58f : 48f) * fleetCapScale);
                     // fromPlayer: false indica origem apenas das torres da Nave-Mae (sem hitmarker/popup do jogador).
                     // DamageSingleHostileFleetAgent concede credito de kill ao jogador se o alvo foi marcado recentemente (TagAgentByPlayer).
                     DamageSingleHostileFleetAgent(target.FleetAgentIndex, dmg, isCrit: false, fromPlayer: false);
@@ -752,8 +1051,8 @@ namespace PlanetDiscover.Presentation
                     if (g == null || !g.IsAlive) return;
                     float totalPool = Mathf.Max(1f, g.MaxHp + g.MaxShield);
                     float pct = g.IsBoss ? 0.05f : (target.IsRetaliation ? 0.13f : 0.10f);
-                    float maxCap = g.IsBoss ? 110f : (target.IsRetaliation ? 85f : 65f);
-                    float dmg = Mathf.Clamp(totalPool * pct, 24f, maxCap);
+                    float maxCap = (g.IsBoss ? 110f : (target.IsRetaliation ? 85f : 65f)) * capScale;
+                    float dmg = Mathf.Clamp(totalPool * pct, 24f * minScale, maxCap);
                     ApplyAllyDamageToEnemyGuard(g, MothershipAttackerCode, dmg, target.LocalPos, isFromMothership: true);
                     break;
                 }
@@ -764,8 +1063,8 @@ namespace PlanetDiscover.Presentation
                     bool isApex = m.Species != null && m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss;
                     float totalPool = Mathf.Max(1f, m.MaxHp + m.MaxShield);
                     float pct = isApex ? 0.04f : (target.IsRetaliation ? 0.11f : 0.08f);
-                    float maxCap = isApex ? 120f : (target.IsRetaliation ? 95f : 72f);
-                    float dmg = Mathf.Clamp(totalPool * pct, 26f, maxCap);
+                    float maxCap = (isApex ? 120f : (target.IsRetaliation ? 95f : 72f)) * capScale;
+                    float dmg = Mathf.Clamp(totalPool * pct, 26f * minScale, maxCap);
                     DamageSingleSpaceMonsterFromAlly(m, MothershipAttackerCode, dmg, target.LocalPos, isFromMothership: true);
                     break;
                 }

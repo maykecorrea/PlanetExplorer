@@ -112,6 +112,7 @@ namespace PlanetDiscover.Presentation
             public SpaceFlightAiManeuverState AiState = SpaceFlightAiManeuverState.ApproachStraight;
             public float AiStateTimer = 3.5f;
             public float AiTurnSign = 1f;
+            public float DamageMult = 1f;
         }
 
         private sealed class SpaceLaserBolt
@@ -221,6 +222,16 @@ namespace PlanetDiscover.Presentation
         private bool _hudContinuousLaserHeld;
         private Texture2D _shockwaveRingTex;
         private Texture2D _impactStarTex;
+        private bool _spaceCombatClipsLoaded;
+        private AudioClip _spaceExplosionNormalClip;
+        private AudioClip _spaceExplosionBossClip;
+        private AudioClip _spaceExplosionBossLayerClip;
+        private AudioClip _spaceLaserSoftClip;
+        private AudioSource _spaceCombatAudioSrc;
+        private float _lastSpaceExplosionSfxTime = -99f;
+        private float _lastSpaceLaserSfxTime = -99f;
+        private const float SpaceExplosionSfxCooldownSec = 0.16f;
+        private const float SpaceLaserSfxCooldownSec = 0.22f;
 
         public void SetHudContinuousLaserHold(bool held) => _hudContinuousLaserHeld = held;
 
@@ -495,7 +506,8 @@ namespace PlanetDiscover.Presentation
 
         public bool TriggerShipSkill(MothershipSkillId skill)
         {
-            if (!IsActive || PhysicsWorld == null) return false;
+            if (!IsActive || PhysicsWorld == null || _isSpaceShipDead || CombatState.IsHullBreached || IsInsideMockPlanet || IsInsideSecretPlanetSanctuary)
+                return false;
 
             if (skill == MothershipSkillId.QuantumWarp)
             {
@@ -506,13 +518,24 @@ namespace PlanetDiscover.Presentation
                     CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 7, 1.8f);
                     if (!CombatState.IsHullBreached)
                         OnToastMessage?.Invoke(TLocal("Saída do Buraco de Minhoca concluída — controle manual retomado.", "Exited Wormhole — manual control resumed."));
+                    return true;
                 }
                 else
                 {
+                    if (!CombatState.CanUseSkill(skill, out string warpCdMsg))
+                    {
+                        if (!string.IsNullOrEmpty(warpCdMsg) && _lowEnergyToastCooldown <= 0f)
+                        {
+                            _lowEnergyToastCooldown = 1.25f;
+                            OnToastMessage?.Invoke(warpCdMsg);
+                        }
+                        return false;
+                    }
                     _wormholeWasBaseReturn = string.Equals(PhysicsWorld.SelectedTargetBodyId, ResolveBasePlanetId(), StringComparison.OrdinalIgnoreCase);
                     PhysicsWorld.TryEngageWarpToTarget(out string warpMsg);
                     if (PhysicsWorld.Ship.WarpActive)
                     {
+                        CombatState.TryConsumeSkill(skill, CurrentStats, out _);
                         TriggerWormholeEntryBurst();
                         PlayQuantumWarpStartPhases();
                         if (_shipRoot != null)
@@ -523,8 +546,8 @@ namespace PlanetDiscover.Presentation
                         }
                     }
                     OnToastMessage?.Invoke(warpMsg);
+                    return PhysicsWorld.Ship.WarpActive;
                 }
-                return true;
             }
 
             if (skill == MothershipSkillId.CosmicMine)
@@ -632,6 +655,7 @@ namespace PlanetDiscover.Presentation
                 _dualLaserVfx.SetCombatCamera(FlightCamera);
                 _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser() ?? TryGetSpaceMonsterLockTransform());
                 _dualLaserVfx.FireLaserBurst(sustainOverride: 0.42f, isCrit: isCrit);
+                PlaySpaceLaserSoftSfx(isCrit ? 1.18f : 1.38f, 0.14f);
                 return;
             }
 
@@ -789,7 +813,7 @@ namespace PlanetDiscover.Presentation
             Texture2D emissive = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_emissive");
             Texture2D metallic = Resources.Load<Texture2D>($"Textures/Ships/{texturePrefix}_metallic");
 
-            var litShader = Shader.Find("Universal Render Pipeline/Lit") ?? _litTemplate?.shader ?? Shader.Find("Standard");
+            var litShader = _litTemplate?.shader ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             if (litShader == null) return;
 
             var mat = new Material(litShader) { name = $"Mat_Ship_{texturePrefix}" };
@@ -1118,6 +1142,7 @@ namespace PlanetDiscover.Presentation
                 isBoss,
                 isSectorRoamer);
             float durabilityMult = SpaceEnemyScalingRules.EvaluateGuardDurabilityMultiplier(spaceEnemyLv);
+            float damageMult = Mathf.Clamp(durabilityMult, 0.75f, 2.60f);
             float maxHp = Mathf.Max(1f, Mathf.Round(baseMaxHp * durabilityMult));
             float maxShield = baseMaxShield > 0f ? Mathf.Max(0f, Mathf.Round(baseMaxShield * durabilityMult)) : 0f;
 
@@ -1149,7 +1174,8 @@ namespace PlanetDiscover.Presentation
                 IsAlive = true,
                 AiState = SpaceFlightAiManeuverState.ApproachStraight,
                 AiStateTimer = 3.0f + (float)_enemyPatrolRng.NextDouble() * 2.0f,
-                AiTurnSign = (slotIndex % 2 == 0) ? 1f : -1f
+                AiTurnSign = (slotIndex % 2 == 0) ? 1f : -1f,
+                DamageMult = damageMult
             });
         }
 
@@ -1272,7 +1298,7 @@ namespace PlanetDiscover.Presentation
             if (_shipRoot == null || PhysicsWorld == null) return;
 
             bool invuln = InvulnerabilityGuard.IsInvulnerable;
-            if (_spawnGraceTimer > 0f) _spawnGraceTimer -= dt;
+            if (!invuln && _spawnGraceTimer > 0f) _spawnGraceTimer = Mathf.Max(0f, _spawnGraceTimer - dt);
             // Mantém transições de dobra (_enemyAiWasWarping) e cooldown pós-dobra (4s) atualizados mesmo em invulnerabilidade,
             // sem decair o cooldown nem disparar aggro/dano enquanto invuln estiver ativo.
             UpdateEnemyWarpAggro(invuln ? 0f : dt);
@@ -1345,6 +1371,7 @@ namespace PlanetDiscover.Presentation
                                 _dualLaserVfx.SetCombatCamera(FlightCamera);
                                 _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser() ?? TryGetSpaceMonsterLockTransform());
                                 _dualLaserVfx.SetContinuousFire(true, isCrit);
+                                PlaySpaceLaserSoftSfx(isCrit ? 1.18f : 1.38f, 0.14f);
                             }
                             else if (laserPressedThisFrame && !string.IsNullOrEmpty(laserFail) && _lowEnergyToastCooldown <= 0f)
                             {
@@ -1452,6 +1479,8 @@ namespace PlanetDiscover.Presentation
                             guard.LastAttackerAllyIndex = -1;
                             guard.LastAttackerAllyTimer = 0f;
                             guard.AttackingMothership = false;
+                            guard.AiState = SpaceFlightAiManeuverState.ApproachStraight;
+                            guard.AiStateTimer = 3.5f;
                             guard.FireCooldown = 1.4f;
                             guard.Root.position = respawnPos;
                             guard.LastPos = respawnPos;
@@ -1586,7 +1615,7 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                if (hasNonPlayerTarget && (guard.LastAttackerAllyTimer > 0f || !guard.IsChasing))
+                if (hasNonPlayerTarget && !guard.IsChasing)
                 {
                     Vector3 toTarget = nonPlayerTargetPos - guard.Root.position;
                     Vector3 toTargetDir = toTarget.sqrMagnitude > 0.01f ? toTarget.normalized : guard.Root.forward;
@@ -1661,19 +1690,17 @@ namespace PlanetDiscover.Presentation
                     guard.FireCooldown -= dt;
                     if (guard.FireCooldown <= 0f && nonPlayerDist <= engageFireRange)
                     {
-                        if (targetIsMothership)
-                            RecordMothershipGuardThreat(guard);
-
+                        float dmgScale = Mathf.Max(0.25f, guard.DamageMult);
                         if (guard.IsBoss)
                         {
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.8f, toTargetDir, 16f, guard, boltSpeed, boltLife, isAmber: true);
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f + guard.Root.right * 2.4f, (toTargetDir + guard.Root.right * 0.04f).normalized, 14f, guard, boltSpeed, boltLife, isAmber: false);
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f - guard.Root.right * 2.4f, (toTargetDir - guard.Root.right * 0.04f).normalized, 14f, guard, boltSpeed, boltLife, isAmber: false);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.8f, toTargetDir, 16f * dmgScale, guard, boltSpeed, boltLife, isAmber: true);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f + guard.Root.right * 2.4f, (toTargetDir + guard.Root.right * 0.04f).normalized, 14f * dmgScale, guard, boltSpeed, boltLife, isAmber: false);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f - guard.Root.right * 2.4f, (toTargetDir - guard.Root.right * 0.04f).normalized, 14f * dmgScale, guard, boltSpeed, boltLife, isAmber: false);
                             guard.FireCooldown = 1.65f;
                         }
                         else
                         {
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 2.4f, toTargetDir, 11f, guard, boltSpeed, boltLife, isAmber: targetIsMothership);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 2.4f, toTargetDir, 11f * dmgScale, guard, boltSpeed, boltLife, isAmber: targetIsMothership);
                             guard.FireCooldown = 1.35f;
                         }
                     }
@@ -1740,17 +1767,18 @@ namespace PlanetDiscover.Presentation
                     guard.FireCooldown -= dt;
                     if (guard.FireCooldown <= 0f && distToPlayer <= fireRange)
                     {
+                        float dmgScale = Mathf.Max(0.25f, guard.DamageMult);
                         if (guard.IsBoss)
                         {
                             // Dreadnought dispara salva tripla de plasma carmesim
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.8f, dir, 16f, guard);
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f + guard.Root.right * 2.4f, (dir + guard.Root.right * 0.05f).normalized, 14f, guard);
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f - guard.Root.right * 2.4f, (dir - guard.Root.right * 0.05f).normalized, 14f, guard);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.8f, dir, 16f * dmgScale, guard);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f + guard.Root.right * 2.4f, (dir + guard.Root.right * 0.05f).normalized, 14f * dmgScale, guard);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.2f - guard.Root.right * 2.4f, (dir - guard.Root.right * 0.05f).normalized, 14f * dmgScale, guard);
                             guard.FireCooldown = 1.65f;
                         }
                         else
                         {
-                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 2.4f, dir, 11f, guard);
+                            FireEnemyLaser(guard.Root.position + guard.Root.forward * 2.4f, dir, 11f * dmgScale, guard);
                             guard.FireCooldown = 1.35f;
                         }
                     }
@@ -2195,6 +2223,28 @@ namespace PlanetDiscover.Presentation
                 best = new LaserBeamHitResult { DidHit = true, Point = smPt, Normal = smNrm, Distance = smBestDist, HitTag = smTag };
             }
 
+            // 1D. Sub-objetivos e Minas Gravitacionais dos Atos Cósmicos
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var node = _cosmicSubObjectives[i];
+                if (node == null || !node.Alive || node.Root == null) continue;
+                Vector3 nodeW = SpaceOriginOffset + node.LocalPos;
+                if (TryIntersectRaySphere(origin, dir, nodeW, node.HitRadius, best.Distance, out float t, out Vector3 pt, out Vector3 nrm))
+                {
+                    best = new LaserBeamHitResult { DidHit = true, Point = pt, Normal = nrm, Distance = t, HitTag = node };
+                }
+            }
+            for (int i = 0; i < _cosmicGravityMines.Count; i++)
+            {
+                var mine = _cosmicGravityMines[i];
+                if (mine == null || !mine.Alive || mine.Root == null) continue;
+                Vector3 mineW = SpaceOriginOffset + mine.LocalPos;
+                if (TryIntersectRaySphere(origin, dir, mineW, mine.HitRadius, best.Distance, out float t, out Vector3 pt, out Vector3 nrm))
+                {
+                    best = new LaserBeamHitResult { DidHit = true, Point = pt, Normal = nrm, Distance = t, HitTag = mine };
+                }
+            }
+
             // 2. Cometas Cósmicos 3D de Pedra Preta
             if (PhysicsWorld != null && _worldRoot != null)
             {
@@ -2368,13 +2418,33 @@ namespace PlanetDiscover.Presentation
 
             if (hit.HitTag is FleetHostileHitTag fleetTag)
             {
-                DamageSingleHostileFleetAgent(fleetTag.AgentIndex, damage, isCrit);
+                DamageSingleHostileFleetAgent(
+                    fleetTag.AgentIndex,
+                    damage,
+                    isCrit,
+                    fromPlayer: true,
+                    triggerRecentHit: true,
+                    applyCritMultiplier: false,
+                    shotPolarity: PolarityShieldMode.Solar);
                 return;
             }
 
             if (hit.HitTag is SpaceMonsterHitTag smTag)
             {
                 DamageSingleSpaceMonster(smTag.MonsterIndex, damage, isCrit, hit.Point);
+                return;
+            }
+
+            if (hit.HitTag is CosmicSubObjectiveNode cosmicNode && cosmicNode.Alive)
+            {
+                if (string.Equals(cosmicNode.KindTag, "mine", StringComparison.OrdinalIgnoreCase))
+                {
+                    DamageCosmicGravityMine(cosmicNode, damage, hit.Point, isCrit);
+                }
+                else if (ActiveCosmicMechanicState != null)
+                {
+                    DamageCosmicSubObjective(cosmicNode, damage, hit.Point, ActiveCosmicMechanicState, isCrit);
+                }
                 return;
             }
 
@@ -2406,10 +2476,32 @@ namespace PlanetDiscover.Presentation
 
             Vector3 convergePoint = rayOrigin + aimDir * engagementRange;
             bool hasConvergePoint = false;
+            EnemyGuardShip laserLockedGuard = _lockedEnemy;
+            int laserLockedSmIdx = _lockedSpaceMonsterIndex;
+            int laserLockedFleetIdx = _lockedFleetHostileIndex;
 
             // 1. Alvo ativo unificado (trava manual [R], retícula ou acerto recente) antes da Mira IA
-            if (ResolveUnifiedActiveTargetWorldPos(engagementRange, out Vector3 activePos, out Vector3 activeVel, out _, out _, out _))
+            if (ResolveUnifiedActiveTargetWorldPos(engagementRange, out Vector3 activePos, out Vector3 activeVel, out SpaceMissileTargetKind activeKind, out int activeIdx, out _))
             {
+                if (activeKind == SpaceMissileTargetKind.Guard && activeIdx >= 0 && activeIdx < _enemyGuards.Count)
+                {
+                    laserLockedGuard = _enemyGuards[activeIdx];
+                    laserLockedSmIdx = -1;
+                    laserLockedFleetIdx = -1;
+                }
+                else if (activeKind == SpaceMissileTargetKind.SpaceMonster && activeIdx >= 0)
+                {
+                    laserLockedGuard = null;
+                    laserLockedSmIdx = activeIdx;
+                    laserLockedFleetIdx = -1;
+                }
+                else if (activeKind == SpaceMissileTargetKind.FleetHostile && activeIdx >= 0)
+                {
+                    laserLockedGuard = null;
+                    laserLockedSmIdx = -1;
+                    laserLockedFleetIdx = activeIdx;
+                }
+
                 Vector3 toTarget = activePos - st.position;
                 float dist = toTarget.magnitude;
                 if (dist > 1f && dist <= engagementRange)
@@ -2453,8 +2545,7 @@ namespace PlanetDiscover.Presentation
                 && (CurrentTargetLock.TargetSource != SpaceTargetSource.CrosshairAim || CurrentTargetLock.TargetKind == SpaceMissileTargetKind.Guard))
             {
                 float aiAssistRange = Mathf.Min(engagementRange * 0.65f, 900f);
-                if (TryFindAiAimAssistTarget(aiAssistRange, 0.935f, out _, out Vector3 aiLeadPos, out _)
-                    || TryFindNearestSpaceMonsterForAiAim(st.position, shipFwd, Mathf.Min(aiAssistRange, SpaceMonsterTargetLockRange), 0.935f, out _, out aiLeadPos, out _))
+                if (TryFindAiAimAssistTarget(aiAssistRange, 0.935f, out EnemyGuardShip aiGuard, out Vector3 aiLeadPos, out _))
                 {
                     Vector3 toLead = aiLeadPos - st.position;
                     float aiDist = toLead.magnitude;
@@ -2463,6 +2554,23 @@ namespace PlanetDiscover.Presentation
                         aimDir = Vector3.Slerp(shipFwd, toLead / aiDist, 0.96f).normalized;
                         convergePoint = st.position + aimDir * aiDist;
                         hasConvergePoint = true;
+                        laserLockedGuard = aiGuard;
+                        laserLockedSmIdx = -1;
+                        laserLockedFleetIdx = -1;
+                    }
+                }
+                else if (TryFindNearestSpaceMonsterForAiAim(st.position, shipFwd, Mathf.Min(aiAssistRange, SpaceMonsterTargetLockRange), 0.935f, out int aiSmIdx, out aiLeadPos, out _))
+                {
+                    Vector3 toLead = aiLeadPos - st.position;
+                    float aiDist = toLead.magnitude;
+                    if (aiDist > 0.5f)
+                    {
+                        aimDir = Vector3.Slerp(shipFwd, toLead / aiDist, 0.96f).normalized;
+                        convergePoint = st.position + aimDir * aiDist;
+                        hasConvergePoint = true;
+                        laserLockedGuard = null;
+                        laserLockedSmIdx = aiSmIdx;
+                        laserLockedFleetIdx = -1;
                     }
                 }
             }
@@ -2485,8 +2593,9 @@ namespace PlanetDiscover.Presentation
             Vector3 rightDir = (convergePoint - rightOrigin).sqrMagnitude > 0.01f ? (convergePoint - rightOrigin).normalized : aimDir;
             Vector3 leftDir = (convergePoint - leftOrigin).sqrMagnitude > 0.01f ? (convergePoint - leftOrigin).normalized : aimDir;
 
-            SpawnLaserBolt(rightOrigin, rightDir * boltSpeed, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy, lifeSecondsOverride: boltLife, lockedSpaceMonsterIndex: _lockedSpaceMonsterIndex, lockedFleetHostileIndex: _lockedFleetHostileIndex);
-            SpawnLaserBolt(leftOrigin, leftDir * boltSpeed, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy, lifeSecondsOverride: boltLife, lockedSpaceMonsterIndex: _lockedSpaceMonsterIndex, lockedFleetHostileIndex: _lockedFleetHostileIndex);
+            SpawnLaserBolt(rightOrigin, rightDir * boltSpeed, true, dmg, isMissile: false, isCrit: isCrit, locked: laserLockedGuard, lifeSecondsOverride: boltLife, lockedSpaceMonsterIndex: laserLockedSmIdx, lockedFleetHostileIndex: laserLockedFleetIdx);
+            SpawnLaserBolt(leftOrigin, leftDir * boltSpeed, true, dmg, isMissile: false, isCrit: isCrit, locked: laserLockedGuard, lifeSecondsOverride: boltLife, lockedSpaceMonsterIndex: laserLockedSmIdx, lockedFleetHostileIndex: laserLockedFleetIdx);
+            PlaySpaceLaserSoftSfx(isCrit ? 1.18f : 1.38f, 0.14f);
         }
 
         private void FireSinglePlayerMissile(int idx)
@@ -3599,7 +3708,13 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
-        private void SpawnMissileImpactVfxAndSplash(Vector3 hitPos, float baseDamage, bool isCrit, EnemyGuardShip directGuard)
+        private void SpawnMissileImpactVfxAndSplash(
+            Vector3 hitPos,
+            float baseDamage,
+            bool isCrit,
+            EnemyGuardShip directGuard,
+            int directFleetIdx = -1,
+            int directMonsterIdx = -1)
         {
             CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 5, 2.4f);
             SpawnSpaceExplosion(hitPos, scale: 1.22f, isBossExplosion: false);
@@ -3609,8 +3724,8 @@ namespace PlanetDiscover.Presentation
                 isCrit ? new Color(1.00f, 0.84f, 0.28f) : new Color(0.56f, 0.36f, 1.00f), 0.9f, 12.5f, 0.36f);
             SchedulePhaseFx(0.06f, () => CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 6, 2.2f));
 
-            // Dano em área (Splash AoE radial = 14m, 55% do dano base) sem recursão
-            const float splashRadius = 14f;
+            // Dano em área unificado (Splash AoE radial = 18m, 55% base com falloff linear 1.0..0.55) sem duplo impacto no alvo direto.
+            const float splashRadius = 18f;
             float splashDmg = baseDamage * 0.55f;
             float splashSqr = splashRadius * splashRadius;
             SetSuppressRecentHit(true);
@@ -3634,8 +3749,43 @@ namespace PlanetDiscover.Presentation
                         ApplyDamageToEnemyGuard(other, splashBolt, other.Root.position);
                     }
                 }
-                ApplyAreaDamageToHostileFleetAgents(hitPos, 18f, splashDmg);
-                ApplyAreaDamageToSpaceMonsters(hitPos, 18f, splashDmg);
+
+                if (_fleetEngine != null && splashDmg > 0f)
+                {
+                    var agents = _fleetEngine.CurrentAgents;
+                    int count = agents != null ? Math.Min(_fleetEngine.AgentCount, agents.Length) : 0;
+                    for (int f = 0; f < count; f++)
+                    {
+                        if (f == directFleetIdx) continue;
+                        if (agents[f].Alive == 0 || agents[f].Faction != SpaceFleetFaction.HostileArchon) continue;
+                        Vector3 wp = SpaceOriginOffset + new Vector3(agents[f].Position.X, agents[f].Position.Y, agents[f].Position.Z);
+                        float metaRad = (f < _fleetShipMetas.Count && _fleetShipMetas[f] != null) ? _fleetShipMetas[f].VisualRadius : 4f;
+                        float effR = splashRadius + metaRad;
+                        float distSqr = (wp - hitPos).sqrMagnitude;
+                        if (distSqr <= effR * effR)
+                        {
+                            float falloff = Mathf.Lerp(1.0f, 0.55f, Mathf.Clamp01(Mathf.Sqrt(distSqr) / Mathf.Max(0.01f, effR)));
+                            DamageSingleHostileFleetAgent(f, splashDmg * falloff, isCrit: false, fromPlayer: true, triggerRecentHit: false);
+                        }
+                    }
+                }
+
+                if (splashDmg > 0f)
+                {
+                    for (int mIdx = 0; mIdx < _spaceMonsters.Count; mIdx++)
+                    {
+                        if (mIdx == directMonsterIdx) continue;
+                        var m = _spaceMonsters[mIdx];
+                        if (m == null || !m.IsAlive || m.Root == null) continue;
+                        float effR = splashRadius + m.Species.HitRadiusMeters;
+                        float distSqr = (m.Root.position - hitPos).sqrMagnitude;
+                        if (distSqr <= effR * effR)
+                        {
+                            float falloff = Mathf.Lerp(1.0f, 0.55f, Mathf.Clamp01(Mathf.Sqrt(distSqr) / Mathf.Max(0.01f, effR)));
+                            DamageSingleSpaceMonster(mIdx, splashDmg * falloff, isCrit: false, m.Root.position);
+                        }
+                    }
+                }
             }
             finally
             {
@@ -3793,7 +3943,7 @@ namespace PlanetDiscover.Presentation
                         var guard = _enemyGuards[g];
                         if (!guard.IsAlive || guard.Root == null) continue;
                         float rad = (guard.IsBoss ? 6.4f : 3.9f) + (bolt.IsHomingMissile ? 1.8f : 0f);
-                        if ((guard.Root.position - pos).sqrMagnitude <= rad * rad)
+                        if (DistSqPointToSegment(prevBoltPos, pos, guard.Root.position) <= rad * rad)
                         {
                             ApplyDamageToEnemyGuard(guard, bolt, pos);
                             hit = true;
@@ -3803,14 +3953,59 @@ namespace PlanetDiscover.Presentation
 
                     if (!hit)
                     {
-                        hit = HitSpaceMonstersWithBolt(pos, bolt.Damage, bolt.IsCrit, bolt.IsHomingMissile);
+                        float extra = bolt.IsHomingMissile ? 6.5f : 2.5f;
+                        for (int mIdx = 0; mIdx < _spaceMonsters.Count; mIdx++)
+                        {
+                            var m = _spaceMonsters[mIdx];
+                            if (m == null || !m.IsAlive || m.Root == null) continue;
+                            float rad = m.Species.HitRadiusMeters + extra;
+                            if (DistSqPointToSegment(prevBoltPos, pos, m.Root.position) <= rad * rad)
+                            {
+                                DamageSingleSpaceMonster(mIdx, bolt.Damage, bolt.IsCrit, pos);
+                                if (bolt.IsHomingMissile)
+                                    SpawnMissileImpactVfxAndSplash(pos, bolt.Damage, bolt.IsCrit, directGuard: null, directFleetIdx: -1, directMonsterIdx: mIdx);
+                                hit = true;
+                                break;
+                            }
+                        }
                     }
 
-                    if (!hit)
+                    if (!hit && _fleetEngine != null && bolt.Damage > 0f)
                     {
-                        hit = TryHitHostileFleetWithPlayerBolt(pos, bolt.Damage, bolt.IsCrit);
-                        if (hit && bolt.IsHomingMissile)
-                            SpawnMissileImpactVfxAndSplash(pos, bolt.Damage, bolt.IsCrit, directGuard: null);
+                        var agents = _fleetEngine.CurrentAgents;
+                        int count = agents != null ? Math.Min(_fleetEngine.AgentCount, agents.Length) : 0;
+                        int bestFleetIdx = -1;
+                        float bestFleetDistSq = float.MaxValue;
+                        for (int fIdx = 0; fIdx < count; fIdx++)
+                        {
+                            if (agents[fIdx].Alive == 0 || agents[fIdx].Faction != SpaceFleetFaction.HostileArchon) continue;
+                            Vector3 wp = SpaceOriginOffset + new Vector3(agents[fIdx].Position.X, agents[fIdx].Position.Y, agents[fIdx].Position.Z);
+                            float metaRad = (fIdx < _fleetShipMetas.Count && _fleetShipMetas[fIdx] != null) ? _fleetShipMetas[fIdx].VisualRadius * 2.2f : 9f;
+                            float hitRad = metaRad + 5.5f;
+                            float distSq = DistSqPointToSegment(prevBoltPos, pos, wp);
+                            if (distSq <= hitRad * hitRad && distSq < bestFleetDistSq)
+                            {
+                                bestFleetDistSq = distSq;
+                                bestFleetIdx = fIdx;
+                            }
+                        }
+                        if (bestFleetIdx >= 0)
+                        {
+                            PolarityShieldMode shotPolarity = bolt.IsHomingMissile
+                                ? PolarityShieldMode.Shadow
+                                : PolarityShieldMode.Solar;
+                            DamageSingleHostileFleetAgent(
+                                bestFleetIdx,
+                                bolt.Damage,
+                                isCrit: bolt.IsCrit,
+                                fromPlayer: true,
+                                triggerRecentHit: true,
+                                applyCritMultiplier: false,
+                                shotPolarity: shotPolarity);
+                            if (bolt.IsHomingMissile)
+                                SpawnMissileImpactVfxAndSplash(pos, bolt.Damage, bolt.IsCrit, directGuard: null, directFleetIdx: bestFleetIdx, directMonsterIdx: -1);
+                            hit = true;
+                        }
                     }
 
                     if (!hit && hasMothership)
@@ -3839,7 +4034,8 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     bool hit = false;
-                    if ((playerPos - pos).sqrMagnitude <= 12.2f)
+                    float playerHitRad = ResolveActivePlayerHullVisualRadius();
+                    if (DistSqPointToSegment(prevBoltPos, pos, playerPos) <= playerHitRad * playerHitRad)
                     {
                         if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive && !InvulnerabilityGuard.IsInvulnerable)
                         {
@@ -3850,17 +4046,15 @@ namespace PlanetDiscover.Presentation
                             _cameraShakeTimer = 0.16f;
                             _cameraShakePower = 0.24f;
                             SpawnStarFlash(pos, new Color(0.28f, 0.90f, 1.00f), 2.2f, 0.16f, lightIntensity: 3.0f);
-                            SpawnSpaceShockwaveRing(pos, Quaternion.LookRotation((pos - playerPos).normalized, Vector3.up),
+                            SpawnSpaceShockwaveRing(pos, Quaternion.LookRotation((pos - playerPos).sqrMagnitude > 0.0001f ? (pos - playerPos).normalized : Vector3.forward, Vector3.up),
                                 new Color(0.22f, 0.90f, 1.00f), 0.4f, 3.4f, 0.24f);
                             if (CombatState.IsForceFieldOvercharged)
                                 CombatState.SetSkillPhase(MothershipSkillId.ForceFieldOvercharge, 4, 2.2f);
                             PushDamagePopup(pos, $"-{finalDmg:0}", ElementalColorPalette.IncomingDamage, isCrit: false, isBig: false);
 
-                            if (ActiveUniqueSkills.ThornsShieldActive)
+                            if (ActiveUniqueSkills.ThornsShieldActive && bolt.SourceGuard != null)
                             {
                                 float reflected = Mathf.Max(8f, bolt.Damage * 0.35f);
-                                ApplyAreaDamageToHostileFleetAgents(playerPos, 200f, reflected);
-                                ReflectThornsToSpaceMonsters(playerPos, reflected);
                                 for (int gIdx = 0; gIdx < _enemyGuards.Count; gIdx++)
                                 {
                                     var g = _enemyGuards[gIdx];
@@ -3868,8 +4062,7 @@ namespace PlanetDiscover.Presentation
                                     if ((g.Root.position - playerPos).sqrMagnitude <= 200f * 200f)
                                     {
                                         var thornBolt = new SpaceLaserBolt { Damage = reflected, FromPlayer = true };
-                                        ApplyDamageToEnemyGuard(g, thornBolt, g.Root.position);
-                                        break;
+                                        ApplyDamageToEnemyGuard(g, thornBolt, g.Root.position, ignoresShield: false, isCrit: false, isUniqueSkill: true);
                                     }
                                 }
                             }
@@ -3925,6 +4118,9 @@ namespace PlanetDiscover.Presentation
                         {
                             if (bolt.SourceGuard != null)
                                 RecordMothershipGuardThreat(bolt.SourceGuard);
+                            bool isMsDefense = IsMothershipDefenseMissionActive && !CosmicStoryBattleResolved;
+                            if (isMsDefense && !showcaseOnly && !invuln && !_isSpaceShipDead)
+                                ApplyMothershipDefenseDamage(bolt.Damage);
                             Vector3 normal = pos - msWorld;
                             if (normal.sqrMagnitude < 0.01f) normal = Vector3.up;
                             else normal.Normalize();
@@ -3946,7 +4142,52 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private float ResolveActivePlayerHullVisualRadius()
+        {
+            var activeDef = _session?.GetActivePilotShip();
+            if (activeDef != null && activeDef.FlightVisualRadius > 0.1f)
+                return Mathf.Max(3.25f, activeDef.FlightVisualRadius);
+            return 3.5f;
+        }
+
         internal float GetEnemyGuardHitRadius(EnemyGuardShip g) => (g != null && g.IsBoss) ? 6.8f : 4.3f;
+
+        internal void ApplyRamDamageToEnemyGuard(EnemyGuardShip g, float ramDamage, Vector3 contactWorldPos)
+        {
+            if (g == null || !g.IsAlive) return;
+            float safeDamage = (float.IsNaN(ramDamage) || float.IsInfinity(ramDamage)) ? 0f : Mathf.Max(0f, ramDamage);
+            float hullDamage = safeDamage * 0.5f; // Exatamente 50% direto no casco (sem crit 1.45x e sem absorção de escudo).
+            if (hullDamage <= 0f) return;
+
+            g.IsChasing = true;
+            g.ShieldRegenDelay = 4.5f;
+            g.Hp -= hullDamage;
+
+            Vector3 hitPos = g.Root != null ? g.Root.position : contactWorldPos;
+            bool isDead = g.Hp <= 0f;
+            if (isDead)
+            {
+                HitMarkerKind = SpaceHitMarkerKind.Kill;
+                HitMarkerTimer = 0.36f;
+            }
+            else if (HitMarkerKind != SpaceHitMarkerKind.Kill || HitMarkerTimer <= 0f)
+            {
+                HitMarkerKind = SpaceHitMarkerKind.Normal;
+                HitMarkerTimer = 0.22f;
+            }
+
+            if (!isDead)
+            {
+                PushDamagePopup(hitPos + Vector3.up * 1.4f, $"-{hullDamage:0}", new Color(1.00f, 0.72f, 0.32f), isCrit: false, isBig: false);
+                int gIdx = _enemyGuards.IndexOf(g);
+                if (gIdx >= 0)
+                    NotifyPlayerHitHostile(SpaceMissileTargetKind.Guard, gIdx, BuildGuardAimId(gIdx, g));
+            }
+            else
+            {
+                HandleEnemyGuardDestroyed(g, hitPos, isPlayerKill: true, wasCrit: false);
+            }
+        }
 
         internal void ApplyMineAreaDamageToEnemyGuard(EnemyGuardShip g, float damage, bool isCrit, Vector3 blastPos, out bool killed)
         {
@@ -4005,15 +4246,26 @@ namespace PlanetDiscover.Presentation
             killed = aliveBefore && !g.IsAlive;
         }
 
-        private void ApplyDamageToEnemyGuard(EnemyGuardShip guard, SpaceLaserBolt bolt, Vector3 hitPos)
+        private void ApplyDamageToEnemyGuard(
+            EnemyGuardShip guard,
+            SpaceLaserBolt bolt,
+            Vector3 hitPos,
+            bool ignoresShield = false,
+            bool isCrit = false,
+            bool isUniqueSkill = false)
         {
             if (guard == null || !guard.IsAlive) return;
             guard.IsChasing = true;
             guard.ShieldRegenDelay = 4.5f;
-            float remaining = bolt.Damage;
+
+            float rawDmg = bolt != null ? bolt.Damage : 0f;
+            float remaining = (float.IsNaN(rawDmg) || float.IsInfinity(rawDmg)) ? 0f : Mathf.Max(0f, rawDmg);
+            bool effectiveCrit = isCrit || (bolt != null && bolt.IsCrit);
+            bool isFromPlayer = bolt != null && bolt.FromPlayer;
+            bool isMissile = bolt != null && bolt.IsHomingMissile;
             bool shieldAbsorbed = false;
 
-            if (guard.Shield > 0f)
+            if (!ignoresShield && guard.Shield > 0f && remaining > 0f)
             {
                 shieldAbsorbed = true;
                 float used = Mathf.Min(guard.Shield, remaining);
@@ -4023,36 +4275,41 @@ namespace PlanetDiscover.Presentation
             if (remaining > 0f)
                 guard.Hp -= remaining;
 
-            // Fases 5 & 6 (Laser) ou 6 & 7 (Míssil + Splash AoE radial 14m)
-            if (bolt.IsHomingMissile)
+            // Fases 5 & 6 (Laser) ou 6 & 7 (Míssil + Splash AoE radial 18m); skills únicas não corrompem fases do LaserTwin.
+            if (isMissile)
             {
-                SpawnMissileImpactVfxAndSplash(hitPos, bolt.Damage, bolt.IsCrit, guard);
+                SpawnMissileImpactVfxAndSplash(hitPos, rawDmg, effectiveCrit, guard);
             }
             else
             {
-                CombatState.SetSkillPhase(MothershipSkillId.LaserTwin, 4, 1.6f);
+                if (!isUniqueSkill)
+                    CombatState.SetSkillPhase(MothershipSkillId.LaserTwin, 4, 1.6f);
                 Color hitCol = shieldAbsorbed
                     ? new Color(0.32f, 0.90f, 1.00f)
-                    : (bolt.IsCrit ? new Color(1.00f, 0.86f, 0.28f) : new Color(0.28f, 0.96f, 1.00f));
-                SpawnStarFlash(hitPos, hitCol, bolt.IsCrit ? 3.2f : 2.1f, 0.16f, lightIntensity: 3.5f);
-                SpawnSpaceShockwaveRing(hitPos, Quaternion.identity, hitCol, 0.35f, bolt.IsCrit ? 4.4f : 2.8f, 0.22f);
-                SpawnSparkBurst(hitPos, hitCol, bolt.IsCrit ? 22 : 14, speed: 16f);
-                SchedulePhaseFx(0.05f, () => CombatState.SetSkillPhase(MothershipSkillId.LaserTwin, 5, 1.5f));
+                    : (effectiveCrit ? new Color(1.00f, 0.86f, 0.28f) : new Color(0.28f, 0.96f, 1.00f));
+                SpawnStarFlash(hitPos, hitCol, effectiveCrit ? 3.2f : 2.1f, 0.16f, lightIntensity: 3.5f);
+                SpawnSpaceShockwaveRing(hitPos, Quaternion.identity, hitCol, 0.35f, effectiveCrit ? 4.4f : 2.8f, 0.22f);
+                SpawnSparkBurst(hitPos, hitCol, effectiveCrit ? 22 : 14, speed: 16f);
+                if (!isUniqueSkill)
+                    SchedulePhaseFx(0.05f, () => CombatState.SetSkillPhase(MothershipSkillId.LaserTwin, 5, 1.5f));
             }
 
             bool killed = guard.Hp <= 0f;
-            HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (bolt.IsCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
-            HitMarkerTimer = killed ? 0.36f : 0.20f;
+            if (isFromPlayer)
+            {
+                HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (effectiveCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
+                HitMarkerTimer = killed ? 0.36f : 0.20f;
+            }
 
             // Em golpe letal, o bloco flutuante agrupado Hardcore assume o centro (evita salada de textos sobrepostos!)
-            if (!killed)
+            if (!killed && rawDmg > 0f)
             {
-                string dmgText = bolt.IsCrit ? $"CRIT -{bolt.Damage:0}!" : $"-{bolt.Damage:0}";
+                string dmgText = effectiveCrit ? $"CRIT -{rawDmg:0}!" : $"-{rawDmg:0}";
                 Color dmgCol = shieldAbsorbed
                     ? new Color(0.45f, 0.92f, 1.00f)
-                    : (bolt.IsCrit ? new Color(1.00f, 0.86f, 0.26f) : Color.white);
-                PushDamagePopup(hitPos + Vector3.up * 1.4f, dmgText, dmgCol, bolt.IsCrit, isBig: bolt.IsCrit);
-                if (bolt.FromPlayer && bolt.Damage > 0f)
+                    : (effectiveCrit ? new Color(1.00f, 0.86f, 0.26f) : Color.white);
+                PushDamagePopup(hitPos + Vector3.up * 1.4f, dmgText, dmgCol, effectiveCrit, isBig: effectiveCrit);
+                if (isFromPlayer)
                 {
                     int gIdx = _enemyGuards.IndexOf(guard);
                     if (gIdx >= 0)
@@ -4061,7 +4318,7 @@ namespace PlanetDiscover.Presentation
             }
 
             if (killed)
-                HandleEnemyGuardDestroyed(guard, hitPos, isPlayerKill: true, wasCrit: bolt.IsCrit);
+                HandleEnemyGuardDestroyed(guard, hitPos, isPlayerKill: isFromPlayer, wasCrit: effectiveCrit);
         }
 
         internal void ApplyAllyDamageToEnemyGuard(
@@ -4149,7 +4406,8 @@ namespace PlanetDiscover.Presentation
 
                 TotalSpaceKills++;
                 CurrentKillStreak++;
-                NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: guard.IsBoss || isElite);
+                // Guardas/elites/bosses orbitais não contam como alvos reais de Comboio (ConvoyIntercept).
+                NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: false);
 
                 // t807u: abate de nave NPC (guarda/elite/boss) NÃO dispara Kill Cam; explosão e destroços acima seguem normais.
 
@@ -4196,33 +4454,37 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            string targetLabel = TLocal(guard.DisplayNamePt, guard.DisplayNameEn);
             string droppedBlueprintName = "";
             if (_session != null && _session.Inventory != null)
             {
-                float luck = 1f;
-                if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
-                    luck = _session.PlayerSquad[0].DropLuckMultiplier;
-                int planetTier = Mathf.Clamp(snap.RecommendedGearTier, 1, 6);
-                var bpDrop = ShipBlueprintDropRules.RollOrbitalShipBlueprintDrop(
-                    guard.IsBoss,
-                    guard.MaxShield > 0f,
-                    planetTier,
-                    _session.Rng ?? new System.Random(),
-                    luck);
-                if (bpDrop != null && !string.IsNullOrEmpty(bpDrop.ItemId))
+                SpaceLootGrantResult lootResult = GrantAndAnnounceSpaceLoot(
+                    SpaceLootSourceKind.EnemyGuardShip,
+                    speciesId: guard != null ? guard.ShipRole : string.Empty,
+                    planetId: guard != null ? guard.PlanetId : string.Empty,
+                    level: enemyLevel,
+                    isElite: guard != null && guard.MaxShield > 0f,
+                    isBoss: guard != null && guard.IsBoss,
+                    sourceDisplayName: targetLabel);
+                if (lootResult?.Entries != null)
                 {
-                    if (_session.Inventory.AddItem(bpDrop.ItemId, 1))
+                    for (int li = 0; li < lootResult.Entries.Count; li++)
                     {
-                        var bpDef = ItemCatalog.Get(bpDrop.ItemId);
-                        droppedBlueprintName = bpDef != null ? bpDef.Name : bpDrop.ItemId;
-                        _session.Log($"[BLUEPRINT] {droppedBlueprintName} recuperado dos destroços orbitais! Decodifique na Forja Espacial do Hangar.");
+                        var entry = lootResult.Entries[li];
+                        if (entry != null && entry.IsBlueprint && !string.IsNullOrEmpty(entry.ItemId))
+                        {
+                            var bpDef = ItemCatalog.Get(entry.ItemId);
+                            droppedBlueprintName = bpDef != null ? bpDef.Name : entry.ItemId;
+                            _session.Log($"[BLUEPRINT] {droppedBlueprintName} recuperado dos destroços orbitais! Decodifique na Forja Espacial do Hangar.");
+                            break;
+                        }
                     }
                 }
             }
 
             // Dispara o Modal Hardcore Superior (21:9 + barra de plasma) + Popup Flutuante Agrupado sem sobreposição!
             EmitHardcoreKillHudEvent(
-                targetName: TLocal(guard.DisplayNamePt, guard.DisplayNameEn),
+                targetName: targetLabel,
                 coins: gold,
                 xpGain: xp,
                 levelsGained: leaderLevelsGained,
@@ -4313,22 +4575,114 @@ namespace PlanetDiscover.Presentation
             });
         }
 
+        private void EnsureSpaceCombatAudioAssets()
+        {
+            if (!_spaceCombatClipsLoaded)
+            {
+                _spaceCombatClipsLoaded = true;
+                _spaceExplosionNormalClip = Resources.Load<AudioClip>("Audio/SFX/skills/sfx_skills_area_cosmic_01");
+                _spaceExplosionBossClip = Resources.Load<AudioClip>("Audio/SFX/boss/sfx_boss_crab_orb_explode_01");
+                _spaceExplosionBossLayerClip = Resources.Load<AudioClip>("Audio/SFX/boss/sfx_boss_crab_charge_impact_01");
+                _spaceLaserSoftClip = Resources.Load<AudioClip>("Audio/SFX/mystic_general/gen_space_skill_cast");
+            }
+            if (_spaceCombatAudioSrc == null && _worldRoot != null)
+            {
+                var go = new GameObject("SpaceCombatAudioSource");
+                go.transform.SetParent(_worldRoot, false);
+                _spaceCombatAudioSrc = go.AddComponent<AudioSource>();
+                _spaceCombatAudioSrc.playOnAwake = false;
+                _spaceCombatAudioSrc.loop = false;
+                _spaceCombatAudioSrc.spatialBlend = 0f;
+                _spaceCombatAudioSrc.dopplerLevel = 0f;
+                _spaceCombatAudioSrc.pitch = 1f;
+            }
+        }
+
+        private void PlaySpaceLaserSoftSfx(float pitch = 1.38f, float volumeScale = 0.14f)
+        {
+            if (!Application.isPlaying) return;
+            float now = Time.unscaledTime;
+            if (now - _lastSpaceLaserSfxTime < SpaceLaserSfxCooldownSec) return;
+            float vol = Mathf.Clamp01(GameSettingsManager.SfxVolume * volumeScale);
+            if (vol <= 0.002f) return;
+            EnsureSpaceCombatAudioAssets();
+            if (_spaceCombatAudioSrc == null || !_spaceCombatAudioSrc.isActiveAndEnabled || _spaceLaserSoftClip == null)
+                return;
+            _lastSpaceLaserSfxTime = now;
+            _spaceCombatAudioSrc.pitch = Mathf.Clamp(pitch + UnityEngine.Random.Range(-0.05f, 0.05f), 0.7f, 2.0f);
+            _spaceCombatAudioSrc.PlayOneShot(_spaceLaserSoftClip, vol);
+        }
+
+        private void PlaySpaceExplosionSfx(Vector3 worldPos, bool isBossExplosion)
+        {
+            if (!Application.isPlaying) return;
+            float now = Time.unscaledTime;
+            if (now - _lastSpaceExplosionSfxTime < SpaceExplosionSfxCooldownSec) return;
+
+            float maxDist = isBossExplosion ? 2200f : 1600f;
+            float dist = _shipRoot != null ? Vector3.Distance(_shipRoot.transform.position, worldPos) : 0f;
+            if (dist >= maxDist) return;
+
+            float distNorm = Mathf.Clamp01(1f - dist / maxDist);
+            float atten = distNorm * distNorm;
+            float baseVol = Mathf.Clamp01(GameSettingsManager.SfxVolume) * atten;
+            if (baseVol <= 0.004f) return;
+
+            EnsureSpaceCombatAudioAssets();
+            if (_spaceCombatAudioSrc == null || !_spaceCombatAudioSrc.isActiveAndEnabled) return;
+            _lastSpaceExplosionSfxTime = now;
+
+            if (isBossExplosion)
+            {
+                _spaceCombatAudioSrc.pitch = UnityEngine.Random.Range(0.84f, 0.94f);
+                if (_spaceExplosionBossClip != null)
+                    _spaceCombatAudioSrc.PlayOneShot(_spaceExplosionBossClip, Mathf.Clamp01(baseVol * 0.72f));
+                if (_spaceExplosionBossLayerClip != null)
+                    _spaceCombatAudioSrc.PlayOneShot(_spaceExplosionBossLayerClip, Mathf.Clamp01(baseVol * 0.56f));
+            }
+            else if (_spaceExplosionNormalClip != null)
+            {
+                _spaceCombatAudioSrc.pitch = UnityEngine.Random.Range(0.94f, 1.08f);
+                _spaceCombatAudioSrc.PlayOneShot(_spaceExplosionNormalClip, Mathf.Clamp01(baseVol * 0.48f));
+            }
+        }
+
         private void SpawnSpaceExplosion(Vector3 worldPos, float scale, bool isBossExplosion)
         {
             if (_worldRoot == null) return;
             EnsureSpaceCombatTextures();
+            Mesh sphereMesh = GetOrCreateCachedSmoothSphereMesh(20, 14);
+            Texture2D softTex = CreateSoftSpaceDustTexture();
 
-            // 1. Bola de fogo expansiva branco-ouro -> laranja ígneo (malha suave cacheada, zero primitivas)
-            var fireMat = CreateBillboardAdditiveMat(CreateSoftSpaceDustTexture(), new Color(3.6f, 2.2f, 0.7f, 1f));
-            var coreSphere = CreateMeshVisualObject("SpaceExplosionCore", _worldRoot, GetOrCreateCachedSmoothSphereMesh(20, 14), fireMat);
+            // 1A. Núcleo branco-quente de detonação (flash térmico ultrarrápido!)
+            var hotCoreMat = CreateBillboardAdditiveMat(softTex, new Color(4.6f, 4.0f, 2.4f, 1f));
+            var hotCoreGo = CreateMeshVisualObject("SpaceExplosionHotCore", _worldRoot, sphereMesh, hotCoreMat);
+            hotCoreGo.transform.position = worldPos;
+            hotCoreGo.transform.localScale = Vector3.one * (0.45f * scale);
+            _transientVfx.Add(new TransientSpaceVfx
+            {
+                Go = hotCoreGo,
+                Mat = hotCoreMat,
+                Age = 0f,
+                Duration = isBossExplosion ? 0.34f : 0.22f,
+                StartScale = 0.45f * scale,
+                EndScale = 3.2f * scale,
+                StartColor = new Color(4.8f, 4.3f, 2.8f, 1f),
+                EndColor = new Color(2.6f, 1.1f, 0.25f, 0f),
+                FaceCamera = false
+            });
+
+            // 1B. Bola de fogo expansiva ouro -> laranja ígneo -> brasa escura (camada volumétrica principal)
+            var fireMat = CreateBillboardAdditiveMat(softTex, new Color(3.6f, 2.0f, 0.6f, 1f));
+            var coreSphere = CreateMeshVisualObject("SpaceExplosionCore", _worldRoot, sphereMesh, fireMat);
             coreSphere.transform.position = worldPos;
             coreSphere.transform.localScale = Vector3.one * (0.8f * scale);
 
             var flashLight = coreSphere.AddComponent<Light>();
             flashLight.type = LightType.Point;
-            flashLight.color = new Color(1.00f, 0.74f, 0.28f);
-            flashLight.intensity = isBossExplosion ? 10f : 6.5f;
-            flashLight.range = 34f * scale;
+            flashLight.color = isBossExplosion ? new Color(1.00f, 0.62f, 0.24f) : new Color(1.00f, 0.74f, 0.28f);
+            flashLight.intensity = isBossExplosion ? 12f : 7.0f;
+            flashLight.range = 38f * scale;
             flashLight.shadows = LightShadows.None;
 
             _transientVfx.Add(new TransientSpaceVfx
@@ -4338,30 +4692,34 @@ namespace PlanetDiscover.Presentation
                 FlashLight = flashLight,
                 LightStartIntensity = flashLight.intensity,
                 Age = 0f,
-                Duration = isBossExplosion ? 0.85f : 0.55f,
+                Duration = isBossExplosion ? 0.92f : 0.60f,
                 StartScale = 0.8f * scale,
-                EndScale = 6.2f * scale,
-                StartColor = new Color(3.8f, 2.8f, 1.1f, 1f),
-                EndColor = new Color(1.2f, 0.22f, 0.04f, 0f),
+                EndScale = (isBossExplosion ? 7.4f : 6.4f) * scale,
+                StartColor = new Color(3.8f, 2.6f, 0.95f, 1f),
+                EndColor = new Color(1.1f, 0.18f, 0.03f, 0f),
                 FaceCamera = false
             });
 
             // 2. Clarão estrela central
-            SpawnStarFlash(worldPos, new Color(1.00f, 0.84f, 0.36f), 5.5f * scale, 0.32f, 0f);
+            SpawnStarFlash(worldPos, new Color(1.00f, 0.86f, 0.40f), 5.8f * scale, 0.34f, 0f);
 
-            // 3. Onda de choque orbital primária (+ secundária em Dreadnoughts!)
-            SpawnSpaceShockwaveRing(worldPos, Quaternion.identity, new Color(1.00f, 0.68f, 0.18f), 1.0f * scale, 13.5f * scale, 0.58f);
+            // 3. Ondas de choque em camadas (equatorial + inclinada + onda terciária para Boss/Apex!)
+            SpawnSpaceShockwaveRing(worldPos, Quaternion.identity, new Color(1.00f, 0.68f, 0.18f), 1.0f * scale, 13.8f * scale, 0.58f);
+            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(68f, -32f, 14f), new Color(1.00f, 0.42f, 0.16f), 0.75f * scale, 10.6f * scale, 0.46f);
             if (isBossExplosion)
             {
                 SchedulePhaseFx(0.14f, () =>
                 {
-                    SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(75f, 25f, 0f), new Color(1.00f, 0.24f, 0.66f), 1.5f * scale, 19.0f * scale, 0.72f);
-                    SpawnSparkBurst(worldPos, new Color(1.00f, 0.76f, 0.24f), 42, speed: 34f);
+                    SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(75f, 25f, 0f), new Color(1.00f, 0.24f, 0.66f), 1.5f * scale, 19.8f * scale, 0.74f);
+                    SpawnSparkBurst(worldPos, new Color(1.00f, 0.80f, 0.26f), 46, speed: 36f * Mathf.Clamp(scale * 0.5f, 0.8f, 1.8f));
                 });
             }
 
-            // 4. Rajada radial de faíscas e destroços flamejantes (Stretched Billboard)
-            SpawnSparkBurst(worldPos, new Color(1.00f, 0.66f, 0.18f), isBossExplosion ? 48 : 30, speed: 26f * scale);
+            // 4. Rajada radial de faíscas incandescentes e estilhaços em chamas (Stretched Billboard)
+            SpawnSparkBurst(worldPos, new Color(1.00f, 0.68f, 0.20f), isBossExplosion ? 52 : 34, speed: 28f * scale);
+
+            // 5. Áudio espacial atenuado por distância e travado por cooldown (variante pesada para Boss/Apex!)
+            PlaySpaceExplosionSfx(worldPos, isBossExplosion);
         }
 
         private void SpawnSparkBurst(Vector3 worldPos, Color color, int count, float speed)
@@ -4568,6 +4926,13 @@ namespace PlanetDiscover.Presentation
             _transientVfx.Clear();
             _scheduledFx.Clear();
             _damagePopups.Clear();
+            if (_spaceCombatAudioSrc != null)
+            {
+                SafeDestroy(_spaceCombatAudioSrc.gameObject);
+                _spaceCombatAudioSrc = null;
+            }
+            _lastSpaceExplosionSfxTime = -99f;
+            _lastSpaceLaserSfxTime = -99f;
         }
 
         private void ClearActiveLasers()

@@ -494,6 +494,7 @@ namespace PlanetDiscover.Presentation.UI
 
         // Target lock 3-skill tactical card
         private VisualElement _targetWrap;
+        private VisualElement _targetCard;
         private Image _targetPortraitImg;
         private Image _targetPortraitBezelImg;
         private Label _tierBadgeLbl;
@@ -526,13 +527,14 @@ namespace PlanetDiscover.Presentation.UI
 
         // Debuff pills row
         private VisualElement _debuffRow;
-        private readonly List<DebuffPillWidgets> _debuffPool = new List<DebuffPillWidgets>(6);
+        private readonly List<DebuffPillWidgets> _debuffPool = new List<DebuffPillWidgets>(10);
 
         private float _sigilAngleDeg;
         private bool _wasTelegraphVisible;
         private float _lastTargetTop = -1f;
         private float _lastTelegraphTop = -1f;
         private float _lastDebuffTop = -1f;
+        private float _lastCardScale = -1f;
 
         public void Mount(VisualElement parent, SpaceFlightWorld3DController flightCtrl)
         {
@@ -650,6 +652,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var card = new VisualElement { name = "SpaceMonsterTargetCard", pickingMode = PickingMode.Ignore };
             card.AddToClassList("sm-target-card");
+            _targetCard = card;
 
             var bg = new Image { pickingMode = PickingMode.Ignore, image = LoadTex(SpaceMonsterCatalog.FrameTargetSkillsTray), scaleMode = ScaleMode.StretchToFill };
             bg.AddToClassList("sm-target-frame-bg");
@@ -841,7 +844,15 @@ namespace PlanetDiscover.Presentation.UI
         {
             var parent = _root?.parent;
             if (parent == null) return;
-            if (parent.childCount == _lastParentChildCount) return;
+
+            bool needsRequery = parent.childCount != _lastParentChildCount
+                || !IsRefAttached(_crosshairEl)
+                || !IsRefAttached(_combatDockEl)
+                || !IsRefAttached(_storyHudCardEl)
+                || !IsRefAttached(_shipUxBannerEl)
+                || !IsRefAttached(_armadaDockEl)
+                || !IsRefAttached(_bossBarEl);
+            if (!needsRequery) return;
             _lastParentChildCount = parent.childCount;
 
             _crosshairEl = parent.Q("SpaceCrosshairArt");
@@ -859,12 +870,31 @@ namespace PlanetDiscover.Presentation.UI
                 _armadaDockEl = shipUxRoot.Q(className: "armada-dock-wrap");
                 _armadaTooltipEl = shipUxRoot.Q(className: "armada-skill-tooltip");
             }
+            else
+            {
+                _storyHudCardEl = null;
+                _shipUxBannerEl = null;
+                _armadaDockEl = null;
+                _armadaTooltipEl = null;
+            }
+        }
+
+        private static bool IsRefAttached(VisualElement el) => el != null && el.panel != null;
+
+        private void ApplyResponsiveCardScale(float cardScale)
+        {
+            if (Mathf.Abs(cardScale - _lastCardScale) <= 0.005f) return;
+            _lastCardScale = cardScale;
+            var s = new Scale(new Vector3(cardScale, cardScale, 1f));
+            if (_targetCard != null) _targetCard.style.scale = s;
+            if (_telegraphBanner != null) _telegraphBanner.style.scale = s;
         }
 
         private void ResolveVerticalLayout(
             bool showTarget,
             bool showTelegraph,
             bool killBannerActive,
+            int debuffCount,
             out float targetTop,
             out float teleTop,
             out float debuffTop)
@@ -872,6 +902,12 @@ namespace PlanetDiscover.Presentation.UI
             float panelH = _root.resolvedStyle.height;
             if (float.IsNaN(panelH) || panelH < 200f) panelH = 1080f;
             float rootTopY = float.IsNaN(_root.worldBound.yMin) ? 0f : _root.worldBound.yMin;
+
+            float cardScale = panelH < 900f ? 0.78f : 1f;
+            ApplyResponsiveCardScale(cardScale);
+            float effTargetH = TargetCardHeight * cardScale;
+            float effTeleH = TelegraphBannerHeight * cardScale;
+            float effDebuffH = debuffCount > 5 ? (DebuffRowHeight * 2f + 6f) : DebuffRowHeight;
 
             float crossTop = panelH * 0.5f - ReticleHalfSize;
             float crossBot = panelH * 0.5f + ReticleHalfSize;
@@ -883,7 +919,7 @@ namespace PlanetDiscover.Presentation.UI
             float crossGuardTop = crossTop - ReticlePad;
             float crossGuardBot = crossBot + ReticlePad;
 
-            float bottomObstacleTop = panelH - 250f;
+            float bottomObstacleTop = panelH - (panelH < 900f ? 210f : 310f);
             if (IsElementVisible(_combatDockEl) && _combatDockEl.worldBound.height > 10f && !float.IsNaN(_combatDockEl.worldBound.yMin))
                 bottomObstacleTop = Mathf.Min(bottomObstacleTop, _combatDockEl.worldBound.yMin - rootTopY);
             if (IsElementVisible(_armadaDockEl) && _armadaDockEl.worldBound.height > 10f && !float.IsNaN(_armadaDockEl.worldBound.yMin))
@@ -907,74 +943,78 @@ namespace PlanetDiscover.Presentation.UI
                 topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_warningPillWrapEl, rootTopY, warnFallback));
             }
             topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_storyHudCardEl, rootTopY, 256f));
-            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_shipUxBannerEl, rootTopY, 182f));
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_shipUxBannerEl, rootTopY, 354f));
 
             float defaultTargetTop = topObstacleBottom > 0f ? topObstacleBottom + 6f : 16f;
             targetTop = defaultTargetTop;
             bool targetAbove = true;
-            if (showTarget && targetTop + TargetCardHeight > crossGuardTop)
+            if (showTarget && targetTop + effTargetH > crossGuardTop)
             {
                 targetAbove = false;
                 float targetBelow = crossGuardBot + 4f;
-                if (targetBelow + TargetCardHeight <= bottomObstacleTop)
+                if (targetBelow + effTargetH <= bottomObstacleTop)
                     targetTop = targetBelow;
                 else
-                    targetTop = Mathf.Min(targetBelow, Mathf.Max(8f, bottomObstacleTop - TargetCardHeight));
+                    targetTop = Mathf.Min(targetBelow, Mathf.Max(8f, bottomObstacleTop - effTargetH));
             }
-            float targetBot = targetTop + TargetCardHeight;
+            float targetBot = targetTop + effTargetH;
 
             // Keep telegraph banner clear of target card, top banners, center reticle (even at 2560x1080 w/ kill banner), and bottom dock
             float aboveTop = topObstacleBottom > 0f ? topObstacleBottom + 6f : 24f;
             if (!showTarget)
             {
-                if (aboveTop + TelegraphBannerHeight <= crossGuardTop)
+                if (aboveTop + effTeleH <= crossGuardTop)
                     teleTop = aboveTop;
-                else if (crossGuardBot + TelegraphBannerHeight <= bottomObstacleTop - 4f)
+                else if (crossGuardBot + effTeleH <= bottomObstacleTop - 4f)
                     teleTop = crossGuardBot;
                 else
-                    teleTop = Mathf.Max(16f, bottomObstacleTop - TelegraphBannerHeight - 4f);
+                    teleTop = Mathf.Max(16f, bottomObstacleTop - effTeleH - 4f);
             }
-            else if (targetAbove && targetBot + 4f + TelegraphBannerHeight <= crossGuardTop)
+            else if (targetAbove && targetBot + 4f + effTeleH <= crossGuardTop)
             {
                 teleTop = targetBot + 4f;
             }
-            else if (!targetAbove && aboveTop + TelegraphBannerHeight <= crossGuardTop)
+            else if (!targetAbove && aboveTop + effTeleH <= crossGuardTop)
             {
                 teleTop = aboveTop;
             }
-            else if (!targetAbove && targetBot + 4f + TelegraphBannerHeight <= bottomObstacleTop)
+            else if (!targetAbove && targetBot + 4f + effTeleH <= bottomObstacleTop)
             {
                 teleTop = targetBot + 4f;
             }
-            else if (targetAbove && crossGuardBot + 4f + TelegraphBannerHeight <= bottomObstacleTop)
+            else if (targetAbove && crossGuardBot + 4f + effTeleH <= bottomObstacleTop)
             {
                 teleTop = crossGuardBot + 4f;
             }
             else
             {
                 float teleBelow = crossGuardBot;
-                if (teleBelow + TelegraphBannerHeight <= bottomObstacleTop - 4f)
+                if (teleBelow + effTeleH <= bottomObstacleTop - 4f)
                     teleTop = teleBelow;
                 else
-                    teleTop = Mathf.Max(16f, bottomObstacleTop - TelegraphBannerHeight - 4f);
+                    teleTop = Mathf.Max(16f, bottomObstacleTop - effTeleH - 4f);
             }
-            float teleBot = teleTop + TelegraphBannerHeight;
+            float teleBot = teleTop + effTeleH;
 
             // Pick highest-priority debuff row slot clear of reticle, target card, telegraph banner, and bottom dock/tooltip
             float crossDebuffTop = crossTop - 4f;
             float crossDebuffBot = crossBot + 4f;
+            float safeDockAnchor = Mathf.Max(crossGuardBot + 6f, bottomObstacleTop - effDebuffH - 6f);
+            if (safeDockAnchor + effDebuffH > bottomObstacleTop - 2f)
+                safeDockAnchor = Mathf.Max(8f, crossGuardTop - effDebuffH - 6f);
             float[] candidates =
             {
                 crossBot + 12f,
                 teleBot + 4f,
                 showTarget ? (targetBot + 4f) : (topObstacleBottom > 0f ? topObstacleBottom + 6f : 24f),
-                bottomObstacleTop - DebuffRowHeight - 6f
+                bottomObstacleTop - effDebuffH - 6f,
+                crossGuardTop - effDebuffH - 6f
             };
-            debuffTop = candidates[0];
+            debuffTop = safeDockAnchor;
             for (int c = 0; c < candidates.Length; c++)
             {
                 float y0 = candidates[c];
-                float y1 = y0 + DebuffRowHeight;
+                float y1 = y0 + effDebuffH;
                 if (y0 < 8f || y1 > bottomObstacleTop - 4f) continue;
                 if (OverlapsVertical(y0, y1, crossDebuffTop, crossDebuffBot)) continue;
                 if (showTarget && OverlapsVertical(y0, y1, targetTop, targetBot)) continue;
@@ -1023,12 +1063,14 @@ namespace PlanetDiscover.Presentation.UI
             bool showTarget = lockInfo.HasTarget && lockInfo.IsSpaceMonster;
             var telegraph = _flightCtrl.ActiveSpaceMonsterTelegraph;
             bool showTelegraph = telegraph.IsActive || telegraph.PostCastFade01 > 0.01f;
+            var debuffs = _flightCtrl.ActiveSpaceMonsterDebuffs;
+            int debuffCount = debuffs != null ? Mathf.Min(debuffs.Count, 10) : 0;
 
-            ResolveVerticalLayout(showTarget, showTelegraph, killBannerActive, out float targetTop, out float teleTop, out float debuffTop);
+            ResolveVerticalLayout(showTarget, showTelegraph, killBannerActive, debuffCount, out float targetTop, out float teleTop, out float debuffTop);
 
             SyncTargetCard(lockInfo, showTarget, isPt, targetTop);
             SyncTelegraph(telegraph, isPt, teleTop, dt);
-            SyncDebuffs(_flightCtrl.ActiveSpaceMonsterDebuffs, isPt, debuffTop);
+            SyncDebuffs(debuffs, isPt, debuffTop);
         }
 
         private void SyncTargetCard(SpaceTargetLockSnapshot lockInfo, bool show, bool isPt, float targetTop)
@@ -1045,7 +1087,8 @@ namespace PlanetDiscover.Presentation.UI
 
             string speciesId = lockInfo.SpaceMonsterSpeciesId ?? "";
             var def = SpaceMonsterCatalog.GetSpecies(speciesId);
-            Color pri = ParseHex(lockInfo.AccentHex ?? def?.PrimaryHex, new Color(0.00f, 0.94f, 1.00f));
+            string priHex = !string.IsNullOrWhiteSpace(lockInfo.AccentHex) ? lockInfo.AccentHex : def?.PrimaryHex;
+            Color pri = ParseHex(priHex, new Color(0.00f, 0.94f, 1.00f));
             Color sec = ParseHex(def?.SecondaryHex, new Color(0.45f, 0.25f, 1.00f));
 
             bool speciesChanged = !string.Equals(_renderedTargetSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase);
@@ -1113,7 +1156,7 @@ namespace PlanetDiscover.Presentation.UI
                 var slot = _skillSlots[i];
                 bool casting = lockInfo.ActiveSkillIndex == i;
                 float cd01 = Mathf.Clamp01(cds[i]);
-                bool onCd = !casting && cd01 > 0.02f;
+                bool onCd = !casting && cd01 > 0.001f;
 
                 slot.SlotWrap.EnableInClassList("sm-skill-slot--casting", casting);
                 slot.IconBox.EnableInClassList("sm-skill-icon-box--casting", casting);
@@ -1271,7 +1314,7 @@ namespace PlanetDiscover.Presentation.UI
                 _debuffRow.style.top = debuffTop;
             }
 
-            int renderCount = Mathf.Min(count, 6);
+            int renderCount = Mathf.Min(count, 10);
             for (int i = 0; i < renderCount; i++)
             {
                 var d = debuffs[i];
@@ -1320,16 +1363,50 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static readonly HashSet<string> SkillStopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "de", "do", "da", "dos", "das", "e", "of", "the", "and"
+        };
+
+        private static readonly HashSet<string> GenericSkillPrefixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "sopro", "chuva", "pulso", "onda", "raio", "jato", "nuvem", "vendaval", "mordida",
+            "aperto", "canto", "mare", "fenda", "descarga", "chicote", "tempestade", "cataclismo",
+            "decreto", "turbilhao", "rugido", "apoteose", "supernova", "singularidade", "chamas",
+            "asas", "veu", "rajada", "seis",
+            "star", "void", "cosmic", "solar", "abyssal", "phantom", "spectral", "infinite",
+            "primordial", "galactic", "absolute", "hyperborean", "bioluminescent", "gravitational",
+            "harmonic", "dorsal", "cryo", "magma", "basalt", "obsidian", "astral", "nebular",
+            "six", "sea", "singularity", "veil"
+        };
+
         private static string CompactSkillLabel(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return "";
             string s = raw.Trim();
-            int spaceIdx = s.IndexOf(' ');
-            if (s.Length <= 11 || spaceIdx < 0) return s;
-            string first = s.Substring(0, spaceIdx);
-            if (first.Length >= 4) return first;
-            int second = s.IndexOf(' ', spaceIdx + 1);
-            return second > 0 ? s.Substring(0, second) : s;
+            if (s.Length <= 11) return s;
+
+            string[] tokens = s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length == 0) return s;
+
+            string firstContent = null;
+            string bestDistinct = null;
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                string tok = tokens[i];
+                if (SkillStopWords.Contains(tok)) continue;
+                if (firstContent == null) firstContent = tok;
+                if (!GenericSkillPrefixes.Contains(tok))
+                {
+                    bestDistinct = tok;
+                    break;
+                }
+            }
+
+            string picked = bestDistinct ?? firstContent ?? tokens[0];
+            if (picked.Length > 12)
+                return picked.Substring(0, 11) + ".";
+            return picked;
         }
 
         private static string FormatCompact(float val)
@@ -1395,6 +1472,7 @@ namespace PlanetDiscover.Presentation.UI
             _armadaTooltipEl = null;
 
             _targetWrap = null;
+            _targetCard = null;
             _targetPortraitImg = null;
             _targetPortraitBezelImg = null;
             _tierBadgeLbl = null;
@@ -1431,6 +1509,7 @@ namespace PlanetDiscover.Presentation.UI
             _lastTargetTop = -1f;
             _lastTelegraphTop = -1f;
             _lastDebuffTop = -1f;
+            _lastCardScale = -1f;
         }
     }
 }

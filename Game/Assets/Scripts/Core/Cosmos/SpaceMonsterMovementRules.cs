@@ -606,19 +606,24 @@ namespace PlanetDiscover.Core.Cosmos
             if (state.Forward.SqrMagnitude < 0.0001f) state.Forward = targetFwd;
         }
 
+        public const float ShieldRegenSporesSkipThreshold01 = 0.90f;
+
         public static int SelectNextReadySkill(
             SpaceMonsterSpeciesDef species,
             float hpRatio01,
             float distToPlayer,
             float[] cooldownsRemaining,
             bool anotherMonsterIsTelegraphing,
-            ref uint rngState)
+            ref uint rngState,
+            float shieldRatio01 = 0f)
         {
             if (species == null || species.Skills == null || species.Skills.Count == 0)
                 return -1;
             if (anotherMonsterIsTelegraphing)
                 return -1;
             if (rngState == 0u) rngState = 0x9E3779B9u;
+
+            float safeShieldRatio01 = float.IsNaN(shieldRatio01) ? 0f : Clamp01(shieldRatio01);
 
             bool[] ready = new bool[3];
             int readyCount = 0;
@@ -632,6 +637,9 @@ namespace PlanetDiscover.Core.Cosmos
                 float cd = (cooldownsRemaining != null && i < cooldownsRemaining.Length) ? cooldownsRemaining[i] : 0f;
                 if (cd > 0.001f) continue;
                 if (distToPlayer > sk.RangeMeters) continue;
+                if (sk.DeliveryKind == SpaceMonsterSkillDelivery.ShieldRegenSpores
+                    && safeShieldRatio01 >= ShieldRegenSporesSkipThreshold01)
+                    continue;
 
                 ready[i] = true;
                 readyCount++;

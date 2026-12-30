@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Items;
 
@@ -27,8 +28,8 @@ namespace PlanetDiscover.Core.Cosmos
     public sealed class CosmicStoryActDefinition
     {
         public string ActId;
-        public int ActNumber; // 1..6
-        public string CodeLabel; // "ATO I" .. "ATO VI"
+        public int ActNumber; // 1..10
+        public string CodeLabel; // "ATO I" .. "ATO X"
         public string TitlePt;
         public string TitleEn;
         public string SectorNamePt;
@@ -65,6 +66,7 @@ namespace PlanetDiscover.Core.Cosmos
         public int RewardCrystalDust;
         public List<string> UnlockedShipCatalogIds = new List<string>();
         public string CompletionTitlePt;
+        public string CompletionTitleEn;
     }
 
     [Serializable]
@@ -110,7 +112,7 @@ namespace PlanetDiscover.Core.Cosmos
 
     /// <summary>
     /// Catálogo e motor puro (Zero UnityEngine) do **Modo História Cósmico — A Guerra das Estrelas de ANU**:
-    /// 6 Atos épicos de Batalhas de Times (Time Aliança ANU [Jogador + Frota Construída no Hangar + Reforços NPC]
+    /// 6 Atos clássicos + 4 Atos estendidos (I–X) de Batalhas de Times (Time Aliança ANU [Jogador + Frota Construída no Hangar + Reforços NPC]
     /// contra Time Armada Arconte em múltiplas ondas + Chefes Capitânias e a Fortaleza Planetária Devorador de Mundos).
     /// </summary>
     public static class CosmicStoryCampaignCatalog
@@ -174,6 +176,176 @@ namespace PlanetDiscover.Core.Cosmos
             return total;
         }
 
+        private static string PickLang(GameLanguage lang, string br, string pt, string en, string fr, string al, string ch, string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.PT: return pt;
+                case GameLanguage.EN: return en;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
+
+        public static string GetActTitle(CosmicStoryActDefinition act, GameLanguage lang)
+        {
+            if (act == null) return "";
+            return LocalizationCatalog.T(act.TitlePt, act.TitleEn, lang);
+        }
+
+        public static string GetActTitle(string actId, GameLanguage lang)
+        {
+            return GetActTitle(GetAct(actId), lang);
+        }
+
+        public static string GetActSectorName(CosmicStoryActDefinition act, GameLanguage lang)
+        {
+            if (act == null) return "";
+            return LocalizationCatalog.T(act.SectorNamePt, act.SectorNameEn, lang);
+        }
+
+        public static string GetActCodeLabel(CosmicStoryActDefinition act, GameLanguage lang)
+        {
+            if (act == null) return "";
+            string roman = ToRoman(act.ActNumber);
+            return PickLang(lang,
+                $"ATO {roman}",
+                $"ATO {roman}",
+                $"ACT {roman}",
+                $"ACTE {roman}",
+                $"AKT {roman}",
+                $"第{act.ActNumber}幕",
+                $"الفصل {roman}");
+        }
+
+        public static string GetCompletionTitle(CosmicStoryActDefinition act, GameLanguage lang)
+        {
+            if (act == null || string.IsNullOrEmpty(act.CompletionTitlePt)) return "";
+            return ResolveSupremeTitleLocalized(act.CompletionTitlePt, act.CompletionTitleEn, lang);
+        }
+
+        public static string GetEarnedSupremeTitle(CosmicStoryCampaignProgressState progress, GameLanguage lang)
+        {
+            if (progress == null || string.IsNullOrEmpty(progress.EarnedSupremeTitlePt)) return "";
+            return ResolveSupremeTitleLocalized(progress.EarnedSupremeTitlePt, null, lang);
+        }
+
+        private static string ResolveSupremeTitleLocalized(string ptTitle, string enTitle, GameLanguage lang)
+        {
+            if (string.IsNullOrEmpty(ptTitle)) return "";
+            if (string.Equals(ptTitle, "Guardião da Arca Planetária", StringComparison.OrdinalIgnoreCase))
+            {
+                return PickLang(lang,
+                    "Guardião da Arca Planetária",
+                    "Guardião da Arca Planetária",
+                    "Guardian of the Planetary Ark",
+                    "Gardien de l'Arche Planétaire",
+                    "Wächter der Planetenarche",
+                    "行星方舟守护者",
+                    "حارس الفلك الكوكبي");
+            }
+            if (string.Equals(ptTitle, "Marechal Supremo do Cosmos", StringComparison.OrdinalIgnoreCase))
+            {
+                return PickLang(lang,
+                    "Marechal Supremo do Cosmos",
+                    "Marechal Supremo do Cosmos",
+                    "Supreme Marshal of the Cosmos",
+                    "Maréchal Suprême du Cosmos",
+                    "Oberster Marschall des Kosmos",
+                    "宇宙最高元帅",
+                    "المارشال الأعلى للكون");
+            }
+            if (string.Equals(ptTitle, "Libertador da Borboleta Cósmica", StringComparison.OrdinalIgnoreCase))
+            {
+                return PickLang(lang,
+                    "Libertador da Borboleta Cósmica",
+                    "Libertador da Borboleta Cósmica",
+                    "Liberator of the Cosmic Butterfly",
+                    "Libérateur du Papillon Cosmique",
+                    "Befreier des Kosmischen Schmetterlings",
+                    "宇宙之蝶解放者",
+                    "محرر الفراشة الكونية");
+            }
+            string fallbackEn = !string.IsNullOrEmpty(enTitle) ? enTitle : ptTitle;
+            return LocalizationCatalog.T(ptTitle, fallbackEn, lang);
+        }
+
+        public static string FormatCompletionSummary(
+            CosmicStoryActDefinition act,
+            bool firstClear,
+            int sob,
+            int met,
+            int min,
+            int org,
+            List<string> unlockedIds,
+            GameLanguage lang)
+        {
+            if (act == null) return "";
+            string code = GetActCodeLabel(act, lang);
+            string title = GetActTitle(act, lang);
+            string shipUnlockText = "";
+            if (unlockedIds != null && unlockedIds.Count > 0)
+            {
+                bool isPt = LocalizationCatalog.IsPortuguese(lang);
+                var names = unlockedIds.ConvertAll(id =>
+                {
+                    var shipDef = PlayableShipCatalog.TryGetExact(id);
+                    if (shipDef == null) return id ?? "";
+                    return isPt ? shipDef.NamePt : LocalizationCatalog.T(shipDef.NamePt, shipDef.NameEn, lang);
+                });
+                string joined = string.Join(", ", names);
+                shipUnlockText = PickLang(lang,
+                    $" Projetos liberados no Estaleiro: {joined}!",
+                    $" Projetos libertados no Estaleiro: {joined}!",
+                    $" Shipyard blueprints unlocked: {joined}!",
+                    $" Plans débloqués au Chantier Spatial : {joined} !",
+                    $" Werft-Baupläne freigeschaltet: {joined}!",
+                    $" 船坞蓝图已解锁：{joined}！",
+                    $" مخططات الترسانة المفتوحة: {joined}!");
+            }
+
+            if (firstClear)
+            {
+                return PickLang(lang,
+                    $"✦ VITÓRIA EM {code} — {title}! +{sob} SOB · +{met} Met · +{min} Min · +{org} Org.{shipUnlockText}",
+                    $"✦ VITÓRIA EM {code} — {title}! +{sob} SOB · +{met} Met · +{min} Min · +{org} Org.{shipUnlockText}",
+                    $"✦ VICTORY IN {code} — {title}! +{sob} SOB · +{met} Met · +{min} Min · +{org} Org.{shipUnlockText}",
+                    $"✦ VICTOIRE DANS {code} — {title} ! +{sob} SOB · +{met} Met · +{min} Min · +{org} Org.{shipUnlockText}",
+                    $"✦ SIEG IN {code} — {title}! +{sob} SOB · +{met} Met · +{min} Min · +{org} Org.{shipUnlockText}",
+                    $"✦ {code} 胜利 — {title}！+{sob} 币 · +{met} 金属 · +{min} 矿物 · +{org} 有机物。{shipUnlockText}",
+                    $"✦ انتصار في {code} — {title}! +{sob} عملة · +{met} معادن · +{min} خامات · +{org} عضوي.{shipUnlockText}");
+            }
+            return PickLang(lang,
+                $"✦ REPLAY CONCLUÍDO EM {code} — {title} (recompensa de 1ª vitória já resgatada).{shipUnlockText}",
+                $"✦ REPETIÇÃO CONCLUÍDA EM {code} — {title} (recompensa de 1ª vitória já reclamada).{shipUnlockText}",
+                $"✦ REPLAY CLEARED IN {code} — {title} (first-clear reward already claimed).{shipUnlockText}",
+                $"✦ REJEU TERMINÉ DANS {code} — {title} (récompense initiale déjà récupérée).{shipUnlockText}",
+                $"✦ WIEDERHOLUNG ABGESCHLOSSEN IN {code} — {title} (Erstabschluss-Belohnung bereits erhalten).{shipUnlockText}",
+                $"✦ {code} 重玩完成 — {title}（首通奖励已领取）。{shipUnlockText}",
+                $"✦ اكتملت الإعادة في {code} — {title} (تم استلام مكافأة الفوز الأول مسبقا).{shipUnlockText}");
+        }
+
+        private static string ToRoman(int number)
+        {
+            switch (number)
+            {
+                case 1: return "I";
+                case 2: return "II";
+                case 3: return "III";
+                case 4: return "IV";
+                case 5: return "V";
+                case 6: return "VI";
+                case 7: return "VII";
+                case 8: return "VIII";
+                case 9: return "IX";
+                case 10: return "X";
+                default: return number.ToString();
+            }
+        }
+
         public static CosmicStoryCompletionResult CompleteAct(
             CosmicStoryCampaignProgressState progress,
             HangarFleetManager hangar,
@@ -184,24 +356,49 @@ namespace PlanetDiscover.Core.Cosmos
             Action<int> addCrystalDust = null,
             bool devOverride = false)
         {
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
             var act = GetAct(actId);
             if (act == null || progress == null)
-                return new CosmicStoryCompletionResult { Ok = false, SummaryMessage = "Ato da campanha não encontrado." };
+                return new CosmicStoryCompletionResult
+                {
+                    Ok = false,
+                    SummaryMessage = PickLang(lang,
+                        "Ato da campanha não encontrado.",
+                        "Ato da campanha não encontrado.",
+                        "Campaign act not found.",
+                        "Acte de campagne introuvable.",
+                        "Kampagnenakt nicht gefunden.",
+                        "未找到战役幕。",
+                        "لم يتم العثور على فصل الحملة.")
+                };
 
             bool alreadyCompleted = progress.IsActCompleted(act.ActId);
             if (!alreadyCompleted && !IsActUnlocked(progress, act.ActId, devOverride))
+            {
+                string code = GetActCodeLabel(act, lang);
                 return new CosmicStoryCompletionResult
                 {
                     Ok = false,
                     ActId = act.ActId,
-                    SummaryMessage = $"Ato {act.CodeLabel} ainda bloqueado — conclua o ato anterior primeiro."
+                    SummaryMessage = PickLang(lang,
+                        $"Ato {act.CodeLabel} ainda bloqueado — conclua o ato anterior primeiro.",
+                        $"Ato {act.CodeLabel} ainda bloqueado — conclua o ato anterior primeiro.",
+                        $"{code} is still locked — complete the previous act first.",
+                        $"{code} est encore verrouillé — terminez l'acte précédent d'abord.",
+                        $"{code} ist noch gesperrt — schließe zuerst den vorherigen Akt ab.",
+                        $"{code} 尚未解锁 — 请先完成上一幕。",
+                        $"{code} لا يزال مغلقا — أكمل الفصل السابق أولا.")
                 };
+            }
 
             bool firstClear = !alreadyCompleted;
             progress.MarkActCompleted(act.ActId);
             progress.ActiveActId = "";
-            progress.TotalCosmicBattlesWon++;
-            progress.TotalEnemyShipsDestroyedInStory += Math.Max(0, enemyShipsDestroyed);
+            if (firstClear)
+            {
+                progress.TotalCosmicBattlesWon++;
+                progress.TotalEnemyShipsDestroyedInStory += Math.Max(0, enemyShipsDestroyed);
+            }
 
             float rewardScale = firstClear ? 1.0f : 0.0f;
             int sob = (int)Math.Round(act.RewardSovereigns * rewardScale);
@@ -237,12 +434,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (!string.IsNullOrEmpty(act.CompletionTitlePt) && firstClear)
                 progress.EarnedSupremeTitlePt = act.CompletionTitlePt;
 
-            string shipUnlockText = unlockedNow.Count > 0
-                ? $" Projetos liberados no Estaleiro: {string.Join(", ", unlockedNow.ConvertAll(id => PlayableShipCatalog.Get(id).NamePt))}!"
-                : "";
-            string summary = firstClear
-                ? $"✦ VITÓRIA EM {act.CodeLabel} — {act.TitlePt}! +{sob} SOB · +{met} Met · +{min} Min · +{org} Org.{shipUnlockText}"
-                : $"✦ REPLAY CONCLUÍDO EM {act.CodeLabel} — {act.TitlePt} (recompensa de 1ª vitória já resgatada).{shipUnlockText}";
+            string summary = FormatCompletionSummary(act, firstClear, sob, met, min, org, unlockedNow, lang);
 
             return new CosmicStoryCompletionResult
             {
@@ -582,7 +774,8 @@ namespace PlanetDiscover.Core.Cosmos
                     RewardOrganic = 110,
                     RewardCrystalDust = 260,
                     UnlockedShipCatalogIds = new List<string> { "ship_anu_ark_planetary" },
-                    CompletionTitlePt = "Guardião da Arca Planetária"
+                    CompletionTitlePt = "Guardião da Arca Planetária",
+                    CompletionTitleEn = "Guardian of the Planetary Ark"
                 },
 
                 // ==================== ATO VI (FINAL ÉPICO!) ====================
@@ -665,7 +858,8 @@ namespace PlanetDiscover.Core.Cosmos
                     RewardOrganic = 200,
                     RewardCrystalDust = 500,
                     UnlockedShipCatalogIds = new List<string> { "ship_archon_world_eater" },
-                    CompletionTitlePt = "Marechal Supremo do Cosmos"
+                    CompletionTitlePt = "Marechal Supremo do Cosmos",
+                    CompletionTitleEn = "Supreme Marshal of the Cosmos"
                 }
             };
         }
@@ -908,7 +1102,8 @@ namespace PlanetDiscover.Core.Cosmos
                     RewardOrganic = 260,
                     RewardCrystalDust = 620,
                     UnlockedShipCatalogIds = new List<string>(),
-                    CompletionTitlePt = "Libertador da Borboleta Cósmica"
+                    CompletionTitlePt = "Libertador da Borboleta Cósmica",
+                    CompletionTitleEn = "Liberator of the Cosmic Butterfly"
                 }
             };
         }

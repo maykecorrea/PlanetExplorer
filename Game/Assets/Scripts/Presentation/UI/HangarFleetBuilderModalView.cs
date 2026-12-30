@@ -53,6 +53,13 @@ namespace PlanetDiscover.Presentation.UI
         private Action _onFleetMutated;
 
         private VisualElement _backdrop;
+        private Label _kickerLbl;
+        private Label _titleLbl;
+        private Label _leftTitleLbl;
+        private Label _hintLbl;
+        private Button _btn3d;
+        private Button _btnStory;
+        private Button _footerStoryBtn;
         private Label _resSobLbl;
         private Label _resMetLbl;
         private Label _resMinLbl;
@@ -71,6 +78,8 @@ namespace PlanetDiscover.Presentation.UI
         private ScrollView _blueprintScroll;
         private ScrollView _assembledScroll;
         private bool _built;
+        private bool _settingsSubscribed;
+        private const string ModalOwnerKey = "HangarFleetBuilderModalView";
 
         public bool IsOpen => _built && _backdrop != null && _backdrop.style.display == DisplayStyle.Flex;
 
@@ -151,15 +160,19 @@ namespace PlanetDiscover.Presentation.UI
             if (_session?.Hangar != null)
                 HangarBattleFleetRules.EnsureInitialized(_session.Hangar);
 
+            SubscribeSettings();
             RefreshAll();
             _backdrop.style.display = DisplayStyle.Flex;
             _backdrop.BringToFront();
             UIInputBlocker.RegisterPickArea(_backdrop);
+            UIInputBlocker.SetModalOpen(ModalOwnerKey, true);
             PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("hangar_fleet_builder", true);
         }
 
         public void Hide()
         {
+            UnsubscribeSettings();
+            UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
             if (_backdrop != null)
             {
                 UIInputBlocker.UnregisterPickArea(_backdrop);
@@ -167,17 +180,49 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private void OnEnable()
+        {
+            if (IsOpen) SubscribeSettings();
+        }
+
+        private void OnDisable()
+        {
+            UnsubscribeSettings();
+        }
+
+        private void SubscribeSettings()
+        {
+            if (_settingsSubscribed) return;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
+            _settingsSubscribed = true;
+        }
+
+        private void UnsubscribeSettings()
+        {
+            if (!_settingsSubscribed) return;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            _settingsSubscribed = false;
+        }
+
+        private void HandleSettingsChanged()
+        {
+            if (IsOpen) RefreshAll();
+        }
+
         private void Update()
         {
             if (!IsOpen) return;
-            var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            if (!GameInputBindings.IsTextInputFocused() && DesktopInputRouter.WasCloseModalPressed())
                 _onClose?.Invoke();
         }
 
         private void OnDestroy()
         {
+            UnsubscribeSettings();
             Hide();
+            if (_standaloneDoc != null && _standaloneDoc.rootVisualElement != null)
+                UIInputBlocker.UnregisterPanelRoot(_standaloneDoc.rootVisualElement);
             if (_backdrop != null) _backdrop.RemoveFromHierarchy();
             if (_standaloneDocGo != null) Destroy(_standaloneDocGo);
             if (_standalonePs != null) Destroy(_standalonePs);
@@ -196,13 +241,22 @@ namespace PlanetDiscover.Presentation.UI
                 _standaloneDocGo = new GameObject("HangarFleetBuilder_StandaloneUIDoc");
                 _standaloneDocGo.transform.SetParent(transform, false);
                 _standaloneDoc = _standaloneDocGo.AddComponent<UIDocument>();
-                _standalonePs = ScriptableObject.CreateInstance<PanelSettings>();
+                var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
+                _standalonePs = sharedPs != null ? Instantiate(sharedPs) : ScriptableObject.CreateInstance<PanelSettings>();
+                if (_standalonePs.themeStyleSheet == null)
+                {
+                    var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                    if (defTheme != null) _standalonePs.themeStyleSheet = defTheme;
+                }
                 _standalonePs.scaleMode = PanelScaleMode.ScaleWithScreenSize;
                 _standalonePs.referenceResolution = new Vector2Int(1920, 1080);
                 _standalonePs.sortingOrder = 520;
                 _standaloneDoc.panelSettings = _standalonePs;
             }
-            return _standaloneDoc != null ? _standaloneDoc.rootVisualElement : null;
+            var root = _standaloneDoc != null ? _standaloneDoc.rootVisualElement : null;
+            if (root != null)
+                UIInputBlocker.RegisterPanelRoot(root);
+            return root;
         }
 
         private void EnsureBuilt()
@@ -212,6 +266,8 @@ namespace PlanetDiscover.Presentation.UI
             if (host == null) return;
 
             _backdrop = new VisualElement { name = "HangarFleetBuilderBackdrop", pickingMode = PickingMode.Position };
+            _backdrop.AddToClassList(CosmicThemeApplier.SkipClass);
+            _backdrop.AddToClassList(SolidTextBackdrop.SkipClass);
             _backdrop.AddToClassList("fleet-backdrop");
             var sheet = Resources.Load<StyleSheet>("UI/HangarFleetBuilder");
             if (sheet != null) _backdrop.styleSheets.Add(sheet);
@@ -250,12 +306,12 @@ namespace PlanetDiscover.Presentation.UI
 
             var brand = new VisualElement();
             brand.AddToClassList("fleet-brand-col");
-            var kicker = new Label(T("ESTALEIRO DO HANGAR 360° · FROTA DE BATALHA", "HANGAR 360° SHIPYARD · BATTLE FLEET"));
-            kicker.AddToClassList("fleet-kicker");
-            var title = new Label(T("CONSTRUTOR DE ARMADA ESPACIAL", "COSMIC ARMADA BUILDER"));
-            title.AddToClassList("fleet-title");
-            brand.Add(kicker);
-            brand.Add(title);
+            _kickerLbl = new Label(T("ESTALEIRO DO HANGAR 360° · FROTA DE BATALHA", "HANGAR 360° SHIPYARD · BATTLE FLEET"));
+            _kickerLbl.AddToClassList("fleet-kicker");
+            _titleLbl = new Label(T("CONSTRUTOR DE ARMADA ESPACIAL", "COSMIC ARMADA BUILDER"));
+            _titleLbl.AddToClassList("fleet-title");
+            brand.Add(_kickerLbl);
+            brand.Add(_titleLbl);
             bar.Add(brand);
 
             var res = new VisualElement();
@@ -270,31 +326,31 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_onOpenShipSelect != null)
             {
-                var btn3d = new Button(() =>
+                _btn3d = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenShipSelect?.Invoke();
                 });
-                btn3d.AddToClassList("fleet-nav-btn");
-                CosmicUi.SetButtonIconAndText(btn3d, LoadTex(IconShipSwapPath) != null ? IconShipSwapPath : "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_flight6dof",
+                _btn3d.AddToClassList("fleet-nav-btn");
+                CosmicUi.SetButtonIconAndText(_btn3d, LoadTex(IconShipSwapPath) != null ? IconShipSwapPath : "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_flight6dof",
                     T("SELECIONAR NAVE 3D", "3D AIRCRAFT SELECT"), 14f, 5f);
-                nav.Add(btn3d);
+                nav.Add(_btn3d);
             }
 
             if (_onOpenCosmicStory != null)
             {
-                var btnStory = new Button(() =>
+                _btnStory = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenCosmicStory?.Invoke();
                 });
-                btnStory.AddToClassList("fleet-nav-btn");
-                btnStory.AddToClassList("fleet-nav-btn--story");
-                CosmicUi.SetButtonIconAndText(btnStory, IconStoryPath,
+                _btnStory.AddToClassList("fleet-nav-btn");
+                _btnStory.AddToClassList("fleet-nav-btn--story");
+                CosmicUi.SetButtonIconAndText(_btnStory, IconStoryPath,
                     T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE"), 14f, 5f);
-                nav.Add(btnStory);
+                nav.Add(_btnStory);
             }
 
             _closeBtn = new Button(() =>
@@ -332,32 +388,40 @@ namespace PlanetDiscover.Presentation.UI
             return l;
         }
 
+        private static void ComputeFilterCounts(out int totalCatalog, out int anuCount, out int archonCount, out int classicCount)
+        {
+            var allCatalog = PlayableShipCatalog.GetAll();
+            totalCatalog = allCatalog.Count;
+            anuCount = 0;
+            archonCount = 0;
+            classicCount = 0;
+            for (int i = 0; i < allCatalog.Count; i++)
+            {
+                var d = allCatalog[i];
+                if (d == null) continue;
+                bool classic = string.Equals(d.ShipId, PlayableShipCatalog.SovereignShipId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(d.ShipId, PlayableShipCatalog.FalconShipId, StringComparison.OrdinalIgnoreCase);
+                if (classic) classicCount++;
+                if (d.Faction == ShipFaction.ArchonArmada) archonCount++;
+                else if (d.Faction == ShipFaction.AnuAlliance) anuCount++;
+            }
+        }
+
         private void BuildBody()
         {
             var body = new VisualElement();
             body.AddToClassList("fleet-body");
 
-            var allCatalog = PlayableShipCatalog.GetAll();
-            int totalCatalog = allCatalog.Count;
-            int anuCount = 0, archonCount = 0, classicCount = 0;
-            for (int i = 0; i < allCatalog.Count; i++)
-            {
-                var d = allCatalog[i];
-                bool classic = string.Equals(d.ShipId, PlayableShipCatalog.SovereignShipId, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(d.ShipId, PlayableShipCatalog.FalconShipId, StringComparison.OrdinalIgnoreCase);
-                if (classic) classicCount++;
-                else if (d.Faction == ShipFaction.ArchonArmada) archonCount++;
-                else anuCount++;
-            }
+            ComputeFilterCounts(out int totalCatalog, out int anuCount, out int archonCount, out int classicCount);
 
             var left = new VisualElement();
             left.AddToClassList("fleet-col-left");
 
             var lHdr = new VisualElement();
             lHdr.AddToClassList("fleet-sec-hdr");
-            var lTitle = new Label(T($"PROJETOS DO ESTALEIRO ({totalCatalog} NAVES · 2–6 SKILLS)", $"SHIPYARD BLUEPRINTS ({totalCatalog} SHIPS · 2–6 SKILLS)"));
-            lTitle.AddToClassList("fleet-sec-title");
-            lHdr.Add(lTitle);
+            _leftTitleLbl = new Label(T($"PROJETOS DO ESTALEIRO ({totalCatalog} NAVES · 2–6 SKILLS)", $"SHIPYARD BLUEPRINTS ({totalCatalog} SHIPS · 2–6 SKILLS)"));
+            _leftTitleLbl.AddToClassList("fleet-sec-title");
+            lHdr.Add(_leftTitleLbl);
             left.Add(lHdr);
 
             var fRow = new VisualElement();
@@ -398,8 +462,9 @@ namespace PlanetDiscover.Presentation.UI
             _repairFlagshipBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
+                if (_session == null) return;
                 var res = _session.RepairFlagshipStructuralDamage();
-                _feedbackLbl.text = TrCore(res.Message);
+                if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                 if (res.Ok) _onFleetMutated?.Invoke();
                 RefreshAll();
             });
@@ -409,8 +474,9 @@ namespace PlanetDiscover.Presentation.UI
             _repairFleetBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
+                if (_session == null) return;
                 var res = _session.RepairEntireFleetInHangar();
-                _feedbackLbl.text = TrCore(res.Message);
+                if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                 if (res.Ok) _onFleetMutated?.Invoke();
                 RefreshAll();
             });
@@ -420,11 +486,11 @@ namespace PlanetDiscover.Presentation.UI
             _repairStrip.Add(repBtnRow);
             right.Add(_repairStrip);
 
-            var hint = new Label(T(
+            _hintLbl = new Label(T(
                 "Todas as naves embarcadas decolam automaticamente com você no Espaço 3D e nas Batalhas de Times do Modo História Cósmico!",
                 "Every deployed ship launches automatically alongside you in 3D Space and Cosmic Story Team Battles!"));
-            hint.AddToClassList("fleet-hint-box");
-            right.Add(hint);
+            _hintLbl.AddToClassList("fleet-hint-box");
+            right.Add(_hintLbl);
 
             _assembledScroll = new ScrollView(ScrollViewMode.Vertical);
             _assembledScroll.AddToClassList("fleet-scroll");
@@ -460,22 +526,21 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_onOpenCosmicStory != null)
             {
-                var storyBtn = new Button(() =>
+                _footerStoryBtn = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenCosmicStory?.Invoke();
                 });
-                storyBtn.AddToClassList("fleet-launch-btn");
-                storyBtn.AddToClassList("fleet-launch-btn--story");
-                CosmicUi.SetButtonIconAndText(storyBtn, IconStoryPath, T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE"), 16f, 6f);
-                footer.Add(storyBtn);
+                _footerStoryBtn.AddToClassList("fleet-launch-btn");
+                _footerStoryBtn.AddToClassList("fleet-launch-btn--story");
+                CosmicUi.SetButtonIconAndText(_footerStoryBtn, IconStoryPath, T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE"), 16f, 6f);
+                footer.Add(_footerStoryBtn);
             }
 
             _launchBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
-                Hide();
                 _onLaunchSpaceFlight?.Invoke();
             });
             _launchBtn.AddToClassList("fleet-launch-btn");
@@ -491,6 +556,26 @@ namespace PlanetDiscover.Presentation.UI
             bool en = LocalizationCatalog.IsEnglishLike(ActiveLang);
             HangarBattleFleetRules.EnsureInitialized(_session.Hangar);
 
+            ComputeFilterCounts(out int totalCatalog, out int anuCount, out int archonCount, out int classicCount);
+            if (_kickerLbl != null)
+                _kickerLbl.text = T("ESTALEIRO DO HANGAR 360° · FROTA DE BATALHA", "HANGAR 360° SHIPYARD · BATTLE FLEET");
+            if (_titleLbl != null)
+                _titleLbl.text = T("CONSTRUTOR DE ARMADA ESPACIAL", "COSMIC ARMADA BUILDER");
+            if (_leftTitleLbl != null)
+                _leftTitleLbl.text = T($"PROJETOS DO ESTALEIRO ({totalCatalog} NAVES · 2–6 SKILLS)", $"SHIPYARD BLUEPRINTS ({totalCatalog} SHIPS · 2–6 SKILLS)");
+            if (_hintLbl != null)
+                _hintLbl.text = T(
+                    "Todas as naves embarcadas decolam automaticamente com você no Espaço 3D e nas Batalhas de Times do Modo História Cósmico!",
+                    "Every deployed ship launches automatically alongside you in 3D Space and Cosmic Story Team Battles!");
+            if (_btn3d != null)
+                CosmicUi.SetButtonIconAndText(_btn3d, LoadTex(IconShipSwapPath) != null ? IconShipSwapPath : "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_flight6dof",
+                    T("SELECIONAR NAVE 3D", "3D AIRCRAFT SELECT"), 14f, 5f);
+            if (_btnStory != null)
+                CosmicUi.SetButtonIconAndText(_btnStory, IconStoryPath,
+                    T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE"), 14f, 5f);
+            if (_footerStoryBtn != null)
+                CosmicUi.SetButtonIconAndText(_footerStoryBtn, IconStoryPath,
+                    T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE"), 16f, 6f);
             if (_closeBtn != null)
                 CosmicUi.SetButtonIconAndText(_closeBtn, IconClosePath, T("FECHAR [ESC]", "CLOSE [ESC]"), 14f, 5f);
 
@@ -502,7 +587,16 @@ namespace PlanetDiscover.Presentation.UI
             _resMinLbl.text = $"MIN: {minerals:N0}";
 
             foreach (var kv in _filterBtns)
+            {
+                switch (kv.Key)
+                {
+                    case FilterTab.All: kv.Value.text = T($"TODAS ({totalCatalog})", $"ALL ({totalCatalog})"); break;
+                    case FilterTab.AnuArmada: kv.Value.text = T($"ALIANÇA ANU ({anuCount})", $"ANU ALLIANCE ({anuCount})"); break;
+                    case FilterTab.ArchonArmada: kv.Value.text = T($"ARMADA ARCONTE ({archonCount})", $"ARCHON ARMADA ({archonCount})"); break;
+                    case FilterTab.Classics: kv.Value.text = T($"CLÁSSICAS ({classicCount})", $"CLASSICS ({classicCount})"); break;
+                }
                 kv.Value.EnableInClassList("fleet-filter-btn--active", kv.Key == _activeTab);
+            }
 
             int deployed = HangarBattleFleetRules.CountDeployed(_session.Hangar);
             int maxDeploy = HangarBattleFleetRules.GetMaxDeployedFleetCapacity(_session.Hangar.HangarLevel);
@@ -573,17 +667,19 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RebuildBlueprintsList(bool en)
         {
+            if (_session == null) return;
             _blueprintScroll.Clear();
             var all = PlayableShipCatalog.GetAll();
             for (int i = 0; i < all.Count; i++)
             {
                 var def = all[i];
+                if (def == null) continue;
                 bool isClassic = string.Equals(def.ShipId, PlayableShipCatalog.SovereignShipId, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(def.ShipId, PlayableShipCatalog.FalconShipId, StringComparison.OrdinalIgnoreCase);
                 bool isArchon = def.Faction == ShipFaction.ArchonArmada;
-                bool isNewAnu = def.Faction == ShipFaction.AnuAlliance && !isClassic;
+                bool isAnu = def.Faction == ShipFaction.AnuAlliance;
 
-                if (_activeTab == FilterTab.AnuArmada && !isNewAnu) continue;
+                if (_activeTab == FilterTab.AnuArmada && !isAnu) continue;
                 if (_activeTab == FilterTab.ArchonArmada && !isArchon) continue;
                 if (_activeTab == FilterTab.Classics && !isClassic) continue;
 
@@ -682,8 +778,9 @@ namespace PlanetDiscover.Presentation.UI
                 var buildBtn = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
+                    if (_session == null) return;
                     var res = _session.BuildHangarBattleFleetShip(shipId, deployImmediately: true);
-                    _feedbackLbl.text = TrCore(res.Message);
+                    if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
                 });
@@ -702,8 +799,9 @@ namespace PlanetDiscover.Presentation.UI
                     var pilotBtn = new Button(() =>
                     {
                         UIInputBlocker.SwallowPointer();
+                        if (_session == null) return;
                         var res = _session.SelectPilotShip(shipId);
-                        _feedbackLbl.text = TrCore(res.Message);
+                        if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                         if (res.Ok) _onFleetMutated?.Invoke();
                         RefreshAll();
                     });
@@ -743,6 +841,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RebuildAssembledFleetList(bool en)
         {
+            if (_session == null || _session.Hangar == null) return;
             _assembledScroll.Clear();
 
             // Naves do esquadrão do Marechal danificadas podem ser reparadas individualmente aqui também
@@ -762,8 +861,9 @@ namespace PlanetDiscover.Presentation.UI
                 var repOneBtn = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
+                    if (_session == null) return;
                     var res = _session.RepairHangarCombatShip(csid);
-                    _feedbackLbl.text = TrCore(res.Message);
+                    if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
                 });
@@ -796,7 +896,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 var meta = new VisualElement();
                 meta.AddToClassList("fleet-unit-meta");
-                var titleLbl = new Label($"{unit.CustomCallsign} · {T(def.NamePt, def.NameEn)} [Mk.{unit.UpgradeLevel}]");
+                string shipTitle = def != null ? T(def.NamePt, def.NameEn) : unit.ShipCatalogId;
+                var titleLbl = new Label($"{unit.CustomCallsign} · {shipTitle} [Mk.{unit.UpgradeLevel}]");
                 titleLbl.AddToClassList("fleet-unit-title");
                 var statLbl = new Label(T(
                     $"Poder {cp:N0} · Ala: {HangarBattleFleetRules.GetWingLabelPt(unit.WingRole)} · Batalhas: {unit.BattlesSurvived}",
@@ -814,8 +915,9 @@ namespace PlanetDiscover.Presentation.UI
                 var depBtn = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
+                    if (_session == null) return;
                     var res = _session.ToggleHangarBattleFleetDeploy(instId);
-                    _feedbackLbl.text = TrCore(res.Message);
+                    if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
                 });
@@ -830,8 +932,9 @@ namespace PlanetDiscover.Presentation.UI
                 var wingBtn = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
+                    if (_session == null) return;
                     var res = _session.CycleHangarBattleFleetWing(instId);
-                    _feedbackLbl.text = TrCore(res.Message);
+                    if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
                 })
@@ -841,19 +944,20 @@ namespace PlanetDiscover.Presentation.UI
                 wingBtn.AddToClassList("fleet-ctrl-btn");
                 ctrls.Add(wingBtn);
 
-                if (unit.UpgradeLevel < HangarBattleFleetRules.MaxUpgradeLevel)
+                if (unit.UpgradeLevel < HangarBattleFleetRules.MaxUpgradeLevel && def != null)
                 {
                     var upgCost = HangarBattleFleetRules.ComputeUpgradeCost(def, unit.UpgradeLevel);
                     var upgBtn = new Button(() =>
                     {
                         UIInputBlocker.SwallowPointer();
+                        if (_session == null) return;
                         var res = _session.UpgradeHangarBattleFleetShip(instId);
-                        _feedbackLbl.text = TrCore(res.Message);
+                        if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                         if (res.Ok) _onFleetMutated?.Invoke();
                         RefreshAll();
                     });
                     CosmicUi.SetButtonIconAndText(upgBtn, IconUpgradePath,
-                        $"Mk.{unit.UpgradeLevel + 1} ({upgCost.Sovereigns} SOB)", 12f, 4f);
+                        $"Mk.{unit.UpgradeLevel + 1} ({upgCost.Sovereigns:N0} SOB · {upgCost.Metals} {T("Met", "Met")} · {upgCost.Minerals} {T("Min", "Min")})", 12f, 4f);
                     upgBtn.AddToClassList("fleet-ctrl-btn");
                     upgBtn.AddToClassList("fleet-ctrl-btn--upgrade");
                     ctrls.Add(upgBtn);
@@ -862,8 +966,9 @@ namespace PlanetDiscover.Presentation.UI
                 var scrapBtn = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
+                    if (_session == null) return;
                     var res = _session.ScrapHangarBattleFleetShip(instId);
-                    _feedbackLbl.text = TrCore(res.Message);
+                    if (_feedbackLbl != null) _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
                 });

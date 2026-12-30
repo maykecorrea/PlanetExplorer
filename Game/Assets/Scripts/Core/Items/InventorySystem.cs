@@ -1752,7 +1752,7 @@ namespace PlanetDiscover.Core.Items
             return extraStacks;
         }
 
-        /// <summary>Tenta devolver itens da caixa de transbordo à grade quando houver espaço.</summary>
+        /// <summary>Tenta devolver itens da caixa de transbordo à grade quando houver espaço e peso livre.</summary>
         public int TryClaimOverflowMailbox()
         {
             if (OverflowMailbox == null || OverflowMailbox.Count == 0) return 0;
@@ -1762,6 +1762,8 @@ namespace PlanetDiscover.Core.Items
             int claimed = 0;
             var still = new List<ItemStack>();
             bool[,] matrix = BuildOccupancyMatrix();
+            double currentWeight = CurrentWeight;
+            double maxWeightLimit = (double)MaxWeight + 0.0001d;
             for (int i = 0; i < OverflowMailbox.Count; i++)
             {
                 var st = OverflowMailbox[i];
@@ -1797,10 +1799,82 @@ namespace PlanetDiscover.Core.Items
                 int w = def != null ? Math.Max(1, def.GridWidth) : 1;
                 int h = def != null ? Math.Max(1, def.GridHeight) : 1;
                 int max = def != null ? Math.Max(1, def.MaxStack) : Math.Max(1, st.Quantity);
+                double unitW = def != null ? Math.Max(0d, (double)def.Weight) : 0.25d;
                 int remaining = st.Quantity;
+
+                // 1) Tenta mesclar primeiro em pilhas existentes (nao consome slot adicional, mas respeita MaxWeight).
+                if (GridPlacements.Count == Stacks.Count)
+                {
+                    for (int sIdx = 0; sIdx < Stacks.Count && remaining > 0; sIdx++)
+                    {
+                        var existing = Stacks[sIdx];
+                        if (existing == null || existing.Quantity <= 0) continue;
+                        if (!string.Equals(existing.ItemId, placedItemId, StringComparison.Ordinal)) continue;
+                        if (existing.Quality != st.Quality || existing.Quantity >= max) continue;
+                        var gp = GridPlacements[sIdx];
+                        if (gp == null || !string.Equals(gp.ItemId, placedItemId, StringComparison.Ordinal) || gp.Quality != st.Quality)
+                            continue;
+
+                        long room = (long)max - existing.Quantity;
+                        int mergeQty = (int)Math.Min(remaining, room);
+                        if (!InfiniteBackpack && unitW > 0d)
+                        {
+                            double freeWeight = maxWeightLimit - currentWeight;
+                            if (freeWeight <= 0d) break;
+                            long fitByWeight = (long)Math.Floor(freeWeight / unitW);
+                            if (fitByWeight <= 0) break;
+                            mergeQty = (int)Math.Min(mergeQty, fitByWeight);
+                            while (mergeQty > 0 && currentWeight + unitW * mergeQty > maxWeightLimit)
+                                mergeQty--;
+                            if (mergeQty <= 0) break;
+                        }
+
+                        existing.Quantity += mergeQty;
+                        gp.Quantity = existing.Quantity;
+                        currentWeight += unitW * mergeQty;
+                        claimed += mergeQty;
+                        remaining -= mergeQty;
+                    }
+                }
+
+                // 2) Abre novos stacks respeitando MaxSlots, MaxWeight e grade ocupada (salvo InfiniteBackpack).
                 while (remaining > 0)
                 {
+                    if (!InfiniteBackpack && Stacks.Count >= MaxSlots)
+                    {
+                        still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
+                        remaining = 0;
+                        break;
+                    }
+
                     int chunk = Math.Min(max, remaining);
+                    if (!InfiniteBackpack && unitW > 0d)
+                    {
+                        double freeWeight = maxWeightLimit - currentWeight;
+                        if (freeWeight <= 0d)
+                        {
+                            still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
+                            remaining = 0;
+                            break;
+                        }
+                        long fitByWeight = (long)Math.Floor(freeWeight / unitW);
+                        if (fitByWeight <= 0)
+                        {
+                            still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
+                            remaining = 0;
+                            break;
+                        }
+                        chunk = (int)Math.Min(chunk, fitByWeight);
+                        while (chunk > 0 && currentWeight + unitW * chunk > maxWeightLimit)
+                            chunk--;
+                        if (chunk <= 0)
+                        {
+                            still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
+                            remaining = 0;
+                            break;
+                        }
+                    }
+
                     if (!TryFindOpenCellOnMatrix(matrix, w, h, out int gx, out int gy))
                     {
                         if (InfiniteBackpack)
@@ -1834,6 +1908,7 @@ namespace PlanetDiscover.Core.Items
                         Width = w,
                         Height = h
                     });
+                    currentWeight += unitW * chunk;
                     claimed += chunk;
                     remaining -= chunk;
                 }

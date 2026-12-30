@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 
 namespace PlanetDiscover.Core.Cosmos
 {
@@ -147,6 +148,7 @@ namespace PlanetDiscover.Core.Cosmos
         public const float Act8PolaritySwapIntervalSeconds = 18f;
         public const float Act8ResonantDamageReduction = 0.60f;
         public const float Act10StasisShieldReduction = 0.45f;
+        public const float BossRegenShieldMaxHpFraction = 0.25f;
         public const int Act9TotalFreighters = 3;
         public const int Act9TotalRefugees = 180;
 
@@ -170,56 +172,216 @@ namespace PlanetDiscover.Core.Cosmos
             return AllSpecs[0];
         }
 
+        private static string PickLang(GameLanguage lang, string br, string pt, string en, string fr, string al, string ch, string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.PT: return pt;
+                case GameLanguage.EN: return en;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
+
         public static string GetBadgeLabel(string actId, bool pt = true)
         {
+            return GetBadgeLabel(actId, pt ? GameLanguage.BR : GameLanguage.EN);
+        }
+
+        public static string GetBadgeLabel(string actId, GameLanguage lang)
+        {
             var spec = GetSpec(actId);
-            return pt ? spec.BadgeLabelPt : spec.BadgeLabelEn;
+            switch (spec.Kind)
+            {
+                case CosmicActMechanicKind.MothershipDefense:
+                    return PickLang(lang, spec.BadgeLabelPt, "DEFESA DA NAVE-MÃE", spec.BadgeLabelEn, "DÉFENSE DU VAISSEAU-MÈRE", "MUTTERSCHIFF-ABWEHR", "母舰防御", "دفاع السفينة الأم");
+                case CosmicActMechanicKind.ShieldRelayPylons:
+                    return PickLang(lang, spec.BadgeLabelPt, "3 PILONES RELÉ", spec.BadgeLabelEn, "3 PYLÔNES RELAIS", "3 RELAISPYLONEN", "3座中继塔", "3 أبراج ترحيل");
+                case CosmicActMechanicKind.OrbitalSiegeBatteries:
+                    return PickLang(lang, spec.BadgeLabelPt, "3 BATERIAS DE CERCO", spec.BadgeLabelEn, "3 BATTERIES DE SIÈGE", "3 BELAGERUNGSBATTERIEN", "3座轨道炮台", "3 بطاريات حصار");
+                case CosmicActMechanicKind.GravityWellsAndChronoPulses:
+                    return PickLang(lang, spec.BadgeLabelPt, "POÇO GRAV. & PULSO CRONO", spec.BadgeLabelEn, "PUITS GRAV. & CHRONO", "GRAVITATIONSFELD & CHRONO", "引力井与时间脉冲", "بئر جاذبية ونبضة زمنية");
+                case CosmicActMechanicKind.PlanetaryArkEscort:
+                    return PickLang(lang, spec.BadgeLabelPt, "ESCOLTA DA ARCA", spec.BadgeLabelEn, "ESCORTE DE L'ARCHE", "ARCHE-ESKORTE", "方舟护航", "مرافقة الفلك");
+                case CosmicActMechanicKind.WorldEaterThreePhases:
+                    return PickLang(lang, spec.BadgeLabelPt, "CHEFE 3 FASES", spec.BadgeLabelEn, "BOSS 3 PHASES", "3-PHASEN-BOSS", "三阶段首领", "زعيم بثلاث مراحل");
+                case CosmicActMechanicKind.RiftPortalsAndGravityMines:
+                    return PickLang(lang, spec.BadgeLabelPt, "3 PORTAIS & MINAS", spec.BadgeLabelEn, "3 PORTAILS & MINES", "3 PORTALE & MINEN", "3座裂隙门与地雷", "3 بوابات وألغام");
+                case CosmicActMechanicKind.DualPolarityWings:
+                    return PickLang(lang, spec.BadgeLabelPt, "POLARIDADE SOLAR/SOMBRA", spec.BadgeLabelEn, "POLARITÉ SOLAIRE/OMBRE", "SOLAR/SCHATTEN-POLARITÄT", "日/暗双极性", "قطبية شمسية/ظلية");
+                case CosmicActMechanicKind.CivilianFreightersAndEmpStorm:
+                    return PickLang(lang, spec.BadgeLabelPt, "3 CARGUEIROS & EMP", spec.BadgeLabelEn, "3 CARGOS & IEM", "3 FRACHTER & EMP", "3艘货船与EMP", "3 سفن شحن وEMP");
+                case CosmicActMechanicKind.TenHeroesCitadelStasis:
+                    return PickLang(lang, spec.BadgeLabelPt, "10 HERÓIS & ESTASE", spec.BadgeLabelEn, "10 HÉROS & STASE", "10 HELDEN & STASE", "十英雄与停滞", "الأبطال العشرة والسكون");
+                default:
+                    return LocalizationCatalog.T(spec.BadgeLabelPt, spec.BadgeLabelEn, lang);
+            }
         }
 
         public static string GetMechanicSummary(string actId, bool pt = true)
         {
+            return GetMechanicSummary(actId, pt ? GameLanguage.BR : GameLanguage.EN);
+        }
+
+        public static string GetMechanicSummary(string actId, GameLanguage lang)
+        {
             var spec = GetSpec(actId);
-            return pt ? spec.SummaryPt : spec.SummaryEn;
+            switch (spec.Kind)
+            {
+                case CosmicActMechanicKind.MothershipDefense:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "Protégez les boucliers et la coque du Vaisseau-Mère planétaire et détruisez 10 vaisseaux hostiles.",
+                        "Schütze die Schilde und Hülle des planetaren Mutterschiffs und zerstöre 10 feindliche Schiffe.",
+                        "保护行星母舰的护盾与舰体，并摧毁10艘敌舰。",
+                        "احم دروع وهيكل السفينة الأم الكوكبية ودمر 10 سفن معادية.");
+                case CosmicActMechanicKind.ShieldRelayPylons:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "3 pylônes relais réduisent de 75% les dégâts subis par le Croiseur Cathédrale jusqu'à leur destruction.",
+                        "3 Schildrelais-Pylonen senken den Schaden am Kathedralenkreuzer um 75%, bis sie zerstört sind.",
+                        "3座护盾中继塔会让大教堂巡洋舰受到的伤害降低75%，直至被摧毁。",
+                        "تقلل 3 أبراج ترحيل الضرر على طراد الكاتدرائية بنسبة 75% حتى تدميرها.");
+                case CosmicActMechanicKind.OrbitalSiegeBatteries:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "3 batteries de siège orbitales à surcharge périodique escortent le vaisseau amiral d'artillerie.",
+                        "3 orbitale Belagerungsbatterien mit Überladungstimer eskortieren das Artillerie-Flaggschiff.",
+                        "3座带过载计时的轨道攻城炮台护卫着炮击旗舰。",
+                        "ترافق 3 بطاريات حصار مدارية ذات مؤقت تحميل زائد سفينة القيادة المدفعية.");
+                case CosmicActMechanicKind.GravityWellsAndChronoPulses:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "Des puits gravitationnels et impulsions chrono drainent l'énergie sans Turbo actif.",
+                        "Gravitationsfelder und Chronopulse entziehen Energie, solange kein Turbo aktiv ist.",
+                        "周期性引力井与时间脉冲会在未开启加速时吸取能量。",
+                        "تستنزف آبار الجاذبية والنبضات الزمنية الطاقة ما لم يكن التيربو نشطا.");
+                case CosmicActMechanicKind.PlanetaryArkEscort:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "Escortez l'Arche Planétaire alliée dotée de sa coque et ses boucliers contre 3 vagues Archontes.",
+                        "Eskortiere die verbündete Planetenarche mit eigener Hülle und Schilden gegen 3 Archon-Wellen.",
+                        "护送拥有独立舰体和护盾的友军行星方舟抵御3波执政官攻势。",
+                        "رافق الفلك الكوكبي الحليف بدرعه وهيكله ضد 3 موجات من الأرخون.");
+                case CosmicActMechanicKind.WorldEaterThreePhases:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "Dévoreur de Mondes en 3 phases (100% / 65% / 30% PV) avec bouclier régénératif et essaim.",
+                        "Weltenverschlinger in 3 Phasen (100% / 65% / 30% TP) mit regenerativem Schild und Schwarm.",
+                        "噬星者分为3个阶段（100% / 65% / 30% 生命），配有再生护盾与虫群增援。",
+                        "آكل العوالم في 3 مراحل (100% / 65% / 30%) مع درع متجدد وسرب هجومي.");
+                case CosmicActMechanicKind.RiftPortalsAndGravityMines:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "3 portails de faille dimensionnelle et des mines gravitationnelles gardent la ceinture de Kieran.",
+                        "3 dimensionale Rissportale und Gravitationsminen sichern Kierans Trümmergürtel.",
+                        "3座次元裂隙传送门和引力雷守卫着基兰的残骸带。",
+                        "تحرس 3 بوابات صدع بعدية وألغام جاذبية حزام حطام كيران.");
+                case CosmicActMechanicKind.DualPolarityWings:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "Les ailes Solaire et Ombre inversent leur bouclier résonnant toutes les 18 s.",
+                        "Solar- und Schattenflügel wechseln ihre resonante Schildpolarität alle 18 s.",
+                        "日翼与暗翼每隔18秒切换一次共振护盾极性。",
+                        "يبدل الجناحان الشمسي والظلي قطبية الدرع الرنيني كل 18 ثانية.");
+                case CosmicActMechanicKind.CivilianFreightersAndEmpStorm:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "Protégez 3 cargos civils (180 réfugiés) sous les rafales IEM et abattez 12 ennemis.",
+                        "Schütze 3 zivile Frachter (180 Flüchtlinge) bei EMP-Stößen und zerstöre 12 Feinde.",
+                        "在离子EMP风暴下保护3艘民用货船（180名难民）并击落12艘敌舰。",
+                        "احم 3 سفن شحن مدنية (180 لاجئا) تحت عواصف EMP ودمر 12 عدوا.");
+                case CosmicActMechanicKind.TenHeroesCitadelStasis:
+                    return PickLang(lang, spec.SummaryPt, spec.SummaryPt, spec.SummaryEn,
+                        "Flotte des 10 Héros (10 vaisseaux alliés) contre la Citadelle de Stase de Malakor (3 phases + contre [F1]).",
+                        "Flotte der 10 Helden (10 verbündete Schiffe) gegen Malakors Stase-Zitadelle (3 Phasen + [F1]-Konter).",
+                        "十英雄舰队（10艘友舰）迎战马拉科的停滞堡垒（3阶段 + [F1] 集火反制）。",
+                        "أسطول الأبطال العشرة (10 سفن حليفة) ضد قلعة سكون مالاكور (3 مراحل + صد بـ [F1]).");
+                default:
+                    return LocalizationCatalog.T(spec.SummaryPt, spec.SummaryEn, lang);
+            }
+        }
+
+        public static string GetSubObjectiveLabel(CosmicActMechanicSpec spec, GameLanguage lang)
+        {
+            if (spec == null) return "";
+            switch (spec.Kind)
+            {
+                case CosmicActMechanicKind.MothershipDefense:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Coque du Vaisseau-Mère", "Mutterschiff-Hülle", "母舰舰体", "هيكل السفينة الأم");
+                case CosmicActMechanicKind.ShieldRelayPylons:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Pylônes Relais", "Relaispylonen", "中继塔", "أبراج الترحيل");
+                case CosmicActMechanicKind.OrbitalSiegeBatteries:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Batteries de Siège", "Belagerungsbatterien", "攻城炮台", "بطاريات الحصار");
+                case CosmicActMechanicKind.GravityWellsAndChronoPulses:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Impulsions Chrono", "Chronopulse", "时间脉冲", "النبضات الزمنية");
+                case CosmicActMechanicKind.PlanetaryArkEscort:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Coque de l'Arche", "Arche-Hülle", "方舟舰体", "هيكل الفلك");
+                case CosmicActMechanicKind.WorldEaterThreePhases:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Dévoreur de Mondes", "Weltenverschlinger", "噬星者", "آكل العوالم");
+                case CosmicActMechanicKind.RiftPortalsAndGravityMines:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Portails de Faille", "Rissportale", "裂隙传送门", "بوابات الصدع");
+                case CosmicActMechanicKind.DualPolarityWings:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Polarité Active", "Aktive Polarität", "当前极性", "القطبية النشطة");
+                case CosmicActMechanicKind.CivilianFreightersAndEmpStorm:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Cargos Civils", "Zivile Frachter", "民用货船", "سفن الشحن المدنية");
+                case CosmicActMechanicKind.TenHeroesCitadelStasis:
+                    return PickLang(lang, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, "Flotte des Héros", "Heldenflotte", "英雄舰队", "أسطول الأبطال");
+                default:
+                    return LocalizationCatalog.T(spec.SubObjectiveLabelPt, spec.SubObjectiveLabelEn, lang);
+            }
+        }
+
+        public static string GetBossTitle(string actId, GameLanguage lang)
+        {
+            var spec = GetSpec(actId);
+            if (string.IsNullOrEmpty(spec.BossTitlePt)) return "";
+            return LocalizationCatalog.T(spec.BossTitlePt, spec.BossTitleEn, lang);
+        }
+
+        public static string GetHazardAlert(string actId, GameLanguage lang)
+        {
+            var spec = GetSpec(actId);
+            return LocalizationCatalog.T(spec.HazardAlertPt, spec.HazardAlertEn, lang);
+        }
+
+        public static string GetCounterActionHint(string actId, GameLanguage lang)
+        {
+            var spec = GetSpec(actId);
+            return LocalizationCatalog.T(spec.CounterActionHintPt, spec.CounterActionHintEn, lang);
         }
 
         public static string GetSubObjectiveProgressLabel(CosmicActMechanicRuntimeState state, bool pt = true)
         {
+            return GetSubObjectiveProgressLabel(state, pt ? GameLanguage.BR : GameLanguage.EN);
+        }
+
+        public static string GetSubObjectiveProgressLabel(CosmicActMechanicRuntimeState state, GameLanguage lang)
+        {
             if (state == null) return "";
             var spec = GetSpec(state.ActId);
-            string label = pt ? spec.SubObjectiveLabelPt : spec.SubObjectiveLabelEn;
+            string label = GetSubObjectiveLabel(spec, lang);
             if (state.Kind == CosmicActMechanicKind.CivilianFreightersAndEmpStorm)
             {
-                return pt
-                    ? $"{label}: {state.ProtectedFreightersAlive}/{state.ProtectedFreightersTotal} · Refugiados: {state.RefugeesSaved}/{state.RefugeesTotal}"
-                    : $"{label}: {state.ProtectedFreightersAlive}/{state.ProtectedFreightersTotal} · Refugees: {state.RefugeesSaved}/{state.RefugeesTotal}";
+                string refugeesLabel = PickLang(lang, "Refugiados", "Refugiados", "Refugees", "Réfugiés", "Flüchtlinge", "难民", "لاجئون");
+                return $"{label}: {state.ProtectedFreightersAlive}/{state.ProtectedFreightersTotal} · {refugeesLabel}: {state.RefugeesSaved}/{state.RefugeesTotal}";
             }
             if (state.Kind == CosmicActMechanicKind.DualPolarityWings)
             {
                 string pol = state.ActivePolarity == PolarityShieldMode.Shadow
-                    ? (pt ? "SOMBRA" : "SHADOW")
-                    : (pt ? "SOLAR" : "SOLAR");
+                    ? PickLang(lang, "SOMBRA", "SOMBRA", "SHADOW", "OMBRE", "SCHATTEN", "暗", "ظل")
+                    : PickLang(lang, "SOLAR", "SOLAR", "SOLAR", "SOLAIRE", "SOLAR", "日", "شمسي");
                 float remaining = Math.Max(0f, spec.PeriodicHazardIntervalSeconds - state.HazardTimerSeconds);
-                return pt
-                    ? $"{label}: {pol} ({remaining:0.0}s)"
-                    : $"{label}: {pol} ({remaining:0.0}s)";
+                return $"{label}: {pol} ({remaining:0.0}s)";
             }
             if (state.Kind == CosmicActMechanicKind.MothershipDefense || state.Kind == CosmicActMechanicKind.PlanetaryArkEscort)
             {
-                return pt
-                    ? $"{label}: {Math.Max(0f, state.ProtectedObjectiveHp):0}/{state.ProtectedObjectiveMaxHp:0} HP"
-                    : $"{label}: {Math.Max(0f, state.ProtectedObjectiveHp):0}/{state.ProtectedObjectiveMaxHp:0} HP";
+                return $"{label}: {Math.Max(0f, state.ProtectedObjectiveHp):0}/{state.ProtectedObjectiveMaxHp:0} HP";
             }
             if (state.Kind == CosmicActMechanicKind.WorldEaterThreePhases)
             {
-                return pt
-                    ? $"{label}: Fase {state.BossPhase}/3 ({state.BossHpRatio * 100f:0}%)"
-                    : $"{label}: Phase {state.BossPhase}/3 ({state.BossHpRatio * 100f:0}%)";
+                string phaseWord = PickLang(lang, "Fase", "Fase", "Phase", "Phase", "Phase", "阶段", "المرحلة");
+                return $"{label}: {phaseWord} {state.BossPhase}/3 ({state.BossHpRatio * 100f:0}%)";
             }
             if (state.Kind == CosmicActMechanicKind.TenHeroesCitadelStasis)
             {
-                return pt
-                    ? $"{label}: {state.SubObjectivesTotal} esquadrões · Fase {state.BossPhase}/3"
-                    : $"{label}: {state.SubObjectivesTotal} squadrons · Phase {state.BossPhase}/3";
+                string shipsWord = PickLang(lang, "naves", "naves", "ships", "vaisseaux", "Schiffe", "艘战舰", "سفن");
+                string phaseWord = PickLang(lang, "Fase", "Fase", "Phase", "Phase", "Phase", "阶段", "المرحلة");
+                return $"{label}: {state.SubObjectivesTotal} {shipsWord} · {phaseWord} {state.BossPhase}/3";
             }
             if (state.SubObjectivesTotal > 0)
             {
@@ -291,12 +453,46 @@ namespace PlanetDiscover.Core.Cosmos
             return !fresh.IsDefeatConditionMet;
         }
 
+        /// <summary>
+        /// Absorve dano bruto no escudo regenerativo do Devorador de Mundos (Ato VI) permitindo quebrá-lo até 0.
+        /// Retorna o dano excedente que deve atravessar para o HP do chefe.
+        /// </summary>
+        public static float DamageBossRegenShield(CosmicActMechanicRuntimeState state, float rawDamage, float bossMaxHp)
+        {
+            if (rawDamage <= 0f || float.IsNaN(rawDamage) || float.IsInfinity(rawDamage))
+                return 0f;
+            if (state == null || bossMaxHp <= 0f || float.IsNaN(bossMaxHp) || float.IsInfinity(bossMaxHp))
+                return rawDamage;
+            if (state.BossRegenShieldRatio <= 0f)
+                return rawDamage;
+
+            float shieldMaxHp = bossMaxHp * BossRegenShieldMaxHpFraction;
+            float clampedRatio = Math.Max(0f, Math.Min(1f, state.BossRegenShieldRatio));
+            float currentShieldHp = clampedRatio * shieldMaxHp;
+            float absorbed = Math.Min(currentShieldHp, rawDamage);
+            float remainingShieldHp = Math.Max(0f, currentShieldHp - absorbed);
+            state.BossRegenShieldRatio = remainingShieldHp / shieldMaxHp;
+            if (state.BossRegenShieldRatio <= 0.0001f)
+                state.BossRegenShieldRatio = 0f;
+            return Math.Max(0f, rawDamage - absorbed);
+        }
+
         public static CosmicActMechanicTickResult AdvanceTimers(
             CosmicActMechanicRuntimeState state,
             float dtSeconds,
             bool isPlayerBoosting = false,
             bool isFocusFireActive = false,
             bool pt = true)
+        {
+            return AdvanceTimers(state, dtSeconds, isPlayerBoosting, isFocusFireActive, pt ? GameLanguage.BR : GameLanguage.EN);
+        }
+
+        public static CosmicActMechanicTickResult AdvanceTimers(
+            CosmicActMechanicRuntimeState state,
+            float dtSeconds,
+            bool isPlayerBoosting,
+            bool isFocusFireActive,
+            GameLanguage lang)
         {
             var result = new CosmicActMechanicTickResult();
             if (state == null || dtSeconds <= 0f || float.IsNaN(dtSeconds) || float.IsInfinity(dtSeconds))
@@ -313,9 +509,14 @@ namespace PlanetDiscover.Core.Cosmos
                 if (isFocusFireActive)
                 {
                     RegisterFocusFireCounter(state);
-                    result.HudAlertMessage = pt
-                        ? "Onda de Estase contra-atacada com [F1] Focus Fire!"
-                        : "Stasis Wave countered with [F1] Focus Fire!";
+                    result.HudAlertMessage = PickLang(lang,
+                        "Onda de Estase contra-atacada com [F1] Focus Fire!",
+                        "Onda de Estase contra-atacada com [F1] Focus Fire!",
+                        "Stasis Wave countered with [F1] Focus Fire!",
+                        "Onde de Stase contrée avec [F1] Tir Concentré !",
+                        "Stasewelle mit [F1] Fokusfeuer gekontert!",
+                        "已用 [F1] 集火反制停滞波！",
+                        "تم صد موجة السكون بـ [F1] التركيز الناري!");
                 }
                 else if (state.FocusFireWindowRemainingSeconds <= 0f)
                 {
@@ -363,7 +564,7 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 state.IsHazardWarningActive = true;
                 result.HazardWarningStarted = true;
-                result.HudAlertMessage = pt ? spec.HazardAlertPt : spec.HazardAlertEn;
+                result.HudAlertMessage = GetHazardAlert(state.ActId, lang);
             }
 
             if (state.HazardTimerSeconds >= spec.PeriodicHazardIntervalSeconds)
@@ -380,8 +581,22 @@ namespace PlanetDiscover.Core.Cosmos
                     state.HazardTimerSeconds = 0f;
                     result.PolaritySwapped = true;
                     result.HudAlertMessage = state.ActivePolarity == PolarityShieldMode.Solar
-                        ? (pt ? "Ressonância alternada para ALA SOLAR!" : "Resonance swapped to SOLAR WING!")
-                        : (pt ? "Ressonância alternada para ALA SOMBRA!" : "Resonance swapped to SHADOW WING!");
+                        ? PickLang(lang,
+                            "Ressonância alternada para ALA SOLAR!",
+                            "Ressonância alternada para ALA SOLAR!",
+                            "Resonance swapped to SOLAR WING!",
+                            "Résonance basculée vers l'AILE SOLAIRE !",
+                            "Resonanz auf SOLARFLÜGEL umgeschaltet!",
+                            "共振已切换至日翼！",
+                            "تم تحويل الرنين إلى الجناح الشمسي!")
+                        : PickLang(lang,
+                            "Ressonância alternada para ALA SOMBRA!",
+                            "Ressonância alternada para ALA SOMBRA!",
+                            "Resonance swapped to SHADOW WING!",
+                            "Résonance basculée vers l'AILE OMBRE !",
+                            "Resonanz auf SCHATTENFLÜGEL umgeschaltet!",
+                            "共振已切换至暗翼！",
+                            "تم تحويل الرنين إلى الجناح الظلي!");
                 }
                 else if (state.Kind == CosmicActMechanicKind.OrbitalSiegeBatteries)
                 {
@@ -391,7 +606,7 @@ namespace PlanetDiscover.Core.Cosmos
                         result.OverloadTriggered = true;
                         state.IsHazardActive = true;
                         state.HazardActiveRemainingSeconds = Math.Max(0.5f, spec.PeriodicHazardDurationSeconds);
-                        result.HudAlertMessage = pt ? spec.HazardAlertPt : spec.HazardAlertEn;
+                        result.HudAlertMessage = GetHazardAlert(state.ActId, lang);
                     }
                     else
                     {
@@ -405,13 +620,13 @@ namespace PlanetDiscover.Core.Cosmos
                     state.IsFocusFireCounterWindowOpen = true;
                     state.FocusFireWindowRemainingSeconds = state.HazardActiveRemainingSeconds;
                     result.FocusFireCounterWindowOpened = true;
-                    result.HudAlertMessage = pt ? spec.CounterActionHintPt : spec.CounterActionHintEn;
+                    result.HudAlertMessage = GetCounterActionHint(state.ActId, lang);
                 }
                 else
                 {
                     state.IsHazardActive = true;
                     state.HazardActiveRemainingSeconds = Math.Max(0.5f, spec.PeriodicHazardDurationSeconds);
-                    result.HudAlertMessage = pt ? spec.HazardAlertPt : spec.HazardAlertEn;
+                    result.HudAlertMessage = GetHazardAlert(state.ActId, lang);
                 }
             }
 
@@ -866,10 +1081,10 @@ namespace PlanetDiscover.Core.Cosmos
                     Kind = CosmicActMechanicKind.TenHeroesCitadelStasis,
                     BadgeLabelPt = "10 HERÓIS & ESTASE",
                     BadgeLabelEn = "10 HEROES & STASIS",
-                    SummaryPt = "Esquadrões dos 10 Heróis contra a Cidadela de Estase de Malakor (3 fases + Ondas de Estase contra-atacadas com [F1]).",
-                    SummaryEn = "10 Heroes' squadrons vs Malakor's Stasis Citadel (3 phases + Stasis Waves countered with [F1] Focus Fire).",
-                    SubObjectiveLabelPt = "Esquadrões Aliados",
-                    SubObjectiveLabelEn = "Allied Squadrons",
+                    SummaryPt = "Frota dos 10 Heróis (10 naves aliadas) contra a Cidadela de Estase de Malakor (3 fases + Ondas de Estase contra-atacadas com [F1]).",
+                    SummaryEn = "10 Heroes' fleet (10 allied ships) vs Malakor's Stasis Citadel (3 phases + Stasis Waves countered with [F1] Focus Fire).",
+                    SubObjectiveLabelPt = "Frota dos Heróis",
+                    SubObjectiveLabelEn = "Hero Fleet",
                     SubObjectiveCount = 10,
                     AlliedHeroSquadronCount = 10,
                     DamageReductionWhileSubObjectivesAlive = Act10StasisShieldReduction,

@@ -308,11 +308,17 @@ namespace PlanetDiscover.Tests.EditMode
             // Desarmada nao atraca magneticamente.
             Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(false, 10f, 25f));
 
-            // Armada: permite atracao dentro de 60 m mesmo abaixo de PlayerSafeRadius (16 m), desde que >= 8.0 m.
-            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, mag, 8.0f));
+            // Invariante anti-deadlock: atracao magnetica nao pode travar dentro da folga minima de detonacao ao vivo.
+            Assert.GreaterOrEqual(
+                SpaceCosmicMineRules.MagneticOwnerClearance,
+                SpaceCosmicMineRules.DefaultLiveOwnerClearance,
+                "MagneticOwnerClearance deve ser >= DefaultLiveOwnerClearance para eliminar zona morta.");
+
+            // Armada: permite atracao dentro de 60 m mesmo abaixo de PlayerSafeRadius (16 m), desde que >= 9.5 m.
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, mag, 9.5f));
             Assert.IsTrue(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 45f, 12f));
             Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, mag + 0.01f, 25f));
-            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, 7.99f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, 9.49f));
             Assert.IsFalse(SpaceCosmicMineRules.ShouldMineMagneticLatch(true, 20f, 5.2f));
 
             // Blindagem contra NaN, infinito e distancias negativas.

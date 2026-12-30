@@ -1477,7 +1477,7 @@ namespace PlanetDiscover.Presentation
             if (_clickTargetRing == null)
             {
                 _clickTargetRing = InstantiateMotherShipSpaceProp("Models/SpaceProps/space_starmap_warp_ring", "MotherShip_ClickTargetRing", null);
-                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? PlayableShipVisualHelper.ResolveShipLitShader();
                 _clickTargetRingMat = new Material(shader);
                 Color ringCol = new Color(0.28f, 0.92f, 1.0f, 0.65f);
                 if (_clickTargetRingMat.HasProperty("_BaseColor")) _clickTargetRingMat.SetColor("_BaseColor", ringCol);
@@ -1911,6 +1911,11 @@ namespace PlanetDiscover.Presentation
         {
             CloseElevatorModal();
             var session = _session ?? KharDunSceneRuntimeController.SharedPhase1Session;
+            if (session != null)
+            {
+                session.RestoreIsInsideMotherShip(false);
+                session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+            }
             string activeScene = SceneManager.GetActiveScene().name;
             AureaNexoRuntimeController.ReturnSceneName = !string.IsNullOrEmpty(activeScene)
                 ? activeScene
@@ -2414,8 +2419,8 @@ namespace PlanetDiscover.Presentation
                 {
                     _cabinRestVfxRing = InstantiateMotherShipSpaceProp("Models/SpaceProps/space_starmap_warp_ring", "MotherShipCabinRestPulseVfx", null);
                     var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                          ?? Shader.Find("Sprites/Default")
-                          ?? Shader.Find("Universal Render Pipeline/Unlit");
+                          ?? Shader.Find("Universal Render Pipeline/Unlit")
+                          ?? PlayableShipVisualHelper.ResolveShipLitShader();
                     _cabinRestVfxMat = new Material(sh);
                     if (_cabinRestVfxMat.HasProperty("_Surface")) _cabinRestVfxMat.SetFloat("_Surface", 1f);
                     if (_cabinRestVfxMat.HasProperty("_Blend")) _cabinRestVfxMat.SetFloat("_Blend", 2f);
@@ -2602,12 +2607,12 @@ namespace PlanetDiscover.Presentation
                         SquadAiDifficulty.Normal,
                         onComplete: won =>
                         {
-                            if (_session == null) return;
+                            if (this == null || _session == null) return;
                             KharDunSceneRuntimeController.SharedPhase1Session = _session;
                             var postRec = _session.PlanetConquest?.GetRecord(terraNovaId);
                             if (won && postRec != null && postRec.IsConquered)
                             {
-                                _session.IsInsideMotherShip = false;
+                                _session.RestoreIsInsideMotherShip(false);
                                 _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
                                 _session.CurrentMode = GameModeState.FarmAndExplore;
                                 if (_session.Galaxy?.Ship != null)
@@ -2633,7 +2638,7 @@ namespace PlanetDiscover.Presentation
                         },
                         onRefreshAfterConquest: _ => { },
                         onSaveGame: null,
-                        onShowToast: (msg, style, dur) => ShowToast(msg));
+                        onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); });
                     return;
                 }
             }
@@ -3212,7 +3217,7 @@ namespace PlanetDiscover.Presentation
         private static void EnsureCheckpointUrpMaterials(GameObject modelGo)
         {
             if (modelGo == null) return;
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader urpLit = PlayableShipVisualHelper.ResolveShipLitShader();
             if (urpLit == null) return;
 
             var mrs = modelGo.GetComponentsInChildren<MeshRenderer>(true);
@@ -3370,7 +3375,7 @@ namespace PlanetDiscover.Presentation
             orbMf.sharedMesh = SpaceFlightWorld3DController.BuildSmoothStarSphereMesh("MotherShip_EmergencyCheckpointOrb", 18, 12);
             var orbMr = orb.AddComponent<MeshRenderer>();
 
-            var urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var urp = PlayableShipVisualHelper.ResolveShipLitShader();
             if (urp != null)
             {
                 var pMat = new Material(urp) { name = "PD_ShipCP_Obsidian" };
@@ -3538,7 +3543,8 @@ namespace PlanetDiscover.Presentation
             if (doc?.items == null) return dict;
 
             verticalFov = doc.camera_fov_vertical_deg_16_9;
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader urpLit = PlayableShipVisualHelper.ResolveShipLitShader();
+            if (urpLit == null) return dict;
 
             foreach (var e in doc.items)
             {
@@ -3748,7 +3754,8 @@ namespace PlanetDiscover.Presentation
         {
             var alb = Resources.Load<Texture2D>($"{texBasePath}_albedo");
             if (alb == null) return;
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = PlayableShipVisualHelper.ResolveShipLitShader();
+            if (shader == null) return;
             var mat = new Material(shader);
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", alb);
             mat.mainTexture = alb;

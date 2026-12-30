@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -198,6 +199,8 @@ namespace PlanetDiscover.Presentation
         private float _playerShipBreakupHideTimer;
         private float _playerShipRebuildAnimTimer;
         private bool _playerShipTemporarilyShattered;
+        private float _lastPlayerShipBoomSfxUnscaledTime = -999f;
+        private const float PlayerShipBoomSfxCooldownSec = 0.35f;
 
         // Estado da Kill Cam Slow-Mo Close-Up
         private KillCamPhase _killCamPhase = KillCamPhase.Inactive;
@@ -339,6 +342,7 @@ namespace PlanetDiscover.Presentation
                 if (ren == null) continue;
                 ren.shadowCastingMode = ShadowCastingMode.Off;
                 ren.receiveShadows = false;
+                ren.allowOcclusionWhenDynamic = false;
 
                 var origMats = ren.sharedMaterials;
                 int matCount = Mathf.Max(1, origMats != null ? origMats.Length : 1);
@@ -646,9 +650,10 @@ namespace PlanetDiscover.Presentation
 
             TotalPlayerShipExplosions++;
 
-            // 1. Bola de fogo + onda de choque ciano-laranja + estilhaçamento de 16–20 peças 3D!
+            // 1. Bola de fogo + onda de choque ciano-laranja + estilhaçamento de 16–20 peças 3D + boom atenuado pela distância!
             SpawnSpaceExplosion(boomPos, scale: 2.15f, isBossExplosion: true);
             SpawnSpaceShockwaveRing(boomPos, Quaternion.identity, new Color(0.24f, 0.92f, 1.00f), 1.4f, 22.0f, 0.68f);
+            PlayPlayerShipExplosionBoomSfx(boomPos);
             int pieces = SpawnRandomizedShipDebrisBurst(
                 boomPos,
                 shipVel,
@@ -689,6 +694,28 @@ namespace PlanetDiscover.Presentation
                 levelsLostOnDeath: levelsLostOnDeath);
 
             return pieces;
+        }
+
+        private void PlayPlayerShipExplosionBoomSfx(Vector3 boomPos)
+        {
+            if (!Application.isPlaying) return;
+            float now = Time.unscaledTime;
+            if ((now - _lastPlayerShipBoomSfxUnscaledTime) < PlayerShipBoomSfxCooldownSec) return;
+            _lastPlayerShipBoomSfxUnscaledTime = now;
+
+            Camera listenerCam = _flightCamera != null ? _flightCamera : Camera.main;
+            float dist = listenerCam != null ? Vector3.Distance(listenerCam.transform.position, boomPos) : 0f;
+            float atten = Mathf.Clamp01(1f - dist / 1400f);
+            float gain = Mathf.Lerp(0.18f, 1.0f, atten * atten);
+
+            GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/skills/sfx_skills_area_cosmic_01", 0.78f * gain);
+            GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/weapons/sfx_weapons_heavy_hit_01", 0.64f * gain);
+        }
+
+        private float ResolveActiveHullVisualRadius()
+        {
+            PlayableShipDefinition activeHull = _session != null ? _session.GetActivePilotShip() : null;
+            return activeHull != null ? Mathf.Max(2.5f, activeHull.FlightVisualRadius) : 3.25f;
         }
 
         internal void ForceRestorePlayerShipVisualAfterRespawn()
@@ -853,7 +880,9 @@ namespace PlanetDiscover.Presentation
             Vector3 flat = new Vector3(toCam.x, 0f, toCam.z);
             Vector3 dirFromBoom = flat.sqrMagnitude > 0.01f ? flat.normalized : Vector3.back;
             Vector3 flankRight = Vector3.Cross(Vector3.up, dirFromBoom).normalized;
-            float closeDist = isBoss || isPlayerBreakup ? 9.5f : _debrisRandomizer.NextRange(6.5f, 8.8f);
+            float hullScale = Mathf.Max(1f, ResolveActiveHullVisualRadius() / 3.25f);
+            float baseCloseDist = isBoss || isPlayerBreakup ? 9.5f : _debrisRandomizer.NextRange(6.5f, 8.8f);
+            float closeDist = Mathf.Min(65f, baseCloseDist * hullScale);
             _killCamAnchorOffset = (dirFromBoom * 0.72f + flankRight * (_killCamOrbitDir * 0.65f) + Vector3.up * 0.24f).normalized * closeDist;
 
             TotalKillCamTriggers++;
@@ -910,10 +939,12 @@ namespace PlanetDiscover.Presentation
                         camPos += UnityEngine.Random.insideUnitSphere * (_cameraShakePower * 0.25f * Mathf.Clamp01(_cameraShakeTimer * 2.5f));
                 }
 
-                _flightCamera.transform.position = Vector3.Lerp(_flightCamera.transform.position, camPos, Mathf.Clamp01(unscaledDt * 12f));
+                float posRotBlend = 1f - Mathf.Exp(-12f * unscaledDt);
+                float fovBlend = 1f - Mathf.Exp(-10f * unscaledDt);
+                _flightCamera.transform.position = Vector3.Lerp(_flightCamera.transform.position, camPos, posRotBlend);
                 Quaternion lookRot = Quaternion.LookRotation((_killCamExplosionCenter - _flightCamera.transform.position).normalized, Vector3.up);
-                _flightCamera.transform.rotation = Quaternion.Slerp(_flightCamera.transform.rotation, lookRot, Mathf.Clamp01(unscaledDt * 12f));
-                _flightCamera.fieldOfView = Mathf.Lerp(_flightCamera.fieldOfView, _killCamTargetFov, Mathf.Clamp01(unscaledDt * 10f));
+                _flightCamera.transform.rotation = Quaternion.Slerp(_flightCamera.transform.rotation, lookRot, posRotBlend);
+                _flightCamera.fieldOfView = Mathf.Lerp(_flightCamera.fieldOfView, _killCamTargetFov, fovBlend);
 
                 if (_killCamPhaseTimer >= KillCamHoldDuration)
                 {
@@ -933,8 +964,9 @@ namespace PlanetDiscover.Presentation
                 if (_shipRoot != null)
                 {
                     Transform st = _shipRoot.transform;
-                    Vector3 chasePos = st.position - st.forward * 12.8f + st.up * 3.8f;
-                    Vector3 chaseLook = st.position + st.forward * 24f;
+                    float hullScale = Mathf.Max(1f, ResolveActiveHullVisualRadius() / 3.25f);
+                    Vector3 chasePos = st.position - st.forward * (12.8f * hullScale) + st.up * (3.8f * hullScale);
+                    Vector3 chaseLook = st.position + st.forward * (24f * hullScale);
                     Quaternion chaseRot = Quaternion.LookRotation((chaseLook - chasePos).normalized, st.up);
                     _flightCamera.transform.position = Vector3.Lerp(_killCamStartPos, chasePos, smooth);
                     _flightCamera.transform.rotation = Quaternion.Slerp(_killCamStartRot, chaseRot, smooth);

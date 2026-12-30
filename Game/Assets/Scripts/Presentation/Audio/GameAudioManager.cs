@@ -1380,12 +1380,12 @@ namespace PlanetDiscover.Presentation.Audio
             switch (track)
             {
                 case GameBgmTrack.MainMenu: return "bgm_mainmenu";
-                case GameBgmTrack.TerraNovaBase: return "bgm_terranovabase";
-                case GameBgmTrack.DarkCavernAbyss: return "bgm_darkcavernabyss";
-                case GameBgmTrack.TacticalCombat: return "bgm_tacticalcombat";
-                case GameBgmTrack.BossBattle: return "bgm_bossbattle";
-                case GameBgmTrack.CosmicStarMap: return "bgm_cosmicstarmap";
-                case GameBgmTrack.KharDunDesert: return "bgm_khardundesert";
+                case GameBgmTrack.TerraNovaBase: return "bgm_ground_hangar_v2";
+                case GameBgmTrack.DarkCavernAbyss: return "bgm_tension_dungeon_v3";
+                case GameBgmTrack.TacticalCombat: return "bgm_tactical_combat";
+                case GameBgmTrack.BossBattle: return "bgm_boss_battle_v1";
+                case GameBgmTrack.CosmicStarMap: return "bgm_space_exploration_v1";
+                case GameBgmTrack.KharDunDesert: return "bgm_khardun";
                 case GameBgmTrack.MotherShip: return "bgm_mothership";
                 case GameBgmTrack.Login: return "bgm_login_v1";
                 case GameBgmTrack.SpaceCombat: return "bgm_space_combat_v4";
@@ -1550,13 +1550,76 @@ namespace PlanetDiscover.Presentation.Audio
             }
         }
 
+        private static SfxCategory ResolveGameSfxCategory(GameSfxKind kind)
+        {
+            switch (kind)
+            {
+                case GameSfxKind.BlacksmithForgeHit:
+                    return SfxCategory.World;
+                case GameSfxKind.SwordSlash:
+                case GameSfxKind.CriticalHit:
+                case GameSfxKind.Headshot:
+                    return SfxCategory.Weapons;
+                case GameSfxKind.MagicCast:
+                case GameSfxKind.SkillchainBurst:
+                case GameSfxKind.TimeLoopRewind:
+                case GameSfxKind.TransporterBeam:
+                    return SfxCategory.Skills;
+                case GameSfxKind.PotionDrink:
+                    return SfxCategory.Hero;
+                default:
+                    return SfxCategory.Ui;
+            }
+        }
+
+        private static void ResolveResourceSfxMeta(string resourcePath, out SfxCategory cat, out string mixerKey)
+        {
+            string normalized = resourcePath.Replace('\\', '/');
+            mixerKey = normalized;
+            const string prefix = "Audio/SFX/";
+            int idx = normalized.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+            string rel = idx >= 0 ? normalized.Substring(idx + prefix.Length) : normalized;
+            if (SfxRef.TrySplit(rel, out string folder, out string leaf))
+            {
+                string folderLower = folder.ToLowerInvariant();
+                string filePrefix = "sfx_" + folderLower + "_";
+                string cleanLeaf = leaf.StartsWith(filePrefix, StringComparison.OrdinalIgnoreCase)
+                    ? leaf.Substring(filePrefix.Length)
+                    : leaf;
+                if (folderLower == "mystic_general")
+                {
+                    cat = cleanLeaf.IndexOf("ui_", StringComparison.OrdinalIgnoreCase) >= 0
+                          || cleanLeaf.IndexOf("pickup", StringComparison.OrdinalIgnoreCase) >= 0
+                          || cleanLeaf.IndexOf("decode", StringComparison.OrdinalIgnoreCase) >= 0
+                        ? SfxCategory.Ui
+                        : SfxCategory.Skills;
+                }
+                else
+                {
+                    cat = SfxCategoryRules.FromFolder(folderLower, cleanLeaf.ToLowerInvariant());
+                }
+                mixerKey = folderLower + "/" + cleanLeaf;
+            }
+            else
+            {
+                cat = SfxCategory.Ui;
+            }
+        }
+
         public void PlaySfx(GameSfxKind kind, float volumeScale = 1f)
         {
             EnsureInitialized();
+            if (!Application.isPlaying) return;
+            var mx = SfxMixer.Ensure();
+            if (mx != null)
+            {
+                mx.PlayGameSfx(ResolveGameSfxCategory(kind), kind, Vector3.zero, volumeScale, force2D: true);
+                return;
+            }
             AudioClip clip = GetOrCreateSfxClip(kind);
             if (clip == null || _sfxSource == null) return;
             float vol = Mathf.Clamp01(GameSettingsManager.SfxVolume * volumeScale);
-            if (Application.isPlaying && vol > 0.001f)
+            if (vol > 0.001f)
                 _sfxSource.PlayOneShot(clip, vol);
         }
 
@@ -1567,20 +1630,28 @@ namespace PlanetDiscover.Presentation.Audio
 
         private readonly Dictionary<string, AudioClip> _resourceSfxCache = new Dictionary<string, AudioClip>();
 
-        /// <summary>Toca um SFX diretamente de Resources (ex.: "Audio/SFX/ui/sfx_base_build_confirm") respeitando o volume global de SFX.</summary>
+        /// <summary>Toca um SFX diretamente de Resources (ex.: "Audio/SFX/ui/sfx_base_build_confirm") respeitando o mixer e volume global.</summary>
         public void PlaySfxResource(string resourcePath, float volumeScale = 1f)
         {
             if (string.IsNullOrEmpty(resourcePath)) return;
             EnsureInitialized();
-            if (_sfxSource == null) return;
+            if (!Application.isPlaying) return;
             if (!_resourceSfxCache.TryGetValue(resourcePath, out var clip) || clip == null)
             {
                 clip = Resources.Load<AudioClip>(resourcePath);
                 if (clip != null) _resourceSfxCache[resourcePath] = clip;
             }
             if (clip == null) return;
+            var mx = SfxMixer.Ensure();
+            if (mx != null)
+            {
+                ResolveResourceSfxMeta(resourcePath, out SfxCategory cat, out string mixerKey);
+                mx.PlayExternalClip(cat, mixerKey, clip, Vector3.zero, volumeScale, force2D: true);
+                return;
+            }
+            if (_sfxSource == null) return;
             float vol = Mathf.Clamp01(GameSettingsManager.SfxVolume * volumeScale);
-            if (Application.isPlaying && vol > 0.001f)
+            if (vol > 0.001f)
                 _sfxSource.PlayOneShot(clip, vol);
         }
 
@@ -1708,6 +1779,18 @@ namespace PlanetDiscover.Presentation.Audio
             var fallbackTrack = GetBgmFallbackTrack(track);
             if (fallbackTrack != GameBgmTrack.None)
             {
+                if (ZoneTrackPools.TryGetValue(fallbackTrack, out var fbPool) && fbPool != null)
+                {
+                    for (int i = 0; i < fbPool.Length; i++)
+                    {
+                        var fromFbPool = TryLoadBgmClipByStem(fbPool[i]);
+                        if (fromFbPool != null)
+                        {
+                            _bgmCache[track] = fromFbPool;
+                            return fromFbPool;
+                        }
+                    }
+                }
                 string fallbackPath = GetBgmResourcePath(fallbackTrack);
                 if (!string.IsNullOrEmpty(fallbackPath))
                 {
@@ -1738,6 +1821,17 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 _sfxCache[kind] = loaded;
                 return loaded;
+            }
+
+            // 1b. TransporterBeam ainda nao possui WAV dedicado; usa o chime sci-fi existente gen_space_warp_jump.
+            if (kind == GameSfxKind.TransporterBeam)
+            {
+                var sciFiChime = Resources.Load<AudioClip>("Audio/SFX/mystic_general/gen_space_warp_jump");
+                if (sciFiChime != null)
+                {
+                    _sfxCache[kind] = sciFiChime;
+                    return sciFiChime;
+                }
             }
 
             // 2. Fallback procedural nítido

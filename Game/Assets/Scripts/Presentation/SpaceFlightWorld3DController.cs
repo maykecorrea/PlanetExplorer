@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.Vfx;
@@ -90,8 +95,20 @@ namespace PlanetDiscover.Presentation
         private ShipThrusterVfxRig _shipThrusterPort;
         private ShipThrusterVfxRig _shipThrusterStarboard;
         private ParticleSystem _spaceDustVfx;
+        private ParticleSystem _spaceParallaxDustVfx;
         private ParticleSystem _warpStreakVfx;
         private ParticleSystem _regenNaniteVfx;
+        private Transform _hullDamageRigRoot;
+        private ParticleSystem _hullDamageSparksPs;
+        private ParticleSystem _hullDamageSmokePs;
+        private ParticleSystem _hullDamageFirePs;
+        private Material _hullDamageSparkMat;
+        private Material _hullDamageSmokeMat;
+        private Material _hullDamageFireMat;
+        private Material _planetTexCarrierMat;
+        private Volume _spacePostVolume;
+        private float _spaceImpactChromaPulse;
+        private Cubemap _spaceStudioEnvCubemap;
         private float _thrusterBoostBlend;
         private float _turboVisualIntensity;
         private float _turboWakeRingCooldown;
@@ -107,14 +124,50 @@ namespace PlanetDiscover.Presentation
         private bool _prevFog;
         private AmbientMode _prevAmbientMode;
         private Color _prevAmbientLight;
+        private Color _prevAmbientSkyColor;
+        private Color _prevAmbientEquatorColor;
+        private Color _prevAmbientGroundColor;
+        private DefaultReflectionMode _prevDefaultReflectionMode;
+        private Texture _prevCustomReflectionTexture;
         private CameraClearFlags _prevCamClearFlags;
         private Color _prevCamBgColor;
         private float _prevCamFarClip;
+        private float _prevCamNearClip = 0.3f;
 
         private bool _savedCamEnv;
         private float _prevCamFov = 60f;
         private bool _savedCamRequiresColorTex;
         private bool _prevCamRequiresColorTex;
+
+        // Estado de combate espacial (BGM com histerese de saida 8s), loot direto na mochila e acordes SHIFT+1..6
+        private SpaceFlightHudOverlay _hudOverlay;
+        private float _nextHudOverlayLookupUnscaledTime;
+        private float _lastSpaceLootPickupSfxUnscaledTime = -10f;
+        private float _lastSpaceOverflowWarnUnscaledTime = -10f;
+        private bool _subscribedSessionHooks;
+        private float _shiftSkillChordSuppressTimer;
+        private float _spaceCombatHysteresisTimer;
+        private float _lastPlayerHullHpForCombat;
+        private float _lastPlayerShieldHpForCombat;
+        private bool _hasPrevVitalsForCombat;
+        private bool _rawInSpaceCombat;
+        private bool _rawInSpaceBossCombat;
+        private const float SpaceCombatExitHysteresisSeconds = 8.0f;
+        private const float SpaceLootPickupSfxCooldownSeconds = 0.75f;
+        private const float SpaceOverflowWarnCooldownSeconds = 1.5f;
+        private const float SpaceCameraMinNearClip = 0.8f;
+
+        public bool IsInSpaceCombat => IsActive && !_isSpaceShipDead && (_rawInSpaceCombat || _spaceCombatHysteresisTimer > 0f);
+        public bool IsInSpaceBossCombat => IsActive && !_isSpaceShipDead && _rawInSpaceBossCombat;
+
+        public void BindHudOverlay(SpaceFlightHudOverlay hudOverlay) => _hudOverlay = hudOverlay;
+
+        internal void NotifyPlayerReceivedSpaceCombatDamage()
+        {
+            if (!IsActive || _isSpaceShipDead) return;
+            _spaceCombatHysteresisTimer = SpaceCombatExitHysteresisSeconds;
+            _rawInSpaceCombat = true;
+        }
 
         private readonly Dictionary<string, Transform> _planetRoots = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Transform> _planetSpinTargets = new Dictionary<string, Transform>();
@@ -225,20 +278,61 @@ namespace PlanetDiscover.Presentation
             };
             PhysicsWorld.OnWarpFuelDepleted += () =>
             {
+                if (_isSpaceShipDead || CombatState.IsHullBreached) return;
                 TriggerWormholeExitBurst();
                 CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 7, 2.4f);
                 _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.42f);
                 _cameraShakePower = Mathf.Max(_cameraShakePower, 0.38f);
-                if (!CombatState.IsHullBreached)
-                {
-                    OnToastMessage?.Invoke(TLocal(
-                        "COMBUSTÍVEL DE DOBRA ESGOTADO! Buraco de Minhoca colapsou — coletores quânticos recarregando...",
-                        "WARP FUEL DEPLETED! Wormhole collapsed — quantum collectors recharging..."));
-                }
+                OnToastMessage?.Invoke(TLocal(
+                    "COMBUSTÍVEL DE DOBRA ESGOTADO! Buraco de Minhoca colapsou — coletores quânticos recarregando...",
+                    "WARP FUEL DEPLETED! Wormhole collapsed — quantum collectors recharging..."));
             };
 
             if (Application.isPlaying)
                 PlanetDiscover.Presentation.UI.CosmicMapPathMinigameOverlay.EnsureAttached(session, this);
+        }
+
+        private void SubscribeSessionHooks()
+        {
+            if (_session == null || _subscribedSessionHooks) return;
+            _session.OnStateChanged += HandleSpaceSessionStateChanged;
+            _session.OnInventoryOverloaded += HandleSpaceInventoryOverloaded;
+            _subscribedSessionHooks = true;
+        }
+
+        private void UnsubscribeSessionHooks()
+        {
+            if (_session == null || !_subscribedSessionHooks) return;
+            _session.OnStateChanged -= HandleSpaceSessionStateChanged;
+            _session.OnInventoryOverloaded -= HandleSpaceInventoryOverloaded;
+            _subscribedSessionHooks = false;
+        }
+
+        private void HandleSpaceSessionStateChanged()
+        {
+            if (!IsActive || _shipVisualPivot == null || _session == null) return;
+            var active = _session.GetActivePilotShip();
+            string desiredId = active != null && !string.IsNullOrWhiteSpace(active.ShipId)
+                ? active.ShipId
+                : PlayableShipCatalog.DefaultShipId;
+            if (!string.Equals(_builtPlayerShipId, desiredId, StringComparison.OrdinalIgnoreCase))
+            {
+                EnsureActivePlayerShipVisualSynced();
+                EnsureUniqueSkillsSyncedToActiveShip();
+                SyncMothershipStatsToPhysics(refillVitals: false);
+            }
+        }
+
+        private void HandleSpaceInventoryOverloaded(InventoryRejectReason reason, string message, GameLanguage lang)
+        {
+            if (!IsActive) return;
+            float now = Application.isPlaying ? Time.unscaledTime : _lastSpaceOverflowWarnUnscaledTime + SpaceOverflowWarnCooldownSeconds + 0.1f;
+            if (now - _lastSpaceOverflowWarnUnscaledTime < SpaceOverflowWarnCooldownSeconds) return;
+            _lastSpaceOverflowWarnUnscaledTime = now;
+            string text = !string.IsNullOrWhiteSpace(message)
+                ? message
+                : SpaceLootLocalizationCatalog.FormatOverflowWarning(lang, 1);
+            OnToastMessage?.Invoke(text);
         }
 
         public void SetActive(bool active, string spawnNearPlanetId = null, bool deferStoryActUntilLaunchVideoFinished = false)
@@ -252,50 +346,50 @@ namespace PlanetDiscover.Presentation
                 CancelAutopilot(silent: true);
                 StarMapWantsCursor = false;
                 ClearShipCollisionState();
+                ResetSpaceCombatBgmState();
             }
             if (_worldRoot != null)
                 _worldRoot.gameObject.SetActive(active);
 
             if (active)
             {
+                SubscribeSessionHooks();
                 if (!_savedRenderEnv)
                 {
                     _prevSkybox = RenderSettings.skybox;
                     _prevFog = RenderSettings.fog;
                     _prevAmbientMode = RenderSettings.ambientMode;
                     _prevAmbientLight = RenderSettings.ambientLight;
+                    _prevAmbientSkyColor = RenderSettings.ambientSkyColor;
+                    _prevAmbientEquatorColor = RenderSettings.ambientEquatorColor;
+                    _prevAmbientGroundColor = RenderSettings.ambientGroundColor;
+                    _prevDefaultReflectionMode = RenderSettings.defaultReflectionMode;
+                    _prevCustomReflectionTexture = RenderSettings.customReflectionTexture;
                     _savedRenderEnv = true;
                 }
 
-                // Espaço profundo real: desliga fog/skybox padrão azul-marrom do Unity!
+                // Espaço profundo ultra-realista: desliga fog/skybox padrão, usa Trilight escuro + cubemap HDR procedural!
                 RenderSettings.skybox = null;
                 RenderSettings.fog = false;
-                RenderSettings.ambientMode = AmbientMode.Flat;
-                RenderSettings.ambientLight = new Color(0.24f, 0.28f, 0.42f);
-
-                _flightCamera = Camera.main;
-                if (_flightCamera != null)
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = new Color(0.04f, 0.06f, 0.11f, 1f);
+                RenderSettings.ambientEquatorColor = new Color(0.03f, 0.04f, 0.07f, 1f);
+                RenderSettings.ambientGroundColor = new Color(0.015f, 0.018f, 0.03f, 1f);
+                var envCube = BuildOrGetSpaceStudioEnvironmentCubemap();
+                if (envCube != null)
                 {
-                    if (!_savedCamEnv)
-                    {
-                        _prevCamClearFlags = _flightCamera.clearFlags;
-                        _prevCamBgColor = _flightCamera.backgroundColor;
-                        _prevCamFarClip = _flightCamera.farClipPlane;
-                        _prevCamFov = _flightCamera.fieldOfView;
-                        _savedCamEnv = true;
-                    }
-                    var urpCamData = _flightCamera.GetComponent<UniversalAdditionalCameraData>();
-                    if (urpCamData != null && !_savedCamRequiresColorTex)
-                    {
-                        _prevCamRequiresColorTex = urpCamData.requiresColorTexture;
-                        _savedCamRequiresColorTex = true;
-                    }
-                    EnforceSpaceCameraSettings();
+                    RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+                    RenderSettings.customReflectionTexture = envCube;
                 }
+
+                EnsureFlightCameraBound(Camera.main);
 
                 _spawnGraceTimer = 6.0f;
                 _shieldVisualState = default;
                 _shieldImpactFlashTimer = 0f;
+                _spaceImpactChromaPulse = 0f;
+                _shiftSkillChordSuppressTimer = 0f;
+                ResetSpaceCombatBgmState();
                 _spaceDeathModal?.Close();
                 UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, false);
                 _isSpaceShipDead = false;
@@ -333,22 +427,18 @@ namespace PlanetDiscover.Presentation
                 bool willShowFirstFlightTutorial = Application.isPlaying && !GameSettingsManager.HasSeenSpaceFlightTutorial;
 
                 // Embarca a Frota de Batalha montada no Hangar ou inicia o Ato do Modo História Cósmico selecionado.
-                // Durante o vídeo de saída da Nave-Mãe (deferStoryActUntilLaunchVideoFinished) ou antes do 1º tutorial do SYRON,
-                // o Ato fica adiado para nunca disputar o player de vídeo nem esconder o tutorial.
+                // Ato II só inicia automaticamente quando PendingCosmicStoryActId for definido explicitamente.
                 string pendingStoryAct = _session != null ? _session.PendingCosmicStoryActId : "";
-                if (string.IsNullOrWhiteSpace(pendingStoryAct) && _session?.Journey != null)
+                if (string.IsNullOrWhiteSpace(pendingStoryAct) && _session?.Journey != null && _session.Journey.IsCosmicAct01Pending)
                 {
-                    if (_session.Journey.IsCosmicAct01Pending)
-                        pendingStoryAct = CosmicStoryCampaignCatalog.Act1Id;
-                    else if (_session.Journey.IsCosmicAct02Pending)
-                        pendingStoryAct = CosmicStoryCampaignCatalog.Act2Id;
+                    pendingStoryAct = CosmicStoryCampaignCatalog.Act1Id;
                 }
                 if (!string.IsNullOrWhiteSpace(pendingStoryAct))
                 {
-                    if (_session != null) _session.PendingCosmicStoryActId = "";
                     bool isAct1 = string.Equals(pendingStoryAct, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase);
                     if (isAct1 && willShowFirstFlightTutorial)
                     {
+                        if (_session != null) _session.PendingCosmicStoryActId = "";
                         _deferredStoryActAfterLaunchVideo = null;
                         IsCosmicStoryBattleActive = false;
                         ActiveCosmicStoryAct = null;
@@ -356,6 +446,7 @@ namespace PlanetDiscover.Presentation
                     }
                     else if (deferStoryActUntilLaunchVideoFinished)
                     {
+                        if (_session != null) _session.PendingCosmicStoryActId = "";
                         _deferredStoryActAfterLaunchVideo = pendingStoryAct;
                         IsCosmicStoryBattleActive = false;
                         ActiveCosmicStoryAct = null;
@@ -364,6 +455,8 @@ namespace PlanetDiscover.Presentation
                     {
                         _deferredStoryActAfterLaunchVideo = null;
                         bool startedStoryAct = StartCosmicStoryAct(pendingStoryAct);
+                        if (startedStoryAct && _session != null)
+                            _session.PendingCosmicStoryActId = "";
                         bool isAct1IntroPending = isAct1 && (_session?.Journey?.IsCosmicAct01Pending == true);
                         if (startedStoryAct && savedToReapply != null && !isAct1IntroPending)
                         {
@@ -383,18 +476,23 @@ namespace PlanetDiscover.Presentation
                     BuildOrbitalFleetBattleSquadrons();
                 }
 
-                // Garante auto-save idempotente da 1ª entrada no Espaço quando não há vídeo de decolagem pendente
-                // (CosmicStory também aciona ao finalizar o vídeo, sem duplicar).
-                if (!deferStoryActUntilLaunchVideoFinished)
+                // Não sobrescreve o slot da campanha em resume load (savedToReapply != null) nem antes
+                // do vídeo de saída / tutorial / introdução do Ato I concluírem.
+                bool act1LaunchStillPending = _pendingAct1AfterTutorial
+                    || IsCosmicAct1IntroPaused
+                    || IsAct1CutscenePlaying
+                    || (_session?.Journey?.IsCosmicAct01Pending == true && !_session.Journey.CosmicAct01Completed);
+                if (!deferStoryActUntilLaunchVideoFinished && savedToReapply == null && !act1LaunchStillPending)
                     _session?.TryAutoSaveOnFirstSpaceEntry(out _);
 
                 _pointerClickLatchedInFreeCursor = false;
                 _suppressMouseFireUntilRelease = false;
                 _allowMouseWeaponFire = true;
-                ApplyJetFlightCursorLock(wantLocked: !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying && !willShowFirstFlightTutorial && !deferStoryActUntilLaunchVideoFinished && !GameCursorTheme.IsUiPointerRequired);
+                ApplyJetFlightCursorLock(wantLocked: !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying && !willShowFirstFlightTutorial && !deferStoryActUntilLaunchVideoFinished && !StarMapWantsCursor && !GameCursorTheme.IsUiPointerRequired);
             }
             else
             {
+                UnsubscribeSessionHooks();
                 if (_session != null && _session.LiveSpaceFlightPoseSync == SyncLiveSpaceFlightPoseToSession)
                     _session.LiveSpaceFlightPoseSync = null;
                 _spaceDeathModal?.Close();
@@ -402,6 +500,8 @@ namespace PlanetDiscover.Presentation
                 _isSpaceShipDead = false;
                 _spaceDeathModalShown = false;
                 _spaceDeathSequenceTimer = 0f;
+                _spaceImpactChromaPulse = 0f;
+                _shiftSkillChordSuppressTimer = 0f;
                 ResetMothershipDefenseState();
                 if (IsInsideSecretPlanetSanctuary)
                     ExitSecretPlanetSanctuary();
@@ -428,10 +528,52 @@ namespace PlanetDiscover.Presentation
                 ClearAimTargetingState();
                 ApplyJetFlightCursorLock(wantLocked: false);
                 ClearCosmicMinesAndExplosions();
+                ActiveUniqueSkills.ResetRuntimeTimers();
                 ClearUniqueShipSkillVfx();
                 DeactivateTransientWormholeVfx();
+                BiomeVisualPolishUtility.SetVolumeChromaticAberration(_spacePostVolume, 0f);
                 RestoreSpaceEnvironmentAndCamera();
             }
+        }
+
+        private void EnsureFlightCameraBound(Camera cam)
+        {
+            if (cam == null) return;
+            bool cameraChanged = _flightCamera != cam;
+            if (cameraChanged && _savedCamEnv && _flightCamera != null)
+            {
+                _flightCamera.clearFlags = _prevCamClearFlags;
+                _flightCamera.backgroundColor = _prevCamBgColor;
+                _flightCamera.farClipPlane = Mathf.Max(200f, _prevCamFarClip);
+                _flightCamera.nearClipPlane = Mathf.Clamp(_prevCamNearClip, 0.01f, 50f);
+                _flightCamera.fieldOfView = Mathf.Clamp(_prevCamFov, 35f, 120f);
+                _savedCamEnv = false;
+            }
+            if (cameraChanged && _savedCamRequiresColorTex && _flightCamera != null)
+            {
+                var prevUrp = _flightCamera.GetComponent<UniversalAdditionalCameraData>();
+                if (prevUrp != null)
+                    prevUrp.requiresColorTexture = _prevCamRequiresColorTex;
+                _savedCamRequiresColorTex = false;
+            }
+
+            _flightCamera = cam;
+            if (!_savedCamEnv)
+            {
+                _prevCamClearFlags = _flightCamera.clearFlags;
+                _prevCamBgColor = _flightCamera.backgroundColor;
+                _prevCamFarClip = _flightCamera.farClipPlane;
+                _prevCamNearClip = _flightCamera.nearClipPlane;
+                _prevCamFov = _flightCamera.fieldOfView;
+                _savedCamEnv = true;
+            }
+            var urpCamData = _flightCamera.GetComponent<UniversalAdditionalCameraData>();
+            if (urpCamData != null && !_savedCamRequiresColorTex)
+            {
+                _prevCamRequiresColorTex = urpCamData.requiresColorTexture;
+                _savedCamRequiresColorTex = true;
+            }
+            EnforceSpaceCameraSettings();
         }
 
         private void RestoreSpaceEnvironmentAndCamera()
@@ -442,6 +584,11 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.fog = _prevFog;
                 RenderSettings.ambientMode = _prevAmbientMode;
                 RenderSettings.ambientLight = _prevAmbientLight;
+                RenderSettings.ambientSkyColor = _prevAmbientSkyColor;
+                RenderSettings.ambientEquatorColor = _prevAmbientEquatorColor;
+                RenderSettings.ambientGroundColor = _prevAmbientGroundColor;
+                RenderSettings.defaultReflectionMode = _prevDefaultReflectionMode;
+                RenderSettings.customReflectionTexture = _prevCustomReflectionTexture;
                 _savedRenderEnv = false;
             }
             if (_flightCamera != null)
@@ -451,6 +598,7 @@ namespace PlanetDiscover.Presentation
                     _flightCamera.clearFlags = _prevCamClearFlags;
                     _flightCamera.backgroundColor = _prevCamBgColor;
                     _flightCamera.farClipPlane = Mathf.Max(200f, _prevCamFarClip);
+                    _flightCamera.nearClipPlane = Mathf.Clamp(_prevCamNearClip, 0.01f, 50f);
                     _flightCamera.fieldOfView = Mathf.Clamp(_prevCamFov, 35f, 120f);
                     _savedCamEnv = false;
                 }
@@ -490,6 +638,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDisable()
         {
+            UnsubscribeSessionHooks();
             if (_session != null && _session.LiveSpaceFlightPoseSync == SyncLiveSpaceFlightPoseToSession)
                 _session.LiveSpaceFlightPoseSync = null;
             _spaceDeathModal?.Close();
@@ -497,19 +646,26 @@ namespace PlanetDiscover.Presentation
             _isSpaceShipDead = false;
             _spaceDeathModalShown = false;
             _spaceDeathSequenceTimer = 0f;
+            _spaceImpactChromaPulse = 0f;
+            _shiftSkillChordSuppressTimer = 0f;
+            ResetSpaceCombatBgmState();
             ResetMothershipDefenseState();
             ClearShipCollisionState();
+            ActiveUniqueSkills.ResetRuntimeTimers();
+            ClearUniqueShipSkillVfx();
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
             StopMissileLockAudioAndReset();
             ClearAimTargetingState();
             ApplyJetFlightCursorLock(false);
+            BiomeVisualPolishUtility.SetVolumeChromaticAberration(_spacePostVolume, 0f);
             RestoreSpaceEnvironmentAndCamera();
             ReleaseAct1SettleInvulnerability();
         }
 
         private void OnDestroy()
         {
+            UnsubscribeSessionHooks();
             if (_session != null && _session.LiveSpaceFlightPoseSync == SyncLiveSpaceFlightPoseToSession)
                 _session.LiveSpaceFlightPoseSync = null;
             _spaceDeathModal?.Dispose();
@@ -518,12 +674,14 @@ namespace PlanetDiscover.Presentation
             _isSpaceShipDead = false;
             _spaceDeathModalShown = false;
             _spaceDeathSequenceTimer = 0f;
+            ResetSpaceCombatBgmState();
             ResetMothershipDefenseState();
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
             StopMissileLockAudioAndReset();
             ClearAimTargetingState();
             ApplyJetFlightCursorLock(false);
+            BiomeVisualPolishUtility.SetVolumeChromaticAberration(_spacePostVolume, 0f);
             RestoreSpaceEnvironmentAndCamera();
             ReleaseAct1SettleInvulnerability();
             ClearCosmicActMechanics();
@@ -539,12 +697,18 @@ namespace PlanetDiscover.Presentation
             ClearCosmicCometsVisuals();
             ClearSpaceDebrisPool();
             ClearFleetBattleResources();
+            ActiveUniqueSkills.ResetRuntimeTimers();
             ClearUniqueShipSkillVfx();
             ClearWormholeSpacetimeResources();
             ClearTurboTimeDilationLensResources();
             ClearSecretPlanetResources();
             ClearMockPlanetRuntimeMaterials();
             ClearCachedSpaceProceduralMaterials();
+            if (_spaceStudioEnvCubemap != null)
+            {
+                SafeDestroy(_spaceStudioEnvCubemap);
+                _spaceStudioEnvCubemap = null;
+            }
             _planetCloudLayers.Clear();
         }
 
@@ -623,7 +787,7 @@ namespace PlanetDiscover.Presentation
                 PhysicsWorld.Ship.MaxWarpFuel = Mathf.Max(40f, baseMaxWarpFuel + engineMods.MaxWarpFuelBonus);
                 // SpaceFlightPhysicsEngine.Step já multiplica WarpFuelPassiveRegenPerSec por Ship.EngineWarpFuelRegenMultiplier.
                 PhysicsWorld.Ship.WarpFuelPassiveRegenPerSec = 4.2f * (CombatState.IsRegenPulseActive ? 2.2f : 1.0f);
-                float hullAgility = _session != null ? _session.GetActivePilotShip().AgilityMult : 1.0f;
+                float hullAgility = _session?.GetActivePilotShip()?.AgilityMult ?? 1.0f;
                 PhysicsWorld.Ship.TurnSensitivityScale = SpaceMouseSensitivity * hullAgility;
                 if (refillVitals)
                     PhysicsWorld.RefillWarpFuel();
@@ -673,6 +837,11 @@ namespace PlanetDiscover.Presentation
             BuildSpaceDebrisPool();
             BuildPlayerMothership();
             BuildOrbitalFleetBattleSquadrons();
+
+            _spacePostVolume = BiomeVisualPolishUtility.EnsureBiomePostVolume(
+                _worldRoot,
+                "SpaceFlight_BiomePostVolume",
+                BiomePostPreset.SpaceFlight);
 
             _built = true;
             SyncMothershipStatsToPhysics(refillVitals: true);
@@ -727,12 +896,28 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            if (_shiftSkillChordSuppressTimer > 0f)
+                _shiftSkillChordSuppressTimer = Mathf.Max(0f, _shiftSkillChordSuppressTimer - unscaledDt);
+
             var kbNow = Keyboard.current;
             var mouseNow = Mouse.current;
             bool textFocused = PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
             bool altFreeCursor = kbNow != null && (kbNow.leftAltKey.isPressed || kbNow.rightAltKey.isPressed);
-            // SHIFT (segurar) libera a setinha/cursor com segurança em combate para clicar no Mapa / HUD / Mira IA sem disparar armas
-            bool shiftFreeCursor = kbNow != null && (kbNow.leftShiftKey.isPressed || kbNow.rightShiftKey.isPressed);
+            // Acordes [SHIFT+1..6] disparam skills unicas sem liberar o cursor de voo
+            bool shiftSkillDigitPressed = kbNow != null && (
+                kbNow.digit1Key.isPressed || kbNow.numpad1Key.isPressed ||
+                kbNow.digit2Key.isPressed || kbNow.numpad2Key.isPressed ||
+                kbNow.digit3Key.isPressed || kbNow.numpad3Key.isPressed ||
+                kbNow.digit4Key.isPressed || kbNow.numpad4Key.isPressed ||
+                kbNow.digit5Key.isPressed || kbNow.numpad5Key.isPressed ||
+                kbNow.digit6Key.isPressed || kbNow.numpad6Key.isPressed);
+            if (shiftSkillDigitPressed && kbNow != null && (kbNow.leftShiftKey.isPressed || kbNow.rightShiftKey.isPressed))
+                _shiftSkillChordSuppressTimer = 0.20f;
+            // SHIFT (segurar sem digitos 1..6) libera a setinha/cursor com seguranca em combate para clicar no Mapa / HUD / Mira IA
+            bool shiftFreeCursor = kbNow != null
+                && (kbNow.leftShiftKey.isPressed || kbNow.rightShiftKey.isPressed)
+                && !shiftSkillDigitPressed
+                && _shiftSkillChordSuppressTimer <= 0f;
             bool leftHeldNow = mouseNow != null && mouseNow.leftButton.isPressed;
             bool leftPressedNow = mouseNow != null && mouseNow.leftButton.wasPressedThisFrame;
 
@@ -772,11 +957,16 @@ namespace PlanetDiscover.Presentation
 
             CapturePlayerShipPrevLocalPos();
             PhysicsWorld.Step(input, deltaTime);
+            if (_isSpaceShipDead) { UpdateChaseCamera(deltaTime, unscaledDt); return; }
             SyncAllVisuals(deltaTime);
             TickEnemyPlanetGuardsAndCombat(deltaTime, readLiveInput);
+            if (_isSpaceShipDead) { UpdateChaseCamera(deltaTime, unscaledDt); return; }
             TickSpaceMonstersAndCombat(deltaTime, readLiveInput);
+            if (_isSpaceShipDead) { UpdateChaseCamera(deltaTime, unscaledDt); return; }
             TickAlliedAndOrbitalFleetBattle(deltaTime, readLiveInput);
+            if (_isSpaceShipDead) { UpdateChaseCamera(deltaTime, unscaledDt); return; }
             TickPlayerShipCollisions(deltaTime);
+            if (_isSpaceShipDead) { UpdateChaseCamera(deltaTime, unscaledDt); return; }
             TickUniqueShipSkillsAndVfx(deltaTime);
             TickCosmicStoryBattle(deltaTime);
             bool defenseShowcaseOnly = IsCosmicAct1IntroPaused || IsAct1CutscenePlaying || InvulnerabilityGuard.IsInvulnerable;
@@ -789,6 +979,8 @@ namespace PlanetDiscover.Presentation
             }
             if (!_isSpaceShipDead)
                 TickMissileLockAudioAndWarning(deltaTime);
+            UpdateSpaceCombatBgmState(unscaledDt);
+            UpdateSpacePostVolumeDynamics(unscaledDt);
             TickSpaceDebrisPool(deltaTime, unscaledDt);
             UpdateChaseCamera(deltaTime, unscaledDt);
         }
@@ -822,20 +1014,21 @@ namespace PlanetDiscover.Presentation
                 if (kb.leftArrowKey.isPressed) input.Yaw -= 1f;
                 if (kb.rightArrowKey.isPressed) input.Yaw += 1f;
 
-                // Turbo iônico saiu do SHIFT (agora SHIFT libera o cursor do Mapa do Universo) e foi para [B] (Boost)
-                input.Afterburner = kb.bKey.isPressed || CombatState.IsWarpSurgeActive || ActiveUniqueSkills.BonusSpeedMult > 1.08f;
+                // Turbo iônico saiu do SHIFT (agora SHIFT libera o cursor do Mapa do Universo) e foi para [B] (Boost).
+                // WarpSurge e BonusSpeedMult já escalam MaxNormalSpeed/MaxBoostSpeed sem drenar BoostEnergy silenciosamente.
+                input.Afterburner = kb.bKey.isPressed;
                 input.Brake = kb.xKey.isPressed;
 
                 // Skills Únicas da Nave ([SHIFT+1..6]) — avaliadas ANTES das skills clássicas para funcionarem até com cursor travado!
                 bool shiftDown = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
                 if (shiftDown)
                 {
-                    if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) TriggerUniqueShipSkill(1);
-                    if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) TriggerUniqueShipSkill(2);
-                    if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) TriggerUniqueShipSkill(3);
-                    if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) TriggerUniqueShipSkill(4);
-                    if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) TriggerUniqueShipSkill(5);
-                    if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) TriggerUniqueShipSkill(6);
+                    if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) { _shiftSkillChordSuppressTimer = 0.20f; TriggerUniqueShipSkill(1); }
+                    if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) { _shiftSkillChordSuppressTimer = 0.20f; TriggerUniqueShipSkill(2); }
+                    if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) { _shiftSkillChordSuppressTimer = 0.20f; TriggerUniqueShipSkill(3); }
+                    if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) { _shiftSkillChordSuppressTimer = 0.20f; TriggerUniqueShipSkill(4); }
+                    if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) { _shiftSkillChordSuppressTimer = 0.20f; TriggerUniqueShipSkill(5); }
+                    if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) { _shiftSkillChordSuppressTimer = 0.20f; TriggerUniqueShipSkill(6); }
                 }
                 else
                 {
@@ -844,7 +1037,7 @@ namespace PlanetDiscover.Presentation
                     if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge);
                     if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.WarpSurge);
                     if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.RegenAiPulse);
-                    if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.QuantumWarp);
+                    if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) warpKeyPressed = true;
                 }
                 if (kb.hKey.wasPressedThisFrame) DetonateAllActiveMinesRemotely();
                 if (kb.kKey.wasPressedThisFrame) OnCosmicStoryModalRequested?.Invoke();
@@ -1147,11 +1340,11 @@ namespace PlanetDiscover.Presentation
             hasSavedCheckpoint = false;
             savedLabel = "";
             if (_session == null) return;
-            // Não usa HasAutoSavedSpaceEntry sozinho: LoadFromManualSlot limpa _lastCheckpointPlainJson e LastCheckpointSaveSlot
-            // enquanto preserva HasAutoSavedSpaceEntry == true. SaveRepository não expõe HasCampaignAutoCheckpoint e
-            // _allowCampaignDiskAutoCheckpointRewind só é ligado junto de RememberCheckpointSnapshot().
-            hasSavedCheckpoint = _session.HasCheckpointRewindSnapshot
-                || _session.LastCheckpointSaveSlot >= 1;
+            // Garante que o checkpoint pertence à campanha ativa (CampaignId válido e slot consistente quando não há snapshot em memória).
+            bool hasCampaignId = !string.IsNullOrWhiteSpace(_session.CampaignId);
+            bool matchesCampaignSlot = _session.LastCheckpointSaveSlot >= 1
+                && (_session.ActiveSaveSlot <= 0 || _session.ActiveSaveSlot == _session.LastCheckpointSaveSlot);
+            hasSavedCheckpoint = hasCampaignId && (_session.HasCheckpointRewindSnapshot || matchesCampaignSlot);
             if (!hasSavedCheckpoint) return;
             savedLabel = !string.IsNullOrWhiteSpace(_session.CurrentSaveLocationLabel)
                 ? _session.CurrentSaveLocationLabel.Trim()
@@ -1206,23 +1399,30 @@ namespace PlanetDiscover.Presentation
 
             if (restoredFromCheckpoint && _session.CurrentMode != GameModeState.SpaceFlight3D)
             {
-                // Checkpoint restaurado é um save fora do Espaço (ex.: superfície/Nave-Mãe/capítulo):
-                // sai do modo espacial e libera o cursor antes de trocar de cena ou retornar ao modo terrestre.
-                _pointerClickLatchedInFreeCursor = false;
-                _suppressMouseFireUntilRelease = false;
-                _allowMouseWeaponFire = true;
-                ForceRestorePlayerShipVisualAfterRespawn();
-                ClearSpaceMonsterCombatStateOnDeath();
-
-                GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/hero/sfx_hero_respawn_01", 0.88f);
-                GameAudioManager.PlaySfxGlobal(GameSfxKind.TimeLoopRewind, 0.88f);
-
-                SetActive(false);
-
-                if (GameBootstrapController.ResolveTargetSceneForSession(_session, out string targetScene, out string loadingMapId)
+                // Valida se a cena destino pode ser carregada ANTES de desligar o mundo espacial (evita deixar câmera no vazio).
+                bool canLoadTargetScene =
+                    GameBootstrapController.ResolveTargetSceneForSession(_session, out string targetScene, out string loadingMapId)
                     && Application.isPlaying
-                    && Application.CanStreamedLevelBeLoaded(targetScene))
+                    && Application.CanStreamedLevelBeLoaded(targetScene);
+                if (canLoadTargetScene)
                 {
+                    _pointerClickLatchedInFreeCursor = false;
+                    _suppressMouseFireUntilRelease = false;
+                    _allowMouseWeaponFire = true;
+                    ActiveUniqueSkills.ResetRuntimeTimers();
+                    ClearUniqueShipSkillVfx();
+                    AbortCosmicStoryBattle();
+                    ResetMothershipDefenseState();
+                    ClearActiveLasers();
+                    ResetSpaceCombatBgmState();
+                    ForceRestorePlayerShipVisualAfterRespawn();
+                    ClearSpaceMonsterCombatStateOnDeath();
+
+                    GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/hero/sfx_hero_respawn_01", 0.88f);
+                    GameAudioManager.PlaySfxGlobal(GameSfxKind.TimeLoopRewind, 0.88f);
+
+                    SetActive(false);
+
                     KharDunSceneRuntimeController.SharedPhase1Session = _session;
                     if (!MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, _session))
                     {
@@ -1230,14 +1430,21 @@ namespace PlanetDiscover.Presentation
                             targetScene,
                             UnityEngine.SceneManagement.LoadSceneMode.Single);
                     }
+                    return;
                 }
-                return;
             }
 
-            // Permanecendo no Espaço (checkpoint espacial restaurado ou reconstrução na Nave-Mãe Planetária quando !restored):
+            // Permanecendo no Espaço (checkpoint espacial restaurado ou reconstrução na Nave-Mãe Planetária quando !restored / cena indisponível):
             // TryRewindToLastCheckpoint redefine CurrentMode para FarmAndExplore quando !restored.
             if (_session != null)
                 _session.CurrentMode = GameModeState.SpaceFlight3D;
+
+            ActiveUniqueSkills.ResetRuntimeTimers();
+            ClearUniqueShipSkillVfx();
+            AbortCosmicStoryBattle();
+            ResetMothershipDefenseState();
+            ClearActiveLasers();
+            ResetSpaceCombatBgmState();
 
             var pendingSpace = _session?.ConsumePendingSpaceFlightState();
             if (restoredFromCheckpoint && pendingSpace != null)
@@ -1251,6 +1458,10 @@ namespace PlanetDiscover.Presentation
                 CombatState.HullBreachTimer = 0f;
                 CombatState.PostRebuildGraceTimer = MothershipCombatState.PostRebuildGraceSeconds;
             }
+            if (PhysicsWorld?.Ship != null)
+                PhysicsWorld.Ship.CruiseThrottleRatio = 0f;
+            if (_session?.CosmicStory != null && !IsCosmicStoryBattleActive)
+                _session.CosmicStory.ActiveActId = "";
 
             _spawnGraceTimer = Mathf.Max(_spawnGraceTimer, MothershipCombatState.PostRebuildGraceSeconds + 1.5f);
             _shieldVisualState = default;
@@ -1280,11 +1491,24 @@ namespace PlanetDiscover.Presentation
             _spaceDeathSequenceTimer = 0f;
             ForceEndKillCamAndRestoreTimeScale();
 
+            ActiveUniqueSkills.ResetRuntimeTimers();
+            ClearUniqueShipSkillVfx();
+            AbortCosmicStoryBattle();
+            ResetMothershipDefenseState();
+            ClearActiveLasers();
+            ResetSpaceCombatBgmState();
+
             if (_session != null)
+            {
                 _session.CurrentMode = GameModeState.SpaceFlight3D;
+                if (_session.CosmicStory != null)
+                    _session.CosmicStory.ActiveActId = "";
+            }
             _session?.ClearPendingSpaceFlightState();
             SyncMothershipStatsToPhysics(refillVitals: true);
             PhysicsWorld?.SpawnShipNearPlanet(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
+            if (PhysicsWorld?.Ship != null)
+                PhysicsWorld.Ship.CruiseThrottleRatio = 0f;
             CombatState.HullBreachTimer = 0f;
             CombatState.PostRebuildGraceTimer = MothershipCombatState.PostRebuildGraceSeconds;
             _spawnGraceTimer = Mathf.Max(_spawnGraceTimer, MothershipCombatState.PostRebuildGraceSeconds + 1.5f);
@@ -1349,6 +1573,7 @@ namespace PlanetDiscover.Presentation
             // Bloqueia atalhos ([ESC]/[U]/[J]/[C]/[M]/QuickSave) já durante a janela de 1.65s da explosão.
             UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, true);
 
+            ResetSpaceCombatBgmState();
             CombatState.CurrentHullHp = 0f;
             CombatState.CurrentShieldHp = 0f;
             CombatState.ForceInstantFatalHullBreach();
@@ -1356,6 +1581,8 @@ namespace PlanetDiscover.Presentation
             _dualLaserVfx?.ForceStopImmediate();
             StopMissileLockAudioAndReset();
             ClearAimTargetingState();
+            ActiveUniqueSkills.ResetRuntimeTimers();
+            ClearUniqueShipSkillVfx();
 
             var leaderBefore = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
             int levelBefore = leaderBefore != null ? Mathf.Max(1, leaderBefore.Level) : 1;
@@ -1507,17 +1734,39 @@ namespace PlanetDiscover.Presentation
                     mr.receiveShadows = false;
                 }
 
-                var planetMat = ApplyPlanetPbr2KMaterial(meshObj, idx, isCosmosGlb: false, body.BodyId);
-                var surfaceMat = BuildSmoothPlanetSurfaceMaterial(planetMat, body, idx, isCosmosGlb: false);
-                if (surfaceMat != null && surfaceMat != planetMat)
+                Material planetMat = null;
+                if (_realisticPlanetShader != null && _realisticPlanetShader.isSupported)
                 {
-                    if (mr != null) mr.sharedMaterial = surfaceMat;
-                    SafeDestroy(planetMat);
-                    planetMat = surfaceMat;
+                    LoadPlanetPbrTextures(idx, isCosmosGlb: false, body.BodyId, out var pAlbedo, out var pNormal, out var pEmissive);
+                    if (pAlbedo != null)
+                    {
+                        if (_planetTexCarrierMat == null)
+                            _planetTexCarrierMat = new Material(_realisticPlanetShader) { name = "PlanetTextureCarrier_Temp", hideFlags = HideFlags.DontSave };
+                        _planetTexCarrierMat.SetTexture("_BaseMap", pAlbedo);
+                        _planetTexCarrierMat.SetTexture("_BumpMap", pNormal);
+                        _planetTexCarrierMat.SetTexture("_EmissionMap", pEmissive);
+                        var builtSurface = BuildSmoothPlanetSurfaceMaterial(_planetTexCarrierMat, body, idx, isCosmosGlb: false);
+                        if (builtSurface != null && builtSurface != _planetTexCarrierMat)
+                        {
+                            planetMat = builtSurface;
+                            if (mr != null) mr.sharedMaterial = planetMat;
+                        }
+                    }
                 }
-                else if (planetMat != null)
+                if (planetMat == null)
                 {
-                    _spaceWorldOwnedMats.Add(planetMat);
+                    planetMat = ApplyPlanetPbr2KMaterial(meshObj, idx, isCosmosGlb: false, body.BodyId);
+                    var surfaceMat = BuildSmoothPlanetSurfaceMaterial(planetMat, body, idx, isCosmosGlb: false);
+                    if (surfaceMat != null && surfaceMat != planetMat)
+                    {
+                        if (mr != null) mr.sharedMaterial = surfaceMat;
+                        SafeDestroy(planetMat);
+                        planetMat = surfaceMat;
+                    }
+                    else if (planetMat != null)
+                    {
+                        _spaceWorldOwnedMats.Add(planetMat);
+                    }
                 }
 
                 _planetSpinTargets[body.BodyId] = meshObj.transform;
@@ -1666,7 +1915,13 @@ namespace PlanetDiscover.Presentation
             return best;
         }
 
-        private Material ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx, bool isCosmosGlb, string bodyId)
+        private static void LoadPlanetPbrTextures(
+            int idx,
+            bool isCosmosGlb,
+            string bodyId,
+            out Texture2D albedo,
+            out Texture2D normal,
+            out Texture2D emissive)
         {
             bool isCampaignPlanet = idx >= 1 && idx <= 11;
             string cosmosTexPrefix = idx == 26
@@ -1677,15 +1932,20 @@ namespace PlanetDiscover.Presentation
             bool legacySet = isCampaignPlanet || PlanetVisualRules.UsesLegacyTextureSet(bodyId, isCosmosGlb);
             var legacyAlbedo = Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_albedo")
                             ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_tex");
-            var albedo = (legacySet ? legacyAlbedo : null)
-                      ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_albedo")
-                      ?? legacyAlbedo;
-            var normal = (legacySet ? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_normal") : null)
-                      ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_normal")
-                      ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_normal");
-            var emissive = (legacySet ? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_emissive") : null)
-                        ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_emissive")
-                        ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_emissive");
+            albedo = (legacySet ? legacyAlbedo : null)
+                  ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_albedo")
+                  ?? legacyAlbedo;
+            normal = (legacySet ? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_normal") : null)
+                  ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_normal")
+                  ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_normal");
+            emissive = (legacySet ? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_emissive") : null)
+                    ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_emissive")
+                    ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_emissive");
+        }
+
+        private Material ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx, bool isCosmosGlb, string bodyId)
+        {
+            LoadPlanetPbrTextures(idx, isCosmosGlb, bodyId, out var albedo, out var normal, out var emissive);
 
             Material mat;
             // Modelos planet_cosmos_* possuem UVs próprias do GLB original -> usar URP/Lit para exibir 100% das texturas reais!
@@ -2122,7 +2382,7 @@ namespace PlanetDiscover.Presentation
             }
             _spaceWorldOwnedMats.Add(domeMat);
 
-            var dome = CreateMeshVisualObject("DeepSpaceSkyDome3D", _worldRoot, GetOrCreateCachedSmoothSphereMesh(32, 20), domeMat);
+            var dome = CreateMeshVisualObject("DeepSpaceSkyDome3D", _worldRoot, GetOrCreateCachedSmoothSphereMesh(64, 40), domeMat);
             dome.transform.localPosition = Vector3.zero;
             dome.transform.localScale = Vector3.one * 28000f;
             _spaceSkyDome = dome.transform;
@@ -2138,7 +2398,11 @@ namespace PlanetDiscover.Presentation
             key.type = LightType.Directional;
             key.color = new Color(1.00f, 0.96f, 0.88f);
             key.intensity = 1.65f;
-            key.shadows = LightShadows.None;
+            key.shadows = LightShadows.Soft;
+            key.shadowStrength = 0.72f;
+            key.shadowBias = 0.05f;
+            key.shadowNormalBias = 0.40f;
+            key.shadowResolution = LightShadowResolution.Medium;
             _spaceKeyLightTransform = keyGo.transform;
 
             // Luz de contorno fria cósmica no lado oposto para silhuetas nítidas das naves e planetas
@@ -2412,6 +2676,14 @@ namespace PlanetDiscover.Presentation
             if (_shipTrailStarboard != null) _shipTrailStarboard.transform.localPosition = stbdNozzle + new Vector3(0f, 0f, -0.05f);
             if (_shipEngineLight != null)    _shipEngineLight.transform.localPosition = engineLightPos;
 
+            if (_hullDamageRigRoot != null)
+            {
+                float dmgScale = activeDef != null && activeDef.FlightVisualRadius > 0.1f
+                    ? Mathf.Max(0.8f, activeDef.FlightVisualRadius / 3.25f)
+                    : 1f;
+                _hullDamageRigRoot.localScale = Vector3.one * dmgScale;
+            }
+
             SyncPlayerArkThrusterMode(activeShipId, activeDef);
         }
 
@@ -2654,6 +2926,153 @@ namespace PlanetDiscover.Presentation
                                  ?? SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
+            }
+
+            // Campo 3D separado de micro-poeira paralaxe flutuando no volume ao redor da nave (sensacao real de escala/velocidade)
+            var parallaxGo = new GameObject("SpaceParallaxMicroDust");
+            parallaxGo.transform.SetParent(_shipRoot.transform, false);
+            _spaceParallaxDustVfx = parallaxGo.AddComponent<ParticleSystem>();
+            var pm = _spaceParallaxDustVfx.main;
+            pm.simulationSpace = ParticleSystemSimulationSpace.World;
+            pm.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 4.0f);
+            pm.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 1.4f);
+            pm.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.24f);
+            pm.maxParticles = 240;
+            pm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.58f, 0.78f, 1.00f, 0.28f),
+                new Color(0.92f, 0.86f, 0.76f, 0.18f));
+            var pem = _spaceParallaxDustVfx.emission;
+            pem.rateOverTime = 52f;
+            var psh = _spaceParallaxDustVfx.shape;
+            psh.shapeType = ParticleSystemShapeType.Sphere;
+            psh.radius = 78f;
+            psh.radiusThickness = 0.85f;
+            var ppr = parallaxGo.GetComponent<ParticleSystemRenderer>();
+            if (ppr != null)
+            {
+                ppr.renderMode = ParticleSystemRenderMode.Billboard;
+                var parallaxMat = CreateCosmicParticleMaterial(mode: 0f, spikeStrength: 0.12f, coreBoost: 1.25f, flowSpeed: 0f, name: "AAA_SpaceParallaxDustMat")
+                               ?? BiomeVisualPolishUtility.CreateSoftParticleMaterial("AAA_SpaceParallaxDustFallback", new Color(0.76f, 0.88f, 1.0f, 0.55f), additive: true);
+                if (parallaxMat != null)
+                    _spaceWorldOwnedMats.Add(parallaxMat);
+                ppr.sharedMaterial = parallaxMat;
+                ppr.shadowCastingMode = ShadowCastingMode.Off;
+                ppr.receiveShadows = false;
+            }
+
+            // Rig em camadas de dano no casco da nave do jogador (<65% faiscas, <40% fumaca+vazamentos, <20% fogo)
+            BuildPlayerHullDamageRig(_shipVisualPivot);
+        }
+
+        private void BuildPlayerHullDamageRig(Transform parent)
+        {
+            if (parent == null) return;
+            var rigGo = new GameObject("PlayerHullDamageRig");
+            rigGo.transform.SetParent(parent, false);
+            rigGo.transform.localPosition = Vector3.zero;
+            _hullDamageRigRoot = rigGo.transform;
+
+            var activeDef = _session?.GetActivePilotShip();
+            float dmgScale = activeDef != null && activeDef.FlightVisualRadius > 0.1f
+                ? Mathf.Max(0.8f, activeDef.FlightVisualRadius / 3.25f)
+                : 1f;
+            _hullDamageRigRoot.localScale = Vector3.one * dmgScale;
+
+            DestroyAndClearMat(ref _hullDamageSparkMat);
+            DestroyAndClearMat(ref _hullDamageSmokeMat);
+            DestroyAndClearMat(ref _hullDamageFireMat);
+
+            _hullDamageSparkMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial("Mat_HullDamageSparks", new Color(1.00f, 0.78f, 0.28f, 0.95f), additive: true);
+            _hullDamageSmokeMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial("Mat_HullDamageSmoke", new Color(0.22f, 0.24f, 0.28f, 0.52f), additive: false);
+            _hullDamageFireMat = BiomeVisualPolishUtility.CreateSoftParticleMaterial("Mat_HullDamageFire", new Color(1.00f, 0.42f, 0.10f, 0.88f), additive: true);
+
+            // 1. Faiscas eletricas (<65% casco)
+            var sparkGo = new GameObject("HullDamage_Sparks");
+            sparkGo.transform.SetParent(_hullDamageRigRoot, false);
+            sparkGo.transform.localPosition = new Vector3(0.55f, 0.25f, -0.45f);
+            _hullDamageSparksPs = sparkGo.AddComponent<ParticleSystem>();
+            var sm = _hullDamageSparksPs.main;
+            sm.loop = true;
+            sm.playOnAwake = false;
+            sm.simulationSpace = ParticleSystemSimulationSpace.World;
+            sm.startLifetime = new ParticleSystem.MinMaxCurve(0.20f, 0.55f);
+            sm.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 11.5f);
+            sm.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.20f);
+            sm.maxParticles = 96;
+            sm.startColor = new ParticleSystem.MinMaxGradient(new Color(1.00f, 0.92f, 0.48f, 1f), new Color(0.45f, 0.86f, 1.00f, 0.95f));
+            var sem = _hullDamageSparksPs.emission;
+            sem.rateOverTime = 0f;
+            var ssh = _hullDamageSparksPs.shape;
+            ssh.shapeType = ParticleSystemShapeType.Sphere;
+            ssh.radius = 1.6f;
+            var spr = sparkGo.GetComponent<ParticleSystemRenderer>();
+            if (spr != null)
+            {
+                spr.renderMode = ParticleSystemRenderMode.Stretch;
+                spr.velocityScale = 0.08f;
+                spr.lengthScale = 2.0f;
+                spr.sharedMaterial = _hullDamageSparkMat;
+                spr.shadowCastingMode = ShadowCastingMode.Off;
+                spr.receiveShadows = false;
+            }
+
+            // 2. Fumaca escura e vazamentos de plasma (<40% casco)
+            var smokeGo = new GameObject("HullDamage_SmokeAndPlasma");
+            smokeGo.transform.SetParent(_hullDamageRigRoot, false);
+            smokeGo.transform.localPosition = new Vector3(-0.35f, 0.30f, -0.80f);
+            _hullDamageSmokePs = smokeGo.AddComponent<ParticleSystem>();
+            var km = _hullDamageSmokePs.main;
+            km.loop = true;
+            km.playOnAwake = false;
+            km.simulationSpace = ParticleSystemSimulationSpace.World;
+            km.startLifetime = new ParticleSystem.MinMaxCurve(0.90f, 1.85f);
+            km.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.8f);
+            km.startSize = new ParticleSystem.MinMaxCurve(0.55f, 1.65f);
+            km.maxParticles = 72;
+            km.startColor = new ParticleSystem.MinMaxGradient(new Color(0.14f, 0.16f, 0.20f, 0.52f), new Color(0.28f, 0.58f, 0.78f, 0.32f));
+            var kem = _hullDamageSmokePs.emission;
+            kem.rateOverTime = 0f;
+            var ksh = _hullDamageSmokePs.shape;
+            ksh.shapeType = ParticleSystemShapeType.Sphere;
+            ksh.radius = 1.75f;
+            var ksz = _hullDamageSmokePs.sizeOverLifetime;
+            ksz.enabled = true;
+            ksz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.55f), new Keyframe(1f, 1.65f)));
+            var kpr = smokeGo.GetComponent<ParticleSystemRenderer>();
+            if (kpr != null)
+            {
+                kpr.renderMode = ParticleSystemRenderMode.Billboard;
+                kpr.sharedMaterial = _hullDamageSmokeMat;
+                kpr.shadowCastingMode = ShadowCastingMode.Off;
+                kpr.receiveShadows = false;
+            }
+
+            // 3. Incendios de casco (<20% casco)
+            var fireGo = new GameObject("HullDamage_Fire");
+            fireGo.transform.SetParent(_hullDamageRigRoot, false);
+            fireGo.transform.localPosition = new Vector3(0.0f, 0.35f, -0.65f);
+            _hullDamageFirePs = fireGo.AddComponent<ParticleSystem>();
+            var fm = _hullDamageFirePs.main;
+            fm.loop = true;
+            fm.playOnAwake = false;
+            fm.simulationSpace = ParticleSystemSimulationSpace.World;
+            fm.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.62f);
+            fm.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 3.2f);
+            fm.startSize = new ParticleSystem.MinMaxCurve(0.45f, 1.20f);
+            fm.maxParticles = 64;
+            fm.startColor = new ParticleSystem.MinMaxGradient(new Color(1.00f, 0.66f, 0.16f, 0.92f), new Color(1.00f, 0.20f, 0.06f, 0.85f));
+            var fem = _hullDamageFirePs.emission;
+            fem.rateOverTime = 0f;
+            var fsh = _hullDamageFirePs.shape;
+            fsh.shapeType = ParticleSystemShapeType.Sphere;
+            fsh.radius = 1.45f;
+            var fpr = fireGo.GetComponent<ParticleSystemRenderer>();
+            if (fpr != null)
+            {
+                fpr.renderMode = ParticleSystemRenderMode.Billboard;
+                fpr.sharedMaterial = _hullDamageFireMat;
+                fpr.shadowCastingMode = ShadowCastingMode.Off;
+                fpr.receiveShadows = false;
             }
         }
 
@@ -2961,7 +3380,7 @@ namespace PlanetDiscover.Presentation
                             float swayRoll = Mathf.Sin(PhysicsWorld.SimulationClockSeconds * 0.45f) * 3.5f;
                             Quaternion targetRot = Quaternion.LookRotation(vel.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, swayRoll);
                             _planetaryMothershipVisual.localRotation = dt > 0f
-                                ? Quaternion.Slerp(_planetaryMothershipVisual.localRotation, targetRot, Mathf.Clamp01(dt * 2.5f))
+                                ? Quaternion.Slerp(_planetaryMothershipVisual.localRotation, targetRot, ExpLerpFactor(2.5f, dt))
                                 : targetRot;
                         }
                     }
@@ -3037,14 +3456,14 @@ namespace PlanetDiscover.Presentation
                     Vector3 sunRayDir = fromSun.normalized;
                     Quaternion targetKeyRot = Quaternion.LookRotation(sunRayDir, Vector3.up);
                     _spaceKeyLightTransform.rotation = dt > 0f
-                        ? Quaternion.Slerp(_spaceKeyLightTransform.rotation, targetKeyRot, Mathf.Clamp01(dt * 4.5f))
+                        ? Quaternion.Slerp(_spaceKeyLightTransform.rotation, targetKeyRot, ExpLerpFactor(4.5f, dt))
                         : targetKeyRot;
                     if (_spaceRimLightTransform != null)
                     {
                         Vector3 rimDir = (-sunRayDir + Vector3.up * 0.25f).normalized;
                         Quaternion targetRimRot = Quaternion.LookRotation(rimDir, Vector3.up);
                         _spaceRimLightTransform.rotation = dt > 0f
-                            ? Quaternion.Slerp(_spaceRimLightTransform.rotation, targetRimRot, Mathf.Clamp01(dt * 4.5f))
+                            ? Quaternion.Slerp(_spaceRimLightTransform.rotation, targetRimRot, ExpLerpFactor(4.5f, dt))
                             : targetRimRot;
                     }
                 }
@@ -3066,9 +3485,11 @@ namespace PlanetDiscover.Presentation
                 _shipRoot.transform.localPosition = ToV3(ship.Position);
                 _shipRoot.transform.localRotation = ToQ(ship.Orientation);
 
-                // Micro banking visual orgânico durante curvas de yaw
+                // Micro banking visual orgânico durante curvas de yaw (suavização exponencial independente de FPS)
                 float targetBank = Mathf.Clamp(-ship.LocalAngularVelocity.Y * 14f, -24f, 24f);
-                _visualBankAngle = Mathf.Lerp(_visualBankAngle, targetBank, Mathf.Clamp01(dt * 8f));
+                _visualBankAngle = dt > 0f
+                    ? Mathf.Lerp(_visualBankAngle, targetBank, ExpLerpFactor(8f, dt))
+                    : targetBank;
                 if (_shipVisualPivot != null)
                     _shipVisualPivot.localRotation = Quaternion.Euler(0f, 0f, _visualBankAngle);
 
@@ -3076,7 +3497,26 @@ namespace PlanetDiscover.Presentation
                 bool turboEngaged = !ship.WarpActive && (CombatState.IsWarpSurgeActive || throttle > 1.05f || ActiveUniqueSkills.BonusSpeedMult > 1.08f);
                 float targetBoost = ship.WarpActive ? 1.0f : (CombatState.IsWarpSurgeActive ? 1.0f : (turboEngaged ? 0.90f : 0f));
                 float boostLerpRate = targetBoost > _thrusterBoostBlend ? 9.5f : 4.2f;
-                _thrusterBoostBlend = Mathf.Lerp(_thrusterBoostBlend, targetBoost, Mathf.Clamp01(dt * boostLerpRate));
+                _thrusterBoostBlend = dt > 0f
+                    ? Mathf.Lerp(_thrusterBoostBlend, targetBoost, ExpLerpFactor(boostLerpRate, dt))
+                    : targetBoost;
+
+                float maxBoostSafe = Mathf.Max(1f, ship.MaxBoostSpeed);
+                float speedRatioNow = Mathf.Clamp01(PhysicsWorld.Telemetry.SpeedMetersPerSec / maxBoostSafe);
+                if (_spaceDustVfx != null)
+                {
+                    var dem = _spaceDustVfx.emission;
+                    dem.rateOverTime = Mathf.Lerp(28f, 95f, speedRatioNow) + (ship.WarpActive ? 65f : 0f);
+                }
+                if (_spaceParallaxDustVfx != null)
+                {
+                    var pem = _spaceParallaxDustVfx.emission;
+                    pem.rateOverTime = Mathf.Lerp(32f, 78f, speedRatioNow);
+                    if (!_spaceParallaxDustVfx.isPlaying && IsActive)
+                        _spaceParallaxDustVfx.Play();
+                }
+
+                SyncPlayerHullDamageRig();
 
                 float targetTurboVis = turboEngaged
                     ? (CombatState.IsWarpSurgeActive ? 1.0f : Mathf.Clamp01(0.72f + (throttle - 1.0f) * 0.65f))
@@ -3295,6 +3735,7 @@ namespace PlanetDiscover.Presentation
             _flightCamera.backgroundColor = new Color(0.004f, 0.007f, 0.018f, 1f);
             // t689u: mapa 5x maior (raio ~57 km, diâmetro ~115 km) -> far clip cobre o sistema inteiro
             _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, SpaceCameraFarClip);
+            _flightCamera.nearClipPlane = Mathf.Max(_flightCamera.nearClipPlane, SpaceCameraMinNearClip);
             var urpCamData = _flightCamera.GetComponent<UniversalAdditionalCameraData>();
             if (urpCamData != null && !urpCamData.requiresColorTexture)
                 urpCamData.requiresColorTexture = true;
@@ -3302,13 +3743,90 @@ namespace PlanetDiscover.Presentation
             if (RenderSettings.fog) RenderSettings.fog = false;
         }
 
+        private float GetActiveHullVisualRadius()
+        {
+            float r = _session?.GetActivePilotShip()?.FlightVisualRadius ?? 3.25f;
+            return (float.IsNaN(r) || float.IsInfinity(r)) ? 3.25f : Mathf.Max(2.0f, r);
+        }
+
+        private static float ExpLerpFactor(float rate, float dt)
+        {
+            if (dt <= 0f || rate <= 0f) return 0f;
+            return 1f - Mathf.Exp(-rate * dt);
+        }
+
+        private CosmicVec3 ClampLocalPositionOutsideKeepOutSpheres(CosmicVec3 localPos, float extraMargin)
+        {
+            if (PhysicsWorld == null) return localPos;
+            float margin = Mathf.Max(0f, extraMargin);
+            CosmicVec3 pos = localPos;
+
+            if (PhysicsWorld.Bodies != null)
+            {
+                for (int i = 0; i < PhysicsWorld.Bodies.Count; i++)
+                {
+                    var b = PhysicsWorld.Bodies[i];
+                    if (b == null) continue;
+                    float keepOut = SpacePlanetKeepOutRules.KeepOutRadius(b.SurfaceRadius, b.AtmosphereRadius, b.IsStar) + margin;
+                    CosmicVec3 delta = pos - b.Position;
+                    float dSq = delta.SqrMagnitude;
+                    if (dSq < keepOut * keepOut)
+                    {
+                        float d = Mathf.Sqrt(dSq);
+                        CosmicVec3 n = d > 1e-4f ? (delta / d) : CosmicVec3.Up;
+                        pos = b.Position + n * keepOut;
+                    }
+                }
+            }
+
+            if (PhysicsWorld.OrbitalHubs != null)
+            {
+                for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
+                {
+                    var h = PhysicsWorld.OrbitalHubs[i];
+                    if (h == null) continue;
+                    bool isMothership = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                    float keepOut = isMothership
+                        ? (SpaceFlightPhysicsWorld.PlanetaryMothershipCollisionRadius + margin)
+                        : (SpacePlanetKeepOutRules.KeepOutRadius(h.SurfaceRadius, h.AtmosphereRadius, h.IsStar) + margin);
+                    CosmicVec3 delta = pos - h.Position;
+                    float dSq = delta.SqrMagnitude;
+                    if (dSq < keepOut * keepOut)
+                    {
+                        float d = Mathf.Sqrt(dSq);
+                        CosmicVec3 n = d > 1e-4f ? (delta / d) : CosmicVec3.Up;
+                        pos = h.Position + n * keepOut;
+                    }
+                }
+            }
+
+            return pos;
+        }
+
+        private Vector3 ClampWorldPositionOutsideKeepOutSpheres(Vector3 worldPos, float extraMargin)
+        {
+            Vector3 local = worldPos - SpaceOriginOffset;
+            CosmicVec3 clamped = ClampLocalPositionOutsideKeepOutSpheres(new CosmicVec3(local.x, local.y, local.z), extraMargin);
+            return SpaceOriginOffset + ToV3(clamped);
+        }
+
         private void SnapCameraBehindShip()
         {
+            if (_flightCamera == null && Camera.main != null && IsActive)
+                EnsureFlightCameraBound(Camera.main);
             if (_flightCamera == null || _shipRoot == null) return;
             EnforceSpaceCameraSettings();
             Transform st = _shipRoot.transform;
-            _flightCamera.transform.position = st.position - st.forward * 11.8f + st.up * 3.15f;
-            _flightCamera.transform.LookAt(st.position + st.forward * 24f + st.up * 1.45f, st.up);
+            float hullRadius = GetActiveHullVisualRadius();
+            float baseFollow = Mathf.Max(11.4f, hullRadius * 2.2f);
+            float baseUp = Mathf.Max(3.15f, hullRadius * 0.92f);
+            float lookAhead = Mathf.Max(24f, hullRadius * 4.5f);
+            Vector3 camPos = ClampWorldPositionOutsideKeepOutSpheres(st.position - st.forward * (baseFollow + 0.4f) + st.up * baseUp, extraMargin: 2.0f);
+            _flightCamera.transform.position = camPos;
+            Vector3 lookTarget = st.position + st.forward * lookAhead + st.up * (baseUp * 0.46f);
+            Vector3 toLook = lookTarget - camPos;
+            if (toLook.sqrMagnitude > 1e-4f)
+                _flightCamera.transform.rotation = Quaternion.LookRotation(toLook.normalized, st.up);
             if (_spaceSkyDome != null) _spaceSkyDome.position = _flightCamera.transform.position;
             if (_deepStarsRoot != null) _deepStarsRoot.position = _flightCamera.transform.position;
             _cameraVel = Vector3.zero;
@@ -3316,7 +3834,9 @@ namespace PlanetDiscover.Presentation
 
         private void UpdateChaseCamera(float dt, float unscaledDt)
         {
-            if (_flightCamera == null) _flightCamera = Camera.main;
+            Camera camNow = Camera.main;
+            if (_flightCamera == null && camNow != null)
+                EnsureFlightCameraBound(camNow);
             if (_flightCamera == null || _shipRoot == null || PhysicsWorld == null) return;
             EnforceSpaceCameraSettings();
 
@@ -3324,16 +3844,21 @@ namespace PlanetDiscover.Presentation
                 return;
 
             Transform st = _shipRoot.transform;
-            float speedRatio = Mathf.Clamp01(PhysicsWorld.Telemetry.SpeedMetersPerSec / PhysicsWorld.Ship.MaxBoostSpeed);
+            float hullRadius = GetActiveHullVisualRadius();
+            float baseFollow = Mathf.Max(11.4f, hullRadius * 2.2f);
+            float baseUp = Mathf.Max(3.15f, hullRadius * 0.92f);
+            float lookAhead = Mathf.Max(24f, hullRadius * 4.5f);
+            float maxBoostSafe = Mathf.Max(1f, PhysicsWorld.Ship.MaxBoostSpeed);
+            float speedRatio = Mathf.Clamp01(PhysicsWorld.Telemetry.SpeedMetersPerSec / maxBoostSafe);
             ComputeWormholeCameraParams(speedRatio, out float warpExtraDist, out float targetFov, out float warpRumble);
             ComputeBlackHoleAndMagneticCameraFeel(out float bhExtraFov, out float bhTremor);
             targetFov = Mathf.Clamp(targetFov + bhExtraFov, 52f, 112f);
-            float followDist = Mathf.Lerp(11.4f, 15.6f, speedRatio) + warpExtraDist;
-            Vector3 desiredPos = st.position - st.forward * followDist + st.up * 3.15f;
+            float followDist = Mathf.Lerp(baseFollow, baseFollow * 1.368f, speedRatio) + warpExtraDist;
+            Vector3 desiredPos = st.position - st.forward * followDist + st.up * baseUp;
 
             if (_cameraShakeTimer > 0f)
             {
-                _cameraShakeTimer -= dt;
+                _cameraShakeTimer = Mathf.Max(0f, _cameraShakeTimer - Mathf.Max(0f, dt));
                 if (GameSettingsManager.ScreenShakeEnabled)
                     desiredPos += UnityEngine.Random.insideUnitSphere * (_cameraShakePower * Mathf.Clamp01(_cameraShakeTimer * 3.5f));
             }
@@ -3343,19 +3868,340 @@ namespace PlanetDiscover.Presentation
                 desiredPos += UnityEngine.Random.insideUnitSphere * ambientRumble;
             }
 
-            _flightCamera.transform.position = Vector3.SmoothDamp(_flightCamera.transform.position, desiredPos, ref _cameraVel, 0.08f, float.PositiveInfinity, dt);
+            desiredPos = ClampWorldPositionOutsideKeepOutSpheres(desiredPos, extraMargin: 2.0f);
 
-            Vector3 lookTarget = st.position + st.forward * 24f + st.up * 1.45f;
-            Quaternion desiredRot = Quaternion.LookRotation((lookTarget - _flightCamera.transform.position).normalized, st.up);
-            _flightCamera.transform.rotation = Quaternion.Slerp(_flightCamera.transform.rotation, desiredRot, Mathf.Clamp01(dt * 12.5f));
+            if (dt > 0f)
+                _flightCamera.transform.position = Vector3.SmoothDamp(_flightCamera.transform.position, desiredPos, ref _cameraVel, 0.08f, float.PositiveInfinity, dt);
+
+            Vector3 lookTarget = st.position + st.forward * lookAhead + st.up * (baseUp * 0.46f);
+            Vector3 toLook = lookTarget - _flightCamera.transform.position;
+            if (toLook.sqrMagnitude > 1e-4f)
+            {
+                Quaternion desiredRot = Quaternion.LookRotation(toLook.normalized, st.up);
+                _flightCamera.transform.rotation = dt > 0f
+                    ? Quaternion.Slerp(_flightCamera.transform.rotation, desiredRot, ExpLerpFactor(12.5f, dt))
+                    : desiredRot;
+            }
 
             float fovLerpSpeed = PhysicsWorld.Ship.WarpActive ? 8.5f : 5.5f;
-            _flightCamera.fieldOfView = Mathf.Lerp(_flightCamera.fieldOfView, targetFov, Mathf.Clamp01(dt * fovLerpSpeed));
+            _flightCamera.fieldOfView = dt > 0f
+                ? Mathf.Lerp(_flightCamera.fieldOfView, targetFov, ExpLerpFactor(fovLerpSpeed, dt))
+                : targetFov;
 
             if (_spaceSkyDome != null)
                 _spaceSkyDome.position = _flightCamera.transform.position;
             if (_deepStarsRoot != null)
                 _deepStarsRoot.position = _flightCamera.transform.position;
+        }
+
+        private void ResetSpaceCombatBgmState()
+        {
+            _spaceCombatHysteresisTimer = 0f;
+            _rawInSpaceCombat = false;
+            _rawInSpaceBossCombat = false;
+            _hasPrevVitalsForCombat = false;
+            _lastPlayerHullHpForCombat = 0f;
+            _lastPlayerShieldHpForCombat = 0f;
+        }
+
+        private void UpdateSpaceCombatBgmState(float unscaledDt)
+        {
+            bool tookRecentHit = false;
+            if (CombatState != null)
+            {
+                if (_hasPrevVitalsForCombat)
+                {
+                    if (CombatState.CurrentHullHp < _lastPlayerHullHpForCombat - 0.1f
+                        || CombatState.CurrentShieldHp < _lastPlayerShieldHpForCombat - 0.5f)
+                    {
+                        tookRecentHit = true;
+                        _spaceImpactChromaPulse = Mathf.Max(_spaceImpactChromaPulse, 0.08f);
+                    }
+                }
+                _lastPlayerHullHpForCombat = CombatState.CurrentHullHp;
+                _lastPlayerShieldHpForCombat = CombatState.CurrentShieldHp;
+                _hasPrevVitalsForCombat = true;
+            }
+
+            bool inCombat = IsCosmicStoryBattleActive || HasActiveMothershipThreat || tookRecentHit;
+            bool inBoss = CosmicStoryBossAlive;
+
+            if (_enemyGuards != null)
+            {
+                for (int i = 0; i < _enemyGuards.Count; i++)
+                {
+                    var g = _enemyGuards[i];
+                    if (g == null || !g.IsAlive || !g.IsChasing) continue;
+                    inCombat = true;
+                    if (g.IsBoss) inBoss = true;
+                }
+            }
+
+            if (_spaceMonsters != null)
+            {
+                for (int i = 0; i < _spaceMonsters.Count; i++)
+                {
+                    var m = _spaceMonsters[i];
+                    if (m == null || !m.IsAlive) continue;
+                    if (!m.InCombat && !m.PlayerTagged) continue;
+                    inCombat = true;
+                    if (m.Species != null && m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss)
+                        inBoss = true;
+                }
+            }
+
+            if (_fleetEngine != null && PhysicsWorld?.Ship != null)
+            {
+                var agents = _fleetEngine.CurrentAgents;
+                int count = Math.Min(_fleetEngine.AgentCount, agents != null ? agents.Length : 0);
+                CosmicVec3 shipPos = PhysicsWorld.Ship.Position;
+                for (int i = 0; i < count; i++)
+                {
+                    var a = agents[i];
+                    if (a.Alive == 0 || a.Faction != SpaceFleetFaction.HostileArchon) continue;
+                    float distSq = (a.Position - shipPos).SqrMagnitude;
+                    bool isBossAgent = i < _fleetShipMetas.Count && _fleetShipMetas[i] != null && _fleetShipMetas[i].IsBoss;
+                    if (distSq <= 650f * 650f)
+                        inCombat = true;
+                    if (isBossAgent && distSq <= 950f * 950f)
+                        inBoss = true;
+                }
+            }
+
+            _rawInSpaceCombat = inCombat;
+            _rawInSpaceBossCombat = inBoss;
+            if (inCombat)
+                _spaceCombatHysteresisTimer = SpaceCombatExitHysteresisSeconds;
+            else if (_spaceCombatHysteresisTimer > 0f)
+                _spaceCombatHysteresisTimer = Mathf.Max(0f, _spaceCombatHysteresisTimer - Mathf.Max(0f, unscaledDt));
+        }
+
+        private void UpdateSpacePostVolumeDynamics(float unscaledDt)
+        {
+            if (_spaceImpactChromaPulse > 0f)
+                _spaceImpactChromaPulse = Mathf.Max(0f, _spaceImpactChromaPulse - unscaledDt * 0.45f);
+            if (_spacePostVolume == null) return;
+            bool warpOn = PhysicsWorld?.Ship != null && PhysicsWorld.Ship.WarpActive;
+            float speedChroma = warpOn ? 0.11f : (_turboVisualIntensity * 0.045f);
+            float targetChroma = Mathf.Clamp(Mathf.Max(speedChroma, _spaceImpactChromaPulse), 0f, 0.22f);
+            BiomeVisualPolishUtility.SetVolumeChromaticAberration(_spacePostVolume, targetChroma);
+        }
+
+        private void SyncPlayerHullDamageRig()
+        {
+            if (_hullDamageRigRoot == null) return;
+            float maxHull = CurrentStats.MaxHullHp;
+            float hullRatio = (!(_isSpaceShipDead) && maxHull > 0.01f && CombatState != null)
+                ? Mathf.Clamp01(CombatState.CurrentHullHp / maxHull)
+                : 1f;
+
+            float sparkRate = (!_isSpaceShipDead && hullRatio < 0.65f) ? Mathf.Lerp(10f, 34f, Mathf.Clamp01((0.65f - hullRatio) / 0.65f)) : 0f;
+            float smokeRate = (!_isSpaceShipDead && hullRatio < 0.40f) ? Mathf.Lerp(10f, 28f, Mathf.Clamp01((0.40f - hullRatio) / 0.40f)) : 0f;
+            float fireRate = (!_isSpaceShipDead && hullRatio < 0.20f) ? Mathf.Lerp(14f, 36f, Mathf.Clamp01((0.20f - hullRatio) / 0.20f)) : 0f;
+
+            ApplyDamageEmitterRate(_hullDamageSparksPs, sparkRate);
+            ApplyDamageEmitterRate(_hullDamageSmokePs, smokeRate);
+            ApplyDamageEmitterRate(_hullDamageFirePs, fireRate);
+        }
+
+        private static void ApplyDamageEmitterRate(ParticleSystem ps, float rate)
+        {
+            if (ps == null) return;
+            var em = ps.emission;
+            em.rateOverTime = rate;
+            if (rate > 0.01f)
+            {
+                if (!ps.isPlaying) ps.Play();
+            }
+            else if (ps.isEmitting)
+            {
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+        }
+
+        private Cubemap BuildOrGetSpaceStudioEnvironmentCubemap()
+        {
+            if (_spaceStudioEnvCubemap != null) return _spaceStudioEnvCubemap;
+            const int size = 256;
+            Cubemap cube = null;
+            try
+            {
+                cube = new Cubemap(size, TextureFormat.RGBAHalf, true)
+                {
+                    name = "SpaceStudioEnvironment_HDR",
+                    hideFlags = HideFlags.DontSave,
+                    filterMode = FilterMode.Trilinear
+                };
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+
+            Vector3 sunDir = new Vector3(0.45f, 0.32f, 0.83f).normalized;
+            var pixels = new Color[size * size];
+
+            for (int f = 0; f < 6; f++)
+            {
+                CubemapFace face = (CubemapFace)f;
+                for (int y = 0; y < size; y++)
+                {
+                    float v = (y + 0.5f) / size * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = (x + 0.5f) / size * 2f - 1f;
+                        Vector3 d = CubemapTexelDirection(face, u, v);
+
+                        // Base espaco profundo
+                        float r = 0.008f;
+                        float g = 0.013f;
+                        float b = 0.028f;
+
+                        // Plano galactico / nebulosa fria-dourada suave para reflexos metalicos ricos
+                        float band = Mathf.Exp(-Mathf.Pow(d.y * 2.4f + d.x * 0.45f, 2f) * 3.8f);
+                        float swirl = 0.5f + 0.5f * Mathf.Sin(d.x * 5.2f + d.z * 3.7f) * Mathf.Cos(d.z * 4.1f - d.y * 6.0f);
+                        r += band * (0.045f + 0.035f * swirl);
+                        g += band * (0.085f + 0.045f * (1f - swirl));
+                        b += band * (0.180f + 0.065f * swirl);
+
+                        // Planetshine azul-ciano suave vindo de baixo
+                        float bounce = Mathf.Clamp01(-d.y) * 0.14f;
+                        r += bounce * 0.18f;
+                        g += bounce * 0.48f;
+                        b += bounce * 0.78f;
+
+                        // Disco solar HDR + corona para reflexos especulares nitidos nos cascos PBR
+                        float sunDot = Mathf.Max(0f, Vector3.Dot(d, sunDir));
+                        float sunCorona = Mathf.Pow(sunDot, 22f) * 0.85f;
+                        float sunDisc = Mathf.Pow(sunDot, 420f) * 8.5f;
+                        r += (sunCorona + sunDisc) * 1.00f;
+                        g += (sunCorona + sunDisc) * 0.92f;
+                        b += (sunCorona + sunDisc) * 0.74f;
+
+                        // Campo estelar deterministico de baixa frequencia
+                        uint h = (uint)(x * 73856093 ^ y * 19349663 ^ f * 83492791);
+                        h ^= h >> 13;
+                        h *= 1274126177u;
+                        h ^= h >> 16;
+                        if ((h & 0x3FFu) == 0u)
+                        {
+                            float starBoost = 1.2f + ((h >> 10) & 0xFFu) / 140f;
+                            float temp = ((h >> 18) & 0xFFu) / 255f;
+                            r += starBoost * Mathf.Lerp(0.75f, 1.00f, temp);
+                            g += starBoost * Mathf.Lerp(0.88f, 0.94f, temp);
+                            b += starBoost * Mathf.Lerp(1.00f, 0.78f, temp);
+                        }
+
+                        pixels[y * size + x] = new Color(r, g, b, 1f);
+                    }
+                }
+                cube.SetPixels(pixels, face);
+            }
+
+            cube.Apply(updateMipmaps: true, makeNoLongerReadable: false);
+            _spaceStudioEnvCubemap = cube;
+            return _spaceStudioEnvCubemap;
+        }
+
+        private static Vector3 CubemapTexelDirection(CubemapFace face, float u, float v)
+        {
+            switch (face)
+            {
+                case CubemapFace.PositiveX: return new Vector3(1f, -v, -u).normalized;
+                case CubemapFace.NegativeX: return new Vector3(-1f, -v, u).normalized;
+                case CubemapFace.PositiveY: return new Vector3(u, 1f, v).normalized;
+                case CubemapFace.NegativeY: return new Vector3(u, -1f, -v).normalized;
+                case CubemapFace.PositiveZ: return new Vector3(u, -v, 1f).normalized;
+                default: return new Vector3(-u, -v, -1f).normalized;
+            }
+        }
+
+        private SpaceFlightHudOverlay ResolveHudOverlay()
+        {
+            if (_hudOverlay != null) return _hudOverlay;
+            if (!Application.isPlaying) return null;
+            float now = Time.unscaledTime;
+            if (now < _nextHudOverlayLookupUnscaledTime) return null;
+            _nextHudOverlayLookupUnscaledTime = now + 1.5f;
+            _hudOverlay = GetComponent<SpaceFlightHudOverlay>() ?? FindFirstObjectByType<SpaceFlightHudOverlay>();
+            return _hudOverlay;
+        }
+
+        internal SpaceLootGrantResult GrantAndAnnounceSpaceLoot(
+            SpaceLootSourceKind sourceKind,
+            string speciesId,
+            string planetId,
+            int level,
+            bool isElite,
+            bool isBoss,
+            string sourceDisplayName)
+        {
+            if (_session == null) return new SpaceLootGrantResult();
+            var leader = _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
+            double luck = KillDropRules.ResolveLuckMultiplier(leader, leader);
+            var rng = _session.Rng ?? new System.Random();
+            List<SpaceLootCandidate> drops = SpaceLootDropSystem.RollSpaceKillLoot(
+                sourceKind,
+                speciesId,
+                planetId,
+                level,
+                isElite,
+                isBoss,
+                rng,
+                luck);
+            return GrantAndAnnounceSpaceLoot(sourceKind, drops, sourceDisplayName);
+        }
+
+        internal SpaceLootGrantResult GrantAndAnnounceSpaceLoot(
+            SpaceLootSourceKind sourceKind,
+            List<SpaceLootCandidate> explicitDrops,
+            string sourceDisplayName)
+        {
+            if (_session == null || explicitDrops == null || explicitDrops.Count == 0)
+                return new SpaceLootGrantResult();
+
+            SpaceLootGrantResult result = _session.GrantSpaceLootDirectToBackpack(explicitDrops, notifyStateChanged: true)
+                ?? new SpaceLootGrantResult();
+
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            if (result.Entries != null && result.Entries.Count > 0)
+            {
+                var hud = ResolveHudOverlay();
+                if (hud != null)
+                {
+                    hud.NotifySpaceLootToBag(result.Entries, sourceDisplayName);
+                }
+                else if (result.TotalAddedToBackpack > 0 || result.TotalRoutedToOverflow > 0)
+                {
+                    OnToastMessage?.Invoke(SpaceLootLocalizationCatalog.FormatLootSummaryToast(
+                        lang,
+                        result.TotalAddedToBackpack,
+                        result.TotalRoutedToOverflow));
+                }
+            }
+
+            if (result.TotalRoutedToOverflow > 0)
+            {
+                float nowWarn = Application.isPlaying ? Time.unscaledTime : _lastSpaceOverflowWarnUnscaledTime + SpaceOverflowWarnCooldownSeconds + 0.1f;
+                if (nowWarn - _lastSpaceOverflowWarnUnscaledTime >= SpaceOverflowWarnCooldownSeconds)
+                {
+                    _lastSpaceOverflowWarnUnscaledTime = nowWarn;
+                    OnToastMessage?.Invoke(SpaceLootLocalizationCatalog.FormatOverflowWarning(lang, result.TotalRoutedToOverflow));
+                }
+            }
+
+            // Regra de audio: sem SFX de drop no chao; SOV/Dust/XP silenciosos; apenas UM pickup suave quando entra item real!
+            if (result.TotalAddedToBackpack > 0 || result.TotalRoutedToOverflow > 0)
+            {
+                float nowSfx = Application.isPlaying ? Time.unscaledTime : _lastSpaceLootPickupSfxUnscaledTime + SpaceLootPickupSfxCooldownSeconds + 0.1f;
+                if (nowSfx - _lastSpaceLootPickupSfxUnscaledTime >= SpaceLootPickupSfxCooldownSeconds)
+                {
+                    _lastSpaceLootPickupSfxUnscaledTime = nowSfx;
+                    MysticAudioRuntimeService.PlayGeneral("world_item_pickup", Vector3.zero, 0.42f, is2D: true, pitchJitter: 0.03f);
+                }
+            }
+
+            return result;
         }
 
         private GameObject BuildRingLine(Transform parent, string objName, float radius, Color color, float width)
@@ -3519,6 +4365,10 @@ namespace PlanetDiscover.Presentation
             DestroyAndClearMat(ref _sacredHealingDiscMat);
             DestroyAndClearMat(ref _sacredHealingSpacetimeMat);
             DestroyAndClearMat(ref _shipForceFieldMat);
+            DestroyAndClearMat(ref _hullDamageSparkMat);
+            DestroyAndClearMat(ref _hullDamageSmokeMat);
+            DestroyAndClearMat(ref _hullDamageFireMat);
+            DestroyAndClearMat(ref _planetTexCarrierMat);
 
             if (_orbitLineMat != null && _orbitLineMat != _lineMat)
                 SafeDestroy(_orbitLineMat);

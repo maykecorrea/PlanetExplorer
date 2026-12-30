@@ -379,13 +379,25 @@ namespace PlanetDiscover.Presentation
 
             foreach (var mf in _roomRoot.GetComponentsInChildren<MeshFilter>(true))
             {
-                if (mf.sharedMesh != null && mf.gameObject.GetComponent<Collider>() == null)
-                {
-                    var mc = mf.gameObject.AddComponent<MeshCollider>();
-                    mc.sharedMesh = mf.sharedMesh;
-                }
+                if (mf.sharedMesh == null || mf.gameObject.GetComponent<Collider>() != null)
+                    continue;
+                if (IsTransformOrAncestorNamed(mf.transform, "Hangar_Starfighter_14"))
+                    continue;
+                var mc = mf.gameObject.AddComponent<MeshCollider>();
+                mc.sharedMesh = mf.sharedMesh;
             }
             Physics.SyncTransforms();
+        }
+
+        private static bool IsTransformOrAncestorNamed(Transform t, string name)
+        {
+            while (t != null)
+            {
+                if (string.Equals(t.name, name, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                t = t.parent;
+            }
+            return false;
         }
 
         private void ApplyHangarPbrMaterialsFromManifest(GameObject roomRoot)
@@ -399,7 +411,8 @@ namespace PlanetDiscover.Presentation
             if (doc?.items == null || doc.items.Length == 0)
                 return;
 
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader urpLit = PlayableShipVisualHelper.ResolveShipLitShader();
+            if (urpLit == null) return;
             var matMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var e in doc.items)
@@ -617,7 +630,7 @@ namespace PlanetDiscover.Presentation
                 padCenter + new Vector3(0.0f, -1.35f, -0.6f), new Color(0.55f, 0.72f, 0.92f), 4.4f, 9.5f);
 
             // 6) Sombra de contato AO suave plantando fisicamente a aeronave no piso metálico (reajustada em SyncActiveShipOnHangarPad)
-            Shader fbUnlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            Shader fbUnlit = Shader.Find("Universal Render Pipeline/Unlit") ?? PlayableShipVisualHelper.ResolveShipLitShader();
             if (fbUnlit != null)
             {
                 var aoGo = new GameObject("Hangar_HeroShipContactAO");
@@ -833,7 +846,8 @@ namespace PlanetDiscover.Presentation
             _spots.Clear();
             _stationsRoot = GameObject.Find("Hangar360_InteractableStations") ?? new GameObject("Hangar360_InteractableStations");
 
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader urpLit = PlayableShipVisualHelper.ResolveShipLitShader();
+            if (urpLit == null) return;
             var plinthBaseMat = new Material(urpLit) { name = "Hangar_HoloPlinth_Base_Mat" };
             plinthBaseMat.color = new Color(0.12f, 0.15f, 0.20f, 1f);
             if (plinthBaseMat.HasProperty("_BaseColor")) plinthBaseMat.SetColor("_BaseColor", new Color(0.12f, 0.15f, 0.20f, 1f));
@@ -1019,6 +1033,15 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void HideAllHangarModals()
+        {
+            _shipSelectModal?.Hide();
+            _shipEquipModal?.Hide();
+            _shipForgeModal?.Hide();
+            _fleetBuilderModal?.Hide();
+            _cosmicStoryModal?.Hide();
+        }
+
         public void OpenShipSelectModal(string preselectShipId = null)
         {
             if (_session == null) return;
@@ -1032,8 +1055,7 @@ namespace PlanetDiscover.Presentation
             _session.GetOrCreateMothershipLoadout();
             EnsureUiAndModals();
             if (_shipSelectModal == null) return;
-            _shipEquipModal?.Hide();
-            _shipForgeModal?.Hide();
+            HideAllHangarModals();
             _shipSelectModal.Open(_session, preselectShipId);
             if (_shipSelectModal.IsOpen)
             {
@@ -1237,8 +1259,7 @@ namespace PlanetDiscover.Presentation
             if (_session == null) return;
             EnsureUiAndModals();
             if (_shipEquipModal == null) return;
-            _shipSelectModal?.Hide();
-            _shipForgeModal?.Hide();
+            HideAllHangarModals();
             _shipEquipModal.Open(_session, allowArsenalCatalog: false, startOnArsenalTab: false);
             if (_shipEquipModal.IsOpen)
             {
@@ -1261,10 +1282,7 @@ namespace PlanetDiscover.Presentation
             if (_session == null) return;
             EnsureUiAndModals();
             if (_shipForgeModal == null) return;
-            _shipSelectModal?.Hide();
-            _shipEquipModal?.Hide();
-            _fleetBuilderModal?.Hide();
-            _cosmicStoryModal?.Hide();
+            HideAllHangarModals();
             _session.GetOrCreateMothershipLoadout();
             _shipForgeModal.Open(_session, preselectItemId);
             if (_shipForgeModal.IsOpen)
@@ -1288,10 +1306,7 @@ namespace PlanetDiscover.Presentation
             if (_session == null) return;
             EnsureUiAndModals();
             if (_fleetBuilderModal == null) return;
-            _shipSelectModal?.Hide();
-            _shipEquipModal?.Hide();
-            _shipForgeModal?.Hide();
-            _cosmicStoryModal?.Hide();
+            HideAllHangarModals();
             _fleetBuilderModal.Open(_session);
             if (_fleetBuilderModal.IsOpen)
             {
@@ -1314,10 +1329,7 @@ namespace PlanetDiscover.Presentation
             if (_session == null) return;
             EnsureUiAndModals();
             if (_cosmicStoryModal == null) return;
-            _shipSelectModal?.Hide();
-            _shipEquipModal?.Hide();
-            _shipForgeModal?.Hide();
-            _fleetBuilderModal?.Hide();
+            HideAllHangarModals();
             _cosmicStoryModal.Open(_session);
             if (_cosmicStoryModal.IsOpen)
             {
@@ -1340,15 +1352,17 @@ namespace PlanetDiscover.Presentation
             if (_session == null || string.IsNullOrWhiteSpace(actId)) return;
             string prevPending = _session.PendingCosmicStoryActId;
             _session.PendingCosmicStoryActId = actId;
-            CloseCosmicStoryModal();
-            LaunchSpaceFlight3DFromHangar();
-            if (GameBootstrapController.PendingCrossSceneSpaceFlightLaunch == false)
+            if (!LaunchSpaceFlight3DFromHangar())
+            {
                 _session.PendingCosmicStoryActId = prevPending;
+                return;
+            }
+            CloseCosmicStoryModal();
         }
 
-        public void LaunchSpaceFlight3DFromHangar()
+        public bool LaunchSpaceFlight3DFromHangar()
         {
-            if (_session == null) return;
+            if (_session == null) return false;
             var jq = _session.Journey;
             if (jq != null && jq.IsMotherShipExploreQuestActive)
             {
@@ -1361,7 +1375,7 @@ namespace PlanetDiscover.Presentation
                 if (!all4Done)
                 {
                     ShowToast(jq.GetMotherShipExploreQuestObjectivePt());
-                    return;
+                    return false;
                 }
             }
             if (jq != null && string.IsNullOrWhiteSpace(_session.PendingCosmicStoryActId))
@@ -1385,7 +1399,7 @@ namespace PlanetDiscover.Presentation
             if (!res.Ok)
             {
                 ShowToast(res.Message);
-                return;
+                return false;
             }
             _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
@@ -1397,6 +1411,7 @@ namespace PlanetDiscover.Presentation
                 if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", _session))
                     SceneManager.LoadScene("PlanetDiscover", LoadSceneMode.Single);
             }
+            return true;
         }
 
         public void ExitHangarToReturnScene()
@@ -1537,8 +1552,8 @@ namespace PlanetDiscover.Presentation
                     onClose: CloseShipSelectModal,
                     onLaunchSpaceFlight: () =>
                     {
-                        CloseShipSelectModal();
-                        LaunchSpaceFlight3DFromHangar();
+                        if (LaunchSpaceFlight3DFromHangar())
+                            CloseShipSelectModal();
                     },
                     onOpenShipEquipment: () => OpenShipEquipmentModal(startOnArsenalTab: false),
                     onOpenShipForge: () => OpenShipForgeModal(),
@@ -1565,8 +1580,8 @@ namespace PlanetDiscover.Presentation
                     onClose: CloseFleetBuilderModal,
                     onLaunchSpaceFlight: () =>
                     {
-                        CloseFleetBuilderModal();
-                        LaunchSpaceFlight3DFromHangar();
+                        if (LaunchSpaceFlight3DFromHangar())
+                            CloseFleetBuilderModal();
                     },
                     onOpenShipSelect: () => OpenShipSelectModal(),
                     onOpenCosmicStory: () => OpenCosmicStoryModal(),

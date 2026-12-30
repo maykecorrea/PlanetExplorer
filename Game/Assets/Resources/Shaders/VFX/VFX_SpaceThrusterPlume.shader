@@ -6,11 +6,18 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
         [HDR] _CoreColor ("White-Hot Core HDR", Color) = (2.8, 3.4, 4.0, 1.0)
         [HDR] _OuterColor ("Outer Plasma HDR", Color) = (0.16, 1.85, 2.80, 1.0)
         [HDR] _BoostColor ("Boost / Warp Overdrive HDR", Color) = (2.80, 1.65, 0.35, 1.0)
+        [HDR] _FuelColor ("Fuel Wake Tint HDR", Color) = (0.20, 0.42, 2.05, 1.0)
+        [HDR] _BoostWakeColor ("Boost Wake HDR", Color) = (0.88, 0.24, 2.15, 1.0)
+        [HDR] _BoostCoreColor ("Boost Core HDR", Color) = (2.25, 3.45, 4.15, 1.0)
+        [HDR] _MachColor ("Mach Diamond Boost HDR", Color) = (3.40, 2.35, 0.85, 1.0)
+        _FuelOverride ("Fuel Color Override Blend (0..1)", Range(0.0, 1.0)) = 0.0
         _Throttle ("Throttle (0..1.5)", Range(0.0, 1.6)) = 1.0
         _BoostBlend ("Boost / Warp Color Blend", Range(0.0, 1.0)) = 0.0
         _ScrollSpeed ("Plasma Flow Speed", Float) = 6.5
         _MachCount ("Mach Diamond Count", Range(1.0, 8.0)) = 4.0
         _FresnelPower ("Edge Softness (Fresnel)", Range(0.5, 5.0)) = 1.9
+        _DepthFadeDistance ("Nozzle Depth Fade Distance (m)", Range(0.05, 6.0)) = 0.55
+        _HeatHazeStrength ("Exhaust Heat-Haze Distortion", Range(0.0, 0.04)) = 0.010
         _Alpha ("Global Alpha", Range(0.0, 1.5)) = 1.0
     }
 
@@ -34,25 +41,29 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 3.0
+            #pragma target 3.5
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
-                float3 normalOS : NORMAL;
-                float2 uv : TEXCOORD0;
-                half4 color : COLOR;
+                float3 normalOS   : NORMAL;
+                float2 uv         : TEXCOORD0;
+                half4  color      : COLOR;
             };
 
             struct Varyings
             {
                 float4 positionHCS : SV_POSITION;
-                float3 normalWS : TEXCOORD0;
-                float3 viewDirWS : TEXCOORD1;
-                float2 uv : TEXCOORD2;
-                half4 color : COLOR;
+                float3 normalWS    : TEXCOORD0;
+                float3 viewDirWS   : TEXCOORD1;
+                float2 uv          : TEXCOORD2;
+                float4 screenPos   : TEXCOORD3;
+                float  eyeDepth    : TEXCOORD4;
+                half4  color       : COLOR;
             };
 
             TEXTURE2D(_NoiseTex);
@@ -63,11 +74,18 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
                 half4 _CoreColor;
                 half4 _OuterColor;
                 half4 _BoostColor;
+                half4 _FuelColor;
+                half4 _BoostWakeColor;
+                half4 _BoostCoreColor;
+                half4 _MachColor;
+                half _FuelOverride;
                 half _Throttle;
                 half _BoostBlend;
                 float _ScrollSpeed;
                 float _MachCount;
                 half _FresnelPower;
+                float _DepthFadeDistance;
+                float _HeatHazeStrength;
                 half _Alpha;
             CBUFFER_END
 
@@ -87,10 +105,13 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
                 posOS.z *= (1.0 + flutter);
 
                 float3 posWS = TransformObjectToWorld(posOS);
-                OUT.positionHCS = TransformWorldToHClip(posWS);
+                float4 posHCS = TransformWorldToHClip(posWS);
+                OUT.positionHCS = posHCS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
                 OUT.uv = IN.uv;
+                OUT.screenPos = ComputeScreenPos(posHCS);
+                OUT.eyeDepth = -TransformWorldToView(posWS).z;
                 OUT.color = IN.color;
                 return OUT;
             }
@@ -132,28 +153,59 @@ Shader "PlanetDiscover/VFX/SpaceThrusterPlume"
                 half tailFade = pow(max(saturate(1.0h - (half)axial), 0.0001h), lerp(1.55h, 1.25h, _BoostBlend));
                 half axialMask = nozzleEntry * tailFade;
 
-                // Crisp supersonic Mach shock diamonds pulsing fiercely along the plume core
-                float machFreq = _MachCount + _BoostBlend * 1.8;
-                float machSin = sin(axial * machFreq * 6.2831853 - t * (16.0 + _BoostBlend * 16.0)) * 0.5 + 0.5;
-                half machWave = pow(max(saturate((half)machSin), 0.0001h), lerp(4.8h, 4.1h, _BoostBlend));
-                half machStrength = machWave * pow(max(facingEff, 0.0001h), 2.0h) * saturate((_Throttle - 0.18h) * 1.45h) * (1.0h - (half)axial * 0.62h);
+                // Soft _CameraDepthTexture nozzle fade where exhaust pierces thruster bell/hull geometry
+                float2 screenUV = IN.screenPos.xy / max(0.0001, IN.screenPos.w);
+                half depthFade = 1.0h;
+                float sceneDiff = 999.0;
+                if (max(_ScaledScreenParams.x, 1.0) > 8.0)
+                {
+                    float rawDepth = SampleSceneDepth(screenUV);
+                    if (rawDepth > 0.0 && rawDepth < 1.0)
+                    {
+                        float sceneEye = LinearEyeDepth(rawDepth, _ZBufferParams);
+                        sceneDiff = sceneEye - IN.eyeDepth;
+                        depthFade = (half)saturate(sceneDiff / max(0.05, _DepthFadeDistance));
+                    }
+                }
 
-                // Rich chromatic separation so 4 overlapping nozzles stay razor-vibrant (white-cyan core -> solar gold -> violet-cobalt wake!)
+                // Crisp supersonic Mach shock diamonds with razor-focused luminous standing wave rings
+                float machFreq = _MachCount + _BoostBlend * 1.8;
+                float machPhase = axial * machFreq * 6.2831853 - t * (16.0 + _BoostBlend * 16.0);
+                float machSin = sin(machPhase) * 0.5 + 0.5;
+                half machWave = pow(max(saturate((half)machSin), 0.0001h), lerp(5.4h, 4.4h, _BoostBlend));
+                half machPeak = pow(max(saturate((half)machSin), 0.0001h), 12.0h);
+                half machGate = pow(max(facingEff, 0.0001h), 2.0h) * saturate((_Throttle - 0.16h) * 1.45h) * (1.0h - (half)axial * 0.58h);
+                half machStrength = (machWave * 0.85h + machPeak * 0.68h) * machGate;
+
+                // Parameterized fuel/core/wake colors (defaults match legacy cyan/gold/violet palette 1:1)
                 half coreMask = pow(max(facingEff, 0.0001h), lerp(2.3h, 3.0h, _BoostBlend)) * pow(max(saturate(1.0h - (half)axial * 1.10h), 0.0001h), 1.35h);
                 half throatGlow = pow(max(facingEff, 0.0001h), 1.65h) * exp(-(half)axial * 4.5h);
-                half3 outerHue = lerp(_OuterColor.rgb, _BoostColor.rgb, _BoostBlend * 0.78h);
-                half3 deepWakeHue = lerp(half3(0.20h, 0.42h, 2.05h), half3(0.88h, 0.24h, 2.15h), _BoostBlend);
+                half3 fuelOuter = lerp(_OuterColor.rgb, _FuelColor.rgb, _FuelOverride * 0.82h);
+                half3 outerHue = lerp(fuelOuter, _BoostColor.rgb, _BoostBlend * 0.78h);
+                half3 deepWakeHue = lerp(_FuelColor.rgb, _BoostWakeColor.rgb, _BoostBlend);
                 half3 rimHue = lerp(outerHue, deepWakeHue, saturate((half)axial * 0.92h));
-                half3 coreHue = lerp(_CoreColor.rgb, half3(2.25h, 3.45h, 4.15h), _BoostBlend * 0.45h);
-                half3 machHue = lerp(coreHue, half3(3.40h, 2.35h, 0.85h), _BoostBlend * 0.62h);
+                half3 coreHue = lerp(_CoreColor.rgb, _BoostCoreColor.rgb, _BoostBlend * 0.45h);
+                half3 machTarget = lerp(_MachColor.rgb, _FuelColor.rgb * 1.35h, _FuelOverride * 0.55h);
+                half3 machHue = lerp(coreHue, machTarget, _BoostBlend * 0.62h);
 
                 half3 plasmaRgb = rimHue * (0.48h + 0.85h * turb + helix * (0.65h + _BoostBlend * 0.45h));
-                plasmaRgb += coreHue * (coreMask * 0.92h + throatGlow * 0.95h);
-                plasmaRgb += machHue * (machStrength * (1.45h + _BoostBlend * 0.65h));
+                plasmaRgb += coreHue * (coreMask * 0.95h + throatGlow * 0.98h);
+                plasmaRgb += machHue * (machStrength * (1.55h + _BoostBlend * 0.70h));
                 plasmaRgb *= (0.56h + 0.56h * saturate(_Throttle * 0.82h));
 
-                half alpha = saturate((radialSoftEff * (0.38h + 0.58h * turb + helix * 0.34h) + machStrength * 0.48h + throatGlow * 0.34h) * axialMask * _Alpha * IN.color.a);
-                return half4(plasmaRgb * IN.color.rgb, alpha);
+                // Subtle additive-safe exhaust heat-haze refractive shimmer via _CameraOpaqueTexture
+                half3 hazeShimmer = half3(0.0h, 0.0h, 0.0h);
+                if (max(_ScaledScreenParams.x, 1.0) > 8.0 && _HeatHazeStrength > 0.0002 && sceneDiff > 0.05)
+                {
+                    float2 hazeOff = float2((float)n1 - 0.5, (float)n2 - 0.5) * (_HeatHazeStrength * (0.5 + axial * 0.8) * saturate(_Throttle));
+                    half3 baseBg = SampleSceneColor(clamp(screenUV, 0.002, 0.998));
+                    half3 warpBg = SampleSceneColor(clamp(screenUV + hazeOff, 0.002, 0.998));
+                    hazeShimmer = clamp(max(warpBg - baseBg, half3(0.0h, 0.0h, 0.0h)), half3(0.0h, 0.0h, 0.0h), half3(2.0h, 2.0h, 2.0h))
+                                * (half)(0.38 * axialMask * radialSoftEff * (float)depthFade);
+                }
+
+                half alpha = saturate((radialSoftEff * (0.38h + 0.58h * turb + helix * 0.34h) + machStrength * 0.50h + throatGlow * 0.34h) * axialMask * depthFade * _Alpha * IN.color.a);
+                return half4(plasmaRgb * IN.color.rgb + hazeShimmer, alpha);
             }
             ENDHLSL
         }

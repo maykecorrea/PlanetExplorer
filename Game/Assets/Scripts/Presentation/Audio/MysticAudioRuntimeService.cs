@@ -34,6 +34,7 @@ namespace PlanetDiscover.Presentation.Audio
         private readonly Dictionary<string, AudioClip> _clipCache = new Dictionary<string, AudioClip>(128);
         private readonly Dictionary<string, MonsterCooldownEntry> _cooldowns = new Dictionary<string, MonsterCooldownEntry>(64);
         private readonly List<AudioSource> _oneShotPool = new List<AudioSource>(PoolSize);
+        private readonly List<float> _oneShotStartTimes = new List<float>(PoolSize);
         private readonly List<TrackedLoop> _activeLoops = new List<TrackedLoop>(16);
 
         private AudioSource _ambA;
@@ -81,6 +82,7 @@ namespace PlanetDiscover.Presentation.Audio
             for (int i = 0; i < PoolSize; i++)
             {
                 _oneShotPool.Add(CreateChildSource("MysticVoice_" + i.ToString("00"), loop: false, spatial: 1f, priority: 118));
+                _oneShotStartTimes.Add(-1f);
             }
 
             GameSettingsManager.EnsureLoaded();
@@ -220,7 +222,7 @@ namespace PlanetDiscover.Presentation.Audio
             var prev = _usingAmbA ? _ambA : _ambB;
             if (prev != null && prev.clip == clip && prev.isPlaying) return;
 
-            _prevAmbientGain = _targetAmbientGain;
+            _prevAmbientGain = _targetAmbientGain * _ambFadeT;
             _targetAmbientGain = profile.DefaultAmbientVolume;
             _usingAmbA = !_usingAmbA;
             var next = _usingAmbA ? _ambA : _ambB;
@@ -260,12 +262,30 @@ namespace PlanetDiscover.Presentation.Audio
 
         private AudioSource TakeFreeSource()
         {
+            int oldestIdx = -1;
+            float oldestStart = float.PositiveInfinity;
             for (int i = 0; i < _oneShotPool.Count; i++)
             {
                 var s = _oneShotPool[i];
-                if (s != null && !s.isPlaying) return s;
+                if (s == null) continue;
+                if (!s.isPlaying)
+                {
+                    if (i < _oneShotStartTimes.Count) _oneShotStartTimes[i] = Time.unscaledTime;
+                    return s;
+                }
+                float start = i < _oneShotStartTimes.Count ? _oneShotStartTimes[i] : 0f;
+                if (start < oldestStart)
+                {
+                    oldestStart = start;
+                    oldestIdx = i;
+                }
             }
-            return _oneShotPool.Count > 0 ? _oneShotPool[0] : null;
+            if (oldestIdx >= 0)
+            {
+                _oneShotStartTimes[oldestIdx] = Time.unscaledTime;
+                return _oneShotPool[oldestIdx];
+            }
+            return null;
         }
 
         /// <summary>Toca a ação de qualquer uma das 100 espécies com volume, distância 3D/2D e cooldown suaves.</summary>
@@ -327,10 +347,11 @@ namespace PlanetDiscover.Presentation.Audio
             src.playOnAwake = false;
             src.clip = clip;
             src.loop = true;
-            src.spatialBlend = MysticAudioCatalog.IsStereoMonsterBank(speciesId) ? 0.6f : 1f;
+            bool isStereo = MysticAudioCatalog.IsStereoMonsterBank(speciesId);
+            src.spatialBlend = isStereo ? 0.6f : 1f;
             src.rolloffMode = AudioRolloffMode.Linear;
-            src.minDistance = 6f;
-            src.maxDistance = 42f;
+            src.minDistance = isStereo ? 120f : 6f;
+            src.maxDistance = isStereo ? 1400f : 42f;
             src.dopplerLevel = 0f;
             src.volume = Mathf.Clamp01(GameSettingsManager.AmbientVolume * volumeScale);
             src.time = Random.Range(0f, clip.length * 0.85f);

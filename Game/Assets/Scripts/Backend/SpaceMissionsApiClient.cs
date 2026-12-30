@@ -90,6 +90,7 @@ namespace PlanetDiscover.Backend
         public string accountId;
         public string actId;
         public int playerKills;
+        public int enemyShipsDestroyed;
         public float objectiveIntegrity01;
         public float durationSeconds;
     }
@@ -179,21 +180,38 @@ namespace PlanetDiscover.Backend
         public const string BountyCompleteRoute = "/api/space/bounties/complete";
 
         private readonly string _baseUrl;
+        private readonly bool _useDynamicBaseUrl;
         private readonly IVpsHttpTransport _http;
 
         public SpaceMissionsApiClient()
-            : this(BackendEndpointConfig.ResolveApiBaseUrl(), new UnityWebRequestVpsTransport())
+            : this(null, new UnityWebRequestVpsTransport(), useDynamicBaseUrl: true)
         {
         }
 
         public SpaceMissionsApiClient(string baseUrl, IVpsHttpTransport transport = null)
+            : this(baseUrl, transport, useDynamicBaseUrl: string.IsNullOrWhiteSpace(baseUrl))
         {
-            _baseUrl = NormalizeBaseUrl(baseUrl);
+        }
+
+        private SpaceMissionsApiClient(string baseUrl, IVpsHttpTransport transport, bool useDynamicBaseUrl)
+        {
+            _useDynamicBaseUrl = useDynamicBaseUrl;
+            _baseUrl = useDynamicBaseUrl ? string.Empty : NormalizeBaseUrl(baseUrl);
             _http = transport ?? new UnityWebRequestVpsTransport();
         }
 
-        public string BaseUrl => _baseUrl;
+        public string BaseUrl => ResolveActiveBaseUrl();
         public IVpsHttpTransport Transport => _http;
+
+        private string ResolveActiveBaseUrl()
+        {
+            if (!_useDynamicBaseUrl && !string.IsNullOrEmpty(_baseUrl))
+                return _baseUrl;
+            var active = VpsAccountBackend.ActiveBackend;
+            if (active != null && !string.IsNullOrWhiteSpace(active.ActiveApiBaseUrl))
+                return NormalizeBaseUrl(active.ActiveApiBaseUrl);
+            return NormalizeBaseUrl(BackendEndpointConfig.ResolveApiBaseUrl());
+        }
 
         public static string BuildStateRoute(string accountId)
         {
@@ -221,8 +239,26 @@ namespace PlanetDiscover.Backend
         public void GetState(string accountId, string token, bool blocking, Action<VpsResult<SpaceStateResponseDto>> cb) =>
             Send(Req("GET", BuildStateRoute(accountId), token), blocking, cb);
 
-        public void CompleteAct(string token, SpaceActCompleteBody body, bool blocking, Action<VpsResult<SpaceActCompleteResponseDto>> cb) =>
-            Send(Req("POST", ActCompleteRoute, token, SerializeActCompleteJson(body)), blocking, cb);
+        public void CompleteAct(string token, SpaceActCompleteBody body, bool blocking, Action<VpsResult<SpaceActCompleteResponseDto>> cb)
+        {
+            var src = body ?? new SpaceActCompleteBody();
+            int playerKills = Math.Max(0, src.playerKills);
+            int enemyShipsDestroyed = Math.Max(0, src.enemyShipsDestroyed);
+            if (playerKills <= 0 && enemyShipsDestroyed > 0)
+                playerKills = enemyShipsDestroyed;
+            if (enemyShipsDestroyed <= 0 && playerKills > 0)
+                enemyShipsDestroyed = playerKills;
+            var normalized = new SpaceActCompleteBody
+            {
+                accountId = (src.accountId ?? string.Empty).Trim(),
+                actId = (src.actId ?? string.Empty).Trim(),
+                playerKills = playerKills,
+                enemyShipsDestroyed = enemyShipsDestroyed,
+                objectiveIntegrity01 = src.objectiveIntegrity01 < 0f ? 0f : (src.objectiveIntegrity01 > 1f ? 1f : src.objectiveIntegrity01),
+                durationSeconds = Math.Max(0f, src.durationSeconds)
+            };
+            Send(Req("POST", ActCompleteRoute, token, SerializeActCompleteJson(normalized)), blocking, cb);
+        }
 
         public void CompleteAct(
             string token,
@@ -235,11 +271,13 @@ namespace PlanetDiscover.Backend
             Action<VpsResult<SpaceActCompleteResponseDto>> cb)
         {
             float clampedIntegrity = objectiveIntegrity01 < 0f ? 0f : (objectiveIntegrity01 > 1f ? 1f : objectiveIntegrity01);
+            int safeKills = Math.Max(0, playerKills);
             CompleteAct(token, new SpaceActCompleteBody
             {
                 accountId = (accountId ?? string.Empty).Trim(),
                 actId = (actId ?? string.Empty).Trim(),
-                playerKills = Math.Max(0, playerKills),
+                playerKills = safeKills,
+                enemyShipsDestroyed = safeKills,
                 objectiveIntegrity01 = clampedIntegrity,
                 durationSeconds = Math.Max(0f, durationSeconds)
             }, blocking, cb);
@@ -306,10 +344,11 @@ namespace PlanetDiscover.Backend
 
         private VpsHttpRequest Req(string method, string path, string token, string jsonBody = null)
         {
+            string baseUrl = ResolveActiveBaseUrl();
             return new VpsHttpRequest
             {
                 Method = method,
-                Url = _baseUrl + path,
+                Url = string.IsNullOrEmpty(baseUrl) ? string.Empty : baseUrl + path,
                 BearerToken = string.IsNullOrWhiteSpace(token) ? null : token.Trim(),
                 JsonBody = jsonBody
             };
@@ -328,7 +367,7 @@ namespace PlanetDiscover.Backend
 
         private void Send<T>(VpsHttpRequest req, bool blocking, Action<VpsResult<T>> cb) where T : class
         {
-            if (string.IsNullOrEmpty(_baseUrl) || _http == null || req == null || string.IsNullOrEmpty(req.Url))
+            if (_http == null || req == null || string.IsNullOrEmpty(req.Url) || string.IsNullOrWhiteSpace(req.BearerToken))
             {
                 cb?.Invoke(new VpsResult<T> { Status = 0, Body = null });
                 return;

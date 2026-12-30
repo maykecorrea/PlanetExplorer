@@ -76,10 +76,55 @@ namespace PlanetDiscover.Presentation
             if (IsAct1MothershipDefenseActive)
                 return GetMothershipLocalPosition();
             if (ActiveCosmicStoryAct != null && IsProtectedObjectiveActive(ActiveCosmicStoryAct))
+            {
+                if (TryGetLiveProtectedObjectiveAnchorLocal(out Vector3 liveAnchor))
+                    return liveAnchor;
                 return _storyArenaCenterLocal;
+            }
             return PhysicsWorld?.Ship != null
                 ? new Vector3(PhysicsWorld.Ship.Position.X, PhysicsWorld.Ship.Position.Y, PhysicsWorld.Ship.Position.Z)
                 : _storyArenaCenterLocal;
+        }
+
+        private bool TryGetLiveProtectedObjectiveAnchorLocal(out Vector3 anchorLocal)
+        {
+            anchorLocal = _storyArenaCenterLocal;
+            if (ActiveCosmicStoryAct == null) return false;
+
+            if (string.Equals(ActiveCosmicStoryAct.ActId, CosmicStoryCampaignCatalog.Act5Id, StringComparison.OrdinalIgnoreCase)
+                && _fleetEngine != null && _storyArkAgentIndex >= 0 && _storyArkAgentIndex < _fleetEngine.AgentCount)
+            {
+                var agents = _fleetEngine.CurrentAgents;
+                if (agents != null && _storyArkAgentIndex < agents.Length && agents[_storyArkAgentIndex].Alive == 1)
+                {
+                    var p = agents[_storyArkAgentIndex].Position;
+                    anchorLocal = new Vector3(p.X, p.Y, p.Z);
+                    return true;
+                }
+            }
+
+            if (string.Equals(ActiveCosmicStoryAct.ActId, CosmicStoryCampaignCatalog.Act9Id, StringComparison.OrdinalIgnoreCase)
+                && _cosmicFreighters.Count > 0)
+            {
+                Vector3 sum = Vector3.zero;
+                int alive = 0;
+                for (int i = 0; i < _cosmicFreighters.Count; i++)
+                {
+                    var f = _cosmicFreighters[i];
+                    if (f != null && f.Alive)
+                    {
+                        sum += f.Root != null ? f.Root.localPosition : f.LocalPos;
+                        alive++;
+                    }
+                }
+                if (alive > 0)
+                {
+                    anchorLocal = sum / alive;
+                    return true;
+                }
+            }
+
+            return false;
         }
         public int CosmicStoryPlayerKills { get; private set; }
         public int CosmicStoryPlayerKillsRequired { get; private set; }
@@ -115,6 +160,8 @@ namespace PlanetDiscover.Presentation
         private const float WarpBeamInitialWidth = 2.4f;
         private const float WarpBeamHeight = 45f;
         private const float WarpBeamInitialChargePulse = 0.85f;
+        private const float DynamicProtectedObjectiveRadiusMeters = 24f;
+        private const float MothershipWarningSfxCooldownSeconds = 2.5f;
         private static readonly Color WarpBeamHdrCore = new Color(1.65f, 3.20f, 3.60f, 1f);
         private static readonly Color WarpBeamHdrGlow = new Color(0.58f, 2.26f, 2.40f, 1f);
         private static readonly Color WarpBeamHdrOuter = new Color(0.18f, 0.48f, 1.65f, 1f);
@@ -125,6 +172,8 @@ namespace PlanetDiscover.Presentation
         private readonly List<WarpMaterializeEntry> _activeWarpMaterializations = new List<WarpMaterializeEntry>(8);
         private float _storyWaveTransitionTimer;
         private int _storyLastAliveHostiles;
+        private int _storyTotalHostilesSpawned;
+        private int _storyArkAgentIndex = -1;
         private Vector3 _storyArenaCenterLocal;
         private float _act1CameraSettleTimer = -1f;
         private bool _act1WaitingForModal;
@@ -137,6 +186,7 @@ namespace PlanetDiscover.Presentation
         private float _mothershipShieldRegenDelay;
         private float _mothershipShieldPulse;
         private float _mothershipImpactVfxCooldown;
+        private float _mothershipWarningSfxCooldown;
         private int _act1ReplacementCounter;
         private bool _mothershipWarned60;
         private bool _mothershipWarned30;
@@ -303,6 +353,9 @@ namespace PlanetDiscover.Presentation
             _mothershipShieldRegenDelay = 0f;
             _mothershipShieldPulse = 0.25f;
             _mothershipImpactVfxCooldown = 0f;
+            _mothershipWarningSfxCooldown = 0f;
+            _storyTotalHostilesSpawned = 0;
+            _storyArkAgentIndex = -1;
             _act1ReplacementCounter = 0;
             _act1BattlefieldSpawned = false;
             _act1VictoryFinishedEmitted = false;
@@ -333,6 +386,7 @@ namespace PlanetDiscover.Presentation
             _fleetEngine.PauseCombatForIntro = false;
             _fleetEngine.HostilesPrioritizeMothership = true;
             _fleetEngine.MothershipHullRadiusMeters = 175f;
+            _fleetEngine.ClearDynamicObjectiveAnchor();
             _fleetEngine.PreventHostileKillsDuringIntro = true;
             // Aliados apoiam visualmente sem roubar todas as kills exigidas do jogador
             _fleetEngine.SetAlliedStoryDamageCapMult(0.32f);
@@ -556,6 +610,11 @@ namespace PlanetDiscover.Presentation
             if (!_mothershipWarned60 && hpFrac <= 0.60f && hpFrac > 0.30f)
             {
                 _mothershipWarned60 = true;
+                if (_mothershipWarningSfxCooldown <= 0f)
+                {
+                    _mothershipWarningSfxCooldown = MothershipWarningSfxCooldownSeconds;
+                    MysticAudioRuntimeService.PlayGeneral("rts_warning_horn", Vector3.zero, volumeScale: 0.56f, is2D: true, pitchJitter: 0.02f);
+                }
                 PushCommanderRadio(
                     isAct9 ? TLocal("COMBOIO CIVIL", "CIVILIAN CONVOY") : (isAct5 ? TLocal("ARCA PLANETÁRIA", "PLANETARY ARK") : "PONTE DA NAVE-MÃE ANU"),
                     isAct9
@@ -568,6 +627,11 @@ namespace PlanetDiscover.Presentation
             else if (!_mothershipWarned30 && hpFrac <= 0.30f && hpFrac > 0.01f)
             {
                 _mothershipWarned30 = true;
+                if (_mothershipWarningSfxCooldown <= 0f)
+                {
+                    _mothershipWarningSfxCooldown = MothershipWarningSfxCooldownSeconds;
+                    MysticAudioRuntimeService.PlayGeneral("rts_warning_horn", Vector3.zero, volumeScale: 0.78f, is2D: true, pitchJitter: 0f);
+                }
                 PushCommanderRadio("PONTE DE EMERGÊNCIA",
                     isAct9
                         ? TLocal("ALERTA CRÍTICO! Cargueiros civis abaixo de 30% de integridade!", "CRITICAL ALERT! Civilian freighters below 30% integrity!")
@@ -580,6 +644,9 @@ namespace PlanetDiscover.Presentation
 
         public void NotifyHostileFleetAgentKilled(bool fromPlayer)
         {
+            if (IsCosmicStoryBattleActive && !CosmicStoryBattleResolved)
+                CosmicStoryEnemiesDestroyed++;
+
             if (fromPlayer)
                 NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: false);
 
@@ -852,6 +919,24 @@ namespace PlanetDiscover.Presentation
         public bool StartCosmicStoryAct(string actId)
         {
             if (_worldRoot == null || PhysicsWorld?.Ship == null) return false;
+            if (!CosmicStoryCampaignCatalog.IsActUnlocked(_session?.CosmicStory, actId, DevModeController.IsDevModeEnabled))
+            {
+                var lockedAct = CosmicStoryCampaignCatalog.GetAct(actId);
+                GameLanguage lockLang = GameSettingsManager.CurrentLanguage;
+                string actLabel = lockedAct != null
+                    ? $"{CosmicStoryCampaignCatalog.GetActCodeLabel(lockedAct, lockLang)} — {CosmicStoryCampaignCatalog.GetActTitle(lockedAct, lockLang)}"
+                    : (actId ?? "");
+                OnToastMessage?.Invoke(PickCosmic7Lang(
+                    lockLang,
+                    $"Ato bloqueado: {actLabel}. Conclua o ato anterior primeiro!",
+                    $"Ato bloqueado: {actLabel}. Conclua o ato anterior primeiro!",
+                    $"Act locked: {actLabel}. Complete the previous act first!",
+                    $"Acte verrouillé : {actLabel}. Terminez l'acte précédent d'abord !",
+                    $"Akt gesperrt: {actLabel}. Schließe zuerst den vorherigen Akt ab!",
+                    $"章节未解锁：{actLabel}。请先完成上一幕！",
+                    $"الفصل مقفل: {actLabel}. أكمل الفصل السابق أولاً!"));
+                return false;
+            }
             if (string.Equals(actId, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase))
                 return BeginCosmicAct1IntroSequence();
             var act = CosmicStoryCampaignCatalog.GetAct(actId);
@@ -881,6 +966,9 @@ namespace PlanetDiscover.Presentation
             _mothershipShieldRegenDelay = 0f;
             _mothershipShieldPulse = 0f;
             _mothershipImpactVfxCooldown = 0f;
+            _mothershipWarningSfxCooldown = 0f;
+            _storyTotalHostilesSpawned = 0;
+            _storyArkAgentIndex = -1;
             _act1ReplacementCounter = 0;
             _act1VictoryFinishedEmitted = false;
             _cosmicStoryElapsedSeconds = 0f;
@@ -914,7 +1002,9 @@ namespace PlanetDiscover.Presentation
             bool protectActive = IsProtectedObjectiveActive(act);
             _fleetEngine.SetTacticalOrder(protectActive ? SpaceFleetTacticalOrder.EscortDome_F2 : SpaceFleetTacticalOrder.FreeBreakOrbit_F3);
             _fleetEngine.HostilesPrioritizeMothership = protectActive;
-            _fleetEngine.MothershipHullRadiusMeters = protectActive ? 175f : 18f;
+            // O raio de 175m pertence EXCLUSIVAMENTE ao Ato I (Nave-Mãe Planetária real). Atos V e IX usam âncora dinâmica compacta (<= 28m)!
+            _fleetEngine.MothershipHullRadiusMeters = 0f;
+            _fleetEngine.ClearDynamicObjectiveAnchor();
             if (protectActive && CosmicStoryPlayerKillsRequired > 0)
                 _fleetEngine.SetAlliedStoryDamageCapMult(0.38f);
 
@@ -932,10 +1022,17 @@ namespace PlanetDiscover.Presentation
             // Inicializa estado e visuais 3D das mecânicas exclusivas dos Atos II–X
             InitializeCosmicActMechanics(act, _storyArenaCenterLocal);
 
+            if (protectActive)
+            {
+                Vector3 initialAnchor = TryGetLiveProtectedObjectiveAnchorLocal(out Vector3 liveAnc) ? liveAnc : _storyArenaCenterLocal;
+                _fleetEngine.SetDynamicObjectiveAnchor(new CosmicVec3(initialAnchor.x, initialAnchor.y, initialAnchor.z), DynamicProtectedObjectiveRadiusMeters);
+            }
+
             // 1. TIME ANU: TODA A FROTA CONSTRUÍDA NO HANGAR + REFORÇOS CANÔNICOS DO ATO!
             int playerFleetSpawned = SpawnPlayerBuiltHangarFleet(_storyArenaCenterLocal);
 
             int npcIdx = 0;
+            bool isAct5 = string.Equals(act.ActId, CosmicStoryCampaignCatalog.Act5Id, StringComparison.OrdinalIgnoreCase);
             if (act.InitialAlliedTeam != null)
             {
                 for (int i = 0; i < act.InitialAlliedTeam.Count; i++)
@@ -947,7 +1044,7 @@ namespace PlanetDiscover.Presentation
                         float side = (npcIdx % 2 == 0) ? -1f : 1f;
                         int rank = npcIdx / 2;
                         Vector3 pos = _storyArenaCenterLocal + new Vector3(side * (95f + rank * 42f), ((npcIdx % 3) - 1) * 22f, -35f - rank * 26f);
-                        SpawnArmadaFleetShip(
+                        int spawnedAllyIdx = SpawnArmadaFleetShip(
                             SpaceFleetFaction.AlliedAnu,
                             entry.ShipCatalogId,
                             pos,
@@ -957,6 +1054,13 @@ namespace PlanetDiscover.Presentation
                             bossTitle: "",
                             callsign: $"ANU-ALLY-{npcIdx + 1}",
                             wingRole: BattleFleetWingRole.Escort);
+                        if (isAct5 && _storyArkAgentIndex < 0 && spawnedAllyIdx >= 0
+                            && (string.Equals(entry.ShipCatalogId, "ship_anu_ark_planetary", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(entry.ShipCatalogId, SpaceFlightPhysicsWorld.PlanetaryMothershipShipId, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            _storyArkAgentIndex = spawnedAllyIdx;
+                            _fleetEngine.SetDynamicObjectiveAnchor(new CosmicVec3(pos.x, pos.y, pos.z), DynamicProtectedObjectiveRadiusMeters);
+                        }
                         npcIdx++;
                     }
                 }
@@ -971,9 +1075,18 @@ namespace PlanetDiscover.Presentation
                 act.ArenaThemeHex,
                 7.5f);
 
-            OnToastMessage?.Invoke(TLocal(
-                $"MODO HISTÓRIA CÓSMICO: {act.CodeLabel} — {act.TitlePt} ({playerFleetSpawned} naves do seu Hangar + {npcIdx} reforços ANU)!",
-                $"COSMIC STORY MODE: {act.CodeLabel} — {act.TitleEn} ({playerFleetSpawned} Hangar ships + {npcIdx} ANU allies)!"));
+            GameLanguage activeLang = GameSettingsManager.CurrentLanguage;
+            string codeLabel = CosmicStoryCampaignCatalog.GetActCodeLabel(act, activeLang);
+            string titleLabel = CosmicStoryCampaignCatalog.GetActTitle(act, activeLang);
+            OnToastMessage?.Invoke(PickCosmic7Lang(
+                activeLang,
+                $"MODO HISTÓRIA CÓSMICO: {codeLabel} — {titleLabel} ({playerFleetSpawned} naves do seu Hangar + {npcIdx} reforços ANU)!",
+                $"MODO HISTÓRIA CÓSMICO: {codeLabel} — {titleLabel} ({playerFleetSpawned} naves do seu Hangar + {npcIdx} reforços ANU)!",
+                $"COSMIC STORY MODE: {codeLabel} — {titleLabel} ({playerFleetSpawned} Hangar ships + {npcIdx} ANU allies)!",
+                $"MODE HISTOIRE COSMIQUE : {codeLabel} — {titleLabel} ({playerFleetSpawned} vaisseaux du Hangar + {npcIdx} alliés ANU) !",
+                $"KOSMISCHER GESCHICHTSMODUS: {codeLabel} — {titleLabel} ({playerFleetSpawned} Hangar-Schiffe + {npcIdx} ANU-Verbündete)!",
+                $"星际剧情模式：{codeLabel} — {titleLabel}（{playerFleetSpawned} 艘机库舰船 + {npcIdx} 艘阿努盟军）！",
+                $"طور القصة الكونية: {codeLabel} — {titleLabel} ({playerFleetSpawned} سفن من الحظيرة + {npcIdx} حلفاء أنو)!"));
 
             SpawnNextCosmicStoryWave();
             OnCosmicStoryBattleStarted?.Invoke(act);
@@ -1025,14 +1138,19 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Onda Inimiga Arconte! (No Ato I cercam a Nave-Mãe Planetária; nos Atos V/IX cercam a arena da Arca/comboio!)
+            // Onda Inimiga Arconte! (No Ato I cercam a Nave-Mãe Planetária; nos Atos V/IX cercam a âncora viva da Arca/comboio!)
             int hIdx = 0;
             bool isMsDefenseSpawn = IsMothershipDefenseMissionActive;
             Vector3 hostileAnchor = IsAct1MothershipDefenseActive
                 ? GetMothershipLocalPosition()
-                : (isMsDefenseSpawn ? _storyArenaCenterLocal : shipLocal);
+                : (isMsDefenseSpawn ? GetCosmicStoryObjectiveAnchorLocal() : shipLocal);
             if (wave.HostileShips != null)
             {
+                int waveHostileCount = 0;
+                for (int i = 0; i < wave.HostileShips.Count; i++)
+                    waveHostileCount += Math.Max(0, wave.HostileShips[i].Count);
+                waveHostileCount = Math.Max(1, waveHostileCount);
+
                 float actHostileHpMult = SpaceEnemyScalingRules.EvaluateStoryActHostileHpMult(ActiveCosmicStoryAct.ActNumber);
                 for (int i = 0; i < wave.HostileShips.Count; i++)
                 {
@@ -1042,7 +1160,7 @@ namespace PlanetDiscover.Presentation
                         Vector3 pos;
                         if (isMsDefenseSpawn)
                         {
-                            float ang = hIdx * (Mathf.PI * 2f / Math.Max(1, CosmicStoryTotalEnemiesInAct)) + 0.18f;
+                            float ang = hIdx * (Mathf.PI * 2f / waveHostileCount) + 0.18f;
                             float rad;
                             if (entry.ShipCatalogId == "ship_archon_singularity_leviathan") rad = 505f;
                             else if (entry.ShipCatalogId == "ship_archon_siege_dreadnought") rad = 455f + (c % 2) * 35f;
@@ -1071,6 +1189,9 @@ namespace PlanetDiscover.Presentation
                             wingRole: BattleFleetWingRole.Vanguard,
                             hostileHpExtraMult: actHostileHpMult);
 
+                        if (agentIdx >= 0)
+                            _storyTotalHostilesSpawned++;
+
                         if (isMsDefenseSpawn && agentIdx >= 0 && _fleetEngine != null)
                         {
                             Vector3 toMs = hostileAnchor - pos;
@@ -1094,6 +1215,9 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+
+            if (ActiveCosmicMechanicState != null && ActiveCosmicMechanicState.Kind == CosmicActMechanicKind.DualPolarityWings)
+                AlignPolarityWingSubObjectivesToBoss();
 
             _storyLastAliveHostiles = _fleetEngine != null ? _fleetEngine.AliveHostileCount : 0;
             SyncCosmicStoryTeamCountsFromLiveFleet();
@@ -1194,6 +1318,7 @@ namespace PlanetDiscover.Presentation
                     hostileHpExtraMult: SpaceEnemyScalingRules.EvaluateStoryActHostileHpMult(1));
                 if (agentIdx >= 0)
                 {
+                    _storyTotalHostilesSpawned++;
                     Vector3 toMs = (msLocal - pos).normalized;
                     _fleetEngine.SetAgentForward(agentIdx, new CosmicVec3(toMs.x, toMs.y, toMs.z), 0.25f);
                 }
@@ -1255,6 +1380,7 @@ namespace PlanetDiscover.Presentation
                     hostileHpExtraMult: actHostileHpMult);
                 if (agentIdx >= 0)
                 {
+                    _storyTotalHostilesSpawned++;
                     Vector3 toAnchor = anchorLocal - pos;
                     if (toAnchor.sqrMagnitude > 1f)
                     {
@@ -1280,6 +1406,20 @@ namespace PlanetDiscover.Presentation
             return Mathf.Max(0f, Mathf.Max(_cosmicStoryElapsedSeconds, _cosmicMechStartElapsed));
         }
 
+        private static string PickCosmic7Lang(GameLanguage lang, string br, string pt, string en, string fr, string al, string ch, string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.AR: return ar;
+                default: return en;
+            }
+        }
+
         private CosmicMissionCompletionEvent BuildCosmicMissionCompletionEvent(
             CosmicStoryActDefinition act,
             bool isVictory,
@@ -1293,14 +1433,22 @@ namespace PlanetDiscover.Presentation
         {
             bool isAct1 = string.Equals(act.ActId, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase);
             bool unlockedMotherShip = isAct1 && isVictory && (completion.Ok || (_session?.Journey != null && _session.Journey.MotherShipUnlocked));
-            string langCode = LocalizationCatalog.ActiveLanguage.ToString();
+            GameLanguage activeLang = GameSettingsManager.CurrentLanguage;
+            string langCode = activeLang.ToString();
+            string revealedLocalized = LocalizationCatalog.T(revealedNamePt, revealedNameEn, activeLang);
 
             string nextDestination;
             if (!isVictory)
             {
-                nextDestination = TLocal(
+                nextDestination = PickCosmic7Lang(
+                    activeLang,
                     "Nave-Mãe Planetária — Reagrupar e reforçar a Frota",
-                    "Planetary MotherShip — Regroup and reinforce your Fleet");
+                    "Nave-Mãe Planetária — Reagrupar e reforçar a Frota",
+                    "Planetary MotherShip — Regroup and reinforce your Fleet",
+                    "Vaisseau-Mère Planétaire — Se regrouper et renforcer la Flotte",
+                    "Planetares Mutterschiff — Neu formieren und Flotte verstärken",
+                    "行星母舰 — 重整并强化你的舰队",
+                    "السفينة الأم الكوكبية — أعد التجمع وعزز أسطولك");
             }
             else if (isAct1)
             {
@@ -1310,47 +1458,87 @@ namespace PlanetDiscover.Presentation
                         || (!string.IsNullOrEmpty(revealedNameEn) && revealedNameEn.IndexOf("Mothership", StringComparison.OrdinalIgnoreCase) >= 0));
                 if (revealNamesMothership)
                 {
-                    string shipNamePt = !string.IsNullOrWhiteSpace(revealedNamePt) ? revealedNamePt : "Nave-Mãe Planetária";
-                    string shipNameEn = !string.IsNullOrWhiteSpace(revealedNameEn) ? revealedNameEn : "Planetary MotherShip";
-                    nextDestination = TLocal(
-                        $"{shipNamePt} [F] · Liberada no Atlas Estelar",
-                        $"{shipNameEn} [F] · Unlocked in the Star Atlas");
+                    string shipName = !string.IsNullOrWhiteSpace(revealedLocalized)
+                        ? revealedLocalized
+                        : PickCosmic7Lang(activeLang, "Nave-Mãe Planetária", "Nave-Mãe Planetária", "Planetary MotherShip", "Vaisseau-Mère Planétaire", "Planetares Mutterschiff", "行星母舰", "السفينة الأم الكوكبية");
+                    nextDestination = PickCosmic7Lang(
+                        activeLang,
+                        $"{shipName} [F] · Liberada no Atlas Estelar",
+                        $"{shipName} [F] · Libertada no Atlas Estelar",
+                        $"{shipName} [F] · Unlocked in the Star Atlas",
+                        $"{shipName} [F] · Débloqué dans l'Atlas Stellaire",
+                        $"{shipName} [F] · Im Sternenatlas freigeschaltet",
+                        $"{shipName} [F] · 已在星图中解锁",
+                        $"{shipName} [F] · تم فتحها في الأطلس النجمي");
                 }
                 else
                 {
                     nextDestination = !string.IsNullOrEmpty(revealedPlanetId)
-                        ? TLocal(
-                            $"Nave-Mãe Planetária [F] · {revealedNamePt} liberado no Atlas",
-                            $"Planetary MotherShip [F] · {revealedNameEn} unlocked in Star Atlas")
-                        : TLocal(
+                        ? PickCosmic7Lang(
+                            activeLang,
+                            $"Nave-Mãe Planetária [F] · {revealedLocalized} liberado no Atlas",
+                            $"Nave-Mãe Planetária [F] · {revealedLocalized} libertado no Atlas",
+                            $"Planetary MotherShip [F] · {revealedLocalized} unlocked in Star Atlas",
+                            $"Vaisseau-Mère Planétaire [F] · {revealedLocalized} débloqué dans l'Atlas",
+                            $"Planetares Mutterschiff [F] · {revealedLocalized} im Sternenatlas freigeschaltet",
+                            $"行星母舰 [F] · {revealedLocalized} 已在星图中解锁",
+                            $"السفينة الأم الكوكبية [F] · تم فتح {revealedLocalized} في الأطلس")
+                        : PickCosmic7Lang(
+                            activeLang,
                             "Nave-Mãe Planetária — Pressione [F] para atracar e embarcar",
-                            "Planetary MotherShip — Press [F] to dock and board");
+                            "Nave-Mãe Planetária — Prima [F] para atracar e embarcar",
+                            "Planetary MotherShip — Press [F] to dock and board",
+                            "Vaisseau-Mère Planétaire — Appuyez sur [F] pour accoster et embarquer",
+                            "Planetares Mutterschiff — Drücke [F] zum Andocken und Betreten",
+                            "行星母舰 — 按 [F] 停靠并登舰",
+                            "السفينة الأم الكوكبية — اضغط [F] للرسو والصعود");
                 }
             }
             else if (!string.IsNullOrEmpty(revealedPlanetId))
             {
-                nextDestination = TLocal(
-                    $"{revealedNamePt} — Liberado no Atlas Estelar",
-                    $"{revealedNameEn} — Unlocked in the Star Atlas");
+                nextDestination = PickCosmic7Lang(
+                    activeLang,
+                    $"{revealedLocalized} — Liberado no Atlas Estelar",
+                    $"{revealedLocalized} — Libertado no Atlas Estelar",
+                    $"{revealedLocalized} — Unlocked in the Star Atlas",
+                    $"{revealedLocalized} — Débloqué dans l'Atlas Stellaire",
+                    $"{revealedLocalized} — Im Sternenatlas freigeschaltet",
+                    $"{revealedLocalized} — 已在星图中解锁",
+                    $"{revealedLocalized} — تم فتحه في الأطلس النجمي");
             }
             else
             {
-                nextDestination = TLocal(
+                nextDestination = PickCosmic7Lang(
+                    activeLang,
                     "Campanha Cósmica — Patrulha livre e Hangar da Nave-Mãe",
-                    "Cosmic Campaign — Free patrol and MotherShip Hangar");
+                    "Campanha Cósmica — Patrulha livre e Hangar da Nave-Mãe",
+                    "Cosmic Campaign — Free patrol and MotherShip Hangar",
+                    "Campagne Cosmique — Patrouille libre et Hangar du Vaisseau-Mère",
+                    "Kosmische Kampagne — Freie Patrouille und Mutterschiff-Hangar",
+                    "星际战役 — 自由巡逻与母舰机库",
+                    "الحملة الكونية — دورية حرة وحظيرة السفينة الأم");
             }
 
+            string localizedTitle = CosmicStoryCampaignCatalog.GetActTitle(act, activeLang);
             string statusSummary = !string.IsNullOrEmpty(completion.SummaryMessage)
                 ? completion.SummaryMessage
                 : (isVictory
-                    ? TLocal(act.VictoryRadioPt, act.VictoryRadioEn)
-                    : TLocal("Missão interrompida — reagrupe na Nave-Mãe.", "Mission failed — regroup at the MotherShip."));
+                    ? $"{localizedTitle} — {LocalizationCatalog.T(act.VictoryRadioPt, act.VictoryRadioEn, activeLang)}"
+                    : PickCosmic7Lang(
+                        activeLang,
+                        "Missão interrompida — reagrupe na Nave-Mãe.",
+                        "Missão interrompida — reagrupe na Nave-Mãe.",
+                        "Mission failed — regroup at the MotherShip.",
+                        "Mission échouée — regroupez-vous au Vaisseau-Mère.",
+                        "Mission fehlgeschlagen — sammle dich beim Mutterschiff.",
+                        "任务中断 — 请返回母舰重整。",
+                        "توقفت المهمة — أعد التجمع عند السفينة الأم."));
 
             return new CosmicMissionCompletionEvent
             {
                 ActId = act.ActId,
                 ActNumber = act.ActNumber,
-                CodeLabel = act.CodeLabel,
+                CodeLabel = CosmicStoryCampaignCatalog.GetActCodeLabel(act, activeLang),
                 IsVictory = isVictory,
                 FirstTimeClear = isVictory && completion.FirstTimeClear,
                 PlayerKills = Math.Max(0, CosmicStoryPlayerKills),
@@ -1392,20 +1580,20 @@ namespace PlanetDiscover.Presentation
             string revealedNameEn,
             string message)
         {
-            bool pt = IsPortugueseLanguage();
+            GameLanguage activeLang = GameSettingsManager.CurrentLanguage;
             return new CosmicActCompletionSummary
             {
                 ActId = act.ActId,
                 ActNumber = act.ActNumber,
-                CodeLabel = act.CodeLabel,
+                CodeLabel = CosmicStoryCampaignCatalog.GetActCodeLabel(act, activeLang),
                 TitlePt = act.TitlePt,
                 TitleEn = act.TitleEn,
                 Victory = isVictory,
                 RevealedPlanetId = revealedPlanetId,
                 RevealedPlanetNamePt = revealedNamePt,
                 RevealedPlanetNameEn = revealedNameEn,
-                MechanicBadge = CosmicActMechanicsRules.GetBadgeLabel(act.ActId, pt),
-                MechanicSummary = CosmicActMechanicsRules.GetMechanicSummary(act.ActId, pt),
+                MechanicBadge = CosmicActMechanicsRules.GetBadgeLabel(act.ActId, activeLang),
+                MechanicSummary = CosmicActMechanicsRules.GetMechanicSummary(act.ActId, activeLang),
                 PlayerKills = totalKills,
                 ObjectiveIntegrity01 = Mathf.Clamp01(integrity01),
                 DurationSeconds = Mathf.Max(0f, durationSeconds),
@@ -1425,6 +1613,10 @@ namespace PlanetDiscover.Presentation
             _act1VictoryFinishedEmitted = false;
             ReleaseAct1SettleInvulnerability();
 
+            int totalKills = Math.Max(CosmicStoryEnemiesDestroyed, CosmicStoryPlayerKills);
+            float integrity01 = GetCurrentCosmicStoryIntegrity01(isVictory: true);
+            float duration = GetCurrentCosmicStoryDurationSeconds();
+
             // Encerra inimigos remanescentes com explosões/dobra para limpar o perímetro da Nave-Mãe
             if (_fleetEngine != null)
             {
@@ -1441,10 +1633,6 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            int totalKills = Math.Max(CosmicStoryEnemiesDestroyed, CosmicStoryPlayerKills);
-            float integrity01 = GetCurrentCosmicStoryIntegrity01(isVictory: true);
-            float duration = GetCurrentCosmicStoryDurationSeconds();
-
             LastCosmicStoryCompletion = _session != null
                 ? _session.CompleteCosmicStoryAct(
                     act.ActId,
@@ -1460,11 +1648,6 @@ namespace PlanetDiscover.Presentation
                     ActId = act.ActId,
                     SummaryMessage = TLocal(act.VictoryRadioPt, act.VictoryRadioEn)
                 };
-
-            bool actCompleted = LastCosmicStoryCompletion.Ok
-                || (_session?.CosmicStory != null && _session.CosmicStory.IsActCompleted(act.ActId));
-            if (actCompleted)
-                _session?.Journey?.CompleteCosmicAct01AndRevealMotherShip();
 
             string revealedPlanetId = PlanetDiscover.Core.Story.PlayerJourneyProgressState.GetRevealedPlanetIdForCosmicAct(act.ActId);
             string revealedNamePt = string.IsNullOrEmpty(revealedPlanetId) ? "" : PlanetDiscover.Core.Story.PlayerJourneyProgressState.GetBodyDisplayNamePt(revealedPlanetId);
@@ -1660,6 +1843,8 @@ namespace PlanetDiscover.Presentation
             _act1WaitingForModal = false;
             _act1CameraSettleTimer = -1f;
             ReleaseAct1SettleInvulnerability();
+            if (_session?.CosmicStory != null)
+                _session.CosmicStory.ActiveActId = "";
 
             int totalKills = Math.Max(CosmicStoryEnemiesDestroyed, CosmicStoryPlayerKills);
             float integrity01 = GetCurrentCosmicStoryIntegrity01(isVictory: false);
@@ -1714,7 +1899,7 @@ namespace PlanetDiscover.Presentation
             int aliveAllied = 0;
             int aliveHostile = 0;
             var agents = _fleetEngine.CurrentAgents;
-            if (agents == null || CombatState == null) return;
+            if (agents == null) return;
             int count = Mathf.Min(_fleetEngine.AgentCount, agents.Length);
             for (int i = 0; i < count; i++)
             {
@@ -1723,7 +1908,8 @@ namespace PlanetDiscover.Presentation
                 else aliveHostile++;
             }
 
-            CosmicStoryTeamAnuAlive = (CombatState.CurrentHullHp > 0.5f ? 1 : 0) + aliveAllied;
+            int playerAlive = (CombatState != null && CombatState.CurrentHullHp > 0.5f) ? 1 : 0;
+            CosmicStoryTeamAnuAlive = playerAlive + aliveAllied;
             CosmicStoryTeamArchonAlive = aliveHostile;
         }
 
@@ -1734,6 +1920,8 @@ namespace PlanetDiscover.Presentation
 
             if (RadioDisplayTimer > 0f)
                 RadioDisplayTimer = Mathf.Max(0f, RadioDisplayTimer - dt);
+            if (_mothershipWarningSfxCooldown > 0f)
+                _mothershipWarningSfxCooldown = Mathf.Max(0f, _mothershipWarningSfxCooldown - dt);
 
             if (!IsCosmicStoryBattleActive || ActiveCosmicStoryAct == null || _fleetEngine == null)
                 return;
@@ -1741,7 +1929,11 @@ namespace PlanetDiscover.Presentation
             bool isMsDefense = IsMothershipDefenseMissionActive;
             bool isAct1 = string.Equals(ActiveCosmicStoryAct.ActId, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase);
             if (isMsDefense)
+            {
+                if (!isAct1 && TryGetLiveProtectedObjectiveAnchorLocal(out Vector3 liveAnchor))
+                    _fleetEngine.SetDynamicObjectiveAnchor(new CosmicVec3(liveAnchor.x, liveAnchor.y, liveAnchor.z), DynamicProtectedObjectiveRadiusMeters);
                 TickMothershipDefenseVisualsAndCounterAttack(dt);
+            }
 
             // Durante a introdução / cutscenes do Ato 1, não avalia derrota/vitória ainda, mas mantém contadores ao vivo sincronizados
             if (IsCosmicAct1IntroPaused || IsAct1CutscenePlaying)
@@ -1757,8 +1949,11 @@ namespace PlanetDiscover.Presentation
 
             int aliveHostile = _fleetEngine.AliveHostileCount;
 
-            if (aliveHostile < _storyLastAliveHostiles)
-                CosmicStoryEnemiesDestroyed += (_storyLastAliveHostiles - aliveHostile);
+            // Contagem monotônica baseada em total spawnado - vivos atuais (+ incremento direto nos death sites)
+            // evita perda de baixas quando um enxame nasce no mesmo tick em que inimigos morrem!
+            int destroyedFromTotal = Math.Max(0, _storyTotalHostilesSpawned - aliveHostile);
+            if (destroyedFromTotal > CosmicStoryEnemiesDestroyed)
+                CosmicStoryEnemiesDestroyed = destroyedFromTotal;
             _storyLastAliveHostiles = aliveHostile;
 
             SyncCosmicStoryTeamCountsFromLiveFleet();
@@ -1808,7 +2003,7 @@ namespace PlanetDiscover.Presentation
                     EmitCosmicActDefeatSummary(ActiveCosmicStoryAct, defeatMsg);
                     return;
                 }
-                if (CombatState.CurrentHullHp <= 0.1f)
+                if (CombatState != null && CombatState.CurrentHullHp <= 0.1f)
                 {
                     CosmicStoryBattleResolved = true;
                     CosmicStoryVictory = false;
@@ -1877,6 +2072,9 @@ namespace PlanetDiscover.Presentation
             _cosmicStoryElapsedSeconds = 0f;
             _cosmicMechStartElapsed = 0f;
             _act1CameraSettleTimer = -1f;
+            _mothershipWarningSfxCooldown = 0f;
+            _storyTotalHostilesSpawned = 0;
+            _storyArkAgentIndex = -1;
             CosmicStoryVictory = false;
             CosmicStoryCurrentWave = 0;
             CosmicStoryTeamAnuAlive = 0;
@@ -1887,7 +2085,11 @@ namespace PlanetDiscover.Presentation
             MothershipDefenseShield = 0f;
             LastCosmicMissionCompletionEvent = null;
             LastCompletedCosmicActSummary = null;
+            if (_session?.CosmicStory != null)
+                _session.CosmicStory.ActiveActId = "";
             ReleaseAct1SettleInvulnerability();
+            ResetMothershipDefenseState();
+            _fleetEngine?.ClearDynamicObjectiveAnchor();
             _act1IntroOverlay?.HideAll();
             CleanupWarpMaterializations();
             ClearCosmicActMechanics();

@@ -31,11 +31,16 @@ namespace PlanetDiscover.Presentation
         {
             public BlackHolePhysicsBody Body;
             public Transform Root;
+            public Transform SpinPivot;
             public Transform EventHorizonSphere;
             public Transform LensingBillboard;
             public Transform EquatorialDisk;
             public Transform InnerTiltedDisk;
             public Transform MagnetoCage;
+            public Material EventHorizonMat;
+            public Material LensingBillboardMat;
+            public Material EquatorialDiskMat;
+            public Material InnerTiltedDiskMat;
             public LineRenderer CaptureRing;
             public float BaseCaptureRingAlpha;
         }
@@ -479,11 +484,16 @@ namespace PlanetDiscover.Presentation
                 {
                     Body = bh,
                     Root = rootGo.transform,
+                    SpinPivot = spinPivot,
                     EventHorizonSphere = coreGo.transform,
                     LensingBillboard = lensGo.transform,
                     EquatorialDisk = diskGo.transform,
                     InnerTiltedDisk = innerDiskGo.transform,
                     MagnetoCage = cageTr,
+                    EventHorizonMat = coreMat,
+                    LensingBillboardMat = lensMat,
+                    EquatorialDiskMat = diskMat,
+                    InnerTiltedDiskMat = innerDiskMat,
                     CaptureRing = capLr,
                     BaseCaptureRingAlpha = 0.38f
                 });
@@ -508,6 +518,9 @@ namespace PlanetDiscover.Presentation
 
             // Animação 6-DOF dos 4 Buracos Negros AAA
             Camera cam = _flightCamera != null ? _flightCamera : Camera.main;
+            Vector4 camWorldVec = cam != null
+                ? new Vector4(cam.transform.position.x, cam.transform.position.y, cam.transform.position.z, 1f)
+                : Vector4.zero;
             float now = Time.time;
 
             for (int i = 0; i < _blackHoleVisuals.Count; i++)
@@ -524,6 +537,14 @@ namespace PlanetDiscover.Presentation
                     e.InnerTiltedDisk.Rotate(Vector3.up, -38f * dt, Space.Self);
                 if (e.MagnetoCage != null)
                     e.MagnetoCage.Rotate(Vector3.up, 28f * dt, Space.Self);
+
+                // Sync Kerr spin axis and optional camera-relative uniforms defensively
+                Vector3 spinAxisWs = e.SpinPivot != null ? e.SpinPivot.up.normalized : Vector3.up;
+                Vector4 spinAxisVec = new Vector4(spinAxisWs.x, spinAxisWs.y, spinAxisWs.z, 1f);
+                SyncBlackHoleShaderUniforms(e.EventHorizonMat, spinAxisVec, camWorldVec);
+                SyncBlackHoleShaderUniforms(e.EquatorialDiskMat, spinAxisVec, camWorldVec);
+                SyncBlackHoleShaderUniforms(e.InnerTiltedDiskMat, spinAxisVec, camWorldVec);
+                SyncBlackHoleShaderUniforms(e.LensingBillboardMat, spinAxisVec, camWorldVec);
 
                 // Billboard de lente gravitacional sempre orientado à câmera (efeito Gargantua em 360° 6-DOF!)
                 if (e.LensingBillboard != null && cam != null)
@@ -547,6 +568,13 @@ namespace PlanetDiscover.Presentation
                     e.CaptureRing.endColor = c;
                 }
             }
+        }
+
+        private static void SyncBlackHoleShaderUniforms(Material mat, Vector4 spinAxisVec, Vector4 camWorldVec)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_SpinAxisWS")) mat.SetVector("_SpinAxisWS", spinAxisVec);
+            if (camWorldVec.w > 0.5f && mat.HasProperty("_CameraWorldPos")) mat.SetVector("_CameraWorldPos", camWorldVec);
         }
 
         private void ComputeBlackHoleAndMagneticCameraFeel(out float extraFov, out float tremor)
@@ -573,19 +601,22 @@ namespace PlanetDiscover.Presentation
         private void HandleBlackHoleHorizonCrush(BlackHoleHorizonCrushEvent evt)
         {
             if (!IsActive || PhysicsWorld == null) return;
-            if (CombatState.IsDamageImmune || InvulnerabilityGuard.IsInvulnerable) return; // nave em ruptura/reconstrução ou invulnerável: sem dano nem nova explosão
+            if (CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive || InvulnerabilityGuard.IsInvulnerable) return; // nave em ruptura/reconstrução, fase invulnerável ou invulnerável: sem dano nem nova explosão
 
             SyncMothershipStatsToPhysics(refillVitals: false);
-            float rawTidalDamage = (CurrentStats.MaxShieldHp + CurrentStats.MaxHullHp) * Mathf.Clamp(evt.TidalDamageRatio, 0.15f, 0.65f);
+            float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
+            float rawTidalDamage = (CurrentStats.MaxShieldHp + CurrentStats.MaxHullHp) * Mathf.Clamp(evt.TidalDamageRatio, 0.15f, 0.65f) * dmgReduction;
             bool emergency = CombatState.ApplyIncomingDamage(rawTidalDamage, CurrentStats, out float applied);
 
             TotalBlackHoleHorizonCrushes++;
             BlackHoleHorizonFlashTimer = 1.15f;
-            NotifyShieldImpactPulse(0.95f, heavyImpact: true);
+            Vector3 shipPos = _shipRoot != null ? _shipRoot.transform.position : SpaceOriginOffset;
+            Vector3 bhHitPos = evt.BlackHole != null
+                ? shipPos + (SpaceOriginOffset + ToV3(evt.BlackHole.Position) - shipPos).normalized * 4.5f
+                : shipPos;
+            NotifyShieldImpactPulse(0.95f, heavyImpact: true, hitWorldPos: bhHitPos);
             _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.85f);
             _cameraShakePower = Mathf.Max(_cameraShakePower, 0.88f);
-
-            Vector3 shipPos = _shipRoot != null ? _shipRoot.transform.position : SpaceOriginOffset;
             SpawnStarFlash(shipPos, new Color(0.86f, 0.36f, 1.00f), 8.5f, 0.45f, lightIntensity: 11f);
             SpawnSpaceShockwaveRing(shipPos, Quaternion.identity, new Color(1.00f, 0.24f, 0.48f), 1.5f, 18f, 0.58f);
             SpawnSparkBurst(shipPos, new Color(0.82f, 0.34f, 1.00f), 58, speed: 34f);

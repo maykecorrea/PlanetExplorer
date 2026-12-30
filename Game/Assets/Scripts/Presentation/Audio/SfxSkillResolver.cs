@@ -62,6 +62,8 @@ namespace PlanetDiscover.Presentation.Audio
                 return csk.Element;
             if (IsVoidSpecterBoltTag(skillId, out _))
                 return ElementType.Dark;
+            if (AetherChroniclesCatalog.TryFindSkillEntry(skillId, out var aetherSk) && aetherSk != null)
+                return aetherSk.Element;
             return ElementType.Physical;
         }
 
@@ -76,6 +78,8 @@ namespace PlanetDiscover.Presentation.Audio
             }
             if (IsVoidSpecterBoltTag(skillId, out _))
                 return "skills/cast_dark";
+            if (AetherChroniclesCatalog.TryFindSkillEntry(skillId, out var aetherSk) && aetherSk != null)
+                return "skills/" + SfxLibrary.CastName(aetherSk.Element);
             return "skills/" + SfxLibrary.CastName(ElementType.Physical);
         }
 
@@ -198,6 +202,8 @@ namespace PlanetDiscover.Presentation.Audio
             // e referências ao Espectro/Caminho do Vazio ou invocação ("vazio") fora de erro real de slot/inventário vazio.
             string errScan = (" " + m)
                 .Replace("desbloque", " ")
+                .Replace("fonte de silêncio", " ")
+                .Replace("fonte de silencio", " ")
                 .Replace("espectros do vazio", " ")
                 .Replace("espectro do vazio", " ")
                 .Replace(" do vazio", " ")
@@ -210,14 +216,16 @@ namespace PlanetDiscover.Presentation.Audio
                 .Replace(" vazio transcendental", " ");
             if (!errScan.Contains("sobrecarga crít") && !errScan.Contains("sobrecarga crit"))
                 errScan = errScan.Replace("sobrecarga", " ");
+            if (m.Contains("não conclu") || m.Contains("nao conclu"))
+                return "error";
+            if ((m.Contains("missão") || m.Contains("missao") || m.Contains("quest")) && m.Contains("conclu"))
+                return "quest_complete";
             bool hasEmptyVazio = errScan.Contains("vazio")
                 && (!m.Contains("invocad") || errScan.Contains("slot vazio") || errScan.Contains("inventário vazio") || errScan.Contains("inventario vazio"));
             if (m.Contains("insuficiente") || m.Contains("sem alvo") || hasEmptyVazio || m.Contains("libera no")
                 || errScan.Contains("bloque") || m.Contains("não pode") || m.Contains("nao pode") || errScan.Contains("recarga")
-                || m.Contains("silenc") || m.Contains("falh") || m.StartsWith("erro") || m.Contains(" erro")) // palavra "erro": "derrotado" contém "erro"
+                || errScan.Contains("silenc") || m.Contains("falh") || m.StartsWith("erro") || m.Contains(" erro")) // palavra "erro": "derrotado" contém "erro"
                 return "error";
-            if ((m.Contains("missão") || m.Contains("missao") || m.Contains("quest")) && m.Contains("conclu"))
-                return "quest_complete";
             return "notification";
         }
     }

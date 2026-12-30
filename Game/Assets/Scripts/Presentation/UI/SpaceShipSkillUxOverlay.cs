@@ -319,9 +319,14 @@ namespace PlanetDiscover.Presentation.UI
         private Label _shipCallsignLbl;
         private Label _shipNameLbl;
         private Label _fleetCountPill;
+        private Button _warpMiniBtn;
+        private Button _storyMiniBtn;
         private VisualElement _skillsRow;
         private readonly List<SlotUi> _slots = new List<SlotUi>(6);
         private string _renderedShipId = "";
+        private GameLanguage _renderedLang = GameLanguage.BR;
+        private bool _renderedLangInitialized;
+        private float _lastUxBannerTop = -1f;
 
         private VisualElement _tooltipCard;
         private Label _ttTitle;
@@ -430,14 +435,14 @@ namespace PlanetDiscover.Presentation.UI
             _root.Add(stage);
         }
 
-        /// <summary>Sistema clássico de 7 armas da Nave-Mãe ANU (SpaceFlightHudOverlay) é o HUD oficial; mantém o dock flutuante oculto.</summary>
-        public const bool ShowFloatingUniqueSkillDock = false;
+        /// <summary>Dock flutuante de 2 a 6 habilidades únicas da nave pilotada acima da barra central de vitais.</summary>
+        public const bool ShowFloatingUniqueSkillDock = true;
 
         private void BuildDynamicUniqueSkillDock()
         {
             _dockWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             _dockWrap.AddToClassList("armada-dock-wrap");
-            _dockWrap.style.bottom = 226;
+            _dockWrap.style.bottom = 198;
             if (!ShowFloatingUniqueSkillDock)
                 _dockWrap.style.display = DisplayStyle.None;
 
@@ -468,27 +473,27 @@ namespace PlanetDiscover.Presentation.UI
             _fleetCountPill = new Label(LocalizationCatalog.T("FROTA ANU: 0", "ANU FLEET: 0", GameSettingsManager.CurrentLanguage));
             _fleetCountPill.AddToClassList("armada-fleet-pill");
 
-            var warpMini = new Button(() =>
+            _warpMiniBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
                 _flightCtrl?.TriggerShipSkill(MothershipSkillId.QuantumWarp);
             }) { text = LocalizationCatalog.T("[TAB] DOBRA", "[TAB] WARP", GameSettingsManager.CurrentLanguage) };
-            warpMini.AddToClassList("armada-mini-btn");
+            _warpMiniBtn.AddToClassList("armada-mini-btn");
 
-            var storyMini = new Button(() =>
+            _storyMiniBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
                 _onOpenCosmicStory?.Invoke();
             });
-            storyMini.AddToClassList("armada-mini-btn");
-            CosmicUi.SetButtonIconAndText(storyMini, "Textures/UI/SpaceCombat/Icons/icon_space_mission_bounty",
+            _storyMiniBtn.AddToClassList("armada-mini-btn");
+            CosmicUi.SetButtonIconAndText(_storyMiniBtn, "Textures/UI/SpaceCombat/Icons/icon_space_mission_bounty",
                 LocalizationCatalog.T("[K] HISTÓRIA CÓSMICA", "[K] COSMIC STORY", GameSettingsManager.CurrentLanguage), 13f, 4f);
 
             strip.Add(_shipCallsignLbl);
             strip.Add(_shipNameLbl);
             strip.Add(_fleetCountPill);
-            strip.Add(warpMini);
-            strip.Add(storyMini);
+            strip.Add(_warpMiniBtn);
+            strip.Add(_storyMiniBtn);
             _dockWrap.Add(strip);
 
             _skillsRow = new VisualElement { pickingMode = PickingMode.Position };
@@ -674,7 +679,7 @@ namespace PlanetDiscover.Presentation.UI
             _radioPortraitImg.style.borderBottomColor = new Color(0.95f, 0.80f, 0.36f, 0.82f);
             _radioPortraitImg.style.borderLeftColor = new Color(0.95f, 0.80f, 0.36f, 0.82f);
             _radioPortraitImg.style.borderRightColor = new Color(0.95f, 0.80f, 0.36f, 0.82f);
-            _radioPortraitImg.style.backgroundColor = new Color(0.03f, 0.07f, 0.16f, 0.94f);
+            _radioPortraitImg.style.backgroundColor = new Color(0.035f, 0.035f, 0.035f, 0.94f);
             _radioPortraitImg.style.display = DisplayStyle.None;
 
             var radioTextCol = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -754,7 +759,7 @@ namespace PlanetDiscover.Presentation.UI
                 _resultDismissed = true;
                 _resultBackdrop.style.display = DisplayStyle.None;
                 if (IsAct1DockVictory())
-                    _flightCtrl.DockAndBoardMotherShipNow();
+                    _flightCtrl?.DockAndBoardMotherShipNow();
                 else
                     _onOpenCosmicStory?.Invoke();
             });
@@ -790,15 +795,29 @@ namespace PlanetDiscover.Presentation.UI
             if (_skillsRow == null) return;
             var ship = _session != null ? _session.GetActivePilotShip() : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
             string shipId = ship != null ? ship.ShipId : PlayableShipCatalog.DefaultShipId;
-            if (!force && string.Equals(_renderedShipId, shipId, StringComparison.OrdinalIgnoreCase))
+            var lang = GameSettingsManager.CurrentLanguage;
+            if (!force
+                && _renderedLangInitialized
+                && _renderedLang == lang
+                && string.Equals(_renderedShipId, shipId, StringComparison.OrdinalIgnoreCase))
                 return;
 
             _renderedShipId = shipId;
+            _renderedLang = lang;
+            _renderedLangInitialized = true;
             _skillsRow.Clear();
             _slots.Clear();
 
-            var lang = GameSettingsManager.CurrentLanguage;
             bool en = LocalizationCatalog.IsEnglishLike(lang);
+            if (_uxKicker != null)
+                _uxKicker.text = LocalizationCatalog.T("HABILIDADE ÚNICA", "UNIQUE SKILL", lang);
+            if (_warpMiniBtn != null)
+                _warpMiniBtn.text = LocalizationCatalog.T("[TAB] DOBRA", "[TAB] WARP", lang);
+            if (_storyMiniBtn != null)
+            {
+                CosmicUi.SetButtonIconAndText(_storyMiniBtn, "Textures/UI/SpaceCombat/Icons/icon_space_mission_bounty",
+                    LocalizationCatalog.T("[K] HISTÓRIA CÓSMICA", "[K] COSMIC STORY", lang), 13f, 4f);
+            }
             if (ship != null)
             {
                 _shipCallsignLbl.text = ship.Callsign;
@@ -960,6 +979,17 @@ namespace PlanetDiscover.Presentation.UI
                 _uxCanvas.MarkDirtyRepaint();
 
                 _uxBanner.style.display = DisplayStyle.Flex;
+                float bannerTop = 278f;
+                if (_root != null && _storyHudWrap != null && _storyHudWrap.style.display != DisplayStyle.None && !float.IsNaN(_storyHudWrap.worldBound.height) && _storyHudWrap.worldBound.height > 10f)
+                {
+                    float rootTop = float.IsNaN(_root.worldBound.yMin) ? 0f : _root.worldBound.yMin;
+                    bannerTop = Mathf.Max(bannerTop, (_storyHudWrap.worldBound.yMax - rootTop) + 8f);
+                }
+                if (Mathf.Abs(bannerTop - _lastUxBannerTop) > 0.5f)
+                {
+                    _lastUxBannerTop = bannerTop;
+                    _uxBanner.style.top = bannerTop;
+                }
                 _uxBanner.style.borderTopColor = pCol;
                 _uxBanner.style.borderBottomColor = pCol;
                 _uxBanner.style.borderLeftColor = pCol;
@@ -1227,6 +1257,13 @@ namespace PlanetDiscover.Presentation.UI
             }
             _slots.Clear();
             _renderedShipId = "";
+            _renderedLangInitialized = false;
+            _lastUxBannerTop = -1f;
+            _flightCtrl = null;
+            _session = null;
+            _onOpenCosmicStory = null;
+            _warpMiniBtn = null;
+            _storyMiniBtn = null;
             _radioPortraitImg = null;
             _captainBustTex = null;
             _captainBustLoadTried = false;

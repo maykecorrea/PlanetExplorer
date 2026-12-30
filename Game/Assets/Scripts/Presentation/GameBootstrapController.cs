@@ -1107,13 +1107,13 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (Session.CurrentMode == GameModeState.SpaceFlight3D)
                 {
-                    if (_spaceFlightWorld != null &&
-                        _spaceFlightWorld.CurrentTargetLock.HasTarget &&
-                        _spaceFlightWorld.CurrentTargetLock.DistanceMeters <= 220f)
+                    if (_spaceFlightWorld != null && _spaceFlightWorld.IsInSpaceBossCombat)
                     {
-                        targetTrack = _spaceFlightWorld.CurrentTargetLock.IsBoss
-                            ? GameBgmTrack.BossBattle
-                            : GameBgmTrack.SpaceCombat;
+                        targetTrack = GameBgmTrack.BossBattle;
+                    }
+                    else if (_spaceFlightWorld != null && _spaceFlightWorld.IsInSpaceCombat)
+                    {
+                        targetTrack = GameBgmTrack.SpaceCombat;
                     }
                     else
                     {

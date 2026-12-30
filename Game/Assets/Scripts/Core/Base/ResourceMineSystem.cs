@@ -184,7 +184,13 @@ namespace PlanetDiscover.Core.Base
                 case PlanetResourceType.OrganicMatter: OrganicMatter -= amount; break;
                 case PlanetResourceType.Minerals: Minerals -= amount; break;
             }
-            inv?.RemoveItem(GetResourceItemId(type), amount);
+            if (inv != null)
+            {
+                string itemId = GetResourceItemId(type);
+                int takeFromInv = Math.Min(Math.Max(0, inv.GetCount(itemId)), amount);
+                if (takeFromInv > 0)
+                    inv.RemoveItem(itemId, takeFromInv);
+            }
             return true;
         }
 

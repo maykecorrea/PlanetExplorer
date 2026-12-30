@@ -163,6 +163,38 @@ namespace PlanetDiscover.Core.Cosmos
         public const int NormalSpawnCount = 4;
         public const int EliteSpawnCount = 3;
         public const int ApexBossSpawnCount = 2;
+        public const float MaxLevelStatScale = 1.38f;
+
+        /// <summary>
+        /// Escala linear de atributos por nivel (1.00x em MinLevel ate 1.38x em MaxLevel),
+        /// alinhada ao escalonamento de MaxHp e MaxBioShield em runtime.
+        /// </summary>
+        public static float ComputeLevelStatScale(SpaceMonsterSpeciesDef def, int level)
+        {
+            if (def == null || def.MaxLevel <= def.MinLevel) return 1f;
+            float ratio = (level - def.MinLevel) / (float)(def.MaxLevel - def.MinLevel);
+            if (ratio < 0f) ratio = 0f;
+            else if (ratio > 1f) ratio = 1f;
+            return 1f + (MaxLevelStatScale - 1f) * ratio;
+        }
+
+        /// <summary>
+        /// Retorna a Defesa escalada pelo nivel do monstro preservando Defense como valor base em MinLevel.
+        /// </summary>
+        public static float ComputeScaledDefense(SpaceMonsterSpeciesDef def, int level)
+        {
+            if (def == null || def.Defense <= 0f) return 0f;
+            return def.Defense * ComputeLevelStatScale(def, level);
+        }
+
+        /// <summary>
+        /// Retorna a regeneracao de bioescudo (por seg) escalada pelo nivel, acompanhando MaxBioShield.
+        /// </summary>
+        public static float ComputeScaledShieldRegen(SpaceMonsterSpeciesDef def, int level)
+        {
+            if (def == null || def.ShieldRegenPerSec <= 0f) return 0f;
+            return def.ShieldRegenPerSec * ComputeLevelStatScale(def, level);
+        }
 
         private static readonly List<SpaceMonsterSpeciesDef> _species = new List<SpaceMonsterSpeciesDef>(11);
         private static readonly List<SpaceMonsterSkillDef> _skills = new List<SpaceMonsterSkillDef>(33);
@@ -409,8 +441,8 @@ namespace PlanetDiscover.Core.Cosmos
                 BuildSkill("sm_space_cephalopod", 2, "Turbilhao do Kraken Cosmico", "Cosmic Kraken Maelstrom",
                     "Vortice colossal esmaga escudos e trinca a blindagem em grande area.",
                     "Colossal whirlpool nova crushes shields and sunders hull plating.",
-                    "Mantenha distancia acima de 440m durante a canalizacao.",
-                    "Stay outside 440m while the maelstrom ring charges.",
+                    "Mantenha distancia acima de 530m durante a canalizacao.",
+                    "Stay outside 530m while the maelstrom ring charges.",
                     SpaceMonsterSkillUxArchetype.KrakenInk, SpaceMonsterSkillDelivery.ShockwaveNova,
                     SpaceMonsterStatusEffect.ArmorSunder, 1.85f, 16.0f, 460f, 2.50f, 0.45f, 5.5f, true, "#38B6FF", "#6F2BFF")
             );
@@ -442,8 +474,8 @@ namespace PlanetDiscover.Core.Cosmos
                     SpaceMonsterSkillUxArchetype.CelestialFeather, SpaceMonsterSkillDelivery.HomingBarrage,
                     SpaceMonsterStatusEffect.None, 0.90f, 6.5f, 640f, 1.40f, 0.25f, 0f, false, "#7B61FF", "#2AF598"),
                 BuildSkill("sm_celestial_bird", 1, "Vendaval de Vento Solar", "Solar Wind Gale",
-                    "Onda alada repele a nave violentamente para fora da trajetoria.",
-                    "Sweeping wing gale violently knocks the ship off course.",
+                    "Pulso sonoro alado repele a nave instantaneamente para fora da trajetoria.",
+                    "Instant wing sonic pulse knocks the ship radially off course.",
                     "Compense com freio inercial e estabilizador de voo.",
                     "Counteract with inertial braking and flight assist stabilization.",
                     SpaceMonsterSkillUxArchetype.CelestialFeather, SpaceMonsterSkillDelivery.ShockwaveNova,
@@ -519,8 +551,8 @@ namespace PlanetDiscover.Core.Cosmos
                 habPt: "Migra majestosamente em grandes arcos entre 5.200m e 11.400m.",
                 habEn: "Migrates majestically in sweeping arcs between 5,200m and 11,400m.",
                 BuildSkill("sm_whale_veil", 0, "Canto Harmonico do Veu", "Harmonic Veil Song",
-                    "Ondas sonoras cristalinas empurram naves proximas para longe.",
-                    "Crystalline resonance waves hurl nearby ships away.",
+                    "Pulso sonoro cristalino repele naves proximas com impulso imediato.",
+                    "Instant crystalline sonic pulse hurls nearby ships outward.",
                     "Reaproxime em diagonal logo apos o pulso passar.",
                     "Cut back in diagonally right after the resonance wave passes.",
                     SpaceMonsterSkillUxArchetype.VeilAurora, SpaceMonsterSkillDelivery.ShockwaveNova,
@@ -533,10 +565,10 @@ namespace PlanetDiscover.Core.Cosmos
                     SpaceMonsterSkillUxArchetype.VeilAurora, SpaceMonsterSkillDelivery.ShieldRegenSpores,
                     SpaceMonsterStatusEffect.BarrierRegen, 1.40f, 14.0f, 700f, 0.85f, 0.00f, 6.0f, false, "#45F3FF", "#FF8F70"),
                 BuildSkill("sm_whale_veil", 2, "Aurora do Veu Infinito", "Infinite Veil Aurora",
-                    "Aurora prismatica de vasto alcance que distorce o tempo de resposta.",
-                    "Prismatic aurora wave distorting response timing and ship systems.",
-                    "Aumente a distancia alem de 600m durante o canto final.",
-                    "Climb past 600m radius during the final aurora swell.",
+                    "Aurora prismatica de vasto alcance que freia fortemente a velocidade da nave.",
+                    "Prismatic aurora wave applying heavy velocity drag across a wide radius.",
+                    "Aumente a distancia alem de 705m durante o canto final.",
+                    "Climb past 705m radius during the final aurora swell.",
                     SpaceMonsterSkillUxArchetype.VeilAurora, SpaceMonsterSkillDelivery.ShockwaveNova,
                     SpaceMonsterStatusEffect.ChronoDistort, 2.05f, 18.0f, 610f, 2.65f, 0.50f, 5.0f, true, "#45F3FF", "#FF8F70")
             );
@@ -575,8 +607,8 @@ namespace PlanetDiscover.Core.Cosmos
                     SpaceMonsterSkillUxArchetype.HyperboreanCryo, SpaceMonsterSkillDelivery.InkCloudZone,
                     SpaceMonsterStatusEffect.Slow, 1.35f, 11.5f, 590f, 1.50f, 0.35f, 5.0f, false, "#8EE8FF", "#2E5BFF"),
                 BuildSkill("sm_leviathan_evo", 2, "Sopro Hiperboreo do Leviata", "Hyperborean Leviathan Breath",
-                    "Raio criogenico massivo que distorce o tempo e atravessa escudos.",
-                    "Massive cryo-plasma beam distorting time and piercing shields.",
+                    "Raio criogenico massivo que freia fortemente a nave e atravessa escudos.",
+                    "Massive cryo-plasma beam heavily damping ship velocity and piercing shields.",
                     "Mergulhe para os flancos antes da ignicao do feixe.",
                     "Dive cleanly to the flanks before the beam ignites.",
                     SpaceMonsterSkillUxArchetype.HyperboreanCryo, SpaceMonsterSkillDelivery.SweepingBeam,
@@ -701,8 +733,8 @@ namespace PlanetDiscover.Core.Cosmos
                     SpaceMonsterSkillUxArchetype.VoidHierophantSixSeals, SpaceMonsterSkillDelivery.GravityTether,
                     SpaceMonsterStatusEffect.ShieldDrain, 1.50f, 12.5f, 800f, 1.95f, 0.65f, 4.5f, false, "#B44CFF", "#00E5FF"),
                 BuildSkill("sm_void_hierophant", 2, "Decreto do Abismo Absoluto", "Absolute Abyss Decree",
-                    "O eclipse sagrado de seis selos converge em descarga crono-letal.",
-                    "Six-seal sacred eclipse fires a devastating chrono-distorting decree.",
+                    "O eclipse sagrado de seis selos converge em descarga que freia fortemente a nave.",
+                    "Six-seal sacred eclipse fires a devastating volley with heavy velocity drag.",
                     "Afaste-se da zona central antes da convergencia final.",
                     "Clear the central firing corridor before final convergence.",
                     SpaceMonsterSkillUxArchetype.VoidHierophantSixSeals, SpaceMonsterSkillDelivery.SixSealVolley,
@@ -736,17 +768,17 @@ namespace PlanetDiscover.Core.Cosmos
                     SpaceMonsterSkillUxArchetype.CosmicNebulaCataclysm, SpaceMonsterSkillDelivery.SweepingBeam,
                     SpaceMonsterStatusEffect.PlasmaBurn, 1.40f, 9.5f, 900f, 2.00f, 0.35f, 5.5f, false, "#FF9E2C", "#E040FB"),
                 BuildSkill("sm_cosmic_dragon", 1, "Singularidade das Asas Galacticas", "Galactic Wing Singularity",
-                    "Invoca meteoros em espiral que puxam a nave para o centro da nebulosa.",
-                    "Summons spiraling meteors that drag the ship toward the vortex core.",
-                    "Quebre a atracao acelerando para fora da espiral.",
-                    "Thrust outward hard to escape the spiral gravity well.",
+                    "Invoca uma salva em anel de meteoros gravitacionais que convergem sobre a nave.",
+                    "Summons a ring volley of gravitational meteors converging on the ship.",
+                    "Acelere para fora do anel de impacto antes da convergencia.",
+                    "Boost clear of the impact ring before the meteors converge.",
                     SpaceMonsterSkillUxArchetype.CosmicNebulaCataclysm, SpaceMonsterSkillDelivery.MeteorSwarm,
                     SpaceMonsterStatusEffect.GravityPull, 1.65f, 13.0f, 880f, 2.15f, 0.40f, 4.5f, false, "#FF9E2C", "#E040FB"),
                 BuildSkill("sm_cosmic_dragon", 2, "Cataclismo do Dragao Estelar", "Star Dragon Cataclysm",
                     "Coroa de supernova rasga o tecido espacial com impacto devastador.",
                     "Supernova crown shockwave rips space apart with massive damage.",
-                    "Use turbo continuo para ultrapassar 720m antes da explosao.",
-                    "Full-burn away past 720m before the supernova crown detonates.",
+                    "Use turbo continuo para ultrapassar 875m antes da explosao.",
+                    "Full-burn away past 875m before the supernova crown detonates.",
                     SpaceMonsterSkillUxArchetype.CosmicNebulaCataclysm, SpaceMonsterSkillDelivery.ShockwaveNova,
                     SpaceMonsterStatusEffect.ArmorSunder, 2.40f, 22.0f, 760f, 3.85f, 0.55f, 6.5f, true, "#FF9E2C", "#E040FB")
             );

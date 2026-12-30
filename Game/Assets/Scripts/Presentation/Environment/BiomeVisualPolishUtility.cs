@@ -19,7 +19,8 @@ namespace PlanetDiscover.Presentation.Environment
         MarDeNevoa,
         CoracaoAnu,
         PortoLivreSunset,
-        ArchonImperial
+        ArchonImperial,
+        SpaceFlight
     }
 
     /// <summary>
@@ -404,13 +405,50 @@ namespace PlanetDiscover.Presentation.Environment
                     vig.color.Override(new Color(0.09f, 0.02f, 0.04f, 1f));
                     vigIntensity = 0.25f;
                     break;
+
+                case BiomePostPreset.SpaceFlight:
+                    // Espaco 3D AAA: prioridade acima da Nave-Mae enquanto ativo; Bloom HDR cinematografico
+                    // para motores/lasers/coroa solar + FilmGrain sutil (0.08) contra banding em ceu escuro.
+                    vol.priority = 30f;
+                    postExposure = 0.06f;
+                    contrast = 10f;
+                    saturation = 8f;
+                    bloomThreshold = 1.05f;
+                    bloomIntensity = 0.46f;
+                    bloomScatter = 0.56f;
+                    st.shadows.Override(new Color(0.28f, 0.38f, 0.58f, 1f));
+                    st.highlights.Override(new Color(1.00f, 0.89f, 0.68f, 1f));
+                    st.balance.Override(-4f);
+                    vig.color.Override(new Color(0.01f, 0.02f, 0.05f, 1f));
+                    vig.smoothness.Override(0.48f);
+                    vigIntensity = 0.14f;
+                    break;
             }
 
-            // Preserve EnchantedLookRules bloom threshold, scatter, exposure, and split-tone bounds
-            // while allowing cinematic biome presets up to contrast 16, saturation 14, vignette 0.26, and boss bloom cap 0.38.
-            bl.threshold.Override(EnchantedLookRules.BloomThreshold(bloomThreshold));
-            bl.intensity.Override(EnchantedLookRules.BossBloomIntensity(bloomIntensity) * GameSettingsManager.BloomIntensityScale);
-            bl.scatter.Override(EnchantedLookRules.BloomScatter(bloomScatter));
+            if (preset == BiomePostPreset.SpaceFlight)
+            {
+                bl.threshold.Override(bloomThreshold);
+                bl.intensity.Override(bloomIntensity * GameSettingsManager.BloomIntensityScale);
+                bl.scatter.Override(bloomScatter);
+
+                var grain = prof.Add<FilmGrain>(true);
+                grain.active = true;
+                grain.type.Override(FilmGrainLookup.Thin1);
+                grain.intensity.Override(0.08f);
+                grain.response.Override(0.85f);
+
+                var chroma = prof.Add<ChromaticAberration>(true);
+                chroma.active = true;
+                chroma.intensity.Override(0f);
+            }
+            else
+            {
+                // Preserve EnchantedLookRules bloom threshold, scatter, exposure, and split-tone bounds
+                // while allowing cinematic biome presets up to contrast 16, saturation 14, vignette 0.26, and boss bloom cap 0.38.
+                bl.threshold.Override(EnchantedLookRules.BloomThreshold(bloomThreshold));
+                bl.intensity.Override(EnchantedLookRules.BossBloomIntensity(bloomIntensity) * GameSettingsManager.BloomIntensityScale);
+                bl.scatter.Override(EnchantedLookRules.BloomScatter(bloomScatter));
+            }
 
             ca.postExposure.Override(EnchantedLookRules.PostExposure(postExposure));
             ca.contrast.Override(Mathf.Clamp(contrast, EnchantedLookRules.ContrastMin, 16f));
@@ -421,6 +459,26 @@ namespace PlanetDiscover.Presentation.Environment
 
             vol.sharedProfile = prof;
             return vol;
+        }
+
+        /// <summary>
+        /// Hook seguro para pulsar aberração cromática dinâmica (dobra/turbo/impacto) num Volume existente.
+        /// </summary>
+        public static void SetVolumeChromaticAberration(Volume vol, float intensity01)
+        {
+            if (vol == null) return;
+            var prof = vol.HasInstantiatedProfile() ? vol.profile : vol.sharedProfile;
+            if (prof == null) return;
+            if (!prof.TryGet<ChromaticAberration>(out var chroma))
+            {
+                if (intensity01 <= 0.0001f) return;
+                chroma = prof.Add<ChromaticAberration>(true);
+            }
+            float clamped = float.IsNaN(intensity01) || float.IsInfinity(intensity01)
+                ? 0f
+                : Mathf.Clamp(intensity01, 0f, 0.25f);
+            chroma.active = clamped > 0.0001f;
+            chroma.intensity.Override(clamped);
         }
 
         /// <summary>

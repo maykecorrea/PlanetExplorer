@@ -287,8 +287,8 @@ namespace PlanetDiscover.Core.Cosmos
             if (def == null || def.UnlockedByDefault) return true;
             if (resources == null || inv == null) return false;
             return inv.Gold >= def.UnlockSovereigns
-                && resources.Metals >= def.UnlockMetals
-                && resources.Minerals >= def.UnlockMinerals;
+                && ShipForgeBlueprintSystem.ReadMaterialCount(PlanetResourceType.Metals, resources, inv) >= def.UnlockMetals
+                && ShipForgeBlueprintSystem.ReadMaterialCount(PlanetResourceType.Minerals, resources, inv) >= def.UnlockMinerals;
         }
 
         public static PlayableShipActionResult TrySelectShip(HangarFleetManager hangar, string shipId)
@@ -392,8 +392,8 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             inv.Gold -= def.UnlockSovereigns;
-            if (def.UnlockMetals > 0) resources.ConsumeResource(PlanetResourceType.Metals, def.UnlockMetals, inv);
-            if (def.UnlockMinerals > 0) resources.ConsumeResource(PlanetResourceType.Minerals, def.UnlockMinerals, inv);
+            if (def.UnlockMetals > 0) ShipForgeBlueprintSystem.ConsumeMaterial(PlanetResourceType.Metals, def.UnlockMetals, resources, inv);
+            if (def.UnlockMinerals > 0) ShipForgeBlueprintSystem.ConsumeMaterial(PlanetResourceType.Minerals, def.UnlockMinerals, resources, inv);
 
             hangar.UnlockedPilotShipIds.Add(def.ShipId);
             if (autoSelect)
@@ -407,8 +407,8 @@ namespace PlanetDiscover.Core.Cosmos
                 Ok = true,
                 ShipId = def.ShipId,
                 Message = LocalizationCatalog.T(
-                    $"✦ NOVA NAVE COMISSIONADA: {def.Callsign} · {def.NamePt} liberada e equipada para decolagem!",
-                    $"✦ NEW AIRCRAFT COMMISSIONED: {def.Callsign} · {def.NameEn} unlocked and ready for takeoff!")
+                    $"NOVA NAVE COMISSIONADA: {def.Callsign} · {def.NamePt} liberada e equipada para decolagem!",
+                    $"NEW AIRCRAFT COMMISSIONED: {def.Callsign} · {def.NameEn} unlocked and ready for takeoff!")
             };
         }
 
@@ -425,7 +425,8 @@ namespace PlanetDiscover.Core.Cosmos
             float cruise = baseStats.CruiseSpeed * hull.SpeedMult;
             float boost = baseStats.BoostSpeed * hull.SpeedMult;
             float warp = baseStats.WarpSpeed * hull.WarpMult;
-            float fuel = baseStats.MaxWarpFuel * (0.5f + 0.5f * hull.WarpMult);
+            float fuelScale = 0.5f + 0.5f * hull.WarpMult;
+            float fuel = baseStats.MaxWarpFuel * fuelScale;
             float hullRegen = baseStats.HullRegenPerSec * hull.RegenMult;
             float shdRegen = baseStats.ShieldRegenPerSec * hull.ShieldMult;
             float enRegen = baseStats.EnergyRegenPerSec * hull.EnergyMult;
@@ -447,7 +448,7 @@ namespace PlanetDiscover.Core.Cosmos
                 BoostSpeed = boost,
                 WarpSpeed = warp,
                 MaxWarpFuel = fuel,
-                BonusWarpFuel = baseStats.BonusWarpFuel * hull.WarpMult,
+                BonusWarpFuel = baseStats.BonusWarpFuel * fuelScale,
                 BonusSpeedMetersPerSec = baseStats.BonusSpeedMetersPerSec * hull.SpeedMult,
                 HullRegenPerSec = hullRegen,
                 BonusHullRegenPerSec = baseStats.BonusHullRegenPerSec * hull.RegenMult,
@@ -559,8 +560,8 @@ namespace PlanetDiscover.Core.Cosmos
                     FlightVisualRadius = 3.20f,
                     HangarPadScaleMeters = 4.60f,
                     AccentR = 1.00f, AccentG = 0.80f, AccentB = 0.28f,
-                    UnlockSovereigns = 680, UnlockMetals = 24, UnlockMinerals = 16, UnlockOrganic = 0,
-                    LinkedFleetRole = CombatShipRole.InfantryFighter, LinkedFleetMinTier = 1,
+                    UnlockSovereigns = 0, UnlockMetals = 0, UnlockMinerals = 0, UnlockOrganic = 0,
+                    LinkedFleetRole = null, LinkedFleetMinTier = 0,
                     AttackMult = 1.14f, DefenseMult = 1.00f, HullHpMult = 1.02f, ShieldMult = 1.12f,
                     EnergyMult = 1.16f, SpeedMult = 1.32f, AgilityMult = 1.40f, WarpMult = 1.16f, RegenMult = 1.08f,
                     BonusCritChance = 0.08f,

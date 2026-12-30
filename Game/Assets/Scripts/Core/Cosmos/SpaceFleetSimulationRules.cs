@@ -79,6 +79,11 @@ namespace PlanetDiscover.Core.Cosmos
         public const int VictimLockedEnemyCode = -2;
         public const int VictimPlayerMothershipCode = -3;
 
+        public const int TagRegularShip = 1;
+        public const int TagPlayerHangarShip = 100;
+        public const int TagBossShip = 999;
+
+        public const float SafeSmallObjectiveRadiusMeters = 28f;
         public const float NearLodRadiusMeters = 1200f;
         public const float MidLodRadiusMeters = 3000f;
         public const float EscortDomeRadiusMeters = 360f;
@@ -181,11 +186,34 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Quando true (ex.: introdução do Ato 1 do Cosmos), naves voam em aproximação limpa sem abrir fogo.</summary>
         public bool PauseCombatForIntro { get; set; }
 
-        /// <summary>Quando true (ex.: Defesa da Nave-Mãe no Ato I), naves Arconte priorizam atacar diretamente a Nave-Mãe mesmo com escolta aliada viva.</summary>
+        /// <summary>Quando true (ex.: Defesa da Nave-Mãe no Ato I), naves Arconte priorizam atacar diretamente a Nave-Mãe mesmo com escolta aliada viva (exceto ao retaliar atacante vivo).</summary>
         public bool HostilesPrioritizeMothership { get; set; }
 
         /// <summary>Raio real da fuselagem da Nave-Mãe (em metros) para que tiros acertem o casco e naves desviem sem atravessá-la.</summary>
         public float MothershipHullRadiusMeters { get; set; }
+
+        /// <summary>Quando true (ex.: Arca móvel do Ato V ou comboio do Ato IX), substitui a âncora estática da Nave-Mãe por posição/raio dinâmicos.</summary>
+        public bool HasDynamicObjectiveAnchor { get; set; }
+
+        /// <summary>Posição dinâmica (local espacial) do objetivo protegido quando <see cref="HasDynamicObjectiveAnchor"/> está ativo.</summary>
+        public CosmicVec3 DynamicObjectiveAnchorPos { get; set; }
+
+        /// <summary>Raio dinâmico do objetivo protegido quando <see cref="HasDynamicObjectiveAnchor"/> está ativo.</summary>
+        public float DynamicObjectiveAnchorRadiusMeters { get; set; }
+
+        public void SetDynamicObjectiveAnchor(CosmicVec3 pos, float radiusMeters)
+        {
+            HasDynamicObjectiveAnchor = true;
+            DynamicObjectiveAnchorPos = pos;
+            DynamicObjectiveAnchorRadiusMeters = radiusMeters > 0f ? radiusMeters : 0f;
+        }
+
+        public void ClearDynamicObjectiveAnchor()
+        {
+            HasDynamicObjectiveAnchor = false;
+            DynamicObjectiveAnchorPos = CosmicVec3.Zero;
+            DynamicObjectiveAnchorRadiusMeters = 0f;
+        }
 
         /// <summary>Quando true (durante modal/diálogo de abertura do Ato I), o combate visual rola solto mas nenhuma nave morre antes do jogador assumir.</summary>
         public bool PreventHostileKillsDuringIntro { get; set; }
@@ -250,7 +278,7 @@ namespace PlanetDiscover.Core.Cosmos
         public bool DamageAgent(int index, float amount, out bool killed, int attackerIndex)
         {
             killed = false;
-            if (index < 0 || index >= _count || amount <= 0f) return false;
+            if (index < 0 || index >= _count || amount <= 0f || float.IsNaN(amount) || float.IsInfinity(amount)) return false;
             var cur = CurrentAgents;
             var other = _readingFromA ? _bufB : _bufA;
             var a = cur[index];
@@ -266,7 +294,12 @@ namespace PlanetDiscover.Core.Cosmos
                 }
             }
             a.Health -= amount;
-            if (a.Health <= 0f)
+            if (PreventHostileKillsDuringIntro)
+            {
+                float floorHp = a.MaxHealth * 0.25f;
+                if (a.Health < floorHp) a.Health = floorHp;
+            }
+            else if (a.Health <= 0f)
             {
                 a.Health = 0f;
                 a.Alive = 0;
@@ -357,6 +390,7 @@ namespace PlanetDiscover.Core.Cosmos
             PauseCombatForIntro = false;
             HostilesPrioritizeMothership = false;
             MothershipHullRadiusMeters = 0f;
+            ClearDynamicObjectiveAnchor();
             RealMothershipPos = CosmicVec3.Zero;
             RealMothershipCollisionRadius = 0f;
             PreventHostileKillsDuringIntro = false;
@@ -418,8 +452,34 @@ namespace PlanetDiscover.Core.Cosmos
             float rangeScale,
             int tagId = 0)
         {
-            if (_count >= _bufA.Length) return -1;
-            int idx = _count++;
+            return RegisterCustomAgent(faction, shipClass, position, forward, hpScale, dmgScale, speedScale, rangeScale, tagId, out _);
+        }
+
+        public int RegisterCustomAgent(
+            SpaceFleetFaction faction,
+            SpaceFleetShipClass shipClass,
+            CosmicVec3 position,
+            CosmicVec3 forward,
+            float hpScale,
+            float dmgScale,
+            float speedScale,
+            float rangeScale,
+            int tagId,
+            out bool recycled)
+        {
+            recycled = false;
+            int idx;
+            if (_count < _bufA.Length)
+            {
+                idx = _count++;
+            }
+            else
+            {
+                idx = FindRecyclableDeadSlot(CurrentAgents);
+                if (idx < 0) return -1;
+                recycled = true;
+                ClearStaleReferencesToSlot(idx);
+            }
 
             GetClassDefaults(shipClass, out float hp, out float speed, out float turnDeg, out float range, out float dmg, out float interval);
             hp *= Math.Max(0.25f, hpScale);
@@ -435,7 +495,9 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             CosmicVec3 fwd = forward.SqrMagnitude > 0.0001f ? forward.Normalized : CosmicVec3.Forward;
-            uint seed = (uint)((idx + 1) * 747796405u + 2891336453u);
+            uint salt = recycled ? (_frameCounter * 16777619u + 0x9E3779B9u) : 0u;
+            uint seed = (uint)((idx + 1) * 747796405u + 2891336453u) ^ salt;
+            if (seed == 0u) seed = 1u;
             float initialCd = interval * (0.2f + NextFloat01(ref seed) * 0.8f);
 
             var agent = new SpaceFleetAgent
@@ -470,6 +532,40 @@ namespace PlanetDiscover.Core.Cosmos
             _bufB[idx] = agent;
             RecomputeSupremacy(CurrentAgents, extraHostileWeight: 0f);
             return idx;
+        }
+
+        private int FindRecyclableDeadSlot(SpaceFleetAgent[] cur)
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                if (cur[i].Alive == 0
+                    && cur[i].TagId != TagBossShip
+                    && cur[i].TagId != TagPlayerHangarShip)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private void ClearStaleReferencesToSlot(int slotIndex)
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                if (i == slotIndex) continue;
+                if (_bufA[i].AssignedTargetIndex == slotIndex) _bufA[i].AssignedTargetIndex = -1;
+                if (_bufA[i].LastAttackerIndex == slotIndex)
+                {
+                    _bufA[i].LastAttackerIndex = -1;
+                    _bufA[i].LastAttackerTimer = 0f;
+                }
+                if (_bufB[i].AssignedTargetIndex == slotIndex) _bufB[i].AssignedTargetIndex = -1;
+                if (_bufB[i].LastAttackerIndex == slotIndex)
+                {
+                    _bufB[i].LastAttackerIndex = -1;
+                    _bufB[i].LastAttackerTimer = 0f;
+                }
+            }
         }
 
         public void ReviveAllAround(CosmicVec3 mothershipPos, float alliedRadius = 90f, float hostileRadius = 560f)
@@ -598,7 +694,13 @@ namespace PlanetDiscover.Core.Cosmos
                 }
 
                 // 1. Seleção de alvo por ordem tática (com retaliação imediata ao último atacante vivo)
-                CosmicVec3 goalPos = mothershipPos;
+                CosmicVec3 objectivePos = HasDynamicObjectiveAnchor ? DynamicObjectiveAnchorPos : mothershipPos;
+                float objectiveRadius = HasDynamicObjectiveAnchor
+                    ? Math.Max(0f, DynamicObjectiveAnchorRadiusMeters)
+                    : MothershipHullRadiusMeters;
+                float distToObjectiveSq = DistSq(self.Position, objectivePos);
+
+                CosmicVec3 goalPos = objectivePos;
                 bool hasCombatTarget = false;
                 CosmicVec3 combatTargetPos = CosmicVec3.Zero;
                 int victimCode = -1;
@@ -624,19 +726,20 @@ namespace PlanetDiscover.Core.Cosmos
                              || readBuf[self.AssignedTargetIndex].Alive == 0
                              || readBuf[self.AssignedTargetIndex].Faction == self.Faction)
                     {
-                        self.AssignedTargetIndex = FindBestOpponent(readBuf, i, in self, mothershipPos);
+                        self.AssignedTargetIndex = FindBestOpponent(readBuf, i, in self, objectivePos);
                     }
 
                     bool attackMothershipNow = HostilesPrioritizeMothership
+                        && !hasLiveAttacker
                         && self.Faction == SpaceFleetFaction.HostileArchon
-                        && distToPlayerSq <= leashSq
-                        && (self.ShipClass != SpaceFleetShipClass.Interceptor || (i % 4) != 0 || (self.AssignedTargetIndex < 0 && !hasLiveAttacker));
+                        && distToObjectiveSq <= leashSq
+                        && (self.ShipClass != SpaceFleetShipClass.Interceptor || (i % 4) != 0 || self.AssignedTargetIndex < 0);
 
                     if (attackMothershipNow)
                     {
                         hasCombatTarget = true;
-                        combatTargetPos = mothershipPos;
-                        goalPos = mothershipPos;
+                        combatTargetPos = objectivePos;
+                        goalPos = objectivePos;
                         victimCode = VictimPlayerMothershipCode;
                     }
                     else if (self.AssignedTargetIndex >= 0)
@@ -650,33 +753,33 @@ namespace PlanetDiscover.Core.Cosmos
                             victimCode = self.AssignedTargetIndex;
                         }
                     }
-                    else if (self.Faction == SpaceFleetFaction.HostileArchon && distToPlayerSq <= leashSq)
+                    else if (self.Faction == SpaceFleetFaction.HostileArchon && distToObjectiveSq <= leashSq)
                     {
                         hasCombatTarget = true;
-                        combatTargetPos = mothershipPos;
-                        goalPos = mothershipPos;
+                        combatTargetPos = objectivePos;
+                        goalPos = objectivePos;
                         victimCode = VictimPlayerMothershipCode;
                     }
                     else if (self.Faction == SpaceFleetFaction.AlliedAnu)
                     {
-                        // Sem inimigos de frota próximos: mantém formação circular ao redor da Nave-Mãe
+                        // Sem inimigos de frota próximos: mantém formação circular ao redor da Nave-Mãe / âncora protegida
                         float formAng = _frameCounter * 0.008f + i * 0.95f;
-                        float escRad = Math.Max(115f, MothershipHullRadiusMeters + 60f);
+                        float escRad = Math.Max(115f, objectiveRadius + 60f);
                         goalPos = new CosmicVec3(
-                            mothershipPos.X + (float)Math.Cos(formAng) * escRad,
-                            mothershipPos.Y + ((i % 3) - 1) * 22f,
-                            mothershipPos.Z + (float)Math.Sin(formAng) * escRad);
+                            objectivePos.X + (float)Math.Cos(formAng) * escRad,
+                            objectivePos.Y + ((i % 3) - 1) * 22f,
+                            objectivePos.Z + (float)Math.Sin(formAng) * escRad);
                     }
                 }
 
-                // Ordem [F2] Cúpula de Escolta: aliados mantêm perímetro ao redor da Nave-Mãe sem abandonar alvos dentro da zona de escolta
+                // Ordem [F2] Cúpula de Escolta: aliados mantêm perímetro ao redor da Nave-Mãe / âncora sem abandonar alvos dentro da zona de escolta
                 if (self.Faction == SpaceFleetFaction.AlliedAnu && CurrentOrder == SpaceFleetTacticalOrder.EscortDome_F2)
                 {
-                    float minEscort = Math.Max(EscortDomeRadiusMeters, MothershipHullRadiusMeters + 210f);
+                    float minEscort = Math.Max(EscortDomeRadiusMeters, objectiveRadius + 210f);
                     float maxEngageRadius = minEscort * 1.45f;
-                    bool targetOutsideTether = hasCombatTarget && DistSq(combatTargetPos, mothershipPos) > maxEngageRadius * maxEngageRadius;
-                    if ((!hasCombatTarget || targetOutsideTether) && distToPlayerSq > minEscort * minEscort)
-                        goalPos = mothershipPos;
+                    bool targetOutsideTether = hasCombatTarget && DistSq(combatTargetPos, objectivePos) > maxEngageRadius * maxEngageRadius;
+                    if ((!hasCombatTarget || targetOutsideTether) && distToObjectiveSq > minEscort * minEscort)
+                        goalPos = objectivePos;
                 }
 
                 // 2. IA Multi-Estado de Dogfight (ApproachStraight -> WideCurveTurn -> OccasionalOrbitEvade; sem órbita infinita!)
@@ -693,13 +796,21 @@ namespace PlanetDiscover.Core.Cosmos
                     CosmicVec3 lateral = Cross(toGoalDir, new CosmicVec3(0f, 1f, 0f));
                     lateral = lateral.SqrMagnitude > 0.0001f ? lateral.Normalized : new CosmicVec3(1f, 0f, 0f);
                     float sign = self.AiTurnSign;
-                    bool targetingMothership = victimCode == VictimPlayerMothershipCode && MothershipHullRadiusMeters > 1f;
+                    bool targetingMothership = victimCode == VictimPlayerMothershipCode && objectiveRadius > 1f;
                     float breakOff = self.Faction == SpaceFleetFaction.HostileArchon ? BreakOffRadiusMeters * 1.15f : BreakOffRadiusMeters;
                     float effectiveReengage = WideTurnReengageDistanceMeters;
                     if (targetingMothership)
                     {
-                        breakOff = Math.Max(breakOff, MothershipHullRadiusMeters + 85f);
-                        effectiveReengage = Math.Max(effectiveReengage, MothershipHullRadiusMeters + 220f);
+                        if (objectiveRadius > SafeSmallObjectiveRadiusMeters)
+                        {
+                            breakOff = Math.Max(breakOff, objectiveRadius + 85f);
+                            effectiveReengage = Math.Max(effectiveReengage, objectiveRadius + 220f);
+                        }
+                        else
+                        {
+                            breakOff = Math.Max(breakOff, objectiveRadius + 25f);
+                            effectiveReengage = Math.Max(effectiveReengage, objectiveRadius + 80f);
+                        }
                     }
 
                     // Passou pelo alvo: está perto e o alvo ficou para trás do nariz da nave
@@ -752,13 +863,14 @@ namespace PlanetDiscover.Core.Cosmos
                     if (combined.SqrMagnitude > 0.0001f) desiredDir = combined.Normalized;
                 }
 
-                // Keep-out da fuselagem colossal da Nave-Mãe (naves nunca atravessam o casco)
-                if (MothershipHullRadiusMeters > 1f)
+                // Keep-out da fuselagem da Nave-Mãe (ou raio leve <= 28m quando âncora não é o casco estático de 175m)
+                if (objectiveRadius > 1f)
                 {
-                    CosmicVec3 fromMs = Sub(self.Position, mothershipPos);
+                    CosmicVec3 fromMs = Sub(self.Position, objectivePos);
                     float msDist = fromMs.Magnitude;
-                    float msKeepOut = MothershipHullRadiusMeters + 38f;
-                    float msBuffer = 72f;
+                    bool largeHull = objectiveRadius > SafeSmallObjectiveRadiusMeters;
+                    float msKeepOut = objectiveRadius + (largeHull ? 38f : 8f);
+                    float msBuffer = largeHull ? 72f : 20f;
                     if (msDist < msKeepOut + msBuffer && msDist > 0.1f)
                     {
                         float push = Clamp01(1f - (msDist - msKeepOut) / msBuffer);
@@ -805,16 +917,16 @@ namespace PlanetDiscover.Core.Cosmos
                 self.Velocity = Scale(self.Forward, self.CruiseSpeed);
                 self.Position = Add(self.Position, Scale(self.Velocity, safeDt));
 
-                // Colisão sólida de casco da Nave-Mãe (clamp radial + deflexão tangencial suave para qualquer agente vivo)
-                if (MothershipHullRadiusMeters >= 100f)
+                // Colisão sólida de casco da Nave-Mãe (ou âncora dinâmica ativa; raio pequeno estático <= 28m evita parede invisível)
+                if (objectiveRadius >= 100f || (HasDynamicObjectiveAnchor && objectiveRadius > 1f))
                 {
                     ApplyMothershipHardClamp(
                         ref self.Position,
                         ref self.Forward,
                         ref self.Velocity,
                         self.CruiseSpeed,
-                        mothershipPos,
-                        MothershipHullRadiusMeters + 8f);
+                        objectivePos,
+                        objectiveRadius + (objectiveRadius >= 100f ? 8f : 4f));
                 }
                 if (RealMothershipCollisionRadius > 1f)
                 {
@@ -832,8 +944,8 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     CosmicVec3 toVictim = Sub(combatTargetPos, self.Position);
                     float victimDist = toVictim.Magnitude;
-                    float surfaceDist = (victimCode == VictimPlayerMothershipCode && MothershipHullRadiusMeters > 1f)
-                        ? Math.Max(10f, victimDist - MothershipHullRadiusMeters * 0.65f)
+                    float surfaceDist = (victimCode == VictimPlayerMothershipCode && objectiveRadius > 1f)
+                        ? Math.Max(10f, victimDist - objectiveRadius * 0.65f)
                         : victimDist;
                     if (surfaceDist <= self.WeaponRange && victimDist > 5f)
                     {
@@ -848,11 +960,11 @@ namespace PlanetDiscover.Core.Cosmos
                                 (NextFloat01(ref rng) - 0.5f) * 5f);
 
                             CosmicVec3 hitPoint = combatTargetPos;
-                            if (victimCode == VictimPlayerMothershipCode && MothershipHullRadiusMeters > 1f)
+                            if (victimCode == VictimPlayerMothershipCode && objectiveRadius > 1f)
                             {
-                                // Impacta visualmente a carcaça/escudo externo da Nave-Mãe (em vez do centro vazio)
-                                hitPoint = Sub(combatTargetPos, Scale(dirToVictim, MothershipHullRadiusMeters * 0.68f));
-                                jitter = Scale(jitter, 6.0f);
+                                // Impacta visualmente a carcaça/escudo externo da Nave-Mãe ou âncora protegida
+                                hitPoint = Sub(combatTargetPos, Scale(dirToVictim, objectiveRadius * 0.68f));
+                                jitter = Scale(jitter, objectiveRadius > SafeSmallObjectiveRadiusMeters ? 6.0f : 1.5f);
                             }
 
                             float effectiveDamage = self.Faction == SpaceFleetFaction.AlliedAnu

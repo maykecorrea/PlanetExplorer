@@ -47,6 +47,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<(VisualElement Row, Label Key, Label Val)> _atlasDetailRows = new List<(VisualElement, Label, Label)>(8);
         private Button _atlasTravelBtn;
         private string _atlasDetailsId;
+        private GameLanguage _atlasDetailsLang = (GameLanguage)(-1);
         private float _atlasDetailsTick;
 
         private static readonly Color AtlasGold = new Color(1.00f, 0.80f, 0.30f, 1f);
@@ -470,7 +471,11 @@ namespace PlanetDiscover.Presentation.UI
                     var rowBtn = AtlasRowButton(new Color(0.051f, 0.039f, 0.055f, 0.94f), new Color(0.86f, 0.24f, 0.56f, 0.55f), "sa-row--blackhole");
                     rowBtn.name = $"SpaceRadarBlackHole_{bhId}";
                     rowBtn.Add(AtlasDot(new Color(0f, 0f, 0f, 1f), new Color(1.00f, 0.55f, 0.82f, 1f)));
-                    var nameLbl = AtlasNameLabel(bh.Name.Replace(" (Singularidade)", "").Replace(" (Quasar)", ""), new Color(1.00f, 0.72f, 0.88f));
+                    string bhRawName = bh.Name ?? string.Empty;
+                    string bhCleanName = !en
+                        ? bhRawName.Replace(" (Singularidade)", "").Replace(" (Quasar)", "")
+                        : bhRawName;
+                    var nameLbl = AtlasNameLabel(bhCleanName, new Color(1.00f, 0.72f, 0.88f));
                     var col = new VisualElement();
                     col.pickingMode = PickingMode.Ignore;
                     col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
@@ -802,7 +807,7 @@ namespace PlanetDiscover.Presentation.UI
             row.style.marginBottom = 5;
             row.style.paddingLeft = 9; row.style.paddingRight = 9; row.style.paddingTop = 6; row.style.paddingBottom = 6;
             SetRadius(row, 6);
-            row.style.backgroundColor = new Color(0.08f, 0.04f, 0.14f, 0.88f);
+            row.style.backgroundColor = new Color(0.045f, 0.045f, 0.052f, 0.92f);
             SetBorder(row, 1f, new Color(AtlasViolet.r, AtlasViolet.g, AtlasViolet.b, 0.40f));
             row.tooltip = StarMapAtlasRules.SecretHint(en);
 
@@ -958,7 +963,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (pw.OrbitalHubs != null)
             {
-                long pendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                long pendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
                     ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
                     : 0L;
                 for (int i = 0; i < pw.OrbitalHubs.Count; i++)
@@ -1019,6 +1024,17 @@ namespace PlanetDiscover.Presentation.UI
                     entry.DistLbl.text = UniverseStarMapRules.FormatDistance(alt, en);
                     if (_radarEtaLbls.TryGetValue(wp.WaypointId, out var etaLbl))
                         etaLbl.text = "ETA " + FormatEtaSafe(ComputeAtlasEtaSeconds(pw, anchor, d, cruiseV));
+                    bool selected = string.Equals(wp.AnchorBodyId, selId, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(wp.WaypointId, selId, StringComparison.OrdinalIgnoreCase);
+                    if (hasUss)
+                    {
+                        entry.RowBtn.EnableInClassList("sa-row--selected", selected);
+                    }
+                    else
+                    {
+                        SetBorder(entry.RowBtn, selected ? 1.8f : 1.0f,
+                            selected ? new Color(1.00f, 0.82f, 0.26f, 0.96f) : new Color(0.24f, 0.56f, 0.80f, 0.35f));
+                    }
                 }
             }
         }
@@ -1394,7 +1410,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_atlasDetails == null || pw == null) return;
             _atlasDetailsTick += Time.unscaledDeltaTime;
             string selId = pw.SelectedTargetBodyId;
-            if (_atlasDetailsTick < 0.16f && string.Equals(selId, _atlasDetailsId, StringComparison.OrdinalIgnoreCase)) return;
+            var activeLang = GameSettingsManager.CurrentLanguage;
+            bool langChanged = activeLang != _atlasDetailsLang;
+            if (!langChanged && _atlasDetailsTick < 0.16f && string.Equals(selId, _atlasDetailsId, StringComparison.OrdinalIgnoreCase)) return;
             _atlasDetailsTick = 0f;
 
             var body = pw.GetBody(selId);
@@ -1403,13 +1421,15 @@ namespace PlanetDiscover.Presentation.UI
                 || (StarMapAtlasRules.IsSecretPlanet(body.BodyId) && !StarMapSecretDiscovery.IsDiscovered(body.BodyId, _session?.PlanetConquest?.GetRecord(body.BodyId)?.IsConquered ?? false)))
             {
                 _atlasDetailsId = null;
+                _atlasDetailsLang = activeLang;
                 _atlasDetailsBody.style.display = DisplayStyle.None;
                 _atlasDetailsEmpty.style.display = DisplayStyle.Flex;
                 return;
             }
 
-            bool changed = !string.Equals(_atlasDetailsId, body.BodyId, StringComparison.OrdinalIgnoreCase);
+            bool changed = langChanged || !string.Equals(_atlasDetailsId, body.BodyId, StringComparison.OrdinalIgnoreCase);
             _atlasDetailsId = body.BodyId;
+            _atlasDetailsLang = activeLang;
             _atlasDetailsBody.style.display = DisplayStyle.Flex;
             _atlasDetailsEmpty.style.display = DisplayStyle.None;
 
@@ -1456,7 +1476,7 @@ namespace PlanetDiscover.Presentation.UI
                 _atlasDetailsName.text = en ? "Planetary Mothership" : "Nave-Mãe Planetária";
                 _atlasDetailsSub.text = en ? "Mobile Ark · Consolidate & Save XP" : "Arca Móvel · Consolida e Salva XP";
 
-                long pendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                long pendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
                     ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
                     : 0L;
                 string xpFormatted = SpaceUniverseStarMapView.FormatLocaleInteger(pendingXp, GameSettingsManager.CurrentLanguage);

@@ -336,6 +336,13 @@ namespace PlanetDiscover.Presentation.UI
             _modeCardsSec = null;
             _conduitRowsSec = null;
             _subsysGrid = null;
+            _session = null;
+            _ship = null;
+            _upgrades = null;
+            _inventory = null;
+            _resourceMine = null;
+            _onToast = null;
+            _onStateMutated = null;
             _onClosed?.Invoke();
         }
 
@@ -603,6 +610,23 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_session == null) return;
             var res = _session.RepairFlagshipStructuralDamage();
+            if (!res.Ok && _session.IsInsideMotherShip && _session.Hangar != null)
+            {
+                string planetId = _session.ActivePlanet != null ? _session.ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+                if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(planetId))
+                {
+                    if (_session.Hangar.RepairFlagshipHull(BarracksAndFleetSystem.MainBasePlanetId, _session.ResourceMine, _session.Inventory, out string msMsg))
+                    {
+                        _session.NotifyStateChanged();
+                        _session.TryAutoPersistActiveCampaignSlot();
+                        res = ActionResult.Success(msMsg);
+                    }
+                    else if (!string.IsNullOrEmpty(msMsg))
+                    {
+                        res = ActionResult.Fail(msMsg);
+                    }
+                }
+            }
             RefreshAll();
             string msg = TrCore(res.Message);
             SetFeedback(msg, isSuccess: res.Ok, isError: !res.Ok);
@@ -617,6 +641,23 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_session == null) return;
             var res = _session.RepairEntireFleetInHangar();
+            if (!res.Ok && _session.IsInsideMotherShip && _session.Hangar != null)
+            {
+                string planetId = _session.ActivePlanet != null ? _session.ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
+                if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(planetId))
+                {
+                    if (_session.Hangar.RepairEntireFleet(BarracksAndFleetSystem.MainBasePlanetId, _session.ResourceMine, _session.Inventory, out string msMsg))
+                    {
+                        _session.NotifyStateChanged();
+                        _session.TryAutoPersistActiveCampaignSlot();
+                        res = ActionResult.Success(msMsg);
+                    }
+                    else if (!string.IsNullOrEmpty(msMsg))
+                    {
+                        res = ActionResult.Fail(msMsg);
+                    }
+                }
+            }
             RefreshAll();
             string msg = TrCore(res.Message);
             SetFeedback(msg, isSuccess: res.Ok, isError: !res.Ok);
@@ -2235,7 +2276,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (subsystem == ShipSubsystemType.PlanetaryShield)
             {
-                bool isEn = ActiveLang == GameLanguage.EN;
+                bool isEn = !LocalizationCatalog.IsPortuguese(ActiveLang);
                 string beforeAccess = isEn
                     ? MotherShipEngineControlSystem.GetShieldAccessSummaryEn(p.CurrentTier)
                     : TrCore(MotherShipEngineControlSystem.GetShieldAccessSummaryPt(p.CurrentTier));
@@ -2329,7 +2370,7 @@ namespace PlanetDiscover.Presentation.UI
             _inlineNoticeLbl.text = message;
             Color bg = isError
                 ? new Color(0.24f, 0.06f, 0.09f, 0.94f)
-                : (isSuccess ? new Color(0.04f, 0.16f, 0.14f, 0.94f) : new Color(0.04f, 0.09f, 0.19f, 0.94f));
+                : (isSuccess ? new Color(0.04f, 0.16f, 0.14f, 0.94f) : new Color(0.04f, 0.04f, 0.04f, 0.94f));
             Color border = isError
                 ? new Color(0.98f, 0.36f, 0.42f, 0.72f)
                 : (isSuccess ? new Color(0.22f, 0.90f, 0.72f, 0.72f) : new Color(0.36f, 0.76f, 0.98f, 0.54f));
@@ -2352,7 +2393,7 @@ namespace PlanetDiscover.Presentation.UI
             CloseUpgradeComparisonModal();
             if (_backdrop == null || snap == null) return;
 
-            bool isEn = ActiveLang == GameLanguage.EN;
+            bool isEn = !LocalizationCatalog.IsPortuguese(ActiveLang);
             string title = isEn ? snap.TitleEn : TrCore(snap.TitlePt);
             string before1 = isEn ? snap.BeforeLine1En : TrCore(snap.BeforeLine1Pt);
             string after1 = isEn ? snap.AfterLine1En : TrCore(snap.AfterLine1Pt);

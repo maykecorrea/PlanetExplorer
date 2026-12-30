@@ -30,8 +30,9 @@ namespace PlanetDiscover.Core.Cosmos
 
         private const float SafeRepulsionExtraMargin = 2f;
         private const float SafeRepulsionMaxSpeed = 14f;
-        private const float DefaultLiveOwnerClearance = 9.5f;
-        private const float MagneticOwnerClearance = 8.0f;
+        public const float DefaultLiveOwnerClearance = 9.5f;
+        /// <summary>Folga minima da Nave-Mae para atracao magnetica; igual a DefaultLiveOwnerClearance para eliminar a zona morta 8,0-9,5 m.</summary>
+        public const float MagneticOwnerClearance = DefaultLiveOwnerClearance;
         private const float LiveVisualPlayerClearance = 2.0f;
         private const float LiveVisualOuterShellFactor = 1.15f;
         private const float LiveVisualStrictEpsilon = 0.01f;
@@ -150,7 +151,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         /// <summary>
         /// Indica se uma mina armada deve ativar atração magnética contra um inimigo dentro de
-        /// <see cref="MagneticTriggerRadius"/> mantendo distância mínima de 8 m da Nave-Mãe.
+        /// <see cref="MagneticTriggerRadius"/> mantendo distância mínima de <see cref="MagneticOwnerClearance"/> (9,5 m) da Nave-Mãe.
         /// </summary>
         public static bool ShouldMineMagneticLatch(bool isArmed, float nearestEnemyDistance, float playerDistance)
         {

@@ -26,6 +26,9 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
         _HelixFreq ("Helix Twist Frequency (cycles/m)", Float) = 0.0
         _PulseSpeed ("Pattern Pulse Speed", Float) = 4.8
         _MissTipFade ("Miss Tip Taper Factor (0=Hit, 1=OpenSpaceFade)", Float) = 0.0
+        _DepthIntersectWidth ("Hull Intersection Flare Width (m)", Range(0.05, 8.0)) = 1.85
+        _DepthIntersectFlare ("Hull Intersection Flare HDR", Range(0.0, 4.0)) = 1.35
+        _VolumetricSoftness ("Grazing Fresnel Softness", Range(0.2, 4.0)) = 1.15
     }
 
     SubShader
@@ -48,12 +51,15 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma target 3.5
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
                 float2 uv         : TEXCOORD0;
                 half4  color      : COLOR;
             };
@@ -62,6 +68,9 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
             {
                 float4 positionHCS : SV_POSITION;
                 float2 uv          : TEXCOORD0;
+                float4 screenPos   : TEXCOORD1;
+                float  eyeDepth    : TEXCOORD2;
+                float  geomGrazing : TEXCOORD3;
                 half4  color       : COLOR;
             };
 
@@ -95,6 +104,9 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
                 float  _HelixFreq;
                 float  _PulseSpeed;
                 float  _MissTipFade;
+                float  _DepthIntersectWidth;
+                float  _DepthIntersectFlare;
+                float  _VolumetricSoftness;
             CBUFFER_END
 
             float Hash21(float2 p)
@@ -134,8 +146,22 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
-                OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
+                float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float4 posHCS = TransformWorldToHClip(posWS);
+                OUT.positionHCS = posHCS;
                 OUT.uv = IN.uv;
+                OUT.screenPos = ComputeScreenPos(posHCS);
+                OUT.eyeDepth = -TransformWorldToView(posWS).z;
+                if (dot(IN.normalOS, IN.normalOS) > 0.01)
+                {
+                    float3 nWS = normalize(TransformObjectToWorldNormal(IN.normalOS) + float3(0.0, 1e-5, 0.0));
+                    float3 vWS = GetWorldSpaceNormalizeViewDir(posWS);
+                    OUT.geomGrazing = saturate(abs(dot(nWS, vWS)));
+                }
+                else
+                {
+                    OUT.geomGrazing = 1.0;
+                }
                 OUT.color = IN.color;
                 return OUT;
             }
@@ -544,8 +570,40 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
                     }
                 }
 
+                // Grazing-angle Fresnel volumetric softness (works on both billboarded LineRenderer ribbons and 3D beam cylinders)
+                float softPow = max(_VolumetricSoftness, 0.2);
+                float radialNdv = sqrt(saturate(1.0 - uCross * uCross));
+                float volumetricSoft = lerp(1.0, pow(max(radialNdv, 0.0001), softPow * 0.52), 0.72)
+                                     * lerp(0.32, 1.0, smoothstep(0.0, 0.42, saturate(IN.geomGrazing)));
+
+                // Soft _CameraDepthTexture hull intersection flare + anti-clip edge fade (guarded off the cannon muzzle)
+                float3 intersectGlow = float3(0.0, 0.0, 0.0);
+                float depthSoftClip = 1.0;
+                if (max(_ScaledScreenParams.x, 1.0) > 8.0)
+                {
+                    float2 screenUV = IN.screenPos.xy / max(0.0001, IN.screenPos.w);
+                    float rawDepth = SampleSceneDepth(screenUV);
+                    if (rawDepth > 0.0 && rawDepth < 1.0)
+                    {
+                        float sceneEye = LinearEyeDepth(rawDepth, _ZBufferParams);
+                        float depthDiff = sceneEye - IN.eyeDepth;
+                        float iWidth = max(_DepthIntersectWidth, 0.08);
+                        float muzzleGuard = smoothstep(0.0, clamp(1.2 / lenM, 0.002, 0.045), IN.uv.x);
+                        if (depthDiff > -0.25 && depthDiff < iWidth)
+                        {
+                            float dPos = max(depthDiff, 0.0);
+                            float flare = exp(-pow(dPos / max(0.10, iWidth * 0.38), 2.0))
+                                        * max(_DepthIntersectFlare, 0.0)
+                                        * smoothstep(1.0, 0.0, absCross)
+                                        * muzzleGuard;
+                            intersectGlow = (coreCol * 1.45 + glowCol * 0.85) * flare;
+                            depthSoftClip = lerp(1.0, smoothstep(-0.08, iWidth * 0.28, depthDiff), muzzleGuard * 0.65);
+                        }
+                    }
+                }
+
                 float boost = (1.0 + _ChargePulse * 0.65 + muzzleHeat + apexHeat);
-                hdrRgb *= boost * beamFade * IN.color.rgb * IN.color.a;
+                hdrRgb = (hdrRgb * volumetricSoft * depthSoftClip + intersectGlow) * boost * beamFade * IN.color.rgb * IN.color.a;
                 hdrRgb = clamp(hdrRgb, 0.0, 48.0);
                 return half4(hdrRgb, 1.0);
             }

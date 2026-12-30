@@ -60,6 +60,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
+                Debug.LogWarning($"[PlayableShipVisualHelper] Ship FBX missing for '{def.ShipId}' at Resources/{def.ModelResourcePath} — falling back to Capsule hull.");
                 model = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                 model.name = "FallbackHull";
                 var col = model.GetComponent<Collider>();
@@ -363,14 +364,13 @@ namespace PlanetDiscover.Presentation
                     mat.EnableKeyword("_NORMALMAP");
                     mat.SetTexture("_BumpMap", normal);
                     if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.25f);
+                    // Micro-relevo aeroespacial extra (juntas de titânio, rebites e escovado metálico) em TODAS as 11 naves PBR!
+                    ApplyShipDetailNormal(mat, 0.34f, new Vector2(6f, 6f), asPrimaryBump: false);
                 }
                 else
                 {
                     ApplyShipDetailNormal(mat, 0.58f, new Vector2(5f, 5f), asPrimaryBump: true);
                 }
-
-                // Micro-relevo aeroespacial extra (juntas de titânio, rebites e escovado metálico) em TODAS as 11 naves PBR!
-                ApplyShipDetailNormal(mat, 0.34f, new Vector2(6f, 6f), asPrimaryBump: false);
 
                 bool isArk = string.Equals(def.ShipId, "ship_anu_ark_planetary", StringComparison.OrdinalIgnoreCase);
                 if (metallic != null && mat.HasProperty("_MetallicGlossMap"))
@@ -437,7 +437,7 @@ namespace PlanetDiscover.Presentation
             var matSteel = MakeAceMat(litShader, $"Mat_{def.ShipId}_Steel", new Color(0.48f, 0.52f, 0.60f, 1f), 0.90f, 0.78f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
             var matGraphite = MakeAceMat(litShader, $"Mat_{def.ShipId}_Graphite", new Color(0.12f, 0.14f, 0.19f, 1f), 0.82f, 0.58f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
             var matIonCyan = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonCyan", new Color(0.18f, 0.88f, 1.00f, 1f), 0.20f, 0.95f, new Color(0.16f, 0.84f, 1.00f), 1.65f, createdMaterialsOut);
-            var matCoreGold = MakeAceMat(litShader, $"Mat_{def.ShipId}_CoreGold", new Color(0.45f, 0.94f, 1.00f, 1f), 0.18f, 0.98f, new Color(0.28f, 0.90f, 1.00f), 1.95f, createdMaterialsOut);
+            var matCoreGold = MakeAceMat(litShader, $"Mat_{def.ShipId}_CoreGold", new Color(1.00f, 0.80f, 0.28f, 1f), 0.18f, 0.98f, new Color(1.00f, 0.76f, 0.24f), 1.95f, createdMaterialsOut);
 
             var matAmethystGlass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Amethyst", new Color(0.32f, 0.10f, 0.56f, 1f), 0.28f, 0.98f, new Color(0.68f, 0.22f, 1.00f), 0.95f, createdMaterialsOut);
             var matCarbonCeramic = MakeAceMat(litShader, $"Mat_{def.ShipId}_Carbon", new Color(0.08f, 0.08f, 0.12f, 1f), 0.72f, 0.56f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);

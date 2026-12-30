@@ -155,18 +155,17 @@ namespace PlanetDiscover.Core.Cosmos
         public static bool CanAfford(FleetShipBuildCost cost, ResourceMineSystem resources, InventorySystem inv)
         {
             if (resources == null || inv == null) return false;
-            int metals = Math.Max(resources.Metals, inv.GetCount("res_metals"));
-            int minerals = Math.Max(resources.Minerals, inv.GetCount("res_minerals"));
+            int metals = ShipForgeBlueprintSystem.ReadMaterialCount(PlanetResourceType.Metals, resources, inv);
+            int minerals = ShipForgeBlueprintSystem.ReadMaterialCount(PlanetResourceType.Minerals, resources, inv);
             return inv.Gold >= cost.Sovereigns && metals >= cost.Metals && minerals >= cost.Minerals;
         }
 
         private static void ConsumeCost(FleetShipBuildCost cost, ResourceMineSystem resources, InventorySystem inv)
         {
-            inv.Gold = Math.Max(0, inv.Gold - cost.Sovereigns);
-            resources.Metals = Math.Max(0, resources.Metals - cost.Metals);
-            resources.Minerals = Math.Max(0, resources.Minerals - cost.Minerals);
-            if (inv.GetCount("res_metals") >= cost.Metals) inv.RemoveItem("res_metals", cost.Metals);
-            if (inv.GetCount("res_minerals") >= cost.Minerals) inv.RemoveItem("res_minerals", cost.Minerals);
+            if (inv != null)
+                inv.Gold = Math.Max(0, inv.Gold - cost.Sovereigns);
+            ShipForgeBlueprintSystem.ConsumeMaterial(PlanetResourceType.Metals, cost.Metals, resources, inv);
+            ShipForgeBlueprintSystem.ConsumeMaterial(PlanetResourceType.Minerals, cost.Minerals, resources, inv);
         }
 
         /// <summary>
@@ -271,6 +270,8 @@ namespace PlanetDiscover.Core.Cosmos
             bool devFreeOverride = false,
             CosmicStoryCampaignProgressState storyProgress = null)
         {
+            if (hangar == null)
+                return new HangarFleetActionResult { Ok = false, Message = "Hangar indisponível." };
             EnsureInitialized(hangar);
             var def = PlayableShipCatalog.TryGetExact(shipCatalogId);
             if (def == null)
@@ -326,7 +327,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (canDeploy && IsPlanetaryCapital(def) && CountDeployedCapitals(hangar) >= MaxPlanetaryCapitalsDeployed)
                 canDeploy = false;
 
-            int seq = hangar.BattleFleet.Count + 1;
+            int seq = NextCallsignSuffix(hangar.BattleFleet, def.Callsign);
             var instance = new CraftedBattleFleetShip
             {
                 InstanceId = $"bf_{def.ShipId}_{Guid.NewGuid().ToString("N").Substring(0, 6)}",
@@ -349,6 +350,22 @@ namespace PlanetDiscover.Core.Cosmos
                 ShipCatalogId = def.ShipId,
                 Message = $"✦ {def.NamePt} [{instance.CustomCallsign}] construída no Estaleiro — {deployTag}"
             };
+        }
+
+        private static int NextCallsignSuffix(List<CraftedBattleFleetShip> fleet, string callsign)
+        {
+            if (fleet == null || string.IsNullOrEmpty(callsign)) return 1;
+            string prefix = callsign + "-";
+            int maxSuffix = 0;
+            for (int i = 0; i < fleet.Count; i++)
+            {
+                var ship = fleet[i];
+                if (ship == null || string.IsNullOrEmpty(ship.CustomCallsign)) continue;
+                if (!ship.CustomCallsign.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                if (int.TryParse(ship.CustomCallsign.Substring(prefix.Length), out int n) && n > maxSuffix)
+                    maxSuffix = n;
+            }
+            return maxSuffix + 1;
         }
 
         public static HangarFleetActionResult TryToggleDeploy(HangarFleetManager hangar, string instanceId)

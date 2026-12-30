@@ -20,7 +20,9 @@ namespace PlanetDiscover.Presentation
         public int LastShipCollisionDamageHp { get; private set; }
         public string LastShipCollisionTargetLabel { get; private set; } = string.Empty;
 
-        private float _shipCollisionCooldownTimer;
+        private float _headOnDamageCooldownTimer;
+        private float _glancingToastCooldownTimer;
+        private float _glancingFxCooldownTimer;
         private CosmicVec3 _prevPlayerShipLocalPos;
         private bool _hasPrevPlayerShipLocalPos;
 
@@ -44,7 +46,9 @@ namespace PlanetDiscover.Presentation
             ShipCollisionFlashIsFatal = false;
             LastShipCollisionDamageHp = 0;
             LastShipCollisionTargetLabel = string.Empty;
-            _shipCollisionCooldownTimer = 0f;
+            _headOnDamageCooldownTimer = 0f;
+            _glancingToastCooldownTimer = 0f;
+            _glancingFxCooldownTimer = 0f;
             _hasPrevPlayerShipLocalPos = false;
         }
 
@@ -53,14 +57,19 @@ namespace PlanetDiscover.Presentation
             float dt = (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) ? 0f : Mathf.Max(0f, deltaTime);
             if (ShipCollisionFlashTimer > 0f)
                 ShipCollisionFlashTimer = Mathf.Max(0f, ShipCollisionFlashTimer - dt);
-            if (_shipCollisionCooldownTimer > 0f)
-                _shipCollisionCooldownTimer = Mathf.Max(0f, _shipCollisionCooldownTimer - dt);
+            if (_headOnDamageCooldownTimer > 0f)
+                _headOnDamageCooldownTimer = Mathf.Max(0f, _headOnDamageCooldownTimer - dt);
+            if (_glancingToastCooldownTimer > 0f)
+                _glancingToastCooldownTimer = Mathf.Max(0f, _glancingToastCooldownTimer - dt);
+            if (_glancingFxCooldownTimer > 0f)
+                _glancingFxCooldownTimer = Mathf.Max(0f, _glancingFxCooldownTimer - dt);
 
             if (!IsActive
                 || PhysicsWorld?.Ship == null
                 || _isSpaceShipDead
                 || InvulnerabilityGuard.IsInvulnerable
                 || IsAct1CutscenePlaying
+                || IsCosmicAct1IntroPaused
                 || PhysicsWorld.Ship.WarpActive
                 || _spawnGraceTimer > 0f
                 || CombatState.IsDamageImmune
@@ -94,6 +103,9 @@ namespace PlanetDiscover.Presentation
             float playerRadius = SpaceShipCollisionRules.ComputePlayerCollisionRadius(
                 activeHull != null ? activeHull.FlightVisualRadius : 3.25f);
 
+            float fleetDt = Mathf.Min(dt, 0.05f);
+            float guardDt = Mathf.Min(dt, 0.25f);
+
             bool hasBest = false;
             ShipCollisionEvaluation bestEval = default;
             int bestFleetIdx = -1;
@@ -114,7 +126,7 @@ namespace PlanetDiscover.Presentation
                     FleetShipRuntimeMeta meta = i < _fleetShipMetas.Count ? _fleetShipMetas[i] : null;
                     float otherRadius = Math.Max(3.1f, meta != null ? meta.VisualRadius : 3.1f);
 
-                    CosmicVec3 prevOtherPos = agent.Position - agent.Velocity * dt;
+                    CosmicVec3 prevOtherPos = agent.Position - agent.Velocity * fleetDt;
                     if (!SpaceShipCollisionRules.EvaluateSweptShipCollision(
                             prevPos,
                             currPos,
@@ -162,7 +174,7 @@ namespace PlanetDiscover.Presentation
                     CosmicVec3 otherPos = ToC3(guard.Root.localPosition);
                     CosmicVec3 otherVel = ToC3(guard.Velocity);
                     CosmicVec3 otherFwd = ToC3(guard.Root.forward);
-                    CosmicVec3 prevOtherPos = otherPos - otherVel * dt;
+                    CosmicVec3 prevOtherPos = otherPos - otherVel * guardDt;
                     float otherRadius = GetEnemyGuardHitRadius(guard);
 
                     if (!SpaceShipCollisionRules.EvaluateSweptShipCollision(
@@ -199,30 +211,37 @@ namespace PlanetDiscover.Presentation
 
             if (hasBest)
             {
-                ship.Position = bestEval.ResolvedPlayerPosition;
+                // Mantem o ricochete fora de planetas, estrela central e Nave-Mae Planetaria
+                CosmicVec3 safeResolvedPos = ClampLocalPositionOutsideKeepOutSpheres(bestEval.ResolvedPlayerPosition, extraMargin: 0.25f);
+                ship.Position = safeResolvedPos;
                 ship.Velocity = bestEval.ResolvedPlayerVelocity;
                 ship.LastCollisionImpulse = Math.Max(bestEval.ClosingSpeed, SpaceShipCollisionRules.MinBounceSpeed);
                 if (_shipRoot != null)
-                    _shipRoot.transform.localPosition = ToV3(bestEval.ResolvedPlayerPosition);
+                    _shipRoot.transform.localPosition = ToV3(safeResolvedPos);
 
                 Vector3 contactWorldPos = SpaceOriginOffset + ToV3(bestEval.ContactPoint);
 
-                if (!bestEval.IsHeadOn || _shipCollisionCooldownTimer > 0f)
+                // Raspao lateral ou periodo de imunidade pos-choque frontal (separado para raspao nunca bloquear choque frontal!)
+                if (!bestEval.IsHeadOn || _headOnDamageCooldownTimer > 0f)
                 {
                     _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.22f);
                     _cameraShakePower = Mathf.Max(_cameraShakePower, 0.22f);
                     NotifyShieldImpactPulse(0.45f, heavyImpact: false);
                     SpawnSparkBurst(contactWorldPos, new Color(1.00f, 0.80f, 0.36f), 14, speed: 16f);
 
-                    if (_shipCollisionCooldownTimer <= 0f)
+                    if (_glancingFxCooldownTimer <= 0f)
                     {
-                        GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/mystic_general/gen_space_dock_latch", 0.45f);
-                        if (!bestEval.IsHeadOn)
-                        {
-                            _shipCollisionCooldownTimer = 0.45f;
-                            if (ShipCollisionFlashTimer <= 0f)
-                                OnToastMessage?.Invoke(SpaceShipCollisionRules.GetGlancingToastText(GameSettingsManager.CurrentLanguage));
-                        }
+                        _glancingFxCooldownTimer = 0.28f;
+                        // Raspao metalico suave distinto do impacto frontal pesado
+                        GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/mystic_general/gen_space_dock_latch", 0.26f);
+                        GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/weapons/sfx_weapons_sword_shield_hit_02", 0.18f);
+                    }
+
+                    if (!bestEval.IsHeadOn && _glancingToastCooldownTimer <= 0f)
+                    {
+                        _glancingToastCooldownTimer = 0.85f;
+                        if (ShipCollisionFlashTimer <= 0f)
+                            OnToastMessage?.Invoke(SpaceShipCollisionRules.GetGlancingToastText(GameSettingsManager.CurrentLanguage));
                     }
 
                     _prevPlayerShipLocalPos = ship.Position;
@@ -231,7 +250,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Colisao frontal ativa: -50% do casco maximo (ignorando escudo e defesa) + supressao de regen
-                _shipCollisionCooldownTimer = SpaceShipCollisionRules.CollisionDamageCooldownSeconds;
+                _headOnDamageCooldownTimer = SpaceShipCollisionRules.CollisionDamageCooldownSeconds;
                 if (CurrentStats.MaxHullHp <= 0.01f)
                     SyncMothershipStatsToPhysics(refillVitals: false);
 
@@ -241,6 +260,9 @@ namespace PlanetDiscover.Presentation
                     SpaceShipCollisionRules.HullRegenSuppressSeconds,
                     out float appliedDmg,
                     out bool breached);
+
+                NotifyPlayerReceivedSpaceCombatDamage();
+                _spaceImpactChromaPulse = Mathf.Max(_spaceImpactChromaPulse, 0.16f);
 
                 // Dano simetrico de abalroamento apenas em naves HOSTIS (zero fogo amigo em escoltas ANU)
                 // Se o jogador sofreu ruptura fatal, nao dispara abate/vitoria simultanea do Ato.
@@ -259,7 +281,7 @@ namespace PlanetDiscover.Presentation
                     {
                         float ramDamage = bestGuard.MaxHp * SpaceShipCollisionRules.HeadOnHullDamageRatio;
                         if (ramDamage > 0f)
-                            ApplyMineAreaDamageToEnemyGuard(bestGuard, ramDamage, isCrit: true, contactWorldPos, out _);
+                            ApplyRamDamageToEnemyGuard(bestGuard, ramDamage, contactWorldPos);
                     }
                 }
 
@@ -284,8 +306,10 @@ namespace PlanetDiscover.Presentation
                 SpawnSparkBurst(contactWorldPos, new Color(1.00f, 0.56f, 0.18f), 48, speed: 30f);
                 SpawnSpaceExplosion(contactWorldPos, 1.35f, isBossExplosion: false);
 
-                GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/boss/sfx_boss_crab_charge_impact_01", 0.85f);
-                GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/weapons/sfx_weapons_heavy_hit_01", 0.65f);
+                // Impacto frontal pesado distinto do raspao metalico suave
+                GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/boss/sfx_boss_crab_charge_impact_01", 0.82f);
+                GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/weapons/sfx_weapons_heavy_hit_01", 0.62f);
+                GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/hero/sfx_hero_footstep_metal_02", 0.38f);
 
                 GameLanguage lang = GameSettingsManager.CurrentLanguage;
                 PushDamagePopup(

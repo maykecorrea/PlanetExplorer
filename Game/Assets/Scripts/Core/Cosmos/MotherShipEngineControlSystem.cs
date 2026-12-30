@@ -1023,21 +1023,62 @@ namespace PlanetDiscover.Core.Cosmos
 
         public static int GetAvailableResource(InventorySystem inv, ResourceMineSystem resourceMine, PlanetResourceType type)
         {
-            if (resourceMine != null)
-                return Math.Max(0, resourceMine.GetResourceAmount(type));
-            if (inv != null)
-                return Math.Max(0, inv.GetCount(ResourceMineSystem.GetResourceItemId(type)));
-            return 0;
+            int mineAmt = resourceMine != null ? Math.Max(0, resourceMine.GetResourceAmount(type)) : 0;
+            int invAmt = inv != null ? Math.Max(0, inv.GetCount(ResourceMineSystem.GetResourceItemId(type))) : 0;
+            return Math.Max(mineAmt, invAmt);
         }
 
         private static bool ConsumePlanetaryResource(InventorySystem inv, ResourceMineSystem resourceMine, PlanetResourceType type, int amount)
         {
             if (amount <= 0) return true;
+            int available = GetAvailableResource(inv, resourceMine, type);
+            if (available < amount)
+                return false;
+
+            string itemId = ResourceMineSystem.GetResourceItemId(type);
             if (resourceMine != null)
-                return resourceMine.ConsumeResource(type, amount, inv);
+            {
+                int mineBefore = Math.Max(0, resourceMine.GetResourceAmount(type));
+                int invBefore = inv != null ? Math.Max(0, inv.GetCount(itemId)) : 0;
+                int targetRemaining = Math.Max(0, Math.Max(mineBefore, invBefore) - amount);
+                int fromMine = Math.Min(mineBefore, amount);
+
+                if (fromMine > 0 && !resourceMine.ConsumeResource(type, fromMine, inv))
+                    return false;
+
+                if (inv != null)
+                {
+                    int remainder = amount - fromMine;
+                    if (remainder > 0)
+                    {
+                        inv.RemoveItem(itemId, remainder);
+                    }
+                    else
+                    {
+                        TrimInventoryIfUnsyncedAfterMineSpend(inv, type, invBefore, targetRemaining);
+                    }
+                }
+                return true;
+            }
+
             if (inv != null)
-                return inv.RemoveItem(ResourceMineSystem.GetResourceItemId(type), amount);
+                return inv.RemoveItem(itemId, amount);
             return false;
+        }
+
+        private static void TrimInventoryIfUnsyncedAfterMineSpend(
+            InventorySystem inv,
+            PlanetResourceType type,
+            int invBefore,
+            int targetRemaining)
+        {
+            if (inv == null) return;
+            string itemId = ResourceMineSystem.GetResourceItemId(type);
+            int invAfter = Math.Max(0, inv.GetCount(itemId));
+            // Quando mineBefore > invBefore < fromMine, ResourceMineSystem.ConsumeResource nao consegue remover
+            // parcialmente da mochila; aparamos apenas o excedente acima de targetRemaining para evitar recurso fantasma.
+            if (invAfter == invBefore && invAfter > targetRemaining)
+                inv.RemoveItem(itemId, invAfter - targetRemaining);
         }
 
         // =========================================================================
@@ -1241,9 +1282,33 @@ namespace PlanetDiscover.Core.Cosmos
                     return false;
                 }
 
+                int prevMineMetals = resourceMine != null ? resourceMine.Metals : 0;
+                int prevMineMinerals = resourceMine != null ? resourceMine.Minerals : 0;
+                int prevMineOrganic = resourceMine != null ? resourceMine.OrganicMatter : 0;
+                int invMetalsBefore = inv.GetCount(ResourceMineSystem.GetResourceItemId(PlanetResourceType.Metals));
+                int invMineralsBefore = inv.GetCount(ResourceMineSystem.GetResourceItemId(PlanetResourceType.Minerals));
+                int invOrganicBefore = inv.GetCount(ResourceMineSystem.GetResourceItemId(PlanetResourceType.OrganicMatter));
+                int targetMetals = Math.Max(0, Math.Max(prevMineMetals, invMetalsBefore) - preview.MetalsCost);
+                int targetMinerals = Math.Max(0, Math.Max(prevMineMinerals, invMineralsBefore) - preview.MineralsCost);
+                int targetOrganic = Math.Max(0, Math.Max(prevMineOrganic, invOrganicBefore) - preview.OrganicCost);
+
+                resourceMine?.SyncFromInventory(inv);
                 var mod = subsystem == ShipSubsystemType.WarpDrive ? BaseModuleType.WarpDock : BaseModuleType.PlanetaryShield;
                 int prevLv = upgrades.GetLevel(mod);
                 bool ok = upgrades.TryUpgrade(mod, inv, resourceMine, out string reason);
+                if (!ok && resourceMine != null)
+                {
+                    resourceMine.Metals = prevMineMetals;
+                    resourceMine.Minerals = prevMineMinerals;
+                    resourceMine.OrganicMatter = prevMineOrganic;
+                }
+                else if (ok && resourceMine != null)
+                {
+                    TrimInventoryIfUnsyncedAfterMineSpend(inv, PlanetResourceType.Metals, invMetalsBefore, targetMetals);
+                    TrimInventoryIfUnsyncedAfterMineSpend(inv, PlanetResourceType.Minerals, invMineralsBefore, targetMinerals);
+                    if (preview.OrganicCost > 0)
+                        TrimInventoryIfUnsyncedAfterMineSpend(inv, PlanetResourceType.OrganicMatter, invOrganicBefore, targetOrganic);
+                }
                 int newLv = upgrades.GetLevel(mod);
                 result = new ShipSubsystemUpgradeResult
                 {

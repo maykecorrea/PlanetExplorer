@@ -67,7 +67,7 @@ namespace PlanetDiscover.Presentation.Cosmos
 
         private readonly List<Renderer> _renderers = new List<Renderer>(8);
         private readonly List<Material> _ownedMaterials = new List<Material>(8);
-        private readonly List<Color> _baseEmissionColors = new List<Color>(8);
+        private readonly List<Color[]> _baseEmissionColorsPerSlot = new List<Color[]>(8);
         private MaterialPropertyBlock _mpb;
 
         private Vector3 _baseLocalPos;
@@ -193,7 +193,7 @@ namespace PlanetDiscover.Presentation.Cosmos
             SpeciesTextureSet texSet = LoadSpeciesTextures(speciesId);
             Shader urpLit = FindUsableUrpLitShader();
 
-            _baseEmissionColors.Clear();
+            _baseEmissionColorsPerSlot.Clear();
 
             for (int r = 0; r < _renderers.Count; r++)
             {
@@ -201,7 +201,11 @@ namespace PlanetDiscover.Presentation.Cosmos
                 if (renderer == null) continue;
 
                 Material[] mats = renderer.sharedMaterials;
-                if (mats == null || mats.Length == 0) continue;
+                if (mats == null || mats.Length == 0)
+                {
+                    _baseEmissionColorsPerSlot.Add(Array.Empty<Color>());
+                    continue;
+                }
 
                 bool replacedAny = false;
                 bool isMultiSlot = mats.Length > 1 || isMultiMatExpected;
@@ -262,37 +266,75 @@ namespace PlanetDiscover.Presentation.Cosmos
                         if (upgraded.HasProperty(SmoothnessId)) upgraded.SetFloat(SmoothnessId, isTranslucentSpecies ? 0.68f : 0.48f);
                         if (upgraded.HasProperty(MetallicId)) upgraded.SetFloat(MetallicId, 0.14f);
 
-                        ConfigureEmissionAndTranslucency(upgraded, speciesId, isTranslucentSpecies, isMultiSlot);
+                        ConfigureEmissionAndTranslucency(upgraded, speciesId, isTranslucentSpecies, isMultiSlot, preserveExistingEmission: false);
 
                         mats[m] = upgraded;
                         replacedAny = true;
                     }
-                    else if (src != null && isTranslucentSpecies && ShouldApplyEtherTranslucency(src.name, speciesId))
+                    else if (src != null)
                     {
-                        var clone = new Material(src) { name = src.name + "_SM_Ether" };
-                        _ownedMaterials.Add(clone);
-                        ConfigureEmissionAndTranslucency(clone, speciesId, isTranslucentSpecies: true, isMultiSlot: isMultiSlot);
-                        mats[m] = clone;
-                        replacedAny = true;
+                        bool wantsEther = isTranslucentSpecies && ShouldApplyEtherTranslucency(src.name, speciesId);
+                        bool hasEmissionProp = src.HasProperty(EmissionColorId);
+                        bool missingEmissionKw = hasEmissionProp && !src.IsKeywordEnabled("_EMISSION");
+                        bool missingSingleSlotEmisMap = !isMultiSlot && texSet.Emissive != null
+                            && src.HasProperty(EmissionMapId) && src.GetTexture(EmissionMapId) == null;
+
+                        if (wantsEther || missingEmissionKw || missingSingleSlotEmisMap)
+                        {
+                            // Clona o material compartilhado para nunca mutar o asset FBX no Editor/outras instancias
+                            var clone = new Material(src)
+                            {
+                                name = src.name + (wantsEther ? "_SM_Ether" : "_SM_Emis")
+                            };
+                            _ownedMaterials.Add(clone);
+
+                            if (missingSingleSlotEmisMap)
+                                clone.SetTexture(EmissionMapId, texSet.Emissive);
+
+                            if (wantsEther)
+                            {
+                                ConfigureEmissionAndTranslucency(clone, speciesId, isTranslucentSpecies: true, isMultiSlot: isMultiSlot, preserveExistingEmission: true);
+                            }
+                            else if (hasEmissionProp)
+                            {
+                                clone.EnableKeyword("_EMISSION");
+                            }
+
+                            mats[m] = clone;
+                            replacedAny = true;
+                        }
                     }
                 }
 
                 if (replacedAny)
                     renderer.sharedMaterials = mats;
 
-                // Guarda cor base de emissao para pulso suave via MaterialPropertyBlock
-                Color baseEmis = _primaryColor * 0.28f;
-                if (mats.Length > 0 && mats[0] != null && mats[0].HasProperty(EmissionColorId))
+                // Guarda cor base de emissao por slot para pulso suave/charge/hit-flash/death-fade sem sobrescrever multi-materiais
+                var slotEmis = new Color[mats.Length];
+                Color defaultFallback = _primaryColor * (isMultiSlot ? 0.18f : 0.28f);
+                for (int m = 0; m < mats.Length; m++)
                 {
-                    Color existingEmis = mats[0].GetColor(EmissionColorId);
-                    if (existingEmis.maxColorComponent > 0.02f)
-                        baseEmis = existingEmis;
+                    Material mat = mats[m];
+                    if (mat != null && mat.HasProperty(EmissionColorId))
+                    {
+                        Color existingEmis = mat.GetColor(EmissionColorId);
+                        slotEmis[m] = existingEmis.maxColorComponent > 0.02f ? existingEmis : defaultFallback;
+                    }
+                    else
+                    {
+                        slotEmis[m] = Color.black;
+                    }
                 }
-                _baseEmissionColors.Add(baseEmis);
+                _baseEmissionColorsPerSlot.Add(slotEmis);
             }
         }
 
-        private void ConfigureEmissionAndTranslucency(Material mat, string speciesId, bool isTranslucentSpecies, bool isMultiSlot)
+        private void ConfigureEmissionAndTranslucency(
+            Material mat,
+            string speciesId,
+            bool isTranslucentSpecies,
+            bool isMultiSlot,
+            bool preserveExistingEmission = false)
         {
             if (mat == null) return;
 
@@ -317,8 +359,12 @@ namespace PlanetDiscover.Presentation.Cosmos
             if (mat.HasProperty(EmissionColorId))
             {
                 mat.EnableKeyword("_EMISSION");
-                float emisBoost = makeTranslucent ? 0.95f : (isMultiSlot ? 0.25f : 0.40f);
-                mat.SetColor(EmissionColorId, Color.Lerp(_primaryColor, _secondaryColor, 0.35f) * emisBoost);
+                bool hasExistingColor = preserveExistingEmission && mat.GetColor(EmissionColorId).maxColorComponent > 0.02f;
+                if (!hasExistingColor)
+                {
+                    float emisBoost = makeTranslucent ? 0.95f : (isMultiSlot ? 0.25f : 0.40f);
+                    mat.SetColor(EmissionColorId, Color.Lerp(_primaryColor, _secondaryColor, 0.35f) * emisBoost);
+                }
             }
         }
 
@@ -883,17 +929,45 @@ namespace PlanetDiscover.Presentation.Cosmos
                 var r = _renderers[i];
                 if (r == null) continue;
 
-                Color baseEmis = i < _baseEmissionColors.Count ? _baseEmissionColors[i] : (_primaryColor * 0.25f);
-                Color dynamicEmis = baseEmis * (0.85f + pulse * 0.35f);
-                if (skillGlow > 0.01f)
-                    dynamicEmis += _skillAccentColor * (skillGlow * (1.6f + pulse * 0.9f));
-                if (hitGlow > 0.01f)
-                    dynamicEmis += new Color(0.85f, 0.95f, 1.0f) * (hitGlow * 2.2f);
-                dynamicEmis *= deathFade;
+                Material[] mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
 
-                r.GetPropertyBlock(_mpb);
-                _mpb.SetColor(EmissionColorId, dynamicEmis);
-                r.SetPropertyBlock(_mpb);
+                Color[] slotColors = i < _baseEmissionColorsPerSlot.Count ? _baseEmissionColorsPerSlot[i] : null;
+                Color fallbackBase = _primaryColor * (mats.Length > 1 ? 0.18f : 0.25f);
+
+                if (mats.Length == 1)
+                {
+                    if (mats[0] == null || !mats[0].HasProperty(EmissionColorId)) continue;
+                    Color baseEmis = (slotColors != null && slotColors.Length > 0) ? slotColors[0] : fallbackBase;
+                    Color dynamicEmis = baseEmis * (0.85f + pulse * 0.35f);
+                    if (skillGlow > 0.01f)
+                        dynamicEmis += _skillAccentColor * (skillGlow * (1.6f + pulse * 0.9f));
+                    if (hitGlow > 0.01f)
+                        dynamicEmis += new Color(0.85f, 0.95f, 1.0f) * (hitGlow * 2.2f);
+                    dynamicEmis *= deathFade;
+
+                    r.GetPropertyBlock(_mpb);
+                    _mpb.SetColor(EmissionColorId, dynamicEmis);
+                    r.SetPropertyBlock(_mpb);
+                }
+                else
+                {
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        if (mats[m] == null || !mats[m].HasProperty(EmissionColorId)) continue;
+                        Color baseEmis = (slotColors != null && m < slotColors.Length) ? slotColors[m] : fallbackBase;
+                        Color dynamicEmis = baseEmis * (0.85f + pulse * 0.35f);
+                        if (skillGlow > 0.01f)
+                            dynamicEmis += _skillAccentColor * (skillGlow * (1.6f + pulse * 0.9f));
+                        if (hitGlow > 0.01f)
+                            dynamicEmis += new Color(0.85f, 0.95f, 1.0f) * (hitGlow * 2.2f);
+                        dynamicEmis *= deathFade;
+
+                        r.GetPropertyBlock(_mpb, m);
+                        _mpb.SetColor(EmissionColorId, dynamicEmis);
+                        r.SetPropertyBlock(_mpb, m);
+                    }
+                }
             }
         }
 
