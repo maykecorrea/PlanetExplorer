@@ -27,6 +27,65 @@ namespace PlanetDiscover.Presentation.Environment
     {
         private static Texture2D _softRadialTex;
         private static readonly Dictionary<string, GameObject> _prefabCache = new Dictionary<string, GameObject>();
+        private static Shader _softParticleShader;
+        private static bool _softParticleShaderSearched;
+        private static Shader _energyBarrierShader;
+        private static bool _energyBarrierShaderSearched;
+        private static readonly Dictionary<Material, Material> _cavernBWallMatCache = new Dictionary<Material, Material>();
+        private static readonly HashSet<Material> _cavernBWallLiftedSet = new HashSet<Material>();
+        private static readonly Dictionary<Material, Material> _cavernBCrystalMatCache = new Dictionary<Material, Material>();
+        private static readonly HashSet<Material> _cavernBCrystalLiftedSet = new HashSet<Material>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticCaches()
+        {
+            foreach (var kv in _cavernBWallMatCache)
+                DestroyOwnedObject(kv.Value);
+            _cavernBWallMatCache.Clear();
+            _cavernBWallLiftedSet.Clear();
+
+            foreach (var kv in _cavernBCrystalMatCache)
+                DestroyOwnedObject(kv.Value);
+            _cavernBCrystalMatCache.Clear();
+            _cavernBCrystalLiftedSet.Clear();
+
+            DestroyOwnedObject(_softRadialTex);
+            _softRadialTex = null;
+
+            _prefabCache.Clear();
+            _softParticleShader = null;
+            _softParticleShaderSearched = false;
+            _energyBarrierShader = null;
+            _energyBarrierShaderSearched = false;
+        }
+
+        private static void DestroyOwnedObject(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
+            else UnityEngine.Object.DestroyImmediate(obj);
+        }
+
+        private static Shader GetSoftParticleShader()
+        {
+            if (_softParticleShader != null) return _softParticleShader;
+            if (_softParticleShaderSearched) return null;
+            _softParticleShaderSearched = true;
+            _softParticleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit");
+            return _softParticleShader;
+        }
+
+        private static Shader GetEnergyBarrierShader()
+        {
+            if (_energyBarrierShader != null) return _energyBarrierShader;
+            if (_energyBarrierShaderSearched) return null;
+            _energyBarrierShaderSearched = true;
+            _energyBarrierShader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit");
+            return _energyBarrierShader;
+        }
 
         public static Texture2D GetSoftRadialTexture()
         {
@@ -61,9 +120,7 @@ namespace PlanetDiscover.Presentation.Environment
 
         public static Material CreateSoftParticleMaterial(string name, Color tint, bool additive = true)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                  ?? Shader.Find("Particles/Standard Unlit")
-                  ?? Shader.Find("Universal Render Pipeline/Unlit");
+            var sh = GetSoftParticleShader();
             if (sh == null) return null;
 
             var mat = new Material(sh) { name = name };
@@ -84,8 +141,7 @@ namespace PlanetDiscover.Presentation.Environment
 
         public static Material CreateTranslucentEnergyBarrierMaterial(string name, Color tint, Color emission)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Lit")
-                  ?? Shader.Find("Universal Render Pipeline/Unlit");
+            var sh = GetEnergyBarrierShader();
             if (sh == null) return null;
 
             var mat = new Material(sh) { name = name };
@@ -135,13 +191,14 @@ namespace PlanetDiscover.Presentation.Environment
             prof.name = volumeName + "_Profile";
 
             var tm = prof.Add<Tonemapping>(true);
-            tm.mode.Override(TonemappingMode.Neutral);
+            tm.active = true;
+            tm.mode.Override(TonemappingMode.ACES);
 
             var qp = GameSettingsManager.ActiveQualityProfile;
             var bl = prof.Add<Bloom>(true);
-            bl.threshold.Override(1.14f);
-            bl.intensity.Override(0.24f * GameSettingsManager.BloomIntensityScale);
-            bl.scatter.Override(0.50f);
+            float bloomThreshold = 1.14f;
+            float bloomIntensity = 0.24f;
+            float bloomScatter = 0.50f;
             bl.highQualityFiltering.Override(qp.HighQualityBloom);
             bl.maxIterations.Override(qp.BloomMaxIterations);
 
@@ -150,96 +207,113 @@ namespace PlanetDiscover.Presentation.Environment
             var vig = prof.Add<Vignette>(true);
             vig.smoothness.Override(0.42f);
 
+            float postExposure = 0.02f;
+            float contrast = 0f;
+            float saturation = 0f;
+            float vigIntensity = 0f;
+            bool vigActive = true;
+
             switch (preset)
             {
                 case BiomePostPreset.SelvaVyr:
-                    ca.postExposure.Override(0.40f);
-                    ca.contrast.Override(0f);
-                    ca.saturation.Override(0f);
+                    postExposure = 0.10f;
+                    contrast = 0f;
+                    saturation = 0f;
                     st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.32f, 0.48f, 0.44f, 1f)));
                     st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.98f, 0.88f, 1f)));
                     st.balance.Override(0f);
-                    vig.active = false;
+                    vigActive = false;
                     vig.color.Override(new Color(0.05f, 0.10f, 0.09f, 1f));
-                    vig.intensity.Override(0f);
+                    vigIntensity = 0f;
                     break;
 
                 case BiomePostPreset.FerrumIX:
-                    ca.postExposure.Override(0.42f);
-                    ca.contrast.Override(2f);
-                    ca.saturation.Override(4f);
+                    postExposure = 0.12f;
+                    contrast = 2f;
+                    saturation = 4f;
                     st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.34f, 0.34f, 0.40f, 1f)));
                     st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.88f, 0.72f, 1f)));
                     st.balance.Override(4f);
                     vig.color.Override(new Color(0.08f, 0.05f, 0.04f, 1f));
-                    vig.intensity.Override(0.09f);
+                    vigIntensity = 0.09f;
                     break;
 
                 case BiomePostPreset.NoZero:
-                    ca.postExposure.Override(0.22f);
-                    ca.contrast.Override(2f);
-                    ca.saturation.Override(4f);
+                    postExposure = 0.06f;
+                    contrast = 2f;
+                    saturation = 4f;
                     st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.30f, 0.34f, 0.48f, 1f)));
                     st.highlights.Override(EnchantedLookRules.SplitTone(new Color(0.90f, 0.96f, 1.00f, 1f)));
                     st.balance.Override(-2f);
                     vig.color.Override(new Color(0.05f, 0.05f, 0.12f, 1f));
-                    vig.intensity.Override(0.09f);
+                    vigIntensity = 0.09f;
                     break;
 
                 case BiomePostPreset.MiragemDeVidro:
-                    ca.postExposure.Override(0.08f);
-                    ca.contrast.Override(4f);
-                    ca.saturation.Override(4f);
+                    postExposure = 0.08f;
+                    contrast = 4f;
+                    saturation = 4f;
                     st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.30f, 0.44f, 0.50f, 1f)));
                     st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.97f, 0.90f, 1f)));
                     st.balance.Override(-2f);
                     vig.color.Override(new Color(0.05f, 0.10f, 0.13f, 1f));
-                    vig.intensity.Override(0.08f);
+                    vigIntensity = 0.08f;
                     break;
 
                 case BiomePostPreset.MotherShip:
                     vol.priority = 25f;
-                    ca.postExposure.Override(0.52f);
-                    ca.contrast.Override(0f);
-                    ca.saturation.Override(2f);
-                    bl.intensity.Override(0.18f * GameSettingsManager.BloomIntensityScale);
+                    postExposure = 0.15f;
+                    contrast = 0f;
+                    saturation = 2f;
+                    bloomIntensity = 0.18f;
                     st.active = false;
-                    vig.active = false;
-                    vig.intensity.Override(0f);
+                    vigActive = false;
+                    vigIntensity = 0f;
                     break;
 
                 case BiomePostPreset.Hangar:
-                    ca.postExposure.Override(0.34f);
-                    ca.contrast.Override(12f);
-                    ca.saturation.Override(10f);
-                    bl.intensity.Override(0.34f * GameSettingsManager.BloomIntensityScale);
+                    postExposure = 0.12f;
+                    contrast = 8f;
+                    saturation = 8f;
+                    bloomIntensity = 0.30f;
                     st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.30f, 0.36f, 0.46f, 1f)));
                     st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.90f, 0.74f, 1f)));
                     st.balance.Override(4f);
                     vig.color.Override(new Color(0.04f, 0.05f, 0.09f, 1f));
-                    vig.intensity.Override(0.11f);
+                    vigIntensity = 0.11f;
                     break;
 
                 case BiomePostPreset.AureaNexo:
-                    ca.postExposure.Override(0.18f);
-                    ca.contrast.Override(2f);
-                    ca.saturation.Override(5f);
-                    bl.intensity.Override(0.25f * GameSettingsManager.BloomIntensityScale);
+                    postExposure = 0.10f;
+                    contrast = 2f;
+                    saturation = 5f;
+                    bloomIntensity = 0.25f;
                     st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.28f, 0.36f, 0.50f, 1f)));
                     st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.95f, 0.84f, 1f)));
                     st.balance.Override(0f);
                     vig.color.Override(new Color(0.04f, 0.06f, 0.11f, 1f));
-                    vig.intensity.Override(0.08f);
+                    vigIntensity = 0.08f;
                     break;
             }
+
+            bl.threshold.Override(EnchantedLookRules.BloomThreshold(bloomThreshold));
+            bl.intensity.Override(EnchantedLookRules.BloomIntensity(bloomIntensity) * GameSettingsManager.BloomIntensityScale);
+            bl.scatter.Override(EnchantedLookRules.BloomScatter(bloomScatter));
+
+            ca.postExposure.Override(EnchantedLookRules.PostExposure(postExposure));
+            ca.contrast.Override(EnchantedLookRules.Contrast(contrast));
+            ca.saturation.Override(EnchantedLookRules.Saturation(saturation));
+
+            vig.active = vigActive;
+            vig.intensity.Override(vigActive ? EnchantedLookRules.Vignette(vigIntensity) : 0f);
 
             vol.sharedProfile = prof;
             return vol;
         }
 
         /// <summary>
-        /// MotherShip: o Harmonize reaplica ACES e zera a exposicao do volume do bioma (ACES escurece piso e sombras).
-        /// Reaplica depois dele: sem tonemapping (como o perfil global), exposicao de clareamento e contraste neutro.
+        /// MotherShip: reaplica o perfil limpo da Nave-Mãe mantendo ACES Tonemapping ativo
+        /// com exposição contida em EnchantedLookRules e contraste neutro.
         /// </summary>
         public static void ReassertMotherShipPost()
         {
@@ -248,13 +322,23 @@ namespace PlanetDiscover.Presentation.Environment
             var vol = go.GetComponent<Volume>();
             var prof = vol != null ? (vol.HasInstantiatedProfile() ? vol.profile : vol.sharedProfile) : null;
             if (prof == null) return;
-            if (prof.TryGet<Tonemapping>(out var tm)) { tm.active = false; tm.mode.Override(TonemappingMode.None); }
-            if (prof.TryGet<ColorAdjustments>(out var ca)) { ca.active = true; ca.postExposure.Override(0.45f); ca.contrast.Override(0f); ca.saturation.Override(0f); ca.colorFilter.Override(Color.white); }
+            if (!prof.TryGet<Tonemapping>(out var tm)) tm = prof.Add<Tonemapping>(true);
+            tm.active = true;
+            tm.mode.Override(TonemappingMode.ACES);
+            if (prof.TryGet<ColorAdjustments>(out var ca))
+            {
+                ca.active = true;
+                ca.postExposure.Override(EnchantedLookRules.PostExposure(0.15f));
+                ca.contrast.Override(EnchantedLookRules.Contrast(0f));
+                ca.saturation.Override(EnchantedLookRules.Saturation(0f));
+                ca.colorFilter.Override(Color.white);
+            }
             if (prof.TryGet<SplitToning>(out var st)) st.active = false;
             if (prof.TryGet<Vignette>(out var vig)) { vig.active = false; vig.intensity.Override(0f); }
         }
 
-        /// <summary>KharDun cenario B: caverna um pouco mais legivel (exposicao +0,30, vinheta menor), sem mexer na cor dos cristais.</summary>
+        /// <summary>KharDun cenario B: caverna um pouco mais legivel (exposicao alvo idempotente dentro de EnchantedLookRules, vinheta menor), sem mexer na cor dos cristais.</summary>
+        private const float CavernBMinPostExposure = EnchantedLookRules.CavePostExposure + 0.10f;
         // DS-228: o chao/rocha da caverna B (GroundBiomeBlend) nao recebe propriedades novas do material na GPU;
         // o preenchimento vai por variavel global, ligada so no cenario B e zerada nas outras cenas Khar-Dun.
         public static readonly Color CavernBFloorFill = new Color(0.20f, 0.18f, 0.155f, 1f);
@@ -271,39 +355,63 @@ namespace PlanetDiscover.Presentation.Environment
             foreach (var rr in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 var mats = rr.sharedMaterials;
+                bool changed = false;
                 for (int i = 0; i < mats.Length; i++)
                 {
                     var mm = mats[i];
-                    if (mm == null || !mm.name.Contains("cave_wall_straight_01_Cave")) continue;
-                    var inst = rr.materials[i];
-                    inst.EnableKeyword("_EMISSION");
-                    inst.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-                    inst.SetColor("_EmissionColor", CavernBWallEmission);
+                    if (mm == null || _cavernBWallLiftedSet.Contains(mm) || !mm.name.Contains("cave_wall_straight_01_Cave")) continue;
+                    if (!_cavernBWallMatCache.TryGetValue(mm, out var inst) || inst == null)
+                    {
+                        inst = new Material(mm)
+                        {
+                            name = mm.name + "_CavernB",
+                            hideFlags = HideFlags.DontSave
+                        };
+                        inst.EnableKeyword("_EMISSION");
+                        inst.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                        if (inst.HasProperty("_EmissionColor")) inst.SetColor("_EmissionColor", CavernBWallEmission);
+                        _cavernBWallMatCache[mm] = inst;
+                        _cavernBWallLiftedSet.Add(inst);
+                    }
+                    mats[i] = inst;
+                    changed = true;
                 }
+                if (changed) rr.sharedMaterials = mats;
             }
         }
 
         // DS-228: no estado estavel (a partir do 2o quadro) o aglomerado grande da caverna B usa Mat_LS_Crystal_639
         // (nucleo lilas) e aparece rosa-claro; nos quadros anteriores aprovados ele aparece azul vivo.
-        // So na caverna B: copia em instancia as cores do cristal azul 389, sem alterar o asset nem outras cenas.
+        // So na caverna B: copia em instancia em cache as cores do cristal azul 389, sem alterar o asset nem outras cenas.
         private static void LiftKharDunCavernBCrystals()
         {
-            var done = new System.Collections.Generic.HashSet<Material>();
             foreach (var rr in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 var mats = rr.sharedMaterials;
+                bool changed = false;
                 for (int i = 0; i < mats.Length; i++)
                 {
                     var mm = mats[i];
-                    if (mm == null || !mm.name.Contains("Mat_LS_Crystal_639")) continue;
-                    var inst = rr.materials[i];
-                    if (!done.Add(inst)) continue;
-                    if (inst.HasProperty("_BaseColor")) inst.SetColor("_BaseColor", new Color(0.05f, 0.113f, 0.13f, 1f));
-                    if (inst.HasProperty("_DeepColor")) inst.SetColor("_DeepColor", new Color(0.0125f, 0.03f, 0.052f, 1f));
-                    if (inst.HasProperty("_CoreColor")) inst.SetColor("_CoreColor", new Color(0.616f, 1.2656f, 1.4f, 1.4f));
-                    if (inst.HasProperty("_RimColor")) inst.SetColor("_RimColor", new Color(0.984f, 1.4944f, 1.6f, 1.6f));
-                    if (inst.HasProperty("_EmissionStrength")) inst.SetFloat("_EmissionStrength", 0.25f);
+                    if (mm == null || _cavernBCrystalLiftedSet.Contains(mm) || !mm.name.Contains("Mat_LS_Crystal_639")) continue;
+                    if (!_cavernBCrystalMatCache.TryGetValue(mm, out var inst) || inst == null)
+                    {
+                        inst = new Material(mm)
+                        {
+                            name = mm.name + "_CavernB",
+                            hideFlags = HideFlags.DontSave
+                        };
+                        if (inst.HasProperty("_BaseColor")) inst.SetColor("_BaseColor", new Color(0.05f, 0.113f, 0.13f, 1f));
+                        if (inst.HasProperty("_DeepColor")) inst.SetColor("_DeepColor", new Color(0.0125f, 0.03f, 0.052f, 1f));
+                        if (inst.HasProperty("_CoreColor")) inst.SetColor("_CoreColor", new Color(0.616f, 1.2656f, 1.4f, 1.4f));
+                        if (inst.HasProperty("_RimColor")) inst.SetColor("_RimColor", new Color(0.984f, 1.4944f, 1.6f, 1.6f));
+                        if (inst.HasProperty("_EmissionStrength")) inst.SetFloat("_EmissionStrength", 0.25f);
+                        _cavernBCrystalMatCache[mm] = inst;
+                        _cavernBCrystalLiftedSet.Add(inst);
+                    }
+                    mats[i] = inst;
+                    changed = true;
                 }
+                if (changed) rr.sharedMaterials = mats;
             }
         }
 
@@ -313,8 +421,15 @@ namespace PlanetDiscover.Presentation.Environment
             {
                 var vp = v.HasInstantiatedProfile() ? v.profile : v.sharedProfile;
                 if (vp == null) continue;
-                if (vp.TryGet<ColorAdjustments>(out var bca)) bca.postExposure.Override(bca.postExposure.value + 0.10f);
-                if (vp.TryGet<Vignette>(out var bvig)) bvig.intensity.Override(Mathf.Min(bvig.intensity.value, 0.16f));
+                if (vp.TryGet<ColorAdjustments>(out var bca))
+                {
+                    float targetExposure = EnchantedLookRules.PostExposure(Mathf.Max(bca.postExposure.value, CavernBMinPostExposure));
+                    bca.postExposure.Override(targetExposure);
+                }
+                if (vp.TryGet<Vignette>(out var bvig))
+                {
+                    bvig.intensity.Override(EnchantedLookRules.Vignette(Mathf.Min(bvig.intensity.value, 0.16f)));
+                }
             }
             // Luz de preenchimento fria e sem sombra: silhuetas de monstros/props e demais materiais ficam legiveis.
             if (GameObject.Find("DS228_CavernB_ReadableFill") == null)

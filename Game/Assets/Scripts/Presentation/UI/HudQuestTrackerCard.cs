@@ -275,7 +275,8 @@ namespace PlanetDiscover.Presentation.UI
             FitRowsToContent();
             Canvas.ForceUpdateCanvases();
 
-            float chromeH = IsRightRail ? 62f : 74f;
+            float scrollHintReserve = (IsRightRail && _expanded && _lastEntryCount > 2) ? 21f : 0f;
+            float chromeH = (IsRightRail ? 62f : 74f) + scrollHintReserve;
             float maxBody = (IsRightRail ? HudRightRailStyle.QuestRailMaxHeight : ExpandedMaxHeight) - chromeH;
             float minBody = IsRightRail ? 86f : 92f;
 
@@ -390,8 +391,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (r.ClaimButtonBg != null && r.ClaimButton.gameObject.activeSelf)
                 {
                     r.ClaimButtonBg.color = Color.Lerp(
-                        new Color(0.06f, 0.42f, 0.31f, 0.96f),
-                        new Color(0.11f, 0.62f, 0.45f, 1.00f),
+                        new Color(0.05f, 0.36f, 0.26f, 0.98f),
+                        new Color(0.07f, 0.44f, 0.31f, 1.00f),
                         pulse);
                 }
                 if (r.AccentBar != null)
@@ -569,12 +570,16 @@ namespace PlanetDiscover.Presentation.UI
             // Título principal em fonte cósmica estilizada AAA
             _headerTitle = CreateLabel(
                 header.transform, "HeaderTitle", "CRÔNICAS DE ANU",
-                IsRightRail ? 11 : 14, FontStyle.Bold, new Color(0.99f, 0.91f, 0.66f, 1f), TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one,
-                new Vector2(titleLeftInset, 0f),
-                new Vector2(IsRightRail ? -122f : -136f, 0f),
+                IsRightRail ? 11 : 13, FontStyle.Bold, new Color(0.99f, 0.91f, 0.66f, 1f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(titleLeftInset, -10f),
+                new Vector2(IsRightRail ? -128f : -150f, 10f),
                 useDisplayFont: true);
-            _headerTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _headerTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _headerTitle.verticalOverflow = VerticalWrapMode.Truncate;
+            _headerTitle.resizeTextForBestFit = true;
+            _headerTitle.resizeTextMinSize = 10;
+            _headerTitle.resizeTextMaxSize = 13;
 
             // Pílula de status ao vivo ("1 PRONTA!" em esmeralda vibrante ou "2/5" em ouro)
             var badgeGo = new GameObject("HeaderStatusBadge", typeof(RectTransform), typeof(Image));
@@ -584,7 +589,7 @@ namespace PlanetDiscover.Presentation.UI
             bRt.anchorMax = new Vector2(1f, 0.5f);
             bRt.pivot = new Vector2(1f, 0.5f);
             bRt.anchoredPosition = new Vector2(IsRightRail ? -62f : -76f, 0f);
-            bRt.sizeDelta = new Vector2(IsRightRail ? 58f : 66f, IsRightRail ? 18f : 21f);
+            bRt.sizeDelta = new Vector2(IsRightRail ? 62f : 70f, IsRightRail ? 18f : 21f);
             _headerBadgeBg = badgeGo.GetComponent<Image>();
             _headerBadgeBg.color = new Color(0.06f, 0.30f, 0.24f, 0.96f);
             _headerBadgeBg.raycastTarget = false;
@@ -592,9 +597,14 @@ namespace PlanetDiscover.Presentation.UI
             bOut.effectColor = new Color(0.36f, 0.96f, 0.74f, 0.72f);
             bOut.effectDistance = new Vector2(1f, -1f);
             _headerBadgeText = CreateLabel(
-                badgeGo.transform, "BadgeTxt", "", IsRightRail ? 9 : 10, FontStyle.Bold,
+                badgeGo.transform, "BadgeTxt", "", 10, FontStyle.Bold,
                 new Color(0.92f, 1.00f, 0.96f, 1f), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(-2f, 0f));
+            _headerBadgeText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _headerBadgeText.verticalOverflow = VerticalWrapMode.Truncate;
+            _headerBadgeText.resizeTextForBestFit = true;
+            _headerBadgeText.resizeTextMinSize = 8;
+            _headerBadgeText.resizeTextMaxSize = 10;
             badgeGo.SetActive(false);
 
             // Botão [J] Diário completo
@@ -861,9 +871,9 @@ namespace PlanetDiscover.Presentation.UI
             cRt.anchorMax = new Vector2(1f, 1f);
             cRt.pivot = new Vector2(1f, 1f);
             cRt.anchoredPosition = new Vector2(IsRightRail ? -6f : -8f, IsRightRail ? -4f : -5f);
-            cRt.sizeDelta = new Vector2(IsRightRail ? 84f : 98f, IsRightRail ? 18f : 22f);
+            cRt.sizeDelta = new Vector2(IsRightRail ? 88f : 98f, IsRightRail ? 19f : 22f);
             var claimBg = claimGo.GetComponent<Image>();
-            claimBg.color = new Color(0.07f, 0.48f, 0.35f, 0.98f);
+            claimBg.color = new Color(0.07f, 0.44f, 0.31f, 0.98f);
             claimBg.raycastTarget = true;
             var claimOut = claimGo.AddComponent<Outline>();
             claimOut.effectColor = new Color(0.48f, 1.00f, 0.80f, 0.85f);
@@ -871,9 +881,14 @@ namespace PlanetDiscover.Presentation.UI
             var claimBtn = claimGo.GetComponent<Button>();
             claimBtn.targetGraphic = claimBg;
             var claimLbl = CreateLabel(
-                claimGo.transform, "ClaimLbl", "✦ RESGATAR", IsRightRail ? 9 : 10, FontStyle.Bold,
+                claimGo.transform, "ClaimLbl", "✦ RESGATAR", 10, FontStyle.Bold,
                 new Color(0.96f, 1.00f, 0.96f, 1f), TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(2f, -8.5f), new Vector2(-2f, 8.5f));
+            claimLbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            claimLbl.verticalOverflow = VerticalWrapMode.Truncate;
+            claimLbl.resizeTextForBestFit = true;
+            claimLbl.resizeTextMinSize = 8;
+            claimLbl.resizeTextMaxSize = 10;
             claimGo.SetActive(false);
 
             // 3) Título da Missão (limpo, legível, sem reticências)
@@ -1006,7 +1021,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 row.ClaimButtonLabel.text = entry.CanDirectClaim ? "✦ RESGATAR" : "✦ CONCLUIR";
                 row.ClaimButtonBg.color = entry.CanDirectClaim
-                    ? new Color(0.07f, 0.50f, 0.36f, 0.98f)
+                    ? new Color(0.07f, 0.44f, 0.31f, 0.98f)
                     : new Color(0.46f, 0.34f, 0.08f, 0.98f);
             }
 
@@ -1101,7 +1116,7 @@ namespace PlanetDiscover.Presentation.UI
                 _headerBadgeBg.color = new Color(0.07f, 0.44f, 0.32f, 0.96f);
                 _headerBadgeText.color = new Color(0.86f, 1.00f, 0.94f, 1f);
                 _headerBadgeText.text = readyCount == 1 ? "1 PRONTA!" : $"{readyCount} PRONTAS";
-                ((RectTransform)_headerBadgeBg.transform).sizeDelta = new Vector2(IsRightRail ? 56f : 64f, badgeH);
+                ((RectTransform)_headerBadgeBg.transform).sizeDelta = new Vector2(IsRightRail ? 62f : 70f, badgeH);
                 return;
             }
 
@@ -1201,8 +1216,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_rt == null) return;
             if (IsRightRail)
             {
+                float scrollHintReserve = (_expanded && _lastEntryCount > 2) ? 21f : 0f;
                 float h = _expanded
-                    ? Mathf.Clamp(bodyHeight + 62f, HudRightRailStyle.QuestRailMinHeight, HudRightRailStyle.QuestRailMaxHeight)
+                    ? Mathf.Clamp(bodyHeight + 62f + scrollHintReserve, HudRightRailStyle.QuestRailMinHeight, HudRightRailStyle.QuestRailMaxHeight)
                     : HudRightRailStyle.QuestRailCollapsedHeight;
                 _rt.sizeDelta = new Vector2(HudRightRailStyle.QuestRailWidth, h);
             }

@@ -42,6 +42,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             public float VoidShieldTimer;
             public bool Alive = true;
             public float RespawnTimer = -1f;
+            public float DeathHideTimer = -1f;
+            public CapsuleCollider HitCollider;
             public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
             public RectTransform OverheadRoot;
             public StyledEnemyOverheadBar OverheadStyled;
@@ -77,6 +79,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 VoidShieldActive = false;
                 VoidShieldTimer = 0f;
                 TelegraphTimer = 0f;
+                DeathHideTimer = -1f;
                 ActiveSkillName = "";
                 AttackCooldown = 1.4f;
                 SkillCooldown = Spec.IsFinalBoss ? 5.0f : 7.2f;
@@ -86,11 +89,13 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     Destroy(TelegraphRingGo);
                     TelegraphRingGo = null;
                 }
+                if (HitCollider != null) HitCollider.enabled = true;
                 if (Root != null) Root.position = HomePos;
                 Animator?.ResetAlive();
             }
         }
 
+        private const float DeathAnimHideDelaySeconds = 1.05f;
         private readonly List<FendaEnemyRuntime> _enemies = new List<FendaEnemyRuntime>();
         private FendaEnemyRuntime _selectedEnemy;
         private UnifiedWorldCombatService _combatService;
@@ -312,6 +317,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 EnragedByDilemma = spec.IsFinalBoss && _progress != null && _progress.DilemmaChoice == FendaDestrocosDilemmaChoice.CompassionExtendedHand,
                 AttackCooldown = 1.4f,
                 SkillCooldown = spec.IsFinalBoss ? 5.0f : 7.2f,
+                HitCollider = cap,
                 Animator = enemyAnim
             };
             _enemies.Add(enemy);
@@ -518,15 +524,26 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
                 if (!e.Alive)
                 {
+                    if (e.DeathHideTimer > 0f)
+                    {
+                        e.DeathHideTimer -= dt;
+                        if (e.DeathHideTimer <= 0f)
+                        {
+                            e.DeathHideTimer = -1f;
+                            e.Root.gameObject.SetActive(false);
+                        }
+                    }
                     if (!e.Spec.IsDilemmaWave && e.RespawnTimer > 0f)
                     {
                         e.RespawnTimer -= dt;
                         if (e.RespawnTimer <= 0f)
                         {
                             e.Alive = true;
+                            e.DeathHideTimer = -1f;
                             e.Hp = e.MaxHp;
                             e.Statuses.Clear();
                             e.Root.position = e.HomePos;
+                            if (e.HitCollider != null) e.HitCollider.enabled = true;
                             e.Root.gameObject.SetActive(true);
                             e.Animator?.ResetAlive();
                         }
@@ -691,13 +708,16 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         private void OnEnemyDefeated(FendaEnemyRuntime e)
         {
             e.Alive = false;
+            e.TelegraphTimer = 0f;
+            e.ActiveSkillName = "";
             EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
             e.TelegraphRingGo = null;
             if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            if (e.HitCollider != null) e.HitCollider.enabled = false;
             e.Animator?.PlayDeath();
-            if (e.Root != null) e.Root.gameObject.SetActive(false);
+            if (e.Root != null) e.DeathHideTimer = DeathAnimHideDelaySeconds;
 
             float respawn = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
             e.RespawnTimer = e.Spec.IsDilemmaWave ? -1f : respawn;
@@ -826,7 +846,9 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 else if (_progress.ActivatedCheckpoints.Contains(FendaDestrocosWorldData.Checkpoint04CargoDriftId))
                 { rx = FendaDestrocosWorldData.Checkpoint04X; rz = FendaDestrocosWorldData.Checkpoint04Z; }
                 _floorY = FendaDestrocosWorldData.SampleWalkableFloorY(rx, rz, out _);
-                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                if (_heroActor != null)
+                    _heroActor.position = new Vector3(rx, _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f), rz);
+                _hasMoveTarget = false;
                 _unifiedCompactHud?.Refresh(_session);
             });
         }

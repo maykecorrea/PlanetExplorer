@@ -5,9 +5,9 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Overlay de sangue em tela cheia (uGUI, Screen Space Overlay) quando o herói controlado
-    /// está com HP ≤ 10%. Pulso de batimento cardíaco (lub-dub), bem transparente, sem bloquear cliques.
-    /// Some em morte, rewind, cutscene/vídeo e loading.
+    /// Overlay de sangue em tela cheia (uGUI, Screen Space Overlay): estágio sutil de aviso (HP ≤ 22%, sai > 25%)
+    /// e pulso carmesim crítico lub-dub (HP ≤ 12%, sai > 14%), bem transparente, sem bloquear cliques.
+    /// Some em morte, rewind, cutscene/vídeo, loading e menus/modais em tela cheia.
     /// </summary>
     public sealed class LowHpBloodOverlay : MonoBehaviour
     {
@@ -22,7 +22,9 @@ namespace PlanetDiscover.Presentation.UI
         private bool _built;
 
         private bool _latched;
+        private bool _warningLatched;
         private float _visibility;
+        private float _warningVisibility;
         private float _lastPulse;
         private float _lastAlpha;
         private GameSession _boundSession;
@@ -37,7 +39,9 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool IsBuilt => _built;
         public bool IsLatched => _latched;
+        public bool IsWarningLatched => _warningLatched;
         public float Visibility => _visibility;
+        public float WarningVisibility => _warningVisibility;
         public float LastPulse => _lastPulse;
         public float LastAlpha => _lastAlpha;
         public Image OverlayImage => _image;
@@ -125,14 +129,15 @@ namespace PlanetDiscover.Presentation.UI
             var session = _boundSession ?? ResolveSession();
 
             // Modo nave: a vida que importa é o CASCO da nave, nunca o HP do personagem a pé.
+            bool menuOpen = MenuOpenState.IsAnyFullMenuOpen;
             if (TryResolveShipHull(session, out bool shipMode, out float hullPct, out bool hullReady))
             {
                 SwitchSource(LowHpBloodOverlayRules.VitalsSource.ShipHull);
                 bool vVideo = CutsceneVideoOverlayController.AnyPlaying;
                 bool vRewind = TimeLoopRewindOverlay.IsPlaying;
                 bool vLoading = MapTransitionLoadingController.IsAnyTransitioning;
-                bool vSnap = vVideo || vRewind || vLoading;
-                bool vSuppress = LowHpBloodOverlayRules.ShouldSuppress(!hullReady, false, vVideo, vRewind, vLoading);
+                bool vSnap = vVideo || vRewind || vLoading || menuOpen;
+                bool vSuppress = LowHpBloodOverlayRules.ShouldSuppress(!hullReady, false, vVideo, vRewind, vLoading, menuOpen);
                 ApplyTick(hullReady ? hullPct : 1f, Time.unscaledTime, Time.unscaledDeltaTime, vSuppress, vSnap || !hullReady);
                 return;
             }
@@ -155,8 +160,8 @@ namespace PlanetDiscover.Presentation.UI
             bool video = CutsceneVideoOverlayController.AnyPlaying;
             bool rewind = TimeLoopRewindOverlay.IsPlaying;
             bool loading = MapTransitionLoadingController.IsAnyTransitioning;
-            bool snap = video || rewind || loading;
-            bool suppress = LowHpBloodOverlayRules.ShouldSuppress(false, dead, video, rewind, loading);
+            bool snap = video || rewind || loading || menuOpen;
+            bool suppress = LowHpBloodOverlayRules.ShouldSuppress(false, dead, video, rewind, loading, menuOpen);
             ApplyTick(hp, Time.unscaledTime, Time.unscaledDeltaTime, suppress, snap);
         }
 
@@ -166,7 +171,9 @@ namespace PlanetDiscover.Presentation.UI
             if (src == _lastSource) return;
             _lastSource = src;
             _latched = false;
+            _warningLatched = false;
             _visibility = 0f;
+            _warningVisibility = 0f;
             _lastAlpha = 0f;
             _lastPulse = 0f;
             ApplyVisuals();
@@ -198,20 +205,31 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ApplyTick(float hpPercent, float unscaledTime, float dt, bool suppress, bool snapHide)
         {
-            _latched = LowHpBloodOverlayRules.ShouldLatchActive(hpPercent, _latched);
-            bool wantVisible = _latched && !suppress;
-            _visibility = LowHpBloodOverlayRules.StepVisibility(_visibility, wantVisible, snapHide, dt);
-            _lastPulse = wantVisible || _visibility > 0.001f
+            _warningLatched = LowHpBloodOverlayRules.ShouldLatchWarning(hpPercent, _warningLatched);
+            _latched = LowHpBloodOverlayRules.ShouldLatchCritical(hpPercent, _latched);
+            bool wantWarning = _warningLatched && !suppress;
+            bool wantCritical = _latched && !suppress;
+            _warningVisibility = LowHpBloodOverlayRules.StepVisibility(_warningVisibility, wantWarning, snapHide, dt);
+            _visibility = LowHpBloodOverlayRules.StepVisibility(_visibility, wantCritical, snapHide, dt);
+
+            float critPulse = wantCritical || _visibility > 0.001f
                 ? LowHpBloodOverlayRules.ComputePulse(unscaledTime, LowHpBloodOverlayRules.PulseRate(hpPercent))
                 : 0f;
-            _lastAlpha = LowHpBloodOverlayRules.ImageAlpha(_lastPulse, _visibility);
+            float warnPulse = wantWarning || _warningVisibility > 0.001f
+                ? LowHpBloodOverlayRules.ComputePulse(unscaledTime, LowHpBloodOverlayRules.WarningPulseRate)
+                : 0f;
+            float critAlpha = LowHpBloodOverlayRules.ImageAlpha(critPulse, _visibility);
+            float warnAlpha = LowHpBloodOverlayRules.WarningImageAlpha(warnPulse, _warningVisibility);
+
+            _lastPulse = (wantCritical || _visibility > 0.001f) ? critPulse : warnPulse;
+            _lastAlpha = Mathf.Max(critAlpha, warnAlpha);
             ApplyVisuals();
         }
 
         private void ApplyVisuals()
         {
             if (_image == null || _canvas == null) return;
-            bool show = _visibility > 0.001f && _lastAlpha > 0.001f;
+            bool show = (_visibility > 0.001f || _warningVisibility > 0.001f) && _lastAlpha > 0.001f;
             if (_canvas.enabled != show) _canvas.enabled = show;
             var c = _image.color;
             c.r = 1f;
@@ -219,13 +237,7 @@ namespace PlanetDiscover.Presentation.UI
             c.b = 1f;
             c.a = show ? _lastAlpha : 0f;
             _image.color = c;
-            FitCover();
-        }
-
-        private void LateUpdate()
-        {
-            if (_built && _visibility > 0.001f)
-                FitCover();
+            if (show) FitCover();
         }
 
         private void FitCover()

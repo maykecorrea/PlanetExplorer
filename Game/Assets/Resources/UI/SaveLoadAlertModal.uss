@@ -426,7 +426,7 @@
 
 /* Metal líquido quântico (QuantumLiquidMetalButtonFx): camadas procedurais animadas via C#. */
 .pd-sl-btn.pd-qlm--active {
-    background-color: rgb(4, 18, 48);
+    background-color: rgb(8, 8, 8);
     border-width: 2px;
     color: #f8fdff;
     font-size: 14.5px;
@@ -435,7 +435,7 @@
 }
 
 .pd-sl-btn.pd-qlm--active:hover {
-    background-color: rgb(6, 26, 64);
+    background-color: rgb(18, 18, 18);
     color: #ffffff;
     scale: 1.05 1.05;
 }

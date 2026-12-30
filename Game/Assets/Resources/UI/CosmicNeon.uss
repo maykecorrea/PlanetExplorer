@@ -58,7 +58,7 @@
 }
 
 .pd-neon-tab--selected {
-    background-color: rgba(16, 36, 78, 0.96);
+    background-color: rgba(20, 20, 20, 0.96);
     border-color: rgba(54, 224, 255, 0.78);
     color: rgb(244, 250, 255);
     text-shadow: 0 1px 4px rgba(54, 224, 255, 0.28);
@@ -115,7 +115,7 @@
 
 .pd-neon-btn--on {
     border-color: rgba(54, 224, 255, 0.78);
-    background-color: rgba(16, 36, 78, 0.95);
+    background-color: rgba(20, 20, 20, 0.95);
     color: rgb(246, 251, 255);
 }
 
@@ -142,7 +142,7 @@
 }
 
 .pd-neon-cell--selected {
-    background-color: rgba(14, 28, 64, 0.97);
+    background-color: rgba(18, 18, 18, 0.97);
     border-color: rgba(54, 224, 255, 0.78);
 }
 

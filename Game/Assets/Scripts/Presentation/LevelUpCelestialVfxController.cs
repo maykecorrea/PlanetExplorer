@@ -66,6 +66,8 @@ namespace PlanetDiscover.Presentation
         public const int StageCount = 5;
         public const float TotalDurationSeconds = 2.45f;
         public const float ImpactTimeSeconds = 1.24f;
+        /// <summary>sfx_levelup.wav tem pico de swell em ~0,30 s; disparar 0,24 s antes faz o ápice coincidir com o starburst (1,24–1,36 s).</summary>
+        public const float AudioTriggerTimeSeconds = ImpactTimeSeconds - 0.24f;
         public const float SkyBeamOriginHeightMeters = 45f;
 
         public static LevelUpVfxFrameState Evaluate(float elapsed)
@@ -198,6 +200,8 @@ namespace PlanetDiscover.Presentation
         private Vector3 _anchorWorldPos;
         private float _footOffsetY;
         private float _elapsed;
+        private bool _playAudioAndPopup;
+        private bool _audioTriggered;
         private bool _impactTriggered;
         private int _newLevel;
 
@@ -314,28 +318,26 @@ namespace PlanetDiscover.Presentation
             _followTarget = followTarget;
             _footOffsetY = footOffsetY;
             _newLevel = newLevel;
+            _playAudioAndPopup = playAudioAndPopup;
+            _audioTriggered = false;
             _anchorWorldPos = ComputeGroundPosition(startPos);
             transform.position = _anchorWorldPos;
 
             BuildVisualHierarchy();
             ApplyFrameState(LevelUpVfxTimeline.Evaluate(0f));
 
-            if (playAudioAndPopup && Application.isPlaying)
+            if (playAudioAndPopup && Application.isPlaying && newLevel > 0)
             {
-                GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 0.92f);
-                if (newLevel > 0)
-                {
-                    string label = LocalizationCatalog.T(
-                        $"★ NÍVEL {newLevel}!",
-                        $"★ LEVEL {newLevel}!",
-                        LocalizationCatalog.ActiveLanguage);
-                    FloatingDamageNumberSystem.Spawn(
-                        _anchorWorldPos + Vector3.up * 2.35f,
-                        newLevel,
-                        DamagePopupKind.Status,
-                        isCritical: true,
-                        customLabel: label);
-                }
+                string label = LocalizationCatalog.T(
+                    $"★ NÍVEL {newLevel}!",
+                    $"★ LEVEL {newLevel}!",
+                    LocalizationCatalog.ActiveLanguage);
+                FloatingDamageNumberSystem.Spawn(
+                    _anchorWorldPos + Vector3.up * 2.35f,
+                    newLevel,
+                    DamagePopupKind.Status,
+                    isCritical: true,
+                    customLabel: label);
             }
         }
 
@@ -427,7 +429,7 @@ namespace PlanetDiscover.Presentation
                 transform.position = _anchorWorldPos;
             }
 
-            Step(Time.deltaTime);
+            Step(Mathf.Min(0.05f, Time.unscaledDeltaTime));
         }
 
         /// <summary>Avança a simulação em <paramref name="dt"/> segundos (também utilizável em testes EditMode).</summary>
@@ -435,6 +437,19 @@ namespace PlanetDiscover.Presentation
         {
             _elapsed += Mathf.Max(0f, dt);
             var state = LevelUpVfxTimeline.Evaluate(_elapsed);
+
+            if (_playAudioAndPopup && !_audioTriggered && _elapsed >= LevelUpVfxTimeline.AudioTriggerTimeSeconds)
+            {
+                _audioTriggered = true;
+                if (Application.isPlaying)
+                {
+                    var mixer = SfxMixer.Ensure();
+                    if (mixer != null)
+                        mixer.PlayGameSfx(SfxCategory.Ui, GameSfxKind.LevelUp, Vector3.zero, 1.0f);
+                    else
+                        GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 0.92f);
+                }
+            }
 
             if (state.IsImpactMoment && !_impactTriggered)
             {

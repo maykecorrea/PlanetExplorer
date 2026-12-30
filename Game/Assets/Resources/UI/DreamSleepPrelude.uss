@@ -24,7 +24,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgb(2, 2, 8);
+    background-color: rgb(2, 2, 2);
     opacity: 0;
 }
 

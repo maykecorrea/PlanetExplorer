@@ -175,26 +175,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 if (bgm != null)
                 {
                     bgm.SetBgmSuspended(false);
-                    var dropInClip = Resources.Load<AudioClip>("Audio/BGM/bgm_fenda_destrocos");
-                    if (dropInClip != null)
-                    {
-                        _usedDropInBgm = true;
-                        bgm.SelectPlayerTrack(new BgmPlaylistEntry
-                        {
-                            Id = "radio:bgm_fenda_destrocos",
-                            FileStem = "bgm_fenda_destrocos",
-                            Track = GameBgmTrack.FendaDestrocos,
-                            Category = BgmRadioCategory.Combat,
-                            Title = "Fenda dos Destrocos",
-                            Subtitle = "Capitulo VII · Cruzador Sombrio",
-                            IsCustomFile = false
-                        });
-                    }
-                    else
-                    {
-                        _usedDropInBgm = false;
-                        bgm.PlayBgm(GameBgmTrack.FendaDestrocos);
-                    }
+                    _usedDropInBgm = false;
+                    bgm.PlayBgm(GameBgmTrack.FendaDestrocos);
 
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
                     radio?.SetDiscreetModalMode(false);
@@ -239,6 +221,32 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : _progress.GetChronologicalObjectiveSummaryPt();
         }
 
+        private void QuickSaveSessionOnly()
+        {
+            if (_session == null) return;
+            PersistProgress();
+            if (_heroActor != null)
+            {
+                _session.UpdateLiveHeroPose(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _heroActor.eulerAngles.y,
+                    FendaDestrocosIds.SceneName);
+            }
+            string label = $"Fenda dos Destrocos · {FendaDestrocosWorldData.GetZoneDisplayName(CurrentZone, IsEnglish)}";
+            _session.CurrentSaveLocationLabel = label;
+            int slot = _session.ActiveSaveSlot >= 1
+                ? _session.ActiveSaveSlot
+                : (_session.LastCheckpointSaveSlot >= 1 ? _session.LastCheckpointSaveSlot : 1);
+            if (slot >= 1 && slot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+            {
+                var res = _session.SaveToManualSlot(slot, label);
+                ShowToast(res.Ok
+                    ? LocalizationCatalog.T($"✦ Progresso salvo no Slot {slot} ({label}).", $"✦ Progress saved to Slot {slot} ({label}).")
+                    : LocalizationCatalog.T($"Falha ao salvar: {res.Message}", $"Save failed: {res.Message}"), 3.2f);
+            }
+        }
+
         private GameplayShortcutHost BuildFendaShortcutHost()
         {
             var ui = EnsureGameplayUi();
@@ -247,10 +255,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 _session,
                 CurrentFendaObjective(),
                 toggleMap: () => _minimap?.ToggleExpanded(),
-                quickSave: () => ActivateCheckpoint(
-                    FendaDestrocosIds.Checkpoint01DebrisField,
-                    $"Fenda dos Destrocos · {FendaDestrocosWorldData.GetZoneDisplayName(CurrentZone)}",
-                    openSaveSlotsModal: false),
+                quickSave: QuickSaveSessionOnly,
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
@@ -356,6 +361,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     AlwaysVisible = isBoss
                 });
             }
+            _planetaryDirector?.CollectMinimapMarkers(into);
         }
     }
 }

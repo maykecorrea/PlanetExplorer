@@ -138,9 +138,29 @@ namespace PlanetDiscover.Presentation
         public static void TriggerShake(float amplitude, float duration)
         {
             if (!CanRun || !GameSettingsManager.ScreenShakeEnabled) return;
-            _shakeAmp = Mathf.Max(_shakeAmp, Mathf.Clamp(amplitude, 0.04f, 0.95f));
-            _shakeDuration = Mathf.Max(0.05f, duration);
-            _shakeRemaining = Mathf.Max(_shakeRemaining, _shakeDuration);
+            float clampedAmp = Mathf.Clamp(amplitude, 0.04f, 0.95f);
+            float clampedDur = Mathf.Max(0.05f, duration);
+            if (_shakeRemaining <= 0.001f)
+            {
+                _shakeAmp = clampedAmp;
+                _shakeDuration = clampedDur;
+                _shakeRemaining = clampedDur;
+            }
+            else
+            {
+                float curDecay = Mathf.Clamp01(_shakeRemaining / Mathf.Max(0.001f, _shakeDuration));
+                float curMag = _shakeAmp * curDecay * curDecay;
+                if (clampedAmp > curMag || (clampedAmp >= curMag && clampedDur > _shakeRemaining))
+                {
+                    _shakeAmp = clampedAmp;
+                    _shakeDuration = clampedDur;
+                    _shakeRemaining = clampedDur;
+                }
+                else
+                {
+                    _shakeDuration = Mathf.Max(_shakeDuration, _shakeRemaining);
+                }
+            }
             EnsureRunner();
             EnsureCameraHooks();
         }
@@ -179,7 +199,11 @@ namespace PlanetDiscover.Presentation
             if (_shakeRemaining > 0f)
             {
                 _shakeRemaining = Mathf.Max(0f, _shakeRemaining - unscaledDt);
-                if (_shakeRemaining <= 0f) _shakeAmp = 0f;
+                if (_shakeRemaining <= 0f)
+                {
+                    _shakeAmp = 0f;
+                    _shakeDuration = 0f;
+                }
             }
 
             if (!AllowsCombatFovPunch(GameSettingsManager.ScreenShakeEnabled))
@@ -203,7 +227,7 @@ namespace PlanetDiscover.Presentation
         public static Vector3 CurrentShakeOffset(float time)
         {
             if (_shakeRemaining <= 0f || !GameSettingsManager.ScreenShakeEnabled) return Vector3.zero;
-            float decay = _shakeDuration > 0.001f ? _shakeRemaining / _shakeDuration : 0f;
+            float decay = Mathf.Clamp01(_shakeRemaining / Mathf.Max(0.001f, _shakeDuration));
             float mag = _shakeAmp * decay * decay;
             float seed = time * 58f;
             return new Vector3(

@@ -213,9 +213,9 @@ namespace PlanetDiscover.Presentation
                 Mathf.Max(k.AmbientEquator.g, 0.30f),
                 Mathf.Max(k.AmbientEquator.b, 0.35f), 1f);
             RenderSettings.ambientGroundColor = new Color(
-                Mathf.Max(k.AmbientGround.r, 0.24f),
-                Mathf.Max(k.AmbientGround.g, 0.22f),
-                Mathf.Max(k.AmbientGround.b, 0.26f), 1f);
+                Mathf.Max(k.AmbientGround.r, 0.11f),
+                Mathf.Max(k.AmbientGround.g, 0.10f),
+                Mathf.Max(k.AmbientGround.b, 0.13f), 1f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = k.FogColor;
@@ -239,6 +239,8 @@ namespace PlanetDiscover.Presentation
                 _volumes.AddRange(FindObjectsByType<Volume>(FindObjectsSortMode.None));
             }
 
+            float postExposure = EnchantedLookRules.PostExposure(Mathf.Max(k.PostExposure, EnchantedLookRules.CavePostExposure));
+
             for (int i = 0; i < _volumes.Count; i++)
             {
                 var vol = _volumes[i];
@@ -250,7 +252,7 @@ namespace PlanetDiscover.Presentation
                 if (profile.TryGet(out ColorAdjustments adj))
                 {
                     adj.active = true;
-                    adj.postExposure.Override(Mathf.Max(k.PostExposure, 0.28f));
+                    adj.postExposure.Override(postExposure);
                     adj.saturation.Override(k.Saturation);
                     adj.contrast.Override(k.Contrast);
                     adj.colorFilter.Override(k.ColorFilter);
@@ -258,7 +260,7 @@ namespace PlanetDiscover.Presentation
                 else if (Application.isPlaying)
                 {
                     adj = profile.Add<ColorAdjustments>(true);
-                    adj.postExposure.Override(Mathf.Max(k.PostExposure, 0.28f));
+                    adj.postExposure.Override(postExposure);
                     adj.saturation.Override(k.Saturation);
                     adj.contrast.Override(k.Contrast);
                     adj.colorFilter.Override(k.ColorFilter);

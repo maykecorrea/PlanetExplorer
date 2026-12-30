@@ -766,7 +766,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     impactPos, heroFeet, element, isCrit,
                     spawnBlood: false,
                     intensity: isSkill ? 1.30f : (heavy ? 1.20f : 1.05f),
-                    allowHitStop: true);
+                    allowHitStop: false);
                 if (flashTarget != null)
                     TargetHitFlash.Flash(flashTarget, isCrit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, isCrit || heavy ? 0.12f : 0.09f);
                 float stop = isCrit ? 0.065f : (heavy || isSkill ? 0.050f : 0.036f);

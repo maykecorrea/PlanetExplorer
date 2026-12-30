@@ -41,6 +41,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             public float StasisShieldTimer;
             public bool Alive = true;
             public float RespawnTimer = -1f;
+            public float DeathHideTimer = -1f;
+            public CapsuleCollider HitCollider;
             public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
             public RectTransform OverheadRoot;
             public StyledEnemyOverheadBar OverheadStyled;
@@ -76,16 +78,19 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 StasisShieldActive = false;
                 StasisShieldTimer = 0f;
                 TelegraphTimer = 0f;
+                DeathHideTimer = -1f;
                 ActiveSkillName = "";
                 AttackCooldown = 1.4f;
                 SkillCooldown = 5.0f;
                 Statuses.Clear();
                 if (TelegraphRingGo != null) { Destroy(TelegraphRingGo); TelegraphRingGo = null; }
+                if (HitCollider != null) HitCollider.enabled = true;
                 if (Root != null) Root.position = HomePos;
                 Animator?.ResetAlive();
             }
         }
 
+        private const float DeathAnimHideDelaySeconds = 1.05f;
         private readonly List<CoracaoAnuEnemyRuntime> _enemies = new List<CoracaoAnuEnemyRuntime>();
         private CoracaoAnuEnemyRuntime _selectedEnemy;
         private UnifiedWorldCombatService _combatService;
@@ -143,8 +148,20 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             return count;
         }
 
+        private void ClearHeroAndSquadStatuses()
+        {
+            _heroUnit?.Statuses?.Clear();
+            if (_session?.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                    _session.PlayerSquad[i]?.Statuses?.Clear();
+            }
+        }
+
         public void ResetAliveBossesAndTelegraphs()
         {
+            _selectedEnemy = null;
+            ClearHeroAndSquadStatuses();
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
@@ -262,6 +279,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 Owner = this, Spec = spec, Root = root.transform, HomePos = root.transform.position,
                 MaxHp = baseHp, Hp = baseHp, Attack = baseAtk, Defense = curveSnap.Def,
                 AttackCooldown = 1.4f, SkillCooldown = spec.IsFinalBoss ? 4.8f : 7.0f,
+                HitCollider = cap,
                 Animator = enemyAnim
             });
         }
@@ -446,13 +464,27 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 if (e == null || e.Root == null) continue;
                 if (!e.Alive)
                 {
+                    if (e.DeathHideTimer > 0f)
+                    {
+                        e.DeathHideTimer -= dt;
+                        if (e.DeathHideTimer <= 0f)
+                        {
+                            e.DeathHideTimer = -1f;
+                            e.Root.gameObject.SetActive(false);
+                        }
+                    }
                     if (!e.Spec.IsHordeReinforcement && e.RespawnTimer > 0f)
                     {
                         e.RespawnTimer -= dt;
                         if (e.RespawnTimer <= 0f)
                         {
-                            e.Alive = true; e.Hp = e.MaxHp; e.Statuses.Clear();
-                            e.Root.position = e.HomePos; e.Root.gameObject.SetActive(true);
+                            e.Alive = true;
+                            e.DeathHideTimer = -1f;
+                            e.Hp = e.MaxHp;
+                            e.Statuses.Clear();
+                            e.Root.position = e.HomePos;
+                            if (e.HitCollider != null) e.HitCollider.enabled = true;
+                            e.Root.gameObject.SetActive(true);
                             e.Animator?.ResetAlive();
                         }
                     }
@@ -618,13 +650,16 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         private void OnEnemyDefeated(CoracaoAnuEnemyRuntime e)
         {
             e.Alive = false;
+            e.TelegraphTimer = 0f;
+            e.ActiveSkillName = "";
             EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
             e.TelegraphRingGo = null;
             if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            if (e.HitCollider != null) e.HitCollider.enabled = false;
             e.Animator?.PlayDeath();
-            if (e.Root != null) e.Root.gameObject.SetActive(false);
+            if (e.Root != null) e.DeathHideTimer = DeathAnimHideDelaySeconds;
 
             float respawn = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
             e.RespawnTimer = e.Spec.IsHordeReinforcement ? -1f : respawn;
@@ -721,6 +756,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             if (_isRewindingDeath) return;
             _isRewindingDeath = true;
             AutoAttackToggleState.Enabled = false;
+            _selectedEnemy = null;
+            ClearHeroAndSquadStatuses();
             EnsureCombatService().HandleHeroDeathRewind();
             _session?.ForfeitSessionUnconsolidatedXpOnDeath(out _, out _);
 
@@ -729,10 +766,20 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 "Defeated in the Heart of ANU — Returning to the last Checkpoint..."), midRestore: () =>
             {
                 _isRewindingDeath = false;
+                _selectedEnemy = null;
+                ClearHeroAndSquadStatuses();
                 ResetAliveBossesAndTelegraphs();
                 if (_session?.PlayerSquad != null)
-                    foreach (var u in _session.PlayerSquad)
-                        if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+                {
+                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                    {
+                        var u = _session.PlayerSquad[i];
+                        if (u == null) continue;
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                        u.Statuses?.Clear();
+                    }
+                }
                 float rx = CoracaoAnuWorldData.DefaultSpawnX;
                 float rz = CoracaoAnuWorldData.DefaultSpawnZ;
                 if (_progress.ActivatedCheckpoints.Contains(CoracaoAnuIds.Checkpoint02ConvergenceThrone))
@@ -755,7 +802,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     if (!foundCp02) { rx = -30f; rz = 198f; }
                 }
                 _floorY = CoracaoAnuWorldData.SampleWalkableFloorY(rx, rz, out _);
-                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                if (_heroActor != null)
+                    _heroActor.position = new Vector3(rx, _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f), rz);
+                _hasMoveTarget = false;
                 _unifiedCompactHud?.Refresh(_session);
             });
         }

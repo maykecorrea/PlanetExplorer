@@ -18,7 +18,7 @@ Shader "PlanetDiscover/VFX/GroundRuneDecal"
         Tags
         {
             "RenderType" = "Transparent"
-            "Queue" = "Transparent"
+            "Queue" = "Transparent-10"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
         }
@@ -33,6 +33,7 @@ Shader "PlanetDiscover/VFX/GroundRuneDecal"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fog
             #pragma target 3.0
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -48,6 +49,7 @@ Shader "PlanetDiscover/VFX/GroundRuneDecal"
             {
                 float4 positionHCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
+                half fogFactor : TEXCOORD1;
                 half4 color : COLOR;
             };
 
@@ -57,7 +59,6 @@ Shader "PlanetDiscover/VFX/GroundRuneDecal"
             SAMPLER(sampler_NoiseTex);
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _MainTex_ST;
                 half4 _Color;
                 half4 _AccentColor;
                 half _EmissionPower;
@@ -72,6 +73,7 @@ Shader "PlanetDiscover/VFX/GroundRuneDecal"
                 Varyings OUT;
                 OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.uv = IN.uv;
+                OUT.fogFactor = ComputeFogFactor(OUT.positionHCS.z);
                 OUT.color = IN.color;
                 return OUT;
             }
@@ -84,17 +86,25 @@ Shader "PlanetDiscover/VFX/GroundRuneDecal"
                 float c = cos(angle);
                 float2 rotUv = float2(centered.x * c - centered.y * s, centered.x * s + centered.y * c) + 0.5;
 
-                half runeMask = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, rotUv).r;
-                half noiseVal = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, IN.uv * 1.8).r;
+                half4 runeSample = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, rotUv);
+                half runeMask = runeSample.r * runeSample.a;
+                half4 noiseSample = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, IN.uv * 1.8);
+                half noiseVal = noiseSample.r * noiseSample.a;
 
                 float distFromCenter = length(centered) * 2.0;
-                half radialFade = saturate(1.0h - smoothstep(0.88, 1.0, distFromCenter));
-                half dissolveMask = smoothstep(_Dissolve - 0.12h, _Dissolve + 0.12h, (1.0h - distFromCenter * 0.4h) * (0.5h + 0.5h * noiseVal));
+                half radialFade = saturate(1.0h - smoothstep(0.88, 0.995, distFromCenter));
+                half soft = 0.12h;
+                half dissolveClamped = saturate(_Dissolve);
+                half dissolveField = saturate((1.0h - distFromCenter * 0.4h) * (0.5h + 0.5h * noiseVal));
+                half threshold = dissolveClamped * (1.0h + soft * 2.0h) - soft;
+                half dissolveMask = smoothstep(threshold - soft, threshold + soft, dissolveField);
 
                 half pulse = 0.84h + 0.22h * sin(_Time.y * _PulseSpeed);
                 half coreBias = saturate(1.0h - distFromCenter * 0.85h);
                 half3 rgb = lerp(_Color.rgb, _AccentColor.rgb, coreBias * runeMask) * _EmissionPower * pulse * IN.color.rgb;
+                rgb = MixFogColor(rgb, half3(0.0h, 0.0h, 0.0h), IN.fogFactor);
                 half alpha = saturate(runeMask * radialFade * dissolveMask * _Color.a * _Alpha * IN.color.a);
+                clip(alpha - 0.004h);
                 return half4(rgb, alpha);
             }
             ENDHLSL

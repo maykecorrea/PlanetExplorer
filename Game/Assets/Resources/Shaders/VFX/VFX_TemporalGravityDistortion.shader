@@ -35,6 +35,7 @@ Shader "PlanetDiscover/VFX/TemporalGravityDistortion"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fog
             #pragma target 3.5
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -52,6 +53,7 @@ Shader "PlanetDiscover/VFX/TemporalGravityDistortion"
                 float4 positionHCS : SV_POSITION;
                 float2 uv          : TEXCOORD0;
                 float4 screenPos   : TEXCOORD1;
+                half   fogFactor   : TEXCOORD2;
                 half4  color       : COLOR;
             };
 
@@ -77,6 +79,7 @@ Shader "PlanetDiscover/VFX/TemporalGravityDistortion"
                 OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.uv = IN.uv;
                 OUT.screenPos = ComputeScreenPos(OUT.positionHCS);
+                OUT.fogFactor = ComputeFogFactor(OUT.positionHCS.z);
                 OUT.color = IN.color;
                 return OUT;
             }
@@ -90,8 +93,8 @@ Shader "PlanetDiscover/VFX/TemporalGravityDistortion"
                 float2 radialDir = dist > 0.0001 ? (centered / dist) : float2(0.0, 1.0);
                 float2 tangentDir = float2(-radialDir.y, radialDir.x);
 
-                // Smooth circular outer feather so no quad boundary is ever visible
-                float outerMask = 1.0 - smoothstep(0.76, 1.0, dist);
+                // Smooth circular outer feather so no quad or disc boundary is ever visible
+                float outerMask = 1.0 - smoothstep(0.74, 0.99, dist);
                 float einsteinRing = exp(-pow((dist - lerp(0.32, 0.78, _StageProgress)) * 6.5, 2.0));
                 float innerWell = (1.0 - smoothstep(0.0, 0.72, dist));
 
@@ -129,16 +132,24 @@ Shader "PlanetDiscover/VFX/TemporalGravityDistortion"
                 float sn = sin(rotAng);
                 float2 rotUv = float2(centered.x * cs - centered.y * sn, centered.x * sn + centered.y * cs) + 0.5;
                 half4 clockSample = SAMPLE_TEXTURE2D(_ClockTex, sampler_ClockTex, rotUv);
-                half clockMask = max(clockSample.a, max(clockSample.r, max(clockSample.g, clockSample.b)));
+                half clockLuma = dot(clockSample.rgb, half3(0.299h, 0.587h, 0.114h));
+                half clockPeak = max(clockSample.r, max(clockSample.g, clockSample.b));
+                half clockSignal = smoothstep(0.03h, 0.14h, max(clockLuma, clockPeak));
+                // Guard against default "black" (0,0,0,1) or opaque-alpha textures turning the whole disc solid
+                half clockMask = clockSignal * clockSample.a * (half)outerMask;
 
                 half3 rimGlow = lerp(_RimColor.rgb, _SecondaryColor.rgb, (half)spiral) * (half)(einsteinRing * 1.35 * outerMask);
-                half3 artLayer = clockSample.rgb * lerp(_RimColor.rgb, _SecondaryColor.rgb, 0.38h) * (half)(_ClockOverlayAlpha * outerMask);
+                half3 artLayer = clockSample.rgb * lerp(_RimColor.rgb, _SecondaryColor.rgb, 0.38h) * (half)_ClockOverlayAlpha * clockMask;
+                // Fade only emissive overlays into fog; refracted scene color is already fogged.
+                rimGlow = MixFogColor(rimGlow, half3(0.0h, 0.0h, 0.0h), IN.fogFactor);
+                artLayer = MixFogColor(artLayer, half3(0.0h, 0.0h, 0.0h), IN.fogFactor);
 
                 half scenePresent = saturate(dot(refracted, half3(0.33h, 0.33h, 0.33h)) * 8.0h);
                 half3 composed = lerp(rimGlow + artLayer, timeShifted + rimGlow * 0.72h + artLayer, scenePresent);
                 composed *= IN.color.rgb;
 
-                half outAlpha = saturate((half)((lensProfile * 0.92 + einsteinRing * 0.58 + clockMask * _ClockOverlayAlpha * 0.82 * outerMask) * _Alpha) * IN.color.a);
+                half outAlpha = saturate((half)((lensProfile * 0.92 + einsteinRing * 0.58 * outerMask) * _Alpha) * IN.color.a + clockMask * (half)(_ClockOverlayAlpha * 0.82 * _Alpha) * IN.color.a);
+                clip(outAlpha - 0.004h);
                 return half4(composed, outAlpha);
             }
             ENDHLSL

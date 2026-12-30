@@ -17,7 +17,7 @@ Shader "PlanetDiscover/VFX/ShockwaveRing"
         Tags
         {
             "RenderType" = "Transparent"
-            "Queue" = "Transparent"
+            "Queue" = "Transparent+40"
             "RenderPipeline" = "UniversalPipeline"
             "IgnoreProjector" = "True"
         }
@@ -32,6 +32,7 @@ Shader "PlanetDiscover/VFX/ShockwaveRing"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fog
             #pragma target 3.0
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -47,6 +48,8 @@ Shader "PlanetDiscover/VFX/ShockwaveRing"
             {
                 float4 positionHCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
+                float2 uvRaw : TEXCOORD1;
+                half fogFactor : TEXCOORD2;
                 half4 color : COLOR;
             };
 
@@ -70,23 +73,38 @@ Shader "PlanetDiscover/VFX/ShockwaveRing"
                 Varyings OUT;
                 OUT.positionHCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _MainTex);
+                OUT.uvRaw = IN.uv;
+                OUT.fogFactor = ComputeFogFactor(OUT.positionHCS.z);
                 OUT.color = IN.color;
                 return OUT;
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
+                // Circular UV feather kills opaque-corner quad boxes while frac(u) keeps both halves of wrapped ShockwaveTorus (u 0..2) intact.
+                float2 wrappedCentered = float2(abs(frac(IN.uvRaw.x) - 0.5), saturate(IN.uvRaw.y) - 0.5);
+                float distFromCenter = length(wrappedCentered) * 2.0;
+                half radialFade = saturate(1.0h - smoothstep(0.86, 0.995, distFromCenter));
+
                 float2 nUv = IN.uv * 2.2 + float2(_Time.y * 0.45, -_Time.y * 0.35);
-                half nVal = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, nUv).r;
+                half4 nSample = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, nUv);
+                half nVal = nSample.r * nSample.a;
                 float2 dUv = IN.uv + (nVal - 0.5) * _DistortStrength;
 
-                half burst = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, dUv).r;
-                half fade = smoothstep(_Dissolve - 0.15h, _Dissolve + 0.15h, burst * (0.6h + 0.4h * nVal));
+                half4 burstSample = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, dUv);
+                half burst = burstSample.r * burstSample.a * radialFade;
+                half soft = 0.15h;
+                half dissolveClamped = saturate(_Dissolve);
+                half dissolveField = saturate(burst * (0.6h + 0.4h * nVal));
+                half threshold = dissolveClamped * (1.0h + soft * 2.0h) - soft;
+                half fade = smoothstep(threshold - soft, threshold + soft, dissolveField);
                 half combined = burst * fade;
 
                 half core = smoothstep(0.62h, 0.95h, combined);
                 half3 rgb = lerp(_Color.rgb, _CoreColor.rgb, core) * _EmissionPower * IN.color.rgb;
+                rgb = MixFogColor(rgb, half3(0.0h, 0.0h, 0.0h), IN.fogFactor);
                 half alpha = saturate(combined * _Color.a * _Alpha * IN.color.a);
+                clip(alpha - 0.004h);
                 return half4(rgb, alpha);
             }
             ENDHLSL

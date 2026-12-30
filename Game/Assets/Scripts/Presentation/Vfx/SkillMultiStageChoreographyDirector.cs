@@ -5,6 +5,7 @@ using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 
 namespace PlanetDiscover.Presentation.Vfx
 {
@@ -130,6 +131,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private readonly Stack<GameObject> _distortQuadPool = new Stack<GameObject>(8);
         private readonly Stack<Transform> _debrisPool = new Stack<Transform>(36);
         private readonly Stack<ParticleSystem> _weatherPsPool = new Stack<ParticleSystem>(6);
+        private readonly Stack<MaterialPropertyBlock> _mpbPool = new Stack<MaterialPropertyBlock>(12);
 
         private static readonly int PropMainTex = Shader.PropertyToID("_MainTex");
         private static readonly int PropClockTex = Shader.PropertyToID("_ClockTex");
@@ -156,12 +158,40 @@ namespace PlanetDiscover.Presentation.Vfx
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
+            if (_instance != null)
+            {
+                SceneManager.sceneUnloaded -= _instance.HandleSceneUnloaded;
+                _instance.ClearAllSequences();
+            }
             _instance = null;
             _sequenceCounter = 0;
             _lastTriggeredSkillId = "";
             _lastTriggeredUnscaledTime = -99f;
             TotalTriggeredCount = 0;
             FeaturedSnapshot = default;
+            AllowEditModeForTests = false;
+            EnvironmentColorTintEnabled = false;
+            _microWeatherFadeGrad = null;
+            _microWeatherSizeCurve = null;
+        }
+
+        private void OnEnable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+            SceneManager.sceneUnloaded += HandleSceneUnloaded;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+        }
+
+        private void HandleSceneUnloaded(Scene unloadedScene)
+        {
+            ClearAllSequences();
+            FeaturedSnapshot = default;
+            _lastTriggeredSkillId = "";
+            _lastTriggeredUnscaledTime = -99f;
         }
 
         public static SkillMultiStageChoreographyDirector EnsureInstance()
@@ -806,7 +836,7 @@ namespace PlanetDiscover.Presentation.Vfx
             go.transform.position = new Vector3(seq.TargetPos.x, seq.GroundY + 0.055f, seq.TargetPos.z);
             go.transform.rotation = Quaternion.Euler(90f, UnityEngine.Random.Range(0f, 360f), 0f);
             var mr = go.GetComponent<MeshRenderer>();
-            var mpb = new MaterialPropertyBlock();
+            var mpb = AcquireMpb();
             string artKey = seq.Profile.Ground != null ? seq.Profile.Ground.GroundArtKey : "stage_kinetic_slash_crescent";
             var tex = LoadStageArt(artKey);
             if (tex != null) mpb.SetTexture(PropMainTex, tex);
@@ -831,7 +861,7 @@ namespace PlanetDiscover.Presentation.Vfx
             var go = AcquireQuad(_stageQuadPool, "SkillStage_ArtChoreography", _stageArtMat);
             go.transform.position = seq.TargetPos + Vector3.up * 0.4f;
             var mr = go.GetComponent<MeshRenderer>();
-            var mpb = new MaterialPropertyBlock();
+            var mpb = AcquireMpb();
             var tex = LoadStageArt(seq.Profile.Stages[0].StageArtKey);
             if (tex != null) mpb.SetTexture(PropMainTex, tex);
             mpb.SetColor(PropPrimaryColor, seq.Primary);
@@ -852,7 +882,7 @@ namespace PlanetDiscover.Presentation.Vfx
             var go = AcquireQuad(_distortQuadPool, "SkillStage_TemporalGravityLens", _temporalDistortMat);
             go.transform.position = seq.TargetPos + Vector3.up * 1.35f;
             var mr = go.GetComponent<MeshRenderer>();
-            var mpb = new MaterialPropertyBlock();
+            var mpb = AcquireMpb();
             bool isGravity = seq.Profile.TemporalGravity.Mode == TemporalDistortionMode.SingularityCollapse
                           || seq.Profile.TemporalGravity.Mode == TemporalDistortionMode.GravityLiftZeroG;
             var tex = LoadStageArt(isGravity ? "stage_gravity_lensing_vortex" : "stage_chrono_astrolabe_ring");
@@ -1155,19 +1185,66 @@ namespace PlanetDiscover.Presentation.Vfx
             }
         }
 
+        private MaterialPropertyBlock AcquireMpb()
+        {
+            while (_mpbPool.Count > 0)
+            {
+                var cached = _mpbPool.Pop();
+                if (cached != null)
+                {
+                    cached.Clear();
+                    return cached;
+                }
+            }
+            return new MaterialPropertyBlock();
+        }
+
+        private void ReleaseMpb(ref MaterialPropertyBlock mpb)
+        {
+            if (mpb == null) return;
+            mpb.Clear();
+            _mpbPool.Push(mpb);
+            mpb = null;
+        }
+
         private void FinishSequenceAt(int index)
         {
             var seq = _active[index];
             _active.RemoveAt(index);
 
-            if (seq.GroundQuad != null) { seq.GroundQuad.SetActive(false); _groundQuadPool.Push(seq.GroundQuad); }
-            if (seq.StageArtQuad != null) { seq.StageArtQuad.SetActive(false); _stageQuadPool.Push(seq.StageArtQuad); }
-            if (seq.DistortionDome != null) { seq.DistortionDome.SetActive(false); _distortQuadPool.Push(seq.DistortionDome); }
+            if (seq.GroundQuad != null)
+            {
+                if (seq.GroundMr != null) seq.GroundMr.SetPropertyBlock(null);
+                seq.GroundQuad.SetActive(false);
+                _groundQuadPool.Push(seq.GroundQuad);
+                seq.GroundQuad = null;
+                seq.GroundMr = null;
+            }
+            if (seq.StageArtQuad != null)
+            {
+                if (seq.StageArtMr != null) seq.StageArtMr.SetPropertyBlock(null);
+                seq.StageArtQuad.SetActive(false);
+                _stageQuadPool.Push(seq.StageArtQuad);
+                seq.StageArtQuad = null;
+                seq.StageArtMr = null;
+            }
+            if (seq.DistortionDome != null)
+            {
+                if (seq.DistortionMr != null) seq.DistortionMr.SetPropertyBlock(null);
+                seq.DistortionDome.SetActive(false);
+                _distortQuadPool.Push(seq.DistortionDome);
+                seq.DistortionDome = null;
+                seq.DistortionMr = null;
+            }
+            ReleaseMpb(ref seq.GroundMpb);
+            ReleaseMpb(ref seq.StageArtMpb);
+            ReleaseMpb(ref seq.DistortionMpb);
             if (seq.MicroWeatherPs != null)
             {
                 seq.MicroWeatherPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 seq.MicroWeatherPs.gameObject.SetActive(false);
                 _weatherPsPool.Push(seq.MicroWeatherPs);
+                seq.MicroWeatherPs = null;
             }
             for (int i = 0; i < seq.Debris.Count; i++)
             {
@@ -1305,7 +1382,9 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void OnDestroy()
         {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
             ClearAllSequences();
+            _mpbPool.Clear();
             if (_instance == this) _instance = null;
             SafeDestroy(_groundMat);
             SafeDestroy(_stageArtMat);

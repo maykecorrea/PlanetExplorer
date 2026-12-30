@@ -47,6 +47,16 @@ namespace PlanetDiscover.Presentation.UI
             public float PressT;
             public ClassSkillBarSlotData Data;
             public string LastSkillId = "";
+            public bool HasDisplayState;
+            public bool LastUnlocked;
+            public bool LastOnCooldown;
+            public bool LastLowMp;
+            public int LastRequiredLevel = int.MinValue;
+            public int LastEffMpCost = int.MinValue;
+            public float LastTpCost = -1f;
+            public float LastCastSeconds = -1f;
+            public int LastCdBucket = int.MinValue;
+            public GameLanguage LastLang = (GameLanguage)(-1);
             public readonly SkillCooldownRadialModel Cd = new SkillCooldownRadialModel();
         }
 
@@ -197,6 +207,38 @@ namespace PlanetDiscover.Presentation.UI
         private object _barsHeroRef;
         private string _lastTopPortraitKey = "";
         private float _leaderSwitchPulseTimer;
+
+        // Dirty-check caches para evitar GC/rebuild por frame no Update()
+        private string _cachedHeroName;
+        private int _cachedLastBarLevel = int.MinValue;
+        private GameLanguage _cachedHudLang = (GameLanguage)(-1);
+        private string _cachedClassName;
+        private bool _cachedHeroFemale;
+        private int _cachedHp = int.MinValue;
+        private int _cachedMaxHp = int.MinValue;
+        private int _cachedMp = int.MinValue;
+        private int _cachedMaxMp = int.MinValue;
+        private int _cachedCp = int.MinValue;
+        private int _cachedCpAtk = int.MinValue;
+        private int _cachedCpMag = int.MinValue;
+        private int _cachedCpDef = int.MinValue;
+        private int _cachedCpSpd = int.MinValue;
+        private float _cachedCpTimer;
+        private int _cachedHungerPct = int.MinValue;
+        private int _cachedThirstPct = int.MinValue;
+        private bool _cachedThirstShield;
+        private bool _cachedHungryWarn;
+        private bool _cachedThirstyWarn;
+        private bool _cachedPausedInShip;
+        private int _cachedClockDay = int.MinValue;
+        private int _cachedClockHour = int.MinValue;
+        private int _cachedClockMinute = int.MinValue;
+        private bool _cachedClockReady;
+        private int _cachedExpCurrent = int.MinValue;
+        private int _cachedExpReq = int.MinValue;
+        private long _cachedExpUnconsolidated = long.MinValue;
+        private int _cachedConsolidatedLevel = int.MinValue;
+        private int _cachedConsolidatedExp = int.MinValue;
 
         private CosmicExpBarView _expBarView;
         public CosmicExpBarView ExpBarView => _expBarView;
@@ -410,30 +452,69 @@ namespace PlanetDiscover.Presentation.UI
                 ? slotsData[0].OwnerClassName
                 : ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayName;
             bool female = PartyLeaderSwitchRules.ResolveUnitIsFemale(hero, session.Journey != null && session.Journey.HeroIsFemale);
+            GameLanguage hudLang = ResolveHudLanguage();
+            bool langChanged = hudLang != _cachedHudLang;
+            if (langChanged)
+                _cachedHudLang = hudLang;
+            bool identityDirty = langChanged;
 
             if (hero != null)
             {
-                if (_headerText != null && !string.Equals(_headerText.text, hero.Name, StringComparison.Ordinal))
-                    _headerText.text = hero.Name;
-                if (_levelBadgeText != null)
+                // Troca de herói (ou 1ª leitura): sem animação nas barras + pulso luminoso de posse no cartão!
+                bool heroChanged = !ReferenceEquals(_barsHeroRef, hero);
+                bool levelChanged = heroChanged || hero.Level != _cachedLastBarLevel;
+                bool maxHpChanged = heroChanged || hero.MaxHp != _cachedMaxHp;
+                bool maxMpChanged = heroChanged || hero.MaxMp != _cachedMaxMp;
+                bool hpChanged = maxHpChanged || hero.CurrentHp != _cachedHp;
+                bool mpChanged = maxMpChanged || hero.CurrentMp != _cachedMp;
+
+                if (heroChanged || !string.Equals(_cachedHeroName, hero.Name, StringComparison.Ordinal))
                 {
-                    string lvText = LocalizationCatalog.TranslateText("Nv. " + hero.Level.ToString());
-                    if (!string.Equals(_levelBadgeText.text, lvText, StringComparison.Ordinal))
-                        _levelBadgeText.text = lvText;
+                    _cachedHeroName = hero.Name;
+                    if (_headerText != null && !string.Equals(_headerText.text, hero.Name, StringComparison.Ordinal))
+                    {
+                        _headerText.text = hero.Name;
+                        identityDirty = true;
+                    }
                 }
-                if (_classBadgeText != null)
+                if (levelChanged || langChanged)
                 {
-                    string clsText = LocalizationCatalog.TranslateText(ClassSkillBarAndCooldownSystem.ClassBadgeText(className, female));
-                    if (!string.Equals(_classBadgeText.text, clsText, StringComparison.Ordinal))
-                        _classBadgeText.text = clsText;
+                    _cachedLastBarLevel = hero.Level;
+                    if (_levelBadgeText != null)
+                    {
+                        string lvText = LocalizationCatalog.TranslateText("Nv. " + hero.Level.ToString());
+                        if (!string.Equals(_levelBadgeText.text, lvText, StringComparison.Ordinal))
+                        {
+                            _levelBadgeText.text = lvText;
+                            identityDirty = true;
+                        }
+                    }
+                    if (_dockLevelText != null)
+                    {
+                        string dockLv = hero.Level.ToString();
+                        if (!string.Equals(_dockLevelText.text, dockLv, StringComparison.Ordinal))
+                            _dockLevelText.text = dockLv;
+                    }
+                }
+                if (heroChanged || langChanged || female != _cachedHeroFemale || !string.Equals(_cachedClassName, className, StringComparison.Ordinal))
+                {
+                    _cachedClassName = className;
+                    _cachedHeroFemale = female;
+                    if (_classBadgeText != null)
+                    {
+                        string clsText = LocalizationCatalog.TranslateText(ClassSkillBarAndCooldownSystem.ClassBadgeText(className, female));
+                        if (!string.Equals(_classBadgeText.text, clsText, StringComparison.Ordinal))
+                        {
+                            _classBadgeText.text = clsText;
+                            identityDirty = true;
+                        }
+                    }
                 }
 
                 float hpPct = hero.MaxHp > 0 ? Mathf.Clamp01((float)hero.CurrentHp / hero.MaxHp) : 0f;
                 float mpPct = hero.MaxMp > 0 ? Mathf.Clamp01((float)hero.CurrentMp / hero.MaxMp) : 0f;
                 int expReq = Math.Max(1, ExperienceSystem.XpForNextLevel(hero.Level));
 
-                // Troca de herói (ou 1ª leitura): sem animação nas barras + pulso luminoso de posse no cartão!
-                bool heroChanged = !ReferenceEquals(_barsHeroRef, hero);
                 if (heroChanged)
                 {
                     bool wasSwap = _barsHeroRef != null;
@@ -443,6 +524,7 @@ namespace PlanetDiscover.Presentation.UI
                     _hpFx.Snap(hpPct);
                     _mpFx.Snap(mpPct);
                     if (wasSwap) _leaderSwitchPulseTimer = 0.55f;
+                    identityDirty = true;
                 }
                 else
                 {
@@ -457,94 +539,172 @@ namespace PlanetDiscover.Presentation.UI
                     if (_anuChassisImage != null)
                         _anuChassisImage.color = pulseTint;
                     else if (_cardAura != null)
-                        _cardAura.color = Color.Lerp(Color.white, new Color(0.55f, 0.96f, 1.0f, 1f), pulse * 0.85f);
+                        _cardAura.color = Color.Lerp(Color.white, new Color(0.55f, 0.96f, 1f, 1f), pulse * 0.85f);
                 }
-                string hpLabel = $"{hero.CurrentHp:N0} / {hero.MaxHp:N0}";
-                string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
-                if (_hpView != null && _hpView.ValueText != null) _hpView.ValueText.text = hpLabel;
-                if (_mpView != null && _mpView.ValueText != null) _mpView.ValueText.text = mpLabel;
-                if (_hpValueText != null && !string.Equals(_hpValueText.text, hpLabel, StringComparison.Ordinal)) _hpValueText.text = hpLabel;
-                if (_mpValueText != null && !string.Equals(_mpValueText.text, mpLabel, StringComparison.Ordinal)) _mpValueText.text = mpLabel;
-                if (_dockLevelText != null)
+                if (hpChanged)
                 {
-                    string dockLv = hero.Level.ToString();
-                    if (!string.Equals(_dockLevelText.text, dockLv, StringComparison.Ordinal))
-                        _dockLevelText.text = dockLv;
+                    _cachedHp = hero.CurrentHp;
+                    _cachedMaxHp = hero.MaxHp;
+                    string hpLabel = $"{hero.CurrentHp:N0} / {hero.MaxHp:N0}";
+                    if (_hpView != null && _hpView.ValueText != null && !string.Equals(_hpView.ValueText.text, hpLabel, StringComparison.Ordinal))
+                        _hpView.ValueText.text = hpLabel;
+                    if (_hpValueText != null && !string.Equals(_hpValueText.text, hpLabel, StringComparison.Ordinal))
+                        _hpValueText.text = hpLabel;
+                }
+                if (mpChanged)
+                {
+                    _cachedMp = hero.CurrentMp;
+                    _cachedMaxMp = hero.MaxMp;
+                    string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
+                    if (_mpView != null && _mpView.ValueText != null && !string.Equals(_mpView.ValueText.text, mpLabel, StringComparison.Ordinal))
+                        _mpView.ValueText.text = mpLabel;
+                    if (_mpValueText != null && !string.Equals(_mpValueText.text, mpLabel, StringComparison.Ordinal))
+                        _mpValueText.text = mpLabel;
                 }
                 if (_dockCombatPowerText != null)
                 {
-                    int cp = CombatPowerCalculator.Compute(hero);
-                    string cpTxt = "✦ " + CombatPowerCalculator.Format(cp, !LocalizationCatalog.IsEnglishActive);
-                    if (!string.Equals(_dockCombatPowerText.text, cpTxt, StringComparison.Ordinal))
-                        _dockCombatPowerText.text = cpTxt;
+                    _cachedCpTimer -= _frameDt;
+                    int atk = hero.EffectiveAtk;
+                    int mag = hero.EffectiveMag;
+                    int def = hero.EffectiveDef;
+                    int spd = hero.EffectiveSpeed;
+                    bool statsChanged = heroChanged || levelChanged || maxHpChanged || maxMpChanged || langChanged
+                        || atk != _cachedCpAtk || mag != _cachedCpMag || def != _cachedCpDef || spd != _cachedCpSpd;
+                    if (statsChanged || _frameDt <= 0f || _cachedCpTimer <= 0f)
+                    {
+                        _cachedCpAtk = atk;
+                        _cachedCpMag = mag;
+                        _cachedCpDef = def;
+                        _cachedCpSpd = spd;
+                        _cachedCpTimer = 0.25f;
+                        int cp = CombatPowerCalculator.Compute(hero);
+                        if (cp != _cachedCp || langChanged || heroChanged)
+                        {
+                            _cachedCp = cp;
+                            string cpTxt = "✦ " + CombatPowerCalculator.Format(cp, !LocalizationCatalog.IsEnglishActive);
+                            if (!string.Equals(_dockCombatPowerText.text, cpTxt, StringComparison.Ordinal))
+                                _dockCombatPowerText.text = cpTxt;
+                        }
+                    }
                 }
-                var expSeg = SessionUnconsolidatedXpRules.ComputeBarSegments(hero);
-                _expBarView?.SetExperience(hero.Level, hero.Experience, expReq, snap: heroChanged,
-                    consolidatedFill01: expSeg.ConsolidatedFill01, unconsolidatedXp: expSeg.UnconsolidatedXp);
+                bool expStateChanged = heroChanged || levelChanged || hero.Experience != _cachedExpCurrent || expReq != _cachedExpReq
+                    || hero.ConsolidatedLevel != _cachedConsolidatedLevel || hero.ConsolidatedExperience != _cachedConsolidatedExp;
+                if (expStateChanged || _frameDt <= 0f)
+                {
+                    var expSeg = SessionUnconsolidatedXpRules.ComputeBarSegments(hero);
+                    if (heroChanged || levelChanged || hero.Experience != _cachedExpCurrent || expReq != _cachedExpReq
+                        || hero.ConsolidatedLevel != _cachedConsolidatedLevel || hero.ConsolidatedExperience != _cachedConsolidatedExp
+                        || expSeg.UnconsolidatedXp != _cachedExpUnconsolidated)
+                    {
+                        _cachedExpCurrent = hero.Experience;
+                        _cachedExpReq = expReq;
+                        _cachedExpUnconsolidated = expSeg.UnconsolidatedXp;
+                        _cachedConsolidatedLevel = hero.ConsolidatedLevel;
+                        _cachedConsolidatedExp = hero.ConsolidatedExperience;
+                        _expBarView?.SetExperience(hero.Level, hero.Experience, expReq, snap: heroChanged,
+                            consolidatedFill01: expSeg.ConsolidatedFill01, unconsolidatedXp: expSeg.UnconsolidatedXp);
+                    }
+                }
 
                 // Atualiza barras de Fome & Sede apenas do herói principal (pausado/estável dentro da Nave-Mãe; pulsa vermelho quando crítico fora dela)
                 SurvivalNeedsSystem.EnsureInitialized(hero);
                 bool pausedInShip = session.IsInsideMotherShip;
-                float hunger01 = hero.Hunger01;
-                float thirst01 = hero.Thirst01;
-                float pulseCrit = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
+                bool hungryWarn = hero.IsHungryWarning;
+                bool thirstyWarn = hero.IsThirstyWarning;
+                bool hasShield = hero.HasHydrationShield;
+                int hungerPct = Mathf.RoundToInt(hero.Hunger);
+                int thirstPct = Mathf.RoundToInt(hero.Thirst);
+                bool shipChanged = pausedInShip != _cachedPausedInShip;
+                float pulseCrit = (!pausedInShip && (hungryWarn || thirstyWarn))
+                    ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f))
+                    : 0f;
+
                 if (_hungerFill != null)
                 {
-                    _hungerFill.fillAmount = hunger01;
-                    Color baseH = pausedInShip ? new Color(0.68f, 0.58f, 0.34f, 0.92f) : new Color(0.96f, 0.62f, 0.14f, 1f);
-                    Color critH = new Color(0.98f, 0.22f, 0.20f, 1f);
-                    _hungerFill.color = !pausedInShip && hero.IsHungryWarning ? Color.Lerp(baseH, critH, 0.45f + 0.55f * pulseCrit) : baseH;
+                    float hunger01 = hero.Hunger01;
+                    if (Mathf.Abs(_hungerFill.fillAmount - hunger01) > 0.0005f)
+                        _hungerFill.fillAmount = hunger01;
+                    if (heroChanged || shipChanged || hungryWarn != _cachedHungryWarn || (!pausedInShip && hungryWarn))
+                    {
+                        Color baseH = pausedInShip ? new Color(0.68f, 0.58f, 0.34f, 0.92f) : new Color(0.96f, 0.62f, 0.14f, 1f);
+                        Color critH = new Color(0.98f, 0.22f, 0.20f, 1f);
+                        _hungerFill.color = !pausedInShip && hungryWarn ? Color.Lerp(baseH, critH, 0.45f + 0.55f * pulseCrit) : baseH;
+                    }
                 }
-                if (_hungerText != null)
+                if (_hungerText != null && (heroChanged || hungerPct != _cachedHungerPct || shipChanged || hungryWarn != _cachedHungryWarn))
                 {
-                    string ht = $"FOME {Mathf.RoundToInt(hero.Hunger)}%";
+                    string ht = $"FOME {hungerPct}%";
                     if (!string.Equals(_hungerText.text, ht, StringComparison.Ordinal))
                         _hungerText.text = ht;
                     _hungerText.color = pausedInShip
-                        ? new Color(0.84f, 0.94f, 0.88f)
-                        : (hero.IsHungryWarning ? new Color(1f, 0.72f, 0.68f) : new Color(1f, 0.94f, 0.80f));
+                        ? new Color(0.90f, 0.97f, 0.92f)
+                        : (hungryWarn ? new Color(1f, 0.80f, 0.76f) : new Color(1f, 0.96f, 0.86f));
                 }
                 if (_thirstFill != null)
                 {
-                    _thirstFill.fillAmount = thirst01;
-                    Color baseT = pausedInShip
-                        ? new Color(0.32f, 0.68f, 0.76f, 0.92f)
-                        : (hero.HasHydrationShield
-                            ? new Color(0.24f, 0.96f, 1.00f, 1f)
-                            : new Color(0.18f, 0.82f, 0.98f, 1f));
-                    Color critT = new Color(0.98f, 0.22f, 0.24f, 1f);
-                    _thirstFill.color = !pausedInShip && hero.IsThirstyWarning ? Color.Lerp(baseT, critT, 0.45f + 0.55f * pulseCrit) : baseT;
+                    float thirst01 = hero.Thirst01;
+                    if (Mathf.Abs(_thirstFill.fillAmount - thirst01) > 0.0005f)
+                        _thirstFill.fillAmount = thirst01;
+                    if (heroChanged || shipChanged || thirstyWarn != _cachedThirstyWarn || hasShield != _cachedThirstShield || (!pausedInShip && thirstyWarn))
+                    {
+                        Color baseT = pausedInShip
+                            ? new Color(0.32f, 0.68f, 0.76f, 0.92f)
+                            : (hasShield
+                                ? new Color(0.24f, 0.96f, 1.00f, 1f)
+                                : new Color(0.18f, 0.82f, 0.98f, 1f));
+                        Color critT = new Color(0.98f, 0.22f, 0.24f, 1f);
+                        _thirstFill.color = !pausedInShip && thirstyWarn ? Color.Lerp(baseT, critT, 0.45f + 0.55f * pulseCrit) : baseT;
+                    }
                 }
-                if (_thirstText != null)
+                if (_thirstText != null && (heroChanged || thirstPct != _cachedThirstPct || shipChanged || thirstyWarn != _cachedThirstyWarn || hasShield != _cachedThirstShield))
                 {
-                    string shieldMark = hero.HasHydrationShield && !hero.IsThirstyWarning ? " ✦" : "";
-                    string tt = $"SEDE {Mathf.RoundToInt(hero.Thirst)}%{shieldMark}";
+                    string shieldMark = hasShield && !thirstyWarn ? " ✦" : "";
+                    string tt = $"SEDE {thirstPct}%{shieldMark}";
                     if (!string.Equals(_thirstText.text, tt, StringComparison.Ordinal))
                         _thirstText.text = tt;
                     _thirstText.color = pausedInShip
-                        ? new Color(0.82f, 0.95f, 0.96f)
-                        : (hero.IsThirstyWarning
-                            ? new Color(1f, 0.72f, 0.72f)
-                            : (hero.HasHydrationShield ? new Color(0.76f, 1f, 1f) : new Color(0.84f, 0.97f, 1f)));
+                        ? new Color(0.88f, 0.97f, 0.98f)
+                        : (thirstyWarn
+                            ? new Color(1f, 0.80f, 0.80f)
+                            : (hasShield ? new Color(0.84f, 1f, 1f) : new Color(0.88f, 0.98f, 1f)));
                 }
+                _cachedHungerPct = hungerPct;
+                _cachedThirstPct = thirstPct;
+                _cachedThirstShield = hasShield;
+                _cachedHungryWarn = hungryWarn;
+                _cachedThirstyWarn = thirstyWarn;
+                _cachedPausedInShip = pausedInShip;
             }
 
             // Relógio do Sol Central Cósmico ao lado do nome do herói
             if (_cosmicClockText != null && session.Clock != null)
             {
-                string clockTxt = session.Clock.FormatCosmicDateAndTimeCompact();
-                if (!string.Equals(_cosmicClockText.text, clockTxt, StringComparison.Ordinal))
-                    _cosmicClockText.text = clockTxt;
-                _lastCosmicClockTooltip = $"{session.Clock.FormatCosmicFullSummary()} · Rotação do Anão em {session.Clock.HoursUntilNext24hRotation}h";
+                int clkDay = session.Clock.TotalDaysElapsed;
+                int clkHour = session.Clock.Hour;
+                int clkMin = session.Clock.Minute;
+                if (!_cachedClockReady || langChanged || clkDay != _cachedClockDay || clkHour != _cachedClockHour || clkMin != _cachedClockMinute)
+                {
+                    _cachedClockReady = true;
+                    _cachedClockDay = clkDay;
+                    _cachedClockHour = clkHour;
+                    _cachedClockMinute = clkMin;
+                    string clockTxt = session.Clock.FormatCosmicDateAndTimeCompact();
+                    if (!string.Equals(_cosmicClockText.text, clockTxt, StringComparison.Ordinal))
+                    {
+                        _cosmicClockText.text = clockTxt;
+                        identityDirty = true;
+                    }
+                    _lastCosmicClockTooltip = $"{session.Clock.FormatCosmicFullSummary()} · Rotação do Anão em {session.Clock.HoursUntilNext24hRotation}h";
+                }
             }
 
             if (_resChips.Count >= 3 && session.Inventory != null)
             {
                 int met = session.ResourceMine != null ? session.ResourceMine.Metals : 0;
                 int min = session.ResourceMine != null ? session.ResourceMine.Minerals : 0;
-                SetChipValue(_resChips[0], session.Inventory.Gold);
-                SetChipValue(_resChips[1], met);
-                SetChipValue(_resChips[2], min);
+                if (SetChipValue(_resChips[0], session.Inventory.Gold)) identityDirty = true;
+                if (SetChipValue(_resChips[1], met)) identityDirty = true;
+                if (SetChipValue(_resChips[2], min)) identityDirty = true;
             }
 
             if (_portraitFrame != null)
@@ -563,7 +723,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            FitIdentityCard();
+            if (identityDirty)
+                FitIdentityCard();
             _statusTray?.Refresh(hero);
 
             if (!_showSkillSlots) return;
@@ -573,7 +734,6 @@ namespace PlanetDiscover.Presentation.UI
                 _crystalHints.TickVitals(hero.CurrentHp, hero.MaxHp, hero.CurrentMp, hero.MaxMp);
             }
             bool cheap = HudUiKit.CheapMotion;
-            GameLanguage hudLang = ResolveHudLanguage();
             for (int i = 0; i < _slots.Count; i++)
             {
                 var ui = _slots[i];
@@ -583,6 +743,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (sid != ui.LastSkillId)
                 {
                     ui.LastSkillId = sid;
+                    ui.HasDisplayState = false;
                     ui.Cd.Reset(); // troca de classe/skill não pisca "pronto"
                 }
                 if (d == null || !d.HasSkill)
@@ -597,41 +758,60 @@ namespace PlanetDiscover.Presentation.UI
                 if (d == null || !d.HasSkill)
                 {
                     // Slot livre: sem texto de placeholder; só um "+" discreto (acende ao passar o mouse).
-                    ui.Icon.texture = null;
+                    if (ui.Icon.texture != null) ui.Icon.texture = null;
                     ui.Icon.color = new Color(1f, 1f, 1f, 0f);
-                    ui.Label.text = "";
-                    ui.CostText.text = "";
-                    if (ui.CastText != null) ui.CastText.text = "";
+                    if (ui.Label.text.Length != 0) ui.Label.text = "";
+                    if (ui.CostText.text.Length != 0) ui.CostText.text = "";
+                    if (ui.CastText != null && ui.CastText.text.Length != 0) ui.CastText.text = "";
                     ui.CdFill.fillAmount = 0f;
-                    ui.CdText.text = "";
+                    if (ui.CdText.text.Length != 0) ui.CdText.text = "";
                     if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.42f, 0.90f, 1.00f, 0.72f + 0.28f * ui.HoverT);
                     if (ui.LockIcon != null) ui.LockIcon.enabled = false;
+                    ui.HasDisplayState = false;
                     continue;
                 }
                 if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.62f, 0.84f, 1f, 0f);
 
-                ui.Icon.texture = CombatSkillIconResolver.Resolve(d.IconKey, d.OwnerClassId);
-                string resolvedShortLabel = ResolveHotbarShortLabel(d, hudLang);
-                Font shortFont = ResolveFontForHudText(hudLang, resolvedShortLabel, _font);
-                if (shortFont != null && ui.Label.font != shortFont)
-                    ui.Label.font = shortFont;
-                if (!string.Equals(ui.Label.text, resolvedShortLabel, StringComparison.Ordinal))
-                    ui.Label.text = resolvedShortLabel;
+                if (!ui.HasDisplayState || ui.LastLang != hudLang)
+                {
+                    ui.Icon.texture = CombatSkillIconResolver.Resolve(d.IconKey, d.OwnerClassId);
+                    string resolvedShortLabel = ResolveHotbarShortLabel(d, hudLang);
+                    Font shortFont = ResolveFontForHudText(hudLang, resolvedShortLabel, _font);
+                    if (shortFont != null && ui.Label.font != shortFont)
+                        ui.Label.font = shortFont;
+                    if (!string.Equals(ui.Label.text, resolvedShortLabel, StringComparison.Ordinal))
+                        ui.Label.text = resolvedShortLabel;
+                }
                 if (ui.LockIcon != null)
                     ui.LockIcon.enabled = false;
 
                 int effMpCost = hero != null && d.MpCost > 0
                     ? AetherChroniclesCatalog.ComputePassiveEffectiveMpCost(hero, d.MpCost)
                     : d.MpCost;
+                bool lowMp = hero != null && effMpCost > 0 && hero.CurrentMp < effMpCost;
+                int cdBucket = d.IsOnCooldown ? ComputeCooldownDisplayBucket(d.CooldownRemainingSeconds) : 0;
+                bool slotTextDirty = !ui.HasDisplayState
+                    || ui.LastLang != hudLang
+                    || ui.LastUnlocked != d.IsUnlocked
+                    || ui.LastOnCooldown != d.IsOnCooldown
+                    || ui.LastRequiredLevel != d.RequiredLevel
+                    || ui.LastEffMpCost != effMpCost
+                    || !Mathf.Approximately(ui.LastTpCost, d.TpCost)
+                    || !Mathf.Approximately(ui.LastCastSeconds, d.HasCastTime ? d.CastTimeSeconds : 0f)
+                    || ui.LastCdBucket != cdBucket;
 
                 if (!d.IsUnlocked)
                 {
                     // Skill sem direito de uso (não deveria entrar na barra): cadeado desenhado + nível, nunca glifo de fonte nem "JP".
                     ui.Icon.color = new Color(0.35f, 0.38f, 0.44f, 0.65f);
                     ui.CdFill.fillAmount = 1f;
-                    ui.CdText.text = string.Format(LocalizationCatalog.Get("hotbar.slot.lock", LocalizationCatalog.ActiveLanguage), d.RequiredLevel);
-                    ui.CostText.text = "";
-                    if (ui.CastText != null) ui.CastText.text = "";
+                    if (slotTextDirty)
+                    {
+                        string lockTxt = string.Format(LocalizationCatalog.Get("hotbar.slot.lock", hudLang), d.RequiredLevel);
+                        if (!string.Equals(ui.CdText.text, lockTxt, StringComparison.Ordinal)) ui.CdText.text = lockTxt;
+                        if (ui.CostText.text.Length != 0) ui.CostText.text = "";
+                        if (ui.CastText != null && ui.CastText.text.Length != 0) ui.CastText.text = "";
+                    }
                     if (ui.LockIcon != null)
                     {
                         ui.LockIcon.enabled = true;
@@ -642,25 +822,72 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     ui.Icon.color = new Color(0.50f, 0.52f, 0.60f, 0.90f);
                     ui.CdFill.fillAmount = ui.Cd.Fill; // véu radial: some no sentido horário a partir do topo
-                    ui.CdText.text = SkillCooldownRadialModel.FormatRemaining(d.CooldownRemainingSeconds);
-                    ui.CostText.text = effMpCost > 0 ? $"{effMpCost}m" : "";
-                    ui.CostText.color = (hero != null && effMpCost > 0 && hero.CurrentMp < effMpCost)
-                        ? new Color(1f, 0.42f, 0.42f) : new Color(0.45f, 0.88f, 1f);
-                    if (ui.CastText != null)
-                        ui.CastText.text = d.HasCastTime ? (d.CastTimeSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "s") : "";
+                    if (slotTextDirty)
+                    {
+                        string cdTxt = FormatCooldownRemainingInvariant(d.CooldownRemainingSeconds);
+                        if (!string.Equals(ui.CdText.text, cdTxt, StringComparison.Ordinal)) ui.CdText.text = cdTxt;
+                        string costTxt = effMpCost > 0 ? $"{effMpCost}m" : "";
+                        if (!string.Equals(ui.CostText.text, costTxt, StringComparison.Ordinal)) ui.CostText.text = costTxt;
+                        if (ui.CastText != null)
+                        {
+                            string castTxt = d.HasCastTime ? (d.CastTimeSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "s") : "";
+                            if (!string.Equals(ui.CastText.text, castTxt, StringComparison.Ordinal)) ui.CastText.text = castTxt;
+                        }
+                    }
+                    ui.CostText.color = lowMp ? new Color(1f, 0.42f, 0.42f) : new Color(0.45f, 0.88f, 1f);
                 }
                 else
                 {
-                    bool lowMp = hero != null && effMpCost > 0 && hero.CurrentMp < effMpCost;
                     ui.Icon.color = lowMp ? new Color(0.46f, 0.52f, 0.68f, 0.82f) : Color.white;
                     ui.CdFill.fillAmount = 0f;
-                    ui.CdText.text = "";
-                    ui.CostText.text = d.TpCost > 0 ? $"{d.TpCost / 1000f:0.#}k" : (effMpCost > 0 ? $"{effMpCost}m" : "");
+                    if (slotTextDirty)
+                    {
+                        if (ui.CdText.text.Length != 0) ui.CdText.text = "";
+                        string costTxt = d.TpCost > 0
+                            ? (d.TpCost / 1000f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "k"
+                            : (effMpCost > 0 ? $"{effMpCost}m" : "");
+                        if (!string.Equals(ui.CostText.text, costTxt, StringComparison.Ordinal)) ui.CostText.text = costTxt;
+                        if (ui.CastText != null)
+                        {
+                            string castTxt = d.HasCastTime ? (d.CastTimeSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "s") : "";
+                            if (!string.Equals(ui.CastText.text, castTxt, StringComparison.Ordinal)) ui.CastText.text = castTxt;
+                        }
+                    }
                     ui.CostText.color = lowMp ? new Color(1f, 0.36f, 0.38f) : new Color(0.45f, 0.88f, 1f);
-                    if (ui.CastText != null)
-                        ui.CastText.text = d.HasCastTime ? (d.CastTimeSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "s") : "";
                 }
+
+                ui.HasDisplayState = true;
+                ui.LastLang = hudLang;
+                ui.LastUnlocked = d.IsUnlocked;
+                ui.LastOnCooldown = d.IsOnCooldown;
+                ui.LastLowMp = lowMp;
+                ui.LastRequiredLevel = d.RequiredLevel;
+                ui.LastEffMpCost = effMpCost;
+                ui.LastTpCost = d.TpCost;
+                ui.LastCastSeconds = d.HasCastTime ? d.CastTimeSeconds : 0f;
+                ui.LastCdBucket = cdBucket;
             }
+        }
+
+        private static int ComputeCooldownDisplayBucket(float remainingSeconds)
+        {
+            if (remainingSeconds <= 0f) return 0;
+            if (remainingSeconds >= 60f) return 2000 + (int)Math.Ceiling(remainingSeconds);
+            if (remainingSeconds >= 10f) return 1000 + (int)Math.Ceiling(remainingSeconds);
+            return 1 + (int)Math.Round(remainingSeconds * 10f, MidpointRounding.AwayFromZero);
+        }
+
+        private static string FormatCooldownRemainingInvariant(float remainingSeconds)
+        {
+            if (remainingSeconds <= 0f) return "";
+            if (remainingSeconds >= 60f)
+            {
+                int total = (int)Math.Ceiling(remainingSeconds);
+                return $"{total / 60}m{total % 60:00}s";
+            }
+            return remainingSeconds >= 10f
+                ? $"{(int)Math.Ceiling(remainingSeconds)}s"
+                : remainingSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
         }
 
         /// <summary>
@@ -1824,7 +2051,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (ui.Root != null)
             {
-                float s = (1f + 0.08f * f) * (1f + 0.07f * ui.HoverT - 0.09f * ui.PressT);
+                float s = Mathf.Clamp((1f + 0.06f * f) * (1f + 0.06f * ui.HoverT - 0.09f * ui.PressT), 0.90f, 1.07f);
                 ui.Root.localScale = new Vector3(s, s, 1f);
             }
         }
@@ -2079,7 +2306,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (hovered != _tooltipSlot)
                 {
                     _tooltipSlot = hovered;
-                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, 22f);
+                    float tipY = _bottomDockRt != null ? Mathf.Max(48f, 234f - _bottomDockRt.sizeDelta.y) : 48f;
+                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, tipY);
                     _tooltipRt.SetAsLastSibling();
                 }
                 LayoutRebuilder.ForceRebuildLayoutImmediate(_tooltipRt);
@@ -2417,11 +2645,27 @@ namespace PlanetDiscover.Presentation.UI
             sheenImg.color = new Color(1f, 0.98f, 0.94f, 0.16f);
             sheenImg.raycastTarget = false;
 
-            labelTxt = CreateLabel(box.transform, "Txt", initialText, 9, FontStyle.Bold, Color.white,
-                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            labelTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // Faixa escura translúcida atrás do rótulo para garantir contraste WCAG >= 4.5:1 sobre preenchimentos claros ou barra vazia
+            var scrimGo = new GameObject("TxtScrim", typeof(RectTransform), typeof(Image));
+            scrimGo.transform.SetParent(box.transform, false);
+            var scrimRt = (RectTransform)scrimGo.transform;
+            scrimRt.anchorMin = Vector2.zero;
+            scrimRt.anchorMax = Vector2.one;
+            scrimRt.offsetMin = new Vector2(8f, 1.5f);
+            scrimRt.offsetMax = new Vector2(-8f, -1.5f);
+            var scrimImg = scrimGo.GetComponent<Image>();
+            scrimImg.color = new Color(0.02f, 0.03f, 0.06f, 0.72f);
+            scrimImg.raycastTarget = false;
+
+            labelTxt = CreateLabel(box.transform, "Txt", initialText, 10, FontStyle.Bold, Color.white,
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(-2f, 0f));
+            labelTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            labelTxt.verticalOverflow = VerticalWrapMode.Truncate;
+            labelTxt.resizeTextForBestFit = true;
+            labelTxt.resizeTextMinSize = 8;
+            labelTxt.resizeTextMaxSize = 10;
             var lo = labelTxt.gameObject.AddComponent<Outline>();
-            lo.effectColor = new Color(0f, 0f, 0f, 0.94f);
+            lo.effectColor = new Color(0f, 0f, 0f, 0.96f);
             lo.effectDistance = new Vector2(1f, -1f);
         }
 
@@ -2466,11 +2710,13 @@ namespace PlanetDiscover.Presentation.UI
             return new ResourceChipView { Id = id, DisplayName = displayName, IconPath = iconPath, Root = rt, Icon = raw, Value = value, Aura = aura, Accent = accent };
         }
 
-        private static void SetChipValue(ResourceChipView chip, int value)
+        private static bool SetChipValue(ResourceChipView chip, int value)
         {
-            if (chip?.Value == null) return;
+            if (chip?.Value == null) return false;
             string txt = value.ToString("N0");
-            if (chip.Value.text != txt) chip.Value.text = txt;
+            if (string.Equals(chip.Value.text, txt, StringComparison.Ordinal)) return false;
+            chip.Value.text = txt;
+            return true;
         }
 
         private static void AddGlow(Text t, Color c, float alpha)
@@ -2558,6 +2804,11 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdateCardTooltip()
         {
             if (_cardTooltipRt == null || _identityCardRt == null) return;
+            if (UIInputBlocker.IsModalOpen || MenuOpenState.IsAnyFullMenuOpen)
+            {
+                ShowCardTooltip(-1);
+                return;
+            }
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null) return;
             Vector2 mp = mouse.position.ReadValue();
@@ -2814,22 +3065,36 @@ namespace PlanetDiscover.Presentation.UI
                     CreateLabel(keyChip.transform, "Key", (i + 1).ToString(), 10, FontStyle.Bold,
                         new Color(1f, 0.92f, 0.58f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-                    var cost = CreateLabel(iconHost, "Cost", "", 9, FontStyle.Bold,
-                        new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-3f, -2f));
-                    var castTxt = CreateLabel(iconHost, "CastTime", "", 8, FontStyle.Bold,
-                        new Color(1.00f, 0.86f, 0.48f), TextAnchor.LowerRight, Vector2.zero, Vector2.one, new Vector2(0f, 14f), new Vector2(-3f, 0f));
+                    var cost = CreateLabel(iconHost, "Cost", "", 10, FontStyle.Bold,
+                        new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-3f, -2f));
+                    cost.resizeTextForBestFit = true;
+                    cost.resizeTextMinSize = 8;
+                    cost.resizeTextMaxSize = 10;
+                    var costOl = cost.gameObject.AddComponent<Outline>();
+                    costOl.effectColor = new Color(0f, 0f, 0f, 0.94f);
+                    costOl.effectDistance = new Vector2(1f, -1f);
+
+                    var castTxt = CreateLabel(iconHost, "CastTime", "", 10, FontStyle.Bold,
+                        new Color(1.00f, 0.86f, 0.48f), TextAnchor.LowerRight, Vector2.zero, Vector2.one, new Vector2(0f, 16f), new Vector2(-3f, 0f));
+                    castTxt.resizeTextForBestFit = true;
+                    castTxt.resizeTextMinSize = 8;
+                    castTxt.resizeTextMaxSize = 10;
+                    var castOl = castTxt.gameObject.AddComponent<Outline>();
+                    castOl.effectColor = new Color(0f, 0f, 0f, 0.94f);
+                    castOl.effectDistance = new Vector2(1f, -1f);
+
                     var cdTxt = CreateLabel(iconHost, "CdTxt", "", 13, FontStyle.Bold,
                         new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
                     // Faixa inferior interna discreta com nome curto da skill (sem sobrar texto abaixo da prateleira)
                     var lblBand = CreatePanel(iconHost, "LblBand", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
-                        Vector2.zero, new Vector2(0f, 13f), new Color(0.015f, 0.026f, 0.062f, 0.82f));
-                    var lbl = CreateLabel(lblBand.transform, "Lbl", "", 8, FontStyle.Bold,
-                        new Color(0.95f, 0.96f, 1f, 0.96f), TextAnchor.MiddleCenter,
+                        Vector2.zero, new Vector2(0f, 15f), new Color(0.015f, 0.026f, 0.062f, 0.86f));
+                    var lbl = CreateLabel(lblBand.transform, "Lbl", "", 10, FontStyle.Bold,
+                        new Color(0.95f, 0.96f, 1f, 0.98f), TextAnchor.MiddleCenter,
                         Vector2.zero, Vector2.one, new Vector2(1f, 0f), new Vector2(-1f, 0f));
                     lbl.resizeTextForBestFit = true;
-                    lbl.resizeTextMinSize = 6;
-                    lbl.resizeTextMaxSize = 8;
+                    lbl.resizeTextMinSize = 8;
+                    lbl.resizeTextMaxSize = 10;
                     lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
                     lbl.verticalOverflow = VerticalWrapMode.Truncate;
 

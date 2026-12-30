@@ -158,6 +158,9 @@ namespace PlanetDiscover.Presentation.Vfx
             public Vector3 BasePos;
             public float BaseYaw;
             public float ExtraFloat;
+            public bool Additive;
+            public float PeakColorCap;
+            public float AlphaCap;
         }
 
         private sealed class EnemyBind
@@ -165,6 +168,8 @@ namespace PlanetDiscover.Presentation.Vfx
             public Transform Target;
             public Vector3 LastPos;
             public float GroundY;
+            public Vector3 LastGroundSamplePos;
+            public float LastGroundSampleTime;
             public SpriteLayer EmblemLayer;
             public SpriteLayer BeamLayer;
         }
@@ -223,6 +228,22 @@ namespace PlanetDiscover.Presentation.Vfx
         private const float DedupeWindowSeconds = 0.14f;
         private const int MaxAffectedEnemies = 12;
         private const int MaxTransientBursts = 12;
+        private const float GroundSampleIntervalSeconds = 0.12f;
+        private const float GroundSampleMoveThresholdSqr = 0.35f * 0.35f;
+
+        private const int QueueAlphaGroundDecal = 3050;
+        private const int QueueAlphaDefault = 3080;
+        private const int QueueAddGroundDecal = 3060;
+        private const int QueueAddGroundRing = 3080;
+        private const int QueueAddAura = 3100;
+        private const int QueueAddSlashOrJet = 3120;
+        private const int QueueAddImpactFlash = 3140;
+
+        private const float MaxAdditivePeakRgb = 0.90f;
+        private const float MaxEclipseBaseAdditivePeakRgb = 0.82f;
+        private const float MaxEclipseEnergyAdditivePeakRgb = 0.86f;
+        private const float MaxEclipseFlashAdditivePeakRgb = 0.88f;
+        private const float MaxEclipseAdditiveAlpha = 0.78f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -598,7 +619,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private void Update()
         {
             if (_active.Count == 0 && _bursts.Count == 0) return;
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            float dt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
 
             for (int i = _active.Count - 1; i >= 0; i--)
             {
@@ -657,13 +678,13 @@ namespace PlanetDiscover.Presentation.Vfx
             Vector3 g = c.CenterPos;
             Vector3 air = g + Vector3.up * 1.10f;
 
-            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_1_ClawReticle",  "entropy_1_claw_reticle",  additive: true,  air));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_2_VoidClaws",    "entropy_2_void_claws",    additive: true,  air));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_3_VenomBurst",   "entropy_3_venom_burst",   additive: true,  air));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_4_DecaySpores",  "entropy_4_decay_spores",  additive: false, air));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_5_GroundScar",   "entropy_5_ground_scar",   additive: false, g + Vector3.up * GroundOffsetBase));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_6_EntropyRing",  "entropy_6_entropy_ring",  additive: true,  g + Vector3.up * (GroundOffsetBase + 0.010f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_7_PoisonEmblem", "entropy_7_poison_emblem", additive: false, g + Vector3.up * 2.35f));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_1_ClawReticle",  "entropy_1_claw_reticle",  additive: true,  air, QueueAddAura));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_2_VoidClaws",    "entropy_2_void_claws",    additive: true,  air, QueueAddSlashOrJet));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_3_VenomBurst",   "entropy_3_venom_burst",   additive: true,  air, QueueAddImpactFlash));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_4_DecaySpores",  "entropy_4_decay_spores",  additive: false, air, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_5_GroundScar",   "entropy_5_ground_scar",   additive: false, g + Vector3.up * GroundOffsetBase, QueueAlphaGroundDecal));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_6_EntropyRing",  "entropy_6_entropy_ring",  additive: true,  g + Vector3.up * (GroundOffsetBase + 0.010f), QueueAddGroundRing));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Entropy_7_PoisonEmblem", "entropy_7_poison_emblem", additive: false, g + Vector3.up * 2.35f, QueueAlphaDefault));
         }
 
         private void UpdateEntropyTouch(ActiveVoidCast c)
@@ -811,21 +832,21 @@ namespace PlanetDiscover.Presentation.Vfx
             // 8: plague_7_omen_emblem (fallback central caso nao haja lista de inimigos)
             Vector3 g = c.CenterPos;
 
-            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_1_VialRupture",   "plague_1_vial_rupture",   additive: true,  g + Vector3.up * 1.15f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_2_MiasmaVortex",  "plague_2_miasma_vortex",  additive: false, g + Vector3.up * (GroundOffsetBase + 0.025f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_5_GroundMandala", "plague_5_ground_mandala", additive: true,  g + Vector3.up * (GroundOffsetBase + 0.008f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_6_OmenRing",      "plague_6_omen_ring",      additive: true,  g + Vector3.up * (GroundOffsetBase + 0.016f)));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_1_VialRupture",   "plague_1_vial_rupture",   additive: true,  g + Vector3.up * 1.15f, QueueAddImpactFlash));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_2_MiasmaVortex",  "plague_2_miasma_vortex",  additive: false, g + Vector3.up * (GroundOffsetBase + 0.025f), QueueAlphaGroundDecal));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_5_GroundMandala", "plague_5_ground_mandala", additive: true,  g + Vector3.up * (GroundOffsetBase + 0.008f), QueueAddGroundDecal));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_6_OmenRing",      "plague_6_omen_ring",      additive: true,  g + Vector3.up * (GroundOffsetBase + 0.016f), QueueAddGroundRing));
 
             for (int i = 0; i < 3; i++)
             {
-                var wisp = CreateLayer(c.Root.transform, $"Plague_3_SkullWisp_{i}", "plague_3_skull_wisps", additive: false, g + Vector3.up * 0.8f);
+                var wisp = CreateLayer(c.Root.transform, $"Plague_3_SkullWisp_{i}", "plague_3_skull_wisps", additive: false, g + Vector3.up * 0.8f, QueueAlphaDefault);
                 wisp.ExtraFloat = i * 1.35f;
                 wisp.BaseYaw = i * 120f;
                 c.Layers.Add(wisp);
             }
 
-            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_4_AcidDroplets",  "plague_4_acid_droplets",  additive: true,  g + Vector3.up * 1.0f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_7_OmenFallback",  "plague_7_omen_emblem",    additive: false, g + Vector3.up * 2.45f));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_4_AcidDroplets",  "plague_4_acid_droplets",  additive: true,  g + Vector3.up * 1.0f, QueueAddAura));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Plague_7_OmenFallback",  "plague_7_omen_emblem",    additive: false, g + Vector3.up * 2.45f, QueueAlphaDefault));
 
             if (enemies != null && enemies.Count > 0)
                 AttachEnemyEmblems(c, enemies, "Plague_7_OmenEmblem", "plague_7_omen_emblem", 2.40f);
@@ -949,12 +970,12 @@ namespace PlanetDiscover.Presentation.Vfx
             Vector3 g = c.CenterPos;
             Vector3 air = g + Vector3.up * 1.35f;
 
-            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A1_SummonGate",   "specter_a1_summon_gate",   additive: true,  g + Vector3.up * GroundOffsetBase));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_B1_GroundHalo",   "specter_b1_ground_halo",   additive: true,  g + Vector3.up * (GroundOffsetBase + 0.010f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A2_PortalRift",   "specter_a2_portal_rift",   additive: false, air));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A6_ShadowChains", "specter_a6_shadow_chains", additive: false, g + Vector3.up * 1.05f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A4_WraithAura",   "specter_a4_wraith_aura",   additive: true,  air));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A7_VenomSparks",  "specter_a7_venom_sparks",  additive: true,  air));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A1_SummonGate",   "specter_a1_summon_gate",   additive: true,  g + Vector3.up * GroundOffsetBase, QueueAddGroundDecal));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_B1_GroundHalo",   "specter_b1_ground_halo",   additive: true,  g + Vector3.up * (GroundOffsetBase + 0.010f), QueueAddGroundRing));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A2_PortalRift",   "specter_a2_portal_rift",   additive: false, air, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A6_ShadowChains", "specter_a6_shadow_chains", additive: false, g + Vector3.up * 1.05f, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A4_WraithAura",   "specter_a4_wraith_aura",   additive: true,  air, QueueAddAura));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Specter_A7_VenomSparks",  "specter_a7_venom_sparks",  additive: true,  air, QueueAddAura));
         }
 
         private void UpdateSummonSpecter(ActiveVoidCast c)
@@ -1080,13 +1101,13 @@ namespace PlanetDiscover.Presentation.Vfx
             Vector3 g = c.CenterPos;
             Vector3 heroChest = (c.FollowTarget != null ? c.FollowTarget.position : c.CasterPos) + Vector3.up * 1.15f;
 
-            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A1_AbyssIris",    "curse_a1_abyss_iris",    additive: false, g + Vector3.up * 2.85f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A2_TriadSeal",    "curse_a2_triad_seal",    additive: true,  g + Vector3.up * GroundOffsetBase));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A5_MindFracture", "curse_a5_mind_fracture", additive: true,  g + Vector3.up * 1.25f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A6_BlindVeil",    "curse_a6_blind_veil",    additive: false, g + Vector3.up * 1.15f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A4_SiphonHeart",  "curse_a4_siphon_heart",  additive: true,  heroChest));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A3_BeamFallback", "curse_a3_siphon_beam",   additive: true,  (g + heroChest) * 0.5f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A7_EmblemFallback","curse_a7_triad_emblem", additive: false, g + Vector3.up * 2.45f));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A1_AbyssIris",    "curse_a1_abyss_iris",    additive: false, g + Vector3.up * 2.85f, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A2_TriadSeal",    "curse_a2_triad_seal",    additive: true,  g + Vector3.up * GroundOffsetBase, QueueAddGroundDecal));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A5_MindFracture", "curse_a5_mind_fracture", additive: true,  g + Vector3.up * 1.25f, QueueAddSlashOrJet));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A6_BlindVeil",    "curse_a6_blind_veil",    additive: false, g + Vector3.up * 1.15f, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A4_SiphonHeart",  "curse_a4_siphon_heart",  additive: true,  heroChest, QueueAddAura));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A3_BeamFallback", "curse_a3_siphon_beam",   additive: true,  (g + heroChest) * 0.5f, QueueAddSlashOrJet));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Curse_A7_EmblemFallback","curse_a7_triad_emblem", additive: false, g + Vector3.up * 2.45f, QueueAlphaDefault));
 
             if (cursedEnemies != null && cursedEnemies.Count > 0)
                 AttachCurseEnemies(c, cursedEnemies);
@@ -1106,8 +1127,10 @@ namespace PlanetDiscover.Presentation.Vfx
                     Target = info.Target,
                     LastPos = pos,
                     GroundY = gy,
-                    BeamLayer = CreateLayer(c.Root.transform, $"Curse_A3_SiphonBeam_{i}", "curse_a3_siphon_beam", additive: true, pos + Vector3.up * 1.10f),
-                    EmblemLayer = CreateLayer(c.Root.transform, $"Curse_A7_TriadEmblem_{i}", "curse_a7_triad_emblem", additive: false, new Vector3(pos.x, gy + 2.45f, pos.z))
+                    LastGroundSamplePos = pos,
+                    LastGroundSampleTime = c.Elapsed,
+                    BeamLayer = CreateLayer(c.Root.transform, $"Curse_A3_SiphonBeam_{i}", "curse_a3_siphon_beam", additive: true, pos + Vector3.up * 1.10f, QueueAddSlashOrJet),
+                    EmblemLayer = CreateLayer(c.Root.transform, $"Curse_A7_TriadEmblem_{i}", "curse_a7_triad_emblem", additive: false, new Vector3(pos.x, gy + 2.45f, pos.z), QueueAlphaDefault)
                 });
             }
         }
@@ -1216,7 +1239,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     }
                     else HideLayer(eb.BeamLayer);
 
-                    float gy = eb.Target != null ? SampleGroundY(eb.LastPos, eb.GroundY) : eb.GroundY;
+                    float gy = SampleEnemyGroundYThrottled(eb, t);
                     Vector3 headPos = new Vector3(eb.LastPos.x, gy + 2.45f + 0.06f * Mathf.Sin(t * 5f + i), eb.LastPos.z);
                     float eSc = 0.80f * Mathf.Clamp(fadeIn, 0f, 1f);
                     eb.EmblemLayer.T.position = headPos;
@@ -1253,7 +1276,7 @@ namespace PlanetDiscover.Presentation.Vfx
             Vector3 g = c.CenterPos;
             float radius = Mathf.Max(2.5f, c.ArenaRadius);
 
-            c.Layers.Add(CreateLayer(c.Root.transform, "Meteor_A3_SkyRift", "meteor_a3_sky_rift", additive: false, g + Vector3.up * 6.8f));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Meteor_A3_SkyRift", "meteor_a3_sky_rift", additive: false, g + Vector3.up * 6.8f, QueueAlphaDefault));
 
             float[] waveTimes = { 0.18f, 0.50f, 0.82f, 1.14f };
             for (int w = 0; w < 4; w++)
@@ -1283,12 +1306,12 @@ namespace PlanetDiscover.Presentation.Vfx
                     SkyStartPos = skyStart,
                     WaveTime = waveTimes[w],
                     Scale = scale,
-                    Reticle = CreateLayer(c.Root.transform, $"Meteor_{w}_A1_Reticle", "meteor_a1_target_reticle", additive: true, impactPos + Vector3.up * GroundOffsetBase),
-                    Comet = CreateLayer(c.Root.transform, $"Meteor_{w}_A2_Comet", "meteor_a2_obsidian_comet", additive: false, skyStart),
-                    ImpactFlash = CreateLayer(c.Root.transform, $"Meteor_{w}_A4_Flash", "meteor_a4_impact_flash", additive: true, impactPos + Vector3.up * 1.15f),
-                    CraterOrPillar = CreateLayer(c.Root.transform, $"Meteor_{w}_A5_Crater", "meteor_a5_crater_decal", additive: false, impactPos + Vector3.up * (GroundOffsetBase + 0.006f * (w + 1))),
-                    ShockRing = CreateLayer(c.Root.transform, $"Meteor_{w}_A6_ShockRing", "meteor_a6_shockwave_ring", additive: true, impactPos + Vector3.up * (GroundOffsetBase + 0.022f)),
-                    Shards = CreateLayer(c.Root.transform, $"Meteor_{w}_A7_Shards", "meteor_a7_debris_shards", additive: false, impactPos + Vector3.up * 1.10f)
+                    Reticle = CreateLayer(c.Root.transform, $"Meteor_{w}_A1_Reticle", "meteor_a1_target_reticle", additive: true, impactPos + Vector3.up * GroundOffsetBase, QueueAddGroundDecal),
+                    Comet = CreateLayer(c.Root.transform, $"Meteor_{w}_A2_Comet", "meteor_a2_obsidian_comet", additive: false, skyStart, QueueAlphaDefault),
+                    ImpactFlash = CreateLayer(c.Root.transform, $"Meteor_{w}_A4_Flash", "meteor_a4_impact_flash", additive: true, impactPos + Vector3.up * 1.15f, QueueAddImpactFlash),
+                    CraterOrPillar = CreateLayer(c.Root.transform, $"Meteor_{w}_A5_Crater", "meteor_a5_crater_decal", additive: false, impactPos + Vector3.up * (GroundOffsetBase + 0.006f * (w + 1)), QueueAlphaGroundDecal),
+                    ShockRing = CreateLayer(c.Root.transform, $"Meteor_{w}_A6_ShockRing", "meteor_a6_shockwave_ring", additive: true, impactPos + Vector3.up * (GroundOffsetBase + 0.022f), QueueAddGroundRing),
+                    Shards = CreateLayer(c.Root.transform, $"Meteor_{w}_A7_Shards", "meteor_a7_debris_shards", additive: false, impactPos + Vector3.up * 1.10f, QueueAlphaDefault)
                 });
             }
         }
@@ -1419,13 +1442,13 @@ namespace PlanetDiscover.Presentation.Vfx
             Vector3 g = c.CenterPos;
             Vector3 core = g + Vector3.up * 1.65f;
 
-            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A5_GroundWell",    "singularity_a5_ground_well",    additive: true,  g + Vector3.up * GroundOffsetBase));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A1_EventHorizon",  "singularity_a1_event_horizon",  additive: false, core));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A2_AccretionDisk", "singularity_a2_accretion_disk", additive: true,  core));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A3_LensingHalo",   "singularity_a3_lensing_halo",   additive: true,  core));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A4_InfallSpirals", "singularity_a4_infall_spirals", additive: true,  g + Vector3.up * (GroundOffsetBase + 0.014f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A6_PulseWave",     "singularity_a6_pulse_wave",     additive: true,  g + Vector3.up * (GroundOffsetBase + 0.022f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A7_SlowTether",    "singularity_a7_slow_tether",    additive: true,  g + Vector3.up * (GroundOffsetBase + 0.018f)));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A5_GroundWell",    "singularity_a5_ground_well",    additive: true,  g + Vector3.up * GroundOffsetBase, QueueAddGroundDecal));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A1_EventHorizon",  "singularity_a1_event_horizon",  additive: false, core, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A2_AccretionDisk", "singularity_a2_accretion_disk", additive: true,  core, QueueAddAura));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A3_LensingHalo",   "singularity_a3_lensing_halo",   additive: true,  core, QueueAddAura));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A4_InfallSpirals", "singularity_a4_infall_spirals", additive: true,  g + Vector3.up * (GroundOffsetBase + 0.014f), QueueAddGroundRing));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A6_PulseWave",     "singularity_a6_pulse_wave",     additive: true,  g + Vector3.up * (GroundOffsetBase + 0.022f), QueueAddGroundRing));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Singularity_A7_SlowTether",    "singularity_a7_slow_tether",    additive: true,  g + Vector3.up * (GroundOffsetBase + 0.018f), QueueAddGroundRing));
         }
 
         private void UpdateBlackHoleSingularity(ActiveVoidCast c)
@@ -1530,18 +1553,18 @@ namespace PlanetDiscover.Presentation.Vfx
             float radius = Mathf.Max(4.0f, c.ArenaRadius);
             Vector3 core = g + Vector3.up * 2.35f;
 
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A5_ApocalypseSeal",  "eclipse_a5_apocalypse_seal",  additive: true,  g + Vector3.up * GroundOffsetBase));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B5_AbyssFissure",    "eclipse_b5_abyss_fissure",    additive: true,  g + Vector3.up * (GroundOffsetBase + 0.010f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B7_StunSigil",       "eclipse_b7_stun_sigil",       additive: true,  g + Vector3.up * (GroundOffsetBase + 0.018f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A1_SupremeCore",     "eclipse_a1_supreme_core",     additive: false, core));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A2_CoronaRays",      "eclipse_a2_corona_rays",      additive: true,  core));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A3_AccretionVortex", "eclipse_a3_accretion_vortex", additive: true,  core));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A4_RelativisticJet", "eclipse_a4_relativistic_jet", additive: true,  g + Vector3.up * 3.85f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A6_RiftLightning",   "eclipse_a6_rift_lightning",   additive: true,  core));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B3_PortalLeft",      "eclipse_b3_specter_portal",   additive: false, g + Vector3.left * (radius * 0.42f) + Vector3.up * 1.45f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B3_PortalRight",     "eclipse_b3_specter_portal",   additive: false, g + Vector3.right * (radius * 0.42f) + Vector3.up * 1.45f));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B6_PlagueSurge",     "eclipse_b6_plague_surge",     additive: true,  g + Vector3.up * (GroundOffsetBase + 0.026f)));
-            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A7_ImplosionFlash",  "eclipse_a7_implosion_flash",  additive: true,  core));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A5_ApocalypseSeal",  "eclipse_a5_apocalypse_seal",  additive: true,  g + Vector3.up * GroundOffsetBase, QueueAddGroundDecal, MaxEclipseBaseAdditivePeakRgb, MaxEclipseAdditiveAlpha));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B5_AbyssFissure",    "eclipse_b5_abyss_fissure",    additive: true,  g + Vector3.up * (GroundOffsetBase + 0.010f), QueueAddGroundDecal, MaxEclipseBaseAdditivePeakRgb, MaxEclipseAdditiveAlpha));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B7_StunSigil",       "eclipse_b7_stun_sigil",       additive: true,  g + Vector3.up * (GroundOffsetBase + 0.018f), QueueAddGroundRing, MaxEclipseBaseAdditivePeakRgb, MaxEclipseAdditiveAlpha));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A1_SupremeCore",     "eclipse_a1_supreme_core",     additive: false, core, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A2_CoronaRays",      "eclipse_a2_corona_rays",      additive: true,  core, QueueAddAura, MaxEclipseBaseAdditivePeakRgb, MaxEclipseAdditiveAlpha));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A3_AccretionVortex", "eclipse_a3_accretion_vortex", additive: true,  core, QueueAddAura, MaxEclipseBaseAdditivePeakRgb, MaxEclipseAdditiveAlpha));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A4_RelativisticJet", "eclipse_a4_relativistic_jet", additive: true,  g + Vector3.up * 3.85f, QueueAddSlashOrJet, MaxEclipseEnergyAdditivePeakRgb, MaxEclipseAdditiveAlpha));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A6_RiftLightning",   "eclipse_a6_rift_lightning",   additive: true,  core, QueueAddSlashOrJet, MaxEclipseEnergyAdditivePeakRgb, MaxEclipseAdditiveAlpha));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B3_PortalLeft",      "eclipse_b3_specter_portal",   additive: false, g + Vector3.left * (radius * 0.42f) + Vector3.up * 1.45f, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B3_PortalRight",     "eclipse_b3_specter_portal",   additive: false, g + Vector3.right * (radius * 0.42f) + Vector3.up * 1.45f, QueueAlphaDefault));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_B6_PlagueSurge",     "eclipse_b6_plague_surge",     additive: true,  g + Vector3.up * (GroundOffsetBase + 0.026f), QueueAddGroundRing, MaxEclipseBaseAdditivePeakRgb, MaxEclipseAdditiveAlpha));
+            c.Layers.Add(CreateLayer(c.Root.transform, "Eclipse_A7_ImplosionFlash",  "eclipse_a7_implosion_flash",  additive: true,  core, QueueAddImpactFlash, MaxEclipseFlashAdditivePeakRgb, MaxEclipseAdditiveAlpha));
 
             // Ato II: 5 meteoros apocalipticos (0.65s, 1.35s, 2.05s, 2.75s, 3.45s)
             float[] waveTimes = { 0.65f, 1.35f, 2.05f, 2.75f, 3.45f };
@@ -1563,10 +1586,10 @@ namespace PlanetDiscover.Presentation.Vfx
                     SkyStartPos = skyStart,
                     WaveTime = waveTimes[w],
                     Scale = w == 4 ? 1.45f : 1.05f,
-                    Comet = CreateLayer(c.Root.transform, $"Eclipse_B1_Meteor_{w}", "eclipse_b1_apoc_meteor", additive: false, skyStart),
-                    CraterOrPillar = CreateLayer(c.Root.transform, $"Eclipse_B2_Pillar_{w}", "eclipse_b2_meteor_pillar", additive: true, strikePos + Vector3.up * 2.8f),
-                    ShockRing = CreateLayer(c.Root.transform, $"Eclipse_B4_GravityCrush_{w}", "eclipse_b4_gravity_crush", additive: true, strikePos + Vector3.up * (GroundOffsetBase + 0.030f)),
-                    Shards = CreateLayer(c.Root.transform, $"Eclipse_B8_VoidShards_{w}", "eclipse_b8_void_shards", additive: false, strikePos + Vector3.up * 1.45f)
+                    Comet = CreateLayer(c.Root.transform, $"Eclipse_B1_Meteor_{w}", "eclipse_b1_apoc_meteor", additive: false, skyStart, QueueAlphaDefault),
+                    CraterOrPillar = CreateLayer(c.Root.transform, $"Eclipse_B2_Pillar_{w}", "eclipse_b2_meteor_pillar", additive: true, strikePos + Vector3.up * 2.8f, QueueAddSlashOrJet, MaxEclipseEnergyAdditivePeakRgb, MaxEclipseAdditiveAlpha),
+                    ShockRing = CreateLayer(c.Root.transform, $"Eclipse_B4_GravityCrush_{w}", "eclipse_b4_gravity_crush", additive: true, strikePos + Vector3.up * (GroundOffsetBase + 0.030f), QueueAddGroundRing, MaxEclipseBaseAdditivePeakRgb, MaxEclipseAdditiveAlpha),
+                    Shards = CreateLayer(c.Root.transform, $"Eclipse_B8_VoidShards_{w}", "eclipse_b8_void_shards", additive: false, strikePos + Vector3.up * 1.45f, QueueAlphaDefault)
                 });
             }
 
@@ -1613,7 +1636,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lSeal.T.position = g + Vector3.up * GroundOffsetBase;
                 lSeal.T.rotation = Quaternion.Euler(90f, t * 10f, 0f);
                 lSeal.T.localScale = new Vector3(diameter * act1In, diameter * act1In, 1f);
-                SetLayerColor(lSeal, new Color(1.18f, 0.72f, 1.32f, act1Vis * 0.92f));
+                SetLayerColor(lSeal, new Color(0.73f, 0.45f, 0.82f, act1Vis * 0.74f));
             }
             else HideLayer(lSeal);
 
@@ -1625,7 +1648,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lFiss.T.position = g + Vector3.up * (GroundOffsetBase + 0.010f);
                 lFiss.T.rotation = Quaternion.Euler(90f, -t * 7f, 0f);
                 lFiss.T.localScale = new Vector3(diameter * 0.84f * fIn, diameter * 0.84f * fIn, 1f);
-                SetLayerColor(lFiss, new Color(1.24f, 0.65f, 1.28f, act1Vis * fIn * 0.90f));
+                SetLayerColor(lFiss, new Color(0.79f, 0.42f, 0.82f, act1Vis * fIn * 0.74f));
             }
             else HideLayer(lFiss);
 
@@ -1638,7 +1661,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lStunSigil.T.position = g + Vector3.up * (GroundOffsetBase + 0.018f);
                 lStunSigil.T.rotation = Quaternion.Euler(90f, t * 24f, 0f);
                 lStunSigil.T.localScale = new Vector3(diameter * 0.64f * sIn * pulse, diameter * 0.64f * sIn * pulse, 1f);
-                SetLayerColor(lStunSigil, new Color(1.28f, 0.84f, 1.22f, act1Vis * sIn * 0.86f));
+                SetLayerColor(lStunSigil, new Color(0.82f, 0.54f, 0.78f, act1Vis * sIn * 0.74f));
             }
             else HideLayer(lStunSigil);
 
@@ -1663,7 +1686,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lCorona.T.position = core;
                 lCorona.T.rotation = camRot * Quaternion.Euler(0f, 0f, t * 18f);
                 lCorona.T.localScale = new Vector3(rSc, rSc, 1f);
-                SetLayerColor(lCorona, new Color(1.22f, 0.72f, 1.38f, act1Vis * 0.90f));
+                SetLayerColor(lCorona, new Color(0.72f, 0.43f, 0.82f, act1Vis * 0.74f));
             }
             else HideLayer(lCorona);
 
@@ -1675,7 +1698,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lVortex.T.position = core;
                 lVortex.T.rotation = camRot * Quaternion.Euler(0f, 0f, -t * 72f);
                 lVortex.T.localScale = new Vector3(vSc, vSc * 0.68f, 1f);
-                SetLayerColor(lVortex, new Color(1.28f, 0.80f, 1.32f, act1Vis * 0.92f));
+                SetLayerColor(lVortex, new Color(0.79f, 0.50f, 0.82f, act1Vis * 0.74f));
             }
             else HideLayer(lVortex);
 
@@ -1690,7 +1713,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lJet.T.position = jp;
                 lJet.T.rotation = GetBillboardRotation(jp);
                 lJet.T.localScale = new Vector3(jWidth, 8.8f * jIn, 1f);
-                SetLayerColor(lJet, new Color(1.30f, 0.82f, 1.42f, jIn * jOut * 0.86f));
+                SetLayerColor(lJet, new Color(0.79f, 0.50f, 0.86f, jIn * jOut * 0.74f));
             }
             else HideLayer(lJet);
 
@@ -1702,7 +1725,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lBolt.T.position = core;
                 lBolt.T.rotation = camRot * Quaternion.Euler(0f, 0f, Mathf.Floor(t * 10f) * 37f);
                 lBolt.T.localScale = new Vector3(5.6f * act1In, 5.6f * act1In, 1f);
-                SetLayerColor(lBolt, new Color(1.32f, 0.78f, 1.45f, act1Vis * flicker * 0.84f));
+                SetLayerColor(lBolt, new Color(0.78f, 0.46f, 0.86f, act1Vis * flicker * 0.72f));
             }
             else HideLayer(lBolt);
 
@@ -1741,7 +1764,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     m.CraterOrPillar.T.position = pp;
                     m.CraterOrPillar.T.rotation = GetBillboardRotation(pp);
                     m.CraterOrPillar.T.localScale = new Vector3(width, 6.2f * m.Scale, 1f);
-                    SetLayerColor(m.CraterOrPillar, new Color(1.36f, 0.82f, 1.40f, a));
+                    SetLayerColor(m.CraterOrPillar, new Color(0.84f, 0.50f, 0.86f, a * 0.78f));
                 }
                 else HideLayer(m.CraterOrPillar);
 
@@ -1754,7 +1777,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     m.ShockRing.T.position = m.ImpactGroundPos + Vector3.up * (GroundOffsetBase + 0.030f);
                     m.ShockRing.T.rotation = Quaternion.Euler(90f, w * 54f + u * 28f, 0f);
                     m.ShockRing.T.localScale = new Vector3(sc, sc, 1f);
-                    SetLayerColor(m.ShockRing, new Color(1.28f, 0.72f, 1.38f, a * 0.95f));
+                    SetLayerColor(m.ShockRing, new Color(0.76f, 0.43f, 0.82f, a * 0.76f));
                 }
                 else HideLayer(m.ShockRing);
 
@@ -1813,7 +1836,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lPlague.T.position = g + Vector3.up * (GroundOffsetBase + 0.026f);
                 lPlague.T.rotation = Quaternion.Euler(90f, t * 38f, 0f);
                 lPlague.T.localScale = new Vector3(sc, sc, 1f);
-                SetLayerColor(lPlague, new Color(0.92f, 1.28f, 0.96f, a * 0.92f));
+                SetLayerColor(lPlague, new Color(0.59f, 0.82f, 0.62f, a * 0.74f));
             }
             else HideLayer(lPlague);
 
@@ -1827,7 +1850,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 lImplode.T.position = core;
                 lImplode.T.rotation = camRot * Quaternion.Euler(0f, 0f, u * 42f);
                 lImplode.T.localScale = new Vector3(sc, sc, 1f);
-                SetLayerColor(lImplode, new Color(1.42f, 1.16f, 1.48f, bell));
+                SetLayerColor(lImplode, new Color(0.84f, 0.69f, 0.88f, bell * 0.76f));
             }
             else HideLayer(lImplode);
         }
@@ -1862,9 +1885,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 Radius = 1.6f,
                 Elapsed = 0f,
                 Duration = 0.42f,
-                LayerA = CreateLayer(root.transform, "Specter_A5_ScytheArc",   "specter_a5_scythe_arc",   additive: true, p),
-                LayerB = CreateLayer(root.transform, "Specter_B2_StrikeCross", "specter_b2_strike_cross", additive: true, p),
-                LayerC = CreateLayer(root.transform, "Specter_A7_VenomSparks", "specter_a7_venom_sparks", additive: true, p)
+                LayerA = CreateLayer(root.transform, "Specter_A5_ScytheArc",   "specter_a5_scythe_arc",   additive: true, p, QueueAddSlashOrJet),
+                LayerB = CreateLayer(root.transform, "Specter_B2_StrikeCross", "specter_b2_strike_cross", additive: true, p, QueueAddImpactFlash),
+                LayerC = CreateLayer(root.transform, "Specter_A7_VenomSparks", "specter_a7_venom_sparks", additive: true, p, QueueAddAura)
             };
             _bursts.Add(b);
             UpdateTransientBurst(b);
@@ -1887,9 +1910,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 Radius = 1.8f,
                 Elapsed = 0f,
                 Duration = 0.68f,
-                LayerA = CreateLayer(root.transform, "Specter_B4_DismissDissolve", "specter_b4_dismiss_dissolve", additive: false, p),
-                LayerB = CreateLayer(root.transform, "Specter_B1_GroundHalo",      "specter_b1_ground_halo",      additive: true,  new Vector3(pos.x, gy + GroundOffsetBase, pos.z)),
-                LayerC = CreateLayer(root.transform, "Specter_A7_VenomSparks",     "specter_a7_venom_sparks",     additive: true,  p)
+                LayerA = CreateLayer(root.transform, "Specter_B4_DismissDissolve", "specter_b4_dismiss_dissolve", additive: false, p, QueueAlphaDefault),
+                LayerB = CreateLayer(root.transform, "Specter_B1_GroundHalo",      "specter_b1_ground_halo",      additive: true,  new Vector3(pos.x, gy + GroundOffsetBase, pos.z), QueueAddGroundRing),
+                LayerC = CreateLayer(root.transform, "Specter_A7_VenomSparks",     "specter_a7_venom_sparks",     additive: true,  p, QueueAddAura)
             };
             _bursts.Add(b);
             UpdateTransientBurst(b);
@@ -1913,9 +1936,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 Radius = r,
                 Elapsed = 0f,
                 Duration = 0.55f,
-                LayerA = CreateLayer(root.transform, "PlagueTick_6_OmenRing",     "plague_6_omen_ring",     additive: true,  g + Vector3.up * (GroundOffsetBase + 0.020f)),
-                LayerB = CreateLayer(root.transform, "PlagueTick_4_AcidDroplets", "plague_4_acid_droplets", additive: true,  g + Vector3.up * 0.90f),
-                LayerC = CreateLayer(root.transform, "PlagueTick_3_SkullWisps",   "plague_3_skull_wisps",   additive: false, g + Vector3.up * 1.10f)
+                LayerA = CreateLayer(root.transform, "PlagueTick_6_OmenRing",     "plague_6_omen_ring",     additive: true,  g + Vector3.up * (GroundOffsetBase + 0.020f), QueueAddGroundRing),
+                LayerB = CreateLayer(root.transform, "PlagueTick_4_AcidDroplets", "plague_4_acid_droplets", additive: true,  g + Vector3.up * 0.90f, QueueAddAura),
+                LayerC = CreateLayer(root.transform, "PlagueTick_3_SkullWisps",   "plague_3_skull_wisps",   additive: false, g + Vector3.up * 1.10f, QueueAlphaDefault)
             };
             _bursts.Add(b);
             UpdateTransientBurst(b);
@@ -2016,7 +2039,9 @@ namespace PlanetDiscover.Presentation.Vfx
                     Target = info.Target,
                     LastPos = pos,
                     GroundY = gy,
-                    EmblemLayer = CreateLayer(c.Root.transform, $"{namePrefix}_{i}", spriteName, additive: false, new Vector3(pos.x, gy + yOffset, pos.z))
+                    LastGroundSamplePos = pos,
+                    LastGroundSampleTime = c.Elapsed,
+                    EmblemLayer = CreateLayer(c.Root.transform, $"{namePrefix}_{i}", spriteName, additive: false, new Vector3(pos.x, gy + yOffset, pos.z), QueueAlphaDefault)
                 });
             }
         }
@@ -2033,7 +2058,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     HideLayer(eb.EmblemLayer);
                     continue;
                 }
-                float gy = eb.Target != null ? SampleGroundY(eb.LastPos, eb.GroundY) : eb.GroundY;
+                float gy = SampleEnemyGroundYThrottled(eb, t);
                 Vector3 headPos = new Vector3(eb.LastPos.x, gy + yOffset + 0.06f * Mathf.Sin(t * 5.2f + i), eb.LastPos.z);
                 float pulse = 1.0f + 0.07f * Mathf.Sin(t * 6.0f + i);
                 eb.EmblemLayer.T.position = headPos;
@@ -2043,6 +2068,23 @@ namespace PlanetDiscover.Presentation.Vfx
                 col.a = vis * 0.96f;
                 SetLayerColor(eb.EmblemLayer, col);
             }
+        }
+
+        private static float SampleEnemyGroundYThrottled(EnemyBind eb, float castElapsed)
+        {
+            if (eb.Target == null)
+                return eb.GroundY;
+
+            float dx = eb.LastPos.x - eb.LastGroundSamplePos.x;
+            float dz = eb.LastPos.z - eb.LastGroundSamplePos.z;
+            float horizDistSqr = dx * dx + dz * dz;
+            if ((castElapsed - eb.LastGroundSampleTime) >= GroundSampleIntervalSeconds || horizDistSqr > GroundSampleMoveThresholdSqr)
+            {
+                eb.GroundY = SampleGroundY(eb.LastPos, eb.GroundY);
+                eb.LastGroundSamplePos = eb.LastPos;
+                eb.LastGroundSampleTime = castElapsed;
+            }
+            return eb.GroundY;
         }
 
         /// <summary>
@@ -2145,9 +2187,9 @@ namespace PlanetDiscover.Presentation.Vfx
             return tex;
         }
 
-        private static Material GetCachedMaterial(string fileName, bool additive)
+        private static Material GetCachedMaterial(string fileName, bool additive, int renderQueue)
         {
-            string key = additive ? fileName + "|add" : fileName + "|alpha";
+            string key = additive ? $"{fileName}|add|{renderQueue}" : $"{fileName}|alpha|{renderQueue}";
             if (_matCache.TryGetValue(key, out var cached) && cached != null)
                 return cached;
 
@@ -2187,13 +2229,25 @@ namespace PlanetDiscover.Presentation.Vfx
             }
 
             mat.SetOverrideTag("RenderType", "Transparent");
-            mat.renderQueue = additive ? 3120 : 3080;
+            mat.renderQueue = renderQueue;
             _matCache[key] = mat;
             return mat;
         }
 
-        private static SpriteLayer CreateLayer(Transform parent, string name, string textureName, bool additive, Vector3 basePos)
+        private static SpriteLayer CreateLayer(
+            Transform parent,
+            string name,
+            string textureName,
+            bool additive,
+            Vector3 basePos,
+            int renderQueue = 0,
+            float peakColorCap = 0f,
+            float alphaCap = 0f)
         {
+            int resolvedQueue = renderQueue > 0
+                ? renderQueue
+                : (additive ? QueueAddSlashOrJet : QueueAlphaDefault);
+
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.position = basePos;
@@ -2202,7 +2256,7 @@ namespace PlanetDiscover.Presentation.Vfx
             mf.sharedMesh = _sharedQuadMesh;
 
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = GetCachedMaterial(textureName, additive);
+            mr.sharedMaterial = GetCachedMaterial(textureName, additive, resolvedQueue);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
@@ -2214,7 +2268,10 @@ namespace PlanetDiscover.Presentation.Vfx
                 T = go.transform,
                 Mr = mr,
                 Mpb = new MaterialPropertyBlock(),
-                BasePos = basePos
+                BasePos = basePos,
+                Additive = additive,
+                PeakColorCap = additive ? (peakColorCap > 0f ? peakColorCap : MaxAdditivePeakRgb) : 0f,
+                AlphaCap = additive ? alphaCap : 0f
             };
             HideLayer(layer);
             return layer;
@@ -2223,6 +2280,20 @@ namespace PlanetDiscover.Presentation.Vfx
         private static void SetLayerColor(SpriteLayer l, Color c)
         {
             if (l == null || l.Mr == null) return;
+            if (l.Additive)
+            {
+                float peakCap = l.PeakColorCap > 0f ? l.PeakColorCap : MaxAdditivePeakRgb;
+                float peak = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
+                if (peak > peakCap && peak > 0.0001f)
+                {
+                    float scale = peakCap / peak;
+                    c.r *= scale;
+                    c.g *= scale;
+                    c.b *= scale;
+                }
+                if (l.AlphaCap > 0f && c.a > l.AlphaCap)
+                    c.a = l.AlphaCap;
+            }
             if (c.a <= 0.004f)
             {
                 HideLayer(l);

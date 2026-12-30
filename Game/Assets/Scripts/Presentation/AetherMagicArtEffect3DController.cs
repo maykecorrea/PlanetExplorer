@@ -25,7 +25,44 @@ namespace PlanetDiscover.Presentation
     public static class AetherMagicArtEffect3DController
     {
         private static Shader _unlitShader;
+        private static Material _sharedLineMat;
         private static Texture2D _softGlowTex;
+
+        private const int MaxSimultaneousCastDistortions = 4;
+        private const float CastDistortionWindowSeconds = 0.38f;
+        private static readonly float[] _recentCastDistortionTimes =
+        {
+            float.NegativeInfinity,
+            float.NegativeInfinity,
+            float.NegativeInfinity,
+            float.NegativeInfinity
+        };
+
+        private static bool TryReserveCastDistortionSlot()
+        {
+            if (VisceralCombatImpactController.ActiveDistortionWaveCount >= MaxSimultaneousCastDistortions)
+                return false;
+
+            float now = Time.unscaledTime;
+            int activeInWindow = 0;
+            int freeIndex = -1;
+            for (int i = 0; i < _recentCastDistortionTimes.Length; i++)
+            {
+                float ts = _recentCastDistortionTimes[i];
+                float age = now - ts;
+                bool inWindow = !float.IsInfinity(ts) && age >= 0f && age < CastDistortionWindowSeconds;
+                if (inWindow)
+                    activeInWindow++;
+                else if (freeIndex < 0)
+                    freeIndex = i;
+            }
+
+            if (activeInWindow >= MaxSimultaneousCastDistortions || freeIndex < 0)
+                return false;
+
+            _recentCastDistortionTimes[freeIndex] = now;
+            return true;
+        }
 
         public static void PlaySkillEffect(string skillId, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null, Transform follow = null)
         {
@@ -36,6 +73,20 @@ namespace PlanetDiscover.Presentation
 
         private static int _lastMultiStageFrame = -1;
         private static string _lastMultiStageSkillId;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticCaches()
+        {
+            SafeDestroy(_sharedLineMat);
+            _sharedLineMat = null;
+            // Clear ref without destroying: SkillWorldVfx and LeapOfFaithController may retain _softGlowTex in material caches without SubsystemRegistration resets.
+            _softGlowTex = null;
+            _unlitShader = null;
+            _lastMultiStageFrame = -1;
+            _lastMultiStageSkillId = null;
+            for (int i = 0; i < _recentCastDistortionTimes.Length; i++)
+                _recentCastDistortionTimes[i] = float.NegativeInfinity;
+        }
 
         private static void TriggerMultiStageOncePerFrame(string skillId, Vector3 casterPos, Vector3 targetPos)
         {
@@ -70,13 +121,16 @@ namespace PlanetDiscover.Presentation
             // Dispara a Coreografia AAA em 5..7 Estágios (Solo + Clima + Ambiente + Distorção Temporal/Gravidade + UI-UX)!
             TriggerMultiStageOncePerFrame(spec.SkillId, casterPos, targetPos);
 
-            // Onda de Distorção da Realidade no início (T=0) do cast de TODA magia/habilidade!
-            VisceralCombatImpactController.SpawnRealityDistortionCastStart(
-                casterPos,
-                spec.PrimaryColor,
-                maxRadius: Mathf.Clamp(3.6f * spec.Scale, 2.8f, 6.2f),
-                duration: 0.38f,
-                distortionStrength: 0.068f);
+            // Onda de Distorção da Realidade no início (T=0) do cast, limitada a 4 simultâneas por janela para proteger fillrate de opaque-copy!
+            if (TryReserveCastDistortionSlot())
+            {
+                VisceralCombatImpactController.SpawnRealityDistortionCastStart(
+                    casterPos,
+                    spec.PrimaryColor,
+                    maxRadius: Mathf.Clamp(3.6f * spec.Scale, 2.8f, 6.2f),
+                    duration: CastDistortionWindowSeconds,
+                    distortionStrength: 0.068f);
+            }
 
             if (coroutineHost != null && coroutineHost.isActiveAndEnabled && spec.ImpactDelay > 0.02f)
             {
@@ -245,12 +299,35 @@ namespace PlanetDiscover.Presentation
         {
             if (_unlitShader == null)
             {
-                _unlitShader = Shader.Find("Sprites/Default")
-                    ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                _unlitShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Sprites/Default")
                     ?? Shader.Find("Universal Render Pipeline/Unlit")
                     ?? Shader.Find("Unlit/Color");
             }
             return _unlitShader;
+        }
+
+        internal static Material GetSharedLineMaterial()
+        {
+            if (_sharedLineMat != null) return _sharedLineMat;
+            Shader sh = GetUnlitShader();
+            if (sh == null) return null;
+
+            var m = new Material(sh) { name = "AetherSharedLineMat", hideFlags = HideFlags.HideAndDontSave };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+            if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_BLENDMODE_ADD");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            _sharedLineMat = m;
+            return _sharedLineMat;
         }
 
         public static Texture2D GetSoftGlowTexture()
@@ -393,7 +470,6 @@ namespace PlanetDiscover.Presentation
         private readonly List<SlashAnim> _slashes = new List<SlashAnim>(8);
         private readonly List<HelixAnim> _helices = new List<HelixAnim>(4);
         private readonly List<PooledMeshAnim> _pooledMeshes = new List<PooledMeshAnim>(16);
-        private readonly List<Material> _ownedMaterials = new List<Material>(24);
 
         private float _elapsed;
         private float _totalDuration = 1.4f;
@@ -1430,12 +1506,14 @@ namespace PlanetDiscover.Presentation
             _totalDuration = Mathf.Max(0.75f, _totalDuration);
         }
 
-        private Material CreateMat(Color col)
+        private const float MaxCoreColorPeak = 2.6f;
+
+        private static Color ClampCoreColorPeak(Color col)
         {
-            var m = new Material(AetherMagicArtEffect3DController.GetUnlitShader());
-            m.color = col;
-            _ownedMaterials.Add(m);
-            return m;
+            float peak = Mathf.Max(col.r, Mathf.Max(col.g, col.b));
+            if (peak <= MaxCoreColorPeak || peak <= 0.0001f) return col;
+            float scale = MaxCoreColorPeak / peak;
+            return new Color(col.r * scale, col.g * scale, col.b * scale, col.a);
         }
 
         private LineRenderer CreateLine(string name, Color col, float width)
@@ -1450,7 +1528,7 @@ namespace PlanetDiscover.Presentation
             lr.numCornerVertices = 4;
             lr.startWidth = width;
             lr.endWidth = width;
-            lr.sharedMaterial = CreateMat(col);
+            lr.sharedMaterial = AetherMagicArtEffect3DController.GetSharedLineMaterial();
             lr.startColor = col;
             lr.endColor = col;
             return lr;
@@ -1496,8 +1574,8 @@ namespace PlanetDiscover.Presentation
                 MainTex = VfxObjectPoolAndLibrary.GetTexture(mainTexKind),
                 NoiseTex = VfxObjectPoolAndLibrary.GetTexture(noiseTexKind),
                 Color = col,
-                CoreColor = coreCol,
-                EmissionPower = emissionPower,
+                CoreColor = ClampCoreColorPeak(coreCol),
+                EmissionPower = Mathf.Min(emissionPower, SkillVfxArchetypeCatalog.MaxControlledEmissionPower),
                 SpinSpeedShader = shaderSpinSpeed,
                 StartPos = p0,
                 EndPos = p1,
@@ -1529,8 +1607,8 @@ namespace PlanetDiscover.Presentation
                 isExpandingShock ? VfxTextureKind.ShockwaveRing : decalTex,
                 VfxTextureKind.VoronoiEnergy,
                 col,
-                new Color(col.r * 2.4f + 0.6f, col.g * 2.4f + 0.6f, col.b * 2.4f + 0.6f, 1f),
-                isExpandingShock ? 3.0f : 2.5f,
+                ClampCoreColorPeak(new Color(col.r * 2.4f + 0.6f, col.g * 2.4f + 0.6f, col.b * 2.4f + 0.6f, 1f)),
+                isExpandingShock ? SkillVfxArchetypeCatalog.MaxControlledEmissionPower : 2.5f,
                 center + Vector3.up * (y0 + 0.03f),
                 center + Vector3.up * (y1 + 0.03f),
                 0f,
@@ -1570,8 +1648,8 @@ namespace PlanetDiscover.Presentation
                 jitter > 0.05f ? VfxTextureKind.LightningArc : VfxTextureKind.PierceStreak,
                 VfxTextureKind.VoronoiEnergy,
                 col,
-                new Color(3.0f, 3.0f, 3.2f, 1f),
-                3.2f,
+                ClampCoreColorPeak(new Color(3.0f, 3.0f, 3.2f, 1f)),
+                SkillVfxArchetypeCatalog.MaxControlledEmissionPower,
                 a,
                 a,
                 0f,
@@ -1647,8 +1725,8 @@ namespace PlanetDiscover.Presentation
                 VfxTextureKind.SlashBrush,
                 VfxTextureKind.SmokeDissolve,
                 col,
-                new Color(3.2f, 3.2f, 3.4f, 1f),
-                3.2f,
+                ClampCoreColorPeak(new Color(3.2f, 3.2f, 3.4f, 1f)),
+                SkillVfxArchetypeCatalog.MaxControlledEmissionPower,
                 center,
                 center,
                 0f,
@@ -1686,7 +1764,7 @@ namespace PlanetDiscover.Presentation
                 VfxTextureKind.FluidWisps,
                 VfxTextureKind.FluidWisps,
                 softCol,
-                new Color(2.2f, 2.4f, 2.8f, 1f),
+                ClampCoreColorPeak(new Color(2.2f, 2.4f, 2.8f, 1f)),
                 2.5f,
                 center + Vector3.up * (descend ? h * 0.35f : 0.05f),
                 center + Vector3.up * (descend ? 0.05f : h * 0.15f),
@@ -1721,6 +1799,7 @@ namespace PlanetDiscover.Presentation
             {
                 var main = ps.main;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.useUnscaledTime = true;
             }
             RegisterDuration(0f, life);
         }
@@ -1733,25 +1812,25 @@ namespace PlanetDiscover.Presentation
             Vector3 flatDir = new Vector3(pushDir.x, 0f, pushDir.z);
             Quaternion dirRot = flatDir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(flatDir.normalized, Vector3.up) : Quaternion.identity;
             Color primary = isMonk ? new Color(1.0f, 0.72f, 0.14f, 1f) : new Color(1.0f, 0.90f, 0.45f, 1f);
-            Color core = new Color(3.8f, 3.4f, 2.2f, 1f);
+            Color core = ClampCoreColorPeak(new Color(3.8f, 3.4f, 2.2f, 1f));
             Vector3 hitPos = pos + Vector3.up * 0.95f;
             Vector3 ground = pos + Vector3.up * 0.05f;
 
             // 1. Flash Estrela de Impacto HDR instantâneo
             AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.ShockwaveRing, VfxTextureKind.ImpactStar, VfxTextureKind.VoronoiEnergy,
-                primary, core, isMonk ? 4.2f : 3.4f, hitPos, hitPos, 0f, dirRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 180f),
+                primary, core, Mathf.Min(isMonk ? 4.2f : 3.4f, SkillVfxArchetypeCatalog.MaxControlledEmissionPower), hitPos, hitPos, 0f, dirRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 180f),
                 Vector3.one * 0.35f, Vector3.one * (1.75f * _scale), Vector3.one * (2.2f * _scale), 0f, 0.34f);
 
             // 2. Onda de choque expansiva no solo
             AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.FluidWisps,
-                primary, core, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 140f, 0f),
+                primary, core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 140f, 0f),
                 Vector3.one * 0.3f, Vector3.one * (1.8f * _scale), Vector3.one * (2.8f * _scale), 0.02f, 0.46f);
 
             // 3. Monk / Cibermonge: Cratera no solo + Funil de Chi Dourado direcional + corte duplo em X!
             if (isMonk)
             {
                 AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve,
-                    new Color(1.0f, 0.56f, 0.12f, 1f), core, 3.2f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
+                    new Color(1.0f, 0.56f, 0.12f, 1f), core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, Vector3.zero,
                     Vector3.one * 1.8f, Vector3.one * 2.5f, Vector3.one * 2.6f, 0.03f, 1.15f, animateDissolve: true, shaderSpinSpeed: 0f);
                 AddAaaAccent(VfxMeshKind.CrescentWave3D, VfxShaderKind.ErosionSlash, VfxTextureKind.FluidWisps,
                     primary, hitPos, hitPos + flatDir.normalized * 2.6f, dirRot, new Vector3(0f, 0f, 240f),
@@ -1760,45 +1839,47 @@ namespace PlanetDiscover.Presentation
             else
             {
                 AddPooledMeshFx(VfxMeshKind.SlashDoubleCross, VfxShaderKind.ErosionSlash, VfxTextureKind.SlashBrush, VfxTextureKind.SmokeDissolve,
-                    primary, core, 3.4f, hitPos, hitPos, 0f, dirRot, new Vector3(0f, 110f, 0f),
+                    primary, core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, hitPos, hitPos, 0f, dirRot, new Vector3(0f, 110f, 0f),
                     Vector3.one * 0.7f, Vector3.one * 1.35f, Vector3.one * 1.5f, 0f, 0.34f);
             }
 
             AddBurst(hitPos, primary, isMonk ? 34 : 20, 0.22f, isMonk ? 8.5f : 5.8f, 0.65f);
+            SanitizeAntiTornadoAndScaleLimits();
         }
 
         public void BuildHeadshot(Vector3 headPos)
         {
             Color gold = new Color(1.0f, 0.94f, 0.45f, 1f);
-            Color core = new Color(4.2f, 4.0f, 3.2f, 1f);
+            Color core = ClampCoreColorPeak(new Color(4.2f, 4.0f, 3.2f, 1f));
 
             // Flash perfurante cirúrgico + Estrela de impacto + Anel de concussão (-100 TP!)
             AddPooledMeshFx(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak, VfxTextureKind.VoronoiEnergy,
-                gold, core, 4.0f, headPos - Vector3.right * 1.2f, headPos - Vector3.right * 1.2f, 0f, Quaternion.LookRotation(Vector3.right, Vector3.up), Vector3.zero,
+                gold, core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, headPos - Vector3.right * 1.2f, headPos - Vector3.right * 1.2f, 0f, Quaternion.LookRotation(Vector3.right, Vector3.up), Vector3.zero,
                 new Vector3(0.45f, 0.45f, 2.4f), new Vector3(0.65f, 0.65f, 2.8f), new Vector3(0.10f, 0.10f, 3.0f), 0f, 0.26f);
             AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.ShockwaveRing, VfxTextureKind.ImpactStar, VfxTextureKind.VoronoiEnergy,
-                gold, core, 4.2f, headPos, headPos, 0f, Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 220f),
+                gold, core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, headPos, headPos, 0f, Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 220f),
                 Vector3.one * 0.25f, Vector3.one * 1.35f, Vector3.one * 1.65f, 0f, 0.32f);
             AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.LightningArc,
-                new Color(0.45f, 0.92f, 1.0f, 1f), core, 3.2f, headPos, headPos, 0f, Quaternion.identity, new Vector3(0f, 180f, 0f),
+                new Color(0.45f, 0.92f, 1.0f, 1f), core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, headPos, headPos, 0f, Quaternion.identity, new Vector3(0f, 180f, 0f),
                 Vector3.one * 0.2f, Vector3.one * 1.25f, Vector3.one * 1.9f, 0.03f, 0.44f);
             AddBurst(headPos, gold, 24, 0.20f, 6.4f, 0.52f);
+            SanitizeAntiTornadoAndScaleLimits();
         }
 
         public void BuildCliffFallOrWallSlam(Vector3 impactPos, bool isCliffFall)
         {
             Vector3 ground = impactPos + Vector3.up * 0.05f;
             Color col = isCliffFall ? new Color(1.0f, 0.52f, 0.16f, 1f) : new Color(0.26f, 0.90f, 1.0f, 1f);
-            Color core = new Color(3.4f, 2.8f, 1.8f, 1f);
+            Color core = ClampCoreColorPeak(new Color(3.4f, 2.8f, 1.8f, 1f));
 
             AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve,
-                col, core, 3.2f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
+                col, core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, Vector3.zero,
                 Vector3.one * 1.6f, Vector3.one * 2.6f, Vector3.one * 2.8f, 0f, 1.35f, animateDissolve: true, shaderSpinSpeed: 0f);
             AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.ShatterRing, VfxTextureKind.VoronoiEnergy,
                 col, core, 2.8f, ground + Vector3.up * 0.02f, ground + Vector3.up * 0.02f, 0f, Quaternion.identity, Vector3.zero,
                 Vector3.one * 0.8f, Vector3.one * 2.9f, Vector3.one * 3.3f, 0.03f, 0.72f, animateDissolve: true, shaderSpinSpeed: 0.4f);
             AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.SmokeDissolve,
-                col, core, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 95f, 0f),
+                col, core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 95f, 0f),
                 Vector3.one * 0.4f, Vector3.one * 2.2f, Vector3.one * 3.4f, 0f, 0.48f);
 
             for (int i = 0; i < 6; i++)
@@ -1810,64 +1891,70 @@ namespace PlanetDiscover.Presentation
                     Vector3.one * 0.5f, Vector3.one * 0.65f, Vector3.one * 0.15f, 0.02f, 0.62f);
             }
             AddBurst(ground + Vector3.up * 0.4f, col, 28, 0.24f, 6.8f, 0.72f);
+            SanitizeAntiTornadoAndScaleLimits();
         }
 
         public void BuildSkillchainExplosion(Vector3 targetPos, int scLevel, ElementType element)
         {
             var pal = VfxObjectPoolAndLibrary.GetElementVfxPalette(element);
+            Color hotCore = ClampCoreColorPeak(pal.HotCore);
             float scScale = 1.0f + (scLevel - 1) * 0.35f;
             Vector3 ground = targetPos + Vector3.up * 0.06f;
             Vector3 mid = targetPos + Vector3.up * 1.0f;
 
             // 1. Círculo Rúnico Cósmico de ANU girando no solo!
             AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle, VfxTextureKind.VoronoiEnergy,
-                pal.Primary, pal.HotCore, 2.8f + scLevel * 0.4f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 55f, 0f),
+                pal.Primary, hotCore, Mathf.Min(2.8f + scLevel * 0.4f, SkillVfxArchetypeCatalog.MaxControlledEmissionPower), ground, ground, 0f, Quaternion.identity, new Vector3(0f, 55f, 0f),
                 Vector3.one * (0.6f * scScale), Vector3.one * (2.4f * scScale), Vector3.one * (2.8f * scScale), 0f, 1.35f, animateDissolve: true, shaderSpinSpeed: 0.9f);
 
             // 2. Dupla Hélice Espiral subindo
             AddPooledMeshFx(VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps, VfxTextureKind.VoronoiEnergy,
-                pal.Secondary, pal.HotCore, 3.0f, ground, ground + Vector3.up * 0.5f, 0f, Quaternion.identity, new Vector3(0f, 260f, 0f),
+                pal.Secondary, hotCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground + Vector3.up * 0.5f, 0f, Quaternion.identity, new Vector3(0f, 260f, 0f),
                 Vector3.one * (0.5f * scScale), Vector3.one * (1.25f * scScale), Vector3.one * (1.6f * scScale), 0.05f, 0.95f, animateDissolve: false);
 
             // 3. Cúpula Fresnel + Onda de Choque no clímax
             AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, pal.NoiseTex, pal.NoiseTex,
-                pal.Primary, pal.HotCore, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -90f, 0f),
+                pal.Primary, hotCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -90f, 0f),
                 Vector3.one * 0.3f, Vector3.one * (1.9f * scScale), Vector3.one * (2.5f * scScale), 0.12f, 0.72f, animateDissolve: false);
             AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.VoronoiEnergy,
-                pal.Secondary, pal.HotCore, 3.6f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 120f, 0f),
+                pal.Secondary, hotCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 120f, 0f),
                 Vector3.one * 0.4f, Vector3.one * (2.5f * scScale), Vector3.one * (3.6f * scScale), 0.14f, 0.58f);
 
             AddBurst(mid, pal.Primary, 22 + scLevel * 10, 0.24f, 6.2f + scLevel, 0.85f);
+            SanitizeAntiTornadoAndScaleLimits();
         }
 
         public void BuildMagicBurst(Vector3 targetPos, ElementType element, bool isWaterLightning)
         {
             var pal = VfxObjectPoolAndLibrary.GetElementVfxPalette(element);
+            Color hotCore = ClampCoreColorPeak(pal.HotCore);
             Vector3 ground = targetPos + Vector3.up * 0.06f;
             Vector3 mid = targetPos + Vector3.up * 1.1f;
 
             AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle, pal.NoiseTex,
-                pal.Primary, pal.HotCore, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -85f, 0f),
+                pal.Primary, hotCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -85f, 0f),
                 Vector3.one * 0.8f, Vector3.one * 2.5f, Vector3.one * 2.9f, 0f, 1.15f, animateDissolve: true, shaderSpinSpeed: -1.1f);
             AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, pal.NoiseTex, pal.NoiseTex,
-                pal.Primary, pal.HotCore, 3.4f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 120f, 0f),
+                pal.Primary, hotCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 120f, 0f),
                 Vector3.one * 0.4f, Vector3.one * 2.2f, Vector3.one * 2.8f, 0.05f, 0.78f, animateDissolve: false);
 
             // Sinergia especial Água + Raio (+30%): 3 pilares elétricos pesados descendo do céu!
             if (isWaterLightning || element == ElementType.Lightning)
             {
                 Color boltCol = isWaterLightning ? new Color(0.28f, 0.96f, 1.0f, 1f) : pal.Primary;
+                Color boltCore = ClampCoreColorPeak(new Color(3.8f, 3.9f, 4.2f, 1f));
                 int bolts = isWaterLightning ? 3 : 1;
                 for (int i = 0; i < bolts; i++)
                 {
                     Vector3 off = i == 0 ? Vector3.zero : new Vector3(Mathf.Cos(i * 2.2f) * 1.1f, 0f, Mathf.Sin(i * 2.2f) * 1.1f);
                     Vector3 top = targetPos + off + Vector3.up * 6.5f;
                     AddPooledMeshFx(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningHeavy, VfxTextureKind.VoronoiEnergy,
-                        boltCol, new Color(3.8f, 3.9f, 4.2f, 1f), 4.2f, top, top, 0f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 240f),
+                        boltCol, boltCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, top, top, 0f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 240f),
                         new Vector3(1.1f, 1.1f, 6.6f), new Vector3(1.5f, 1.5f, 6.6f), new Vector3(0.15f, 0.15f, 6.6f), i * 0.06f, 0.42f);
                 }
             }
             AddBurst(mid, pal.Secondary, isWaterLightning ? 40 : 26, 0.24f, 7.2f, 0.80f);
+            SanitizeAntiTornadoAndScaleLimits();
         }
 
         public void BuildQuantumOracle(Vector3 pos, bool isRollback)
@@ -1876,20 +1963,21 @@ namespace PlanetDiscover.Presentation
             Vector3 mid = pos + Vector3.up * 1.15f;
             Color primary = isRollback ? new Color(0.22f, 0.96f, 0.88f, 1f) : new Color(0.54f, 0.72f, 1.0f, 1f);
             Color gold = new Color(1.0f, 0.86f, 0.36f, 1f);
-            Color core = new Color(3.2f, 3.4f, 3.8f, 1f);
+            Color core = ClampCoreColorPeak(new Color(3.2f, 3.4f, 3.8f, 1f));
 
             // Relógio Quântico gigante girando para trás no Rollback ou desacelerando no Stop!
             AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.QuantumClock, VfxTextureKind.VoronoiEnergy,
-                gold, core, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, isRollback ? -160f : 18f, 0f),
+                gold, core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, isRollback ? -160f : 18f, 0f),
                 Vector3.one * 0.5f, Vector3.one * 2.6f, Vector3.one * 2.8f, 0f, 1.45f, animateDissolve: true, shaderSpinSpeed: isRollback ? -2.2f : 0.15f);
             // 3 Anéis Astrolábicos 3D orbitando o alvo
             AddPooledMeshFx(VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
-                primary, core, 3.0f, mid, mid, 0f, Quaternion.identity, new Vector3(38f, isRollback ? -220f : 45f, 24f),
+                primary, core, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, mid, mid, 0f, Quaternion.identity, new Vector3(38f, isRollback ? -220f : 45f, 24f),
                 Vector3.one * 0.4f, Vector3.one * 1.35f, Vector3.one * 1.55f, 0.04f, 1.25f, animateDissolve: false);
             AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine,
                 primary, core, 2.6f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
                 Vector3.one * 0.3f, Vector3.one * 1.75f, Vector3.one * 2.0f, 0.06f, 1.1f, animateDissolve: false);
             AddBurst(mid, primary, 28, 0.20f, 5.2f, 0.85f);
+            SanitizeAntiTornadoAndScaleLimits();
         }
 
         public int PooledMeshFxCount => _pooledMeshes.Count;
@@ -1913,13 +2001,13 @@ namespace PlanetDiscover.Presentation
                 {
                     Color flameOrange = new Color(1.0f, 0.42f, 0.06f, 1f);
                     Color flameGold = new Color(1.0f, 0.78f, 0.18f, 1f);
-                    Color hotCore = new Color(4.2f, 2.8f, 0.9f, 1f);
+                    Color hotCore = ClampCoreColorPeak(new Color(4.2f, 2.8f, 0.9f, 1f));
 
                     // Trilha flamejante do conjurador até o alvo
                     if (travelDist > 0.8f)
                     {
                         AddPooledMeshFx(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps,
-                            flameOrange, hotCore, 3.6f, castOrigin, castOrigin, 0f, castRot, new Vector3(0f, 0f, 240f),
+                            flameOrange, hotCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, castOrigin, castOrigin, 0f, castRot, new Vector3(0f, 0f, 240f),
                             new Vector3(0.45f, 0.45f, travelDist), new Vector3(0.75f, 0.75f, travelDist), new Vector3(0.12f, 0.12f, travelDist), 0f, 0.35f);
                     }
 
@@ -1933,10 +2021,10 @@ namespace PlanetDiscover.Presentation
 
                     // Bola de fogo central + onda térmica no chão
                     AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy, VfxTextureKind.SmokeDissolve,
-                        flameGold, hotCore, 3.8f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -140f, 0f),
+                        flameGold, hotCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -140f, 0f),
                         Vector3.one * 0.35f, Vector3.one * 1.75f, Vector3.one * 2.25f, 0.02f, 0.68f, animateDissolve: false);
                     AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.SmokeDissolve,
-                        flameOrange, hotCore, 3.4f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 110f, 0f),
+                        flameOrange, hotCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 110f, 0f),
                         Vector3.one * 0.3f, Vector3.one * 2.1f, Vector3.one * 3.1f, 0.04f, 0.55f);
                     AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve,
                         flameOrange, hotCore, 2.6f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
@@ -1949,7 +2037,7 @@ namespace PlanetDiscover.Presentation
                 case ElementalMagicSchool.Ice:
                 {
                     Color iceCyan = new Color(0.32f, 0.88f, 1.0f, 1f);
-                    Color frostCore = new Color(3.4f, 4.0f, 4.6f, 1f);
+                    Color frostCore = ClampCoreColorPeak(new Color(3.4f, 4.0f, 4.6f, 1f));
 
                     // Coroa de 6 cristais/espinhos de gelo 3D emergindo do chão
                     for (int i = 0; i < 6; i++)
@@ -1958,7 +2046,7 @@ namespace PlanetDiscover.Presentation
                         Vector3 off = new Vector3(Mathf.Cos(a) * 0.95f, 0f, Mathf.Sin(a) * 0.95f);
                         Quaternion tilt = Quaternion.Euler(20f, -a * Mathf.Rad2Deg + 90f, 0f);
                         AddPooledMeshFx(VfxMeshKind.ShardSpike, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
-                            iceCyan, frostCore, 3.2f, ground + off - Vector3.up * 0.45f, ground + off + Vector3.up * 0.25f, 0f,
+                            iceCyan, frostCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground + off - Vector3.up * 0.45f, ground + off + Vector3.up * 0.25f, 0f,
                             tilt, new Vector3(0f, 25f, 0f),
                             new Vector3(0.45f, 0.2f, 0.45f), new Vector3(0.62f, 1.65f, 0.62f), new Vector3(0.50f, 1.45f, 0.50f),
                             i * 0.03f, 1.15f, animateDissolve: false);
@@ -1966,10 +2054,10 @@ namespace PlanetDiscover.Presentation
 
                     // Cúpula criogênica + runa de gelo trincado no solo
                     AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
-                        iceCyan, frostCore, 3.0f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 45f, 0f),
+                        iceCyan, frostCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 45f, 0f),
                         Vector3.one * 0.4f, Vector3.one * 1.85f, Vector3.one * 2.15f, 0.04f, 0.95f, animateDissolve: false);
                     AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.ShatterRing, VfxTextureKind.CausticsFine,
-                        iceCyan, frostCore, 3.0f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
+                        iceCyan, frostCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, Vector3.zero,
                         Vector3.one * 0.9f, Vector3.one * 2.6f, Vector3.one * 2.9f, 0f, 1.25f, animateDissolve: true, shaderSpinSpeed: 0.35f);
 
                     AddBurst(mid, iceCyan, 30, 0.20f, 5.4f, 0.90f);
@@ -1980,7 +2068,7 @@ namespace PlanetDiscover.Presentation
                 {
                     Color toxicGreen = new Color(0.24f, 0.96f, 0.34f, 1f);
                     Color acidLime = new Color(0.68f, 1.0f, 0.22f, 1f);
-                    Color venomCore = new Color(1.8f, 3.6f, 1.1f, 1f);
+                    Color venomCore = ClampCoreColorPeak(new Color(1.8f, 3.6f, 1.1f, 1f));
 
                     // Poça ácida corrosiva no solo
                     AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.FluidWisps, VfxTextureKind.SmokeDissolve,
@@ -2002,12 +2090,12 @@ namespace PlanetDiscover.Presentation
                 case ElementalMagicSchool.Lightning:
                 {
                     Color boltBlue = new Color(0.36f, 0.86f, 1.0f, 1f);
-                    Color boltCore = new Color(3.8f, 4.0f, 4.5f, 1f);
+                    Color boltCore = ClampCoreColorPeak(new Color(3.8f, 4.0f, 4.5f, 1f));
 
                     // Pilar elétrico principal descendo do céu
                     Vector3 skyPos = targetPos + Vector3.up * 7.0f;
                     AddPooledMeshFx(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningHeavy, VfxTextureKind.LightningArc,
-                        boltBlue, boltCore, 4.4f, skyPos, skyPos, 0f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 320f),
+                        boltBlue, boltCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, skyPos, skyPos, 0f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 320f),
                         new Vector3(1.0f, 1.0f, 7.2f), new Vector3(1.45f, 1.45f, 7.2f), new Vector3(0.15f, 0.15f, 7.2f), 0f, 0.45f);
 
                     // 4 arcos ramificados elétricos
@@ -2019,7 +2107,7 @@ namespace PlanetDiscover.Presentation
                     }
 
                     AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.LightningArc,
-                        boltBlue, boltCore, 3.6f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 200f, 0f),
+                        boltBlue, boltCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 200f, 0f),
                         Vector3.one * 0.3f, Vector3.one * 2.3f, Vector3.one * 3.4f, 0.03f, 0.50f);
                     AddBurst(mid, boltBlue, 34, 0.20f, 7.5f, 0.70f);
                     break;
@@ -2029,28 +2117,30 @@ namespace PlanetDiscover.Presentation
                 {
                     Color aetherCyan = new Color(0.38f, 0.90f, 1.0f, 1f);
                     Color aetherViolet = new Color(0.72f, 0.42f, 1.0f, 1f);
-                    Color aetherCore = new Color(3.6f, 3.4f, 4.4f, 1f);
+                    Color aetherCore = ClampCoreColorPeak(new Color(3.6f, 3.4f, 4.4f, 1f));
 
                     // Círculo Cósmico de ANU + Dupla Espiral + Anéis Astrolábicos
                     AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle, VfxTextureKind.VoronoiEnergy,
-                        aetherCyan, aetherCore, 3.4f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 75f, 0f),
+                        aetherCyan, aetherCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 75f, 0f),
                         Vector3.one * 0.6f, Vector3.one * 2.6f, Vector3.one * 3.0f, 0f, 1.40f, animateDissolve: true, shaderSpinSpeed: 1.15f);
                     AddPooledMeshFx(VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps, VfxTextureKind.VoronoiEnergy,
-                        aetherViolet, aetherCore, 3.2f, ground, ground + Vector3.up * 0.7f, 0f, Quaternion.identity, new Vector3(0f, 260f, 0f),
+                        aetherViolet, aetherCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, ground, ground + Vector3.up * 0.7f, 0f, Quaternion.identity, new Vector3(0f, 260f, 0f),
                         Vector3.one * 0.45f, Vector3.one * 1.45f, Vector3.one * 1.85f, 0.04f, 1.05f, animateDissolve: false);
                     AddPooledMeshFx(VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
-                        aetherCyan, aetherCore, 3.1f, mid, mid, 0f, Quaternion.identity, new Vector3(42f, -180f, 28f),
+                        aetherCyan, aetherCore, SkillVfxArchetypeCatalog.MaxControlledEmissionPower, mid, mid, 0f, Quaternion.identity, new Vector3(42f, -180f, 28f),
                         Vector3.one * 0.35f, Vector3.one * 1.45f, Vector3.one * 1.75f, 0.05f, 1.15f, animateDissolve: false);
 
                     AddBurst(mid, aetherViolet, 34, 0.22f, 6.0f, 0.90f);
                     break;
                 }
             }
+
+            SanitizeAntiTornadoAndScaleLimits();
         }
 
         private void Update()
         {
-            _elapsed += Time.deltaTime;
+            _elapsed += Mathf.Min(0.05f, Time.unscaledDeltaTime);
             if (_elapsed >= _totalDuration)
             {
                 AetherMagicArtEffect3DController.SafeDestroy(gameObject);
@@ -2095,16 +2185,20 @@ namespace PlanetDiscover.Presentation
                 if (pm.MainTex != null) mpb.SetTexture(PropMainTex, pm.MainTex);
                 if (pm.NoiseTex != null) mpb.SetTexture(PropNoiseTex, pm.NoiseTex);
                 mpb.SetColor(PropColor, pm.Color);
-                mpb.SetFloat(PropEmissionPower, EnchantedLookRules.MagicEmissionPower(pm.Color, pm.EmissionPower)); // magia sempre acima do limiar do Bloom
+                float clampedEmission = Mathf.Min(
+                    EnchantedLookRules.MagicEmissionPower(pm.Color, pm.EmissionPower),
+                    SkillVfxArchetypeCatalog.MaxControlledEmissionPower);
+                mpb.SetFloat(PropEmissionPower, clampedEmission); // magia sempre acima do limiar do Bloom, sem estourar HDR
                 mpb.SetFloat(PropAlpha, alpha);
+                Color safeCoreColor = ClampCoreColorPeak(pm.CoreColor);
                 if (pm.ShaderKind == VfxShaderKind.ErosionSlash || pm.ShaderKind == VfxShaderKind.ShockwaveRing)
                 {
-                    mpb.SetColor(PropCoreColor, pm.CoreColor);
+                    mpb.SetColor(PropCoreColor, safeCoreColor);
                     mpb.SetFloat(PropDissolve, dissolve);
                 }
                 else if (pm.ShaderKind == VfxShaderKind.EnergyFresnel)
                 {
-                    mpb.SetColor(PropRimColor, pm.CoreColor);
+                    mpb.SetColor(PropRimColor, safeCoreColor);
                     if (pm.FresnelPower > 0f) mpb.SetFloat(PropFresnelPower, pm.FresnelPower);
                     if (pm.HasUvScroll)
                     {
@@ -2114,7 +2208,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (pm.ShaderKind == VfxShaderKind.GroundRuneDecal)
                 {
-                    mpb.SetColor(PropAccentColor, pm.CoreColor);
+                    mpb.SetColor(PropAccentColor, safeCoreColor);
                     mpb.SetFloat(PropDissolve, dissolve);
                     mpb.SetFloat(PropSpinSpeed, pm.SpinSpeedShader);
                 }
@@ -2130,7 +2224,7 @@ namespace PlanetDiscover.Presentation
         {
             if (VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.HexShieldMask) == null) return;
             int before = _pooledMeshes.Count;
-            Color rim = new Color(c2.r * 2.2f + 0.4f, c2.g * 2.2f + 0.4f, c2.b * 2.2f + 0.4f, 1f);
+            Color rim = ClampCoreColorPeak(new Color(c2.r * 2.2f + 0.4f, c2.g * 2.2f + 0.4f, c2.b * 2.2f + 0.4f, 1f));
             AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.HexShieldMask, VfxTextureKind.HexShieldMask,
                 new Color(c1.r, c1.g, c1.b, 0.28f), rim, 1.5f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 14f, 0f),
                 Vector3.one * (0.55f * _scale), Vector3.one * (1.40f * _scale), Vector3.one * (1.48f * _scale), 0.08f, 1.1f, animateDissolve: false);
@@ -2294,10 +2388,6 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _pooledMeshes.Count; i++)
                 VfxObjectPoolAndLibrary.ReleaseMeshNode(_pooledMeshes[i].Node);
             _pooledMeshes.Clear();
-
-            for (int i = 0; i < _ownedMaterials.Count; i++)
-                AetherMagicArtEffect3DController.SafeDestroy(_ownedMaterials[i]);
-            _ownedMaterials.Clear();
         }
     }
 }

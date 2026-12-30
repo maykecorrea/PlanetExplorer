@@ -29,6 +29,7 @@ namespace PlanetDiscover.Presentation
             public float Elapsed;
             public float Duration;
             public float BaseIntensity;
+            public float IntensityMultiplier = 1f;
             public float BaseRange;
             public float FlickerAmp;
             public float FlickerHz;
@@ -78,6 +79,7 @@ namespace PlanetDiscover.Presentation
                     Go = lgo,
                     LightComp = l,
                     InUse = false,
+                    IntensityMultiplier = 1f,
                     PhaseSeed = i * 1.73f
                 });
             }
@@ -98,6 +100,7 @@ namespace PlanetDiscover.Presentation
             s.Elapsed = 0f;
             s.Duration = Mathf.Max(0.06f, duration);
             s.BaseIntensity = Mathf.Clamp(peakIntensity, 0.5f, 28f);
+            s.IntensityMultiplier = 1f;
             s.BaseRange = Mathf.Clamp(range, 1.5f, 22f);
             s.FlickerAmp = Mathf.Clamp01(flickerAmp);
             s.FlickerHz = 28f;
@@ -125,6 +128,7 @@ namespace PlanetDiscover.Presentation
             s.Elapsed = 0f;
             s.Duration = 0f;
             s.BaseIntensity = Mathf.Clamp(intensity, 0.5f, 20f);
+            s.IntensityMultiplier = 1f;
             s.BaseRange = Mathf.Clamp(range, 1.5f, 22f);
             s.FlickerAmp = Mathf.Clamp01(flickerAmp);
             s.FlickerHz = 9f;
@@ -145,8 +149,9 @@ namespace PlanetDiscover.Presentation
             s.Go.transform.position = worldPos + Vector3.up * 1.15f;
             if (rangeOverride > 0.5f) s.BaseRange = rangeOverride;
             s.LightComp.range = s.BaseRange;
+            s.IntensityMultiplier = Mathf.Max(0f, intensityMultiplier);
             float flick = 1f + Mathf.Sin((Time.time + s.PhaseSeed) * s.FlickerHz) * s.FlickerAmp;
-            s.LightComp.intensity = s.BaseIntensity * Mathf.Max(0f, intensityMultiplier) * flick;
+            s.LightComp.intensity = s.BaseIntensity * flick * s.IntensityMultiplier;
         }
 
         public static void ReleaseSustainedLight(SustainedLightHandle handle)
@@ -155,6 +160,7 @@ namespace PlanetDiscover.Presentation
             var s = _instance._slots[handle.SlotIndex];
             s.InUse = false;
             s.IsSustained = false;
+            s.IntensityMultiplier = 1f;
             s.LightComp.enabled = false;
             handle.SlotIndex = -1;
         }
@@ -166,6 +172,7 @@ namespace PlanetDiscover.Presentation
             {
                 _instance._slots[i].InUse = false;
                 _instance._slots[i].IsSustained = false;
+                _instance._slots[i].IntensityMultiplier = 1f;
                 if (_instance._slots[i].LightComp != null)
                     _instance._slots[i].LightComp.enabled = false;
             }
@@ -207,7 +214,7 @@ namespace PlanetDiscover.Presentation
                 if (s.IsSustained)
                 {
                     float flick = 1f + Mathf.Sin((s.Elapsed + s.PhaseSeed) * s.FlickerHz) * s.FlickerAmp;
-                    s.LightComp.intensity = s.BaseIntensity * flick;
+                    s.LightComp.intensity = s.BaseIntensity * flick * s.IntensityMultiplier;
                     continue;
                 }
 

@@ -35,7 +35,7 @@ namespace PlanetDiscover.Presentation.Vfx
             public Transform RingA;
             public Transform RingB;
             public Transform MotesGroup;
-            public Light DynamicLight;
+            public VfxDynamicLightPool.SustainedLightHandle LightHandle;
             public ActiveCrimsonLightningBeam CrimsonBeam;
         }
 
@@ -62,7 +62,7 @@ namespace PlanetDiscover.Presentation.Vfx
             public Vector3[][] LightningBuffers;
             public Transform[] SparkMotes;
             public float[] SparkSeeds;
-            public Light MidLight;
+            public VfxDynamicLightPool.SustainedLightHandle MidLightHandle;
             public Color CoreColor;
             public Color CrimsonColor;
             public Color GoldColor;
@@ -80,20 +80,54 @@ namespace PlanetDiscover.Presentation.Vfx
             public Transform RingA;
             public Transform RingB;
             public Transform Core;
-            public Light FlashLight;
             public float Elapsed;
             public float Duration;
             public float MaxScale;
-            public float StartLightIntensity;
             public float SpinSpeedDeg;
         }
+
+        private readonly struct TrailGradientKey : IEquatable<TrailGradientKey>
+        {
+            public readonly Color32 Start;
+            public readonly Color32 End;
+
+            public TrailGradientKey(Color32 start, Color32 end)
+            {
+                Start = start;
+                End = end;
+            }
+
+            public bool Equals(TrailGradientKey other)
+            {
+                return Start.r == other.Start.r && Start.g == other.Start.g && Start.b == other.Start.b && Start.a == other.Start.a
+                    && End.r == other.End.r && End.g == other.End.g && End.b == other.End.b && End.a == other.End.a;
+            }
+
+            public override bool Equals(object obj) => obj is TrailGradientKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int h = Start.r | (Start.g << 8) | (Start.b << 16) | (Start.a << 24);
+                    int k = End.r | (End.g << 8) | (End.b << 16) | (End.a << 24);
+                    return (h * 397) ^ k;
+                }
+            }
+        }
+
+        private const int MaxCachedTrailGradients = 128;
+        private const int MaxCachedTrailCurves = 32;
+        private const float SustainedLightVerticalOffset = 1.15f;
+        private const float FlashLightVerticalOffset = 0.85f;
+        private const int ProjectileSustainedLightHeadroom = 2;
 
         private readonly List<ActiveProjectile> _projectiles = new List<ActiveProjectile>(16);
         private readonly List<ActiveCrimsonLightningBeam> _crimsonBeams = new List<ActiveCrimsonLightningBeam>(16);
         private readonly List<QueuedShot> _queuedShots = new List<QueuedShot>(8);
         private readonly List<TransientBurst> _bursts = new List<TransientBurst>(16);
 
-        // Recursos compartilhados em cache (zero alocação repetida de mesh/shader)
+        // Recursos compartilhados em cache (zero alocação repetida de mesh/shader/material/curva/gradiente)
         private static Mesh _arrowHeadMesh;
         private static Mesh _ringMesh;
         private static Mesh _quadMesh;
@@ -108,6 +142,38 @@ namespace PlanetDiscover.Presentation.Vfx
         private static Texture2D _texAnuCircle;
         private static Texture2D _texVortexSwirl;
         private static bool _texturesResolved;
+
+        private static Shader _cachedAdditiveShader;
+        private static Shader _cachedLitShader;
+        private static Material _additiveDefaultMaterial;
+        private static readonly Dictionary<Texture2D, Material> _additiveMaterialCache = new Dictionary<Texture2D, Material>(16);
+        private static readonly Dictionary<int, Material> _litMaterialCache = new Dictionary<int, Material>(8);
+        private static MaterialPropertyBlock _sharedMpb;
+
+        private static readonly Dictionary<int, AnimationCurve> _trailWidthCurveCache = new Dictionary<int, AnimationCurve>(8);
+        private static readonly Dictionary<TrailGradientKey, Gradient> _trailGradientCache = new Dictionary<TrailGradientKey, Gradient>(16);
+        private static Gradient _scratchTrailGradient;
+        private static readonly GradientColorKey[] _scratchTrailColorKeys = new GradientColorKey[3];
+        private static readonly GradientAlphaKey[] _trailAlphaKeys =
+        {
+            new GradientAlphaKey(0.95f, 0f),
+            new GradientAlphaKey(0.55f, 0.55f),
+            new GradientAlphaKey(0f, 1f)
+        };
+
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        private static readonly int SurfaceId = Shader.PropertyToID("_Surface");
+        private static readonly int BlendId = Shader.PropertyToID("_Blend");
+        private static readonly int SrcBlendId = Shader.PropertyToID("_SrcBlend");
+        private static readonly int DstBlendId = Shader.PropertyToID("_DstBlend");
+        private static readonly int ZWriteId = Shader.PropertyToID("_ZWrite");
+        private static readonly int CullId = Shader.PropertyToID("_Cull");
+        private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
+        private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
 
         public int ActiveProjectileCount => _projectiles.Count;
         public int ActiveCrimsonBeamCount => _crimsonBeams.Count;
@@ -277,7 +343,7 @@ namespace PlanetDiscover.Presentation.Vfx
             float dist = Vector3.Distance(origin, targetNow);
             float duration = WeaponBasicAttackDynamics.ComputeFlightDuration(dist, profile);
 
-            GameObject root = BuildProjectileVisual(profile, origin, targetNow, out Transform spinBody, out Transform ringA, out Transform ringB, out Transform motes, out Light dynLight);
+            GameObject root = BuildProjectileVisual(profile, origin, targetNow, out Transform spinBody, out Transform ringA, out Transform ringB, out Transform motes, out VfxDynamicLightPool.SustainedLightHandle lightHandle);
             SpawnMuzzleEffect(profile, origin, targetNow);
 
             ActiveCrimsonLightningBeam crimsonBeam = null;
@@ -300,7 +366,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 RingA = ringA,
                 RingB = ringB,
                 MotesGroup = motes,
-                DynamicLight = dynLight,
+                LightHandle = lightHandle,
                 CrimsonBeam = crimsonBeam
             });
         }
@@ -351,11 +417,19 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             _queuedShots.Clear();
             for (int i = _projectiles.Count - 1; i >= 0; i--)
-                SafeDestroy(_projectiles[i].Root);
+            {
+                var p = _projectiles[i];
+                ReleaseSustainedLightSafe(ref p.LightHandle);
+                SafeDestroy(p.Root);
+            }
             _projectiles.Clear();
 
             for (int i = _crimsonBeams.Count - 1; i >= 0; i--)
-                SafeDestroy(_crimsonBeams[i].Root);
+            {
+                var b = _crimsonBeams[i];
+                ReleaseSustainedLightSafe(ref b.MidLightHandle);
+                SafeDestroy(b.Root);
+            }
             _crimsonBeams.Clear();
 
             for (int i = _bursts.Count - 1; i >= 0; i--)
@@ -424,6 +498,7 @@ namespace PlanetDiscover.Presentation.Vfx
                         p.CrimsonBeam.BlockedByWall = true;
                         p.CrimsonBeam.FadeElapsed = 0f;
                     }
+                    ReleaseSustainedLightSafe(ref p.LightHandle);
                     SafeDestroy(p.Root);
                     _projectiles.RemoveAt(i);
                     SpawnImpactEffect(profile, wallHit, incomingDir);
@@ -433,13 +508,20 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (p.CrimsonBeam != null)
                     p.CrimsonBeam.TipPos = nextPos;
 
+                float lightMul = 1f;
                 if (p.Root != null)
                 {
                     p.Root.transform.position = nextPos;
                     if (p.Profile.ProjectileKind != WeaponBasicProjectileKind.ArcanePlasmaOrb && tangent.sqrMagnitude > 0.00001f)
                         p.Root.transform.rotation = Quaternion.LookRotation(tangent.normalized, Vector3.up);
 
-                    AnimateProjectileVisual(p, dt, u);
+                    lightMul = AnimateProjectileVisual(p, dt, u);
+                }
+
+                if (p.LightHandle != null && p.LightHandle.IsValid)
+                {
+                    // Compensa o offset vertical (+1.15f) interno do VfxDynamicLightPool
+                    VfxDynamicLightPool.UpdateSustainedLight(p.LightHandle, nextPos - Vector3.up * SustainedLightVerticalOffset, lightMul);
                 }
 
                 p.PrevPos = nextPos;
@@ -458,6 +540,7 @@ namespace PlanetDiscover.Presentation.Vfx
                         p.CrimsonBeam.FadeElapsed = 0f;
                     }
 
+                    ReleaseSustainedLightSafe(ref p.LightHandle);
                     SafeDestroy(p.Root);
                     _projectiles.RemoveAt(i);
 
@@ -483,7 +566,6 @@ namespace PlanetDiscover.Presentation.Vfx
                 }
 
                 float easeOut = 1f - (1f - u) * (1f - u);
-                float alpha = 1f - u;
                 if (b.RingA != null)
                 {
                     float s = Mathf.Lerp(0.18f, b.MaxScale, easeOut);
@@ -501,14 +583,10 @@ namespace PlanetDiscover.Presentation.Vfx
                     float cs = Mathf.Lerp(b.MaxScale * 0.55f, 0.02f, u);
                     b.Core.localScale = Vector3.one * cs;
                 }
-                if (b.FlashLight != null)
-                {
-                    b.FlashLight.intensity = b.StartLightIntensity * alpha * alpha;
-                }
             }
         }
 
-        private static void AnimateProjectileVisual(ActiveProjectile p, float dt, float u)
+        private static float AnimateProjectileVisual(ActiveProjectile p, float dt, float u)
         {
             switch (p.Profile.ProjectileKind)
             {
@@ -516,7 +594,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     // Rotação sutil aerodinâmica do fuste da flecha em voo
                     if (p.SpinBody != null)
                         p.SpinBody.Rotate(Vector3.forward, 420f * dt, Space.Self);
-                    break;
+                    return 1f;
 
                 case WeaponBasicProjectileKind.PlasmaBolt:
                     // Pulsação incandescente de alta frequência do raio de plasma
@@ -525,9 +603,7 @@ namespace PlanetDiscover.Presentation.Vfx
                         float pulse = 1f + Mathf.Sin(p.Elapsed * 65f) * 0.14f;
                         p.SpinBody.localScale = new Vector3(pulse, pulse, 1f + Mathf.Sin(p.Elapsed * 42f) * 0.08f);
                     }
-                    if (p.DynamicLight != null)
-                        p.DynamicLight.intensity = 3.2f + Mathf.Sin(p.Elapsed * 55f) * 0.7f;
-                    break;
+                    return 1f + Mathf.Sin(p.Elapsed * 55f) * 0.21875f;
 
                 case WeaponBasicProjectileKind.ArcanePlasmaOrb:
                     // Bola de plasma do cajado: núcleo pulsa vivo, casca gira em 3D e 2 anéis orbitais contra-rotacionam!
@@ -543,19 +619,17 @@ namespace PlanetDiscover.Presentation.Vfx
                         p.RingB.Rotate(new Vector3(-160f, -290f, 95f) * dt, Space.Self);
                     if (p.MotesGroup != null)
                         p.MotesGroup.Rotate(new Vector3(90f, 440f, -130f) * dt, Space.Self);
-                    if (p.DynamicLight != null)
-                        p.DynamicLight.intensity = 3.6f + Mathf.Sin(p.Elapsed * 26f) * 0.85f;
-                    break;
+                    return 1f + Mathf.Sin(p.Elapsed * 26f) * 0.2361f;
 
                 case WeaponBasicProjectileKind.SpinningDisc:
                     if (p.SpinBody != null)
                         p.SpinBody.Rotate(Vector3.up, 1180f * dt, Space.Self);
-                    break;
+                    return 1f;
 
                 case WeaponBasicProjectileKind.EnergySpear:
                     if (p.SpinBody != null)
                         p.SpinBody.Rotate(Vector3.forward, 540f * dt, Space.Self);
-                    break;
+                    return 1f;
 
                 case WeaponBasicProjectileKind.PlasmaLash:
                     if (p.SpinBody != null)
@@ -563,8 +637,9 @@ namespace PlanetDiscover.Presentation.Vfx
                         float w = 1f + Mathf.Sin(p.Elapsed * 50f) * 0.18f;
                         p.SpinBody.localScale = new Vector3(w, w, 1.15f);
                     }
-                    break;
+                    return 1f;
             }
+            return 1f;
         }
 
         // =====================================================================
@@ -579,13 +654,13 @@ namespace PlanetDiscover.Presentation.Vfx
             out Transform ringA,
             out Transform ringB,
             out Transform motes,
-            out Light dynLight)
+            out VfxDynamicLightPool.SustainedLightHandle lightHandle)
         {
             spinBody = null;
             ringA = null;
             ringB = null;
             motes = null;
-            dynLight = null;
+            lightHandle = null;
 
             var root = new GameObject($"PD_WeaponProj_{profile.ProjectileKind}");
             root.transform.position = origin;
@@ -605,23 +680,23 @@ namespace PlanetDiscover.Presentation.Vfx
                     break;
 
                 case WeaponBasicProjectileKind.PlasmaBolt:
-                    BuildPlasmaBoltVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out dynLight);
+                    BuildPlasmaBoltVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out lightHandle);
                     break;
 
                 case WeaponBasicProjectileKind.ArcanePlasmaOrb:
-                    BuildArcanePlasmaOrbVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out ringA, out ringB, out motes, out dynLight);
+                    BuildArcanePlasmaOrbVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out ringA, out ringB, out motes, out lightHandle);
                     break;
 
                 case WeaponBasicProjectileKind.SpinningDisc:
-                    BuildSpinningDiscVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out dynLight);
+                    BuildSpinningDiscVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out lightHandle);
                     break;
 
                 case WeaponBasicProjectileKind.EnergySpear:
-                    BuildEnergySpearVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out dynLight);
+                    BuildEnergySpearVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out lightHandle);
                     break;
 
                 case WeaponBasicProjectileKind.PlasmaLash:
-                    BuildPlasmaLashVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out dynLight);
+                    BuildPlasmaLashVisual(root.transform, coreCol, primaryCol, secondaryCol, out spinBody, out lightHandle);
                     break;
             }
 
@@ -644,7 +719,7 @@ namespace PlanetDiscover.Presentation.Vfx
             shaft.transform.localPosition = new Vector3(0f, 0f, -0.05f);
             shaft.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             shaft.transform.localScale = new Vector3(0.032f, 0.52f, 0.032f);
-            shaft.GetComponent<Renderer>().sharedMaterial = CreateLitMetallicMaterial(new Color(0.55f, 0.36f, 0.16f), primaryCol * 0.45f, 0.55f, 0.65f);
+            ApplyLitMetallicMaterial(shaft.GetComponent<Renderer>(), new Color(0.55f, 0.36f, 0.16f), primaryCol * 0.45f, 0.55f, 0.65f);
 
             // 2. Ponta metálica de flecha (broadhead 4 faces) em +Z
             var headGo = new GameObject("ArrowHead");
@@ -652,23 +727,24 @@ namespace PlanetDiscover.Presentation.Vfx
             headGo.transform.localPosition = new Vector3(0f, 0f, 0.47f);
             headGo.transform.localScale = new Vector3(0.095f, 0.095f, 0.28f);
             headGo.AddComponent<MeshFilter>().sharedMesh = _arrowHeadMesh;
-            headGo.AddComponent<MeshRenderer>().sharedMaterial = CreateLitMetallicMaterial(new Color(0.86f, 0.90f, 0.96f), EnchantedLookRules.MagicEmission(coreCol * 1.4f), 0.92f, 0.85f);
+            ApplyLitMetallicMaterial(headGo.AddComponent<MeshRenderer>(), new Color(0.86f, 0.90f, 0.96f), EnchantedLookRules.MagicEmission(coreCol * 1.4f), 0.92f, 0.85f);
 
             // 3. Halo cortante ao redor da ponta (brilho cinético de flecha cósmica)
             var tipGlow = CreateCleanPrimitive(PrimitiveType.Sphere, "ArrowTipGlow", body);
             tipGlow.transform.localPosition = new Vector3(0f, 0f, 0.55f);
             tipGlow.transform.localScale = new Vector3(0.09f, 0.09f, 0.24f);
-            tipGlow.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 2.8f, _texPlasmaOrb ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(tipGlow.GetComponent<Renderer>(), coreCol, 2.8f, _texPlasmaOrb ?? _fallbackSoftTex);
 
             // 4. 3 penas de estabilização luminosas em 0° / 120° / 240° na traseira (-Z)
-            var fletchMat = CreateAdditiveHdrMaterial(Color.Lerp(primaryCol, secondaryCol, 0.35f), 2.4f, _texPierceStreak ?? _fallbackSoftTex);
+            Color fletchColor = Color.Lerp(primaryCol, secondaryCol, 0.35f);
+            Texture2D fletchTex = _texPierceStreak ?? _fallbackSoftTex;
             for (int f = 0; f < 3; f++)
             {
                 var fin = new GameObject($"Fletching_{f}");
                 fin.transform.SetParent(body, false);
                 fin.transform.localPosition = new Vector3(0f, 0f, -0.44f);
                 fin.transform.localRotation = Quaternion.Euler(0f, 0f, f * 120f);
-                var finPlane = CreateCleanQuad("FinMesh", fin.transform, fletchMat);
+                var finPlane = CreateCleanQuad("FinMesh", fin.transform, fletchColor, 2.4f, fletchTex);
                 finPlane.transform.localPosition = new Vector3(0f, 0.068f, 0f);
                 finPlane.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
                 finPlane.transform.localScale = new Vector3(0.26f, 0.11f, 1f);
@@ -684,7 +760,7 @@ namespace PlanetDiscover.Presentation.Vfx
             Color primaryCol,
             Color secondaryCol,
             out Transform spinBody,
-            out Light dynLight)
+            out VfxDynamicLightPool.SustainedLightHandle lightHandle)
         {
             var body = new GameObject("PlasmaBoltBody").transform;
             body.SetParent(root, false);
@@ -694,13 +770,13 @@ namespace PlanetDiscover.Presentation.Vfx
             var core = CreateCleanPrimitive(PrimitiveType.Capsule, "PlasmaCore", body);
             core.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             core.transform.localScale = new Vector3(0.085f, 0.62f, 0.085f);
-            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.6f, _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(core.GetComponent<Renderer>(), coreCol, 4.6f, _fallbackSoftTex);
 
             // 2. Planos cruzados em '+' com textura de feixe energético (visível em 360°)
-            var sheathMat = CreateAdditiveHdrMaterial(primaryCol, 3.6f, _texPierceStreak ?? _fallbackSoftTex);
+            Texture2D sheathTex = _texPierceStreak ?? _fallbackSoftTex;
             for (int k = 0; k < 2; k++)
             {
-                var plane = CreateCleanQuad($"PlasmaSheath_{k}", body, sheathMat);
+                var plane = CreateCleanQuad($"PlasmaSheath_{k}", body, primaryCol, 3.6f, sheathTex);
                 plane.transform.localPosition = new Vector3(0f, 0f, -0.05f);
                 plane.transform.localRotation = Quaternion.Euler(0f, 90f, k * 90f);
                 plane.transform.localScale = new Vector3(1.55f, 0.34f, 1f);
@@ -710,13 +786,13 @@ namespace PlanetDiscover.Presentation.Vfx
             var nose = CreateCleanPrimitive(PrimitiveType.Sphere, "PlasmaNoseFlare", body);
             nose.transform.localPosition = new Vector3(0f, 0f, 0.50f);
             nose.transform.localScale = new Vector3(0.20f, 0.20f, 0.32f);
-            nose.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.2f, _texPlasmaOrb ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(nose.GetComponent<Renderer>(), coreCol, 4.2f, _texPlasmaOrb ?? _fallbackSoftTex);
 
             // 4. Rastro veloz de luz de plasma
             AddTrail(root.gameObject, 0.14f, 0.16f, 0.01f, coreCol, secondaryCol, 3.4f);
 
-            // 5. PointLight dinâmica ciano-branca iluminando o trajeto
-            dynLight = AddProjectileLight(root.transform, primaryCol, 3.2f, 5.0f);
+            // 5. Luz dinâmica do pool ciano-branca iluminando o trajeto (flickerAmp 0: pulsação guiada por AnimateProjectileVisual)
+            lightHandle = AcquireSustainedProjectileLight(root.position, primaryCol, 3.2f, 5.0f, 0f);
         }
 
         private static void BuildArcanePlasmaOrbVisual(
@@ -728,7 +804,7 @@ namespace PlanetDiscover.Presentation.Vfx
             out Transform ringA,
             out Transform ringB,
             out Transform motes,
-            out Light dynLight)
+            out VfxDynamicLightPool.SustainedLightHandle lightHandle)
         {
             // Bola de Plasma Energética Arcano-Cósmica para Cajados/Grimórios/Orbes:
             // Silhueta esférica multi-camada com anéis orbitais + motes (ZERO semelhança com tiro reto de rifle ou mesh da arma!)
@@ -739,12 +815,12 @@ namespace PlanetDiscover.Presentation.Vfx
             // 1. Núcleo de plasma starlight-magenta pulsante
             var core = CreateCleanPrimitive(PrimitiveType.Sphere, "ArcaneCore", body);
             core.transform.localScale = Vector3.one * 0.30f;
-            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.4f, _texPlasmaOrb ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(core.GetComponent<Renderer>(), coreCol, 4.4f, _texPlasmaOrb ?? _fallbackSoftTex);
 
             // 2. Casca turbulenta externa de plasma violeta-cósmico
             var shell = CreateCleanPrimitive(PrimitiveType.Sphere, "ArcanePlasmaShell", body);
             shell.transform.localScale = Vector3.one * 0.48f;
-            shell.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(primaryCol, 2.8f, _texVortexSwirl ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(shell.GetComponent<Renderer>(), primaryCol, 2.8f, _texVortexSwirl ?? _fallbackSoftTex);
 
             // 3. Anel Orbital A (ouro astral inclinado — gira em sentido horário)
             var ringAGo = new GameObject("ArcaneOrbitalRing_A");
@@ -752,7 +828,7 @@ namespace PlanetDiscover.Presentation.Vfx
             ringAGo.transform.localRotation = Quaternion.Euler(34f, 0f, 22f);
             ringAGo.transform.localScale = Vector3.one * 0.62f;
             ringAGo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
-            ringAGo.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(secondaryCol, 3.4f, _texAnuCircle ?? _texShockRing ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(ringAGo.AddComponent<MeshRenderer>(), secondaryCol, 3.4f, _texAnuCircle ?? _texShockRing ?? _fallbackSoftTex);
             ringA = ringAGo.transform;
 
             // 4. Anel Orbital B (violeta energético contra-rotativo perpendicular)
@@ -761,28 +837,27 @@ namespace PlanetDiscover.Presentation.Vfx
             ringBGo.transform.localRotation = Quaternion.Euler(-48f, 35f, -26f);
             ringBGo.transform.localScale = Vector3.one * 0.76f;
             ringBGo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
-            ringBGo.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(primaryCol, 2.9f, _texShockRing ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(ringBGo.AddComponent<MeshRenderer>(), primaryCol, 2.9f, _texShockRing ?? _fallbackSoftTex);
             ringB = ringBGo.transform;
 
             // 5. 3 partículas/motes orbitais dançando em torno da bola de plasma
             var motesRoot = new GameObject("ArcaneOrbitMotes").transform;
             motesRoot.SetParent(root, false);
             motes = motesRoot;
-            var moteMat = CreateAdditiveHdrMaterial(secondaryCol, 4.0f, _fallbackSoftTex);
             for (int m = 0; m < 3; m++)
             {
                 float rad = m * Mathf.PI * 2f / 3f;
                 var mote = CreateCleanPrimitive(PrimitiveType.Sphere, $"Mote_{m}", motesRoot);
                 mote.transform.localPosition = new Vector3(Mathf.Cos(rad) * 0.42f, Mathf.Sin(rad * 2f) * 0.14f, Mathf.Sin(rad) * 0.42f);
                 mote.transform.localScale = Vector3.one * 0.085f;
-                mote.GetComponent<Renderer>().sharedMaterial = moteMat;
+                ApplyAdditiveHdrMaterial(mote.GetComponent<Renderer>(), secondaryCol, 4.0f, _fallbackSoftTex);
             }
 
             // 6. Rastro orgânico de energia arcana (violeta -> ouro cósmico)
             AddTrail(root.gameObject, 0.30f, 0.28f, 0.02f, primaryCol, secondaryCol, 2.8f);
 
-            // 7. Luz dinâmica arcana
-            dynLight = AddProjectileLight(root.transform, Color.Lerp(primaryCol, secondaryCol, 0.35f), 3.6f, 5.8f);
+            // 7. Luz dinâmica arcana do pool (flickerAmp 0: pulsação guiada por AnimateProjectileVisual)
+            lightHandle = AcquireSustainedProjectileLight(root.position, Color.Lerp(primaryCol, secondaryCol, 0.35f), 3.6f, 5.8f, 0f);
         }
 
         private static void BuildSpinningDiscVisual(
@@ -791,7 +866,7 @@ namespace PlanetDiscover.Presentation.Vfx
             Color primaryCol,
             Color secondaryCol,
             out Transform spinBody,
-            out Light dynLight)
+            out VfxDynamicLightPool.SustainedLightHandle lightHandle)
         {
             var body = new GameObject("SpinningDiscBody").transform;
             body.SetParent(root, false);
@@ -802,14 +877,14 @@ namespace PlanetDiscover.Presentation.Vfx
             disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             disc.transform.localScale = Vector3.one * 0.78f;
             disc.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
-            disc.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(primaryCol, 3.6f, _texShockRing ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(disc.AddComponent<MeshRenderer>(), primaryCol, 3.6f, _texShockRing ?? _fallbackSoftTex);
 
             var hub = CreateCleanPrimitive(PrimitiveType.Sphere, "DiscHub", body);
             hub.transform.localScale = new Vector3(0.24f, 0.07f, 0.24f);
-            hub.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 3.8f, _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(hub.GetComponent<Renderer>(), coreCol, 3.8f, _fallbackSoftTex);
 
             AddTrail(root.gameObject, 0.22f, 0.22f, 0.015f, primaryCol, secondaryCol, 2.8f);
-            dynLight = AddProjectileLight(root.transform, primaryCol, 2.4f, 4.2f);
+            lightHandle = AcquireSustainedProjectileLight(root.position, primaryCol, 2.4f, 4.2f);
         }
 
         private static void BuildEnergySpearVisual(
@@ -818,7 +893,7 @@ namespace PlanetDiscover.Presentation.Vfx
             Color primaryCol,
             Color secondaryCol,
             out Transform spinBody,
-            out Light dynLight)
+            out VfxDynamicLightPool.SustainedLightHandle lightHandle)
         {
             var body = new GameObject("EnergySpearBody").transform;
             body.SetParent(root, false);
@@ -827,24 +902,24 @@ namespace PlanetDiscover.Presentation.Vfx
             var shaft = CreateCleanPrimitive(PrimitiveType.Cylinder, "SpearShaft", body);
             shaft.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             shaft.transform.localScale = new Vector3(0.055f, 0.68f, 0.055f);
-            shaft.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(primaryCol, 3.6f, _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(shaft.GetComponent<Renderer>(), primaryCol, 3.6f, _fallbackSoftTex);
 
             var tip = new GameObject("SpearHead");
             tip.transform.SetParent(body, false);
             tip.transform.localPosition = new Vector3(0f, 0f, 0.62f);
             tip.transform.localScale = new Vector3(0.16f, 0.16f, 0.42f);
             tip.AddComponent<MeshFilter>().sharedMesh = _arrowHeadMesh;
-            tip.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.4f, _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(tip.AddComponent<MeshRenderer>(), coreCol, 4.4f, _fallbackSoftTex);
 
             var ring = new GameObject("StabilizerRing");
             ring.transform.SetParent(body, false);
             ring.transform.localPosition = new Vector3(0f, 0f, 0.24f);
             ring.transform.localScale = Vector3.one * 0.34f;
             ring.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
-            ring.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(secondaryCol, 3.2f, _texShockRing ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(ring.AddComponent<MeshRenderer>(), secondaryCol, 3.2f, _texShockRing ?? _fallbackSoftTex);
 
             AddTrail(root.gameObject, 0.20f, 0.14f, 0.01f, coreCol, primaryCol, 3.0f);
-            dynLight = AddProjectileLight(root.transform, primaryCol, 2.8f, 4.6f);
+            lightHandle = AcquireSustainedProjectileLight(root.position, primaryCol, 2.8f, 4.6f);
         }
 
         private static void BuildPlasmaLashVisual(
@@ -853,7 +928,7 @@ namespace PlanetDiscover.Presentation.Vfx
             Color primaryCol,
             Color secondaryCol,
             out Transform spinBody,
-            out Light dynLight)
+            out VfxDynamicLightPool.SustainedLightHandle lightHandle)
         {
             var body = new GameObject("PlasmaLashBody").transform;
             body.SetParent(root, false);
@@ -862,10 +937,10 @@ namespace PlanetDiscover.Presentation.Vfx
             var core = CreateCleanPrimitive(PrimitiveType.Capsule, "LashCore", body);
             core.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             core.transform.localScale = new Vector3(0.075f, 0.48f, 0.075f);
-            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.0f, _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(core.GetComponent<Renderer>(), coreCol, 4.0f, _fallbackSoftTex);
 
             AddTrail(root.gameObject, 0.18f, 0.18f, 0.01f, primaryCol, secondaryCol, 3.2f);
-            dynLight = AddProjectileLight(root.transform, primaryCol, 2.5f, 4.0f);
+            lightHandle = AcquireSustainedProjectileLight(root.position, primaryCol, 2.5f, 4.0f);
         }
 
         // =====================================================================
@@ -938,18 +1013,19 @@ namespace PlanetDiscover.Presentation.Vfx
             int sparkCount = PerformanceProfile.IsLowSpec ? 2 : 4;
             var sparkMotes = new Transform[sparkCount];
             var sparkSeeds = new float[sparkCount];
-            var sparkMat = CreateAdditiveHdrMaterial(Color.Lerp(coreCol, goldCol, 0.5f), 4.6f, _texPlasmaOrb ?? _fallbackSoftTex);
+            Color sparkColor = Color.Lerp(coreCol, goldCol, 0.5f);
+            Texture2D sparkTex = _texPlasmaOrb ?? _fallbackSoftTex;
             for (int s = 0; s < sparkCount; s++)
             {
                 var sp = CreateCleanPrimitive(PrimitiveType.Sphere, $"CrimsonBeamSpark_{s}", root.transform);
                 sp.transform.localScale = Vector3.one * (0.065f + (s % 2) * 0.03f);
-                sp.GetComponent<Renderer>().sharedMaterial = sparkMat;
+                ApplyAdditiveHdrMaterial(sp.GetComponent<Renderer>(), sparkColor, 4.6f, sparkTex);
                 sparkMotes[s] = sp.transform;
                 sparkSeeds[s] = s / (float)sparkCount;
             }
 
-            // Camada 6: Luz dinâmica carmesim no ponto médio do feixe
-            var midLight = AddProjectileLight(root.transform, crimsonCol, 4.2f, 6.2f);
+            // Camada 6: Luz dinâmica carmesim do pool no ponto médio do feixe
+            var midLightHandle = AcquireSustainedProjectileLight(Vector3.Lerp(origin, initialTargetPos, 0.5f), crimsonCol, 4.2f, 6.2f, 0f);
 
             var beam = new ActiveCrimsonLightningBeam
             {
@@ -974,7 +1050,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 LightningBuffers = lightningBuffers,
                 SparkMotes = sparkMotes,
                 SparkSeeds = sparkSeeds,
-                MidLight = midLight,
+                MidLightHandle = midLightHandle,
                 CoreColor = coreCol,
                 CrimsonColor = crimsonCol,
                 GoldColor = goldCol
@@ -992,6 +1068,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 var b = _crimsonBeams[i];
                 if (b.Root == null)
                 {
+                    ReleaseSustainedLightSafe(ref b.MidLightHandle);
                     _crimsonBeams.RemoveAt(i);
                     continue;
                 }
@@ -1016,6 +1093,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     float u = b.HoldDuration > 0.0001f ? Mathf.Clamp01(b.FadeElapsed / b.HoldDuration) : 1f;
                     if (u >= 1f)
                     {
+                        ReleaseSustainedLightSafe(ref b.MidLightHandle);
                         SafeDestroy(b.Root);
                         _crimsonBeams.RemoveAt(i);
                         continue;
@@ -1131,10 +1209,10 @@ namespace PlanetDiscover.Presentation.Vfx
                 }
             }
 
-            if (b.MidLight != null)
+            if (b.MidLightHandle != null && b.MidLightHandle.IsValid)
             {
-                b.MidLight.transform.position = start + delta * 0.5f;
-                b.MidLight.intensity = 4.2f * alpha;
+                // Compensa o offset vertical (+1.15f) interno do VfxDynamicLightPool
+                VfxDynamicLightPool.UpdateSustainedLight(b.MidLightHandle, (start + delta * 0.5f) - Vector3.up * SustainedLightVerticalOffset, alpha);
             }
         }
 
@@ -1164,7 +1242,7 @@ namespace PlanetDiscover.Presentation.Vfx
             lr.endWidth = endWidth;
             lr.startColor = startColor;
             lr.endColor = endColor;
-            lr.sharedMaterial = CreateAdditiveHdrMaterial(Color.white, hdrGain, tex);
+            ApplyAdditiveHdrMaterial(lr, Color.white, hdrGain, tex);
             return lr;
         }
 
@@ -1205,13 +1283,13 @@ namespace PlanetDiscover.Presentation.Vfx
                 : profile.ProjectileKind == WeaponBasicProjectileKind.PlasmaBolt ? 0.82f
                 : 0.56f;
 
-            var ringA = CreateCleanQuad("MuzzleFlare", root.transform, CreateAdditiveHdrMaterial(primaryCol, isCrimsonRifle ? 4.4f : 3.6f, ringTex)).transform;
+            var ringA = CreateCleanQuad("MuzzleFlare", root.transform, primaryCol, isCrimsonRifle ? 4.4f : 3.6f, ringTex).transform;
             ringA.localScale = Vector3.one * 0.2f;
 
             Transform ringB = null;
             if (isCrimsonRifle)
             {
-                var flareGold = CreateCleanQuad("MuzzleFlareGold", root.transform, CreateAdditiveHdrMaterial(secondaryCol, 4.6f, _texImpactStar ?? _fallbackSoftTex)).transform;
+                var flareGold = CreateCleanQuad("MuzzleFlareGold", root.transform, secondaryCol, 4.6f, _texImpactStar ?? _fallbackSoftTex).transform;
                 flareGold.localRotation = Quaternion.Euler(0f, 0f, 35f);
                 flareGold.localScale = Vector3.one * 0.22f;
                 ringB = flareGold;
@@ -1219,10 +1297,19 @@ namespace PlanetDiscover.Presentation.Vfx
 
             var core = CreateCleanPrimitive(PrimitiveType.Sphere, "MuzzleCore", root.transform).transform;
             core.localScale = Vector3.one * (isCrimsonRifle ? 0.24f : 0.16f);
-            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, isCrimsonRifle ? 5.2f : 4.2f, _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(core.GetComponent<Renderer>(), coreCol, isCrimsonRifle ? 5.2f : 4.2f, _fallbackSoftTex);
 
+            float duration = isCrimsonRifle ? 0.22f : (profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 0.26f : 0.16f);
             float lightPower = isCrimsonRifle ? 5.4f : 4.0f;
-            var light = AddProjectileLight(root.transform, Color.Lerp(primaryCol, secondaryCol, 0.3f), lightPower, isCrimsonRifle ? 5.8f : 4.5f);
+            float lightRange = isCrimsonRifle ? 5.8f : 4.5f;
+            // Compensa o offset vertical (+0.85f) interno do VfxDynamicLightPool
+            VfxDynamicLightPool.SpawnFlashLight(
+                origin - Vector3.up * FlashLightVerticalOffset,
+                Color.Lerp(primaryCol, secondaryCol, 0.3f),
+                lightPower,
+                lightRange,
+                duration,
+                0.18f);
 
             _bursts.Add(new TransientBurst
             {
@@ -1230,11 +1317,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 RingA = ringA,
                 RingB = ringB,
                 Core = core,
-                FlashLight = light,
                 Elapsed = 0f,
-                Duration = isCrimsonRifle ? 0.22f : (profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 0.26f : 0.16f),
+                Duration = duration,
                 MaxScale = maxScale,
-                StartLightIntensity = lightPower,
                 SpinSpeedDeg = isCrimsonRifle ? 220f : (profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 260f : 140f)
             });
         }
@@ -1263,21 +1348,30 @@ namespace PlanetDiscover.Presentation.Vfx
                         ? (_texAnuCircle ?? _texShockRing ?? _fallbackSoftTex)
                         : (_texImpactStar ?? _fallbackSoftTex);
 
-            var ringA = CreateCleanQuad("ImpactStar", root.transform, CreateAdditiveHdrMaterial(primaryCol, isCrimsonRifle ? 4.8f : 4.0f, mainImpactTex)).transform;
+            var ringA = CreateCleanQuad("ImpactStar", root.transform, primaryCol, isCrimsonRifle ? 4.8f : 4.0f, mainImpactTex).transform;
             ringA.localScale = Vector3.one * 0.25f;
 
             var ringBGo = new GameObject("ImpactShockRing");
             ringBGo.transform.SetParent(root.transform, false);
             ringBGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             ringBGo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
-            ringBGo.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(secondaryCol, isCrimsonRifle ? 4.2f : 3.2f, _texShockRing ?? _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(ringBGo.AddComponent<MeshRenderer>(), secondaryCol, isCrimsonRifle ? 4.2f : 3.2f, _texShockRing ?? _fallbackSoftTex);
 
             var core = CreateCleanPrimitive(PrimitiveType.Sphere, "ImpactCore", root.transform).transform;
             core.localScale = Vector3.one * (isArcane ? 0.42f : (isCrimsonRifle ? 0.36f : 0.28f));
-            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, isCrimsonRifle ? 5.4f : 4.6f, _fallbackSoftTex);
+            ApplyAdditiveHdrMaterial(core.GetComponent<Renderer>(), coreCol, isCrimsonRifle ? 5.4f : 4.6f, _fallbackSoftTex);
 
+            float duration = isArcane ? 0.34f : (isCrimsonRifle ? 0.28f : 0.22f);
             float lightPower = isCrimsonRifle ? 6.0f : (isArcane ? 5.2f : (isPlasma ? 4.8f : 3.2f));
-            var light = AddProjectileLight(root.transform, primaryCol, lightPower, isCrimsonRifle || isArcane ? 6.5f : 5.0f);
+            float lightRange = isCrimsonRifle || isArcane ? 6.5f : 5.0f;
+            // Compensa o offset vertical (+0.85f) interno do VfxDynamicLightPool
+            VfxDynamicLightPool.SpawnFlashLight(
+                impactPos - Vector3.up * FlashLightVerticalOffset,
+                primaryCol,
+                lightPower,
+                lightRange,
+                duration,
+                0.22f);
 
             _bursts.Add(new TransientBurst
             {
@@ -1285,11 +1379,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 RingA = ringA,
                 RingB = ringBGo.transform,
                 Core = core,
-                FlashLight = light,
                 Elapsed = 0f,
-                Duration = isArcane ? 0.34f : (isCrimsonRifle ? 0.28f : 0.22f),
+                Duration = duration,
                 MaxScale = isArcane ? 1.75f : (isCrimsonRifle ? 1.65f : (isPlasma ? 1.35f : 1.05f)),
-                StartLightIntensity = lightPower,
                 SpinSpeedDeg = isArcane ? 340f : (isCrimsonRifle ? 280f : 190f)
             });
         }
@@ -1297,6 +1389,54 @@ namespace PlanetDiscover.Presentation.Vfx
         // =====================================================================
         // UTILITÁRIOS PROCEDURAIS & MATERIAIS URP-SAFE
         // =====================================================================
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticCaches()
+        {
+            ReleaseSharedAssets();
+            _texturesResolved = false;
+            _texMuzzleFlare = null;
+            _texPlasmaOrb = null;
+            _texSparkCyan = null;
+            _texPierceStreak = null;
+            _texImpactStar = null;
+            _texShockRing = null;
+            _texAnuCircle = null;
+            _texVortexSwirl = null;
+            _cachedAdditiveShader = null;
+            _cachedLitShader = null;
+            _sharedMpb = null;
+            _trailWidthCurveCache.Clear();
+            _trailGradientCache.Clear();
+            _scratchTrailGradient = null;
+        }
+
+        /// <summary>Libera materiais, texturas e meshes procedurais compartilhados em cache.</summary>
+        public static void ReleaseSharedAssets()
+        {
+            SafeDestroyObject(_additiveDefaultMaterial);
+            _additiveDefaultMaterial = null;
+
+            foreach (var kv in _additiveMaterialCache)
+                SafeDestroyObject(kv.Value);
+            _additiveMaterialCache.Clear();
+
+            foreach (var kv in _litMaterialCache)
+                SafeDestroyObject(kv.Value);
+            _litMaterialCache.Clear();
+
+            SafeDestroyObject(_fallbackSoftTex);
+            _fallbackSoftTex = null;
+            SafeDestroyObject(_beamGlowTex);
+            _beamGlowTex = null;
+
+            SafeDestroyObject(_arrowHeadMesh);
+            _arrowHeadMesh = null;
+            SafeDestroyObject(_ringMesh);
+            _ringMesh = null;
+            SafeDestroyObject(_quadMesh);
+            _quadMesh = null;
+        }
 
         private static void EnsureSharedAssets()
         {
@@ -1315,7 +1455,12 @@ namespace PlanetDiscover.Presentation.Vfx
 
             if (_fallbackSoftTex == null)
             {
-                _fallbackSoftTex = new Texture2D(64, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                _fallbackSoftTex = new Texture2D(64, 64, TextureFormat.RGBA32, false)
+                {
+                    name = "PD_WeaponProj_FallbackSoftTex",
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.HideAndDontSave
+                };
                 for (int y = 0; y < 64; y++)
                 {
                     for (int x = 0; x < 64; x++)
@@ -1334,7 +1479,12 @@ namespace PlanetDiscover.Presentation.Vfx
             if (_beamGlowTex == null)
             {
                 // Textura de feixe volumétrico horizontal: centro incandescente suavizando para 0 nas bordas superior/inferior
-                _beamGlowTex = new Texture2D(64, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                _beamGlowTex = new Texture2D(64, 64, TextureFormat.RGBA32, false)
+                {
+                    name = "PD_WeaponProj_BeamGlowTex",
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.HideAndDontSave
+                };
                 for (int y = 0; y < 64; y++)
                 {
                     float ny = Mathf.Abs((y / 63f - 0.5f) * 2f);
@@ -1377,13 +1527,13 @@ namespace PlanetDiscover.Presentation.Vfx
             return go;
         }
 
-        private static GameObject CreateCleanQuad(string name, Transform parent, Material mat)
+        private static GameObject CreateCleanQuad(string name, Transform parent, Color color, float hdrGain, Texture2D tex)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = _quadMesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = mat;
+            ApplyAdditiveHdrMaterial(r, color, hdrGain, tex);
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
             return go;
@@ -1398,79 +1548,211 @@ namespace PlanetDiscover.Presentation.Vfx
             tr.shadowCastingMode = ShadowCastingMode.Off;
             tr.receiveShadows = false;
             tr.alignment = LineAlignment.View;
-            tr.widthCurve = new AnimationCurve(
-                new Keyframe(0f, startWidth),
-                new Keyframe(0.35f, startWidth * 0.65f),
-                new Keyframe(1f, endWidth));
-
-            var grad = new Gradient();
-            grad.SetKeys(
-                new[] { new GradientColorKey(startCol, 0f), new GradientColorKey(endCol, 0.55f), new GradientColorKey(endCol * 0.4f, 1f) },
-                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.55f, 0.55f), new GradientAlphaKey(0f, 1f) });
-            tr.colorGradient = grad;
-            tr.sharedMaterial = CreateAdditiveHdrMaterial(Color.white, hdrIntensity, _fallbackSoftTex);
+            tr.widthMultiplier = Mathf.Max(0.0001f, startWidth);
+            tr.widthCurve = GetCachedTrailWidthCurve(startWidth, endWidth);
+            tr.colorGradient = GetCachedTrailGradient(startCol, endCol);
+            ApplyAdditiveHdrMaterial(tr, Color.white, hdrIntensity, _fallbackSoftTex);
         }
 
-        private static Light AddProjectileLight(Transform parent, Color color, float intensity, float range)
+        private static AnimationCurve GetCachedTrailWidthCurve(float startWidth, float endWidth)
         {
-            var go = new GameObject("ProjectileHdrLight");
-            go.transform.SetParent(parent, false);
-            var l = go.AddComponent<Light>();
-            l.type = LightType.Point;
-            l.color = color;
-            l.intensity = intensity;
-            l.range = range;
-            l.shadows = LightShadows.None;
-            return l;
+            float ratio = startWidth > 0.0001f ? Mathf.Clamp01(endWidth / startWidth) : 0f;
+            int key = Mathf.RoundToInt(ratio * 1000f);
+            if (_trailWidthCurveCache.TryGetValue(key, out var cached))
+                return cached;
+
+            var curve = new AnimationCurve(
+                new Keyframe(0f, 1f),
+                new Keyframe(0.35f, 0.65f),
+                new Keyframe(1f, key / 1000f));
+            if (_trailWidthCurveCache.Count < MaxCachedTrailCurves)
+                _trailWidthCurveCache[key] = curve;
+            return curve;
         }
 
-        private static Material CreateAdditiveHdrMaterial(Color color, float hdrGain, Texture2D tex)
+        private static Gradient GetCachedTrailGradient(Color startCol, Color endCol)
         {
-            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                        ?? Shader.Find("Universal Render Pipeline/Unlit")
-                        ?? Shader.Find("Particles/Standard Unlit")
-                        ?? Shader.Find("Sprites/Default");
-            var m = new Material(sh);
-            Color hdr = new Color(color.r * hdrGain, color.g * hdrGain, color.b * hdrGain, 1f);
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", hdr);
-            if (m.HasProperty("_Color")) m.SetColor("_Color", hdr);
+            var key = new TrailGradientKey(startCol, endCol);
+            if (_trailGradientCache.TryGetValue(key, out var cached))
+                return cached;
+
+            _scratchTrailColorKeys[0] = new GradientColorKey(startCol, 0f);
+            _scratchTrailColorKeys[1] = new GradientColorKey(endCol, 0.55f);
+            _scratchTrailColorKeys[2] = new GradientColorKey(endCol * 0.4f, 1f);
+
+            if (_trailGradientCache.Count < MaxCachedTrailGradients)
+            {
+                var grad = new Gradient();
+                grad.SetKeys(_scratchTrailColorKeys, _trailAlphaKeys);
+                _trailGradientCache[key] = grad;
+                return grad;
+            }
+
+            if (_scratchTrailGradient == null)
+                _scratchTrailGradient = new Gradient();
+            _scratchTrailGradient.SetKeys(_scratchTrailColorKeys, _trailAlphaKeys);
+            return _scratchTrailGradient;
+        }
+
+        private static VfxDynamicLightPool.SustainedLightHandle AcquireSustainedProjectileLight(
+            Vector3 worldPos,
+            Color color,
+            float intensity,
+            float range,
+            float flickerAmp = 0.14f)
+        {
+            // Mantém folga para clarões de boca/impacto e campos persistentes sem sobrescrever slot ativo
+            if (VfxDynamicLightPool.ActiveLightCount >= VfxDynamicLightPool.MaxSimultaneousLights - ProjectileSustainedLightHeadroom)
+                return null;
+
+            // Compensa o offset vertical (+1.15f) interno do VfxDynamicLightPool
+            return VfxDynamicLightPool.AcquireSustainedLight(
+                worldPos - Vector3.up * SustainedLightVerticalOffset,
+                color,
+                intensity,
+                range,
+                flickerAmp);
+        }
+
+        private static void ReleaseSustainedLightSafe(ref VfxDynamicLightPool.SustainedLightHandle handle)
+        {
+            if (handle == null) return;
+            VfxDynamicLightPool.ReleaseSustainedLight(handle);
+            handle = null;
+        }
+
+        private static Shader ResolveAdditiveShader()
+        {
+            if (_cachedAdditiveShader != null) return _cachedAdditiveShader;
+            _cachedAdditiveShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Sprites/Default");
+            return _cachedAdditiveShader;
+        }
+
+        private static Shader ResolveLitShader()
+        {
+            if (_cachedLitShader != null) return _cachedLitShader;
+            _cachedLitShader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Universal Render Pipeline/Simple Lit")
+                ?? Shader.Find("Standard");
+            return _cachedLitShader;
+        }
+
+        private static Material GetOrCreateAdditiveBaseMaterial(Texture2D tex)
+        {
+            if (tex == null)
+            {
+                if (_additiveDefaultMaterial != null) return _additiveDefaultMaterial;
+                _additiveDefaultMaterial = BuildAdditiveBaseMaterial(null);
+                return _additiveDefaultMaterial;
+            }
+
+            if (_additiveMaterialCache.TryGetValue(tex, out var cached) && cached != null)
+                return cached;
+
+            var created = BuildAdditiveBaseMaterial(tex);
+            if (created != null)
+                _additiveMaterialCache[tex] = created;
+            return created;
+        }
+
+        private static Material BuildAdditiveBaseMaterial(Texture2D tex)
+        {
+            Shader sh = ResolveAdditiveShader();
+            if (sh == null) return null;
+
+            string label = tex != null && !string.IsNullOrEmpty(tex.name) ? tex.name : "Default";
+            var mat = new Material(sh)
+            {
+                name = $"PD_WeaponProj_Add_{label}",
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
+            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
             if (tex != null)
             {
-                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
-                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+                if (mat.HasProperty(BaseMapId)) mat.SetTexture(BaseMapId, tex);
+                if (mat.HasProperty(MainTexId)) mat.SetTexture(MainTexId, tex);
             }
-            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f); // Transparent
-            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 2f);     // Additive
-            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)BlendMode.One);
-            if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
-            if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);       // Double-sided
-            m.renderQueue = (int)RenderQueue.Transparent + 10;
-            return m;
+            if (mat.HasProperty(SurfaceId)) mat.SetFloat(SurfaceId, 1f); // Transparent
+            if (mat.HasProperty(BlendId)) mat.SetFloat(BlendId, 2f);     // Additive
+            if (mat.HasProperty(SrcBlendId)) mat.SetFloat(SrcBlendId, (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty(DstBlendId)) mat.SetFloat(DstBlendId, (float)BlendMode.One);
+            if (mat.HasProperty(CullId)) mat.SetFloat(CullId, 0f);       // Double-sided
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_BLENDMODE_ADD");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            if (mat.HasProperty(ZWriteId)) mat.SetInt("_ZWrite", 0);
+            mat.renderQueue = 3020;
+            return mat;
         }
 
-        private static Material CreateLitMetallicMaterial(Color baseColor, Color emission, float metallic, float smoothness)
+        private static Material GetOrCreateLitMetallicBaseMaterial(float metallic, float smoothness)
         {
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit")
-                        ?? Shader.Find("Universal Render Pipeline/Simple Lit")
-                        ?? Shader.Find("Standard");
-            var m = new Material(sh);
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", baseColor);
-            if (m.HasProperty("_Color")) m.SetColor("_Color", baseColor);
-            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
-            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
-            if (m.HasProperty("_EmissionColor"))
+            int mQ = Mathf.Clamp(Mathf.RoundToInt(metallic * 100f), 0, 100);
+            int sQ = Mathf.Clamp(Mathf.RoundToInt(smoothness * 100f), 0, 100);
+            int key = (mQ << 8) | sQ;
+            if (_litMaterialCache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            Shader sh = ResolveLitShader();
+            if (sh == null) return null;
+
+            var mat = new Material(sh)
             {
-                m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", emission);
+                name = $"PD_WeaponProj_Lit_M{mQ}_S{sQ}",
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, Color.white);
+            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, Color.white);
+            if (mat.HasProperty(MetallicId)) mat.SetFloat(MetallicId, mQ / 100f);
+            if (mat.HasProperty(SmoothnessId)) mat.SetFloat(SmoothnessId, sQ / 100f);
+            if (mat.HasProperty(EmissionColorId))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor(EmissionColorId, Color.black);
             }
-            return m;
+            _litMaterialCache[key] = mat;
+            return mat;
+        }
+
+        private static void ApplyAdditiveHdrMaterial(Renderer r, Color color, float hdrGain, Texture2D tex)
+        {
+            if (r == null) return;
+            var mat = GetOrCreateAdditiveBaseMaterial(tex);
+            if (mat == null) return;
+
+            r.sharedMaterial = mat;
+            if (_sharedMpb == null) _sharedMpb = new MaterialPropertyBlock();
+            _sharedMpb.Clear();
+            Color hdr = new Color(color.r * hdrGain, color.g * hdrGain, color.b * hdrGain, 1f);
+            if (mat.HasProperty(BaseColorId)) _sharedMpb.SetColor(BaseColorId, hdr);
+            if (mat.HasProperty(ColorId)) _sharedMpb.SetColor(ColorId, hdr);
+            r.SetPropertyBlock(_sharedMpb);
+        }
+
+        private static void ApplyLitMetallicMaterial(Renderer r, Color baseColor, Color emission, float metallic, float smoothness)
+        {
+            if (r == null) return;
+            var mat = GetOrCreateLitMetallicBaseMaterial(metallic, smoothness);
+            if (mat == null) return;
+
+            r.sharedMaterial = mat;
+            if (_sharedMpb == null) _sharedMpb = new MaterialPropertyBlock();
+            _sharedMpb.Clear();
+            if (mat.HasProperty(BaseColorId)) _sharedMpb.SetColor(BaseColorId, baseColor);
+            if (mat.HasProperty(ColorId)) _sharedMpb.SetColor(ColorId, baseColor);
+            if (mat.HasProperty(EmissionColorId)) _sharedMpb.SetColor(EmissionColorId, emission);
+            r.SetPropertyBlock(_sharedMpb);
         }
 
         private static Mesh BuildArrowHeadMesh()
         {
             // Ponta de flecha piramidal de 4 faces alinhada com a ponta em +Z
-            var mesh = new Mesh { name = "PD_ArrowHead" };
+            var mesh = new Mesh { name = "PD_ArrowHead", hideFlags = HideFlags.HideAndDontSave };
             Vector3 tip = new Vector3(0f, 0f, 1.0f);
             Vector3 tail = new Vector3(0f, 0f, -0.35f);
             Vector3 top = new Vector3(0f, 0.5f, 0f);
@@ -1497,7 +1779,7 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private static Mesh BuildFlatRingMesh(int segments, float innerR, float outerR)
         {
-            var mesh = new Mesh { name = "PD_OrbitalRing" };
+            var mesh = new Mesh { name = "PD_OrbitalRing", hideFlags = HideFlags.HideAndDontSave };
             int count = (segments + 1) * 2;
             var verts = new Vector3[count];
             var uvs = new Vector2[count];
@@ -1541,7 +1823,7 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private static Mesh BuildDoubleSidedQuadMesh()
         {
-            var mesh = new Mesh { name = "PD_DoubleQuad" };
+            var mesh = new Mesh { name = "PD_DoubleQuad", hideFlags = HideFlags.HideAndDontSave };
             mesh.vertices = new[]
             {
                 new Vector3(-0.5f, -0.5f, 0f),
@@ -1567,6 +1849,13 @@ namespace PlanetDiscover.Presentation.Vfx
             if (go == null) return;
             if (Application.isPlaying) Destroy(go);
             else DestroyImmediate(go);
+        }
+
+        private static void SafeDestroyObject(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
         }
     }
 }

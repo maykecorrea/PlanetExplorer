@@ -195,6 +195,32 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : _progress.GetChronologicalObjectiveSummaryPt();
         }
 
+        private void QuickSaveSessionOnly()
+        {
+            if (_session == null) return;
+            PersistProgress();
+            if (_heroActor != null)
+            {
+                _session.UpdateLiveHeroPose(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _heroActor.eulerAngles.y,
+                    CoracaoAnuIds.SceneName);
+            }
+            string label = $"Coracao de ANU · {CoracaoAnuWorldData.GetZoneDisplayName(CurrentZone, IsEnglish)}";
+            _session.CurrentSaveLocationLabel = label;
+            int slot = _session.ActiveSaveSlot >= 1
+                ? _session.ActiveSaveSlot
+                : (_session.LastCheckpointSaveSlot >= 1 ? _session.LastCheckpointSaveSlot : 1);
+            if (slot >= 1 && slot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+            {
+                var res = _session.SaveToManualSlot(slot, label);
+                ShowToast(res.Ok
+                    ? PlanetDiscover.Core.LocalizationCatalog.T($"✦ Progresso salvo no Slot {slot} ({label}).", $"✦ Progress saved to Slot {slot} ({label}).")
+                    : PlanetDiscover.Core.LocalizationCatalog.T($"Falha ao salvar: {res.Message}", $"Save failed: {res.Message}"), 3.2f);
+            }
+        }
+
         private GameplayShortcutHost BuildCoracaoAnuShortcutHost()
         {
             var ui = EnsureGameplayUi();
@@ -203,10 +229,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 _session,
                 CurrentCoracaoAnuObjective(),
                 toggleMap: () => _minimap?.ToggleExpanded(),
-                quickSave: () => ActivateCheckpoint(
-                    CoracaoAnuIds.Checkpoint01FracturedHall,
-                    $"Coracao de ANU · {CoracaoAnuWorldData.GetZoneDisplayName(CurrentZone)}",
-                    openModal: false),
+                quickSave: QuickSaveSessionOnly,
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
