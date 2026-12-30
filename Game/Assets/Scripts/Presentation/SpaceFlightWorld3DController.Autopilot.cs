@@ -162,8 +162,12 @@ namespace PlanetDiscover.Presentation
 
             CollectAutopilotObstacles(body.BodyId);
             float lookAhead = Mathf.Max(600f, ship.Velocity.Magnitude * 12f);
-            CosmicVec3 heading = SpaceAutopilotRules.ComputeDesiredHeading(ship.Position, body.Position, _autopilotObstacles, lookAhead);
-            var ap = SpaceAutopilotRules.ComputeSteeringInput(ship.Orientation, ship.LocalAngularVelocity, ship.Velocity - body.Velocity * 0.5f, heading);
+            float cruise = ComputeAutopilotCruiseSpeed(ship);
+            float leadBlend;
+            CosmicVec3 leadPos = ComputeAutopilotLeadPosition(ship.Position, body.Position, body.Velocity, arrive, cruise, out leadBlend);
+            CosmicVec3 heading = SpaceAutopilotRules.ComputeDesiredHeading(ship.Position, leadPos, _autopilotObstacles, lookAhead);
+            float velMatchFactor = Mathf.Clamp01(1f - leadBlend);
+            var ap = SpaceAutopilotRules.ComputeSteeringInput(ship.Orientation, ship.LocalAngularVelocity, ship.Velocity - body.Velocity * velMatchFactor, heading);
             input = ap;
             UpdateAutopilotTelemetry(body);
         }
@@ -199,16 +203,67 @@ namespace PlanetDiscover.Presentation
             _pendingAutopilotWarpArrivalId = body.BodyId;
         }
 
+        private const float AutopilotMaxLeadSeconds = 45f;
+        private const float AutopilotLeadTaperEndFactor = 1.5f;
+        private const float AutopilotLeadTaperStartFactor = 2.5f;
+
+        private static float ComputeAutopilotCruiseSpeed(SpaceShipPhysicsState ship)
+        {
+            return Mathf.Max(1f, ship.MaxNormalSpeed * Mathf.Max(0.15f, ship.SpeedLimiterRatio));
+        }
+
+        private static CosmicVec3 ComputeAutopilotLeadPosition(
+            CosmicVec3 shipPos,
+            CosmicVec3 targetPos,
+            CosmicVec3 targetVel,
+            float arrivalRadius,
+            float cruiseSpeed,
+            out float leadBlend)
+        {
+            leadBlend = 0f;
+            float dist = CosmicVec3.Distance(shipPos, targetPos);
+            float taperEnd = arrivalRadius * AutopilotLeadTaperEndFactor;
+            if (dist <= taperEnd || targetVel.SqrMagnitude <= 1e-4f)
+                return targetPos;
+
+            float safeCruise = Mathf.Max(1f, cruiseSpeed);
+            float edgeDist = Mathf.Max(0f, dist - arrivalRadius);
+            float tLead = Mathf.Clamp(edgeDist / safeCruise, 0f, AutopilotMaxLeadSeconds);
+            CosmicVec3 predicted = targetPos + targetVel * tLead;
+            float rawLeadSeconds = Mathf.Max(0f, CosmicVec3.Distance(shipPos, predicted) - arrivalRadius) / safeCruise;
+            tLead = Mathf.Clamp(rawLeadSeconds, 0f, AutopilotMaxLeadSeconds);
+
+            float taperStart = arrivalRadius * AutopilotLeadTaperStartFactor;
+            float taperSpan = Mathf.Max(1f, taperStart - taperEnd);
+            float u = Mathf.Clamp01((dist - taperEnd) / taperSpan);
+            float leadWeight = u * u * (3f - 2f * u);
+            float capRatio = rawLeadSeconds > 1e-4f ? Mathf.Clamp01(tLead / rawLeadSeconds) : 0f;
+            leadBlend = leadWeight * capRatio;
+            return targetPos + targetVel * (tLead * leadWeight);
+        }
+
         private void UpdateAutopilotTelemetry(CelestialBodyPhysicsState body)
         {
             var ship = PhysicsWorld.Ship;
             CosmicVec3 toT = body.Position - ship.Position;
             float dist = toT.Magnitude;
             float arrive = SpaceAutopilotRules.ComputeArrivalRadius(body.DockingOrbitRadius, body.SurfaceRadius);
-            float closing = dist > 1e-3f ? CosmicQuat.Dot(ship.Velocity - body.Velocity, toT * (1f / dist)) : 0f;
-            float cruise = Mathf.Max(1f, ship.MaxNormalSpeed * Mathf.Max(0.15f, ship.SpeedLimiterRatio));
-            AutopilotDistanceToArrival = Mathf.Max(0f, dist - arrive);
-            AutopilotEtaSeconds = SpaceAutopilotRules.EstimateEtaSeconds(AutopilotDistanceToArrival, closing, cruise);
+            float remaining = (!float.IsNaN(dist) && !float.IsInfinity(dist)) ? Mathf.Max(0f, dist - arrive) : 0f;
+            AutopilotDistanceToArrival = remaining;
+            if (remaining <= 0f)
+            {
+                AutopilotEtaSeconds = 0f;
+                return;
+            }
+
+            CosmicVec3 toTargetDir = dist > 1e-3f ? toT * (1f / dist) : CosmicVec3.Forward;
+            float cruise = ComputeAutopilotCruiseSpeed(ship);
+            float shipSpeedAlong = CosmicQuat.Dot(ship.Velocity, toTargetDir);
+            float effectiveSpeed = (!float.IsNaN(shipSpeedAlong) && !float.IsInfinity(shipSpeedAlong))
+                ? Mathf.Max(cruise, shipSpeedAlong)
+                : cruise;
+            AutopilotEtaSeconds = SpaceAutopilotRules.ComputeRelativeClosingEtaSeconds(
+                ship.Position, body.Position, body.Velocity, arrive, effectiveSpeed);
         }
 
         private void CollectAutopilotObstacles(string targetId)

@@ -194,6 +194,73 @@ namespace PlanetDiscover.Core.Cosmos
             return remaining / v;
         }
 
+        /// <summary>
+        /// Posição de interceptação (2 iterações) para alvos orbitais em movimento.
+        /// Limita o tempo de antecipação a [0, maxLeadSeconds] para evitar deriva excessiva em grandes distâncias.
+        /// </summary>
+        public static CosmicVec3 ComputeLeadTargetPosition(
+            CosmicVec3 shipPos,
+            CosmicVec3 targetPos,
+            CosmicVec3 targetVel,
+            float cruiseSpeed,
+            float maxLeadSeconds = 45f)
+        {
+            if (!IsFinite(cruiseSpeed) || cruiseSpeed <= 0f)
+                return targetPos;
+            float cap = IsFinite(maxLeadSeconds) ? Math.Max(0f, maxLeadSeconds) : 0f;
+            if (cap <= 0f || targetVel.SqrMagnitude < 1e-6f)
+                return targetPos;
+
+            CosmicVec3 aim = targetPos;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float dist = (aim - shipPos).Magnitude;
+                if (!IsFinite(dist)) return targetPos;
+                float t = Clamp(dist / cruiseSpeed, 0f, cap);
+                aim = targetPos + targetVel * t;
+            }
+            return aim;
+        }
+
+        /// <summary>
+        /// ETA relativo até a borda de chegada levando em conta a velocidade do alvo orbital ao longo da linha de visada.
+        /// Retorna 0 se já dentro do raio de chegada, ou PositiveInfinity se inalcançável (velocidade &lt;= 0 ou alvo se afastando).
+        /// </summary>
+        public static float ComputeRelativeClosingEtaSeconds(
+            CosmicVec3 shipPos,
+            CosmicVec3 targetPos,
+            CosmicVec3 targetVel,
+            float arrivalRadius,
+            float cruiseSpeed)
+        {
+            double dx = (double)targetPos.X - shipPos.X;
+            double dy = (double)targetPos.Y - shipPos.Y;
+            double dz = (double)targetPos.Z - shipPos.Z;
+            double dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (!IsFinite(dist)) return 0f;
+
+            double safeArrival = IsFinite(arrivalRadius) ? Math.Max(0.0, (double)arrivalRadius) : 0.0;
+            if (dist <= safeArrival) return 0f;
+
+            if (!IsFinite(cruiseSpeed) || cruiseSpeed <= 0f) return float.PositiveInfinity;
+
+            double remaining = dist - safeArrival;
+            if (dist <= 1e-12) return 0f;
+
+            double invDist = 1.0 / dist;
+            double targetRadialSpeed = targetVel.X * (dx * invDist) + targetVel.Y * (dy * invDist) + targetVel.Z * (dz * invDist);
+            double relClosing = IsFinite(targetRadialSpeed)
+                ? (double)cruiseSpeed - targetRadialSpeed
+                : (double)cruiseSpeed;
+            if (!IsFinite(relClosing) || relClosing <= 0.0) return float.PositiveInfinity;
+
+            double eta = remaining / relClosing;
+            return !IsFinite(eta) || eta < 0.0 ? float.PositiveInfinity : (float)eta;
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+        private static bool IsFinite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
+
         private static float Clamp(float v, float min, float max)
         {
             if (float.IsNaN(v)) return 0f;

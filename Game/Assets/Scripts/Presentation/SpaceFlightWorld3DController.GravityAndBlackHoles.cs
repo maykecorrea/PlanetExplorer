@@ -166,8 +166,10 @@ namespace PlanetDiscover.Presentation
                 if (body.MagneticFieldGauss < 0.80f) continue; // Mundos anões leves quase sem dínamo magnético
                 if (!_planetRoots.TryGetValue(body.BodyId, out var planetPivot) || planetPivot == null) continue;
 
+                Transform tiltRoot = planetPivot.Find("PlanetAxialTiltRoot");
+                if (tiltRoot == null) tiltRoot = planetPivot;
                 var magPivot = new GameObject($"Magnetosphere_{body.BodyId}");
-                magPivot.transform.SetParent(planetPivot, false);
+                magPivot.transform.SetParent(tiltRoot, false);
                 magPivot.transform.localPosition = Vector3.zero;
                 magPivot.transform.localRotation = Quaternion.Euler(0f, 0f, body.MagneticDipoleTiltDeg);
 
@@ -513,6 +515,9 @@ namespace PlanetDiscover.Presentation
                 var e = _blackHoleVisuals[i];
                 if (e == null || e.Root == null) continue;
 
+                if (e.Body != null)
+                    e.Root.localPosition = ToV3(e.Body.Position);
+
                 if (e.EquatorialDisk != null)
                     e.EquatorialDisk.Rotate(Vector3.up, 22f * dt, Space.Self);
                 if (e.InnerTiltedDisk != null)
@@ -529,7 +534,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Pulso dramático no anel da Zona Sem Retorno quando o piloto se aproxima
-                if (e.CaptureRing != null && PhysicsWorld != null)
+                if (e.CaptureRing != null && PhysicsWorld != null && e.Body != null)
                 {
                     float dist = CosmicVec3.Distance(PhysicsWorld.Ship.Position, e.Body.Position);
                     float proximity01 = Mathf.Clamp01(1f - (dist - e.Body.NoEscapeCaptureRadius) / Mathf.Max(1f, e.Body.GravityWellRadius));

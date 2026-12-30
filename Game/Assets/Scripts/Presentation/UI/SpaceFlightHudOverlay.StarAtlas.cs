@@ -43,7 +43,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _atlasDetailsSub;
         private Label _atlasDetailsEmpty;
         private VisualElement _atlasDetailsBody;
-        private readonly List<(VisualElement Row, Label Key, Label Val)> _atlasDetailRows = new List<(VisualElement, Label, Label)>(6);
+        private readonly List<(VisualElement Row, Label Key, Label Val)> _atlasDetailRows = new List<(VisualElement, Label, Label)>(8);
         private Button _atlasTravelBtn;
         private string _atlasDetailsId;
         private float _atlasDetailsTick;
@@ -823,6 +823,32 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static float ComputeAtlasEtaSeconds(SpaceFlightPhysicsWorld pw, CelestialBodyPhysicsState body, float dist3D, float cruiseSpeed)
+        {
+            if (pw == null || body == null) return 0f;
+            float arrivalR = SpaceAutopilotRules.ComputeArrivalRadius(body.DockingOrbitRadius, body.SurfaceRadius);
+            float effectiveSpeed = cruiseSpeed;
+            if (dist3D > 1e-3f)
+            {
+                CosmicVec3 toT = body.Position - pw.Ship.Position;
+                float shipRadial = CosmicQuat.Dot(pw.Ship.Velocity, toT * (1f / dist3D));
+                if (shipRadial > effectiveSpeed) effectiveSpeed = shipRadial;
+            }
+            return SpaceAutopilotRules.ComputeRelativeClosingEtaSeconds(
+                pw.Ship.Position, body.Position, body.Velocity, arrivalR, effectiveSpeed);
+        }
+
+        private static string FormatEtaSafe(float eta)
+        {
+            return float.IsInfinity(eta) || float.IsNaN(eta) ? "--" : UniverseStarMapRules.FormatEta(eta);
+        }
+
+        private static string FormatAtlasDecimal(double value, string fmt, bool en)
+        {
+            string s = value.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture);
+            return en ? s : s.Replace('.', ',');
+        }
+
         private void UpdateRadarDistances()
         {
             if (_flightCtrl?.PhysicsWorld == null) return;
@@ -841,7 +867,7 @@ namespace PlanetDiscover.Presentation.UI
                 float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(d, b.SurfaceRadius));
                 entry.DistLbl.text = UniverseStarMapRules.FormatDistance(alt, en);
                 if (_radarEtaLbls.TryGetValue(b.BodyId, out var etaLbl))
-                    etaLbl.text = "ETA " + UniverseStarMapRules.FormatEta(d / cruiseV);
+                    etaLbl.text = "ETA " + FormatEtaSafe(ComputeAtlasEtaSeconds(pw, b, d, cruiseV));
                 if (_radarEnemyLbls.TryGetValue(b.BodyId, out var enemyLbl))
                 {
                     int n = _flightCtrl.CountAliveEnemiesNearPlanet(b.BodyId);
@@ -874,7 +900,7 @@ namespace PlanetDiscover.Presentation.UI
                     float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(d, h.SurfaceRadius));
                     entry.DistLbl.text = UniverseStarMapRules.FormatDistance(alt, en);
                     if (_radarEtaLbls.TryGetValue(h.BodyId, out var etaLbl))
-                        etaLbl.text = "ETA " + UniverseStarMapRules.FormatEta(d / cruiseV);
+                        etaLbl.text = "ETA " + FormatEtaSafe(ComputeAtlasEtaSeconds(pw, h, d, cruiseV));
                     if (_radarEnemyLbls.TryGetValue(h.BodyId, out var statusLbl))
                     {
                         bool isCentralBase = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
@@ -913,7 +939,7 @@ namespace PlanetDiscover.Presentation.UI
                     float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(d, anchor.SurfaceRadius));
                     entry.DistLbl.text = UniverseStarMapRules.FormatDistance(alt, en);
                     if (_radarEtaLbls.TryGetValue(wp.WaypointId, out var etaLbl))
-                        etaLbl.text = "ETA " + UniverseStarMapRules.FormatEta(d / cruiseV);
+                        etaLbl.text = "ETA " + FormatEtaSafe(ComputeAtlasEtaSeconds(pw, anchor, d, cruiseV));
                 }
             }
         }
@@ -1062,13 +1088,13 @@ namespace PlanetDiscover.Presentation.UI
             titleCol.Add(_atlasDetailsSub);
 
             _atlasDetailRows.Clear();
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 8; i++)
             {
                 var r = new VisualElement();
                 r.style.flexDirection = FlexDirection.Row;
                 r.style.justifyContent = Justify.SpaceBetween;
                 r.style.alignItems = Align.FlexStart;
-                r.style.marginTop = i == 0 ? 8 : 3;
+                r.style.marginTop = i == 0 ? 7 : 2;
                 var k = new Label();
                 k.style.fontSize = 11f;
                 k.style.color = new Color(0.52f, 0.68f, 0.86f);
@@ -1310,6 +1336,19 @@ namespace PlanetDiscover.Presentation.UI
             float d = CosmicVec3.Distance(pw.Ship.Position, body.Position);
             float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(d, body.SurfaceRadius));
             float cruise = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
+            float etaSec = ComputeAtlasEtaSeconds(pw, body, d, cruise);
+            string massUnit = en ? "M Earth" : "M Terra";
+            string massStr = FormatAtlasDecimal(body.MassEarthUnits, body.MassEarthUnits >= 10f ? "0" : "0.00", en);
+            string densStr = FormatAtlasDecimal(body.BulkDensityGPerCm3, "0.00", en);
+            string gravStr = FormatAtlasDecimal(body.SurfaceGravityG, "0.00", en);
+            string escStr = FormatAtlasDecimal(body.EscapeVelocityKmPerSec, "0.0", en);
+            string periodStr = FormatAtlasDecimal(body.RealOrbitPeriodDays, body.RealOrbitPeriodDays >= 100f ? "0" : "0.0", en);
+            string orbVelStr = FormatAtlasDecimal(body.RealOrbitalVelocityKmPerSec, "0.0", en);
+            string dayStr = FormatAtlasDecimal(Math.Abs((double)body.RotationPeriodHours), "0.0", en);
+            string tiltStr = FormatAtlasDecimal(body.AxialTiltDeg, "0.0", en);
+            string retroTag = body.IsRetrograde ? (en ? " (Retrograde)" : " (Retrógrado)") : "";
+            string physSummary = $"{massStr} {massUnit} · {densStr} g/cm³ · {gravStr} g · {escStr} km/s";
+            string orbitSummary = $"{periodStr} d · {orbVelStr} km/s · {dayStr} h{retroTag} · {tiltStr}°";
             bool engagedHere = _flightCtrl != null && _flightCtrl.IsAutopilotEngaged
                 && string.Equals(_flightCtrl.AutopilotTargetBodyId, body.BodyId, StringComparison.OrdinalIgnoreCase);
 
@@ -1350,7 +1389,8 @@ namespace PlanetDiscover.Presentation.UI
                 SetDetailRow(ref idxBase, en ? "Status" : "Estado",
                     en ? "Roaming in orbital cruise" : "Vagando em órbita espacial");
                 SetDetailRow(ref idxBase, en ? "Distance" : "Distância",
-                    $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {UniverseStarMapRules.FormatEta(d / cruise)}");
+                    $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {FormatEtaSafe(etaSec)}");
+                SetDetailRow(ref idxBase, en ? "Orbit" : "Órbita", orbitSummary);
                 for (int i = idxBase; i < _atlasDetailRows.Count; i++) _atlasDetailRows[i].Row.style.display = DisplayStyle.None;
 
                 _atlasTravelBtn.text = engagedHere
@@ -1395,7 +1435,9 @@ namespace PlanetDiscover.Presentation.UI
                 SetDetailRow(ref idxCap, en ? "Threat" : "Ameaça",
                     en ? "<color=#7CF0C8>Protected Orbit · Confederated Fleet</color>" : "<color=#7CF0C8>Órbita Protegida · Frota Confederada</color>");
                 SetDetailRow(ref idxCap, en ? "Distance" : "Distância",
-                    $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {UniverseStarMapRules.FormatEta(d / cruise)}");
+                    $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {FormatEtaSafe(etaSec)}");
+                SetDetailRow(ref idxCap, en ? "Physics" : "Física", physSummary);
+                SetDetailRow(ref idxCap, en ? "Orbit" : "Órbita", orbitSummary);
                 SetDetailRow(ref idxCap, en ? "Landing" : "Pouso",
                     en ? "<color=#7CF0E0>Docking clear [F] (Aurea-Nexo)</color>" : "<color=#7CF0E0>Pouso liberado [F] (Áurea-Nexo)</color>");
                 for (int i = idxCap; i < _atlasDetailRows.Count; i++) _atlasDetailRows[i].Row.style.display = DisplayStyle.None;
@@ -1455,7 +1497,9 @@ namespace PlanetDiscover.Presentation.UI
                 : conquered ? (en ? "<color=#7CF0E0>Your colony</color>" : "<color=#7CF0E0>Sua colônia</color>")
                 : node != null ? FactionText(node.ControllingFaction, en) : (en ? "Free territory" : "Território livre");
             SetDetailRow(ref idx, en ? "Control" : "Domínio", owner);
-            SetDetailRow(ref idx, en ? "Distance" : "Distância", $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {UniverseStarMapRules.FormatEta(d / cruise)}");
+            SetDetailRow(ref idx, en ? "Distance" : "Distância", $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {FormatEtaSafe(etaSec)}");
+            SetDetailRow(ref idx, en ? "Physics" : "Física", physSummary);
+            SetDetailRow(ref idx, en ? "Orbit" : "Órbita", orbitSummary);
             string guards = en ? e.GuardiansEn : e.GuardiansPt;
             if (!string.IsNullOrEmpty(guards)) SetDetailRow(ref idx, en ? "Guardians" : "Guardiões", guards);
             if (!canEnter) SetDetailRow(ref idx, en ? "Landing" : "Pouso", en ? "<color=#FF9A9A>Clear the orbit first</color>" : "<color=#FF9A9A>Limpe a órbita antes</color>");

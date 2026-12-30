@@ -5,9 +5,9 @@ Shader "PlanetDiscover/Environment/PlanetCloudLayer"
         _CloudMap ("Cloud Layer (A = coverage)", 2D) = "black" {}
         _CloudTint ("Cloud Tint", Color) = (1.0, 1.0, 1.0, 1.0)
         _Opacity ("Cloud Opacity", Range(0.0, 1.0)) = 0.92
-        _Speed ("Cloud Scroll Speed", Range(-0.2, 0.2)) = 0.006
+        _Speed ("Cloud Scroll Speed", Range(-0.1, 0.1)) = 0.0
         _SunWorldPos ("Sun World Position (XYZ)", Vector) = (0.0, 0.0, 0.0, 1.0)
-        _Ambient ("Night Ambient", Range(0.0, 1.0)) = 0.16
+        _Ambient ("Night Ambient", Range(0.0, 0.35)) = 0.12
         _PlanetCenter ("Planet Center (World)", Vector) = (0.0, 0.0, 0.0, 1.0)
     }
 
@@ -79,7 +79,7 @@ Shader "PlanetDiscover/Environment/PlanetCloudLayer"
                 duvdx.x = frac(duvdx.x + 0.5) - 0.5;
                 duvdy.x = frac(duvdy.x + 0.5) - 0.5;
 
-                float2 uv = float2(frac(u + _Time.y * _Speed), v);
+                float2 uv = float2(frac(u + _Time.y * (float)_Speed), v);
                 half4 c = SAMPLE_TEXTURE2D_GRAD(_CloudMap, sampler_CloudMap, uv, duvdx, duvdy);
 
                 // Cobertura refinada: preserva cirros delicados e mantém janelas de céu 100% cristalinas sobre continentes
@@ -99,7 +99,8 @@ Shader "PlanetDiscover/Environment/PlanetCloudLayer"
                 half twBand = (ndl - 0.02h) * 5.5h;
                 half twilight = exp(-(twBand * twBand)) * 0.42h;
                 half3 dayTint = lerp(half3(1.0h, 0.99h, 0.98h), half3(1.0h, 0.72h, 0.46h), twilight);
-                half3 nightTint = half3(0.42h, 0.52h, 0.72h) * _Ambient * 1.85h;
+                half ambient = clamp(_Ambient, 0.0h, 0.35h);
+                half3 nightTint = half3(0.42h, 0.52h, 0.72h) * (ambient * 1.10h);
                 half3 lit = _CloudTint.rgb * lerp(nightTint, dayTint, day);
                 // Volume sutil: topos de cúmulos mais brilhantes e bordas finas suaves
                 lit *= lerp(0.84h, 1.06h, c.a);

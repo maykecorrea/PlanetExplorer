@@ -210,17 +210,17 @@ namespace PlanetDiscover.Presentation
             Color orbitCol = new Color(0.84f, 0.48f, 1.00f, 0.30f);
             lr.startColor = orbitCol;
             lr.endColor = orbitCol;
-            var probe = new CelestialBodyPhysicsState
-            {
-                SemiMajorAxis = body.SemiMajorAxis,
-                Eccentricity = body.Eccentricity,
-                InclinationDeg = body.InclinationDeg
-            };
             for (int i = 0; i < segs; i++)
             {
-                probe.OrbitalAngleRad = (i / (float)segs) * Mathf.PI * 2f;
-                SpaceFlightPhysicsWorld.EvaluateKeplerPositionAndVelocity(probe);
-                lr.SetPosition(i, ToV3(probe.Position));
+                float eccAnom = (i / (float)segs) * Mathf.PI * 2f;
+                var pt = PlanetOrbitalPhysicsCatalog.SampleKeplerOrbitPoint3D(
+                    body.SemiMajorAxis,
+                    body.Eccentricity,
+                    body.InclinationDeg,
+                    body.LongitudeOfAscendingNodeDeg,
+                    body.ArgumentOfPeriapsisDeg,
+                    eccAnom);
+                lr.SetPosition(i, ToV3(pt));
             }
             _secretPlanetOrbitLineGo = orbitLineGo;
 
@@ -230,9 +230,7 @@ namespace PlanetDiscover.Presentation
             _secretPlanetExteriorRoot = pivot.transform;
             _planetRoots[body.BodyId] = pivot.transform;
 
-            var tiltHolder = new GameObject("SecretPlanet_AxialTilt").transform;
-            tiltHolder.SetParent(pivot.transform, false);
-            tiltHolder.localRotation = Quaternion.Euler(0f, 0f, 18.5f);
+            var tiltHolder = GetOrCreatePlanetAxialTiltRoot(pivot.transform, body);
 
             // Modelo 3D esculpido planet_secret_aether.fbx (NUNCA achatado por ReplaceWithSmoothPlanetSphere!)
             GameObject visual = InstantiateSpacePropOrSmoothFallback(
@@ -339,10 +337,13 @@ namespace PlanetDiscover.Presentation
 
                 var atmoGo = CreateMeshVisualObject(
                     $"PlanetAtmosphereHalo_{body.BodyId}",
-                    pivot.transform,
+                    tiltHolder,
                     GetOrCreateCachedSmoothSphereMesh(48, 32),
                     atmoMat);
+                atmoGo.transform.localPosition = Vector3.zero;
+                atmoGo.transform.localRotation = Quaternion.identity;
                 atmoGo.transform.localScale = Vector3.one * (rSurf * 2f * PlanetAtmosphereLayerScale);
+                atmoGo.layer = pivot.gameObject.layer;
             }
 
             // Anel de acoplagem orbital violeta-ouro

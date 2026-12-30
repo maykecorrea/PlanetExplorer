@@ -18,8 +18,84 @@ namespace PlanetDiscover.Presentation
         public const float PlanetAtmosphereLayerScale = 1.045f;
         public const int PlanetSphereLonSegments = 96;
         public const int PlanetSphereLatSegments = 64;
+        private const string PlanetAxialTiltRootName = "PlanetAxialTiltRoot";
+
+        private struct PlanetCloudLayerEntry
+        {
+            public Transform Layer;
+            public string BodyId;
+            public float SurfaceSpinDegPerSec;
+            public float CloudSpinDegPerSec;
+        }
+
         private Shader _cloudLayerShader;
-        private readonly System.Collections.Generic.List<Transform> _planetCloudLayers = new System.Collections.Generic.List<Transform>();
+        private readonly System.Collections.Generic.List<PlanetCloudLayerEntry> _planetCloudLayers = new System.Collections.Generic.List<PlanetCloudLayerEntry>();
+
+        private void ClearPlanetCloudLayers()
+        {
+            _planetCloudLayers.Clear();
+        }
+
+        private static Transform GetOrCreatePlanetAxialTiltRoot(Transform pivot, CelestialBodyPhysicsState body)
+        {
+            if (pivot == null) return null;
+            Transform tiltRoot = pivot.Find(PlanetAxialTiltRootName);
+            if (tiltRoot == null)
+            {
+                var go = new GameObject(PlanetAxialTiltRootName);
+                tiltRoot = go.transform;
+                tiltRoot.SetParent(pivot, false);
+                go.layer = pivot.gameObject.layer;
+            }
+
+            float axialTiltDeg = body != null ? body.AxialTiltDeg : 0f;
+            tiltRoot.localPosition = Vector3.zero;
+            tiltRoot.localRotation = Quaternion.Euler(0f, 0f, -axialTiltDeg);
+            tiltRoot.localScale = Vector3.one;
+            return tiltRoot;
+        }
+
+        private void RegisterPlanetCloudLayer(Transform layer, CelestialBodyPhysicsState body)
+        {
+            if (layer == null) return;
+            string bodyId = body != null ? body.BodyId : string.Empty;
+            for (int i = _planetCloudLayers.Count - 1; i >= 0; i--)
+            {
+                var existing = _planetCloudLayers[i];
+                if (existing.Layer == null ||
+                    (!string.IsNullOrEmpty(bodyId) && string.Equals(existing.BodyId, bodyId, System.StringComparison.OrdinalIgnoreCase)))
+                {
+                    _planetCloudLayers.RemoveAt(i);
+                }
+            }
+
+            float surfaceSpin = body != null ? body.SpinDegPerSec : PlanetOrbitalPhysicsCatalog.EarthReferenceVisualSpinDegPerSec;
+            float cloudSpin;
+            if (body != null)
+            {
+                float mult = Mathf.Max(1.05f, body.CloudDifferentialMultiplier > 0f ? body.CloudDifferentialMultiplier : 1.22f);
+                cloudSpin = Mathf.Abs(body.CloudSpinDegPerSec) > 0.0001f
+                    ? body.CloudSpinDegPerSec
+                    : PlanetOrbitalPhysicsCatalog.ComputeCloudSpinDegPerSec(surfaceSpin, mult);
+                if (Mathf.Abs(surfaceSpin) > 0.0001f &&
+                    (Mathf.Sign(cloudSpin) != Mathf.Sign(surfaceSpin) || Mathf.Abs(cloudSpin) <= Mathf.Abs(surfaceSpin)))
+                {
+                    cloudSpin = PlanetOrbitalPhysicsCatalog.ComputeCloudSpinDegPerSec(surfaceSpin, mult);
+                }
+            }
+            else
+            {
+                cloudSpin = PlanetOrbitalPhysicsCatalog.ComputeCloudSpinDegPerSec(surfaceSpin, 1.22f);
+            }
+
+            _planetCloudLayers.Add(new PlanetCloudLayerEntry
+            {
+                Layer = layer,
+                BodyId = bodyId,
+                SurfaceSpinDegPerSec = surfaceSpin,
+                CloudSpinDegPerSec = cloudSpin
+            });
+        }
 
         private struct SpacePlanetVisualProfile
         {
@@ -136,7 +212,9 @@ namespace PlanetDiscover.Presentation
         private GameObject ReplaceWithSmoothPlanetSphere(GameObject meshObj, Transform pivot, CelestialBodyPhysicsState body, Material sourceMat, int idx, bool isCosmosGlb)
         {
             var surfaceMat = BuildSmoothPlanetSurfaceMaterial(sourceMat, body, idx, isCosmosGlb);
-            var sphere = CreateMeshVisualObject($"PlanetSurface_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), surfaceMat);
+            Transform tiltRoot = GetOrCreatePlanetAxialTiltRoot(pivot, body);
+            Transform surfaceParent = tiltRoot != null ? tiltRoot : pivot;
+            var sphere = CreateMeshVisualObject($"PlanetSurface_{body.BodyId}", surfaceParent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), surfaceMat);
             sphere.transform.localPosition = Vector3.zero;
             sphere.transform.localRotation = Quaternion.identity;
             sphere.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
@@ -159,6 +237,7 @@ namespace PlanetDiscover.Presentation
             if (albedo == null) return sourceMat;
 
             var profile = GetSpacePlanetVisualProfile(idx, body.GravityClass);
+            float cloudSpeed = profile.CloudSpeed * (body.IsRetrograde ? -1f : 1f);
             var mat = new Material(_realisticPlanetShader) { name = $"Mat_PlanetSurface_{body.BodyId}" };
             mat.SetTexture("_BaseMap", albedo);
             if (sourceMat != null && sourceMat.HasProperty("_BumpMap"))
@@ -179,7 +258,8 @@ namespace PlanetDiscover.Presentation
             mat.SetFloat("_NightOnlyEmission", profile.NightOnlyEmission);
             mat.SetColor("_CloudTint", profile.CloudTint);
             mat.SetFloat("_CloudOpacity", profile.SurfaceCloudShadowOpacity);
-            mat.SetFloat("_CloudSpeed", profile.CloudSpeed);
+            // PD_RealisticPlanet.shader já aplica * 0.08 em _CloudSpeed; passar o valor sem pré-escala.
+            mat.SetFloat("_CloudSpeed", cloudSpeed);
             mat.SetFloat("_SmoothnessScale", profile.SmoothnessScale);
             mat.SetFloat("_Metallic", profile.Metallic);
             mat.SetFloat("_Saturation", profile.Saturation);
@@ -196,6 +276,15 @@ namespace PlanetDiscover.Presentation
         private void BuildPlanetCloudAndAtmosphereLayers(Transform pivot, Transform surface, CelestialBodyPhysicsState body, int idx, bool isCosmosGlb)
         {
             var profile = GetSpacePlanetVisualProfile(idx, body.GravityClass);
+            Transform tiltRoot = GetOrCreatePlanetAxialTiltRoot(pivot, body);
+            Transform layerParent = tiltRoot != null ? tiltRoot : pivot;
+            if (surface != null && surface != tiltRoot && surface != pivot && surface.parent != layerParent)
+            {
+                surface.SetParent(layerParent, false);
+            }
+
+            float cloudShear = profile.CloudSpeed * 0.08f * (body.IsRetrograde ? -1f : 1f);
+            float ambient = PlanetVisualRules.AmbientFor(body.BodyId);
 
             if (_cloudLayerShader == null)
                 _cloudLayerShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetCloudLayer")
@@ -207,17 +296,19 @@ namespace PlanetDiscover.Presentation
                 cmat.SetTexture("_CloudMap", _cloudsTex);
                 cmat.SetColor("_CloudTint", profile.CloudTint);
                 cmat.SetFloat("_Opacity", profile.CloudLayerOpacity);
-                cmat.SetFloat("_Speed", profile.CloudSpeed * 0.45f);
+                cmat.SetFloat("_Speed", cloudShear);
+                cmat.SetFloat("_Ambient", ambient);
                 cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
                 _spaceWorldOwnedMats.Add(cmat);
 
-                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
+                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{body.BodyId}", layerParent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
                 clouds.transform.localPosition = Vector3.zero;
+                clouds.transform.localRotation = Quaternion.identity;
                 clouds.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetCloudLayerScale);
                 clouds.layer = pivot.gameObject.layer;
                 clouds.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
-                _planetCloudLayers.Add(clouds.transform);
+                RegisterPlanetCloudLayer(clouds.transform, body);
             }
 
             if (_atmosphereShader != null)
@@ -230,21 +321,27 @@ namespace PlanetDiscover.Presentation
                 amat.renderQueue = (int)RenderQueue.Transparent + 8;
                 _spaceWorldOwnedMats.Add(amat);
 
-                var atmo = CreateMeshVisualObject($"PlanetAtmosphereHalo_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
+                var atmo = CreateMeshVisualObject($"PlanetAtmosphereHalo_{body.BodyId}", layerParent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
                 atmo.transform.localPosition = Vector3.zero;
+                atmo.transform.localRotation = Quaternion.identity;
                 atmo.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetAtmosphereLayerScale);
                 atmo.layer = pivot.gameObject.layer;
                 atmo.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
             }
         }
 
-        /// <summary>Nuvens giram um pouco mais rápido que a superfície (deriva atmosférica).</summary>
+        /// <summary>Nuvens giram de forma diferencial (sempre mais rápido que a superfície, no mesmo sentido e eixo inclinado).</summary>
         private void TickPlanetCloudLayers(float dt)
         {
-            for (int i = 0; i < _planetCloudLayers.Count; i++)
+            for (int i = _planetCloudLayers.Count - 1; i >= 0; i--)
             {
-                var t = _planetCloudLayers[i];
-                if (t != null) t.Rotate(Vector3.up, 3.8f * dt, Space.Self);
+                var entry = _planetCloudLayers[i];
+                if (entry.Layer == null)
+                {
+                    _planetCloudLayers.RemoveAt(i);
+                    continue;
+                }
+                entry.Layer.Rotate(Vector3.up, entry.CloudSpinDegPerSec * dt, Space.Self);
             }
         }
 
@@ -261,8 +358,16 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Presentation.AureaNexo.AureaNexoAssetSlotLoader hubLoader)
         {
             float surfaceR = Mathf.Max(40f, hub.SurfaceRadius);
+            Transform tiltRoot = GetOrCreatePlanetAxialTiltRoot(pivot, hub);
+            Transform layerParent = tiltRoot != null ? tiltRoot : pivot;
+            var hubCloudTint = new Color(0.92f, 0.96f, 1.00f, 1f);
+            const float hubCloudSpeed = 0.012f;
+            float hubCloudSpeedSigned = hubCloudSpeed * (hub.IsRetrograde ? -1f : 1f);
+            float hubCloudShear = hubCloudSpeedSigned * 0.08f;
+            float hubAmbient = PlanetVisualRules.AmbientFor(hub.BodyId);
+
             var spinGroup = new GameObject("PlanetaConfederadoGalactico_SpinGroup");
-            spinGroup.transform.SetParent(pivot, false);
+            spinGroup.transform.SetParent(layerParent, false);
             spinGroup.transform.localPosition = Vector3.zero;
             spinGroup.transform.localRotation = Quaternion.identity;
 
@@ -294,7 +399,10 @@ namespace PlanetDiscover.Presentation
                 surfaceMat.SetColor("_EmissionColor", new Color(1.00f, 0.94f, 0.80f, 1f));
                 surfaceMat.SetFloat("_EmissionStrength", 2.15f);
                 surfaceMat.SetFloat("_NightOnlyEmission", 0.58f);
+                surfaceMat.SetColor("_CloudTint", hubCloudTint);
                 surfaceMat.SetFloat("_CloudOpacity", 0.08f);
+                // PD_RealisticPlanet.shader já aplica * 0.08 em _CloudSpeed; passar o valor sem pré-escala.
+                surfaceMat.SetFloat("_CloudSpeed", hubCloudSpeedSigned);
                 surfaceMat.SetFloat("_SmoothnessScale", 0.95f);
                 surfaceMat.SetFloat("_Metallic", 0.14f);
                 surfaceMat.SetFloat("_Saturation", 1.12f);
@@ -302,7 +410,7 @@ namespace PlanetDiscover.Presentation
                 surfaceMat.SetColor("_AtmosphereColor", new Color(0.28f, 0.82f, 1.00f, 1f));
                 surfaceMat.SetFloat("_AtmospherePower", 3.1f);
                 surfaceMat.SetFloat("_AtmosphereIntensity", 0.72f);
-                surfaceMat.SetFloat("_AmbientSpace", PlanetVisualRules.AmbientFor(hub.BodyId));
+                surfaceMat.SetFloat("_AmbientSpace", hubAmbient);
                 surfaceMat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
             }
             else
@@ -359,24 +467,28 @@ namespace PlanetDiscover.Presentation
             {
                 var cmat = new Material(_cloudLayerShader) { name = "Mat_PlanetaConfederado_Clouds" };
                 cmat.SetTexture("_CloudMap", _cloudsTex);
+                cmat.SetColor("_CloudTint", hubCloudTint);
                 cmat.SetFloat("_Opacity", 0.36f);
+                cmat.SetFloat("_Speed", hubCloudShear);
+                cmat.SetFloat("_Ambient", hubAmbient);
                 cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
                 _spaceWorldOwnedMats.Add(cmat);
 
-                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{hub.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
+                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{hub.BodyId}", layerParent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
                 clouds.transform.localPosition = Vector3.zero;
+                clouds.transform.localRotation = Quaternion.identity;
                 clouds.transform.localScale = Vector3.one * (surfaceR * 2f * 1.032f);
                 clouds.layer = pivot.gameObject.layer;
                 clouds.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
-                _planetCloudLayers.Add(clouds.transform);
+                RegisterPlanetCloudLayer(clouds.transform, hub);
             }
 
             // 5. Atmosfera AAA Dupla Camada: Halo Rayleigh Azul-Ciano + Corona Dourada Imperial
             if (_atmosphereShader != null)
             {
                 BuildConfederatedAtmosphereShell(
-                    pivot,
+                    layerParent,
                     $"PlanetAtmosphereInner_{hub.BodyId}",
                     surfaceR * 2f * 1.064f,
                     new Color(0.24f, 0.80f, 1.00f, 1.0f),
@@ -384,7 +496,7 @@ namespace PlanetDiscover.Presentation
                     intensity: 1.28f,
                     queueOffset: 8);
                 BuildConfederatedAtmosphereShell(
-                    pivot,
+                    layerParent,
                     $"PlanetAtmosphereCoronaGold_{hub.BodyId}",
                     surfaceR * 2f * 1.105f,
                     new Color(1.00f, 0.82f, 0.38f, 0.82f),
@@ -433,7 +545,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private void BuildConfederatedAtmosphereShell(
-            Transform pivot,
+            Transform parent,
             string name,
             float diameter,
             Color color,
@@ -449,10 +561,11 @@ namespace PlanetDiscover.Presentation
             amat.renderQueue = (int)RenderQueue.Transparent + queueOffset;
             _spaceWorldOwnedMats.Add(amat);
 
-            var atmo = CreateMeshVisualObject(name, pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
+            var atmo = CreateMeshVisualObject(name, parent, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
             atmo.transform.localPosition = Vector3.zero;
+            atmo.transform.localRotation = Quaternion.identity;
             atmo.transform.localScale = Vector3.one * diameter;
-            atmo.layer = pivot.gameObject.layer;
+            atmo.layer = parent.gameObject.layer;
             atmo.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
         }
 

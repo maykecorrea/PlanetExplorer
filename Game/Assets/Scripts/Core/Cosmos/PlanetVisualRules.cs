@@ -12,11 +12,13 @@ namespace PlanetDiscover.Core.Cosmos
     {
         public const float MinRadiusRatio = 0.5f;
         public const float MaxRadiusRatio = 1.6f;
-        public const float DefaultAmbient = 0.32f;
-        /// <summary>Terra Nova é o planeta-base e fica perto do Sol: o lado noturno nunca pode sumir contra o espaço.</summary>
-        public const float TerraNovaAmbient = 0.46f;
-        /// <summary>Planeta Confederado Galáctico (Áurea-Nexo): capital ecumenópole iluminada com visibilidade orbital premium.</summary>
-        public const float ConfederatedPlanetAmbient = 0.42f;
+        public const float MinAmbient = 0.08f;
+        public const float MaxAmbient = 0.24f;
+        public const float DefaultAmbient = 0.10f;
+        /// <summary>Terra Nova é o planeta-base e fica perto do Sol: sutil luz estelar no lado noturno preservando o terminador dia/noite.</summary>
+        public const float TerraNovaAmbient = 0.22f;
+        /// <summary>Planeta Confederado Galáctico (Áurea-Nexo): capital ecumenópole iluminada com terminador nítido em órbita.</summary>
+        public const float ConfederatedPlanetAmbient = 0.18f;
 
         /// <summary>Raio medido (bounds do renderer) próximo o bastante do raio físico do corpo.</summary>
         public static bool IsRenderedRadiusSane(float measuredRadius, float targetRadius)
@@ -35,10 +37,13 @@ namespace PlanetDiscover.Core.Cosmos
 
         public static float AmbientFor(string bodyId)
         {
-            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(bodyId)) return TerraNovaAmbient;
-            if (string.Equals(bodyId, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, System.StringComparison.OrdinalIgnoreCase))
-                return ConfederatedPlanetAmbient;
-            return DefaultAmbient;
+            float ambient;
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(bodyId)) ambient = TerraNovaAmbient;
+            else if (string.Equals(bodyId, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, System.StringComparison.OrdinalIgnoreCase))
+                ambient = ConfederatedPlanetAmbient;
+            else
+                ambient = DefaultAmbient;
+            return ambient < MinAmbient ? MinAmbient : (ambient > MaxAmbient ? MaxAmbient : ambient);
         }
     }
 }
