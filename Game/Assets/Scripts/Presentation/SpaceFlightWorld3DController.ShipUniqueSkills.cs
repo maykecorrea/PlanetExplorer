@@ -1734,11 +1734,13 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void SpawnUniqueRingWaveVfx(Vector3 centerW, Color col, float startRad, float endRad, float duration)
+        private void SpawnUniqueRingWaveVfx(Vector3 centerW, Color col, float startRad, float endRad, float duration, bool allowLargeBossRadius = false)
         {
             if (_worldRoot == null) return;
-            float clampedStart = Mathf.Clamp(startRad, 0.6f, 8.0f);
-            float clampedEnd = Mathf.Clamp(endRad, 1.8f, 18.0f);
+            float maxStart = allowLargeBossRadius ? 95.0f : 8.0f;
+            float maxEnd = allowLargeBossRadius ? 95.0f : 18.0f;
+            float clampedStart = Mathf.Clamp(startRad, 0.6f, maxStart);
+            float clampedEnd = Mathf.Clamp(endRad, 1.8f, maxEnd);
             var node = new ActiveUniqueSkillVfxNode
             {
                 Root = new GameObject("UniqueSkillRingVfx"),
@@ -2137,14 +2139,14 @@ namespace PlanetDiscover.Presentation
                 ? new[]
                 {
                     "Universal Render Pipeline/Particles/Unlit",
-                    "Sprites/Default",
-                    "Universal Render Pipeline/Unlit"
+                    "Universal Render Pipeline/Unlit",
+                    "PlanetDiscover/VFX/ShockwaveRing"
                 }
                 : new[]
                 {
                     "Universal Render Pipeline/Unlit",
                     "Universal Render Pipeline/Particles/Unlit",
-                    "Sprites/Default"
+                    "PlanetDiscover/VFX/ShockwaveRing"
                 };
 
             for (int i = 0; i < candidates.Length; i++)

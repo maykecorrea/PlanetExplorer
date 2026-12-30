@@ -1,0 +1,342 @@
+/* =========================================================================
+ * SPACE ENEMY SHIP SKILL & RWR THREAT LOCK OVERLAY (NEXT-GEN UI TOOLKIT)
+ * - Zero bloated bitmaps: procedural Painter2D chassis, ticks, chevrons & rings
+ * - Zero clickable buttons: autonomous AI boss ship telemetry only
+ * - Responsive for 1280x720 and 1920x1080 below SpaceOrbitalBossBar
+ * - Shielded against .pd-root Label specificity
+ * ========================================================================= */
+
+#SpaceEnemyShipSkillUxRoot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+.esx-top-stack {
+    position: absolute;
+    top: 96px;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    transform-origin: center top;
+}
+
+/* ---- Boss Ship Tactical Castbar Container ---- */
+.esx-cast-card {
+    position: relative;
+    width: 492px;
+    max-width: 90%;
+    height: 62px;
+    padding-left: 14px;
+    padding-right: 16px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    flex-direction: row;
+    align-items: center;
+    overflow: visible;
+    opacity: 0;
+    transform-origin: center top;
+}
+
+.esx-cast-card--visible {
+    opacity: 1;
+}
+
+.esx-cast-vector-bg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+/* Pulsing Danger Radial Ring Gauge (left side of castbar) */
+.esx-radial-gauge {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    margin-right: 12px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.esx-radial-canvas {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.esx-radial-chevron-mask {
+    width: 22px;
+    height: 22px;
+    -unity-background-scale-mode: scale-to-fit;
+    flex-shrink: 0;
+}
+
+.esx-cast-body {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    height: 44px;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+
+.esx-cast-header {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    height: 20px;
+    margin-bottom: 2px;
+}
+
+#SpaceEnemyShipSkillUxRoot Label.esx-cast-kicker {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #080C14;
+    background-color: #FFD36B;
+    border-radius: 2px;
+    padding: 1px 6px;
+    margin: 0 8px 0 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+#SpaceEnemyShipSkillUxRoot Label.esx-cast-kicker--urgent {
+    background-color: #FF3B5C;
+    color: #FFF6F8;
+}
+
+#SpaceEnemyShipSkillUxRoot Label.esx-cast-title {
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: #F4FBFF;
+    min-width: 0;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0 8px 0 0;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.96);
+}
+
+#SpaceEnemyShipSkillUxRoot Label.esx-cast-timer {
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: #FFE4A0;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+    -unity-text-align: middle-right;
+    text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.98);
+}
+
+#SpaceEnemyShipSkillUxRoot Label.esx-cast-timer--urgent {
+    color: #FFD2D8;
+}
+
+/* Spacer reserved for the procedural Painter2D chamfered progress bar */
+.esx-cast-track-slot {
+    height: 18px;
+    flex-shrink: 0;
+}
+
+/* ---- AI RWR Threat Lock Strip ---- */
+.esx-rwr-row {
+    margin-top: 7px;
+    max-width: 90%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform-origin: center top;
+}
+
+.esx-rwr-row--visible {
+    opacity: 1;
+}
+
+.esx-rwr-flank-chevron {
+    width: 24px;
+    height: 24px;
+    -unity-background-scale-mode: scale-to-fit;
+    flex-shrink: 0;
+    margin-left: 4px;
+    margin-right: 4px;
+}
+
+.esx-rwr-flank-chevron--right {
+    scale: -1 1;
+}
+
+.esx-rwr-pill {
+    position: relative;
+    min-width: 236px;
+    max-width: 440px;
+    min-height: 32px;
+    padding: 4px 14px 4px 8px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+
+.esx-rwr-vector-bg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.esx-rwr-icon-host {
+    position: relative;
+    width: 26px;
+    height: 26px;
+    margin-right: 8px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.esx-rwr-ring-canvas {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.esx-rwr-chevron-mask {
+    width: 16px;
+    height: 16px;
+    -unity-background-scale-mode: scale-to-fit;
+    flex-shrink: 0;
+}
+
+#SpaceEnemyShipSkillUxRoot Label.esx-rwr-tag {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #08090E;
+    background-color: #FF3B5C;
+    border-radius: 2px;
+    padding: 1px 5px;
+    margin: 0 7px 0 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+#SpaceEnemyShipSkillUxRoot Label.esx-rwr-label {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: #FFF0F2;
+    min-width: 0;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.98);
+}
+
+/* ---- Compact Responsive Mode (1280x720 unscaled / narrow viewports) ---- */
+.esx-compact .esx-cast-card {
+    width: 424px;
+    height: 54px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.esx-compact .esx-radial-gauge {
+    width: 38px;
+    height: 38px;
+    margin-right: 10px;
+}
+
+.esx-compact .esx-radial-chevron-mask {
+    width: 19px;
+    height: 19px;
+}
+
+.esx-compact .esx-cast-body {
+    height: 38px;
+}
+
+.esx-compact .esx-cast-header {
+    height: 17px;
+}
+
+#SpaceEnemyShipSkillUxRoot.esx-compact Label.esx-cast-kicker {
+    font-size: 8px;
+    padding: 0px 5px;
+    margin-right: 6px;
+}
+
+#SpaceEnemyShipSkillUxRoot.esx-compact Label.esx-cast-title {
+    font-size: 11px;
+    margin-right: 6px;
+}
+
+#SpaceEnemyShipSkillUxRoot.esx-compact Label.esx-cast-timer {
+    font-size: 11px;
+}
+
+.esx-compact .esx-cast-track-slot {
+    height: 16px;
+}
+
+.esx-compact .esx-rwr-row {
+    margin-top: 5px;
+}
+
+.esx-compact .esx-rwr-flank-chevron {
+    width: 20px;
+    height: 20px;
+}
+
+.esx-compact .esx-rwr-pill {
+    min-width: 208px;
+    max-width: 380px;
+    min-height: 28px;
+    padding: 3px 12px 3px 7px;
+}
+
+.esx-compact .esx-rwr-icon-host {
+    width: 22px;
+    height: 22px;
+    margin-right: 6px;
+}
+
+.esx-compact .esx-rwr-chevron-mask {
+    width: 14px;
+    height: 14px;
+}
+
+#SpaceEnemyShipSkillUxRoot.esx-compact Label.esx-rwr-tag {
+    font-size: 8px;
+    padding: 0px 4px;
+    margin-right: 5px;
+}
+
+#SpaceEnemyShipSkillUxRoot.esx-compact Label.esx-rwr-label {
+    font-size: 10px;
+}

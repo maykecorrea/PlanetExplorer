@@ -38,6 +38,9 @@ namespace PlanetDiscover.Presentation
         private const float FleetExplosionSfxCooldownSeconds = 0.16f;
         private const float FleetExplosionBossSfxCooldownSeconds = 0.08f;
         private const float FleetExplosionMaxAudibleDistanceMeters = 1600f;
+        private const float FleetSkillPlayerDamageMult = 0.28f;
+        private const float FleetSkillShieldDrainMult = 0.40f;
+        private const float FleetSkillMothershipDamageMult = 0.90f;
         private const string FleetExplosionNormalSfxResource = "Audio/SFX/skills/sfx_skills_impact_cosmic_01";
         private const string FleetExplosionBossSfxResource = "Audio/SFX/boss/sfx_boss_crab_orb_explode_01";
 
@@ -61,6 +64,11 @@ namespace PlanetDiscover.Presentation
             public float ExternalVolleyCooldown;
             public float VisualRadius;
             public MotherShipThrusterVfxController ArkThrusters;
+            public List<ShipThrusterVfxRig> HostileThrusters;
+            public List<TrailRenderer> HostileTrails;
+            public EnemyShipSkillDef ActiveTelegraphSkill;
+            public string ActiveTelegraphSkillId;
+            public int SkillCycleIndex;
             public List<Material> OwnedMaterials;
             public GameObject DamageVfxRoot;
             public ParticleSystem DamageSmokePs;
@@ -77,6 +85,7 @@ namespace PlanetDiscover.Presentation
         private Mesh _fleetLaserUnitMesh;
         private Material _alliedFleetLaserMat;
         private Material _hostileFleetLaserMat;
+        private Material _hostileFleetTrailMat;
         private AudioSource _fleetExplosionAudioSrc;
         private AudioClip _fleetExplosionNormalClip;
         private AudioClip _fleetExplosionBossClip;
@@ -339,6 +348,9 @@ namespace PlanetDiscover.Presentation
                 OwnedMaterials = slotMaterials
             };
 
+            if (faction == SpaceFleetFaction.HostileArchon && fitted != null)
+                AttachHostileArchonPropulsionVfx(shipGo, fitted, def, visualRadius, isBoss, meta);
+
             while (_fleetShipObjects.Count < agentIdx)
                 _fleetShipObjects.Add(null);
             while (_fleetShipMetas.Count < agentIdx)
@@ -369,6 +381,9 @@ namespace PlanetDiscover.Presentation
             if (oldMeta != null)
             {
                 DisposeFleetShipDamageVfx(oldMeta);
+                ClearHostilePropulsionVfx(oldMeta);
+                oldMeta.ActiveTelegraphSkill = null;
+                oldMeta.ActiveTelegraphSkillId = null;
                 oldMeta.ArkThrusters?.DisposeRuntimeResources();
                 oldMeta.ArkThrusters = null;
                 if (oldMeta.OwnedMaterials != null)
@@ -813,9 +828,18 @@ namespace PlanetDiscover.Presentation
                     NotifyHostileInvalidated(SpaceMissileTargetKind.FleetHostile, index, BuildFleetAimId(index, meta));
                     RemoveMothershipFleetThreat(index);
                     DisposeFleetShipDamageVfx(meta);
+                    ClearHostilePropulsionVfx(meta);
+                    if (meta != null)
+                    {
+                        meta.ActiveTelegraphSkill = null;
+                        meta.ActiveTelegraphSkillId = null;
+                    }
                     if (index < _fleetShipObjects.Count && _fleetShipObjects[index] != null)
+                    {
+                        CancelEnemyShipTelegraphsForCaster(_fleetShipObjects[index].transform);
                         _fleetShipObjects[index].SetActive(false);
-                    SpawnSpaceExplosion(wp, scale: isBoss ? 3.2f : (shipClass == SpaceFleetShipClass.SiegeCruiser ? 1.65f : 1.35f), isBossExplosion: isBoss);
+                    }
+                    SpawnFleetShipDeathExplosion(wp, meta, SpaceFleetFaction.HostileArchon, shipClass, isBoss);
                     PlayFleetExplosionSfx(wp, isBoss, shipClass);
                     if (isPlayerCredit)
                     {
@@ -1130,8 +1154,15 @@ namespace PlanetDiscover.Presentation
                         Vector3 boomWorld = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
                         RemoveMothershipFleetThreat(i);
                         DisposeFleetShipDamageVfx(meta);
+                        ClearHostilePropulsionVfx(meta);
+                        if (meta != null)
+                        {
+                            meta.ActiveTelegraphSkill = null;
+                            meta.ActiveTelegraphSkillId = null;
+                        }
+                        CancelEnemyShipTelegraphsForCaster(go.transform);
                         NotifyHostileInvalidated(SpaceMissileTargetKind.FleetHostile, i, BuildFleetAimId(i, meta));
-                        SpawnSpaceExplosion(boomWorld, scale: isBoss ? 3.2f : (shipClass == SpaceFleetShipClass.SiegeCruiser ? 1.65f : 0.90f), isBossExplosion: isBoss);
+                        SpawnFleetShipDeathExplosion(boomWorld, meta, agents[i].Faction, shipClass, isBoss);
                         PlayFleetExplosionSfx(boomWorld, isBoss, shipClass);
                         if (_lockedFleetHostileIndex == i) _lockedFleetHostileIndex = -1;
                         if (agents[i].Faction == SpaceFleetFaction.HostileArchon)
@@ -1156,15 +1187,15 @@ namespace PlanetDiscover.Presentation
                 if (fwd.sqrMagnitude > 0.001f)
                     go.transform.localRotation = Quaternion.LookRotation(fwd, Vector3.up);
 
-                // Habilidades especiais autônomas das naves da frota (visual sempre ativo; dano/cura bloqueados em showcaseBattle)
+                // Habilidades especiais autônomas aliadas e propulsão volumétrica (skills hostis vêm de LastStepSkillEvents!)
                 if (i < _fleetShipMetas.Count && _fleetShipMetas[i] != null)
                 {
                     var meta = _fleetShipMetas[i];
+                    float fleetClock = PhysicsWorld != null ? PhysicsWorld.SimulationClockSeconds : Time.time;
                     UpdateFleetShipDamageVfx(go, meta, in a);
 
                     if (meta.ArkThrusters != null)
                     {
-                        float arkClock = PhysicsWorld != null ? PhysicsWorld.SimulationClockSeconds : Time.time;
                         meta.ArkThrusters.ApplyReactorAndThreatState(
                             driveMode: meta.IsBoss ? 2 : 1,
                             thrusterPips: meta.IsBoss ? 6 : MotherShipThrusterVfxController.NeutralThrusterPips,
@@ -1172,42 +1203,48 @@ namespace PlanetDiscover.Presentation
                             fuelDepleted: false,
                             hasActiveThreat: AliveHostileFleetCount > 0 && a.Faction == SpaceFleetFaction.AlliedAnu,
                             dt: dt,
-                            clockSeconds: arkClock);
+                            clockSeconds: fleetClock);
                     }
 
-                    meta.SpecialSkillTimer -= dt;
-                    if (meta.SpecialSkillTimer <= 0f)
+                    if (meta.HostileThrusters != null && meta.HostileThrusters.Count > 0)
                     {
-                        meta.SpecialSkillTimer = meta.IsBoss ? 9.5f : 13.0f;
-                        if (a.Faction == SpaceFleetFaction.AlliedAnu && (meta.ShipCatalogId == "ship_anu_astrolabe_frigate" || meta.ShipCatalogId == "ship_anu_ark_planetary"))
+                        UpdateHostileArchonPropulsionVfx(meta, in a, worldPos, fleetClock);
+                    }
+
+                    if (a.Faction == SpaceFleetFaction.AlliedAnu)
+                    {
+                        meta.SpecialSkillTimer -= dt;
+                        if (meta.SpecialSkillTimer <= 0f)
                         {
-                            if (!showcaseBattle)
+                            meta.SpecialSkillTimer = meta.IsBoss ? 9.5f : 13.0f;
+                            if (meta.ShipCatalogId == "ship_anu_astrolabe_frigate" || meta.ShipCatalogId == "ship_anu_ark_planetary")
                             {
-                                _fleetEngine.HealAllAllies(0.08f);
-                                if (!_isSpaceShipDead)
-                                    CombatState.CurrentShieldHp = Mathf.Min(CurrentStats.MaxShieldHp, CombatState.CurrentShieldHp + CurrentStats.MaxShieldHp * 0.07f);
+                                if (!showcaseBattle)
+                                {
+                                    _fleetEngine.HealAllAllies(0.08f);
+                                    if (!_isSpaceShipDead)
+                                        CombatState.CurrentShieldHp = Mathf.Min(CurrentStats.MaxShieldHp, CombatState.CurrentShieldHp + CurrentStats.MaxShieldHp * 0.07f);
+                                }
+                                SpawnUniqueRingWaveVfx(worldPos, new Color(0.24f, 0.94f, 0.98f), 4f, 38f, 0.95f, allowLargeBossRadius: true);
                             }
-                            SpawnUniqueRingWaveVfx(worldPos, new Color(0.24f, 0.94f, 0.98f), 4f, 38f, 0.95f);
-                        }
-                        else if (a.Faction == SpaceFleetFaction.AlliedAnu
-                                 && meta.ShipCatalogId == "ship_anu_railgun_destroyer"
-                                 && a.AssignedTargetIndex >= 0
-                                 && a.AssignedTargetIndex < agentCount
-                                 && agents[a.AssignedTargetIndex].Alive == 1
-                                 && agents[a.AssignedTargetIndex].Faction == SpaceFleetFaction.HostileArchon)
-                        {
-                            Vector3 tgtW = SpaceOriginOffset + new Vector3(agents[a.AssignedTargetIndex].Position.X, agents[a.AssignedTargetIndex].Position.Y, agents[a.AssignedTargetIndex].Position.Z);
-                            SpawnUniqueBeamVfx(worldPos, tgtW, new Color(0.32f, 0.92f, 1.00f), new Color(1.00f, 0.84f, 0.30f), 1.35f, 0.55f);
-                            if (!showcaseBattle)
-                                DamageSingleHostileFleetAgent(a.AssignedTargetIndex, a.WeaponDamage * 2.2f, isCrit: false, fromPlayer: false);
-                        }
-                        else if (meta.IsBoss && a.Faction == SpaceFleetFaction.HostileArchon)
-                        {
-                            SpawnUniqueRingWaveVfx(worldPos, new Color(0.95f, 0.20f, 0.62f), 8f, 65f, 1.15f);
+                            else if (meta.ShipCatalogId == "ship_anu_railgun_destroyer"
+                                     && a.AssignedTargetIndex >= 0
+                                     && a.AssignedTargetIndex < agentCount
+                                     && agents[a.AssignedTargetIndex].Alive == 1
+                                     && agents[a.AssignedTargetIndex].Faction == SpaceFleetFaction.HostileArchon)
+                            {
+                                Vector3 tgtW = SpaceOriginOffset + new Vector3(agents[a.AssignedTargetIndex].Position.X, agents[a.AssignedTargetIndex].Position.Y, agents[a.AssignedTargetIndex].Position.Z);
+                                SpawnUniqueBeamVfx(worldPos, tgtW, new Color(0.32f, 0.92f, 1.00f), new Color(1.00f, 0.84f, 0.30f), 1.35f, 0.55f);
+                                if (!showcaseBattle)
+                                    DamageSingleHostileFleetAgent(a.AssignedTargetIndex, a.WeaponDamage * 2.2f, isCrit: false, fromPlayer: false);
+                            }
                         }
                     }
                 }
             }
+
+            // 2b. Consome habilidades reais telegrafadas e liberadas pela Armada Arconte (SpaceFleetSimulationEngine.LastStepSkillEvents)
+            ConsumeHostileFleetSkillEvents(shipLocal, isMsDefense, showcaseBattle, invuln, agentCount);
 
             // 3. Processa disparos da frota -> ring-buffer GPU-Instanced + dano real [R] -> [F1] + defesa/retaliação da Nave-Mãe
             for (int s = 0; s < shotCount; s++)
@@ -1271,8 +1308,8 @@ namespace PlanetDiscover.Presentation
                         if (_mothershipImpactVfxCooldown <= 0f)
                         {
                             _mothershipImpactVfxCooldown = 0.28f;
-                            SpawnUniqueRingWaveVfx(endW, new Color(1.00f, 0.28f, 0.48f), 4f, 24f, 0.36f);
-                            SpawnUniqueRingWaveVfx(endW, new Color(0.28f, 0.94f, 1.00f), 6f, 20f, 0.30f);
+                            SpawnUniqueRingWaveVfx(endW, new Color(1.00f, 0.28f, 0.48f), 4f, 24f, 0.36f, allowLargeBossRadius: true);
+                            SpawnUniqueRingWaveVfx(endW, new Color(0.28f, 0.94f, 1.00f), 6f, 20f, 0.30f, allowLargeBossRadius: true);
                             NotifyMothershipShieldHitSfx(endW);
                         }
                     }
@@ -1286,8 +1323,9 @@ namespace PlanetDiscover.Presentation
                         float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
                         float incoming = Mathf.Max(1.2f, shot.Damage * 0.16f * dmgReduction);
                         bool emergency = CombatState.ApplyIncomingDamage(incoming, CurrentStats, out _);
-                        NotifyShieldImpactPulse(0.32f, heavyImpact: false);
                         Vector3 playerW = SpaceOriginOffset + new Vector3(shipLocal.X, shipLocal.Y, shipLocal.Z);
+                        Vector3 hitWorldPos = (endW - playerW).sqrMagnitude > 0.25f ? endW : startW;
+                        NotifyShieldImpactPulse(0.32f, heavyImpact: false, hitWorldPos: hitWorldPos);
                         if (ActiveUniqueSkills.ThornsShieldActive
                             && shot.Faction == SpaceFleetFaction.HostileArchon
                             && shot.AttackerAgentIndex >= 0
@@ -1317,6 +1355,9 @@ namespace PlanetDiscover.Presentation
 
             // 4. Desenha todos os feixes de frota em 2 draw calls GPU-Instanced (0 GameObjects!)
             RenderInstancedFleetLasers(dt);
+
+            // 5. Atualiza VFX Next-Gen pooled de habilidades de naves inimigas (telégrafos, feixes e explosões volumétricas)
+            TickEnemyShipSkillVfx(dt);
         }
 
         private bool TryGetLiveAct5ArkLocalPosAndRadius(out Vector3 arkLocalPos, out float arkVisualRadius)
@@ -1911,6 +1952,541 @@ namespace PlanetDiscover.Presentation
             meta.DamageVfxActive = false;
         }
 
+        private static void ResolveHostileArchonThrusterColors(string shipCatalogId, bool isBoss, out Color primary, out Color overdrive)
+        {
+            if (string.Equals(shipCatalogId, "ship_archon_world_eater", StringComparison.OrdinalIgnoreCase))
+            {
+                primary = new Color(1.00f, 0.14f, 0.44f);
+                overdrive = new Color(0.84f, 0.22f, 1.00f);
+            }
+            else if (string.Equals(shipCatalogId, "ship_archon_singularity_leviathan", StringComparison.OrdinalIgnoreCase))
+            {
+                primary = new Color(0.82f, 0.16f, 1.00f);
+                overdrive = new Color(1.00f, 0.20f, 0.50f);
+            }
+            else if (string.Equals(shipCatalogId, "ship_archon_siege_dreadnought", StringComparison.OrdinalIgnoreCase))
+            {
+                primary = new Color(1.00f, 0.18f, 0.34f);
+                overdrive = new Color(0.92f, 0.18f, 0.96f);
+            }
+            else if (string.Equals(shipCatalogId, "ship_archon_lightning_lance", StringComparison.OrdinalIgnoreCase))
+            {
+                primary = new Color(0.88f, 0.20f, 0.98f);
+                overdrive = new Color(1.00f, 0.24f, 0.54f);
+            }
+            else if (string.Equals(shipCatalogId, "ship_archon_void_scythe", StringComparison.OrdinalIgnoreCase))
+            {
+                primary = new Color(0.74f, 0.20f, 1.00f);
+                overdrive = new Color(1.00f, 0.22f, 0.52f);
+            }
+            else if (isBoss)
+            {
+                primary = new Color(1.00f, 0.14f, 0.48f);
+                overdrive = new Color(0.82f, 0.22f, 1.00f);
+            }
+            else
+            {
+                primary = new Color(0.96f, 0.18f, 0.38f);
+                overdrive = new Color(0.78f, 0.22f, 1.00f);
+            }
+        }
+
+        private Material EnsureHostileFleetTrailMaterial()
+        {
+            if (_hostileFleetTrailMat != null)
+                return _hostileFleetTrailMat;
+
+            Shader cosmicSh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle");
+            if (!IsUsableVfxShader(cosmicSh))
+                cosmicSh = Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
+
+            if (IsUsableVfxShader(cosmicSh))
+            {
+                var mat = new Material(cosmicSh) { name = "Mat_HostileFleetTrail_URP" };
+                if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", 2f);
+                if (mat.HasProperty("_UseTex")) mat.SetFloat("_UseTex", 0f);
+                if (mat.HasProperty("_SpikeStrength")) mat.SetFloat("_SpikeStrength", 0f);
+                if (mat.HasProperty("_CoreBoost")) mat.SetFloat("_CoreBoost", 1.65f);
+                if (mat.HasProperty("_FlowSpeed")) mat.SetFloat("_FlowSpeed", 4.6f);
+                if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", Color.white);
+                mat.renderQueue = (int)RenderQueue.Transparent + 18;
+                _hostileFleetTrailMat = mat;
+                return _hostileFleetTrailMat;
+            }
+
+            Shader urpFallback = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (!IsUsableVfxShader(urpFallback))
+                urpFallback = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!IsUsableVfxShader(urpFallback))
+                return null;
+
+            var fallbackMat = new Material(urpFallback) { name = "Mat_HostileFleetTrail_URPFallback" };
+            Texture2D softTex = CreateSoftSpaceDustTexture();
+            fallbackMat.mainTexture = softTex;
+            if (fallbackMat.HasProperty("_BaseMap")) fallbackMat.SetTexture("_BaseMap", softTex);
+            if (fallbackMat.HasProperty("_BaseColor")) fallbackMat.SetColor("_BaseColor", Color.white);
+            if (fallbackMat.HasProperty("_Color")) fallbackMat.SetColor("_Color", Color.white);
+            if (fallbackMat.HasProperty("_Surface")) fallbackMat.SetFloat("_Surface", 1f);
+            if (fallbackMat.HasProperty("_Blend")) fallbackMat.SetFloat("_Blend", 2f);
+            if (fallbackMat.HasProperty("_SrcBlend")) fallbackMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (fallbackMat.HasProperty("_DstBlend")) fallbackMat.SetInt("_DstBlend", (int)BlendMode.One);
+            if (fallbackMat.HasProperty("_ZWrite")) fallbackMat.SetInt("_ZWrite", 0);
+            fallbackMat.renderQueue = (int)RenderQueue.Transparent + 18;
+            _hostileFleetTrailMat = fallbackMat;
+            return _hostileFleetTrailMat;
+        }
+
+        private void AttachHostileArchonPropulsionVfx(
+            GameObject shipGo,
+            GameObject fitted,
+            PlayableShipDefinition def,
+            float visualRadius,
+            bool isBoss,
+            FleetShipRuntimeMeta meta)
+        {
+            if (shipGo == null || fitted == null || meta == null) return;
+
+            ResolveHostileArchonThrusterColors(def != null ? def.ShipId : "", isBoss, out Color primaryCol, out Color overdriveCol);
+
+            // Calcula o limite traseiro (-Z) real da malha no espaço local de shipGo (+Z = nariz, -Z = propulsores)
+            bool hasBounds = false;
+            Bounds localBounds = default;
+            Matrix4x4 worldToShip = shipGo.transform.worldToLocalMatrix;
+            var meshFilters = fitted.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                var mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Matrix4x4 mToShip = worldToShip * mf.transform.localToWorldMatrix;
+                Vector3 c = mb.center;
+                Vector3 e = mb.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 p = mToShip.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                    if (!hasBounds) { localBounds = new Bounds(p, Vector3.zero); hasBounds = true; }
+                    else localBounds.Encapsulate(p);
+                }
+            }
+
+            float rearZ = hasBounds
+                ? Mathf.Clamp(localBounds.min.z, -visualRadius * 1.40f, -visualRadius * 0.45f)
+                : -visualRadius * 0.85f;
+            float halfX = hasBounds
+                ? Mathf.Max(visualRadius * 0.22f, localBounds.extents.x)
+                : visualRadius * 0.52f;
+            float centerY = hasBounds ? localBounds.center.y : 0f;
+
+            float centerScale = Mathf.Clamp(visualRadius * (isBoss ? 0.34f : 0.30f), 0.90f, 4.40f);
+            bool isHeavyCapital = isBoss
+                || (def != null && (def.ShipClass == PlayableShipClass.SiegeDreadnought
+                    || def.ShipClass == PlayableShipClass.Battlecruiser
+                    || def.ShipClass == PlayableShipClass.PlanetaryCapital));
+
+            var thrusters = new List<ShipThrusterVfxRig>(isHeavyCapital ? 3 : 1);
+            var trails = new List<TrailRenderer>(3);
+            float clockNow = PhysicsWorld != null ? PhysicsWorld.SimulationClockSeconds : Time.time;
+
+            var centerRig = ShipThrusterVfxRig.AttachToWithColor(
+                shipGo.transform,
+                primaryCol,
+                overdriveCol,
+                localNozzleOffset: new Vector3(0f, centerY, rearZ * 0.94f),
+                localExhaustDirection: Vector3.back,
+                scale: centerScale,
+                enableGroundWash: false);
+            if (centerRig != null)
+            {
+                centerRig.ApplyState(isBoss ? 1.15f : 0.92f, 0f, shipGo.transform.position, clockNow, isBoss ? 0.35f : 0.12f);
+                thrusters.Add(centerRig);
+            }
+
+            if (isHeavyCapital)
+            {
+                float flankX = halfX * 0.44f;
+                float flankScale = Mathf.Max(0.68f, centerScale * 0.68f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var sideRig = ShipThrusterVfxRig.AttachToWithColor(
+                        shipGo.transform,
+                        overdriveCol,
+                        primaryCol,
+                        localNozzleOffset: new Vector3(side * flankX, centerY, rearZ * 0.88f),
+                        localExhaustDirection: Vector3.back,
+                        scale: flankScale,
+                        enableGroundWash: false);
+                    if (sideRig != null)
+                    {
+                        sideRig.ApplyState(isBoss ? 1.05f : 0.84f, 0f, shipGo.transform.position, clockNow, isBoss ? 0.28f : 0.08f);
+                        thrusters.Add(sideRig);
+                    }
+                }
+            }
+
+            Material trailMat = EnsureHostileFleetTrailMaterial();
+            if (trailMat != null)
+            {
+                trails.Add(CreateHostileEngineTrail(
+                    shipGo.transform,
+                    "ArchonCoreEngineTrail",
+                    new Vector3(0f, centerY, rearZ * 0.98f),
+                    trailMat,
+                    time: isBoss ? 1.25f : 0.88f,
+                    startWidth: Mathf.Clamp(visualRadius * (isBoss ? 0.18f : 0.16f), 0.42f, 2.20f),
+                    endWidth: 0.04f,
+                    startColor: new Color(primaryCol.r, primaryCol.g, primaryCol.b, 0.85f),
+                    endColor: new Color(overdriveCol.r, overdriveCol.g, overdriveCol.b, 0f)));
+
+                float tipX = halfX * 0.62f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    trails.Add(CreateHostileEngineTrail(
+                        shipGo.transform,
+                        side < 0 ? "ArchonPortContrail" : "ArchonStarboardContrail",
+                        new Vector3(side * tipX, centerY, rearZ * 0.78f),
+                        trailMat,
+                        time: isBoss ? 0.95f : 0.65f,
+                        startWidth: Mathf.Clamp(visualRadius * 0.075f, 0.20f, 0.85f),
+                        endWidth: 0.02f,
+                        startColor: new Color(overdriveCol.r, overdriveCol.g, overdriveCol.b, 0.62f),
+                        endColor: new Color(primaryCol.r, primaryCol.g, primaryCol.b, 0f)));
+                }
+            }
+
+            meta.HostileThrusters = thrusters;
+            meta.HostileTrails = trails;
+        }
+
+        private static TrailRenderer CreateHostileEngineTrail(
+            Transform parent,
+            string name,
+            Vector3 localPos,
+            Material sharedUrpMat,
+            float time,
+            float startWidth,
+            float endWidth,
+            Color startColor,
+            Color endColor)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var tr = go.AddComponent<TrailRenderer>();
+            tr.time = time;
+            tr.startWidth = startWidth;
+            tr.endWidth = endWidth;
+            tr.minVertexDistance = 0.65f;
+            tr.shadowCastingMode = ShadowCastingMode.Off;
+            tr.receiveShadows = false;
+            tr.sharedMaterial = sharedUrpMat;
+            tr.startColor = startColor;
+            tr.endColor = endColor;
+            return tr;
+        }
+
+        private static void UpdateHostileArchonPropulsionVfx(
+            FleetShipRuntimeMeta meta,
+            in SpaceFleetAgent agent,
+            Vector3 worldPos,
+            float clockSeconds)
+        {
+            if (meta?.HostileThrusters == null) return;
+            float speed = agent.Velocity.Magnitude;
+            float throttle = Mathf.Clamp(0.55f + speed / 68f, 0.60f, meta.IsBoss ? 1.70f : 1.45f);
+            float boost = meta.IsBoss ? 0.42f : Mathf.Clamp01((speed - 38f) / 48f) * 0.48f;
+            for (int t = 0; t < meta.HostileThrusters.Count; t++)
+            {
+                var rig = meta.HostileThrusters[t];
+                if (rig != null)
+                    rig.ApplyState(throttle, 0f, worldPos, clockSeconds, boost);
+            }
+        }
+
+        private static void ClearHostilePropulsionVfx(FleetShipRuntimeMeta meta)
+        {
+            if (meta == null) return;
+            if (meta.HostileTrails != null)
+            {
+                for (int i = 0; i < meta.HostileTrails.Count; i++)
+                {
+                    var tr = meta.HostileTrails[i];
+                    if (tr != null)
+                    {
+                        tr.emitting = false;
+                        tr.Clear();
+                    }
+                }
+                meta.HostileTrails.Clear();
+                meta.HostileTrails = null;
+            }
+            if (meta.HostileThrusters != null)
+            {
+                meta.HostileThrusters.Clear();
+                meta.HostileThrusters = null;
+            }
+        }
+
+        private void SpawnFleetShipDeathExplosion(
+            Vector3 worldPos,
+            FleetShipRuntimeMeta meta,
+            SpaceFleetFaction faction,
+            SpaceFleetShipClass shipClass,
+            bool isBoss)
+        {
+            bool heavyCapital = isBoss
+                || shipClass == SpaceFleetShipClass.SiegeCruiser
+                || (meta != null && meta.VisualRadius >= 7.5f);
+            float baseRadius = meta != null ? meta.VisualRadius : 5.5f;
+            float volRadius = Mathf.Clamp(baseRadius * (isBoss ? 2.4f : (heavyCapital ? 2.0f : 1.6f)), 6.5f, 48.0f);
+
+            Color tint = faction == SpaceFleetFaction.AlliedAnu
+                ? new Color(0.28f, 0.88f, 1.00f)
+                : (isBoss ? new Color(1.00f, 0.22f, 0.54f) : new Color(1.00f, 0.36f, 0.20f));
+
+            SpawnVolumetricSpaceExplosion(worldPos, volRadius, tint, heavyCapital);
+        }
+
+        private void ConsumeHostileFleetSkillEvents(
+            CosmicVec3 shipLocal,
+            bool isMsDefense,
+            bool showcaseBattle,
+            bool invuln,
+            int agentCount)
+        {
+            if (_fleetEngine == null) return;
+            var skillEvents = _fleetEngine.LastStepSkillEvents;
+            if (skillEvents == null || skillEvents.Count == 0) return;
+
+            var agents = _fleetEngine.CurrentAgents;
+            if (agents == null) return;
+
+            Vector3 playerW = SpaceOriginOffset + new Vector3(shipLocal.X, shipLocal.Y, shipLocal.Z);
+
+            for (int e = 0; e < skillEvents.Count; e++)
+            {
+                var ev = skillEvents[e];
+                if (ev.AgentIndex < 0 || ev.AgentIndex >= agentCount || ev.AgentIndex >= agents.Length)
+                    continue;
+
+                FleetShipRuntimeMeta meta = ev.AgentIndex < _fleetShipMetas.Count ? _fleetShipMetas[ev.AgentIndex] : null;
+                Transform casterTransform = ev.AgentIndex < _fleetShipObjects.Count && _fleetShipObjects[ev.AgentIndex] != null
+                    ? _fleetShipObjects[ev.AgentIndex].transform
+                    : null;
+                Vector3 originW = SpaceOriginOffset + new Vector3(ev.WorldX, ev.WorldY, ev.WorldZ);
+                Vector3 targetW = SpaceOriginOffset + new Vector3(ev.TargetX, ev.TargetY, ev.TargetZ);
+                float distToTarget = Vector3.Distance(originW, targetW);
+                SpaceFleetShipClass shipClass = agents[ev.AgentIndex].ShipClass;
+
+                if (ev.Phase == FleetSkillCastPhase.Telegraph)
+                {
+                    if (agents[ev.AgentIndex].Alive != 1
+                        || casterTransform == null
+                        || !casterTransform.gameObject.activeInHierarchy)
+                        continue;
+
+                    EnemyShipSkillDef skillDef = ResolveHostileFleetSkillDef(meta, shipClass, ev.SkillId, ev.VfxPattern, ev.RadiusMeters, distToTarget, alignWindup: true);
+                    if (meta != null)
+                    {
+                        meta.ActiveTelegraphSkill = skillDef;
+                        meta.ActiveTelegraphSkillId = ev.SkillId;
+                    }
+                    if (skillDef != null)
+                        TriggerEnemyShipSkillTelegraph(originW, targetW, skillDef, casterTransform);
+                }
+                else if (ev.Phase == FleetSkillCastPhase.Release)
+                {
+                    EnemyShipSkillDef skillDef;
+                    if (meta != null
+                        && meta.ActiveTelegraphSkill != null
+                        && string.Equals(meta.ActiveTelegraphSkillId, ev.SkillId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        skillDef = meta.ActiveTelegraphSkill;
+                    }
+                    else
+                    {
+                        skillDef = ResolveHostileFleetSkillDef(meta, shipClass, ev.SkillId, ev.VfxPattern, ev.RadiusMeters, distToTarget, alignWindup: false);
+                    }
+                    if (meta != null)
+                    {
+                        meta.ActiveTelegraphSkill = null;
+                        meta.ActiveTelegraphSkillId = null;
+                    }
+
+                    float worldRadius = Mathf.Max(8f,
+                        skillDef != null && skillDef.RadiusMeters > 0.1f
+                            ? skillDef.RadiusMeters
+                            : (ev.RadiusMeters > 0.1f ? ev.RadiusMeters : 24f));
+
+                    if (skillDef != null)
+                        TriggerEnemyShipSkillRelease(originW, targetW, skillDef, worldRadius);
+
+                    // Dano interno contra aliados ja foi aplicado em SpaceFleetSimulationEngine.Step().
+                    // Aqui aplicamos apenas o impacto real contra a Nave-Mae ou a nave do jogador.
+                    if (ev.TargetIndex == SpaceFleetSimulationEngine.VictimPlayerMothershipCode
+                        && ev.TargetIndex != ev.AgentIndex)
+                    {
+                        RecordMothershipFleetThreat(ev.AgentIndex);
+
+                        if (isMsDefense)
+                        {
+                            if (!invuln && !_isSpaceShipDead && ev.Damage > 0f)
+                                ApplyMothershipDefenseDamage(Mathf.Max(6f, ev.Damage * FleetSkillMothershipDamageMult));
+                            SpawnUniqueRingWaveVfx(targetW, new Color(1.00f, 0.22f, 0.50f), 6f, Mathf.Clamp(worldRadius * 0.45f, 22f, 68f), 0.55f, allowLargeBossRadius: true);
+                            SpawnUniqueRingWaveVfx(targetW, new Color(0.30f, 0.94f, 1.00f), 8f, Mathf.Clamp(worldRadius * 0.35f, 18f, 52f), 0.42f, allowLargeBossRadius: true);
+                            NotifyMothershipShieldHitSfx(targetW);
+                        }
+                        else if (!invuln
+                                 && !_isSpaceShipDead
+                                 && !showcaseBattle
+                                 && _spawnGraceTimer <= 0f
+                                 && !CombatState.IsDamageImmune
+                                 && !ActiveUniqueSkills.PhaseInvulnerableActive)
+                        {
+                            float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
+                            float rawDrain = ev.ShieldDrain > 0f ? ev.ShieldDrain : (skillDef != null ? skillDef.ShieldDrainFraction : 0f);
+                            if (rawDrain > 0f && CombatState.CurrentShieldHp > 0f && CurrentStats.MaxShieldHp > 0f)
+                            {
+                                float drainAmount = CurrentStats.MaxShieldHp * Mathf.Clamp01(rawDrain * FleetSkillShieldDrainMult) * dmgReduction;
+                                CombatState.CurrentShieldHp = Mathf.Max(0f, CombatState.CurrentShieldHp - drainAmount);
+                            }
+
+                            float skillDmg = ev.Damage > 0f
+                                ? Mathf.Max(2.5f, ev.Damage * FleetSkillPlayerDamageMult * dmgReduction)
+                                : 0f;
+                            bool emergency = skillDmg > 0f && CombatState.ApplyIncomingDamage(skillDmg, CurrentStats, out _);
+                            Vector3 hitWorldPos = (targetW - playerW).sqrMagnitude > 0.25f ? targetW : originW;
+                            bool isHeavy = (skillDef != null && skillDef.IsUltimate) || skillDmg >= 18f;
+                            NotifyShieldImpactPulse(isHeavy ? 0.78f : 0.52f, heavyImpact: isHeavy, hitWorldPos: hitWorldPos);
+
+                            if (ActiveUniqueSkills.ThornsShieldActive && skillDmg > 0f)
+                            {
+                                DamageSingleHostileFleetAgent(
+                                    ev.AgentIndex,
+                                    Mathf.Max(10f, ev.Damage * 0.32f),
+                                    isCrit: false,
+                                    fromPlayer: true,
+                                    triggerRecentHit: false);
+                            }
+
+                            if (emergency)
+                            {
+                                HandlePlayerSpaceShipFatalDeath(
+                                    playerW,
+                                    causePt: "CASCO DESTRUÍDO POR HABILIDADE ARCONTE!",
+                                    causeEn: "HULL DESTROYED BY ARCHON SKILL!",
+                                    relocateToPlanetaryMothership: false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private EnemyShipSkillDef ResolveHostileFleetSkillDef(
+            FleetShipRuntimeMeta meta,
+            SpaceFleetShipClass shipClass,
+            string eventSkillId,
+            EnemyShipVfxPattern eventPattern,
+            float eventRadius,
+            float distToTarget,
+            bool alignWindup)
+        {
+            EnemyShipSkillDef simDef = null;
+            if (!string.IsNullOrEmpty(eventSkillId))
+                EnemyShipSkillCatalog.TryGetById(eventSkillId, out simDef);
+
+            EnemyShipSkillDef resolved = simDef;
+            bool isArchonHull = meta != null
+                && !string.IsNullOrEmpty(meta.ShipCatalogId)
+                && meta.ShipCatalogId.StartsWith("ship_archon_", StringComparison.OrdinalIgnoreCase);
+
+            // Para Bosses Arcontes (ou se a skill da classe não constar no catálogo), roteia pela skill assinatura real da nave
+            if (isArchonHull && (meta.IsBoss || resolved == null))
+            {
+                EnemyShipSkillDef archonDef = null;
+                ShipUniqueSkillDefinition sig = ShipUniqueSkillCatalog.GetSignatureFleetAiSkill(meta.ShipCatalogId);
+                if (meta.IsBoss)
+                {
+                    archonDef = EnemyShipSkillCatalog.SelectNextSkill(meta.ShipCatalogId, meta.SkillCycleIndex++, distToTarget, isBoss: true);
+                }
+                if (archonDef == null && sig != null && !string.IsNullOrEmpty(sig.SkillId))
+                {
+                    EnemyShipSkillCatalog.TryGetById(sig.SkillId, out archonDef);
+                }
+                if (archonDef == null && sig != null)
+                {
+                    archonDef = AdaptSignatureSkillToEnemyDef(sig, meta.ShipCatalogId, eventPattern, eventRadius);
+                }
+                if (archonDef != null)
+                    resolved = archonDef;
+            }
+
+            if (resolved == null)
+            {
+                resolved = EnemyShipSkillCatalog.SelectNextSkill(shipClass.ToString(), meta != null ? meta.SkillCycleIndex++ : 0, distToTarget, meta != null && meta.IsBoss);
+            }
+
+            if (resolved == null)
+                return null;
+
+            bool keepSimPattern = ReferenceEquals(resolved, simDef);
+            float effectiveTelegraph = alignWindup
+                ? Mathf.Clamp(resolved.TelegraphSec > 0f ? resolved.TelegraphSec : 1.5f, 1.2f, 2.2f)
+                : resolved.TelegraphSec;
+            float effectiveRadius = keepSimPattern
+                ? (eventRadius > 0.1f ? eventRadius : resolved.RadiusMeters)
+                : Mathf.Clamp(Mathf.Max(eventRadius, resolved.RadiusMeters), 12f, 260f);
+
+            return new EnemyShipSkillDef
+            {
+                SkillId = resolved.SkillId,
+                ShipArchetypeId = resolved.ShipArchetypeId,
+                DisplayNamePt = resolved.DisplayNamePt,
+                DisplayNameEn = resolved.DisplayNameEn,
+                TelegraphSec = effectiveTelegraph,
+                DurationSec = resolved.DurationSec,
+                CooldownSec = resolved.CooldownSec,
+                RangeMeters = resolved.RangeMeters,
+                RadiusMeters = effectiveRadius,
+                DamageMultiplier = resolved.DamageMultiplier,
+                ShieldDrainFraction = resolved.ShieldDrainFraction,
+                PrimaryColorHex = resolved.PrimaryColorHex,
+                SecondaryColorHex = resolved.SecondaryColorHex,
+                VfxPattern = keepSimPattern ? eventPattern : resolved.VfxPattern,
+                IconResourcePath = resolved.IconResourcePath,
+                IsUltimate = resolved.IsUltimate || (meta != null && meta.IsBoss && resolved.DamageMultiplier >= 2.5f)
+            };
+        }
+
+        private static EnemyShipSkillDef AdaptSignatureSkillToEnemyDef(
+            ShipUniqueSkillDefinition sig,
+            string shipCatalogId,
+            EnemyShipVfxPattern fallbackPattern,
+            float fallbackRadius)
+        {
+            return new EnemyShipSkillDef
+            {
+                SkillId = sig.SkillId ?? "archon_signature",
+                ShipArchetypeId = shipCatalogId ?? "",
+                DisplayNamePt = !string.IsNullOrEmpty(sig.NamePt) ? sig.NamePt : "Habilidade Arconte",
+                DisplayNameEn = !string.IsNullOrEmpty(sig.NameEn) ? sig.NameEn : "Archon Skill",
+                TelegraphSec = 1.5f,
+                DurationSec = sig.DurationSeconds > 0.2f ? sig.DurationSeconds : 1.2f,
+                CooldownSec = sig.CooldownSeconds > 1f ? sig.CooldownSeconds : 10f,
+                RangeMeters = sig.RangeMeters > 10f ? sig.RangeMeters : 680f,
+                RadiusMeters = sig.RadiusMeters > 1f ? sig.RadiusMeters : (fallbackRadius > 1f ? fallbackRadius : 48f),
+                DamageMultiplier = sig.DamageMultiplier > 0f ? sig.DamageMultiplier : 1.8f,
+                ShieldDrainFraction = sig.IgnoresShield ? 0.25f : 0.12f,
+                PrimaryColorHex = !string.IsNullOrEmpty(sig.AccentHex) ? sig.AccentHex : "#FF2860",
+                SecondaryColorHex = !string.IsNullOrEmpty(sig.SecondaryHex) ? sig.SecondaryHex : "#B838FF",
+                VfxPattern = fallbackPattern,
+                IconResourcePath = sig.IconResourcePath ?? "",
+                IsUltimate = sig.DamageMultiplier >= 2.5f
+            };
+        }
+
         private void ClearFleetBattleResources()
         {
             _lockedFleetHostileIndex = -1;
@@ -1925,6 +2501,9 @@ namespace PlanetDiscover.Presentation
                 var meta = _fleetShipMetas[i];
                 if (meta == null) continue;
                 DisposeFleetShipDamageVfx(meta);
+                ClearHostilePropulsionVfx(meta);
+                meta.ActiveTelegraphSkill = null;
+                meta.ActiveTelegraphSkillId = null;
                 meta.ArkThrusters?.DisposeRuntimeResources();
                 meta.ArkThrusters = null;
                 if (meta.OwnedMaterials != null)
@@ -1949,8 +2528,12 @@ namespace PlanetDiscover.Presentation
             _alliedFleetLaserMat = null;
             SafeDestroy(_hostileFleetLaserMat);
             _hostileFleetLaserMat = null;
+            SafeDestroy(_hostileFleetTrailMat);
+            _hostileFleetTrailMat = null;
             SafeDestroy(_fleetLaserUnitMesh);
             _fleetLaserUnitMesh = null;
+
+            DisposeEnemyShipSkillVfx();
 
             if (_fleetRoot != null)
             {
