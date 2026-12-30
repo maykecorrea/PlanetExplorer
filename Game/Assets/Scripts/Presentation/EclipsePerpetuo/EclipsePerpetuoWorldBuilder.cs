@@ -51,9 +51,9 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>8a Fase — Capitulo VIII: Santuario do Eclipse Perpetuo (1000m x 1000m)</b>.
-    /// Topologia: <see cref="OpenWorldTopologyKind.YinYangEclipseHemispheres"/> com terreno chunked 4x4,
-    /// Acropole Solar a Oeste, Catacumbas de Obsidiana a Leste, Crista da Penumbra em S, santuarios e folhagem 1000m.
+    /// Construtor 3D AAA da <b>8a Fase — Capitulo VIII: Santuario do Eclipse Perpetuo (2000m x 2000m Full Desktop)</b>.
+    /// Topologia: <see cref="OpenWorldTopologyKind.YinYangEclipseHemispheres"/> com terreno chunked 10x10,
+    /// Acropole Solar a Oeste, Catacumbas de Obsidiana a Leste, Crista da Penumbra em S, Anel do Horizonte Yin-Yang e folhagem 2000m.
     /// </summary>
     public sealed class EclipsePerpetuoWorldBuilder
     {
@@ -88,20 +88,29 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.MiragemCrystalSteppe,
-                new Bounds(Vector3.zero, new Vector3(EclipsePerpetuoWorldData.HalfExtentMeters * 2f, 80f, EclipsePerpetuoWorldData.HalfExtentMeters * 2f)),
+                new Bounds(Vector3.zero, new Vector3(EclipsePerpetuoWorldData.HalfExtentMeters * 2f, 120f, EclipsePerpetuoWorldData.HalfExtentMeters * 2f)),
                 (x, z) => EclipsePerpetuoTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
                     EclipsePerpetuoWorldData.SampleWalkableFloorY(x, z, out bool walkable);
-                    return walkable || EclipsePerpetuoWorldData.IsEclipseAbyssOrChasm(x, z);
+                    bool onInnerOrCauseway = walkable && !EclipsePerpetuoWorldData.IsOuterHorizonRing(x, z);
+                    bool inCitadel = PlanetaryHabitatSystem.InEllipse(x, z, 0f, 452f, 68f, 68f);
+                    return onInnerOrCauseway
+                        || EclipsePerpetuoWorldData.IsOuterCauseway(x, z)
+                        || EclipsePerpetuoWorldData.IsEclipseAbyssOrChasm(x, z)
+                        || EclipsePerpetuoWorldData.IsSurfacePolarityHazard(x, z)
+                        || inCitadel;
                 },
                 localDensityBoost: (x, z) =>
                 {
                     float ridgeX = EclipsePerpetuoWorldData.SamplePenumbraRidgeCenterX(z);
                     float distRidge = Mathf.Abs(x - ridgeX);
-                    return distRidge < 160f ? 0.90f : 0.58f;
+                    if (distRidge < 160f) return 0.90f;
+                    float r = Mathf.Sqrt(x * x + z * z);
+                    return r >= EclipsePerpetuoWorldData.OuterRingInnerRadiusMeters
+                        && r <= EclipsePerpetuoWorldData.OuterRingOuterRadiusMeters + 20f ? 0.72f : 0.58f;
                 },
-                maxTotalInstances: 22000);
+                maxTotalInstances: 44000);
 
             var slotsHost = new GameObject("EclipsePerpetuo_DropInAssets_3D");
             slotsHost.transform.SetParent(root.transform, false);
@@ -157,7 +166,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 TriplanarStartSlope = 0.34f,
                 TriplanarSharpness = 4.2f,
                 NormalStrength = 1.12f,
-                SplatResolution = 512,
+                SplatResolution = 1024,
                 WorldSizeMeters = EclipsePerpetuoWorldData.HalfExtentMeters * 2f
             };
 
@@ -168,8 +177,8 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 sampleVisualY: EclipsePerpetuoTerrainSculptRules.SampleTerrainSculptedY,
                 sampleSoil: EclipsePerpetuoTerrainSculptRules.ComputeSoilWeights,
                 cfg: terrainCfg,
-                chunksPerSide: 6,
-                quadsPerChunk: 48,
+                chunksPerSide: 10,
+                quadsPerChunk: 56,
                 addMeshColliders: false,
                 originOffsetX: 0f,
                 originOffsetZ: 0f);
@@ -180,7 +189,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.14f, 0.10f, 0.18f, 1f);
-            RenderSettings.fogDensity = 0.0011f;
+            RenderSettings.fogDensity = 0.00065f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.32f, 0.24f, 0.42f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.38f, 0.28f, 0.22f, 1f);
@@ -214,6 +223,10 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             AddPointLight(root, "Light_05_NightGroves", new Vector3(240f, 12f, -250f), new Color(0.48f, 0.34f, 0.98f), 3.4f, 48f);
             AddPointLight(root, "Light_06_ObsidianCatacombs", new Vector3(335f, 13f, 25f), new Color(0.58f, 0.24f, 1.00f), 3.8f, 52f);
             AddPointLight(root, "Light_07_RingCathedral", new Vector3(EclipsePerpetuoWorldData.ArenaCenterX, 16f, EclipsePerpetuoWorldData.ArenaCenterZ), new Color(0.94f, 0.64f, 0.90f), 4.0f, 54f);
+            AddPointLight(root, "Light_08_OuterSW_SolarSanctum", new Vector3(-510f, 14f, -490f), new Color(1.00f, 0.82f, 0.38f), 3.2f, 72f);
+            AddPointLight(root, "Light_09_OuterNW_DawnOverlook", new Vector3(-520f, 14f, 500f), new Color(1.00f, 0.86f, 0.52f), 3.2f, 72f);
+            AddPointLight(root, "Light_10_OuterSE_FrostNecropolis", new Vector3(520f, 14f, -490f), new Color(0.52f, 0.36f, 1.00f), 3.4f, 72f);
+            AddPointLight(root, "Light_11_OuterNE_ObsidianCitadel", new Vector3(520f, 15f, 510f), new Color(0.62f, 0.28f, 1.00f), 3.6f, 76f);
 
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "EclipsePerpetuo_BiomePostVolume", BiomePostPreset.EclipsePerpetuo);
         }
@@ -286,6 +299,14 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             // 6. Pedestais monumentais para ancorar Prop_PendulumCore_North (0,418,Y=10m) e Landmark_EclipseCitadel (0,452,Y=-2m)
             CreateSteppedStonePedestal(decks.transform, "Pedestal_PendulumCore_North", 0f, 418f, topY: 10.2f, bottomY: -18f, topRadius: 11.5f, obsidianMat, goldTrimMat);
             CreateSteppedStonePedestal(decks.transform, "Pedestal_EclipseCitadel_North", 0f, 452f, topY: -1.8f, bottomY: -18f, topRadius: 44f, obsidianMat, violetTrimMat);
+
+            // 7. 4 Grandes Calcadas Exteriores (2000x2000m, N/S/L/O ate ±980m, 72m de largura)
+            float causewayW = EclipsePerpetuoWorldData.CausewayHalfWidthMeters * 2f;
+            float outerEnd = EclipsePerpetuoWorldData.CausewayOuterExtentMeters;
+            CreateCausewayDeck(decks.transform, "Causeway_South_Outer", new Vector3(0f, 0.0f, -438f), new Vector3(0f, 0.0f, -outerEnd), causewayW, marbleMat, violetTrimMat, goldTrimMat);
+            CreateCausewayDeck(decks.transform, "Causeway_West_SolarOuter", new Vector3(-430f, 2.0f, 10f), new Vector3(-outerEnd, 2.0f, 10f), causewayW, solarDeckMat, goldTrimMat, goldTrimMat);
+            CreateCausewayDeck(decks.transform, "Causeway_East_ObsidianOuter", new Vector3(430f, 2.6f, 25f), new Vector3(outerEnd, 2.6f, 25f), causewayW, obsidianMat, violetTrimMat, violetTrimMat);
+            CreateCausewayDeck(decks.transform, "Causeway_North_EclipseOuter", new Vector3(0f, 1.8f, EclipsePerpetuoWorldData.OuterRingInnerRadiusMeters), new Vector3(0f, 1.8f, outerEnd), causewayW, marbleMat, goldTrimMat, violetTrimMat);
         }
 
         private void BuildPolarityChasmsAndHazards(Transform root, EclipsePerpetuoBuiltWorld built)
@@ -327,9 +348,9 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 "EclipseDarkMoon", new Color(0.05f, 0.04f, 0.08f, 1f), 0.3f, 0.5f,
                 new Color(0.18f, 0.08f, 0.30f) * 0.6f);
 
-            // Grande Sol Eclipsado no horizonte Norte enquadrando a Catedral desde o spawn
-            CreateSkyOrb(skyHost.transform, "EclipseSunCorona", new Vector3(0f, 125f, 680f), 126f, coronaMat);
-            CreateSkyOrb(skyHost.transform, "EclipseUmbralMoon", new Vector3(0f, 125f, 658f), 104f, darkDiscMat);
+            // Grande Sol Eclipsado alem da borda Norte (+1000m) preservando o enquadramento epico desde o spawn
+            CreateSkyOrb(skyHost.transform, "EclipseSunCorona", new Vector3(0f, 208f, 1360f), 206f, coronaMat);
+            CreateSkyOrb(skyHost.transform, "EclipseUmbralMoon", new Vector3(0f, 208f, 1324f), 170f, darkDiscMat);
 
             EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_crystal_anu_prism", out PlanetaryDriveAssetSpec solarPrismSpec);
             EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_shard_cluster_hero", out PlanetaryDriveAssetSpec umbralShardSpec);
@@ -342,14 +363,17 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             GameObject frostSpirePrefab = !string.IsNullOrEmpty(frostSpireSpec.ResourcePath)
                 ? Resources.Load<GameObject>(frostSpireSpec.ResourcePath) : null;
 
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 36; i++)
             {
-                float ang = (i / 20f) * Mathf.PI * 2f;
-                float rad = 165f + (i % 3) * 95f;
-                float h = 28f + (i % 4) * 14f;
+                bool isOuter = i >= 20;
+                int idx = isOuter ? i - 20 : i;
+                int ringTotal = isOuter ? 16 : 20;
+                float ang = (idx / (float)ringTotal) * Mathf.PI * 2f + (isOuter ? 0.19f : 0f);
+                float rad = isOuter ? (560f + (idx % 3) * 140f) : (165f + (idx % 3) * 95f);
+                float h = isOuter ? (46f + (idx % 4) * 18f) : (28f + (idx % 4) * 14f);
                 Vector3 bp = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
                 bool solarWest = Mathf.Cos(ang) < 0f;
-                float targetH = 8.6f + (i % 3) * 2.6f;
+                float targetH = isOuter ? (14.0f + (idx % 3) * 4.0f) : (8.6f + (idx % 3) * 2.6f);
 
                 GameObject selectedPrefab = solarWest
                     ? solarPrismPrefab
@@ -371,7 +395,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     monolith.transform.rotation = Quaternion.Euler((i % 3 - 1) * 8f, i * 37f, (i % 2 == 0 ? 6f : -6f));
                     if (TryComputeRendererBounds(monolith, out Bounds b) && b.size.y > 0.05f)
                     {
-                        float s = Mathf.Clamp(targetH / b.size.y, 0.08f, 16f);
+                        float s = Mathf.Clamp(targetH / b.size.y, 0.08f, 20f);
                         monolith.transform.localScale = Vector3.one * s;
                     }
                     monolith.transform.position = bp;
@@ -386,12 +410,12 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     DestroySafe(monolith.GetComponent<Collider>());
                     monolith.transform.SetParent(skyHost.transform, false);
                     monolith.transform.position = bp;
-                    monolith.transform.localScale = new Vector3(2.4f, targetH, 2.4f);
+                    monolith.transform.localScale = new Vector3(isOuter ? 3.8f : 2.4f, targetH, isOuter ? 3.8f : 2.4f);
                     monolith.GetComponent<MeshRenderer>().sharedMaterial = solarWest ? coronaMat : darkDiscMat;
                     monolith.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
                 }
 
-                built.OrbitingShards.Add((monolith.transform, bp, i * 0.68f, 2.0f + (i % 3) * 0.9f, 10f + (i % 3) * 4.5f));
+                built.OrbitingShards.Add((monolith.transform, bp, i * 0.68f, (isOuter ? 2.8f : 2.0f) + (i % 3) * 0.9f, 10f + (i % 3) * 4.5f));
             }
         }
 
@@ -496,6 +520,48 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 rate: 28f, maxParticles: 240, minSize: 0.22f, maxSize: 0.52f,
                 minLife: 4.0f, maxLife: 7.8f, minSpeed: 0.5f, maxSpeed: 1.8f,
                 gravity: -0.05f, additive: true);
+
+            // Outer 2000m Yin-Yang Horizon Ring ambient polarity motes
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_OuterSolarMotes_W",
+                new Vector3(-680f, 12f, 0f),
+                new Vector3(320f, 22f, 920f),
+                new Color(1.00f, 0.86f, 0.42f, 0.72f),
+                new Color(1.00f, 0.68f, 0.28f, 0.62f),
+                rate: 22f, maxParticles: 220, minSize: 0.24f, maxSize: 0.54f,
+                minLife: 5.0f, maxLife: 9.0f, minSpeed: 0.4f, maxSpeed: 1.5f,
+                gravity: -0.03f, additive: true);
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_OuterUmbralMotes_E",
+                new Vector3(680f, 12f, 0f),
+                new Vector3(320f, 22f, 920f),
+                new Color(0.64f, 0.34f, 1.00f, 0.74f),
+                new Color(0.42f, 0.56f, 1.00f, 0.64f),
+                rate: 22f, maxParticles: 220, minSize: 0.24f, maxSize: 0.54f,
+                minLife: 5.0f, maxLife: 9.0f, minSpeed: 0.4f, maxSpeed: 1.5f,
+                gravity: -0.03f, additive: true);
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_OuterPenumbraMotes_S",
+                new Vector3(0f, 11f, -720f),
+                new Vector3(680f, 20f, 260f),
+                new Color(1.00f, 0.88f, 0.56f, 0.68f),
+                new Color(0.70f, 0.44f, 1.00f, 0.68f),
+                rate: 18f, maxParticles: 180, minSize: 0.22f, maxSize: 0.50f,
+                minLife: 4.8f, maxLife: 8.8f, minSpeed: 0.4f, maxSpeed: 1.4f,
+                gravity: -0.02f, additive: true);
+            CreateBoxParticleEmitter(
+                vfxHost.transform,
+                "Vfx_Eclipse_OuterPenumbraMotes_N",
+                new Vector3(0f, 12f, 740f),
+                new Vector3(680f, 22f, 260f),
+                new Color(1.00f, 0.82f, 0.44f, 0.72f),
+                new Color(0.68f, 0.36f, 1.00f, 0.72f),
+                rate: 18f, maxParticles: 180, minSize: 0.22f, maxSize: 0.50f,
+                minLife: 4.8f, maxLife: 8.8f, minSpeed: 0.4f, maxSpeed: 1.4f,
+                gravity: -0.02f, additive: true);
         }
 
         private void WireInteractablesAndLandmarks(EclipsePerpetuoBuiltWorld built)
@@ -686,6 +752,47 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     post.transform.localScale = new Vector3(postScaleX, 0.66f, postScaleZ);
                     post.GetComponent<MeshRenderer>().sharedMaterial = railMat;
                 }
+            }
+        }
+
+        private static void CreateCausewayDeck(
+            Transform parent,
+            string name,
+            Vector3 start,
+            Vector3 end,
+            float width,
+            Material deckMat,
+            Material leftTrimMat,
+            Material rightTrimMat)
+        {
+            Vector3 delta = end - start;
+            float len = delta.magnitude;
+            if (len < 0.1f) return;
+
+            const float thickness = 4.0f;
+            Vector3 mid = (start + end) * 0.5f - new Vector3(0f, thickness * 0.5f, 0f);
+            Quaternion rot = Quaternion.LookRotation(delta.normalized, Vector3.up);
+
+            var deck = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+            deck.name = name;
+            deck.transform.SetParent(parent, false);
+            deck.transform.SetPositionAndRotation(mid, rot);
+            deck.transform.localScale = new Vector3(width, thickness, len);
+            var deckMr = deck.GetComponent<MeshRenderer>();
+            deckMr.sharedMaterial = deckMat;
+            deckMr.receiveShadows = true;
+
+            float safeW = Mathf.Max(2f, width);
+            float curbScaleX = Mathf.Min(0.024f, 1.4f / safeW);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var curb = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                curb.name = $"{name}_Trim{(side < 0 ? "L" : "R")}";
+                DestroySafe(curb.GetComponent<Collider>());
+                curb.transform.SetParent(deck.transform, false);
+                curb.transform.localPosition = new Vector3(side * (0.5f - curbScaleX * 0.5f), 0.515f, 0f);
+                curb.transform.localScale = new Vector3(curbScaleX, 0.045f, 1.0f);
+                curb.GetComponent<MeshRenderer>().sharedMaterial = side < 0 ? leftTrimMat : rightTrimMat;
             }
         }
 

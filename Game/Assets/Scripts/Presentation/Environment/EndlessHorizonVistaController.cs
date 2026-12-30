@@ -8,12 +8,12 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Motor universal AAA de <b>Horizonte Sem Fim</b> (ilusão de ótica 360° sem paredões).
     /// Constrói em 1 chamada:
-    /// 1) Saia de planície / lago / lava / nuvens de até 1,75 km com curvatura suave;
+    /// 1) Saia de planície / lago / lava / nuvens de até 5,8 km com curvatura suave;
     /// 2) 4 anéis de silhuetas esculpidas com perspectiva aérea progressiva e parallax rastreado pela câmera;
     /// 3) 3 faixas de bruma atmosférica em deriva lenta entre as camadas;
     /// 4) Manta de névoa rasteira horizontal contornando as bordas jogáveis (ilusão Dream Crossroad / Aion 2);
     /// 5) Anel panorâmico 360° de nuvens volumétricas contraluminadas (<c>tex_aaa_ethereal_horizon_clouds</c>);
-    /// 6) Skybox procedural AAA + luz fria de preenchimento celeste + <c>farClipPlane >= 2600 m</c>.
+    /// 6) Skybox procedural AAA + luz fria de preenchimento celeste + <c>farClipPlane >= 6400 m</c>.
     /// Suporta <see cref="SetVistaVisible"/> para desligar o horizonte externo em cavernas/abismos subterrâneos.
     /// </summary>
     [DisallowMultipleComponent]
@@ -79,7 +79,7 @@ namespace PlanetDiscover.Presentation
             return vista;
         }
 
-        public const float OpenWorldMinFarClipMeters = 3600f;
+        public const float OpenWorldMinFarClipMeters = EndlessHorizonVistaRules.MinFarClipMeters;
         private static float RequiredFarClipMeters => Mathf.Max(EndlessHorizonVistaRules.MinFarClipMeters, OpenWorldMinFarClipMeters);
 
         /// <summary>
@@ -294,11 +294,11 @@ namespace PlanetDiscover.Presentation
 
             int builtCount = 0;
 
-            // 1. Near terrain ring (anchored deep at -120f)
+            // 1. Near terrain ring (anchored deep at -120f; R/(1-p) = 2620.7m >= 2200m)
             CreatePanoramaRing(
                 "Vista_Panorama_1_Near", panoramaShader, nearTex,
-                radius: 760f, bottomY: -10f, topY: 165f, anchorDeep: true,
-                parallax: 0.22f, tileU: pano.TileU + 1f, offsetU: 0f,
+                radius: 1520f, bottomY: -16f, topY: 330f, anchorDeep: true,
+                parallax: 0.42f, tileU: pano.TileU + 1f, offsetU: 0f,
                 scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
                 hazeBlend: 0.08f, sunRim: 0.20f,
                 bottomFade: 0f, topFade: 0.02f,
@@ -308,13 +308,13 @@ namespace PlanetDiscover.Presentation
                 tint: new Color(1.00f, 0.98f, 0.96f, 1f));
             builtCount++;
 
-            // 2. Drift veil 1 (optional)
+            // 2. Drift veil 1 (optional; R/(1-p) = 4173.9m >= 2200m)
             if (veilTex != null)
             {
                 CreatePanoramaRing(
                     "Vista_Panorama_2_DriftVeilNear", panoramaShader, veilTex,
-                    radius: 960f, bottomY: -16f, topY: 210f, anchorDeep: false,
-                    parallax: 0.38f, tileU: pano.TileU + 1f, offsetU: 0.48f,
+                    radius: 1920f, bottomY: -24f, topY: 420f, anchorDeep: false,
+                    parallax: 0.54f, tileU: pano.TileU + 1f, offsetU: 0.48f,
                     scrollSpeed: -0.006f, waveAmp: 0.016f, waveSpeed: 0.32f,
                     hazeBlend: 0.40f, sunRim: 0.36f,
                     bottomFade: 0.16f, topFade: 0.22f,
@@ -325,11 +325,11 @@ namespace PlanetDiscover.Presentation
                 builtCount++;
             }
 
-            // 3. Mid terrain ring (anchored deep at -120f)
+            // 3. Mid terrain ring (anchored deep at -120f; R/(1-p) = 6666.7m >= 2200m)
             CreatePanoramaRing(
                 "Vista_Panorama_3_Mid", panoramaShader, midTex,
-                radius: 1200f, bottomY: -12f, topY: 310f, anchorDeep: true,
-                parallax: 0.52f, tileU: pano.TileU, offsetU: 0.33f,
+                radius: 2400f, bottomY: -20f, topY: 620f, anchorDeep: true,
+                parallax: 0.64f, tileU: pano.TileU, offsetU: 0.33f,
                 scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
                 hazeBlend: 0.22f, sunRim: 0.30f,
                 bottomFade: 0f, topFade: 0.02f,
@@ -339,13 +339,13 @@ namespace PlanetDiscover.Presentation
                 tint: new Color(1.00f, 0.97f, 0.94f, 1f));
             builtCount++;
 
-            // 4. Drift veil 2 (optional)
+            // 4. Drift veil 2 (optional; R/(1-p) = 11230.8m >= 2200m)
             if (veilTex != null)
             {
                 CreatePanoramaRing(
                     "Vista_Panorama_4_DriftVeilFar", panoramaShader, veilTex,
-                    radius: 1460f, bottomY: -18f, topY: 360f, anchorDeep: false,
-                    parallax: 0.66f, tileU: pano.TileU, offsetU: 0.0f,
+                    radius: 2920f, bottomY: -28f, topY: 720f, anchorDeep: false,
+                    parallax: 0.74f, tileU: pano.TileU, offsetU: 0.0f,
                     scrollSpeed: 0.0045f, waveAmp: 0.014f, waveSpeed: 0.25f,
                     hazeBlend: 0.45f, sunRim: 0.44f,
                     bottomFade: 0.16f, topFade: 0.22f,
@@ -356,11 +356,11 @@ namespace PlanetDiscover.Presentation
                 builtCount++;
             }
 
-            // 5. Far terrain ring (anchored deep at -120f)
+            // 5. Far terrain ring (anchored deep at -120f; R/(1-p) = 22000m >= 2200m)
             CreatePanoramaRing(
                 "Vista_Panorama_5_Far", panoramaShader, farTex,
-                radius: 1760f, bottomY: -14f, topY: 490f, anchorDeep: true,
-                parallax: 0.78f, tileU: pano.TileU, offsetU: 0.07f,
+                radius: 3520f, bottomY: -24f, topY: 980f, anchorDeep: true,
+                parallax: 0.84f, tileU: pano.TileU, offsetU: 0.07f,
                 scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
                 hazeBlend: 0.34f, sunRim: 0.38f,
                 bottomFade: 0f, topFade: 0.02f,
@@ -757,7 +757,7 @@ namespace PlanetDiscover.Presentation
             mr.lightProbeUsage = LightProbeUsage.Off;
             mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             _vistaRenderers.Add(mr);
-            _parallax.Add(new ParallaxEntry { Transform = go.transform, Factor = 0.22f, BaseY = _worldCenter.y });
+            _parallax.Add(new ParallaxEntry { Transform = go.transform, Factor = 0.36f, BaseY = _worldCenter.y });
             HasGroundMistBlanket = true;
         }
 

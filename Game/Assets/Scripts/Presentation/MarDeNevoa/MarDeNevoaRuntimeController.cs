@@ -101,7 +101,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = Mathf.Max(PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters, 3600f);
+            MainCamera.farClipPlane = Mathf.Max(6400f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.05f, 0.12f, 0.18f, 1f);
         }

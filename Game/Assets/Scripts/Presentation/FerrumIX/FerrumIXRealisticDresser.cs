@@ -82,6 +82,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 return IsInsideKeepClearZones(x, z, clearZones);
             };
 
+            Func<float, float, bool> keepClearOuterRing = (x, z) =>
+            {
+                if (IsInsideKeepClearZones(x, z, clearZones))
+                    return true;
+                if (FerrumIXWorldData.IsMoltenLavaChannel(x, z) || FerrumIXWorldData.IsAcidTrench(x, z))
+                    return true;
+                if (FerrumIXWorldData.IsOnInnerDeckOrRoad(x, z) || FerrumIXWorldData.IsOnOuterCauseway(x, z, 12f))
+                    return true;
+                return false;
+            };
+
             // Warm industrial tint palettes so Phase1 rock/magma reuses harmonize with Ferrum-IX
             var basaltTint = new Color(0.76f, 0.68f, 0.64f, 1f);
             var sootTint = new Color(0.84f, 0.76f, 0.70f, 1f);
@@ -104,7 +115,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             DressSouthCivicDomeSW(h5, groundY, keepClear, keepClearNonWalkableAllowed, basaltTint, ashFloraTint);
             DressExcavationPitsS(h6, groundY, keepClear, basaltTint, sootTint);
             DressKargosMagmaCalderaSE(h7, groundY, keepClear, basaltTint);
-            DressOuterCalderaHorizon(outerRim, groundY, keepClear, basaltTint, sootTint, ashFloraTint);
+            DressOuterCalderaHorizon(outerRim, groundY, keepClear, keepClearOuterRing, basaltTint, sootTint, ashFloraTint);
 
             // Final safety pass: guarantee zero colliders exist anywhere under the DriveKit root
             PlanetaryDriveKitDresserBase.StripColliders(driveRoot.gameObject);
@@ -408,17 +419,24 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Transform parent,
             Func<float, float, float> groundY,
             Func<float, float, bool> keepClear,
+            Func<float, float, bool> keepClearOuterRing,
             Color basaltTint,
             Color sootTint,
             Color ashFloraTint)
         {
-            // 2.5-3x denser caldera horizon rock, slag, crystal, spire & ash-fern scatter
+            // 2.5-3x denser caldera horizon rock, slag, crystal, spire & ash-fern scatter (inner ring)
             ScatterGroup(parent, new[] { IdCanyonCliff, IdRockMesa },
                 0f, 0f, 240f, 470f, 52, 3701, groundY, keepClear, 0.90f, 1.48f, 1.5f, 3f, basaltTint);
             ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal, IdMagneticSpire },
                 0f, 0f, 150f, 460f, 136, 3702, groundY, keepClear, 0.80f, 1.48f, 0.16f, 8f, basaltTint);
             ScatterGroup(parent, new[] { IdAshFern },
                 0f, 0f, 150f, 430f, 64, 3703, groundY, keepClear, 0.80f, 1.35f, 0.08f, 6f, ashFloraTint);
+
+            // Modest outer frontier basalt ring scatter (R = 520..900m, 60 volcanic monoliths & slag rocks, collider-stripped)
+            ScatterGroup(parent, new[] { IdCanyonCliff, IdRockMesa, IdMagneticSpire },
+                0f, 0f, 520f, 900f, 24, 3721, groundY, keepClearOuterRing, 0.95f, 1.50f, 1.2f, 4f, basaltTint);
+            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal },
+                0f, 0f, 520f, 900f, 36, 3722, groundY, keepClearOuterRing, 0.85f, 1.45f, 0.18f, 8f, basaltTint);
 
             DressDeadZoneIndustrialPerimeters(parent, groundY, keepClear, basaltTint, sootTint);
         }

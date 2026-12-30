@@ -5,11 +5,12 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
 {
     /// <summary>
     /// Pure C# 9.0 (zero UnityEngine) terrain sculpting and 6-layer PBR soil blending rules
-    /// for <b>Fase 8 - Santuario do Eclipse Perpetuo</b> (1000m x 1000m Yin-Yang hemispheres).
+    /// for <b>Fase 8 - Santuario do Eclipse Perpetuo</b> (2000m x 2000m Yin-Yang hemispheres).
     /// Sculpts sweeping stepped marble terraces on the Solar West, jagged frozen basalt ridges
     /// and impact craters on the Obsidian East, and a dramatic S-curve Penumbra Ridge seam along
     /// the center while keeping exact delta == 0 on all walkable courtyards, colonnades, bridges,
-    /// the Obsidian Gate viaduct, the North Cathedral Arena (R=58m), chasm floors, and outer edges.
+    /// the Obsidian Gate viaduct, the North Cathedral Arena (R=58m), the walkable Outer Yin-Yang
+    /// Horizon Ring, the 4 outer causeways, chasm floors, and horizon edges.
     /// </summary>
     public static class EclipsePerpetuoTerrainSculptRules
     {
@@ -47,6 +48,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
         private const float ObsidianRidgeAmp = 3.25f;
         private const float ObsidianCraterDepth = 1.85f;
         private const float PenumbraSeamCrestAmp = 2.10f;
+        private const float OuterRimRidgeAmp = 7.50f;
 
         // Deterministic noise seeds
         private const int SeedSolarSweep = 8011;
@@ -71,7 +73,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             }
         }
 
-        // Fixed obsidian-side basalt craters positioned strictly off walkable plates and bridges
+        // Fixed obsidian-side basalt craters positioned strictly off walkable plates, bridges, and outer ring paths
         private static readonly ImpactCrater[] s_obsidianCraters =
         {
             new ImpactCrater(378f, -158f, 36f, 1.80f),
@@ -81,15 +83,22 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             new ImpactCrater(318f, 246f, 34f, 1.55f),
             new ImpactCrater(244f, 336f, 30f, 1.45f),
             new ImpactCrater(148f, -192f, 24f, 1.25f),
-            new ImpactCrater(142f, 128f, 26f, 1.35f)
+            new ImpactCrater(142f, 128f, 26f, 1.35f),
+            // Perimeter East basalt rim craters (R = 935..985m, strictly outside walkable ring R <= 920m)
+            new ImpactCrater(690f, -660f, 48f, 2.40f),
+            new ImpactCrater(760f, 590f, 44f, 2.20f),
+            new ImpactCrater(895f, -320f, 38f, 2.10f),
+            new ImpactCrater(885f, 345f, 42f, 2.25f)
         };
 
         /// <summary>
         /// Wraps <see cref="EclipsePerpetuoWorldData.SampleTerrainVisualY"/> with Yin-Yang polarity sculpting:
         /// sweeping stepped marble terraces on the Solar West, jagged frozen basalt ridges and craters on
-        /// the Obsidian East, and a dramatic S-curve Penumbra Ridge seam along the center.
+        /// the Obsidian East, a dramatic S-curve Penumbra Ridge seam along the center, and sculpted cliff
+        /// flanks on the outer transition (R = 460..505m) and perimeter basalt/solar rim (R = 920..992m).
         /// Guarantees exact delta == 0 on all walkable floors, bridges, Obsidian Gate viaduct,
-        /// North Cathedral Arena (R=58m), abyss/chasm moats, hazard discs, and outer horizon edges.
+        /// North Cathedral Arena (R=58m), Outer Yin-Yang Horizon Ring, 4 causeways, abyss/chasm moats,
+        /// hazard discs, and outer horizon skirt edges.
         /// </summary>
         public static float SampleTerrainSculptedY(float x, float z)
         {
@@ -98,24 +107,32 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
 
             float baseY = EclipsePerpetuoWorldData.SampleTerrainVisualY(x, z);
 
-            // Hard abyss/moat, hazard disc, and outer horizon invariants
+            // Hard abyss/moat, hazard disc, and outer horizon skirt invariants
             if (EclipsePerpetuoWorldData.IsEclipseAbyssOrChasm(x, z) ||
                 EclipsePerpetuoWorldData.IsSurfacePolarityHazard(x, z))
                 return baseY;
 
             float maxAbs = Math.Max(Math.Abs(x), Math.Abs(z));
-            if (maxAbs >= 480f)
+            if (maxAbs >= 992f)
                 return baseY;
 
-            // Exact delta == 0 on ALL walkable courtyards, colonnades, bridges, gate & Cathedral Arena
+            // Exact delta == 0 on ALL walkable courtyards, colonnades, bridges, gate, Cathedral Arena,
+            // Outer Yin-Yang Horizon Ring (R=505..920m), and 4 outer causeways (N/S/E/W to ±980m)
             EclipsePerpetuoWorldData.SampleWalkableFloorY(x, z, out bool walkable);
             if (walkable)
                 return baseY;
 
-            // Smooth outer horizon fade so corners stay cleanly below surface threshold
-            float borderFade = 1f - Smoothstep(410f, 478f, maxAbs);
-            if (borderFade <= 0.001f)
+            float r = (float)Math.Sqrt(x * x + z * z);
+
+            // Smooth outer horizon skirt fade so perimeter connects cleanly into EndlessHorizonVista
+            float skirtFade = 1f - Smoothstep(962f, 992f, maxAbs);
+            if (skirtFade <= 0.001f)
                 return baseY;
+
+            // Inner story core vs outer perimeter rim sculpting weights
+            float innerWeight = 1f - Smoothstep(442f, 492f, maxAbs);
+            float outerRimWeight = Smoothstep(916f, 948f, r) * skirtFade;
+            float ringCliffWeight = BandMask(r, 482f, 24f) * (1f - outerRimWeight);
 
             // Extra strict collar outside North Cathedral Arena (0, 350, R = 58m)
             float arenaDist = Distance2(x, z, EclipsePerpetuoWorldData.ArenaCenterX, EclipsePerpetuoWorldData.ArenaCenterZ);
@@ -129,7 +146,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             if (chasmFade <= 0.001f)
                 return baseY;
 
-            // Smooth fade right beside walkable decks/bridges to prevent seam poking
+            // Smooth fade right beside walkable decks/bridges/causeways to prevent seam poking
             float deckMargin = 8.5f;
             int clearNeighbors = 0;
             if (!IsWalkable(x + deckMargin, z)) clearNeighbors++;
@@ -144,8 +161,19 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             float gateDist = Distance2(x, z, EclipsePerpetuoWorldData.ObsidianGateX, EclipsePerpetuoWorldData.ObsidianGateZ);
             float gateFade = Smoothstep(16f, 34f, gateDist);
 
-            float mask = borderFade * arenaFade * chasmFade * deckFade * gateFade;
-            if (mask <= 0.001f)
+            // Keep N/S/E/W outer causeway vistas unobstructed at the perimeter rim
+            float causewayWindow = 1f;
+            if (r > 880f)
+            {
+                float dAxis = Math.Min(
+                    Math.Min(Math.Abs(x), Math.Abs(z - 10f)),
+                    Math.Abs(z - 25f));
+                causewayWindow = Smoothstep(38f, 118f, dAxis);
+            }
+
+            float innerMask = innerWeight * arenaFade * chasmFade * deckFade * gateFade;
+            float outerMask = Math.Max(ringCliffWeight * 0.55f, outerRimWeight * causewayWindow) * deckFade;
+            if (innerMask <= 0.001f && outerMask <= 0.001f)
                 return baseY;
 
             float ridgeX = EclipsePerpetuoWorldData.SamplePenumbraRidgeCenterX(z);
@@ -193,7 +221,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
                 float rim = (float)Math.Exp(-(rimT * rimT));
                 craterDelta += rim * (c.Depth * 0.58f);
             }
-            craterDelta = Clamp(craterDelta, -ObsidianCraterDepth * 1.2f, ObsidianCraterDepth * 0.9f);
+            craterDelta = Clamp(craterDelta, -ObsidianCraterDepth * 1.35f, ObsidianCraterDepth * 1.05f);
             float obsidianDelta = (jaggedRidges + craterDelta) * obsidianSide;
 
             // --- Dramatic S-curve Penumbra Ridge seam flanking the central spine ---
@@ -203,15 +231,20 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             float seamMod = 0.72f + 0.28f * (float)Math.Cos(z * 0.028f + signed * 0.02f);
             float penumbraSeamDelta = (seamBand * PenumbraSeamCrestAmp * seamMod) - (seamNotch * 0.95f);
 
-            float delta = (solarDelta + obsidianDelta + penumbraSeamDelta) * mask;
-            // Clamp so off-path ridges never protrude above elevated marble/obsidian deck caps
-            delta = Clamp(delta, -3.2f, 4.4f);
+            float innerDelta = Clamp((solarDelta + obsidianDelta + penumbraSeamDelta) * innerMask, -3.2f, 4.4f);
 
-            float resultY = baseY + delta;
+            // --- Outer perimeter basalt/solar rim crags (R = 916..992m) & transition cliff detail ---
+            float outerRidge = SampleRidged2D(x * 0.011f + 3.7f, z * 0.011f - 5.2f, SeedObsidianRidge + 17, octaves: 3);
+            float outerSolarStep = (float)Math.Sin((r * 0.055f) + solarMacro * 2.1f) * 0.5f + 0.5f;
+            float outerSculpt = (solarSide * (outerSolarStep * 0.85f + 0.25f) + obsidianSide * (outerRidge * 1.15f))
+                * OuterRimRidgeAmp * outerMask;
+            float outerDelta = Clamp(outerSculpt + craterDelta * outerRimWeight * obsidianSide, -3.0f, 8.8f);
 
-            // Keep outer sea-floor corners safely low near the horizon edge
-            if (maxAbs > 435f)
-                resultY = Math.Min(resultY, -3.0f);
+            float resultY = baseY + innerDelta + outerDelta;
+
+            // Keep extreme outer skirt corners cleanly aligned with EndlessHorizonVista
+            if (maxAbs > 978f)
+                resultY = Math.Min(resultY, -1.5f);
 
             return IsFinite(resultY) ? resultY : baseY;
         }
@@ -237,10 +270,13 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             float absRidge = Math.Abs(signed);
             float solarSide = Smoothstep(88f, -88f, signed);
             float obsidianSide = 1f - solarSide;
+            float r = (float)Math.Sqrt(sx * sx + sz * sz);
+            float maxAbs = Math.Max(Math.Abs(sx), Math.Abs(sz));
 
             float arenaDist = Distance2(sx, sz, EclipsePerpetuoWorldData.ArenaCenterX, EclipsePerpetuoWorldData.ArenaCenterZ);
             bool inChasm = EclipsePerpetuoWorldData.IsEclipseAbyssOrChasm(sx, sz);
             bool inHazard = EclipsePerpetuoWorldData.IsSurfacePolarityHazard(sx, sz);
+            bool onOuterCauseway = EclipsePerpetuoWorldData.IsOuterCauseway(sx, sz);
 
             float fbmMacro = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.0085f, sz * 0.0085f, SeedSoilMacro, octaves: 3);
             float fbmVein = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.024f + 7.3f, sz * 0.024f - 11.8f, SeedPenumbraVein, octaves: 3);
@@ -256,41 +292,60 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             float antechamberMask = RadialInfluence(sx, sz, NorthAntechamberCenterX, NorthAntechamberCenterZ, 44f, 108f);
             float arenaMask = RadialInfluence(sx, sz, EclipsePerpetuoWorldData.ArenaCenterX, EclipsePerpetuoWorldData.ArenaCenterZ, 54f, 132f);
 
-            // S-curve Penumbra seam band running south-to-north through the entire sanctuary
+            // Outer Yin-Yang Horizon Ring, perimeter rim & 4 diagonal landmark masks (R = 460..1000m)
+            float outerRingMask = Smoothstep(480f, 540f, r) * (1f - Smoothstep(885f, 940f, r));
+            float outerRimMask = Smoothstep(910f, 948f, r) * (1f - Smoothstep(986f, 1000f, maxAbs));
+            float swSanctumMask = RadialInfluence(sx, sz, -510f, -490f, 48f, 118f);
+            float nwOverlookMask = RadialInfluence(sx, sz, -520f, 500f, 48f, 118f);
+            float seNecroMask = RadialInfluence(sx, sz, 520f, -490f, 48f, 118f);
+            float neCitadelMask = RadialInfluence(sx, sz, 520f, 510f, 48f, 118f);
+
+            // S-curve Penumbra seam band running south-to-north through the entire sanctuary & outer ring
             float seamCore = 1f - Smoothstep(26f, 88f, absRidge);
             float seamEdge = BandMask(absRidge, 56f, 28f);
             float moatRim = BandMask(arenaDist, EclipsePerpetuoWorldData.ArenaRadius + 24f, 34f);
 
-            // L0: Solar ivory plaza marble (dominant on flat Solar West terraces & South Gate)
-            float w0 = solarSide * (0.98f + fbmMacro * 0.36f)
+            // L0: Solar ivory plaza marble (dominant on flat Solar West terraces, South Gate & outer Solar ring)
+            float w0 = solarSide * (0.98f + fbmMacro * 0.36f + outerRingMask * 0.24f)
                      + solarCourtMask * 0.72f
                      + solarColMask * 0.85f
                      + orlaMask * 0.78f
-                     + southGateMask * 0.52f;
+                     + swSanctumMask * 0.72f
+                     + nwOverlookMask * 0.72f
+                     + southGateMask * 0.52f
+                     + (onOuterCauseway ? solarSide * 0.35f : 0f);
 
-            // L1: Warm terracotta marble trim (terrace risers, Solar edges & architectural borders)
+            // L1: Warm terracotta marble trim (terrace risers, Solar edges, outer rim & architectural borders)
             float terraceRiser = solarSide * Smoothstep(0.06f, 0.22f, slope) * 1.10f;
-            float w1 = solarSide * (0.28f + (1f - fbmMacro) * 0.42f)
+            float w1 = solarSide * (0.28f + (1f - fbmMacro) * 0.42f + outerRimMask * 0.65f)
                      + terraceRiser
                      + solarCourtMask * 0.28f
+                     + swSanctumMask * 0.24f
                      + southGateMask * 0.22f
                      + seamEdge * solarSide * 0.38f;
 
-            // L2: Frozen obsidian basalt (dominant across East hemisphere, catacombs, craters & chasms)
-            float w2 = obsidianSide * (1.02f + fbmMacro * 0.38f)
+            // L2: Frozen obsidian basalt (dominant across East hemisphere, catacombs, craters, chasms & outer rim)
+            float w2 = obsidianSide * (1.02f + fbmMacro * 0.38f + outerRingMask * 0.24f + outerRimMask * 0.75f)
                      + nightGroveMask * 0.62f
                      + catacombsMask * 0.88f
+                     + seNecroMask * 0.72f
+                     + neCitadelMask * 0.78f
                      + (inChasm ? 0.90f : 0f)
-                     + (inHazard ? 0.40f : 0f);
+                     + (inHazard ? 0.40f : 0f)
+                     + (onOuterCauseway ? obsidianSide * 0.35f : 0f);
 
             // L3: Steep cliff rock (strongly slope-driven for automatic shader triplanar projection)
             float w3 = Smoothstep(0.14f, 0.46f, slope) * 2.65f
-                     + Smoothstep(0.08f, 0.22f, slope) * 0.42f * obsidianSide;
+                     + Smoothstep(0.08f, 0.22f, slope) * 0.42f * obsidianSide
+                     + outerRimMask * 0.58f;
 
             // L4: Glacial frost ice (East frost ridges, Night Grove snow pockets, Cathedral moat rim)
-            float frostCrest = Smoothstep(-6.2f, -2.6f, h) * (0.25f + obsidianSide * 0.75f);
-            float w4 = obsidianSide * (0.38f + (1f - fbmMacro) * 0.56f)
+            float frostSideFactor = (0.25f * (1f - outerRingMask)) + (obsidianSide * (0.75f + outerRingMask * 0.25f));
+            float frostCrest = Smoothstep(-6.2f, -2.6f, h) * frostSideFactor;
+            float w4 = obsidianSide * (0.38f + (1f - fbmMacro) * 0.56f + outerRimMask * 0.42f)
                      + nightGroveMask * 0.68f
+                     + seNecroMask * 0.56f
+                     + neCitadelMask * 0.48f
                      + moatRim * 0.54f
                      + frostCrest * 0.62f;
 
@@ -299,6 +354,7 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
                      + penumbraMask * 0.86f
                      + antechamberMask * 0.68f
                      + arenaMask * 0.78f
+                     + (onOuterCauseway ? 0.28f : 0f)
                      + (inHazard ? 0.65f : 0f);
 
             // Keep steep cliff faces cleanly dominated by L3 triplanar rock
@@ -311,28 +367,30 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
 
             // Wetness01: high along glacial frost pockets, chasm moats & mirror-polished marble terraces
             float glacialWet = obsidianSide * Smoothstep(0.32f, 0.68f, fbmMacro) * 0.82f;
-            float nightFrostWet = nightGroveMask * 0.76f;
+            float nightFrostWet = (nightGroveMask + seNecroMask * 0.8f) * 0.76f;
             float moatWet = moatRim * 0.92f;
             float chasmWet = inChasm ? 0.94f : 0f;
             float mirrorMarbleWet = solarSide * (0.32f + Smoothstep(0.42f, 0.76f, fbmMacro) * 0.44f);
-            float orlaGlaze = orlaMask * 0.68f;
+            float orlaGlaze = (orlaMask + nwOverlookMask * 0.85f) * 0.68f;
             float wetness = Math.Max(
                 Math.Max(Math.Max(glacialWet, nightFrostWet), Math.Max(moatWet, chasmWet)),
                 Math.Max(mirrorMarbleWet, orlaGlaze));
             wetness = Clamp01(wetness * (1f - Smoothstep(0.24f, 0.56f, slope) * 0.86f));
 
-            // Emissive01: dual golden-amber / violet Penumbra seam veins & Cathedral/chasm borders
+            // Emissive01: dual golden-amber / violet Penumbra seam veins & Cathedral/chasm/landmark borders
             float veinFilament = Smoothstep(0.60f, 0.86f, fbmVein);
             float seamDualVein = (seamEdge * 0.72f + seamCore * veinFilament * 0.84f);
             float penumbraPulse = penumbraMask * veinFilament * 0.78f;
             float arenaHalo = BandMask(arenaDist, EclipsePerpetuoWorldData.ArenaRadius + 18f, 16f) * 0.70f;
             float chasmRimGlow = inChasm ? 0.62f : 0f;
             float hazardGlow = inHazard ? 0.92f : 0f;
-            float wingVein = veinFilament * (solarColMask * 0.30f + catacombsMask * 0.34f);
+            float wingVein = veinFilament * (solarColMask * 0.30f + catacombsMask * 0.34f
+                + swSanctumMask * 0.28f + nwOverlookMask * 0.28f + seNecroMask * 0.32f + neCitadelMask * 0.32f);
+            float rimVein = outerRimMask * veinFilament * 0.45f;
 
             float emissive = Math.Max(
                 Math.Max(seamDualVein, penumbraPulse),
-                Math.Max(Math.Max(arenaHalo, chasmRimGlow), Math.Max(hazardGlow, wingVein)));
+                Math.Max(Math.Max(arenaHalo, chasmRimGlow), Math.Max(hazardGlow, Math.Max(wingVein, rimVein))));
             emissive *= 1f - Smoothstep(0.34f, 0.74f, slope) * 0.52f;
             emissive = Clamp01(emissive);
 

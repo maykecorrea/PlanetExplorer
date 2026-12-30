@@ -5,7 +5,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
 {
     /// <summary>
     /// Pure C# 9.0 (zero UnityEngine) terrain sculpting and 6-layer PBR soil blending rules
-    /// for <b>Fase 7 -- Fenda dos Destrocos</b> (1000m x 1000m fractured zero-G derelict graveyard).
+    /// for <b>Fase 7 -- Fenda dos Destrocos</b> (2000m x 2000m fractured zero-G derelict graveyard).
     /// </summary>
     public static class FendaDestrocosTerrainSculptRules
     {
@@ -36,6 +36,8 @@ namespace PlanetDiscover.Core.FendaDestrocos
         private const float AirlockZ = 290f;
 
         // Deterministic off-path impact craters (cx, cz, radius, depthMeters, rimHeightMeters)
+        // First 6 preserve the inner +/-480m story core; remaining 9 sculpt the Outer Derelict Fleet Ring
+        // strictly clear of the walkable ring deck (R=700..850m) and 4 cardinal causeways.
         private static readonly float[] ImpactCraters =
         {
             -250f, -110f, 52f, 6.2f, 3.8f,
@@ -43,7 +45,18 @@ namespace PlanetDiscover.Core.FendaDestrocos
              395f,  -40f, 58f, 6.8f, 4.2f,
             -395f,  235f, 54f, 6.0f, 3.6f,
              110f,  405f, 44f, 5.0f, 3.1f,
-             410f,  155f, 48f, 5.5f, 3.3f
+             410f,  155f, 48f, 5.5f, 3.3f,
+            // Outer Derelict Fleet inner bay craters (R ~ 580..635m)
+            -585f, -225f, 52f, 7.2f, 4.6f,
+             560f, -290f, 50f, 6.8f, 4.3f,
+             585f,  205f, 48f, 6.6f, 4.1f,
+            -520f,  310f, 54f, 7.4f, 4.8f,
+             255f, -565f, 50f, 6.8f, 4.4f,
+            // Outer perimeter rim craters (R ~ 920..975m)
+            -330f, -895f, 54f, 7.8f, 5.2f,
+             895f,  380f, 50f, 7.2f, 4.8f,
+            -880f, -340f, 52f, 7.5f, 5.0f,
+             360f,  890f, 50f, 7.4f, 4.8f
         };
 
         private const int SeedPlates = 7103;
@@ -51,13 +64,15 @@ namespace PlanetDiscover.Core.FendaDestrocos
         private const int SeedSoilMacro = 7331;
         private const int SeedRiftVein = 7487;
         private const int SeedCanyonWalls = 7621;
+        private const int SeedPerimeterRidge = 7853;
 
         /// <summary>
         /// Wraps <see cref="FendaDestrocosWorldData.SampleTerrainVisualY"/>, adding monumental
-        /// fractured asteroid-plate ridges, deep impact craters, jagged rift shelves, and soaring
-        /// outer canyon walls strictly in off-path void regions while guaranteeing EXACT delta == 0
-        /// on all walkable docks, decks, catwalks, spine, airlock antechamber, boss arena (R = 58m),
-        /// abyssal chasm beds, and open horizon corners.
+        /// fractured asteroid-plate ridges, deep impact craters, jagged rift shelves, soaring
+        /// outer canyon walls across the Outer Derelict Fleet Ring (R = 460..920m), and a debris/crater
+        /// perimeter ridge near 940..1000m while guaranteeing EXACT delta == 0 on all walkable docks,
+        /// decks, catwalks, spine, outer fleet ring, 4 cardinal causeways, airlock antechamber,
+        /// boss arena (R = 58m), abyssal chasm beds, and open horizon skirt borders (992m+).
         /// </summary>
         public static float SampleTerrainSculptedY(float x, float z)
         {
@@ -68,7 +83,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
             float sz = z;
             float baseY = FendaDestrocosWorldData.SampleTerrainVisualY(sx, sz);
 
-            // Hard invariant: keep all walkable decks, docks, spine, catwalks & bridges exact
+            // Hard invariant: keep all walkable decks, docks, spine, catwalks, bridges, outer ring & causeways exact
             FendaDestrocosWorldData.SampleWalkableFloorY(sx, sz, out bool walkable);
             if (walkable)
                 return baseY;
@@ -77,14 +92,14 @@ namespace PlanetDiscover.Core.FendaDestrocos
             if (FendaDestrocosWorldData.IsAbyssalRiftChasm(sx, sz))
                 return baseY;
 
-            // Hard invariant: keep open horizon borders and corners exact
+            // Hard invariant: keep open horizon skirt borders (EndlessHorizonVistaRules.VisualSkirtInnerRadiusMeters = 992m) exact
             float absX = Math.Abs(sx);
             float absZ = Math.Abs(sz);
-            if (absX >= 484f || absZ >= 484f)
+            if (absX >= 992f || absZ >= 992f)
                 return baseY;
 
             float cornerDist = (float)Math.Sqrt(sx * sx + sz * sz);
-            if (cornerDist >= 640f)
+            if (cornerDist >= 1360f)
                 return baseY;
 
             // Hard invariant: protect Dark Cruiser Boss Arena & Airlock Antechamber + Gate
@@ -95,10 +110,10 @@ namespace PlanetDiscover.Core.FendaDestrocos
             if (InCircle(sx, sz, FendaDestrocosWorldData.AirlockGateX, FendaDestrocosWorldData.AirlockGateZ, 24f))
                 return baseY;
 
-            // Smooth taper masks to avoid clipping deck undersides or creating edge spikes
+            // Smooth taper masks to avoid clipping deck undersides or creating horizon edge spikes
             float maxAbs = Math.Max(absX, absZ);
-            float borderFade = 1f - Smoothstep(428f, 484f, maxAbs);
-            float cornerFade = 1f - Smoothstep(550f, 640f, cornerDist);
+            float borderFade = 1f - Smoothstep(935f, 992f, maxAbs);
+            float cornerFade = 1f - Smoothstep(1220f, 1360f, cornerDist);
             if (borderFade <= 0.0005f || cornerFade <= 0.0005f)
                 return baseY;
 
@@ -126,22 +141,36 @@ namespace PlanetDiscover.Core.FendaDestrocos
             float shelfStep = (float)(Math.Floor(shelfPhase) + Math.Tanh((shelfPhase - Math.Floor(shelfPhase) - 0.5) * 4.2) * 0.5 + 0.5);
             float shelfDelta = (shelfStep / 5.2f - 0.5f) * 6.8f;
 
-            // 3. Off-path impact craters with raised fractured ejecta rims
+            // 3. Off-path impact craters with raised fractured ejecta rims (inner + outer fleet ring)
             float craterDelta = SampleImpactCraters(sx, sz);
 
-            // 4. Monumental outer canyon walls / jagged basalt buttes strictly well outside walkable decks & chasms
+            // 4. Inner canyon walls (preserved) smoothly stitched into the Outer Derelict Fleet Ring (R = 460..920m)
             float canyonClear = ClearNeighborsFactor(sx, sz, 22.0f);
-            float outerBand = Smoothstep(135f, 305f, maxAbs) * (1f - Smoothstep(422f, 476f, maxAbs));
-            float farWallFactor = canyonClear * outerBand * Smoothstep(FendaDestrocosWorldData.ArenaRadius + 24f, FendaDestrocosWorldData.ArenaRadius + 64f, arenaDist);
+            float innerOuterBand = Smoothstep(135f, 305f, maxAbs) * (1f - Smoothstep(440f, 520f, maxAbs));
+            float fleetRingBand = Smoothstep(440f, 515f, cornerDist) * (1f - Smoothstep(885f, 945f, cornerDist));
+            float combinedBand = Math.Max(innerOuterBand, fleetRingBand * 0.92f);
+            float farWallFactor = canyonClear * combinedBand * Smoothstep(FendaDestrocosWorldData.ArenaRadius + 24f, FendaDestrocosWorldData.ArenaRadius + 64f, arenaDist);
             float wallRidge = SampleRidged2D(sx * 0.0095f - 6.2f, sz * 0.0095f + 8.4f, SeedCanyonWalls, 3);
             float wallNoise = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.006f + 2.1f, sz * 0.006f - 5.7f, SeedCanyonWalls + 41, 2);
             float canyonWallDelta = farWallFactor * (Smoothstep(0.28f, 0.85f, wallRidge) * 23.5f + (wallNoise - 0.35f) * 8.0f);
 
-            // Near-deck terrain plunges deeper while staying strictly below deck elevation; far canyon rises monumentally
-            float rawDelta = (plateRidgeDelta + shelfDelta + craterDelta) * mask + canyonWallDelta * borderFade * cornerFade;
-            float upperClamp = 3.6f + 22.4f * Clamp01(farWallFactor * 1.35f);
+            // 5. Crater/debris perimeter ridge framing 940..1000m (open at N/S/E/W causeway termini, fades cleanly to skirt at 992m)
+            float perimRingMask = Smoothstep(932f, 956f, maxAbs) * (1f - Smoothstep(974f, 992f, maxAbs));
+            float perimNoise = SampleRidged2D(sx * 0.012f + 1.9f, sz * 0.012f - 4.4f, SeedPerimeterRidge, 3);
+            float perimDelta = canyonClear * perimRingMask * cornerFade * (Smoothstep(0.20f, 0.82f, perimNoise) * 24.0f + 6.5f);
+
+            // Near-deck terrain stays strictly below deck elevation; far canyon & outer perimeter ridge rise monumentally
+            float rawDelta = (plateRidgeDelta + shelfDelta + craterDelta) * mask
+                           + (canyonWallDelta + perimDelta) * borderFade * cornerFade;
+            float ridgeLift = Clamp01(Math.Max(farWallFactor * 1.35f, perimRingMask * canyonClear * 1.4f));
+            float upperClamp = 3.6f + 26.4f * ridgeLift;
             float clampedDelta = Clamp(rawDelta, -12.5f, upperClamp);
             float y = baseY + clampedDelta;
+
+            // Keep terrain safely below OuterFleetRing & cardinal causeways underside (deck Y >= 1.0m)
+            if (IsNearWalkableRingOrCauseway(sx, sz, 12.0f))
+                y = Math.Min(y, -2.5f);
+
             return IsFinite(y) ? y : baseY;
         }
 
@@ -191,18 +220,33 @@ namespace PlanetDiscover.Core.FendaDestrocos
                      + spineMask * 0.72f
                      + (1f - macro) * 0.34f;
 
-            // L1: Basalt ore (fractured asteroid plates, outer ridges & crater rims)
-            float outerRidge = Smoothstep(260f, 460f, Math.Max(Math.Abs(sx), Math.Abs(sz)));
+            // L1: Basalt ore (fractured asteroid plates, outer fleet ring & crater rims)
+            float maxAbs = Math.Max(Math.Abs(sx), Math.Abs(sz));
+            float distOrigin = (float)Math.Sqrt(sx * sx + sz * sz);
+            float outerRidge = Smoothstep(460f, 920f, distOrigin);
+            float perimRidge = Smoothstep(928f, 978f, maxAbs);
             float w1 = 0.28f
                      + macro * 0.56f
-                     + outerRidge * 0.62f
+                     + outerRidge * 0.68f
+                     + perimRidge * 0.85f
                      + craterRim * 0.92f;
 
-            // L2: Asphalt deck (industrial cargo aprons, airlock & cruiser bridge decks)
+            // L2: Asphalt deck (industrial cargo aprons, airlock, cruiser bridge & cardinal causeway aprons)
+            float northApron = sz >= 360f ? (1f - Smoothstep(14f, 34f, Math.Abs(sx - FendaDestrocosWorldData.NorthCausewayX))) : 0f;
+            float southApron = sz <= -390f ? (1f - Smoothstep(14f, 34f, Math.Abs(sx - FendaDestrocosWorldData.SouthCausewayX))) : 0f;
+            float westApron = sx <= -420f ? (1f - Smoothstep(14f, 34f, Math.Abs(sz - FendaDestrocosWorldData.WestCausewayZ))) : 0f;
+            float eastApron = sx >= 90f ? (1f - Smoothstep(14f, 34f, Math.Abs(sz - FendaDestrocosWorldData.EastCausewayZ))) : 0f;
+            float causewayApron = Math.Max(Math.Max(northApron, southApron), Math.Max(westApron, eastApron));
+            float outerRingApron = 1f - Smoothstep(18f, 44f, BandSignedDistance(
+                distOrigin,
+                FendaDestrocosWorldData.OuterFleetRingInnerRadius,
+                FendaDestrocosWorldData.OuterFleetRingOuterRadius));
             float w2 = cargoMask * 0.88f
                      + airlockMask * 0.94f
                      + arenaMask * 0.78f
-                     + tugMask * 0.36f;
+                     + tugMask * 0.36f
+                     + causewayApron * 0.52f
+                     + outerRingApron * 0.42f;
 
             // L3: Steep rock cliff (strongly slope-driven for shader triplanar projection)
             float w3 = Smoothstep(0.16f, 0.50f, slope) * 2.55f
@@ -239,6 +283,22 @@ namespace PlanetDiscover.Core.FendaDestrocos
             wetness *= 1f - Smoothstep(0.26f, 0.60f, slope) * 0.84f;
 
             return PlanetarySoilSample.CreateNormalized(w0, w1, w2, w3, w4, w5, wetness, emissive);
+        }
+
+        private static bool IsNearWalkableRingOrCauseway(float sx, float sz, float margin)
+        {
+            float r = (float)Math.Sqrt(sx * sx + sz * sz);
+            if (r >= FendaDestrocosWorldData.OuterFleetRingInnerRadius - margin
+                && r <= FendaDestrocosWorldData.OuterFleetRingOuterRadius + margin)
+                return true;
+
+            float hw = FendaDestrocosWorldData.OuterCausewayHalfWidth + margin;
+            float end = FendaDestrocosWorldData.OuterCausewayEndAbs + margin;
+            if (sz >= 380f - margin && sz <= end && Math.Abs(sx - FendaDestrocosWorldData.NorthCausewayX) <= hw) return true;
+            if (sz <= -408f + margin && sz >= -end && Math.Abs(sx - FendaDestrocosWorldData.SouthCausewayX) <= hw) return true;
+            if (sx <= -435f + margin && sx >= -end && Math.Abs(sz - FendaDestrocosWorldData.WestCausewayZ) <= hw) return true;
+            if (sx >= 108f - margin && sx <= end && Math.Abs(sz - FendaDestrocosWorldData.EastCausewayZ) <= hw) return true;
+            return false;
         }
 
         private static float ClearNeighborsFactor(float sx, float sz, float margin)
@@ -349,9 +409,9 @@ namespace PlanetDiscover.Core.FendaDestrocos
             glow = Math.Max(glow, beltRing * 0.78f);
             glow = Math.Max(glow, beltMask * Smoothstep(0.62f, 0.88f, vein) * 0.65f);
 
-            // Sharp fractured tectonic cyan fissures across off-path void terrain
+            // Sharp fractured tectonic cyan fissures across off-path void terrain & outer fleet ring
             float fissure = 1f - Smoothstep(0.0f, 0.065f, Math.Abs(vein - 0.50f));
-            float outerFade = 1f - Smoothstep(415f, 475f, Math.Max(Math.Abs(x), Math.Abs(z)));
+            float outerFade = 1f - Smoothstep(880f, 985f, Math.Max(Math.Abs(x), Math.Abs(z)));
             glow = Math.Max(glow, fissure * outerFade * 0.52f);
 
             return Clamp01(glow);

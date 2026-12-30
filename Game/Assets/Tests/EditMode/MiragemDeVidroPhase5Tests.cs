@@ -67,7 +67,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void WalkableFloor_1000mMirrorOasis_ReachesAllHabitatsShrinesCheckpointsAndOpenBorders()
         {
-            Assert.AreEqual(500f, MiragemWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(1000f, MiragemWorldData.HalfExtentMeters, 0.01f);
             Assert.AreEqual(OpenWorldTopologyKind.MirroredGlassKaleidoscopeOasis, MiragemWorldData.Topology);
             Assert.AreNotEqual(MiragemWorldData.Topology, FerrumIXWorldData.Topology);
             Assert.AreNotEqual(MiragemWorldData.Topology, NoZeroWorldData.Topology);
@@ -82,7 +82,7 @@ namespace PlanetDiscover.Tests.EditMode
                 MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ), "Spawn nao pode cair no canal espelhado.");
 
             var reached = ComputeReachable(MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ);
-            Assert.Greater(reached.Count, 2000, "Miragem de Vidro 1000m x 1000m deve ter ampla area continua alcancavel.");
+            Assert.Greater(reached.Count, 2000, "Miragem de Vidro 2000m x 2000m deve ter ampla area continua alcancavel.");
 
             // 7 Habitats planetarios alcancaveis via BFS
             var habitats = MiragemWorldData.GetPlanetaryHabitats();
@@ -118,8 +118,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(MiragemZoneId.Zone05c_CriptaBranca, MiragemWorldData.ClassifyZone(MiragemWorldData.QuartzNeedlesCenterX, MiragemWorldData.QuartzNeedlesCenterZ));
             Assert.AreEqual(MiragemZoneId.Zone05d_LabirintoPsiquico, MiragemWorldData.ClassifyZone(MiragemWorldData.ArenaCenterX, MiragemWorldData.ArenaCenterZ));
 
-            // Bordas abertas (< -2f) em (±515, ±515)
-            float[] corners = { -515f, 515f };
+            // Bordas abertas (< -2f) em (±1015, ±1015)
+            float[] corners = { -1015f, 1015f };
             foreach (float cx in corners)
             foreach (float cz in corners)
                 Assert.Less(MiragemWorldData.SampleTerrainVisualY(cx, cz), -2f, $"Borda ({cx},{cz}) deve descer aberta (< -2m).");

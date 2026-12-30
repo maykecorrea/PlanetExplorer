@@ -85,20 +85,61 @@ namespace PlanetDiscover.Core.SelvaVyr
     }
 
     /// <summary>
-    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>6a Fase - Selva Venenosa de Vyr (1000m x 1000m)</b>,
+    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>6a Fase - Selva Venenosa de Vyr (2000m x 2000m)</b>,
     /// topologia <see cref="OpenWorldTopologyKind.TwoTierWetlandDeltaAndCanopy"/>:
-    /// - <b>Nivel 1 (Solo/Ilhas, Y = 0..4m):</b> 6 ilhas de pantano organico cortadas por rios acidos bioluminescentes
-    ///   e conectadas por pontes de raizes;
-    /// - <b>Nivel 2 (Rodovia Elevada de Raizes na Copa-Mae, Y = +18m):</b> passarela circular colossal suspensa
-    ///   ao redor do coracao da Copa-Mae em (0, 0), conectada por 6 rampas suaves de raiz descendo para todas as ilhas;
+    /// - <b>Nucleo narrativo interno (+-480m, intacto):</b> 6 ilhas de pantano organico (Nivel 1, Y = 0..4m) e
+    ///   Rodovia Elevada de Raizes da Copa-Mae (Nivel 2, Y = +18m) com 6 rampas suaves;
+    /// - <b>Anel Externo da Copa da Selva (R = 460..920m):</b> costurado suavemente da borda interna com
+    ///   4 amplas pontes/trilhas de raizes (N/S/E/W) ate +-980m e crista natural de selva em R = 940..1000m;
     /// - 7 Habitats autenticos, 6 Santuarios de Lore, 5 Checkpoints para Fast-Travel [M] e 28 spawns escalando (Lv. 64 -> 78).
     /// </summary>
     public static class SelvaVyrWorldData
     {
         public const OpenWorldTopologyKind Topology = OpenWorldTopologyKind.TwoTierWetlandDeltaAndCanopy;
-        public const float HalfExtentMeters = 500f; // -500m .. +500m (1000m x 1000m)
+        public const float HalfExtentMeters = 1000f; // -1000m .. +1000m (2000m x 2000m)
         public const float DefaultSpawnX = -320f;
         public const float DefaultSpawnZ = -360f;
+
+        // Anel Externo da Copa da Selva (R = 460..920m), 4 pontes/trilhas largas (N/S/E/W) ate +-980m e crista 940..1000m
+        public const float OuterRingInnerRadius = 460f;
+        public const float OuterRingOuterRadius = 920f;
+        public const float OuterWalkableInnerRadius = 520f;
+        public const float OuterTrailEndMeters = 980f;
+        public const float OuterTrailHalfWidth = 22f;
+        public const float OuterRidgeInnerRadius = 940f;
+        public const float OuterRidgeOuterRadius = 1000f;
+        public const float OuterRingBaseFloorY = 1.8f;
+
+        // Coordenadas canonicas das 4 pontes/trilhas cardeais de raizes (+ conector da Fonte NO)
+        public const float TrailNorthConnectorAx = -280f;
+        public const float TrailNorthConnectorAz = 386f;
+        public const float TrailNorthConnectorBx = -280f;
+        public const float TrailNorthConnectorBz = 560f;
+        public const float TrailNorthConnectorHalfWidth = 20f;
+        public const float TrailNorthConnectorStartY = 3.2f;
+
+        public const float TrailNorthAx = 0f;
+        public const float TrailNorthAz = 540f;
+        public const float TrailNorthBx = 0f;
+        public const float TrailNorthBz = OuterTrailEndMeters;
+
+        public const float TrailSouthAx = 60f;
+        public const float TrailSouthAz = -313f;
+        public const float TrailSouthBx = 60f;
+        public const float TrailSouthBz = -OuterTrailEndMeters;
+        public const float TrailSouthStartY = 0.76f;
+
+        public const float TrailEastAx = 358f;
+        public const float TrailEastAz = -18f;
+        public const float TrailEastBx = OuterTrailEndMeters;
+        public const float TrailEastBz = -18f;
+        public const float TrailEastStartY = 2.6f;
+
+        public const float TrailWestAx = -368f;
+        public const float TrailWestAz = -64f;
+        public const float TrailWestBx = -OuterTrailEndMeters;
+        public const float TrailWestBz = -64f;
+        public const float TrailWestStartY = 1.91f;
 
         // Centros canonicos dos 7 habitats
         public const float DeltaCenterX = -320f;
@@ -211,7 +252,7 @@ namespace PlanetDiscover.Core.SelvaVyr
             IsVenomLagoonOrGorge(x, z) || IsSurfaceAcidVenomPool(x, z);
 
         /// <summary>
-        /// Os 7 habitats autenticos de Selva Venenosa de Vyr (1000m x 1000m).
+        /// Os 7 habitats autenticos de Selva Venenosa de Vyr (2000m x 2000m).
         /// </summary>
         public static List<PlanetaryHabitatDef> GetPlanetaryHabitats()
         {
@@ -430,8 +471,9 @@ namespace PlanetDiscover.Core.SelvaVyr
         }
 
         /// <summary>
-        /// Amostra a altura caminhavel oficial Y em qualquer coordenada (X, Z) do delta em 2 niveis (1000m x 1000m).
+        /// Amostra a altura caminhavel oficial Y em qualquer coordenada (X, Z) do delta em 2 niveis (2000m x 2000m).
         /// Nivel 1: 6 ilhas de pantano (Y = 0..4m). Nivel 2: Rodovia elevada da Copa-Mae (Y = +18m) sobre a lagoa central.
+        /// Externo: Anel da Copa da Selva (R = 520..920m) e 4 amplas pontes/trilhas de raizes (N/S/E/W) ate +-980m.
         /// </summary>
         public static float SampleWalkableFloorY(float x, float z, out bool walkable)
         {
@@ -514,28 +556,133 @@ namespace PlanetDiscover.Core.SelvaVyr
             TryBridge(-212f, 244f, -66f, 76f, 15f, 3.2f, CanopyElevationY);    // NW Spring -> Canopy
             TryBridge(44f, 218f, 22f, 96f, 16f, 4.0f, CanopyElevationY);       // N Antechamber -> Canopy
 
+            // === ANEL EXTERNO 2000m: 4 PONTES/TRILHAS LARGAS (N/S/E/W ate +-980m) + CONECTOR NORTE ===
+            TryBridge(TrailNorthConnectorAx, TrailNorthConnectorAz, TrailNorthConnectorBx, TrailNorthConnectorBz,
+                TrailNorthConnectorHalfWidth, TrailNorthConnectorStartY, OuterRingBaseFloorY);
+            TryBridge(TrailNorthAx, TrailNorthAz, TrailNorthBx, TrailNorthBz,
+                OuterTrailHalfWidth, OuterRingBaseFloorY, OuterRingBaseFloorY);
+            TryBridge(TrailSouthAx, TrailSouthAz, TrailSouthBx, TrailSouthBz,
+                OuterTrailHalfWidth, TrailSouthStartY, OuterRingBaseFloorY);
+            TryBridge(TrailEastAx, TrailEastAz, TrailEastBx, TrailEastBz,
+                OuterTrailHalfWidth, TrailEastStartY, OuterRingBaseFloorY);
+            TryBridge(TrailWestAx, TrailWestAz, TrailWestBx, TrailWestBz,
+                OuterTrailHalfWidth, TrailWestStartY, OuterRingBaseFloorY);
+
+            // Solo caminhavel do Anel Externo da Copa da Selva (R = 520..920m, fora de ilhas/lagoas/fosso da Arena)
+            if (!found && rCenter >= OuterWalkableInnerRadius && rCenter <= OuterRingOuterRadius
+                && Math.Abs(x) <= OuterRingOuterRadius && Math.Abs(z) <= OuterRingOuterRadius
+                && !IsVenomLagoonOrGorge(x, z))
+            {
+                float adx = x - ArenaCenterX;
+                float adz = z - ArenaCenterZ;
+                float moatR = ArenaRadius + 38f;
+                if (adx * adx + adz * adz > moatR * moatR)
+                    TryPlate(SampleTerrainVisualY(x, z));
+            }
+
             walkable = found;
             return found ? bestY : SampleTerrainVisualY(x, z);
         }
 
-        /// <summary>Altura visual do relevo organico do delta e declive aberto 1000m x 1000m.</summary>
+        /// <summary>Altura visual do relevo organico do delta, anel externo da selva (R=460..920m), crista natural (940..1000m) e declive aberto 2000m x 2000m.</summary>
         public static float SampleTerrainVisualY(float x, float z)
         {
-            float baseDrop = 0f;
-            float maxAbs = Math.Max(Math.Abs(x), Math.Abs(z));
-            if (maxAbs > 410f)
-                baseDrop = Math.Min(7.5f, (maxAbs - 410f) * 0.09f);
-
             if (IsVenomLagoonOrGorge(x, z))
-                return -5.8f - baseDrop * 0.35f;
+                return -5.8f;
 
             float fbm = PlanetaryHabitatSystem.SampleFbm2D(x * 0.009f, z * 0.009f, seed: 606, octaves: 4);
             float organicUndulation = (float)(Math.Sin(x * 0.025) * Math.Cos(z * 0.025) * 1.45 + Math.Sin((x - z) * 0.016) * 0.95);
-            return -2.6f + (fbm - 0.5f) * 3.2f + organicUndulation - baseDrop;
+            float innerY = -2.6f + (fbm - 0.5f) * 3.2f + organicUndulation;
+
+            float r = (float)Math.Sqrt(x * x + z * z);
+            if (r <= OuterRingInnerRadius)
+                return innerY;
+
+            // Solo ondulado do Anel Externo da Copa da Selva (R = 460..920m)
+            float fbmOuter = PlanetaryHabitatSystem.SampleFbm2D(x * 0.0065f + 3.2f, z * 0.0065f - 2.1f, seed: 619, octaves: 4);
+            double angle = Math.Atan2(z, x);
+            float terrace = (float)Math.Sin(r * 0.024 + Math.Sin(angle * 4.0) * 0.9) * 0.85f;
+            float outerFloorY = 1.0f + (fbmOuter - 0.5f) * 2.8f + terrace;
+
+            // Costura suave a partir da borda interna (+-480m)
+            float stitchT = Smoothstep01(OuterRingInnerRadius, 550f, r);
+            float y = Lerp(innerY, outerFloorY, stitchT);
+
+            // Rebaixa suavemente o leito sob as 4 pontes/trilhas largas de raizes para evitar z-fighting
+            float trailClear = SampleOuterTrailGradeMask(x, z, out float trailDeckY);
+            if (trailClear > 0.001f)
+            {
+                float bedY = trailDeckY - 1.35f;
+                if (y > bedY)
+                    y = Lerp(y, bedY, trailClear);
+            }
+
+            // Crista natural de selva em R = 940..1000m (aberta nos mirantes N/S/E/W em +-980m)
+            float maxAbs = Math.Max(Math.Abs(x), Math.Abs(z));
+            float ridgeRise = Smoothstep01(OuterRingOuterRadius, 956f, r) * (1f - Smoothstep01(974f, 998f, maxAbs));
+            float ridgeNotch = 1f - Smoothstep01(0.05f, 0.85f, trailClear);
+            float ridgeFbm = PlanetaryHabitatSystem.SampleFbm2D(x * 0.015f - 4.7f, z * 0.015f + 6.3f, seed: 641, octaves: 3);
+            y += (15.0f + ridgeFbm * 11.0f) * ridgeRise * ridgeNotch;
+
+            // Queda aberta para o horizonte infinito alem de +-968..1004m (encaixa sob o skirt em R=992m, Y=-3m)
+            float borderT = Smoothstep01(968f, 1004f, maxAbs);
+            float extraOut = Math.Max(0f, maxAbs - 1004f) * 0.09f;
+            y = Lerp(y, -7.2f, borderT) - extraOut;
+            if (maxAbs >= 998f)
+                y = Math.Min(y, -4.5f - Math.Max(0f, maxAbs - 998f) * 0.09f);
+
+            return y;
+        }
+
+        private static float SampleOuterTrailGradeMask(float x, float z, out float deckY)
+        {
+            float bestMask = 0f;
+            float bestDeckY = OuterRingBaseFloorY;
+
+            void EvalTrail(float ax, float az, float bx, float bz, float halfW, float yA, float yB)
+            {
+                float abx = bx - ax;
+                float abz = bz - az;
+                float lenSq = abx * abx + abz * abz;
+                if (lenSq < 1e-6f) return;
+                float t = Clamp01(((x - ax) * abx + (z - az) * abz) / lenSq);
+                float px = ax + abx * t;
+                float pz = az + abz * t;
+                float d = (float)Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+                float w = 1f - Smoothstep01(halfW, halfW + 18f, d);
+                if (w > bestMask)
+                {
+                    bestMask = w;
+                    bestDeckY = Lerp(yA, yB, t);
+                }
+            }
+
+            EvalTrail(TrailNorthConnectorAx, TrailNorthConnectorAz, TrailNorthConnectorBx, TrailNorthConnectorBz,
+                TrailNorthConnectorHalfWidth, TrailNorthConnectorStartY, OuterRingBaseFloorY);
+            EvalTrail(TrailNorthAx, TrailNorthAz, TrailNorthBx, TrailNorthBz,
+                OuterTrailHalfWidth, OuterRingBaseFloorY, OuterRingBaseFloorY);
+            EvalTrail(TrailSouthAx, TrailSouthAz, TrailSouthBx, TrailSouthBz,
+                OuterTrailHalfWidth, TrailSouthStartY, OuterRingBaseFloorY);
+            EvalTrail(TrailEastAx, TrailEastAz, TrailEastBx, TrailEastBz,
+                OuterTrailHalfWidth, TrailEastStartY, OuterRingBaseFloorY);
+            EvalTrail(TrailWestAx, TrailWestAz, TrailWestBx, TrailWestBz,
+                OuterTrailHalfWidth, TrailWestStartY, OuterRingBaseFloorY);
+
+            deckY = bestDeckY;
+            return bestMask;
+        }
+
+        private static float Smoothstep01(float edge0, float edge1, float x)
+        {
+            float span = edge1 - edge0;
+            if (Math.Abs(span) < 1e-6f)
+                return x >= edge1 ? 1f : 0f;
+            float t = Clamp01((x - edge0) / span);
+            return t * t * (3f - 2f * t);
         }
 
         /// <summary>
-        /// Catalogo completo de slots 3D plug-and-play da 6a Fase (Selva Venenosa de Vyr - 1000m x 1000m).
+        /// Catalogo completo de slots 3D plug-and-play da 6a Fase (Selva Venenosa de Vyr - 2000m x 2000m).
         /// Todos os Fallbacks existem em Game/Assets/Resources/ e todos os interagiveis [F] tem footprint menor que 24m.
         /// </summary>
         public static List<SelvaVyrAssetSlotSpec> GetWorldAssetSlots()
@@ -839,7 +986,7 @@ namespace PlanetDiscover.Core.SelvaVyr
                     3.6f, 4.8f, 3.6f, solid: true);
             }
 
-            // 8 Penhascos de Ravina Selvagem emoldurando o delta 1000m x 1000m
+            // 8 Penhascos de Ravina Selvagem emoldurando o nucleo interno do delta (preservados em +-480m)
             float[,] cliffCoords =
             {
                 { -445f, -430f, 12f }, { 420f, -380f, -28f }, { -468f, 40f, 88f },

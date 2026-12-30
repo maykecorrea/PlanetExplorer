@@ -67,7 +67,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void WalkableFloor_1000mGyroscopeRings_ReachAllHabitatsShrinesCheckpointsAndOpenBorders()
         {
-            Assert.AreEqual(500f, NoZeroWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(1000f, NoZeroWorldData.HalfExtentMeters, 0.01f);
             Assert.AreEqual(OpenWorldTopologyKind.ConcentricOrbitalGyroscopeRings, NoZeroWorldData.Topology);
             Assert.AreNotEqual(NoZeroWorldData.Topology, FerrumIXWorldData.Topology);
             Assert.AreNotEqual(NoZeroWorldData.Topology, MiragemWorldData.Topology);
@@ -116,8 +116,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(NoZeroZoneId.Zone04b_AvenidaDosReflexos, NoZeroWorldData.ClassifyZone(-240f, 0f));
             Assert.AreEqual(NoZeroZoneId.Zone04d_TorreMetronomo, NoZeroWorldData.ClassifyZone(0f, 0f));
 
-            // Bordas abertas (< 0f) em (±515, ±515)
-            float[] corners = { -515f, 515f };
+            // Bordas abertas (< -3f) em (±1015, ±1015)
+            float[] corners = { -1015f, 1015f };
             foreach (float cx in corners)
             foreach (float cz in corners)
                 Assert.Less(NoZeroWorldData.SampleTerrainVisualY(cx, cz), -3f, $"Borda ({cx},{cz}) deve abrir no abismo (< -3m).");

@@ -72,11 +72,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(float.IsInfinity(value), $"Valor Infinity detectado em {context}.");
         }
 
-        // ==================== 1. WORLD DATA: FASES 7-10 + EPILOGO (1000m x 1000m) ====================
+        // ==================== 1. WORLD DATA: FASES 7-10 (2000m x 2000m) + EPILOGO (1000m x 1000m) ====================
 
-        private static void AssertOpenEdgesBelowZero(Func<float, float, float> sampleVisualY, string worldName)
+        private static void AssertOpenEdgesBelowZero(Func<float, float, float> sampleVisualY, string worldName, float edgeCoord = 1015f)
         {
-            float[] coords = { -515f, 515f };
+            float[] coords = { -edgeCoord, edgeCoord };
             foreach (float x in coords)
             {
                 foreach (float z in coords)
@@ -125,19 +125,19 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void FendaDestrocosWorldData_ZonesFloorCheckpointsChestsSpawnsAndFallbacksAreValid()
         {
-            Assert.AreEqual(500f, FendaDestrocosWorldData.HalfExtentMeters, "Fenda dos Destrocos deve ser 1000m x 1000m (HalfExtent=500m).");
+            Assert.AreEqual(1000f, FendaDestrocosWorldData.HalfExtentMeters, "Fenda dos Destrocos deve ser 2000m x 2000m (HalfExtent=1000m).");
             Assert.AreEqual(OpenWorldTopologyKind.CurvedZeroGDerelictGraveyard, FendaDestrocosWorldData.TopologyKind);
 
             var habitats = FendaDestrocosWorldData.GetPlanetaryHabitats();
             var shrines = FendaDestrocosWorldData.GetLoreShrines();
             AssertHabitatsAndShrinesValid("FendaDestrocos", habitats, shrines, 7, 6);
-            AssertOpenEdgesBelowZero(FendaDestrocosWorldData.SampleTerrainVisualY, "FendaDestrocos");
+            AssertOpenEdgesBelowZero(FendaDestrocosWorldData.SampleTerrainVisualY, "FendaDestrocos", 1015f);
 
             var slots = FendaDestrocosWorldData.GetWorldAssetSlots();
             var spawns = FendaDestrocosWorldData.GetEnemySpawns();
             Assert.IsNotEmpty(slots);
             Assert.IsNotEmpty(spawns);
-            Assert.GreaterOrEqual(spawns.Count, 24, "Fenda 1000m deve ter densidade de combate expandida.");
+            Assert.GreaterOrEqual(spawns.Count, 24, "Fenda 2000m deve ter densidade de combate expandida.");
 
             var zones = new HashSet<FendaDestrocosZoneId>();
             for (float x = -FendaDestrocosWorldData.HalfExtentMeters; x <= FendaDestrocosWorldData.HalfExtentMeters; x += 10f)
@@ -192,19 +192,19 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void EclipsePerpetuoWorldData_ZonesFloorCheckpointsChestsSpawnsAndFallbacksAreValid()
         {
-            Assert.AreEqual(500f, EclipsePerpetuoWorldData.HalfExtentMeters, "Eclipse Perpetuo deve ser 1000m x 1000m (HalfExtent=500m).");
+            Assert.AreEqual(1000f, EclipsePerpetuoWorldData.HalfExtentMeters, "Eclipse Perpetuo deve ser 2000m x 2000m (HalfExtent=1000m).");
             Assert.AreEqual(OpenWorldTopologyKind.YinYangEclipseHemispheres, EclipsePerpetuoWorldData.TopologyKind);
 
             var habitats = EclipsePerpetuoWorldData.GetPlanetaryHabitats();
             var shrines = EclipsePerpetuoWorldData.GetLoreShrines();
             AssertHabitatsAndShrinesValid("EclipsePerpetuo", habitats, shrines, 7, 6);
-            AssertOpenEdgesBelowZero(EclipsePerpetuoWorldData.SampleTerrainVisualY, "EclipsePerpetuo");
+            AssertOpenEdgesBelowZero(EclipsePerpetuoWorldData.SampleTerrainVisualY, "EclipsePerpetuo", 1015f);
 
             var slots = EclipsePerpetuoWorldData.GetWorldAssetSlots();
             var spawns = EclipsePerpetuoWorldData.GetEnemySpawns();
             Assert.IsNotEmpty(slots);
             Assert.IsNotEmpty(spawns);
-            Assert.GreaterOrEqual(spawns.Count, 24, "Eclipse 1000m deve ter densidade de combate expandida.");
+            Assert.GreaterOrEqual(spawns.Count, 24, "Eclipse 2000m deve ter densidade de combate expandida.");
 
             var zones = new HashSet<EclipsePerpetuoZoneId>();
             for (float x = -EclipsePerpetuoWorldData.HalfExtentMeters; x <= EclipsePerpetuoWorldData.HalfExtentMeters; x += 10f)
@@ -255,21 +255,21 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void MarDeNevoaWorldData_ZonesFloorStormZonesCheckpointsChestsSpawnsAndFallbacksAreValid()
         {
-            Assert.AreEqual(500f, MarDeNevoaWorldData.HalfExtentMeters, "Mar de Nevoa deve ser 1000m x 1000m (HalfExtent=500m).");
+            Assert.AreEqual(1000f, MarDeNevoaWorldData.HalfExtentMeters, "Mar de Nevoa deve ser 2000m x 2000m (HalfExtent=1000m).");
             Assert.AreEqual(OpenWorldTopologyKind.ParallelArmadaConvoyReefs, MarDeNevoaWorldData.Topology);
 
             var habitats = MarDeNevoaWorldData.GetPlanetaryHabitats();
             var shrines = MarDeNevoaWorldData.GetLoreShrines();
             AssertHabitatsAndShrinesValid("MarDeNevoa", habitats, shrines, 7, 6);
-            AssertOpenEdgesBelowZero(MarDeNevoaWorldData.SampleTerrainVisualY, "MarDeNevoa");
+            AssertOpenEdgesBelowZero(MarDeNevoaWorldData.SampleTerrainVisualY, "MarDeNevoa", 1015f);
 
             var slots = MarDeNevoaWorldData.GetWorldAssetSlots();
             var spawns = MarDeNevoaWorldData.GetEnemySpawns();
             var stormZones = MarDeNevoaWorldData.GetIonicStormZones();
             Assert.IsNotEmpty(slots);
             Assert.IsNotEmpty(spawns);
-            Assert.AreEqual(9, stormZones.Count, "Mar de Nevoa 1000m deve possuir exatamente 9 zonas de tempestade ionica.");
-            Assert.GreaterOrEqual(spawns.Count, 24, "Mar de Nevoa 1000m deve ter densidade de combate expandida.");
+            Assert.AreEqual(9, stormZones.Count, "Mar de Nevoa 2000m deve possuir exatamente 9 zonas de tempestade ionica.");
+            Assert.GreaterOrEqual(spawns.Count, 24, "Mar de Nevoa 2000m deve ter densidade de combate expandida.");
 
             var zones = new HashSet<MarDeNevoaZoneId>();
             for (float x = -MarDeNevoaWorldData.HalfExtentMeters; x <= MarDeNevoaWorldData.HalfExtentMeters; x += 10f)
@@ -318,16 +318,16 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void CoracaoAnuAndPortoLivreWorldData_ZonesFloorCheckpointsNpcsMonumentsAndFallbacksAreValid()
         {
-            Assert.AreEqual(500f, CoracaoAnuWorldData.HalfExtentMeters, "Coracao de ANU deve ser 1000m x 1000m (HalfExtent=500m).");
+            Assert.AreEqual(1000f, CoracaoAnuWorldData.HalfExtentMeters, "Coracao de ANU deve ser 2000m x 2000m (HalfExtent=1000m).");
             Assert.AreEqual(OpenWorldTopologyKind.ThreeWingCosmicButterflyCore, CoracaoAnuWorldData.Topology);
             AssertHabitatsAndShrinesValid("CoracaoAnu", CoracaoAnuWorldData.GetPlanetaryHabitats(), CoracaoAnuWorldData.GetLoreShrines(), 7, 6);
-            AssertOpenEdgesBelowZero(CoracaoAnuWorldData.SampleTerrainVisualY, "CoracaoAnu");
+            AssertOpenEdgesBelowZero(CoracaoAnuWorldData.SampleTerrainVisualY, "CoracaoAnu", 1015f);
 
             var slots = CoracaoAnuWorldData.GetWorldAssetSlots();
             var spawns = CoracaoAnuWorldData.GetEnemySpawns();
             Assert.IsNotEmpty(slots);
             Assert.IsNotEmpty(spawns);
-            Assert.GreaterOrEqual(spawns.Count, 24, "Coracao de ANU 1000m deve ter densidade de combate expandida.");
+            Assert.GreaterOrEqual(spawns.Count, 24, "Coracao de ANU 2000m deve ter densidade de combate expandida.");
 
             var zones = new HashSet<CoracaoAnuZoneId>();
             for (float x = -CoracaoAnuWorldData.HalfExtentMeters; x <= CoracaoAnuWorldData.HalfExtentMeters; x += 10f)
@@ -376,7 +376,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(500f, PortoLivreAnuWorldData.HalfExtentMeters, "Porto Livre deve ser 1000m x 1000m (HalfExtent=500m).");
             Assert.AreEqual(OpenWorldTopologyKind.RebornCoastalHarborCapital, PortoLivreAnuWorldData.Topology);
             AssertHabitatsAndShrinesValid("PortoLivreAnu", PortoLivreAnuWorldData.GetPlanetaryHabitats(), PortoLivreAnuWorldData.GetLoreShrines(), 7, 6);
-            AssertOpenEdgesBelowZero(PortoLivreAnuWorldData.SampleTerrainVisualY, "PortoLivreAnu");
+            AssertOpenEdgesBelowZero(PortoLivreAnuWorldData.SampleTerrainVisualY, "PortoLivreAnu", 515f);
 
             var plCheckpoints = PortoLivreAnuWorldData.GetCheckpoints();
             Assert.AreEqual(5, plCheckpoints.Count, "Porto Livre deve ter 5 checkpoints para Fast-Travel.");

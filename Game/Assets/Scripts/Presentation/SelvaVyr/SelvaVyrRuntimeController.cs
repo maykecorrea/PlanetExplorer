@@ -24,7 +24,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
     /// <summary>
     /// Controlador Runtime AAA da <b>6ª Fase — Capítulo VI: Selva Venenosa de Vyr ("A Flor Dentro do Veneno")</b>
     /// (<c>Scene_SelvaVyr.unity</c>):
-    /// - Constrói o mundo selvagem bioluminescente 400m × 400m via <see cref="SelvaVyrWorldBuilder"/> (4 Zonas:
+    /// - Constrói o mundo selvagem bioluminescente 2000m × 2000m via <see cref="SelvaVyrWorldBuilder"/> (4 Zonas:
     ///   06a Pântano de Esporos → 06b Raízes da Copa-Mãe → 06c Berçário Dracônico → 06d Santuário da Draga Alquímica);
     /// - Recrutamento e combate acompanhado de <b>Nyra Astria (Híbrida Dracônica)</b> com sua arma única <c>wpn_leg_hibrida</c>;
     /// - Puzzle integrado <b>A Respiração da Copa-Mãe</b> (3 Flores-Mãe Alfa/Beta/Gama) + <b>Dilema Moral da Cria Albina</b> (3 vias);
@@ -116,7 +116,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = Mathf.Max(3600f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
+            MainCamera.farClipPlane = Mathf.Max(6400f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.04f, 0.12f, 0.14f, 1f);
         }
@@ -146,7 +146,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
             }
 
-            // 1. Constrói o mundo 3D bioluminescente 400m×400m de Selva Venenosa de Vyr
+            // 1. Constrói o mundo 3D bioluminescente 2000m×2000m de Selva Venenosa de Vyr
             var builder = new SelvaVyrWorldBuilder();
             _world = builder.Build(transform);
 

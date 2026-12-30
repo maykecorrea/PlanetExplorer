@@ -17,7 +17,7 @@ export const MIN_DEFEAT_REWARD_SECONDS = 15;
 export const DEFEAT_REWARD_COOLDOWN_MS = 30 * 1000;
 export const BATTLE_NONCE_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_PENDING_BATTLES = 5000;
-export const OPEN_WORLD_HALF_TILES = 250; // Espelha PlanetSurfaceGenerator.OpenWorldHalfTiles
+export const OPEN_WORLD_HALF_TILES = 312; // 625 * 1.60m = 1000m (espelha PlanetSurfaceGenerator.OpenWorldHalfTiles)
 export const REPEAT_WIN_REWARD_MULTIPLIER = 0.25;
 export const REPEAT_WIN_REWARD_CAP = Object.freeze({
   sovereigns: 450,

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace PlanetDiscover.Core.World
 {
     /// <summary>
-    /// Topologias macroscópicas para mundos abertos de 1000m x 1000m.
+    /// Topologias macroscópicas para mundos abertos de 2000m x 2000m.
     /// Define a assinatura espacial única de cada planeta e capítulo.
     /// </summary>
     public enum OpenWorldTopologyKind
@@ -71,7 +71,7 @@ namespace PlanetDiscover.Core.World
     }
 
     /// <summary>
-    /// Definição declarativa e pura de um habitat planetário em um mundo aberto 1000m x 1000m.
+    /// Definição declarativa e pura de um habitat planetário em um mundo aberto 2000m x 2000m.
     /// </summary>
     [Serializable]
     public sealed class PlanetaryHabitatDef
@@ -268,14 +268,14 @@ namespace PlanetDiscover.Core.World
     }
 
     /// <summary>
-    /// Núcleo matemático e de regras puras para os mundos abertos de 1000m x 1000m e seus habitats.
+    /// Núcleo matemático e de regras puras para os mundos abertos de 2000m x 2000m e seus habitats.
     /// Zero dependências de UnityEngine.
     /// </summary>
     public static class PlanetaryHabitatSystem
     {
-        public const float OpenWorldHalfExtentMeters = 500f;
-        public const float OpenWorldSpanMeters = 1000f;
-        public const float OpenWorldCornerDiagonalMeters = 707.11f;
+        public const float OpenWorldHalfExtentMeters = 1000f;
+        public const float OpenWorldSpanMeters = 2000f;
+        public const float OpenWorldCornerDiagonalMeters = 1414.21f;
 
         private const float TwoPi = 6.2831853071795864f;
         private const float Pi = 3.1415926535897932f;

@@ -67,7 +67,12 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             new BridgeSegment(252f, 12f, 54f, 6f, 26f),         // Obsidian Catacombs -> Penumbra Ridge
             new BridgeSegment(292f, 124f, 168f, 232f, 26f),     // Obsidian Catacombs -> NE Approach
             new BridgeSegment(168f, 232f, 46f, 250f, 24f),      // NE Approach -> North Antechamber
-            new BridgeSegment(0f, 262f, 0f, 304f, 25f)          // Obsidian Gate Viaduct
+            new BridgeSegment(0f, 262f, 0f, 304f, 25f),         // Obsidian Gate Viaduct
+            // 4 Outer 2000m Causeways (N/S/E/W, full width + clearance margin)
+            new BridgeSegment(0f, -438f, 0f, -980f, 42f),       // South Outer Causeway
+            new BridgeSegment(-430f, 10f, -980f, 10f, 42f),     // West Solar Outer Causeway
+            new BridgeSegment(430f, 25f, 980f, 25f, 42f),       // East Obsidian Outer Causeway
+            new BridgeSegment(0f, 505f, 0f, 980f, 42f)          // North Eclipse Outer Causeway
         };
 
         private static KeepClearPoint[] s_keepClearPoints;
@@ -639,7 +644,9 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         }
 
         /// <summary>
-        /// Outer 360-degree Eclipse Horizon Ring anchoring colossal celestial monoliths, trees &amp; shards.
+        /// Outer 360-degree Yin-Yang Eclipse Horizon Ring (R = 460..980m): inner framing ring,
+        /// 4 grand causeway flanks, polarity-split Solar West / Obsidian East ring dressing,
+        /// 4 quadrant ruins, S-curve seam continuation, and parted perimeter rim monoliths.
         /// </summary>
         private static void DressOuterEclipseHorizonRing(
             Transform root,
@@ -649,24 +656,207 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             Transform host = EnsureSubGroup(root, "Vista_OuterEclipseHorizonRing");
             if (host == null) return;
 
-            if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_rock_celestial_monolith", out PlanetaryDriveAssetSpec monolith))
+            bool hasMonolith = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_rock_celestial_monolith", out PlanetaryDriveAssetSpec monolith);
+            bool hasSolarPillar = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_eclipse_solar_wing_pillar", out PlanetaryDriveAssetSpec solarPillar);
+            bool hasAbyssalPillar = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_eclipse_abyssal_wing_pillar", out PlanetaryDriveAssetSpec abyssalPillar);
+            bool hasColonnade = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_custom_solar_garden_colonnade", out PlanetaryDriveAssetSpec colonnade);
+            bool hasRidgeObelisk = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_custom_penumbra_ridge_obelisk", out PlanetaryDriveAssetSpec ridgeObelisk);
+            bool hasBrazier = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_sanctuary_stone_braziers", out PlanetaryDriveAssetSpec brazier);
+            bool hasRitualAltar = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_eclipse_ritual_altar", out PlanetaryDriveAssetSpec ritualAltar);
+            bool hasDemonAltar = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_eclipse_demon_altar", out PlanetaryDriveAssetSpec demonAltar);
+            bool hasCaveArch = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_cave_sanctuary_arch", out PlanetaryDriveAssetSpec caveArch);
+            bool hasWaterfall = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_nebula_waterfall_a", out PlanetaryDriveAssetSpec waterfall);
+            bool hasTree = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("eg_tree_eclipse_silhouette", out PlanetaryDriveAssetSpec tree);
+            bool hasThrone = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_hex_basalt_throne", out PlanetaryDriveAssetSpec throne);
+            bool hasMonoGate = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_monolith_gate", out PlanetaryDriveAssetSpec monoGate);
+            bool hasGlacierArch = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("ice_glacier_arch_cavern", out PlanetaryDriveAssetSpec glacierArch);
+            bool hasFrozenRuin = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("ice_frozen_temple_ruin", out PlanetaryDriveAssetSpec frozenRuin);
+            bool hasAuroraBeacon = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("ice_aurora_obelisk_beacon", out PlanetaryDriveAssetSpec auroraBeacon);
+            bool hasCraterFloor = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_crater_floor_4m", out PlanetaryDriveAssetSpec craterFloor);
+            bool hasShardHero = EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_shard_cluster_hero", out PlanetaryDriveAssetSpec shardHero);
+
+            // 1. Inner transition framing ring (R = 462..496m, keeping causeways & Citadel clear)
+            if (hasMonolith)
             {
-                const int ringCount = 16;
-                for (int i = 0; i < ringCount; i++)
+                const int innerRingCount = 16;
+                for (int i = 0; i < innerRingCount; i++)
                 {
-                    float angDeg = (360f / ringCount) * i + 11f;
-                    float rad = 432f + (i % 3) * 18f;
-                    SpawnPolar(host, monolith, 0f, 0f, rad, angDeg, groundY, faceCenter: true, 30f + (i % 4) * 7f, 2.8f);
+                    float angDeg = (360f / innerRingCount) * i + 11f;
+                    float rad = 462f + (i % 3) * 14f;
+                    SpawnPolar(host, monolith, 0f, 0f, rad, angDeg, groundY, faceCenter: true, 24f + (i % 4) * 5f, 2.2f);
                 }
             }
 
-            IReadOnlyList<PlanetaryDriveAssetSpec> outerMix = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> innerMix = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
                 "eg_rock_celestial_monolith",
                 "eg_tree_eclipse_silhouette",
                 "sec_obs_shard_cluster_hero",
                 "ice_crystal_spire_cluster",
                 "eg_crystal_anu_prism");
-            ScatterAnnulusCleared(host, outerMix, 0f, 0f, 385f, 468f, 52, 81001, groundY, keepClear, 0.90f, 1.55f, 1.2f);
+            ScatterAnnulusCleared(host, innerMix, 0f, 0f, 412f, 492f, 44, 81001, groundY, keepClear, 0.88f, 1.45f, 1.1f);
+
+            // 2. 4 Grand Outer Causeway Avenue Flanks (outside +/-46m from centerline)
+            float[] stations = { 540f, 680f, 820f, 940f };
+            for (int i = 0; i < stations.Length; i++)
+            {
+                float d = stations[i];
+                // South Causeway (x=0, z=-d): Solar West flank / Umbral East flank
+                if (hasRidgeObelisk)
+                {
+                    SpawnCleared(host, ridgeObelisk, -48f, -d, groundY, 90f, 15.5f, 0.8f, DefaultEmissiveClamp);
+                    SpawnCleared(host, ridgeObelisk, 48f, -d, groundY, -90f, 15.5f, 0.8f, DefaultEmissiveClamp);
+                }
+                if (hasBrazier && i % 2 == 0)
+                {
+                    SpawnCleared(host, brazier, -44f, -d + 16f, groundY, 0f, 3.8f, 0.14f);
+                    SpawnCleared(host, brazier, 44f, -d + 16f, groundY, 0f, 3.8f, 0.14f);
+                }
+                // North Causeway (x=0, z=+d): framing the twin eclipsed suns horizon
+                if (hasRidgeObelisk)
+                {
+                    SpawnCleared(host, ridgeObelisk, -48f, d, groundY, 90f, 16.5f, 0.9f, DefaultEmissiveClamp);
+                    SpawnCleared(host, ridgeObelisk, 48f, d, groundY, -90f, 16.5f, 0.9f, DefaultEmissiveClamp);
+                }
+                if (hasMonoGate && i == 3)
+                {
+                    SpawnCleared(host, monoGate, -56f, d, groundY, 20f, 18.0f, 0.9f);
+                    SpawnCleared(host, monoGate, 56f, d, groundY, -20f, 18.0f, 0.9f);
+                }
+                // West Solar Causeway (x=-d, z=10)
+                if (hasSolarPillar)
+                {
+                    SpawnCleared(host, solarPillar, -d, -38f, groundY, 0f, 14.5f, 0.6f);
+                    SpawnCleared(host, solarPillar, -d, 58f, groundY, 180f, 14.5f, 0.6f);
+                }
+                if (hasColonnade && i == 1)
+                    SpawnCleared(host, colonnade, -d, -52f, groundY, 0f, 12.2f, 0.6f);
+                // East Obsidian Causeway (x=+d, z=25)
+                if (hasAbyssalPillar)
+                {
+                    SpawnCleared(host, abyssalPillar, d, -23f, groundY, 0f, 14.8f, 0.6f);
+                    SpawnCleared(host, abyssalPillar, d, 73f, groundY, 180f, 14.8f, 0.6f);
+                }
+                if (hasAuroraBeacon && i % 2 == 1)
+                {
+                    SpawnCleared(host, auroraBeacon, d, -28f, groundY, 0f, 12.6f, 0.6f, DefaultEmissiveClamp);
+                    SpawnCleared(host, auroraBeacon, d, 78f, groundY, 180f, 12.6f, 0.6f, DefaultEmissiveClamp);
+                }
+            }
+
+            // 3. Outer Yin-Yang Horizon Ring polarity-split scatter (R = 530..890m)
+            IReadOnlyList<PlanetaryDriveAssetSpec> outerSolarMix = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
+                "f8_eclipse_solar_wing_pillar",
+                "f8_custom_solar_garden_colonnade",
+                "eg_crystal_anu_prism",
+                "eg_tree_eclipse_silhouette",
+                "eg_flower_starlight_lotus",
+                "eg_rock_celestial_monolith");
+            IReadOnlyList<PlanetaryDriveAssetSpec> outerObsidianMix = EclipsePerpetuoPhase8DriveAssetCatalog.GetMany(
+                "f8_eclipse_abyssal_wing_pillar",
+                "sec_obs_shard_cluster_hero",
+                "ice_crystal_spire_cluster",
+                "ice_frozen_temple_ruin",
+                "ice_aurora_obelisk_beacon",
+                "eg_tree_eclipse_silhouette");
+
+            ScatterPolarityAnnulus(host, outerSolarMix, outerObsidianMix, 530f, 890f, 128, 81109, groundY, keepClear);
+
+            // 4. S-curve Penumbra Seam outer continuation obelisks (outside causeways)
+            if (hasRidgeObelisk)
+            {
+                float[] outerSeamZ = { -860f, -720f, -580f, 590f, 730f, 870f };
+                for (int i = 0; i < outerSeamZ.Length; i++)
+                {
+                    float z = outerSeamZ[i];
+                    float rx = EclipsePerpetuoWorldData.SamplePenumbraRidgeCenterX(z);
+                    SpawnCleared(host, ridgeObelisk, rx - 82f, z, groundY, 90f, 17.0f + (i % 2) * 2.5f, 1.1f, DefaultEmissiveClamp);
+                    SpawnCleared(host, ridgeObelisk, rx + 82f, z, groundY, -90f, 17.0f + ((i + 1) % 2) * 2.5f, 1.1f, DefaultEmissiveClamp);
+                }
+            }
+
+            // 5. Four Outer Quadrant Landmark Ruins (SW Solar Sanctum, NW Dawn Overlook, SE Frost Necropolis, NE Obsidian Citadel)
+            if (hasColonnade) SpawnCleared(host, colonnade, -510f, -490f, groundY, 45f, 13.5f, 0.7f);
+            if (hasCaveArch) SpawnCleared(host, caveArch, -545f, -525f, groundY, 45f, 19.5f, 1.6f);
+            if (hasRitualAltar) SpawnCleared(host, ritualAltar, -492f, -472f, groundY, 45f, 5.2f, 0.25f);
+            if (hasBrazier)
+            {
+                SpawnCleared(host, brazier, -502f, -456f, groundY, 0f, 3.8f, 0.14f);
+                SpawnCleared(host, brazier, -476f, -486f, groundY, 0f, 3.8f, 0.14f);
+            }
+
+            if (hasSolarPillar)
+            {
+                SpawnCleared(host, solarPillar, -552f, 472f, groundY, 135f, 16.5f, 0.8f);
+                SpawnCleared(host, solarPillar, -492f, 536f, groundY, 135f, 16.5f, 0.8f);
+            }
+            if (hasWaterfall) SpawnCleared(host, waterfall, -548f, 528f, groundY, 135f, 22.0f, 2.0f);
+            if (hasTree) SpawnCleared(host, tree, -488f, 476f, groundY, 120f, 17.5f, 0.6f);
+
+            if (hasThrone) SpawnCleared(host, throne, 520f, -490f, groundY, -135f, 10.6f, 0.7f);
+            if (hasFrozenRuin) SpawnCleared(host, frozenRuin, 558f, -528f, groundY, -135f, 14.2f, 1.1f);
+            if (hasCraterFloor) SpawnCleared(host, craterFloor, 512f, -468f, groundY, 30f, 2.6f, 0.2f);
+            if (hasDemonAltar) SpawnCleared(host, demonAltar, 492f, -508f, groundY, -135f, 5.2f, 0.25f, DefaultEmissiveClamp);
+
+            if (hasMonoGate) SpawnCleared(host, monoGate, 520f, 510f, groundY, -135f, 16.5f, 0.9f);
+            if (hasGlacierArch) SpawnCleared(host, glacierArch, 556f, 546f, groundY, -135f, 18.8f, 1.5f);
+            if (hasShardHero) SpawnCleared(host, shardHero, 488f, 532f, groundY, -110f, 13.5f, 0.9f, DefaultEmissiveClamp);
+            if (hasAuroraBeacon) SpawnCleared(host, auroraBeacon, 542f, 482f, groundY, -135f, 13.0f, 0.7f, DefaultEmissiveClamp);
+
+            // 6. Outer Perimeter Basalt & Solar Rim (R = 928..976m, parted around N/S/E/W causeway windows)
+            if (hasMonolith)
+            {
+                const int rimCount = 24;
+                for (int i = 0; i < rimCount; i++)
+                {
+                    float angDeg = (360f / rimCount) * i + 7.5f;
+                    float mod90 = Mathf.Abs(((angDeg + 45f) % 90f) - 45f);
+                    if (mod90 < 11f) continue; // Keep N/S/E/W causeway horizon windows wide open
+                    float rad = 928f + (i % 3) * 20f;
+                    float radA = angDeg * Mathf.Deg2Rad;
+                    bool solarWest = Mathf.Cos(radA) < 0f;
+                    PlanetaryDriveAssetSpec rimSpec = solarWest
+                        ? (hasCaveArch && i % 3 == 0 ? caveArch : monolith)
+                        : (hasGlacierArch && i % 3 == 0 ? glacierArch : monolith);
+                    SpawnPolar(host, rimSpec, 0f, 0f, rad, angDeg, groundY, faceCenter: true, 34f + (i % 4) * 6f, 3.2f);
+                }
+            }
+        }
+
+        private static void ScatterPolarityAnnulus(
+            Transform parent,
+            IReadOnlyList<PlanetaryDriveAssetSpec> solarSpecs,
+            IReadOnlyList<PlanetaryDriveAssetSpec> obsidianSpecs,
+            float minR,
+            float maxR,
+            int targetCount,
+            int seed,
+            Func<float, float, float> sampleY,
+            Func<float, float, bool> keepClear)
+        {
+            if (parent == null || targetCount <= 0) return;
+            var rng = new System.Random(seed);
+            float minSq = minR * minR;
+            float maxSq = maxR * maxR;
+            int placed = 0;
+            int maxAttempts = targetCount * 6;
+            for (int a = 0; a < maxAttempts && placed < targetCount; a++)
+            {
+                float ang = (float)(rng.NextDouble() * Math.PI * 2.0);
+                float r = Mathf.Sqrt(minSq + (float)rng.NextDouble() * (maxSq - minSq));
+                float px = Mathf.Cos(ang) * r;
+                float pz = Mathf.Sin(ang) * r;
+                if (keepClear != null && keepClear(px, pz)) continue;
+
+                float ridgeX = EclipsePerpetuoWorldData.SamplePenumbraRidgeCenterX(pz);
+                IReadOnlyList<PlanetaryDriveAssetSpec> pool = px < ridgeX ? solarSpecs : obsidianSpecs;
+                if (pool == null || pool.Count == 0) continue;
+
+                PlanetaryDriveAssetSpec spec = pool[rng.Next(pool.Count)];
+                float h = 6.5f + (float)rng.NextDouble() * 11.5f;
+                float yaw = (float)(rng.NextDouble() * 360.0);
+                SpawnCleared(parent, spec, px, pz, sampleY, yaw, h, 0.75f, DefaultEmissiveClamp);
+                placed++;
+            }
         }
 
         // =====================================================================
@@ -910,7 +1100,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             pts.Add(new KeepClearPoint(EclipsePerpetuoWorldData.PolarityAltarX, EclipsePerpetuoWorldData.PolarityAltarZ, 16f));
 
             // North Landmark Citadel & Pendulum Core
-            pts.Add(new KeepClearPoint(0f, 452f, 52f));
+            pts.Add(new KeepClearPoint(0f, 452f, 68f));
             pts.Add(new KeepClearPoint(0f, 418f, 18f));
 
             // Enigma stations & fountains

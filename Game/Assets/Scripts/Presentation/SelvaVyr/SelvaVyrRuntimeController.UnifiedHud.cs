@@ -12,8 +12,8 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.SelvaVyr
 {
     /// <summary>
-    /// Fonte oficial de minimapa holografico AAA para <b>Selva Venenosa de Vyr (6a Fase - Cap. VI, 1000m x 1000m)</b>:
-    /// grade 125x125 (8m/tile, origem -500m), 7 habitats (<see cref="IKharDunHabitatMapSource"/>) e
+    /// Fonte oficial de minimapa holografico AAA para <b>Selva Venenosa de Vyr (6a Fase - Cap. VI, 2000m x 2000m)</b>:
+    /// grade 160x160 (12.5m/tile, origem -1000m), 7 habitats (<see cref="IKharDunHabitatMapSource"/>) e
     /// viagem rapida entre os 5 checkpoints (<see cref="IKharDunFastTravelSource"/>).
     /// </summary>
     internal sealed class SelvaVyrMinimapSceneSource :
@@ -22,10 +22,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         IKharDunHabitatMapSource,
         IKharDunFastTravelSource
     {
-        public const int GridSize = 125;
-        public const float TileMeters = 8.0f;
+        public const int GridSize = 160;
+        public const float OriginMeters = -SelvaVyrWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m x 2000m)
+        public const float TileMeters = (SelvaVyrWorldData.HalfExtentMeters * 2.0f) / GridSize; // 12.5m/cell
         public const float StepMeters = 0.5f;
-        public const float OriginMeters = -500.0f; // -500m .. +500m (1000m x 1000m)
 
         private readonly SelvaVyrRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;
@@ -145,7 +145,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             _targetHeader.Initialize(_hudCanvas.transform, font);
             _targetHeader.Hide();
 
-            // 3. Minimapa Holografico 1000m x 1000m + Habitats + Fast-Travel [M] + Teletransporte a Nave-Mae
+            // 3. Minimapa Holografico 2000m x 2000m + Habitats + Fast-Travel [M] + Teletransporte a Nave-Mae
             _minimapSource = new SelvaVyrMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
             _minimap?.SetHabitatMapSource(_minimapSource);
@@ -449,7 +449,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             if (into == null) return;
 
-            // 1. Marcador dourado dinamico sincronizado ao mundo 1000m x 1000m
+            // 1. Marcador dourado dinamico sincronizado ao mundo 2000m x 2000m
             var wp = ResolveDynamicSelvaVyrWaypoint();
             into.Add(new KharDunHudMinimap.Marker
             {

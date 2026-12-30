@@ -360,7 +360,7 @@ namespace PlanetDiscover.Tests.EditMode
                 FendaDestrocosWorldData.ArenaCenterZ,
                 FendaDestrocosWorldData.ArenaRadius,
                 hasBossArena: true,
-                openCornerCoord: 515f,
+                openCornerCoord: 1015f,
                 openCornerThreshold: 0f);
         }
 
@@ -389,7 +389,7 @@ namespace PlanetDiscover.Tests.EditMode
                 EclipsePerpetuoWorldData.ArenaCenterZ,
                 EclipsePerpetuoWorldData.ArenaRadius,
                 hasBossArena: true,
-                openCornerCoord: 515f,
+                openCornerCoord: 1015f,
                 openCornerThreshold: 0f);
         }
 
@@ -412,7 +412,7 @@ namespace PlanetDiscover.Tests.EditMode
                 MarDeNevoaWorldData.ArenaCenterZ,
                 MarDeNevoaWorldData.ArenaRadius,
                 hasBossArena: true,
-                openCornerCoord: 515f,
+                openCornerCoord: 1015f,
                 openCornerThreshold: 0f);
         }
 
@@ -443,7 +443,7 @@ namespace PlanetDiscover.Tests.EditMode
                 CoracaoAnuWorldData.ArenaCenterZ,
                 CoracaoAnuWorldData.ArenaRadius,
                 hasBossArena: true,
-                openCornerCoord: 515f,
+                openCornerCoord: 1015f,
                 openCornerThreshold: 0f);
         }
 

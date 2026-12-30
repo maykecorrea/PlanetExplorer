@@ -159,7 +159,7 @@ namespace PlanetDiscover.Core.VaelMora
             A("Entrance_CovilSerpente",  818f, 718f, 0f,  29f, "Covil da Serpente — altar VaelMoraLayout.SerpentAltar (840,760), feat/phase3-tree-boss"),
             A("Entrance_AbismoGlob",     756f, 252f, 0f, 135f, "Mergulho do Abismo (AbyssDivePoint) → Labirinto 2D → câmara/arena 2D do Glob, feat/phase3-tree-boss"),
             A("Entrance_TemploPendulo",  500f, 828f, 0f,   0f, "Pórtico do Templo do Pêndulo (TemplePortico)"),
-            A("Entrance_ArenaVael",      500f, 508f, 0.3f, 0f, "Portão de Luz (3 chaves) → salão circular de Vael (500,0,1280), vestíbulo ArenaCheckpointLocal (0,0,-45.8), feat/phase3-arena"),
+            A("Entrance_ArenaVael",      500f, 508f, 0.3f, 0f, "Portão de Luz (3 chaves) → salão circular de Vael (500,0,2400), vestíbulo ArenaCheckpointLocal (0,0,-45.8), feat/phase3-arena"),
             A("Hook_TunelSecreto_Ruinas", 778f, 594f, 0f, 340f, "Boca do túnel subterrâneo de flanco — lado Ruínas; lógica do túnel ainda não existe"),
             A("Hook_TunelSecreto_Templo", 576f, 892f, 0f, 250f, "Saída do túnel de flanco — lado leste do Templo"),
             A("Spawn_Margem",            500f, 116f, 0f,   0f, "Chegada (VaelMoraLayout.PlayerSpawn)"),

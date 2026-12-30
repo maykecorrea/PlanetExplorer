@@ -76,6 +76,11 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             new BridgeCorridor(-162f,  135f, -162f,  215f, 28f), // Bridge Freighter 3 -> Corsairs
             new BridgeCorridor(-105f,  297f,   15f,  297f, 28f), // Bridge Corsairs -> Dreadnought
             new BridgeCorridor(  20f,   95f,   20f,  235f, 36f), // Bridge Lighthouse -> Dreadnought
+            // 4 broad N/S/E/W outer convoy pier causeways extending to ±980m (width 52m + 4m clearance)
+            new BridgeCorridor(  20f,  384f,   20f,  980f, 30f), // North causeway
+            new BridgeCorridor(   0f, -980f,    0f, -330f, 30f), // South causeway
+            new BridgeCorridor(-980f,    0f, -370f,    0f, 30f), // West causeway
+            new BridgeCorridor( 400f,    0f,  980f,    0f, 30f), // East causeway
         };
 
         public static void EnsureDressed(MarDeNevoaBuiltWorld world)
@@ -103,6 +108,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             DressEastTurbineGraveyard(root, deckOrSeaY, seaY, keepClear);
             DressSextantCorsairDeck(root, deckOrSeaY, seaY, keepClear);
             DressImperialDreadnoughtArena(root, deckOrSeaY, seaY);
+            DressOuterConvoyReefRing(root, deckOrSeaY, seaY, keepClear);
             DressOuterStormHorizonRing(root, seaY, keepClear);
         }
 
@@ -417,7 +423,82 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
         }
 
         /// <summary>
-        /// Outer storm horizon ring encircling the 1000m x 1000m Omega Mist Sea.
+        /// Coherent Outer Convoy Reef Ring dressing (trench moat R=468..592m, N/S/E/W causeway
+        /// gate framing outside the 52m roadway, and misty archipelago edge framing R=926..968m).
+        /// Keeps the walkable ring deck (R=600..920m) and all 4 pier causeways completely clear.
+        /// </summary>
+        private static void DressOuterConvoyReefRing(
+            Transform root,
+            Func<float, float, float> deckOrSeaY,
+            Func<float, float, float> seaY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Outer_ConvoyReefRing_2000m");
+            if (host == null) return;
+
+            // Flanking beacons & masts framing N/S/E/W causeway ring entries & outer pier gates (lateral offset >= 38m > 30m corridor)
+            float nx = MarDeNevoaWorldData.NorthCausewayCenterX;
+            float sx = MarDeNevoaWorldData.SouthCausewayCenterX;
+            float wz = MarDeNevoaWorldData.WestCausewayCenterZ;
+            float ez = MarDeNevoaWorldData.EastCausewayCenterZ;
+            float[] gateRadii = { 606f, 924f };
+            for (int i = 0; i < gateRadii.Length; i++)
+            {
+                float r = gateRadii[i];
+                bool outerGate = r > 900f;
+                float lhH = outerGate ? 28.0f : 18.0f;
+                float mastH = outerGate ? 25.5f : 15.5f;
+                float obeliskH = outerGate ? 24.0f : 13.5f;
+                float turbH = outerGate ? 24.5f : 14.5f;
+                float embed = outerGate ? 0.85f : 0.30f;
+                TrySpawn(host, "f9_custom_storm_eye_lighthouse", nx - 42f, r, deckOrSeaY, 135f, lhH, embed);
+                TrySpawn(host, "f9_custom_storm_eye_lighthouse", nx + 42f, r, deckOrSeaY, -135f, lhH, embed);
+                TrySpawn(host, "f9_ionic_maelstrom_mast", sx - 40f, -r, deckOrSeaY, 45f, mastH, embed);
+                TrySpawn(host, "f9_ionic_maelstrom_mast", sx + 40f, -r, deckOrSeaY, -45f, mastH, embed);
+                TrySpawn(host, "f9_obelisk_of_xulazar", -r, wz - 40f, deckOrSeaY, 90f, obeliskH, embed);
+                TrySpawn(host, "f9_obelisk_of_xulazar", -r, wz + 40f, deckOrSeaY, 90f, obeliskH, embed);
+                TrySpawn(host, "f9_custom_wrecked_turbine_hull", r, ez - 44f, deckOrSeaY, -90f, turbH, embed);
+                TrySpawn(host, "f9_custom_wrecked_turbine_hull", r, ez + 44f, deckOrSeaY, -90f, turbH, embed);
+            }
+
+            // Pier-tip mooring beacons flanking ±980m jetties (tall to crest well above Y=1.6m jetty from sea floor ~ -18.8m)
+            TrySpawn(host, "f9_custom_storm_eye_lighthouse", nx - 38f, 976f, seaY, 180f, 32.0f, 1.0f);
+            TrySpawn(host, "f9_custom_storm_eye_lighthouse", nx + 38f, 976f, seaY, 180f, 32.0f, 1.0f);
+            TrySpawn(host, "f9_ionic_maelstrom_mast", sx - 38f, -976f, seaY, 0f, 29.0f, 1.0f);
+            TrySpawn(host, "f9_ionic_maelstrom_mast", sx + 38f, -976f, seaY, 0f, 29.0f, 1.0f);
+            TrySpawn(host, "f9_custom_storm_eye_lighthouse", -976f, wz - 38f, seaY, 90f, 32.0f, 1.0f);
+            TrySpawn(host, "f9_custom_storm_eye_lighthouse", -976f, wz + 38f, seaY, 90f, 32.0f, 1.0f);
+            TrySpawn(host, "f9_ionic_maelstrom_mast", 976f, ez - 38f, seaY, -90f, 29.0f, 1.0f);
+            TrySpawn(host, "f9_ionic_maelstrom_mast", 976f, ez + 38f, seaY, -90f, 29.0f, 1.0f);
+
+            // Inner reef trench scatter (R = 468..592m, bridging the inner ±480m theater to the outer reef ring)
+            IReadOnlyList<PlanetaryDriveAssetSpec> trenchLandmarks = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
+                "f9_custom_ionic_salt_reef_spire",
+                "f9_custom_refugee_cargo_pontoon",
+                "aq_shipwreck_ribs_anchor",
+                "f9_custom_wrecked_turbine_hull");
+            if (trenchLandmarks != null && trenchLandmarks.Count > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, trenchLandmarks, 0f, 0f, 468f, 592f, 28, 90701, seaY, keepClear,
+                    heightScaleMin: 1.00f, heightScaleMax: 1.65f, embedMeters: 1.1f, maxTiltDeg: 8f);
+            }
+
+            IReadOnlyList<PlanetaryDriveAssetSpec> trenchProps = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
+                "f9_ionic_maelstrom_mast",
+                "f9_obelisk_of_xulazar",
+                "f7_broken_deck_walkway_4m",
+                "vm_wooden_pier");
+            if (trenchProps != null && trenchProps.Count > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, trenchProps, 0f, 0f, 466f, 590f, 32, 90702, seaY, keepClear,
+                    heightScaleMin: 0.90f, heightScaleMax: 1.50f, embedMeters: 0.85f, maxTiltDeg: 8f);
+            }
+        }
+
+        /// <summary>
+        /// Outer storm horizon ring encircling the 2000m x 2000m Omega Mist Sea archipelago rim (R = 926..982m).
         /// Strictly uses IReadOnlyList&lt;PlanetaryDriveAssetSpec&gt; + .Count &gt; 0.
         /// </summary>
         private static void DressOuterStormHorizonRing(
@@ -436,8 +517,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (megaLandmarks != null && megaLandmarks.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, megaLandmarks, 0f, 0f, 360f, 468f, 18, 90801, seaY, keepClear,
-                    heightScaleMin: 1.05f, heightScaleMax: 1.75f, embedMeters: 1.4f, maxTiltDeg: 9f);
+                    host, megaLandmarks, 0f, 0f, 928f, 982f, 36, 90801, seaY, keepClear,
+                    heightScaleMin: 1.15f, heightScaleMax: 1.95f, embedMeters: 1.6f, maxTiltDeg: 10f);
             }
 
             IReadOnlyList<PlanetaryDriveAssetSpec> stormProps = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
@@ -448,8 +529,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (stormProps != null && stormProps.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, stormProps, 0f, 0f, 240f, 462f, 24, 90802, seaY, keepClear,
-                    heightScaleMin: 0.90f, heightScaleMax: 1.55f, embedMeters: 0.9f, maxTiltDeg: 8f);
+                    host, stormProps, 0f, 0f, 926f, 976f, 40, 90802, seaY, keepClear,
+                    heightScaleMin: 0.95f, heightScaleMax: 1.65f, embedMeters: 1.0f, maxTiltDeg: 9f);
             }
         }
 

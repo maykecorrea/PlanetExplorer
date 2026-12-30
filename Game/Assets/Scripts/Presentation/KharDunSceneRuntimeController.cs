@@ -89,10 +89,10 @@ namespace PlanetDiscover.Presentation
         {
             if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave) return;
 
-            if (TacticalCamera != null
-                && TacticalCamera.farClipPlane < PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters)
+            float requiredFarClip = Mathf.Max(PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters, 6400f);
+            if (TacticalCamera != null && TacticalCamera.farClipPlane < requiredFarClip)
             {
-                TacticalCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+                TacticalCamera.farClipPlane = requiredFarClip;
             }
 
             if (_openFrontierExtension == null)

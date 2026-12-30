@@ -47,9 +47,10 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>5a Fase - Miragem de Vidro (1000m x 1000m)</b>,
+    /// Construtor 3D AAA da <b>5a Fase - Miragem de Vidro (2000m x 2000m Desktop)</b>,
     /// topologia <see cref="OpenWorldTopologyKind.MirroredGlassKaleidoscopeOasis"/>:
-    /// terreno chunkado 6x6 via <see cref="PlanetaryRealisticTerrainHelper"/>, grande Mar de Vidro diagonal NO-SE,
+    /// terreno chunkado 10x10 (SplatResolution 1024) via <see cref="PlanetaryRealisticTerrainHelper"/>,
+    /// grande Mar de Vidro diagonal NO-SE, 4 amplas calcadas deserticas cardinais (N/S/L/O) ate +/-980m,
     /// Terracos Gemeos Espelhados (Mosteiros Dourados SO vs Quartzo Turquesa NE), ilha Oasis central (0, 0),
     /// Tabuleiro Monumental 8x8 em (-60, 340), correntes douradas suspensas, armilares celestiais e
     /// <see cref="PlanetaryHabitatRuntimeDirector"/> integrado.
@@ -66,6 +67,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             result.WorldRoot = root;
 
             ConfigureAtmosphereAndLighting(root.transform);
+            // EndlessHorizonVistaRules.VisualSkirtInnerRadiusMeters (992m) and Phase5 Layers[0] (1560m)
+            // align directly to the expanded +/-1000m (2000m x 2000m) desktop world centered at Vector3.zero.
             result.HorizonVista = EndlessHorizonVistaController.Attach(
                 root.transform,
                 EndlessHorizonBiome.Phase5_MiragemMirrorHorizon,
@@ -91,7 +94,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     MiragemWorldData.SampleWalkableFloorY(x, z, out bool walkable);
                     return walkable;
                 },
-                maxTotalInstances: 24000);
+                maxTotalInstances: 48000);
 
             var slotsHost = new GameObject("MiragemDeVidro_DropInAssets_3D");
             slotsHost.transform.SetParent(root.transform, false);
@@ -110,7 +113,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.10f, 0.24f, 0.30f, 1f);
-            RenderSettings.fogDensity = 0.0012f;
+            RenderSettings.fogDensity = 0.00065f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.24f, 0.56f, 0.64f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.56f, 0.46f, 0.54f, 1f);
@@ -201,7 +204,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 TriplanarStartSlope = 0.34f,
                 TriplanarSharpness = 4.2f,
                 NormalStrength = 1.10f,
-                SplatResolution = 512,
+                SplatResolution = 1024,
                 WorldSizeMeters = MiragemWorldData.HalfExtentMeters * 2f
             };
 
@@ -212,7 +215,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 sampleVisualY: MiragemTerrainSculptRules.SampleTerrainSculptedY,
                 sampleSoil: MiragemTerrainSculptRules.ComputeSoilWeights,
                 cfg: terrainCfg,
-                chunksPerSide: 6,
+                chunksPerSide: 10,
                 quadsPerChunk: 48,
                 addMeshColliders: false,
                 originOffsetX: 0f,
@@ -274,6 +277,14 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             CreateBridgeRamp(decksHost.transform, "Bridge_Chessboard_Antechamber", new Vector3(44f, 2.6f, 326f), new Vector3(186f, 4.0f, 240f), 32f, crystalTint, 0.34f, 0.88f, crystalEm, crystalTex, goldTrimMat, foundationStoneMat);
             CreateBridgeRamp(decksHost.transform, "Bridge_Quartz_Antechamber", new Vector3(316f, 2.8f, 46f), new Vector3(240f, 4.0f, 186f), 32f, crystalTint, 0.34f, 0.88f, crystalEm, crystalTex, goldTrimMat, foundationStoneMat);
             CreateBridgeRamp(decksHost.transform, "Bridge_Seal_ArenaNE", new Vector3(252f, 4.0f, 252f), new Vector3(290f, 4.0f, 290f), 36f, crystalTint, 0.34f, 0.88f, crystalEm, crystalTex, goldTrimMat, foundationStoneMat);
+
+            // 3. Quatro amplas calcadas deserticas cardinais (N/S/L/O, 48m de largura ate +/-980m, alinhadas 1:1 com SampleWalkableFloorY)
+            float cwEnd = MiragemWorldData.OuterCausewayEndMeters - 2f;
+            float cwWidth = MiragemWorldData.OuterCausewayHalfWidthMeters * 2f;
+            CreateBridgeRamp(decksHost.transform, "Causeway_Outer_South", new Vector3(0f, 1.2f, -410f), new Vector3(0f, 0.4f, -cwEnd), cwWidth, goldTint, 0.24f, 0.72f, null, marbleTex, goldTrimMat, foundationStoneMat);
+            CreateBridgeRamp(decksHost.transform, "Causeway_Outer_North", new Vector3(0f, 2.6f, 415f), new Vector3(0f, 0.8f, cwEnd), cwWidth, whiteTint, 0.18f, 0.78f, null, marbleTex, goldTrimMat, foundationStoneMat);
+            CreateBridgeRamp(decksHost.transform, "Causeway_Outer_West", new Vector3(-385f, 1.8f, 0f), new Vector3(-cwEnd, 0.6f, 0f), cwWidth, whiteTint, 0.18f, 0.78f, null, marbleTex, goldTrimMat, foundationStoneMat);
+            CreateBridgeRamp(decksHost.transform, "Causeway_Outer_East", new Vector3(412f, 2.8f, 0f), new Vector3(cwEnd, 1.0f, 0f), cwWidth, crystalTint, 0.34f, 0.88f, crystalEm, crystalTex, goldTrimMat, foundationStoneMat);
         }
 
         private Material GetTiledDeckMaterial(string prefix, Color color, float metallic, float smoothness, Color? emission, string texPath, float sizeX, float sizeZ)
@@ -547,7 +558,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 built.SkyArmillaryRings.Add(CreateSkyArmillaryRing(orbHost.transform, "RingC", rad * 0.64f, 0.8f, Quaternion.Euler(70f, -30f, 55f), goldRingMat));
             }
 
-            // Faixas de Aurora sobre o horizonte norte
+            // Faixas de Aurora sobre o horizonte norte (reposicionadas para a borda externa de 2000m)
             var auroraMat = _loader.GetOrCreateMirageMaterial(
                 "AuroraCurtain",
                 new Color(0.18f, 0.92f, 0.78f, 0.75f),
@@ -559,9 +570,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 band.name = $"AuroraRibbon_{a + 1:00}";
                 DestroySafe(band.GetComponent<Collider>());
                 band.transform.SetParent(skyHost.transform, false);
-                band.transform.position = new Vector3(-340f + a * 170f, 220f + (a % 2) * 24f, 480f - Mathf.Abs(a - 2) * 48f);
+                band.transform.position = new Vector3(-680f + a * 340f, 240f + (a % 2) * 28f, 880f - Mathf.Abs(a - 2) * 72f);
                 band.transform.rotation = Quaternion.Euler(8f, -18f + a * 9f, 12f - a * 6f);
-                band.transform.localScale = new Vector3(190f, 42f, 1.2f);
+                band.transform.localScale = new Vector3(320f, 64f, 1.4f);
                 var amr = band.GetComponent<MeshRenderer>();
                 amr.sharedMaterial = auroraMat;
                 amr.shadowCastingMode = ShadowCastingMode.Off;
@@ -1022,7 +1033,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             if (foundationStoneMat != null && len >= 32f)
             {
-                float[] fractions = len >= 95f ? new[] { 0.25f, 0.5f, 0.75f } : new[] { 0.5f };
+                float[] fractions = len >= 320f
+                    ? new[] { 0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f }
+                    : (len >= 95f ? new[] { 0.25f, 0.5f, 0.75f } : new[] { 0.5f });
                 float pierRadius = Mathf.Clamp(width * 0.12f, 2.8f, 4.6f);
                 const float foundationBottomY = -10.5f;
                 for (int i = 0; i < fractions.Length; i++)
@@ -1183,7 +1196,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             probe.resolution = resolution;
             probe.intensity = intensity;
             probe.nearClipPlane = 0.5f;
-            probe.farClipPlane = 600f;
+            probe.farClipPlane = 1200f;
             if (Application.isPlaying)
                 probe.RenderProbe();
             return probe;

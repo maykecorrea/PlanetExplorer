@@ -44,11 +44,12 @@ namespace PlanetDiscover.Presentation.SelvaVyr
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>6a Fase - Selva Venenosa de Vyr (1000m x 1000m)</b>,
+    /// Construtor 3D AAA da <b>6a Fase - Selva Venenosa de Vyr (2000m x 2000m)</b>,
     /// topologia <see cref="OpenWorldTopologyKind.TwoTierWetlandDeltaAndCanopy"/>:
-    /// terreno chunkado 4x4 via <see cref="OpenWorldTerrainMeshBuilder"/>, 6 ilhas de pantano organico (Nivel 1, Y=0..4m),
+    /// terreno chunkado 10x10 (SplatResolution 1024) via <see cref="OpenWorldTerrainMeshBuilder"/>, 6 ilhas de pantano organico (Nivel 1, Y=0..4m),
     /// Rodovia Elevada de Raizes da Copa-Mae (Nivel 2, Y=+18m) sobre a lagoa acida bioluminescente,
-    /// 6 rampas suaves de raiz, aguas-vivas luminosas, cascatas turquesa e <see cref="PlanetaryHabitatRuntimeDirector"/>.
+    /// 6 rampas suaves de raiz, anel externo da selva (R=460..920m) com 4 pontes/trilhas largas (N/S/E/W) ate +-980m,
+    /// aguas-vivas luminosas, cascatas turquesa e <see cref="PlanetaryHabitatRuntimeDirector"/>.
     /// </summary>
     public sealed class SelvaVyrWorldBuilder
     {
@@ -94,7 +95,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.SelvaVyrRainforest,
-                new Bounds(Vector3.zero, new Vector3(SelvaVyrWorldData.HalfExtentMeters * 2f, 44f, SelvaVyrWorldData.HalfExtentMeters * 2f)),
+                new Bounds(Vector3.zero, new Vector3(SelvaVyrWorldData.HalfExtentMeters * 2f, 64f, SelvaVyrWorldData.HalfExtentMeters * 2f)),
                 (x, z) => SelvaVyrTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
@@ -102,7 +103,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     SelvaVyrWorldData.SampleWalkableFloorY(x, z, out bool walkable);
                     return walkable;
                 },
-                maxTotalInstances: 24000);
+                maxTotalInstances: 48000);
 
             var slotsHost = new GameObject("SelvaVyr_DropInAssets_3D");
             slotsHost.transform.SetParent(root.transform, false);
@@ -120,7 +121,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.06f, 0.21f, 0.19f, 1f);
-            RenderSettings.fogDensity = 0.0028f;
+            RenderSettings.fogDensity = 0.0012f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.18f, 0.36f, 0.44f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.16f, 0.48f, 0.38f, 1f);
@@ -153,6 +154,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             AddPointLight(root, "Light_NectarSpringNW", new Vector3(SelvaVyrWorldData.SpringCenterX, 16f, SelvaVyrWorldData.SpringCenterZ), new Color(0.58f, 1.00f, 0.78f), 3.4f, 46f);
             AddPointLight(root, "Light_DredgeArenaNorth", new Vector3(SelvaVyrWorldData.ArenaCenterX, 22f, SelvaVyrWorldData.ArenaCenterZ), new Color(0.76f, 0.34f, 1.00f), 4.4f, 58f);
             AddPointLight(root, "Light_DredgeFireGlow", new Vector3(SelvaVyrWorldData.ArenaCenterX, 14f, SelvaVyrWorldData.ArenaCenterZ + 20f), new Color(1.00f, 0.54f, 0.16f), 3.4f, 38f);
+            AddPointLight(root, "Light_OuterOverlook_N", new Vector3(SelvaVyrWorldData.TrailNorthBx, 12f, SelvaVyrWorldData.TrailNorthBz - 10f), new Color(0.36f, 0.96f, 0.80f), 3.2f, 54f);
+            AddPointLight(root, "Light_OuterOverlook_S", new Vector3(SelvaVyrWorldData.TrailSouthBx, 12f, SelvaVyrWorldData.TrailSouthBz + 10f), new Color(0.32f, 0.98f, 0.72f), 3.2f, 54f);
+            AddPointLight(root, "Light_OuterOverlook_E", new Vector3(SelvaVyrWorldData.TrailEastBx - 10f, 12f, SelvaVyrWorldData.TrailEastBz), new Color(0.48f, 0.94f, 1.00f), 3.2f, 54f);
+            AddPointLight(root, "Light_OuterOverlook_W", new Vector3(SelvaVyrWorldData.TrailWestBx + 10f, 12f, SelvaVyrWorldData.TrailWestBz), new Color(0.96f, 0.86f, 0.36f), 3.2f, 54f);
 
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "SelvaVyr_BiomePostVolume", BiomePostPreset.SelvaVyr);
             BiomeVisualPolishUtility.PlaceDecorativeProps(root, "SelvaVyr_CanopyRingFoliage", new[]
@@ -208,7 +213,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 TriplanarStartSlope = 0.32f,
                 TriplanarSharpness = 4.4f,
                 NormalStrength = 1.15f,
-                SplatResolution = 512,
+                SplatResolution = 1024,
                 WorldSizeMeters = SelvaVyrWorldData.HalfExtentMeters * 2f
             };
 
@@ -219,7 +224,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 sampleVisualY: SelvaVyrTerrainSculptRules.SampleTerrainSculptedY,
                 sampleSoil: SelvaVyrTerrainSculptRules.ComputeSoilWeights,
                 cfg: terrainCfg,
-                chunksPerSide: 6,
+                chunksPerSide: 10,
                 quadsPerChunk: 48,
                 addMeshColliders: false,
                 originOffsetX: 0f,
@@ -312,6 +317,37 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             CreateRootWalkway(decksHost.transform, "SkyRamp_Nursery_Canopy", new Vector3(258f, 2.6f, 60f), new Vector3(98f, cy, 22f), 28f, canopyDeckMat, barkRailMat);
             CreateRootWalkway(decksHost.transform, "SkyRamp_Spring_Canopy", new Vector3(-212f, 3.2f, 244f), new Vector3(-66f, cy, 76f), 28f, canopyDeckMat, barkRailMat);
             CreateRootWalkway(decksHost.transform, "SkyRamp_Antechamber_Canopy", new Vector3(44f, 4.0f, 218f), new Vector3(22f, cy, 96f), 30f, canopyDeckMat, barkRailMat);
+
+            // === ANEL EXTERNO 2000m: 4 AMPLAS PONTES/TRILHAS DE RAIZES (N/S/E/W ate +-980m) + CONECTOR NORTE ===
+            float outerY = SelvaVyrWorldData.OuterRingBaseFloorY;
+            float outerW = SelvaVyrWorldData.OuterTrailHalfWidth * 2f;
+            CreateRootWalkway(decksHost.transform, "OuterTrail_SpringNorthConnector",
+                new Vector3(SelvaVyrWorldData.TrailNorthConnectorAx, SelvaVyrWorldData.TrailNorthConnectorStartY, SelvaVyrWorldData.TrailNorthConnectorAz),
+                new Vector3(SelvaVyrWorldData.TrailNorthConnectorBx, outerY, SelvaVyrWorldData.TrailNorthConnectorBz),
+                SelvaVyrWorldData.TrailNorthConnectorHalfWidth * 2f, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "OuterTrail_NorthHighway",
+                new Vector3(SelvaVyrWorldData.TrailNorthAx, outerY, SelvaVyrWorldData.TrailNorthAz),
+                new Vector3(SelvaVyrWorldData.TrailNorthBx, outerY, SelvaVyrWorldData.TrailNorthBz),
+                outerW, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "OuterTrail_SouthHighway",
+                new Vector3(SelvaVyrWorldData.TrailSouthAx, SelvaVyrWorldData.TrailSouthStartY, SelvaVyrWorldData.TrailSouthAz),
+                new Vector3(SelvaVyrWorldData.TrailSouthBx, outerY, SelvaVyrWorldData.TrailSouthBz),
+                outerW, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "OuterTrail_EastHighway",
+                new Vector3(SelvaVyrWorldData.TrailEastAx, SelvaVyrWorldData.TrailEastStartY, SelvaVyrWorldData.TrailEastAz),
+                new Vector3(SelvaVyrWorldData.TrailEastBx, outerY, SelvaVyrWorldData.TrailEastBz),
+                outerW, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "OuterTrail_WestHighway",
+                new Vector3(SelvaVyrWorldData.TrailWestAx, SelvaVyrWorldData.TrailWestStartY, SelvaVyrWorldData.TrailWestAz),
+                new Vector3(SelvaVyrWorldData.TrailWestBx, outerY, SelvaVyrWorldData.TrailWestBz),
+                outerW, mossDeckMat, barkRailMat);
+
+            // Mirantes de borda em +-980m (N/S/E/W)
+            float overlookR = SelvaVyrWorldData.OuterTrailHalfWidth;
+            CreateEllipseDeck(decksHost.transform, "OuterOverlook_North", new Vector3(SelvaVyrWorldData.TrailNorthBx, outerY - 0.55f, SelvaVyrWorldData.TrailNorthBz), overlookR, overlookR, 1.1f, mossDeckMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "OuterOverlook_South", new Vector3(SelvaVyrWorldData.TrailSouthBx, outerY - 0.55f, SelvaVyrWorldData.TrailSouthBz), overlookR, overlookR, 1.1f, mossDeckMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "OuterOverlook_East", new Vector3(SelvaVyrWorldData.TrailEastBx, outerY - 0.55f, SelvaVyrWorldData.TrailEastBz), overlookR, overlookR, 1.1f, mossDeckMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "OuterOverlook_West", new Vector3(SelvaVyrWorldData.TrailWestBx, outerY - 0.55f, SelvaVyrWorldData.TrailWestBz), overlookR, overlookR, 1.1f, mossDeckMat, bioVeinMat);
         }
 
         private void BuildVenomLagoonsWaterfallsAndAcidPools(Transform root, SelvaVyrBuiltWorld built)
@@ -408,17 +444,18 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
             var moonMat = _loader.GetOrCreateOrganicMaterial(
                 "VyrSkyMoon", new Color(0.32f, 0.44f, 0.54f, 1f), 0.1f, 0.35f, new Color(0.14f, 0.28f, 0.36f));
-            CreateSkyOrb(skyHost.transform, "SkyMoon_Primary", new Vector3(-240f, 260f, 520f), 42f, moonMat);
-            CreateSkyOrb(skyHost.transform, "SkyMoon_Secondary", new Vector3(-110f, 290f, 560f), 22f, moonMat);
+            CreateSkyOrb(skyHost.transform, "SkyMoon_Primary", new Vector3(-480f, 520f, 1280f), 84f, moonMat);
+            CreateSkyOrb(skyHost.transform, "SkyMoon_Secondary", new Vector3(-220f, 580f, 1360f), 44f, moonMat);
 
-            // 18 Aguas-Vivas Bioluminescentes flutuando entre as 6 ilhas e a Copa-Mae
+            // 28 Aguas-Vivas Bioluminescentes flutuando entre as 6 ilhas, a Copa-Mae e o anel externo (R=115..780m)
             var jellyBellMat = _loader.GetOrCreateOrganicMaterial(
                 "BioJellyfishBell", new Color(0.88f, 0.96f, 0.78f, 1f), 0.1f, 0.92f, new Color(0.88f, 0.95f, 0.62f) * 2.1f);
 
-            for (int i = 0; i < 18; i++)
+            const int jellyfishCount = 28;
+            for (int i = 0; i < jellyfishCount; i++)
             {
-                float ang = (i / 18f) * Mathf.PI * 2f;
-                float rad = 115f + (i % 4) * 78f;
+                float ang = (i / (float)jellyfishCount) * Mathf.PI * 2f;
+                float rad = i < 18 ? (115f + (i % 4) * 78f) : (480f + (i % 4) * 95f);
                 float h = 28f + (i % 5) * 14f;
                 Vector3 basePos = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
 

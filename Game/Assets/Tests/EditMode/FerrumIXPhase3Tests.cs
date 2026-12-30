@@ -68,7 +68,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void WalkableFloor_1000mSpiralCaldera_ReachesAllHabitatsShrinesCheckpointsAndOpenBorders()
         {
-            Assert.AreEqual(500f, FerrumIXWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(1000f, FerrumIXWorldData.HalfExtentMeters, 0.01f);
             Assert.AreEqual(OpenWorldTopologyKind.DescendingVolcanicSpiralCaldera, FerrumIXWorldData.Topology);
             Assert.AreNotEqual(FerrumIXWorldData.Topology, NoZeroWorldData.Topology);
             Assert.AreNotEqual(FerrumIXWorldData.Topology, MiragemWorldData.Topology);
@@ -85,7 +85,7 @@ namespace PlanetDiscover.Tests.EditMode
                 FerrumIXWorldData.DefaultSpawnX, FerrumIXWorldData.DefaultSpawnZ), "Spawn nao pode cair em acido.");
 
             var reached = ComputeReachable(FerrumIXWorldData.DefaultSpawnX, FerrumIXWorldData.DefaultSpawnZ);
-            Assert.Greater(reached.Count, 2000, "Malha espiral 1000m x 1000m deve ter ampla area continua alcancavel.");
+            Assert.Greater(reached.Count, 2000, "Malha espiral 2000m x 2000m deve ter ampla area continua alcancavel.");
 
             // 7 Habitats planetarios alcancaveis via BFS
             var habitats = FerrumIXWorldData.GetPlanetaryHabitats();
@@ -122,8 +122,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(FerrumIXZoneId.Zone03c_MalhaDePressao, FerrumIXWorldData.ClassifyZone(300f, 260f));
             Assert.AreEqual(FerrumIXZoneId.Zone03d_NucleoDaRefinaria, FerrumIXWorldData.ClassifyZone(290f, -240f));
 
-            // Bordas abertas (< 0f) em (±515, ±515)
-            float[] corners = { -515f, 515f };
+            // Bordas abertas (< 0f) em (±1015, ±1015)
+            float[] corners = { -1015f, 1015f };
             foreach (float cx in corners)
             foreach (float cz in corners)
                 Assert.Less(FerrumIXWorldData.SampleTerrainVisualY(cx, cz), 0f, $"Borda ({cx},{cz}) deve ser aberta (< 0m).");

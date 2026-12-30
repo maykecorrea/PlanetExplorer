@@ -19,7 +19,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var allBiomes = (EndlessHorizonBiome[])Enum.GetValues(typeof(EndlessHorizonBiome));
             Assert.AreEqual(12, allBiomes.Length, "Devem existir exatamente 12 biomas de horizonte sem fim (incl. Phase7..Epilogue).");
-            Assert.AreEqual(3600f, EndlessHorizonVistaRules.MinFarClipMeters, 0.01f, "MinFarClipMeters deve ser 3600m.");
+            Assert.AreEqual(6400f, EndlessHorizonVistaRules.MinFarClipMeters, 0.01f, "MinFarClipMeters deve ser 6400m.");
 
             foreach (EndlessHorizonBiome biome in allBiomes)
             {
@@ -28,11 +28,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(biome, spec.Biome, $"{biome} spec deve corresponder ao enum solicitado");
                 Assert.AreEqual(4, spec.Layers.Length, $"{biome} deve ter 4 camadas de silhueta");
                 Assert.AreEqual(3, spec.MistBands.Length, $"{biome} deve ter 3 faixas de bruma");
-                Assert.GreaterOrEqual(spec.ExpanseInnerRadiusMeters, 520f, $"{biome} raio interno da saia deve limpar o mundo 1000m");
-                Assert.GreaterOrEqual(spec.ExpanseOuterRadiusMeters, 2800f, $"{biome} saia deve cobrir >= 2800m ate o horizonte");
-                Assert.GreaterOrEqual(spec.Layers[0].RadiusMeters, 740f, $"{biome} camada 0 deve liberar a diagonal de 707.11m");
-                Assert.Less(spec.Layers[3].RadiusMeters + 200f, 3600f,
-                    $"{biome} ultima camada + 200m deve caber dentro do farClipPlane (3600m)");
+                Assert.GreaterOrEqual(spec.ExpanseInnerRadiusMeters, 1040f, $"{biome} raio interno da saia deve limpar o mundo 2000m");
+                Assert.GreaterOrEqual(spec.ExpanseOuterRadiusMeters, 5600f, $"{biome} saia deve cobrir >= 5600m ate o horizonte");
+                Assert.GreaterOrEqual(spec.Layers[0].RadiusMeters, 1480f, $"{biome} camada 0 deve liberar a diagonal de 1414.21m");
+                Assert.Less(spec.Layers[3].RadiusMeters + 200f, 6400f,
+                    $"{biome} ultima camada + 200m deve caber dentro do farClipPlane (6400m)");
                 Assert.LessOrEqual(spec.GroundMist.Opacity01, EndlessHorizonVistaRules.MaxGroundMistOpacity,
                     $"{biome} neblina rasteira deve manter transparencia suave");
                 Assert.LessOrEqual(spec.CloudVeil.Opacity01, EndlessHorizonVistaRules.MaxCloudVeilOpacity,
@@ -119,9 +119,10 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Phases3To10AndPortoLivre_PerimeterTerrainDropsOpenlyAt515Meters()
         {
-            float[] coords = { -515f, 515f };
-            foreach (float x in coords)
-            foreach (float z in coords)
+            // F3-F10 expandidos para 2000x2000m (borda aberta em ±1015m); Porto Livre permanece compacto (±515m).
+            float[] expandedCoords = { -1015f, 1015f };
+            foreach (float x in expandedCoords)
+            foreach (float z in expandedCoords)
             {
                 Assert.Less(FerrumIXWorldData.SampleTerrainVisualY(x, z), 0f, $"Ferrum-IX borda ({x},{z}) deve descer aberta sem paredao");
                 Assert.Less(NoZeroWorldData.SampleTerrainVisualY(x, z), -3f, $"No-Zero borda ({x},{z}) deve descer aberta sem paredao");
@@ -131,6 +132,12 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Less(EclipsePerpetuoWorldData.SampleTerrainVisualY(x, z), 0f, $"Eclipse Perpetuo borda ({x},{z}) deve descer aberta sem paredao");
                 Assert.Less(MarDeNevoaWorldData.SampleTerrainVisualY(x, z), 0f, $"Mar de Nevoa borda ({x},{z}) deve descer aberta sem paredao");
                 Assert.Less(CoracaoAnuWorldData.SampleTerrainVisualY(x, z), 0f, $"Coracao de ANU borda ({x},{z}) deve descer aberta sem paredao");
+            }
+
+            float[] compactCoords = { -515f, 515f };
+            foreach (float x in compactCoords)
+            foreach (float z in compactCoords)
+            {
                 Assert.Less(PortoLivreAnuWorldData.SampleTerrainVisualY(x, z), 0f, $"Porto Livre borda ({x},{z}) deve descer aberta sem paredao");
             }
         }

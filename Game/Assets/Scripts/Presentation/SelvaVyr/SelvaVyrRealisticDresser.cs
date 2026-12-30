@@ -80,6 +80,28 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             new CorridorSegment(258f, 60f, 98f, 22f, 17.0f),
             new CorridorSegment(-212f, 244f, -66f, 76f, 17.0f),
             new CorridorSegment(44f, 218f, 22f, 96f, 18.0f),
+
+            // Outer 2000m broad root highways (N/S/E/W out to +-980m) + NW Spring connector
+            new CorridorSegment(
+                SelvaVyrWorldData.TrailNorthConnectorAx, SelvaVyrWorldData.TrailNorthConnectorAz,
+                SelvaVyrWorldData.TrailNorthConnectorBx, SelvaVyrWorldData.TrailNorthConnectorBz,
+                SelvaVyrWorldData.TrailNorthConnectorHalfWidth + 2.5f),
+            new CorridorSegment(
+                SelvaVyrWorldData.TrailNorthAx, SelvaVyrWorldData.TrailNorthAz,
+                SelvaVyrWorldData.TrailNorthBx, SelvaVyrWorldData.TrailNorthBz,
+                SelvaVyrWorldData.OuterTrailHalfWidth + 2.5f),
+            new CorridorSegment(
+                SelvaVyrWorldData.TrailSouthAx, SelvaVyrWorldData.TrailSouthAz,
+                SelvaVyrWorldData.TrailSouthBx, SelvaVyrWorldData.TrailSouthBz,
+                SelvaVyrWorldData.OuterTrailHalfWidth + 2.5f),
+            new CorridorSegment(
+                SelvaVyrWorldData.TrailEastAx, SelvaVyrWorldData.TrailEastAz,
+                SelvaVyrWorldData.TrailEastBx, SelvaVyrWorldData.TrailEastBz,
+                SelvaVyrWorldData.OuterTrailHalfWidth + 2.5f),
+            new CorridorSegment(
+                SelvaVyrWorldData.TrailWestAx, SelvaVyrWorldData.TrailWestAz,
+                SelvaVyrWorldData.TrailWestBx, SelvaVyrWorldData.TrailWestBz,
+                SelvaVyrWorldData.OuterTrailHalfWidth + 2.5f),
         };
 
         public static void EnsureDressed(SelvaVyrBuiltWorld world)
@@ -602,7 +624,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         }
 
         /// <summary>
-        /// Dense 1000m jungle vista ring (~4x denser canopy wall, mid-ring gap trees &amp; fern understory).
+        /// Coherent desktop 2000m outer jungle canopy ring (mid-ring gap pockets, R=460..690m inner belt,
+        /// R=690..985m deep canopy wall &amp; ridge rim, plus bioluminescent trail overlook accents).
         /// </summary>
         private static void DressOuterJungleVistaRing(
             Transform root,
@@ -618,15 +641,20 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 "vy_mushroom_shelf_cluster");
             if (vistaTrees.Count > 0)
             {
-                // Outer dense canopy wall (R = 360..485m)
+                // Mid-ring jungle pockets bridging inter-island horizon gaps (R = 242..460m)
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, vistaTrees, 0f, 0f, 360f, 485f, 115, 60801, terrainY, keepClear,
-                    heightScaleMin: 1.25f, heightScaleMax: 2.05f, embedMeters: 1.2f, maxTiltDeg: 4f, minSpacing: 7.5f);
-
-                // Mid-ring jungle pockets bridging inter-island horizon gaps (R = 242..375m)
-                PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, vistaTrees, 0f, 0f, 242f, 375f, 55, 60803, terrainY, keepClear,
+                    host, vistaTrees, 0f, 0f, 242f, SelvaVyrWorldData.OuterRingInnerRadius, 65, 60803, terrainY, keepClear,
                     heightScaleMin: 1.05f, heightScaleMax: 1.75f, embedMeters: 1.0f, maxTiltDeg: 5f, minSpacing: 6.5f);
+
+                // Inner outer-canopy belt (R = 460..690m)
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, vistaTrees, 0f, 0f, SelvaVyrWorldData.OuterRingInnerRadius, 690f, 190, 60801, terrainY, keepClear,
+                    heightScaleMin: 1.20f, heightScaleMax: 2.05f, embedMeters: 1.2f, maxTiltDeg: 4f, minSpacing: 12.0f);
+
+                // Deep outer canopy wall & ridge rim (R = 690..985m)
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, vistaTrees, 0f, 0f, 690f, 985f, 220, 60804, terrainY, keepClear,
+                    heightScaleMin: 1.35f, heightScaleMax: 2.30f, embedMeters: 1.5f, maxTiltDeg: 4f, minSpacing: 14.0f);
             }
 
             IReadOnlyList<PlanetaryDriveAssetSpec> vistaRocksAndFlora = SelvaVyrPhase6DriveAssetCatalog.GetMany(
@@ -634,12 +662,59 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 "vy_tropical_plants_pack",
                 "vy_grass_jungle_fern",
                 "vm_fern_02",
-                "vy_moss_01");
+                "vy_moss_01",
+                "vy_flower_cluster_bio");
             if (vistaRocksAndFlora.Count > 0)
             {
+                // Mid-to-inner outer ring understory (R = 240..690m)
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, vistaRocksAndFlora, 0f, 0f, 240f, 470f, 165, 60802, terrainY, keepClear,
-                    heightScaleMin: 1.05f, heightScaleMax: 1.85f, embedMeters: 0.55f, maxTiltDeg: 6f, minSpacing: 4.0f);
+                    host, vistaRocksAndFlora, 0f, 0f, 240f, 690f, 210, 60802, terrainY, keepClear,
+                    heightScaleMin: 1.05f, heightScaleMax: 1.85f, embedMeters: 0.55f, maxTiltDeg: 6f, minSpacing: 5.5f);
+
+                // Deep outer ring boulders, ferns & bioluminescent ground cover (R = 690..975m)
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, vistaRocksAndFlora, 0f, 0f, 690f, 975f, 240, 60805, terrainY, keepClear,
+                    heightScaleMin: 1.15f, heightScaleMax: 2.10f, embedMeters: 0.65f, maxTiltDeg: 6f, minSpacing: 6.0f);
+            }
+
+            // Bioluminescent spore lanterns & amber sap crystals framing the 4 broad N/S/E/W root highways
+            PlanetaryDriveAssetSpec lanternSpec;
+            PlanetaryDriveAssetSpec sapSpec;
+            bool hasLantern = SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_flower_spore_lantern", out lanternSpec);
+            bool hasSap = SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_crystal_amber_sap", out sapSpec);
+            if (hasLantern || hasSap)
+            {
+                var outerTrails = new (float Ax, float Az, float Bx, float Bz, float Ya)[]
+                {
+                    (SelvaVyrWorldData.TrailNorthAx, SelvaVyrWorldData.TrailNorthAz, SelvaVyrWorldData.TrailNorthBx, SelvaVyrWorldData.TrailNorthBz, SelvaVyrWorldData.OuterRingBaseFloorY),
+                    (SelvaVyrWorldData.TrailSouthAx, -520f, SelvaVyrWorldData.TrailSouthBx, SelvaVyrWorldData.TrailSouthBz, 1.08f),
+                    (520f, SelvaVyrWorldData.TrailEastAz, SelvaVyrWorldData.TrailEastBx, SelvaVyrWorldData.TrailEastBz, 2.38f),
+                    (-520f, SelvaVyrWorldData.TrailWestAz, SelvaVyrWorldData.TrailWestBx, SelvaVyrWorldData.TrailWestBz, 1.88f),
+                };
+
+                float edgeOffset = SelvaVyrWorldData.OuterTrailHalfWidth + 4.5f;
+                for (int t = 0; t < outerTrails.Length; t++)
+                {
+                    var tr = outerTrails[t];
+                    Vector2 dir = new Vector2(tr.Bx - tr.Ax, tr.Bz - tr.Az).normalized;
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    for (int s = 0; s < 4; s++)
+                    {
+                        float f = 0.22f + s * 0.24f;
+                        float cx = Mathf.Lerp(tr.Ax, tr.Bx, f);
+                        float cz = Mathf.Lerp(tr.Az, tr.Bz, f);
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float px = cx + perp.x * (side * edgeOffset);
+                            float pz = cz + perp.y * (side * edgeOffset);
+                            bool useLantern = hasLantern && ((s + (side > 0 ? 1 : 0)) % 2 == 0 || !hasSap);
+                            if (useLantern)
+                                SpawnExplicit(host, lanternSpec, px, pz, terrainY, s * 63f + side * 25f, 4.2f, 0.14f);
+                            else if (hasSap)
+                                SpawnExplicit(host, sapSpec, px, pz, terrainY, s * 71f - side * 20f, 5.4f, 0.22f);
+                        }
+                    }
+                }
             }
         }
 
@@ -821,6 +896,11 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         private static bool IsKeepClear(float x, float z)
         {
+            // Keep open 2000m horizon border drop strictly free of floating props
+            float maxEdge = SelvaVyrWorldData.HalfExtentMeters - 12f;
+            if (Mathf.Abs(x) > maxEdge || Mathf.Abs(z) > maxEdge)
+                return true;
+
             // Boss Arena strictly clear inside R=56m (+4.5m safety buffer)
             float adx = x - SelvaVyrWorldData.ArenaCenterX;
             float adz = z - SelvaVyrWorldData.ArenaCenterZ;

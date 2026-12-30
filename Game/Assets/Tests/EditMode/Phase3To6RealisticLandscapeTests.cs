@@ -336,7 +336,7 @@ namespace PlanetDiscover.Tests.EditMode
                 FerrumIXWorldData.ArenaCenterX,
                 FerrumIXWorldData.ArenaCenterZ,
                 FerrumIXWorldData.ArenaRadius,
-                openCornerCoord: 515f,
+                openCornerCoord: 1015f,
                 openCornerThreshold: 0f);
         }
 
@@ -360,7 +360,7 @@ namespace PlanetDiscover.Tests.EditMode
                 NoZeroWorldData.ArenaCenterX,
                 NoZeroWorldData.ArenaCenterZ,
                 NoZeroWorldData.ArenaRadius,
-                openCornerCoord: 515f,
+                openCornerCoord: 1015f,
                 openCornerThreshold: -18f);
         }
 
@@ -386,7 +386,7 @@ namespace PlanetDiscover.Tests.EditMode
                 MiragemWorldData.ArenaCenterX,
                 MiragemWorldData.ArenaCenterZ,
                 MiragemWorldData.ArenaRadius,
-                openCornerCoord: 515f,
+                openCornerCoord: 1015f,
                 openCornerThreshold: -2f);
         }
 
@@ -412,7 +412,7 @@ namespace PlanetDiscover.Tests.EditMode
                 SelvaVyrWorldData.ArenaCenterX,
                 SelvaVyrWorldData.ArenaCenterZ,
                 SelvaVyrWorldData.ArenaRadius,
-                openCornerCoord: 515f,
+                openCornerCoord: 1015f,
                 openCornerThreshold: 0f);
         }
     }

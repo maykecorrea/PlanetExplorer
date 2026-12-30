@@ -12,7 +12,7 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.NoZero
 {
     /// <summary>
-    /// Fonte oficial de minimapa holográfico AAA para <b>Nó-Zero (1000m × 1000m · 3 Anéis Giroscópicos)</b>:
+    /// Fonte oficial de minimapa holográfico AAA para <b>Nó-Zero (2000m × 2000m · 3 Anéis Giroscópicos)</b>:
     /// implementa <see cref="IKharDunHabitatMapSource"/> e <see cref="IKharDunFastTravelSource"/> (5 checkpoints!).
     /// </summary>
     internal sealed class NoZeroMinimapSceneSource :
@@ -21,10 +21,10 @@ namespace PlanetDiscover.Presentation.NoZero
         IKharDunHabitatMapSource,
         IKharDunFastTravelSource
     {
-        private const int GridSize = 125;
-        private const float TileMeters = 8.0f;
+        private const int GridSize = 160;
+        private const float OriginMeters = -NoZeroWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m × 2000m)
+        private const float TileMeters = (NoZeroWorldData.HalfExtentMeters * 2.0f) / GridSize; // 12.5m/cell
         private const float StepMeters = 0.5f;
-        private const float OriginMeters = -500.0f; // -500m .. +500m (1000m × 1000m)
 
         private readonly NoZeroRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;

@@ -5,7 +5,7 @@ namespace PlanetDiscover.Core.NoZero
 {
     /// <summary>
     /// Pure C# 9.0 (zero UnityEngine) terrain sculpting and 6-layer PBR soil blending rules
-    /// for <b>Fase 4 -- No-Zero</b> (1000m x 1000m concentric orbital gyroscope rings).
+    /// for <b>Fase 4 -- No-Zero</b> (2000m x 2000m concentric orbital gyroscope rings).
     /// </summary>
     public static class NoZeroTerrainSculptRules
     {
@@ -31,7 +31,8 @@ namespace PlanetDiscover.Core.NoZero
         /// <summary>
         /// Wraps <see cref="NoZeroWorldData.SampleTerrainVisualY"/> adding subtle concentric orbital
         /// terrace undulations in off-path abyss regions while preserving EXACTLY all walkable
-        /// gyroscopic rings, cardinal ramps/bridges, Memory Dock, and Central Sanctuary / Sentinel arena.
+        /// gyroscopic rings (including the 4th Outer Orbital Patrol Ring), cardinal ramps/bridges,
+        /// Memory Dock, and Central Sanctuary / Sentinel arena.
         /// </summary>
         public static float SampleTerrainSculptedY(float x, float z)
         {
@@ -56,17 +57,23 @@ namespace PlanetDiscover.Core.NoZero
             float fbmDelta = (fbm - 0.5f) * 2.0f * AbyssFbmAmp;
 
             // 8-spoke gyroscopic sub-structure ribs radiating between rings
-            float spokeRib = (float)Math.Cos(angle * 8.0) * AbyssSpokeRibAmp * Smoothstep(78f, 128f, r) * (1f - Smoothstep(420f, 472f, r));
+            float spokeRib = (float)Math.Cos(angle * 8.0) * AbyssSpokeRibAmp * Smoothstep(78f, 128f, r) * (1f - Smoothstep(820f, 890f, r));
 
-            // Keep outer horizon abyss strictly open (< -18m) beyond R = 470m
-            float outerAtten = 1f - Smoothstep(442f, 488f, r);
+            // Keep outer horizon abyss strictly open (< -21m) beyond R = 900m; sculpt fades cleanly 880..976m
+            float outerAtten = 1f - Smoothstep(880f, 976f, r);
             float sculptDelta = (terracedWave * AbyssTerraceAmp + fbmDelta + spokeRib) * offPathMask * outerAtten;
 
             float y = baseY + sculptDelta;
             if (r < 470f)
                 y = Math.Min(y, -2.5f); // Stay safely below OuterRing underside (Y = -1.4m)
+            else if (r < 900f)
+                y = Math.Min(y, -4.2f); // Stay safely below PatrolRing underside (Y = -3.4m)
             else
-                y = Math.Min(y, -18.5f - Math.Max(0f, r - 440f) * 0.0195f);
+            {
+                float borderT = Smoothstep(900f, 985f, r);
+                float borderDrop = borderT * 28f + Math.Max(0f, r - 985f) * 0.08f;
+                y = Math.Min(y, -21.0f - borderDrop * 0.65f);
+            }
 
             return SafeFinite(y, baseY);
         }
@@ -102,20 +109,24 @@ namespace PlanetDiscover.Core.NoZero
             float sanctuaryMask = 1f - Smoothstep(62f, 122f, r);
 
             // Concentric armor plating bands beneath decks and cardinal data conduits
-            float armorBand = Math.Max(
+            float innerArmorBand = Math.Max(
                 BandMask(r, 74f, 18f),
                 Math.Max(
                     BandMask(r, 142f, 14f),
                     Math.Max(
                         Math.Max(BandMask(r, 216f, 22f), BandMask(r, 266f, 22f)),
                         Math.Max(BandMask(r, 326f, 16f), Math.Max(BandMask(r, 388f, 24f), BandMask(r, 446f, 20f))))));
+            float outerArmorBand = Math.Max(
+                BandMask(r, 533f, 16f),
+                Math.Max(BandMask(r, NoZeroWorldData.PatrolRingInnerRadius, 24f), BandMask(r, NoZeroWorldData.PatrolRingOuterRadius, 24f)));
+            float armorBand = Math.Max(innerArmorBand, outerArmorBand);
             float cardinalAxisMask = Math.Max(
                 1f - Smoothstep(14f, 34f, Math.Abs(sx)),
                 1f - Smoothstep(14f, 34f, Math.Abs(sz)));
-            cardinalAxisMask *= 1f - Smoothstep(420f, 470f, r);
+            cardinalAxisMask *= 1f - Smoothstep(820f, 890f, r);
 
             // L0: Dark Obsidian Asphalt (deep charcoal basalt abyss base)
-            float w0 = 0.78f + (1f - fbmMacro) * 0.58f + Smoothstep(430f, 495f, r) * 0.85f;
+            float w0 = 0.78f + (1f - fbmMacro) * 0.58f + Smoothstep(820f, 980f, r) * 0.85f;
 
             // L1: Wet Slate Armor Plating (structural rings, spokes, dock & server sub-decks)
             float w1 = armorBand * 0.98f
@@ -183,6 +194,10 @@ namespace PlanetDiscover.Core.NoZero
             if (discClear <= 0f)
                 return 0f;
 
+            // Strictly protect 4th Outer Orbital Patrol Ring deck footprint (R = 620..820m)
+            float patrolBand = BandSignedDistance(r, NoZeroWorldData.PatrolRingInnerRadius, NoZeroWorldData.PatrolRingOuterRadius);
+            float patrolClear = Smoothstep(2f, 18f, patrolBand);
+
             // Strictly protect Outer Ring deck footprint
             float outerBand = BandSignedDistance(r, NoZeroWorldData.OuterRingInnerRadius, NoZeroWorldData.OuterRingOuterRadius);
             float outerClear = Smoothstep(2f, 18f, outerBand);
@@ -195,10 +210,10 @@ namespace PlanetDiscover.Core.NoZero
             float dockDist = Dist(x, z, MemoryDockX, MemoryDockZ);
             float dockClear = Smoothstep(48f, 76f, dockDist);
 
-            // Strictly protect cardinal ramps & golden bridges
+            // Strictly protect cardinal ramps, golden bridges, and outer patrol bridges
             float rampClear = ComputeCardinalCorridorClearMask(x, z);
 
-            return Clamp01(discClear * outerClear * midClear * dockClear * rampClear);
+            return Clamp01(discClear * patrolClear * outerClear * midClear * dockClear * rampClear);
         }
 
         private static float ComputeCardinalCorridorClearMask(float x, float z)
@@ -206,7 +221,7 @@ namespace PlanetDiscover.Core.NoZero
             float ax = Math.Abs(x);
             float az = Math.Abs(z);
             float r = (float)Math.Sqrt(x * x + z * z);
-            if (r > NoZeroWorldData.OuterRingInnerRadius + 10f)
+            if (r > NoZeroWorldData.PatrolRingInnerRadius + 10f)
                 return 1f;
 
             float corridorClear = Smoothstep(NoZeroWorldData.RampHalfWidth + 4f, NoZeroWorldData.RampHalfWidth + 18f, Math.Min(ax, az));
@@ -221,19 +236,22 @@ namespace PlanetDiscover.Core.NoZero
             glow = Math.Max(glow, BandMask(r, NoZeroWorldData.OuterRingInnerRadius - 2f, 10f) * 0.96f);
             glow = Math.Max(glow, BandMask(r, NoZeroWorldData.MiddleRingInnerRadius - 2f, 10f) * 0.96f);
             glow = Math.Max(glow, BandMask(r, NoZeroWorldData.CentralDiscRadius + 4f, 9f) * 0.98f);
+            glow = Math.Max(glow, BandMask(r, NoZeroWorldData.PatrolRingInnerRadius - 2f, 10f) * 0.96f);
+            glow = Math.Max(glow, BandMask(r, NoZeroWorldData.PatrolRingOuterRadius + 4f, 11f) * 0.92f);
 
             // Secondary abyssal data stream rings directly beneath the floating neon rings
             glow = Math.Max(glow, BandMask(r, 142f, 8f) * 0.72f);
             glow = Math.Max(glow, BandMask(r, 326f, 9f) * 0.72f);
+            glow = Math.Max(glow, BandMask(r, 533f, 10f) * 0.74f);
 
             // Fine cardinal fiber bus lines across the abyss floor
             float axisDist = Math.Min(Math.Abs(x), Math.Abs(z));
-            float radialWindow = Smoothstep(68f, 86f, r) * (1f - Smoothstep(425f, 465f, r));
+            float radialWindow = Smoothstep(68f, 86f, r) * (1f - Smoothstep(825f, 890f, r));
             float busGlow = (1f - Smoothstep(2.0f, 6.5f, axisDist)) * radialWindow * 0.62f;
             glow = Math.Max(glow, busGlow);
 
             // Subtle fractured crystal data micro-veins inside Server Archive & deep rifts
-            float microVein = Smoothstep(0.76f, 0.90f, fbmVein) * Smoothstep(440f, 380f, r) * 0.28f;
+            float microVein = Smoothstep(0.76f, 0.90f, fbmVein) * Smoothstep(860f, 740f, r) * 0.28f;
             return Clamp01(Math.Max(glow, microVein));
         }
 

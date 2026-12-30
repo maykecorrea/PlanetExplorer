@@ -85,18 +85,24 @@ namespace PlanetDiscover.Core.NoZero
     }
 
     /// <summary>
-    /// Planta analítica 100% C# puro (zero UnityEngine) da <b>4ª Fase — Nó-Zero (1000m × 1000m)</b>:
-    /// topologia <b>3 Anéis Giroscópicos Concêntricos Flutuantes</b> (<see cref="OpenWorldTopologyKind.ConcentricOrbitalGyroscopeRings"/>):
-    /// - <b>Anel Externo</b> (<c>R = 390..445m</c>, <c>Y = 0m</c>): 360° caminhável (Doca de Memória SO, Distrito do Loop 11:00 NO, Jardins de Hologramas SE, Arquivo de Servidores NE);
-    /// - <b>Anel Médio</b> (<c>R = 215..265m</c>, <c>Y = +10m</c>): 360° caminhável ligado ao Externo por 4 Rampas Crono (N/S/L/O) (Avenida do Metrônomo Oeste &amp; Câmara de Solenne Leste);
+    /// Planta analítica 100% C# puro (zero UnityEngine) da <b>4ª Fase — Nó-Zero (2000m × 2000m)</b>:
+    /// topologia <b>4 Anéis Giroscópicos Concêntricos Flutuantes</b> (<see cref="OpenWorldTopologyKind.ConcentricOrbitalGyroscopeRings"/>):
+    /// - <b>Anel de Patrulha Orbital Externo (4º Anel)</b> (<c>R = 620..820m</c>, <c>Y = -2m</c>): 360° caminhável ligado ao Anel Externo por 4 Pontes Cardeais (N/S/L/O);
+    /// - <b>Anel Externo</b> (<c>R = 388..446m</c>, <c>Y = 0m</c>): 360° caminhável (Doca de Memória SO, Distrito do Loop 11:00 NO, Jardins de Hologramas SE, Arquivo de Servidores NE);
+    /// - <b>Anel Médio</b> (<c>R = 214..266m</c>, <c>Y = +10m</c>): 360° caminhável ligado ao Externo por 4 Rampas Crono (N/S/L/O) (Avenida do Metrônomo Oeste &amp; Câmara de Solenne Leste);
     /// - <b>Disco Central do Santuário</b> (<c>R = 0..72m</c>, <c>Y = +22m</c>): Arena de Sentinela do Ontem (<c>R = 56m</c>) ligada ao Médio por 4 Pontes Douradas de Dados (N/S/L/O).
     /// </summary>
     public static class NoZeroWorldData
     {
         public const OpenWorldTopologyKind Topology = OpenWorldTopologyKind.ConcentricOrbitalGyroscopeRings;
-        public const float HalfExtentMeters = 500f; // -500m .. +500m (1000m × 1000m)
+        public const float HalfExtentMeters = 1000f; // -1000m .. +1000m (2000m × 2000m)
 
-        // Geometria canônica dos 3 anéis giroscópicos concêntricos
+        // Geometria canônica dos 4 anéis giroscópicos concêntricos (anéis internos R<=446m 100% preservados)
+        public const float PatrolRingInnerRadius = 620f;
+        public const float PatrolRingOuterRadius = 820f;
+        public const float PatrolRingY = -2f;
+        public const float PatrolBridgeHalfWidth = 20f;
+
         public const float OuterRingInnerRadius = 388f;
         public const float OuterRingOuterRadius = 446f;
         public const float OuterRingY = 0f;
@@ -163,8 +169,10 @@ namespace PlanetDiscover.Core.NoZero
             if (r > CentralDiscRadius + 3f && r < MiddleRingInnerRadius - 3f) return true;
             // Fosso abissal entre o Anel Médio e o Anel Externo
             if (r > MiddleRingOuterRadius + 3f && r < OuterRingInnerRadius - 3f) return true;
+            // Fosso abissal entre o Anel Externo e o 4º Anel de Patrulha Orbital
+            if (r > OuterRingOuterRadius + 3f && r < PatrolRingInnerRadius - 3f) return true;
             // Abismo exterior aberto
-            if (r > OuterRingOuterRadius + 6f) return true;
+            if (r > PatrolRingOuterRadius + 6f) return true;
             return false;
         }
 
@@ -175,11 +183,13 @@ namespace PlanetDiscover.Core.NoZero
             if (Math.Abs(r - (OuterRingInnerRadius - 2f)) < 6f) return true;
             if (Math.Abs(r - (MiddleRingInnerRadius - 2f)) < 6f) return true;
             if (Math.Abs(r - (CentralDiscRadius + 4f)) < 5f) return true;
+            if (Math.Abs(r - (PatrolRingInnerRadius - 2f)) < 6f) return true;
+            if (Math.Abs(r - (PatrolRingOuterRadius + 4f)) < 6f) return true;
             return false;
         }
 
         /// <summary>
-        /// Amostra a altura caminhável oficial <c>Y</c> dos 3 anéis concêntricos, 4 rampas crono e 4 pontes douradas.
+        /// Amostra a altura caminhável oficial <c>Y</c> dos 4 anéis concêntricos, 4 pontes de patrulha, 4 rampas crono e 4 pontes douradas.
         /// </summary>
         public static float SampleWalkableFloorY(float x, float z, out bool walkable)
         {
@@ -197,23 +207,31 @@ namespace PlanetDiscover.Core.NoZero
 
             float r = (float)Math.Sqrt(x * x + z * z);
 
-            // 1. Anel Externo 360° (R = 388..446m, Y = 0m)
+            // 1. 4º Anel de Patrulha Orbital Externo 360° (R = 620..820m, Y = -2m)
+            if (r >= PatrolRingInnerRadius && r <= PatrolRingOuterRadius)
+                TryPlate(PatrolRingY);
+
+            // 2. Anel Externo 360° (R = 388..446m, Y = 0m)
             if (r >= OuterRingInnerRadius && r <= OuterRingOuterRadius)
                 TryPlate(OuterRingY);
 
-            // 2. Anel Médio 360° (R = 214..266m, Y = +10m)
+            // 3. Anel Médio 360° (R = 214..266m, Y = +10m)
             if (r >= MiddleRingInnerRadius && r <= MiddleRingOuterRadius)
                 TryPlate(MiddleRingY);
 
-            // 3. Disco Central do Santuário (R = 0..72m, Y = +22m)
+            // 4. Disco Central do Santuário (R = 0..72m, Y = +22m)
             if (r <= CentralDiscRadius)
                 TryPlate(CentralDiscY);
 
-            // 4. Quatro Rampas Crono (Anel Externo -> Anel Médio, N/S/L/O, Y = 0m -> +10m)
+            // 5. Quatro Pontes Cardeais de Patrulha (Anel Externo R=446m -> 4º Anel R=620m, N/S/L/O, Y = 0m -> -2m)
+            if (TrySampleCardinalSpan(x, z, PatrolRingInnerRadius + 6f, OuterRingOuterRadius - 6f, PatrolRingY, OuterRingY, PatrolBridgeHalfWidth, out float py))
+                TryPlate(py);
+
+            // 6. Quatro Rampas Crono (Anel Externo -> Anel Médio, N/S/L/O, Y = 0m -> +10m)
             if (TrySampleCardinalSpan(x, z, OuterRingInnerRadius + 6f, MiddleRingOuterRadius - 6f, OuterRingY, MiddleRingY, RampHalfWidth, out float ry))
                 TryPlate(ry);
 
-            // 5. Quatro Pontes Douradas de Dados (Anel Médio -> Disco Central, N/S/L/O, Y = +10m -> +22m)
+            // 7. Quatro Pontes Douradas de Dados (Anel Médio -> Disco Central, N/S/L/O, Y = +10m -> +22m)
             if (TrySampleCardinalSpan(x, z, MiddleRingInnerRadius + 6f, CentralDiscRadius - 4f, MiddleRingY, CentralDiscY, BridgeHalfWidth, out float by))
                 TryPlate(by);
 
@@ -222,8 +240,8 @@ namespace PlanetDiscover.Core.NoZero
         }
 
         /// <summary>
-        /// Altura visual do abismo crono sob os anéis flutuantes.
-        /// Em (±515, ±515), Y é garantidamente menor que -3f (abismo aberto sem paredão!).
+        /// Altura visual do abismo crono sob os 4 anéis flutuantes.
+        /// Mantém o abismo abaixo de -18m fora de R=470m com queda acentuada de borda entre 900..985m (sem paredão!).
         /// </summary>
         public static float SampleTerrainVisualY(float x, float z)
         {
@@ -231,13 +249,16 @@ namespace PlanetDiscover.Core.NoZero
             float fbm = PlanetaryHabitatSystem.SampleFbm2D(x * 0.008f, z * 0.008f, seed: 404, octaves: 4);
             float ripples = (fbm - 0.5f) * 6.0f + (float)(Math.Sin(r * 0.032) * 1.4);
 
-            // Abismo profundo sob todos os anéis e declive maior além da borda externa
-            float outerDrop = Math.Max(0f, r - 440f) * 0.065f;
+            // Abismo profundo sob os 4 anéis flutuantes (R <= 900m) + queda de borda 900..985m
+            float midAbyssSlope = Math.Max(0f, Math.Min(r, 900f) - 440f) * 0.012f;
+            float borderT = Clamp01((r - 900f) / 85f);
+            float borderDrop = borderT * borderT * (3f - 2f * borderT) * 28f + Math.Max(0f, r - 985f) * 0.08f;
+            float outerDrop = midAbyssSlope + borderDrop;
             float baseDepth = -14.5f - outerDrop;
             float y = baseDepth + ripples;
 
             if (r >= 470f)
-                y = Math.Min(y, -18.5f - outerDrop * 0.3f);
+                y = Math.Min(y, -18.5f - midAbyssSlope * 0.45f - borderDrop * 0.65f);
 
             return y;
         }

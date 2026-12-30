@@ -81,8 +81,10 @@ namespace PlanetDiscover.Core.CoracaoAnu
     }
 
     /// <summary>
-    /// Planta analitica 100% C# puro (zero UnityEngine) do <b>Capitulo X - Coracao Estilhacado de ANU</b> (1000m x 1000m):
-    /// Nucleo Monumental da Borboleta Cosmica de 3 Asas (<see cref="OpenWorldTopologyKind.ThreeWingCosmicButterflyCore"/>):
+    /// Planta analitica 100% C# puro (zero UnityEngine) do <b>Capitulo X - Coracao Estilhacado de ANU</b> (2000m x 2000m):
+    /// Nucleo Monumental da Borboleta Cosmica de 3 Asas (<see cref="OpenWorldTopologyKind.ThreeWingCosmicButterflyCore"/>)
+    /// preservado em +/-480m e cercado pelo Anel do Terraco Astral Externo (R = 460..920m), 4 calcadas astrais (N/S/L/O ate +/-980m)
+    /// e borda luminosa perimetral (R = 940..1000m):
     /// - 10a Salao Fraturado dos 10 Herois ao Sul (DefaultSpawn = (0, -390), cp_anu_01_hall);
     /// - Bastiao da Guarnicao Orbital (SO) e Canion da Noite Eterna (SE);
     /// - Asa Esquerda Dourada do Passado (Oeste/NO (-330, 40)), Espinha do Presente Vivo (Centro (0, 0)),
@@ -94,7 +96,14 @@ namespace PlanetDiscover.Core.CoracaoAnu
     public static class CoracaoAnuWorldData
     {
         public const OpenWorldTopologyKind Topology = OpenWorldTopologyKind.ThreeWingCosmicButterflyCore;
-        public const float HalfExtentMeters = 500f;
+        public const float HalfExtentMeters = 1000f;
+        public const float OuterRingInnerRadius = 460f;
+        public const float OuterRingOuterRadius = 920f;
+        public const float OuterRingElevationY = -1.0f;
+        public const float OuterCausewayHalfWidth = 34f;
+        public const float OuterCausewayEndExtent = 980f;
+        public const float OuterPerimeterRimInnerRadius = 940f;
+        public const float OuterPerimeterRimOuterRadius = 1000f;
         public const float DefaultSpawnX = 0f;
         public const float DefaultSpawnZ = -390f;
         public const float ArenaCenterX = 0f;
@@ -406,19 +415,79 @@ namespace PlanetDiscover.Core.CoracaoAnu
             if (InEllipse(x, z, ArenaCenterX, ArenaCenterZ + 52f, 56f, 38f))
                 TryPlate(5.6f);
 
+            // 8) Anel do Terraco Astral Externo (R = 460..920m), costurado suavemente ao nucleo +/-480m
+            float distSq = x * x + z * z;
+            if (distSq >= OuterRingInnerRadius * OuterRingInnerRadius && distSq <= OuterRingOuterRadius * OuterRingOuterRadius)
+                TryPlate(SampleOuterTerraceBaseY(x, z));
+
+            // 9) 4 Calcadas Astrais Largas (N/S/L/O, largura 68m) estendendo-se ate +/-980m
+            // Sul: Salao Fraturado (z=-440, Y=0.0m) -> z=-980m
+            if (x >= -OuterCausewayHalfWidth && x <= OuterCausewayHalfWidth && z >= -OuterCausewayEndExtent && z <= -440f)
+                TryPlate(0.0f);
+            // Norte: Apse do Trono (z=442, Y=5.6m) -> rampa suave ate z=560 (Y=0.0m) -> z=980m
+            if (x >= -OuterCausewayHalfWidth && x <= OuterCausewayHalfWidth && z >= 442f && z <= OuterCausewayEndExtent)
+                TryPlate(Lerp(5.6f, 0.0f, Clamp01((z - 442f) / 118f)));
+            // Oeste (Asa Dourada do Passado, eixo z=40): x=-440 (Y=3.2m) -> x=-540 (Y=0.0m) -> x=-980m
+            if (z >= 40f - OuterCausewayHalfWidth && z <= 40f + OuterCausewayHalfWidth && x >= -OuterCausewayEndExtent && x <= -440f)
+                TryPlate(Lerp(3.2f, 0.0f, Clamp01((-x - 440f) / 100f)));
+            // Leste (Asa Cristalina do Futuro, eixo z=40): x=440 (Y=3.2m) -> x=540 (Y=0.0m) -> x=980m
+            if (z >= 40f - OuterCausewayHalfWidth && z <= 40f + OuterCausewayHalfWidth && x >= 440f && x <= OuterCausewayEndExtent)
+                TryPlate(Lerp(3.2f, 0.0f, Clamp01((x - 440f) / 100f)));
+
             walkable = found;
             return found ? bestY : SampleAbyssFloorY(x, z);
+        }
+
+        /// <summary>
+        /// Elevacao base suave do Anel do Terraco Astral Externo (R = 460..920m), estritamente em [-1.85m, -0.25m]
+        /// para garantir bordas abaixo de 0m, transicao caminhavel (&lt; 2.8m) a partir de todos os decks internos e
+        /// compatibilidade exata delta == 0 com SampleTerrainSculptedY.
+        /// </summary>
+        public static float SampleOuterTerraceBaseY(float x, float z)
+        {
+            float dist = (float)Math.Sqrt(x * x + z * z);
+            float pastSide = PlanetaryHabitatSystem.Smoothstep(90f, -90f, x);
+            float futureSide = PlanetaryHabitatSystem.Smoothstep(-90f, 90f, x);
+
+            float ringT = Clamp01((dist - OuterRingInnerRadius) / Math.Max(1f, OuterRingOuterRadius - OuterRingInnerRadius));
+            float innerBlend = PlanetaryHabitatSystem.Smoothstep(OuterRingInnerRadius, 540f, dist);
+            float outerEase = 1f - PlanetaryHabitatSystem.Smoothstep(880f, OuterRingOuterRadius, dist);
+            float reliefEnvelope = innerBlend * outerEase;
+
+            float wave = (float)(Math.Sin(x * 0.011) * Math.Cos(z * 0.011) * 0.42
+                               + Math.Cos((x - z) * 0.019) * 0.20);
+            float steppedBand = (float)Math.Cos(ringT * Math.PI * 4.0) * 0.26f;
+            float polarityLift = (pastSide * 0.14f + futureSide * 0.18f) * (float)Math.Sin(ringT * Math.PI);
+
+            float rawY = OuterRingElevationY + (wave + steppedBand + polarityLift) * reliefEnvelope;
+            if (rawY < -1.85f) return -1.85f;
+            return rawY > -0.25f ? -0.25f : rawY;
         }
 
         public static float SampleAbyssFloorY(float x, float z)
         {
             float dist = (float)Math.Sqrt(x * x + z * z);
-            float edgeDrop = PlanetaryHabitatSystem.Smoothstep(420f, 520f, dist) * 10.0f;
             float wave = (float)(Math.Sin(x * 0.018) * Math.Cos(z * 0.018) * 3.0 + Math.Cos((x + z) * 0.032) * 1.4);
-            return -14.0f + wave - edgeDrop;
+            float abyssY = -14.0f + wave;
+
+            // Costura suave do abismo interno (+/-440m) ate o Anel do Terraco Astral Externo (R = 460..920m)
+            float ringRise = PlanetaryHabitatSystem.Smoothstep(436f, OuterRingInnerRadius, dist);
+            float ringDrop = 1f - PlanetaryHabitatSystem.Smoothstep(OuterRingOuterRadius, OuterPerimeterRimInnerRadius, dist);
+            float ringMask = ringRise * ringDrop;
+            float blendedY = Lerp(abyssY, SampleOuterTerraceBaseY(x, z), ringMask);
+
+            // Prateleira da borda luminosa perimetral (R = 940..990m) acima do vazio cosmico externo
+            float rimShelfRise = PlanetaryHabitatSystem.Smoothstep(OuterPerimeterRimInnerRadius - 10f, OuterPerimeterRimInnerRadius + 14f, dist);
+            float rimShelfFall = 1f - PlanetaryHabitatSystem.Smoothstep(984f, OuterPerimeterRimOuterRadius + 12f, dist);
+            float rimMask = rimShelfRise * rimShelfFall;
+            float rimShelfY = -3.4f + (float)Math.Cos(Math.Atan2(z, x) * 12.0) * 0.35f;
+            blendedY = Lerp(blendedY, rimShelfY, rimMask);
+
+            float edgeDrop = PlanetaryHabitatSystem.Smoothstep(988f, 1080f, dist) * 14.0f;
+            return blendedY - edgeDrop;
         }
 
-        /// <summary>Altura do abismo fraturado para chunks 1000m x 1000m. Cai abaixo de 0m nas bordas externas.</summary>
+        /// <summary>Altura do abismo fraturado e terraco astral externo para chunks 2000m x 2000m. Cai abaixo de 0m nas bordas externas.</summary>
         public static float SampleTerrainVisualY(float x, float z) => SampleAbyssFloorY(x, z);
 
         public static List<(string HeroId, string NamePt, string NameEn, string ModelPath, float X, float Z, float Yaw)> GetTenHeroesAssemblyPositions()

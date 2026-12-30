@@ -78,7 +78,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var mossTex = Resources.Load<Texture2D>(LayerDir + "moss");
             if (sh == null || mossTex == null) return false;
 
-            float worldSize = VaelMoraLayout.Size;
+            float worldOrigin = VaelMoraLayout.OuterWorldOrigin;
+            float worldSize = VaelMoraLayout.OuterWorldSize;
             var v = mesh.vertices;
             var wp = gt.localToWorldMatrix;
             var uv = new Vector2[v.Length];
@@ -86,7 +87,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < v.Length; i++)
             {
                 var w = wp.MultiplyPoint3x4(v[i]);
-                uv[i] = new Vector2(Mathf.Clamp01(w.x / worldSize), Mathf.Clamp01(w.z / worldSize));
+                uv[i] = new Vector2(Mathf.Clamp01((w.x - worldOrigin) / worldSize), Mathf.Clamp01((w.z - worldOrigin) / worldSize));
                 var c = GroundTint(w.x, w.z, oldCol[i], false);
                 c.a = 1f;
                 col[i] = c;
@@ -96,7 +97,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             mesh.RecalculateNormals();
             mesh.RecalculateTangents();
 
-            BuildTerrainSplatMaps(worldSize);
+            BuildTerrainSplatMaps(worldOrigin, worldSize);
 
             var sandTex = Resources.Load<Texture2D>(LayerDir + "sand") ?? mossTex;
             var stoneTex = Resources.Load<Texture2D>(LayerDir + "stone") ?? sandTex;
@@ -143,7 +144,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             return true;
         }
 
-        private void BuildTerrainSplatMaps(float worldSize)
+        private void BuildTerrainSplatMaps(float worldOrigin, float worldSize)
         {
             if (_control0Tex != null) Object.DestroyImmediate(_control0Tex);
             if (_control1Tex != null) Object.DestroyImmediate(_control1Tex);
@@ -165,20 +166,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             var p0 = new Color32[res * res];
             var p1 = new Color32[res * res];
             float inv = 1f / (res - 1);
+            float worldMax = worldOrigin + worldSize;
             const float step = 2.0f;
 
             for (int iz = 0; iz < res; iz++)
             {
-                float wz = iz * inv * worldSize;
+                float wz = worldOrigin + iz * inv * worldSize;
                 int row = iz * res;
                 for (int ix = 0; ix < res; ix++)
                 {
-                    float wx = ix * inv * worldSize;
+                    float wx = worldOrigin + ix * inv * worldSize;
                     float h = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(wx, wz);
-                    float hL = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(Mathf.Max(0f, wx - step), wz);
-                    float hR = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(Mathf.Min(worldSize, wx + step), wz);
-                    float hD = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(wx, Mathf.Max(0f, wz - step));
-                    float hU = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(wx, Mathf.Min(worldSize, wz + step));
+                    float hL = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(Mathf.Max(worldOrigin, wx - step), wz);
+                    float hR = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(Mathf.Min(worldMax, wx + step), wz);
+                    float hD = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(wx, Mathf.Max(worldOrigin, wz - step));
+                    float hU = VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(wx, Mathf.Min(worldMax, wz + step));
                     float dhdx = (hR - hL) / (2f * step);
                     float dhdz = (hU - hD) / (2f * step);
                     float grad = Mathf.Sqrt(dhdx * dhdx + dhdz * dhdz);
@@ -427,18 +429,22 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private IEnumerator BuildEdgeSteps(Stopwatch sw)
         {
-            const float S = VaelMoraLayout.Size; const int ring = 220; float[] dist = { 0f, 8f, 20f, 36f, 58f, 85f, 120f, 170f, 260f, 420f, 700f };
+            const float origin = VaelMoraLayout.OuterWorldOrigin;
+            const float S = VaelMoraLayout.OuterWorldSize;
+            const float half = S * 0.5f;
+            var center = new Vector2(origin + half, origin + half);
+            const int ring = 220; float[] dist = { 0f, 8f, 20f, 36f, 58f, 85f, 120f, 170f, 260f, 420f, 700f };
             var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var cols = new List<Color>(); var hint = new List<Vector2>(); var tri = new List<int>();
             for (int i = 0; i < ring; i++)
             {
                 float a = i * Mathf.PI * 2f / ring; var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                float k = 0.5f * S / Mathf.Max(Mathf.Abs(dir.x), Mathf.Abs(dir.y)); var edge = new Vector2(S * 0.5f, S * 0.5f) + dir * k;
+                float k = half / Mathf.Max(Mathf.Abs(dir.x), Mathf.Abs(dir.y)); var edge = center + dir * k;
                 for (int r = 0; r < dist.Length; r++)
                 {
                     var p = edge + dir * dist[r];
-                    float y = r == 0 ? GroundY(new VmVec2(Mathf.Clamp(p.x, 1f, S - 1f), Mathf.Clamp(p.y, 1f, S - 1f))) - 1.5f : EdgeHeight(p, dist[r]);
+                    float y = r == 0 ? GroundY(new VmVec2(Mathf.Clamp(p.x, origin + 1f, origin + S - 1f), Mathf.Clamp(p.y, origin + 1f, origin + S - 1f))) - 1.5f : EdgeHeight(p, dist[r]);
                     verts.Add(new Vector3(p.x, y, p.y));
-                    uvs.Add(new Vector2(Mathf.Clamp01(p.x / S), Mathf.Clamp01(p.y / S)));
+                    uvs.Add(new Vector2(Mathf.Clamp01((p.x - origin) / S), Mathf.Clamp01((p.y - origin) / S)));
                     float n = Mathf.PerlinNoise(p.x * 0.05f, p.y * 0.05f);
                     cols.Add(new Color(0.30f, 0.30f, 0.33f, 1f) * (0.75f + 0.45f * n)); hint.Add(new Vector2(0.1f, r < 3 ? 0.55f : 0.2f * n));
                 }
@@ -461,7 +467,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < 44; i++)
             {
                 float a = (i + (float)rng.NextDouble() * 0.6f) * Mathf.PI * 2f / 44f; var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                float k = 0.5f * S / Mathf.Max(Mathf.Abs(dir.x), Mathf.Abs(dir.y)); var p = new Vector2(S * 0.5f, S * 0.5f) + dir * (k + 46f + (float)rng.NextDouble() * 50f);
+                float k = half / Mathf.Max(Mathf.Abs(dir.x), Mathf.Abs(dir.y)); var p = center + dir * (k + 46f + (float)rng.NextDouble() * 50f);
                 string id = i % 5 == 4 ? "vm_debris_08" : (i % 2 == 0 ? "vm_glass_tree_a" : "vm_glass_tree_b");
                 if (!_prefabs.TryGetValue(id, out var pf) || pf == null) continue;
                 if (!mc.Raycast(new Ray(new Vector3(p.x, 400f, p.y), Vector3.down), out var hit, 800f)) continue;
@@ -548,7 +554,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             bool IsKeepClear(VmVec2 p, float minGolden, bool allowWater, bool allowChasmRim)
             {
-                if (p.X < 24f || p.Z < 24f || p.X > VaelMoraLayout.Size - 24f || p.Z > VaelMoraLayout.Size - 24f) return false;
+                if (p.X < VaelMoraLayout.OuterWorldOrigin + 24f || p.Z < VaelMoraLayout.OuterWorldOrigin + 24f
+                    || p.X > VaelMoraLayout.OuterWorldMax - 24f || p.Z > VaelMoraLayout.OuterWorldMax - 24f) return false;
                 if (!allowChasmRim && VaelMoraLayout.ClearingChasm.Contains(p)) return false;
                 if (VaelMoraLayout.IsOnBridge(p, true)) return false;
                 if (!allowWater && VaelMoraLayout.IsAcidWater(p, false)) return false;
@@ -760,7 +767,22 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Scatter("12_PerimeterBands", bandFlora, hub, 6f, 56f, 5, 0.88f, 1.42f, embed: 0.04f, minGolden: 7.0f);
             }
 
-            Log.Add($"drivekit superficie: {DriveSurfacePropsSpawned} props nos 10 habitats + faixas perimetrais");
+            // 13) Wilds externos desktop 2000x2000 m ([-500..+1500] fora do distrito histórico [0..1000])
+            for (int i = 0; i < 16; i++)
+            {
+                float ang = (i * (Mathf.PI * 2f) / 16f) + 0.19f;
+                float rr = (i % 2 == 0) ? 740f : 860f;
+                var outerHub = new VmVec2(
+                    VaelMoraLayout.Center.X + Mathf.Cos(ang) * rr,
+                    VaelMoraLayout.Center.Z + Mathf.Sin(ang) * rr);
+                if (i % 4 == 0)
+                    Spawn("13_OuterWilds_2000m", bandRuins[(i / 4) % bandRuins.Length], outerHub.X, outerHub.Z, R(0f, 360f), R(0.95f, 1.3f), embed: 0.18f, minGolden: 7.5f);
+                Scatter("13_OuterWilds_2000m", bandTrees, outerHub, 12f, 88f, 3, 0.95f, 1.55f, embed: 0.16f, minGolden: 7.5f);
+                Scatter("13_OuterWilds_2000m", bandRocks, outerHub, 10f, 92f, 3, 0.95f, 1.75f, embed: 0.40f, minGolden: 7.5f);
+                Scatter("13_OuterWilds_2000m", bandFlora, outerHub, 8f, 76f, 4, 0.90f, 1.48f, embed: 0.05f, minGolden: 7.0f);
+            }
+
+            Log.Add($"drivekit superficie: {DriveSurfacePropsSpawned} props nos 10 habitats + faixas perimetrais + wilds 2000m");
         }
 
         private void OnDestroy()

@@ -70,7 +70,12 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             new BridgeCorridor(305f, -155f, 325f, -75f, 20f),    // Canyon -> Future Wing
             new BridgeCorridor(84f, 18f, 225f, 28f, 18f),        // Present -> Future Wing
             new BridgeCorridor(332f, 150f, 336f, 210f, 22f),     // Future Wing -> Upper Lobe
-            new BridgeCorridor(280f, 265f, 54f, 345f, 18f)       // Future Arc -> Throne
+            new BridgeCorridor(280f, 265f, 54f, 345f, 18f),      // Future Arc -> Throne
+            // 4 Outer Astral Causeways (width 68m + 6m lateral clearance margin)
+            new BridgeCorridor(0f, -440f, 0f, -CoracaoAnuWorldData.OuterCausewayEndExtent, CoracaoAnuWorldData.OuterCausewayHalfWidth + 6f),
+            new BridgeCorridor(0f, 442f, 0f, CoracaoAnuWorldData.OuterCausewayEndExtent, CoracaoAnuWorldData.OuterCausewayHalfWidth + 6f),
+            new BridgeCorridor(-440f, 40f, -CoracaoAnuWorldData.OuterCausewayEndExtent, 40f, CoracaoAnuWorldData.OuterCausewayHalfWidth + 6f),
+            new BridgeCorridor(440f, 40f, CoracaoAnuWorldData.OuterCausewayEndExtent, 40f, CoracaoAnuWorldData.OuterCausewayHalfWidth + 6f)
         };
 
         private static KeepClearPoint[] s_keepClearPoints;
@@ -101,6 +106,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             DressPresentSpineAndThreshold(root, deckY, groundY, keepClear);
             DressCrystalFutureWing(root, deckY, groundY, keepClear);
             DressConvergenceThronePerimeter(root, deckY, groundY, keepClear);
+            DressOuterAstralTerraceRing(root, deckY, groundY, keepClear);
             DressOuterCosmicHorizonRing(root, groundY, keepClear);
         }
 
@@ -633,8 +639,106 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         }
 
         /// <summary>
-        /// Outer monumental cosmic horizon silhouettes anchoring the 1000x1000m fractured abyss
-        /// with two layered concentric rings (56 total monoliths/shards/arches).
+        /// Outer Astral Terrace Ring (R = 460..920m) framing the 2000x2000m cosmic butterfly with
+        /// polarity-matched Golden Past (West), Crystal Future (East), and convergence (N/S) props
+        /// plus monumental gateway portals flanking all 4 broad astral causeways out to +/-980m.
+        /// </summary>
+        private static void DressOuterAstralTerraceRing(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Outer_AstralTerraceRing");
+            if (host == null) return;
+
+            Color goldenTint = new Color(1.00f, 0.86f, 0.56f, 1f);
+            Color cyanTint = new Color(0.58f, 0.94f, 1.00f, 1f);
+            float latOffset = CoracaoAnuWorldData.OuterCausewayHalfWidth + 14f; // 48m outside +/-40m clear lane
+
+            // Cardinal causeway vista gateways at R=505m and R=900m (clear of the 68m travel lanes)
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_tri_vision_temporal_arch", out PlanetaryDriveAssetSpec tempArch))
+            {
+                SpawnCleared(host, tempArch, -latOffset, -505f, deckY, 90f, 16.5f, 0.45f, DefaultEmissiveClamp, goldenTint);
+                SpawnCleared(host, tempArch, latOffset, -505f, deckY, -90f, 16.5f, 0.45f, DefaultEmissiveClamp, goldenTint);
+                SpawnCleared(host, tempArch, -latOffset, -900f, deckY, 90f, 18.0f, 0.50f, DefaultEmissiveClamp, goldenTint);
+                SpawnCleared(host, tempArch, latOffset, -900f, deckY, -90f, 18.0f, 0.50f, DefaultEmissiveClamp, goldenTint);
+
+                SpawnCleared(host, tempArch, -latOffset, 505f, deckY, 90f, 16.5f, 0.45f, DefaultEmissiveClamp, cyanTint);
+                SpawnCleared(host, tempArch, latOffset, 505f, deckY, -90f, 16.5f, 0.45f, DefaultEmissiveClamp, cyanTint);
+                SpawnCleared(host, tempArch, -latOffset, 900f, deckY, 90f, 18.0f, 0.50f, DefaultEmissiveClamp, cyanTint);
+                SpawnCleared(host, tempArch, latOffset, 900f, deckY, -90f, 18.0f, 0.50f, DefaultEmissiveClamp, cyanTint);
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_custom_ten_heroes_memorial_arch", out PlanetaryDriveAssetSpec heroArch))
+            {
+                SpawnCleared(host, heroArch, -505f, 40f - latOffset, deckY, 0f, 17.5f, 0.45f, DefaultEmissiveClamp, goldenTint);
+                SpawnCleared(host, heroArch, -505f, 40f + latOffset, deckY, 180f, 17.5f, 0.45f, DefaultEmissiveClamp, goldenTint);
+                SpawnCleared(host, heroArch, -900f, 40f - latOffset, deckY, 0f, 19.0f, 0.50f, DefaultEmissiveClamp, goldenTint);
+                SpawnCleared(host, heroArch, -900f, 40f + latOffset, deckY, 180f, 19.0f, 0.50f, DefaultEmissiveClamp, goldenTint);
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("sec_throne_constellation_arch", out PlanetaryDriveAssetSpec constArch))
+            {
+                SpawnCleared(host, constArch, 505f, 40f - latOffset, deckY, 0f, 17.5f, 0.45f, DefaultEmissiveClamp, cyanTint);
+                SpawnCleared(host, constArch, 505f, 40f + latOffset, deckY, 180f, 17.5f, 0.45f, DefaultEmissiveClamp, cyanTint);
+                SpawnCleared(host, constArch, 900f, 40f - latOffset, deckY, 0f, 19.0f, 0.50f, DefaultEmissiveClamp, cyanTint);
+                SpawnCleared(host, constArch, 900f, 40f + latOffset, deckY, 180f, 19.0f, 0.50f, DefaultEmissiveClamp, cyanTint);
+            }
+
+            if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_harbor_lantern", out PlanetaryDriveAssetSpec lantern))
+            {
+                float[] marks = { 620f, 760f };
+                for (int i = 0; i < marks.Length; i++)
+                {
+                    float m = marks[i];
+                    SpawnCleared(host, lantern, -44f, -m, deckY, 0f, 4.6f, 0.12f, DefaultEmissiveClamp, goldenTint);
+                    SpawnCleared(host, lantern, 44f, -m, deckY, 0f, 4.6f, 0.12f, DefaultEmissiveClamp, goldenTint);
+                    SpawnCleared(host, lantern, -44f, m, deckY, 0f, 4.6f, 0.12f, DefaultEmissiveClamp, cyanTint);
+                    SpawnCleared(host, lantern, 44f, m, deckY, 0f, 4.6f, 0.12f, DefaultEmissiveClamp, cyanTint);
+                    SpawnCleared(host, lantern, -m, 40f - 44f, deckY, 0f, 4.6f, 0.12f, DefaultEmissiveClamp, goldenTint);
+                    SpawnCleared(host, lantern, -m, 40f + 44f, deckY, 0f, 4.6f, 0.12f, DefaultEmissiveClamp, goldenTint);
+                    SpawnCleared(host, lantern, m, 40f - 44f, deckY, 0f, 4.6f, 0.12f, DefaultEmissiveClamp, cyanTint);
+                    SpawnCleared(host, lantern, m, 40f + 44f, deckY, 0f, 4.6f, 0.12f, DefaultEmissiveClamp, cyanTint);
+                }
+            }
+
+            // West Golden Past outer arc (36 desktop props)
+            IReadOnlyList<PlanetaryDriveAssetSpec> westOuterSpecs = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
+                "f10_custom_golden_past_wing_obelisk",
+                "sec_throne_star_pillar_tall",
+                "vm_banyan_tree",
+                "vm_ancient_rotunda");
+            ScatterAnnulusCleared(
+                host, westOuterSpecs, 0f, 0f, 510f, 892f, 36, 101101, groundY,
+                (x, z) => x > -140f || keepClear(x, z),
+                0.95f, 1.55f, 0.65f, goldenTint);
+
+            // East Cyan Future outer arc (36 desktop props)
+            IReadOnlyList<PlanetaryDriveAssetSpec> eastOuterSpecs = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
+                "f10_custom_crystal_future_conduit",
+                "sec_drac_nebula_vent_spire",
+                "sec_drac_floating_scale_mesa",
+                "sec_throne_constellation_arch");
+            ScatterAnnulusCleared(
+                host, eastOuterSpecs, 0f, 0f, 510f, 892f, 36, 101201, groundY,
+                (x, z) => x < 140f || keepClear(x, z),
+                0.95f, 1.60f, 0.70f, cyanTint);
+
+            // North/South convergence outer quadrants (20 desktop props)
+            IReadOnlyList<PlanetaryDriveAssetSpec> nsOuterSpecs = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
+                "sec_throne_star_pillar_tall",
+                "f10_cosmic_butterfly_monument",
+                "f10_wall_banner_standard");
+            ScatterAnnulusCleared(
+                host, nsOuterSpecs, 0f, 0f, 520f, 888f, 20, 101301, groundY,
+                (x, z) => Math.Abs(x) > 220f || keepClear(x, z),
+                1.00f, 1.65f, 0.55f);
+        }
+
+        /// <summary>
+        /// Outer monumental cosmic horizon silhouettes anchoring the 2000x2000m fractured abyss
+        /// with two layered concentric rings (96 total monoliths/shards/arches) beyond R=928m.
         /// </summary>
         private static void DressOuterCosmicHorizonRing(
             Transform root,
@@ -651,8 +755,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 "sec_drac_ribcage_cathedral_arch");
             if (horizonSpecs != null && horizonSpecs.Count > 0)
             {
-                ScatterAnnulusCleared(host, horizonSpecs, 0f, 0f, 365f, 425f, 28, 100901, groundY, keepClear, 1.25f, 1.95f, 1.6f);
-                ScatterAnnulusCleared(host, horizonSpecs, 0f, 0f, 422f, 482f, 28, 100913, groundY, keepClear, 1.65f, 2.65f, 2.4f);
+                ScatterAnnulusCleared(host, horizonSpecs, 0f, 0f, 928f, 960f, 44, 100901, groundY, keepClear, 1.35f, 2.15f, 1.8f);
+                ScatterAnnulusCleared(host, horizonSpecs, 0f, 0f, 965f, 1045f, 52, 100913, groundY, keepClear, 1.85f, 3.15f, 2.8f);
             }
         }
 

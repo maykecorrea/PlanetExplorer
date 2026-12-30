@@ -69,7 +69,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             new BridgeSegment(52f, 52f, 196f, 196f, 24f),       // Center Oasis <-> NE Antechamber
             new BridgeSegment(44f, 326f, 186f, 240f, 21f),      // N Chessboard <-> NE Antechamber
             new BridgeSegment(316f, 46f, 240f, 186f, 21f),      // E Quartz Needles <-> NE Antechamber
-            new BridgeSegment(252f, 252f, 290f, 290f, 24f)      // NE Antechamber <-> Boss Arena
+            new BridgeSegment(252f, 252f, 290f, 290f, 24f),     // NE Antechamber <-> Boss Arena
+            // 4 broad cardinal desert causeways out to +/-980m (halfW 24m + 4m margin)
+            new BridgeSegment(0f, -410f, 0f, -980f, 28f),       // S Causeway
+            new BridgeSegment(0f, 415f, 0f, 980f, 28f),         // N Causeway
+            new BridgeSegment(-385f, 0f, -980f, 0f, 28f),       // W Causeway
+            new BridgeSegment(412f, 0f, 980f, 0f, 28f)          // E Causeway
         };
 
         private static KeepClearPoint[] s_keepClearPoints;
@@ -102,6 +107,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             DressAntechamberHabitat(root, deckY, groundY, keepClear);
             DressArenaPerimeter(root, groundY, keepClear);
             DressOuterMirrorDesertVistaRing(root, groundY, keepClear);
+            DressOuterGlassDuneFrontier(root, groundY, keepClear);
             DressDeadMirrorCorners(root, groundY);
         }
 
@@ -587,8 +593,112 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         }
 
         /// <summary>
+        /// Outer Glass Dune Frontier (R = 460..925m) across the expanded 2000m x 2000m desktop world,
+        /// with coherent monumental silhouettes, flora rings, and 4 cardinal causeway horizon gates.
+        /// </summary>
+        private static void DressOuterGlassDuneFrontier(
+            Transform root,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Vista_OuterGlassDuneFrontier_2000m");
+            if (host == null) return;
+
+            IReadOnlyList<PlanetaryDriveAssetSpec> monumentalSpecs = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_rock_sandstone_arch",
+                "mv_custom_liquefied_glass_dune_arch",
+                "mv_custom_whispering_quartz_cluster",
+                "mv_iridescent_crystal");
+            if (monumentalSpecs != null && monumentalSpecs.Count > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host,
+                    monumentalSpecs,
+                    0f,
+                    0f,
+                    520f,
+                    760f,
+                    36,
+                    50911,
+                    groundY,
+                    keepClear,
+                    heightScaleMin: 1.45f,
+                    heightScaleMax: 2.35f,
+                    embedMeters: 1.4f,
+                    maxTiltDeg: 4f);
+
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host,
+                    monumentalSpecs,
+                    0f,
+                    0f,
+                    760f,
+                    925f,
+                    40,
+                    50912,
+                    groundY,
+                    keepClear,
+                    heightScaleMin: 1.75f,
+                    heightScaleMax: 2.85f,
+                    embedMeters: 1.8f,
+                    maxTiltDeg: 4f);
+            }
+
+            IReadOnlyList<PlanetaryDriveAssetSpec> outerFloraSpecs = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_quiver_tree",
+                "mv_crystal_turquoise_geode",
+                "mv_grass_crystal_dune");
+            if (outerFloraSpecs != null && outerFloraSpecs.Count > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host,
+                    outerFloraSpecs,
+                    0f,
+                    0f,
+                    480f,
+                    880f,
+                    56,
+                    50913,
+                    groundY,
+                    keepClear,
+                    heightScaleMin: 1.0f,
+                    heightScaleMax: 1.65f,
+                    embedMeters: 0.30f,
+                    maxTiltDeg: 5f);
+            }
+
+            // 4 cardinal causeway terminus horizon landmarks flanking the 48m-wide road (+/-32m lateral offset)
+            float end = MiragemWorldData.OuterCausewayEndMeters - 18f;
+            float side = MiragemWorldData.OuterCausewayHalfWidthMeters + 10f;
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_boss_blindspot_mirror_arch", out PlanetaryDriveAssetSpec gateArch))
+            {
+                SpawnCleared(host, gateArch, -side, -end, groundY, 90f, 18.0f, 1.2f);
+                SpawnCleared(host, gateArch, side, -end, groundY, -90f, 18.0f, 1.2f);
+                SpawnCleared(host, gateArch, -side, end, groundY, 90f, 18.0f, 1.2f);
+                SpawnCleared(host, gateArch, side, end, groundY, -90f, 18.0f, 1.2f);
+                SpawnCleared(host, gateArch, -end, -side, groundY, 0f, 18.0f, 1.2f);
+                SpawnCleared(host, gateArch, -end, side, groundY, 180f, 18.0f, 1.2f);
+                SpawnCleared(host, gateArch, end, -side, groundY, 0f, 18.0f, 1.2f);
+                SpawnCleared(host, gateArch, end, side, groundY, 180f, 18.0f, 1.2f);
+            }
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_custom_whispering_quartz_cluster", out PlanetaryDriveAssetSpec quartzBeacon))
+            {
+                float beaconOff = side + 18f;
+                SpawnCleared(host, quartzBeacon, -beaconOff, -end + 48f, groundY, 20f, 12.5f, 0.8f);
+                SpawnCleared(host, quartzBeacon, beaconOff, -end + 48f, groundY, -25f, 12.5f, 0.8f);
+                SpawnCleared(host, quartzBeacon, -beaconOff, end - 48f, groundY, 155f, 12.5f, 0.8f);
+                SpawnCleared(host, quartzBeacon, beaconOff, end - 48f, groundY, -160f, 12.5f, 0.8f);
+                SpawnCleared(host, quartzBeacon, -end + 48f, -beaconOff, groundY, 70f, 12.5f, 0.8f);
+                SpawnCleared(host, quartzBeacon, -end + 48f, beaconOff, groundY, 110f, 12.5f, 0.8f);
+                SpawnCleared(host, quartzBeacon, end - 48f, -beaconOff, groundY, -70f, 12.5f, 0.8f);
+                SpawnCleared(host, quartzBeacon, end - 48f, beaconOff, groundY, -110f, 12.5f, 0.8f);
+            }
+        }
+
+        /// <summary>
         /// Dresses the NW (-340, 340) and SE (340, -340) open Mirror Sea corners with sunken spire ruins,
-        /// tilted liquefied-glass arches, sandstone reefs, and emergent turquoise/iridescent crystal spires.
+        /// tilted liquefied-glass arches, sandstone reefs, and emergent turquoise/iridescent crystal spires,
+        /// plus distant outer Mirror Sea reefs at (-680, 680) and (680, -680).
         /// </summary>
         private static void DressDeadMirrorCorners(Transform root, Func<float, float, float> groundY)
         {
@@ -597,6 +707,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             DressSingleDeadMirrorCorner(host, "NW", -340f, 340f, groundY, yawSeed: 28f);
             DressSingleDeadMirrorCorner(host, "SE", 340f, -340f, groundY, yawSeed: 208f);
+            DressSingleDeadMirrorCorner(host, "NW_Outer", -680f, 680f, groundY, yawSeed: 112f);
+            DressSingleDeadMirrorCorner(host, "SE_Outer", 680f, -680f, groundY, yawSeed: 292f);
         }
 
         private static void DressSingleDeadMirrorCorner(

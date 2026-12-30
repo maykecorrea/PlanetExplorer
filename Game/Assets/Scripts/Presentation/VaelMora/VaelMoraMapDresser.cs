@@ -169,8 +169,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ------------------------------------------------------------------ atmosfera: horizonte sem fim AAA + névoa única alinhada ao SceneRuntimeController
         public static readonly Color SurfaceFogDefault = new Color(0.54f, 0.70f, 0.60f);
         public static readonly Color MapFog = SurfaceFogDefault;
-        public const float MapFogStart = 68f;
-        public const float MapFogEnd = 440f;
+        public const float MapFogStart = 120f;
+        public const float MapFogEnd = 920f;
         private Volume _volume;
         private VaelMoraSceneRuntimeController _runtimeCtrl;
         private void DressAtmosphere()
@@ -273,8 +273,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_East", new Vector3(pEast.X + 0.5f, 0f, pEast.Z), Vector3.left, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
             WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_West", new Vector3(pWest.X - 0.5f, 0f, pWest.Z), Vector3.right, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
 
-            // 2) Tapete GPU-instanciado AAA de grama multi-lâmina, samambaias, pedras musgosas e seixos (~960m para mundo aberto 1000x1000)
-            float carpetSpan = Mathf.Max(468f, VaelMoraLayout.Size - 40f);
+            // 2) Tapete GPU-instanciado AAA de grama multi-lâmina, samambaias, pedras musgosas e seixos (~1960m para mundo aberto 2000x2000)
+            float carpetSpan = Mathf.Max(468f, VaelMoraLayout.OuterWorldSize - 40f);
             FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 _root,
                 GroundCarpetBiome.VaelMoraEmerald,

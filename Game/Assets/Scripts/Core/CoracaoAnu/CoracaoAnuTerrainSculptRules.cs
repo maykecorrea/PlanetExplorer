@@ -5,11 +5,13 @@ namespace PlanetDiscover.Core.CoracaoAnu
 {
     /// <summary>
     /// Pure C# 9.0 (zero UnityEngine) terrain sculpting and 6-layer PBR soil blending rules
-    /// for <b>Fase 10 - Coracao Estilhacado de ANU</b> (1000m x 1000m Three-Wing Cosmic Butterfly).
+    /// for <b>Fase 10 - Coracao Estilhacado de ANU</b> (2000m x 2000m Three-Wing Cosmic Butterfly).
     /// Sculpts radiant stepped terraces flanking the Golden Past Wing (-330, 40), crisp faceted
-    /// crystalline mesas flanking the Cyan Future Wing (330, 40), and fractured canyon drama in
-    /// the SE Eternal Canyon (300, -240), while keeping exact delta == 0 on all walkable halls,
-    /// wings, upper lobes, bridges, Threshold of Free Will, and North Throne Arena (0, 360, R=62m).
+    /// crystalline mesas flanking the Cyan Future Wing (330, 40), fractured canyon drama in
+    /// the SE Eternal Canyon (300, -240), and a luminous perimeter terrace rim (R = 940..1000m),
+    /// while keeping exact delta == 0 on all walkable halls, wings, upper lobes, bridges,
+    /// Threshold of Free Will, North Throne Arena (0, 360, R=62m), Outer Astral Terrace Ring
+    /// (R = 460..920m), and 4 cardinal astral causeways (+/-980m).
     /// </summary>
     public static class CoracaoAnuTerrainSculptRules
     {
@@ -98,13 +100,35 @@ namespace PlanetDiscover.Core.CoracaoAnu
 
             // Outer cosmic void boundary stays strictly unperturbed
             float maxAbs = Math.Max(Math.Abs(x), Math.Abs(z));
-            if (maxAbs >= 480f)
+            if (maxAbs >= 994f)
                 return baseY;
 
-            // Exact delta == 0 on ALL walkable floors, wings, bridges, Threshold & Throne Arena
+            // Exact delta == 0 on ALL walkable floors, wings, bridges, Threshold, Throne Arena,
+            // Outer Astral Terrace Ring (R=460..920m), and 4 cardinal astral causeways (+/-980m)
             CoracaoAnuWorldData.SampleWalkableFloorY(x, z, out bool walkable);
             if (walkable)
                 return baseY;
+
+            float distFromOrigin = Distance2(x, z, 0f, 0f);
+
+            // Luminous perimeter terrace rim sculpt (R = 928..992m) framing the 2000x2000m horizon
+            if (distFromOrigin >= CoracaoAnuWorldData.OuterRingOuterRadius + 6f)
+            {
+                float rimMask = Smoothstep(CoracaoAnuWorldData.OuterRingOuterRadius + 8f, CoracaoAnuWorldData.OuterPerimeterRimInnerRadius + 10f, distFromOrigin)
+                              * (1f - Smoothstep(984f, 996f, distFromOrigin))
+                              * (1f - Smoothstep(960f, 992f, maxAbs));
+                if (rimMask <= 0.001f)
+                    return baseY;
+
+                float ang = (float)Math.Atan2(z, x);
+                float ridge = SampleRidged2D(x * 0.016f + 1.7f, z * 0.016f - 2.9f, SeedConvergenceVein, octaves: 3);
+                float crownWave = (float)Math.Cos(ang * 16.0) * 0.45f + (float)Math.Sin(ang * 8.0) * 0.30f;
+                float rimDelta = Clamp((ridge * 2.1f + crownWave - 0.35f) * rimMask, -2.4f, 2.2f);
+                float rimY = baseY + rimDelta;
+                if (rimY > AbyssCeilingY) rimY = AbyssCeilingY;
+                if (distFromOrigin > 1020f) rimY = Math.Min(rimY, -12.0f);
+                return IsFinite(rimY) ? rimY : baseY;
+            }
 
             // Extra strict collar outside North Throne Arena (0, 360, R = 62m)
             float arenaDist = Distance2(x, z, CoracaoAnuWorldData.ArenaCenterX, CoracaoAnuWorldData.ArenaCenterZ);
@@ -112,8 +136,8 @@ namespace PlanetDiscover.Core.CoracaoAnu
             if (arenaFade <= 0.001f)
                 return baseY;
 
-            // Outer edge fade keeps abyss horizon cleanly recessed
-            float borderFade = 1f - Smoothstep(412f, 478f, maxAbs);
+            // Smooth fade stitching inner abyss sculpting cleanly into the Outer Astral Terrace Ring seam
+            float borderFade = 1f - Smoothstep(426f, CoracaoAnuWorldData.OuterRingInnerRadius - 2f, distFromOrigin);
             if (borderFade <= 0.001f)
                 return baseY;
 
@@ -208,7 +232,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
                 resultY = AbyssCeilingY;
 
             // Keep outer corner horizon deep in the cosmic void
-            if (maxAbs > 432f)
+            if (distFromOrigin > 1020f)
                 resultY = Math.Min(resultY, -12.0f);
 
             return IsFinite(resultY) ? resultY : baseY;
@@ -216,7 +240,9 @@ namespace PlanetDiscover.Core.CoracaoAnu
 
         /// <summary>
         /// Computes normalized 6-layer soil blend weights plus radiant mirror wetness and
-        /// gold-cyan convergence vein emission across the Three-Wing Cosmic Butterfly:
+        /// gold-cyan convergence vein emission across the Three-Wing Cosmic Butterfly, Outer
+        /// Astral Terrace Ring (R=460..920m), 4 astral causeways (+/-980m), and luminous
+        /// perimeter rim (R=940..1000m):
         /// L0 = Cosmic sovereign plaza,
         /// L1 = Golden Past terracotta terraces,
         /// L2 = Cyan Future crystal vein bedrock,
@@ -234,6 +260,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
             float pastSide = Smoothstep(85f, -95f, sx);
             float futureSide = Smoothstep(-85f, 95f, sx);
             float absX = Math.Abs(sx);
+            float distFromOrigin = (float)Math.Sqrt(sx * sx + sz * sz);
 
             float fbmMacro = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.0085f, sz * 0.0085f, SeedSoilMacro, octaves: 3);
             float fbmVein = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.025f + 4.1f, sz * 0.025f - 8.6f, SeedConvergenceVein, octaves: 3);
@@ -252,25 +279,42 @@ namespace PlanetDiscover.Core.CoracaoAnu
             float thresholdMask = RadialInfluence(sx, sz, FreeWillThresholdCenterX, FreeWillThresholdCenterZ, 52f, 130f);
             float throneMask = RadialInfluence(sx, sz, CoracaoAnuWorldData.ArenaCenterX, CoracaoAnuWorldData.ArenaCenterZ, 66f, 165f);
 
+            // Outer Astral Terrace Ring (R = 460..920m), 4 cardinal causeways, and luminous perimeter rim (940..1000m)
+            float outerRingMask = Smoothstep(442f, CoracaoAnuWorldData.OuterRingInnerRadius + 16f, distFromOrigin)
+                                * (1f - Smoothstep(CoracaoAnuWorldData.OuterRingOuterRadius - 12f, CoracaoAnuWorldData.OuterPerimeterRimInnerRadius - 4f, distFromOrigin));
+            float rimHaloMask = BandMask(distFromOrigin, 968f, 32f);
+            float nsCausewayMask = BandMask(absX, 0f, CoracaoAnuWorldData.OuterCausewayHalfWidth + 16f)
+                                 * Smoothstep(420f, 460f, Math.Abs(sz))
+                                 * (1f - Smoothstep(960f, 1005f, Math.Abs(sz)));
+            float ewCausewayMask = BandMask(sz, 40f, CoracaoAnuWorldData.OuterCausewayHalfWidth + 16f)
+                                 * Smoothstep(420f, 460f, absX)
+                                 * (1f - Smoothstep(960f, 1005f, absX));
+            float causewayMask = Math.Max(nsCausewayMask, ewCausewayMask);
+            float outerSouthEastMask = outerRingMask * futureSide * Smoothstep(0f, -320f, sz);
+
             float futureNorthMask = futureSide * Smoothstep(-165f, -45f, sz);
 
-            // L0: Cosmic sovereign plaza (Spine, Hall, Threshold & Throne Sanctuary rim)
+            // L0: Cosmic sovereign plaza (Spine, Hall, Threshold, Throne Sanctuary rim & 4 astral causeways)
             float w0 = spineMask * 0.78f
                      + hallMask * 0.88f
                      + thresholdMask * 0.82f
                      + throneMask * 0.94f
+                     + causewayMask * 0.85f
+                     + outerRingMask * 0.24f
                      + (1f - fbmMacro) * 0.16f;
 
-            // L1: Golden Past terracotta (West wing stepped terraces & SW Orbital Bastion)
+            // L1: Golden Past terracotta (West wing stepped terraces, SW Bastion & West outer astral ring)
             float w1 = pastSide * (0.58f + fbmMacro * 0.42f)
                      + pastWingMask * 0.92f
                      + bastionMask * 0.84f
+                     + outerRingMask * pastSide * (0.76f + fbmMacro * 0.30f)
                      + hallMask * 0.24f * pastSide;
 
-            // L2: Cyan Future crystal vein bedrock (East wing crystalline mesas & convergence seams)
+            // L2: Cyan Future crystal vein bedrock (East wing mesas, East outer astral ring & convergence seams)
             float convergenceArc = BandMask(absX, 118f, 38f) * Smoothstep(-290f, 310f, sz);
             float w2 = futureNorthMask * (0.86f + fbmVein * 0.44f)
                      + futureWingMask * 0.95f
+                     + outerRingMask * futureSide * (0.68f + fbmVein * 0.38f)
                      + convergenceArc * 0.54f
                      + spineMask * 0.34f;
 
@@ -278,21 +322,24 @@ namespace PlanetDiscover.Core.CoracaoAnu
             float w3 = Smoothstep(0.14f, 0.44f, slope) * 2.85f
                      + Smoothstep(0.07f, 0.20f, slope) * 0.38f * (canyonMask + futureNorthMask * 0.5f);
 
-            // L4: Mirror frost ice sheen (high crystalline mesa caps, elevated terrace shelves, upper lobes)
+            // L4: Mirror frost ice sheen (crystalline mesa caps, outer terrace concentric bands & luminous perimeter rim)
             float elevatedShelf = Smoothstep(-11.5f, -4.5f, h) * (1f - Smoothstep(0.12f, 0.30f, slope));
+            float outerBandSheen = outerRingMask * (BandMask(distFromOrigin, 476f, 22f) + BandMask(distFromOrigin, 690f, 28f) + BandMask(distFromOrigin, 904f, 22f));
             float w4 = elevatedShelf * (0.38f + futureNorthMask * 0.56f)
                      + futureWingMask * 0.48f
                      + throneMask * 0.36f
+                     + outerBandSheen * 0.55f
+                     + rimHaloMask * 0.92f
                      + BandMask(absX, 76f, 26f) * 0.26f;
 
-            // L5: SE Eternal Canyon fractured slate (dark tectonic contrast & deep abyss border)
-            float distFromOrigin = (float)Math.Sqrt(sx * sx + sz * sz);
-            float edgeAbyss = Smoothstep(355f, 470f, distFromOrigin);
+            // L5: SE Eternal Canyon fractured slate (dark tectonic contrast & deep outer abyss border)
+            float edgeAbyss = Smoothstep(925f, 1020f, distFromOrigin);
             float w5 = canyonMask * (1.28f + fbmMacro * 0.36f)
-                     + edgeAbyss * 0.88f
+                     + outerSouthEastMask * 0.72f
+                     + edgeAbyss * 0.96f
                      + Smoothstep(-13.5f, -20.0f, h) * 0.72f;
 
-            // Radiant mirror wetness on crystalline wing shelves, spine corridor & flat terraces
+            // Radiant mirror wetness on crystalline wing shelves, outer terrace ring, rim & flat terraces
             float flatMirror = 1f - Smoothstep(0.06f, 0.26f, slope);
             float mirrorBasin = Smoothstep(-16.5f, -11.0f, h) * flatMirror;
             float wetness = Clamp01(
@@ -301,23 +348,31 @@ namespace PlanetDiscover.Core.CoracaoAnu
                 + pastWingMask * 0.30f * flatMirror
                 + throneMask * 0.38f * flatMirror
                 + spineMask * 0.32f * flatMirror
+                + outerRingMask * 0.36f * flatMirror
+                + rimHaloMask * 0.55f
                 + mirrorBasin * 0.28f
                 - canyonMask * 0.22f);
 
-            // Gold-cyan convergence vein emission along butterfly spine, wing contours & throne ring
+            // Gold-cyan convergence vein emission along butterfly spine, wing contours, outer rings & perimeter rim
             float veinPattern = Math.Abs((float)Math.Sin(sx * 0.048f + fbmVein * 4.2f) * (float)Math.Cos(sz * 0.048f - fbmVein * 3.4f));
             float fineVein = Smoothstep(0.20f, 0.02f, veinPattern);
             float throneRing = BandMask(Distance2(sx, sz, CoracaoAnuWorldData.ArenaCenterX, CoracaoAnuWorldData.ArenaCenterZ), CoracaoAnuWorldData.ArenaRadius + 16f, 22f);
             float pastRing = BandMask(Distance2(sx, sz, GoldenPastWingCenterX, GoldenPastWingCenterZ), 146f, 28f);
             float futureRing = BandMask(Distance2(sx, sz, CrystalFutureWingCenterX, CrystalFutureWingCenterZ), 146f, 28f);
-            float spineVein = BandMask(absX, 52f, 24f) * (1f - Smoothstep(380f, 460f, Math.Abs(sz)));
+            float spineVein = BandMask(absX, 52f, 24f) * (1f - Smoothstep(380f, 960f, Math.Abs(sz)));
+            float outerConcentricVeins = BandMask(distFromOrigin, 470f, 18f) * 0.65f
+                                       + BandMask(distFromOrigin, 690f, 20f) * 0.48f
+                                       + BandMask(distFromOrigin, 912f, 18f) * 0.62f;
 
             float emissive = Clamp01(
-                fineVein * (0.28f + 0.56f * (futureWingMask + pastWingMask * 0.72f + spineMask * 0.65f))
+                fineVein * (0.28f + 0.56f * (futureWingMask + pastWingMask * 0.72f + spineMask * 0.65f + outerRingMask * 0.50f))
                 + throneRing * 0.64f
                 + pastRing * 0.48f
                 + futureRing * 0.58f
                 + spineVein * 0.46f
+                + outerConcentricVeins
+                + rimHaloMask * 0.88f
+                + causewayMask * 0.34f
                 + canyonMask * fineVein * 0.25f);
 
             return PlanetarySoilSample.CreateNormalized(w0, w1, w2, w3, w4, w5, wetness, emissive);

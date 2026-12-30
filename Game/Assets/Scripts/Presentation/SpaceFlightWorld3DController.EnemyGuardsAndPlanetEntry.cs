@@ -5417,6 +5417,7 @@ namespace PlanetDiscover.Presentation
 
             bool isAlreadyConquered = _session?.PlanetConquest?.IsPlanetConquered(body.BodyId) ?? false;
             bool isGalaxyPlanet = _session?.Galaxy?.GetPlanet(body.BodyId) != null;
+            bool isExtraCosmosConquestPlanet = StarGalaxySystem.IsExtraCosmosConquestPlanetId(body.BodyId);
             bool hasDedicatedSecretScene = SecretPlanetSceneCatalog.TryGetByPlanetId(body.BodyId, out _);
 
             // Para os 4 planetas secretos conquistáveis (cosmos_planet_14/17/19/25):
@@ -5429,9 +5430,23 @@ namespace PlanetDiscover.Presentation
                     return;
             }
 
-            if (!isAlreadyConquered && isGalaxyPlanet && OnRequestPlanetaryConquestBattle != null)
+            // Mundos conquistáveis sem cena dedicada: planetas da galáxia (ex.: planet_vulcan)
+            // e os 11 mundos extras não-secretos do Cosmos (cosmos_planet_12..24, jupiter).
+            if (!isAlreadyConquered && (isGalaxyPlanet || isExtraCosmosConquestPlanet) && OnRequestPlanetaryConquestBattle != null)
             {
+                if (isExtraCosmosConquestPlanet && !isGalaxyPlanet)
+                    _session?.Galaxy?.EnsureExtraConquestPlanetRegistered(body.BodyId);
                 OnRequestPlanetaryConquestBattle.Invoke(body.BodyId);
+                return;
+            }
+
+            // Reentrada em planeta já conquistado sem cena dedicada (ex.: planet_vulcan ou cosmos_planet_*):
+            // encaminha para o Modo Colônia/Base na superfície em vez do interior mock "EM BREVE".
+            if (isAlreadyConquered && !hasDedicatedSecretScene && (isGalaxyPlanet || isExtraCosmosConquestPlanet) && OnRequestLandOrConquerPlanet != null)
+            {
+                if (isExtraCosmosConquestPlanet && !isGalaxyPlanet)
+                    _session?.Galaxy?.EnsureExtraConquestPlanetRegistered(body.BodyId);
+                OnRequestLandOrConquerPlanet.Invoke(body.BodyId);
                 return;
             }
 

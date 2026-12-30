@@ -49,11 +49,11 @@ namespace PlanetDiscover.Presentation.NoZero
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>4ª Fase — Nó-Zero (1000m × 1000m · 3 Anéis Giroscópicos Concêntricos Flutuantes)</b>:
-    /// terreno abissal 4×4 via <see cref="OpenWorldTerrainMeshBuilder.BuildChunkedTerrain"/>,
-    /// Anel Externo (<c>R=388..446m, Y=0m</c>), Anel Médio (<c>R=214..266m, Y=+10m</c>),
-    /// Disco Central do Santuário (<c>R=0..72m, Y=+22m</c>), 4 Rampas Crono + 4 Pontes Douradas de Dados,
-    /// anéis giroscópicos celestes colossais, tapete GPU de 1000m e todos os slots plug-and-play de <see cref="NoZeroWorldData"/>.
+    /// Construtor 3D AAA da <b>4ª Fase — Nó-Zero (2000m × 2000m · 4 Anéis Giroscópicos Concêntricos Flutuantes)</b>:
+    /// terreno abissal 10×10 via <see cref="PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain"/>,
+    /// 4º Anel de Patrulha Orbital (<c>R=620..820m, Y=-2m</c>), Anel Externo (<c>R=388..446m, Y=0m</c>), Anel Médio (<c>R=214..266m, Y=+10m</c>),
+    /// Disco Central do Santuário (<c>R=0..72m, Y=+22m</c>), 4 Pontes Cardeais de Patrulha + 4 Rampas Crono + 4 Pontes Douradas de Dados,
+    /// anéis giroscópicos celestes colossais, tapete GPU de 2000m e todos os slots plug-and-play de <see cref="NoZeroWorldData"/>.
     /// </summary>
     public sealed class NoZeroWorldBuilder
     {
@@ -85,7 +85,7 @@ namespace PlanetDiscover.Presentation.NoZero
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.NoZeroQuantumMoss,
-                new Bounds(Vector3.zero, new Vector3(1000f, 68f, 1000f)),
+                new Bounds(Vector3.zero, Vector3.one * (NoZeroWorldData.HalfExtentMeters * 2f)),
                 (x, z) => NoZeroTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
@@ -109,7 +109,7 @@ namespace PlanetDiscover.Presentation.NoZero
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.04f, 0.05f, 0.11f, 1f);
-            RenderSettings.fogDensity = 0.00105f;
+            RenderSettings.fogDensity = 0.00065f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.24f, 0.22f, 0.34f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.12f, 0.24f, 0.36f, 1f);
@@ -156,6 +156,12 @@ namespace PlanetDiscover.Presentation.NoZero
             AddPointLight(root, "Light_CentralSanctuary_Core", new Vector3(0f, 28.0f, 0f), new Color(1.00f, 0.82f, 0.46f), 4.4f, 42f);
             AddPointLight(root, "Light_CentralSanctuary_Altar", new Vector3(0f, 27.5f, 36f), new Color(1.00f, 0.76f, 0.32f), 4.8f, 40f);
             AddPointLight(root, "Light_CentralSanctuary_GateS", new Vector3(0f, 26.5f, -74f), new Color(1.00f, 0.72f, 0.30f), 3.6f, 32f);
+
+            // Outer Orbital Patrol Ring cardinal beacon pools (R = 720m, Y = -2m)
+            AddPointLight(root, "Light_PatrolRing_N", new Vector3(0f, 4.5f, 720f), new Color(0.22f, 0.82f, 1.00f), 3.8f, 42f);
+            AddPointLight(root, "Light_PatrolRing_S", new Vector3(0f, 4.5f, -720f), new Color(0.76f, 0.34f, 1.00f), 3.8f, 42f);
+            AddPointLight(root, "Light_PatrolRing_E", new Vector3(720f, 4.5f, 0f), new Color(0.18f, 0.90f, 0.96f), 3.8f, 42f);
+            AddPointLight(root, "Light_PatrolRing_W", new Vector3(-720f, 4.5f, 0f), new Color(0.96f, 0.34f, 0.80f), 3.8f, 42f);
 
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "NoZero_BiomePostVolume", BiomePostPreset.NoZero);
             // Boss Sentinel Arena (R <= 56m) kept 100% clear; holoboards relocated to Server Archive & Metronome Avenue
@@ -214,7 +220,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 TriplanarStartSlope = 0.14f,
                 TriplanarSharpness = 6.0f,
                 NormalStrength = 1.30f,
-                SplatResolution = 512,
+                SplatResolution = 1024,
                 WorldSizeMeters = NoZeroWorldData.HalfExtentMeters * 2f
             };
 
@@ -225,7 +231,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 NoZeroTerrainSculptRules.SampleTerrainSculptedY,
                 NoZeroTerrainSculptRules.ComputeSoilWeights,
                 terrainCfg,
-                chunksPerSide: 6,
+                chunksPerSide: 10,
                 quadsPerChunk: 48,
                 addMeshColliders: false);
         }
@@ -290,6 +296,20 @@ namespace PlanetDiscover.Presentation.NoZero
             CreateRampDeck(decksHost.transform, "GoldenBridge_S", new Vector3(0f, 10f, -rMidIn), new Vector3(0f, 22f, -rDisc), bridgeW, goldBridgeMat, cyanRailMat);
             CreateRampDeck(decksHost.transform, "GoldenBridge_E", new Vector3(rMidIn, 10f, 0f), new Vector3(rDisc, 22f, 0f), bridgeW, goldBridgeMat, cyanRailMat);
             CreateRampDeck(decksHost.transform, "GoldenBridge_W", new Vector3(-rMidIn, 10f, 0f), new Vector3(-rDisc, 22f, 0f), bridgeW, goldBridgeMat, cyanRailMat);
+
+            // 6. 4º Anel de Patrulha Orbital Externo 360° (R = 620..820m, Y = -2m)
+            CreateRingDeck(decksHost.transform, "PatrolRing_Deck",
+                NoZeroWorldData.PatrolRingInnerRadius, NoZeroWorldData.PatrolRingOuterRadius,
+                NoZeroWorldData.PatrolRingY, 1.4f, 96, obsidianDeckMat, cyanRailMat);
+
+            // 7. Quatro Pontes Cardeais de Patrulha (Anel Externo R=446m -> 4º Anel R=620m, N/S/L/O, Y = 0m -> -2m)
+            float rPatrolIn = NoZeroWorldData.PatrolRingInnerRadius + 6f;
+            float rOuterEdge = NoZeroWorldData.OuterRingOuterRadius - 6f;
+            float patrolBridgeW = NoZeroWorldData.PatrolBridgeHalfWidth * 2f;
+            CreateRampDeck(decksHost.transform, "PatrolBridge_N", new Vector3(0f, NoZeroWorldData.PatrolRingY, rPatrolIn), new Vector3(0f, NoZeroWorldData.OuterRingY, rOuterEdge), patrolBridgeW, goldBridgeMat, violetTrimMat);
+            CreateRampDeck(decksHost.transform, "PatrolBridge_S", new Vector3(0f, NoZeroWorldData.PatrolRingY, -rPatrolIn), new Vector3(0f, NoZeroWorldData.OuterRingY, -rOuterEdge), patrolBridgeW, goldBridgeMat, violetTrimMat);
+            CreateRampDeck(decksHost.transform, "PatrolBridge_E", new Vector3(rPatrolIn, NoZeroWorldData.PatrolRingY, 0f), new Vector3(rOuterEdge, NoZeroWorldData.OuterRingY, 0f), patrolBridgeW, goldBridgeMat, violetTrimMat);
+            CreateRampDeck(decksHost.transform, "PatrolBridge_W", new Vector3(-rPatrolIn, NoZeroWorldData.PatrolRingY, 0f), new Vector3(-rOuterEdge, NoZeroWorldData.OuterRingY, 0f), patrolBridgeW, goldBridgeMat, violetTrimMat);
         }
 
         private void BuildTemporalRiftStreamsAndMirrorCanopy(Transform root, NoZeroBuiltWorld built)
@@ -315,10 +335,12 @@ namespace PlanetDiscover.Presentation.NoZero
             // Anéis luminosos flutuando acima dos terraços abissais mais íngremes
             CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Inner", 142f, -5.2f, 10f, 48, cyanStreamMat);
             CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Outer", 326f, -5.8f, 12f, 56, violetStreamMat);
+            CreateEnergyRing(riftHost.transform, "AbyssFiberRing_PatrolGap", 533f, -6.0f, 12f, 72, cyanStreamMat);
+            CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Horizon", 830f, -7.2f, 14f, 84, violetStreamMat);
 
-            // Feixes horizontais cruzando os 4 eixos cardeais acima das pontes
-            CreateEnergyBeam(riftHost.transform, "OpticRibbon_NorthSouth", new Vector3(0f, 42f, 0f), new Vector3(1.1f, 1.1f, 880f), 0f, violetStreamMat);
-            CreateEnergyBeam(riftHost.transform, "OpticRibbon_EastWest", new Vector3(0f, 42f, 0f), new Vector3(880f, 1.1f, 1.1f), 0f, cyanStreamMat);
+            // Feixes horizontais cruzando os 4 eixos cardeais acima das pontes (estendidos até o 4º anel)
+            CreateEnergyBeam(riftHost.transform, "OpticRibbon_NorthSouth", new Vector3(0f, 42f, 0f), new Vector3(1.1f, 1.1f, 1640f), 0f, violetStreamMat);
+            CreateEnergyBeam(riftHost.transform, "OpticRibbon_EastWest", new Vector3(0f, 42f, 0f), new Vector3(1640f, 1.1f, 1.1f), 0f, cyanStreamMat);
 
             // Overhead chrono rings framing the Boss Sentinel arena monumentally without blocking combat
             var chronoRingsPrefab = Resources.Load<GameObject>("Models/VFX/vfx_chrono_rings");
@@ -381,6 +403,7 @@ namespace PlanetDiscover.Presentation.NoZero
             built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Inner", new Vector3(0f, 185f, 0f), 260f, 14f, 9f, Quaternion.Euler(14f, 0f, -11f), cyanRingMat));
             built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Middle", new Vector3(0f, 225f, 0f), 410f, 18f, 11f, Quaternion.Euler(-16f, 18f, 13f), obsidianRingMat));
             built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Outer", new Vector3(0f, 275f, 0f), 560f, 22f, 13f, Quaternion.Euler(11f, -14f, -8f), obsidianRingMat));
+            built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_PatrolHorizon", new Vector3(0f, 330f, 0f), 790f, 26f, 15f, Quaternion.Euler(-9f, 12f, 7f), cyanRingMat));
             // Lifted to Y=245m, Z=560m so vertical ring cleanly clears Citadel_MetronomeSpire_North (Z=470m, Y=-8..102m)
             built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_MetronomeVertical", new Vector3(0f, 245f, 560f), 175f, 14f, 9f, Quaternion.Euler(86f, 0f, 0f), obsidianRingMat));
 
@@ -686,7 +709,8 @@ namespace PlanetDiscover.Presentation.NoZero
             ringRoot.transform.SetParent(parent, false);
             float midR = (innerR + outerR) * 0.5f;
             float width = outerR - innerR;
-            float segArc = (2f * Mathf.PI * midR / segments) * 1.14f;
+            float segArc = Mathf.Max((2f * Mathf.PI * midR / segments) * 1.14f, (2f * Mathf.PI * outerR / segments) * 1.04f);
+            float rimWidthNorm = Mathf.Clamp(2.2f / Mathf.Max(1f, width), 0.008f, 0.024f);
 
             for (int i = 0; i < segments; i++)
             {
@@ -717,7 +741,7 @@ namespace PlanetDiscover.Presentation.NoZero
                     float rimX = side * (isOdd ? 0.487f : 0.491f);
                     float rimY = isOdd ? 0.556f : 0.540f;
                     rim.transform.localPosition = new Vector3(rimX, rimY, 0f);
-                    rim.transform.localScale = new Vector3(0.024f, isOdd ? 0.112f : 0.120f, 1.0f);
+                    rim.transform.localScale = new Vector3(rimWidthNorm, isOdd ? 0.112f : 0.120f, 1.0f);
                     var rmr = rim.GetComponent<MeshRenderer>();
                     rmr.sharedMaterial = trimMat;
                     rmr.shadowCastingMode = ShadowCastingMode.Off;

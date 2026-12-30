@@ -5,7 +5,7 @@ using PlanetDiscover.Core.World;
 namespace PlanetDiscover.Core.Story
 {
     /// <summary>
-    /// Marco 3D determinístico da fronteira aberta 1000m x 1000m de Khar-Dun.
+    /// Marco 3D deterministico da fronteira aberta 2000m x 2000m de Khar-Dun.
     /// Reutiliza exclusivamente modelos ja existentes em Game/Assets/Resources/.
     /// </summary>
     [Serializable]
@@ -22,20 +22,36 @@ namespace PlanetDiscover.Core.Story
     }
 
     /// <summary>
-    /// Dados puros em C# (zero UnityEngine) da fronteira aberta desertica 1000m x 1000m de Khar-Dun,
+    /// Ancora deterministica de spawn externo na faixa 500m..1000m da fronteira 2000m x 2000m de Khar-Dun.
+    /// </summary>
+    [Serializable]
+    public sealed class KharDunFrontierSpawnAnchorDef
+    {
+        public string Id;
+        public string RegionNamePt;
+        public string RegionNameEn;
+        public float PosX;
+        public float PosZ;
+        public float PatrolRadiusMeters;
+        public int SuggestedMinLevel;
+        public int SuggestedMaxLevel;
+    }
+
+    /// <summary>
+    /// Dados puros em C# (zero UnityEngine) da fronteira aberta desertica 2000m x 2000m de Khar-Dun,
     /// envolvendo o Cenario A preservado (0..230m x 0..141m).
     /// </summary>
     public static class KharDunOpenFrontierWorldData
     {
         public const OpenWorldTopologyKind Topology = OpenWorldTopologyKind.DesertCanyonAndDuneSea;
 
-        public const float SpanMeters = 1000f;
-        public const float MinX = -380f;
-        public const float MaxX = 620f;
-        public const float MinZ = -430f;
-        public const float MaxZ = 570f;
+        public const float SpanMeters = 2000f;
+        public const float MinX = -880f;
+        public const float MaxX = 1120f;
+        public const float MinZ = -930f;
+        public const float MaxZ = 1070f;
 
-        /// <summary>Centro geometrico da malha 1000m x 1000m (cobre -380..620 x -430..570).</summary>
+        /// <summary>Centro geometrico da malha 2000m x 2000m (cobre -880..1120 x -930..1070).</summary>
         public const float OriginOffsetX = 120f;
         public const float OriginOffsetZ = 70f;
 
@@ -103,8 +119,18 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Altura deterministica da fronteira externa 1000m x 1000m.
-        /// Faz transicao suave a partir da borda do Cenario A e desce aberta nas bordas extremas (sem paredao).
+        /// 4 ancoras externas de spawn na faixa 500m..1000m (Norte, Leste, Sul, Oeste) para futuros monstros.
+        /// Todas ficam bem dentro de MinX..MaxX / MinZ..MaxZ e fora dos 7 habitats internos.
+        /// </summary>
+        public static IReadOnlyList<KharDunFrontierSpawnAnchorDef> GetOuterMonsterAnchors()
+        {
+            return s_outerMonsterAnchors;
+        }
+
+        /// <summary>
+        /// Altura deterministica da fronteira externa 2000m x 2000m.
+        /// Faz transicao suave a partir da borda do Cenario A, estende dunas e cristas continuas
+        /// entre 500m..1000m (zero paredao em +/-500m) e desce aberta nas bordas extremas.
         /// </summary>
         public static float SampleFrontierTerrainY(float x, float z)
         {
@@ -175,9 +201,26 @@ namespace PlanetDiscover.Core.Story
             float coreBlend = PlanetaryHabitatSystem.Smoothstep(0f, 48f, dCore);
             h = PlanetaryHabitatSystem.Lerp(1.05f, h, coreBlend);
 
-            // Micro-estrato e ondulação suave fora do núcleo (quebra planos largos sem criar paredões)
+            // Micro-estrato e ondulacao suave fora do nucleo (quebra planos largos sem criar paredoes)
             float strata = (float)Math.Sin((x * 0.031f - z * 0.023f) + macro * 4.2f) * 0.24f * coreBlend;
             h += strata;
+
+            // Expansao externa 500m..1000m a partir do centro: dunas longas e cristas suaves (zero paredao em +/-500m)
+            float outerDx = x - OriginOffsetX;
+            float outerDz = z - OriginOffsetZ;
+            float outerRadius = (float)Math.Sqrt(outerDx * outerDx + outerDz * outerDz);
+            float outerBlend = PlanetaryHabitatSystem.Smoothstep(450f, 660f, outerRadius);
+            if (outerBlend > 0.001f)
+            {
+                float windU = outerDx * 0.78f + outerDz * 0.62f;
+                float windV = -outerDx * 0.62f + outerDz * 0.78f;
+                float outerWarp = PlanetaryHabitatSystem.SampleFbm2D(windV * 0.0028f + 3.1f, windU * 0.0022f - 1.9f, NoiseSeed + 271, 3);
+                float outerDunes = (float)Math.Sin(windU * 0.022f + outerWarp * 3.4f) * 0.5f + 0.5f;
+                float outerRidgeMacro = 1f - Math.Abs(PlanetaryHabitatSystem.SampleFbm2D(x * 0.0032f - 5.7f, z * 0.0032f + 2.3f, NoiseSeed + 293, 3) * 2f - 1f);
+                float outerRidgeSmooth = PlanetaryHabitatSystem.Smoothstep(0.25f, 0.92f, outerRidgeMacro);
+                float outerRelief = outerDunes * 5.2f + outerRidgeSmooth * 4.4f - 1.2f;
+                h += outerRelief * outerBlend;
+            }
 
             // Abaixa levemente sob o nucleo preservado para nunca haver z-fighting caso algum chunk toque a borda
             if (IsInsideCoreCenarioA(x, z, 0f))
@@ -187,9 +230,9 @@ namespace PlanetDiscover.Core.Story
 
             // Horizonte aberto AAA nas bordas extremas (desce suavemente ate o mar de areia distante, sem paredao)
             float edgeDist = Math.Min(Math.Min(x - MinX, MaxX - x), Math.Min(z - MinZ, MaxZ - z));
-            if (edgeDist < 68f)
+            if (edgeDist < 110f)
             {
-                float edgeT = PlanetaryHabitatSystem.Smoothstep(0f, 68f, edgeDist);
+                float edgeT = PlanetaryHabitatSystem.Smoothstep(0f, 110f, edgeDist);
                 h = PlanetaryHabitatSystem.Lerp(-2.6f, h, edgeT);
             }
 
@@ -656,6 +699,54 @@ namespace PlanetDiscover.Core.Story
             L("kd_storm_bldr_02", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02", -174f, -284f, 148f, 4.4f, 0.5f),
             L("kd_storm_grass_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_grass_dry_tuft", -198f, -178f, 72f, 1.6f, 0.08f),
             L("kd_storm_shrub_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_desert_shrub_thorn", -228f, -172f, 248f, 2.5f, 0.15f)
+        };
+
+        private static readonly KharDunFrontierSpawnAnchorDef[] s_outerMonsterAnchors =
+        {
+            new KharDunFrontierSpawnAnchorDef
+            {
+                Id = "kd_outer_anchor_north",
+                RegionNamePt = "Mar de Dunas Exteriores (Norte)",
+                RegionNameEn = "Outer Iron Dunes (North)",
+                PosX = 120f,
+                PosZ = 790f,
+                PatrolRadiusMeters = 85f,
+                SuggestedMinLevel = 8,
+                SuggestedMaxLevel = 13
+            },
+            new KharDunFrontierSpawnAnchorDef
+            {
+                Id = "kd_outer_anchor_east",
+                RegionNamePt = "Terras Basalticas Orientais (Leste)",
+                RegionNameEn = "Eastern Basalt Wastes (East)",
+                PosX = 840f,
+                PosZ = 70f,
+                PatrolRadiusMeters = 85f,
+                SuggestedMinLevel = 9,
+                SuggestedMaxLevel = 14
+            },
+            new KharDunFrontierSpawnAnchorDef
+            {
+                Id = "kd_outer_anchor_south",
+                RegionNamePt = "Planicie de Megalitos Exteriores (Sul)",
+                RegionNameEn = "Outer Megalith Expanse (South)",
+                PosX = 120f,
+                PosZ = -650f,
+                PatrolRadiusMeters = 85f,
+                SuggestedMinLevel = 9,
+                SuggestedMaxLevel = 14
+            },
+            new KharDunFrontierSpawnAnchorDef
+            {
+                Id = "kd_outer_anchor_west",
+                RegionNamePt = "Planicies Salinas Ocidentais (Oeste)",
+                RegionNameEn = "Western Salt Flats (West)",
+                PosX = -600f,
+                PosZ = 70f,
+                PatrolRadiusMeters = 85f,
+                SuggestedMinLevel = 8,
+                SuggestedMaxLevel = 13
+            }
         };
 
         private static KharDunFrontierLandmarkDef L(string id, string habitatId, string path, float x, float z, float yaw, float targetH, float embed)

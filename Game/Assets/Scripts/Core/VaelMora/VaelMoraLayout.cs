@@ -73,6 +73,17 @@ namespace PlanetDiscover.Core.VaelMora
         public const float Size = VaelMoraIds.MapSizeMeters;
         public static readonly VmVec2 Center = new VmVec2(500f, 500f);
 
+        /// <summary>
+        /// Expansão desktop 2000x2000 m ao redor do distrito histórico [0..1000]x[0..1000]:
+        /// o terreno jogável externo abrange [-500..+1500] em X e Z, centrado em (500, 500).
+        /// </summary>
+        public const float OuterWorldOrigin = -500f;
+        public const float OuterWorldSize = 2000f;
+        public const float OuterWorldMax = OuterWorldOrigin + OuterWorldSize;
+        public const float OpenHorizonPerimeterInsetMeters = 10f;
+        public const float OuterWorldMinWalkable = OuterWorldOrigin + OpenHorizonPerimeterInsetMeters;
+        public const float OuterWorldMaxWalkable = OuterWorldMax - OpenHorizonPerimeterInsetMeters;
+
         public const float CentralPoolRadius = 68f;
         public const float GateIslandRadius = 20f;
         public const float RiverArmHalfWidth = 22f;
@@ -464,6 +475,9 @@ namespace PlanetDiscover.Core.VaelMora
         }
 
         public static bool IsInsideMap(VmVec2 p) => p.X >= 0f && p.Z >= 0f && p.X <= Size && p.Z <= Size;
+
+        /// <summary>Retorna true se o ponto está dentro do mundo aberto expandido desktop [-500..+1500]x[-500..+1500].</summary>
+        public static bool IsInsideOuterWorld(VmVec2 p) => p.X >= OuterWorldOrigin && p.Z >= OuterWorldOrigin && p.X <= OuterWorldMax && p.Z <= OuterWorldMax;
 
         /// <summary>Água ácida (lago central, 4 braços e lagoa do Abismo), sem contar ilha, Santuário da Serpente e pontes.</summary>
         public static bool IsAcidWater(VmVec2 p) => IsAcidWater(p, eastShortcutOpen: true);

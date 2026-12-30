@@ -65,7 +65,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void WalkableFloor_1000mThreeWingCore_ReachesHabitatsShrinesCheckpoint02AndMalakorArena()
         {
-            Assert.AreEqual(500f, CoracaoAnuWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(1000f, CoracaoAnuWorldData.HalfExtentMeters, 0.01f);
             Assert.AreEqual(OpenWorldTopologyKind.ThreeWingCosmicButterflyCore, CoracaoAnuWorldData.Topology);
 
             CoracaoAnuWorldData.SampleWalkableFloorY(
@@ -81,7 +81,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(CoracaoAnuWorldData.Checkpoint02Z, cp02.PosZ, 0.01f);
 
             var reached = ComputeReachable(CoracaoAnuWorldData.DefaultSpawnX, CoracaoAnuWorldData.DefaultSpawnZ);
-            Assert.Greater(reached.Count, 1000, "Coracao de ANU 1000x1000m deve possuir ampla area caminhavel continua.");
+            Assert.Greater(reached.Count, 1000, "Coracao de ANU 2000x2000m deve possuir ampla area caminhavel continua.");
 
             var habitats = CoracaoAnuWorldData.GetPlanetaryHabitats();
             Assert.AreEqual(7, habitats.Count);

@@ -40,14 +40,24 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     internal sealed class TerraNovaMinimapSceneSource : IKharDunMinimapSource
     {
-        private const int HalfTiles = 40;
-        private const int GridSpan = HalfTiles * 2 + 1; // 81×81 tiles centrados em (0, 0)
-        private const int StructureScanRadius = 36;
+        private const int HalfTiles = 160;
+        private const int GridSpan = HalfTiles * 2 + 1; // 321×321 tiles centrados em (0, 0) (~513.6m × 513.6m a 1.60m/tile)
+        private const int StructureScanRadius = 120;
+        private const int StructureCacheMoveThresholdTiles = 6;
+        private const float StructureCacheRefreshSeconds = 1.0f;
 
         private readonly GameBootstrapController _ctrl;
         private readonly Transform _fallbackHeroAnchor;
         private WalkGridNavGraph _nav;
         private string _bakedPlanetId = "";
+        private readonly List<KharDunHudMinimap.Marker> _cachedStructMarkers = new List<KharDunHudMinimap.Marker>(64);
+        private bool _cachedHasBaseMarker;
+        private string _structCachePlanetId = "";
+        private int _structCacheCenterX = int.MinValue;
+        private int _structCacheCenterZ = int.MinValue;
+        private int _structCacheLoadedChunks = -1;
+        private int _structCacheModifiedChunks = -1;
+        private float _nextStructScanTime;
 
         public TerraNovaMinimapSceneSource(GameBootstrapController ctrl, Transform fallbackHeroAnchor)
         {
@@ -68,6 +78,9 @@ namespace PlanetDiscover.Presentation
         {
             var grid = _ctrl?.Session?.ActiveGrid;
             _bakedPlanetId = _ctrl?.Session?.ActivePlanet?.PlanetId ?? "planet_terra_verde";
+            _structCachePlanetId = "";
+            _cachedStructMarkers.Clear();
+            _cachedHasBaseMarker = false;
             float tileMeters = PlanetSurfaceRenderer.TileScale;
             float origin = (-HalfTiles - 0.5f) * tileMeters;
 
@@ -172,61 +185,91 @@ namespace PlanetDiscover.Presentation
             bool hasBaseMarker = false;
             if (grid != null)
             {
+                string pid = s.ActivePlanet?.PlanetId ?? "planet_terra_verde";
                 int centerX = Mathf.Clamp(Mathf.RoundToInt(s.HeroWorldX), -HalfTiles, HalfTiles);
                 int centerZ = Mathf.Clamp(Mathf.RoundToInt(s.HeroWorldZ), -HalfTiles, HalfTiles);
-                int minX = Mathf.Max(-HalfTiles, centerX - StructureScanRadius);
-                int maxX = Mathf.Min(HalfTiles, centerX + StructureScanRadius);
-                int minZ = Mathf.Max(-HalfTiles, centerZ - StructureScanRadius);
-                int maxZ = Mathf.Min(HalfTiles, centerZ + StructureScanRadius);
+                int loadedChunks = grid.LoadedChunkCount;
+                int modifiedChunks = grid.ModifiedChunkCount;
+                float now = Application.isPlaying ? Time.unscaledTime : 0f;
 
-                var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                for (int tz = minZ; tz <= maxZ; tz++)
+                // Evita 58k chamadas PeekTile/s a 10 Hz no raio 120; re-varre ao trocar planeta, mover, alterar chunks ou a cada 1s em PlayMode.
+                bool needsRescan = !Application.isPlaying
+                                   || !string.Equals(pid, _structCachePlanetId, StringComparison.Ordinal)
+                                   || Math.Abs(centerX - _structCacheCenterX) >= StructureCacheMoveThresholdTiles
+                                   || Math.Abs(centerZ - _structCacheCenterZ) >= StructureCacheMoveThresholdTiles
+                                   || loadedChunks != _structCacheLoadedChunks
+                                   || modifiedChunks != _structCacheModifiedChunks
+                                   || now >= _nextStructScanTime;
+
+                if (needsRescan)
                 {
-                    for (int tx = minX; tx <= maxX; tx++)
+                    _structCachePlanetId = pid;
+                    _structCacheCenterX = centerX;
+                    _structCacheCenterZ = centerZ;
+                    _structCacheLoadedChunks = loadedChunks;
+                    _structCacheModifiedChunks = modifiedChunks;
+                    _nextStructScanTime = now + StructureCacheRefreshSeconds;
+                    _cachedStructMarkers.Clear();
+                    _cachedHasBaseMarker = false;
+
+                    int minX = Mathf.Max(-HalfTiles, centerX - StructureScanRadius);
+                    int maxX = Mathf.Min(HalfTiles, centerX + StructureScanRadius);
+                    int minZ = Mathf.Max(-HalfTiles, centerZ - StructureScanRadius);
+                    int maxZ = Mathf.Min(HalfTiles, centerZ + StructureScanRadius);
+
+                    var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    for (int tz = minZ; tz <= maxZ; tz++)
                     {
-                        var cell = grid.PeekTile(tx, tz);
-                        if (cell.Structure == null || cell.Structure.Kind == StructureKind.None) continue;
-                        string bid = cell.Structure.BuildingId ?? "";
-                        if (string.IsNullOrEmpty(bid) || bid == "bridge") continue;
+                        for (int tx = minX; tx <= maxX; tx++)
+                        {
+                            var cell = grid.PeekTile(tx, tz);
+                            if (cell.Structure == null || cell.Structure.Kind == StructureKind.None) continue;
+                            string bid = cell.Structure.BuildingId ?? "";
+                            if (string.IsNullOrEmpty(bid) || bid == "bridge") continue;
 
-                        string dedupKey = bid + "_" + (tx / 3) + "_" + (tz / 3);
-                        if (!seenIds.Add(dedupKey)) continue;
+                            string dedupKey = bid + "_" + (tx / 3) + "_" + (tz / 3);
+                            if (!seenIds.Add(dedupKey)) continue;
 
-                        float wx = tx * PlanetSurfaceRenderer.TileScale;
-                        float wz = tz * PlanetSurfaceRenderer.TileScale;
-                        if (string.Equals(bid, "base_hub", StringComparison.OrdinalIgnoreCase))
-                        {
-                            hasBaseMarker = true;
-                            into.Add(new KharDunHudMinimap.Marker
+                            float wx = tx * PlanetSurfaceRenderer.TileScale;
+                            float wz = tz * PlanetSurfaceRenderer.TileScale;
+                            if (string.Equals(bid, "base_hub", StringComparison.OrdinalIgnoreCase))
                             {
-                                Kind = KharDunHudMinimap.MarkerKind.Base,
-                                WorldX = wx,
-                                WorldZ = wz,
-                                Label = "BASE"
-                            });
-                        }
-                        else if (string.Equals(bid, "hangar_building", StringComparison.OrdinalIgnoreCase)
-                                 || string.Equals(bid, "starship_pad", StringComparison.OrdinalIgnoreCase))
-                        {
-                            into.Add(new KharDunHudMinimap.Marker
+                                _cachedHasBaseMarker = true;
+                                _cachedStructMarkers.Add(new KharDunHudMinimap.Marker
+                                {
+                                    Kind = KharDunHudMinimap.MarkerKind.Base,
+                                    WorldX = wx,
+                                    WorldZ = wz,
+                                    Label = "BASE"
+                                });
+                            }
+                            else if (string.Equals(bid, "hangar_building", StringComparison.OrdinalIgnoreCase)
+                                     || string.Equals(bid, "starship_pad", StringComparison.OrdinalIgnoreCase))
                             {
-                                Kind = KharDunHudMinimap.MarkerKind.Exit,
-                                WorldX = wx,
-                                WorldZ = wz,
-                                Label = string.Equals(bid, "hangar_building", StringComparison.OrdinalIgnoreCase) ? "HANGAR" : "NAVE"
-                            });
-                        }
-                        else
-                        {
-                            into.Add(new KharDunHudMinimap.Marker
+                                _cachedStructMarkers.Add(new KharDunHudMinimap.Marker
+                                {
+                                    Kind = KharDunHudMinimap.MarkerKind.Exit,
+                                    WorldX = wx,
+                                    WorldZ = wz,
+                                    Label = string.Equals(bid, "hangar_building", StringComparison.OrdinalIgnoreCase) ? "HANGAR" : "NAVE"
+                                });
+                            }
+                            else
                             {
-                                Kind = KharDunHudMinimap.MarkerKind.Checkpoint,
-                                WorldX = wx,
-                                WorldZ = wz
-                            });
+                                _cachedStructMarkers.Add(new KharDunHudMinimap.Marker
+                                {
+                                    Kind = KharDunHudMinimap.MarkerKind.Checkpoint,
+                                    WorldX = wx,
+                                    WorldZ = wz
+                                });
+                            }
                         }
                     }
                 }
+
+                hasBaseMarker = _cachedHasBaseMarker;
+                for (int i = 0; i < _cachedStructMarkers.Count; i++)
+                    into.Add(_cachedStructMarkers[i]);
             }
 
             if (!hasBaseMarker && !s.IsActivePlanetConquered)

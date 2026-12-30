@@ -48,10 +48,11 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>7a Fase — Capitulo VII: Fenda dos Destrocos (1000m x 1000m)</b>.
+    /// Construtor 3D AAA da <b>7a Fase — Capitulo VII: Fenda dos Destrocos (2000m x 2000m)</b>.
     /// Topologia: <see cref="OpenWorldTopologyKind.CurvedZeroGDerelictGraveyard"/> com terreno esculpido
-    /// 6x6 (48x48 quads/chunk, 6 camadas PBR + fissuras ciano-eletricas), dressing DriveKit idempotente,
-    /// 7 habitats em curva S, pontes magneticas, santuarios de lore e dispersao de detritos metalicos/cinza.
+    /// 10x10 (48x48 quads/chunk, SplatResolution 1024, 6 camadas PBR + fissuras ciano-eletricas), dressing DriveKit idempotente,
+    /// 7 habitats em curva S, Anel Externo da Frota Abandonada (R=700..850m) + 4 passarelas cardeais ate +/-980m,
+    /// santuarios de lore e dispersao de detritos metalicos/cinza.
     /// </summary>
     public sealed class FendaDestrocosWorldBuilder
     {
@@ -138,7 +139,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 TriplanarStartSlope = 0.26f,
                 TriplanarSharpness = 4.8f,
                 NormalStrength = 1.25f,
-                SplatResolution = 512,
+                SplatResolution = 1024,
                 WorldSizeMeters = FendaDestrocosWorldData.HalfExtentMeters * 2f
             };
 
@@ -149,7 +150,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY,
                 FendaDestrocosTerrainSculptRules.ComputeSoilWeights,
                 terrainCfg,
-                chunksPerSide: 6,
+                chunksPerSide: 10,
                 quadsPerChunk: 48,
                 addMeshColliders: false);
         }
@@ -159,7 +160,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.05f, 0.08f, 0.15f, 1f);
-            RenderSettings.fogDensity = 0.0018f;
+            RenderSettings.fogDensity = 0.00085f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.16f, 0.26f, 0.44f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.11f, 0.17f, 0.28f, 1f);
@@ -193,6 +194,13 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             AddPointLight(root, "Light_06_RealityAnchors", new Vector3(-110f, 11.0f, 290f), new Color(0.68f, 0.36f, 1.00f), 5.2f, 46f);
             AddPointLight(root, "Light_07_CruiserBridge", new Vector3(FendaDestrocosWorldData.ArenaCenterX, 13.5f, FendaDestrocosWorldData.ArenaCenterZ), new Color(1.00f, 0.24f, 0.36f), 6.2f, 48f);
             AddPointLight(root, "Light_08_AirlockEmergency", new Vector3(FendaDestrocosWorldData.AirlockGateX, 10.5f, FendaDestrocosWorldData.AirlockGateZ), new Color(1.00f, 0.28f, 0.34f), 4.8f, 28f);
+            // Outer Derelict Fleet Ring cardinal causeway junction beacons
+            float ringMid = (FendaDestrocosWorldData.OuterFleetRingInnerRadius + FendaDestrocosWorldData.OuterFleetRingOuterRadius) * 0.5f;
+            float ringLightY = FendaDestrocosWorldData.OuterFleetRingY + 11.0f;
+            AddPointLight(root, "Light_09_OuterRing_N", new Vector3(FendaDestrocosWorldData.NorthCausewayX, ringLightY, ringMid), new Color(0.66f, 0.38f, 1.00f), 4.6f, 42f);
+            AddPointLight(root, "Light_10_OuterRing_S", new Vector3(FendaDestrocosWorldData.SouthCausewayX, ringLightY, -ringMid), new Color(0.28f, 0.84f, 1.00f), 4.4f, 42f);
+            AddPointLight(root, "Light_11_OuterRing_W", new Vector3(-ringMid, ringLightY, FendaDestrocosWorldData.WestCausewayZ), new Color(1.00f, 0.62f, 0.26f), 4.6f, 42f);
+            AddPointLight(root, "Light_12_OuterRing_E", new Vector3(ringMid, ringLightY, FendaDestrocosWorldData.EastCausewayZ), new Color(0.32f, 0.86f, 1.00f), 4.4f, 42f);
 
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "FendaDestrocos_BiomePostVolume", BiomePostPreset.FendaDestrocos);
             return key;
@@ -255,6 +263,31 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             CreateCylinderDeck(decks.transform, "Deck_07_AirlockAntechamber", new Vector3(210f, 5.05f, 290f), 56f, 1.1f, hullMat, cyanTrimMat, skirtMat);
             CreateCatwalk(decks.transform, "Bridge_Airlock_to_Arena", new Vector3(246f, 5.6f, 304f), new Vector3(296f, 6.0f, 324f), 40f, hullMat, railMat, skirtMat);
             CreateCylinderDeck(decks.transform, "Deck_07_DarkCruiserArena", new Vector3(FendaDestrocosWorldData.ArenaCenterX, 5.45f, FendaDestrocosWorldData.ArenaCenterZ), FendaDestrocosWorldData.ArenaRadius, 1.1f, hullMat, cyanTrimMat, skirtMat);
+
+            // 8. Anel Externo da Frota Abandonada (R = 700..850m, Y = 1.0m) + 4 passarelas/estruturas cardeais (N/S/L/O) ate +/-980m
+            CreateRingDeck(
+                decks.transform,
+                "Deck_08_OuterDerelictFleetRing",
+                FendaDestrocosWorldData.OuterFleetRingInnerRadius,
+                FendaDestrocosWorldData.OuterFleetRingOuterRadius,
+                FendaDestrocosWorldData.OuterFleetRingY,
+                thickness: 1.4f,
+                segments: 72,
+                rustDeckMat,
+                cyanTrimMat,
+                skirtMat);
+
+            float cw = FendaDestrocosWorldData.OuterCausewayHalfWidth * 2f;
+            float ry = FendaDestrocosWorldData.OuterFleetRingY;
+            float spurEnd = FendaDestrocosWorldData.OuterCausewayEndAbs - FendaDestrocosWorldData.OuterCausewayHalfWidth;
+            CreateCatwalk(decks.transform, "Causeway_N_Inner", new Vector3(FendaDestrocosWorldData.NorthCausewayX, 4.8f, 380f), new Vector3(FendaDestrocosWorldData.NorthCausewayX, ry, 706f), cw, echoDeckMat, railMat, skirtMat);
+            CreateCatwalk(decks.transform, "Causeway_N_Outer", new Vector3(FendaDestrocosWorldData.NorthCausewayX, ry, 832f), new Vector3(FendaDestrocosWorldData.NorthCausewayX, ry, spurEnd), cw, hullMat, railMat, skirtMat);
+            CreateCatwalk(decks.transform, "Causeway_S_Inner", new Vector3(FendaDestrocosWorldData.SouthCausewayX, 1.0f, -408f), new Vector3(FendaDestrocosWorldData.SouthCausewayX, ry, -706f), cw, rustDeckMat, railMat, skirtMat);
+            CreateCatwalk(decks.transform, "Causeway_S_Outer", new Vector3(FendaDestrocosWorldData.SouthCausewayX, ry, -832f), new Vector3(FendaDestrocosWorldData.SouthCausewayX, ry, -spurEnd), cw, hullMat, railMat, skirtMat);
+            CreateCatwalk(decks.transform, "Causeway_W_Inner", new Vector3(-435f, 4.0f, FendaDestrocosWorldData.WestCausewayZ), new Vector3(-706f, ry, FendaDestrocosWorldData.WestCausewayZ), cw, rustDeckMat, railMat, skirtMat);
+            CreateCatwalk(decks.transform, "Causeway_W_Outer", new Vector3(-832f, ry, FendaDestrocosWorldData.WestCausewayZ), new Vector3(-spurEnd, ry, FendaDestrocosWorldData.WestCausewayZ), cw, hullMat, railMat, skirtMat);
+            CreateCatwalk(decks.transform, "Causeway_E_Inner", new Vector3(108f, 3.0f, FendaDestrocosWorldData.EastCausewayZ), new Vector3(706f, ry, FendaDestrocosWorldData.EastCausewayZ), cw, hullMat, railMat, skirtMat);
+            CreateCatwalk(decks.transform, "Causeway_E_Outer", new Vector3(832f, ry, FendaDestrocosWorldData.EastCausewayZ), new Vector3(spurEnd, ry, FendaDestrocosWorldData.EastCausewayZ), cw, hullMat, railMat, skirtMat);
         }
 
         private void BuildRiftChasmsAndAnomalyDiscs(Transform root, FendaDestrocosBuiltWorld built)
@@ -312,15 +345,16 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             var orbMat = _loader.GetOrCreateRiftMaterial(
                 "RiftSingularityCore", new Color(0.26f, 0.16f, 0.56f, 1f), 0.20f, 0.90f,
                 new Color(0.44f, 0.22f, 0.96f) * 1.4f);
-            CreateSkyOrb(skyHost.transform, "RiftHorizon_Singularity", new Vector3(-180f, 210f, 620f), 54f, orbMat);
-            CreateSkyOrb(skyHost.transform, "RiftHorizon_FracturedMoon", new Vector3(240f, 235f, 640f), 32f, shardMat);
+            CreateSkyOrb(skyHost.transform, "RiftHorizon_Singularity", new Vector3(-360f, 310f, 1340f), 96f, orbMat);
+            CreateSkyOrb(skyHost.transform, "RiftHorizon_FracturedMoon", new Vector3(480f, 340f, 1420f), 58f, shardMat);
 
             var shardPrefab = Resources.Load<GameObject>("Models/EnvironmentKit/Phase7/fd_rock_floating_shard");
-            for (int i = 0; i < 24; i++)
+            const int shardCount = 44;
+            for (int i = 0; i < shardCount; i++)
             {
-                float ang = (i / 24f) * Mathf.PI * 2f;
-                float rad = 160f + (i % 4) * 95f;
-                float h = 28f + (i % 5) * 14f;
+                float ang = (i / (float)shardCount) * Mathf.PI * 2f;
+                float rad = 220f + (i % 6) * 145f;
+                float h = 32f + (i % 5) * 18f;
                 Vector3 bp = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
 
                 GameObject shard;
@@ -333,7 +367,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                         shard, "Models/EnvironmentKit/Phase7/fd_rock_floating_shard");
                     shard.transform.position = bp;
                     shard.transform.rotation = Quaternion.Euler((i * 19f) % 28f - 14f, (i * 53f) % 360f, (i * 29f) % 30f - 15f);
-                    float s = 0.85f + (i % 4) * 0.38f;
+                    float s = 0.95f + (i % 4) * 0.45f;
                     shard.transform.localScale = new Vector3(s * (1.0f + (i % 2) * 0.25f), s * 0.82f, s * (1.0f + (i % 3) * 0.18f));
                     foreach (var mr in shard.GetComponentsInChildren<MeshRenderer>(true))
                         mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -407,6 +441,22 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             SpawnLocalVfxEmitter(vfxHost.transform, "Vfx_Chasm_NorthUpdraft", new Vector3(-65f, -8.5f, 150f), new Vector3(140f, 4f, 32f),
                 new Color(0.24f, 0.78f, 1.00f, 0.46f), new Color(0.56f, 0.28f, 1.00f, 0.34f),
                 maxParticles: 95, rate: 18f, lifeMin: 3.5f, lifeMax: 6.5f, speedMin: 1.0f, speedMax: 2.2f, sizeMin: 1.2f, sizeMax: 2.6f, additive: true, velocityY: 1.8f);
+
+            // 8. Outer Derelict Fleet Ring cardinal causeway rift beacons
+            float ringMid = (FendaDestrocosWorldData.OuterFleetRingInnerRadius + FendaDestrocosWorldData.OuterFleetRingOuterRadius) * 0.5f;
+            float ringVfxY = FendaDestrocosWorldData.OuterFleetRingY + 4.5f;
+            SpawnLocalVfxEmitter(vfxHost.transform, "Vfx_OuterRing_N", new Vector3(FendaDestrocosWorldData.NorthCausewayX, ringVfxY, ringMid), new Vector3(56f, 12f, 56f),
+                new Color(0.68f, 0.38f, 1.00f, 0.85f), new Color(0.24f, 0.88f, 1.00f, 0.78f),
+                maxParticles: 120, rate: 24f, lifeMin: 2.4f, lifeMax: 4.8f, speedMin: 0.7f, speedMax: 2.0f, sizeMin: 0.22f, sizeMax: 0.48f, additive: true);
+            SpawnLocalVfxEmitter(vfxHost.transform, "Vfx_OuterRing_S", new Vector3(FendaDestrocosWorldData.SouthCausewayX, ringVfxY, -ringMid), new Vector3(56f, 12f, 56f),
+                new Color(0.28f, 0.84f, 1.00f, 0.85f), new Color(0.56f, 0.64f, 0.82f, 0.55f),
+                maxParticles: 120, rate: 24f, lifeMin: 2.4f, lifeMax: 4.8f, speedMin: 0.7f, speedMax: 2.0f, sizeMin: 0.22f, sizeMax: 0.48f, additive: true);
+            SpawnLocalVfxEmitter(vfxHost.transform, "Vfx_OuterRing_W", new Vector3(-ringMid, ringVfxY, FendaDestrocosWorldData.WestCausewayZ), new Vector3(56f, 12f, 56f),
+                new Color(1.00f, 0.60f, 0.22f, 0.88f), new Color(1.00f, 0.84f, 0.36f, 0.78f),
+                maxParticles: 120, rate: 24f, lifeMin: 2.4f, lifeMax: 4.8f, speedMin: 0.7f, speedMax: 2.0f, sizeMin: 0.22f, sizeMax: 0.48f, additive: true);
+            SpawnLocalVfxEmitter(vfxHost.transform, "Vfx_OuterRing_E", new Vector3(ringMid, ringVfxY, FendaDestrocosWorldData.EastCausewayZ), new Vector3(56f, 12f, 56f),
+                new Color(0.24f, 0.90f, 1.00f, 0.88f), new Color(0.62f, 0.36f, 1.00f, 0.78f),
+                maxParticles: 120, rate: 24f, lifeMin: 2.4f, lifeMax: 4.8f, speedMin: 0.7f, speedMax: 2.0f, sizeMin: 0.22f, sizeMax: 0.48f, additive: true);
         }
 
         private void BuildVacuumDebrisScatter(Transform root)
@@ -437,27 +487,28 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             var plateChunks = new Dictionary<int, List<CombineInstance>>();
 
             var rng = new System.Random(70709);
-            const int sampleAttempts = 2200;
+            const int sampleAttempts = 5400;
+            const int maxDebrisPlaced = 3200;
             int totalPlaced = 0;
 
-            for (int i = 0; i < sampleAttempts && totalPlaced < 1200; i++)
+            for (int i = 0; i < sampleAttempts && totalPlaced < maxDebrisPlaced; i++)
             {
-                float x = (float)(rng.NextDouble() * 900.0 - 450.0);
-                float z = (float)(rng.NextDouble() * 900.0 - 450.0);
+                float x = (float)(rng.NextDouble() * 1920.0 - 960.0);
+                float z = (float)(rng.NextDouble() * 1920.0 - 960.0);
 
                 FendaDestrocosWorldData.SampleWalkableFloorY(x, z, out bool walkable);
                 if (walkable || FendaDestrocosWorldData.IsAbyssalRiftChasm(x, z))
                     continue;
 
                 float edge = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z));
-                if (edge > 455f && rng.NextDouble() > 0.35)
+                if (edge > 950f && rng.NextDouble() > 0.35)
                     continue;
 
                 float y = FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(x, z);
                 bool isPlate = rng.NextDouble() < 0.38;
                 float sBase = isPlate
-                    ? (0.9f + (float)rng.NextDouble() * 1.9f)
-                    : (0.7f + (float)rng.NextDouble() * 2.1f);
+                    ? (1.0f + (float)rng.NextDouble() * 2.4f)
+                    : (0.8f + (float)rng.NextDouble() * 2.6f);
                 Vector3 scale = isPlate
                     ? new Vector3(sBase * 1.45f, sBase * 0.24f, sBase * 1.05f)
                     : new Vector3(sBase * (0.85f + (float)rng.NextDouble() * 0.45f), sBase * (0.48f + (float)rng.NextDouble() * 0.42f), sBase * (0.80f + (float)rng.NextDouble() * 0.45f));
@@ -467,9 +518,9 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     (float)(rng.NextDouble() * 26.0 - 13.0));
                 Vector3 pos = new Vector3(x, y - scale.y * 0.22f, z);
 
-                int cx = Mathf.Clamp(Mathf.FloorToInt((x + 500f) / 250f), 0, 3);
-                int cz = Mathf.Clamp(Mathf.FloorToInt((z + 500f) / 250f), 0, 3);
-                int chunkKey = cz * 4 + cx;
+                int cx = Mathf.Clamp(Mathf.FloorToInt((x + 1000f) / 200f), 0, 9);
+                int cz = Mathf.Clamp(Mathf.FloorToInt((z + 1000f) / 200f), 0, 9);
+                int chunkKey = cz * 10 + cx;
 
                 var targetDict = isPlate ? plateChunks : slagChunks;
                 if (!targetDict.TryGetValue(chunkKey, out var list))
@@ -726,6 +777,60 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 rail.transform.localPosition = new Vector3(side * 0.485f, 0.92f, 0f);
                 rail.transform.localScale = new Vector3(0.016f, 1.05f, 1.0f);
                 rail.GetComponent<MeshRenderer>().sharedMaterial = railMat;
+            }
+        }
+
+        private static void CreateRingDeck(Transform parent, string name, float innerR, float outerR, float topY, float thickness, int segments, Material deckMat, Material rimMat, Material skirtMat)
+        {
+            var ringRoot = new GameObject(name);
+            ringRoot.transform.SetParent(parent, false);
+            float midR = (innerR + outerR) * 0.5f;
+            float width = outerR - innerR;
+            float segArc = Mathf.Max((2f * Mathf.PI * midR / segments) * 1.14f, (2f * Mathf.PI * outerR / segments) * 1.04f);
+            float rimWidthNorm = Mathf.Clamp(2.2f / Mathf.Max(1f, width), 0.008f, 0.024f);
+
+            for (int i = 0; i < segments; i++)
+            {
+                bool isOdd = (i & 1) == 1;
+                float yOff = isOdd ? -0.020f : 0f;
+                float wInset = isOdd ? -0.018f : 0f;
+                float tInset = isOdd ? -0.008f : 0f;
+                float ang = (i / (float)segments) * Mathf.PI * 2f;
+                Vector3 pos = new Vector3(Mathf.Cos(ang) * midR, topY - thickness * 0.5f + yOff, Mathf.Sin(ang) * midR);
+                Quaternion rot = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);
+
+                var seg = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                seg.name = $"Seg_{i:00}";
+                seg.transform.SetParent(ringRoot.transform, false);
+                seg.transform.SetPositionAndRotation(pos, rot);
+                seg.transform.localScale = new Vector3(width + wInset, thickness + tInset, segArc);
+                var mr = seg.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = deckMat;
+                mr.receiveShadows = true;
+
+                // Underside hull skirt anchoring each ring deck segment visually into the rift floor
+                var skirt = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                skirt.name = $"Skirt_{i:00}";
+                DestroySafe(skirt.GetComponent<Collider>());
+                skirt.transform.SetParent(seg.transform, false);
+                skirt.transform.localPosition = new Vector3(0f, -4.4f, 0f);
+                skirt.transform.localScale = new Vector3(0.86f, 7.8f, 0.94f);
+                skirt.GetComponent<MeshRenderer>().sharedMaterial = skirtMat;
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var rim = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                    rim.name = $"Rim_{(side < 0 ? "In" : "Out")}_{i:00}";
+                    DestroySafe(rim.GetComponent<Collider>());
+                    rim.transform.SetParent(seg.transform, false);
+                    float rimX = side * (isOdd ? 0.487f : 0.491f);
+                    float rimY = isOdd ? 0.556f : 0.540f;
+                    rim.transform.localPosition = new Vector3(rimX, rimY, 0f);
+                    rim.transform.localScale = new Vector3(rimWidthNorm, isOdd ? 0.112f : 0.120f, 1.0f);
+                    var rmr = rim.GetComponent<MeshRenderer>();
+                    rmr.sharedMaterial = rimMat;
+                    rmr.shadowCastingMode = ShadowCastingMode.Off;
+                }
             }
         }
 
