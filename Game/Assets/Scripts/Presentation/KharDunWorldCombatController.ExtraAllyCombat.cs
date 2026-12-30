@@ -47,7 +47,8 @@ namespace PlanetDiscover.Presentation
 
             ExtraAllyInCombat = true;
             bool committed = anim != null && anim.IsTimedActionActive && anim.IsActionCommitted;
-            bool hasLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(body.position, EnemyPos(e), body, e.T);
+            Vector3 extraFeet = new Vector3(body.position.x, body.position.y - _scene.ExtraAllyFootOffsetY, body.position.z);
+            bool hasLos = HasClearAttackLineOfSightForTarget(extraFeet, e, body);
             if (!committed && (dist > reach - 0.2f || !hasLos))
                 _scene.StepExtraAllyToward(EnemyPos(e), hasLos ? Mathf.Max(1.2f, reach - (ranged ? 1.5f : 0.9f)) : 0.8f, dt);
             dist = FlatDist(body.position, EnemyPos(e));
@@ -201,7 +202,10 @@ namespace PlanetDiscover.Presentation
                 e.Wolf?.PlayHit();
                 e.CustomAnim?.PlayHit();
             }
-            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, attackerBody.position, dmg, threatId);
+            var attackerKind = string.Equals(threatId, ExtraAllyThreatId, System.StringComparison.Ordinal)
+                ? EnemyPriorityTargetKind.ExtraAlly
+                : EnemyPriorityTargetKind.Partner;
+            RegisterEnemyDamageAggro(e, attackerKind, attackerBody.position, dmg, threatId);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
                 FloatingDamageNumberSystem.ResolveKindFromHit(special ? skill.SkillId : null, el, magic));
             if (special && !areaSplash)

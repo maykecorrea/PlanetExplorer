@@ -224,15 +224,16 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
-                // Remove TODOS os blocos legados de borda (Edge_*), teto preto, fake glows e lanternas primitivas
-                // da planta antiga 60×44 — o KharDunCavernEnclosureController + catálogo limpo substituem tudo isso
-                // sem massas pretas esticadas nem poluição visual na Cidade do Koor.
+                // Remove TODOS os blocos legados de borda (Edge_*), teto preto, fake glows, lanternas primitivas
+                // e o braseiro assado sobreposto da Cidade do Koor — o KharDunCavernEnclosureController + catálogo limpo
+                // substituem tudo isso sem massas pretas esticadas nem poluição visual na Cidade do Koor.
                 if (IsLegacyBakedEdgeRing(n)
                     || n.Equals("EnvF1_Bordas", StringComparison.Ordinal)
                     || n.Equals("EnvF1_TetoEscuroDaCaverna", StringComparison.Ordinal)
                     || n.Equals("EnvF1_FakeGlow", StringComparison.Ordinal)
                     || n.Equals("EnvF1_GlowCristais", StringComparison.Ordinal)
-                    || n.Equals("LuzAAA_Lanternas", StringComparison.Ordinal))
+                    || n.Equals("LuzAAA_Lanternas", StringComparison.Ordinal)
+                    || n.Equals("EnvF1_Braseiro_CidadeDoKoor", StringComparison.Ordinal))
                 {
                     if (wasActive)
                     {
@@ -1265,16 +1266,17 @@ namespace PlanetDiscover.Presentation
 
             var reservedEpicSpots = BuildStructuralClearanceList();
 
-            bool IsClearOfEpicPropsAndBossGatePylons(float gx, float gy)
+            bool IsClearOfEpicPropsAndBossGatePylons(float gx, float gy, float extraClearMeters = 0f)
             {
                 float wx = KharDunCenarioCGridData.GridToWorldX(gx);
                 float wz = KharDunCenarioCGridData.GridToWorldZ(gy);
                 for (int i = 0; i < reservedEpicSpots.Count; i++)
                 {
                     var spot = reservedEpicSpots[i];
+                    float clearM = spot.ClearM + extraClearMeters;
                     float dx = wx - spot.Wx;
                     float dz = wz - spot.Wz;
-                    if (dx * dx + dz * dz < spot.ClearSq) return false;
+                    if (dx * dx + dz * dz < clearM * clearM) return false;
                 }
                 return true;
             }
@@ -1301,6 +1303,23 @@ namespace PlanetDiscover.Presentation
                 if (IsCavernStoneDriveAsset(assetId))
                     NormalizeCavernWallStoneMaterial(inst, IsModularCavernWallAsset(assetId));
                 ScaleAndGroundProp(inst.transform, floorY + yOff, targetH, KharDunCenarioCPropRole.WallPerimeter);
+                if (string.Equals(assetId, "cav_rubble_cavein_skirt", StringComparison.OrdinalIgnoreCase)
+                    && TryComputeLocalMeshBounds(inst.transform, out Bounds rubbleLocal))
+                {
+                    // cav_rubble_cavein_skirt tem proporcao larga (~3.8 x 1.3 x 1.6m): limita largura maxima para nao invadir o meio do corredor.
+                    const float maxRubbleHorizontalMeters = 3.85f;
+                    Vector3 rls = inst.transform.lossyScale;
+                    float rwx = rubbleLocal.size.x * Mathf.Abs(rls.x);
+                    float rwz = rubbleLocal.size.z * Mathf.Abs(rls.z);
+                    float maxSpan = Mathf.Max(rwx, rwz);
+                    if (maxSpan > maxRubbleHorizontalMeters && maxSpan > 0.05f)
+                    {
+                        inst.transform.localScale *= (maxRubbleHorizontalMeters / maxSpan);
+                        Physics.SyncTransforms();
+                        if (TryComputeRendererBounds(inst.transform, out Bounds groundedRubble))
+                            inst.transform.position += new Vector3(0f, (floorY + yOff) - groundedRubble.min.y, 0f);
+                    }
+                }
                 if (IsSolidStructuralDriveAsset(assetId))
                     colliderCount += AddStructuralProxyCollider(colRoot, inst, assetId, resolvedPath);
                 spawned++;
@@ -1351,6 +1370,7 @@ namespace PlanetDiscover.Presentation
             {
                 int rgx = Mathf.RoundToInt(gx);
                 int rgy = Mathf.RoundToInt(gy);
+                if (!grid.InBounds(rgx, rgy) || !grid.Walkable[rgx, rgy]) return false;
                 // Nunca fecha nenhuma célula de combate da Cidadela do Boss nem os portões de acesso
                 if (grid.IsBossFightCell(rgx, rgy)) return false;
                 if (gx >= 5.5f && gx <= 16.5f && gy >= 25.0f && gy <= 46.5f) return false;
@@ -1360,16 +1380,18 @@ namespace PlanetDiscover.Presentation
 
                 float wx = KharDunCenarioCGridData.GridToWorldX(gx);
                 float wz = KharDunCenarioCGridData.GridToWorldZ(gy);
-                float minSq = minClearMeters * minClearMeters;
                 for (int s = 0; s < grid.Sockets.Count; s++)
                 {
                     var sock = grid.Sockets[s];
                     if (sock == null) continue;
+                    bool isBossOrMiniBoss = sock.Category == KharDunCenarioCSocketCategory.FinalBoss
+                                         || sock.Category == KharDunCenarioCSocketCategory.MiniBoss;
+                    float reqClear = isBossOrMiniBoss ? Mathf.Max(minClearMeters, 5.0f) : minClearMeters;
                     float sx = KharDunCenarioCGridData.GridToWorldX(sock.GridX);
                     float sz = KharDunCenarioCGridData.GridToWorldZ(sock.GridY);
                     float dx = wx - sx;
                     float dz = wz - sz;
-                    if (dx * dx + dz * dz < minSq) return false;
+                    if (dx * dx + dz * dz < reqClear * reqClear) return false;
                 }
                 return true;
             }
@@ -1438,7 +1460,13 @@ namespace PlanetDiscover.Presentation
                     // No leste (paredes expostas aposentadas), favorece peças baixas/orgânicas junto à parede
                     int rollEast = hash % 3;
                     if (rollEast == 0)
-                        SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 2.2f * jScale, -0.14f, baseTileX: x, baseTileY: y);
+                    {
+                        if (IsClearOfSocketsAndBossCenter(spawnGx, spawnGy, 3.6f)
+                            && IsClearOfEpicPropsAndBossGatePylons(spawnGx, spawnGy, 0.6f))
+                        {
+                            SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 1.45f * jScale, -0.14f, baseTileX: x, baseTileY: y);
+                        }
+                    }
                     else if (rollEast == 1)
                     {
                         var vein = SpawnDrivePiece("cav_crystal_wall_vein", $"CavVein_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 3.8f * jScale, -0.12f, baseTileX: x, baseTileY: y);
@@ -1458,7 +1486,13 @@ namespace PlanetDiscover.Presentation
                 {
                     int roll = hash % 3;
                     if (roll == 0)
-                        SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 2.2f * jScale, -0.14f, baseTileX: x, baseTileY: y);
+                    {
+                        if (IsClearOfSocketsAndBossCenter(spawnGx, spawnGy, 3.6f)
+                            && IsClearOfEpicPropsAndBossGatePylons(spawnGx, spawnGy, 0.6f))
+                        {
+                            SpawnDrivePiece("cav_rubble_cavein_skirt", $"CavRubble_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 1.45f * jScale, -0.14f, baseTileX: x, baseTileY: y);
+                        }
+                    }
                     else if (roll == 1)
                     {
                         var vein = SpawnDrivePiece("cav_crystal_wall_vein", $"CavVein_{x}_{y}", spawnGx, spawnGy, yaw + jYawAccent, 3.8f * jScale, -0.12f, baseTileX: x, baseTileY: y);
@@ -1487,8 +1521,14 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < stalactiteAnchors.Length; i++)
             {
                 var a = stalactiteAnchors[i];
-                if (!IsClearOfSocketsAndBossCenter(a.gx, a.gy, 2.6f)) continue;
-                if (!IsClearOfEpicPropsAndBossGatePylons(a.gx, a.gy)) continue;
+                int agx = Mathf.RoundToInt(a.gx);
+                int agy = Mathf.RoundToInt(a.gy);
+                if (!grid.InBounds(agx, agy) || !grid.Walkable[agx, agy]) continue;
+                var aKind = grid.Kinds[agx, agy];
+                if (aKind == KharDunCenarioCTileKind.MiniBossArena || aKind == KharDunCenarioCTileKind.EncounterArena) continue;
+                if (grid.ElevationSteps[agx, agy] <= 0) continue;
+                if (!IsClearOfSocketsAndBossCenter(a.gx, a.gy, 5.0f)) continue;
+                if (!IsClearOfEpicPropsAndBossGatePylons(a.gx, a.gy, 0.25f)) continue;
                 SpawnDrivePiece("cav_pillar_stalactite_col", $"CavHeroStalactite_{i}", a.gx, a.gy, a.yaw, a.height, -0.20f);
             }
 
@@ -1497,10 +1537,10 @@ namespace PlanetDiscover.Presentation
             Physics.SyncTransforms();
         }
 
-        private static List<(float Wx, float Wz, float ClearSq)> BuildStructuralClearanceList()
+        private static List<(float Wx, float Wz, float ClearM)> BuildStructuralClearanceList()
         {
             const float minStructuralClearMeters = 3.0f;
-            var spots = new List<(float Wx, float Wz, float ClearSq)>();
+            var spots = new List<(float Wx, float Wz, float ClearM)>();
 
             var epicProps = KharDunCenarioCEpicDressingCatalog.BuildAllProps();
             for (int i = 0; i < epicProps.Count; i++)
@@ -1512,7 +1552,7 @@ namespace PlanetDiscover.Presentation
                 spots.Add((
                     KharDunCenarioCGridData.GridToWorldX(spec.GridX),
                     KharDunCenarioCGridData.GridToWorldZ(spec.GridY),
-                    clearM * clearM));
+                    clearM));
             }
 
             for (int g = 0; g < KharDunCenarioCGridData.BossArenaGateCount; g++)
@@ -1529,13 +1569,12 @@ namespace PlanetDiscover.Presentation
                 };
                 KharDunCenarioCEpicDressingCatalog.ComputePropFootprint(pylonSpec, out float phx, out float phz, out _);
                 float clearM = Mathf.Max(minStructuralClearMeters, Mathf.Max(phx, phz) + 1.0f);
-                float clearSq = clearM * clearM;
 
                 float gxW = KharDunCenarioCGridData.GridToWorldX(gx0) + 0.35f;
                 float zNorth = KharDunCenarioCGridData.GridToWorldZ(gy0) + extraZ;
                 float zSouth = KharDunCenarioCGridData.GridToWorldZ(gy1) - extraZ;
-                spots.Add((gxW, zNorth, clearSq));
-                spots.Add((gxW, zSouth, clearSq));
+                spots.Add((gxW, zNorth, clearM));
+                spots.Add((gxW, zSouth, clearM));
             }
 
             return spots;
@@ -1587,10 +1626,12 @@ namespace PlanetDiscover.Presentation
             string low = ((assetId ?? string.Empty) + "|" + (resourcePath ?? string.Empty)).ToLowerInvariant();
             bool isWall = low.Contains("wall");
             bool useCapsule = !isWall && (low.Contains("pillar") || low.Contains("stalactite"));
+            float minHorizontal = Mathf.Min(wx, wz);
+            float maxHorizontal = Mathf.Max(wx, wz);
 
-            if (useCapsule)
+            if (useCapsule && minHorizontal > 0.05f && maxHorizontal <= minHorizontal * 1.28f)
             {
-                float worldRadius = Mathf.Clamp(Mathf.Min(wx, wz) * 0.42f, 0.28f, 3.40f);
+                float worldRadius = Mathf.Clamp(minHorizontal * 0.43f, 0.28f, 3.40f);
                 float worldCapH = Mathf.Max(effectiveWorldH, worldRadius * 2f + 0.08f);
                 var cap = proxy.AddComponent<CapsuleCollider>();
                 cap.direction = 1;
@@ -1939,12 +1980,13 @@ namespace PlanetDiscover.Presentation
 
             string low = (resourcePath ?? string.Empty).ToLowerInvariant();
             bool isWall = low.Contains("wall");
-            bool useCapsule = !isWall && (
+            bool isBlockyRockCluster = low.Contains("basalt_columns") || low.Contains("sword_rock");
+            bool useCapsule = !isWall && !isBlockyRockCluster && (
                 low.Contains("fountain") || low.Contains("lamp") || low.Contains("lantern")
                 || low.Contains("pillar") || low.Contains("column") || low.Contains("statue")
                 || low.Contains("obelisk") || low.Contains("monument") || low.Contains("astrolabe")
                 || low.Contains("armillary") || low.Contains("beacon") || low.Contains("telescope")
-                || low.Contains("signpost") || low.Contains("crystal") || low.Contains("sword_rock")
+                || low.Contains("signpost") || low.Contains("crystal")
                 || low.Contains("planter") || low.Contains("basin") || low.Contains("ore_pile"));
 
             var colHost = new GameObject("PD_SolidPropCol");
@@ -1956,11 +1998,13 @@ namespace PlanetDiscover.Presentation
 
             float effectiveWorldH = Mathf.Max(1.45f, wy);
             float localColH = effectiveWorldH / sy;
+            float minHorizontal = Mathf.Min(wx, wz);
+            float maxHorizontal = Mathf.Max(wx, wz);
 
-            if (useCapsule)
+            if (useCapsule && minHorizontal > 0.05f && maxHorizontal <= minHorizontal * 1.28f)
             {
-                float footprintFactor = (low.Contains("lamp") || low.Contains("signpost")) ? 0.24f : 0.42f;
-                float worldRadius = Mathf.Clamp(Mathf.Min(wx, wz) * footprintFactor, 0.22f, 3.40f);
+                float footprintFactor = (low.Contains("lamp") || low.Contains("signpost")) ? 0.24f : 0.43f;
+                float worldRadius = Mathf.Clamp(minHorizontal * footprintFactor, 0.22f, 3.40f);
                 float maxXZ = Mathf.Max(sx, sz);
                 var cap = colHost.AddComponent<CapsuleCollider>();
                 cap.direction = 1;

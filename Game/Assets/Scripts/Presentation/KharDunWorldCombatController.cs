@@ -80,6 +80,12 @@ namespace PlanetDiscover.Presentation
             // Prioridade universal de aggro: 1º quem bateu nele (vira na hora!), 2º quem chegou mais próximo (Herói ou Aliado)
             public EnemyPriorityTargetKind LastAttackerKind;
             public float LastAttackerTimer;
+            public EnemyPriorityTargetKind AttackTargetKind;
+            public Transform LastTargetTransform;
+            public float TargetNavCheckTimer;
+            public bool CachedHeroNavPath = true;
+            public bool CachedPartnerNavPath = true;
+            public bool CachedExtraNavPath = true;
             // Golpe sofrido: empurrão restante (m, no chão) e ataque telegrafado em andamento
             public Vector3 Knockback;
             /// <summary>Progresso já aplicado do stagger (curva do clip de reação).</summary>
@@ -124,6 +130,7 @@ namespace PlanetDiscover.Presentation
 
         private KharDunSceneRuntimeController _scene;
         private readonly List<WorldEnemy> _enemies = new List<WorldEnemy>();
+        private readonly List<SmartTargetCandidate> _smartTargetCandidates = new List<SmartTargetCandidate>(3);
         private WorldEnemy _boss;
         private bool _bossEngaged;
         private float _bossGroundY;
@@ -549,6 +556,9 @@ namespace PlanetDiscover.Presentation
                 else if (isCrystalBeetle) e.Radius = 0.78f;
                 else if (isCrystalScorpion) e.Radius = 0.72f;
                 else if (customProfile != null) e.Radius = customProfile.IsGeneral ? 1.35f : 0.72f;
+                else if (isScarabGeneral) e.Radius = 1.10f;
+                else if (isCommonCrab) e.Radius = 0.78f;
+                else if (rank == MonsterCombatRank.General) e.Radius = 0.70f;
                 e.Hp = e.MaxHp;
                 MonsterEmberGlow.AttachIfSupported(visual, species); // Colosso: ranhuras + coração pulsando e luz no peito (t535u)
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
@@ -556,11 +566,12 @@ namespace PlanetDiscover.Presentation
                     e.Height = Mathf.Max(isCrystalBeetleBrood ? 0.85f : 1.2f, b.size.y);
                     e.FootOffsetY = visual.position.y - b.min.y;
                 }
-                SnapSpawnToGround(e, visual);
+                BindCustomMonsterProfile(e, visual.name, species, suggestedAsset);
+                GetEnemyBodyCapsule(e, out float spawnR, out float spawnH);
+                SnapSpawnToGround(e, visual, spawnR, spawnH, updateHome: true);
                 e.GroundY = visual.position.y - e.FootOffsetY;
                 e.Crab?.SyncPosition();
                 e.CustomAnim?.SyncPosition();
-                BindCustomMonsterProfile(e, visual.name, species, suggestedAsset);
                 ArmWorldEnemy(e);
                 _enemies.Add(e);
             }
@@ -832,38 +843,51 @@ namespace PlanetDiscover.Presentation
             float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(vx, gridY, vz), gridY, visual, hero, 0.6f);
             bool initialWalkable = nav == null || (nav.WorldToCell(vx, vz, out int icx, out int icy) && nav.IsWalkable(icx, icy));
             bool initialRejected = rejectCandidate != null && rejectCandidate(vx, vz);
-            if (initialWalkable && !initialRejected
-                && !CharacterCollisionSweep.IsBlockedAt(
-                    new Vector3(vx, gy, vz), gy, bodyR, bodyH,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, hero, partner, extraAlly))
-            {
-                outX = vx;
-                outZ = vz;
-                outGroundY = gy;
-                return true;
-            }
 
-            for (int ring = 1; ring <= 7; ring++)
+            float fallbackR = Mathf.Max(CharacterCollisionSweep.DefaultRadius, bodyR);
+            float preferredR = fallbackR + 0.15f;
+            for (int pass = 0; pass < 2; pass++)
             {
-                float rad = ring == 7 ? 8.0f : ring * 1.2f;
-                int angleSteps = ring <= 4 ? 12 : 16;
-                for (int a = 0; a < angleSteps; a++)
+                float probeR = pass == 0 ? preferredR : fallbackR;
+                float probeH = Mathf.Max(probeR * 2f + 0.02f, bodyH);
+
+                if (initialWalkable && !initialRejected
+                    && !CharacterCollisionSweep.IsBlockedAt(
+                        new Vector3(vx, gy, vz), gy, probeR, probeH,
+                        CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, hero, partner, extraAlly))
                 {
-                    float ang = (a / (float)angleSteps) * Mathf.PI * 2f;
-                    float cx = vx + Mathf.Cos(ang) * rad;
-                    float cz = vz + Mathf.Sin(ang) * rad;
-                    if (rejectCandidate != null && rejectCandidate(cx, cz)) continue;
-                    if (nav != null && (!nav.WorldToCell(cx, cz, out int cgx, out int cgy) || !nav.IsWalkable(cgx, cgy))) continue;
-                    float cGridY = nav != null && nav.WorldToCell(cx, cz, out int cgx2, out int cgy2) ? nav.CellWorldY(cgx2, cgy2) : gridY;
-                    float cGy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(cx, cGridY, cz), cGridY, visual, hero, 0.6f);
-                    if (!CharacterCollisionSweep.IsBlockedAt(
-                            new Vector3(cx, cGy, cz), cGy, bodyR, bodyH,
-                            CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, hero, partner, extraAlly))
+                    outX = vx;
+                    outZ = vz;
+                    outGroundY = gy;
+                    return true;
+                }
+
+                for (int ring = 1; ring <= 7; ring++)
+                {
+                    float rad = ring == 7 ? 8.0f : ring * 1.2f;
+                    int angleSteps = ring <= 4 ? 12 : 16;
+                    for (int a = 0; a < angleSteps; a++)
                     {
-                        outX = cx;
-                        outZ = cz;
-                        outGroundY = cGy;
-                        return true;
+                        float ang = (a / (float)angleSteps) * Mathf.PI * 2f;
+                        float cx = vx + Mathf.Cos(ang) * rad;
+                        float cz = vz + Mathf.Sin(ang) * rad;
+                        if (rejectCandidate != null && rejectCandidate(cx, cz)) continue;
+                        if (nav != null && (!nav.WorldToCell(cx, cz, out int cgx, out int cgy)
+                            || !nav.IsWalkable(cgx, cgy)
+                            || (initialWalkable && !nav.CanMoveWorld(vx, vz, cx, cz))))
+                            continue;
+
+                        float cGridY = nav != null && nav.WorldToCell(cx, cz, out int cgx2, out int cgy2) ? nav.CellWorldY(cgx2, cgy2) : gridY;
+                        float cGy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(cx, cGridY, cz), cGridY, visual, hero, 0.6f);
+                        if (!CharacterCollisionSweep.IsBlockedAt(
+                                new Vector3(cx, cGy, cz), cGy, probeR, probeH,
+                                CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, hero, partner, extraAlly))
+                        {
+                            outX = cx;
+                            outZ = cz;
+                            outGroundY = cGy;
+                            return true;
+                        }
                     }
                 }
             }
@@ -904,7 +928,11 @@ namespace PlanetDiscover.Presentation
 
             if (Mathf.Abs(gy - groundNow) <= 0.03f && Mathf.Abs(outX - vp.x) <= 0.01f && Mathf.Abs(outZ - vp.z) <= 0.01f)
             {
-                if (e != null) e.GroundY = gy;
+                if (e != null)
+                {
+                    e.GroundY = gy;
+                    if (updateHome) e.Home = visual.position;
+                }
                 return;
             }
             visual.position = new Vector3(outX, gy + footOffsetY, outZ);
@@ -2516,7 +2544,8 @@ namespace PlanetDiscover.Presentation
             if (e == null) return;
             e.ShowBarTimer = 4f;
             string unitId = !string.IsNullOrEmpty(threatIdOverride) ? threatIdOverride
-                : attackerKind == EnemyPriorityTargetKind.Partner ? PartnerUnitId : HeroUnitId;
+                : attackerKind == EnemyPriorityTargetKind.Partner ? PartnerUnitId
+                : (attackerKind == EnemyPriorityTargetKind.ExtraAlly ? ExtraAllyThreatId : HeroUnitId);
             float amount = Mathf.Max(1f, dealt);
             e.Enmity.AddEnmity(unitId, amount * 0.45f, amount * 1.10f);
 
@@ -2714,8 +2743,12 @@ namespace PlanetDiscover.Presentation
                             AbortStrategicMiniBossCast(e, clearDefend: true);
                             e.MiniBossSustainedFocusTimer = 0f;
                             e.Hp = e.MaxHp;
+                            e.LastTargetTransform = null;
+                            e.AttackTargetKind = EnemyPriorityTargetKind.None;
+                            e.AttackOnPartner = false;
                             e.Enmity.ResetEnmity(HeroUnitId);
                             e.Enmity.ResetEnmity(PartnerUnitId);
+                            e.Enmity.ResetEnmity(ExtraAllyThreatId);
                         }
                         break;
                 }
@@ -2824,36 +2857,157 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            var partner = PartnerUnit;
-            bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene.PartnerTransform != null;
-            bool heroOk = _heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0;
-            float heroDist = FlatDist(p, HeroPos);
-            float partnerDist = partnerOk ? FlatDist(p, _scene.PartnerTransform.position) : float.MaxValue;
+            var nav = Nav;
+            Vector3 myFeet = GroundAt(e);
+            Transform heroTf = _scene != null ? _scene.HeroTransform : null;
+            Transform partnerTf = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraTf = _scene != null ? _scene.ExtraAllyTransform : null;
 
-            // Prioridade universal: 1º quem está batendo nele; 2º quem está mais próximo (Herói ou Aliado)
-            var prioTarget = EnemyAggroPriorityRules.SelectCombatTarget(
-                e.LastAttackerKind, e.LastAttackerTimer, heroOk, heroDist, partnerOk, partnerDist);
-            bool targetPartner = prioTarget == EnemyPriorityTargetKind.Partner && partnerOk;
-            Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
-            Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
+            var partner = PartnerUnit;
+            var extra = _scene != null ? _scene.ExtraAllyUnit : null;
+            bool heroOk = _heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0;
+            bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0
+                && partnerTf != null && partnerTf.gameObject.activeInHierarchy;
+            bool extraOk = extra != null && !extra.IsDowned && extra.CurrentHp > 0
+                && extraTf != null && extraTf.gameObject.activeInHierarchy
+                && extraTf != heroTf && extraTf != partnerTf
+                && !ReferenceEquals(extra, Hero) && !ReferenceEquals(extra, partner);
+
+            Vector3 heroPos = HeroPos;
+            Vector3 heroFeet = new Vector3(heroPos.x, _scene != null ? _scene.CurrentHeroGroundY : heroPos.y, heroPos.z);
+            Vector3 partnerPos = partnerOk ? partnerTf.position : heroPos;
+            Vector3 partnerFeet = partnerOk
+                ? new Vector3(partnerPos.x, partnerPos.y - (_scene != null ? _scene.PartnerFootOffsetY : 0f), partnerPos.z)
+                : heroFeet;
+            Vector3 extraPos = extraOk ? extraTf.position : heroPos;
+            Vector3 extraFeet = extraOk
+                ? new Vector3(extraPos.x, extraPos.y - (_scene != null ? _scene.ExtraAllyFootOffsetY : 0f), extraPos.z)
+                : heroFeet;
+
+            e.TargetNavCheckTimer -= dt;
+            bool refreshNav = e.TargetNavCheckTimer <= 0f;
+            if (refreshNav) e.TargetNavCheckTimer = 0.35f;
+
+            _smartTargetCandidates.Clear();
+            bool heroPhysLos = false;
+            bool partnerPhysLos = false;
+            bool extraPhysLos = false;
+
+            if (heroOk)
+            {
+                float heroDist = FlatDist(p, heroPos);
+                heroPhysLos = HasFullBodyLineOfSight(e, myFeet, heroFeet, heroTf);
+                bool heroNav = EvaluateCandidateNavPath(e, nav, p, myFeet, heroPos, heroFeet, heroTf, heroDist, heroPhysLos, refreshNav, ref e.CachedHeroNavPath);
+                float heroBlocked = e.LastTargetTransform == heroTf ? e.TargetBlockedSeconds : 0f;
+                _smartTargetCandidates.Add(new SmartTargetCandidate(EnemyPriorityTargetKind.Hero, true, heroPhysLos, heroNav, heroDist, heroBlocked));
+            }
+            if (partnerOk)
+            {
+                float partnerDist = FlatDist(p, partnerPos);
+                partnerPhysLos = HasFullBodyLineOfSight(e, myFeet, partnerFeet, partnerTf);
+                bool partnerNav = EvaluateCandidateNavPath(e, nav, p, myFeet, partnerPos, partnerFeet, partnerTf, partnerDist, partnerPhysLos, refreshNav, ref e.CachedPartnerNavPath);
+                float partnerBlocked = e.LastTargetTransform == partnerTf ? e.TargetBlockedSeconds : 0f;
+                _smartTargetCandidates.Add(new SmartTargetCandidate(EnemyPriorityTargetKind.Partner, true, partnerPhysLos, partnerNav, partnerDist, partnerBlocked));
+            }
+            if (extraOk)
+            {
+                float extraDist = FlatDist(p, extraPos);
+                extraPhysLos = HasFullBodyLineOfSight(e, myFeet, extraFeet, extraTf);
+                bool extraNav = EvaluateCandidateNavPath(e, nav, p, myFeet, extraPos, extraFeet, extraTf, extraDist, extraPhysLos, refreshNav, ref e.CachedExtraNavPath);
+                float extraBlocked = e.LastTargetTransform == extraTf ? e.TargetBlockedSeconds : 0f;
+                _smartTargetCandidates.Add(new SmartTargetCandidate(EnemyPriorityTargetKind.ExtraAlly, true, extraPhysLos, extraNav, extraDist, extraBlocked));
+            }
+
+            // Prioridade inteligente (3 vias): 1º quem bateu (salvo bloqueado sem caminho com outro alvo aberto); 2º alcançável + mais próximo
+            EnemyPriorityTargetKind prioTarget = _smartTargetCandidates.Count > 0
+                ? MonsterIntelligentAggroAndSteeringRules.SelectSmartCombatTarget(
+                    e.LastAttackerKind, e.LastAttackerTimer, _smartTargetCandidates)
+                : EnemyPriorityTargetKind.None;
+
+            EnemyPriorityTargetKind targetKind;
+            Transform tt;
+            Vector3 tp;
+            Vector3 targetFeet;
+            bool physicalLos;
+            if (prioTarget == EnemyPriorityTargetKind.ExtraAlly && extraOk)
+            {
+                targetKind = EnemyPriorityTargetKind.ExtraAlly;
+                tt = extraTf;
+                tp = extraPos;
+                targetFeet = extraFeet;
+                physicalLos = extraPhysLos;
+            }
+            else if (prioTarget == EnemyPriorityTargetKind.Partner && partnerOk)
+            {
+                targetKind = EnemyPriorityTargetKind.Partner;
+                tt = partnerTf;
+                tp = partnerPos;
+                targetFeet = partnerFeet;
+                physicalLos = partnerPhysLos;
+            }
+            else if (heroOk || (!partnerOk && !extraOk))
+            {
+                targetKind = EnemyPriorityTargetKind.Hero;
+                tt = heroTf;
+                tp = heroPos;
+                targetFeet = heroFeet;
+                physicalLos = heroOk ? heroPhysLos : HasFullBodyLineOfSight(e, myFeet, heroFeet, heroTf);
+            }
+            else if (partnerOk)
+            {
+                targetKind = EnemyPriorityTargetKind.Partner;
+                tt = partnerTf;
+                tp = partnerPos;
+                targetFeet = partnerFeet;
+                physicalLos = partnerPhysLos;
+            }
+            else
+            {
+                targetKind = EnemyPriorityTargetKind.ExtraAlly;
+                tt = extraTf;
+                tp = extraPos;
+                targetFeet = extraFeet;
+                physicalLos = extraPhysLos;
+            }
+
+            bool targetPartner = targetKind == EnemyPriorityTargetKind.Partner;
+            bool switchedTarget = e.LastTargetTransform != null && e.LastTargetTransform != tt;
+            e.LastTargetTransform = tt;
+            e.AttackTargetKind = targetKind;
+            e.AttackOnPartner = targetPartner;
+            if (switchedTarget)
+            {
+                e.TargetBlockedSeconds = 0f;
+                e.EngagedSenseTimer = 0f;
+                e.HasProgressInit = false;
+                e.Path.Clear();
+                e.HasPathGoal = false;
+                e.RepathTimer = 0f;
+            }
+
             // Sem visão: vai até a última posição conhecida e depois segue rastreando o alvo pelo grid (nunca desiste)
             bool seen = TickEngagedSight(e, tp, dt);
             Vector3 huntGoal = HuntGoal(e, tp, seen);
             float dist = FlatDist(p, tp);
 
-            bool physicalLos = HasClearAttackLineOfSight(p, tp, e.T, tt);
-
             if (TickCustomMonsterSkill(e, tp, dist, targetPartner, dt)) return;
             if (e.IsStrategicMiniBoss && TickStrategicMiniBossCombat(e, tp, dist, targetPartner, dt)) return;
+
+            bool targetStealthed = targetKind == EnemyPriorityTargetKind.Hero && HeroInvisibleToSight();
+            bool directVisible = seen || (physicalLos && !targetStealthed);
 
             // Lobo Vulcânico RANGED: ataca de longe cuspindo fogo + ativa habilidade especial Rajada de Magma!
             if (e.IsRangedFireWolf)
             {
-                bool hasLos = physicalLos && (seen || HasLineOfSight(e, tp));
+                bool hasLos = physicalLos && (directVisible || HasLineOfSight(e, tp));
                 if (dist > e.AttackRange || !hasLos)
                 {
                     e.State = EnemyState.Chase;
-                    FollowPath(e, huntGoal, MonsterAggressionRules.ChaseSpeed(e.MoveSpeed, dist), Mathf.Max(2.5f, e.AttackRange * 0.72f), dt);
+                    float wolfStop = Mathf.Max(2.5f, e.AttackRange * 0.72f);
+                    Vector3 wolfGoal = !physicalLos && dist <= e.AttackRange + 2.2f
+                        ? ComputeVantageGoalWhenBlocked(e, tp, out wolfStop)
+                        : huntGoal;
+                    FollowPath(e, wolfGoal, MonsterAggressionRules.ChaseSpeed(e.MoveSpeed, dist), wolfStop, dt);
                     return;
                 }
 
@@ -2863,23 +3017,33 @@ namespace PlanetDiscover.Presentation
                 if (TickWolfRetreat(e, p, tp, dist, dt)) return;
 
                 if (e.AttackCd > 0f || IsCrowdControlled(e)) return;
-                BeginWolfRangedFireAttack(e, tp, targetPartner, dist);
+                BeginWolfRangedFireAttack(e, tp, targetPartner, dist, targetKind);
                 return;
             }
 
             if (dist > e.AttackRange || !physicalLos)
             {
-                // Bote (gap-closer): alvo a até 4 m — somente se não houver parede/pilar/raiz bloqueando
-                if (physicalLos && MonsterAggressionRules.ShouldLunge(dist, e.AttackRange, e.AttackCd, e.LungeCd) && !IsCrowdControlled(e))
+                // Bote (gap-closer): alvo a até 4,5 m — somente se o corpo inteiro passar livre sem colidir em prop/quina
+                if (physicalLos
+                    && !IsCrowdControlled(e)
+                    && MonsterAggressionRules.ShouldLunge(dist, e.AttackRange, e.AttackCd, e.LungeCd)
+                    && MonsterAggressionRules.ShouldLungeSafe(dist, e.AttackRange, e.AttackCd, e.LungeCd, IsClearFullBodyLunge(e, tp, tt)))
                 {
                     e.State = EnemyState.Attack;
-                    BeginEnemyStrike(e, tp, targetPartner, true);
+                    BeginEnemyStrike(e, tp, targetPartner, true, targetKind);
                     return;
                 }
                 e.State = EnemyState.Chase;
                 float chaseStop = 0.8f; // sem visão: vai até a última posição conhecida
                 Vector3 chaseGoal = huntGoal;
-                if (seen && physicalLos) chaseGoal = ChaseGoal(e, tp, out chaseStop); // slot do cerco
+                if (directVisible && physicalLos)
+                {
+                    chaseGoal = ChaseGoal(e, tp, out chaseStop); // slot do cerco
+                }
+                else if (!physicalLos && dist <= e.AttackRange + 2.2f)
+                {
+                    chaseGoal = ComputeVantageGoalWhenBlocked(e, tp, out chaseStop); // flanqueia obstáculo no meio da sala
+                }
                 FollowPath(e, chaseGoal, MonsterAggressionRules.ChaseSpeed(e.MoveSpeed, dist), chaseStop, dt); // arrancada quando longe
                 return;
             }
@@ -2889,14 +3053,59 @@ namespace PlanetDiscover.Presentation
             if (!repositioning) FaceTowards(e, tp, dt);           // em guarda: encara o alvo sem parar
 
             if (e.AttackCd > 0f) return;
-            BeginEnemyStrike(e, tp, targetPartner, false);
+            BeginEnemyStrike(e, tp, targetPartner, false, targetKind);
         }
 
-        private void BeginWolfRangedFireAttack(WorldEnemy e, Vector3 tp, bool targetPartner, float dist)
+        private static bool EvaluateCandidateNavPath(
+            WorldEnemy e,
+            WalkGridNavGraph nav,
+            Vector3 enemyPos,
+            Vector3 enemyFeet,
+            Vector3 candPos,
+            Vector3 candFeet,
+            Transform candTf,
+            float candDist,
+            bool candPhysLos,
+            bool refreshNav,
+            ref bool cachedNav)
         {
+            if (Mathf.Abs(enemyFeet.y - candFeet.y) > 3.5f && !(e.IsRangedFireWolf && candDist <= e.AttackRange && candPhysLos))
+            {
+                cachedNav = false;
+                return false;
+            }
+            if (candPhysLos && (nav == null || EnemyCrowdSteering.HasWorldLineOfSight(nav, enemyPos.x, enemyPos.z, candPos.x, candPos.z, 0f)))
+            {
+                cachedNav = true;
+                return true;
+            }
+            if (nav == null)
+            {
+                cachedNav = true;
+                return true;
+            }
+            if (refreshNav)
+            {
+                cachedNav = nav.FindPathWorld(enemyPos.x, enemyPos.z, candPos.x, candPos.z, null);
+                return cachedNav;
+            }
+            if (e.LastTargetTransform == candTf && e.Path.Count > 0 && e.PathIdx < e.Path.Count)
+            {
+                cachedNav = true;
+                return true;
+            }
+            return cachedNav;
+        }
+
+        private void BeginWolfRangedFireAttack(WorldEnemy e, Vector3 tp, bool targetPartner, float dist, EnemyPriorityTargetKind targetKind = EnemyPriorityTargetKind.None)
+        {
+            EnemyPriorityTargetKind effectiveKind = targetKind != EnemyPriorityTargetKind.None
+                ? targetKind
+                : (targetPartner ? EnemyPriorityTargetKind.Partner : EnemyPriorityTargetKind.Hero);
             bool useBarrage = KharDunLavaWolfRules.ShouldCastMagmaBarrage(e.WolfSpecialSkillCd, dist);
             e.WolfPendingBarrage = useBarrage;
-            e.AttackOnPartner = targetPartner;
+            e.AttackTargetKind = effectiveKind;
+            e.AttackOnPartner = effectiveKind == EnemyPriorityTargetKind.Partner;
             e.AttackCd = KharDunLavaWolfRules.FireSpitIntervalSeconds;
             if (useBarrage)
             {
@@ -2909,8 +3118,11 @@ namespace PlanetDiscover.Presentation
             e.AttackImpactTimer = KharDunLavaWolfRules.FireSpitWindupSeconds;
         }
 
-        private void LaunchWolfFireSpitProjectiles(WorldEnemy e, Vector3 tp, bool targetPartner)
+        private void LaunchWolfFireSpitProjectiles(WorldEnemy e, Vector3 tp, bool targetPartner, EnemyPriorityTargetKind targetKind = EnemyPriorityTargetKind.None)
         {
+            EnemyPriorityTargetKind effectiveKind = targetKind != EnemyPriorityTargetKind.None
+                ? targetKind
+                : (targetPartner ? EnemyPriorityTargetKind.Partner : EnemyPriorityTargetKind.Hero);
             Vector3 start = e.Wolf != null
                 ? e.Wolf.MuzzleWorldPosition
                 : (e.T.position + Vector3.up * (e.Height * 0.6f) + e.T.forward * 0.7f);
@@ -2949,7 +3161,7 @@ namespace PlanetDiscover.Presentation
                     onImpactAtPos: impactPos =>
                     {
                         if (tracked.Captured) return;
-                        ApplyWolfFireProjectileImpact(e, impactPos, targetPartner, barrage, isCenter);
+                        ApplyWolfFireProjectileImpact(e, impactPos, targetPartner, barrage, isCenter, effectiveKind);
                     },
                     isMagmaBarrage: barrage,
                     telegraphRadius: teleRadius,
@@ -2957,14 +3169,21 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void ApplyWolfFireProjectileImpact(WorldEnemy e, Vector3 impactPos, bool targetPartner, bool isBarrage, bool isCenterBolt)
+        private void ApplyWolfFireProjectileImpact(WorldEnemy e, Vector3 impactPos, bool targetPartner, bool isBarrage, bool isCenterBolt, EnemyPriorityTargetKind targetKind = EnemyPriorityTargetKind.None)
         {
             if (InvulnerabilityGuard.IsInvulnerable) return;
             if (e == null || _heroDeathTimer > 0f) return;
             var partner = PartnerUnit;
-            bool tpOk = targetPartner && partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene.PartnerTransform != null;
-            Transform tt = tpOk ? _scene.PartnerTransform : _scene.HeroTransform;
-            var unit = tpOk ? partner : Hero;
+            var extra = _scene != null ? _scene.ExtraAllyUnit : null;
+            Transform extraTf = _scene != null ? _scene.ExtraAllyTransform : null;
+            bool extraOk = targetKind == EnemyPriorityTargetKind.ExtraAlly
+                && extra != null && !extra.IsDowned && extra.CurrentHp > 0
+                && extraTf != null && extraTf.gameObject.activeInHierarchy;
+            bool tpOk = !extraOk && (targetPartner || targetKind == EnemyPriorityTargetKind.Partner)
+                && partner != null && !partner.IsDowned && partner.CurrentHp > 0
+                && _scene != null && _scene.PartnerTransform != null;
+            Transform tt = extraOk ? extraTf : (tpOk ? _scene.PartnerTransform : (_scene != null ? _scene.HeroTransform : null));
+            var unit = extraOk ? extra : (tpOk ? partner : Hero);
             if (unit == null || unit.IsDowned || unit.CurrentHp <= 0 || tt == null) return;
 
             // Se o alvo saiu completamente da área da bola de fogo (> 2,4m no centro ou > 1,9m nas laterais), esquivou!
@@ -2985,7 +3204,23 @@ namespace PlanetDiscover.Presentation
                     Type = StatusEffectType.Burn, Seconds = 6.0f, Element = ElementType.Fire,
                     BaseChance = KharDunLavaWolfRules.MagmaBarrageBurnChance
                 };
-                if (InflictOfferOnParty(burn, unit, tpOk, e.Rng))
+                bool appliedBurn = false;
+                if (extraOk)
+                {
+                    var outcome = WorldMonsterStatusRules.TryInflict(unit, burn, e.Rng);
+                    if (outcome == WorldMonsterStatusRules.Outcome.Applied || outcome == WorldMonsterStatusRules.Outcome.Refreshed)
+                    {
+                        BindStatusVfx(tt, unit);
+                        if (Application.isPlaying && outcome == WorldMonsterStatusRules.Outcome.Applied)
+                            StatusPopup(tt.position, burn.Type, 2.1f);
+                        appliedBurn = outcome == WorldMonsterStatusRules.Outcome.Applied;
+                    }
+                }
+                else
+                {
+                    appliedBurn = InflictOfferOnParty(burn, unit, tpOk, e.Rng);
+                }
+                if (appliedBurn)
                     FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.1f, 0, DamagePopupKind.Fire, false, false, "QUEIMADURA!");
             }
         }
@@ -2997,8 +3232,11 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Começa golpe parado (passo de entrada curto) ou bote (avanço rápido); ambos com antecipação legível.</summary>
-        private void BeginEnemyStrike(WorldEnemy e, Vector3 tp, bool targetPartner, bool lunge)
+        private void BeginEnemyStrike(WorldEnemy e, Vector3 tp, bool targetPartner, bool lunge, EnemyPriorityTargetKind targetKind = EnemyPriorityTargetKind.None)
         {
+            EnemyPriorityTargetKind effectiveKind = targetKind != EnemyPriorityTargetKind.None
+                ? targetKind
+                : (targetPartner ? EnemyPriorityTargetKind.Partner : EnemyPriorityTargetKind.Hero);
             float interval = MonsterAttackRules.AttackIntervalSeconds(e.Rank);
             if (lunge) { e.AttackCd = interval; e.LungeCd = MonsterAggressionRules.LungeCooldownSeconds; }
             else
@@ -3010,8 +3248,9 @@ namespace PlanetDiscover.Presentation
             e.StrikeTraveled = 0f;
             e.StrikeMaxTravel = lunge ? MonsterAggressionRules.LungeMaxMeters : MonsterAggressionRules.StepInMaxMeters;
             e.CombatIdleOn = false;
-            e.AttackOnPartner = targetPartner;
-            if (TryBeginArmedAttack(e, tp, targetPartner)) return;
+            e.AttackTargetKind = effectiveKind;
+            e.AttackOnPartner = effectiveKind == EnemyPriorityTargetKind.Partner;
+            if (TryBeginArmedAttack(e, tp, e.AttackOnPartner)) return;
             float impact = EnemyImpactSeconds;
             // ↑ legado (0,45 s): o tempo real vem do golpe escolhido abaixo (MonsterAttackRules)
             e.CurrentMove = MonsterAttackRules.ChooseMove(lunge, e.Rng != null ? e.Rng.NextDouble() : 0.5);
@@ -3026,8 +3265,18 @@ namespace PlanetDiscover.Presentation
 
         private Vector3 StrikeTargetPos(WorldEnemy e)
         {
+            if (e != null && e.AttackTargetKind == EnemyPriorityTargetKind.ExtraAlly)
+            {
+                var extra = _scene != null ? _scene.ExtraAllyUnit : null;
+                var extraTf = _scene != null ? _scene.ExtraAllyTransform : null;
+                if (extra != null && !extra.IsDowned && extra.CurrentHp > 0 && extraTf != null && extraTf.gameObject.activeInHierarchy)
+                    return extraTf.position;
+            }
             var partner = PartnerUnit;
-            bool tpOk = e.AttackOnPartner && partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene.PartnerTransform != null;
+            bool tpOk = e != null
+                && (e.AttackOnPartner || e.AttackTargetKind == EnemyPriorityTargetKind.Partner)
+                && partner != null && !partner.IsDowned && partner.CurrentHp > 0
+                && _scene != null && _scene.PartnerTransform != null;
             return tpOk ? _scene.PartnerTransform.position : HeroPos;
         }
 
@@ -3042,8 +3291,20 @@ namespace PlanetDiscover.Presentation
             float dx = (target.x - p.x) / d * s, dz = (target.z - p.z) / d * s;
             float nx = p.x + dx, nz = p.z + dz;
             var nav = Nav;
-            if (nav != null && !EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz)) return;
+            bool startWalkable = nav == null || (nav.WorldToCell(p.x, p.z, out int sgx, out int sgy) && nav.IsWalkable(sgx, sgy));
+            if (nav != null && !EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz))
+            {
+                nx = p.x;
+                nz = p.z;
+            }
             ApplyPropCollisionSlide(e, p.x, p.z, ref nx, ref nz);
+            if (nav != null)
+            {
+                if (!nav.WorldToCell(nx, nz, out int ngx, out int ngy) || !nav.IsWalkable(ngx, ngy))
+                    return;
+                if (startWalkable && !nav.CanMoveWorld(p.x, p.z, nx, nz))
+                    return;
+            }
             float moved = Mathf.Sqrt((nx - p.x) * (nx - p.x) + (nz - p.z) * (nz - p.z));
             if (moved < 1e-4f) return;
             e.StrikeTraveled += moved;
@@ -3110,30 +3371,49 @@ namespace PlanetDiscover.Presentation
             e.AttackImpactTimer = -1f;
             if (e.T == null || e.State == EnemyState.Dying || e.State == EnemyState.Dead || _heroDeathTimer > 0f) return;
             var partner = PartnerUnit;
-            bool targetPartner = e.AttackOnPartner && partner != null && !partner.IsDowned && partner.CurrentHp > 0;
-            Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
-            Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
+            var extra = _scene != null ? _scene.ExtraAllyUnit : null;
+            Transform extraTf = _scene != null ? _scene.ExtraAllyTransform : null;
+            bool targetExtra = e.AttackTargetKind == EnemyPriorityTargetKind.ExtraAlly
+                && extra != null && !extra.IsDowned && extra.CurrentHp > 0
+                && extraTf != null && extraTf.gameObject.activeInHierarchy;
+            bool targetPartner = !targetExtra
+                && (e.AttackOnPartner || e.AttackTargetKind == EnemyPriorityTargetKind.Partner)
+                && partner != null && !partner.IsDowned && partner.CurrentHp > 0
+                && _scene != null && _scene.PartnerTransform != null;
+            Transform tt = targetExtra ? extraTf : (targetPartner ? _scene.PartnerTransform : (_scene != null ? _scene.HeroTransform : null));
+            Vector3 tp = (targetExtra || targetPartner) && tt != null ? tt.position : HeroPos;
+            EnemyPriorityTargetKind effectiveKind = targetExtra
+                ? EnemyPriorityTargetKind.ExtraAlly
+                : (targetPartner ? EnemyPriorityTargetKind.Partner : EnemyPriorityTargetKind.Hero);
+
             if (e.IsRangedFireWolf)
             {
-                LaunchWolfFireSpitProjectiles(e, tp, targetPartner);
+                LaunchWolfFireSpitProjectiles(e, tp, targetPartner, effectiveKind);
                 return;
             }
             Vector3 p = e.T.position;
+            Vector3 feet = GroundAt(e);
+            float tY = targetExtra && tt != null
+                ? tt.position.y - (_scene != null ? _scene.ExtraAllyFootOffsetY : 0f)
+                : (targetPartner && tt != null
+                    ? tt.position.y - (_scene != null ? _scene.PartnerFootOffsetY : 0f)
+                    : (_scene != null ? _scene.CurrentHeroGroundY : tp.y));
+            Vector3 targetFeet = new Vector3(tp.x, tY, tp.z);
+
             // rastro da garra (t414u): plano pela direção do ataque, centro no peito (VfxGroundAlign) — aparece mesmo se errar.
             // Monstro armado não tem garra: só o VFX da arma (ResolveArmedAttackImpact → MonsterWeaponSkillVfx).
             if (Application.isPlaying && MonsterAttackRules.ShouldPlayClawTrail(e.Rank, HasEquippedWeapon(e)))
             {
                 int hitIndex = Mathf.Clamp(MonsterAttackRules.HitsFor(e.CurrentMove) - 1 - e.ComboHitsLeft, 0, 1);
-                Vector3 feet = new Vector3(p.x, e.GroundY, p.z);
                 Vector3 dir = tp - p; if (new Vector2(dir.x, dir.z).sqrMagnitude < 1e-4f) dir = e.T.forward;
                 MonsterSwingArcFx.Play(feet, dir, e.Height, e.CurrentMove, hitIndex, Mathf.Max(0, e.StrikeCounter - 1));
             }
             if (FlatDist(p, tp) > e.AttackRange + EnemyDodgeExtraMeters) return; // esquivou saindo do alcance
-            if (!HasClearAttackLineOfSight(p, tp, e.T, tt)) return; // parede/obstáculo no meio
+            if (!HasFullBodyLineOfSight(e, feet, targetFeet, tt)) return; // parede/obstáculo no meio
             if (EnemyStrikeMissedByBlind(e)) return; // Blind: 50% de erro no golpe físico
 
-            var unit = targetPartner ? partner : Hero;
-            float tY = targetPartner && tt != null ? tt.position.y : _scene.CurrentHeroGroundY;
+            var unit = targetExtra ? extra : (targetPartner ? partner : Hero);
+            if (unit == null || unit.IsDowned || unit.CurrentHp <= 0) return;
             float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(e.GroundY, tY);
             var arc = TacticalTerrainRules.ComputeArc(p.x, p.z, tp.x, tp.z, tt != null ? tt.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
@@ -3171,18 +3451,53 @@ namespace PlanetDiscover.Presentation
             }
             _lastPartyHitLanded = false;
             if (unit == null || dmg <= 0 || unit.IsDowned || unit.CurrentHp <= 0) return;
-            if (SafeAreaBlocksDamage(isPartner)) return; // t673u: área segura da base
-            if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
+
+            var extraUnit = _scene != null ? _scene.ExtraAllyUnit : null;
+            bool isExtraAlly = extraUnit != null
+                && ReferenceEquals(unit, extraUnit)
+                && !ReferenceEquals(unit, Hero)
+                && !ReferenceEquals(unit, PartnerUnit);
+            bool effectivePartner = isPartner && !isExtraAlly;
+
+            bool blockedBySafeArea = isExtraAlly
+                ? (_safeAreaEnabled && _scene != null && _scene.ExtraAllyTransform != null && SafeAreaRules.BlocksIncomingDamage(IsInSafeArea(_scene.ExtraAllyTransform.position)))
+                : SafeAreaBlocksDamage(effectivePartner);
+            if (blockedBySafeArea) return; // t673u: área segura da base
+            if (!isExtraAlly && TryEvadeWithIFrames(effectivePartner)) return; // i-frames da esquiva (somente Herói)
             _lastPartyHitLanded = true;
             dmg = ModifyIncomingPartyDamage(unit, dmg, element);  // Protect -33% + Passiva da Classe Arcana (CODEX §4.3)
             dmg = WetEnvironmentElementalRules.ApplyToDamage(dmg, element, null, WorldWeatherCombatContext.EffectiveWetness01, out var partyWetMod);
             // CRÍTICO: avalia reação passiva ANTES da subtração de CurrentHp (AetherChroniclesCatalog calcula postHitHp = CurrentHp - dmg).
             var passiveReaction = EvaluateAndStagePassiveReaction(unit, dmg);
             unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
-            TryReraise(unit, isPartner); // Reraise: revive uma vez com 25% do HP
+            Transform t = isExtraAlly
+                ? (_scene != null ? _scene.ExtraAllyTransform : null)
+                : (effectivePartner ? (_scene != null ? _scene.PartnerTransform : null) : (_scene != null ? _scene.HeroTransform : null));
+
+            if (isExtraAlly)
+            {
+                if (unit.CurrentHp <= 0)
+                {
+                    int reraiseHp = unit.CurrentHp;
+                    if (MapStatusRules.TryConsumeReraise(unit.Statuses, unit.MaxHp, ref reraiseHp))
+                    {
+                        unit.CurrentHp = reraiseHp;
+                        if (t != null)
+                        {
+                            FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, reraiseHp, DamagePopupKind.Heal);
+                            StatusPopup(t.position, StatusEffectType.Reraise, 2.2f);
+                            SkillWorldVfx.Impact(t.position + Vector3.up * 1.0f, t.position.y, new Color(1f, 0.96f, 0.85f), new Color(1f, 0.75f, 0.35f), 1.2f, 1.6f, 1f);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                TryReraise(unit, effectivePartner); // Reraise: revive uma vez com 25% do HP
+            }
+
             if (unit.CurrentHp > 0 && passiveReaction != null)
-                ApplyStagedPassiveReaction(unit, isPartner, passiveReaction, monsterHit);
-            Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
+                ApplyStagedPassiveReaction(unit, isExtraAlly || effectivePartner, passiveReaction, monsterHit);
             if (t != null)
             {
                 var popupKind = DamagePopupKind.IncomingEnemyDamage;
@@ -3196,10 +3511,33 @@ namespace PlanetDiscover.Presentation
                 TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.14f, 1.1f);
             }
             // InflictsStatus do monstro (projétil do Lobo de Lava já rola o seu próprio Burn em ApplyWolfFireProjectileImpact)
-            if (monsterHit != null && !monsterHit.IsRangedFireWolf && unit.CurrentHp > 0) TryMonsterHitInflictStatus(monsterHit, unit, isPartner);
-            if (isPartner)
+            if (monsterHit != null && !monsterHit.IsRangedFireWolf && unit.CurrentHp > 0)
             {
-                var pa = _scene.PartnerAnimator;
+                if (isExtraAlly)
+                {
+                    if (!monsterHit.IsBoss)
+                    {
+                        var offer = WorldMonsterStatusRules.Resolve(monsterHit.SpeciesId, monsterHit.Rank, monsterHit.Rng != null ? monsterHit.Rng.NextDouble() : 0.5);
+                        if (!offer.IsNone)
+                        {
+                            var outcome = WorldMonsterStatusRules.TryInflict(unit, offer, monsterHit.Rng ?? Session?.Rng);
+                            if ((outcome == WorldMonsterStatusRules.Outcome.Applied || outcome == WorldMonsterStatusRules.Outcome.Refreshed) && t != null)
+                            {
+                                BindStatusVfx(t, unit);
+                                if (Application.isPlaying && outcome == WorldMonsterStatusRules.Outcome.Applied)
+                                    StatusPopup(t.position, offer.Type, 2.1f);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    TryMonsterHitInflictStatus(monsterHit, unit, effectivePartner);
+                }
+            }
+            if (effectivePartner || isExtraAlly)
+            {
+                var pa = isExtraAlly ? _scene?.ExtraAllyAnimator : _scene?.PartnerAnimator;
                 if (unit.CurrentHp > 0 && pa != null && !pa.IsTimedActionActive && Time.time - _partnerFlinchAt >= HeroFlinchMinGapSeconds)
                 { pa.TriggerTimedHitReact(fromPos, 0.36f); _partnerFlinchAt = Time.time; }
                 if (unit.CurrentHp <= 0)
@@ -3310,7 +3648,12 @@ namespace PlanetDiscover.Presentation
             e.Awareness = MonsterAwareness.Unaware;
             UpdateCombatStanceFlag(e);
             e.Path.Clear();
+            e.HasPathGoal = false;
             e.RepathTimer = 0f;
+            e.LastTargetTransform = null;
+            e.AttackTargetKind = EnemyPriorityTargetKind.None;
+            e.AttackOnPartner = false;
+            ResetSmartAvoidance(e);
             if (_target == e) _target = null;
         }
 
@@ -4679,13 +5022,21 @@ namespace PlanetDiscover.Presentation
             float dist = FlatDist(heroPos, EnemyPos(shown));
             bool isEliteOrBoss = shown.IsBoss || shown.Rank == MonsterCombatRank.General || shown.Rank == MonsterCombatRank.UniqueBoss;
 
-            // Alvo do Alvo (Target-of-Target): parceiro se estiver segurando aggro, senão o Herói
+            // Alvo do Alvo (Target-of-Target): aliado extra ou parceiro se estiver segurando aggro, senão o Herói
             var partner = PartnerUnit;
+            var extra = _scene != null ? _scene.ExtraAllyUnit : null;
             bool partnerAlive = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
-            bool partnerAggro = partnerAlive && (
-                (shown.LastAttackerKind == EnemyPriorityTargetKind.Partner && shown.LastAttackerTimer > 0f)
+            bool extraAlive = extra != null && !extra.IsDowned && extra.CurrentHp > 0
+                && !ReferenceEquals(extra, Hero) && !ReferenceEquals(extra, partner);
+            bool extraAggro = extraAlive && (
+                shown.AttackTargetKind == EnemyPriorityTargetKind.ExtraAlly
+                || (shown.LastAttackerKind == EnemyPriorityTargetKind.ExtraAlly && shown.LastAttackerTimer > 0f)
+                || string.Equals(shown.Enmity.GetTopHateUnitId(), ExtraAllyThreatId, StringComparison.Ordinal));
+            bool partnerAggro = !extraAggro && partnerAlive && (
+                shown.AttackTargetKind == EnemyPriorityTargetKind.Partner
+                || (shown.LastAttackerKind == EnemyPriorityTargetKind.Partner && shown.LastAttackerTimer > 0f)
                 || string.Equals(shown.Enmity.GetTopHateUnitId(), PartnerUnitId, StringComparison.Ordinal));
-            var aggroUnit = partnerAggro ? partner : Hero;
+            var aggroUnit = extraAggro ? extra : (partnerAggro ? partner : Hero);
             string aggroName = aggroUnit != null ? aggroUnit.Name : null;
             int aggroLv = aggroUnit != null ? Mathf.Max(1, aggroUnit.Level) : 1;
             float aggroHpPct = aggroUnit != null && aggroUnit.MaxHp > 0

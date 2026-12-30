@@ -2591,12 +2591,15 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                // Garante colisor clicável para o jogador clicar se quiser abrir os 4 slots
+                // Garante colisor sólido na base (na layer WorldObstacle para não bloquear cliques de GroundPick)
                 if (cpSock.GetComponentInChildren<Collider>(true) == null)
                 {
+                    int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+                    if (obstacleLayer > 0)
+                        cpSock.gameObject.layer = obstacleLayer;
                     var box = cpSock.gameObject.AddComponent<BoxCollider>();
                     box.center = new Vector3(0f, 1.15f, 0f);
-                    box.size = new Vector3(2.2f, 2.4f, 2.2f);
+                    box.size = new Vector3(1.5f, 2.4f, 1.5f);
                     addedCheckpointCollider = true;
                 }
             }
@@ -5324,9 +5327,12 @@ namespace PlanetDiscover.Presentation
         /// <summary>Comuns e Generais sempre nascem no load, mesmo com a 1ª derrota gravada em IsEnemySocketDefeated.</summary>
         public bool ShouldSpawnEnemyOnMapLoad(string socketName) => EnemyRespawnRules.AlwaysSpawnOnMapLoad(socketName);
 
-        public bool IsHeroOrPartner(Transform t) =>
+        public bool IsHeroOrPartner(Transform t) => IsPartyActorTransform(t);
+
+        public bool IsPartyActorTransform(Transform t) =>
             t != null && ((_heroActor != null && (t == _heroActor || t.IsChildOf(_heroActor))) ||
-                          (_partnerActor != null && (t == _partnerActor || t.IsChildOf(_partnerActor))));
+                          (_partnerActor != null && (t == _partnerActor || t.IsChildOf(_partnerActor))) ||
+                          (_extraAllyActor != null && (t == _extraAllyActor || t.IsChildOf(_extraAllyActor))));
 
         public bool IsColossoAlreadyDefeated
         {

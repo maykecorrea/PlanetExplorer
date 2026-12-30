@@ -78,27 +78,31 @@ namespace PlanetDiscover.Presentation
             return EnemyRespawnRules.ShouldPostpone(true, e.Home.x, e.Home.z, ht != null, h.x, h.z, partnerValid, p.x, p.z, onScreen);
         }
 
-        private const float SpawnClearanceMeters = 1.1f;
-
         private bool SpawnSpotOccupied(WorldEnemy self, float x, float z)
         {
-            float r2 = SpawnClearanceMeters * SpawnClearanceMeters;
+            GetEnemyBodyCapsule(self, out float selfR, out _);
+            float clearance = EnemyRespawnRules.ClearanceForRadius(selfR);
+            float r2 = clearance * clearance;
             var hp = HeroPos;
             if ((hp.x - x) * (hp.x - x) + (hp.z - z) * (hp.z - z) < r2) return true;
             var pt = _scene.PartnerTransform;
             if (pt != null && (pt.position.x - x) * (pt.position.x - x) + (pt.position.z - z) * (pt.position.z - z) < r2) return true;
+            var ea = _scene.ExtraAllyTransform;
+            if (ea != null && ea.gameObject.activeInHierarchy && (ea.position.x - x) * (ea.position.x - x) + (ea.position.z - z) * (ea.position.z - z) < r2) return true;
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var o = _enemies[i];
                 if (o == null || o == self || o.T == null || !o.T.gameObject.activeInHierarchy) continue;
                 if (o.State == EnemyState.Dead) continue;
                 Vector3 p = o.T.position;
-                if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < r2) return true;
+                GetEnemyBodyCapsule(o, out float otherR, out _);
+                float pairClear = Mathf.Max(clearance, selfR + otherR + 0.25f);
+                if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < pairClear * pairClear) return true;
             }
             if (_boss != null && _boss.T != null && _boss.T.gameObject.activeInHierarchy && !_scene.IsColossoAlreadyDefeated)
             {
                 Vector3 b = _boss.T.position;
-                float br = SpawnClearanceMeters + 2.2f;
+                float br = clearance + 2.2f;
                 if ((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < br * br) return true;
             }
             return false;
@@ -106,7 +110,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Se a casa está ocupada (herói, parceiro, outro monstro ou Boss), procura em anéis ao redor uma
         /// posição livre e ANDÁVEL a partir da casa (sem cruzar célula 0/penhasco). Sem achar, fica na casa
-        /// (a correção de sobreposição empurra para fora). Sem alocação: sem lista, só 3 anéis × 8 ângulos.</summary>
+        /// (SnapSpawnToGround garante busca ampla e desvio de colisores). Sem alocação: sem lista, 4 anéis × 8 ângulos.</summary>
         private bool IsSpawnBlockedBySolid(WorldEnemy e, float x, float z)
         {
             if (e == null) return false;
@@ -125,10 +129,12 @@ namespace PlanetDiscover.Presentation
         private void FindFreeSpawnSpot(WorldEnemy e, PlanetDiscover.Core.Navigation.WalkGridNavGraph nav, ref float x, ref float z)
         {
             if (!SpawnSpotOccupied(e, x, z) && !IsSpawnBlockedBySolid(e, x, z)) return;
+            GetEnemyBodyCapsule(e, out float selfR, out _);
+            float baseRad = Mathf.Max(0.9f, selfR * 0.65f);
             float hx = x, hz = z;
-            for (int ring = 1; ring <= 3; ring++)
+            for (int ring = 1; ring <= 4; ring++)
             {
-                float rad = 0.9f + ring * 0.8f;
+                float rad = baseRad + ring * 0.85f;
                 for (int k = 0; k < 8; k++)
                 {
                     float a = (k + ring * 0.5f) * (Mathf.PI * 2f / 8f);
@@ -172,16 +178,13 @@ namespace PlanetDiscover.Presentation
 
             e.T.gameObject.SetActive(true);
             if (e.HomeYawSet) e.T.rotation = Quaternion.Euler(0f, e.HomeYaw, 0f);
-            if (IsSpawnBlockedBySolid(e, x, z))
-            {
-                GetEnemyBodyCapsule(e, out float bodyR, out float bodyH);
-                float gridY = nav != null && nav.WorldToCell(x, z, out int rx, out int ry) ? nav.CellWorldY(rx, ry) : e.GroundY;
-                float sampleGy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(x, gridY, z), gridY, e.T, _scene != null ? _scene.HeroTransform : null, 0.6f);
-                e.T.position = new Vector3(x, sampleGy + e.FootOffsetY, z);
-                SnapSpawnToGround(e, e.T, bodyR, bodyH, updateHome: false);
-                x = e.T.position.x;
-                z = e.T.position.z;
-            }
+            GetEnemyBodyCapsule(e, out float bodyR, out float bodyH);
+            float gridY = nav != null && nav.WorldToCell(x, z, out int rx, out int ry) ? nav.CellWorldY(rx, ry) : e.GroundY;
+            float sampleGy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(x, gridY, z), gridY, e.T, _scene != null ? _scene.HeroTransform : null, 0.6f);
+            e.T.position = new Vector3(x, sampleGy + e.FootOffsetY, z);
+            SnapSpawnToGround(e, e.T, bodyR, bodyH, updateHome: false);
+            x = e.T.position.x;
+            z = e.T.position.z;
             SetEnemyGroundPos(e, x, z);
 
             ClearEnemyMapStatus(e);   // antes de tudo: devolve a velocidade-base se morreu com Slow/Stop
@@ -210,6 +213,7 @@ namespace PlanetDiscover.Presentation
             e.IdleTimer = 1.5f + (float)(e.Rng != null ? e.Rng.NextDouble() : 0.5) * 3.5f;
             e.Enmity.ResetEnmity(HeroUnitId);
             e.Enmity.ResetEnmity(PartnerUnitId);
+            e.Enmity.ResetEnmity(ExtraAllyThreatId);
             if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
             e.Anim?.ResetAlive(true); // aparece já de pé (sem "levantar" do corpo deitado)
             e.Crab?.ResetAlive();

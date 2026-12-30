@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -28,6 +29,13 @@ namespace PlanetDiscover.Presentation.Environment
         public const string MistShaderName = "PlanetDiscover/Environment/CavernVolumetricMist";
         public const string StandingBrazierResourcePath = "Models/EnvironmentKit/Phase1/int_standing_brazier_fire";
 
+        public const float SconceCombatSocketClearanceMeters = 6.0f;
+        public const float SconceGameplaySocketClearanceMeters = 3.2f;
+        public const float SconceSolidPropClearanceMeters = 1.8f;
+        public const float SconceEnclosureWallClearanceMeters = 0.48f;
+        public const float SconceInterSpacingMeters = 4.0f;
+        public const float SconceMarginHalfExtentMeters = 0.45f;
+
         private static readonly int PropColor = Shader.PropertyToID("_Color");
         private static readonly int PropSecondaryColor = Shader.PropertyToID("_SecondaryColor");
         private static readonly int PropIntensity = Shader.PropertyToID("_Intensity");
@@ -44,6 +52,7 @@ namespace PlanetDiscover.Presentation.Environment
         private static Texture2D s_softGlowParticleTex;
         private static GameObject s_brazierPrefab;
         private static bool s_brazierLoadAttempted;
+        private static readonly Collider[] s_sconceOverlapBuf = new Collider[96];
 
         private struct AnimatedSconce
         {
@@ -182,6 +191,554 @@ namespace PlanetDiscover.Presentation.Environment
             return found;
         }
 
+        private sealed class SconcePlacementContext
+        {
+            public struct PropObb
+            {
+                public float Wx;
+                public float Wz;
+                public float HalfX;
+                public float HalfZ;
+                public float YawDeg;
+            }
+
+            public bool IsCenarioB;
+            public KharDunCenarioBGridData GridB;
+            public KharDunCenarioCGridData GridC;
+            public Vector3 BoundsMin;
+            public Vector3 BoundsMax;
+            public bool HasValidBounds;
+            public readonly List<Vector2> CombatAndCheckpointSockets = new List<Vector2>(96);
+            public readonly List<Vector2> OtherSockets = new List<Vector2>(24);
+            public readonly List<PropObb> CatalogPropObbs = new List<PropObb>(192);
+            public readonly List<Vector2> PoolCentersXZ = new List<Vector2>(24);
+            public readonly List<Vector2> PlacedSconcesXZ = new List<Vector2>(16);
+        }
+
+        private static SconcePlacementContext BuildSconcePlacementContext(
+            Transform vfxRoot,
+            bool isCenarioB,
+            IReadOnlyList<Vector3> waterPoolCenters,
+            Vector3 boundsMin,
+            Vector3 boundsMax)
+        {
+            var ctx = new SconcePlacementContext
+            {
+                IsCenarioB = isCenarioB,
+                BoundsMin = boundsMin,
+                BoundsMax = boundsMax,
+                HasValidBounds = boundsMax.x > boundsMin.x + 4f && boundsMax.z > boundsMin.z + 4f
+            };
+
+            if (waterPoolCenters != null)
+            {
+                for (int i = 0; i < waterPoolCenters.Count; i++)
+                    ctx.PoolCentersXZ.Add(new Vector2(waterPoolCenters[i].x, waterPoolCenters[i].z));
+            }
+
+            bool looksLikeCenarioC = !isCenarioB && (boundsMin.x < -100f || (boundsMax.x - boundsMin.x) > 150f);
+            bool looksLikeCenarioB = isCenarioB && boundsMin.x >= -10f && boundsMax.x <= 90f;
+
+            if (looksLikeCenarioC)
+            {
+                var gridC = KharDunCenarioCGridData.Build();
+                ctx.GridC = gridC;
+                for (int i = 0; i < gridC.Sockets.Count; i++)
+                {
+                    var s = gridC.Sockets[i];
+                    if (s == null) continue;
+                    var pos = new Vector2(
+                        KharDunCenarioCGridData.GridToWorldX(s.GridX),
+                        KharDunCenarioCGridData.GridToWorldZ(s.GridY));
+                    bool isCombatOrCheckpoint =
+                        s.Category == KharDunCenarioCSocketCategory.EncounterEnemy
+                        || s.Category == KharDunCenarioCSocketCategory.MiniBoss
+                        || s.Category == KharDunCenarioCSocketCategory.FinalBoss
+                        || s.Category == KharDunCenarioCSocketCategory.Checkpoint;
+                    AddUniqueSocketXZ(isCombatOrCheckpoint ? ctx.CombatAndCheckpointSockets : ctx.OtherSockets, pos);
+                }
+
+                var props = KharDunCenarioCEpicDressingCatalog.BuildAllProps();
+                for (int i = 0; i < props.Count; i++)
+                {
+                    var spec = props[i];
+                    if (spec == null || spec.Role == KharDunCenarioCPropRole.FloorInlay) continue;
+                    string effPath = KharDunCenarioCEpicDressingCatalog.ResolveEffectiveResourcePath(spec);
+                    if (KharDunCenarioCEpicDressingCatalog.IsWalkableFloraOrMushroomPath(effPath)
+                        || KharDunCenarioCEpicDressingCatalog.IsWalkableFloraOrMushroomPath(spec.ResourcePath))
+                        continue;
+
+                    KharDunCenarioCEpicDressingCatalog.ComputePropFootprint(spec, out float hx, out float hz, out _);
+                    ctx.CatalogPropObbs.Add(new SconcePlacementContext.PropObb
+                    {
+                        Wx = KharDunCenarioCGridData.GridToWorldX(spec.GridX),
+                        Wz = KharDunCenarioCGridData.GridToWorldZ(spec.GridY),
+                        HalfX = hx,
+                        HalfZ = hz,
+                        YawDeg = spec.YawDegrees
+                    });
+                }
+
+                for (int g = 0; g < KharDunCenarioCGridData.BossArenaGateCount; g++)
+                {
+                    KharDunCenarioCGridData.GetBossArenaGate(g, out int gx0, out int gy0, out _, out int gy1);
+                    KharDunCenarioCEpicDressingCatalog.GetBossGatePylonSpec(
+                        g, out string resPath, out _, out float targetH, out float extraZ);
+                    var pylonSpec = new KharDunCenarioCEpicPropSpec
+                    {
+                        Id = $"BossGate{g}_Pylon",
+                        Role = KharDunCenarioCPropRole.CitadelSentinel,
+                        ResourcePath = resPath,
+                        TargetHeightMeters = targetH
+                    };
+                    KharDunCenarioCEpicDressingCatalog.ComputePropFootprint(pylonSpec, out float phx, out float phz, out _);
+                    float gxW = KharDunCenarioCGridData.GridToWorldX(gx0) + 0.35f;
+                    ctx.CatalogPropObbs.Add(new SconcePlacementContext.PropObb
+                    {
+                        Wx = gxW,
+                        Wz = KharDunCenarioCGridData.GridToWorldZ(gy0) + extraZ,
+                        HalfX = phx,
+                        HalfZ = phz,
+                        YawDeg = 180f
+                    });
+                    ctx.CatalogPropObbs.Add(new SconcePlacementContext.PropObb
+                    {
+                        Wx = gxW,
+                        Wz = KharDunCenarioCGridData.GridToWorldZ(gy1) - extraZ,
+                        HalfX = phx,
+                        HalfZ = phz,
+                        YawDeg = 0f
+                    });
+                }
+            }
+            else if (looksLikeCenarioB)
+            {
+                var gridB = KharDunCenarioBGridData.Build();
+                ctx.GridB = gridB;
+                for (int i = 0; i < gridB.Sockets.Count; i++)
+                {
+                    var s = gridB.Sockets[i];
+                    if (s == null) continue;
+                    var pos = new Vector2(
+                        KharDunCenarioBGridData.GridToWorldX(s.GridX),
+                        KharDunCenarioBGridData.GridToWorldZ(s.GridY));
+                    bool isCriticalSocket =
+                        s.Category == KharDunCenarioBSocketCategory.Checkpoint
+                        || s.Category == KharDunCenarioBSocketCategory.PuzzlePillar
+                        || s.Category == KharDunCenarioBSocketCategory.CrystalPedestal
+                        || s.Category == KharDunCenarioBSocketCategory.CrystalBridge
+                        || s.Category == KharDunCenarioBSocketCategory.InscriptionTablet
+                        || s.Category == KharDunCenarioBSocketCategory.HiddenPortal
+                        || s.Category == KharDunCenarioBSocketCategory.PortalTrigger
+                        || s.Category == KharDunCenarioBSocketCategory.CavernEncounterEnemy
+                        || s.Category == KharDunCenarioBSocketCategory.AmbushStoneMonster;
+                    AddUniqueSocketXZ(isCriticalSocket ? ctx.CombatAndCheckpointSockets : ctx.OtherSockets, pos);
+                }
+            }
+
+            CollectLiveSceneSockets(ctx, GameObject.Find("06_Gameplay_Sockets_And_Triggers")?.transform);
+            CollectLiveSceneSockets(ctx, GameObject.Find("05_Gameplay_Sockets_And_Triggers")?.transform);
+            if (vfxRoot != null)
+                CollectLiveSceneSockets(ctx, vfxRoot.root);
+
+            return ctx;
+        }
+
+        private static void AddUniqueSocketXZ(List<Vector2> list, Vector2 xz)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if ((list[i] - xz).sqrMagnitude < 0.25f * 0.25f)
+                    return;
+            }
+            list.Add(xz);
+        }
+
+        private static void CollectLiveSceneSockets(SconcePlacementContext ctx, Transform root)
+        {
+            if (ctx == null || root == null) return;
+            var children = root.GetComponentsInChildren<Transform>(false);
+            for (int i = 0; i < children.Length; i++)
+            {
+                var tr = children[i];
+                if (tr == null) continue;
+                string n = tr.name;
+                if (string.IsNullOrEmpty(n)) continue;
+                bool isSocket = n.StartsWith("Socket_", StringComparison.Ordinal) || n.StartsWith("Trigger_", StringComparison.Ordinal);
+                if (!isSocket) continue;
+
+                var xz = new Vector2(tr.position.x, tr.position.z);
+                bool isCombatOrCheckpoint =
+                    n.StartsWith("Socket_Encounter_", StringComparison.Ordinal)
+                    || n.StartsWith("Socket_MiniBoss_", StringComparison.Ordinal)
+                    || n.StartsWith("Socket_General_", StringComparison.Ordinal)
+                    || n.StartsWith("Socket_Boss_", StringComparison.Ordinal)
+                    || n.StartsWith("Socket_Checkpoint_", StringComparison.Ordinal)
+                    || n.StartsWith("Socket_PuzzlePillar_", StringComparison.Ordinal)
+                    || n.StartsWith("Socket_CrystalPedestal", StringComparison.Ordinal)
+                    || n.StartsWith("Socket_CrystalBridge", StringComparison.Ordinal)
+                    || n.StartsWith("Trigger_ToCenarioC", StringComparison.Ordinal);
+
+                AddUniqueSocketXZ(isCombatOrCheckpoint ? ctx.CombatAndCheckpointSockets : ctx.OtherSockets, xz);
+            }
+        }
+
+        private static bool IsInsideExcludedOpenArenaCenter(SconcePlacementContext ctx, Vector3 worldPos)
+        {
+            if (ctx == null) return false;
+            if (ctx.GridC != null && KharDunCenarioCGridData.TryWorldToCell(worldPos.x, worldPos.z, out int gx, out int gy))
+            {
+                // Centro aberto da arena do Besouro de Cristal Alfa (elev=2): grid=(25..34, 31..41)
+                if (gx >= 25 && gx <= 34 && gy >= 31 && gy <= 41)
+                    return true;
+                // Miolo aberto da Cidadela do Boss Colosso Subterrâneo
+                if (gx >= 6 && gx <= 16 && gy >= 25 && gy <= 46)
+                    return true;
+                // Portões de acesso da Cidadela
+                if (KharDunCenarioCGridData.IsAnyBossArenaGateTile(gx, gy))
+                    return true;
+            }
+            if (ctx.GridB != null)
+            {
+                int bx = Mathf.FloorToInt(worldPos.x / KharDunCenarioBGridData.TileSizeMeters);
+                int by = (KharDunCenarioBGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioBGridData.TileSizeMeters);
+                if (bx >= 0 && bx < KharDunCenarioBGridData.Width && by >= 0 && by < KharDunCenarioBGridData.Height)
+                {
+                    var kind = ctx.GridB.Kinds[bx, by];
+                    if (kind == KharDunCenarioBTileKind.TabletPlaza
+                        || kind == KharDunCenarioBTileKind.CrystalBridge
+                        || kind == KharDunCenarioBTileKind.EntryStairs
+                        || kind == KharDunCenarioBTileKind.PortalAlcove)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool IsEnclosureWallCollider(Collider col)
+        {
+            if (col == null) return false;
+            string n = col.gameObject.name;
+            if (n.StartsWith("CavernWallChunkCol_", StringComparison.Ordinal)
+                || n.StartsWith("ObsidianCliffCol_", StringComparison.Ordinal))
+                return true;
+            Transform p = col.transform.parent;
+            while (p != null)
+            {
+                if (string.Equals(p.name, "Enclosure_PhysicalColliders", StringComparison.Ordinal))
+                    return true;
+                p = p.parent;
+            }
+            return false;
+        }
+
+        private static bool HasPhysicsPropAndWallClearance(Transform vfxSelfRoot, Vector3 worldCand, float worldFloorY)
+        {
+            int mask = CharacterCollisionSweep.ObstacleLayerMask;
+            Vector3 boxCenter = new Vector3(worldCand.x, worldFloorY + 1.35f, worldCand.z);
+            Vector3 boxHalf = new Vector3(SconceSolidPropClearanceMeters + 0.05f, 0.90f, SconceSolidPropClearanceMeters + 0.05f);
+            int hits = Physics.OverlapBoxNonAlloc(boxCenter, boxHalf, s_sconceOverlapBuf, Quaternion.identity, mask, QueryTriggerInteraction.Ignore);
+            bool hasNearbyEnclosureWall = false;
+
+            for (int i = 0; i < hits; i++)
+            {
+                Collider col = s_sconceOverlapBuf[i];
+                if (col == null || !col.enabled || col.isTrigger) continue;
+                if (vfxSelfRoot != null && col.transform.IsChildOf(vfxSelfRoot)) continue;
+                if (SolidWorldPropColliders.IsWalkableGroundCollider(col)) continue;
+                if (col.gameObject.name.IndexOf("WalkableBridgeDeck", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (col.bounds.max.y <= worldFloorY + 0.50f) continue;
+
+                if (IsEnclosureWallCollider(col))
+                {
+                    hasNearbyEnclosureWall = true;
+                    continue;
+                }
+
+                if (col is MeshCollider mc && !mc.convex)
+                {
+                    Vector3 rayOrigin = new Vector3(worldCand.x, worldFloorY + 0.95f, worldCand.z);
+                    if (col.bounds.Contains(rayOrigin))
+                    {
+                        float probeSpan = 0.45f;
+                        if (col.Raycast(new Ray(rayOrigin, Vector3.down), out _, 1.5f)
+                            && col.Raycast(new Ray(rayOrigin + Vector3.up * probeSpan, Vector3.down), out _, 1.5f))
+                            return false;
+                    }
+                    for (int a = 0; a < 12; a++)
+                    {
+                        float rad = a * (Mathf.PI * 2f / 12f);
+                        Vector3 dir = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
+                        if (col.Raycast(new Ray(rayOrigin, dir), out _, SconceSolidPropClearanceMeters))
+                            return false;
+                    }
+                }
+                else
+                {
+                    float py = Mathf.Clamp(worldFloorY + 1.0f, col.bounds.min.y, col.bounds.max.y);
+                    Vector3 cp = col.ClosestPoint(new Vector3(worldCand.x, py, worldCand.z));
+                    float dXZ = Vector2.Distance(new Vector2(worldCand.x, worldCand.z), new Vector2(cp.x, cp.z));
+                    if (dXZ < SconceSolidPropClearanceMeters)
+                        return false;
+                }
+            }
+
+            if (hasNearbyEnclosureWall)
+            {
+                Vector3 capBot = new Vector3(worldCand.x, worldFloorY + 0.95f, worldCand.z);
+                Vector3 capTop = new Vector3(worldCand.x, worldFloorY + 1.65f, worldCand.z);
+                int wallHits = Physics.OverlapCapsuleNonAlloc(
+                    capBot, capTop, SconceEnclosureWallClearanceMeters, s_sconceOverlapBuf, mask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < wallHits; i++)
+                {
+                    Collider col = s_sconceOverlapBuf[i];
+                    if (col == null || !col.enabled || col.isTrigger) continue;
+                    if (IsEnclosureWallCollider(col))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsCandidateSafeForSconce(
+            SconcePlacementContext ctx,
+            Transform vfxSelfRoot,
+            Transform sconceRoot,
+            Vector3 candLocal,
+            Vector3 poolCenterLocal,
+            float minCurrentPoolDist,
+            float minOtherPoolDist,
+            float minSconceSpacing,
+            Func<Vector3, bool> isWalkableGround,
+            out float resolvedLocalY)
+        {
+            resolvedLocalY = candLocal.y;
+            Vector3 worldCand = sconceRoot != null ? sconceRoot.TransformPoint(candLocal) : candLocal;
+
+            if (ctx.HasValidBounds)
+            {
+                if (candLocal.x < ctx.BoundsMin.x + 1.6f || candLocal.x > ctx.BoundsMax.x - 1.6f
+                    || candLocal.z < ctx.BoundsMin.z + 1.6f || candLocal.z > ctx.BoundsMax.z - 1.6f)
+                    return false;
+            }
+
+            if (isWalkableGround != null && !isWalkableGround(candLocal))
+                return false;
+
+            if (IsInsideExcludedOpenArenaCenter(ctx, worldCand))
+                return false;
+
+            float currentPoolDist = Vector2.Distance(new Vector2(candLocal.x, candLocal.z), new Vector2(poolCenterLocal.x, poolCenterLocal.z));
+            if (currentPoolDist < minCurrentPoolDist)
+                return false;
+
+            var candXZ = new Vector2(worldCand.x, worldCand.z);
+            float otherPoolSq = minOtherPoolDist * minOtherPoolDist;
+            for (int i = 0; i < ctx.PoolCentersXZ.Count; i++)
+            {
+                if ((ctx.PoolCentersXZ[i] - candXZ).sqrMagnitude < otherPoolSq)
+                    return false;
+            }
+
+            float sconceSpacingSq = minSconceSpacing * minSconceSpacing;
+            for (int i = 0; i < ctx.PlacedSconcesXZ.Count; i++)
+            {
+                if ((ctx.PlacedSconcesXZ[i] - candXZ).sqrMagnitude < sconceSpacingSq)
+                    return false;
+            }
+
+            float combatSq = SconceCombatSocketClearanceMeters * SconceCombatSocketClearanceMeters;
+            for (int i = 0; i < ctx.CombatAndCheckpointSockets.Count; i++)
+            {
+                if ((ctx.CombatAndCheckpointSockets[i] - candXZ).sqrMagnitude < combatSq)
+                    return false;
+            }
+
+            float otherSockSq = SconceGameplaySocketClearanceMeters * SconceGameplaySocketClearanceMeters;
+            for (int i = 0; i < ctx.OtherSockets.Count; i++)
+            {
+                if ((ctx.OtherSockets[i] - candXZ).sqrMagnitude < otherSockSq)
+                    return false;
+            }
+
+            for (int i = 0; i < ctx.CatalogPropObbs.Count; i++)
+            {
+                var obb = ctx.CatalogPropObbs[i];
+                float gap = KharDunCenarioCEpicDressingCatalog.ComputeHorizontalObbGapMeters(
+                    worldCand.x, worldCand.z, SconceMarginHalfExtentMeters, SconceMarginHalfExtentMeters, 0f,
+                    obb.Wx, obb.Wz, obb.HalfX, obb.HalfZ, obb.YawDeg);
+                if (gap < SconceSolidPropClearanceMeters)
+                    return false;
+            }
+
+            float gridFallbackY = candLocal.y;
+            if (ctx.GridC != null && KharDunCenarioCGridData.TryWorldToCell(worldCand.x, worldCand.z, out int gx, out int gy))
+                gridFallbackY = ctx.GridC.GetWorldYAt(gx, gy);
+            else if (ctx.GridB != null)
+            {
+                int bx = Mathf.Clamp(Mathf.FloorToInt(worldCand.x / KharDunCenarioBGridData.TileSizeMeters), 0, KharDunCenarioBGridData.Width - 1);
+                int by = Mathf.Clamp((KharDunCenarioBGridData.Height - 1) - Mathf.FloorToInt(worldCand.z / KharDunCenarioBGridData.TileSizeMeters), 0, KharDunCenarioBGridData.Height - 1);
+                gridFallbackY = ctx.GridB.GetWorldYAt(bx, by);
+            }
+
+            resolvedLocalY = ProbeWalkableFloorY(sconceRoot, candLocal, gridFallbackY);
+            Vector3 worldFloorProbe = sconceRoot != null
+                ? sconceRoot.TransformPoint(new Vector3(candLocal.x, resolvedLocalY, candLocal.z))
+                : new Vector3(worldCand.x, resolvedLocalY, worldCand.z);
+
+            if (!HasPhysicsPropAndWallClearance(vfxSelfRoot, worldFloorProbe, worldFloorProbe.y))
+                return false;
+
+            return true;
+        }
+
+        private static float ScoreMarginCornerCandidate(
+            SconcePlacementContext ctx,
+            Vector3 candLocal,
+            Vector3 poolCenterLocal,
+            Vector3 rawLocal,
+            float step,
+            Func<Vector3, bool> isWalkableGround)
+        {
+            int cardinalWalls = 0;
+            int diagWalls = 0;
+
+            if (isWalkableGround != null)
+            {
+                if (!isWalkableGround(new Vector3(candLocal.x - step, candLocal.y, candLocal.z))) cardinalWalls++;
+                if (!isWalkableGround(new Vector3(candLocal.x + step, candLocal.y, candLocal.z))) cardinalWalls++;
+                if (!isWalkableGround(new Vector3(candLocal.x, candLocal.y, candLocal.z - step))) cardinalWalls++;
+                if (!isWalkableGround(new Vector3(candLocal.x, candLocal.y, candLocal.z + step))) cardinalWalls++;
+
+                if (!isWalkableGround(new Vector3(candLocal.x - step, candLocal.y, candLocal.z - step))) diagWalls++;
+                if (!isWalkableGround(new Vector3(candLocal.x + step, candLocal.y, candLocal.z - step))) diagWalls++;
+                if (!isWalkableGround(new Vector3(candLocal.x - step, candLocal.y, candLocal.z + step))) diagWalls++;
+                if (!isWalkableGround(new Vector3(candLocal.x + step, candLocal.y, candLocal.z + step))) diagWalls++;
+            }
+            else if (ctx.GridC != null && KharDunCenarioCGridData.TryWorldToCell(candLocal.x, candLocal.z, out int cgx, out int cgy))
+            {
+                if (!ctx.GridC.InBounds(cgx - 1, cgy) || !ctx.GridC.Walkable[cgx - 1, cgy]) cardinalWalls++;
+                if (!ctx.GridC.InBounds(cgx + 1, cgy) || !ctx.GridC.Walkable[cgx + 1, cgy]) cardinalWalls++;
+                if (!ctx.GridC.InBounds(cgx, cgy - 1) || !ctx.GridC.Walkable[cgx, cgy - 1]) cardinalWalls++;
+                if (!ctx.GridC.InBounds(cgx, cgy + 1) || !ctx.GridC.Walkable[cgx, cgy + 1]) cardinalWalls++;
+                if (!ctx.GridC.InBounds(cgx - 1, cgy - 1) || !ctx.GridC.Walkable[cgx - 1, cgy - 1]) diagWalls++;
+                if (!ctx.GridC.InBounds(cgx + 1, cgy - 1) || !ctx.GridC.Walkable[cgx + 1, cgy - 1]) diagWalls++;
+                if (!ctx.GridC.InBounds(cgx - 1, cgy + 1) || !ctx.GridC.Walkable[cgx - 1, cgy + 1]) diagWalls++;
+                if (!ctx.GridC.InBounds(cgx + 1, cgy + 1) || !ctx.GridC.Walkable[cgx + 1, cgy + 1]) diagWalls++;
+            }
+            else if (ctx.GridB != null)
+            {
+                int bx = Mathf.FloorToInt(candLocal.x / KharDunCenarioBGridData.TileSizeMeters);
+                int by = (KharDunCenarioBGridData.Height - 1) - Mathf.FloorToInt(candLocal.z / KharDunCenarioBGridData.TileSizeMeters);
+                if (bx > 0 && by >= 0 && by < KharDunCenarioBGridData.Height && !ctx.GridB.WalkableBase[bx - 1, by]) cardinalWalls++;
+                if (bx + 1 < KharDunCenarioBGridData.Width && by >= 0 && by < KharDunCenarioBGridData.Height && !ctx.GridB.WalkableBase[bx + 1, by]) cardinalWalls++;
+                if (by > 0 && bx >= 0 && bx < KharDunCenarioBGridData.Width && !ctx.GridB.WalkableBase[bx, by - 1]) cardinalWalls++;
+                if (by + 1 < KharDunCenarioBGridData.Height && bx >= 0 && bx < KharDunCenarioBGridData.Width && !ctx.GridB.WalkableBase[bx, by + 1]) cardinalWalls++;
+            }
+
+            float dryBonus = 0f;
+            if (ctx.GridC != null && KharDunCenarioCGridData.TryWorldToCell(candLocal.x, candLocal.z, out int gx, out int gy))
+                dryBonus = ctx.GridC.ElevationSteps[gx, gy] >= 1 ? 5.5f : 0f;
+
+            float poolDist = Vector2.Distance(new Vector2(candLocal.x, candLocal.z), new Vector2(poolCenterLocal.x, poolCenterLocal.z));
+            float rawDist = Vector2.Distance(new Vector2(candLocal.x, candLocal.z), new Vector2(rawLocal.x, rawLocal.z));
+            float marginBonus = cardinalWalls >= 2 ? 9.5f : (cardinalWalls == 1 ? 8.0f : (diagWalls > 0 ? 4.0f : 0f));
+
+            return poolDist * 0.65f + rawDist * 0.35f - marginBonus - dryBonus;
+        }
+
+        private bool TrySnapSconceToSafeMargin(
+            SconcePlacementContext ctx,
+            Transform sconceRoot,
+            Vector3 poolCenterLocal,
+            Vector3 preferredOffset,
+            float tileSize,
+            Func<Vector3, bool> isWalkableGround,
+            out Vector3 snappedPos)
+        {
+            float step = Mathf.Max(0.8f, tileSize);
+            Vector3 rawLocal = poolCenterLocal + preferredOffset;
+            float primaryPoolMin = ctx.IsCenarioB ? 3.2f : 5.0f;
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int maxRing = pass == 0 ? 10 : 14;
+                float minCurrentPool = pass == 0 ? primaryPoolMin : 2.6f;
+                float minOtherPool = pass == 0 ? (ctx.IsCenarioB ? 3.0f : 4.0f) : 2.6f;
+                float minSconceSpacing = pass == 0 ? SconceInterSpacingMeters : 2.6f;
+
+                bool found = false;
+                float bestScore = float.MaxValue;
+                Vector3 best = rawLocal;
+                var visitedTiles = (ctx.GridC != null || ctx.GridB != null) ? new HashSet<int>() : null;
+
+                void EvaluateCandidate(Vector3 cand)
+                {
+                    if (visitedTiles != null)
+                    {
+                        if (ctx.GridC != null && KharDunCenarioCGridData.TryWorldToCell(cand.x, cand.z, out int cgx, out int cgy))
+                        {
+                            int key = (cgx << 12) | cgy;
+                            if (!visitedTiles.Add(key)) return;
+                            cand.x = KharDunCenarioCGridData.GridToWorldX(cgx);
+                            cand.z = KharDunCenarioCGridData.GridToWorldZ(cgy);
+                        }
+                        else if (ctx.GridB != null)
+                        {
+                            int bx = Mathf.FloorToInt(cand.x / KharDunCenarioBGridData.TileSizeMeters);
+                            int by = (KharDunCenarioBGridData.Height - 1) - Mathf.FloorToInt(cand.z / KharDunCenarioBGridData.TileSizeMeters);
+                            if (bx >= 0 && bx < KharDunCenarioBGridData.Width && by >= 0 && by < KharDunCenarioBGridData.Height)
+                            {
+                                int key = (bx << 12) | by;
+                                if (!visitedTiles.Add(key)) return;
+                                cand.x = KharDunCenarioBGridData.GridToWorldX(bx);
+                                cand.z = KharDunCenarioBGridData.GridToWorldZ(by);
+                            }
+                        }
+                    }
+
+                    if (!IsCandidateSafeForSconce(
+                            ctx, transform, sconceRoot, cand, poolCenterLocal,
+                            minCurrentPool, minOtherPool, minSconceSpacing,
+                            isWalkableGround, out float resolvedY))
+                        return;
+
+                    cand.y = resolvedY;
+                    float score = ScoreMarginCornerCandidate(ctx, cand, poolCenterLocal, rawLocal, step, isWalkableGround);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        best = cand;
+                        found = true;
+                    }
+                }
+
+                EvaluateCandidate(rawLocal);
+
+                for (int ring = 1; ring <= maxRing; ring++)
+                {
+                    for (int dx = -ring; dx <= ring; dx++)
+                    for (int dz = -ring; dz <= ring; dz++)
+                    {
+                        if (Mathf.Abs(dx) != ring && Mathf.Abs(dz) != ring) continue;
+                        EvaluateCandidate(new Vector3(poolCenterLocal.x + dx * step, poolCenterLocal.y, poolCenterLocal.z + dz * step));
+                    }
+                }
+
+                if (found)
+                {
+                    snappedPos = best;
+                    return true;
+                }
+            }
+
+            snappedPos = rawLocal;
+            return false;
+        }
+
         private void BuildKharDunCavernAtmosphere(
             bool isCenarioB,
             IReadOnlyList<Vector3> waterPoolCenters,
@@ -197,6 +754,7 @@ namespace PlanetDiscover.Presentation.Environment
             var mistRoot = CreateChild("Cavern_VolumetricMistBlankets");
             var sconceRoot = CreateChild("Cavern_WarmTorchSconces");
             var fxRoot = CreateChild("Cavern_FirefliesAndSpores");
+            var sconceCtx = BuildSconcePlacementContext(transform, isCenarioB, waterPoolCenters, boundsMin, boundsMax);
 
             // Paletas inspiradas no contraste 3-tons: feixe dourado-esmeralda + névoa verde/violeta + tochas âmbar
             Color emeraldMistCore = new Color(0.18f, 0.86f, 0.54f, 0.42f);
@@ -263,12 +821,14 @@ namespace PlanetDiscover.Presentation.Environment
                     spawnedRayHits.Add((hitLocal, effectiveOffset, primary, secondary));
                 }
 
-                // Braseiro / tocha quente na margem ANDÁVEL da poça para contraste chiaroscuro quente × frio
+                // Braseiro / tocha quente na margem ANDÁVEL externa da poça (fora de arenas/sockets e >=1.8m de props/arcos)
                 if (SconceCount < maxSconces && (isCenarioB ? (i < 6) : (i % 2 == 1 || isBossWestZone)))
                 {
                     float sideX = (i % 2 == 0) ? -4.8f : 4.8f;
                     float sideZ = (i % 3 == 0) ? 4.2f : -4.0f;
-                    if (!TrySnapSconceToWalkableTile(
+                    if (!TrySnapSconceToSafeMargin(
+                            sconceCtx,
+                            sconceRoot,
                             pool,
                             new Vector3(sideX, -0.02f, sideZ),
                             1.6f,
@@ -277,7 +837,11 @@ namespace PlanetDiscover.Presentation.Environment
                     {
                         continue;
                     }
-                    sconcePos.y = ProbeWalkableFloorY(sconceRoot, sconcePos, sconcePos.y);
+                    Vector3 worldSconce = sconceRoot != null ? sconceRoot.TransformPoint(sconcePos) : sconcePos;
+                    sconceCtx.PlacedSconcesXZ.Add(new Vector2(worldSconce.x, worldSconce.z));
+                    float poolShift = Vector2.Distance(new Vector2(sconcePos.x, sconcePos.z), new Vector2(pool.x, pool.z));
+                    float baseRange = isCenarioB ? 10.5f : 13.5f;
+                    float effectiveRange = baseRange + Mathf.Clamp(poolShift - 6.5f, 0f, 5.0f);
                     SpawnTorchSconce(
                         sconceRoot,
                         $"CavernTorchSconce_{SconceCount}",
@@ -285,7 +849,7 @@ namespace PlanetDiscover.Presentation.Environment
                         scale: 1.05f,
                         addPointLight: !lowSpec || SconceCount < 4,
                         lightIntensity: isBossWestZone ? 14.5f : (isCenarioB ? 6.5f : 12.5f),
-                        lightRange: isCenarioB ? 10.5f : 13.5f,
+                        lightRange: effectiveRange,
                         useKharDunLightBudget: true,
                         seed: i * 9.1f + 3.4f);
                 }

@@ -715,6 +715,10 @@ namespace PlanetDiscover.Presentation
                 var pt = _scene.PartnerTransform;
                 var partner = PartnerUnit;
                 if (pt != null && partner != null && !partner.IsDowned && partner.CurrentHp > 0) partyD = Mathf.Min(partyD, FlatDist(p, pt.position));
+                var extraTf = _scene.ExtraAllyTransform;
+                var extraU = _scene.ExtraAllyUnit;
+                if (extraTf != null && extraTf.gameObject.activeInHierarchy && extraU != null && !extraU.IsDowned && extraU.CurrentHp > 0)
+                    partyD = Mathf.Min(partyD, FlatDist(p, extraTf.position));
                 if (partyD <= monsterD) return false; // o mais próximo é do grupo: IA normal ataca
             }
             if (mc.Target == null)
@@ -726,10 +730,28 @@ namespace PlanetDiscover.Presentation
             }
 
             Vector3 tp = EnemyPos(mc.Target);
-            if (FlatDist(p, tp) > e.AttackRange)
+            Vector3 selfGround = GroundAt(e);
+            Vector3 targetGround = GroundAt(mc.Target);
+            bool hasLos = Mathf.Abs(selfGround.y - targetGround.y) <= 3.5f
+                && HasClearAttackLineOfSightForTarget(selfGround, mc.Target, e.T);
+            if (FlatDist(p, tp) > e.AttackRange || !hasLos)
             {
                 e.State = EnemyState.Chase;
-                FollowPath(e, tp, e.MoveSpeed, e.AttackRange * 0.85f, dt);
+                Vector3 chaseGoal = tp;
+                float stopDist = e.AttackRange * 0.85f;
+                if (!hasLos)
+                {
+                    if (FlatDist(p, tp) <= e.AttackRange + 2.2f)
+                    {
+                        chaseGoal = ComputeVantageGoalWhenBlocked(e, tp, out float vantageStop);
+                        stopDist = vantageStop;
+                    }
+                    else
+                    {
+                        stopDist = Mathf.Min(0.75f, e.AttackRange * 0.55f);
+                    }
+                }
+                FollowPath(e, chaseGoal, e.MoveSpeed, stopDist, dt);
                 return true;
             }
             e.State = EnemyState.Attack;
@@ -767,6 +789,7 @@ namespace PlanetDiscover.Presentation
             var t = mc.Target;
             if (t == null || !IsAlive(t) || e.T == null || !IsAlive(e)) return;
             if (FlatDist(e.T.position, EnemyPos(t)) > e.AttackRange + EnemyDodgeExtraMeters) return;
+            if (!HasClearAttackLineOfSightForTarget(GroundAt(e), t, e.T)) return;
             if (EnemyStrikeMissedByBlind(e)) return;
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, t.Level, e.Atk, t.Def, false, 1f);
             if (!TryApplyJackpotEnemyDamage(t, dmg)) t.Hp = Mathf.Max(0, t.Hp - dmg);

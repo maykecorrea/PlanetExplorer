@@ -472,7 +472,10 @@ namespace PlanetDiscover.Presentation
                 return false;
             }
 
-            bool targetInSafeArea = SafeAreaBlocksDamage(targetPartner);
+            Transform targetTransform = ResolveMonsterSkillTargetTransform(targetPos, targetPartner, out bool targetIsExtraAlly);
+            bool targetInSafeArea = targetIsExtraAlly
+                ? (_safeAreaEnabled && SafeAreaRules.BlocksIncomingDamage(IsInSafeArea(targetPos)))
+                : SafeAreaBlocksDamage(targetPartner);
 
             // 1. Se já está conjurando uma das 3 habilidades exclusivas, avança telégrafo e dispara no fim
             if (e.MiniBossCastingSkillIndex >= 0)
@@ -516,9 +519,6 @@ namespace PlanetDiscover.Presentation
             if (e.AttackImpactTimer >= 0f || e.MiniBossDefendTimer > 0f)
                 return false;
 
-            if (targetInSafeArea || Mathf.Abs(e.T.position.y - targetPos.y) > MiniBossMaxAttackYDeltaMeters)
-                return false;
-
             // 2. Seleciona próxima habilidade pronta (regra justa: máx. 1 telégrafo ofensivo simultâneo)
             int nextIdx = StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
                 e.MiniBossSpecies,
@@ -530,10 +530,24 @@ namespace PlanetDiscover.Presentation
 
             if (nextIdx >= 0)
             {
-                Transform targetTransform = _scene != null ? (targetPartner ? _scene.PartnerTransform : _scene.HeroTransform) : null;
-                bool hasClearLos = HasClearAttackLineOfSight(e.T.position, targetPos, e.T, targetTransform);
-                if (!hasClearLos)
-                    return false;
+                var selectedSkill = e.MiniBossSpecies.GetSkill(nextIdx);
+                bool isPureSelfWard = selectedSkill != null
+                    && selectedSkill.GrantsWardPct > 0f
+                    && selectedSkill.DamageMultiplier <= 0f
+                    && IsSelfCenteredMiniBossDelivery(selectedSkill.DeliveryKind);
+
+                if (!isPureSelfWard)
+                {
+                    Vector3 alignedTargetPos = targetIsExtraAlly && _scene != null
+                        ? new Vector3(targetPos.x, targetPos.y - _scene.ExtraAllyFootOffsetY, targetPos.z)
+                        : targetPos;
+                    if (targetInSafeArea || Mathf.Abs(GroundAt(e).y - alignedTargetPos.y) > MiniBossMaxAttackYDeltaMeters)
+                        return false;
+
+                    bool hasClearLos = HasFullBodyLineOfSight(e, GroundAt(e), alignedTargetPos, targetTransform);
+                    if (!hasClearLos)
+                        return false;
+                }
 
                 StartStrategicMiniBossSkillCast(e, nextIdx, targetPos);
                 return true;
@@ -556,7 +570,8 @@ namespace PlanetDiscover.Presentation
             if (e.MiniBossSkillCooldowns != null && slotIndex >= 0 && slotIndex < e.MiniBossSkillCooldowns.Length)
                 e.MiniBossSkillCooldowns[slotIndex] = Mathf.Max(4.0f, skill.CooldownSec);
 
-            Vector3 flatDir = targetPos - e.T.position;
+            Vector3 monsterGround = GroundAt(e);
+            Vector3 flatDir = targetPos - monsterGround;
             flatDir.y = 0f;
             if (flatDir.sqrMagnitude < 0.001f)
             {
@@ -566,7 +581,7 @@ namespace PlanetDiscover.Presentation
             e.MiniBossCastDir = flatDir.sqrMagnitude > 0.001f ? flatDir.normalized : Vector3.forward;
 
             bool isSelfCentered = IsSelfCenteredMiniBossDelivery(skill.DeliveryKind);
-            e.MiniBossCastOrigin = isSelfCentered ? e.T.position : targetPos;
+            e.MiniBossCastOrigin = isSelfCentered ? monsterGround : targetPos;
             e.ShowBarTimer = Mathf.Max(e.ShowBarTimer, e.MiniBossCastDuration + 1.5f);
 
             if (skill.AnimState == PlanetaryMonsterAnimState.Defend)
@@ -612,7 +627,9 @@ namespace PlanetDiscover.Presentation
             Color pri = ParseMiniBossHex(skill.PrimaryHex, e.MiniBossPrimaryColor);
             Color sec = ParseMiniBossHex(skill.SecondaryHex, e.MiniBossSecondaryColor);
             bool isSelfCentered = IsSelfCenteredMiniBossDelivery(skill.DeliveryKind);
-            Vector3 impactOrigin = isSelfCentered ? e.T.position : e.MiniBossCastOrigin;
+            Vector3 monsterGround = GroundAt(e);
+            Vector3 impactOrigin = isSelfCentered ? monsterGround : e.MiniBossCastOrigin;
+            bool checkFromLiveCaster = isSelfCentered || skill.DeliveryKind != PlanetaryMonsterSkillDelivery.HazardZone;
             bool isConeBreath = skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath;
             bool isGroundNova = skill.DeliveryKind == PlanetaryMonsterSkillDelivery.GroundNova;
             bool isWardSkill = skill.GrantsWardPct > 0f || skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion;
@@ -642,7 +659,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    vfxOrigin = GroundAt(e);
+                    vfxOrigin = monsterGround;
                     float vfxTargetY = isSelfCentered
                         ? e.GroundY
                         : SampleMiniBossTelegraphGroundY(e, impactOrigin, impactOrigin.y);
@@ -719,7 +736,7 @@ namespace PlanetDiscover.Presentation
                 && !Hero.IsDowned
                 && Hero.CurrentHp > 0
                 && IsPointInsideMiniBossSkillArea(impactOrigin, castDir, skill, hitRadius, heroPos)
-                && CanMiniBossImpactHitPoint(e, impactOrigin, heroPos, heroTransform, isPartner: false);
+                && CanMiniBossImpactHitPoint(e, impactOrigin, heroPos, heroTransform, isPartner: false, checkFromLiveCaster: checkFromLiveCaster);
 
             ElementType el = ResolveMiniBossSkillElement(e.MiniBossSpecies, skill);
 
@@ -745,8 +762,9 @@ namespace PlanetDiscover.Presentation
             {
                 Transform partnerTransform = _scene.PartnerTransform;
                 Vector3 partnerPos = partnerTransform.position;
-                if (IsPointInsideMiniBossSkillArea(impactOrigin, castDir, skill, hitRadius, partnerPos)
-                    && CanMiniBossImpactHitPoint(e, impactOrigin, partnerPos, partnerTransform, isPartner: true))
+                Vector3 partnerFeet = new Vector3(partnerPos.x, partnerPos.y - _scene.PartnerFootOffsetY, partnerPos.z);
+                if (IsPointInsideMiniBossSkillArea(impactOrigin, castDir, skill, hitRadius, partnerFeet)
+                    && CanMiniBossImpactHitPoint(e, impactOrigin, partnerFeet, partnerTransform, isPartner: true, checkFromLiveCaster: checkFromLiveCaster))
                 {
                     var targetPartnerUnit = PartnerUnit;
                     int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
@@ -768,6 +786,48 @@ namespace PlanetDiscover.Presentation
                         var outcome = WorldMonsterStatusRules.TryInflict(targetPartnerUnit, offer, e.Rng ?? Session?.Rng ?? _fallbackMiniBossRng);
                         if (outcome == WorldMonsterStatusRules.Outcome.Applied || outcome == WorldMonsterStatusRules.Outcome.Refreshed)
                             BindStatusVfx(partnerTransform, targetPartnerUnit);
+                    }
+                }
+            }
+
+            var extraUnit = _scene != null ? _scene.ExtraAllyUnit : null;
+            Transform extraTransform = _scene != null ? _scene.ExtraAllyTransform : null;
+            bool extraTargeted = e.AttackTargetKind == EnemyPriorityTargetKind.ExtraAlly || skill.IsUltimate;
+            if (extraTargeted
+                && extraUnit != null
+                && !ReferenceEquals(extraUnit, Hero)
+                && !ReferenceEquals(extraUnit, PartnerUnit)
+                && !extraUnit.IsDowned
+                && extraUnit.CurrentHp > 0
+                && extraTransform != null
+                && extraTransform.gameObject.activeInHierarchy)
+            {
+                Vector3 extraPos = extraTransform.position;
+                Vector3 extraFeet = new Vector3(extraPos.x, extraPos.y - _scene.ExtraAllyFootOffsetY, extraPos.z);
+                bool extraSafe = _safeAreaEnabled && SafeAreaRules.BlocksIncomingDamage(IsInSafeArea(extraPos));
+                if (!extraSafe
+                    && IsPointInsideMiniBossSkillArea(impactOrigin, castDir, skill, hitRadius, extraFeet)
+                    && CanMiniBossImpactHitPoint(e, impactOrigin, extraFeet, extraTransform, isPartner: false, checkFromLiveCaster: checkFromLiveCaster))
+                {
+                    int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
+                        e.Level,
+                        extraUnit.Level,
+                        Mathf.RoundToInt(e.MiniBossSpecies.SkillPower),
+                        extraUnit.EffectiveDef,
+                        false,
+                        1f,
+                        skill.DamageMultiplier * 0.85f);
+                    _incomingMonsterHit = null;
+                    ApplyDamageToParty(extraUnit, false, raw, e.T.position, hitStop: false, element: el);
+                    if (!InvulnerabilityGuard.IsInvulnerable
+                        && extraUnit != null && !extraUnit.IsDowned && extraUnit.CurrentHp > 0
+                        && skill.StatusEffect != StatusEffectType.None && skill.StatusDurationSec > 0f
+                        && PlanetDiscover.Core.Items.PotionBuffSystem.IsDebuff(skill.StatusEffect))
+                    {
+                        var offer = BuildMiniBossDebuffOffer(skill, el);
+                        var outcome = WorldMonsterStatusRules.TryInflict(extraUnit, offer, e.Rng ?? Session?.Rng ?? _fallbackMiniBossRng);
+                        if (outcome == WorldMonsterStatusRules.Outcome.Applied || outcome == WorldMonsterStatusRules.Outcome.Refreshed)
+                            BindStatusVfx(extraTransform, extraUnit);
                     }
                 }
             }
@@ -1226,13 +1286,24 @@ namespace PlanetDiscover.Presentation
                 : Mathf.Max(4.5f, skill.RangeMeters * 0.65f);
         }
 
-        private bool CanMiniBossImpactHitPoint(WorldEnemy e, Vector3 impactOrigin, Vector3 point, Transform targetTransform, bool isPartner)
+        private bool CanMiniBossImpactHitPoint(
+            WorldEnemy e,
+            Vector3 impactOrigin,
+            Vector3 point,
+            Transform targetTransform,
+            bool isPartner,
+            bool checkFromLiveCaster = false)
         {
             if (SafeAreaBlocksDamage(isPartner))
                 return false;
             if (Mathf.Abs(point.y - impactOrigin.y) > MiniBossMaxAttackYDeltaMeters)
                 return false;
-            return HasClearAttackLineOfSight(impactOrigin, point, e != null ? e.T : null, targetTransform);
+            Vector3 liveOrigin = (checkFromLiveCaster && e != null && e.T != null) ? GroundAt(e) : impactOrigin;
+            if (!HasClearAttackLineOfSight(liveOrigin, point, e != null ? e.T : null, targetTransform))
+                return false;
+            if (checkFromLiveCaster && (liveOrigin - impactOrigin).sqrMagnitude > 0.04f)
+                return HasClearAttackLineOfSight(impactOrigin, point, e != null ? e.T : null, targetTransform);
+            return true;
         }
 
         private float SampleMiniBossTelegraphGroundY(WorldEnemy e, Vector3 worldPos, float fallbackY)

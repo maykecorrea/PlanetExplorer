@@ -329,6 +329,9 @@ namespace PlanetDiscover.Presentation
         public const float SmallClutterMaxFootprint = 0.9f;
         public const float SmallCrystalMaxHeight = 0.8f;
         public const float SmallCrystalMaxFootprint = 0.7f;
+        public const float SolidObstacleMinEffectiveHeightMeters = 1.45f;
+        public const float AnisotropicCapsuleAspectThreshold = 1.35f;
+        public const float AnisotropicBoxInset = 0.90f;
 
         /// <summary>Bounds dos MeshRenderers (não skinned) em metros de mundo.</summary>
         public static Vector3 VisibleWorldSize(GameObject go)
@@ -723,6 +726,7 @@ namespace PlanetDiscover.Presentation
         public static int EnsureOnCategory(GameObject unit, PropCollisionCategory cat)
         {
             if (unit == null || !IsSolidCategory(cat)) return 0;
+            if (IsUnderCenarioCExpansion(unit.transform) || HasManagedChildCollider(unit.transform)) return 0;
             var existing = unit.GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < existing.Length; i++)
                 if (existing[i] != null && !existing[i].isTrigger) return 0; // já tem: idempotente / respeita o autor
@@ -747,9 +751,17 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
                 if (!TryGetLocalMeshBounds(mf, out Bounds lb)) continue;
+                Vector3 ls = mf.transform.lossyScale;
+                if (!IsFinite(ls)) continue;
+                float sY = Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+                float wy = Mathf.Abs(lb.size.y) * sY;
+                float localH = wy > SmallClutterMaxHeight
+                    ? Mathf.Max(lb.size.y, SolidObstacleMinEffectiveHeightMeters / sY)
+                    : lb.size.y;
+                float centerY = ls.y < 0f ? lb.max.y - localH * 0.5f : lb.min.y + localH * 0.5f;
                 var box = mf.gameObject.AddComponent<BoxCollider>();
-                box.center = lb.center;
-                box.size = new Vector3(lb.size.x * shrink, lb.size.y, lb.size.z * shrink);
+                box.center = new Vector3(lb.center.x, centerY, lb.center.z);
+                box.size = new Vector3(lb.size.x * shrink, localH, lb.size.z * shrink);
                 ApplyObstacleLayer(mf.gameObject);
                 added++;
             }
@@ -811,11 +823,13 @@ namespace PlanetDiscover.Presentation
         {
             if (col == null) return false;
             if (col is TerrainCollider) return true;
+            if (IsWalkableBridgeDeckName(col.gameObject.name)) return true;
             int id = Unity67IdCompat.LegacyInstanceId(col);
             if (GroundCache.TryGetValue(id, out bool g)) return g;
             g = false;
             for (Transform t = col.transform; t != null; t = t.parent)
             {
+                if (IsWalkableBridgeDeckName(t.name)) { g = true; break; }
                 if (IsSolidPropName(t.name)) break;
                 var c = CategoryFor(t.name, LargeSize);
                 if (c != PropCollisionCategory.Other) { g = c == PropCollisionCategory.Ground; break; }
@@ -824,6 +838,12 @@ namespace PlanetDiscover.Presentation
             GroundCache[id] = g;
             return g;
         }
+
+        private static bool IsWalkableBridgeDeckName(string name) =>
+            !string.IsNullOrEmpty(name)
+            && (string.Equals(name, "PD_WalkableBridgeDeck", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "WalkableBridgeDeck", StringComparison.OrdinalIgnoreCase)
+                || name.IndexOf("WalkableBridgeDeck", StringComparison.OrdinalIgnoreCase) >= 0);
 
         private static readonly System.Collections.Generic.Dictionary<int, bool> GroundCache = new System.Collections.Generic.Dictionary<int, bool>();
 
@@ -991,26 +1011,44 @@ namespace PlanetDiscover.Presentation
             float sX = Mathf.Clamp(Mathf.Abs(ls.x), 0.01f, 500f);
             float sY = Mathf.Clamp(Mathf.Abs(ls.y), 0.01f, 500f);
             float sZ = Mathf.Clamp(Mathf.Abs(ls.z), 0.01f, 500f);
+            float worldH = wb.size.y > SmallClutterMaxHeight
+                ? Mathf.Max(wb.size.y, SolidObstacleMinEffectiveHeightMeters)
+                : wb.size.y;
 
             if (style == ColliderStyle.Capsule)
             {
-                float sXZ = Mathf.Max(sX, sZ);
-                float avgFoot = (Mathf.Min(wb.size.x, wb.size.z) + Mathf.Max(wb.size.x, wb.size.z)) * 0.5f;
-                float radius = Mathf.Max(0.05f, avgFoot * 0.34f);
-                float height = Mathf.Max(wb.size.y, radius * 2f);
-                child.transform.position = new Vector3(wb.center.x, wb.min.y, wb.center.z);
-                var cap = child.AddComponent<CapsuleCollider>();
-                cap.direction = 1;
-                cap.radius = radius / sXZ;
-                cap.height = height / sY;
-                cap.center = new Vector3(0f, height * 0.5f / sY, 0f);
+                float minXZ = Mathf.Min(wb.size.x, wb.size.z);
+                float maxXZ = Mathf.Max(wb.size.x, wb.size.z);
+                if (maxXZ > minXZ * AnisotropicCapsuleAspectThreshold)
+                {
+                    child.transform.position = new Vector3(wb.center.x, wb.min.y + worldH * 0.5f, wb.center.z);
+                    var anisoBox = child.AddComponent<BoxCollider>();
+                    anisoBox.center = Vector3.zero;
+                    anisoBox.size = new Vector3(
+                        Mathf.Max(1e-5f, wb.size.x * AnisotropicBoxInset) / sX,
+                        worldH / sY,
+                        Mathf.Max(1e-5f, wb.size.z * AnisotropicBoxInset) / sZ);
+                }
+                else
+                {
+                    float sXZ = Mathf.Max(sX, sZ);
+                    float avgFoot = (minXZ + maxXZ) * 0.5f;
+                    float radius = Mathf.Max(0.05f, avgFoot * 0.34f);
+                    float height = Mathf.Max(worldH, radius * 2f);
+                    child.transform.position = new Vector3(wb.center.x, wb.min.y, wb.center.z);
+                    var cap = child.AddComponent<CapsuleCollider>();
+                    cap.direction = 1;
+                    cap.radius = radius / sXZ;
+                    cap.height = height / sY;
+                    cap.center = new Vector3(0f, height * 0.5f / sY, 0f);
+                }
             }
             else
             {
-                child.transform.position = wb.center;
+                child.transform.position = new Vector3(wb.center.x, wb.min.y + worldH * 0.5f, wb.center.z);
                 var box = child.AddComponent<BoxCollider>();
                 box.center = Vector3.zero;
-                box.size = new Vector3(wb.size.x * boxShrink / sX, wb.size.y / sY, wb.size.z * boxShrink / sZ);
+                box.size = new Vector3(wb.size.x * boxShrink / sX, worldH / sY, wb.size.z * boxShrink / sZ);
             }
 
             ApplyObstacleLayer(child);
@@ -1032,13 +1070,45 @@ namespace PlanetDiscover.Presentation
 
             if (!TryGetLocalMeshBounds(mf, out Bounds lb))
                 return false;
+
+            Vector3 ls = mf.transform.lossyScale;
+            if (!IsFinite(ls))
+                return false;
+            float sX = Mathf.Max(1e-4f, Mathf.Abs(ls.x));
+            float sY = Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+            float sZ = Mathf.Max(1e-4f, Mathf.Abs(ls.z));
+            float wx = Mathf.Abs(lb.size.x) * sX;
+            float wy = Mathf.Abs(lb.size.y) * sY;
+            float wz = Mathf.Abs(lb.size.z) * sZ;
+            float localH = wy > SmallClutterMaxHeight
+                ? Mathf.Max(lb.size.y, SolidObstacleMinEffectiveHeightMeters / sY)
+                : lb.size.y;
+            float centerY = ls.y < 0f ? lb.max.y - localH * 0.5f : lb.min.y + localH * 0.5f;
+
             if (style == ColliderStyle.Capsule)
             {
+                float minXZ = Mathf.Min(wx, wz);
+                float maxXZ = Mathf.Max(wx, wz);
+                if (maxXZ > minXZ * AnisotropicCapsuleAspectThreshold)
+                {
+                    var anisoBox = go.AddComponent<BoxCollider>();
+                    anisoBox.center = new Vector3(lb.center.x, centerY, lb.center.z);
+                    anisoBox.size = new Vector3(
+                        Mathf.Max(1e-5f, lb.size.x * AnisotropicBoxInset),
+                        localH,
+                        Mathf.Max(1e-5f, lb.size.z * AnisotropicBoxInset));
+                    ApplyObstacleLayer(go);
+                    return true;
+                }
+
                 float radius = Mathf.Max(0.05f, Mathf.Max(lb.size.x, lb.size.z) * 0.34f);
+                float worldDiameter = radius * Mathf.Max(sX, sZ) * 2f;
+                float capHeight = Mathf.Max(localH, worldDiameter / sY);
+                float capCenterY = ls.y < 0f ? lb.max.y - capHeight * 0.5f : lb.min.y + capHeight * 0.5f;
                 var cap = go.AddComponent<CapsuleCollider>();
                 cap.direction = 1;
-                cap.center = lb.center;
-                cap.height = Mathf.Max(lb.size.y, radius * 2f);
+                cap.center = new Vector3(lb.center.x, capCenterY, lb.center.z);
+                cap.height = capHeight;
                 cap.radius = radius;
                 ApplyObstacleLayer(go);
                 return true;
@@ -1046,8 +1116,8 @@ namespace PlanetDiscover.Presentation
 
             // Box e CompoundPrimitives (nave/destroços): um Box por submalha, nunca MeshCollider não-convexo.
             var box = go.AddComponent<BoxCollider>();
-            box.center = lb.center;
-            box.size = lb.size;
+            box.center = new Vector3(lb.center.x, centerY, lb.center.z);
+            box.size = new Vector3(lb.size.x, localH, lb.size.z);
             ApplyObstacleLayer(go);
             return true;
         }
