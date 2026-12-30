@@ -2,8 +2,8 @@
  * DRIVE BOSSES (12 CHEFES DE DOMINIO) — AAA COMBAT UI-UX (UNITY 6000.7)
  * - Top-Center Ornate Obsidian & Gold Command Plate (860 x 169, clears ZoneBanner top 5..43px)
  * - Portrait + Measured Bezel + Phase Ring + HP/Ghost/65%/30% Pips + Ward Rail
- * - 4 Sleek Horizontal Text/Cooldown Skill Pills (NO square skill thumbnails per user spec #969)
- * - Telegraph Castbar Banner (680 x 176, top 224px) + Rotating Sigil + Announcement Pill
+ * - Up to 6 Sleek Horizontal Text/Cooldown Skill Pills (NO square skill thumbnails, non-clickable)
+ * - Telegraph Castbar Banner (680 x 176, top 224px) + Rotating Sigil + Ult Safe/Danger Directive + Announcement Pill
  * - Active Player Debuff Pills Row (bottom 294px, clears PlayerCastBarHud 222..270px)
  * - Skill Detail Tooltip Strip (neutral obsidian, >= 11px readable typography)
  * Zero forbidden USS properties (no box-shadow, backdrop-filter, filter, gap,
@@ -224,7 +224,7 @@
     transform-origin: 50% 50%;
 }
 
-/* ---- Central Header, HP/Ward Bars & 4-Skill Pill Bay ---- */
+/* ---- Central Header, HP/Ward Bars & 6-Skill Pill Bay (648px inner width) ---- */
 .db-bars-bay {
     position: absolute;
     left: 192px;
@@ -453,14 +453,14 @@
     background-color: #FFD166;
 }
 
-/* ---- 4 Sleek Horizontal Text/Cooldown Skill Pills (NO square icon thumbnails) ---- */
+/* ---- Up to 6 Sleek Horizontal Text/Cooldown Skill Pills (NO square icon thumbnails, non-clickable) ---- */
 .db-skills-row {
     flex-direction: row;
     align-items: stretch;
     justify-content: space-between;
     height: 55px;
-    margin-left: -3px;
-    margin-right: -3px;
+    margin-left: -2px;
+    margin-right: -2px;
     min-width: 0;
 }
 
@@ -471,9 +471,9 @@
     flex-basis: 0;
     min-width: 0;
     height: 55px;
-    margin-left: 3px;
-    margin-right: 3px;
-    padding: 5px 8px 6px 10px;
+    margin-left: 2px;
+    margin-right: 2px;
+    padding: 4px 5px 6px 7px;
     border-radius: 6px;
     background-color: rgba(14, 14, 14, 0.92);
     border-width: 1px;
@@ -494,7 +494,7 @@
 }
 
 .db-skill-slot.is-ready-flash {
-    scale: 1.06 1.06;
+    scale: 1.04 1.04;
     border-color: #FFE99E;
     background-color: rgba(34, 28, 14, 0.96);
     transition-timing-function: ease-out-back;
@@ -507,7 +507,7 @@
 }
 
 .db-skill-slot.is-casting {
-    scale: 1.05 1.05;
+    scale: 1.04 1.04;
     border-width: 2px;
     border-color: #FFD166;
     background-color: rgba(30, 22, 10, 0.96);
@@ -526,7 +526,7 @@
 }
 
 .db-skill-slot.is-ult.is-casting {
-    scale: 1.07 1.07;
+    scale: 1.04 1.04;
     border-width: 2px;
     border-color: #FF5C7A;
     background-color: rgba(42, 12, 18, 0.96);
@@ -597,33 +597,39 @@
 .db-skill-key-tag {
     font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.2px;
     color: #F4DEC0;
     background-color: rgba(26, 26, 26, 0.94);
     border-width: 1px;
     border-color: rgba(212, 174, 96, 0.46);
     border-radius: 3px;
-    padding: 0px 4px;
-    margin: 0px 4px 0px 0px;
+    padding: 0px 3px;
+    margin: 0px 2px 0px 0px;
     flex-shrink: 0;
+}
+
+.db-skill-slot.is-ult .db-skill-key-tag {
+    color: #FFFFFF;
+    background-color: #C42042;
+    border-color: #FFE296;
 }
 
 .db-skill-ult-tag {
     font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.3px;
     color: #FFFFFF;
     background-color: #C42042;
     border-width: 1px;
     border-color: #FFE296;
     border-radius: 3px;
-    padding: 0px 4px;
+    padding: 0px 3px;
     margin: 0px;
     flex-shrink: 0;
 }
 
 .db-skill-cd-text {
-    font-size: 11px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #FFE494;
     white-space: nowrap;
@@ -818,6 +824,90 @@
     min-width: 0;
 }
 
+.db-ult-directive {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(12, 8, 8, 0.96);
+    border-width: 2px;
+    border-color: #FF4D6D;
+    border-radius: 5px;
+    padding: 3px 10px;
+    margin: 0px 0px 3px 0px;
+    transform-origin: 50% 50%;
+    transition-property: border-color, background-color, scale;
+    transition-duration: 0.14s;
+    transition-timing-function: ease-out;
+}
+
+.db-ult-directive.is-safe-pocket {
+    background-color: rgba(10, 14, 10, 0.96);
+    border-color: #2CE8A0;
+}
+
+.db-ult-directive.is-sweep-line {
+    background-color: rgba(22, 12, 6, 0.96);
+    border-color: #FF9E2C;
+}
+
+.db-ult-directive.is-clock-rays {
+    background-color: rgba(24, 8, 12, 0.96);
+    border-color: #FF4D6D;
+}
+
+.db-ult-directive.is-shock-ring {
+    background-color: rgba(24, 10, 6, 0.96);
+    border-color: #FF6B4A;
+}
+
+.db-ult-directive.is-multi-beat {
+    background-color: rgba(22, 8, 10, 0.96);
+    border-color: #FF5C7A;
+}
+
+.db-ult-directive-pip {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: #FF4D6D;
+    margin: 0px 6px;
+    flex-shrink: 0;
+}
+
+.db-ult-directive-label {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #FFFFFF;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    margin: 0px;
+    padding: 0px;
+    text-shadow: 0px 1px 3px rgba(0, 0, 0, 1);
+}
+
+.db-ult-directive.is-safe-pocket .db-ult-directive-label {
+    color: #B8FFE4;
+}
+
+.db-ult-directive.is-sweep-line .db-ult-directive-label {
+    color: #FFE6C0;
+}
+
+.db-ult-directive.is-clock-rays .db-ult-directive-label {
+    color: #FFE4EA;
+}
+
+.db-ult-directive.is-shock-ring .db-ult-directive-label {
+    color: #FFE8DF;
+}
+
+.db-ult-directive.is-multi-beat .db-ult-directive-label {
+    color: #FFFFFF;
+}
+
 .db-banner-hint {
     font-size: 11px;
     -unity-font-style: bold;
@@ -979,7 +1069,7 @@
     background-color: #FF4D6D;
 }
 
-/* ---- Hovered / Active Casting Skill Detail Tooltip Strip (>= 11px crisp neutral obsidian) ---- */
+/* ---- Active Casting Skill Detail Tooltip Strip (>= 11px crisp neutral obsidian) ---- */
 .db-tooltip {
     position: absolute;
     top: 176px;

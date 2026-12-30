@@ -20,7 +20,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// Suite automatizada de auditoria e regras puras (Core EditMode, zero UnityEngine)
     /// para os 60 Monstros Planetarios AAA articulados (Mapas 3 a 9: Ferrum-IX, No-Zero,
     /// Miragem de Vidro, Selva de Vyr, Fenda dos Destrocos, Eclipse Perpetuo e Mar de Nevoa Omega),
-    /// 180 habilidades unicas, 480 clipes FBX, 240 texturas PBR, 255 artes PNG de UI-UX,
+    /// 207 habilidades unicas (51 Normal/Elite x 3 + 9 Apex x 6), 480 clipes FBX, 240 texturas PBR, 255 artes PNG de UI-UX,
     /// distribuicao estratificada Poisson-Disc, simulacao anti-amontoamento de 600 ticks,
     /// regras de animacao de 8 clipes, seletor justo de skills e trava zero-emoji.
     /// </summary>
@@ -243,7 +243,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Catalog_HasAll60Species_180UniqueSkills_111Spawns_60UniqueArchetypes_AndValidCopyAndHex()
+        public void Catalog_HasAll60Species_207UniqueSkills_111Spawns_60UniqueArchetypes_AndValidCopyAndHex()
         {
             var allSpecies = PlanetaryMonsterCatalog.AllSpecies;
             var ferrumSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.FerrumIX);
@@ -263,7 +263,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(7, fendaSpecies.Count, "Fenda dos Destrocos deve conter exatamente 7 especies.");
             Assert.AreEqual(4, eclipseSpecies.Count, "Eclipse Perpetuo deve conter exatamente 4 especies.");
             Assert.AreEqual(4, marSpecies.Count, "Mar de Nevoa Omega deve conter exatamente 4 especies.");
-            Assert.AreEqual(180, allSkills.Count, "O catalogo deve conter exatamente 180 skills (3 por especie).");
+            Assert.AreEqual(207, allSkills.Count, "O catalogo deve conter exatamente 207 skills (51 Normal/Elite x 3 + 9 Apex x 6).");
 
             int ferrumSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.FerrumIX);
             int noZeroSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.NoZero);
@@ -285,6 +285,8 @@ namespace PlanetDiscover.Tests.EditMode
             var seenSpecies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenArchetypes = new HashSet<PlanetaryMonsterSkillUxArchetype>();
+            int normalEliteCount = 0;
+            int apexCount = 0;
 
             for (int i = 0; i < allSpecies.Count; i++)
             {
@@ -330,7 +332,13 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue((def.SigilResourcePath ?? string.Empty).StartsWith(PlanetaryMonsterCatalog.VfxRoot + "/", StringComparison.Ordinal),
                     $"{def.SpeciesId}: SigilResourcePath invalido '{def.SigilResourcePath}'.");
 
-                Assert.AreEqual(3, def.Skills.Count, $"{def.SpeciesId}: deve possuir exatamente 3 skills.");
+                bool isApex = def.ThreatTier == PlanetaryMonsterThreatTier.Apex;
+                int expectedSkillCount = isApex ? 6 : 3;
+                int expectedUltSlot = isApex ? 5 : 2;
+                if (isApex) apexCount++; else normalEliteCount++;
+
+                Assert.AreEqual(expectedSkillCount, def.Skills.Count,
+                    $"{def.SpeciesId} ({def.ThreatTier}): deve possuir exatamente {expectedSkillCount} skills.");
                 int ultimateCount = 0;
                 var speciesArchetypes = new HashSet<PlanetaryMonsterSkillUxArchetype>();
 
@@ -351,7 +359,11 @@ namespace PlanetDiscover.Tests.EditMode
 
                     Assert.IsTrue(HexColorRegex.IsMatch(sk.PrimaryHex ?? string.Empty), $"{sk.SkillId}: PrimaryHex invalido '{sk.PrimaryHex}'.");
                     Assert.IsTrue(HexColorRegex.IsMatch(sk.SecondaryHex ?? string.Empty), $"{sk.SkillId}: SecondaryHex invalido '{sk.SecondaryHex}'.");
-                    Assert.AreEqual($"{PlanetaryMonsterCatalog.SkillsRoot}/icon_{def.SpeciesId}_s{s + 1}", sk.IconResourcePath);
+                    if (s < 3)
+                        Assert.AreEqual($"{PlanetaryMonsterCatalog.SkillsRoot}/icon_{def.SpeciesId}_s{s + 1}", sk.IconResourcePath);
+                    else
+                        Assert.IsTrue(string.IsNullOrEmpty(sk.IconResourcePath),
+                            $"{sk.SkillId}: slot {s} (s4..s6 Apex) deve manter IconResourcePath vazio.");
 
                     Assert.Greater(sk.CastTimeSec, 0f, $"{sk.SkillId}: CastTimeSec deve ser positivo.");
                     Assert.Greater(sk.CooldownSec, 0f, $"{sk.SkillId}: CooldownSec deve ser positivo.");
@@ -370,18 +382,21 @@ namespace PlanetDiscover.Tests.EditMode
                     if (sk.IsUltimate)
                     {
                         ultimateCount++;
-                        Assert.AreEqual(2, s, $"{sk.SkillId}: IsUltimate deve estar exclusivamente no slot 2.");
+                        Assert.AreEqual(expectedUltSlot, s,
+                            $"{sk.SkillId}: IsUltimate deve estar exclusivamente no slot {expectedUltSlot}.");
                     }
                 }
 
-                Assert.AreEqual(1, ultimateCount, $"{def.SpeciesId}: deve ter exatamente 1 Ultimate no slot 2.");
-                Assert.IsTrue(def.Skills[2].IsUltimate, $"{def.SpeciesId}: slot 2 deve ser Ultimate.");
+                Assert.AreEqual(1, ultimateCount, $"{def.SpeciesId}: deve ter exatamente 1 Ultimate no slot {expectedUltSlot}.");
+                Assert.IsTrue(def.Skills[expectedUltSlot].IsUltimate, $"{def.SpeciesId}: slot {expectedUltSlot} deve ser Ultimate.");
                 Assert.AreEqual(1, speciesArchetypes.Count,
-                    $"{def.SpeciesId}: as 3 skills da especie devem compartilhar um unico UxArchetype.");
+                    $"{def.SpeciesId}: as {expectedSkillCount} skills da especie devem compartilhar um unico UxArchetype.");
             }
 
             Assert.AreEqual(60, seenSpecies.Count);
-            Assert.AreEqual(180, seenSkills.Count);
+            Assert.AreEqual(51, normalEliteCount, "Devem existir exatamente 51 especies Normal/Elite com 3 skills.");
+            Assert.AreEqual(9, apexCount, "Devem existir exatamente 9 especies Apex com 6 skills.");
+            Assert.AreEqual(207, seenSkills.Count);
             Assert.AreEqual(60, seenArchetypes.Count, "As 60 especies devem cobrir exatamente 60 UxArchetypes unicos.");
             for (int arch = 16; arch <= 19; arch++)
             {
@@ -598,9 +613,15 @@ namespace PlanetDiscover.Tests.EditMode
                     $"{def.SpeciesId} portrait: alphaIsTransparency deve ser 1.");
                 totalUiPngVerified++;
 
-                // 4) 3 icones de skill UI PNG
+                // 4) 3 icones de skill UI PNG existentes (slots 3..5 Apex usam UI procedural sem PNG)
                 for (int s = 0; s < def.Skills.Count; s++)
                 {
+                    if (s >= 3)
+                    {
+                        Assert.IsTrue(string.IsNullOrEmpty(def.Skills[s].IconResourcePath),
+                            $"{def.Skills[s].SkillId}: slot {s} (s4..s6 Apex) nao deve referenciar PNG.");
+                        continue;
+                    }
                     string iconPath = Path.Combine(resourcesRoot, def.Skills[s].IconResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png");
                     AssertValidRgbaPng(iconPath, def.Skills[s].SkillId);
                     string iconMeta = RegisterMeta(iconPath);
@@ -1138,6 +1159,41 @@ namespace PlanetDiscover.Tests.EditMode
             int defPick = PlanetaryMonsterMovementRules.SelectNextReadySkill(
                 sapo, defCheck, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.68f);
             Assert.AreEqual(1, defPick, "pm_sapo_caldeira slot 1 (Couraca de Cinza Densa / Defend) deve ser priorizado em HP <= 72%.");
+
+            // 8) Apex 6 skills (pm_serafim_coral) com array length-6
+            float[] allReady6 = { 0f, 0f, 0f, 0f, 0f, 0f };
+            Assert.AreEqual(-1, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, allReady6, 5f, anyOtherMonsterTelegraphing: true, hpPct: 0.25f));
+
+            float[] allCd6 = { 4f, 6f, 8f, 5f, 7f, 12f };
+            Assert.AreEqual(-1, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, allCd6, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.50f));
+
+            float farDist6 = serafim.AggroRangeMeters + 10f;
+            Assert.AreEqual(-1, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, allReady6, farDist6, anyOtherMonsterTelegraphing: false, hpPct: 0.30f));
+
+            Assert.AreEqual(5, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, allReady6, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.40f),
+                "Apex length-6 deve priorizar Ultimate (slot 5) em HP <= 45%.");
+
+            Assert.AreEqual(1, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, allReady6, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.68f),
+                "Apex length-6 deve priorizar WardBastion/Defend (slot 1) em HP <= 72%.");
+
+            Assert.AreEqual(4, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, allReady6, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.95f),
+                "Apex length-6 em HP alto deve preferir maior slot tatico pronto (slot 4) sem gastar Ward nem Ultimate.");
+
+            // Slot 5 em cooldown + slot 1 em cooldown em HP <= 45%: NAO promove slot 4 como ultimate falsa
+            float[] ultAndWardCd6 = { 0f, 10f, 0f, 0f, 0f, 10f };
+            Assert.AreEqual(4, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, ultAndWardCd6, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.40f));
+
+            // Apenas slots 0 e 5 prontos em HP <= 65% -> escolhe Ultimate (slot 5)
+            float[] only0And5Ready = { 0f, 8f, 8f, 8f, 8f, 0f };
+            Assert.AreEqual(5, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, only0And5Ready, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.55f));
         }
 
         [Test]

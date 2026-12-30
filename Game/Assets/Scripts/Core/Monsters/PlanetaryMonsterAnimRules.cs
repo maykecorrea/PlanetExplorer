@@ -79,97 +79,304 @@ namespace PlanetDiscover.Core.Monsters
         public static bool TryParseClipName(string rawName, out PlanetaryMonsterAnimState state)
         {
             state = PlanetaryMonsterAnimState.Idle;
-            if (string.IsNullOrWhiteSpace(rawName)) return false;
-            if (rawName.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) return false;
+            string canonical = ResolveClipAlias(rawName);
+            if (canonical.Length == 0) return false;
 
-            int bar = rawName.LastIndexOf('|');
-            string clean = (bar >= 0 ? rawName.Substring(bar + 1) : rawName).Trim();
-            if (clean.EndsWith(".001", StringComparison.Ordinal))
-                clean = clean.Substring(0, clean.Length - 4).Trim();
-
-            if (clean.Length == 0) return false;
-
-            // 1) Correspondência exata pelos 8 nomes canônicos
             for (int i = 0; i < CanonicalClipNames.Length; i++)
             {
-                if (string.Equals(clean, CanonicalClipNames[i], StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(canonical, CanonicalClipNames[i], StringComparison.Ordinal))
                 {
                     state = (PlanetaryMonsterAnimState)i;
                     return true;
                 }
             }
 
+            return false;
+        }
+
+        /// <summary>
+        /// Normaliza um nome de clipe vindo de FBX/Blender (removendo prefixo <c>Armature|</c> e sufixo <c>.001</c>)
+        /// e mapeia aliases comuns para um dos 8 nomes canônicos (<c>Spawn</c>, <c>Idle</c>, <c>Walk</c>,
+        /// <c>Attack</c>, <c>Defend</c>, <c>CastMagic</c>, <c>Skill</c>, <c>Death</c>).
+        /// Retorna <see cref="string.Empty"/> para nulo/vazio, <c>__preview__*</c> ou aliases desconhecidos.
+        /// </summary>
+        public static string ResolveClipAlias(string rawClipName)
+        {
+            if (string.IsNullOrWhiteSpace(rawClipName)) return string.Empty;
+            if (rawClipName.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) return string.Empty;
+
+            int bar = rawClipName.LastIndexOf('|');
+            string clean = (bar >= 0 ? rawClipName.Substring(bar + 1) : rawClipName).Trim();
+            if (clean.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) return string.Empty;
+            if (clean.EndsWith(".001", StringComparison.Ordinal))
+                clean = clean.Substring(0, clean.Length - 4).Trim();
+
+            if (clean.Length == 0) return string.Empty;
+
+            // 1) Correspondência exata pelos 8 nomes canônicos
+            for (int i = 0; i < CanonicalClipNames.Length; i++)
+            {
+                if (string.Equals(clean, CanonicalClipNames[i], StringComparison.OrdinalIgnoreCase))
+                    return CanonicalClipNames[i];
+            }
+
+            // Normaliza hifens e espaços internos para lookup consistente de aliases snake_case
+            string key = NormalizeKey(clean);
+
             // 2) Aliases comuns de exportação FBX / Blender
-            if (string.Equals(clean, "cast_magic", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "cast", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "magic", StringComparison.OrdinalIgnoreCase))
+            switch (key)
             {
-                state = PlanetaryMonsterAnimState.CastMagic;
-                return true;
+                case "cast_magic":
+                case "cast":
+                case "magic":
+                case "ultimate_cast":
+                case "cast_ult":
+                    return CanonicalClipNames[(int)PlanetaryMonsterAnimState.CastMagic];
+
+                case "birth":
+                case "emerge":
+                case "appear":
+                case "rebirth":
+                case "respawn":
+                    return CanonicalClipNames[(int)PlanetaryMonsterAnimState.Spawn];
+
+                case "guard":
+                case "block":
+                case "brace":
+                case "shield":
+                case "burrow":
+                case "stagger":
+                case "vulnerable":
+                    return CanonicalClipNames[(int)PlanetaryMonsterAnimState.Defend];
+
+                case "idle_loop":
+                case "idl":
+                case "fly_idle":
+                    return CanonicalClipNames[(int)PlanetaryMonsterAnimState.Idle];
+
+                case "move":
+                case "run":
+                case "fly":
+                case "hover":
+                case "float":
+                case "wal":
+                case "wing_beat":
+                case "wingbeat":
+                case "flap":
+                case "slither":
+                case "crawl":
+                    return CanonicalClipNames[(int)PlanetaryMonsterAnimState.Walk];
+
+                case "att":
+                case "strike":
+                case "bite":
+                case "beak_lunge":
+                case "talon_dive":
+                case "tentacle_sweep":
+                case "tentacle_lash":
+                case "multi_arm_flurry":
+                    return CanonicalClipNames[(int)PlanetaryMonsterAnimState.Attack];
+
+                case "ski":
+                case "special":
+                case "ultimate":
+                case "ult":
+                case "breath_sweep":
+                case "roar":
+                    return CanonicalClipNames[(int)PlanetaryMonsterAnimState.Skill];
+
+                case "die":
+                case "dead":
+                    return CanonicalClipNames[(int)PlanetaryMonsterAnimState.Death];
             }
 
-            if (string.Equals(clean, "birth", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "emerge", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "appear", StringComparison.OrdinalIgnoreCase))
-            {
-                state = PlanetaryMonsterAnimState.Spawn;
-                return true;
-            }
-
-            if (string.Equals(clean, "guard", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "block", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "brace", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "shield", StringComparison.OrdinalIgnoreCase))
-            {
-                state = PlanetaryMonsterAnimState.Defend;
-                return true;
-            }
-
-            if (string.Equals(clean, "idle_loop", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "idl", StringComparison.OrdinalIgnoreCase)
-                || clean.EndsWith("_idle", StringComparison.OrdinalIgnoreCase)
+            if (clean.EndsWith("_idle", StringComparison.OrdinalIgnoreCase)
                 || clean.EndsWith("_idle_loop", StringComparison.OrdinalIgnoreCase))
             {
-                state = PlanetaryMonsterAnimState.Idle;
-                return true;
+                return CanonicalClipNames[(int)PlanetaryMonsterAnimState.Idle];
             }
 
-            if (string.Equals(clean, "move", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "run", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "fly", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "hover", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "float", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "wal", StringComparison.OrdinalIgnoreCase))
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// Informa se um nome canônico ou alias de clipe deve reproduzir em loop.
+        /// Apenas estados mapeados para <see cref="PlanetaryMonsterAnimState.Idle"/> ou
+        /// <see cref="PlanetaryMonsterAnimState.Walk"/> retornam <c>true</c>.
+        /// </summary>
+        public static bool ShouldLoopClip(string canonicalOrAlias)
+        {
+            return TryParseClipName(canonicalOrAlias, out PlanetaryMonsterAnimState state)
+                && IsLooping(state);
+        }
+
+        /// <summary>
+        /// Retorna a duração recomendada em segundos para um estilo de ataque, ação ou estado canônico.
+        /// </summary>
+        public static float GetRecommendedAttackDurationSec(string attackStyleKey)
+        {
+            if (string.IsNullOrWhiteSpace(attackStyleKey))
+                return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Attack];
+
+            string key = NormalizeKey(attackStyleKey.Trim());
+            switch (key)
             {
-                state = PlanetaryMonsterAnimState.Walk;
-                return true;
-            }
+                case "spawn":
+                case "emerge":
+                case "rebirth":
+                case "respawn":
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Spawn];
 
-            if (string.Equals(clean, "att", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "strike", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "bite", StringComparison.OrdinalIgnoreCase))
+                case "idle":
+                case "fly_idle":
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Idle];
+
+                case "walk":
+                case "hover":
+                case "slither":
+                case "crawl":
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Walk];
+
+                case "attack":
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Attack];
+
+                case "defend":
+                case "guard":
+                case "block":
+                case "brace":
+                case "shield":
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Defend];
+
+                case "castmagic":
+                case "cast_magic":
+                case "cast":
+                case "magic":
+                case "spell":
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.CastMagic];
+
+                case "skill":
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Skill];
+
+                case "death":
+                case "die":
+                case "dead":
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Death];
+
+                case "beak_lunge":
+                case "beak":
+                case "bite":
+                    return 0.78f;
+
+                case "claw_swipe":
+                case "claw":
+                case "slash":
+                case "strike":
+                    return 0.85f;
+
+                case "wing_beat":
+                case "wingbeat":
+                case "flap":
+                case "wing_buffet":
+                case "wing_gust":
+                    return 0.90f;
+
+                case "talon_dive":
+                case "dive":
+                case "aerial_dive":
+                case "lunge":
+                    return 0.95f;
+
+                case "tentacle_lash":
+                case "lash":
+                case "whip":
+                case "tail_whip":
+                    return 1.05f;
+
+                case "ranged":
+                case "kite":
+                case "spit":
+                case "volley":
+                case "projectile":
+                    return 1.10f;
+
+                case "burrow":
+                    return 1.30f;
+
+                case "tentacle_sweep":
+                case "sweep":
+                    return 1.35f;
+
+                case "roar":
+                case "howl":
+                case "screech":
+                    return 1.40f;
+
+                case "slam":
+                case "heavy_slam":
+                case "colossal_slam":
+                case "smash":
+                case "crush":
+                case "stomp":
+                    return 1.45f;
+
+                case "multi_arm_flurry":
+                case "flurry":
+                case "combo":
+                case "multi_strike":
+                    return 1.55f;
+
+                case "breath_sweep":
+                case "breath":
+                case "cone_breath":
+                case "beam":
+                case "laser":
+                    return 1.85f;
+
+                case "ultimate":
+                case "ultimate_cast":
+                case "cast_ult":
+                case "ult":
+                    return 2.20f;
+
+                case "stagger":
+                case "hit":
+                case "recoil":
+                    return 0.55f;
+
+                case "vulnerable":
+                    return 3.50f;
+
+                default:
+                    return ReferenceDurationsSec[(int)PlanetaryMonsterAnimState.Attack];
+            }
+        }
+
+        private static string NormalizeKey(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return string.Empty;
+            char[] buf = new char[raw.Length];
+            int len = 0;
+            bool prevUnderscore = false;
+            for (int i = 0; i < raw.Length; i++)
             {
-                state = PlanetaryMonsterAnimState.Attack;
-                return true;
+                char c = raw[i];
+                if (c == '-' || c == ' ' || c == '\t' || c == '_')
+                {
+                    if (len > 0 && !prevUnderscore)
+                    {
+                        buf[len++] = '_';
+                        prevUnderscore = true;
+                    }
+                }
+                else
+                {
+                    buf[len++] = char.ToLowerInvariant(c);
+                    prevUnderscore = false;
+                }
             }
-
-            if (string.Equals(clean, "ski", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "special", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "ultimate", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "ult", StringComparison.OrdinalIgnoreCase))
-            {
-                state = PlanetaryMonsterAnimState.Skill;
-                return true;
-            }
-
-            if (string.Equals(clean, "die", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(clean, "dead", StringComparison.OrdinalIgnoreCase))
-            {
-                state = PlanetaryMonsterAnimState.Death;
-                return true;
-            }
-
-            return false;
+            if (len > 0 && buf[len - 1] == '_')
+                len--;
+            return new string(buf, 0, len);
         }
 
         /// <summary>

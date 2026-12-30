@@ -1271,10 +1271,28 @@ namespace PlanetDiscover.Core.Monsters
         {
             if (anyOtherMonsterTelegraphing) return -1;
             if (species == null || species.Skills == null || species.Skills.Count == 0) return -1;
+            if (!IsFinite(distToHero) || distToHero < 0f) return -1;
 
-            int count = Math.Min(3, species.Skills.Count);
-            bool[] ready = new bool[3];
-            bool[] isWard = new bool[3];
+            int maxSlots = cooldowns != null
+                ? Math.Min(species.Skills.Count, cooldowns.Length)
+                : species.Skills.Count;
+            int count = Math.Min(6, maxSlots);
+            if (count <= 0) return -1;
+
+            float safeHp = float.IsNaN(hpPct) ? 1f : Clamp01(hpPct);
+
+            bool hasExplicitUltimate = false;
+            for (int i = 0; i < species.Skills.Count; i++)
+            {
+                if (species.Skills[i] != null && species.Skills[i].IsUltimate)
+                {
+                    hasExplicitUltimate = true;
+                    break;
+                }
+            }
+
+            bool[] ready = new bool[count];
+            bool[] isWard = new bool[count];
             int readyCount = 0;
             int ultimateIdx = -1;
             int defendIdx = -1;
@@ -1284,16 +1302,16 @@ namespace PlanetDiscover.Core.Monsters
             {
                 var sk = species.Skills[i];
                 if (sk == null) continue;
-                float cd = (cooldowns != null && i < cooldowns.Length) ? cooldowns[i] : 0f;
-                if (cd > 0.001f) continue;
+                float cd = cooldowns != null ? cooldowns[i] : 0f;
+                if (!(cd <= 0.001f)) continue;
 
                 bool selfWard = sk.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion || sk.GrantsWardPct > 0f;
                 if (selfWard)
                 {
                     float wardLimit = maxEngagementDist > 0f ? Math.Max(maxEngagementDist, sk.RangeMeters) : sk.RangeMeters;
-                    if (distToHero > wardLimit) continue;
+                    if (!(distToHero <= wardLimit)) continue;
                 }
-                else if (distToHero > sk.RangeMeters)
+                else if (!(distToHero <= sk.RangeMeters))
                 {
                     continue;
                 }
@@ -1301,7 +1319,7 @@ namespace PlanetDiscover.Core.Monsters
                 ready[i] = true;
                 isWard[i] = selfWard;
                 readyCount++;
-                if (sk.IsUltimate || i == 2)
+                if (sk.IsUltimate || (!hasExplicitUltimate && i == count - 1))
                     ultimateIdx = i;
                 if (selfWard || sk.AnimState == PlanetaryMonsterAnimState.Defend)
                     defendIdx = i;
@@ -1310,26 +1328,26 @@ namespace PlanetDiscover.Core.Monsters
             if (readyCount == 0) return -1;
 
             // Prioriza Ultimate quando HP <= 45% (ou <= 65% se não houver defensiva mais urgente)
-            if (ultimateIdx >= 0 && ready[ultimateIdx] && hpPct <= 0.45f)
+            if (ultimateIdx >= 0 && ready[ultimateIdx] && safeHp <= 0.45f)
                 return ultimateIdx;
 
             // Prioriza habilidade defensiva/ward quando HP <= 72%
-            if (defendIdx >= 0 && ready[defendIdx] && hpPct <= 0.72f)
+            if (defendIdx >= 0 && ready[defendIdx] && safeHp <= 0.72f)
                 return defendIdx;
 
-            if (ultimateIdx >= 0 && ready[ultimateIdx] && hpPct <= 0.65f)
+            if (ultimateIdx >= 0 && ready[ultimateIdx] && safeHp <= 0.65f)
                 return ultimateIdx;
 
-            // Prefere skill tática (slot 1) sobre abertura (slot 0), sem desperdiçar ward em HP alto (> 72%)
+            // Prefere skill tática de slot mais alto (ex.: slots 4..1) sobre abertura (slot 0), sem desperdiçar ward em HP alto (> 72%)
             for (int i = count - 1; i >= 0; i--)
             {
-                if (ready[i] && i != ultimateIdx && !(isWard[i] && hpPct > 0.72f))
+                if (ready[i] && i != ultimateIdx && !(isWard[i] && safeHp > 0.72f))
                     return i;
             }
 
             for (int i = 0; i < count; i++)
             {
-                if (ready[i] && !(isWard[i] && hpPct > 0.72f)) return i;
+                if (ready[i] && !(isWard[i] && safeHp > 0.72f)) return i;
             }
 
             return -1;

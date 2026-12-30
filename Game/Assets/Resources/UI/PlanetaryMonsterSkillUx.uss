@@ -1,6 +1,6 @@
 /* =========================================================================
  * PLANETARY MONSTERS (MAPAS 3-9 & MINI-BOSSES) AAA COMBAT UI-UX
- * - Top-Center Locked Monster 3-Skill Tactical Card (clears ZoneBanner top 5..43px)
+ * - Top-Center Locked Monster 3-Skill / 6-Skill Apex Tactical Card (clears ZoneBanner top 5..43px)
  * - Incoming Enemy Skill Telegraph Castbar + Rotating Sigil + 65 Archetype VFX Canvas
  * - Active Player Debuff Pills Row (clears PlayerCastBarHud bottom 222..270px)
  * Zero emoji / broken unicode glyphs; real PNG frames, portraits, sigils & skill icons.
@@ -231,7 +231,20 @@
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
 }
 
-/* ---- Live 3-Skill Slots inside Target Card (aligned over painted brackets!) ---- */
+/* ---- Live 3-Skill Slots (legacy tray) / 6-Skill Compact 2x3 Apex Telemetry Grid ---- */
+.pm-skill-grid-backdrop {
+    position: absolute;
+    left: 465px;
+    top: 49px;
+    width: 178px;
+    height: 76px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(255, 209, 102, 0.36);
+    background-color: rgba(0, 0, 0, 0.94);
+    display: none;
+}
+
 .pm-skill-slot {
     position: absolute;
     top: 52px;
@@ -249,6 +262,25 @@
     scale: 1.06 1.06;
 }
 
+.pm-skill-slot--compact {
+    width: 56px;
+    height: 34px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(255, 140, 82, 0.72);
+    background-color: rgba(0, 0, 0, 0.92);
+    overflow: hidden;
+    transform-origin: 50% 50%;
+}
+
+.pm-skill-slot--compact.pm-skill-slot--casting {
+    scale: 1.04 1.04;
+}
+
+.pm-skill-slot--compact.pm-skill-slot--ult {
+    border-color: #D9264B;
+}
+
 .pm-skill-icon-box {
     width: 48px;
     height: 48px;
@@ -260,6 +292,16 @@
     position: relative;
 }
 
+.pm-skill-icon-box--compact {
+    position: absolute;
+    left: 2px;
+    top: 1px;
+    width: 19px;
+    height: 19px;
+    border-radius: 3px;
+    border-width: 1px;
+}
+
 .pm-skill-icon-box--cd {
     border-color: rgba(142, 148, 162, 0.50);
 }
@@ -269,9 +311,26 @@
     border-color: #FFD166;
 }
 
+.pm-skill-icon-box--compact.pm-skill-icon-box--casting {
+    border-width: 1px;
+}
+
 .pm-skill-icon-img {
     width: 100%;
     height: 100%;
+}
+
+.pm-skill-accent-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    display: none;
+}
+
+.pm-skill-accent-bar--compact {
+    display: flex;
 }
 
 .pm-skill-cd-curtain {
@@ -298,14 +357,48 @@
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 1);
 }
 
+.pm-skill-state-lbl--compact {
+    display: none;
+}
+
+.pm-skill-meta-lbl {
+    position: absolute;
+    left: 23px;
+    right: 1px;
+    top: 1px;
+    height: 19px;
+    font-size: 8px;
+    -unity-font-style: bold;
+    color: #F4E6CE;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    margin: 0px;
+    padding: 0px;
+    text-shadow: 0px 1px 2px rgba(0, 0, 0, 1);
+    display: none;
+}
+
+.pm-skill-meta-lbl--compact {
+    display: flex;
+}
+
 .pm-skill-cast-bar-bg {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 4px;
+    right: 4px;
+    top: 41px;
     height: 5px;
     background-color: rgba(0, 0, 0, 0.78);
     display: none;
+}
+
+.pm-skill-cast-bar-bg--compact {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    height: 2px;
 }
 
 .pm-skill-cast-bar-fill {
@@ -327,6 +420,7 @@
     font-size: 9px;
     -unity-font-style: bold;
     color: #FFFFFF;
+    display: none;
 }
 
 .pm-skill-short-name {
@@ -341,6 +435,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
+}
+
+.pm-skill-short-name--compact {
+    position: absolute;
+    left: 1px;
+    right: 1px;
+    bottom: 2px;
+    width: auto;
+    height: 10px;
+    margin: 0px;
+    padding: 0px;
+    font-size: 8px;
 }
 
 /* ---- Incoming Enemy Skill Telegraph Castbar Banner (640 x 160, exact 4:1, flex-centered by .pm-telegraph-stage) ---- */

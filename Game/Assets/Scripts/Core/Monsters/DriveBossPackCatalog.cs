@@ -88,7 +88,7 @@ namespace PlanetDiscover.Core
     }
 
     /// <summary>
-    /// Definição de uma habilidade exclusiva de um Drive Boss (4 por chefe, slot 3 = Suprema/Ultimate).
+    /// Definição de uma habilidade exclusiva de um Drive Boss (6 por chefe, slot 5 = Suprema/Ultimate posicional).
     /// Sem miniaturas quadradas de skill (<see cref="IconResourcePath"/> permanece vazio).
     /// </summary>
     [Serializable]
@@ -111,8 +111,10 @@ namespace PlanetDiscover.Core
         public float CooldownSec;
         public float RangeMeters;
         public float DamageMultiplier;
+        public float DamageFractionMaxHp;
         public float GrantsWardPct;
         public bool IsUltimate;
+        public string UltPatternKey;
         public string PrimaryHex;
         public string SecondaryHex;
         public int MinPhase = 1;
@@ -164,7 +166,7 @@ namespace PlanetDiscover.Core
 
     /// <summary>
     /// Catálogo puro (zero UnityEngine, C# 9.0) dos 12 Drive Bosses (zips 110..121) e suas
-    /// 48 habilidades exclusivas (4 por chefe, slot 3 = Ultimate).
+    /// 72 habilidades exclusivas (6 por chefe, slot 5 = Ultimate posicional).
     /// </summary>
     public static class DriveBossPackCatalog
     {
@@ -175,7 +177,10 @@ namespace PlanetDiscover.Core
         public const string SigilsRoot = UiRoot + "/Sigils";
 
         public const int BossCount = 12;
-        public const int SkillsPerBoss = 4;
+        public const int SkillsPerBoss = 6;
+        public const bool DriveBossSkillThumbnailsEnabled = false;
+        public const float MinUltimateDamageFraction = 0.75f;
+        public const float MaxUltimateDamageFraction = 0.95f;
         public const int ClipCount = 8;
         public const float ClipFps = 30f;
 
@@ -231,7 +236,7 @@ namespace PlanetDiscover.Core
         };
 
         private static readonly List<DriveBossDef> _allBosses = new List<DriveBossDef>(BossCount);
-        private static readonly List<DriveBossSkillDef> _allSkills = new List<DriveBossSkillDef>(BossCount * SkillsPerBoss);
+        private static readonly List<DriveBossSkillDef> _allSkills = new List<DriveBossSkillDef>(BossCount * SkillsPerBoss); // 72
         private static readonly Dictionary<string, DriveBossDef> _byId =
             new Dictionary<string, DriveBossDef>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<int, DriveBossDef> _byZip =
@@ -606,8 +611,26 @@ namespace PlanetDiscover.Core
                     "Contorne para as costas do capitão antes do colapso da crista espectral.",
                     "Flank behind the captain before the spectral wave crest crashes forward.",
                     DriveBossDeliveryKind.FrontalCone, DriveBossAnimKind.Skill,
-                    StatusEffectType.Blind, 4.5f, 1.85f, 20.0f, 20.0f, 2.55f, 0f, true,
-                    "#38C6D9", "#204A6E", 2));
+                    StatusEffectType.Blind, 4.5f, 1.85f, 20.0f, 20.0f, 2.55f, 0f, false,
+                    "#38C6D9", "#204A6E", 2),
+                BuildSkill(IdCapitaoNevoa, 4,
+                    "Correntes do Naufrágio", "Shipwreck Chains",
+                    "Lança três correntes em leque que trincam o solo e puxam alvos fisgados para o impacto.",
+                    "Launches three fanned anchor chains that crack the floor and drag hooked foes inward.",
+                    "Deslize pelos corredores estreitos entre as três correntes ciano antes do puxão.",
+                    "Slip through the narrow lanes between the three cyan chains before the pull.",
+                    DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.CastMagic,
+                    StatusEffectType.Slow, 3.0f, 1.50f, 15.0f, 21.0f, 1.65f, 0f, false,
+                    "#38C6D9", "#204A6E", 2),
+                BuildSkill(IdCapitaoNevoa, 5,
+                    "Maelstrom do Farol Afogado", "Drowned Lighthouse Maelstrom",
+                    "Gira quatro feixes abissais a 360 graus enquanto apenas dois bolsões seguros de luz orbitam a arena.",
+                    "Sweeps four abyssal beams across 360 degrees while only two safe light pockets orbit the arena.",
+                    "Entre em um dos bolsões turquesa e acompanhe a órbita horária desviando dos feixes ativos.",
+                    "Step into a turquoise safe pocket and follow its clockwise orbit clear of active beams.",
+                    DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
+                    StatusEffectType.Immobilize, 2.0f, 3.20f, 28.0f, 28.0f, 2.95f, 0f, true,
+                    "#38C6D9", "#204A6E", 2, 0.86f, "ClockRays360"));
 
             // 111 — Titã Carmesim da Forja (Ferrum-IX, Lv 34)
             Register(
@@ -652,8 +675,26 @@ namespace PlanetDiscover.Core
                     "Não permaneça parado nos marcadores ígneos que pulsam sob seus pés.",
                     "Keep moving out of the pulsing fiery target zones beneath your feet.",
                     DriveBossDeliveryKind.MeteorDrop, DriveBossAnimKind.Skill,
-                    StatusEffectType.Burn, 6.0f, 1.80f, 19.5f, 21.0f, 2.40f, 0f, true,
-                    "#FF5733", "#A87B28", 2));
+                    StatusEffectType.Burn, 6.0f, 1.80f, 19.5f, 21.0f, 2.40f, 0f, false,
+                    "#FF5733", "#A87B28", 2),
+                BuildSkill(IdTitaCarmesim, 4,
+                    "Chicote de Escória Fundida", "Molten Slag Tail-Whip",
+                    "Varre a retaguarda em arco de 220 graus com a cauda e abre três trilhas retas de lava persistente.",
+                    "Sweeps behind in a 220-degree tail arc and carves three lingering straight trails of lava.",
+                    "Evite permanecer atrás da cauda após o sopro e passe entre as trilhas retas incandescentes.",
+                    "Avoid lingering behind the tail after the breath and cross between the straight magma tracks.",
+                    DriveBossDeliveryKind.FrontalCone, DriveBossAnimKind.Attack,
+                    StatusEffectType.Burn, 5.0f, 1.35f, 14.0f, 12.5f, 1.70f, 0f, false,
+                    "#FF5733", "#A87B28", 2),
+                BuildSkill(IdTitaCarmesim, 5,
+                    "Fornalha do Núcleo Aberto", "Open-Core Furnace Reckoning",
+                    "Escancara a fornalha inundando o piso em magma, salvo três bolsões de obsidiana fria sob linhas varredoras.",
+                    "Flings open his furnace to flood the floor with magma, leaving three cooled obsidian pockets under sweeping lines.",
+                    "Abrigue-se nos bolsões frios de obsidiana e salte cada linha reta de magma que cruzar a plataforma.",
+                    "Shelter inside the cooled obsidian pockets and jump each straight magma line crossing the pad.",
+                    DriveBossDeliveryKind.MeteorDrop, DriveBossAnimKind.Skill,
+                    StatusEffectType.Burn, 6.0f, 3.00f, 27.0f, 24.0f, 2.85f, 0f, true,
+                    "#FF5733", "#A87B28", 2, 0.75f, "SafePocketCircles"));
 
             // 112 — Comandante da Fenda Sombria (Fenda dos Destroços, Lv 82)
             Register(
@@ -698,8 +739,26 @@ namespace PlanetDiscover.Core
                     "Abandone o epicentro luminoso assim que as marcas orbitais convergiram.",
                     "Clear the glowing epicenter the moment the orbital markers converge.",
                     DriveBossDeliveryKind.MeteorDrop, DriveBossAnimKind.Skill,
-                    StatusEffectType.Stun, 2.0f, 1.85f, 21.0f, 24.0f, 2.55f, 0f, true,
-                    "#22E3FF", "#1D3557", 2));
+                    StatusEffectType.Stun, 2.0f, 1.85f, 21.0f, 24.0f, 2.55f, 0f, false,
+                    "#22E3FF", "#1D3557", 2),
+                BuildSkill(IdComandanteFenda, 4,
+                    "Grade de Interdição Quântica", "Quantum Interdiction Grid",
+                    "Crava microbalizas que esticam quatro feixes cruzados em grade e giram 45 graus antes de detonar.",
+                    "Plants micro-beacons that stretch four crossed beams into a grid rotating 45 degrees before detonation.",
+                    "Acompanhe a rotação dentro de uma célula vazia e nunca cruze as linhas durante o flash branco.",
+                    "Rotate inside an empty cell and never cross the beam lines during the white flash.",
+                    DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.CastMagic,
+                    StatusEffectType.Disable, 2.5f, 1.40f, 15.0f, 25.0f, 1.70f, 0f, false,
+                    "#22E3FF", "#1D3557", 2),
+                BuildSkill(IdComandanteFenda, 5,
+                    "Sentença da Malha Estelar", "Star-Mesh Execution",
+                    "Aciona oito feixes orbitais retos em duas rajadas alternadas e finaliza com um corte diagonal em X no centro.",
+                    "Fires eight sequential straight orbital beams in two alternating salvos ending in a center X sweep.",
+                    "Alterne rapidamente entre os dois bolsões seguros luminosos e evite o centro no terceiro pulso.",
+                    "Move briskly between the two glowing safe pockets and clear the center on the final pulse.",
+                    DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.Skill,
+                    StatusEffectType.Disable, 3.0f, 3.10f, 29.0f, 28.0f, 2.95f, 0f, true,
+                    "#22E3FF", "#1D3557", 2, 0.84f, "SweepingStraightLines"));
 
             // 113 — Vanguarda Bicéfala do Eclipse (Eclipse Perpétuo, Lv 88)
             Register(
@@ -744,8 +803,26 @@ namespace PlanetDiscover.Core
                     "Corra lateralmente assim que os dois núcleos começarem a fundir no peito.",
                     "Sprint laterally the moment both chest cores begin to fuse.",
                     DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.Skill,
-                    StatusEffectType.Doom, 6.0f, 1.95f, 22.0f, 26.0f, 2.65f, 0f, true,
-                    "#F5B841", "#9B4DFF", 2));
+                    StatusEffectType.Doom, 6.0f, 1.95f, 22.0f, 26.0f, 2.65f, 0f, false,
+                    "#F5B841", "#9B4DFF", 2),
+                BuildSkill(IdVanguardaBicefala, 4,
+                    "Colisão de Polaridades", "Polarity Collision",
+                    "Expande anéis solares dourados enquanto crescentes violetas fecham de fora para dentro sobre a arena.",
+                    "Expands golden solar rings while violet umbral crescents close inward across the arena.",
+                    "Permaneça na faixa neutra onde o ouro e o violeta se anulam para evitar o silenciamento.",
+                    "Stand along the neutral seam where gold and violet cancel out to avoid silence.",
+                    DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.CastMagic,
+                    StatusEffectType.Silence, 3.0f, 1.50f, 16.0f, 20.0f, 1.75f, 0f, false,
+                    "#F5B841", "#9B4DFF", 2),
+                BuildSkill(IdVanguardaBicefala, 5,
+                    "Coroa da Meia-Noite Dividida", "Split-Midnight Corona",
+                    "Alterna oito feixes radiais de 360 graus entre sol dourado e penumbra violeta ao redor de dois bolsões neutros.",
+                    "Alternates eight 360-degree radial beams between solar gold and umbral violet around two neutral pockets.",
+                    "Corra aos bolsões neutros de crepúsculo ou rotacione 45 graus no compasso sol-penumbra.",
+                    "Dash into the neutral twilight pockets or step 45 degrees in rhythm with sun-and-shadow pulses.",
+                    DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
+                    StatusEffectType.Doom, 6.0f, 3.40f, 30.0f, 28.0f, 3.05f, 0f, true,
+                    "#F5B841", "#9B4DFF", 2, 0.88f, "ClockRays360"));
 
             // 114 — Arauto Rúnico de ANU (Coração de ANU, Lv 95)
             Register(
@@ -790,8 +867,26 @@ namespace PlanetDiscover.Core
                     "Rompa o alcance da nova assim que o primeiro elo dourado surgir no solo.",
                     "Clear the nova radius as soon as the first gold chain surfaces.",
                     DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
-                    StatusEffectType.Immobilize, 4.0f, 1.85f, 21.5f, 17.0f, 2.55f, 0f, true,
-                    "#A855F7", "#C99A3B", 2));
+                    StatusEffectType.Immobilize, 4.0f, 1.85f, 21.5f, 17.0f, 2.55f, 0f, false,
+                    "#A855F7", "#C99A3B", 2),
+                BuildSkill(IdArautoRunico, 4,
+                    "Tesselação do Selo Vivo", "Living Seal Tessellation",
+                    "Projeta cinco corredores rúnicos retos em sequência numerada que detonam em ordem de um a cinco.",
+                    "Projects five straight runic corridors in numbered order that detonate sequentially from one to five.",
+                    "Atravesse para o corredor um logo após a primeira explosão enquanto os demais ainda detonam.",
+                    "Cross into corridor one right after it bursts while corridors two through five finish firing.",
+                    DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.CastMagic,
+                    StatusEffectType.Silence, 3.5f, 1.40f, 15.0f, 23.0f, 1.75f, 0f, false,
+                    "#A855F7", "#C99A3B", 2),
+                BuildSkill(IdArautoRunico, 5,
+                    "Decreto do Arquivo Proibido", "Forbidden Archive Decree",
+                    "Traça uma estrela de seis feixes a 360 graus em pulsos intermitentes antes de implodir fora do glifo dourado.",
+                    "Draws a six-ray 360-degree star in pulsing waves before imploding everything outside the golden glyph.",
+                    "Acompanhe os três saltos horários do bolsão dourado sem atravessar os feixes acesos.",
+                    "Follow the three clockwise hops of the golden glyph pocket without clipping lit beams.",
+                    DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
+                    StatusEffectType.Silence, 4.0f, 3.50f, 30.0f, 28.0f, 3.05f, 0f, true,
+                    "#A855F7", "#C99A3B", 2, 0.88f, "ClockRays360"));
 
             // 115 — Senhor Dracônico Áureo (Coração de ANU, Lv 96)
             Register(
@@ -836,8 +931,26 @@ namespace PlanetDiscover.Core
                     "Corra para as bordas do marcador imperial antes da lâmina tocar o chão.",
                     "Dash to the edge of the imperial marker before the blade strikes.",
                     DriveBossDeliveryKind.MeteorDrop, DriveBossAnimKind.Skill,
-                    StatusEffectType.Burn, 5.5f, 1.90f, 21.0f, 23.0f, 2.65f, 0f, true,
-                    "#E0B14A", "#5B3E8C", 2));
+                    StatusEffectType.Burn, 5.5f, 1.90f, 21.0f, 23.0f, 2.65f, 0f, false,
+                    "#E0B14A", "#5B3E8C", 2),
+                BuildSkill(IdSenhorDraconico, 4,
+                    "Fúria da Mandíbula Blindada", "Armored Jaw Tempest",
+                    "Emenda um arco curto de cauda com investida frontal que risca duas trilhas paralelas de fogo dourado.",
+                    "Chains a tight tail sweep into a frontal lunge that sears two parallel lanes of golden flame.",
+                    "Mova-se para o flanco externo fora da faixa central assim que a cauda encerrar o giro.",
+                    "Step to the outer flank clear of the central lane once the tail sweep completes.",
+                    DriveBossDeliveryKind.GapCloseStrike, DriveBossAnimKind.Attack,
+                    StatusEffectType.Burn, 4.0f, 1.30f, 14.0f, 19.0f, 1.80f, 0f, false,
+                    "#E0B14A", "#5B3E8C", 2),
+                BuildSkill(IdSenhorDraconico, 5,
+                    "Juízo das Escamas Imperiais", "Imperial Scale Judgement",
+                    "Crava espadas celestiais que varrem centro, flancos e cruz diagonal ao redor de dois bolsões dourados seguros.",
+                    "Drives celestial blades sweeping center, flanks, and a diagonal cross around two safe golden pockets.",
+                    "Saia do centro na onda um, volte ao meio na onda dois e abrigue-se nos bolsões antes da cruz final.",
+                    "Clear the center on wave one, regroup mid on wave two, and enter a pocket before the final cross.",
+                    DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.Skill,
+                    StatusEffectType.Burn, 6.0f, 3.30f, 30.0f, 28.0f, 3.15f, 0f, true,
+                    "#E0B14A", "#5B3E8C", 2, 0.90f, "SweepingStraightLines"));
 
             // 116 — Lobo Astral do Eclipse (Eclipse Perpétuo, Lv 85)
             Register(
@@ -882,8 +995,26 @@ namespace PlanetDiscover.Core
                     "Mantenha movimento circular constante durante o pulso nebular.",
                     "Maintain continuous circular strafing throughout the nebular pulse.",
                     DriveBossDeliveryKind.SummonPulse, DriveBossAnimKind.Skill,
-                    StatusEffectType.Pressagio, 6.0f, 1.80f, 22.0f, 24.0f, 2.45f, 0f, true,
-                    "#6366F1", "#C59B43", 2));
+                    StatusEffectType.Pressagio, 6.0f, 1.80f, 22.0f, 24.0f, 2.45f, 0f, false,
+                    "#6366F1", "#C59B43", 2),
+                BuildSkill(IdLoboAstral, 4,
+                    "Rastro de Constelações", "Constellation Trail",
+                    "Executa três investidas rápidas ligando vértices estelares em triângulo que prende e detona quem ficar dentro.",
+                    "Performs three swift dashes linking starlight vertices into a triangle that traps and blasts anyone inside.",
+                    "Posicione-se fora do triângulo luminoso antes que o terceiro vértice toque o chão.",
+                    "Step outside the glowing triangle before the third dash vertex strikes the ground.",
+                    DriveBossDeliveryKind.GapCloseStrike, DriveBossAnimKind.Attack,
+                    StatusEffectType.Immobilize, 2.8f, 1.25f, 14.0f, 22.0f, 1.65f, 0f, false,
+                    "#6366F1", "#C59B43", 2),
+                BuildSkill(IdLoboAstral, 5,
+                    "Eclipse da Alcateia Eterna", "Eternal Pack Eclipse",
+                    "Alinha doze lobos espectrais a 360 graus disparando feixes em ondas pares, ímpares e espiral fechando.",
+                    "Lines twelve spectral wolves around 360 degrees firing beams in even, odd, and closing spiral waves.",
+                    "Refugie-se nos dois bolsões circulares âmbar ou acompanhe a alternância par e ímpar dos feixes.",
+                    "Shelter inside the two amber circular pockets or weave with the even-and-odd beam cadence.",
+                    DriveBossDeliveryKind.SummonPulse, DriveBossAnimKind.Skill,
+                    StatusEffectType.Pressagio, 6.0f, 2.90f, 28.0f, 28.0f, 2.95f, 0f, true,
+                    "#6366F1", "#C59B43", 2, 0.82f, "ClockRays360"));
 
             // 117 — Colosso de Ametista do Vazio (Miragem de Vidro, Lv 65)
             Register(
@@ -928,8 +1059,26 @@ namespace PlanetDiscover.Core
                     "Corra para o limite externo quando os cristais dorsais vibrarem em branco.",
                     "Run to the outer rim once the dorsal crystals vibrate bright white.",
                     DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
-                    StatusEffectType.Petrify, 2.5f, 1.90f, 21.0f, 16.5f, 2.50f, 0f, true,
-                    "#9F5BFF", "#4A3F6B", 2));
+                    StatusEffectType.Petrify, 2.5f, 1.90f, 21.0f, 16.5f, 2.50f, 0f, false,
+                    "#9F5BFF", "#4A3F6B", 2),
+                BuildSkill(IdColossoAmetista, 4,
+                    "Guilhotina de Seis Patas", "Six-Leg Scythe Guillotine",
+                    "Bate as seis patas em sequência empurrando para o eixo e fecha ambas as foices em linha reta dupla.",
+                    "Slams all six legs in sequence herding foes inward before snapping both scythes down a twin line.",
+                    "Escape pela diagonal externa antes da terceira batida de pata fechar o corte duplo.",
+                    "Escape along the outer diagonal before the third leg slam seals the twin scythe cut.",
+                    DriveBossDeliveryKind.FrontalCone, DriveBossAnimKind.Attack,
+                    StatusEffectType.Petrify, 2.0f, 1.45f, 15.0f, 19.0f, 1.75f, 0f, false,
+                    "#9F5BFF", "#4A3F6B", 2),
+                BuildSkill(IdColossoAmetista, 5,
+                    "Fratura do Geode Primordial", "Primordial Geode Fracture",
+                    "Estilhaça o geode em anéis expansivos e espiras prismáticas, poupando três bolsões claros atrás dos cascos.",
+                    "Shatters the geode in expanding shock rings and prism spires, sparing three clear pockets behind inert shells.",
+                    "Corra para os três bolsões de vidro transparente e salte ou esquive a onda de cristal expansiva.",
+                    "Shelter inside the three clear glass pockets and evade each expanding crystal shock ring.",
+                    DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
+                    StatusEffectType.Petrify, 3.0f, 3.20f, 30.0f, 28.0f, 2.90f, 0f, true,
+                    "#9F5BFF", "#4A3F6B", 2, 0.80f, "ExpandingShockRings"));
 
             // 118 — Soberano Fraturado Malakor (Coração de ANU, Lv 100, Boss Final)
             Register(
@@ -974,8 +1123,26 @@ namespace PlanetDiscover.Core
                     "Abandone o disco central imediatamente ao surgir a projeção do astrolábio.",
                     "Evacuate the central disc immediately when the astrolabe projection forms.",
                     DriveBossDeliveryKind.MeteorDrop, DriveBossAnimKind.Skill,
-                    StatusEffectType.Doom, 7.0f, 2.05f, 23.0f, 28.0f, 2.85f, 0f, true,
-                    "#F4CE6A", "#8B5CF6", 2));
+                    StatusEffectType.Doom, 7.0f, 2.05f, 23.0f, 28.0f, 2.85f, 0f, false,
+                    "#F4CE6A", "#8B5CF6", 2),
+                BuildSkill(IdArquitetoSoberano, 4,
+                    "Sinfonia dos Quatro Braços", "Four-Arm Kintsugi Symphony",
+                    "Fecha paredes de porcelana e ouro nos flancos enquanto o par inferior traça um X reto violeta no centro.",
+                    "Closes porcelain-and-gold flank walls while his lower arms carve a straight violet X across center.",
+                    "Desenhe uma curva em S entre a parede lateral dourada e a diagonal violeta oposta.",
+                    "Trace an S-curve through the open lane between the golden flank wall and opposing violet line.",
+                    DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.CastMagic,
+                    StatusEffectType.Atheist, 4.5f, 1.50f, 16.0f, 26.0f, 1.90f, 0f, false,
+                    "#F4CE6A", "#8B5CF6", 2),
+                BuildSkill(IdArquitetoSoberano, 5,
+                    "Apoteose do Coração Partido", "Broken Heart Apotheosis",
+                    "Encadeia dez feixes radiais, duas retas kintsugi varredoras e colapso total salvo um único santuário dourado.",
+                    "Chains ten radial beams, two sweeping kintsugi lines, and total collapse sparing one golden sanctuary.",
+                    "Sobreviva aos raios da onda um, cruze o vão da onda dois e alcance o único bolsão esmeralda-ouro.",
+                    "Weave through wave one beams, cross wave two's gap, and reach the lone emerald-gold sanctuary.",
+                    DriveBossDeliveryKind.MeteorDrop, DriveBossAnimKind.Skill,
+                    StatusEffectType.Doom, 7.0f, 4.00f, 34.0f, 32.0f, 3.40f, 0f, true,
+                    "#F4CE6A", "#8B5CF6", 2, 0.95f, "MultiBeatSequence"));
 
             // 119 — Titã Fraturado de ANU (Coração de ANU, Lv 98)
             Register(
@@ -1020,8 +1187,26 @@ namespace PlanetDiscover.Core
                     "Desvie para fora da sombra retangular antes da pedra romper as nuvens.",
                     "Clear the expanding impact shadow before the monolith breaches.",
                     DriveBossDeliveryKind.MeteorDrop, DriveBossAnimKind.Skill,
-                    StatusEffectType.Disable, 3.0f, 1.95f, 22.0f, 24.0f, 2.70f, 0f, true,
-                    "#C89232", "#6E44A8", 2));
+                    StatusEffectType.Disable, 3.0f, 1.95f, 22.0f, 24.0f, 2.70f, 0f, false,
+                    "#C89232", "#6E44A8", 2),
+                BuildSkill(IdTitaFraturado, 4,
+                    "Grilhões da Fenda Abissal", "Abyssal Shackle Slam",
+                    "Gira as correntes de bronze abrindo duas faixas retas largas de onde brotam espinhos de ossada.",
+                    "Swings his bronze shackles along two wide straight lanes that erupt with jagged bone spikes.",
+                    "Avance para a brecha próxima ao quadril ou corra perpendicular às duas faixas de bronze.",
+                    "Move into the gap beside his hip or sprint perpendicular to both bronze chain lanes.",
+                    DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.Attack,
+                    StatusEffectType.Disable, 2.8f, 1.45f, 15.0f, 24.0f, 1.85f, 0f, false,
+                    "#C89232", "#6E44A8", 2),
+                BuildSkill(IdTitaFraturado, 5,
+                    "Cataclismo dos Ossos Acorrentados", "Chained Bones Cataclysm",
+                    "Afunda os punhos acorrentados gerando ondas sísmicas, correntes em tesoura e monólitos fora dos arcos.",
+                    "Drives chained fists deep, sending shock rings, scissoring chains, and monoliths outside three rib arches.",
+                    "Abrigue-se sob os arcos de costela violeta e migre ao próximo arco quando as ondas cruzarem.",
+                    "Take cover beneath the violet rib arches and rotate to the next arch as shockwaves cross.",
+                    DriveBossDeliveryKind.SlamRing, DriveBossAnimKind.Skill,
+                    StatusEffectType.Disable, 3.0f, 3.40f, 31.0f, 28.0f, 3.20f, 0f, true,
+                    "#C89232", "#6E44A8", 2, 0.92f, "ExpandingShockRings"));
 
             // 120 — Oráculo Psíquico de Opala (Miragem de Vidro, Lv 68)
             Register(
@@ -1066,8 +1251,26 @@ namespace PlanetDiscover.Core
                     "Deixe a área opalina antes que as linhas prismáticas se cruzem no centro.",
                     "Leave the opal zone before the prism beams intersect at center.",
                     DriveBossDeliveryKind.MeteorDrop, DriveBossAnimKind.Skill,
-                    StatusEffectType.Sleep, 3.5f, 1.85f, 21.0f, 23.0f, 2.55f, 0f, true,
-                    "#C084FC", "#E5D0B1", 2));
+                    StatusEffectType.Sleep, 3.5f, 1.85f, 21.0f, 23.0f, 2.55f, 0f, false,
+                    "#C084FC", "#E5D0B1", 2),
+                BuildSkill(IdOraculoOpala, 4,
+                    "Refração dos Cinco Prismas", "Five-Prism Refraction",
+                    "Ergue cinco espelhos na borda que rebatem o feixe do terceiro olho formando uma estrela de luz.",
+                    "Raises five rim mirrors that bounce his third-eye beam into a sharp five-pointed star across the glass.",
+                    "Leia as linhas tracejadas de ricochete e pare dentro do pentágono interno livre.",
+                    "Read the dotted bounce lines and hold inside the clear inner pentagon.",
+                    DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.CastMagic,
+                    StatusEffectType.Blind, 4.0f, 1.40f, 15.0f, 25.0f, 1.70f, 0f, false,
+                    "#C084FC", "#E5D0B1", 2),
+                BuildSkill(IdOraculoOpala, 5,
+                    "Eclipse da Mente Espelhada", "Mirrored Mind Eclipse",
+                    "Corta o campo em oito setores prismáticos com um único bolsão dourado real e duas miragens falsas.",
+                    "Splits the field into eight prism sectors with one true solid gold pocket and two false mirages.",
+                    "Entre apenas no círculo dourado de traço cheio e evite as duas miragens tracejadas em lavanda.",
+                    "Enter only the solid-ring gold pocket and steer clear of the two dashed lavender mirages.",
+                    DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
+                    StatusEffectType.Sleep, 3.5f, 3.30f, 29.0f, 28.0f, 2.95f, 0f, true,
+                    "#C084FC", "#E5D0B1", 2, 0.82f, "SafePocketCircles"));
 
             // 121 — Guardião Real do Tempo (Nó-Zero, Lv 44)
             Register(
@@ -1112,8 +1315,26 @@ namespace PlanetDiscover.Core
                     "Rompa o corredor frontal assim que o mostrador gigante fechar no XII.",
                     "Clear the frontal corridor once the giant dial locks onto XII.",
                     DriveBossDeliveryKind.LineBeam, DriveBossAnimKind.Skill,
-                    StatusEffectType.Stop, 2.5f, 1.85f, 20.5f, 24.0f, 2.50f, 0f, true,
-                    "#D4AF37", "#7C3AED", 2));
+                    StatusEffectType.Stop, 2.5f, 1.85f, 20.5f, 24.0f, 2.50f, 0f, false,
+                    "#D4AF37", "#7C3AED", 2),
+                BuildSkill(IdGuardiaoAureo, 4,
+                    "Ponteiros da Sentença", "Clockhand Cleave",
+                    "Gira o ponteiro dourado dos minutos em 180 graus velozes seguido pelo pulso largo violeta das horas.",
+                    "Sweeps the swift golden minute hand 180 degrees followed by the heavy violet hour hand pulse.",
+                    "Caminhe contra o giro dos minutos e desloque antes da passagem atrasada do ponteiro das horas.",
+                    "Move opposite the spinning minute hand and step clear before the trailing hour hand arrives.",
+                    DriveBossDeliveryKind.FrontalCone, DriveBossAnimKind.Attack,
+                    StatusEffectType.Stop, 2.0f, 1.35f, 14.5f, 23.0f, 1.70f, 0f, false,
+                    "#D4AF37", "#7C3AED", 2),
+                BuildSkill(IdGuardiaoAureo, 5,
+                    "Badalada Final - XIII", "Final Chime - XIII",
+                    "Acende doze feixes radiais romanos em pares opostos enquanto o Santuário XII desliza no sentido anti-horário.",
+                    "Lights twelve Roman dial beams in opposite pairs while Sanctuary XII drifts counter-clockwise.",
+                    "Acompanhe o bolsão circular Santuário XII evitando os pares opostos acesos até a décima terceira badalada.",
+                    "Pace along the Sanctuary XII safe pocket away from lit opposite beam pairs until the thirteenth chime.",
+                    DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
+                    StatusEffectType.Stop, 3.0f, 3.20f, 29.0f, 28.0f, 2.90f, 0f, true,
+                    "#D4AF37", "#7C3AED", 2, 0.78f, "ClockRays360"));
         }
 
         private static void Register(
@@ -1216,8 +1437,19 @@ namespace PlanetDiscover.Core
             bool isUltimate,
             string primaryHex,
             string secondaryHex,
-            int minPhase)
+            int minPhase,
+            float damageFractionMaxHp = 0f,
+            string ultPatternKey = "")
         {
+            float clampedUltFraction = 0f;
+            if (isUltimate)
+            {
+                float raw = (float.IsNaN(damageFractionMaxHp) || float.IsInfinity(damageFractionMaxHp) || damageFractionMaxHp <= 0f)
+                    ? 0.85f
+                    : damageFractionMaxHp;
+                clampedUltFraction = Math.Max(MinUltimateDamageFraction, Math.Min(MaxUltimateDamageFraction, raw));
+            }
+
             return new DriveBossSkillDef
             {
                 SkillId = $"{bossId}_s{slotIndex + 1}",
@@ -1238,8 +1470,10 @@ namespace PlanetDiscover.Core
                 CooldownSec = cooldownSec,
                 RangeMeters = rangeMeters,
                 DamageMultiplier = damageMultiplier,
+                DamageFractionMaxHp = clampedUltFraction,
                 GrantsWardPct = grantsWardPct,
                 IsUltimate = isUltimate,
+                UltPatternKey = isUltimate ? (ultPatternKey ?? string.Empty) : string.Empty,
                 PrimaryHex = primaryHex,
                 SecondaryHex = secondaryHex,
                 MinPhase = minPhase

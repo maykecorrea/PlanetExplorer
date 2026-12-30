@@ -14,15 +14,15 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Pure-Core EditMode validation suite for the Google Drive pack:
-    /// 12 Drive Bosses (zips 110..121, 48 unique skills, zero skill thumbnails)
+    /// 12 Drive Bosses (zips 110..121, 72 unique skills, zero skill thumbnails)
     /// and 100 unique Drive Monsters (zips 1..109 minus 9 duplicate zips).
     /// Zero engine dependencies so Roslyn pure-Core runner executes this suite directly.
     /// </summary>
     public sealed class DriveMonstersAndBossesTests
     {
         private const int ExpectedBossCount = 12;
-        private const int ExpectedSkillsPerBoss = 4;
-        private const int ExpectedTotalBossSkills = 48;
+        private const int ExpectedSkillsPerBoss = 6;
+        private const int ExpectedTotalBossSkills = 72;
         private const int ExpectedMonsterCount = 100;
         private const long MaxMonsterAssetBytes = 1_400_000L;
         private const double MinAnchorSeparationMeters = 10.0;
@@ -443,9 +443,11 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void DriveBossPackCatalog_HasFortyEightUniqueSkills_SlotThreeUltimate_AndZeroSkillIcons()
+        public void DriveBossPackCatalog_HasSeventyTwoUniqueSkills_SlotFiveUltimate_AndZeroSkillIcons()
         {
             var allSkills = DriveBossPackCatalog.AllSkills;
+            Assert.IsFalse(DriveBossPackCatalog.DriveBossSkillThumbnailsEnabled,
+                "DriveBossSkillThumbnailsEnabled must remain false (zero skill thumbnails).");
             Assert.AreEqual(ExpectedSkillsPerBoss, DriveBossPackCatalog.SkillsPerBoss);
             Assert.AreEqual(ExpectedTotalBossSkills, allSkills.Count);
 
@@ -454,7 +456,7 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (DriveBossDef boss in DriveBossPackCatalog.AllBosses)
             {
                 Assert.IsNotNull(boss.Skills, $"Null Skills list on {boss.BossId}");
-                Assert.AreEqual(ExpectedSkillsPerBoss, boss.Skills.Count, $"Expected 4 skills on {boss.BossId}");
+                Assert.AreEqual(ExpectedSkillsPerBoss, boss.Skills.Count, $"Expected {ExpectedSkillsPerBoss} skills on {boss.BossId}");
 
                 for (int slot = 0; slot < ExpectedSkillsPerBoss; slot++)
                 {
@@ -462,7 +464,7 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsNotNull(sk, $"Null skill at slot {slot} on {boss.BossId}");
                     Assert.AreEqual(slot, sk.SlotIndex, $"SlotIndex mismatch on {sk.SkillId}");
                     Assert.IsTrue(skillIds.Add(sk.SkillId), $"Duplicate SkillId: {sk.SkillId}");
-                    Assert.AreEqual(slot == 3, sk.IsUltimate, $"Only slot 3 must be Ultimate on {sk.SkillId}");
+                    Assert.AreEqual(slot == 5, sk.IsUltimate, $"Only slot 5 must be Ultimate on {sk.SkillId}");
                     Assert.IsTrue(string.IsNullOrWhiteSpace(sk.IconResourcePath),
                         $"Skill IconResourcePath must remain empty (no thumbnails) on {sk.SkillId}, found '{sk.IconResourcePath}'.");
 
@@ -525,32 +527,40 @@ namespace PlanetDiscover.Tests.EditMode
             // Slot 0: MinPhase=1, Range=10.5, Dmg=1.45
             // Slot 1: MinPhase=1, Range=22.0, Dmg=1.55
             // Slot 2: MinPhase=2, Range=14.0, Dmg=1.75
-            // Slot 3: MinPhase=2, Range=20.0, Dmg=2.55, IsUltimate=true
+            // Slot 3: MinPhase=2, Range=20.0, Dmg=2.55
+            // Slot 4: MinPhase=2, Range=21.0, Dmg=1.65
+            // Slot 5: MinPhase=2, Range=28.0, Dmg=2.95, IsUltimate=true
 
-            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(null, new float[4], 5f, 1f, true));
+            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(null, new float[6], 5f, 1f, true));
             Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, null, 5f, 1f, true));
-            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new float[4], -1f, 1f, true));
-            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new float[4], float.NaN, 1f, true));
-            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new float[4], float.PositiveInfinity, 1f, true));
-            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new float[4], 99f, 0.5f, true));
+            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new float[6], -1f, 1f, true));
+            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new float[6], float.NaN, 1f, true));
+            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new float[6], float.PositiveInfinity, 1f, true));
+            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new float[6], 99f, 0.5f, true));
 
-            // Phase 1: slot 1 beats slot 0 (higher damage multiplier), slots 2 & 3 locked by MinPhase=2
-            Assert.AreEqual(1, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f }, 8f, 0.90f, true));
+            // Phase 1: slot 1 beats slot 0 (higher damage multiplier), slots 2..5 locked by MinPhase=2
+            Assert.AreEqual(1, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f, 0f, 0f }, 8f, 0.90f, true));
             // Phase 1 with slot 1 on CD and NaN cooldown on slot 2 -> slot 0
-            Assert.AreEqual(0, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 2f, float.NaN, 0f }, 8f, 0.90f, true));
+            Assert.AreEqual(0, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 2f, float.NaN, 0f, 0f, 0f }, 8f, 0.90f, true));
             // Phase 1 at 15m: slot 0 out of range (10.5m), slot 1 ready (22m)
-            Assert.AreEqual(1, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f }, 15f, 0.90f, true));
+            Assert.AreEqual(1, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f, 0f, 0f }, 15f, 0.90f, true));
             // Phase 1 at 15m with slot 1 on CD -> -1 (no eligible skill)
-            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 5f, 0f, 0f }, 15f, 0.90f, true));
+            Assert.AreEqual(-1, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 5f, 0f, 0f, 0f, 0f }, 15f, 0.90f, true));
 
-            // Phase 2 (0.60 <= 0.65): prefers Ultimate (slot 3) when allowUltimate=true and in range
-            Assert.AreEqual(3, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f }, 10f, 0.60f, true));
-            // Phase 2 with allowUltimate=false: picks highest MinPhase non-ult ready (slot 2)
-            Assert.AreEqual(2, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f }, 10f, 0.60f, false));
-            // Phase 2 with Ultimate on CD: picks slot 2
-            Assert.AreEqual(2, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 3f }, 10f, 0.60f, true));
-            // Phase 3 (0.20 <= 0.30) at 21m: slot 3 (20m) and slot 2 (14m) out of range -> slot 1 (22m)
-            Assert.AreEqual(1, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f }, 21f, 0.20f, true));
+            // Phase 2 (0.60 <= 0.65): prefers Ultimate (slot 5) when allowUltimate=true and in range
+            Assert.AreEqual(5, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f, 0f, 0f }, 10f, 0.60f, true));
+            // Phase 2 with allowUltimate=false: picks highest priority MinPhase=2 non-ult ready (slot 3, Dmg=2.55)
+            Assert.AreEqual(3, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f, 0f, 0f }, 10f, 0.60f, false));
+            // Phase 2 with Ultimate on CD: picks slot 3
+            Assert.AreEqual(3, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f, 0f, 3f }, 10f, 0.60f, true));
+            // Phase 2 with Ultimate and slot 3 on CD: picks slot 2 (Dmg=1.75 > slot 4 1.65)
+            Assert.AreEqual(2, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 4f, 0f, 3f }, 10f, 0.60f, true));
+            // Phase 3 (0.20 <= 0.30) at 21m with Ultimate on CD: slot 3 (20m) and slot 2 (14m) out of range -> slot 4 (21m, MinPhase=2)
+            Assert.AreEqual(4, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f, 0f, 5f }, 21f, 0.20f, true));
+            // Phase 3 (0.20 <= 0.30) at 21.5m with Ultimate on CD: slots 2..4 out of range -> slot 1 (22m)
+            Assert.AreEqual(1, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f, 0f, 5f }, 21.5f, 0.20f, true));
+            // Phase 3 at 21m with all ready and allowUltimate=true -> slot 5 (28m range)
+            Assert.AreEqual(5, DriveBossPackCatalog.SelectNextReadySkill(boss, new[] { 0f, 0f, 0f, 0f, 0f, 0f }, 21f, 0.20f, true));
         }
 
         [Test]
@@ -851,13 +861,32 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNull(FindForbiddenGlyphInText(entry.HabitatNote));
 
                 Assert.IsNotNull(entry.Skills);
-                Assert.AreEqual(ExpectedSkillsPerBoss, entry.Skills.Count, $"Expected 4 skills in Bestiary for {boss.BossId}");
+                Assert.AreEqual(ExpectedSkillsPerBoss, entry.Skills.Count, $"Expected {ExpectedSkillsPerBoss} skills in Bestiary for {boss.BossId}");
                 foreach (BestiarySkillEntry sk in entry.Skills)
                 {
                     Assert.IsTrue(string.IsNullOrWhiteSpace(sk.IconResourcePath),
                         $"Bestiary skill icon path must stay empty on {sk.SkillId}");
                     Assert.IsNull(FindForbiddenGlyphInText(sk.Name));
                     Assert.IsNull(FindForbiddenGlyphInText(sk.CounterplayHint));
+                }
+            }
+
+            Assert.AreEqual(DriveBossFaltandoCatalog.ExpectedTotalCount, MonsterBestiaryCodex.DriveBossFaltandoCodexEntries.Count);
+            foreach (DriveBossFaltandoDef bf in DriveBossFaltandoCatalog.All)
+            {
+                Assert.IsFalse(baseIds.Contains(bf.Id),
+                    $"DriveBossFaltando entry {bf.Id} must NOT mutate MonsterBestiaryCodex.AllMonsters.");
+                Assert.IsTrue(codexIds.Contains(bf.Id),
+                    $"DriveBossFaltando entry {bf.Id} missing from MonsterBestiaryCodex.AllCodexEntries.");
+                BestiaryMonsterEntry bfEntry = MonsterBestiaryCodex.GetCodexEntry(bf.Id);
+                Assert.IsNotNull(bfEntry);
+                Assert.AreSame(bfEntry, MonsterBestiaryCodex.GetDriveBossFaltandoMonster(bf.Id));
+                Assert.AreEqual(bf.Skills.Count, bfEntry.Skills.Count,
+                    $"Skill count mismatch in Bestiary for {bf.Id}");
+                foreach (BestiarySkillEntry sk in bfEntry.Skills)
+                {
+                    Assert.IsTrue(string.IsNullOrWhiteSpace(sk.IconResourcePath),
+                        $"Bestiary skill icon path must stay empty on {sk.SkillId}");
                 }
             }
         }

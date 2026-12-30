@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Estado em tempo real de cada uma das 4 habilidades exclusivas de um Drive Boss.
+    /// Estado em tempo real de cada uma das habilidades exclusivas de um Drive Boss (ate 6; 3 em mini-bosses).
     /// </summary>
     public struct DriveBossSkillSlotState
     {
@@ -40,7 +40,7 @@ namespace PlanetDiscover.Presentation
         public bool IsDying;
         public bool IsRespawning;
         public float RespawnRemainingSec;
-        public DriveBossSkillSlotState[] SkillStates; // [4]
+        public DriveBossSkillSlotState[] SkillStates; // ate 6 (3 para mini-bosses)
     }
 
     /// <summary>
@@ -62,6 +62,7 @@ namespace PlanetDiscover.Presentation
         public string SecondaryHex;
         public string AnnouncementTitle;
         public bool IsPhaseAnnouncement;
+        public string UltPatternKey;
     }
 
     /// <summary>
@@ -76,25 +77,25 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
-    /// Overlay AAA em UI Toolkit dedicado aos 12 Drive Bosses (alinhado 1:1 com <c>DriveBossSkillUx.uss</c>):
+    /// Overlay AAA em UI Toolkit dedicado aos Drive Bosses e Mini-Bosses (alinhado 1:1 com <c>DriveBossSkillUx.uss</c>):
     /// 1) Cartão superior de comando (860x169, topo-centro) em obsidiana/ouro com retrato circular, bezel PNG,
     ///    barra de HP + trilha fantasma + marcadores de fase (65% / 30%) + trilha de escudo (Ward) +
-    ///    4 pílulas horizontais ornamentadas de skills (nome, tag S1..S4/ULT, varredura de recarga e
-    ///    realce de conjuração/pronto — sem miniaturas quadradas de skill).
+    ///    ate 6 pílulas horizontais ornamentadas de skills (nome, tag S1..S5/ULT, varredura de recarga e
+    ///    realce de conjuração/pronto — estritamente nao clicavel e sem miniaturas quadradas de skill).
     /// 2) Banner de conjuração/anúncio (Fase, Enfurecido, Derrotado, Renascido) + sigilo PNG rotativo +
-    ///    dica de contra-ataque e descrição ativa da habilidade.
+    ///    faixa procedural de instrucao segura/perigo para ultimates + dica de contra-ataque e descrição ativa.
     /// 3) Canvas Painter2D em tela cheia com geometria de telegrafo por tipo de entrega e onda de troca de fase.
     /// 4) Faixa inferior de até 6 pílulas de debuffs em pool pré-alocado (zero alocações por frame em regime estável).
     /// </summary>
     public sealed class DriveBossSkillUxOverlay : IDisposable
     {
-        private const int SkillSlotCount = 4;
+        private const int SkillSlotCount = 6;
         private const int MaxDebuffPills = 6;
         private const float SigilSpinDegNormal = 24f;
         private const float SigilSpinDegUlt = 44f;
         private const float ReadyFlashDurationSec = 0.55f;
         private const float PhaseShockwaveDurationSec = 0.95f;
-        private const float MaxPopScale = 1.09f; // Estritamente <= 1.12
+        private const float MaxPopScale = 1.06f; // Estritamente <= 1.12 e sem sobrepor vizinhos de 6 slots
 
         private const string StyleSheetResourcePath = "UI/DriveBossSkillUx";
         private const string FramePortraitBezelPath = "Textures/UI/DriveBosses/Frames/frame_db_portrait_bezel";
@@ -111,8 +112,13 @@ namespace PlanetDiscover.Presentation
         private static readonly Color RespawnAccent = new Color(0.92f, 0.76f, 0.34f, 1f);
         private static readonly Color CooldownBorder = new Color(0.44f, 0.44f, 0.44f, 0.52f);
         private static readonly Color LockedBorder = new Color(0.28f, 0.28f, 0.28f, 0.48f);
+        private static readonly Color SafePocketAccent = new Color(0.17f, 0.91f, 0.63f, 1f);
+        private static readonly Color SweepLineAccent = new Color(1.00f, 0.62f, 0.17f, 1f);
+        private static readonly Color ClockRaysAccent = new Color(1.00f, 0.30f, 0.43f, 1f);
+        private static readonly Color ShockRingAccent = new Color(1.00f, 0.42f, 0.29f, 1f);
+        private static readonly Color MultiBeatAccent = new Color(1.00f, 0.36f, 0.48f, 1f);
 
-        private static readonly string[] DefaultSlotKeys = { "S1", "S2", "S3", "S4" };
+        private static readonly string[] DefaultSlotKeys = { "S1", "S2", "S3", "S4", "S5", "ULT" };
 
         private static readonly Dictionary<string, Texture2D> TexCache =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
@@ -726,7 +732,7 @@ namespace PlanetDiscover.Presentation
         private bool _bossCardVisible;
         private int _loadedCacheEpoch = -1;
 
-        // Top-center 4-skill Boss Command Plate (no square skill thumbnails!)
+        // Top-center 6-skill Boss Command Plate (no square skill thumbnails, non-clickable!)
         private VisualElement _bossWrap;
         private VisualElement _bossCard;
         private VisualElement _cardShockwave;
@@ -760,6 +766,10 @@ namespace PlanetDiscover.Presentation
         private Label _bannerSourceLbl;
         private Label _bannerTitleLbl;
         private VisualElement _bannerCastFill;
+        private VisualElement _bannerUltDirectiveWrap;
+        private VisualElement _bannerUltPipLeft;
+        private VisualElement _bannerUltPipRight;
+        private Label _bannerUltDirectiveLbl;
         private Label _bannerHintLbl;
         private Label _bannerDescLbl;
 
@@ -773,6 +783,7 @@ namespace PlanetDiscover.Presentation
         private string _renderedBossId = "";
         private string _loadedSigilBossId = "";
         private DriveBossDef _cachedBossDef;
+        private DriveBossFaltandoDef _cachedFaltandoDef;
         private int _cachedLevel = int.MinValue;
         private string _cachedPhaseMeta = "";
         private bool _cachedMetaIsPt;
@@ -787,6 +798,8 @@ namespace PlanetDiscover.Presentation
         private string _cachedTooltipTitle = "";
         private string _cachedTooltipDesc = "";
         private string _cachedTooltipHint = "";
+        private string _cachedUltDirectiveText = "";
+        private int _cachedUltDirectiveCode = int.MinValue;
 
         // Animation clock & dynamic transitions
         private float _animClock;
@@ -936,6 +949,23 @@ namespace PlanetDiscover.Presentation
 
             var footer = new VisualElement { pickingMode = PickingMode.Ignore };
             footer.AddToClassList("db-banner-footer");
+
+            _bannerUltDirectiveWrap = new VisualElement { name = "DriveBossUltDirective", pickingMode = PickingMode.Ignore };
+            _bannerUltDirectiveWrap.AddToClassList("db-ult-directive");
+            _bannerUltDirectiveWrap.style.display = DisplayStyle.None;
+
+            _bannerUltPipLeft = new VisualElement { pickingMode = PickingMode.Ignore };
+            _bannerUltPipLeft.AddToClassList("db-ult-directive-pip");
+            _bannerUltDirectiveLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _bannerUltDirectiveLbl.AddToClassList("db-ult-directive-label");
+            _bannerUltPipRight = new VisualElement { pickingMode = PickingMode.Ignore };
+            _bannerUltPipRight.AddToClassList("db-ult-directive-pip");
+
+            _bannerUltDirectiveWrap.Add(_bannerUltPipLeft);
+            _bannerUltDirectiveWrap.Add(_bannerUltDirectiveLbl);
+            _bannerUltDirectiveWrap.Add(_bannerUltPipRight);
+            footer.Add(_bannerUltDirectiveWrap);
+
             _bannerHintLbl = new Label("") { pickingMode = PickingMode.Ignore };
             _bannerHintLbl.AddToClassList("db-banner-hint");
             _bannerDescLbl = new Label("") { pickingMode = PickingMode.Ignore };
@@ -1005,7 +1035,7 @@ namespace PlanetDiscover.Presentation
             _portraitBezelImg.AddToClassList("db-portrait-bezel");
             _bossCard.Add(_portraitBezelImg);
 
-            // Área central de nome, metadados, fase, HP + ghost trail + pips 65%/30%, Ward e 4 pílulas de skills
+            // Área central de nome, metadados, fase, HP + ghost trail + pips 65%/30%, Ward e até 6 pílulas de skills
             var barsBay = new VisualElement { pickingMode = PickingMode.Ignore };
             barsBay.AddToClassList("db-bars-bay");
 
@@ -1064,7 +1094,7 @@ namespace PlanetDiscover.Presentation
             _wardTrack.Add(_wardFill);
             barsBay.Add(_wardTrack);
 
-            // 4 pílulas horizontais ornamentadas de skills (zero imagens de skill!)
+            // Ate 6 pílulas horizontais ornamentadas de skills (estritamente nao clicaveis, zero imagens de skill!)
             var skillsRow = new VisualElement { name = "DriveBossSkillsRow", pickingMode = PickingMode.Ignore };
             skillsRow.AddToClassList("db-skills-row");
 
@@ -1072,7 +1102,7 @@ namespace PlanetDiscover.Presentation
             {
                 var slot = new VisualElement { pickingMode = PickingMode.Ignore };
                 slot.AddToClassList("db-skill-slot");
-                if (i == 3)
+                if (i == SkillSlotCount - 1)
                     slot.AddToClassList("is-ult");
 
                 var cdCurtain = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1093,9 +1123,9 @@ namespace PlanetDiscover.Presentation
                 keyTag.AddToClassList("db-skill-key-tag");
                 tagsLeft.Add(keyTag);
 
-                var ultTag = new Label(i == 3 ? "ULT" : "") { pickingMode = PickingMode.Ignore };
+                var ultTag = new Label("") { pickingMode = PickingMode.Ignore };
                 ultTag.AddToClassList("db-skill-ult-tag");
-                ultTag.style.display = i == 3 ? DisplayStyle.Flex : DisplayStyle.None;
+                ultTag.style.display = DisplayStyle.None;
                 tagsLeft.Add(ultTag);
 
                 var cdTextLbl = new Label("") { pickingMode = PickingMode.Ignore };
@@ -1325,6 +1355,8 @@ namespace PlanetDiscover.Presentation
                 _bannerFrameWrap.style.display = DisplayStyle.None;
                 _bannerFrameWrap.style.top = 0f;
             }
+            if (_bannerUltDirectiveWrap != null)
+                _bannerUltDirectiveWrap.style.display = DisplayStyle.None;
             if (_debuffRow != null) _debuffRow.style.display = DisplayStyle.None;
             if (_debuffMorePill != null) _debuffMorePill.style.display = DisplayStyle.None;
             if (_cardShockwave != null) _cardShockwave.style.opacity = 0f;
@@ -1388,6 +1420,7 @@ namespace PlanetDiscover.Presentation
             {
                 _renderedBossId = bossId;
                 _cachedBossDef = DriveBossPackCatalog.FindById(bossId);
+                _cachedFaltandoDef = _cachedBossDef == null ? DriveBossFaltandoCatalog.FindById(bossId) : null;
                 _internalGhostHp01 = card.MaxHp > 0.01f ? SafeClamp01(card.CurrentHp / card.MaxHp) : 1f;
                 _lastSeenPhase = phaseNum;
                 _lastWasEnraged = card.IsEnraged;
@@ -1397,6 +1430,9 @@ namespace PlanetDiscover.Presentation
                 _cachedHpPct = int.MinValue;
                 _cachedRespawnSec = int.MinValue;
                 _cachedBadgeCode = int.MinValue;
+                _cachedTooltipTitle = "";
+                _cachedTooltipDesc = "";
+                _cachedTooltipHint = "";
                 _lastWasDyingOrRespawning = false;
 
                 Texture2D pTex = LoadBossPortrait(bossId, _cachedBossDef);
@@ -1413,8 +1449,13 @@ namespace PlanetDiscover.Presentation
             }
 
             var def = _cachedBossDef;
-            Color primary = ParseHex(def != null ? def.PrimaryHex : null, DefaultPrimary);
-            Color secondary = ParseHex(def != null ? def.SecondaryHex : null, DefaultSecondary);
+            var fbDef = _cachedFaltandoDef;
+            Color primary = ParseHex(
+                def != null ? def.PrimaryHex : (fbDef != null ? fbDef.PalettePrimaryHex : null),
+                DefaultPrimary);
+            Color secondary = ParseHex(
+                def != null ? def.SecondaryHex : (fbDef != null ? fbDef.PaletteAccentHex : null),
+                DefaultSecondary);
 
             bool isDeadOrRespawn = card.IsDying || card.IsRespawning;
             if (_lastWasDyingOrRespawning && !isDeadOrRespawn)
@@ -1504,7 +1545,9 @@ namespace PlanetDiscover.Presentation
             // Nome e metadados
             string displayName = !string.IsNullOrEmpty(card.DisplayName)
                 ? card.DisplayName
-                : (def != null ? (isPt ? def.NameBr : def.NameEn) : bossId);
+                : (def != null
+                    ? (isPt ? def.NameBr : def.NameEn)
+                    : (fbDef != null ? (isPt ? fbDef.NamePt : fbDef.NameEn) : bossId));
             string upperName = (displayName ?? "").ToUpperInvariant();
             if (!string.Equals(_bossNameLbl.text, upperName, StringComparison.Ordinal))
             {
@@ -1514,7 +1557,11 @@ namespace PlanetDiscover.Presentation
                 else _bossNameLbl.style.fontSize = StyleKeyword.Null;
             }
 
-            int level = Mathf.Max(1, card.Level > 0 ? card.Level : (def != null ? def.Level : 1));
+            int level = Mathf.Max(
+                1,
+                card.Level > 0
+                    ? card.Level
+                    : (def != null ? def.Level : (fbDef != null ? fbDef.Level : 1)));
             string phaseLoc = !string.IsNullOrEmpty(card.PhaseLabel)
                 ? card.PhaseLabel
                 : (def != null ? def.PhaseLabel : "");
@@ -1624,29 +1671,57 @@ namespace PlanetDiscover.Presentation
             _wardFill.EnableInClassList("is-defend", ward01 > 0.05f);
             _wardTrack.style.opacity = ward01 > 0.005f ? 1f : 0.38f;
 
-            // 4 pílulas horizontais ornamentadas de skills (zero imagens de skill!)
+            // Ate 6 pílulas horizontais ornamentadas de skills (estritamente nao clicaveis, zero imagens de skill!)
             int castingIdx = -1;
             DriveBossSkillSlotState[] states = card.SkillStates;
             float castPulse = 0.5f + 0.5f * Mathf.Sin(_animClock * 13.5f);
 
+            int skillCount;
+            if (def != null && def.Skills != null && def.Skills.Count > 0)
+                skillCount = Mathf.Clamp(def.Skills.Count, 0, SkillSlotCount);
+            else if (fbDef != null && fbDef.Skills != null && fbDef.Skills.Count > 0)
+                skillCount = Mathf.Clamp(fbDef.Skills.Count, 0, SkillSlotCount);
+            else if (states != null && states.Length > 0)
+                skillCount = Mathf.Clamp(states.Length, 0, SkillSlotCount);
+            else
+                skillCount = SkillSlotCount;
+
             for (int i = 0; i < SkillSlotCount; i++)
             {
                 SkillPillWidgets pill = _skillPills[i];
+                if (i >= skillCount)
+                {
+                    if (pill.Root.style.display != DisplayStyle.None)
+                        pill.Root.style.display = DisplayStyle.None;
+                    pill.WasOnCooldown = false;
+                    pill.ReadyFlashTimer = 0f;
+                    continue;
+                }
+
+                if (pill.Root.style.display != DisplayStyle.Flex)
+                    pill.Root.style.display = DisplayStyle.Flex;
+
                 DriveBossSkillDef skDef = GetSkillDef(def, i);
+                DriveBossFaltandoSkillDef fbSkDef = GetFaltandoSkillDef(fbDef, i);
 
                 bool hasState = states != null && i < states.Length;
                 DriveBossSkillSlotState st = hasState ? states[i] : default;
                 int minPhase = skDef != null ? Mathf.Max(1, skDef.MinPhase) : 1;
                 bool unlocked = hasState ? st.IsUnlocked : (phaseNum >= minPhase);
                 float cdRem = hasState ? Mathf.Max(0f, SafeFinite(st.CooldownRemaining)) : 0f;
+                float defaultCd = skDef != null && skDef.CooldownSec > 0.01f
+                    ? skDef.CooldownSec
+                    : (fbSkDef != null && fbSkDef.CooldownSec > 0.01f ? fbSkDef.CooldownSec : 1f);
                 float cdTot = hasState && SafeFinite(st.CooldownTotal) > 0.01f
                     ? SafeFinite(st.CooldownTotal)
-                    : (skDef != null && skDef.CooldownSec > 0.01f ? skDef.CooldownSec : 1f);
+                    : defaultCd;
                 bool casting = !isDeadOrRespawn && hasState && st.IsCasting;
                 if (casting) castingIdx = i;
 
                 bool onCd = !casting && unlocked && cdRem > 0.04f;
-                bool isUlt = i == 3 || (skDef != null && skDef.IsUltimate);
+                bool isUlt = (skDef != null && skDef.IsUltimate)
+                    || (fbSkDef != null && fbSkDef.IsUltimate)
+                    || i == skillCount - 1;
 
                 if (isDeadOrRespawn)
                     pill.ReadyFlashTimer = 0f;
@@ -1657,12 +1732,14 @@ namespace PlanetDiscover.Presentation
                 if (pill.ReadyFlashTimer > 0f)
                     pill.ReadyFlashTimer = Mathf.Max(0f, pill.ReadyFlashTimer - dt);
 
-                Color skAccent = ParseHex(skDef != null ? skDef.PrimaryHex : null, isUlt ? secondary : primary);
+                Color skAccent = ParseHex(
+                    skDef != null ? skDef.PrimaryHex : null,
+                    isUlt ? secondary : primary);
                 pill.AccentBar.style.backgroundColor = (unlocked && !isDeadOrRespawn) ? skAccent : DeadSlate;
 
                 string skName = skDef != null
                     ? (isPt ? skDef.NameBr : skDef.NameEn)
-                    : DefaultSlotKeys[i];
+                    : (fbSkDef != null ? (isPt ? fbSkDef.NamePt : fbSkDef.NameEn) : DefaultSlotKeys[i]);
                 if (!string.Equals(pill.CachedName, skName, StringComparison.Ordinal))
                 {
                     pill.CachedName = skName;
@@ -1689,7 +1766,7 @@ namespace PlanetDiscover.Presentation
                     pill.UltTag.style.display = DisplayStyle.Flex;
                     pill.UltTag.text = string.Concat("F", minPhase.ToString(CultureInfo.InvariantCulture));
                 }
-                else if (isUlt)
+                else if (isUlt && !string.Equals(keyText, "ULT", StringComparison.Ordinal))
                 {
                     pill.UltTag.style.display = DisplayStyle.Flex;
                     pill.UltTag.text = "ULT";
@@ -1715,7 +1792,7 @@ namespace PlanetDiscover.Presentation
                     }
                     Color glowBorder = Color.Lerp(isUlt ? EnrageAccent : GoldAccent, Color.white, castPulse * 0.50f);
                     SetBorderColor(pill.Root, glowBorder);
-                    float cScale = 1.0f + 0.055f * castPulse;
+                    float cScale = 1.0f + 0.04f * castPulse;
                     pill.Root.style.scale = new Scale(new Vector3(cScale, cScale, 1f));
                 }
                 else if (onCd)
@@ -1786,16 +1863,43 @@ namespace PlanetDiscover.Presentation
             }
 
             // Tooltip contextual sob o cartão (apenas quando o banner de telegrafo está oculto para evitar sobreposição)
-            if (castingIdx >= 0 && !telegraphBannerVisible && def != null)
+            if (castingIdx >= 0 && !telegraphBannerVisible && (def != null || fbDef != null))
             {
                 DriveBossSkillDef activeSkill = GetSkillDef(def, castingIdx);
-                if (activeSkill != null)
+                DriveBossFaltandoSkillDef activeFbSkill = GetFaltandoSkillDef(fbDef, castingIdx);
+                if (activeSkill != null || activeFbSkill != null)
                 {
+                    bool activeIsUlt = (activeSkill != null && activeSkill.IsUltimate)
+                        || (activeFbSkill != null && activeFbSkill.IsUltimate)
+                        || castingIdx == skillCount - 1;
+                    string rawActiveName = activeSkill != null
+                        ? (isPt ? activeSkill.NameBr : activeSkill.NameEn)
+                        : (isPt ? activeFbSkill.NamePt : activeFbSkill.NameEn);
                     string ttTitle = string.Concat(
-                        activeSkill.IsUltimate ? "ULT · " : string.Concat(DefaultSlotKeys[castingIdx], " · "),
-                        isPt ? activeSkill.NameBr : activeSkill.NameEn);
-                    string ttDesc = isPt ? (activeSkill.DescriptionBr ?? "") : (activeSkill.DescriptionEn ?? "");
-                    string ttHint = isPt ? (activeSkill.CounterplayHintBr ?? "") : (activeSkill.CounterplayHintEn ?? "");
+                        activeIsUlt ? "ULT · " : string.Concat(DefaultSlotKeys[castingIdx], " · "),
+                        rawActiveName ?? "");
+                    string ttDesc = activeSkill != null
+                        ? (isPt ? (activeSkill.DescriptionBr ?? "") : (activeSkill.DescriptionEn ?? ""))
+                        : "";
+                    string ttHint = activeSkill != null
+                        ? (isPt ? (activeSkill.CounterplayHintBr ?? "") : (activeSkill.CounterplayHintEn ?? ""))
+                        : (activeFbSkill != null ? (activeFbSkill.GetCue(!isPt) ?? "") : "");
+
+                    if (activeIsUlt && string.IsNullOrEmpty(ttDesc))
+                    {
+                        string patKey = activeSkill != null && !string.IsNullOrEmpty(activeSkill.UltPatternKey)
+                            ? activeSkill.UltPatternKey
+                            : (activeFbSkill != null ? activeFbSkill.UltPatternKey : "");
+                        ResolveUltDirective(
+                            patKey,
+                            rawActiveName,
+                            ttHint,
+                            DriveBossDeliveryKind.SlamRing,
+                            isPt,
+                            out ttDesc,
+                            out _,
+                            out _);
+                    }
 
                     _tooltipBox.style.display = DisplayStyle.Flex;
                     if (!string.Equals(_cachedTooltipTitle, ttTitle, StringComparison.Ordinal))
@@ -1850,6 +1954,8 @@ namespace PlanetDiscover.Presentation
                 _announcementPill.style.top = 50f;
                 _bannerFrameWrap.style.display = DisplayStyle.None;
                 _bannerFrameWrap.style.top = 0f;
+                if (_bannerUltDirectiveWrap != null)
+                    _bannerUltDirectiveWrap.style.display = DisplayStyle.None;
                 _sigilImg.style.display = DisplayStyle.None;
                 _sigilAngleDeg = 0f;
             }
@@ -1859,17 +1965,24 @@ namespace PlanetDiscover.Presentation
                 _bannerStage.style.top = bossCardVisible ? 224f : 56f;
 
                 string activeBossId = !string.IsNullOrEmpty(tele.BossId) ? tele.BossId : (card.BossId ?? "");
-                DriveBossDef def = string.Equals(activeBossId, _renderedBossId, StringComparison.OrdinalIgnoreCase)
-                    ? _cachedBossDef
-                    : DriveBossPackCatalog.FindById(activeBossId);
+                bool sameAsRendered = string.Equals(activeBossId, _renderedBossId, StringComparison.OrdinalIgnoreCase);
+                DriveBossDef def = sameAsRendered ? _cachedBossDef : DriveBossPackCatalog.FindById(activeBossId);
+                DriveBossFaltandoDef fbDef = sameAsRendered
+                    ? _cachedFaltandoDef
+                    : (def == null ? DriveBossFaltandoCatalog.FindById(activeBossId) : null);
                 DriveBossSkillDef skDef = GetSkillDef(def, tele.SkillSlotIndex);
+                DriveBossFaltandoSkillDef fbSkDef = GetFaltandoSkillDef(fbDef, tele.SkillSlotIndex);
 
                 Color pri = ParseHex(!string.IsNullOrEmpty(tele.PrimaryHex)
                     ? tele.PrimaryHex
-                    : (skDef != null ? skDef.PrimaryHex : (def != null ? def.PrimaryHex : null)), DefaultPrimary);
+                    : (skDef != null
+                        ? skDef.PrimaryHex
+                        : (def != null ? def.PrimaryHex : (fbDef != null ? fbDef.PalettePrimaryHex : null))), DefaultPrimary);
                 Color sec = ParseHex(!string.IsNullOrEmpty(tele.SecondaryHex)
                     ? tele.SecondaryHex
-                    : (skDef != null ? skDef.SecondaryHex : (def != null ? def.SecondaryHex : null)), DefaultSecondary);
+                    : (skDef != null
+                        ? skDef.SecondaryHex
+                        : (def != null ? def.SecondaryHex : (fbDef != null ? fbDef.PaletteAccentHex : null))), DefaultSecondary);
 
                 if (!string.Equals(_loadedSigilBossId, activeBossId, StringComparison.OrdinalIgnoreCase))
                 {
@@ -1878,8 +1991,20 @@ namespace PlanetDiscover.Presentation
                     _sigilImg.image = sigilTex;
                 }
 
+                int skillCount = 0;
+                if (def != null && def.Skills != null && def.Skills.Count > 0)
+                    skillCount = Mathf.Clamp(def.Skills.Count, 0, SkillSlotCount);
+                else if (fbDef != null && fbDef.Skills != null && fbDef.Skills.Count > 0)
+                    skillCount = Mathf.Clamp(fbDef.Skills.Count, 0, SkillSlotCount);
+                else if (sameAsRendered && card.SkillStates != null && card.SkillStates.Length > 0)
+                    skillCount = Mathf.Clamp(card.SkillStates.Length, 0, SkillSlotCount);
+
                 float castPct = SafeClamp01(tele.Progress01);
-                bool fastSpin = tele.IsUltimate || tele.IsPhaseAnnouncement;
+                bool isUltCast = tele.IsUltimate
+                    || (skDef != null && skDef.IsUltimate)
+                    || (fbSkDef != null && fbSkDef.IsUltimate)
+                    || (skillCount > 0 && tele.SkillSlotIndex == skillCount - 1);
+                bool fastSpin = isUltCast || tele.IsPhaseAnnouncement;
 
                 if (_sigilImg.image != null)
                 {
@@ -1889,7 +2014,7 @@ namespace PlanetDiscover.Presentation
                     _sigilImg.style.rotate = new Rotate(new Angle(_sigilAngleDeg, AngleUnit.Degree));
                     float sScale = tele.IsPhaseAnnouncement
                         ? (0.96f + 0.14f * Mathf.Sin(_animClock * 4.2f))
-                        : Mathf.Lerp(0.88f, tele.IsUltimate ? 1.12f : 1.04f, castPct);
+                        : Mathf.Lerp(0.88f, isUltCast ? 1.12f : 1.04f, castPct);
                     _sigilImg.style.scale = new Scale(new Vector3(sScale, sScale, 1f));
                     _sigilImg.style.opacity = fastSpin ? 0.36f : 0.25f;
                     _sigilImg.tintColor = Color.Lerp(Color.white, pri, 0.40f);
@@ -1942,14 +2067,16 @@ namespace PlanetDiscover.Presentation
                     {
                         _bannerFrameWrap.style.top = 0f;
                     }
-                    _bannerTagLbl.EnableInClassList("is-ult", tele.IsUltimate);
-                    _bannerTagLbl.text = tele.IsUltimate
+                    _bannerTagLbl.EnableInClassList("is-ult", isUltCast);
+                    _bannerTagLbl.text = isUltCast
                         ? "ULTIMATE"
                         : (isPt ? "CONJURAÇÃO" : "INCOMING");
 
                     string src = !string.IsNullOrEmpty(tele.SourceTitle)
                         ? tele.SourceTitle
-                        : (def != null ? (isPt ? def.TitleBr : def.TitleEn) : activeBossId);
+                        : (def != null
+                            ? (isPt ? def.TitleBr : def.TitleEn)
+                            : (fbDef != null ? (isPt ? fbDef.NamePt : fbDef.NameEn) : activeBossId));
                     float rem = Mathf.Max(0f, SafeFinite(tele.RemainingSec));
                     int remTenths = Mathf.CeilToInt(rem * 10f);
                     if (remTenths != _cachedTeleRemainTenths || !string.Equals(_cachedSourceText, src, StringComparison.Ordinal))
@@ -1963,23 +2090,80 @@ namespace PlanetDiscover.Presentation
 
                     string titleText = !string.IsNullOrEmpty(tele.SkillName)
                         ? tele.SkillName.ToUpperInvariant()
-                        : (skDef != null ? (isPt ? skDef.NameBr : skDef.NameEn).ToUpperInvariant() : "");
+                        : (skDef != null
+                            ? (isPt ? skDef.NameBr : skDef.NameEn).ToUpperInvariant()
+                            : (fbSkDef != null ? (isPt ? fbSkDef.NamePt : fbSkDef.NameEn).ToUpperInvariant() : ""));
                     if (!string.Equals(_bannerTitleLbl.text, titleText, StringComparison.Ordinal))
                         _bannerTitleLbl.text = titleText;
 
                     _bannerCastFill.style.width = Length.Percent(castPct * 100f);
-                    _bannerCastFill.style.backgroundColor = tele.IsUltimate
+                    _bannerCastFill.style.backgroundColor = isUltCast
                         ? Color.Lerp(pri, EnrageAccent, castPct)
                         : Color.Lerp(pri, sec, castPct * 0.65f);
 
                     string rawHint = !string.IsNullOrEmpty(tele.CounterplayHint)
                         ? tele.CounterplayHint
-                        : (skDef != null ? (isPt ? skDef.CounterplayHintBr : skDef.CounterplayHintEn) : "");
+                        : (skDef != null
+                            ? (isPt ? skDef.CounterplayHintBr : skDef.CounterplayHintEn)
+                            : (fbSkDef != null ? fbSkDef.GetCue(!isPt) : ""));
                     string hintText = string.IsNullOrEmpty(rawHint)
                         ? (isPt ? "Esquive fora da área antes do impacto" : "Dodge out of the hazard zone before impact")
                         : rawHint;
                     if (!string.Equals(_bannerHintLbl.text, hintText, StringComparison.Ordinal))
                         _bannerHintLbl.text = hintText;
+
+                    if (_bannerUltDirectiveWrap != null)
+                    {
+                        if (isUltCast)
+                        {
+                            string patternKey = !string.IsNullOrEmpty(tele.UltPatternKey)
+                                ? tele.UltPatternKey
+                                : (skDef != null && !string.IsNullOrEmpty(skDef.UltPatternKey)
+                                    ? skDef.UltPatternKey
+                                    : (fbSkDef != null ? fbSkDef.UltPatternKey : ""));
+                            ResolveUltDirective(
+                                patternKey,
+                                titleText,
+                                rawHint,
+                                tele.DeliveryKind,
+                                isPt,
+                                out string dirText,
+                                out int dirCode,
+                                out Color dirAccent);
+
+                            if (_bannerUltDirectiveWrap.style.display != DisplayStyle.Flex)
+                                _bannerUltDirectiveWrap.style.display = DisplayStyle.Flex;
+
+                            if (!string.Equals(_cachedUltDirectiveText, dirText, StringComparison.Ordinal))
+                            {
+                                _cachedUltDirectiveText = dirText;
+                                _bannerUltDirectiveLbl.text = dirText;
+                            }
+                            if (dirCode != _cachedUltDirectiveCode)
+                            {
+                                _cachedUltDirectiveCode = dirCode;
+                                _bannerUltDirectiveWrap.EnableInClassList("is-safe-pocket", dirCode == 1);
+                                _bannerUltDirectiveWrap.EnableInClassList("is-sweep-line", dirCode == 2);
+                                _bannerUltDirectiveWrap.EnableInClassList("is-clock-rays", dirCode == 3);
+                                _bannerUltDirectiveWrap.EnableInClassList("is-shock-ring", dirCode == 4);
+                                _bannerUltDirectiveWrap.EnableInClassList("is-multi-beat", dirCode == 5);
+                                _bannerUltPipLeft.style.backgroundColor = dirAccent;
+                                _bannerUltPipRight.style.backgroundColor = dirAccent;
+                                SetBorderColor(_bannerUltDirectiveWrap, dirAccent);
+                            }
+
+                            float dirPulse = 0.5f + 0.5f * Mathf.Sin(_animClock * 11.0f);
+                            float pipAlpha = 0.55f + 0.45f * dirPulse;
+                            _bannerUltPipLeft.style.opacity = pipAlpha;
+                            _bannerUltPipRight.style.opacity = pipAlpha;
+                            float dirScale = 1.0f + 0.025f * dirPulse;
+                            _bannerUltDirectiveWrap.style.scale = new Scale(new Vector3(dirScale, dirScale, 1f));
+                        }
+                        else if (_bannerUltDirectiveWrap.style.display != DisplayStyle.None)
+                        {
+                            _bannerUltDirectiveWrap.style.display = DisplayStyle.None;
+                        }
+                    }
 
                     string descText = skDef != null ? (isPt ? skDef.DescriptionBr : skDef.DescriptionEn) : "";
                     if (!string.IsNullOrEmpty(descText))
@@ -1997,6 +2181,8 @@ namespace PlanetDiscover.Presentation
                 {
                     _bannerFrameWrap.style.display = DisplayStyle.None;
                     _bannerFrameWrap.style.top = 0f;
+                    if (_bannerUltDirectiveWrap != null)
+                        _bannerUltDirectiveWrap.style.display = DisplayStyle.None;
                 }
             }
 
@@ -2015,17 +2201,27 @@ namespace PlanetDiscover.Presentation
             else
             {
                 string effBossId = !string.IsNullOrEmpty(tele.BossId) ? tele.BossId : (card.BossId ?? "");
-                DriveBossDef effDef = string.Equals(effBossId, _renderedBossId, StringComparison.OrdinalIgnoreCase)
-                    ? _cachedBossDef
-                    : DriveBossPackCatalog.FindById(effBossId);
+                bool effSame = string.Equals(effBossId, _renderedBossId, StringComparison.OrdinalIgnoreCase);
+                DriveBossDef effDef = effSame ? _cachedBossDef : DriveBossPackCatalog.FindById(effBossId);
+                DriveBossFaltandoDef effFbDef = effSame
+                    ? _cachedFaltandoDef
+                    : (effDef == null ? DriveBossFaltandoCatalog.FindById(effBossId) : null);
                 DriveBossSkillDef effSkill = GetSkillDef(effDef, tele.SkillSlotIndex);
+                DriveBossFaltandoSkillDef effFbSkill = GetFaltandoSkillDef(effFbDef, tele.SkillSlotIndex);
+                bool effUlt = tele.IsUltimate
+                    || (effSkill != null && effSkill.IsUltimate)
+                    || (effFbSkill != null && effFbSkill.IsUltimate);
 
                 Color cPri = ParseHex(!string.IsNullOrEmpty(tele.PrimaryHex)
                     ? tele.PrimaryHex
-                    : (effSkill != null ? effSkill.PrimaryHex : (effDef != null ? effDef.PrimaryHex : null)), DefaultPrimary);
+                    : (effSkill != null
+                        ? effSkill.PrimaryHex
+                        : (effDef != null ? effDef.PrimaryHex : (effFbDef != null ? effFbDef.PalettePrimaryHex : null))), DefaultPrimary);
                 Color cSec = ParseHex(!string.IsNullOrEmpty(tele.SecondaryHex)
                     ? tele.SecondaryHex
-                    : (effSkill != null ? effSkill.SecondaryHex : (effDef != null ? effDef.SecondaryHex : null)), DefaultSecondary);
+                    : (effSkill != null
+                        ? effSkill.SecondaryHex
+                        : (effDef != null ? effDef.SecondaryHex : (effFbDef != null ? effFbDef.PaletteAccentHex : null))), DefaultSecondary);
 
                 _telegraphCanvas.style.display = DisplayStyle.Flex;
                 _telegraphCanvas.TelegraphActive = showCastBanner;
@@ -2035,7 +2231,7 @@ namespace PlanetDiscover.Presentation
                 _telegraphCanvas.Progress01 = SafeClamp01(tele.Progress01);
                 _telegraphCanvas.Alpha = showCastBanner ? 1f : 0f;
                 _telegraphCanvas.TimeSec = _animClock;
-                _telegraphCanvas.IsUltimate = tele.IsUltimate;
+                _telegraphCanvas.IsUltimate = effUlt;
                 _telegraphCanvas.IsEnraged = isEnraged;
                 _telegraphCanvas.ShockwaveProgress01 = shockwaveProgress;
                 _telegraphCanvas.ShockwaveColor = _shockwaveColor;
@@ -2080,8 +2276,16 @@ namespace PlanetDiscover.Presentation
                     pill.ObservedMaxDuration = Mathf.Max(1f, SafeFinite(d.RemainingSec));
                 }
 
-                // Nunca carrega miniaturas de skill de DriveBosses/Skills/
+                // Nunca carrega miniaturas de skill de DriveBosses/Skills/ (respeita DriveBossSkillThumbnailsEnabled == false)
                 string iconPath = d.IconPath ?? "";
+                bool blockDriveSkillIcons =
+                    !DriveBossPackCatalog.DriveBossSkillThumbnailsEnabled
+                    || !DriveBossFaltandoCatalog.DriveBossSkillThumbnailsEnabled;
+                if (blockDriveSkillIcons
+                    && iconPath.IndexOf("DriveBosses/", StringComparison.OrdinalIgnoreCase) >= 0
+                    && iconPath.IndexOf("DriveBosses/Portraits/", StringComparison.OrdinalIgnoreCase) < 0
+                    && iconPath.IndexOf("DriveBosses/Sigils/", StringComparison.OrdinalIgnoreCase) < 0)
+                    iconPath = "";
                 if (iconPath.IndexOf("DriveBosses/Skills/", StringComparison.OrdinalIgnoreCase) >= 0)
                     iconPath = "";
 
@@ -2134,6 +2338,184 @@ namespace PlanetDiscover.Presentation
             if (def == null || def.Skills == null || slotIndex < 0 || slotIndex >= def.Skills.Count)
                 return null;
             return def.Skills[slotIndex];
+        }
+
+        private static DriveBossFaltandoSkillDef GetFaltandoSkillDef(DriveBossFaltandoDef def, int slotIndex)
+        {
+            if (def == null || def.Skills == null || slotIndex < 0 || slotIndex >= def.Skills.Count)
+                return null;
+            return def.Skills[slotIndex];
+        }
+
+        private static void ResolveUltDirective(
+            string patternKey,
+            string castTitle,
+            string hintText,
+            DriveBossDeliveryKind deliveryKind,
+            bool isPt,
+            out string directiveText,
+            out int directiveCode,
+            out Color accentColor)
+        {
+            directiveCode = ClassifyUltDirective(patternKey, castTitle, hintText, deliveryKind);
+            switch (directiveCode)
+            {
+                case 1:
+                    directiveText = isPt ? "CORRA PARA O ANEL SEGURO" : "RUN INTO THE SAFE RING";
+                    accentColor = SafePocketAccent;
+                    break;
+                case 2:
+                    directiveText = isPt ? "ESQUIVE A LINHA VARREDORA" : "DODGE THE SWEEPING LINE";
+                    accentColor = SweepLineAccent;
+                    break;
+                case 3:
+                    directiveText = isPt ? "ENTRE NOS RAIOS 360" : "STEP BETWEEN THE 360 RAYS";
+                    accentColor = ClockRaysAccent;
+                    break;
+                case 4:
+                    directiveText = isPt ? "SALTE A ONDA DE CHOQUE" : "JUMP OVER THE SHOCKWAVE";
+                    accentColor = ShockRingAccent;
+                    break;
+                case 5:
+                    directiveText = isPt ? "SEQUÊNCIA MULTI-GOLPE - MOVA-SE" : "MULTI-BEAT SEQUENCE - KEEP MOVING";
+                    accentColor = MultiBeatAccent;
+                    break;
+                case 6:
+                    directiveText = isPt ? "SAIA DO CONE FRONTAL" : "EXIT THE FRONTAL CONE";
+                    accentColor = SweepLineAccent;
+                    break;
+                case 7:
+                    directiveText = isPt ? "DESVIE DA INVESTIDA LETAL" : "EVADE THE LETHAL DASH";
+                    accentColor = ClockRaysAccent;
+                    break;
+                case 8:
+                    directiveText = isPt ? "QUEBRE O ESCUDO DE FASE" : "BREAK THE PHASE SHIELD";
+                    accentColor = GoldAccent;
+                    break;
+                case 9:
+                    directiveText = isPt ? "ELIMINE AS INVOCAÇÕES" : "CLEAR THE SUMMONS";
+                    accentColor = GoldAccent;
+                    break;
+                default:
+                    directiveText = isPt ? "SAIA DA ZONA DE PERIGO" : "LEAVE THE DANGER ZONE";
+                    accentColor = EnrageAccent;
+                    break;
+            }
+        }
+
+        private static int ClassifyUltDirective(
+            string patternKey,
+            string castTitle,
+            string hintText,
+            DriveBossDeliveryKind deliveryKind)
+        {
+            if (!string.IsNullOrEmpty(patternKey))
+            {
+                if (ContainsIgnoreCase(patternKey, "SafePocket") || ContainsIgnoreCase(patternKey, "safe_pocket"))
+                    return 1;
+                if (ContainsIgnoreCase(patternKey, "Sweeping") || ContainsIgnoreCase(patternKey, "StraightLine") || ContainsIgnoreCase(patternKey, "sweep_line"))
+                    return 2;
+                if (ContainsIgnoreCase(patternKey, "ClockRay") || ContainsIgnoreCase(patternKey, "clock_ray") || ContainsIgnoreCase(patternKey, "360"))
+                    return 3;
+                if (ContainsIgnoreCase(patternKey, "ShockRing")
+                    || ContainsIgnoreCase(patternKey, "shock_ring")
+                    || ContainsIgnoreCase(patternKey, "ExpandingShock")
+                    || ContainsIgnoreCase(patternKey, "ExpandingRing")
+                    || ContainsIgnoreCase(patternKey, "expanding_ring"))
+                    return 4;
+                if (ContainsIgnoreCase(patternKey, "MultiBeat") || ContainsIgnoreCase(patternKey, "multi_beat"))
+                    return 5;
+            }
+
+            int fromTitle = ClassifyUltFromText(castTitle);
+            if (fromTitle > 0)
+                return fromTitle;
+
+            int fromHint = ClassifyUltFromText(hintText);
+            if (fromHint > 0)
+                return fromHint;
+
+            switch (deliveryKind)
+            {
+                case DriveBossDeliveryKind.MeteorDrop:
+                    return 1;
+                case DriveBossDeliveryKind.LineBeam:
+                    return 2;
+                case DriveBossDeliveryKind.RadialNova:
+                    return 3;
+                case DriveBossDeliveryKind.SlamRing:
+                    return 4;
+                case DriveBossDeliveryKind.FrontalCone:
+                    return 6;
+                case DriveBossDeliveryKind.GapCloseStrike:
+                    return 7;
+                case DriveBossDeliveryKind.WardBarrier:
+                    return 8;
+                case DriveBossDeliveryKind.SummonPulse:
+                    return 9;
+                default:
+                    return 0;
+            }
+        }
+
+        private static int ClassifyUltFromText(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return 0;
+
+            if (ContainsIgnoreCase(text, "ANEL SEGURO")
+                || ContainsIgnoreCase(text, "SAFE RING")
+                || ContainsIgnoreCase(text, "SAFE POCKET")
+                || ContainsIgnoreCase(text, "ZONA SEGURA")
+                || ContainsIgnoreCase(text, "ABRIGO")
+                || ContainsIgnoreCase(text, "SANTUÁRIO")
+                || ContainsIgnoreCase(text, "SANTUARIO")
+                || ContainsIgnoreCase(text, "CÚPULA")
+                || ContainsIgnoreCase(text, "CUPULA"))
+                return 1;
+
+            if (ContainsIgnoreCase(text, "360")
+                || ContainsIgnoreCase(text, "RELÓGIO")
+                || ContainsIgnoreCase(text, "RELOGIO")
+                || ContainsIgnoreCase(text, "CLOCK")
+                || ContainsIgnoreCase(text, "RAIO")
+                || ContainsIgnoreCase(text, "RAY")
+                || ContainsIgnoreCase(text, "PRISMA")
+                || ContainsIgnoreCase(text, "ÓRBITA")
+                || ContainsIgnoreCase(text, "ORBITA"))
+                return 3;
+
+            if (ContainsIgnoreCase(text, "VARREDOR")
+                || ContainsIgnoreCase(text, "VARREDUR")
+                || ContainsIgnoreCase(text, "SWEEP")
+                || ContainsIgnoreCase(text, "LINHA")
+                || ContainsIgnoreCase(text, "FEIXE")
+                || ContainsIgnoreCase(text, "BEAM")
+                || ContainsIgnoreCase(text, "CORTE"))
+                return 2;
+
+            if (ContainsIgnoreCase(text, "ONDA DE CHOQUE")
+                || ContainsIgnoreCase(text, "ONDA")
+                || ContainsIgnoreCase(text, "CHOQUE")
+                || ContainsIgnoreCase(text, "SHOCK")
+                || ContainsIgnoreCase(text, "TREMOR")
+                || ContainsIgnoreCase(text, "IMPACTO"))
+                return 4;
+
+            if (ContainsIgnoreCase(text, "MULTI")
+                || ContainsIgnoreCase(text, "SEQUÊNCIA")
+                || ContainsIgnoreCase(text, "SEQUENCIA")
+                || ContainsIgnoreCase(text, "CADÊNCIA")
+                || ContainsIgnoreCase(text, "CADENCIA")
+                || ContainsIgnoreCase(text, "BEAT"))
+                return 5;
+
+            return 0;
+        }
+
+        private static bool ContainsIgnoreCase(string haystack, string needle)
+        {
+            return haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static Texture2D LoadBossPortrait(string bossId, DriveBossDef def)
@@ -2282,6 +2664,10 @@ namespace PlanetDiscover.Presentation
             _bannerSourceLbl = null;
             _bannerTitleLbl = null;
             _bannerCastFill = null;
+            _bannerUltDirectiveWrap = null;
+            _bannerUltPipLeft = null;
+            _bannerUltPipRight = null;
+            _bannerUltDirectiveLbl = null;
             _bannerHintLbl = null;
             _bannerDescLbl = null;
             _debuffRow = null;
@@ -2291,6 +2677,9 @@ namespace PlanetDiscover.Presentation
             _renderedBossId = "";
             _loadedSigilBossId = "";
             _cachedBossDef = null;
+            _cachedFaltandoDef = null;
+            _cachedUltDirectiveText = "";
+            _cachedUltDirectiveCode = int.MinValue;
             _animClock = 0f;
             _sigilAngleDeg = 0f;
             _shockwaveTimer = -1f;
