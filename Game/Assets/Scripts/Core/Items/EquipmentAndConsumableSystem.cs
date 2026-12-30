@@ -822,7 +822,12 @@ namespace PlanetDiscover.Core.Items
             out List<string> equippedNames)
         {
             equippedNames = new List<string>();
-            if (unit == null || inv == null || inv.Stacks == null || inv.Stacks.Count == 0)
+            if (unit == null || inv == null)
+                return 0;
+
+            bool hasBagStacks = inv.Stacks != null && inv.Stacks.Count > 0;
+            bool hasHistoricalStacks = inv.HistoricalStacks != null && inv.HistoricalStacks.Count > 0;
+            if (!hasBagStacks && !hasHistoricalStacks)
                 return 0;
 
             bool prefersMagic = unit.BaseMag > unit.BaseAtk;
@@ -851,29 +856,8 @@ namespace PlanetDiscover.Core.Items
                 }
 
                 candidateIds.Clear();
-                for (int i = 0; i < inv.Stacks.Count; i++)
-                {
-                    var st = inv.Stacks[i];
-                    if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
-                    var candDef = ItemCatalog.Get(st.ItemId);
-                    if (candDef == null || candDef.Category != ItemCategory.Equipment) continue;
-                    if (!CanEquipInSlot(unit, candDef, slot, out _)) continue;
-
-                    float candScore = ScoreItemForDestiny(candDef, destiny, prefersMagic);
-                    if (candScore <= 0.5f) continue;
-
-                    float baseline = curScore;
-                    if (slot == EquipmentSlot.Weapon && OccupiesBothHands(candDef))
-                        baseline = curScore + offhandScoreIfTwoHandSwap;
-
-                    if (candDef != null && curDef != null && string.Equals(candDef.Id, curDef.Id, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (candScore <= baseline + 0.5f)
-                        continue;
-
-                    if (!candidateIds.Contains(st.ItemId))
-                        candidateIds.Add(st.ItemId);
-                }
+                CollectAutoEquipCandidates(inv.Stacks, unit, slot, curDef, curScore, offhandScoreIfTwoHandSwap, destiny, prefersMagic, candidateIds);
+                CollectAutoEquipCandidates(inv.HistoricalStacks, unit, slot, curDef, curScore, offhandScoreIfTwoHandSwap, destiny, prefersMagic, candidateIds);
 
                 if (candidateIds.Count == 0) continue;
 
@@ -897,6 +881,52 @@ namespace PlanetDiscover.Core.Items
             }
 
             return equippedNames.Count;
+        }
+
+        private static void CollectAutoEquipCandidates(
+            IList<ItemStack> stacks,
+            CombatUnitState unit,
+            EquipmentSlot slot,
+            ItemDefinition curDef,
+            float curScore,
+            float offhandScoreIfTwoHandSwap,
+            AutoLevelUpDestinyMode destiny,
+            bool prefersMagic,
+            List<string> candidateIds)
+        {
+            if (stacks == null || stacks.Count == 0) return;
+            for (int i = 0; i < stacks.Count; i++)
+            {
+                var st = stacks[i];
+                if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                var candDef = ItemCatalog.Get(st.ItemId);
+                if (candDef == null || candDef.Category != ItemCategory.Equipment) continue;
+                if (!CanEquipInSlot(unit, candDef, slot, out _)) continue;
+
+                float candScore = ScoreItemForDestiny(candDef, destiny, prefersMagic);
+                if (candScore <= 0.5f) continue;
+
+                float baseline = curScore;
+                if (slot == EquipmentSlot.Weapon && OccupiesBothHands(candDef))
+                    baseline = curScore + offhandScoreIfTwoHandSwap;
+
+                if (curDef != null && string.Equals(candDef.Id, curDef.Id, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (candScore <= baseline + 0.5f)
+                    continue;
+
+                bool alreadyAdded = false;
+                for (int k = 0; k < candidateIds.Count; k++)
+                {
+                    if (string.Equals(candidateIds[k], st.ItemId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        alreadyAdded = true;
+                        break;
+                    }
+                }
+                if (!alreadyAdded)
+                    candidateIds.Add(st.ItemId);
+            }
         }
 
         public static bool UnequipSlot(CombatUnitState unit, EquipmentSlot slot, InventorySystem inv, out string reason)

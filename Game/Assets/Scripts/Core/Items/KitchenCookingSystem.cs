@@ -718,7 +718,11 @@ namespace PlanetDiscover.Core.Items
                 simQuality[i] = s.Quality;
 
                 var def = ItemCatalog.Get(s.ItemId);
-                if (def == null || !HistoricalItemRules.IsPet(def))
+                bool skipsWeight = def != null
+                    && (HistoricalItemRules.IsPet(def)
+                        || HistoricalItemRules.IsHistorical(def)
+                        || InventorySystem.IsFarmItem(def));
+                if (!skipsWeight)
                 {
                     double unitW = def != null ? Math.Max(0d, (double)def.Weight) : 0.25d;
                     totalWeight += unitW * (long)s.Quantity;
@@ -750,7 +754,10 @@ namespace PlanetDiscover.Core.Items
                     var ing = recipe.Ingredients[r];
                     if (ing == null || ing.Quantity <= 0 || string.IsNullOrEmpty(ing.ItemId)) continue;
                     var ingDef = ItemCatalog.Get(ing.ItemId);
-                    bool isPet = ingDef != null && HistoricalItemRules.IsPet(ingDef);
+                    bool skipsWeight = ingDef != null
+                        && (HistoricalItemRules.IsPet(ingDef)
+                            || HistoricalItemRules.IsHistorical(ingDef)
+                            || InventorySystem.IsFarmItem(ingDef));
                     double unitW = ingDef != null ? Math.Max(0d, (double)ingDef.Weight) : 0.25d;
 
                     int remaining = ing.Quantity;
@@ -760,7 +767,7 @@ namespace PlanetDiscover.Core.Items
                         int take = Math.Min(remaining, simQty[i]);
                         simQty[i] -= take;
                         remaining -= take;
-                        if (!isPet)
+                        if (!skipsWeight)
                             totalWeight -= unitW * (long)take;
                     }
                 }
@@ -803,7 +810,10 @@ namespace PlanetDiscover.Core.Items
             bool[,] occupied)
         {
             if (def == null || qty <= 0) return false;
-            if (HistoricalItemRules.IsPet(def)) return true;
+            if (HistoricalItemRules.IsPet(def)
+                || HistoricalItemRules.IsHistorical(def)
+                || InventorySystem.IsFarmItem(def))
+                return true;
 
             double addedWeight = (double)Math.Max(0f, def.Weight) * (long)qty;
             if (currentWeight + addedWeight > (double)inv.MaxWeight + 0.0001d)

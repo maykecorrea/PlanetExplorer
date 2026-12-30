@@ -340,7 +340,9 @@ namespace PlanetDiscover.Core.Items
             if (maxByGold <= 0) return 0;
 
             bool skipsBackpackLimits = row.Definition != null
-                && (InventorySystem.IsFarmItem(row.Definition) || HistoricalItemRules.IsPet(row.Definition));
+                && (InventorySystem.IsFarmItem(row.Definition)
+                    || HistoricalItemRules.IsPet(row.Definition)
+                    || HistoricalItemRules.IsHistorical(row.Definition));
 
             int maxByWeight = maxByStock;
             if (!skipsBackpackLimits && inventory != null && !inventory.InfiniteBackpack && row.Definition != null && row.Definition.Weight > 0.0001f)

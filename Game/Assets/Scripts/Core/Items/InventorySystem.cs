@@ -46,6 +46,16 @@ namespace PlanetDiscover.Core.Items
         Supplies = 4
     }
 
+    /// <summary>Filtro de subcategoria para o inventário exclusivo de Itens Históricos / Missão.</summary>
+    public enum HistoricalInventoryCategoryFilter
+    {
+        All = 0,
+        Crystals = 1,
+        KeysAndRelics = 2,
+        Equipment = 3,
+        Fragments = 4
+    }
+
     [Serializable]
     public class ItemStack
     {
@@ -92,6 +102,8 @@ namespace PlanetDiscover.Core.Items
         public List<string> OwnedPetIds = new List<string>();
         /// <summary>Armazenamento exclusivo da Fazenda (sementes, colheitas, produtos animais e insumos agrícolas/pecuários; 0 kg e 0 espaço na grade Tetris). Persistido no save e compatível com saves antigos.</summary>
         public List<ItemStack> FarmStacks = new List<ItemStack>();
+        /// <summary>Armazenamento exclusivo de Itens Históricos / Missão (Cristais do Destino, Chaves, Relíquias, Equipamentos Históricos e Fragmentos; 0 kg e 0 espaço na grade Tetris). Persistido no save e compatível com saves antigos.</summary>
+        public List<ItemStack> HistoricalStacks = new List<ItemStack>();
 
         /// <summary>Número efetivo de linhas da grade (8 no modo padrão; expande automaticamente quando InfiniteBackpack está ativo).</summary>
         public int EffectiveGridRows
@@ -153,9 +165,11 @@ namespace PlanetDiscover.Core.Items
                 {
                     var s = Stacks[i];
                     if (s == null || s.Quantity <= 0) continue;
-                    var def = ItemCatalog.Get(s.ItemId);
+                    var def = ItemCatalog.Get(s.ItemId)
+                        ?? (!string.IsNullOrEmpty(s.ItemId) ? ItemCatalog.Get(s.ItemId.ToLowerInvariant()) : null);
                     if (HistoricalItemRules.IsPet(def)) continue;
                     if (IsFarmItem(def)) continue;
+                    if (HistoricalItemRules.IsHistorical(def)) continue;
                     double unitW = def != null ? Math.Max(0d, (double)def.Weight) : 0.25d;
                     total += unitW * (long)s.Quantity;
                 }
@@ -617,6 +631,277 @@ namespace PlanetDiscover.Core.Items
             return moved;
         }
 
+        public static bool IsHistoricalItem(ItemDefinition def) => HistoricalItemRules.IsHistorical(def);
+
+        public static bool IsHistoricalItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            var def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            return HistoricalItemRules.IsHistorical(def);
+        }
+
+        public static HistoricalInventoryCategoryFilter ClassifyHistoricalCategory(ItemDefinition def)
+        {
+            if (def == null) return HistoricalInventoryCategoryFilter.All;
+            if (def.Category == ItemCategory.Equipment || def.EquipSlot != EquipmentSlot.None)
+                return HistoricalInventoryCategoryFilter.Equipment;
+            if (!string.IsNullOrEmpty(def.Id) && DestinyCrystalGems.IsDestinyCrystal(def.Id))
+                return HistoricalInventoryCategoryFilter.Crystals;
+            if (!string.IsNullOrEmpty(def.Id) && def.Id.StartsWith("frag_", StringComparison.OrdinalIgnoreCase))
+                return HistoricalInventoryCategoryFilter.Fragments;
+            return HistoricalInventoryCategoryFilter.KeysAndRelics;
+        }
+
+        public static HistoricalInventoryCategoryFilter ClassifyHistoricalCategory(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return HistoricalInventoryCategoryFilter.All;
+            return ClassifyHistoricalCategory(ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant()));
+        }
+
+        public int TotalHistoricalItemQuantity
+        {
+            get
+            {
+                if (HistoricalStacks == null || HistoricalStacks.Count == 0) return 0;
+                long total = 0;
+                for (int i = 0; i < HistoricalStacks.Count; i++)
+                {
+                    var s = HistoricalStacks[i];
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                    total += s.Quantity;
+                }
+                return total > int.MaxValue ? int.MaxValue : (int)total;
+            }
+        }
+
+        public int DistinctHistoricalItemCount
+        {
+            get
+            {
+                if (HistoricalStacks == null || HistoricalStacks.Count == 0) return 0;
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < HistoricalStacks.Count; i++)
+                {
+                    var s = HistoricalStacks[i];
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                    seen.Add(s.ItemId);
+                }
+                return seen.Count;
+            }
+        }
+
+        public int GetHistoricalCount(string itemId, ItemQuality? qualityFilter = null)
+        {
+            if (HistoricalStacks == null || HistoricalStacks.Count == 0 || string.IsNullOrEmpty(itemId)) return 0;
+            long total = 0;
+            for (int i = 0; i < HistoricalStacks.Count; i++)
+            {
+                var s = HistoricalStacks[i];
+                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                if (!string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
+                total += s.Quantity;
+            }
+            return total > int.MaxValue ? int.MaxValue : (int)total;
+        }
+
+        public List<ItemStack> GetFilteredHistoricalStacks(HistoricalInventoryCategoryFilter filter = HistoricalInventoryCategoryFilter.All)
+        {
+            var result = new List<ItemStack>();
+            if (HistoricalStacks == null || HistoricalStacks.Count == 0) return result;
+
+            for (int i = 0; i < HistoricalStacks.Count; i++)
+            {
+                var s = HistoricalStacks[i];
+                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                var def = ItemCatalog.Get(s.ItemId) ?? ItemCatalog.Get(s.ItemId.ToLowerInvariant());
+                if (filter != HistoricalInventoryCategoryFilter.All)
+                {
+                    if (def == null || ClassifyHistoricalCategory(def) != filter)
+                        continue;
+                }
+                result.Add(new ItemStack
+                {
+                    ItemId = def != null ? def.Id : s.ItemId,
+                    Quality = s.Quality,
+                    Quantity = s.Quantity
+                });
+            }
+
+            result.Sort((a, b) =>
+            {
+                var da = ItemCatalog.Get(a.ItemId) ?? ItemCatalog.Get((a.ItemId ?? string.Empty).ToLowerInvariant());
+                var db = ItemCatalog.Get(b.ItemId) ?? ItemCatalog.Get((b.ItemId ?? string.Empty).ToLowerInvariant());
+                var ca = ClassifyHistoricalCategory(da);
+                var cb = ClassifyHistoricalCategory(db);
+                int ra = ca == HistoricalInventoryCategoryFilter.All ? 99 : (int)ca;
+                int rb = cb == HistoricalInventoryCategoryFilter.All ? 99 : (int)cb;
+                if (ra != rb) return ra.CompareTo(rb);
+
+                string na = da != null && !string.IsNullOrEmpty(da.Name) ? da.Name : (a.ItemId ?? string.Empty);
+                string nb = db != null && !string.IsNullOrEmpty(db.Name) ? db.Name : (b.ItemId ?? string.Empty);
+                int nc = string.Compare(na, nb, StringComparison.OrdinalIgnoreCase);
+                if (nc != 0) return nc;
+
+                int ic = string.Compare(a.ItemId ?? string.Empty, b.ItemId ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+                if (ic != 0) return ic;
+
+                int qc = ((int)b.Quality).CompareTo((int)a.Quality);
+                if (qc != 0) return qc;
+
+                return b.Quantity.CompareTo(a.Quantity);
+            });
+
+            return result;
+        }
+
+        public bool AddHistoricalItem(string itemId, int quantity, ItemQuality quality = ItemQuality.Normal)
+        {
+            if (quantity <= 0 || string.IsNullOrEmpty(itemId)) return false;
+            var def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            if (def == null || !IsHistoricalItem(def)) return false;
+            if (HistoricalStacks == null) HistoricalStacks = new List<ItemStack>();
+
+            string canonicalId = def.Id;
+            int maxStack = Math.Max(1, def.MaxStack);
+            long remaining = quantity;
+
+            for (int i = 0; i < HistoricalStacks.Count && remaining > 0; i++)
+            {
+                var s = HistoricalStacks[i];
+                if (s == null || s.Quantity <= 0) continue;
+                if (string.Equals(s.ItemId, canonicalId, StringComparison.OrdinalIgnoreCase) &&
+                    s.Quality == quality &&
+                    s.Quantity < maxStack)
+                {
+                    long room = (long)maxStack - s.Quantity;
+                    int add = (int)Math.Min(remaining, room);
+                    s.Quantity += add;
+                    remaining -= add;
+                }
+            }
+
+            while (remaining > 0)
+            {
+                int chunk = (int)Math.Min(remaining, (long)maxStack);
+                HistoricalStacks.Add(new ItemStack
+                {
+                    ItemId = canonicalId,
+                    Quality = quality,
+                    Quantity = chunk
+                });
+                remaining -= chunk;
+            }
+
+            return true;
+        }
+
+        public bool RemoveHistoricalItem(string itemId, int quantity, ItemQuality? exactQuality = null)
+        {
+            if (quantity <= 0 || string.IsNullOrEmpty(itemId) || HistoricalStacks == null) return false;
+            if (GetHistoricalCount(itemId, exactQuality) < quantity) return false;
+
+            int remaining = quantity;
+            for (int i = HistoricalStacks.Count - 1; i >= 0 && remaining > 0; i--)
+            {
+                var s = HistoricalStacks[i];
+                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                if (!string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (exactQuality.HasValue && s.Quality != exactQuality.Value) continue;
+
+                int take = Math.Min(remaining, s.Quantity);
+                s.Quantity -= take;
+                remaining -= take;
+                if (s.Quantity <= 0)
+                    HistoricalStacks.RemoveAt(i);
+            }
+
+            return remaining == 0;
+        }
+
+        /// <summary>
+        /// Migra qualquer item Histórico / de Missão encontrado em <see cref="Stacks"/>, <see cref="GridPlacements"/> ou <see cref="OverflowMailbox"/>
+        /// para <see cref="HistoricalStacks"/> (preservando <see cref="ItemQuality"/>), mantendo o lockstep 1:1 e as coordenadas dos demais itens.
+        /// Não é chamado por <see cref="EnsureGridSynchronized"/> (os chamadores executam explicitamente ao carregar ou sincronizar).
+        /// </summary>
+        public int MigrateHistoricalItemsFromBag()
+        {
+            if (Stacks == null) Stacks = new List<ItemStack>();
+            if (GridPlacements == null) GridPlacements = new List<InventoryGridPlacement>();
+            if (OverflowMailbox == null) OverflowMailbox = new List<ItemStack>();
+            if (HistoricalStacks == null) HistoricalStacks = new List<ItemStack>();
+
+            bool inLockstep = Stacks.Count == GridPlacements.Count;
+            if (inLockstep)
+            {
+                for (int i = 0; i < Stacks.Count; i++)
+                {
+                    var s = Stacks[i];
+                    var p = GridPlacements[i];
+                    if (s == null || p == null || s.ItemId != p.ItemId || s.Quality != p.Quality || s.Quantity != p.Quantity)
+                    {
+                        inLockstep = false;
+                        break;
+                    }
+                }
+            }
+
+            int moved = 0;
+            if (inLockstep)
+            {
+                for (int i = Stacks.Count - 1; i >= 0; i--)
+                {
+                    var s = Stacks[i];
+                    if (s == null || !IsHistoricalItem(s.ItemId)) continue;
+                    if (s.Quantity > 0 && AddHistoricalItem(s.ItemId, s.Quantity, s.Quality))
+                        moved += s.Quantity;
+                    Stacks.RemoveAt(i);
+                    GridPlacements.RemoveAt(i);
+                }
+            }
+            else
+            {
+                var movedHistoricalIdsFromStacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = Stacks.Count - 1; i >= 0; i--)
+                {
+                    var s = Stacks[i];
+                    if (s == null || !IsHistoricalItem(s.ItemId)) continue;
+                    if (s.Quantity > 0 && AddHistoricalItem(s.ItemId, s.Quantity, s.Quality))
+                    {
+                        moved += s.Quantity;
+                        movedHistoricalIdsFromStacks.Add(s.ItemId);
+                    }
+                    Stacks.RemoveAt(i);
+                }
+
+                for (int i = GridPlacements.Count - 1; i >= 0; i--)
+                {
+                    var p = GridPlacements[i];
+                    if (p == null || !IsHistoricalItem(p.ItemId)) continue;
+                    if (p.Quantity > 0 && !movedHistoricalIdsFromStacks.Contains(p.ItemId))
+                    {
+                        if (AddHistoricalItem(p.ItemId, p.Quantity, p.Quality))
+                            moved += p.Quantity;
+                    }
+                    GridPlacements.RemoveAt(i);
+                }
+            }
+
+            for (int i = OverflowMailbox.Count - 1; i >= 0; i--)
+            {
+                var st = OverflowMailbox[i];
+                if (st == null || !IsHistoricalItem(st.ItemId)) continue;
+                if (st.Quantity > 0 && AddHistoricalItem(st.ItemId, st.Quantity, st.Quality))
+                    moved += st.Quantity;
+                OverflowMailbox.RemoveAt(i);
+            }
+
+            if (!inLockstep)
+                EnsureGridSynchronized();
+
+            return moved;
+        }
+
         public int GetCount(string itemId, ItemQuality? qualityFilter = null)
         {
             if (string.IsNullOrEmpty(itemId)) return 0;
@@ -626,6 +911,9 @@ namespace PlanetDiscover.Core.Items
 
             if (IsFarmItem(itemId))
                 total += GetFarmCount(itemId, qualityFilter);
+
+            if (IsHistoricalItem(itemId))
+                total += GetHistoricalCount(itemId, qualityFilter);
 
             if (Stacks != null)
             {
@@ -1079,12 +1367,15 @@ namespace PlanetDiscover.Core.Items
 
         public bool TryAddItemWithReason(string itemId, int quantity, out InventoryRejectReason reason, ItemQuality quality = ItemQuality.Normal)
         {
-            var def = ItemCatalog.Get(itemId);
+            var def = ItemCatalog.Get(itemId)
+                ?? (!string.IsNullOrEmpty(itemId) ? ItemCatalog.Get(itemId.Trim().ToLowerInvariant()) : null);
             if (quantity <= 0 || def == null)
             {
                 reason = InventoryRejectReason.InvalidItem;
                 return false;
             }
+            if (!string.IsNullOrEmpty(def.Id))
+                itemId = def.Id;
 
             if (HistoricalItemRules.IsPet(def))
             {
@@ -1098,6 +1389,13 @@ namespace PlanetDiscover.Core.Items
                 AddFarmItem(def.Id, quantity, quality);
                 reason = InventoryRejectReason.None;
                 return true;
+            }
+
+            if (IsHistoricalItem(def))
+            {
+                bool added = AddHistoricalItem(def.Id, quantity, quality);
+                reason = added ? InventoryRejectReason.None : InventoryRejectReason.InvalidItem;
+                return added;
             }
 
             EnsureGridSynchronized();
@@ -1259,6 +1557,33 @@ namespace PlanetDiscover.Core.Items
                         remaining -= take;
                         if (fs.Quantity <= 0)
                             FarmStacks.RemoveAt(i);
+                    }
+                }
+
+                if (remaining <= 0)
+                    return true;
+
+                EnsureGridSynchronized();
+            }
+            else if (IsHistoricalItem(itemId))
+            {
+                if (GetCount(itemId, exactQuality) < quantity)
+                    return false;
+
+                if (HistoricalStacks != null)
+                {
+                    for (int i = HistoricalStacks.Count - 1; i >= 0 && remaining > 0; i--)
+                    {
+                        var hs = HistoricalStacks[i];
+                        if (hs == null || hs.Quantity <= 0 || string.IsNullOrEmpty(hs.ItemId)) continue;
+                        if (!string.Equals(hs.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (exactQuality.HasValue && hs.Quality != exactQuality.Value) continue;
+
+                        int take = Math.Min(remaining, hs.Quantity);
+                        hs.Quantity -= take;
+                        remaining -= take;
+                        if (hs.Quantity <= 0)
+                            HistoricalStacks.RemoveAt(i);
                     }
                 }
 
@@ -1441,7 +1766,34 @@ namespace PlanetDiscover.Core.Items
             {
                 var st = OverflowMailbox[i];
                 if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
-                var def = ItemCatalog.Get(st.ItemId);
+                var def = ItemCatalog.Get(st.ItemId)
+                    ?? (!string.IsNullOrEmpty(st.ItemId) ? ItemCatalog.Get(st.ItemId.Trim().ToLowerInvariant()) : null);
+                if (HistoricalItemRules.IsPet(def))
+                {
+                    if (TryAddPetToCollection(def.Id, st.Quantity))
+                        claimed += st.Quantity;
+                    else
+                        still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = st.Quantity });
+                    continue;
+                }
+                if (IsFarmItem(def))
+                {
+                    if (AddFarmItem(def.Id, st.Quantity, st.Quality))
+                        claimed += st.Quantity;
+                    else
+                        still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = st.Quantity });
+                    continue;
+                }
+                if (IsHistoricalItem(def))
+                {
+                    if (AddHistoricalItem(def.Id, st.Quantity, st.Quality))
+                        claimed += st.Quantity;
+                    else
+                        still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = st.Quantity });
+                    continue;
+                }
+
+                string placedItemId = def != null && !string.IsNullOrEmpty(def.Id) ? def.Id : st.ItemId;
                 int w = def != null ? Math.Max(1, def.GridWidth) : 1;
                 int h = def != null ? Math.Max(1, def.GridHeight) : 1;
                 int max = def != null ? Math.Max(1, def.MaxStack) : Math.Max(1, st.Quantity);
@@ -1469,7 +1821,7 @@ namespace PlanetDiscover.Core.Items
                         }
                     }
                     MarkMatrix(matrix, gx, gy, w, h, true);
-                    var placed = new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = chunk };
+                    var placed = new ItemStack { ItemId = placedItemId, Quality = st.Quality, Quantity = chunk };
                     Stacks.Add(placed);
                     GridPlacements.Add(new InventoryGridPlacement
                     {

@@ -209,7 +209,7 @@ namespace PlanetDiscover.Core.Combat
                 BasePrice = 0,
                 MaxStack = 1,
                 OriginBiome = PlanetBiome.Volcanic,
-                Weight = 0.1f,
+                Weight = 0f,
                 ThumbnailResourcePath = "Textures/UI/Items/" + RelicItemId
             };
         }
