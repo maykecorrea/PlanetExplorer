@@ -5,9 +5,11 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.UI;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -70,6 +72,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private Transform _hero, _aurelia, _valerius;
         private PetCompanionController _petController;
+        private HeroMountRigController _mountRig;
         private HeroAnimationController _heroAnim, _aurAnim, _valAnim;
         private CharacterWeaponAttachmentController _heroWeapon, _aurWeapon, _valWeapon;
         private float _heroFoot, _aurFoot, _valFoot;
@@ -702,6 +705,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, spawn, spawnYaw, Session, World.Root, false, true);
             _hero = rig.Transform; _heroAnim = rig.AnimatorController; _heroFoot = rig.FootOffsetY;
             _heroWeapon = rig.WeaponController ?? (_hero != null ? _hero.GetComponent<CharacterWeaponAttachmentController>() : null);
+            if (_hero != null)
+                _mountRig = HeroMountRigController.AttachOrGet(_hero.gameObject, Session, "Scene_VaelMora");
             StripColliders(_hero);
             PlaceOnGround(_hero, _heroFoot);
             {
@@ -1323,6 +1328,46 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
         public void DebugDive() => TryDive();
 
+        private const float OpenHorizonPerimeterInsetMeters = 10f;
+        private const float FlightMaxStepUpMeters = 4.5f;
+
+        private bool IsHeroMountActive =>
+            Mode == VmMode.Surface
+            && Session != null
+            && Session.IsMounted
+            && Session.ActiveMountSpeedMetersPerSec > 0.01f;
+
+        private bool IsHeroMountFlying =>
+            IsHeroMountActive && Session.ActiveMountMode == MountTravelMode.Flight;
+
+        private static bool WouldEscapeOpenHorizonPerimeter(Vector3 from, Vector3 to)
+        {
+            const float min = OpenHorizonPerimeterInsetMeters + HeroRadius;
+            const float max = VaelMoraLayout.Size - OpenHorizonPerimeterInsetMeters - HeroRadius;
+            if (to.x < min && to.x < from.x) return true;
+            if (to.x > max && to.x > from.x) return true;
+            if (to.z < min && to.z < from.z) return true;
+            if (to.z > max && to.z > from.z) return true;
+            return false;
+        }
+
+        private void SyncMountAvailabilityForMode()
+        {
+            if (_mountRig == null) return;
+            bool disallow = Mode == VmMode.Abyss || Mode == VmMode.DiveTransition || Mode == VmMode.Arena || Mode == VmMode.Dead;
+            if (disallow)
+            {
+                if (_mountRig.IsMounted || (Session != null && Session.IsMounted))
+                    _mountRig.ForceDismount();
+                if (_mountRig.enabled)
+                    _mountRig.enabled = false;
+            }
+            else if (Mode == VmMode.Surface && !_mountRig.enabled)
+            {
+                _mountRig.enabled = true;
+            }
+        }
+
         // ================================================================ loop
         private void Update()
         {
@@ -1348,6 +1393,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             float dt = TacticalPaused ? 0f : rawDt;
             if (BossVideoBlocking || CutsceneVideoOverlayController.AnyPlaying) return; // vídeo de boss ou cutscene de história em tela cheia: jogo congelado até concluir
+
+            SyncMountAvailabilityForMode();
 
             switch (Mode)
             {
@@ -1420,16 +1467,29 @@ namespace PlanetDiscover.Presentation.VaelMora
                 wish = Vector3.zero;
             }
 
+            bool isMounted = IsHeroMountActive;
+            bool isMountFlying = IsHeroMountFlying;
             bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld() && wish.sqrMagnitude > 0.01f;
             _dodgeCd -= dt; _dodgeT -= dt; _invulnT -= dt;
-            if (!keysBlocked && GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f && !SerpentDodgeLocked)
+            if (!isMounted && !keysBlocked && GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f && !SerpentDodgeLocked)
             {
                 if (IsVmHeroCastingActive) CancelVmActiveCast("dodge");
                 NotifySerpentDodge();
                 _dodgeT = 0.3f; _dodgeCd = 0.8f * SerpentDodgeCooldownScale; _invulnT = 0.35f; _heroAnim?.TriggerDodge();
                 if (Mode == VmMode.Arena) NotifyVaelDash(_hero.position, wish);
             }
-            float speed = (_dodgeT > 0f ? 14f : (sprint ? SprintSpeed : WalkSpeed)) * (Mode == VmMode.Arena ? VaelMoveScale : 1f);
+            float baseSpeed = (_dodgeT > 0f && !isMounted)
+                ? 14f
+                : (isMounted
+                    ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(
+                        isCrouching: false,
+                        isWalking: false,
+                        isSprinting: sprint,
+                        waterMult: 1f,
+                        speedStatMult: 1f,
+                        mountSpeedOverrideMetersPerSec: Session.ActiveMountSpeedMetersPerSec)
+                    : (sprint ? SprintSpeed : WalkSpeed));
+            float speed = baseSpeed * (Mode == VmMode.Arena ? VaelMoveScale : 1f);
             if (_heroUnit?.Statuses != null && _heroUnit.Statuses.Count > 0)
                 speed *= MapStatusRules.MoveSpeedMultiplier(_heroUnit.Statuses);
             if (IsVmHeroCastingActive)
@@ -1442,26 +1502,31 @@ namespace PlanetDiscover.Presentation.VaelMora
             var delta = _heroVel * dt;
             if (delta.sqrMagnitude > 1e-6f)
             {
-                Vector3 slidDelta = SlideVaelMoraStepAroundSolidBodies(_hero, pos, delta, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
+                Vector3 slidDelta = isMountFlying
+                    ? delta
+                    : SlideVaelMoraStepAroundSolidBodies(_hero, pos, delta, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
                 if (TryMove(pos, slidDelta, out Vector3 np)) pos = np;
                 else if (slidDelta != delta && TryMove(pos, delta, out np)) pos = np;
                 else
                 {
-                    float curGy = ProbeGround(pos, out bool curFound);
-                    bool trappedInSolid = curFound && CharacterCollisionSweep.IsBlockedAt(pos, curGy, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch());
-                    if (!curFound || trappedInSolid)
+                    if (!isMountFlying)
                     {
-                        HeroRuntimeSpawnAndLocomotion.WalkableQuery vmRecover = (Vector3 cand, out float cGy) =>
+                        float curGy = ProbeGround(pos, out bool curFound);
+                        bool trappedInSolid = curFound && CharacterCollisionSweep.IsBlockedAt(pos, curGy, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch());
+                        if (!curFound || trappedInSolid)
                         {
-                            cGy = ProbeGround(cand + Vector3.up * 2.0f, out bool ok);
-                            if (!ok || cGy < VaelMoraWorldBuilder.RavineY + 8f) return false;
-                            if (Mathf.Abs(cGy - pos.y) > 2.4f) return false;
-                            if (IsHeroInAcid(new Vector3(cand.x, cGy, cand.z))) return false;
-                            return !CharacterCollisionSweep.IsBlockedAt(cand, cGy, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch());
-                        };
-                        if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(pos, vmRecover, out Vector3 recPos, out float recGy, 6.0f))
-                        {
-                            pos = new Vector3(recPos.x, recGy, recPos.z);
+                            HeroRuntimeSpawnAndLocomotion.WalkableQuery vmRecover = (Vector3 cand, out float cGy) =>
+                            {
+                                cGy = ProbeGround(cand + Vector3.up * 2.0f, out bool ok);
+                                if (!ok || cGy < VaelMoraWorldBuilder.RavineY + 8f) return false;
+                                if (Mathf.Abs(cGy - pos.y) > 2.4f) return false;
+                                if (IsHeroInAcid(new Vector3(cand.x, cGy, cand.z))) return false;
+                                return !CharacterCollisionSweep.IsBlockedAt(cand, cGy, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch());
+                            };
+                            if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(pos, vmRecover, out Vector3 recPos, out float recGy, 6.0f))
+                            {
+                                pos = new Vector3(recPos.x, recGy, recPos.z);
+                            }
                         }
                     }
                     _heroVel = Vector3.zero; _clickMoveGoal = null;
@@ -1469,9 +1534,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (wish.sqrMagnitude > 0.01f) _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(wish), 1f - Mathf.Exp(-14f * dt));
             }
             // gravidade / chão / pulo com Espaço (padrão global)
-            float gy = ProbeGround(pos, out bool found);
+            bool found;
+            float gy = isMountFlying ? SampleFlightGroundY(pos, out found) : ProbeGround(pos, out found);
             bool grounded = found && pos.y - gy <= 0.45f && _vy <= 0f;
-            if (grounded && !keysBlocked && !RootSnared && DesktopInputRouter.WasJumpPressed())
+            if (!isMounted && grounded && !keysBlocked && !RootSnared && DesktopInputRouter.WasJumpPressed())
             {
                 _vy = 8.4f;
                 pos.y += _vy * dt;
@@ -1489,7 +1555,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (found && pos.y < gy) { pos.y = gy; _vy = 0f; }
             }
             _hero.position = pos + Vector3.up * _heroFoot;
-            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, _heroVel, pos.y, dt, sprint, SprintSpeed);
+            if (!isMounted)
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, _heroVel, pos.y, dt, sprint, SprintSpeed);
 
             UpdateSurfaceCamera(dt, menuOpen);
 
@@ -1504,7 +1571,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Die(VaelMoraDialogueCatalog.UiText("vaelmora.ui.fall_death", Lang));
                 return;
             }
-            if (IsHeroInAcid(pos))
+            if (!isMountFlying && IsHeroInAcid(pos))
             {
                 var r = Progress.EvaluateAcidContact(true);
                 if (r == AcidContactResult.MorteInstantanea && !InvulnerabilityGuard.IsInvulnerable)
@@ -1730,17 +1797,35 @@ namespace PlanetDiscover.Presentation.VaelMora
             return found ? best : feet.y;
         }
 
+        private float SampleFlightGroundY(Vector3 feet, out bool found)
+        {
+            float gy = ProbeGround(feet + Vector3.up * FlightMaxStepUpMeters, out found);
+            if (found && gy > feet.y + FlightMaxStepUpMeters)
+                gy = ProbeGround(feet, out found);
+            if (Progress != null && VaelMoraLayout.IsAcidWater(new VmVec2(feet.x, feet.z), Progress.EastBridgeShortcutOpen))
+            {
+                float waterFloorY = VaelMoraWorldBuilder.AcidSurfaceY + 0.15f;
+                if (!found || gy < waterFloorY) { gy = waterFloorY; found = true; }
+            }
+            return gy;
+        }
+
         private bool TryMoveCandidate(Vector3 feet, Vector3 d, out Vector3 result)
         {
             result = feet;
             if (d.sqrMagnitude < 1e-8f || float.IsNaN(d.x) || float.IsNaN(d.z) || float.IsInfinity(d.x) || float.IsInfinity(d.z))
                 return false;
             var p = feet + d;
-            float gy = ProbeGround(p, out bool found);
-            if (found && gy - feet.y > 0.75f) return false; // degrau alto demais / parede
-            float checkBaseY = found ? (gy > p.y ? gy : (p.y - gy <= 0.75f ? gy : p.y)) : p.y;
+            bool flying = IsHeroMountFlying;
+            if (Mode == VmMode.Surface && IsHeroMountActive && WouldEscapeOpenHorizonPerimeter(feet, p))
+                return false;
+            float maxStepUp = flying ? FlightMaxStepUpMeters : 0.75f;
+            bool found;
+            float gy = flying ? SampleFlightGroundY(p, out found) : ProbeGround(p, out found);
+            if (found && gy - feet.y > maxStepUp) return false; // degrau alto demais / parede
+            float checkBaseY = found ? (gy > p.y ? gy : (p.y - gy <= maxStepUp ? gy : p.y)) : p.y;
             if (CharacterCollisionSweep.IsMoveBlockedBySolid(
-                    feet, p, checkBaseY, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch()))
+                    feet, p, checkBaseY, HeroRadius, 1.7f, maxStepUp, RefreshActorIgnoreScratch()))
                 return false;
             if (found && gy > p.y) p.y = gy;
             result = p;
@@ -2734,6 +2819,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Mode == VmMode.Dead || InvulnerabilityGuard.IsInvulnerable) return;
             _modeBeforeDeath = Mode == VmMode.Abyss ? VmMode.Abyss : Mode == VmMode.Arena ? VmMode.Arena : VmMode.Surface;
             Mode = VmMode.Dead;
+            SyncMountAvailabilityForMode();
             _deathRewindApplied = false;
             _deadT = TimeLoopRewindOverlay.DurationSeconds;
             _heroVel = Vector3.zero;

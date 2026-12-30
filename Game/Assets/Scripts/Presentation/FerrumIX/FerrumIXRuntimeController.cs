@@ -7,9 +7,11 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -325,6 +327,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 fb.transform.position = spawnPos + Vector3.up;
                 _heroActor = fb.transform;
             }
+
+            if (_heroActor != null)
+                HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, "Scene_FerrumIX");
         }
 
         private void ApplySavedWorldVisualState()
@@ -469,11 +474,36 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
         }
 
-        private bool TryStepFerrumCandidate(Vector3 cur, float candX, float candZ, out float nextFloorY)
+        private bool IsHeroMounted => _session != null && _session.IsMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f;
+        private bool IsHeroFlying => IsHeroMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+
+        private bool TryStepFerrumCandidate(Vector3 cur, float candX, float candZ, out float nextFloorY, bool isFlying = false)
         {
+            if (Mathf.Abs(candX) > FerrumIXWorldData.HalfExtentMeters || Mathf.Abs(candZ) > FerrumIXWorldData.HalfExtentMeters)
+            {
+                nextFloorY = _floorY;
+                return false;
+            }
             bool gateBlocked = !_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(cur.x, cur.z, candX, candZ);
+            if (isFlying && !_progress.RefineryGateOpened)
+            {
+                const float arenaLockRadius = FerrumIXWorldData.ArenaRadius + 8f;
+                float curDx = cur.x - FerrumIXWorldData.ArenaCenterX;
+                float curDz = cur.z - FerrumIXWorldData.ArenaCenterZ;
+                float candDx = candX - FerrumIXWorldData.ArenaCenterX;
+                float candDz = candZ - FerrumIXWorldData.ArenaCenterZ;
+                if (curDx * curDx + curDz * curDz > arenaLockRadius * arenaLockRadius
+                    && candDx * candDx + candDz * candDz <= arenaLockRadius * arenaLockRadius)
+                    gateBlocked = true;
+            }
             if (gateBlocked) { nextFloorY = _floorY; return false; }
-            nextFloorY = FerrumIXWorldData.SampleWalkableFloorY(candX, candZ, out bool nextWalkable);
+            float sampledY = FerrumIXWorldData.SampleWalkableFloorY(candX, candZ, out bool nextWalkable);
+            if (isFlying)
+            {
+                nextFloorY = nextWalkable ? sampledY : _floorY;
+                return true;
+            }
+            nextFloorY = sampledY;
             if (!nextWalkable || Mathf.Abs(nextFloorY - _floorY) > 2.8f) return false;
             _heroIgnoreScratch[0] = _heroActor;
             float sweepY = Mathf.Abs(nextFloorY - _floorY) <= 0.75f ? nextFloorY : _floorY;
@@ -519,39 +549,48 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
             float habSpeedMult = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habSpeedMult;
+            bool isMounted = IsHeroMounted;
+            bool isFlying = IsHeroFlying;
+            float speed = isMounted
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, 1f, 1f, _session.ActiveMountSpeedMetersPerSec)
+                : HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habSpeedMult;
             Vector3 cur = _heroActor.position;
-            FerrumIXWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
-            if (!curOk)
+            if (!isFlying)
             {
-                _heroIgnoreScratch[0] = _heroActor;
-                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
-                        cur,
-                        (Vector3 p, out float gy) =>
-                        {
-                            if (!_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(cur.x, cur.z, p.x, p.z))
-                            { gy = _floorY; return false; }
-                            gy = FerrumIXWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
-                            return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
-                        },
-                        out Vector3 snapped, out float snappedY, 16f))
+                FerrumIXWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
+                if (!curOk)
                 {
-                    cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
+                    _heroIgnoreScratch[0] = _heroActor;
+                    if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
+                            cur,
+                            (Vector3 p, out float gy) =>
+                            {
+                                if (!_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(cur.x, cur.z, p.x, p.z))
+                                { gy = _floorY; return false; }
+                                gy = FerrumIXWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                                return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
+                            },
+                            out Vector3 snapped, out float snappedY, 16f))
+                    {
+                        cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
+                    }
                 }
             }
             if (wishDir.sqrMagnitude > 0.001f)
             {
                 float stepLen = speed * dt;
-                Vector3 next = SlideFerrumBodyStep(_heroActor, cur, cur + wishDir * stepLen, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
+                Vector3 next = isFlying
+                    ? cur + wishDir * stepLen
+                    : SlideFerrumBodyStep(_heroActor, cur, cur + wishDir * stepLen, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
                 float dx = next.x - cur.x;
                 float dz = next.z - cur.z;
-                if (TryStepFerrumCandidate(cur, cur.x + dx, cur.z + dz, out float nextFloorY))
+                if (TryStepFerrumCandidate(cur, cur.x + dx, cur.z + dz, out float nextFloorY, isFlying))
                 {
                     cur.x += dx; cur.z += dz; _floorY = nextFloorY;
                 }
-                else if (Mathf.Abs(dx) > 1e-4f && TryStepFerrumCandidate(cur, cur.x + dx, cur.z, out float yX))
+                else if (Mathf.Abs(dx) > 1e-4f && TryStepFerrumCandidate(cur, cur.x + dx, cur.z, out float yX, isFlying))
                 { cur.x += dx; _floorY = yX; }
-                else if (Mathf.Abs(dz) > 1e-4f && TryStepFerrumCandidate(cur, cur.x, cur.z + dz, out float yZ))
+                else if (Mathf.Abs(dz) > 1e-4f && TryStepFerrumCandidate(cur, cur.x, cur.z + dz, out float yZ, isFlying))
                 { cur.z += dz; _floorY = yZ; }
                 else
                 {
@@ -563,7 +602,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         float scale = Mathf.Max(0.45f, cos) * stepLen;
                         float rx = cur.x + (wishDir.x * cos - wishDir.z * sin) * scale;
                         float rz = cur.z + (wishDir.x * sin + wishDir.z * cos) * scale;
-                        if (TryStepFerrumCandidate(cur, rx, rz, out float ry))
+                        if (TryStepFerrumCandidate(cur, rx, rz, out float ry, isFlying))
                         { cur.x = rx; cur.z = rz; _floorY = ry; break; }
                     }
                 }
@@ -577,11 +616,22 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
             }
 
+            if (isFlying)
+            {
+                cur.x = Mathf.Clamp(cur.x, -FerrumIXWorldData.HalfExtentMeters, FerrumIXWorldData.HalfExtentMeters);
+                cur.z = Mathf.Clamp(cur.z, -FerrumIXWorldData.HalfExtentMeters, FerrumIXWorldData.HalfExtentMeters);
+            }
+
             // Pulo padrão global ([ '/~ ] / Gamepad A — Espaço é reservado para Auto-Attack!)
-            if (_grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
+            if (!isMounted && _grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
             {
                 _jumpVelY = 6.8f;
                 _grounded = false;
+            }
+            if (isMounted)
+            {
+                _jumpVelY = 0f;
+                _grounded = true;
             }
             if (!_grounded)
             {
@@ -602,17 +652,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             _heroActor.position = cur;
 
-            // Atualiza animação de caminhada/idle do herói
-            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
-            if (animCtrl != null)
+            // Atualiza animação de caminhada/idle do herói (ignora blending walk/run enquanto montado)
+            if (!isMounted)
             {
-                float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
-                animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+                var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+                if (animCtrl != null)
+                {
+                    float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
+                    animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+                }
             }
 
             // Checa risco térmico se o jogador chegar na borda da lava/ácido (dano suave de alerta)
             _lavaHazardTick -= dt;
-            if (_lavaHazardTick <= 0f && (FerrumIXWorldData.IsMoltenLavaChannel(cur.x, cur.z) || FerrumIXWorldData.IsAcidTrench(cur.x, cur.z)))
+            if (!isFlying && _lavaHazardTick <= 0f && (FerrumIXWorldData.IsMoltenLavaChannel(cur.x, cur.z) || FerrumIXWorldData.IsAcidTrench(cur.x, cur.z)))
             {
                 float checkY = FerrumIXWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool onDeck);
                 if (!onDeck && cur.y <= checkY + 0.5f)
@@ -622,7 +675,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
             }
 
-            EnforceFerrumCharacterBodySeparation();
+            if (!isFlying)
+                EnforceFerrumCharacterBodySeparation();
         }
 
         private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _ferrumBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(24);
@@ -631,7 +685,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private Vector3 SlideFerrumBodyStep(Transform mover, Vector3 from, Vector3 desired, float moverRadius)
         {
             _ferrumBodyScratch.Clear();
-            if (_heroActor != null && _heroActor != mover && _heroActor.gameObject.activeInHierarchy)
+            if (!IsHeroFlying && _heroActor != null && _heroActor != mover && _heroActor.gameObject.activeInHierarchy)
                 _ferrumBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_heroActor.position.x, _heroActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
             if (_danteFollowActor != null && _danteFollowActor != mover && _danteFollowActor.gameObject.activeInHierarchy)
                 _ferrumBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_danteFollowActor.position.x, _danteFollowActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius, true, 1.0f));
@@ -654,8 +708,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             if (_heroActor == null) return;
             _ferrumHandleScratch.Clear();
-            int heroIdx = 0;
-            _ferrumHandleScratch.Add(new WorldBodyHandle(_heroActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            int heroIdx = -1;
+            if (!IsHeroFlying)
+            {
+                heroIdx = _ferrumHandleScratch.Count;
+                _ferrumHandleScratch.Add(new WorldBodyHandle(_heroActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            }
             int compIdx = -1;
             if (_danteFollowActor != null && _danteFollowActor.gameObject.activeInHierarchy)
             {

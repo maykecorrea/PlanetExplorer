@@ -10,6 +10,7 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.PvP;
 using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.Security;
@@ -432,6 +433,8 @@ namespace PlanetDiscover.Backend
             HeroWorldX = 0f;
             HeroWorldZ = 0f;
             HeroYawDegrees = 180f;
+            IsMounted = false;
+            ActiveMountMode = MountTravelMode.GroundHover;
 
             CurrentMode = GameModeState.FarmAndExplore;
             ArenaCombat = null;
@@ -641,6 +644,107 @@ namespace PlanetDiscover.Backend
         public float HeroWorldZ;
         public float HeroYawDegrees = 180f;
 
+        /// <summary>True when the hero is currently riding a dual-mode ANU mount.</summary>
+        public bool IsMounted { get; private set; }
+        /// <summary>Active travel mode while mounted (GroundHover or Flight).</summary>
+        public MountTravelMode ActiveMountMode { get; private set; } = MountTravelMode.GroundHover;
+        /// <summary>Canonical ID of the equipped mount, falling back to DefaultStarterMountId when empty or unknown.</summary>
+        public string EquippedMountId
+        {
+            get
+            {
+                string raw = Inventory?.EquippedMountId;
+                return MountCatalog.Get(raw)?.Id ?? MountCatalog.DefaultStarterMountId;
+            }
+        }
+        /// <summary>Active mount speed in meters/sec (0 while dismounted).</summary>
+        public float ActiveMountSpeedMetersPerSec =>
+            IsMounted ? MountCatalog.ResolveSpeedMetersPerSec(MountCatalog.GetOrDefault(EquippedMountId), ActiveMountMode) : 0f;
+        /// <summary>Active mount target altitude/hover height in meters (0 while dismounted).</summary>
+        public float ActiveMountAltitudeMeters =>
+            IsMounted ? MountCatalog.ResolveAltitudeMeters(MountCatalog.GetOrDefault(EquippedMountId), ActiveMountMode) : 0f;
+
+        private static bool ContainsMountId(List<string> list, string mountId)
+        {
+            if (list == null || string.IsNullOrEmpty(mountId)) return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i], mountId, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>Unlocks all 4 ANU mounts in Inventory.OwnedMountIds (0 kg, 0 bag slots) and initializes EquippedMountId if empty.</summary>
+        public void EnsureStarterMountsOwned()
+        {
+            if (Inventory == null) return;
+            if (Inventory.OwnedMountIds == null)
+                Inventory.OwnedMountIds = new List<string>();
+
+            var allMounts = MountCatalog.All;
+            for (int i = 0; i < allMounts.Count; i++)
+            {
+                var def = allMounts[i];
+                if (def == null || string.IsNullOrEmpty(def.Id)) continue;
+                if (!ContainsMountId(Inventory.OwnedMountIds, def.Id))
+                    Inventory.OwnedMountIds.Add(def.Id);
+            }
+
+            if (string.IsNullOrWhiteSpace(Inventory.EquippedMountId) || MountCatalog.Get(Inventory.EquippedMountId) == null)
+                Inventory.EquippedMountId = MountCatalog.DefaultStarterMountId;
+        }
+
+        /// <summary>Validates mountId in MountCatalog, ensures ownership, sets EquippedMountId, and notifies listeners.</summary>
+        public bool EquipMount(string mountId)
+        {
+            var def = MountCatalog.Get(mountId);
+            if (def == null)
+                return false;
+
+            EnsureStarterMountsOwned();
+            if (Inventory == null)
+                return false;
+
+            if (!ContainsMountId(Inventory.OwnedMountIds, def.Id))
+                Inventory.OwnedMountIds.Add(def.Id);
+
+            Inventory.EquippedMountId = def.Id;
+            NotifyStateChanged();
+            return true;
+        }
+
+        /// <summary>Mounts or dismounts the hero, rejecting mount activation in disallowed scenes.</summary>
+        public bool SetMounted(bool mounted, string sceneName = null)
+        {
+            if (mounted && !string.IsNullOrEmpty(sceneName) && !MountCatalog.IsMountAllowedInScene(sceneName))
+                return false;
+
+            EnsureStarterMountsOwned();
+            IsMounted = mounted;
+            if (!mounted)
+                ActiveMountMode = MountTravelMode.GroundHover;
+
+            NotifyStateChanged();
+            return true;
+        }
+
+        /// <summary>Toggles mounted state in the given scene.</summary>
+        public bool ToggleMount(string sceneName = null) => SetMounted(!IsMounted, sceneName);
+
+        /// <summary>Flips between GroundHover and Flight while mounted.</summary>
+        public bool ToggleMountTravelMode()
+        {
+            if (!IsMounted)
+                return false;
+
+            ActiveMountMode = ActiveMountMode == MountTravelMode.GroundHover
+                ? MountTravelMode.Flight
+                : MountTravelMode.GroundHover;
+            NotifyStateChanged();
+            return true;
+        }
+
         public readonly Dictionary<string, WorldGrid3D> PlanetGrids = new Dictionary<string, WorldGrid3D>();
         public readonly List<string> RecentLogs = new List<string>();
         public readonly Random Rng;
@@ -806,6 +910,9 @@ namespace PlanetDiscover.Backend
             Inventory.AddItem("pet_pug", 1);
             Inventory.AddItem("pet_roundrover", 1);
             Inventory.AddItem("pet_spacesgip", 1);
+
+            // As 4 montarias ANU iniciais (0 kg e 0 espacos na mochila Tetris).
+            EnsureStarterMountsOwned();
 
             // Inicializa a Mina e os primeiros Robô e Ser minerando no planeta inicial
             ResourceMine.GetOrCreateMine("planet_terra_verde");
@@ -12962,7 +13069,10 @@ namespace PlanetDiscover.Backend
                 Inventory.MigratePetsFromBag();
                 Inventory.MigrateFarmItemsFromBag();
                 Inventory.MigrateHistoricalItemsFromBag();
+                EnsureStarterMountsOwned();
             }
+            IsMounted = false;
+            ActiveMountMode = MountTravelMode.GroundHover;
             if (livestock != null) Livestock = livestock;
             if (upgrades != null) Upgrades = upgrades;
             if (trade != null) Trade = trade;

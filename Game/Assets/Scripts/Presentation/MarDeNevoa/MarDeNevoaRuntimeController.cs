@@ -6,9 +6,11 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MarDeNevoa;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -301,6 +303,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 fb.transform.position = spawnPos + Vector3.up;
                 _heroActor = fb.transform;
             }
+            if (_heroActor != null)
+                HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, "Scene_MarDeNevoa");
         }
 
         private void ApplySavedWorldVisualState()
@@ -547,10 +551,14 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
 
             float habSpeed = _world?.HabitatDirector != null ? _world.HabitatDirector.CurrentMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f);
+            bool isMounted = _session != null && _session.IsMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f;
+            bool isFlying = isMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+            float speed = isMounted
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, habSpeed, 1f, _session.ActiveMountSpeedMetersPerSec)
+                : HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f);
             Vector3 cur = _heroActor.position;
             MarDeNevoaWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
-            if (!curOk)
+            if (!isFlying && !curOk)
             {
                 if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
                         cur,
@@ -569,7 +577,17 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 float stepLen = speed * dt;
                 float dx = wish.x * stepLen;
                 float dz = wish.z * stepLen;
-                if (TryStepMarDeNevoaCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
+                if (isFlying)
+                {
+                    float maxExtent = MarDeNevoaWorldData.HalfExtentMeters;
+                    float candX = Mathf.Clamp(cur.x + dx, -maxExtent, maxExtent);
+                    float candZ = Mathf.Clamp(cur.z + dz, -maxExtent, maxExtent);
+                    float flyFloorY = MarDeNevoaWorldData.SampleWalkableFloorY(candX, candZ, out bool flyOk);
+                    cur.x = candX;
+                    cur.z = candZ;
+                    if (flyOk) _floorY = Mathf.Lerp(_floorY, flyFloorY, 1f - Mathf.Exp(-8f * dt));
+                }
+                else if (TryStepMarDeNevoaCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
                 { cur.x += dx; cur.z += dz; _floorY = nextY; }
                 else if (Mathf.Abs(dx) > 1e-4f && TryStepMarDeNevoaCandidate(cur, cur.x + dx, cur.z, out float yX))
                 { cur.x += dx; _floorY = yX; }
@@ -592,7 +610,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wish, Vector3.up), 1f - Mathf.Exp(-12f * dt));
             }
 
-            if (_grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
+            if (!isMounted && _grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
             {
                 _jumpVelY = 6.8f; _grounded = false;
             }
@@ -606,8 +624,11 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             else cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
 
             _heroActor.position = cur;
-            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
-            animCtrl?.SetExplorationLocomotion(wish.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f, sprint, _floorY, dt);
+            if (!isMounted)
+            {
+                var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+                animCtrl?.SetExplorationLocomotion(wish.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f, sprint, _floorY, dt);
+            }
         }
 
         private void TickDarianCompanion(float dt)

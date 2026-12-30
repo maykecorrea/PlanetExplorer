@@ -1,0 +1,1283 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Presentation.Input;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+namespace PlanetDiscover.Presentation.Mounts
+{
+    /// <summary>
+    /// Controlador de cena da montaria Dual-Mode ANU anexado ao GameObject do heroi.
+    /// Gerencia atalhos [F7]/[F8], carga plug-and-play de modelos 3D (com fallback real),
+    /// animacao de hover/voo/inclinacao, assento sem conflito com ModularAvatarEquipmentAssembler,
+    /// luz antigravidade sutil, audio seguro e ciclo de vida do MountHudOverlay.
+    /// </summary>
+    [DefaultExecutionOrder(60)]
+    public sealed class HeroMountRigController : MonoBehaviour
+    {
+        private const string MountPivotName = "MountVisualPivot";
+        private const string MountModelName = "MountModelVisual";
+        private const string MountSeatName = "MountSeat";
+        private const string MountLightName = "MountAntiGravLight";
+        private const string MountAudioName = "MountAudioSource";
+        private const string RiderOffsetPivotName = "MountRiderOffsetPivot";
+        private const string EquippedMeshesRootName = "EquippedMeshesRoot";
+
+        private const float GroundBobAmplitude = 0.08f;
+        private const float FlightBobAmplitude = 0.18f;
+        private const float GroundBobFrequency = 2.6f;
+        private const float FlightBobFrequency = 1.9f;
+        private const float AntiGravLightBaseIntensity = 1.4f;
+        private const float AntiGravLightRange = 4.2f;
+        private const float MaxBoundsLiftClamp = 1.5f;
+        private const float TeleportIgnoreDistanceSq = 225f;
+
+        private const string SfxMountEngagePrimary = "Audio/SFX/mystic_general/gen_ui_equip_seal";
+        private const string SfxMountEngageFallback = "Audio/SFX/mystic_general/gen_buff_astral_shimmer";
+        private const string SfxDismountPrimary = "Audio/SFX/mystic_general/gen_ui_modal_close";
+        private const string SfxDismountFallback = "Audio/SFX/mystic_general/gen_space_dock_latch";
+        private const string SfxFlightPrimary = "Audio/SFX/mystic_general/gen_space_warp_jump";
+        private const string SfxFlightFallback = "Audio/SFX/mystic_general/gen_shield_aether_bloom";
+        private const string SfxGroundPrimary = "Audio/SFX/mystic_general/gen_space_dock_latch";
+        private const string SfxGroundFallback = "Audio/SFX/mystic_general/gen_ui_confirm_chime";
+        private const string SfxEquipPrimary = "Audio/SFX/mystic_general/gen_ui_confirm_chime";
+        private const string SfxBlockedPrimary = "Audio/SFX/mystic_general/gen_ui_error_soft";
+
+        private static readonly Color AntiGravSapphireColor = new Color(0.24f, 0.72f, 1.0f, 1.0f);
+        private static readonly Dictionary<string, AudioClip> SfxCache =
+            new Dictionary<string, AudioClip>(StringComparer.Ordinal);
+        private static readonly HashSet<string> MissingModelWarnings =
+            new HashSet<string>(StringComparer.Ordinal);
+
+        private GameSession _session;
+        private string _sceneName = string.Empty;
+        private bool _isMounted;
+        private MountTravelMode _activeMode = MountTravelMode.GroundHover;
+        private string _fallbackEquippedMountId = MountCatalog.DefaultStarterMountId;
+        private string _loadedMountId = string.Empty;
+        private MountDefinition _activeDefinition = MountCatalog.GetOrDefault(MountCatalog.DefaultStarterMountId);
+
+        private float _currentHoverHeight;
+        private float _hoverHeightVelocity;
+        private float _flightBlend;
+        private float _bobPhase;
+        private float _currentRollDeg;
+        private float _currentPitchDeg;
+        private Vector3 _lastWorldPos;
+        private float _lastYawDeg;
+        private bool _hasMotionSample;
+        private float _measuredPlanarSpeed;
+
+        private Transform _mountVisualPivot;
+        private GameObject _mountModelInstance;
+        private Transform _mountSeat;
+        private Light _antiGravLight;
+        private AudioSource _audioSource;
+        private MountHudOverlay _hudOverlay;
+        private HeroAnimationController _heroAnim;
+
+        // Rider offset wrapper (Case A: avoids fighting ModularAvatarEquipmentAssembler._visualRoot.localPosition.y).
+        private Transform _riderOffsetPivot;
+        private Transform _wrappedVisualChild;
+        private int _wrappedOriginalSiblingIndex;
+        private Quaternion _wrappedOriginalLocalRot = Quaternion.identity;
+        private Vector3 _wrappedOriginalLocalScale = Vector3.one;
+        private bool _hasWrappedVisual;
+
+        // Fallback rider offset (Case B: Animator sits directly on hero root).
+        private Transform _fallbackHipsBone;
+        private Vector3 _fallbackLastWrittenLocalPos;
+        private Vector3 _fallbackLastAppliedLocalDelta;
+        private bool _hasFallbackHipsDelta;
+
+        // Optional creature rig animation state.
+        private Animation _mountLegacyAnim;
+        private string _legacyIdleClip = string.Empty;
+        private string _legacyMoveClip = string.Empty;
+        private string _legacyFlyClip = string.Empty;
+        private Animator _mountAnimator;
+        private bool _mountAnimHasSpeed;
+        private bool _mountAnimHasMoveSpeed;
+        private bool _mountAnimHasIsMoving;
+        private bool _mountAnimHasIsFlying;
+        private bool _mountAnimHasFly;
+        private string _activeLegacyClipName = string.Empty;
+
+        public bool IsMounted => _isMounted;
+        public MountTravelMode ActiveMode => _activeMode;
+        public float CurrentSpeedMetersPerSec =>
+            _isMounted ? MountCatalog.ResolveSpeedMetersPerSec(_activeDefinition, _activeMode) : 0f;
+        public float CurrentHoverHeightMeters => _isMounted ? _currentHoverHeight : 0f;
+        public float MeasuredPlanarSpeedMetersPerSec => _measuredPlanarSpeed;
+        public MountDefinition ActiveDefinition => _activeDefinition;
+        public string SceneName => _sceneName;
+        public GameSession Session => _session;
+
+        public static HeroMountRigController AttachOrGet(GameObject heroGo, GameSession session, string sceneName)
+        {
+            if (heroGo == null)
+            {
+                return null;
+            }
+
+            var controller = heroGo.GetComponent<HeroMountRigController>();
+            if (controller == null)
+            {
+                controller = heroGo.AddComponent<HeroMountRigController>();
+            }
+
+            controller.Configure(session, sceneName);
+            return controller;
+        }
+
+        public bool ToggleMount()
+        {
+            string activeScene = ResolveSceneName();
+            if (!_isMounted && !MountCatalog.IsMountAllowedInScene(activeScene))
+            {
+                PlaySfx(SfxBlockedPrimary, null, 0.55f);
+                return false;
+            }
+
+            bool targetMounted = !_isMounted;
+            if (_session != null)
+            {
+                if (!_session.SetMounted(targetMounted, activeScene))
+                {
+                    PlaySfx(SfxBlockedPrimary, null, 0.55f);
+                    return false;
+                }
+
+                ApplyMountVisualState(_session.IsMounted, _session.ActiveMountMode, _session.EquippedMountId, playSfx: true);
+            }
+            else
+            {
+                MountTravelMode nextMode = targetMounted ? MountTravelMode.GroundHover : MountTravelMode.GroundHover;
+                ApplyMountVisualState(targetMounted, nextMode, GetEquippedMountId(), playSfx: true);
+            }
+
+            return true;
+        }
+
+        public bool ToggleTravelMode()
+        {
+            if (!_isMounted)
+            {
+                return false;
+            }
+
+            MountTravelMode nextMode;
+            if (_session != null)
+            {
+                if (!_session.ToggleMountTravelMode())
+                {
+                    return false;
+                }
+
+                nextMode = _session.ActiveMountMode;
+            }
+            else
+            {
+                nextMode = _activeMode == MountTravelMode.GroundHover
+                    ? MountTravelMode.Flight
+                    : MountTravelMode.GroundHover;
+            }
+
+            ApplyMountVisualState(true, nextMode, GetEquippedMountId(), playSfx: true);
+            return true;
+        }
+
+        public bool EquipAndRefresh(string mountId)
+        {
+            MountDefinition def = MountCatalog.Get(mountId);
+            if (def == null)
+            {
+                return false;
+            }
+
+            if (_session != null)
+            {
+                if (!_session.EquipMount(def.Id))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                _fallbackEquippedMountId = def.Id;
+            }
+
+            _activeDefinition = def;
+            if (_isMounted)
+            {
+                EnsureMountModelLoaded(def, forceReload: true);
+                _hoverHeightVelocity = 0f;
+                UpdateMountTransformImmediate();
+                ApplyRiderSeatOffset();
+                SyncHeroAnimationPose();
+                UpdateCreatureAnimation(0f);
+            }
+
+            PlaySfx(SfxEquipPrimary, SfxMountEngageFallback, 0.7f);
+            RefreshHud();
+            return true;
+        }
+
+        public void ForceDismount()
+        {
+            if (_session != null && _session.IsMounted)
+            {
+                _session.SetMounted(false, ResolveSceneName());
+            }
+
+            ApplyMountVisualState(false, MountTravelMode.GroundHover, GetEquippedMountId(), playSfx: false);
+        }
+
+        private void Awake()
+        {
+            EnsureSubObjects();
+            CacheHeroAnimator();
+        }
+
+        private void Start()
+        {
+            if (string.IsNullOrEmpty(_sceneName))
+            {
+                _sceneName = ResolveSceneName();
+            }
+
+            SyncFromSession(playSfxOnChange: false);
+            EnsureHudAttached();
+            RefreshHud();
+        }
+
+        private void Update()
+        {
+            SyncFromSession(playSfxOnChange: false);
+
+            var kb = Keyboard.current;
+            if (kb != null && !IsHotkeyBlocked())
+            {
+                if (kb.f7Key.wasPressedThisFrame)
+                {
+                    ToggleMount();
+                }
+                else if (kb.f8Key.wasPressedThisFrame && _isMounted)
+                {
+                    ToggleTravelMode();
+                }
+            }
+
+            if (!_isMounted)
+            {
+                _hasMotionSample = false;
+                _measuredPlanarSpeed = 0f;
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            UpdateMotionAndHover(dt);
+            UpdateCreatureAnimation(dt);
+        }
+
+        private void LateUpdate()
+        {
+            if (!_isMounted)
+            {
+                return;
+            }
+
+            // Re-apply rider offset after Animator and HeroAnimationController.LateUpdate run.
+            ApplyRiderSeatOffset();
+        }
+
+        private void OnDestroy()
+        {
+            if (_isMounted)
+            {
+                RestoreRiderVisual();
+                SyncHeroAnimationPose(mountedOverride: false, flightOverride: false);
+                if (_session != null && _session.IsMounted)
+                {
+                    _session.SetMounted(false, _sceneName);
+                }
+            }
+
+            ClearMountModel();
+            if (_antiGravLight != null)
+            {
+                _antiGravLight.enabled = false;
+            }
+        }
+
+        private void Configure(GameSession session, string sceneName)
+        {
+            _session = session;
+            _sceneName = string.IsNullOrWhiteSpace(sceneName)
+                ? ResolveSceneName()
+                : sceneName.Trim();
+
+            EnsureSubObjects();
+            CacheHeroAnimator();
+            _activeDefinition = MountCatalog.GetOrDefault(GetEquippedMountId());
+
+            if (!MountCatalog.IsMountAllowedInScene(_sceneName))
+            {
+                ForceDismount();
+            }
+            else
+            {
+                SyncFromSession(playSfxOnChange: false);
+            }
+
+            EnsureHudAttached();
+            RefreshHud();
+        }
+
+        private void SyncFromSession(bool playSfxOnChange)
+        {
+            if (_session == null)
+            {
+                return;
+            }
+
+            if (_session.IsMounted && !MountCatalog.IsMountAllowedInScene(ResolveSceneName()))
+            {
+                ForceDismount();
+                return;
+            }
+
+            string equipped = _session.EquippedMountId;
+            bool sessionMounted = _session.IsMounted;
+            MountTravelMode sessionMode = _session.ActiveMountMode;
+
+            if (sessionMounted != _isMounted
+                || sessionMode != _activeMode
+                || !string.Equals(equipped, _activeDefinition != null ? _activeDefinition.Id : string.Empty, StringComparison.OrdinalIgnoreCase))
+            {
+                ApplyMountVisualState(sessionMounted, sessionMode, equipped, playSfxOnChange);
+            }
+        }
+
+        private void ApplyMountVisualState(bool mounted, MountTravelMode mode, string mountId, bool playSfx)
+        {
+            bool wasMounted = _isMounted;
+            MountTravelMode prevMode = _activeMode;
+            MountDefinition def = MountCatalog.GetOrDefault(mountId);
+
+            _isMounted = mounted;
+            _activeMode = mounted ? mode : MountTravelMode.GroundHover;
+            _activeDefinition = def;
+
+            EnsureSubObjects();
+            CacheHeroAnimator();
+
+            if (mounted)
+            {
+                EnsureMountModelLoaded(def, forceReload: false);
+                EnsureRiderVisualWrapped();
+
+                if (!wasMounted)
+                {
+                    _currentHoverHeight = Mathf.Max(0f, def.GroundHoverHeightMeters);
+                    _flightBlend = _activeMode == MountTravelMode.Flight ? 1f : 0f;
+                    _hoverHeightVelocity = 0f;
+                    _bobPhase = 0f;
+                    _currentRollDeg = 0f;
+                    _currentPitchDeg = 0f;
+                    _hasMotionSample = false;
+                    _measuredPlanarSpeed = 0f;
+                    if (_activeMode == MountTravelMode.Flight)
+                    {
+                        _currentHoverHeight = Mathf.Max(0f, def.FlightAltitudeMeters);
+                    }
+                }
+
+                if (_mountVisualPivot != null)
+                {
+                    _mountVisualPivot.gameObject.SetActive(true);
+                }
+
+                if (_antiGravLight != null)
+                {
+                    _antiGravLight.enabled = true;
+                }
+
+                UpdateMountTransformImmediate();
+                ApplyRiderSeatOffset();
+                SyncHeroAnimationPose(mountedOverride: true, flightOverride: _activeMode == MountTravelMode.Flight);
+                UpdateCreatureAnimation(0f);
+
+                if (playSfx)
+                {
+                    if (!wasMounted)
+                    {
+                        PlaySfx(SfxMountEngagePrimary, SfxMountEngageFallback, 0.8f);
+                    }
+                    else if (prevMode != _activeMode)
+                    {
+                        if (_activeMode == MountTravelMode.Flight)
+                        {
+                            PlaySfx(SfxFlightPrimary, SfxFlightFallback, 0.72f);
+                        }
+                        else
+                        {
+                            PlaySfx(SfxGroundPrimary, SfxGroundFallback, 0.75f);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                RestoreRiderVisual();
+                SyncHeroAnimationPose(mountedOverride: false, flightOverride: false);
+
+                if (_mountVisualPivot != null)
+                {
+                    _mountVisualPivot.gameObject.SetActive(false);
+                }
+
+                if (_antiGravLight != null)
+                {
+                    _antiGravLight.enabled = false;
+                }
+
+                _currentHoverHeight = 0f;
+                _hoverHeightVelocity = 0f;
+                _flightBlend = 0f;
+                _currentRollDeg = 0f;
+                _currentPitchDeg = 0f;
+                _hasMotionSample = false;
+                _measuredPlanarSpeed = 0f;
+
+                if (playSfx && wasMounted)
+                {
+                    PlaySfx(SfxDismountPrimary, SfxDismountFallback, 0.75f);
+                }
+            }
+
+            RefreshHud();
+        }
+
+        private void UpdateMotionAndHover(float dt)
+        {
+            MountDefinition def = _activeDefinition ?? MountCatalog.GetOrDefault(GetEquippedMountId());
+            Vector3 worldPos = transform.position;
+            float yawDeg = transform.eulerAngles.y;
+
+            float yawRateDegPerSec = 0f;
+            if (_hasMotionSample)
+            {
+                Vector3 delta = worldPos - _lastWorldPos;
+                delta.y = 0f;
+                float sqrDist = delta.sqrMagnitude;
+                if (sqrDist <= TeleportIgnoreDistanceSq)
+                {
+                    float instantSpeed = Mathf.Sqrt(sqrDist) / Mathf.Max(dt, 0.0001f);
+                    _measuredPlanarSpeed = Mathf.Lerp(_measuredPlanarSpeed, instantSpeed, 1f - Mathf.Exp(-10f * dt));
+                    float yawDelta = Mathf.DeltaAngle(_lastYawDeg, yawDeg);
+                    yawRateDegPerSec = yawDelta / Mathf.Max(dt, 0.0001f);
+                }
+                else
+                {
+                    _measuredPlanarSpeed = 0f;
+                }
+            }
+
+            _lastWorldPos = worldPos;
+            _lastYawDeg = yawDeg;
+            _hasMotionSample = true;
+
+            float targetFlightBlend = _activeMode == MountTravelMode.Flight ? 1f : 0f;
+            float transitionTime = Mathf.Max(0.12f, def.TransitionSeconds);
+            _flightBlend = Mathf.MoveTowards(_flightBlend, targetFlightBlend, dt / transitionTime);
+
+            float targetHeight = MountCatalog.ResolveAltitudeMeters(def, _activeMode);
+            float smoothTime = Mathf.Max(0.08f, transitionTime * 0.30f);
+            _currentHoverHeight = Mathf.SmoothDamp(_currentHoverHeight, targetHeight, ref _hoverHeightVelocity, smoothTime, Mathf.Infinity, dt);
+
+            float bobFreq = Mathf.Lerp(GroundBobFrequency, FlightBobFrequency, _flightBlend);
+            _bobPhase += dt * bobFreq;
+
+            float targetSpeed = Mathf.Max(1f, MountCatalog.ResolveSpeedMetersPerSec(def, _activeMode));
+            float speedNorm = Mathf.Clamp01(_measuredPlanarSpeed / targetSpeed);
+
+            float targetRoll = Mathf.Clamp(-yawRateDegPerSec * 0.16f, -def.MaxTiltDegrees, def.MaxTiltDegrees);
+            float maxPitch = Mathf.Lerp(def.MaxTiltDegrees * 0.55f, def.MaxTiltDegrees * 0.75f, _flightBlend);
+            float targetPitch = speedNorm * maxPitch;
+
+            float tiltLerp = 1f - Mathf.Exp(-9f * dt);
+            _currentRollDeg = Mathf.Lerp(_currentRollDeg, targetRoll, tiltLerp);
+            _currentPitchDeg = Mathf.Lerp(_currentPitchDeg, targetPitch, tiltLerp);
+
+            UpdateMountTransformImmediate();
+
+            if (_antiGravLight != null)
+            {
+                float pulse = Mathf.Sin(_bobPhase * 1.4f) * 0.10f;
+                _antiGravLight.intensity = Mathf.Max(0.8f, AntiGravLightBaseIntensity + pulse + _flightBlend * 0.12f);
+            }
+        }
+
+        private void UpdateMountTransformImmediate()
+        {
+            if (_mountVisualPivot == null)
+            {
+                return;
+            }
+
+            MountDefinition def = _activeDefinition ?? MountCatalog.GetOrDefault(GetEquippedMountId());
+            float bobAmp = Mathf.Lerp(GroundBobAmplitude, FlightBobAmplitude, _flightBlend);
+            float bob = Mathf.Sin(_bobPhase) * bobAmp;
+            float pivotY = _currentHoverHeight + bob;
+            if (_activeMode == MountTravelMode.GroundHover && def.GroundHoverHeightMeters <= 0.01f)
+            {
+                // Keep creature ground contact clean without sinking hooves below the floor.
+                pivotY = Mathf.Max(0f, pivotY);
+            }
+
+            _mountVisualPivot.localPosition = new Vector3(0f, pivotY, 0f);
+            _mountVisualPivot.localRotation = Quaternion.Euler(_currentPitchDeg, 0f, _currentRollDeg);
+        }
+
+        private void ApplyRiderSeatOffset()
+        {
+            MountDefinition def = _activeDefinition ?? MountCatalog.GetOrDefault(GetEquippedMountId());
+            Vector3 desiredLocalPos;
+            if (_mountSeat != null)
+            {
+                desiredLocalPos = transform.InverseTransformPoint(_mountSeat.position);
+            }
+            else
+            {
+                Vector3 pivotPos = _mountVisualPivot != null ? _mountVisualPivot.localPosition : Vector3.up * _currentHoverHeight;
+                Quaternion pivotRot = _mountVisualPivot != null ? _mountVisualPivot.localRotation : Quaternion.identity;
+                desiredLocalPos = pivotPos + pivotRot * new Vector3(0f, def.SeatOffsetY, def.SeatOffsetZ);
+            }
+
+            Quaternion desiredLocalRot = Quaternion.Euler(_currentPitchDeg * 0.65f, def.SeatYawOffsetDegrees, _currentRollDeg * 0.85f);
+
+            if (_hasWrappedVisual && _riderOffsetPivot != null)
+            {
+                _riderOffsetPivot.localPosition = desiredLocalPos;
+                _riderOffsetPivot.localRotation = desiredLocalRot;
+                return;
+            }
+
+            if (_fallbackHipsBone == null)
+            {
+                CacheHeroAnimator();
+            }
+
+            if (_fallbackHipsBone != null && _fallbackHipsBone.parent != null)
+            {
+                Vector3 currentLocal = _fallbackHipsBone.localPosition;
+                if (_hasFallbackHipsDelta && (currentLocal - _fallbackLastWrittenLocalPos).sqrMagnitude < 0.000001f)
+                {
+                    currentLocal -= _fallbackLastAppliedLocalDelta;
+                }
+
+                Vector3 worldDelta = transform.TransformVector(desiredLocalPos);
+                Vector3 parentLocalDelta = _fallbackHipsBone.parent.InverseTransformVector(worldDelta);
+                Vector3 nextLocal = currentLocal + parentLocalDelta;
+
+                _fallbackHipsBone.localPosition = nextLocal;
+                _fallbackLastWrittenLocalPos = nextLocal;
+                _fallbackLastAppliedLocalDelta = parentLocalDelta;
+                _hasFallbackHipsDelta = true;
+            }
+        }
+
+        private void EnsureRiderVisualWrapped()
+        {
+            if (_hasWrappedVisual && _wrappedVisualChild != null && _riderOffsetPivot != null)
+            {
+                return;
+            }
+
+            Transform visualChild = FindPrimaryHeroVisualChild();
+            if (visualChild == null)
+            {
+                return;
+            }
+
+            if (_riderOffsetPivot == null)
+            {
+                Transform existing = transform.Find(RiderOffsetPivotName);
+                if (existing != null)
+                {
+                    _riderOffsetPivot = existing;
+                }
+                else
+                {
+                    var pivotGo = new GameObject(RiderOffsetPivotName);
+                    _riderOffsetPivot = pivotGo.transform;
+                    _riderOffsetPivot.SetParent(transform, false);
+                    _riderOffsetPivot.localPosition = Vector3.zero;
+                    _riderOffsetPivot.localRotation = Quaternion.identity;
+                    _riderOffsetPivot.localScale = Vector3.one;
+                }
+            }
+
+            _wrappedVisualChild = visualChild;
+            _wrappedOriginalSiblingIndex = visualChild.GetSiblingIndex();
+            _wrappedOriginalLocalRot = visualChild.localRotation;
+            _wrappedOriginalLocalScale = visualChild.localScale;
+
+            // Keep visualChild.localPosition untouched so ModularAvatarEquipmentAssembler owns sole thickness Y.
+            visualChild.SetParent(_riderOffsetPivot, false);
+            _hasWrappedVisual = true;
+        }
+
+        private void RestoreRiderVisual()
+        {
+            if (_hasWrappedVisual)
+            {
+                if (_riderOffsetPivot != null)
+                {
+                    _riderOffsetPivot.localPosition = Vector3.zero;
+                    _riderOffsetPivot.localRotation = Quaternion.identity;
+                }
+
+                if (_wrappedVisualChild != null)
+                {
+                    _wrappedVisualChild.SetParent(transform, false);
+                    int clampedIdx = Mathf.Clamp(_wrappedOriginalSiblingIndex, 0, Mathf.Max(0, transform.childCount - 1));
+                    _wrappedVisualChild.SetSiblingIndex(clampedIdx);
+                    _wrappedVisualChild.localRotation = _wrappedOriginalLocalRot;
+                    _wrappedVisualChild.localScale = _wrappedOriginalLocalScale;
+                }
+
+                _wrappedVisualChild = null;
+                _hasWrappedVisual = false;
+            }
+
+            if (_hasFallbackHipsDelta && _fallbackHipsBone != null)
+            {
+                if ((_fallbackHipsBone.localPosition - _fallbackLastWrittenLocalPos).sqrMagnitude < 0.000001f)
+                {
+                    _fallbackHipsBone.localPosition -= _fallbackLastAppliedLocalDelta;
+                }
+
+                _fallbackLastAppliedLocalDelta = Vector3.zero;
+                _hasFallbackHipsDelta = false;
+            }
+        }
+
+        private Transform FindPrimaryHeroVisualChild()
+        {
+            // Only wrap a direct child holding Animator (or primary SkinnedMeshRenderer) to avoid moving probes/UI.
+            Animator rootAnimator = GetComponent<Animator>();
+            if (rootAnimator != null)
+            {
+                return null;
+            }
+
+            Transform fallbackSkinned = null;
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                Transform child = transform.GetChild(i);
+                if (IsReservedChildName(child.name))
+                {
+                    continue;
+                }
+
+                if (child.GetComponentInChildren<Animator>(true) != null)
+                {
+                    return child;
+                }
+
+                if (fallbackSkinned == null && child.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
+                {
+                    fallbackSkinned = child;
+                }
+            }
+
+            return fallbackSkinned;
+        }
+
+        private static bool IsReservedChildName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return true;
+            }
+
+            return string.Equals(name, MountPivotName, StringComparison.Ordinal)
+                || string.Equals(name, MountAudioName, StringComparison.Ordinal)
+                || string.Equals(name, RiderOffsetPivotName, StringComparison.Ordinal)
+                || string.Equals(name, EquippedMeshesRootName, StringComparison.Ordinal);
+        }
+
+        private void EnsureSubObjects()
+        {
+            if (_mountVisualPivot == null)
+            {
+                Transform existingPivot = transform.Find(MountPivotName);
+                if (existingPivot != null)
+                {
+                    _mountVisualPivot = existingPivot;
+                }
+                else
+                {
+                    var pivotGo = new GameObject(MountPivotName);
+                    _mountVisualPivot = pivotGo.transform;
+                    _mountVisualPivot.SetParent(transform, false);
+                    _mountVisualPivot.localPosition = Vector3.zero;
+                    _mountVisualPivot.localRotation = Quaternion.identity;
+                    _mountVisualPivot.localScale = Vector3.one;
+                    pivotGo.SetActive(false);
+                }
+            }
+
+            if (_antiGravLight == null && _mountVisualPivot != null)
+            {
+                Transform existingLight = _mountVisualPivot.Find(MountLightName);
+                GameObject lightGo;
+                if (existingLight != null)
+                {
+                    lightGo = existingLight.gameObject;
+                }
+                else
+                {
+                    lightGo = new GameObject(MountLightName);
+                    lightGo.transform.SetParent(_mountVisualPivot, false);
+                    lightGo.transform.localPosition = new Vector3(0f, 0.22f, 0f);
+                }
+
+                _antiGravLight = lightGo.GetComponent<Light>();
+                if (_antiGravLight == null)
+                {
+                    _antiGravLight = lightGo.AddComponent<Light>();
+                }
+
+                _antiGravLight.type = LightType.Point;
+                _antiGravLight.color = AntiGravSapphireColor;
+                _antiGravLight.intensity = AntiGravLightBaseIntensity;
+                _antiGravLight.range = AntiGravLightRange;
+                _antiGravLight.shadows = LightShadows.None;
+                _antiGravLight.renderMode = LightRenderMode.Auto;
+                _antiGravLight.enabled = _isMounted;
+            }
+
+            if (_audioSource == null)
+            {
+                Transform existingAudio = transform.Find(MountAudioName);
+                GameObject audioGo;
+                if (existingAudio != null)
+                {
+                    audioGo = existingAudio.gameObject;
+                }
+                else
+                {
+                    audioGo = new GameObject(MountAudioName);
+                    audioGo.transform.SetParent(transform, false);
+                    audioGo.transform.localPosition = Vector3.zero;
+                }
+
+                _audioSource = audioGo.GetComponent<AudioSource>();
+                if (_audioSource == null)
+                {
+                    _audioSource = audioGo.AddComponent<AudioSource>();
+                }
+
+                _audioSource.playOnAwake = false;
+                _audioSource.loop = false;
+                _audioSource.spatialBlend = 0f;
+            }
+        }
+
+        private void EnsureMountModelLoaded(MountDefinition def, bool forceReload)
+        {
+            if (def == null || _mountVisualPivot == null)
+            {
+                return;
+            }
+
+            if (!forceReload && _mountModelInstance != null && string.Equals(_loadedMountId, def.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            ClearMountModel();
+
+            bool usedFallback = false;
+            GameObject prefab = !string.IsNullOrEmpty(def.ModelResourcePath)
+                ? Resources.Load<GameObject>(def.ModelResourcePath)
+                : null;
+
+            if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelResourcePath))
+            {
+                prefab = Resources.Load<GameObject>(def.FallbackModelResourcePath);
+                usedFallback = prefab != null;
+            }
+
+            _loadedMountId = def.Id;
+            if (prefab == null)
+            {
+                if (MissingModelWarnings.Add(def.Id))
+                {
+                    Debug.LogWarning("[HeroMountRigController] No model prefab found for mount '" + def.Id
+                        + "' (tried '" + def.ModelResourcePath + "' and '" + def.FallbackModelResourcePath + "').");
+                }
+                return;
+            }
+
+            _mountModelInstance = Instantiate(prefab, _mountVisualPivot, false);
+            _mountModelInstance.name = MountModelName;
+            _mountModelInstance.transform.localPosition = Vector3.zero;
+            _mountModelInstance.transform.localRotation = Quaternion.identity;
+
+            float modelScale = usedFallback && def.FallbackModelScale > 0.01f ? def.FallbackModelScale : 1f;
+            _mountModelInstance.transform.localScale = Vector3.one * modelScale;
+
+            StripPhysicsComponents(_mountModelInstance);
+            SetLayerRecursively(_mountModelInstance, gameObject.layer);
+            AlignModelBottomToPivotZero(_mountModelInstance, _mountVisualPivot);
+
+            _mountSeat = FindChildIgnoreCase(_mountModelInstance.transform, MountSeatName);
+            CacheMountCreatureAnimations(_mountModelInstance);
+        }
+
+        private void ClearMountModel()
+        {
+            if (_mountModelInstance != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(_mountModelInstance);
+                }
+                else
+                {
+                    DestroyImmediate(_mountModelInstance);
+                }
+
+                _mountModelInstance = null;
+            }
+
+            _mountSeat = null;
+            _mountLegacyAnim = null;
+            _legacyIdleClip = string.Empty;
+            _legacyMoveClip = string.Empty;
+            _legacyFlyClip = string.Empty;
+            _activeLegacyClipName = string.Empty;
+            _mountAnimator = null;
+            _mountAnimHasSpeed = false;
+            _mountAnimHasMoveSpeed = false;
+            _mountAnimHasIsMoving = false;
+            _mountAnimHasIsFlying = false;
+            _mountAnimHasFly = false;
+            _loadedMountId = string.Empty;
+        }
+
+        private static void StripPhysicsComponents(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (colliders[i] == null) continue;
+                if (Application.isPlaying)
+                {
+                    Destroy(colliders[i]);
+                }
+                else
+                {
+                    DestroyImmediate(colliders[i]);
+                }
+            }
+
+            Rigidbody[] bodies = root.GetComponentsInChildren<Rigidbody>(true);
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                if (bodies[i] == null) continue;
+                if (Application.isPlaying)
+                {
+                    Destroy(bodies[i]);
+                }
+                else
+                {
+                    DestroyImmediate(bodies[i]);
+                }
+            }
+        }
+
+        private static void SetLayerRecursively(GameObject go, int layer)
+        {
+            if (go == null)
+            {
+                return;
+            }
+
+            go.layer = layer;
+            Transform tr = go.transform;
+            for (int i = 0; i < tr.childCount; i++)
+            {
+                SetLayerRecursively(tr.GetChild(i).gameObject, layer);
+            }
+        }
+
+        private static void AlignModelBottomToPivotZero(GameObject modelGo, Transform pivot)
+        {
+            if (modelGo == null || pivot == null)
+            {
+                return;
+            }
+
+            Matrix4x4 pivotInv = pivot.worldToLocalMatrix;
+            bool hasBounds = false;
+            float minY = float.PositiveInfinity;
+
+            MeshFilter[] meshFilters = modelGo.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                MeshFilter mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Renderer mr = mf.GetComponent<Renderer>();
+                if (mr == null || !mr.enabled) continue;
+                AccumulateBoundsMinY(pivotInv * mf.transform.localToWorldMatrix, mf.sharedMesh.bounds, ref hasBounds, ref minY);
+            }
+
+            SkinnedMeshRenderer[] skinned = modelGo.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                SkinnedMeshRenderer smr = skinned[i];
+                if (smr == null || !smr.enabled || smr.sharedMesh == null) continue;
+                AccumulateBoundsMinY(pivotInv * smr.transform.localToWorldMatrix, smr.localBounds, ref hasBounds, ref minY);
+            }
+
+            if (hasBounds && Mathf.Abs(minY) > 0.02f)
+            {
+                float lift = Mathf.Clamp(-minY, -MaxBoundsLiftClamp, MaxBoundsLiftClamp);
+                Vector3 lp = modelGo.transform.localPosition;
+                lp.y += lift;
+                modelGo.transform.localPosition = lp;
+            }
+        }
+
+        private static void AccumulateBoundsMinY(Matrix4x4 toPivot, Bounds bounds, ref bool hasBounds, ref float minY)
+        {
+            Vector3 c = bounds.center;
+            Vector3 e = bounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 corner = new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz);
+                        float y = toPivot.MultiplyPoint3x4(corner).y;
+                        if (y < minY)
+                        {
+                            minY = y;
+                            hasBounds = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        private void CacheMountCreatureAnimations(GameObject modelGo)
+        {
+            _mountLegacyAnim = modelGo.GetComponentInChildren<Animation>(true);
+            _legacyIdleClip = string.Empty;
+            _legacyMoveClip = string.Empty;
+            _legacyFlyClip = string.Empty;
+            _activeLegacyClipName = string.Empty;
+
+            if (_mountLegacyAnim != null)
+            {
+                foreach (AnimationState state in _mountLegacyAnim)
+                {
+                    if (state == null || state.clip == null || string.IsNullOrEmpty(state.name)) continue;
+                    string lower = state.name.ToLowerInvariant();
+                    state.wrapMode = WrapMode.Loop;
+                    if (string.IsNullOrEmpty(_legacyFlyClip) && (lower.Contains("fly") || lower.Contains("glide") || lower.Contains("wing")))
+                    {
+                        _legacyFlyClip = state.name;
+                    }
+                    else if (string.IsNullOrEmpty(_legacyMoveClip) && (lower.Contains("walk") || lower.Contains("run") || lower.Contains("move") || lower.Contains("trot")))
+                    {
+                        _legacyMoveClip = state.name;
+                    }
+                    else if (string.IsNullOrEmpty(_legacyIdleClip) && (lower.Contains("idle") || lower.Contains("stand") || lower.Contains("hover")))
+                    {
+                        _legacyIdleClip = state.name;
+                    }
+                }
+
+                if (string.IsNullOrEmpty(_legacyIdleClip) && _mountLegacyAnim.clip != null)
+                {
+                    _legacyIdleClip = _mountLegacyAnim.clip.name;
+                }
+            }
+
+            _mountAnimator = modelGo.GetComponentInChildren<Animator>(true);
+            _mountAnimHasSpeed = false;
+            _mountAnimHasMoveSpeed = false;
+            _mountAnimHasIsMoving = false;
+            _mountAnimHasIsFlying = false;
+            _mountAnimHasFly = false;
+
+            if (_mountAnimator != null && _mountAnimator.runtimeAnimatorController != null)
+            {
+                AnimatorControllerParameter[] parameters = _mountAnimator.parameters;
+                for (int i = 0; i < parameters.Length; i++)
+                {
+                    AnimatorControllerParameter p = parameters[i];
+                    if (p.type == AnimatorControllerParameterType.Float)
+                    {
+                        if (string.Equals(p.name, "Speed", StringComparison.Ordinal)) _mountAnimHasSpeed = true;
+                        else if (string.Equals(p.name, "MoveSpeed", StringComparison.Ordinal)) _mountAnimHasMoveSpeed = true;
+                    }
+                    else if (p.type == AnimatorControllerParameterType.Bool)
+                    {
+                        if (string.Equals(p.name, "IsMoving", StringComparison.Ordinal)) _mountAnimHasIsMoving = true;
+                        else if (string.Equals(p.name, "IsFlying", StringComparison.Ordinal)) _mountAnimHasIsFlying = true;
+                        else if (string.Equals(p.name, "Fly", StringComparison.Ordinal)) _mountAnimHasFly = true;
+                    }
+                }
+            }
+        }
+
+        private void UpdateCreatureAnimation(float dt)
+        {
+            bool moving = _measuredPlanarSpeed > 0.35f;
+            bool flying = _activeMode == MountTravelMode.Flight;
+
+            if (_mountLegacyAnim != null)
+            {
+                string desired = string.Empty;
+                if (flying && !string.IsNullOrEmpty(_legacyFlyClip))
+                {
+                    desired = _legacyFlyClip;
+                }
+                else if (moving && !string.IsNullOrEmpty(_legacyMoveClip))
+                {
+                    desired = _legacyMoveClip;
+                }
+                else if (!string.IsNullOrEmpty(_legacyIdleClip))
+                {
+                    desired = _legacyIdleClip;
+                }
+                else if (!string.IsNullOrEmpty(_legacyMoveClip))
+                {
+                    desired = _legacyMoveClip;
+                }
+
+                if (!string.IsNullOrEmpty(desired) && !string.Equals(desired, _activeLegacyClipName, StringComparison.Ordinal))
+                {
+                    _activeLegacyClipName = desired;
+                    if (dt > 0f)
+                    {
+                        _mountLegacyAnim.CrossFade(desired, 0.2f);
+                    }
+                    else
+                    {
+                        _mountLegacyAnim.Play(desired);
+                    }
+                }
+            }
+
+            if (_mountAnimator != null && _mountAnimator.runtimeAnimatorController != null)
+            {
+                float targetSpeed = Mathf.Max(1f, MountCatalog.ResolveSpeedMetersPerSec(_activeDefinition, _activeMode));
+                float speedNorm = Mathf.Clamp01(_measuredPlanarSpeed / targetSpeed);
+                if (_mountAnimHasSpeed) _mountAnimator.SetFloat("Speed", speedNorm);
+                if (_mountAnimHasMoveSpeed) _mountAnimator.SetFloat("MoveSpeed", speedNorm);
+                if (_mountAnimHasIsMoving) _mountAnimator.SetBool("IsMoving", moving);
+                if (_mountAnimHasIsFlying) _mountAnimator.SetBool("IsFlying", flying);
+                if (_mountAnimHasFly) _mountAnimator.SetBool("Fly", flying);
+            }
+        }
+
+        private void CacheHeroAnimator()
+        {
+            if (_heroAnim == null)
+            {
+                _heroAnim = GetComponent<HeroAnimationController>();
+                if (_heroAnim == null)
+                {
+                    _heroAnim = GetComponentInChildren<HeroAnimationController>(true);
+                }
+            }
+
+            if (_fallbackHipsBone == null)
+            {
+                Animator anim = GetComponent<Animator>();
+                if (anim != null && anim.isHuman)
+                {
+                    _fallbackHipsBone = anim.GetBoneTransform(HumanBodyBones.Hips);
+                }
+            }
+        }
+
+        private void SyncHeroAnimationPose()
+        {
+            SyncHeroAnimationPose(_isMounted, _isMounted && _activeMode == MountTravelMode.Flight);
+        }
+
+        private void SyncHeroAnimationPose(bool mountedOverride, bool flightOverride)
+        {
+            CacheHeroAnimator();
+            if (_heroAnim != null)
+            {
+                _heroAnim.SetMountedPose(mountedOverride, mountedOverride && flightOverride);
+            }
+        }
+
+        private void EnsureHudAttached()
+        {
+            if (_hudOverlay == null)
+            {
+                _hudOverlay = MountHudOverlay.EnsureOn(this, _session, ResolveSceneName());
+            }
+        }
+
+        private void RefreshHud()
+        {
+            if (_hudOverlay != null)
+            {
+                _hudOverlay.RefreshVisuals();
+            }
+        }
+
+        private string GetEquippedMountId()
+        {
+            if (_session != null)
+            {
+                return _session.EquippedMountId;
+            }
+
+            return _fallbackEquippedMountId;
+        }
+
+        private string ResolveSceneName()
+        {
+            if (!string.IsNullOrWhiteSpace(_sceneName))
+            {
+                return _sceneName;
+            }
+
+            Scene active = SceneManager.GetActiveScene();
+            return active.IsValid() ? active.name : string.Empty;
+        }
+
+        private static Transform FindChildIgnoreCase(Transform root, string targetName)
+        {
+            if (root == null || string.IsNullOrEmpty(targetName))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform child = root.GetChild(i);
+                if (string.Equals(child.name, targetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return child;
+                }
+
+                Transform nested = FindChildIgnoreCase(child, targetName);
+                if (nested != null)
+                {
+                    return nested;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool IsHotkeyBlocked()
+        {
+            if (GameInputBindings.IsTextInputFocused() || GameInputBindings.IsListening)
+            {
+                return true;
+            }
+
+            if (UIInputBlocker.AreGameplayKeysBlocked)
+            {
+                return true;
+            }
+
+            EventSystem es = EventSystem.current;
+            if (es != null && es.currentSelectedGameObject != null)
+            {
+                GameObject go = es.currentSelectedGameObject;
+                if (go.activeInHierarchy)
+                {
+                    var legacyInput = go.GetComponent<UnityEngine.UI.InputField>();
+                    if (legacyInput != null && legacyInput.isActiveAndEnabled && legacyInput.interactable && !legacyInput.readOnly)
+                    {
+                        return true;
+                    }
+
+                    var tmp = go.GetComponent("TMPro.TMP_InputField") as Behaviour;
+                    if (tmp != null && tmp.isActiveAndEnabled)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private void PlaySfx(string primaryPath, string fallbackPath, float clipScale)
+        {
+            if (_audioSource == null)
+            {
+                return;
+            }
+
+            GameSettingsManager.EnsureLoaded();
+            float volume = Mathf.Clamp01(GameSettingsManager.SfxVolume) * clipScale;
+            if (volume <= 0.001f)
+            {
+                return;
+            }
+
+            AudioClip clip = LoadSfxCached(primaryPath);
+            if (clip == null && !string.IsNullOrEmpty(fallbackPath))
+            {
+                clip = LoadSfxCached(fallbackPath);
+            }
+
+            if (clip != null)
+            {
+                _audioSource.PlayOneShot(clip, volume);
+            }
+        }
+
+        private static AudioClip LoadSfxCached(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath))
+            {
+                return null;
+            }
+
+            AudioClip cached;
+            if (SfxCache.TryGetValue(resourcePath, out cached))
+            {
+                return cached;
+            }
+
+            AudioClip loaded = Resources.Load<AudioClip>(resourcePath);
+            SfxCache[resourcePath] = loaded;
+            return loaded;
+        }
+    }
+}

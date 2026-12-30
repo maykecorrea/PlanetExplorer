@@ -6,10 +6,12 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.World;
@@ -1722,6 +1724,7 @@ namespace PlanetDiscover.Presentation
                 PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.RegisterLiveHero(_heroActor);
                 BindHeroPotionAura();
             }
+            AttachHeroMountRig();
 
             ApplyCameraTransform(immediate: true);
             NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
@@ -1733,6 +1736,29 @@ namespace PlanetDiscover.Presentation
             if (_heroActor == null) return;
             PotionLiquidAuraController.BindHero(_heroActor, () =>
                 Session != null && Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null);
+        }
+
+        private bool IsHeroMountedOnFrontier =>
+            SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave
+            && Session != null
+            && Session.IsMounted
+            && Session.ActiveMountSpeedMetersPerSec > 0.01f;
+
+        private bool IsHeroFlyingOnFrontier =>
+            IsHeroMountedOnFrontier
+            && Session.ActiveMountMode == MountTravelMode.Flight;
+
+        private void AttachHeroMountRig()
+        {
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+            {
+                if (_heroActor != null)
+                    HeroMountRigController.AttachOrGet(_heroActor.gameObject, Session, "Scene_KharDun_CenarioA");
+                return;
+            }
+
+            if (Session != null && Session.IsMounted)
+                Session.SetMounted(false, SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ? SceneNameB : SceneNameC);
         }
 
         private void EnsurePetController()
@@ -2846,6 +2872,7 @@ namespace PlanetDiscover.Presentation
                     _heroActor.rotation = Quaternion.Euler(0f, defaultYaw, 0f);
                 BindHeroPotionAura();
             }
+            AttachHeroMountRig();
             if (restoredFromSavedGame)
                 PreArmNearbyCheckpointsInRange(validSpawn);
 
@@ -3758,8 +3785,11 @@ namespace PlanetDiscover.Presentation
                     _heroActor.position = new Vector3(safeSpawn.x, _currentHeroGroundY + _heroJumpOffsetY + _heroFootOffsetY, safeSpawn.z);
             }
 
-            // Recuperação automática caso a posição atual esteja fora da malha andável
-            if (!IsWorldPointStandable(CameraFocusPoint, out _))
+            bool isMounted = IsHeroMountedOnFrontier;
+            bool isFlying = IsHeroFlyingOnFrontier;
+
+            // Recuperação automática caso a posição atual esteja fora da malha andável (ignorada em voo para não puxar de volta ao solo)
+            if (!isFlying && !IsWorldPointStandable(CameraFocusPoint, out _))
             {
                 bool recovered =
                     HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointStandable, out Vector3 snapped, out float snapGridY, 9.6f)
@@ -3789,9 +3819,19 @@ namespace PlanetDiscover.Presentation
                 // Speed · Fluxo de Movimento (+1%/pt): escala a velocidade real; a animação recebe a velocidade
                 // medida (actualVelocity) e casa a passada do clip com ela — sem patinar (ver EffectiveHeroMoveSpeed).
                 float spd = isSprinting ? EffectiveHeroMoveSpeed * 1.38f : EffectiveHeroMoveSpeed;
+                if (isMounted)
+                {
+                    spd = TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(
+                        isCrouching: false,
+                        isWalking: false,
+                        isSprinting: isSprinting,
+                        waterMult: 1f,
+                        speedStatMult: Session != null ? Session.HeroMovementSpeedMultiplier : 1f,
+                        mountSpeedOverrideMetersPerSec: Session.ActiveMountSpeedMetersPerSec);
+                }
                 spd *= ResolveSafeHeroStatusMoveMultiplier(); // Slow 0,5x / congelado 0x (com guarda contra valor preso)
                 Vector3 rawDelta = dir * (spd * dt);
-                Vector3 bodySlidDelta = SlideHeroDeltaAroundSolidBodies(CameraFocusPoint, rawDelta);
+                Vector3 bodySlidDelta = isFlying ? rawDelta : SlideHeroDeltaAroundSolidBodies(CameraFocusPoint, rawDelta);
 
                 bool stepAccepted = HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(
                     CameraFocusPoint, bodySlidDelta, IsWorldPointWalkableForMove, out Vector3 nextPos, out float gridY);
@@ -3805,7 +3845,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Se ainda bloqueado mas já sobrepondo prop sólido, testa saída radial validada (sem atravessar penhasco/barreira).
-                if (!stepAccepted && spd * dt > 1e-6f)
+                if (!isFlying && !stepAccepted && spd * dt > 1e-6f)
                 {
                     float escapeGroundY = IsWorldPointWalkable(CameraFocusPoint, out float egY)
                         ? ResolveObstacleSweepGroundY(CameraFocusPoint, egY, _currentHeroGroundY)
@@ -3873,6 +3913,7 @@ namespace PlanetDiscover.Presentation
 
             // Pulo com Espaço (padrão global em todas as cenas)
             bool canJumpInput = !IsWorldFrozenByUi
+                && !isMounted
                 && !UIInputBlocker.AreGameplayKeysBlocked
                 && HeroInputLockSeconds <= 0f
                 && (_worldCombat == null || !_worldCombat.IsHeroRooted)
@@ -3899,7 +3940,7 @@ namespace PlanetDiscover.Presentation
 
             // Atualiza animação padrão Mixamo do herói (Idle / Walk / Run / Sprint)
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, actualVelocity, _currentHeroGroundY, dt, isSprinting, EffectiveHeroMoveSpeed);
-            if (_heroActor != null && Application.isPlaying && _heroJumpOffsetY <= 0.02f)
+            if (!isMounted && _heroActor != null && Application.isPlaying && _heroJumpOffsetY <= 0.02f)
             {
                 _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
                     _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
@@ -4005,8 +4046,32 @@ namespace PlanetDiscover.Presentation
         // são obstáculos (antes o raycast aceitava até +2,2 m e o herói "escalava" os blocos de parede).
         private const float ExplorationMaxStepUpMeters = 0.6f;
 
+        private bool IsWorldPointAllowedForFlight(Vector3 worldPos, out float groundY)
+        {
+            groundY = worldPos.y;
+            if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave || !IsFiniteWorldXZ(worldPos))
+                return false;
+
+            if (IsInsideCenarioAGrid(worldPos, out int gx, out int gy) && _gridA != null)
+            {
+                groundY = _gridA.GetWorldYAt(gx, gy);
+                return true;
+            }
+
+            if (_openFrontierExtension != null && KharDunOpenFrontierWorldData.IsInsideFrontierBounds(worldPos.x, worldPos.z))
+            {
+                groundY = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(worldPos.x, worldPos.z);
+                return true;
+            }
+
+            return false;
+        }
+
         private bool IsWorldPointWalkableForMove(Vector3 worldPos, out float groundY)
         {
+            if (IsHeroFlyingOnFrontier)
+                return IsWorldPointAllowedForFlight(worldPos, out groundY);
+
             if (!IsWorldPointWalkable(worldPos, out groundY)) return false;
             // Sem pulo de penhasco: só passa para a célula vizinha se o desnível for ≤ 1 degrau (rampa/escada)
             // terrainOnly: o prop é testado pela cápsula abaixo; a célula inteira de 3,2 m "bloqueada por prop"

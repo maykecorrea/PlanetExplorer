@@ -6,12 +6,14 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.CoracaoAnu;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -652,6 +654,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 fb.name = "Hero_PortoLivreAnu"; fb.transform.position = spawnPos + Vector3.up;
                 _heroActor = fb.transform;
             }
+            if (_heroActor != null)
+                HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, "Scene_PortoLivreAnu");
         }
 
         private static readonly float[] MoveSlideAnglesDeg = { 30f, -30f, 55f, -55f, 75f, -75f };
@@ -789,10 +793,15 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
             bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
             float habSpeed = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
+            bool isMounted = _session != null && _session.IsMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f;
+            bool isFlying = isMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+            float speed = isMounted
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, habSpeed, 1f, _session.ActiveMountSpeedMetersPerSec)
+                : HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f);
             Vector3 wish = move.sqrMagnitude > 0.01f ? (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized : Vector3.zero;
             Vector3 cur = _heroActor.position;
             PortoLivreAnuWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
-            if (!curOk)
+            if (!isFlying && !curOk)
             {
                 _heroIgnoreScratch[0] = _heroActor;
                 if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
@@ -810,10 +819,23 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
             if (wish.sqrMagnitude > 0.001f)
             {
-                float stepLen = HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * dt;
+                float stepLen = speed * dt;
                 float dx = wish.x * stepLen;
                 float dz = wish.z * stepLen;
-                if (TryStepPortoLivreCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
+                if (isFlying)
+                {
+                    float maxExtent = PortoLivreAnuWorldData.HalfExtentMeters;
+                    float candX = Mathf.Clamp(cur.x + dx, -maxExtent, maxExtent);
+                    float candZ = Mathf.Clamp(cur.z + dz, -maxExtent, maxExtent);
+                    PortoLivreAnuWorldData.SampleWalkableFloorY(candX, candZ, out bool flyOk);
+                    cur.x = candX;
+                    cur.z = candZ;
+                    float targetY = flyOk
+                        ? PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY(candX, candZ)
+                        : Mathf.Max(PortoLivreAnuWorldData.SeaLevelY, _floorY);
+                    _floorY = Mathf.Lerp(_floorY, targetY, 1f - Mathf.Exp(-8f * dt));
+                }
+                else if (TryStepPortoLivreCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
                 { cur.x += dx; cur.z += dz; _floorY = nextY; }
                 else if (Mathf.Abs(dx) > 1e-4f && TryStepPortoLivreCandidate(cur, cur.x + dx, cur.z, out float yX))
                 { cur.x += dx; _floorY = yX; }
@@ -837,8 +859,11 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
             cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
             _heroActor.position = cur;
-            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
-            animCtrl?.SetExplorationLocomotion(wish.sqrMagnitude > 0.01f ? (sprint ? 1f : 0.65f) : 0f, sprint, _floorY, dt);
+            if (!isMounted)
+            {
+                var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+                animCtrl?.SetExplorationLocomotion(wish.sqrMagnitude > 0.01f ? (sprint ? 1f : 0.65f) : 0f, sprint, _floorY, dt);
+            }
         }
 
         private void TickInteraction(float dt)

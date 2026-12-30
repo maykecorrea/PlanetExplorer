@@ -7,11 +7,13 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.EclipsePerpetuo;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -290,6 +292,9 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 fb.transform.position = spawnPos + Vector3.up;
                 _heroActor = fb.transform;
             }
+
+            if (_heroActor != null)
+                HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, "Scene_EclipsePerpetuo");
         }
 
         private void ApplySavedWorldVisualState()
@@ -503,16 +508,29 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         {
             if (_progress == null) return false;
             bool gateOpen = _progress.BalanceEnigmaSolved || _progress.DilemmaChoice != EclipsePerpetuoDilemmaChoice.None;
+            if (gateOpen && !HasAliveDilemmaWaveEnemies()) return false;
             float gateZ = EclipsePerpetuoWorldData.ObsidianGateZ;
-            return (!gateOpen || HasAliveDilemmaWaveEnemies())
-                && candZ > gateZ - 2.0f
-                && cur.z <= gateZ - 1.0f
-                && Mathf.Abs(candX) < 28f;
+            if (candZ > gateZ - 2.0f && cur.z <= gateZ - 1.0f && Mathf.Abs(candX) < 28f)
+                return true;
+            float curDistArena = Vector2.Distance(new Vector2(cur.x, cur.z), new Vector2(EclipsePerpetuoWorldData.ArenaCenterX, EclipsePerpetuoWorldData.ArenaCenterZ));
+            float nextDistArena = Vector2.Distance(new Vector2(candX, candZ), new Vector2(EclipsePerpetuoWorldData.ArenaCenterX, EclipsePerpetuoWorldData.ArenaCenterZ));
+            return nextDistArena < EclipsePerpetuoWorldData.ArenaRadius + 14f && curDistArena >= EclipsePerpetuoWorldData.ArenaRadius + 12f;
         }
 
         private bool TryStepEclipseCandidate(Vector3 cur, float candX, float candZ, out float nextY)
         {
             if (IsEclipseObsidianGateBlocked(cur, candX, candZ)) { nextY = _floorY; return false; }
+            bool isFlying = _session != null && _session.IsMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+            if (isFlying)
+            {
+                float maxBound = EclipsePerpetuoWorldData.HalfExtentMeters;
+                if (Mathf.Abs(candX) > maxBound || Mathf.Abs(candZ) > maxBound) { nextY = _floorY; return false; }
+                float sampledY = EclipsePerpetuoWorldData.SampleWalkableFloorY(candX, candZ, out bool okFly);
+                nextY = okFly
+                    ? (Mathf.Abs(sampledY - _floorY) <= 2.8f ? sampledY : Mathf.MoveTowards(_floorY, sampledY, 0.5f))
+                    : _floorY;
+                return true;
+            }
             nextY = EclipsePerpetuoWorldData.SampleWalkableFloorY(candX, candZ, out bool ok);
             if (!ok || Mathf.Abs(nextY - _floorY) > 2.8f) return false;
             _heroIgnoreScratch[0] = _heroActor;
@@ -555,20 +573,30 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             float castMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
             float habitatSpeedMult = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMult * habitatSpeedMult;
+            bool isMounted = _session != null && _session.IsMounted;
+            bool isFlying = isMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+            float mountSpeedOverride = (isMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f)
+                ? _session.ActiveMountSpeedMetersPerSec
+                : 0f;
+            float speed = mountSpeedOverride > 0.01f
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(
+                    isCrouching: false,
+                    isWalking: false,
+                    isSprinting: sprint,
+                    waterMult: 1f,
+                    speedStatMult: 1f,
+                    mountSpeedOverrideMetersPerSec: mountSpeedOverride)
+                : HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMult * habitatSpeedMult;
             Vector3 cur = _heroActor.position;
             EclipsePerpetuoWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
-            if (!curOk)
+            if (!isFlying && !curOk)
             {
                 _heroIgnoreScratch[0] = _heroActor;
-                bool gateOpen = _progress.BalanceEnigmaSolved || _progress.DilemmaChoice != EclipsePerpetuoDilemmaChoice.None;
-                float gateZ = EclipsePerpetuoWorldData.ObsidianGateZ;
                 if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
                         cur,
                         (Vector3 p, out float gy) =>
                         {
-                            if ((!gateOpen || HasAliveDilemmaWaveEnemies()) && p.z > gateZ - 2.0f && cur.z <= gateZ - 1.0f && Mathf.Abs(p.x) < 28f)
-                            { gy = _floorY; return false; }
+                            if (IsEclipseObsidianGateBlocked(cur, p.x, p.z)) { gy = _floorY; return false; }
                             gy = EclipsePerpetuoWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
                             return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
                         },
@@ -608,7 +636,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     OrbitYawDegrees = Mathf.LerpAngle(OrbitYawDegrees, _heroActor.eulerAngles.y, 1f - Mathf.Exp(-2.4f * dt));
             }
 
-            if (_grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
+            if (!isMounted && _grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
             {
                 _jumpVelY = 6.8f; _grounded = false;
             }
@@ -624,14 +652,14 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             _heroActor.position = cur;
 
             var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
-            if (animCtrl != null)
+            if (!isMounted && animCtrl != null)
                 animCtrl.SetExplorationLocomotion(wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f, sprint, _floorY, dt);
 
             _polarityHazardTick -= dt;
             if (_polarityHazardTick <= 0f)
             {
                 bool inHazard = EclipsePerpetuoWorldData.IsSurfacePolarityHazard(cur.x, cur.z);
-                if (inHazard && _floorY < 3.0f && cur.y <= _floorY + 0.65f)
+                if (!isFlying && inHazard && _floorY < 3.0f && cur.y <= _floorY + 0.65f)
                 {
                     _polarityHazardTick = 1.25f;
                     ApplyDamageToHero(Mathf.Max(30, _heroUnit != null ? _heroUnit.MaxHp / 22 : 55), "DESEQUILIBRIO POLAR", cur.x < 0f ? DamagePopupKind.Fire : DamagePopupKind.Dark);

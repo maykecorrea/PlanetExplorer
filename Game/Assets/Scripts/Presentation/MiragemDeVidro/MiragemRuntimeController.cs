@@ -7,10 +7,12 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -328,6 +330,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 fb.transform.position = spawnPos + Vector3.up;
                 _heroActor = fb.transform;
             }
+
+            if (_heroActor != null)
+                HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, "Scene_MiragemDeVidro");
         }
 
         private void ApplySavedWorldVisualState()
@@ -500,10 +505,37 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             }
         }
 
-        private bool TryStepMiragemCandidate(Vector3 cur, float candX, float candZ, out float nextFloorY)
+        private bool IsMiragemSealOrArenaBlocked(Vector3 cur, float candX, float candZ)
         {
-            bool sealBlocked = MiragemWorldData.IsBlockedByBlindSpotSeal(_progress.LabyrinthSealOpened, cur.x, cur.z, candX, candZ);
+            if (_progress != null && _progress.LabyrinthSealOpened) return false;
+            if (MiragemWorldData.IsBlockedByBlindSpotSeal(false, cur.x, cur.z, candX, candZ))
+                return true;
+            float sealedRadius = MiragemWorldData.ArenaRadius + 2f;
+            float curDx = cur.x - MiragemWorldData.ArenaCenterX;
+            float curDz = cur.z - MiragemWorldData.ArenaCenterZ;
+            float candDx = candX - MiragemWorldData.ArenaCenterX;
+            float candDz = candZ - MiragemWorldData.ArenaCenterZ;
+            return (curDx * curDx + curDz * curDz) >= sealedRadius * sealedRadius
+                && (candDx * candDx + candDz * candDz) < sealedRadius * sealedRadius;
+        }
+
+        private bool TryStepMiragemCandidate(Vector3 cur, float candX, float candZ, out float nextFloorY, bool isFlight = false)
+        {
+            bool sealBlocked = isFlight
+                ? IsMiragemSealOrArenaBlocked(cur, candX, candZ)
+                : MiragemWorldData.IsBlockedByBlindSpotSeal(_progress != null && _progress.LabyrinthSealOpened, cur.x, cur.z, candX, candZ);
             if (sealBlocked) { nextFloorY = _floorY; return false; }
+            if (isFlight)
+            {
+                if (Mathf.Abs(candX) > MiragemWorldData.HalfExtentMeters || Mathf.Abs(candZ) > MiragemWorldData.HalfExtentMeters)
+                {
+                    nextFloorY = _floorY;
+                    return false;
+                }
+                float sampledY = MiragemWorldData.SampleWalkableFloorY(candX, candZ, out bool flightWalkable);
+                nextFloorY = flightWalkable ? sampledY : Mathf.Max(0f, sampledY);
+                return true;
+            }
             nextFloorY = MiragemWorldData.SampleWalkableFloorY(candX, candZ, out bool nextWalkable);
             if (!nextWalkable || Mathf.Abs(nextFloorY - _floorY) > 2.8f) return false;
             _heroIgnoreScratch[0] = _heroActor;
@@ -547,41 +579,50 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     _hasMoveTarget = false;
             }
 
+            bool isMounted = _session != null && _session.IsMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f;
+            bool isMountFlight = isMounted && _session.ActiveMountMode == MountTravelMode.Flight;
             float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
             float habitatSpeedMult = _world?.HabitatDirector != null ? _world.HabitatDirector.CurrentMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habitatSpeedMult;
+            float speed = isMounted
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, 1f, 1f, _session.ActiveMountSpeedMetersPerSec)
+                : HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habitatSpeedMult;
             Vector3 cur = _heroActor.position;
-            MiragemWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
-            if (!curOk)
+            if (!isMountFlight)
             {
-                _heroIgnoreScratch[0] = _heroActor;
-                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
-                        cur,
-                        (Vector3 p, out float gy) =>
-                        {
-                            if (MiragemWorldData.IsBlockedByBlindSpotSeal(_progress.LabyrinthSealOpened, cur.x, cur.z, p.x, p.z))
-                            { gy = _floorY; return false; }
-                            gy = MiragemWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
-                            return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
-                        },
-                        out Vector3 snapped, out float snappedY, 16f))
+                MiragemWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
+                if (!curOk)
                 {
-                    cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
+                    _heroIgnoreScratch[0] = _heroActor;
+                    if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
+                            cur,
+                            (Vector3 p, out float gy) =>
+                            {
+                                if (MiragemWorldData.IsBlockedByBlindSpotSeal(_progress != null && _progress.LabyrinthSealOpened, cur.x, cur.z, p.x, p.z))
+                                { gy = _floorY; return false; }
+                                gy = MiragemWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                                return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
+                            },
+                            out Vector3 snapped, out float snappedY, 16f))
+                    {
+                        cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
+                    }
                 }
             }
             if (wishDir.sqrMagnitude > 0.001f)
             {
                 float stepLen = speed * dt;
-                Vector3 next = SlideMiragemBodyStep(_heroActor, cur, cur + wishDir * stepLen, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
+                Vector3 next = isMountFlight
+                    ? cur + wishDir * stepLen
+                    : SlideMiragemBodyStep(_heroActor, cur, cur + wishDir * stepLen, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
                 float dx = next.x - cur.x;
                 float dz = next.z - cur.z;
-                if (TryStepMiragemCandidate(cur, cur.x + dx, cur.z + dz, out float nextFloorY))
+                if (TryStepMiragemCandidate(cur, cur.x + dx, cur.z + dz, out float nextFloorY, isMountFlight))
                 {
                     cur.x += dx; cur.z += dz; _floorY = nextFloorY;
                 }
-                else if (Mathf.Abs(dx) > 1e-4f && TryStepMiragemCandidate(cur, cur.x + dx, cur.z, out float yX))
+                else if (Mathf.Abs(dx) > 1e-4f && TryStepMiragemCandidate(cur, cur.x + dx, cur.z, out float yX, isMountFlight))
                 { cur.x += dx; _floorY = yX; }
-                else if (Mathf.Abs(dz) > 1e-4f && TryStepMiragemCandidate(cur, cur.x, cur.z + dz, out float yZ))
+                else if (Mathf.Abs(dz) > 1e-4f && TryStepMiragemCandidate(cur, cur.x, cur.z + dz, out float yZ, isMountFlight))
                 { cur.z += dz; _floorY = yZ; }
                 else
                 {
@@ -593,7 +634,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         float scale = Mathf.Max(0.45f, cos) * stepLen;
                         float rx = cur.x + (wishDir.x * cos - wishDir.z * sin) * scale;
                         float rz = cur.z + (wishDir.x * sin + wishDir.z * cos) * scale;
-                        if (TryStepMiragemCandidate(cur, rx, rz, out float ry))
+                        if (TryStepMiragemCandidate(cur, rx, rz, out float ry, isMountFlight))
                         { cur.x = rx; cur.z = rz; _floorY = ry; break; }
                     }
                 }
@@ -607,41 +648,57 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }
             }
 
-            // Pulo padrão global ([ '/~ ] / Gamepad A — Espaço é reservado para Auto-Attack!)
-            if (_grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
+            float footOffsetY = _heroRig != null ? _heroRig.FootOffsetY : 0f;
+            if (isMounted)
             {
-                _jumpVelY = 6.8f;
-                _grounded = false;
-            }
-            if (!_grounded)
-            {
-                _jumpVelY -= 19.5f * dt;
-                cur.y += _jumpVelY * dt;
-                float groundTarget = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
-                if (cur.y <= groundTarget)
-                {
-                    cur.y = groundTarget;
-                    _jumpVelY = 0f;
-                    _grounded = true;
-                }
+                _grounded = true;
+                _jumpVelY = 0f;
+                float targetGroundY = _floorY + footOffsetY;
+                cur.y = isMountFlight
+                    ? Mathf.Lerp(cur.y, targetGroundY, 1f - Mathf.Exp(-6f * dt))
+                    : targetGroundY;
             }
             else
             {
-                cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+                // Pulo padrão global ([ '/~ ] / Gamepad A — Espaço é reservado para Auto-Attack!)
+                if (_grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
+                {
+                    _jumpVelY = 6.8f;
+                    _grounded = false;
+                }
+                if (!_grounded)
+                {
+                    _jumpVelY -= 19.5f * dt;
+                    cur.y += _jumpVelY * dt;
+                    float groundTarget = _floorY + footOffsetY;
+                    if (cur.y <= groundTarget)
+                    {
+                        cur.y = groundTarget;
+                        _jumpVelY = 0f;
+                        _grounded = true;
+                    }
+                }
+                else
+                {
+                    cur.y = _floorY + footOffsetY;
+                }
             }
 
             _heroActor.position = cur;
 
-            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
-            if (animCtrl != null)
+            if (!isMounted)
             {
-                float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
-                animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+                var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+                if (animCtrl != null)
+                {
+                    float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
+                    animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+                }
             }
 
             // Checa risco psíquico caso o jogador caia em fendas de ilusão fora do piso caminhável
             _mirageHazardTick -= dt;
-            if (_mirageHazardTick <= 0f && (MiragemWorldData.IsMirrorAbyssChannel(cur.x, cur.z) || MiragemWorldData.IsPsychicMirageRift(cur.x, cur.z)))
+            if (!isMountFlight && _mirageHazardTick <= 0f && (MiragemWorldData.IsMirrorAbyssChannel(cur.x, cur.z) || MiragemWorldData.IsPsychicMirageRift(cur.x, cur.z)))
             {
                 float checkY = MiragemWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool onDeck);
                 if (!onDeck && cur.y <= checkY + 0.5f)
@@ -682,9 +739,14 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         private void EnforceMiragemCharacterBodySeparation()
         {
             if (_heroActor == null) return;
+            bool heroFlying = _session != null && _session.IsMounted && _session.ActiveMountMode == MountTravelMode.Flight;
             _miragemHandleScratch.Clear();
-            int heroIdx = 0;
-            _miragemHandleScratch.Add(new WorldBodyHandle(_heroActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            int heroIdx = -1;
+            if (!heroFlying)
+            {
+                heroIdx = 0;
+                _miragemHandleScratch.Add(new WorldBodyHandle(_heroActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            }
             int compIdx = -1;
             if (_lucienFollowActor != null && _lucienFollowActor.gameObject.activeInHierarchy)
             {

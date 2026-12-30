@@ -100,6 +100,10 @@ namespace PlanetDiscover.Core.Items
         public List<ItemStack> OverflowMailbox = new List<ItemStack>();
         /// <summary>Coleção exclusiva de Pets Companheiros (0 kg, 0 espaço na grade Tetris e fora de MaxSlots). Persistida no save e compatível com v1..v8.</summary>
         public List<string> OwnedPetIds = new List<string>();
+        /// <summary>Coleção exclusiva de Montarias (0 kg, 0 espaço na grade Tetris e fora de MaxSlots). Persistida no save e compatível com v1..v8.</summary>
+        public List<string> OwnedMountIds = new List<string>();
+        /// <summary>ID da montaria atualmente equipada (vazio quando nenhuma estiver selecionada). Persistido no save e compatível com v1..v8.</summary>
+        public string EquippedMountId = "";
         /// <summary>Armazenamento exclusivo da Fazenda (sementes, colheitas, produtos animais e insumos agrícolas/pecuários; 0 kg e 0 espaço na grade Tetris). Persistido no save e compatível com saves antigos.</summary>
         public List<ItemStack> FarmStacks = new List<ItemStack>();
         /// <summary>Armazenamento exclusivo de Itens Históricos / Missão (Cristais do Destino, Chaves, Relíquias, Equipamentos Históricos e Fragmentos; 0 kg e 0 espaço na grade Tetris). Persistido no save e compatível com saves antigos.</summary>
