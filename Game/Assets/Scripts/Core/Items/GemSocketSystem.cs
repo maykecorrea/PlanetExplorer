@@ -152,7 +152,8 @@ namespace PlanetDiscover.Core.Items
                 GridWidth = 1,
                 GridHeight = 1,
                 RequiredLevel = 1,
-                ThumbnailResourcePath = "Textures/UI/Items/" + id
+                ThumbnailResourcePath = "Textures/UI/Items/" + id,
+                ResourceModelPath = "Models/Gems/" + id
             };
 
             switch (family)

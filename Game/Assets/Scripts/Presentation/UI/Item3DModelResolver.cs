@@ -269,6 +269,8 @@ namespace PlanetDiscover.Presentation.UI
                 Add("Models/Pets/" + cleanId);
                 Add("Models/Crystals/" + cleanId);
                 Add("Models/Currency/" + cleanId);
+                Add("Models/Gems/" + cleanId);
+                Add("Models/Blueprints/" + cleanId);
 
                 string asciiId = StripDiacritics(cleanId);
                 if (!string.Equals(asciiId, cleanId, StringComparison.OrdinalIgnoreCase))
@@ -280,6 +282,8 @@ namespace PlanetDiscover.Presentation.UI
                     Add("Models/Pets/" + asciiId);
                     Add("Models/Crystals/" + asciiId);
                     Add("Models/Currency/" + asciiId);
+                    Add("Models/Gems/" + asciiId);
+                    Add("Models/Blueprints/" + asciiId);
                 }
             }
 
@@ -299,6 +303,8 @@ namespace PlanetDiscover.Presentation.UI
                     Add("Models/Pets/" + vis);
                     Add("Models/Crystals/" + vis);
                     Add("Models/Currency/" + vis);
+                    Add("Models/Gems/" + vis);
+                    Add("Models/Blueprints/" + vis);
                 }
             }
 

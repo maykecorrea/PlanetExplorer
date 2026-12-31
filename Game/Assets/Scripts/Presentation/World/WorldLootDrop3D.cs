@@ -1036,6 +1036,8 @@ namespace PlanetDiscover.Presentation
                 return def.IsTwoHanded ? 0.92f : 0.74f;
             if (def != null && def.EquipSlot == EquipmentSlot.Shield)
                 return 0.72f;
+            if (def != null && def.Id != null && def.Id.StartsWith("bp_ship_", StringComparison.OrdinalIgnoreCase))
+                return 0.58f;
             switch (shape)
             {
                 case Item3DMockShape.ArmorChest:

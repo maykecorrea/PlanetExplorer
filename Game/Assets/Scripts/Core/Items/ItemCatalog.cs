@@ -2238,7 +2238,8 @@ namespace PlanetDiscover.Core.Items
                 GridWidth = 1,
                 GridHeight = 1,
                 RequiredLevel = 1,
-                ThumbnailResourcePath = thumbPath
+                ThumbnailResourcePath = thumbPath,
+                ResourceModelPath = "Models/Blueprints/" + id
             });
         }
 
