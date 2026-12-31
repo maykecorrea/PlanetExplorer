@@ -25,6 +25,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static Shader _lit, _unlit, _particles;
         private static readonly Dictionary<string, Material> _cache = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Material> _transparentCache = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Material> _emissionMaterialCache = new Dictionary<string, Material>();
+        private static ulong _cachedGroundFieldKey;
+        private static int _cachedGroundFieldRes;
+        private static float[] _cachedGroundHeight;
         private static Texture2D _ring, _glow;
         private static Mesh _unitQuadMesh;
         private static Mesh _unitBoxMesh;
@@ -43,6 +47,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (kv.Value != null) SafeDestroy(kv.Value);
             }
             _transparentCache.Clear();
+
+            foreach (var kv in _emissionMaterialCache)
+            {
+                if (kv.Value != null) SafeDestroy(kv.Value);
+            }
+            _emissionMaterialCache.Clear();
+
+            _cachedGroundFieldKey = 0;
+            _cachedGroundFieldRes = 0;
+            _cachedGroundHeight = null;
 
             if (_ring != null) { SafeDestroy(_ring); _ring = null; }
             if (_glow != null) { SafeDestroy(_glow); _glow = null; }
@@ -560,23 +574,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return segs;
         }
 
-        private static float[] BuildRoadDistanceGrid(List<(Vector2 A, Vector2 B)> segs, float worldSize, int gridRes)
+        private static float[] BuildRoadDistanceGrid(List<(Vector2 A, Vector2 B)> segs, float worldW, float worldH, int gridRes)
         {
             var grid = new float[gridRes * gridRes];
             for (int y = 0; y < gridRes; y++)
             {
-                float wz = (y + 0.5f) / gridRes * worldSize;
+                float wz = (y + 0.5f) / gridRes * worldH;
                 for (int x = 0; x < gridRes; x++)
                 {
-                    float wx = (x + 0.5f) / gridRes * worldSize;
+                    float wx = (x + 0.5f) / gridRes * worldW;
                     var p = new Vector2(wx, wz);
-                    float minD = 9999f;
+                    float minSqr = float.MaxValue;
                     for (int i = 0; i < segs.Count; i++)
                     {
-                        float d = DistToSegment(p, segs[i].A, segs[i].B);
-                        if (d < minD) minD = d;
+                        float dSqr = SqrDistToSegment(p, segs[i].A, segs[i].B);
+                        if (dSqr < minSqr) minSqr = dSqr;
                     }
-                    grid[y * gridRes + x] = minD;
+                    grid[y * gridRes + x] = segs.Count > 0 ? Mathf.Sqrt(minSqr) : 9999f;
                 }
             }
             return grid;
@@ -599,6 +613,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var list = new List<GroundCrater>(7);
             if (map == null) return list;
             float w = map.WorldSize;
+            float h = map.HeightTiles > 0 ? map.HeightTiles * SquadGrid.TileSize : w;
             var a = new Vector2(map.ExpeditionStart.X, map.ExpeditionStart.Z);
             var b = new Vector2(map.VoidStart.X, map.VoidStart.Z);
             var rng = new System.Random(seed ^ 0x51C39);
@@ -607,7 +622,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var c = new Vector2(
                     Mathf.Lerp(w * 0.14f, w * 0.86f, (float)rng.NextDouble()),
-                    Mathf.Lerp(w * 0.14f, w * 0.86f, (float)rng.NextDouble()));
+                    Mathf.Lerp(h * 0.14f, h * 0.86f, (float)rng.NextDouble()));
                 if (Vector2.Distance(c, a) < 26f || Vector2.Distance(c, b) < 26f) continue;
                 list.Add(new GroundCrater
                 {
@@ -627,10 +642,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             for (int i = 0; i < craters.Count; i++)
             {
                 var cr = craters[i];
-                float d = Vector2.Distance(p, cr.Center) / cr.Radius;
-                if (d >= 1.45f) continue;
+                float maxR = cr.Radius * 1.45f;
+                float dx = p.x - cr.Center.x;
+                float dy = p.y - cr.Center.y;
+                float sqr = dx * dx + dy * dy;
+                if (sqr >= maxR * maxR) continue;
+                float d = Mathf.Sqrt(sqr) / cr.Radius;
                 float pit = Mathf.Clamp01(1f - d * d);
-                float rim = Mathf.Exp(-Mathf.Pow((d - 1.0f) / 0.22f, 2f));
+                float rimT = (d - 1.0f) / 0.22f;
+                float rim = Mathf.Exp(-(rimT * rimT));
                 delta += (-pit * cr.Depth + rim * cr.Depth * 0.42f);
                 if (pit > basinMask) basinMask = pit;
                 if (rim > rimMask) rimMask = rim;
@@ -646,86 +666,311 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return a * 0.56f + b * 0.30f + c * 0.14f;
         }
 
-        /// <summary>
-        /// Textura procedural multi-tom guiada pela paleta real do bioma/teatro ativo:
-        /// estradas em spline usando bases e relés reais, variação de crateras/rochas/estratos e contraste PBR.
-        /// </summary>
-        public static Texture2D BuildGroundTexture(SquadBattleSim sim, SquadMapLayout map, int size = 1024)
-        {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "SquadGround", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
-            var px = new Color32[size * size];
-            float world = map != null ? map.WorldSize : 168f;
-            int seed = StableGroundSeed(sim, map);
-            float seedOff = (seed % 1000) * 0.17f;
+        private const string GroundTexturesDir = "Textures/SquadBattle/";
 
-            var cols = ResolveGroundBiomeColors(sim?.ActiveTheater);
+        /// <summary>Caminho em Resources da textura difusa PBR autorada para o layout (sem extensão .png).</summary>
+        public static string GroundTextureResourcePath(SquadTheaterLayoutKind layout)
+            => GroundTexturesDir + "Ground_" + layout;
+
+        /// <summary>Caminho em Resources do normal map PBR autorado para o layout (sem extensão .png).</summary>
+        public static string GroundNormalResourcePath(SquadTheaterLayoutKind layout)
+            => GroundTexturesDir + "Ground_" + layout + "_normal";
+
+        /// <summary>Carrega a textura difusa PBR autorada em Resources/Textures/SquadBattle/Ground_&lt;Layout&gt;.png, se existir.</summary>
+        public static Texture2D LoadAuthoredGroundTexture(SquadTheaterLayoutKind layout)
+            => Resources.Load<Texture2D>(GroundTextureResourcePath(layout));
+
+        /// <summary>Carrega o normal map PBR autorado em Resources/Textures/SquadBattle/Ground_&lt;Layout&gt;_normal.png, se existir.</summary>
+        public static Texture2D LoadAuthoredGroundNormalMap(SquadTheaterLayoutKind layout)
+            => Resources.Load<Texture2D>(GroundNormalResourcePath(layout));
+
+        private static SquadTheaterLayoutKind ResolveGroundLayout(SquadBattleSim sim)
+            => sim?.ActiveTheater != null ? sim.ActiveTheater.LayoutKind : SquadTheaterLayoutKind.FendaDeAurora;
+
+        private static void ResolveGroundWorldSize(SquadBattleSim sim, SquadMapLayout map, out float worldW, out float worldH)
+        {
+            if (sim?.Grid != null)
+            {
+                worldW = Mathf.Max(1f, sim.Grid.WorldWidth);
+                worldH = Mathf.Max(1f, sim.Grid.WorldHeight);
+                return;
+            }
+            worldW = map != null ? Mathf.Max(1f, map.WorldSize) : 168f;
+            worldH = (map != null && map.HeightTiles > 0) ? Mathf.Max(1f, map.HeightTiles * SquadGrid.TileSize) : worldW;
+        }
+
+        private static Texture2D CloneGroundTextureOwned(Texture2D source, string cloneName, bool linear, bool allowGpuBlit)
+        {
+            if (source == null) return null;
+            if (source.isReadable
+                && (source.format == TextureFormat.RGBA32 || source.format == TextureFormat.RGB24 || source.format == TextureFormat.ARGB32))
+            {
+                var copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true, linear)
+                {
+                    name = cloneName,
+                    wrapMode = TextureWrapMode.Clamp,
+                    anisoLevel = 4
+                };
+                copy.SetPixels32(source.GetPixels32());
+                copy.Apply(true, false);
+                return copy;
+            }
+
+            if (allowGpuBlit && !linear && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                int w = source.width;
+                int h = source.height;
+                var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                var prev = RenderTexture.active;
+                try
+                {
+                    Graphics.Blit(source, rt);
+                    RenderTexture.active = rt;
+                    var copy = new Texture2D(w, h, TextureFormat.RGBA32, true, false)
+                    {
+                        name = cloneName,
+                        wrapMode = TextureWrapMode.Clamp,
+                        anisoLevel = 4
+                    };
+                    copy.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                    copy.Apply(true, false);
+                    return copy;
+                }
+                finally
+                {
+                    RenderTexture.active = prev;
+                    RenderTexture.ReleaseTemporary(rt);
+                }
+            }
+
+            return null;
+        }
+
+        private static ulong ComputeGroundFieldKey(SquadBattleSim sim, SquadMapLayout map, int seed, float worldW, float worldH)
+        {
+            unchecked
+            {
+                ulong h = 14695981039346656037ul;
+                void Mix(int v) { h ^= (ulong)(uint)v; h *= 1099511628211ul; }
+                Mix(seed);
+                Mix(Mathf.RoundToInt(worldW * 100f));
+                Mix(Mathf.RoundToInt(worldH * 100f));
+                if (map != null)
+                {
+                    Mix(Mathf.RoundToInt(map.ExpeditionStart.X * 100f));
+                    Mix(Mathf.RoundToInt(map.ExpeditionStart.Z * 100f));
+                    Mix(Mathf.RoundToInt(map.VoidStart.X * 100f));
+                    Mix(Mathf.RoundToInt(map.VoidStart.Z * 100f));
+                }
+                if (sim?.Relays != null)
+                {
+                    Mix(sim.Relays.Count);
+                    for (int i = 0; i < sim.Relays.Count; i++)
+                    {
+                        var r = sim.Relays[i];
+                        if (r == null) continue;
+                        Mix(Mathf.RoundToInt(r.Pos.X * 100f));
+                        Mix(Mathf.RoundToInt(r.Pos.Z * 100f));
+                    }
+                }
+                if (sim?.Grid != null)
+                {
+                    int gw = sim.Grid.Width;
+                    int gh = sim.Grid.Height;
+                    Mix(gw);
+                    Mix(gh);
+                    for (int z = 0; z < gh; z++)
+                        for (int x = 0; x < gw; x++)
+                            if (sim.Grid.IsTerrainBlocked(x, z))
+                                Mix((z << 12) ^ x);
+                }
+                return h;
+            }
+        }
+
+        private static float[] BuildProceduralGroundField(
+            SquadBattleSim sim,
+            SquadMapLayout map,
+            int fieldRes,
+            int seed,
+            float worldW,
+            float worldH,
+            ulong fieldKey,
+            bool buildDiffuse,
+            out Color32[] baseDiffuse)
+        {
+            float seedOff = (seed % 1000) * 0.17f;
+            var cols = buildDiffuse ? ResolveGroundBiomeColors(sim?.ActiveTheater) : default;
             var segs = BuildRoadSegments(sim, map);
-            const int distRes = 192;
-            var distGrid = BuildRoadDistanceGrid(segs, world, distRes);
+            const int distRes = 128;
+            var distGrid = BuildRoadDistanceGrid(segs, worldW, worldH, distRes);
             var craters = BuildGroundCraters(map, seed);
 
             var a = map != null ? new Vector2(map.ExpeditionStart.X, map.ExpeditionStart.Z) : new Vector2(24f, 24f);
-            var b = map != null ? new Vector2(map.VoidStart.X, map.VoidStart.Z) : new Vector2(world - 24f, world - 24f);
+            var b = map != null ? new Vector2(map.VoidStart.X, map.VoidStart.Z) : new Vector2(worldW - 24f, worldH - 24f);
 
-            for (int y = 0; y < size; y++)
+            var height = new float[fieldRes * fieldRes];
+            baseDiffuse = buildDiffuse ? new Color32[fieldRes * fieldRes] : null;
+            var grid = sim?.Grid;
+
+            for (int y = 0; y < fieldRes; y++)
             {
-                float v = (y + 0.5f) / size;
-                float wz = v * world;
-                for (int x = 0; x < size; x++)
+                float v = (y + 0.5f) / fieldRes;
+                float wz = v * worldH;
+                int row = y * fieldRes;
+                for (int x = 0; x < fieldRes; x++)
                 {
-                    float u = (x + 0.5f) / size;
-                    float wx = u * world;
+                    float u = (x + 0.5f) / fieldRes;
+                    float wx = u * worldW;
                     var wp = new Vector2(wx, wz);
 
                     float warpX = (Mathf.PerlinNoise(wx * 0.032f + seedOff, wz * 0.032f) - 0.5f) * 9.0f;
                     float warpZ = (Mathf.PerlinNoise(wx * 0.032f + 41.3f, wz * 0.032f + seedOff) - 0.5f) * 9.0f;
                     float macro = Fbm3((wx + warpX) * 0.038f, (wz + warpZ) * 0.038f, seedOff);
                     float detail = Fbm3(wx * 0.22f, wz * 0.22f, seedOff + 13.7f);
-                    float micro = Mathf.PerlinNoise(wx * 0.95f + 5.1f, wz * 0.95f + 17.3f);
                     float strata = 0.5f + 0.5f * Mathf.Sin((wx * 0.11f + wz * 0.09f) + macro * 6.0f);
+                    float rockMask = Mathf.Clamp01((detail - 0.58f) * 1.45f);
 
-                    var c = Color.Lerp(cols.GroundA, cols.GroundB, Mathf.Clamp01(macro * 0.78f + detail * 0.22f));
-                    c = Color.Lerp(c, cols.Rock * (0.85f + strata * 0.28f), Mathf.Clamp01((detail - 0.58f) * 1.45f));
+                    float craterDelta = SampleCraterDelta(craters, wp, out float rimMask, out float basinMask);
 
-                    // Crateras / bacias com borda esculpida
-                    SampleCraterDelta(craters, wp, out float rimMask, out float basinMask);
-                    c = Color.Lerp(c, cols.Basin, basinMask * 0.58f);
-                    c = Color.Lerp(c, cols.Rock * 1.18f, rimMask * 0.42f);
-
-                    // Estradas em spline ligando bases e relés reais
                     float roadDist = SampleGridBilinear(distGrid, distRes, u, v) + (detail - 0.5f) * 2.4f;
                     float shoulder = Mathf.Clamp01(1f - (roadDist - 4.2f) / 3.4f);
                     float roadCore = Mathf.Clamp01(1f - (roadDist - 2.1f) / 2.2f);
-                    c = Color.Lerp(c, cols.RoadShoulder * (0.86f + micro * 0.24f), shoulder * 0.55f);
-                    c = Color.Lerp(c, cols.Road * (0.88f + micro * 0.22f), roadCore * 0.86f);
 
-                    // Pátios das bases ANU / Arconde
                     float da = Vector2.Distance(wp, a);
                     float db = Vector2.Distance(wp, b);
                     float anuPad = Mathf.Clamp01(1f - (da - 10.5f + detail * 5.2f) / 9.5f);
                     float voidPad = Mathf.Clamp01(1f - (db - 10.5f + detail * 5.2f) / 9.5f);
-                    c = Color.Lerp(c, cols.AnuDust * (0.82f + micro * 0.28f), anuPad * 0.58f);
-                    c = Color.Lerp(c, cols.VoidDust * (0.82f + micro * 0.28f), voidPad * 0.65f);
 
-                    // Fendas minerais sutis e rochas / bloqueios do terreno
                     float vein = Mathf.Clamp01(1f - Mathf.Abs(detail - 0.50f) / 0.032f) * Mathf.Clamp01((macro - 0.46f) * 3.0f);
-                    c = Color.Lerp(c, cols.AccentFleck * 0.90f, vein * 0.22f);
+                    bool isBlocked = grid != null && grid.IsTerrainBlocked(grid.TileX(wx), grid.TileZ(wz));
 
-                    if (sim?.Grid != null)
+                    float h = macro * 0.52f
+                        + detail * 0.18f
+                        + rockMask * (0.18f + strata * 0.12f)
+                        + craterDelta
+                        - roadCore * 0.28f
+                        - shoulder * 0.08f
+                        + (anuPad + voidPad) * 0.06f
+                        - vein * 0.08f;
+                    if (isBlocked) h += 0.48f + strata * 0.18f;
+                    height[row + x] = h;
+
+                    if (buildDiffuse)
                     {
-                        int tx = sim.Grid.TileX(wx), tz = sim.Grid.TileZ(wz);
-                        if (sim.Grid.IsTerrainBlocked(tx, tz))
-                            c = Color.Lerp(c, cols.Rock * (0.68f + strata * 0.35f + micro * 0.20f), 0.68f);
+                        var c = Color.Lerp(cols.GroundA, cols.GroundB, Mathf.Clamp01(macro * 0.78f + detail * 0.22f));
+                        c = Color.Lerp(c, cols.Rock * (0.85f + strata * 0.28f), rockMask);
+                        c = Color.Lerp(c, cols.Basin, basinMask * 0.58f);
+                        c = Color.Lerp(c, cols.Rock * 1.18f, rimMask * 0.42f);
+                        c = Color.Lerp(c, cols.RoadShoulder, shoulder * 0.55f);
+                        c = Color.Lerp(c, cols.Road, roadCore * 0.86f);
+                        c = Color.Lerp(c, cols.AnuDust, anuPad * 0.58f);
+                        c = Color.Lerp(c, cols.VoidDust, voidPad * 0.65f);
+                        c = Color.Lerp(c, cols.AccentFleck * 0.90f, vein * 0.22f);
+                        if (isBlocked)
+                            c = Color.Lerp(c, cols.Rock * (0.68f + strata * 0.35f), 0.68f);
+                        c.a = 1f;
+                        baseDiffuse[row + x] = c;
                     }
+                }
+            }
 
-                    // Vinheta sutil nas bordas para casar com penhascos e névoa perimetral
-                    float edgeDist = Mathf.Min(Mathf.Min(wx, world - wx), Mathf.Min(wz, world - wz));
+            _cachedGroundFieldKey = fieldKey;
+            _cachedGroundFieldRes = fieldRes;
+            _cachedGroundHeight = height;
+            return height;
+        }
+
+        /// <summary>
+        /// Retorna a textura difusa do terreno (prioriza PBR autorado em Resources/Textures/SquadBattle/Ground_&lt;Layout&gt;.png).
+        /// Esta sobrecarga transfere propriedade ao chamador (seguro para SafeDestroy e GetPixelBilinear).
+        /// </summary>
+        public static Texture2D BuildGroundTexture(SquadBattleSim sim, SquadMapLayout map, int size = 1024)
+            => BuildGroundTextureInternal(sim, map, size, allowBorrowedAsset: false, out _);
+
+        /// <summary>
+        /// Retorna a textura difusa do terreno (prioriza PBR autorado). Quando <paramref name="ownsTexture"/> for false,
+        /// o retorno é um asset compartilhado de Resources e NÃO deve ser destruído pelo chamador.
+        /// </summary>
+        public static Texture2D BuildGroundTexture(SquadBattleSim sim, SquadMapLayout map, int size, out bool ownsTexture)
+            => BuildGroundTextureInternal(sim, map, size, allowBorrowedAsset: true, out ownsTexture);
+
+        private static Texture2D BuildGroundTextureInternal(SquadBattleSim sim, SquadMapLayout map, int size, bool allowBorrowedAsset, out bool ownsTexture)
+        {
+            size = Mathf.Max(16, size);
+            var layout = ResolveGroundLayout(sim);
+            var authored = LoadAuthoredGroundTexture(layout);
+            if (authored != null)
+            {
+                if (allowBorrowedAsset && authored.isReadable)
+                {
+                    ownsTexture = false;
+                    return authored;
+                }
+                var clone = CloneGroundTextureOwned(authored, "SquadGround_" + layout, linear: false, allowGpuBlit: true);
+                if (clone != null)
+                {
+                    ownsTexture = true;
+                    return clone;
+                }
+            }
+
+            ownsTexture = true;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "SquadGround", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
+            var px = new Color32[size * size];
+            ResolveGroundWorldSize(sim, map, out float worldW, out float worldH);
+            int seed = StableGroundSeed(sim, map);
+            ulong fieldKey = ComputeGroundFieldKey(sim, map, seed, worldW, worldH);
+            int fieldRes = Mathf.Clamp(size, 64, 512);
+
+            BuildProceduralGroundField(sim, map, fieldRes, seed, worldW, worldH, fieldKey, buildDiffuse: true, out var baseDiffuse);
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = (y + 0.5f) / size;
+                float wz = v * worldH;
+                float fy = Mathf.Clamp(v * fieldRes - 0.5f, 0f, fieldRes - 1.001f);
+                int y0 = (int)fy;
+                int y1 = Mathf.Min(fieldRes - 1, y0 + 1);
+                float ty = fy - y0;
+                int row0 = y0 * fieldRes;
+                int row1 = y1 * fieldRes;
+                int outRow = y * size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size;
+                    float wx = u * worldW;
+                    float fx = Mathf.Clamp(u * fieldRes - 0.5f, 0f, fieldRes - 1.001f);
+                    int x0 = (int)fx;
+                    int x1 = Mathf.Min(fieldRes - 1, x0 + 1);
+                    float tx = fx - x0;
+
+                    Color32 c00 = baseDiffuse[row0 + x0];
+                    Color32 c10 = baseDiffuse[row0 + x1];
+                    Color32 c01 = baseDiffuse[row1 + x0];
+                    Color32 c11 = baseDiffuse[row1 + x1];
+
+                    float r0 = c00.r + (c10.r - c00.r) * tx;
+                    float g0 = c00.g + (c10.g - c00.g) * tx;
+                    float b0 = c00.b + (c10.b - c00.b) * tx;
+                    float r1 = c01.r + (c11.r - c01.r) * tx;
+                    float g1 = c01.g + (c11.g - c01.g) * tx;
+                    float b1 = c01.b + (c11.b - c01.b) * tx;
+
+                    float r = r0 + (r1 - r0) * ty;
+                    float g = g0 + (g1 - g0) * ty;
+                    float b = b0 + (b1 - b0) * ty;
+
+                    float micro = Mathf.PerlinNoise(wx * 0.95f + 5.1f, wz * 0.95f + 17.3f);
+                    float edgeDist = Mathf.Min(Mathf.Min(wx, worldW - wx), Mathf.Min(wz, worldH - wz));
                     float borderShade = Mathf.Clamp01(edgeDist / 12f);
-                    c *= Mathf.Lerp(0.70f, 1.0f, borderShade);
+                    float shade = Mathf.Lerp(0.70f, 1.0f, borderShade) * (0.90f + micro * 0.18f);
 
-                    c *= 0.90f + micro * 0.18f;
-                    c.a = 1f;
-                    px[y * size + x] = c;
+                    px[outRow + x] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(r * shade), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(g * shade), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(b * shade), 0, 255),
+                        255);
                 }
             }
             tex.SetPixels32(px);
@@ -733,40 +978,72 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return tex;
         }
 
-        /// <summary>Mapa normal em espaço tangente coerente com as estradas, crateras e afloramentos rochosos do terreno RTS.</summary>
+        /// <summary>
+        /// Retorna o normal map em espaço tangente do terreno (prioriza Resources/Textures/SquadBattle/Ground_&lt;Layout&gt;_normal.png;
+        /// fallback procedural reutiliza o mesmo campo de altura do difuso para alinhamento exato).
+        /// </summary>
         public static Texture2D BuildGroundNormalMap(SquadBattleSim sim, SquadMapLayout map, int size = 512, float strength = 2.4f)
+            => BuildGroundNormalMapInternal(sim, map, size, strength, allowBorrowedAsset: false, out _);
+
+        /// <summary>
+        /// Retorna o normal map do terreno (prioriza PBR autorado). Quando <paramref name="ownsTexture"/> for false,
+        /// o retorno é um asset compartilhado de Resources (preserva compressão DXT5nm/NormalMap) e NÃO deve ser destruído.
+        /// </summary>
+        public static Texture2D BuildGroundNormalMap(SquadBattleSim sim, SquadMapLayout map, int size, float strength, out bool ownsTexture)
+            => BuildGroundNormalMapInternal(sim, map, size, strength, allowBorrowedAsset: true, out ownsTexture);
+
+        private static Texture2D BuildGroundNormalMapInternal(SquadBattleSim sim, SquadMapLayout map, int size, float strength, bool allowBorrowedAsset, out bool ownsTexture)
         {
-            float world = map != null ? map.WorldSize : 168f;
+            size = Mathf.Max(16, size);
+            var layout = ResolveGroundLayout(sim);
+            var authored = LoadAuthoredGroundNormalMap(layout);
+            if (authored != null)
+            {
+                if (allowBorrowedAsset)
+                {
+                    ownsTexture = false;
+                    return authored;
+                }
+                var clone = CloneGroundTextureOwned(authored, "SquadGroundNormal_" + layout, linear: true, allowGpuBlit: false);
+                if (clone != null)
+                {
+                    ownsTexture = true;
+                    return clone;
+                }
+            }
+
+            ownsTexture = true;
+            ResolveGroundWorldSize(sim, map, out float worldW, out float worldH);
             int seed = StableGroundSeed(sim, map);
-            float seedOff = (seed % 1000) * 0.17f;
+            ulong fieldKey = ComputeGroundFieldKey(sim, map, seed, worldW, worldH);
 
-            var segs = BuildRoadSegments(sim, map);
-            const int distRes = 128;
-            var distGrid = BuildRoadDistanceGrid(segs, world, distRes);
-            var craters = BuildGroundCraters(map, seed);
+            float[] fieldHeight;
+            int fieldRes;
+            if (_cachedGroundHeight != null && _cachedGroundFieldKey == fieldKey && _cachedGroundFieldRes > 0)
+            {
+                fieldHeight = _cachedGroundHeight;
+                fieldRes = _cachedGroundFieldRes;
+            }
+            else
+            {
+                fieldRes = Mathf.Clamp(size, 64, 512);
+                fieldHeight = BuildProceduralGroundField(sim, map, fieldRes, seed, worldW, worldH, fieldKey, buildDiffuse: false, out _);
+            }
+
             var height = new float[size * size];
-
+            bool exactMatch = fieldRes == size;
             for (int y = 0; y < size; y++)
             {
                 float v = (y + 0.5f) / size;
-                float wz = v * world;
+                float wz = v * worldH;
+                int row = y * size;
                 for (int x = 0; x < size; x++)
                 {
                     float u = (x + 0.5f) / size;
-                    float wx = u * world;
-                    float macro = Fbm3(wx * 0.042f, wz * 0.042f, seedOff);
-                    float micro = Mathf.PerlinNoise(wx * 0.65f + 11f, wz * 0.65f + 23f);
-                    float h = macro * 0.65f + micro * 0.18f;
-                    h += SampleCraterDelta(craters, new Vector2(wx, wz), out _, out _);
-
-                    float roadDist = SampleGridBilinear(distGrid, distRes, u, v);
-                    float roadPress = Mathf.Clamp01(1f - (roadDist - 2.4f) / 2.6f);
-                    h -= roadPress * 0.28f;
-
-                    if (sim?.Grid != null && sim.Grid.IsTerrainBlocked(sim.Grid.TileX(wx), sim.Grid.TileZ(wz)))
-                        h += 0.45f + micro * 0.25f;
-
-                    height[y * size + x] = h;
+                    float wx = u * worldW;
+                    float baseH = exactMatch ? fieldHeight[row + x] : SampleGridBilinear(fieldHeight, fieldRes, u, v);
+                    float micro = Mathf.PerlinNoise(wx * 0.95f + 5.1f, wz * 0.95f + 17.3f);
+                    height[row + x] = baseH + micro * 0.035f;
                 }
             }
 
@@ -776,14 +1053,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 int ym = Mathf.Max(0, y - 1);
                 int yp = Mathf.Min(size - 1, y + 1);
+                int row = y * size;
+                int rowM = ym * size;
+                int rowP = yp * size;
                 for (int x = 0; x < size; x++)
                 {
                     int xm = Mathf.Max(0, x - 1);
                     int xp = Mathf.Min(size - 1, x + 1);
-                    float dx = (height[y * size + xp] - height[y * size + xm]) * strength;
-                    float dy = (height[yp * size + x] - height[ym * size + x]) * strength;
+                    float dx = (height[row + xp] - height[row + xm]) * strength;
+                    float dy = (height[rowP + x] - height[rowM + x]) * strength;
                     var n = new Vector3(-dx, -dy, 1f).normalized;
-                    px[y * size + x] = new Color32(
+                    px[row + x] = new Color32(
                         (byte)Mathf.Clamp(Mathf.RoundToInt((n.x * 0.5f + 0.5f) * 255f), 0, 255),
                         (byte)Mathf.Clamp(Mathf.RoundToInt((n.y * 0.5f + 0.5f) * 255f), 0, 255),
                         (byte)Mathf.Clamp(Mathf.RoundToInt((n.z * 0.5f + 0.5f) * 255f), 0, 255),
@@ -795,10 +1075,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return tex;
         }
 
-        private static float DistToSegment(Vector2 p, Vector2 a, Vector2 b)
+        private static float SqrDistToSegment(Vector2 p, Vector2 a, Vector2 b)
         {
-            var ab = b - a; float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude));
-            return Vector2.Distance(p, a + ab * t);
+            var ab = b - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude));
+            var d = p - (a + ab * t);
+            return d.sqrMagnitude;
         }
 
         // ── Estruturas 3D AAA (Base ANU + Base Arconde via Models/TerraNova/tn_rts_*) ──
@@ -868,23 +1150,86 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         /// <summary>
-        /// Carrega o modelo 3D real da estrutura:
+        /// Resolve o caminho de modelo evoluído por nível em Resources:
+        /// - level &gt;= 5: tenta "&lt;baseModelPath&gt;_t5" (e depois "&lt;baseModelPath&gt;_t3" se "_t5" não existir)
+        /// - level &gt;= 3: tenta "&lt;baseModelPath&gt;_t3"
+        /// Retorna null quando nenhum sufixo de tier existe em Resources (o chamador deve manter o baseModelPath).
+        /// </summary>
+        public static string TryResolveBuildingTierModelPath(string baseModelPath, int level)
+        {
+            if (string.IsNullOrWhiteSpace(baseModelPath) || level < 3) return null;
+            string trimmed = baseModelPath.Trim();
+            if (level >= 5)
+            {
+                string t5 = trimmed + "_t5";
+                if (Resources.Load<GameObject>(t5) != null) return t5;
+            }
+            string t3 = trimmed + "_t3";
+            if (Resources.Load<GameObject>(t3) != null) return t3;
+            return null;
+        }
+
+        /// <summary>Retorna def.ModelPath quando preenchido, ou o caminho PBR padrão ANU/Arconde da estrutura.</summary>
+        public static string ResolveBuildingBaseModelPath(SquadBuildingDef def)
+        {
+            if (def == null) return AnuCitadelPath;
+            return !string.IsNullOrEmpty(def.ModelPath) ? def.ModelPath : ResolveDefaultTerraNovaBuildingPath(def);
+        }
+
+        private static GameObject LoadBuildingPrefabWithTier(string basePath, int level)
+        {
+            if (string.IsNullOrWhiteSpace(basePath)) return null;
+            string tierPath = TryResolveBuildingTierModelPath(basePath, level);
+            if (!string.IsNullOrEmpty(tierPath))
+            {
+                var tierPrefab = Resources.Load<GameObject>(tierPath);
+                if (tierPrefab != null) return tierPrefab;
+            }
+            return Resources.Load<GameObject>(basePath);
+        }
+
+        private static Material GetOrCreateEmissiveMaterial(Material src, Color emissionColor)
+        {
+            if (src == null || InteractableVisualGuard.IsErrorShader(src.shader)) return src;
+            if (src.IsKeywordEnabled("_EMISSION")) return src;
+            int id = Unity67IdCompat.LegacyInstanceId(src);
+            string key = $"{id}_{emissionColor.r:F2}_{emissionColor.g:F2}_{emissionColor.b:F2}";
+            if (_emissionMaterialCache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            var clone = new Material(src) { name = src.name + "_SquadEmission" };
+            clone.EnableKeyword("_EMISSION");
+            clone.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            if (clone.HasProperty("_EmissionColor"))
+                clone.SetColor("_EmissionColor", emissionColor);
+            clone.enableInstancing = src.enableInstancing;
+            _emissionMaterialCache[key] = clone;
+            return clone;
+        }
+
+        /// <summary>
+        /// Carrega o modelo 3D real da estrutura (nível 1):
         /// 1) def.ModelPath (Models/SquadBattle/Base/* ou Models/ArchonBase/*)
-        /// 2) Models/SquadBattle/Buildings/{id}
+        /// 2) Modelo Drive PBR padrão da facção
         /// 3) def.FallbackModelPath
-        /// 4) Modelo Drive PBR padrão da facção ou fallback legado TerraNova.
+        /// 4) Fallback legado TerraNova.
         /// </summary>
         public static GameObject BuildBuildingVisual(SquadBuildingDef def, Transform parent)
+            => BuildBuildingVisual(def, parent, 1);
+
+        /// <summary>
+        /// Carrega o modelo 3D real da estrutura considerando sufixos de tier em Resources (_t3 para lv&gt;=3, _t5 para lv&gt;=5).
+        /// </summary>
+        public static GameObject BuildBuildingVisual(SquadBuildingDef def, Transform parent, int level)
         {
+            if (def == null) return null;
             var root = new GameObject("Visual_" + def.Id);
             root.transform.SetParent(parent, false);
             GameObject prefab = null;
             if (!string.IsNullOrEmpty(def.ModelPath))
-                prefab = Resources.Load<GameObject>(def.ModelPath);
+                prefab = LoadBuildingPrefabWithTier(def.ModelPath, level);
             if (prefab == null)
-                prefab = Resources.Load<GameObject>("Models/SquadBattle/Buildings/" + def.Id);
-            if (prefab == null)
-                prefab = Resources.Load<GameObject>(ResolveDefaultTerraNovaBuildingPath(def));
+                prefab = LoadBuildingPrefabWithTier(ResolveDefaultTerraNovaBuildingPath(def), level);
             if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
                 prefab = Resources.Load<GameObject>(def.FallbackModelPath);
             if (prefab == null)
@@ -925,11 +1270,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 plinth.transform.localPosition = Vector3.zero;
                 plinth.transform.localRotation = Quaternion.identity;
                 float targetPlinthSize = size * 0.98f;
-                var pRenderers = plinth.GetComponentsInChildren<MeshRenderer>(true);
-                if (pRenderers.Length > 0)
+                var allRenderers = plinth.GetComponentsInChildren<Renderer>(true);
+                var pRenderers = new List<Renderer>(allRenderers.Length);
+                for (int ri = 0; ri < allRenderers.Length; ri++)
+                {
+                    var r = allRenderers[ri];
+                    if (r is MeshRenderer || r is SkinnedMeshRenderer)
+                        pRenderers.Add(r);
+                }
+                if (pRenderers.Count > 0)
                 {
                     var pb = pRenderers[0].bounds;
-                    for (int ri = 1; ri < pRenderers.Length; ri++) pb.Encapsulate(pRenderers[ri].bounds);
+                    for (int ri = 1; ri < pRenderers.Count; ri++) pb.Encapsulate(pRenderers[ri].bounds);
                     float maxHoriz = Mathf.Max(0.01f, Mathf.Max(pb.size.x, pb.size.z));
                     float k = targetPlinthSize / maxHoriz;
                     plinth.transform.localScale = new Vector3(
@@ -937,21 +1289,39 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         plinth.transform.localScale.y,
                         plinth.transform.localScale.z * k);
                     pb = pRenderers[0].bounds;
-                    for (int ri = 1; ri < pRenderers.Length; ri++) pb.Encapsulate(pRenderers[ri].bounds);
+                    for (int ri = 1; ri < pRenderers.Count; ri++) pb.Encapsulate(pRenderers[ri].bounds);
                     plinth.transform.position += new Vector3(root.transform.position.x - pb.center.x, root.transform.position.y - pb.min.y, root.transform.position.z - pb.center.z);
                 }
                 else
                 {
                     plinth.transform.localScale = new Vector3(targetPlinthSize, 1.0f, targetPlinthSize);
                 }
+                Color emissionCol = teamCol * 1.4f;
                 var mpb = new MaterialPropertyBlock();
-                for (int ri = 0; ri < pRenderers.Length; ri++)
+                for (int ri = 0; ri < pRenderers.Count; ri++)
                 {
-                    var mr = pRenderers[ri];
-                    if (mr == null) continue;
-                    mr.GetPropertyBlock(mpb);
-                    mpb.SetColor("_EmissionColor", teamCol * 1.4f);
-                    mr.SetPropertyBlock(mpb);
+                    var r = pRenderers[ri];
+                    if (r == null) continue;
+                    var mats = r.sharedMaterials;
+                    if (mats != null && mats.Length > 0)
+                    {
+                        bool changed = false;
+                        for (int mi = 0; mi < mats.Length; mi++)
+                        {
+                            var srcMat = mats[mi];
+                            var emissiveMat = GetOrCreateEmissiveMaterial(srcMat, emissionCol);
+                            if (emissiveMat != srcMat)
+                            {
+                                mats[mi] = emissiveMat;
+                                changed = true;
+                            }
+                        }
+                        if (changed) r.sharedMaterials = mats;
+                    }
+                    mpb.Clear();
+                    r.GetPropertyBlock(mpb);
+                    mpb.SetColor("_EmissionColor", emissionCol);
+                    r.SetPropertyBlock(mpb);
                 }
             }
             else
@@ -1003,6 +1373,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const string PcModulesDir = "Textures/UI/PlanetaryConquest/Modules/";
         private const string PcUnitsDir = "Textures/UI/PlanetaryConquest/Units/";
         private const string ProfCardsDir = "Textures/UI/Professions/Cards/";
+        private const string ProfPortraitsDir = "Textures/UI/Portraits/";
 
         private static Texture2D TryLoadFirst(params string[] paths)
         {
@@ -1068,6 +1439,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case "squad_void_drone":
                     return Resources.Load<Texture2D>(PcIconsDir + "icon_pc_worker");
 
+                case "squad_exp_vanguarda": return TryLoadFirst(ProfCardsDir + "card_vanguarda", ProfPortraitsDir + "vanguarda", PcIconsDir + "icon_pc_army");
                 case "squad_exp_atirador": return TryLoadFirst(ProfCardsDir + "card_atirador_fotons", PcIconsDir + "icon_pc_attack_move");
                 case "squad_exp_ronin": return TryLoadFirst(ProfCardsDir + "card_ronin_cristal", PcIconsDir + "icon_pc_army");
                 case "squad_exp_luminar": return TryLoadFirst(ProfCardsDir + "card_luminar", PcIconsDir + "icon_pc_star");

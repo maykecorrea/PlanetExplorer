@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
@@ -101,6 +102,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const int ControlGroupCount = 10; // 1..9, 0
         private const int MultiCardsPerPage = 24;
         private const float RightRailReserve = 448f;
+        private const float TopBarBaseWidth = 1716f;
+        private const float ConquestBarBaseWidth = 1140f;
+        private const float DefaultTacticalBarBaseWidth = 1248f;
+        private const float CompactLayoutBreakpoint = 1435f;
+        private const float HeroCardBaseWidth = 236f;
+        private const float HeroCardBaseHeight = 62f;
+        private const float HeroCardStepY = 68f;
+        private static readonly float[] GameSpeedSteps = { 1f, 1.5f, 2f };
+
+        private const string RadioPlayIconPath = "Textures/UI/Radio/radio_icon_play";
+        private const string RadioPauseIconPath = "Textures/UI/Radio/radio_icon_pause";
+        private const string AudioTabIconPath = "Textures/UI/Tabs/tab_settings_audio_icon";
+
+        private enum SelectionMode { None, Single, Multi }
 
         private static GameLanguage ActiveLang => LocalizationCatalog.ActiveLanguage;
         private static string Loc(string key, string fallbackPt = null, string fallbackEn = null) =>
@@ -158,22 +173,46 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Action<SquadGlobalQueueItem> OnGlobalQueueLeftClicked;
         public Action<SquadGlobalQueueItem> OnGlobalQueueRightClicked;
         public Action OnUnderAttackJumpClicked;
+        public Action<float> OnSpeedChanged;            // 1f, 1.5f, 2f
+        public Action OnPauseToggled;
+        public Action<float> OnMusicVolumeChanged;      // [0..1]
+
+        public float CurrentGameSpeed => _currentGameSpeed;
+        public bool IsGamePaused => _isGamePaused;
+        public Slider MusicVolumeSlider => _musicVolumeSlider;
 
         private Font _font;
         private GameLanguage _lastLang;
         private int _totalGroundClasses;
         private float _lastLayoutW = -1f, _lastLayoutH = -1f;
         private float _lastTacBottom = 132f;
+        private float _lastTacBaseWidth = DefaultTacticalBarBaseWidth;
+        private float _lastTopH = 46f;
+        private float _lastHeroScale = 1f;
         private float _lastBotScale = 1f;
         private int _lastActiveHeroCount = -1;
 
         private RectTransform _topBar, _bottomBar, _miniFrame, _selectionPanel, _commandCard;
+        private RectTransform _organicHoverRect, _upkeepPanel;
         private Text _minerals, _metals, _organic, _supply, _upkeepTxt, _clock, _idleWorkers, _armyText, _waveBadge, _menuTxt, _quickBuildTxt;
         private Text _mineralsRate, _metalsRate, _organicRate;
         private float _economyRefreshTimer;
+        private SquadEconomySnapshot _lastEconSnap;
         private Image _upkeepBg, _idleBg, _armyBg;
         private Outline _armyOutline;
         private RawImage _upkeepIcon;
+        private Button _speedBtn, _pauseBtn, _musicBtn;
+        private Image _speedBg, _pauseBg, _musicBg;
+        private Outline _speedOutline, _pauseOutline, _musicOutline;
+        private Text _speedTxt, _pauseTxt, _musicBtnTxt;
+        private RawImage _pauseIcon;
+        private float _currentGameSpeed = 1f;
+        private bool _isGamePaused;
+        private RectTransform _musicPopup;
+        private Slider _musicVolumeSlider;
+        private Text _musicPopupTitleTxt, _musicPopupPctTxt;
+        private SquadRtsAudioRouter _audioRouter;
+        private bool _applyingMusicVolume;
         private RectTransform _popCapWarnChip;
         private Image _popCapWarnBg;
         private Outline _popCapWarnOutline;
@@ -186,8 +225,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private RectTransform _conquestBar;
         private readonly List<Text> _conquestBarBtnTexts = new List<Text>();
         private RectTransform _tacticalBar;
-        private readonly Image[] _relayBg = new Image[2];
-        private readonly Text[] _relayTxt = new Text[2];
+        private readonly List<Image> _relayBg = new List<Image>();
+        private readonly List<Outline> _relayOutline = new List<Outline>();
+        private readonly List<Text> _relayTxt = new List<Text>();
+        private int _lastVisibleRelayCount = 2;
         private Button _orbitalBtn;
         private Image _orbitalBg;
         private Text _orbitalTxt;
@@ -201,6 +242,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private RectTransform _hazardBanner;
         private Text _hazardBannerTxt;
         private Image _hazardBannerBorder;
+        private Outline _hazardBannerOutline;
         private readonly List<Image> _minimapRelayDots = new List<Image>();
 
         // Cached state for live language switch refresh
@@ -212,6 +254,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private bool _hasResourcesState;
         private int _lastMinerals, _lastMetals, _lastOrganic, _lastSupplyUsed, _lastSupplyCap, _lastIdleWorkers, _lastArmyCount;
         private float _lastSeconds, _lastUpkeepMult = 1f;
+        private string _lastUpkeepBandLabel = "";
         private bool _hasTacticalState;
         private SquadBattleSim _lastTacticalSim;
         private SquadFaction _lastTacticalHuman;
@@ -219,12 +262,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private bool _lastAtkMoveActive, _lastOrbitalArmed;
         private bool _showingNothing;
 
-        // Barra Global de Producao (SC2-style, canto esquerdo abaixo dos herois)
+        // Barra Global de Producao (SC2-style, ScrollRect + indicador +N de overflow)
         private RectTransform _globalQueueBar;
         private Text _globalQueueTitleTxt;
         private Text _globalQueueEmptyTxt;
-        private readonly List<(GameObject go, Image fill, Text label, SquadGlobalQueueClickRelay relay)> _globalQueueRows =
-            new List<(GameObject, Image, Text, SquadGlobalQueueClickRelay)>();
+        private GameObject _globalQueueOverflowPill;
+        private Text _globalQueueOverflowTxt;
+        private ScrollRect _globalQueueScroll;
+        private RectTransform _globalQueueContent;
+        private readonly List<(GameObject go, RectTransform rt, Image fill, Text label, SquadGlobalQueueClickRelay relay)> _globalQueueRows =
+            new List<(GameObject, RectTransform, Image, Text, SquadGlobalQueueClickRelay)>();
         private readonly List<SquadGlobalQueueItem> _globalQueueItems = new List<SquadGlobalQueueItem>();
 
         private readonly List<Text> _alerts = new List<Text>();
@@ -252,7 +299,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Text _cmdPrevTxt, _cmdNextTxt, _cmdPageTxt;
         private int _cmdPage;
         private int _lastCmdCount;
-        private string _lastCmdFirstLabel = "";
+        private string _lastCmdSignature = "";
+        private int _lastCmdSelVersion = -1;
+        private SelectionMode _lastSelectionMode = SelectionMode.None;
+        private string _lastSingleKey = "";
+        private int _lastMultiHash;
         private List<SquadCommandButton> _commands = new List<SquadCommandButton>();
         private RectTransform _tooltip;
         private Text _tooltipText;
@@ -355,57 +406,98 @@ namespace PlanetDiscover.Presentation.SquadBattle
             Root = (RectTransform)transform;
             _barsRoot = NewRect("HealthBars", Root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            // Barra superior responsiva (base 1540px, escala suavemente em 4:3/telas estreitas)
-            _topBar = Panel("TopBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(1540f, 46f), new Vector2(0.5f, 1f));
+            // Barra superior responsiva (base 1716px, escala suavemente em <1435px e 4:3)
+            _topBar = Panel("TopBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(TopBarBaseWidth, 46f), new Vector2(0.5f, 1f));
             _topBar.gameObject.AddComponent<Outline>().effectColor = new Color(0.45f, 0.78f, 1f, 0.45f);
             AddHudIcon(_topBar, "IconCrystal", PcIconsRoot + "icon_pc_crystal", new Vector2(12f, -12f), 22f);
-            _minerals = Label(_topBar, "Minerals", "0", 16, TextAnchor.MiddleLeft, new Vector2(38f, -2f), new Vector2(104f, 24f), new Color(0.55f, 0.95f, 1f));
-            _mineralsRate = Label(_topBar, "MineralsRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(38f, -25f), new Vector2(104f, 16f), new Color(0.42f, 0.86f, 0.96f));
-            AddHudIcon(_topBar, "IconMetal", PcIconsRoot + "icon_pc_metal", new Vector2(146f, -12f), 22f);
-            _metals = Label(_topBar, "Metals", "0", 16, TextAnchor.MiddleLeft, new Vector2(172f, -2f), new Vector2(94f, 24f), new Color(1f, 0.7f, 0.35f));
-            _metalsRate = Label(_topBar, "MetalsRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(172f, -25f), new Vector2(94f, 16f), new Color(0.95f, 0.68f, 0.32f));
-            AddHudIcon(_topBar, "IconOrganic", PcIconsRoot + "icon_pc_organic", new Vector2(270f, -12f), 22f);
-            _organic = Label(_topBar, "Organic", "0", 16, TextAnchor.MiddleLeft, new Vector2(296f, -2f), new Vector2(88f, 24f), new Color(0.45f, 0.98f, 0.65f));
-            _organicRate = Label(_topBar, "OrganicRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(296f, -25f), new Vector2(88f, 16f), new Color(0.36f, 0.90f, 0.56f));
-            AddHudIcon(_topBar, "IconSupply", PcIconsRoot + "icon_pc_supply", new Vector2(388f, -12f), 22f);
-            _supply = Label(_topBar, "Supply", "0/0", 17, TextAnchor.MiddleLeft, new Vector2(414f, 0f), new Vector2(92f, 44f), Color.white);
+            _minerals = Label(_topBar, "Minerals", "0", 16, TextAnchor.MiddleLeft, new Vector2(38f, -2f), new Vector2(102f, 24f), new Color(0.55f, 0.95f, 1f));
+            _mineralsRate = Label(_topBar, "MineralsRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(38f, -25f), new Vector2(102f, 16f), new Color(0.42f, 0.86f, 0.96f));
+            AddHudIcon(_topBar, "IconMetal", PcIconsRoot + "icon_pc_metal", new Vector2(144f, -12f), 22f);
+            _metals = Label(_topBar, "Metals", "0", 16, TextAnchor.MiddleLeft, new Vector2(170f, -2f), new Vector2(92f, 24f), new Color(1f, 0.7f, 0.35f));
+            _metalsRate = Label(_topBar, "MetalsRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(170f, -25f), new Vector2(92f, 16f), new Color(0.95f, 0.68f, 0.32f));
+            _organicHoverRect = NewRect("OrganicHoverZone", _topBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(264f, -44f), new Vector2(388f, -2f));
+            AddHudIcon(_topBar, "IconOrganic", PcIconsRoot + "icon_pc_organic", new Vector2(266f, -12f), 22f);
+            _organic = Label(_topBar, "Organic", "0", 16, TextAnchor.MiddleLeft, new Vector2(292f, -2f), new Vector2(94f, 24f), new Color(0.45f, 0.98f, 0.65f));
+            _organicRate = Label(_topBar, "OrganicRate", "+0/m", 10, TextAnchor.MiddleLeft, new Vector2(292f, -25f), new Vector2(94f, 16f), new Color(0.36f, 0.90f, 0.56f));
+            _organicRate.resizeTextForBestFit = true; _organicRate.resizeTextMinSize = 8; _organicRate.resizeTextMaxSize = 10;
+            AddHudIcon(_topBar, "IconSupply", PcIconsRoot + "icon_pc_supply", new Vector2(390f, -12f), 22f);
+            _supply = Label(_topBar, "Supply", "0/0", 17, TextAnchor.MiddleLeft, new Vector2(416f, 0f), new Vector2(88f, 44f), Color.white);
 
             // Badge Upkeep (WC3 0-50 = 100%, 51-80 = 70%, 81+ = 40%) - obsidiana + borda luminosa
-            var upPanel = Panel("UpkeepBadge", _topBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(510f, -7f), new Vector2(150f, 32f), new Vector2(0f, 1f));
+            var upPanel = Panel("UpkeepBadge", _topBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(508f, -7f), new Vector2(170f, 32f), new Vector2(0f, 1f));
+            _upkeepPanel = upPanel;
             _upkeepBg = upPanel.GetComponent<Image>();
             _upkeepBg.color = ObsidianFill;
             upPanel.gameObject.AddComponent<Outline>().effectColor = new Color(0.32f, 0.92f, 0.56f, 0.85f);
             _upkeepIcon = AddHudIcon(upPanel, "IconUpkeep", PcIconsRoot + "icon_pc_upkeep_none", new Vector2(6f, -6f), 20f);
-            _upkeepTxt = Label(upPanel, "UpkeepTxt", "100% " + UpkeepBandLoc(0), 12, TextAnchor.MiddleCenter, new Vector2(28f, 0f), new Vector2(118f, 32f), new Color(0.55f, 1f, 0.72f));
-            _upkeepTxt.resizeTextForBestFit = true; _upkeepTxt.resizeTextMinSize = 10; _upkeepTxt.resizeTextMaxSize = 12;
+            _upkeepTxt = Label(upPanel, "UpkeepTxt", "100% " + UpkeepBandLoc(0), 11, TextAnchor.MiddleCenter, new Vector2(28f, 0f), new Vector2(138f, 32f), new Color(0.55f, 1f, 0.72f));
+            _upkeepTxt.resizeTextForBestFit = true; _upkeepTxt.resizeTextMinSize = 9; _upkeepTxt.resizeTextMaxSize = 12;
 
-            _clock = Label(_topBar, "Clock", "00:00", 17, TextAnchor.MiddleCenter, new Vector2(666f, 0f), new Vector2(78f, 44f), GoldText);
-            AddHudIcon(_topBar, "IconWave", PcIconsRoot + "icon_pc_wave", new Vector2(748f, -13f), 20f);
-            _waveBadge = Label(_topBar, "WaveBadge", "", 13, TextAnchor.MiddleLeft, new Vector2(772f, 0f), new Vector2(210f, 44f), new Color(0.65f, 1f, 0.85f));
+            _clock = Label(_topBar, "Clock", "00:00:00", 15, TextAnchor.MiddleCenter, new Vector2(682f, 0f), new Vector2(90f, 44f), GoldText);
+            _clock.fontStyle = FontStyle.Bold;
+            _clock.resizeTextForBestFit = true; _clock.resizeTextMinSize = 11; _clock.resizeTextMaxSize = 15;
+            AddHudIcon(_topBar, "IconWave", PcIconsRoot + "icon_pc_wave", new Vector2(776f, -13f), 20f);
+            _waveBadge = Label(_topBar, "WaveBadge", "", 13, TextAnchor.MiddleLeft, new Vector2(800f, 0f), new Vector2(196f, 44f), new Color(0.65f, 1f, 0.85f));
             _waveBadge.resizeTextForBestFit = true; _waveBadge.resizeTextMinSize = 10; _waveBadge.resizeTextMaxSize = 13;
 
-            var idleBtn = MakeButton(_topBar, "IdleWorkers", new Vector2(988f, -4f), new Vector2(160f, 38f), () => OnIdleWorkerClicked?.Invoke());
+            var idleBtn = MakeButton(_topBar, "IdleWorkers", new Vector2(1002f, -4f), new Vector2(150f, 38f), () => OnIdleWorkerClicked?.Invoke());
             _idleBg = idleBtn.GetComponent<Image>();
             AddHudIcon((RectTransform)idleBtn.transform, "IconWorker", PcIconsRoot + "icon_pc_worker", new Vector2(6f, -9f), 20f);
-            _idleWorkers = Label((RectTransform)idleBtn.transform, "Txt", IdleWorkersText(0), 13, TextAnchor.MiddleCenter, new Vector2(26f, 0f), new Vector2(130f, 38f), Color.white);
+            _idleWorkers = Label((RectTransform)idleBtn.transform, "Txt", IdleWorkersText(0), 13, TextAnchor.MiddleCenter, new Vector2(26f, 0f), new Vector2(120f, 38f), Color.white);
             _idleWorkers.resizeTextForBestFit = true; _idleWorkers.resizeTextMinSize = 10; _idleWorkers.resizeTextMaxSize = 13;
 
-            var armyBtn = MakeButton(_topBar, "SelectArmy", new Vector2(1156f, -4f), new Vector2(190f, 38f), () => OnSelectArmyClicked?.Invoke());
+            var armyBtn = MakeButton(_topBar, "SelectArmy", new Vector2(1158f, -4f), new Vector2(178f, 38f), () => OnSelectArmyClicked?.Invoke());
             _armyBg = armyBtn.GetComponent<Image>();
             _armyBg.color = ObsidianFill;
             _armyOutline = armyBtn.GetComponent<Outline>();
             if (_armyOutline != null) _armyOutline.effectColor = new Color(0.40f, 0.86f, 1f, 0.72f);
             AddHudIcon((RectTransform)armyBtn.transform, "IconArmy", PcIconsRoot + "icon_pc_army", new Vector2(6f, -9f), 20f);
-            _armyText = Label((RectTransform)armyBtn.transform, "Txt", ArmyCountText(0), 13, TextAnchor.MiddleCenter, new Vector2(26f, 0f), new Vector2(160f, 38f), new Color(0.84f, 0.96f, 1f));
+            _armyText = Label((RectTransform)armyBtn.transform, "Txt", ArmyCountText(0), 13, TextAnchor.MiddleCenter, new Vector2(26f, 0f), new Vector2(148f, 38f), new Color(0.84f, 0.96f, 1f));
             _armyText.resizeTextForBestFit = true; _armyText.resizeTextMinSize = 10; _armyText.resizeTextMaxSize = 13;
 
-            var menuBtn = MakeButton(_topBar, "Menu", new Vector2(1354f, -4f), new Vector2(174f, 38f), () => OnMenuClicked?.Invoke());
+            // Velocidade RTS (1x / 1.5x / 2x) - ASCII nitido, zero emoji
+            _speedBtn = MakeButton(_topBar, "SpeedToggle", new Vector2(1342f, -4f), new Vector2(62f, 38f), CycleGameSpeed);
+            _speedBg = _speedBtn.GetComponent<Image>();
+            _speedBg.color = ObsidianFill;
+            _speedOutline = _speedBtn.GetComponent<Outline>();
+            if (_speedOutline != null) _speedOutline.effectColor = new Color(0.45f, 0.86f, 1f, 0.78f);
+            _speedTxt = Label((RectTransform)_speedBtn.transform, "Txt", "1x", 13, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(62f, 38f), new Color(0.76f, 0.95f, 1f));
+            _speedTxt.fontStyle = FontStyle.Bold;
+
+            // Botao Pausar/Retomar com icone PNG real + ASCII "II" / ">"
+            _pauseBtn = MakeButton(_topBar, "PauseToggle", new Vector2(1410f, -4f), new Vector2(70f, 38f), TogglePauseFromHud);
+            _pauseBg = _pauseBtn.GetComponent<Image>();
+            _pauseBg.color = ObsidianFill;
+            _pauseOutline = _pauseBtn.GetComponent<Outline>();
+            if (_pauseOutline != null) _pauseOutline.effectColor = new Color(0.95f, 0.80f, 0.42f, 0.75f);
+            _pauseIcon = AddHudIcon((RectTransform)_pauseBtn.transform, "IconPause", RadioPauseIconPath, new Vector2(8f, -11f), 16f);
+            _pauseTxt = Label((RectTransform)_pauseBtn.transform, "Txt", "II", 13, TextAnchor.MiddleCenter,
+                new Vector2(_pauseIcon != null && _pauseIcon.enabled ? 24f : 0f, 0f),
+                new Vector2(_pauseIcon != null && _pauseIcon.enabled ? 40f : 70f, 38f), GoldText);
+            _pauseTxt.fontStyle = FontStyle.Bold;
+
+            // Botao compacto de Volume de Musica (abre slider popup sincronizado com GameSettingsManager + SquadRtsAudioRouter)
+            _musicBtn = MakeButton(_topBar, "MusicVolBtn", new Vector2(1486f, -4f), new Vector2(68f, 38f), ToggleMusicVolumePopup);
+            _musicBg = _musicBtn.GetComponent<Image>();
+            _musicBg.color = ObsidianFill;
+            _musicOutline = _musicBtn.GetComponent<Outline>();
+            if (_musicOutline != null) _musicOutline.effectColor = new Color(0.45f, 0.82f, 1f, 0.65f);
+            var musIcon = AddHudIcon((RectTransform)_musicBtn.transform, "IconMusic", AudioTabIconPath, new Vector2(6f, -11f), 16f);
+            int initMusPct = Mathf.RoundToInt(Mathf.Clamp01(GameSettingsManager.MusicVolume) * 100f);
+            _musicBtnTxt = Label((RectTransform)_musicBtn.transform, "Txt", initMusPct + "%", 11, TextAnchor.MiddleCenter,
+                new Vector2(musIcon != null && musIcon.enabled ? 23f : 0f, 0f),
+                new Vector2(musIcon != null && musIcon.enabled ? 41f : 68f, 38f), new Color(0.76f, 0.94f, 1f));
+            _musicBtnTxt.fontStyle = FontStyle.Bold;
+            _musicBtnTxt.resizeTextForBestFit = true; _musicBtnTxt.resizeTextMinSize = 9; _musicBtnTxt.resizeTextMaxSize = 11;
+
+            var menuBtn = MakeButton(_topBar, "Menu", new Vector2(1560f, -4f), new Vector2(144f, 38f), () => OnMenuClicked?.Invoke());
             AddCardSlotFrame(menuBtn.transform, 0.55f);
-            _menuTxt = Label((RectTransform)menuBtn.transform, "Txt", "MENU [ESC]", 13, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(174f, 38f), GoldText);
+            _menuTxt = Label((RectTransform)menuBtn.transform, "Txt", "MENU [ESC]", 13, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(144f, 38f), GoldText);
+            _menuTxt.resizeTextForBestFit = true; _menuTxt.resizeTextMinSize = 10; _menuTxt.resizeTextMaxSize = 13;
 
             // Faixa tatica de Conquista Planetaria (contagem dinamica de classes, 6 abas incl. Bestiario)
             _totalGroundClasses = ComputeDynamicGroundClassCount();
-            _conquestBar = Panel("ConquestBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-94f, -54f), new Vector2(1140f, 38f), new Vector2(0.5f, 1f));
+            _conquestBar = Panel("ConquestBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-94f, -54f), new Vector2(ConquestBarBaseWidth, 38f), new Vector2(0.5f, 1f));
             _conquestBar.GetComponent<Image>().color = ObsidianFill;
             _conquestBar.gameObject.AddComponent<Outline>().effectColor = new Color(0.45f, 0.78f, 1f, 0.42f);
             _conquestBarBtnTexts.Add(AddConquestBarBtn(_conquestBar, "BtnUpgrades", 8f, 178f, PcIconsRoot + "icon_pc_upgrade", ConquestBarLabel(0, _totalGroundClasses), GoldText, () => OnOpenConquestModal?.Invoke(0)));
@@ -415,53 +507,43 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _conquestBarBtnTexts.Add(AddConquestBarBtn(_conquestBar, "BtnArchon", 792f, 192f, PcIconsRoot + "icon_pc_archon_gate", ConquestBarLabel(4, _totalGroundClasses), new Color(1f, 0.56f, 0.74f), () => OnOpenConquestModal?.Invoke(3)));
             _conquestBarBtnTexts.Add(AddConquestBarBtn(_conquestBar, "BtnBestiary", 990f, 142f, PcIconsRoot + "icon_pc_warning", ConquestBarLabel(5, _totalGroundClasses), new Color(1f, 0.82f, 0.45f), () => OnOpenConquestModal?.Invoke(5)));
 
-            // Barra Tatica RTS: 2 Reles + Orbital [O] + Atq-Mover [A] + Construir [B] + 10 Grupos [1..9, 0]
-            _tacticalBar = Panel("TacticalBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-94f, -96f), new Vector2(1248f, 36f), new Vector2(0.5f, 1f));
+            // Barra Tatica RTS: Reles dinamicos (suporta 3+) + Orbital [O] + Atq-Mover [A] + Construir [B] + 10 Grupos [1..9, 0]
+            _tacticalBar = Panel("TacticalBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-94f, -96f), new Vector2(DefaultTacticalBarBaseWidth, 36f), new Vector2(0.5f, 1f));
             _tacticalBar.GetComponent<Image>().color = ObsidianFill;
             _tacticalBar.gameObject.AddComponent<Outline>().effectColor = new Color(0.45f, 0.78f, 1f, 0.42f);
-            float tx = 8f;
-            for (int ri = 0; ri < 2; ri++)
-            {
-                var rPanel = Panel("RelayChip" + ri, _tacticalBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -4f), new Vector2(132f, 28f), new Vector2(0f, 1f));
-                _relayBg[ri] = rPanel.GetComponent<Image>();
-                _relayBg[ri].color = ObsidianFill;
-                rPanel.gameObject.AddComponent<Outline>().effectColor = new Color(0.90f, 0.74f, 0.36f, 0.68f);
-                _relayTxt[ri] = Label(rPanel, "Txt", $"{RelayWord()} {ri + 1}: {RelayOwnerNeutral()}", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(132f, 28f), GoldText);
-                _relayTxt[ri].resizeTextForBestFit = true; _relayTxt[ri].resizeTextMinSize = 10; _relayTxt[ri].resizeTextMaxSize = 11;
-                tx += 138f;
-            }
-            _orbitalBtn = MakeButton(_tacticalBar, "BtnOrbitalStrike", new Vector2(tx, -4f), new Vector2(172f, 28f), () => OnOrbitalStrikeClicked?.Invoke());
+            EnsureRelayChipCount(2);
+            _orbitalBtn = MakeButton(_tacticalBar, "BtnOrbitalStrike", new Vector2(284f, -4f), new Vector2(172f, 28f), () => OnOrbitalStrikeClicked?.Invoke());
             _orbitalBg = _orbitalBtn.GetComponent<Image>();
             AddHudIcon((RectTransform)_orbitalBtn.transform, "IconOrbital", PcIconsRoot + "icon_pc_orbital", new Vector2(5f, -5f), 18f);
             _orbitalTxt = Label((RectTransform)_orbitalBtn.transform, "Txt", "[O] " + Loc("cmd.orbital", "ORBITAL", "ORBITAL").ToUpperInvariant(), 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(146f, 28f), new Color(0.45f, 0.96f, 1f));
             _orbitalTxt.resizeTextForBestFit = true; _orbitalTxt.resizeTextMinSize = 10; _orbitalTxt.resizeTextMaxSize = 11;
-            tx += 178f;
 
-            _attackMoveBtn = MakeButton(_tacticalBar, "BtnAttackMove", new Vector2(tx, -4f), new Vector2(134f, 28f), () => OnAttackMoveClicked?.Invoke());
+            _attackMoveBtn = MakeButton(_tacticalBar, "BtnAttackMove", new Vector2(462f, -4f), new Vector2(134f, 28f), () => OnAttackMoveClicked?.Invoke());
             _attackMoveBg = _attackMoveBtn.GetComponent<Image>();
             AddHudIcon((RectTransform)_attackMoveBtn.transform, "IconAtkMove", PcIconsRoot + "icon_pc_attack_move", new Vector2(5f, -5f), 18f);
             _attackMoveTxt = Label((RectTransform)_attackMoveBtn.transform, "Txt", AttackMoveBtnLabel(false), 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(110f, 28f), new Color(1f, 0.72f, 0.45f));
             _attackMoveTxt.resizeTextForBestFit = true; _attackMoveTxt.resizeTextMinSize = 10; _attackMoveTxt.resizeTextMaxSize = 11;
-            tx += 140f;
 
-            _quickBuildBtn = MakeButton(_tacticalBar, "BtnQuickBuild", new Vector2(tx, -4f), new Vector2(136f, 28f), () => OnQuickBuildClicked?.Invoke());
+            _quickBuildBtn = MakeButton(_tacticalBar, "BtnQuickBuild", new Vector2(602f, -4f), new Vector2(136f, 28f), () => OnQuickBuildClicked?.Invoke());
             _quickBuildBtn.GetComponent<Image>().color = ObsidianFill;
             var qbOutline = _quickBuildBtn.GetComponent<Outline>();
             if (qbOutline != null) qbOutline.effectColor = new Color(0.42f, 0.95f, 0.60f, 0.72f);
             AddHudIcon((RectTransform)_quickBuildBtn.transform, "IconBuild", PcIconsRoot + "icon_pc_build", new Vector2(5f, -5f), 18f);
             _quickBuildTxt = Label((RectTransform)_quickBuildBtn.transform, "Txt", "[B] " + Loc("cmd.build", "Construir", "Build").ToUpperInvariant(), 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(112f, 28f), new Color(0.66f, 1f, 0.76f));
             _quickBuildTxt.resizeTextForBestFit = true; _quickBuildTxt.resizeTextMinSize = 10; _quickBuildTxt.resizeTextMaxSize = 11;
-            tx += 142f;
 
             for (int gi = 0; gi < ControlGroupCount; gi++)
             {
                 int groupNum = gi < 9 ? gi + 1 : 0;
-                var gb = MakeButton(_tacticalBar, "GroupChip" + groupNum, new Vector2(tx, -4f), new Vector2(46f, 28f), () => OnControlGroupClicked?.Invoke(groupNum));
+                var gb = MakeButton(_tacticalBar, "GroupChip" + groupNum, new Vector2(744f + gi * 50f, -4f), new Vector2(46f, 28f), () => OnControlGroupClicked?.Invoke(groupNum));
                 _groupBg[gi] = gb.GetComponent<Image>();
                 _groupOutline[gi] = gb.GetComponent<Outline>();
                 _groupTxt[gi] = Label((RectTransform)gb.transform, "Txt", $"{groupNum}:0", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(46f, 28f), new Color(0.76f, 0.86f, 0.96f));
-                tx += 50f;
             }
+            LayoutTacticalBar(2);
+
+            // Popup compacto de volume de musica (aberto pelo botao MusicVolBtn no TopBar)
+            BuildMusicVolumePopup();
 
             // Chips de status no canto direito livre (y=-54..-126, rigorosamente ACIMA do TerraNovaTutorialCard em -138px!)
             var uaBtn = MakeButton(Root, "UnderAttackChip", Vector2.zero, new Vector2(208f, 32f), () => OnUnderAttackJumpClicked?.Invoke());
@@ -494,7 +576,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hazardBanner = Panel("BiomeHazardBanner", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-94f, -184f), new Vector2(640f, 34f), new Vector2(0.5f, 1f));
             _hazardBannerBorder = _hazardBanner.GetComponent<Image>();
             _hazardBannerBorder.color = new Color(0.14f, 0.04f, 0.03f, 0.95f);
-            _hazardBanner.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.48f, 0.18f, 0.95f);
+            _hazardBannerOutline = _hazardBanner.gameObject.AddComponent<Outline>();
+            _hazardBannerOutline.effectColor = new Color(1f, 0.48f, 0.18f, 0.95f);
             AddHudIcon(_hazardBanner, "IconWarn", PcIconsRoot + "icon_pc_warning", new Vector2(10f, -6f), 22f);
             _hazardBannerTxt = Label(_hazardBanner, "Txt", "", 15, TextAnchor.MiddleCenter, new Vector2(28f, 0f), new Vector2(604f, 34f), new Color(1f, 0.86f, 0.56f));
             _hazardBanner.gameObject.SetActive(false);
@@ -665,7 +748,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
                 var icon = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
                 icon.transform.SetParent(b.transform, false);
-                var irt = (RectTransform)icon.transform; irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one; irt.offsetMin = new Vector2(15, 23); irt.offsetMax = new Vector2(-15, -6);
+                var irt = (RectTransform)icon.transform; irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one; irt.offsetMin = new Vector2(16f, 25f); irt.offsetMax = new Vector2(-16f, -4f);
                 _cmdIcon[i] = icon.GetComponent<RawImage>(); _cmdIcon[i].raycastTarget = false;
 
                 // Sweep radial de recarga ATRAS do rotulo, hotkey, cost pill e badge de autocast
@@ -683,20 +766,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var srt = (RectTransform)scrimGo.transform;
                 srt.anchorMin = new Vector2(0f, 0f); srt.anchorMax = new Vector2(1f, 0f);
                 srt.pivot = new Vector2(0.5f, 0f);
-                srt.offsetMin = new Vector2(2f, 2f); srt.offsetMax = new Vector2(-2f, 26f);
+                srt.offsetMin = new Vector2(2f, 2f); srt.offsetMax = new Vector2(-2f, 24f);
                 var scrimImg = scrimGo.GetComponent<Image>();
                 scrimImg.sprite = WhiteSprite;
-                scrimImg.color = new Color(0f, 0f, 0f, 0.84f);
+                scrimImg.color = new Color(0f, 0f, 0f, 0.86f);
                 scrimImg.raycastTarget = false;
 
-                _cmdCdText[i] = Label((RectTransform)b.transform, "CooldownTxt", "", 15, TextAnchor.MiddleCenter, new Vector2(4f, -12f), new Vector2(70f, 28f), new Color(1f, 0.94f, 0.72f));
+                _cmdCdText[i] = Label((RectTransform)b.transform, "CooldownTxt", "", 15, TextAnchor.MiddleCenter, new Vector2(4f, -10f), new Vector2(70f, 26f), new Color(1f, 0.94f, 0.72f));
                 _cmdCdText[i].fontStyle = FontStyle.Bold;
                 var cdOutline = _cmdCdText[i].gameObject.AddComponent<Outline>();
                 cdOutline.effectColor = new Color(0f, 0f, 0f, 0.95f);
                 cdOutline.effectDistance = new Vector2(1f, -1f);
                 _cmdCdText[i].enabled = false;
 
-                _cmdLabel[i] = Label((RectTransform)b.transform, "Lbl", "", 10, TextAnchor.MiddleCenter, new Vector2(2f, -40f), new Vector2(74f, 24f), Color.white);
+                _cmdLabel[i] = Label((RectTransform)b.transform, "Lbl", "", 10, TextAnchor.MiddleCenter, new Vector2(2f, -42f), new Vector2(74f, 22f), Color.white);
                 _cmdLabel[i].fontStyle = FontStyle.Bold;
                 _cmdLabel[i].lineSpacing = 0.88f;
                 _cmdLabel[i].resizeTextForBestFit = true;
@@ -706,28 +789,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 lblOutline.effectColor = new Color(0f, 0f, 0f, 0.94f);
                 lblOutline.effectDistance = new Vector2(1f, -1f);
 
-                _cmdKey[i] = Label((RectTransform)b.transform, "Key", "", 12, TextAnchor.UpperLeft, new Vector2(4f, -2f), new Vector2(28f, 16f), GoldText);
+                _cmdKey[i] = Label((RectTransform)b.transform, "Key", "", 12, TextAnchor.UpperLeft, new Vector2(4f, -2f), new Vector2(24f, 15f), GoldText);
                 _cmdKey[i].fontStyle = FontStyle.Bold;
                 var keyOutline = _cmdKey[i].gameObject.AddComponent<Outline>();
                 keyOutline.effectColor = new Color(0f, 0f, 0f, 0.95f);
                 keyOutline.effectDistance = new Vector2(1f, -1f);
 
-                // Pill compacto de custo / mana no canto superior direito
+                // Pill compacto de custo / mana / organico ACIMA do LabelScrim (zero sobreposicao com Hotkey ou Autocast)
                 var costGo = new GameObject("CostPill", typeof(RectTransform), typeof(Image));
                 costGo.transform.SetParent(b.transform, false);
                 var costRt = (RectTransform)costGo.transform;
-                costRt.anchorMin = costRt.anchorMax = new Vector2(1f, 1f);
-                costRt.pivot = new Vector2(1f, 1f);
-                costRt.anchoredPosition = new Vector2(-3f, -2f);
-                costRt.sizeDelta = new Vector2(46f, 15f);
+                costRt.anchorMin = costRt.anchorMax = new Vector2(1f, 0f);
+                costRt.pivot = new Vector2(1f, 0f);
+                costRt.anchoredPosition = new Vector2(-2f, 25f);
+                costRt.sizeDelta = new Vector2(54f, 14f);
                 _cmdCostBg[i] = costGo.GetComponent<Image>();
                 _cmdCostBg[i].sprite = WhiteSprite;
-                _cmdCostBg[i].color = new Color(0.02f, 0.02f, 0.03f, 0.92f);
+                _cmdCostBg[i].color = new Color(0.02f, 0.02f, 0.04f, 0.95f);
                 _cmdCostBg[i].raycastTarget = false;
                 costGo.AddComponent<Outline>().effectColor = new Color(0.55f, 0.88f, 1f, 0.72f);
-                _cmdCostTxt[i] = Label(costGo.transform, "Txt", "", 10, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(46f, 15f), new Color(0.75f, 0.95f, 1f));
+                _cmdCostTxt[i] = Label(costGo.transform, "Txt", "", 10, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(54f, 14f), new Color(0.75f, 0.95f, 1f));
                 _cmdCostTxt[i].fontStyle = FontStyle.Bold;
                 _cmdCostTxt[i].horizontalOverflow = HorizontalWrapMode.Overflow;
+                _cmdCostTxt[i].resizeTextForBestFit = true;
+                _cmdCostTxt[i].resizeTextMinSize = 8;
+                _cmdCostTxt[i].resizeTextMaxSize = 10;
                 _cmdCostPill[i] = costGo;
                 costGo.SetActive(false);
 
@@ -785,12 +871,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var hPort = portGo.GetComponent<RawImage>(); hPort.raycastTarget = false; hPort.color = new Color(0f, 0f, 0f, 1f);
                 var hInit = Label(pf, "Initials", "", 16, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(48f, 50f), GoldText);
 
-                var name = Label(rt, "Name", "", 12, TextAnchor.MiddleLeft, new Vector2(60f, -4f), new Vector2(130f, 22f), GoldText);
+                var name = Label(rt, "Name", "", 12, TextAnchor.MiddleLeft, new Vector2(60f, -4f), new Vector2(134f, 22f), GoldText);
                 name.lineSpacing = 0.88f;
                 name.resizeTextForBestFit = true;
                 name.resizeTextMinSize = 10;
                 name.resizeTextMaxSize = 12;
-                var lvl = Label(rt, "Level", "", 15, TextAnchor.MiddleRight, new Vector2(192f, -4f), new Vector2(36f, 22f), Color.white);
+                var lvl = Label(rt, "Level", "", 14, TextAnchor.MiddleRight, new Vector2(198f, -4f), new Vector2(32f, 22f), Color.white);
+                lvl.fontStyle = FontStyle.Bold;
+                lvl.resizeTextForBestFit = true;
+                lvl.resizeTextMinSize = 10;
+                lvl.resizeTextMaxSize = 14;
                 var hp = Bar(rt, "Hp", new Vector2(60f, -29f), new Vector2(166f, 9f), new Color(0.3f, 0.95f, 0.4f));
                 var mp = Bar(rt, "Mp", new Vector2(60f, -41f), new Vector2(166f, 6f), new Color(0.35f, 0.6f, 1f));
                 var xp = Bar(rt, "Xp", new Vector2(60f, -50f), new Vector2(166f, 5f), new Color(0.75f, 0.5f, 1f));
@@ -800,7 +890,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var lbrt = (RectTransform)lvBadgeGo.transform;
                 lbrt.anchorMin = lbrt.anchorMax = new Vector2(1f, 1f);
                 lbrt.pivot = new Vector2(1f, 1f);
-                lbrt.anchoredPosition = new Vector2(-4f, -3f);
+                lbrt.anchoredPosition = new Vector2(-38f, -6f);
                 lbrt.sizeDelta = new Vector2(44f, 16f);
                 var lbBg = lvBadgeGo.GetComponent<Image>();
                 lbBg.sprite = WhiteSprite;
@@ -816,46 +906,96 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _heroIds.Add(0);
             }
 
-            // Barra Global de Producao (SC2-style, 9-slice frame_conquest_card_slot + RectMask2D contra overflow em 32:9)
+            // Barra Global de Producao (SC2-style, ScrollRect + RectMask2D + badge +N de overflow)
             _globalQueueBar = Panel("GlobalQueueBar", Root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -404f), new Vector2(236f, 236f), new Vector2(0f, 1f));
             _globalQueueBar.GetComponent<Image>().color = ObsidianFill;
             _globalQueueBar.gameObject.AddComponent<Outline>().effectColor = new Color(0.38f, 0.80f, 0.96f, 0.65f);
             _globalQueueBar.gameObject.AddComponent<RectMask2D>();
             AddCardSlotFrame(_globalQueueBar, 0.56f);
             AddHudIcon(_globalQueueBar, "IconGlobalQueue", PcIconsRoot + "icon_pc_wave", new Vector2(8f, -5f), 18f);
-            _globalQueueTitleTxt = Label(_globalQueueBar, "Title", GlobalQueueTitleText(), 10, TextAnchor.MiddleLeft, new Vector2(30f, -2f), new Vector2(200f, 22f), GoldText);
-            _globalQueueTitleTxt.resizeTextForBestFit = true; _globalQueueTitleTxt.resizeTextMinSize = 10; _globalQueueTitleTxt.resizeTextMaxSize = 11;
+            _globalQueueTitleTxt = Label(_globalQueueBar, "Title", GlobalQueueTitleText(), 10, TextAnchor.MiddleLeft, new Vector2(30f, -2f), new Vector2(160f, 22f), GoldText);
+            _globalQueueTitleTxt.resizeTextForBestFit = true; _globalQueueTitleTxt.resizeTextMinSize = 9; _globalQueueTitleTxt.resizeTextMaxSize = 11;
+
+            _globalQueueOverflowPill = new GameObject("OverflowPill", typeof(RectTransform), typeof(Image));
+            _globalQueueOverflowPill.transform.SetParent(_globalQueueBar, false);
+            var ovRt = (RectTransform)_globalQueueOverflowPill.transform;
+            ovRt.anchorMin = ovRt.anchorMax = new Vector2(1f, 1f);
+            ovRt.pivot = new Vector2(1f, 1f);
+            ovRt.anchoredPosition = new Vector2(-6f, -5f);
+            ovRt.sizeDelta = new Vector2(38f, 16f);
+            var ovBg = _globalQueueOverflowPill.GetComponent<Image>();
+            ovBg.sprite = WhiteSprite;
+            ovBg.color = new Color(0.14f, 0.09f, 0.02f, 0.96f);
+            ovBg.raycastTarget = false;
+            _globalQueueOverflowPill.AddComponent<Outline>().effectColor = new Color(1f, 0.80f, 0.30f, 0.90f);
+            _globalQueueOverflowTxt = Label(_globalQueueOverflowPill.transform, "Txt", "+0", 10, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(38f, 16f), GoldText);
+            _globalQueueOverflowTxt.fontStyle = FontStyle.Bold;
+            _globalQueueOverflowTxt.resizeTextForBestFit = true; _globalQueueOverflowTxt.resizeTextMinSize = 9; _globalQueueOverflowTxt.resizeTextMaxSize = 10;
+            _globalQueueOverflowPill.SetActive(false);
+
             _globalQueueEmptyTxt = Label(_globalQueueBar, "Empty", GlobalQueueEmptyText(), 12, TextAnchor.MiddleCenter, new Vector2(8f, -34f), new Vector2(220f, 34f), new Color(0.56f, 0.68f, 0.80f));
             _globalQueueEmptyTxt.resizeTextForBestFit = true; _globalQueueEmptyTxt.resizeTextMinSize = 10; _globalQueueEmptyTxt.resizeTextMaxSize = 12;
-            for (int qi = 0; qi < 6; qi++)
-            {
-                int rowIdx = qi;
-                var rowGo = new GameObject("GQItem_" + qi, typeof(RectTransform), typeof(Image), typeof(SquadGlobalQueueClickRelay));
-                rowGo.transform.SetParent(_globalQueueBar, false);
-                var rrt = (RectTransform)rowGo.transform;
-                rrt.anchorMin = rrt.anchorMax = new Vector2(0f, 1f);
-                rrt.pivot = new Vector2(0f, 1f);
-                rrt.anchoredPosition = new Vector2(8f, -28f - qi * 34f);
-                rrt.sizeDelta = new Vector2(220f, 30f);
-                var rbg = rowGo.GetComponent<Image>();
-                rbg.sprite = WhiteSprite;
-                rbg.color = ObsidianFill;
-                rowGo.AddComponent<Outline>().effectColor = new Color(0.40f, 0.84f, 0.98f, 0.52f);
-                var relay = rowGo.GetComponent<SquadGlobalQueueClickRelay>();
-                relay.OnLeftClick = () =>
-                {
-                    if (rowIdx < _globalQueueItems.Count) OnGlobalQueueLeftClicked?.Invoke(_globalQueueItems[rowIdx]);
-                };
-                relay.OnRightClick = () =>
-                {
-                    if (rowIdx < _globalQueueItems.Count) OnGlobalQueueRightClicked?.Invoke(_globalQueueItems[rowIdx]);
-                };
-                var lbl = Label(rrt, "Lbl", "", 11, TextAnchor.MiddleLeft, new Vector2(6f, -1f), new Vector2(208f, 18f), Color.white);
-                lbl.resizeTextForBestFit = true; lbl.resizeTextMinSize = 10; lbl.resizeTextMaxSize = 11;
-                var fill = Bar(rrt, "Prog", new Vector2(6f, -21f), new Vector2(208f, 5f), new Color(0.32f, 0.96f, 0.64f));
-                rowGo.SetActive(false);
-                _globalQueueRows.Add((rowGo, fill, lbl, relay));
-            }
+
+            var gqScrollGo = new GameObject("GlobalQueueScroll", typeof(RectTransform), typeof(ScrollRect));
+            gqScrollGo.transform.SetParent(_globalQueueBar, false);
+            var gqScrollRt = (RectTransform)gqScrollGo.transform;
+            gqScrollRt.anchorMin = new Vector2(0f, 0f);
+            gqScrollRt.anchorMax = new Vector2(1f, 1f);
+            gqScrollRt.offsetMin = new Vector2(4f, 4f);
+            gqScrollRt.offsetMax = new Vector2(-4f, -26f);
+
+            var gqVpGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+            gqVpGo.transform.SetParent(gqScrollGo.transform, false);
+            var gqVpRt = (RectTransform)gqVpGo.transform;
+            gqVpRt.anchorMin = Vector2.zero; gqVpRt.anchorMax = Vector2.one;
+            gqVpRt.offsetMin = Vector2.zero; gqVpRt.offsetMax = new Vector2(-10f, 0f);
+            var gqVpImg = gqVpGo.GetComponent<Image>();
+            gqVpImg.color = new Color(0f, 0f, 0f, 0.004f); // raycastable para scroll da roda do mouse
+
+            var gqContentGo = new GameObject("Content", typeof(RectTransform));
+            gqContentGo.transform.SetParent(gqVpGo.transform, false);
+            _globalQueueContent = (RectTransform)gqContentGo.transform;
+            _globalQueueContent.anchorMin = new Vector2(0f, 1f);
+            _globalQueueContent.anchorMax = new Vector2(1f, 1f);
+            _globalQueueContent.pivot = new Vector2(0.5f, 1f);
+            _globalQueueContent.anchoredPosition = Vector2.zero;
+            _globalQueueContent.sizeDelta = Vector2.zero;
+
+            var gqSbGo = new GameObject("ScrollbarVertical", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            gqSbGo.transform.SetParent(gqScrollGo.transform, false);
+            var gqSbRt = (RectTransform)gqSbGo.transform;
+            gqSbRt.anchorMin = new Vector2(1f, 0f); gqSbRt.anchorMax = new Vector2(1f, 1f);
+            gqSbRt.pivot = new Vector2(1f, 0.5f);
+            gqSbRt.offsetMin = new Vector2(-7f, 2f); gqSbRt.offsetMax = new Vector2(-1f, -2f);
+            var gqSbBg = gqSbGo.GetComponent<Image>();
+            gqSbBg.sprite = WhiteSprite;
+            gqSbBg.color = new Color(0.02f, 0.04f, 0.06f, 0.85f);
+            var gqSlide = NewRect("SlidingArea", gqSbGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var gqHandleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            gqHandleGo.transform.SetParent(gqSlide, false);
+            var gqHandleRt = (RectTransform)gqHandleGo.transform;
+            gqHandleRt.anchorMin = Vector2.zero; gqHandleRt.anchorMax = Vector2.one;
+            gqHandleRt.offsetMin = Vector2.zero; gqHandleRt.offsetMax = Vector2.zero;
+            var gqHandleImg = gqHandleGo.GetComponent<Image>();
+            gqHandleImg.sprite = WhiteSprite;
+            gqHandleImg.color = new Color(0.45f, 0.84f, 1f, 0.78f);
+            var gqSb = gqSbGo.GetComponent<Scrollbar>();
+            gqSb.direction = Scrollbar.Direction.BottomToTop;
+            gqSb.targetGraphic = gqHandleImg;
+            gqSb.handleRect = gqHandleRt;
+
+            _globalQueueScroll = gqScrollGo.GetComponent<ScrollRect>();
+            _globalQueueScroll.viewport = gqVpRt;
+            _globalQueueScroll.content = _globalQueueContent;
+            _globalQueueScroll.horizontal = false;
+            _globalQueueScroll.vertical = true;
+            _globalQueueScroll.movementType = ScrollRect.MovementType.Clamped;
+            _globalQueueScroll.scrollSensitivity = 26f;
+            _globalQueueScroll.verticalScrollbar = gqSb;
+            _globalQueueScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+            _globalQueueScroll.onValueChanged.AddListener(_ => UpdateGlobalQueueOverflowBadge());
+
+            EnsureGlobalQueueRows(6);
 
             // Caixa de selecao
             var box = new GameObject("SelectionBox", typeof(RectTransform), typeof(Image));
@@ -986,8 +1126,361 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hudHitRects.Add(_tooltip);
             _hudHitRects.Add(_underAttackChip);
             _hudHitRects.Add(_popCapWarnChip);
+            if (_musicPopup != null) _hudHitRects.Add(_musicPopup);
+
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
+            SetMusicVolumeDisplay(GameSettingsManager.MusicVolume);
+            SetMatchClockControls(_currentGameSpeed, _isGamePaused);
 
             ApplyResponsiveLayout(Root.rect.width > 0f ? Root.rect.width : 1920f, Root.rect.height > 0f ? Root.rect.height : 1080f);
+        }
+
+        private void OnDestroy()
+        {
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+        }
+
+        private void HandleSettingsChanged()
+        {
+            SetMusicVolumeDisplay(GameSettingsManager.MusicVolume);
+        }
+
+        public void SetAudioRouter(SquadRtsAudioRouter audioRouter)
+        {
+            _audioRouter = audioRouter;
+        }
+
+        public void SetMusicVolumeDisplay(float normalizedVolume)
+        {
+            float clamped = Mathf.Clamp01(normalizedVolume);
+            int pct = Mathf.RoundToInt(clamped * 100f);
+            if (_musicVolumeSlider != null)
+                _musicVolumeSlider.SetValueWithoutNotify(clamped);
+            if (_musicPopupPctTxt != null)
+                _musicPopupPctTxt.text = pct + "%";
+            if (_musicBtnTxt != null)
+            {
+                _musicBtnTxt.text = pct + "%";
+                _musicBtnTxt.color = clamped <= 0.001f ? new Color(0.58f, 0.62f, 0.70f) : new Color(0.76f, 0.94f, 1f);
+            }
+            if (_musicOutline != null)
+                _musicOutline.effectColor = clamped <= 0.001f
+                    ? new Color(0.42f, 0.46f, 0.54f, 0.45f)
+                    : new Color(0.45f, 0.82f, 1f, 0.68f);
+        }
+
+        public void ApplyMusicVolume(float normalizedVolume)
+        {
+            if (_applyingMusicVolume) return;
+            _applyingMusicVolume = true;
+            try
+            {
+                float clamped = Mathf.Clamp01(normalizedVolume);
+                SetMusicVolumeDisplay(clamped);
+                if (OnMusicVolumeChanged != null)
+                {
+                    OnMusicVolumeChanged.Invoke(clamped);
+                }
+                else
+                {
+                    var router = ResolveAudioRouter();
+                    if (router != null)
+                    {
+                        router.SetMusicVolume(clamped);
+                    }
+                    else
+                    {
+                        GameSettingsManager.SetMusicVolume(clamped);
+                    }
+                }
+            }
+            finally
+            {
+                _applyingMusicVolume = false;
+            }
+        }
+
+        private SquadRtsAudioRouter ResolveAudioRouter()
+        {
+            if (_audioRouter != null) return _audioRouter;
+            var activeCtrl = SquadBattleController.Active;
+            if (activeCtrl != null)
+                _audioRouter = activeCtrl.GetComponent<SquadRtsAudioRouter>();
+            if (_audioRouter == null)
+                _audioRouter = GetComponentInParent<SquadRtsAudioRouter>();
+            return _audioRouter;
+        }
+
+        private void ToggleMusicVolumePopup()
+        {
+            if (_musicPopup == null) return;
+            bool next = !_musicPopup.gameObject.activeSelf;
+            _musicPopup.gameObject.SetActive(next);
+            if (next)
+            {
+                SetMusicVolumeDisplay(GameSettingsManager.MusicVolume);
+                _musicPopup.SetAsLastSibling();
+            }
+        }
+
+        private void BuildMusicVolumePopup()
+        {
+            _musicPopup = Panel("MusicVolumePopup", Root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -54f), new Vector2(248f, 52f), new Vector2(1f, 1f));
+            _musicPopup.GetComponent<Image>().color = ObsidianFill;
+            _musicPopup.gameObject.AddComponent<Outline>().effectColor = new Color(0.45f, 0.84f, 1f, 0.82f);
+            AddCardSlotFrame(_musicPopup, 0.45f);
+            AddHudIcon(_musicPopup, "IconMusic", AudioTabIconPath, new Vector2(10f, -17f), 18f);
+            _musicPopupTitleTxt = Label(_musicPopup, "Title", MusicLabelText(), 11, TextAnchor.MiddleLeft, new Vector2(32f, -14f), new Vector2(56f, 24f), GoldText);
+            _musicPopupTitleTxt.fontStyle = FontStyle.Bold;
+            _musicPopupTitleTxt.resizeTextForBestFit = true; _musicPopupTitleTxt.resizeTextMinSize = 9; _musicPopupTitleTxt.resizeTextMaxSize = 11;
+
+            var sliderGo = new GameObject("MusicSlider", typeof(RectTransform), typeof(Slider));
+            sliderGo.transform.SetParent(_musicPopup, false);
+            var srt = (RectTransform)sliderGo.transform;
+            srt.anchorMin = srt.anchorMax = new Vector2(0f, 0.5f);
+            srt.pivot = new Vector2(0f, 0.5f);
+            srt.anchoredPosition = new Vector2(90f, 0f);
+            srt.sizeDelta = new Vector2(110f, 22f);
+
+            var bgGo = new GameObject("Background", typeof(RectTransform), typeof(Image));
+            bgGo.transform.SetParent(sliderGo.transform, false);
+            var bgRt = (RectTransform)bgGo.transform;
+            bgRt.anchorMin = new Vector2(0f, 0.30f); bgRt.anchorMax = new Vector2(1f, 0.70f);
+            bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+            var bgImg = bgGo.GetComponent<Image>();
+            bgImg.sprite = WhiteSprite;
+            bgImg.color = new Color(0.12f, 0.16f, 0.24f, 0.96f);
+
+            var fillArea = NewRect("Fill Area", sliderGo.transform, new Vector2(0f, 0.30f), new Vector2(1f, 0.70f), new Vector2(2f, 0f), new Vector2(-2f, 0f));
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(fillArea, false);
+            var fillRt = (RectTransform)fillGo.transform;
+            fillRt.anchorMin = Vector2.zero; fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = Vector2.zero; fillRt.offsetMax = Vector2.zero;
+            var fillImg = fillGo.GetComponent<Image>();
+            fillImg.sprite = WhiteSprite;
+            fillImg.color = new Color(0.32f, 0.88f, 1f, 0.95f);
+
+            var handleArea = NewRect("Handle Slide Area", sliderGo.transform, Vector2.zero, Vector2.one, new Vector2(5f, 0f), new Vector2(-5f, 0f));
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleGo.transform.SetParent(handleArea, false);
+            var handleRt = (RectTransform)handleGo.transform;
+            handleRt.sizeDelta = new Vector2(12f, 18f);
+            var handleImg = handleGo.GetComponent<Image>();
+            handleImg.sprite = WhiteSprite;
+            handleImg.color = GoldText;
+
+            _musicVolumeSlider = sliderGo.GetComponent<Slider>();
+            _musicVolumeSlider.minValue = 0f;
+            _musicVolumeSlider.maxValue = 1f;
+            _musicVolumeSlider.fillRect = fillRt;
+            _musicVolumeSlider.handleRect = handleRt;
+            _musicVolumeSlider.targetGraphic = handleImg;
+            _musicVolumeSlider.SetValueWithoutNotify(Mathf.Clamp01(GameSettingsManager.MusicVolume));
+            _musicVolumeSlider.onValueChanged.AddListener(ApplyMusicVolume);
+
+            int pct = Mathf.RoundToInt(Mathf.Clamp01(GameSettingsManager.MusicVolume) * 100f);
+            _musicPopupPctTxt = Label(_musicPopup, "Pct", pct + "%", 11, TextAnchor.MiddleRight, new Vector2(204f, -14f), new Vector2(36f, 24f), new Color(0.84f, 0.96f, 1f));
+            _musicPopupPctTxt.fontStyle = FontStyle.Bold;
+            _musicPopup.gameObject.SetActive(false);
+        }
+
+        private void CycleGameSpeed()
+        {
+            int curIdx = 0;
+            float bestDiff = float.MaxValue;
+            for (int i = 0; i < GameSpeedSteps.Length; i++)
+            {
+                float d = Mathf.Abs(_currentGameSpeed - GameSpeedSteps[i]);
+                if (d < bestDiff) { bestDiff = d; curIdx = i; }
+            }
+            float next = GameSpeedSteps[(curIdx + 1) % GameSpeedSteps.Length];
+            SetMatchClockControls(next, _isGamePaused);
+            if (OnSpeedChanged != null)
+            {
+                OnSpeedChanged.Invoke(next);
+            }
+            else if (SquadBattleController.Active != null && SquadBattleController.Active.Session != null)
+            {
+                SquadBattleController.Active.Session.TimeScale = next;
+            }
+        }
+
+        private void TogglePauseFromHud()
+        {
+            if (OnPauseToggled != null)
+            {
+                OnPauseToggled.Invoke();
+            }
+            else
+            {
+                OnMenuClicked?.Invoke();
+            }
+        }
+
+        public void SetMatchClockControls(float simTimeScale, bool isPaused)
+        {
+            float safeScale = (float.IsNaN(simTimeScale) || float.IsInfinity(simTimeScale) || simTimeScale <= 0f) ? 1f : simTimeScale;
+            _currentGameSpeed = safeScale;
+            _isGamePaused = isPaused;
+
+            if (_speedTxt != null)
+            {
+                string lbl;
+                Color txtCol, outCol, bgCol;
+                if (safeScale >= 1.85f)
+                {
+                    lbl = "2x";
+                    txtCol = new Color(1f, 0.72f, 0.36f);
+                    outCol = new Color(1f, 0.56f, 0.22f, 0.92f);
+                    bgCol = new Color(0.16f, 0.08f, 0.02f, 0.96f);
+                }
+                else if (safeScale >= 1.35f)
+                {
+                    lbl = "1.5x";
+                    txtCol = GoldText;
+                    outCol = new Color(0.96f, 0.80f, 0.32f, 0.88f);
+                    bgCol = new Color(0.12f, 0.10f, 0.02f, 0.96f);
+                }
+                else
+                {
+                    lbl = "1x";
+                    txtCol = new Color(0.76f, 0.95f, 1f);
+                    outCol = new Color(0.45f, 0.86f, 1f, 0.78f);
+                    bgCol = ObsidianFill;
+                }
+                _speedTxt.text = lbl;
+                _speedTxt.color = txtCol;
+                if (_speedOutline != null) _speedOutline.effectColor = outCol;
+                if (_speedBg != null) _speedBg.color = bgCol;
+            }
+
+            if (_pauseTxt != null)
+            {
+                string iconPath = isPaused ? RadioPlayIconPath : RadioPauseIconPath;
+                if (_pauseIcon != null)
+                {
+                    var pTex = LoadTextureCached(iconPath);
+                    _pauseIcon.texture = pTex;
+                    _pauseIcon.enabled = pTex != null;
+                }
+                bool hasIcon = _pauseIcon != null && _pauseIcon.enabled;
+                _pauseTxt.rectTransform.anchoredPosition = new Vector2(hasIcon ? 24f : 0f, 0f);
+                _pauseTxt.rectTransform.sizeDelta = new Vector2(hasIcon ? 40f : 70f, 38f);
+                _pauseTxt.text = isPaused ? ">" : "II";
+                _pauseTxt.color = isPaused ? new Color(1f, 0.58f, 0.42f) : GoldText;
+                if (_pauseBg != null)
+                    _pauseBg.color = isPaused ? new Color(0.18f, 0.06f, 0.03f, 0.96f) : ObsidianFill;
+                if (_pauseOutline != null)
+                    _pauseOutline.effectColor = isPaused
+                        ? new Color(1f, 0.46f, 0.28f, 0.95f)
+                        : new Color(0.95f, 0.80f, 0.42f, 0.75f);
+            }
+        }
+
+        private void EnsureRelayChipCount(int count)
+        {
+            if (_tacticalBar == null) return;
+            while (_relayBg.Count < count)
+            {
+                int ri = _relayBg.Count;
+                var rPanel = Panel("RelayChip" + ri, _tacticalBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(8f + ri * 138f, -4f), new Vector2(132f, 28f), new Vector2(0f, 1f));
+                var bg = rPanel.GetComponent<Image>();
+                bg.color = ObsidianFill;
+                var ol = rPanel.gameObject.AddComponent<Outline>();
+                ol.effectColor = new Color(0.90f, 0.74f, 0.36f, 0.68f);
+                var txt = Label(rPanel, "Txt", $"{RelayWord()} {RelayShortName(ri)}: {RelayOwnerNeutral()}", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(132f, 28f), GoldText);
+                txt.resizeTextForBestFit = true; txt.resizeTextMinSize = 9; txt.resizeTextMaxSize = 11;
+                _relayBg.Add(bg);
+                _relayOutline.Add(ol);
+                _relayTxt.Add(txt);
+            }
+        }
+
+        private void LayoutTacticalBar(int visibleRelayCount)
+        {
+            if (_tacticalBar == null) return;
+            int relCount = Mathf.Max(0, visibleRelayCount);
+            _lastVisibleRelayCount = relCount;
+            float chipW = relCount >= 3 ? 114f : 132f;
+            float tx = 8f;
+            for (int i = 0; i < _relayBg.Count; i++)
+            {
+                bool active = i < relCount;
+                var bg = _relayBg[i];
+                if (bg == null) continue;
+                bg.gameObject.SetActive(active);
+                if (!active) continue;
+                var rt = bg.rectTransform;
+                rt.anchoredPosition = new Vector2(tx, -4f);
+                rt.sizeDelta = new Vector2(chipW, 28f);
+                if (i < _relayTxt.Count && _relayTxt[i] != null)
+                    _relayTxt[i].rectTransform.sizeDelta = new Vector2(chipW, 28f);
+                tx += chipW + 6f;
+            }
+            if (_orbitalBtn != null)
+            {
+                ((RectTransform)_orbitalBtn.transform).anchoredPosition = new Vector2(tx, -4f);
+                tx += 178f;
+            }
+            if (_attackMoveBtn != null)
+            {
+                ((RectTransform)_attackMoveBtn.transform).anchoredPosition = new Vector2(tx, -4f);
+                tx += 140f;
+            }
+            if (_quickBuildBtn != null)
+            {
+                ((RectTransform)_quickBuildBtn.transform).anchoredPosition = new Vector2(tx, -4f);
+                tx += 142f;
+            }
+            for (int gi = 0; gi < ControlGroupCount; gi++)
+            {
+                if (_groupBg[gi] != null)
+                    _groupBg[gi].rectTransform.anchoredPosition = new Vector2(tx, -4f);
+                tx += 50f;
+            }
+            float newBaseW = Mathf.Max(DefaultTacticalBarBaseWidth, tx + 4f);
+            bool widthChanged = Mathf.Abs(newBaseW - _lastTacBaseWidth) > 0.5f;
+            _lastTacBaseWidth = newBaseW;
+            _tacticalBar.sizeDelta = new Vector2(newBaseW, 36f);
+            if (widthChanged && _lastLayoutW > 100f && _lastLayoutH > 100f)
+                ApplyResponsiveLayout(_lastLayoutW, _lastLayoutH);
+        }
+
+        private void EnsureGlobalQueueRows(int needed)
+        {
+            if (_globalQueueContent == null) return;
+            while (_globalQueueRows.Count < needed)
+            {
+                int rowIdx = _globalQueueRows.Count;
+                var rowGo = new GameObject("GQItem_" + rowIdx, typeof(RectTransform), typeof(Image), typeof(SquadGlobalQueueClickRelay));
+                rowGo.transform.SetParent(_globalQueueContent, false);
+                var rrt = (RectTransform)rowGo.transform;
+                rrt.anchorMin = new Vector2(0f, 1f);
+                rrt.anchorMax = new Vector2(1f, 1f);
+                rrt.pivot = new Vector2(0.5f, 1f);
+                rrt.anchoredPosition = new Vector2(0f, -2f - rowIdx * 34f);
+                rrt.sizeDelta = new Vector2(-8f, 30f);
+                var rbg = rowGo.GetComponent<Image>();
+                rbg.sprite = WhiteSprite;
+                rbg.color = ObsidianFill;
+                rowGo.AddComponent<Outline>().effectColor = new Color(0.40f, 0.84f, 0.98f, 0.52f);
+                var relay = rowGo.GetComponent<SquadGlobalQueueClickRelay>();
+                relay.OnLeftClick = () =>
+                {
+                    if (rowIdx < _globalQueueItems.Count) OnGlobalQueueLeftClicked?.Invoke(_globalQueueItems[rowIdx]);
+                };
+                relay.OnRightClick = () =>
+                {
+                    if (rowIdx < _globalQueueItems.Count) OnGlobalQueueRightClicked?.Invoke(_globalQueueItems[rowIdx]);
+                };
+                var lbl = Label(rrt, "Lbl", "", 11, TextAnchor.MiddleLeft, new Vector2(6f, -1f), new Vector2(198f, 18f), Color.white);
+                lbl.resizeTextForBestFit = true; lbl.resizeTextMinSize = 10; lbl.resizeTextMaxSize = 11;
+                var fill = Bar(rrt, "Prog", new Vector2(6f, -21f), new Vector2(198f, 5f), new Color(0.32f, 0.96f, 0.64f));
+                rowGo.SetActive(false);
+                _globalQueueRows.Add((rowGo, rrt, fill, lbl, relay));
+            }
         }
 
         private static int ComputeDynamicGroundClassCount()
@@ -1200,6 +1693,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         private static string RelayWord() => LocOr7("tactical.relay", "RELAY", "RELÉ", "RELÉ", "中继站", "RELAIS", "RELAIS", "مرحل");
+        private static string RelayShortName(int index)
+        {
+            switch (index)
+            {
+                case 0: return LocOr7("tactical.alpha", "ALPHA", "ALFA", "ALFA", "阿尔法", "ALPHA", "ALPHA", "ألفا");
+                case 1: return "BETA";
+                case 2: return LocOr7("tactical.gamma", "GAMMA", "GAMA", "GAMA", "伽马", "GAMMA", "GAMMA", "غاما");
+                case 3: return "DELTA";
+                default: return "#" + (index + 1);
+            }
+        }
+        private static string MusicLabelText() => LocOr7("hud.music", "Music", "Música", "Música", "音乐", "Musique", "Musik", "الموسيقى");
         private static string RelayOwnerNeutral() => LocOr7("tactical.neutral", "NEUTRAL", "NEUTRO", "NEUTRO", "中立", "NEUTRE", "NEUTRAL", "محايد");
         private static string RelayOwnerContest() => LocOr7("tactical.contested", "CONTEST", "DISPUTA", "DISPUTA", "争夺中", "CONTESTÉ", "UMKÄMPFT", "متنازع");
         private static string RelayOwnerArchon() => LocOr7("tactical.archon", "ARCHON", "ARCONDE", "ARCONDE", "执政官", "ARCHONTE", "ARCHON", "أركون");
@@ -1242,9 +1747,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_globalQueueBar == null) return;
             int clamped = Mathf.Clamp(activeHeroCount, 0, MaxHeroCards);
-            if (clamped == _lastActiveHeroCount) return;
             _lastActiveHeroCount = clamped;
-            float y = -58f - clamped * 68f - (clamped > 0 ? 6f : 0f);
+            float heroScale = _lastHeroScale > 0.1f ? _lastHeroScale : 1f;
+            float topOffset = Mathf.Max(50f, _lastTopH + 8f);
+            float y = -topOffset - clamped * HeroCardStepY * heroScale - (clamped > 0 ? 6f * heroScale : 0f);
+            _globalQueueBar.localScale = new Vector3(heroScale, heroScale, 1f);
             _globalQueueBar.anchoredPosition = new Vector2(12f, y);
             ClampGlobalQueueHeight(_lastLayoutH > 100f ? _lastLayoutH : (Root != null && Root.rect.height > 100f ? Root.rect.height : 1080f));
         }
@@ -1252,10 +1759,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void ClampGlobalQueueHeight(float rootH)
         {
             if (_globalQueueBar == null) return;
+            float heroScale = _lastHeroScale > 0.1f ? _lastHeroScale : 1f;
             float queueTop = Mathf.Abs(_globalQueueBar.anchoredPosition.y);
-            float maxH = Mathf.Max(62f, rootH - queueTop - 252f);
+            float dockH = 24f + 224f * _lastBotScale + 6f;
+            float availUnscaled = (rootH - queueTop - dockH) / heroScale;
+            float maxH = Mathf.Max(64f, availUnscaled);
             float targetH = Mathf.Min(236f, maxH);
-            _globalQueueBar.sizeDelta = new Vector2(236f, targetH);
+            _globalQueueBar.sizeDelta = new Vector2(HeroCardBaseWidth, targetH);
             ApplyGlobalQueueRowVisibility();
         }
 
@@ -1263,15 +1773,40 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_globalQueueBar == null) return;
             float barH = _globalQueueBar.sizeDelta.y;
-            bool hasAny = _globalQueueItems.Count > 0;
-            if (_globalQueueEmptyTxt != null) _globalQueueEmptyTxt.gameObject.SetActive(!hasAny && barH >= 70f);
-            int maxRowsByHeight = Mathf.Max(0, Mathf.FloorToInt((barH - 30f) / 34f));
+            int count = _globalQueueItems.Count;
+            bool hasAny = count > 0;
+            if (_globalQueueEmptyTxt != null) _globalQueueEmptyTxt.gameObject.SetActive(!hasAny && barH >= 64f);
+            if (_globalQueueScroll != null) _globalQueueScroll.gameObject.SetActive(hasAny);
+
+            EnsureGlobalQueueRows(count);
+            if (_globalQueueContent != null)
+            {
+                float contentH = Mathf.Max(0f, count * 34f + 4f);
+                _globalQueueContent.sizeDelta = new Vector2(0f, contentH);
+            }
             for (int i = 0; i < _globalQueueRows.Count; i++)
             {
                 var row = _globalQueueRows[i];
-                bool show = i < _globalQueueItems.Count && i < maxRowsByHeight;
-                row.go.SetActive(show);
+                bool show = i < count;
+                if (row.go.activeSelf != show) row.go.SetActive(show);
             }
+            UpdateGlobalQueueOverflowBadge();
+        }
+
+        private void UpdateGlobalQueueOverflowBadge()
+        {
+            if (_globalQueueOverflowPill == null || _globalQueueOverflowTxt == null || _globalQueueBar == null) return;
+            int count = _globalQueueItems.Count;
+            float vpH = _globalQueueScroll != null && _globalQueueScroll.viewport != null && _globalQueueScroll.viewport.rect.height > 10f
+                ? _globalQueueScroll.viewport.rect.height
+                : Mathf.Max(0f, _globalQueueBar.sizeDelta.y - 30f);
+            int visibleFit = Mathf.Max(0, Mathf.FloorToInt((vpH + 2f) / 34f));
+            int hidden = Mathf.Max(0, count - visibleFit);
+            bool showPill = hidden > 0;
+            if (_globalQueueOverflowPill.activeSelf != showPill)
+                _globalQueueOverflowPill.SetActive(showPill);
+            if (showPill)
+                _globalQueueOverflowTxt.text = $"+{hidden}";
         }
 
         private void ApplyResponsiveLayout(float rootW, float rootH)
@@ -1280,22 +1815,41 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lastLayoutW = rootW;
             _lastLayoutH = rootH;
 
-            // TopBar: base 1540px, never overflows at 4:3 or narrow widths
-            float topScale = Mathf.Clamp((rootW - 16f) / 1540f, 0.58f, 1f);
+            bool compact = rootW < CompactLayoutBreakpoint;
+
+            // TopBar: base 1716px, nunca corta em <1435px ou 4:3
+            float topScale = Mathf.Clamp((rootW - 16f) / TopBarBaseWidth, 0.52f, 1f);
             if (_topBar != null)
             {
                 _topBar.localScale = new Vector3(topScale, topScale, 1f);
                 _topBar.anchoredPosition = new Vector2(0f, -4f);
             }
             float topH = 46f * topScale;
+            _lastTopH = topH;
 
-            // ConquestBar & TacticalBar: sempre entre Hero column (<=248) e Tutorial rail (rootW - 448)
+            // Escala suave dos Hero cards + GlobalQueue em telas <1435px ou baixas (<820px)
+            float heroScale = (compact || rootH < 820f)
+                ? Mathf.Clamp(Mathf.Min(rootW / CompactLayoutBreakpoint, rootH / 820f), 0.72f, 1f)
+                : 1f;
+            _lastHeroScale = heroScale;
+            float heroTop = Mathf.Max(50f, topH + 8f);
+            for (int hi = 0; hi < _heroCards.Count; hi++)
+            {
+                var hb = _heroCards[hi].btn;
+                if (hb == null) continue;
+                var hrt = (RectTransform)hb.transform;
+                hrt.localScale = new Vector3(heroScale, heroScale, 1f);
+                hrt.anchoredPosition = new Vector2(12f, -heroTop - hi * HeroCardStepY * heroScale);
+            }
+
+            // ConquestBar & TacticalBar: em >=1435px respeitam RightRailReserve; em <1435px usam faixa [heroLeft .. rootW-12] acima do tutorial (-138px)
+            float heroLeftClear = 12f + HeroCardBaseWidth * heroScale + (compact ? 8f : 12f);
             float cqY = -4f - topH - 4f;
-            float rightSafe = rootW - RightRailReserve;
-            float availMid = Mathf.Max(420f, rightSafe - 264f);
-            float midCenterOffset = (260f + rightSafe - 4f) * 0.5f - rootW * 0.5f;
+            float rightBound = compact ? (rootW - 12f) : (rootW - RightRailReserve);
+            float availMid = Mathf.Max(360f, rightBound - heroLeftClear);
+            float midCenterOffset = (heroLeftClear + rightBound - (compact ? 0f : 4f)) * 0.5f - rootW * 0.5f;
 
-            float cqScale = Mathf.Clamp(availMid / 1140f, 0.58f, 1f);
+            float cqScale = Mathf.Clamp(availMid / ConquestBarBaseWidth, 0.42f, 1f);
             if (_conquestBar != null)
             {
                 _conquestBar.localScale = new Vector3(cqScale, cqScale, 1f);
@@ -1304,7 +1858,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float cqH = 38f * cqScale;
 
             float tacY = cqY - cqH - 4f;
-            float tacScale = Mathf.Clamp(availMid / 1248f, 0.58f, 1f);
+            float tacBaseW = Mathf.Max(DefaultTacticalBarBaseWidth, _lastTacBaseWidth);
+            float tacScale = Mathf.Clamp(availMid / tacBaseW, 0.42f, 1f);
             if (_tacticalBar != null)
             {
                 _tacticalBar.localScale = new Vector3(tacScale, tacScale, 1f);
@@ -1313,20 +1868,37 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float tacH = 36f * tacScale;
             _lastTacBottom = Mathf.Abs(tacY) + tacH;
 
-            // Chips de status no rail direito acima do TerraNovaTutorialCard (-138px)
-            float chipY = -Mathf.Max(54f, topH + 8f);
-            if (_underAttackChip != null) _underAttackChip.anchoredPosition = new Vector2(-16f, chipY);
-            if (_popCapWarnChip != null) _popCapWarnChip.anchoredPosition = new Vector2(-232f, chipY);
+            // Popup de musica abaixo do TopBar
+            if (_musicPopup != null)
+                _musicPopup.anchoredPosition = new Vector2(-16f, -Mathf.Max(50f, topH + 8f));
 
-            // Hazard banner & Alertas alinhados no vao livre [260 .. rootW - 448] abaixo de TerraNovaEnemyBaseBar
-            float hazY = -Mathf.Max(184f, _lastTacBottom + 52f);
+            // Chips de status: >=1435px no canto direito acima do tutorial; <1435px abaixo da TacticalBar (sem colidir com tutorial se ativo)
+            bool tutActive = _cachedTnTutorialCardRt != null && _cachedTnTutorialCardRt.gameObject.activeInHierarchy;
+            float chipScale = compact ? Mathf.Clamp(rootW / CompactLayoutBreakpoint, 0.72f, 1f) : 1f;
+            float chipY = compact ? -(_lastTacBottom + 4f) : -Mathf.Max(54f, topH + 8f);
+            float uaRight = compact && tutActive ? -(RightRailReserve + 12f) : (compact ? -12f : -16f);
+            float popRight = uaRight - (216f * chipScale);
+            if (_underAttackChip != null)
+            {
+                _underAttackChip.localScale = new Vector3(chipScale, chipScale, 1f);
+                _underAttackChip.anchoredPosition = new Vector2(uaRight, chipY);
+            }
+            if (_popCapWarnChip != null)
+            {
+                _popCapWarnChip.localScale = new Vector3(chipScale, chipScale, 1f);
+                _popCapWarnChip.anchoredPosition = new Vector2(popRight, chipY);
+            }
+
+            // Hazard banner & Alertas alinhados no vao livre abaixo de TerraNovaEnemyBaseBar / chips
+            float hazY = -Mathf.Max(compact ? 148f : 184f, _lastTacBottom + (compact ? 40f : 52f));
+            float alertAvailW = compact ? Mathf.Max(320f, rootW - heroLeftClear - 16f) : availMid;
             if (_hazardBanner != null)
             {
-                float hw = Mathf.Min(640f, availMid);
+                float hw = Mathf.Min(640f, alertAvailW);
                 _hazardBanner.sizeDelta = new Vector2(hw, 34f);
                 _hazardBanner.anchoredPosition = new Vector2(midCenterOffset, hazY);
             }
-            float alertW = Mathf.Min(1040f, availMid);
+            float alertW = Mathf.Min(1040f, alertAvailW);
             float alertStartY = hazY - 40f;
             for (int i = 0; i < _alerts.Count; i++)
             {
@@ -1336,12 +1908,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 rt.anchoredPosition = new Vector2(midCenterOffset, alertStartY - i * 29f);
             }
 
-            // Cap da altura de GlobalQueueBar para nunca invadir MinimapFrame em 32:9
-            ClampGlobalQueueHeight(rootH);
-
-            // BottomBar subpanels: untouched at 16:9 (>=1680px), cleanly separated at 4:3/narrow
-            float botScale = Mathf.Clamp((rootW - 48f) / 1336f, 0.58f, 1f);
+            // BottomBar subpanels: untouched at 16:9 (>=1680px), cleanly separated at <1435px and 4:3
+            float botScale = Mathf.Clamp((rootW - 48f) / 1336f, 0.48f, 1f);
             _lastBotScale = botScale;
+            float dockHeight = 24f + 224f * botScale;
+            if (_bottomBar != null)
+            {
+                _bottomBar.offsetMin = new Vector2(0f, 0f);
+                _bottomBar.offsetMax = new Vector2(0f, dockHeight);
+            }
             if (_miniFrame != null)
                 _miniFrame.localScale = new Vector3(botScale, botScale, 1f);
             if (_commandCard != null)
@@ -1368,6 +1943,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _selectionPanel.anchoredPosition = new Vector2(selX, 12f);
             }
 
+            if (_centerHint != null)
+            {
+                var crt = _centerHint.rectTransform;
+                crt.sizeDelta = new Vector2(Mathf.Min(960f, rootW - 48f), 34f);
+                float minHintY = dockHeight + 42f;
+                float targetHintY = rootH >= 900f ? Mathf.Max(minHintY, 362f) : minHintY;
+                crt.anchoredPosition = new Vector2(compact ? 0f : -40f, targetHintY);
+            }
+
+            // Reposiciona e limita GlobalQueueBar para nunca invadir MinimapFrame
+            RepositionGlobalQueueBar(Mathf.Max(0, _lastActiveHeroCount));
+
             // Clamp modal footprint cleanly inside viewport at any aspect ratio
             if (_modal != null)
                 _modal.sizeDelta = new Vector2(Mathf.Min(880f, rootW - 40f), Mathf.Min(560f, rootH - 40f));
@@ -1385,6 +1972,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_cmdNextTxt != null) _cmdNextTxt.text = CmdNextLabel();
             if (_globalQueueTitleTxt != null) _globalQueueTitleTxt.text = GlobalQueueTitleText();
             if (_globalQueueEmptyTxt != null) _globalQueueEmptyTxt.text = GlobalQueueEmptyText();
+            if (_musicPopupTitleTxt != null) _musicPopupTitleTxt.text = MusicLabelText();
             if (_popCapWarnTxt != null) _popCapWarnTxt.text = SupplyFullText();
             if (_underAttackTxt != null) _underAttackTxt.text = UnderAttackChipText(_lastUnderAttackCount);
             for (int i = 0; i < _conquestBarBtnTexts.Count; i++)
@@ -1394,7 +1982,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_hasWaveState)
                 SetWaveStatus(_lastWaveActive, _lastWaveNum, _lastWaveSec, _lastWaveLane);
             if (_hasResourcesState)
-                SetResources(_lastMinerals, _lastMetals, _lastOrganic, _lastSupplyUsed, _lastSupplyCap, _lastSeconds, _lastIdleWorkers, _lastArmyCount, _lastUpkeepMult, "");
+                SetResources(_lastMinerals, _lastMetals, _lastOrganic, _lastSupplyUsed, _lastSupplyCap, _lastSeconds, _lastIdleWorkers, _lastArmyCount, _lastUpkeepMult, _lastUpkeepBandLabel);
             if (_hasTacticalState && _lastTacticalSim != null)
                 SetTacticalStatus(_lastTacticalSim, _lastTacticalHuman, _lastTacticalSel, _lastAtkMoveActive, _lastOrbitalArmed);
             if (_globalQueueItems.Count > 0)
@@ -1461,7 +2049,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             _globalQueueItems.Clear();
             if (items != null) _globalQueueItems.AddRange(items);
-            for (int i = 0; i < _globalQueueRows.Count && i < _globalQueueItems.Count; i++)
+            EnsureGlobalQueueRows(_globalQueueItems.Count);
+            for (int i = 0; i < _globalQueueItems.Count; i++)
             {
                 var row = _globalQueueRows[i];
                 var item = _globalQueueItems[i];
@@ -1486,16 +2075,33 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lastAtkMoveActive = attackMoveActive;
             _lastOrbitalArmed = orbitalStrikeArmed;
 
+            // Reseta paginacao de comandos e multi-selecao assim que a selecao muda
+            if (selection != null && selection.Version != _lastCmdSelVersion)
+            {
+                _lastCmdSelVersion = selection.Version;
+                _cmdPage = 0;
+                _multiPage = 0;
+                RenderCommandPage();
+            }
+
+            // Mantem botao de Pausa sincronizado quando a simulacao e pausada externamente (ex.: modal)
+            if (OnPauseToggled == null && sim.Paused != _isGamePaused)
+                SetMatchClockControls(_currentGameSpeed, sim.Paused);
+
             string relayWord = RelayWord();
-            // 1. Indicadores dos 2 Reles Taticos (obsidiana + borda luminosa)
-            for (int i = 0; i < 2; i++)
+            // 1. Indicadores dinamicos de Reles Taticos (suporta 2, 3, 4+ reles sem cortar!)
+            int relayCount = sim.Relays != null ? sim.Relays.Count : 0;
+            EnsureRelayChipCount(relayCount);
+            if (relayCount != _lastVisibleRelayCount)
+                LayoutTacticalBar(relayCount);
+            for (int i = 0; i < _relayBg.Count; i++)
             {
                 if (_relayBg[i] == null || _relayTxt[i] == null) continue;
-                bool exists = sim.Relays != null && i < sim.Relays.Count;
+                bool exists = i < relayCount;
                 _relayBg[i].gameObject.SetActive(exists);
                 if (!exists) continue;
                 var r = sim.Relays[i];
-                string shortName = i == 0 ? LocOr7("tactical.alpha", "ALPHA", "ALFA", "ALFA", "阿尔法", "ALPHA", "ALPHA", "ألفا") : "BETA";
+                string shortName = RelayShortName(i);
                 string ownerLabel;
                 Color bg, txtCol, borderCol;
                 if (r.Contested)
@@ -1528,7 +2134,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     borderCol = new Color(0.90f, 0.74f, 0.36f, 0.68f);
                 }
                 _relayBg[i].color = bg;
-                var rol = _relayBg[i].GetComponent<Outline>();
+                var rol = i < _relayOutline.Count ? _relayOutline[i] : _relayBg[i].GetComponent<Outline>();
                 if (rol != null) rol.effectColor = borderCol;
                 _relayTxt[i].color = txtCol;
                 _relayTxt[i].text = $"{relayWord} {shortName}: {ownerLabel}";
@@ -1626,10 +2232,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (showHazard)
                 {
                     float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10f);
-                    _hazardBannerBorder.color = Color.Lerp(
-                        new Color(0.14f, 0.04f, 0.03f, 0.94f),
-                        new Color(0.26f, 0.07f, 0.03f, 0.96f),
-                        pulse);
+                    bool isCryo = sim.ActiveHazardKind == SquadBiomeHazardKind.CryoStorm;
+                    _hazardBannerBorder.color = isCryo
+                        ? Color.Lerp(new Color(0.03f, 0.08f, 0.14f, 0.94f), new Color(0.05f, 0.16f, 0.24f, 0.96f), pulse)
+                        : Color.Lerp(new Color(0.14f, 0.04f, 0.03f, 0.94f), new Color(0.26f, 0.07f, 0.03f, 0.96f), pulse);
+                    if (_hazardBannerOutline != null)
+                        _hazardBannerOutline.effectColor = isCryo
+                            ? new Color(0.38f, 0.88f, 1f, 0.95f)
+                            : new Color(1f, 0.48f, 0.18f, 0.95f);
+                    _hazardBannerTxt.color = isCryo
+                        ? new Color(0.76f, 0.96f, 1f)
+                        : new Color(1f, 0.86f, 0.56f);
                     string hName = HazardNameLoc(sim.ActiveHazardKind);
                     string tStr = sim.BiomeHazardTelegraphRemaining.ToString("0.0");
                     const string hazSent = "\u0001";
@@ -1701,6 +2314,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     return LocOr7("hazard.spore", "SPORE STORM", "TEMPESTADE DE ESPOROS", "TEMPESTADE DE ESPOROS", "孢子风暴", "TEMPÊTE DE SPORES", "SPORENSTURM", "عاصفة أبواغ");
                 case SquadBiomeHazardKind.AetherFissure:
                     return LocOr7("hazard.aether", "AETHER FISSURE", "FISSURA DE ÉTER", "FISSURA DE ÉTER", "以太裂隙", "FISSURE D'ÉTHER", "ÄTHERRISS", "صدع الأثير");
+                case SquadBiomeHazardKind.CryoStorm:
+                    return LocOr7("hazard.cryo", "CRYO STORM", "TEMPESTADE CRIOGÊNICA", "TEMPESTADE CRIOGÉNICA", "冰霜风暴", "TEMPÊTE CRYO", "KRYOSTURM", "عاصفة جليدية");
                 default:
                     return LocOr7("hazard.anomaly", "ANOMALY", "ANOMALIA", "ANOMALIA", "异常事件", "ANOMALIE", "ANOMALIE", "شذوذ");
             }
@@ -1710,9 +2325,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void SetResources(int minerals, int metals, int supplyUsed, int supplyCap, float seconds, int idleWorkers, int armyCount = 0)
         {
-            float upkeepMult = SquadCombatRules.UpkeepMultiplier(supplyUsed, false);
-            int bandIdx = supplyUsed > 80 ? 2 : supplyUsed > 50 ? 1 : 0;
-            SetResources(minerals, metals, 0, supplyUsed, supplyCap, seconds, idleWorkers, armyCount, upkeepMult, UpkeepBandLoc(bandIdx));
+            bool upkeepEnabled = _lastTacticalSim != null && _lastTacticalSim.UpkeepEnabled;
+            float upkeepMult = SquadCombatRules.UpkeepMultiplier(supplyUsed, upkeepEnabled);
+            int bandIdx = SquadTechTreeAndCounterRules.UpkeepBandIndexFor(supplyUsed, upkeepEnabled);
+            string bandLabel = upkeepEnabled
+                ? $"{UpkeepBandLoc(bandIdx)} ({SquadTechTreeAndCounterRules.UpkeepBandLabelFor(supplyUsed)})"
+                : UpkeepBandLoc(0);
+            SetResources(minerals, metals, 0, supplyUsed, supplyCap, seconds, idleWorkers, armyCount, upkeepMult, bandLabel);
         }
 
         public void SetResources(int minerals, int metals, int organic, int supplyUsed, int supplyCap, float seconds, int idleWorkers, int armyCount, float upkeepMultiplier, string upkeepBandLabel)
@@ -1727,6 +2346,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lastIdleWorkers = idleWorkers;
             _lastArmyCount = armyCount;
             _lastUpkeepMult = upkeepMultiplier;
+            _lastUpkeepBandLabel = upkeepBandLabel ?? "";
 
             if (_minerals != null) _minerals.text = minerals.ToString();
             if (_metals != null) _metals.text = metals.ToString();
@@ -1740,10 +2360,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_popCapWarnChip != null && _popCapWarnChip.gameObject.activeSelf != popFull)
                 _popCapWarnChip.gameObject.SetActive(popFull);
 
-            // Upkeep badge WC3 (obsidiana + borda verde 100%, ambar 70%, vermelho 40%; texto sempre localizado)
+            // Upkeep badge WC3 (obsidiana + borda verde 100%, ambar 70%, vermelho 40%; honra upkeepBandLabel quando fornecido)
             if (_upkeepTxt != null && _upkeepBg != null)
             {
                 int pct = Mathf.RoundToInt(Mathf.Clamp01(upkeepMultiplier) * 100f);
+                bool upkeepEnabled = _lastTacticalSim != null
+                    ? _lastTacticalSim.UpkeepEnabled
+                    : !(supplyUsed > 50 && upkeepMultiplier >= 0.99f);
                 string iconName;
                 Color bgCol, txtCol, borderCol;
                 int bandIdx;
@@ -1775,7 +2398,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var ol = _upkeepBg.GetComponent<Outline>();
                 if (ol != null) ol.effectColor = borderCol;
                 _upkeepTxt.color = txtCol;
-                _upkeepTxt.text = $"{pct}% {UpkeepBandLoc(bandIdx)}";
+                if (!string.IsNullOrWhiteSpace(upkeepBandLabel))
+                {
+                    _upkeepTxt.text = $"{pct}% {upkeepBandLabel.Trim()}";
+                }
+                else
+                {
+                    string rangeLbl = upkeepEnabled ? $" ({SquadTechTreeAndCounterRules.UpkeepBandLabelFor(supplyUsed)})" : "";
+                    _upkeepTxt.text = $"{pct}% {UpkeepBandLoc(bandIdx)}{rangeLbl}";
+                }
                 if (_upkeepIcon != null)
                 {
                     var uTex = LoadTextureCached(PcIconsRoot + iconName);
@@ -1784,8 +2415,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
             }
 
-            int s = Mathf.FloorToInt(seconds);
-            if (_clock != null) _clock.text = (s / 60).ToString("00") + ":" + (s % 60).ToString("00");
+            int totalSec = Mathf.Max(0, Mathf.FloorToInt(seconds));
+            int hours = totalSec / 3600;
+            int mins = (totalSec % 3600) / 60;
+            int secs = totalSec % 60;
+            if (_clock != null) _clock.text = $"{hours:00}:{mins:00}:{secs:00}";
             if (_idleWorkers != null)
             {
                 _idleWorkers.text = IdleWorkersText(idleWorkers);
@@ -1827,15 +2461,28 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         // ── Command Card 4x3 Paginado + Autocast (clique direito) ────
 
+        private static string BuildCommandSignature(List<SquadCommandButton> cmds)
+        {
+            if (cmds == null || cmds.Count == 0) return "";
+            var sb = new StringBuilder(cmds.Count * 16);
+            for (int i = 0; i < cmds.Count; i++)
+            {
+                var c = cmds[i];
+                if (c == null) { sb.Append('|'); continue; }
+                sb.Append(c.Label ?? "").Append('#').Append(c.Hotkey ?? "").Append('|');
+            }
+            return sb.ToString();
+        }
+
         public void SetCommands(List<SquadCommandButton> cmds)
         {
             _commands = cmds ?? new List<SquadCommandButton>();
-            string firstLabel = _commands.Count > 0 && _commands[0] != null ? (_commands[0].Label ?? "") : "";
-            if (_commands.Count != _lastCmdCount || !string.Equals(firstLabel, _lastCmdFirstLabel, StringComparison.Ordinal))
+            string sig = BuildCommandSignature(_commands);
+            if (_commands.Count != _lastCmdCount || !string.Equals(sig, _lastCmdSignature, StringComparison.Ordinal))
             {
                 _cmdPage = 0;
                 _lastCmdCount = _commands.Count;
-                _lastCmdFirstLabel = firstLabel;
+                _lastCmdSignature = sig;
             }
             RenderCommandPage();
         }
@@ -1923,21 +2570,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                 }
 
-                // Compact corner cost / mana pill
+                // Compact non-overlapping cost / organic / mana pill above LabelScrim
                 if (_cmdCostPill[i] != null && _cmdCostTxt[i] != null)
                 {
-                    string pillText = FormatCompactCostPill(c.CostText, out bool isMana);
+                    string pillText = FormatCompactCostPill(c.CostText, out bool isMana, out bool hasOrganic);
+                    if (string.IsNullOrEmpty(pillText) && !string.IsNullOrEmpty(c.Tooltip))
+                    {
+                        int manaCost = TryExtractManaFromTooltip(c.Tooltip);
+                        if (manaCost > 0)
+                        {
+                            pillText = manaCost + "MP";
+                            isMana = true;
+                        }
+                    }
                     bool showPill = !string.IsNullOrEmpty(pillText);
                     _cmdCostPill[i].SetActive(showPill);
                     if (showPill)
                     {
                         var prt = (RectTransform)_cmdCostPill[i].transform;
-                        float pillW = Mathf.Clamp(pillText.Length * 6.4f + 8f, 22f, showAuto ? 46f : 52f);
-                        prt.anchoredPosition = new Vector2(showAuto ? -22f : -3f, -2f);
-                        prt.sizeDelta = new Vector2(pillW, 15f);
-                        _cmdCostTxt[i].rectTransform.sizeDelta = new Vector2(pillW, 15f);
+                        float pillW = Mathf.Clamp(pillText.Length * 6.2f + 10f, 24f, 74f);
+                        prt.anchoredPosition = new Vector2(-2f, 25f);
+                        prt.sizeDelta = new Vector2(pillW, 14f);
+                        _cmdCostTxt[i].rectTransform.sizeDelta = new Vector2(pillW, 14f);
                         _cmdCostTxt[i].text = pillText;
-                        Color accent = isMana ? new Color(0.42f, 0.86f, 1f) : GoldText;
+                        Color accent = isMana
+                            ? new Color(0.42f, 0.88f, 1f)
+                            : (hasOrganic ? new Color(0.48f, 1f, 0.68f) : GoldText);
                         _cmdCostTxt[i].color = c.Enabled ? accent : new Color(0.65f, 0.52f, 0.48f);
                         var pol = _cmdCostPill[i].GetComponent<Outline>();
                         if (pol != null) pol.effectColor = new Color(accent.r, accent.g, accent.b, c.Enabled ? 0.78f : 0.35f);
@@ -1946,13 +2604,69 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
-        private static string FormatCompactCostPill(string costText, out bool isMana)
+        private static string FormatCompactCostPill(string costText, out bool isMana, out bool hasOrganic)
         {
             isMana = false;
+            hasOrganic = false;
             if (string.IsNullOrWhiteSpace(costText)) return "";
-            string up = costText.Trim().ToUpperInvariant();
-            bool hasManaWord = up.Contains("MANA") || up.Contains("MP") || up.Contains("PM") || up.Contains("法力") || up.Contains("المانا");
-            var nums = new List<string>(3);
+
+            bool hasMin = false, hasMet = false, hasOrg = false, hasSup = false, hasMana = false;
+            int minVal = 0, metVal = 0, orgVal = 0, manaVal = 0;
+
+            var segments = costText.Split(new[] { '|', ';', '\n', '\r', ',' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int si = 0; si < segments.Length; si++)
+            {
+                string seg = segments[si].Trim();
+                if (seg.Length == 0) continue;
+                string up = seg.ToUpperInvariant();
+                if (!TryReadFirstInt(seg, out int num)) continue;
+
+                if (up.Contains("MANA") || up.Contains("MP") || up.Contains("PM") || up.Contains("法力") || up.Contains("المانا"))
+                {
+                    hasMana = true;
+                    manaVal = num;
+                }
+                else if (up.Contains("ORG") || up.Contains("MATÉRIA") || up.Contains("MATERIA") || up.Contains("BIOMASS") || up.Contains("BIO") || up.Contains("有机") || up.Contains("ORGANIQUE") || up.Contains("ORGANISCH") || up.Contains("عضوي"))
+                {
+                    hasOrg = true;
+                    orgVal = num;
+                }
+                else if (up.Contains("SUP") || up.Contains("POP") || up.Contains("补给") || up.Contains("RAVIT") || up.Contains("VERS") || up.Contains("إمداد"))
+                {
+                    hasSup = true;
+                }
+                else if (up.Contains("MET") || up.Contains("METAL") || up.Contains("METAIS") || up.Contains("金属") || up.Contains("MÉTAUX") || up.Contains("معادن"))
+                {
+                    hasMet = true;
+                    metVal = num;
+                }
+                else if (up.Contains("MIN") || up.Contains("CRIST") || up.Contains("CRYST") || up.Contains("矿物") || up.Contains("MINÉR") || up.Contains("بلورات"))
+                {
+                    hasMin = true;
+                    minVal = num;
+                }
+            }
+
+            if (hasMana && !hasMin && !hasMet && !hasOrg)
+            {
+                if (manaVal <= 0) return "";
+                isMana = true;
+                return manaVal + "MP";
+            }
+            if (hasOrg && orgVal > 0)
+            {
+                hasOrganic = true;
+                return (hasMin ? minVal : 0) + "/" + (hasMet ? metVal : 0) + "/" + orgVal;
+            }
+            if (hasMet && metVal > 0)
+                return (hasMin ? minVal : 0) + "/" + metVal;
+            if (hasMin && minVal > 0)
+                return minVal.ToString();
+
+            // Fallback posicional ("100/50/25", "100/50", "50", "50MP")
+            string fullUp = costText.Trim().ToUpperInvariant();
+            bool anyManaWord = fullUp.Contains("MANA") || fullUp.Contains("MP") || fullUp.Contains("PM") || fullUp.Contains("法力") || fullUp.Contains("المانا");
+            var nums = new List<string>(4);
             int curStart = -1;
             for (int i = 0; i <= costText.Length; i++)
             {
@@ -1965,16 +2679,94 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
             }
             if (nums.Count == 0) return "";
-            if (hasManaWord && nums.Count == 1)
+            if (anyManaWord && nums.Count == 1)
             {
                 isMana = true;
                 return nums[0] + "MP";
             }
-            if (nums.Count == 1)
-                return nums[0];
-            if (nums.Count == 2)
+            if (nums.Count >= 3 && !hasSup)
+            {
+                hasOrganic = true;
+                return nums[0] + "/" + nums[1] + "/" + nums[2];
+            }
+            if (nums.Count >= 2)
                 return nums[0] + "/" + nums[1];
-            return nums[0] + "/" + nums[1];
+            return nums[0];
+        }
+
+        private static bool TryReadFirstInt(string text, out int value)
+        {
+            value = 0;
+            int start = -1;
+            for (int i = 0; i <= text.Length; i++)
+            {
+                bool digit = i < text.Length && text[i] >= '0' && text[i] <= '9';
+                if (digit && start < 0) start = i;
+                else if (!digit && start >= 0)
+                    return int.TryParse(text.Substring(start, i - start), out value);
+            }
+            return false;
+        }
+
+        private static bool IsWordLetterOrUnderscore(char c)
+        {
+            return char.IsLetter(c) || c == '_';
+        }
+
+        private static int TryExtractManaFromTooltip(string tooltip)
+        {
+            if (string.IsNullOrEmpty(tooltip)) return 0;
+            string[] lines = tooltip.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+            int checkLines = Math.Min(2, lines.Length);
+            string[] tags = { "MANA", "MP", "PM", "法力", "المانا" };
+            for (int li = 0; li < checkLines; li++)
+            {
+                string up = lines[li].ToUpperInvariant();
+                for (int ti = 0; ti < tags.Length; ti++)
+                {
+                    string tag = tags[ti];
+                    bool enforceWordBoundary = ti <= 2;
+                    int searchFrom = 0;
+                    while (searchFrom <= up.Length - tag.Length)
+                    {
+                        int idx = up.IndexOf(tag, searchFrom, StringComparison.Ordinal);
+                        if (idx < 0) break;
+                        searchFrom = idx + tag.Length;
+
+                        if (enforceWordBoundary)
+                        {
+                            int afterTag = idx + tag.Length;
+                            bool leftBlocked = idx > 0 && IsWordLetterOrUnderscore(up[idx - 1]);
+                            bool rightBlocked = afterTag < up.Length && IsWordLetterOrUnderscore(up[afterTag]);
+                            if (leftBlocked || rightBlocked) continue;
+                        }
+
+                        // Padrao "Mana 50" / "Mana: 50"
+                        int p = idx + tag.Length;
+                        while (p < up.Length && (up[p] == ' ' || up[p] == ':' || up[p] == '=')) p++;
+                        if (p < up.Length && up[p] >= '0' && up[p] <= '9')
+                        {
+                            int end = p;
+                            while (end < up.Length && up[end] >= '0' && up[end] <= '9') end++;
+                            if (int.TryParse(up.Substring(p, end - p), out int afterVal) && afterVal > 0 && afterVal <= 9999)
+                                return afterVal;
+                        }
+
+                        // Padrao "50MP" / "50 Mana" (ignora "+50" ou "-50")
+                        int q = idx - 1;
+                        while (q >= 0 && up[q] == ' ') q--;
+                        if (q >= 0 && up[q] >= '0' && up[q] <= '9')
+                        {
+                            int start = q;
+                            while (start >= 0 && up[start] >= '0' && up[start] <= '9') start--;
+                            if (start >= 0 && (up[start] == '+' || up[start] == '-')) continue;
+                            if (int.TryParse(up.Substring(start + 1, q - start), out int beforeVal) && beforeVal > 0 && beforeVal <= 9999)
+                                return beforeVal;
+                        }
+                    }
+                }
+            }
+            return 0;
         }
 
         private void ApplyCommandCooldownVisual(int slotIdx, SquadCommandButton c)
@@ -2078,9 +2870,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 hc.portrait.color = c.Portrait != null ? (c.Dead ? new Color(0.5f, 0.4f, 0.4f, 0.9f) : Color.white) : new Color(0f, 0f, 0f, 1f);
                 hc.initials.text = c.Portrait != null ? "" : MakeInitials(c.Name);
                 hc.name.text = "F" + (i + 1) + " " + c.Name;
+                hc.name.rectTransform.sizeDelta = new Vector2(showBadge ? 92f : 134f, 22f);
                 hc.level.text = c.Dead ? Mathf.CeilToInt(c.ReviveSeconds) + "s" : c.Level.ToString();
                 hc.level.color = c.Dead ? new Color(1f, 0.45f, 0.45f) : (lvGlow ? GoldText : Color.white);
-                hc.level.gameObject.SetActive(!showBadge || c.Dead);
+                hc.level.rectTransform.anchoredPosition = new Vector2(c.Dead ? 194f : 198f, -4f);
+                hc.level.rectTransform.sizeDelta = new Vector2(c.Dead ? 36f : 32f, 22f);
+                // Nunca ocultar o badge de nivel do heroi mesmo com equipamento equipado, LV+ ou SKL+
+                hc.level.gameObject.SetActive(true);
                 hc.hp.fillAmount = c.Dead ? 0f : c.Hp01;
                 hc.hp.color = Color.Lerp(new Color(1f, 0.25f, 0.2f), new Color(0.3f, 0.95f, 0.4f), c.Hp01);
                 hc.mp.fillAmount = c.Mp01;
@@ -2138,6 +2934,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void ShowSingle(string name, string initials, Texture portrait, float hp01, string hpText, float mp01, float xp01, string stats, List<(string label, float progress)> queue)
         {
+            string key = name ?? "";
+            if (_lastSelectionMode != SelectionMode.Single || !string.Equals(_lastSingleKey, key, StringComparison.Ordinal))
+            {
+                _lastSelectionMode = SelectionMode.Single;
+                _lastSingleKey = key;
+                _lastMultiHash = 0;
+                _cmdPage = 0;
+                _multiPage = 0;
+                RenderCommandPage();
+            }
             _showingNothing = false;
             _singlePanel.gameObject.SetActive(true); _multiPanel.gameObject.SetActive(false);
             _selName.text = name;
@@ -2393,6 +3199,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void ShowMulti(List<(int id, string label, float hp01, bool active)> items)
         {
+            int hash = 17;
+            if (items != null)
+            {
+                unchecked
+                {
+                    hash = hash * 31 + items.Count;
+                    for (int i = 0; i < items.Count; i++)
+                        hash = hash * 31 + items[i].id;
+                }
+            }
+            if (_lastSelectionMode != SelectionMode.Multi || hash != _lastMultiHash)
+            {
+                _lastSelectionMode = SelectionMode.Multi;
+                _lastMultiHash = hash;
+                _lastSingleKey = "";
+                _cmdPage = 0;
+                _multiPage = 0;
+                RenderCommandPage();
+            }
             _showingNothing = false;
             _singlePanel.gameObject.SetActive(false); _multiPanel.gameObject.SetActive(true);
             _multiAllItems.Clear();
@@ -2468,6 +3293,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void ShowNothing()
         {
+            bool changed = _lastSelectionMode != SelectionMode.None;
             ClearSelectionBadges();
             string armyKey = _lastActiveHeroCount >= 4 ? "[Z]" : "[F4]/[Z]";
             ShowSingle(
@@ -2485,6 +3311,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     $"Rechtsklick: bewegen/angreifen/sammeln. {armyKey} Armee  [.] Untätig  [B] Bauen  [U] Verbes.\n[T] Klassen  [N] Monster/Schiffe  [K] Tech-Baum  [I] Archon  [L] Bestiarium  [O] Orbital",
                     $"نقر يمين: تحرك/هجوم/جمع. {armyKey} الجيش  [.] خامل  [B] بناء  [U] ترقيات\n[T] فئات  [N] وحوش/سفن  [K] شجرة التقنية  [I] أركون  [L] سجل الوحوش  [O] مداري"),
                 null);
+            _lastSelectionMode = SelectionMode.None;
+            _lastSingleKey = "";
+            _lastMultiHash = 0;
+            if (changed)
+            {
+                _cmdPage = 0;
+                _multiPage = 0;
+                RenderCommandPage();
+            }
             _showingNothing = true;
             _selHpFill.transform.parent.gameObject.SetActive(false);
         }
@@ -2601,6 +3436,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void ShowModalThemed(string title, string body, string bgResourcePath, string frameResourcePath, params (string label, Action onClick)[] buttons)
         {
+            if (_musicPopup != null && _musicPopup.gameObject.activeSelf)
+                _musicPopup.gameObject.SetActive(false);
             _modal.gameObject.SetActive(true);
             _modalTitle.text = title ?? "";
             _modalBody.text = body ?? "";
@@ -2699,12 +3536,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void RefreshEconomyTelemetry()
         {
             if (_lastTacticalSim == null || (_mineralsRate == null && _metalsRate == null && _organicRate == null)) return;
-            var econ = SquadTechTreeAndCounterRules.BuildEconomySnapshot(_lastTacticalSim, _lastTacticalHuman);
+            var econ = SquadTechTreeAndCounterRules.ComputeEconomy(_lastTacticalSim, _lastTacticalHuman);
             if (econ == null) return;
+            _lastEconSnap = econ;
             if (_mineralsRate != null) _mineralsRate.text = $"+{econ.MineralsPerMin}/m";
             if (_metalsRate != null) _metalsRate.text = $"+{econ.MetalsPerMin}/m";
-            if (_organicRate != null) _organicRate.text = $"+{econ.OrganicPerMin}/m";
+            if (_organicRate != null)
+            {
+                _organicRate.text = econ.ActiveOrganicMiners > 0
+                    ? $"+{econ.OrganicPerMin}/m ({econ.ActiveOrganicMiners})"
+                    : $"+{econ.OrganicPerMin}/m";
+            }
+            if (_hasResourcesState && _upkeepTxt != null)
+            {
+                int pct = Mathf.RoundToInt(Mathf.Clamp01(econ.UpkeepMultiplier) * 100f);
+                bool keepCallerLabel = !string.IsNullOrWhiteSpace(_lastUpkeepBandLabel) && econ.SupplyUsed == _lastSupplyUsed;
+                if (keepCallerLabel)
+                    _upkeepTxt.text = $"{pct}% {_lastUpkeepBandLabel.Trim()}";
+                else
+                {
+                    string rangeLbl = econ.UpkeepEnabled ? $" ({econ.UpkeepBandLabel})" : "";
+                    _upkeepTxt.text = $"{pct}% {UpkeepBandLoc(econ.UpkeepBandIndex)}{rangeLbl}";
+                }
+            }
         }
+
+        private bool _lastCompactTutActive;
 
         public bool IsPointerOverHud(Vector2 screen)
         {
@@ -2739,6 +3596,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             EnsureTerraNovaOverlayCache(dt);
+
+            if (_lastLayoutW > 100f && _lastLayoutW < CompactLayoutBreakpoint)
+            {
+                bool curTutActive = _cachedTnTutorialCardRt != null && _cachedTnTutorialCardRt.gameObject.activeInHierarchy;
+                if (curTutActive != _lastCompactTutActive)
+                {
+                    _lastCompactTutActive = curTutActive;
+                    ApplyResponsiveLayout(_lastLayoutW, _lastLayoutH);
+                }
+            }
+
+            if (OnSpeedChanged == null && SquadBattleController.Active != null && SquadBattleController.Active.Session != null)
+            {
+                float ts = SquadBattleController.Active.Session.TimeScale;
+                if (Mathf.Abs(ts - _currentGameSpeed) > 0.01f)
+                    SetMatchClockControls(ts, _isGamePaused);
+            }
 
             // Telemetria +/min atualizada a cada 0.5s (sem alocar por frame)
             _economyRefreshTimer -= dt;
@@ -2788,7 +3662,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ApplyCommandCooldownVisual(i, c);
             }
 
-            // Dica sob o mouse (Command Card, Fila Local Queue0..4 e _selStats completo quando truncado!)
+            // Dica sob o mouse (Command Card, Fila Local Queue0..4, TopBar Organic/Upkeep/Speed/Pause/Music, _selStats truncado)
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null) return;
             var mp = mouse.position.ReadValue();
@@ -2838,6 +3712,77 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 RectTransformUtility.RectangleContainsScreenPoint(_selStats.rectTransform, mp, null))
             {
                 tip = _selStatsFullText;
+            }
+
+            if (tip == null && _organicHoverRect != null && _organicHoverRect.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint(_organicHoverRect, mp, null))
+            {
+                if (_lastEconSnap != null)
+                {
+                    tip = LocOr7(
+                        "hud.org_tip",
+                        $"<b>Organic Matter</b>\nStored: {_lastEconSnap.OrganicStored}   Rate: +{_lastEconSnap.OrganicPerMin}/min\nMiners: {_lastEconSnap.ActiveOrganicMiners}   Living troops: {_lastEconSnap.OrganicLivingTroopCount} ({_lastEconSnap.OrganicLivingTroopCost} org)\nQueued organic cost: {_lastEconSnap.OrganicQueuedCost}",
+                        $"<b>Matéria Orgânica</b>\nEstoque: {_lastEconSnap.OrganicStored}   Taxa: +{_lastEconSnap.OrganicPerMin}/min\nColetores: {_lastEconSnap.ActiveOrganicMiners}   Tropas vivas: {_lastEconSnap.OrganicLivingTroopCount} ({_lastEconSnap.OrganicLivingTroopCost} org)\nCusto orgânico em fila: {_lastEconSnap.OrganicQueuedCost}",
+                        $"<b>Matéria Orgânica</b>\nEstoque: {_lastEconSnap.OrganicStored}   Taxa: +{_lastEconSnap.OrganicPerMin}/min\nColetores: {_lastEconSnap.ActiveOrganicMiners}   Tropas vivas: {_lastEconSnap.OrganicLivingTroopCount} ({_lastEconSnap.OrganicLivingTroopCost} org)\nCusto orgânico em fila: {_lastEconSnap.OrganicQueuedCost}",
+                        $"<b>有机质</b>\n库存: {_lastEconSnap.OrganicStored}   速率: +{_lastEconSnap.OrganicPerMin}/分钟\n采集者: {_lastEconSnap.ActiveOrganicMiners}   存活部队: {_lastEconSnap.OrganicLivingTroopCount} ({_lastEconSnap.OrganicLivingTroopCost})\n队列有机消耗: {_lastEconSnap.OrganicQueuedCost}",
+                        $"<b>Matière Organique</b>\nStock : {_lastEconSnap.OrganicStored}   Taux : +{_lastEconSnap.OrganicPerMin}/min\nRécolteurs : {_lastEconSnap.ActiveOrganicMiners}   Troupes vivantes : {_lastEconSnap.OrganicLivingTroopCount} ({_lastEconSnap.OrganicLivingTroopCost})\nEn file : {_lastEconSnap.OrganicQueuedCost}",
+                        $"<b>Organische Materie</b>\nVorrat: {_lastEconSnap.OrganicStored}   Rate: +{_lastEconSnap.OrganicPerMin}/min\nSammler: {_lastEconSnap.ActiveOrganicMiners}   Lebende Truppen: {_lastEconSnap.OrganicLivingTroopCount} ({_lastEconSnap.OrganicLivingTroopCost})\nIn Warteschlange: {_lastEconSnap.OrganicQueuedCost}",
+                        $"<b>المادة العضوية</b>\nالمخزون: {_lastEconSnap.OrganicStored}   المعدل: +{_lastEconSnap.OrganicPerMin}/د\nالجامعون: {_lastEconSnap.ActiveOrganicMiners}   القوات الحية: {_lastEconSnap.OrganicLivingTroopCount} ({_lastEconSnap.OrganicLivingTroopCost})\nفي القائمة: {_lastEconSnap.OrganicQueuedCost}");
+                }
+            }
+
+            if (tip == null && _upkeepPanel != null && _upkeepPanel.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint(_upkeepPanel, mp, null))
+            {
+                if (_lastEconSnap != null)
+                {
+                    int pct = Mathf.RoundToInt(Mathf.Clamp01(_lastEconSnap.UpkeepMultiplier) * 100f);
+                    string state = _lastEconSnap.UpkeepEnabled ? "ON" : "OFF";
+                    tip = $"<b>Upkeep ({state})</b>: {pct}% [{_lastEconSnap.UpkeepBandLabel}]\n" +
+                          $"+{_lastEconSnap.MineralsPerMin}/m Min  |  +{_lastEconSnap.MetalsPerMin}/m Met  |  +{_lastEconSnap.OrganicPerMin}/m Org\n" +
+                          $"Miners: {_lastEconSnap.ActiveMiners}  |  Idle: {_lastEconSnap.IdleWorkers}";
+                }
+            }
+
+            if (tip == null && _speedBtn != null && _speedBtn.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_speedBtn.transform, mp, null))
+            {
+                tip = LocOr7("hud.speed_tip",
+                    $"<b>Match Speed ({_currentGameSpeed:0.#}x)</b>\nClick to cycle: 1x / 1.5x / 2x",
+                    $"<b>Velocidade ({_currentGameSpeed:0.#}x)</b>\nClique para alternar: 1x / 1.5x / 2x",
+                    $"<b>Velocidade ({_currentGameSpeed:0.#}x)</b>\nClique para alternar: 1x / 1.5x / 2x",
+                    $"<b>游戏速度 ({_currentGameSpeed:0.#}x)</b>\n点击切换: 1x / 1.5x / 2x",
+                    $"<b>Vitesse ({_currentGameSpeed:0.#}x)</b>\nCliquer pour changer : 1x / 1.5x / 2x",
+                    $"<b>Spieltempo ({_currentGameSpeed:0.#}x)</b>\nKlicken zum Wechseln: 1x / 1.5x / 2x",
+                    $"<b>سرعة المباراة ({_currentGameSpeed:0.#}x)</b>\nانقر للتبديل: 1x / 1.5x / 2x");
+            }
+
+            if (tip == null && _pauseBtn != null && _pauseBtn.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_pauseBtn.transform, mp, null))
+            {
+                tip = _isGamePaused
+                    ? LocOr7("hud.resume_tip", "<b>Paused</b>\nClick to resume.", "<b>Pausado</b>\nClique para retomar.", "<b>Pausado</b>\nClique para retomar.", "<b>已暂停</b>\n点击继续。", "<b>En pause</b>\nCliquer pour reprendre.", "<b>Pausiert</b>\nKlicken zum Fortsetzen.", "<b>متوقف</b>\nانقر للمتابعة.")
+                    : LocOr7("hud.pause_tip", "<b>Pause</b>\nClick to pause match.", "<b>Pausar</b>\nClique para pausar a partida.", "<b>Pausar</b>\nClique para pausar a partida.", "<b>暂停</b>\n点击暂停比赛。", "<b>Pause</b>\nCliquer pour mettre en pause.", "<b>Pause</b>\nKlicken zum Pausieren.", "<b>إيقاف مؤقت</b>\nانقر لإيقاف المباراة.");
+            }
+
+            if (tip == null && _musicBtn != null && _musicBtn.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_musicBtn.transform, mp, null))
+            {
+                int pct = Mathf.RoundToInt(Mathf.Clamp01(GameSettingsManager.MusicVolume) * 100f);
+                tip = $"<b>{MusicLabelText()}</b>: {pct}%";
+            }
+
+            if (tip == null && _globalQueueOverflowPill != null && _globalQueueOverflowPill.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_globalQueueOverflowPill.transform, mp, null))
+            {
+                tip = LocOr7("hud.gq_scroll_tip",
+                    $"<b>Global Queue ({_globalQueueItems.Count})</b>\nScroll to view all orders. Right-click to cancel.",
+                    $"<b>Fila Global ({_globalQueueItems.Count})</b>\nRole para ver todas as ordens. Dir. cancela.",
+                    $"<b>Fila Global ({_globalQueueItems.Count})</b>\nRole para ver todas as ordens. Dir. cancela.",
+                    $"<b>全局队列 ({_globalQueueItems.Count})</b>\n滚动查看全部命令。右键取消。",
+                    $"<b>File Globale ({_globalQueueItems.Count})</b>\nDéfilez pour tout voir. Clic droit annule.",
+                    $"<b>Glob. Schlange ({_globalQueueItems.Count})</b>\nScrollen für alle Befehle. Rechtsklick abbricht.",
+                    $"<b>قائمة الإنتاج ({_globalQueueItems.Count})</b>\nمرر لعرض الكل. نقر يمين للإلغاء.");
             }
 
             bool showTip = tip != null;

@@ -32,7 +32,10 @@ namespace PlanetDiscover.Presentation.Audio
         EclipsePerpetuo = 19,
         MarDeNevoa = 20,
         CoracaoAnu = 21,
-        PortoLivreAnu = 22
+        PortoLivreAnu = 22,
+        PlanetaryConquest = 23,
+        ArchonBase = 24,
+        SecretPlanets = 25
     }
 
     public enum BgmRadioCategory
@@ -95,6 +98,8 @@ namespace PlanetDiscover.Presentation.Audio
 
         private const int SampleRate = 22050;
         private const float CrossfadeSeconds = 1.25f;
+        private const string PlanetaryConquestSceneName = "Scene_PlanetaryConquest";
+        private const string SquadBattleRuntimeScenePrefix = "SquadBattle_Runtime";
 
         private readonly struct RadioTrackDef
         {
@@ -199,7 +204,10 @@ namespace PlanetDiscover.Presentation.Audio
             { GameBgmTrack.EclipsePerpetuo, new[] { "bgm_dream_world", "bgm_no_zero" } },
             { GameBgmTrack.MarDeNevoa,      new[] { "bgm_space_combat_v4", "bgm_tension_dungeon_v3" } },
             { GameBgmTrack.CoracaoAnu,      new[] { "bgm_boss_battle_v1", "bgm_boss_battle_v3" } },
-            { GameBgmTrack.PortoLivreAnu,   new[] { "bgm_aurea_nexo", "bgm_mothership" } }
+            { GameBgmTrack.PortoLivreAnu,   new[] { "bgm_aurea_nexo", "bgm_mothership" } },
+            { GameBgmTrack.PlanetaryConquest, new[] { "bgm_tactical_combat", "bgm_space_combat_v4", "bgm_space_combat_v5" } },
+            { GameBgmTrack.ArchonBase,        new[] { "bgm_tension_dungeon_v3", "bgm_ferrum_ix" } },
+            { GameBgmTrack.SecretPlanets,     new[] { "bgm_dream_world", "bgm_miragem_vidro" } }
         };
 
         private readonly Dictionary<GameBgmTrack, List<string>> _zoneShuffleBags = new Dictionary<GameBgmTrack, List<string>>();
@@ -236,6 +244,8 @@ namespace PlanetDiscover.Presentation.Audio
         private bool _rtsBgmSuspended;
         private bool _playerPaused;
         private bool _shuffleEnabled;
+        private float _lastObservedMusicVolume = -1f;
+        private bool _lastObservedMusicMuted;
         private readonly Dictionary<GameBgmTrack, AudioClip> _bgmCache = new Dictionary<GameBgmTrack, AudioClip>();
         private readonly Dictionary<string, AudioClip> _bgmStemCache = new Dictionary<string, AudioClip>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<GameSfxKind, AudioClip> _sfxCache = new Dictionary<GameSfxKind, AudioClip>();
@@ -257,10 +267,29 @@ namespace PlanetDiscover.Presentation.Audio
         private bool IsAnyBgmSuspended => _bgmSuspended || _rtsBgmSuspended;
         public bool IsBgmSuspended => IsAnyBgmSuspended;
         public bool IsRtsBgmSuspended => _rtsBgmSuspended;
-        public bool HasActiveAudioOrVideoBgm => CurrentBgm != GameBgmTrack.None && !IsAnyBgmSuspended && !_playerPaused && GameSettingsManager.MusicVolume > 0.001f;
+        public float MusicVolume
+        {
+            get
+            {
+                GameSettingsManager.EnsureLoaded();
+                float v = GameSettingsManager.MusicVolume;
+                return float.IsNaN(v) ? 0f : Mathf.Clamp01(v);
+            }
+        }
+        public bool IsMusicMuted => MusicVolume <= 0.001f;
+        public bool HasActiveAudioOrVideoBgm => CurrentBgm != GameBgmTrack.None && !IsAnyBgmSuspended && !_playerPaused && MusicVolume > 0.001f;
         public AudioSource ActiveBgmSource => _playingVideoBgm ? _bgmVideoAudioSource : (_usingSourceA ? _bgmSourceA : _bgmSourceB);
 
         public event Action OnTrackChanged;
+        public event Action<float> OnMusicVolumeChanged;
+
+        public void SetMusicVolume(float normalizedVolume)
+        {
+            EnsureInitialized();
+            float clamped = float.IsNaN(normalizedVolume) ? 0f : Mathf.Clamp01(normalizedVolume);
+            GameSettingsManager.SetMusicVolume(clamped);
+            SyncVolumes();
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void BootstrapGlobal()
@@ -404,6 +433,7 @@ namespace PlanetDiscover.Presentation.Audio
             if (!_sceneHooked)
             {
                 SceneManager.sceneLoaded += OnSceneLoaded;
+                SceneManager.sceneUnloaded += OnSceneUnloaded;
                 _sceneHooked = true;
             }
             SyncVolumes();
@@ -411,10 +441,44 @@ namespace PlanetDiscover.Presentation.Audio
             IsInitialized = true;
         }
 
+        private static bool IsRtsSceneName(string sceneName)
+        {
+            if (string.IsNullOrEmpty(sceneName)) return false;
+            return string.Equals(sceneName, PlanetaryConquestSceneName, StringComparison.OrdinalIgnoreCase)
+                || sceneName.StartsWith(SquadBattleRuntimeScenePrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsAnyRtsSceneLoaded(Scene? excludedScene = null)
+        {
+            int count = SceneManager.sceneCount;
+            for (int i = 0; i < count; i++)
+            {
+                Scene s = SceneManager.GetSceneAt(i);
+                if (excludedScene.HasValue && s == excludedScene.Value)
+                    continue;
+                if (s.IsValid() && s.isLoaded && IsRtsSceneName(s.name))
+                    return true;
+            }
+            return false;
+        }
+
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             EnsureAudioListener();
+            // SquadBattleLauncher suspends BGM before loading Scene_PlanetaryConquest additively;
+            // only clear _rtsBgmSuspended when entering a non-RTS scene without any active RTS scene remaining.
+            if (_rtsBgmSuspended && !IsRtsSceneName(scene.name))
+            {
+                if (mode == LoadSceneMode.Single || !IsAnyRtsSceneLoaded())
+                    SetRtsBgmSuspended(false);
+            }
             SyncVolumes();
+        }
+
+        private void OnSceneUnloaded(Scene scene)
+        {
+            if (_rtsBgmSuspended && IsRtsSceneName(scene.name) && !IsAnyRtsSceneLoaded(scene))
+                SetRtsBgmSuspended(false);
         }
 
         private void OnDestroy()
@@ -423,6 +487,7 @@ namespace PlanetDiscover.Presentation.Audio
             if (_sceneHooked)
             {
                 SceneManager.sceneLoaded -= OnSceneLoaded;
+                SceneManager.sceneUnloaded -= OnSceneUnloaded;
                 _sceneHooked = false;
             }
             if (_bgmVideoPlayer != null)
@@ -682,7 +747,10 @@ namespace PlanetDiscover.Presentation.Audio
 
         public void SyncVolumes()
         {
-            float mVol = (IsAnyBgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
+            float rawMusicVol = GameSettingsManager.MusicVolume;
+            rawMusicVol = float.IsNaN(rawMusicVol) ? 0f : Mathf.Clamp01(rawMusicVol);
+            bool musicMuted = rawMusicVol <= 0.001f;
+            float mVol = (IsAnyBgmSuspended || _playerPaused) ? 0f : rawMusicVol;
             float sVol = GameSettingsManager.SfxVolume;
             if (_sfxSource != null) _sfxSource.volume = sVol;
 
@@ -726,6 +794,18 @@ namespace PlanetDiscover.Presentation.Audio
             if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.volume = mVol * _gainVideo;
             if (_bgmSourceA != null) _bgmSourceA.volume = mVol * _gainA;
             if (_bgmSourceB != null) _bgmSourceB.volume = mVol * _gainB;
+
+            bool hadPrevious = _lastObservedMusicVolume >= 0f;
+            bool volumeChanged = !hadPrevious
+                || Mathf.Abs(rawMusicVol - _lastObservedMusicVolume) > 0.0005f
+                || musicMuted != _lastObservedMusicMuted;
+            if (volumeChanged)
+            {
+                _lastObservedMusicVolume = rawMusicVol;
+                _lastObservedMusicMuted = musicMuted;
+                if (hadPrevious)
+                    OnMusicVolumeChanged?.Invoke(rawMusicVol);
+            }
         }
 
         public void ToggleShuffle()
@@ -1293,7 +1373,7 @@ namespace PlanetDiscover.Presentation.Audio
                 _fadeStartGainVideo = 1f;
                 if (_bgmSourceA != null) { _bgmSourceA.volume = 0f; _bgmSourceA.Stop(); }
                 if (_bgmSourceB != null) { _bgmSourceB.volume = 0f; _bgmSourceB.Stop(); }
-                _bgmVideoAudioSource.volume = (IsAnyBgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
+                _bgmVideoAudioSource.volume = (IsAnyBgmSuspended || _playerPaused) ? 0f : MusicVolume;
             }
             else
             {
@@ -1429,6 +1509,9 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.MarDeNevoa: return "bgm_space_combat_v4";
                 case GameBgmTrack.CoracaoAnu: return "bgm_boss_battle_v1";
                 case GameBgmTrack.PortoLivreAnu: return "bgm_aurea_nexo";
+                case GameBgmTrack.PlanetaryConquest: return "bgm_tactical_combat";
+                case GameBgmTrack.ArchonBase: return "bgm_tension_dungeon_v3";
+                case GameBgmTrack.SecretPlanets: return "bgm_dream_world";
                 default: return string.Empty;
             }
         }
@@ -1512,6 +1595,9 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.MarDeNevoa: return "Tempestade de Névoa Ômega";
                 case GameBgmTrack.CoracaoAnu: return "Coração Estilhaçado de ANU";
                 case GameBgmTrack.PortoLivreAnu: return "Alvorada do Porto Livre";
+                case GameBgmTrack.PlanetaryConquest: return "Conquista Planetária";
+                case GameBgmTrack.ArchonBase: return "Fortaleza Imperial Arconde";
+                case GameBgmTrack.SecretPlanets: return "Santuário dos Planetas Secretos";
                 default: return "Silêncio Cósmico";
             }
         }
@@ -1542,6 +1628,9 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.MarDeNevoa: return "Fase 9 · Mar de Névoa Ômega";
                 case GameBgmTrack.CoracaoAnu: return "Fase 10 · Coração de ANU";
                 case GameBgmTrack.PortoLivreAnu: return "Epílogo · Porto Livre de ANU";
+                case GameBgmTrack.PlanetaryConquest: return "Conquista Planetária · RTS";
+                case GameBgmTrack.ArchonBase: return "Fortaleza Imperial Arconde";
+                case GameBgmTrack.SecretPlanets: return "Planetas Secretos · Santuários";
                 default: return string.Empty;
             }
         }
@@ -1574,6 +1663,9 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.MarDeNevoa: return GameBgmTrack.SpaceCombat;
                 case GameBgmTrack.CoracaoAnu: return GameBgmTrack.BossBattle;
                 case GameBgmTrack.PortoLivreAnu: return GameBgmTrack.AureaNexo;
+                case GameBgmTrack.PlanetaryConquest: return GameBgmTrack.TacticalCombat;
+                case GameBgmTrack.ArchonBase: return GameBgmTrack.DarkCavernAbyss;
+                case GameBgmTrack.SecretPlanets: return GameBgmTrack.DreamWorld;
                 default: return GameBgmTrack.None;
             }
         }
@@ -1885,6 +1977,7 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.DarkCavernAbyss:
                 case GameBgmTrack.FerrumIX:
                 case GameBgmTrack.NoZero:
+                case GameBgmTrack.ArchonBase:
                     rootHz = 73.42f; // D2 sombrio abissal
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.888f }; // Dm + b6 tenso
                     pulseHz = 0.5f;
@@ -1901,6 +1994,7 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.TacticalCombat:
                 case GameBgmTrack.SpaceCombat:
                 case GameBgmTrack.MarDeNevoa:
+                case GameBgmTrack.PlanetaryConquest:
                     rootHz = 130.81f; // C3 tático
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.782f };
                     pulseHz = 2.0f;
@@ -1942,6 +2036,7 @@ namespace PlanetDiscover.Presentation.Audio
                     break;
                 case GameBgmTrack.DreamWorld:
                 case GameBgmTrack.EclipsePerpetuo:
+                case GameBgmTrack.SecretPlanets:
                     rootHz = 92.50f; // F#2 onírico etéreo (Mundo dos Sonhos / Eclipse Perpétuo)
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.782f, 2.245f }; // F#m9 flutuante
                     pulseHz = 0.25f;
