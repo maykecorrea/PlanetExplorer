@@ -2,7 +2,8 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
 {
     Properties
     {
-        _NoiseTex ("Plasma Turbulence Noise", 2D) = "white" {}
+        _NoiseTex ("Plasma Turbulence Pack (R=fBM G=Streak B=Fine)", 2D) = "white" {}
+        _FlowTex ("Curl Flow Map (RG)", 2D) = "gray" {}
         [HDR] _CoreColor ("Ion Core HDR", Color) = (0.32, 1.58, 3.05, 1.0)
         [HDR] _OuterColor ("Primary Ion Plasma HDR", Color) = (0.05, 0.78, 2.42, 1.0)
         [HDR] _WakeColor ("Deep Sapphire Wake HDR", Color) = (0.02, 0.22, 1.28, 1.0)
@@ -17,6 +18,13 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
         _Alpha ("Global Alpha", Range(0.0, 1.5)) = 0.85
         _RecessDepth ("Cavity Parallax Depth", Range(0.0, 0.85)) = 0.42
         _Seed ("Per-Nozzle Phase Seed", Float) = 0.0
+        _HasNoiseTex ("Has Real Noise Pack (0/1)", Float) = 1.0
+        _Throttle ("Throttle (0..2)", Range(0.0, 2.0)) = 1.0
+        _BoostBlend ("Afterburner Boost Blend", Range(0.0, 1.0)) = 0.0
+        _DepthFadeDistance ("Nozzle Depth Fade (m)", Range(0.02, 2.5)) = 0.18
+        _ToneMapRollOff ("ACES Soft Clip (0=HDR, 1=LDR Stage)", Range(0.0, 1.0)) = 0.0
+        _RefractEnabled ("Heat Refraction Enabled (0/1)", Float) = 0.0
+        _RefractStrength ("Heat Refraction Strength", Range(0.0, 0.025)) = 0.005
         [HideInInspector] _SrcBlend ("Src Blend", Float) = 5.0
         [HideInInspector] _DstBlend ("Dst Blend", Float) = 1.0
     }
@@ -43,9 +51,11 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 3.0
+            #pragma target 3.5
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 
             struct Attributes
             {
@@ -62,14 +72,19 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 float3 viewDirWS   : TEXCOORD1;
                 float2 uv          : TEXCOORD2;
                 float3 positionWS  : TEXCOORD3;
+                float4 screenPos   : TEXCOORD4;
+                float  eyeDepth    : TEXCOORD5;
                 half4  color       : COLOR;
             };
 
             TEXTURE2D(_NoiseTex);
             SAMPLER(sampler_NoiseTex);
+            TEXTURE2D(_FlowTex);
+            SAMPLER(sampler_FlowTex);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _NoiseTex_ST;
+                float4 _FlowTex_ST;
                 half4  _CoreColor;
                 half4  _OuterColor;
                 half4  _WakeColor;
@@ -84,127 +99,228 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 half   _Alpha;
                 float  _RecessDepth;
                 float  _Seed;
+                half   _HasNoiseTex;
+                half   _Throttle;
+                half   _BoostBlend;
+                float  _DepthFadeDistance;
+                half   _ToneMapRollOff;
+                half   _RefractEnabled;
+                float  _RefractStrength;
+                float  _SrcBlend;
+                float  _DstBlend;
             CBUFFER_END
+
+            half3 ApplyAcesSoftClip(half3 hdr, half strength)
+            {
+                float3 x = max((float3)hdr, float3(0.0, 0.0, 0.0));
+                float3 mapped = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+                return (half3)lerp(x, saturate(mapped), saturate((float)strength));
+            }
+
+            float3 SafeNormalize(float3 vec, float3 fallbackDir)
+            {
+                float lenSq = dot(vec, vec);
+                return (lenSq > 1e-8) ? (vec * rsqrt(lenSq)) : fallbackDir;
+            }
+
+            half ComputeDepthFade(float4 screenPos, float eyeDepth, float fadeDist, out float sceneDiff)
+            {
+                sceneDiff = 999.0;
+                if (max(_ScaledScreenParams.x, 1.0) <= 8.0)
+                    return 1.0h;
+
+                float2 screenUV = clamp(screenPos.xy / max(0.0001, screenPos.w), 0.001, 0.999);
+                float rawDepth = SampleSceneDepth(screenUV);
+                if (rawDepth > 0.0 && rawDepth < 1.0)
+                {
+                    float sceneEye = LinearEyeDepth(rawDepth, _ZBufferParams);
+                    sceneDiff = sceneEye - eyeDepth;
+                    return (half)saturate(sceneDiff / max(0.02, fadeDist));
+                }
+                return 1.0h;
+            }
 
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
                 float3 posOS = IN.positionOS.xyz;
                 float t = _Time.y + _Seed;
+                float throtScale = 0.70 + 0.30 * saturate((float)_Throttle) + 0.45 * saturate((float)_BoostBlend);
 
-                // Malha da pluma se estende ao longo de -Z (radial em X e Y — corrigido flutter radial!)
+                // Plume mesh extends along -Z (radial in X and Y).
                 if (_LayerMode > 0.5 && _LayerMode < 1.5)
                 {
                     float axial = saturate(IN.uv.y);
                     float isJet = (_FlameStyle < 1.5 || _FlameStyle > 3.5) ? 1.0 : 0.65;
-                    float amp = (0.036 + 0.022 * sin(t * 14.5)) * isJet;
-                    float flutter = (sin(t * 42.0 + axial * 17.0) * amp
-                                   + sin(t * 73.0 - axial * 25.0) * (amp * 0.48)) * axial;
+                    float amp = (0.032 + 0.020 * sin(t * 14.5)) * isJet * throtScale;
+                    float flutter = (sin(t * (42.0 + (float)_BoostBlend * 18.0) + axial * 17.0) * amp
+                                   + sin(t * (73.0 + (float)_BoostBlend * 28.0) - axial * 25.0) * (amp * 0.48)) * axial;
                     posOS.x *= (1.0 + flutter);
                     posOS.y *= (1.0 + flutter);
                 }
                 else if (_LayerMode >= 1.5)
                 {
                     float axial = saturate(IN.uv.y);
-                    float shimmer = sin(t * 13.0 + axial * 11.0) * 0.048 * axial
-                                  + cos(t * 21.5 - axial * 18.0) * 0.024 * axial;
+                    float shimmer = (sin(t * 13.0 + axial * 11.0) * 0.044
+                                   + cos(t * 21.5 - axial * 18.0) * 0.022) * axial * throtScale;
                     posOS.x *= (1.0 + shimmer);
                     posOS.y *= (1.0 + shimmer);
                 }
 
                 float3 posWS = TransformObjectToWorld(posOS);
-                OUT.positionHCS = TransformWorldToHClip(posWS);
+                float4 posHCS = TransformWorldToHClip(posWS);
+                OUT.positionHCS = posHCS;
                 OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
                 OUT.uv = IN.uv;
                 OUT.positionWS = posWS;
+                OUT.screenPos = ComputeScreenPos(posHCS);
+                OUT.eyeDepth = -TransformWorldToView(posWS).z;
                 OUT.color = IN.color;
                 return OUT;
             }
 
             half4 fragTurbineIris(Varyings IN, float t)
             {
-                // Recessed jet ion cavity with view-dependent 3D parallax, dark metallic vane gaps, and feathered rim.
+                // Dual-stage recessed carbon-titanium nozzle cavity with smooth feathered rim (zero hard discard aliasing).
                 float2 p = IN.uv * 2.0 - 1.0;
                 float rOuter = length(p);
-                if (rOuter > 1.0) discard;
 
-                // Parallax ray projection into the nozzle cavity (+Z is deeper inside the bell, away from viewer at -Z).
-                // Surface sits at z=0 with unit view vector vOS pointing to eye (normally vOS.z < 0),
-                // so projecting along -vOS to z=+depth gives pInner = p - (vOS.xy / abs(vOS.z)) * depth.
-                // Project onto orthonormalized object axes so TurbineIrisDisc's non-uniform (r, r, 1) scale cannot distort parallax.
-                float3 rawVWS = GetWorldSpaceViewDir(IN.positionWS);
-                float3 vWS = rawVWS * rsqrt(max(dot(rawVWS, rawVWS), 1e-8));
+                // Project onto orthonormalized object axes so non-uniform (r, r, 1) disc scale cannot distort parallax.
+                float3 vWS = SafeNormalize(GetWorldSpaceViewDir(IN.positionWS), float3(0.0, 0.0, -1.0));
                 float3 axisX = TransformObjectToWorldDir(float3(1.0, 0.0, 0.0), true);
                 float3 axisY = TransformObjectToWorldDir(float3(0.0, 1.0, 0.0), true);
                 float3 axisZ = TransformObjectToWorldDir(float3(0.0, 0.0, 1.0), true);
                 float3 vOS = float3(dot(vWS, axisX), dot(vWS, axisY), dot(vWS, axisZ));
                 float vz = max(0.32, abs(vOS.z));
-                float2 pInner = p - clamp(vOS.xy / vz, -0.85, 0.85) * (_RecessDepth * 0.48);
+                float2 parallaxRay = clamp(vOS.xy / vz, -0.85, 0.85);
+                float2 pInner = p - parallaxRay * (_RecessDepth * 0.52);
+                float2 pDeep = p - parallaxRay * (_RecessDepth * 0.88);
                 float r = length(pInner);
+                float rDeep = length(pDeep);
 
                 float ang = (dot(pInner, pInner) > 1e-8) ? atan2(pInner.y, pInner.x) : 0.0;
-                float ang01 = ang * 0.15915494; // 1 / (2*PI) * integer wraps preserves atan2 seam continuity
-                float breath = 0.88 + 0.08 * sin(t * 9.5) + 0.05 * sin(t * 23.0 + 1.1);
+                float ang01 = ang * 0.15915494;
+                float angDeep = (dot(pDeep, pDeep) > 1e-8) ? atan2(pDeep.y, pDeep.x) : 0.0;
 
-                // Compressor rotor blades + counter-stator vanes with dark metallic gaps between lit blades
+                float throtF = max(0.0, (float)_Throttle);
+                float boostF = saturate((float)_BoostBlend);
+                float spinRate = _SpinSpeed * (0.85 + 0.42 * min(throtF, 2.0) + 0.65 * boostF);
+                float breath = 0.88 + 0.08 * sin(t * 9.5) + 0.04 * sin(t * 23.0 + 1.1);
+
+                // Seam-free analytic polar gradients derived from Cartesian pInner (prevents atan2 +/-PI mip seam).
+                float2 dpDx = ddx(pInner);
+                float2 dpDy = ddy(pInner);
+                float invR2 = rcp(max(dot(pInner, pInner), 0.0064));
+                float dAngDx = (-pInner.y * dpDx.x + pInner.x * dpDx.y) * invR2 * 0.15915494;
+                float dAngDy = (-pInner.y * dpDy.x + pInner.x * dpDy.y) * invR2 * 0.15915494;
+                float rSafe = max(r, 0.0001);
+                float dRDx = dot(pInner, dpDx) / rSafe;
+                float dRDy = dot(pInner, dpDy) / rSafe;
+
+                // Continuous Cartesian flow warp from tex_vfx_noise_pack_b RG channels.
+                float2 flowUv = TRANSFORM_TEX(pInner * 0.65 + float2(t * 0.09, -t * 0.07), _FlowTex);
+                float2 flowRaw = SAMPLE_TEXTURE2D(_FlowTex, sampler_FlowTex, flowUv).rg * 2.0 - 1.0;
+                float2 flowWarp = flowRaw * 0.048 * (float)_HasNoiseTex;
+
+                float2 swirlUv1 = TRANSFORM_TEX(float2(ang01 * 2.0 + t * 0.28, r * 1.65 - t * 0.72) + flowWarp, _NoiseTex);
+                float2 swirlUv2 = TRANSFORM_TEX(float2(ang01 * 3.0 - t * 0.21, r * 2.55 - t * 1.12) - flowWarp * 0.75, _NoiseTex);
+                float2 grad1X = float2(dAngDx * 2.0, dRDx * 1.65) * _NoiseTex_ST.xy;
+                float2 grad1Y = float2(dAngDy * 2.0, dRDy * 1.65) * _NoiseTex_ST.xy;
+                float2 grad2X = float2(dAngDx * 3.0, dRDx * 2.55) * _NoiseTex_ST.xy;
+                float2 grad2Y = float2(dAngDy * 3.0, dRDy * 2.55) * _NoiseTex_ST.xy;
+
+                half nFbm;
+                half nStreak;
+                half nFine;
+                if (_HasNoiseTex >= 0.5h)
+                {
+                    half3 p1 = SAMPLE_TEXTURE2D_GRAD(_NoiseTex, sampler_NoiseTex, swirlUv1, grad1X, grad1Y).rgb;
+                    half3 p2 = SAMPLE_TEXTURE2D_GRAD(_NoiseTex, sampler_NoiseTex, swirlUv2, grad2X, grad2Y).rgb;
+                    nFbm = saturate(p1.r * 0.56h + p2.r * 0.44h);
+                    nStreak = pow(max(saturate(p1.g * 0.58h + p2.g * 0.52h), 0.0001h), 1.35h);
+                    nFine = saturate(p1.b * 0.45h + p2.b * 0.55h);
+                }
+                else
+                {
+                    float trig1 = 0.5 + 0.28 * sin(ang * 4.0 + r * 7.5 - t * 2.8) + 0.22 * cos(ang * 7.0 - r * 11.0 + t * 2.1);
+                    float trig2 = 0.5 + 0.30 * sin(ang * 9.0 - r * 5.0 - t * 3.4) + 0.20 * cos(ang * 5.0 + r * 9.0 - t * 2.5);
+                    nFbm = (half)saturate(trig1);
+                    nStreak = pow(max((half)saturate(trig2), 0.0001h), 1.35h);
+                    nFine = (half)saturate(0.5 * (trig1 + trig2));
+                }
+                half swirl = saturate(nFbm * 0.46h + nStreak * 0.34h + nFine * 0.20h);
+
+                // Multi-stage compressor blades, deeper counter-rotating stage, and counter-stator struts.
                 float bladeInt = max(4.0, round(_BladeCount));
-                float statorInt = max(2.0, round(bladeInt * 0.5));
-                float rotorWave = sin(ang * bladeInt - t * _SpinSpeed * 1.45 + r * 3.6) * 0.5 + 0.5;
-                float statorWave = sin(ang * statorInt + t * (_SpinSpeed * 0.35)) * 0.5 + 0.5;
+                float statorInt = max(4.0, round(bladeInt * 0.5));
+                float rotorWave = sin(ang * bladeInt - t * spinRate * 1.45 + r * 4.2) * 0.5 + 0.5;
+                float rotorDeepWave = sin(angDeep * (bladeInt * 0.75) + t * spinRate * 1.05 - rDeep * 3.6) * 0.5 + 0.5;
+                float statorWave = sin(ang * statorInt + 0.25) * 0.5 + 0.5;
                 float bladeZone = smoothstep(0.16, 0.28, r) * (1.0 - smoothstep(0.72, 0.90, r));
-                half bladesLit = lerp(1.0h, (half)(0.06 + 0.94 * pow(max(rotorWave, 0.0001), 2.8)), (half)bladeZone);
-                half vaneShadow = lerp(1.0h, (half)(0.24 + 0.76 * pow(max(statorWave, 0.0001), 1.4)), (half)bladeZone);
+                float deepZone = smoothstep(0.10, 0.20, rDeep) * (1.0 - smoothstep(0.54, 0.68, rDeep));
 
-                // Radial injector spraybars recessed deep inside the throat
-                float sprayBar = pow(max(0.0001, sin(ang * 8.0 + 0.4)), 7.0) * smoothstep(0.28, 0.40, r) * (1.0 - smoothstep(0.68, 0.80, r));
+                half rotorLit = (half)(0.05 + 0.95 * pow(max(rotorWave, 0.0001), 3.6));
+                half rotorDeepLit = (half)(0.10 + 0.90 * pow(max(rotorDeepWave, 0.0001), 3.0));
+                half bladesLit = lerp(1.0h, rotorLit, (half)bladeZone) * lerp(1.0h, rotorDeepLit, (half)(deepZone * 0.55));
+                half statorStruts = lerp(1.0h, (half)(0.14 + 0.86 * pow(max(statorWave, 0.0001), 1.9)), (half)bladeZone);
 
-                float2 swirlUv1 = TRANSFORM_TEX(float2(ang01 * 2.0 + t * 0.28, r * 1.65 - t * 0.72), _NoiseTex);
-                float2 swirlUv2 = TRANSFORM_TEX(float2(ang01 * 3.0 - t * 0.21, r * 2.55 - t * 1.12), _NoiseTex);
-                half n1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, swirlUv1).r;
-                half n2 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, swirlUv2).r;
-                half swirl = saturate(n1 * 0.54h + n2 * 0.58h);
+                // Radial injector spray-bars recessed inside the afterburner ring.
+                float sprayBar = pow(max(0.0001, sin(ang * 8.0 + 0.4)), 9.0)
+                               * smoothstep(0.24, 0.36, r) * (1.0 - smoothstep(0.68, 0.82, r));
 
-                // Inner barrel wall occlusion (parallax-shifted) + soft feathered rim (no pasted sticker edge)
+                // Inner barrel wall occlusion + smooth feathered outer lip (no discard aliasing).
                 half wallMask = (half)(1.0 - smoothstep(0.66, 0.96, r));
-                half innerVis = wallMask * (half)smoothstep(0.0, 0.18, 1.0 - rOuter);
-                half edgeFade = (half)(1.0 - smoothstep(0.66, 0.96, rOuter));
-                half chamberMask = (half)(1.0 - smoothstep(0.58, 0.95, rOuter));
+                half outerClip = (half)(1.0 - smoothstep(0.92, 1.0, rOuter));
+                half edgeFade = (half)(1.0 - smoothstep(0.76, 0.98, rOuter));
+                half innerVis = wallMask * (half)smoothstep(0.0, 0.16, 1.0 - rOuter);
+                half chamberMask = (half)(1.0 - smoothstep(0.64, 0.96, rOuter));
 
-                // Deep gunmetal-sapphire cavity shadow framing the recessed electric ion core
-                half3 deepChamber = _WakeColor.rgb * 0.05h + half3(0.004h, 0.010h, 0.026h);
-                half barrelBounce = (1.0h - wallMask) * (half)smoothstep(0.0, 0.22, 1.0 - rOuter) * (0.35h + 0.65h * swirl);
-                deepChamber += _WakeColor.rgb * (barrelBounce * 0.08h);
+                // Deep carbon-titanium recessed barrel shadow with subtle liner ribs and warm/cool plasma wall bounce.
+                float linerRib = 0.82 + 0.18 * sin(ang * 24.0 + r * 2.0);
+                half3 carbonBase = half3(0.008h, 0.011h, 0.017h) * (half)linerRib;
+                half3 deepChamber = carbonBase + _WakeColor.rgb * 0.032h;
+                half barrelWall = (1.0h - wallMask) * (half)smoothstep(0.02, 0.24, 1.0 - rOuter);
+                half wallBounce = barrelWall * (0.28h + 0.72h * swirl) * (half)linerRib;
+                half3 bounceTint = lerp(_WakeColor.rgb, _OuterColor.rgb, 0.38h + 0.24h * nStreak);
+                deepChamber += bounceTint * (wallBounce * (0.14h + 0.10h * (half)boostF));
 
-                half hubGlow = exp(-(half)(r * r) * 15.0h) * (0.76h + 0.24h * swirl) * innerVis;
+                // Recessed annular plasma injector glow + deep central spinner core.
+                half hubGlow = exp(-(half)(rDeep * rDeep) * 16.5h) * (0.76h + 0.24h * swirl) * innerVis;
                 half dOuter = (half)(r - 0.64);
-                half dInner = (half)(r - 0.39);
-                half ringOuter = exp(-(dOuter * dOuter) * 95.0h) * (0.62h + 0.38h * swirl) * innerVis;
-                half ringInner = exp(-(dInner * dInner) * 105.0h) * (0.48h + 0.36h * swirl) * innerVis;
-                half outerBloom = (half)(1.0 - smoothstep(0.24, 0.86, r)) * (0.18h + 0.52h * swirl) * innerVis;
+                half dInner = (half)(r - 0.41);
+                half ringOuter = exp(-(dOuter * dOuter) * 115.0h) * (0.58h + 0.42h * swirl) * innerVis;
+                half ringInner = exp(-(dInner * dInner) * 125.0h) * (0.48h + 0.40h * swirl) * innerVis;
+                half outerBloom = (half)(1.0 - smoothstep(0.22, 0.86, r)) * (0.16h + 0.56h * swirl) * innerVis;
 
-                // Ion ignition arcs spinning around the inner combustor ring
+                // Ion ignition arcs dancing around the outer flameholder ring.
                 float arcFreq = (_FlameStyle > 2.5 && _FlameStyle < 3.5) ? 5.0 : 3.0;
-                float arcWave = sin(ang * arcFreq + t * (_SpinSpeed * 2.1) + n1 * 4.8) * 0.5 + 0.5;
-                half sparkArc = pow(max((half)arcWave, 0.0001h), 10.0h) * ringOuter * 1.15h;
+                float arcWave = sin(ang * arcFreq + t * (spinRate * 2.1) + (float)nFbm * 4.8) * 0.5 + 0.5;
+                half sparkArc = pow(max((half)arcWave, 0.0001h), 11.0h) * ringOuter * (1.10h + 0.35h * (half)boostF);
 
-                half3 fireGlow = _WakeColor.rgb * (outerBloom * 0.36h * (0.35h + 0.65h * bladesLit));
-                fireGlow += _OuterColor.rgb * outerBloom * bladesLit * vaneShadow * 0.78h;
-                fireGlow += lerp(_OuterColor.rgb, _CoreColor.rgb, 0.40h) * (ringOuter * 0.66h * vaneShadow + ringInner * bladesLit * 0.64h + (half)sprayBar * innerVis * 0.48h * vaneShadow);
-                fireGlow += _MachColor.rgb * sparkArc * 0.72h;
-                fireGlow += _CoreColor.rgb * (hubGlow * 0.88h);
-                fireGlow *= (half)(breath * _IdleIntensity);
+                half throttleGain = lerp(0.55h, 1.0h, saturate((half)throtF))
+                                  + max(0.0h, (half)(throtF - 1.0)) * 0.38h
+                                  + (half)(boostF * 0.42);
 
-                half glowMask = saturate(outerBloom * 0.46h + hubGlow * 0.92h + ringOuter * 0.82h + ringInner * 0.54h + (half)sprayBar * innerVis * 0.36h);
+                half3 fireGlow = _WakeColor.rgb * (outerBloom * 0.36h * (0.30h + 0.70h * bladesLit));
+                fireGlow += _OuterColor.rgb * outerBloom * bladesLit * statorStruts * (0.72h + 0.32h * nStreak);
+                fireGlow += lerp(_OuterColor.rgb, _CoreColor.rgb, 0.42h)
+                          * (ringOuter * 0.70h * statorStruts + ringInner * bladesLit * 0.66h + (half)sprayBar * innerVis * 0.54h * statorStruts);
+                fireGlow += _MachColor.rgb * sparkArc * 0.78h;
+                fireGlow += _CoreColor.rgb * (hubGlow * 0.92h);
+                fireGlow *= (half)(breath * (float)_IdleIntensity) * throttleGain;
+
+                half glowMask = saturate(outerBloom * 0.46h + hubGlow * 0.94h + ringOuter * 0.84h + ringInner * 0.56h + (half)sprayBar * innerVis * 0.40h);
                 half3 rgb = lerp(deepChamber, deepChamber + fireGlow, glowMask);
-                half alpha = saturate((chamberMask * 0.90h + ringOuter * 0.58h + hubGlow * 0.88h) * edgeFade * _Alpha * IN.color.a);
-                return half4(rgb * IN.color.rgb, alpha);
+                rgb = ApplyAcesSoftClip(rgb * IN.color.rgb, _ToneMapRollOff);
+                half alpha = saturate((chamberMask * 0.94h + ringOuter * 0.56h + hubGlow * 0.86h) * edgeFade * outerClip * _Alpha * IN.color.a);
+                return half4(rgb, alpha);
             }
 
             half4 fragIdlePlume(Varyings IN, float t)
             {
-                float3 n = normalize(IN.normalWS);
-                float3 v = normalize(IN.viewDirWS);
+                float3 n = SafeNormalize(IN.normalWS, float3(0.0, 0.0, 1.0));
+                float3 v = SafeNormalize(IN.viewDirWS, float3(0.0, 0.0, -1.0));
                 half facing = saturate((half)abs(dot(n, v)));
                 // Exhaust axis is -Z in object space; non-uniform (r, r, plumeLen) scaling crushes inverse-transpose n.z near 0 deg aft.
                 float3 axisWS = TransformObjectToWorldDir(float3(0.0, 0.0, -1.0), true);
@@ -215,71 +331,114 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
 
                 float axial = saturate(IN.uv.y); // 0 = nozzle throat inside bell, 1 = exhaust tip
                 float isCombustion = (_FlameStyle < 1.5 || _FlameStyle > 3.5) ? 1.0 : 0.35;
-                float breath = 0.85 + 0.10 * sin(t * 9.2) + 0.06 * sin(t * 24.5 + 0.9) + 0.03 * sin(t * 43.0);
-                float flow = _SpinSpeed * (1.28 + 0.38 * isCombustion);
+                float throtF = max(0.0, (float)_Throttle);
+                float boostF = saturate((float)_BoostBlend);
+                float breath = 0.86 + 0.09 * sin(t * 9.2) + 0.05 * sin(t * 24.5 + 0.9) + 0.03 * sin(t * 43.0);
+                float flow = _SpinSpeed * (1.05 + 0.34 * min(throtF, 2.0) + 0.65 * boostF + 0.32 * isCombustion);
 
-                // Seamless counter-rotating turbulence with trig ripple fallback when _NoiseTex is white
-                float2 uv1 = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + t * 0.42, axial * 1.55 - t * flow), _NoiseTex);
-                float2 uv2 = TRANSFORM_TEX(float2(IN.uv.x * 4.0 - t * 0.31, axial * 2.85 - t * flow * 1.55), _NoiseTex);
-                half n1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv1).r;
-                half n2 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv2).r;
-                float trigTurb = 0.5
-                    + 0.28 * sin((IN.uv.x * 3.0 + axial * 2.2) * 6.2831853 - t * (flow * 2.2))
-                    + 0.22 * cos((IN.uv.x * 5.0 - axial * 3.4) * 6.2831853 - t * (flow * 3.1));
-                half flatNoise = smoothstep(0.96h, 0.995h, n1 * n2);
-                half n1Eff = lerp(n1, (half)trigTurb, flatNoise);
-                half n2Eff = lerp(n2, (half)(1.0 - trigTurb), flatNoise);
-                half turb = saturate(lerp(n1 * 0.54h + n2 * 0.62h, (half)(0.30 + 0.70 * trigTurb), flatNoise));
+                // Curl-flow warp from tex_vfx_noise_pack_b RG (integer u frequency preserves 0/1 seam continuity).
+                float2 flowUv = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + t * 0.14, axial * 1.15 - t * flow * 0.42), _FlowTex);
+                float2 flowRaw = SAMPLE_TEXTURE2D(_FlowTex, sampler_FlowTex, flowUv).rg * 2.0 - 1.0;
+                float2 flowWarp = flowRaw * (0.042 + 0.052 * axial + 0.024 * boostF) * (float)_HasNoiseTex;
+
+                // R=fBM volumetric density, B=fine micro-turbulence; G streaks run horizontally in texture space (|dy|/|dx|=6.52x),
+                // so swap (axial -> X, integer-tiled u -> Y) for crisp axial supersonic plasma filaments with zero seam.
+                float2 uvFbm = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + t * 0.34, axial * 1.45 - t * flow * 0.88) + flowWarp, _NoiseTex);
+                float2 uvFine = TRANSFORM_TEX(float2(IN.uv.x * 4.0 - t * 0.28, axial * 2.65 - t * flow * 1.48) - flowWarp * 0.72, _NoiseTex);
+                float2 uvStreak1 = TRANSFORM_TEX(float2(axial * 0.92 - t * flow * 1.72, IN.uv.x * 2.0 + t * 0.10) + float2(flowWarp.y * 0.85, flowWarp.x * 0.35), _NoiseTex);
+                float2 uvStreak2 = TRANSFORM_TEX(float2(axial * 0.62 - t * flow * 1.18, IN.uv.x * 1.0 - t * 0.08) - float2(flowWarp.y * 0.60, flowWarp.x * 0.25), _NoiseTex);
+
+                half n1Eff;
+                half n2Eff;
+                half fineEff;
+                half streakEff;
+                if (_HasNoiseTex >= 0.5h)
+                {
+                    half3 pack1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uvFbm).rgb;
+                    half3 pack2 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uvFine).rgb;
+                    half g1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uvStreak1).g;
+                    half g2 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uvStreak2).g;
+                    n1Eff = pack1.r;
+                    n2Eff = pack2.r;
+                    fineEff = saturate(pack1.b * 0.48h + pack2.b * 0.52h);
+                    streakEff = pow(max(saturate((g1 * 0.62h + g2 * 0.46h) * 1.12h), 0.0001h), 1.45h);
+                }
+                else
+                {
+                    float trigTurb = 0.5
+                        + 0.28 * sin((IN.uv.x * 3.0 + axial * 2.2) * 6.2831853 - t * (flow * 2.2))
+                        + 0.22 * cos((IN.uv.x * 5.0 - axial * 3.4) * 6.2831853 - t * (flow * 3.1));
+                    float trigStreak = 0.5
+                        + 0.30 * sin((IN.uv.x * 6.0 + axial * 0.9) * 6.2831853 - t * (flow * 2.8))
+                        + 0.20 * cos((IN.uv.x * 4.0 - axial * 1.2) * 6.2831853 - t * (flow * 2.3));
+                    n1Eff = (half)saturate(trigTurb);
+                    n2Eff = (half)saturate(1.0 - trigTurb);
+                    fineEff = (half)saturate(trigTurb * 0.5 + trigStreak * 0.5);
+                    streakEff = pow(max((half)saturate(trigStreak), 0.0001h), 1.45h);
+                }
+                half turb = saturate(n1Eff * 0.38h + n2Eff * 0.34h + fineEff * 0.28h);
 
                 half axialFill = aftCone * (half)(0.68 - 0.30 * axial) * (0.70h + 0.30h * turb);
                 half radialSoftEff = saturate(radialSoft + axialFill * (1.0h - 0.45h * radialSoft));
                 half facingEff = max(facing, aftCone * (half)(0.80 - 0.24 * axial));
 
-                // Helical ion plasma ribbons along the plume cone
-                float tonguePhase = (IN.uv.x * 3.0 + axial * 1.65) * 6.2831853 - t * (7.5 + 4.0 * isCombustion) + (n1Eff - 0.5) * 2.4;
-                float tonguePhaseB = (IN.uv.x * 4.0 - axial * 2.45) * 6.2831853 - t * (10.5 + 5.0 * isCombustion) - (n2Eff - 0.5) * 2.1;
-                half tongue = pow(max((half)(sin(tonguePhase) * 0.5 + 0.5) * 0.60h + (half)(sin(tonguePhaseB) * 0.5 + 0.5) * 0.40h, 0.0001h), 2.1h);
+                // Helical ion plasma ribbons sheared along the supersonic envelope.
+                float tonguePhase = (IN.uv.x * 3.0 + axial * 1.65) * 6.2831853 - t * (7.5 + 4.0 * isCombustion + 3.5 * boostF) + ((float)n1Eff - 0.5) * 2.2;
+                float tonguePhaseB = (IN.uv.x * 4.0 - axial * 2.45) * 6.2831853 - t * (10.5 + 5.0 * isCombustion + 4.5 * boostF) - ((float)n2Eff - 0.5) * 1.9;
+                half tongue = pow(max((half)(sin(tonguePhase) * 0.5 + 0.5) * 0.58h + (half)(sin(tonguePhaseB) * 0.5 + 0.5) * 0.42h, 0.0001h), 2.2h);
 
-                // Soft bell entry eliminates any hard ring cutting across the nozzle lip
-                half raggedCut = lerp(1.0h, saturate(0.45h + turb * 0.85h + tongue * 0.45h - (half)(axial * 0.55)), (half)isCombustion);
+                // Soft bell entry eliminates any hard ring cutting across the nozzle lip.
+                half raggedCut = lerp(1.0h, saturate(0.45h + turb * 0.65h + streakEff * 0.32h + tongue * 0.36h - (half)(axial * 0.55)), (half)isCombustion);
                 half nozzleEntry = (half)smoothstep(0.0, 0.14, axial);
-                half tailFade = pow(max(saturate(1.0h - (half)axial), 0.0001h), lerp(1.70h, 1.48h, (half)isCombustion));
+                half tailFade = pow(max(saturate(1.0h - (half)axial), 0.0001h), lerp(1.68h, 1.32h, saturate((half)boostF + (half)isCombustion * 0.35h)));
                 half axialMask = nozzleEntry * tailFade * raggedCut;
 
-                // Crisp standing ion Mach shock diamonds (3-4 harmonic nodes along axial)
-                float machFreq = _MachCount;
-                float machWaveRaw = cos(axial * machFreq * 6.2831853 - t * 6.8) * 0.5 + 0.5;
-                half machEnvelope = (half)((1.0 - smoothstep(0.18, 0.86, axial)) * smoothstep(0.08, 0.20, axial));
-                half machDiamond = pow(max((half)machWaveRaw, 0.0001h), 5.2h) * pow(max(facingEff, 0.0001h), 2.0h) * machEnvelope;
-                half3 machTint = lerp(_MachColor.rgb, _CoreColor.rgb, saturate((half)axial * 0.55h + 0.15h));
+                float sceneDiff;
+                half depthFade = ComputeDepthFade(IN.screenPos, IN.eyeDepth, _DepthFadeDistance, sceneDiff);
 
-                // Extra voltaic arc filaments for lightning-lance style (FlameStyle == 3)
+                // Prandtl-Meyer supersonic Mach shock diamond train (tight pow 7.0 compression nodes + oblique cone edge).
+                float machFreq = _MachCount * (0.94 + 0.16 * min(throtF, 1.8) + 0.32 * boostF);
+                float machCoord = pow(max(axial, 0.0001), 0.92);
+                float machPhase = machCoord * machFreq * 6.2831853 - t * (6.2 + 5.5 * boostF);
+                float machCusp = abs(cos(machPhase * 0.5));
+                float machWaveSharp = cos(machPhase) * 0.5 + 0.5;
+                float diamondCell = machWaveSharp * 0.72 + machCusp * machCusp * 0.28;
+                half machEnvelope = (half)(smoothstep(0.06, 0.18, axial) * (1.0 - smoothstep(0.24, 0.88, axial)));
+                half machNodeCore = pow(max((half)diamondCell, 0.0001h), 7.0h);
+                half machOblique = pow(max((half)machWaveSharp, 0.0001h), 3.6h) * pow(max(1.0h - abs(facingEff - 0.55h) * 1.9h, 0.0001h), 2.5h) * 0.32h;
+                half machThrottle = saturate(0.45h + 0.55h * (half)throtF + 0.50h * (half)boostF);
+                half machDiamond = (machNodeCore + machOblique) * pow(max(facingEff, 0.0001h), 2.2h) * machEnvelope * machThrottle;
+                float shockShift = sin(machPhase) * 0.5 + 0.5;
+                half3 machTint = lerp(_MachColor.rgb, _CoreColor.rgb, saturate((half)axial * 0.42h + (half)shockShift * 0.28h + 0.08h));
+
+                // Extra voltaic arc filaments for lightning-lance style (FlameStyle == 3).
                 half voltaicCrack = 0.0h;
                 if (_FlameStyle > 2.5 && _FlameStyle < 3.5)
                 {
-                    float bolt = abs(sin((IN.uv.x * 6.0 + n1Eff * 3.8) * 3.14159 - t * 18.0));
-                    voltaicCrack = pow(max(1.0h - (half)bolt, 0.0001h), 9.0h) * (1.0h - (half)axial * 0.4h);
+                    float bolt = abs(sin((IN.uv.x * 6.0 + (float)n1Eff * 3.2 + (float)streakEff * 0.9) * 3.1415926 - t * 18.0));
+                    voltaicCrack = pow(max(1.0h - (half)bolt, 0.0001h), 9.5h) * (1.0h - (half)axial * 0.42h);
                 }
 
-                // Sapphire wake -> electric cyan mid -> icy-blue core & Mach diamonds
-                half coreMask = pow(max(facingEff, 0.0001h), 2.25h) * pow(max(saturate(1.0h - (half)axial * 1.18h), 0.0001h), 1.38h);
-                half throatGlow = pow(max(facingEff, 0.0001h), 1.65h) * exp(-(half)axial * 4.2h) * nozzleEntry;
-                half3 bodyHue = lerp(_OuterColor.rgb, _WakeColor.rgb, (half)smoothstep(0.14, 0.90, axial + (0.35 - turb * 0.35)));
+                // Core spine + recessed throat bloom + stratified shear wake.
+                half coreMask = pow(max(facingEff, 0.0001h), lerp(2.35h, 2.85h, (half)boostF)) * pow(max(saturate(1.0h - (half)axial * 1.15h), 0.0001h), 1.38h);
+                half throatGlow = pow(max(facingEff, 0.0001h), 1.75h) * exp(-(half)axial * 4.4h) * nozzleEntry;
+                half3 bodyHue = lerp(_OuterColor.rgb, _WakeColor.rgb, (half)smoothstep(0.14, 0.90, axial + (0.34 - (float)turb * 0.34)));
 
-                half3 rgb = bodyHue * (0.38h + 0.88h * turb + tongue * 0.66h);
-                rgb += _CoreColor.rgb * (coreMask * 0.98h + throatGlow * 0.86h + voltaicCrack * 1.35h);
-                rgb += machTint * (machDiamond * 1.50h);
-                rgb *= (half)(breath * _IdleIntensity);
+                half3 rgb = bodyHue * (0.34h + 0.64h * turb + 0.68h * streakEff + tongue * 0.54h);
+                rgb += _CoreColor.rgb * (coreMask * 0.98h + throatGlow * 0.88h + voltaicCrack * 1.35h + streakEff * coreMask * 0.42h);
+                rgb += machTint * (machDiamond * (1.62h + 0.45h * (half)boostF));
+                half pwr = (half)(breath * (float)_IdleIntensity) * (0.58h + 0.42h * min((half)throtF, 1.8h) + 0.45h * (half)boostF);
+                rgb = ApplyAcesSoftClip(rgb * pwr * IN.color.rgb, _ToneMapRollOff);
 
-                half alpha = saturate((radialSoftEff * (0.38h + 0.58h * turb + tongue * 0.30h) + machDiamond * 0.50h + throatGlow * 0.36h + voltaicCrack * 0.40h)
-                                      * axialMask * _Alpha * IN.color.a);
-                return half4(rgb * IN.color.rgb, alpha);
+                half alpha = saturate((radialSoftEff * (0.34h + 0.46h * turb + 0.34h * streakEff + tongue * 0.24h) + machDiamond * 0.56h + throatGlow * 0.34h + voltaicCrack * 0.38h)
+                                      * axialMask * depthFade * _Alpha * IN.color.a);
+                return half4(rgb, alpha);
             }
 
             half4 fragHeatHaze(Varyings IN, float t)
             {
-                float3 n = normalize(IN.normalWS);
-                float3 v = normalize(IN.viewDirWS);
+                float3 n = SafeNormalize(IN.normalWS, float3(0.0, 0.0, 1.0));
+                float3 v = SafeNormalize(IN.viewDirWS, float3(0.0, 0.0, -1.0));
                 half facing = saturate((half)abs(dot(n, v)));
                 float3 axisWS = TransformObjectToWorldDir(float3(0.0, 0.0, -1.0), true);
                 half axisAlign = saturate((half)abs(dot(axisWS, v)));
@@ -288,30 +447,75 @@ Shader "PlanetDiscover/VFX/HangarJetTurbineIdle"
                 half radialSoft = pow(max(facing, 0.0001h), softFresnel);
 
                 float axial = saturate(IN.uv.y);
+                float throtF = max(0.0, (float)_Throttle);
+                float boostF = saturate((float)_BoostBlend);
+                float flow = _SpinSpeed * (0.85 + 0.28 * min(throtF, 2.0) + 0.45 * boostF);
+
                 half axialHaze = aftCone * (half)(0.66 - 0.24 * axial);
                 half radialSoftEff = saturate(radialSoft + axialHaze * (1.0h - 0.45h * radialSoft));
-                float2 uv1 = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + sin(t * 2.6 + axial * 4.8) * 0.09, axial * 1.9 - t * (_SpinSpeed * 0.85)), _NoiseTex);
-                float2 uv2 = TRANSFORM_TEX(float2(IN.uv.x * 4.0 - cos(t * 2.1 + axial * 6.5) * 0.07, axial * 2.9 - t * (_SpinSpeed * 1.25)), _NoiseTex);
-                half w1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv1).r;
-                half w2 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv2).r;
-                // Smooth trig ripple fallback so shimmer never collapses to 0 if _NoiseTex is white
-                float trigRipple = 0.5
-                    + 0.30 * sin((IN.uv.x * 3.0 + axial * 2.8) * 6.2831853 - t * (_SpinSpeed * 2.1))
-                    + 0.20 * cos((IN.uv.x * 4.0 - axial * 4.2) * 6.2831853 - t * (_SpinSpeed * 2.9));
-                half texRipple = saturate(abs(w1 - w2) * 2.35h);
-                half flatNoise = smoothstep(0.96h, 0.995h, w1 * w2);
-                half ripple = lerp(texRipple, (half)(0.22 + 0.78 * trigRipple), flatNoise);
 
-                half w1Eff = lerp(w1, (half)trigRipple, flatNoise);
-                half band = (half)(sin(axial * 19.0 - t * 9.5 + w1Eff * 5.2) * 0.5 + 0.5);
+                // Curl-flow driven shear shimmer using noise pack A (fallback trig only when _HasNoiseTex < 0.5).
+                float2 flowUv = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + t * 0.12, axial * 1.25 - t * flow * 0.55), _FlowTex);
+                float2 flowRaw = SAMPLE_TEXTURE2D(_FlowTex, sampler_FlowTex, flowUv).rg * 2.0 - 1.0;
+                float2 flowWarp = flowRaw * (0.045 + 0.040 * axial) * (float)_HasNoiseTex;
+
+                float2 uv1 = TRANSFORM_TEX(float2(IN.uv.x * 2.0 + sin(t * 2.6 + axial * 4.8) * 0.06, axial * 1.85 - t * flow) + flowWarp, _NoiseTex);
+                float2 uv2 = TRANSFORM_TEX(float2(IN.uv.x * 4.0 - cos(t * 2.1 + axial * 6.5) * 0.05, axial * 2.85 - t * flow * 1.45) - flowWarp * 0.70, _NoiseTex);
+
+                half w1Eff;
+                half w2Eff;
+                half ripple;
+                if (_HasNoiseTex >= 0.5h)
+                {
+                    half3 p1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv1).rgb;
+                    half3 p2 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv2).rgb;
+                    w1Eff = p1.r;
+                    w2Eff = p2.r;
+                    // Use isotropic R/B channels only (avoid un-transposed horizontal G cross-banding on axial haze cone).
+                    half fineShear = saturate(abs(p1.b - p2.b) * 2.35h);
+                    ripple = saturate(abs(w1Eff - w2Eff) * 1.85h + fineShear * 0.42h);
+                }
+                else
+                {
+                    float trigRipple = 0.5
+                        + 0.30 * sin((IN.uv.x * 3.0 + axial * 2.8) * 6.2831853 - t * (_SpinSpeed * 2.1))
+                        + 0.20 * cos((IN.uv.x * 4.0 - axial * 4.2) * 6.2831853 - t * (_SpinSpeed * 2.9));
+                    w1Eff = (half)saturate(trigRipple);
+                    w2Eff = (half)saturate(1.0 - trigRipple);
+                    ripple = (half)(0.22 + 0.78 * saturate(trigRipple));
+                }
+
+                float sceneDiff;
+                half depthFade = ComputeDepthFade(IN.screenPos, IN.eyeDepth, _DepthFadeDistance, sceneDiff);
+
+                half band = (half)(sin(axial * 19.0 - t * (9.5 + 4.5 * boostF) + (float)w1Eff * 5.2) * 0.5 + 0.5);
                 half entry = (half)smoothstep(0.0, 0.18, axial);
                 half tail = pow(max(saturate(1.0h - (half)axial), 0.0001h), 1.55h);
-                half mask = radialSoftEff * entry * tail;
+                half mask = radialSoftEff * entry * tail * depthFade;
 
-                half3 hazeTint = lerp(_WakeColor.rgb * 0.88h, lerp(_OuterColor.rgb, _CoreColor.rgb, 0.30h), band);
-                half3 rgb = hazeTint * (0.28h + 0.72h * ripple) * (half)_IdleIntensity;
-                half alpha = saturate(mask * (0.34h + 0.42h * ripple) * _Alpha * IN.color.a);
-                return half4(rgb * IN.color.rgb, alpha);
+                half3 hazeTint = lerp(_WakeColor.rgb * 0.88h, lerp(_OuterColor.rgb, _CoreColor.rgb, 0.28h), band);
+                half pwr = (half)_IdleIntensity * (0.62h + 0.38h * min((half)throtF, 1.8h) + 0.35h * (half)boostF);
+                half3 rgb = hazeTint * (0.24h + 0.68h * ripple) * pwr;
+
+                // Signed _CameraOpaqueTexture heat refraction shimmer (disabled cleanly on LDR UI stages where _RefractEnabled = 0).
+                if (_RefractEnabled > 0.5h && _RefractStrength > 0.0001 && max(_ScaledScreenParams.x, 1.0) > 8.0 && sceneDiff > 0.04)
+                {
+                    float2 screenUV = IN.screenPos.xy / max(0.0001, IN.screenPos.w);
+                    float2 refractDir = flowRaw * (float)_HasNoiseTex
+                                      + float2((float)w1Eff - 0.5, (float)w2Eff - 0.5) * 1.35;
+                    float refractScale = _RefractStrength * (float)mask * (0.62 + 0.38 * (float)ripple)
+                                       * (0.55 + 0.45 * min(throtF, 1.8));
+                    float2 baseUv = clamp(screenUV, 0.002, 0.998);
+                    float2 warpUv = clamp(screenUV + refractDir * refractScale, 0.002, 0.998);
+                    half3 baseBg = SampleSceneColor(baseUv);
+                    half3 warpBg = SampleSceneColor(warpUv);
+                    half3 delta = clamp(warpBg - baseBg, half3(-0.45h, -0.45h, -0.45h), half3(0.85h, 0.85h, 0.85h));
+                    rgb = max(rgb + delta * (half)(0.42 + 0.30 * (float)ripple), half3(0.0h, 0.0h, 0.0h));
+                }
+
+                rgb = ApplyAcesSoftClip(rgb * IN.color.rgb, _ToneMapRollOff);
+                half alpha = saturate(mask * (0.30h + 0.38h * ripple) * _Alpha * IN.color.a);
+                return half4(rgb, alpha);
             }
 
             half4 frag(Varyings IN) : SV_Target

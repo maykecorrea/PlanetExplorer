@@ -94,6 +94,17 @@ namespace PlanetDiscover.Presentation
         private ShipThrusterVfxRig _shipThrusterLower;
         private ShipThrusterVfxRig _shipThrusterPort;
         private ShipThrusterVfxRig _shipThrusterStarboard;
+        private readonly List<ShipThrusterVfxRig> _customShipThrusters = new List<ShipThrusterVfxRig>(9);
+        private readonly List<float> _customShipThrusterScales = new List<float>(9);
+        private readonly List<TrailRenderer> _customShipTrails = new List<TrailRenderer>(9);
+        private readonly List<float> _customShipTrailBaseWidths = new List<float>(9);
+        private string _customThrusterShipId = "";
+        private Color _customThrusterIdentityColor = new Color(0.08f, 0.88f, 1.00f, 1f);
+        private Color _customThrusterCoreColor = new Color(0.26f, 0.90f, 1.00f, 1f);
+        private Color _customThrusterWakeColor = new Color(0.18f, 0.30f, 1.00f, 1f);
+        private Color _customThrusterLightColor = new Color(0.18f, 0.86f, 1.00f, 1f);
+        private Vector3 _customEngineLightLocalPos = new Vector3(0f, 0.14f, -3.45f);
+        private float _customEngineLightRangeScale = 1.0f;
         private ParticleSystem _spaceDustVfx;
         private ParticleSystem _spaceParallaxDustVfx;
         private ParticleSystem _warpStreakVfx;
@@ -2639,6 +2650,7 @@ namespace PlanetDiscover.Presentation
                 {
                     _playerArkThrusters?.DisposeRuntimeResources();
                     _playerArkThrusters = null;
+                    ClearCustomShipThrusters();
                     SafeDestroy(_playerShipVisualGo);
                     _playerShipVisualGo = null;
                 }
@@ -2654,7 +2666,10 @@ namespace PlanetDiscover.Presentation
                     createdMaterialsOut: _playerShipRuntimeMats);
 
                 if (_shipEngineLight != null)
-                    _shipEngineLight.color = Color.Lerp(new Color(0.22f, 0.86f, 1.00f), new Color(active.AccentR, active.AccentG, active.AccentB), 0.55f);
+                {
+                    var palette = ShipNozzleProfileCatalog.ResolvePalette(desiredShipId);
+                    _shipEngineLight.color = NormalizePaletteRgb(palette.LightColor);
+                }
 
                 RecalibrateShipMuzzlesAndThrustersToBounds();
             }
@@ -2813,9 +2828,16 @@ namespace PlanetDiscover.Presentation
                 activeShipId,
                 SpaceFlightPhysicsWorld.PlanetaryMothershipShipId,
                 StringComparison.OrdinalIgnoreCase);
+            bool isMeasuredCosmicBase =
+                string.Equals(activeShipId, "ship_sovereign_cosmic", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(activeShipId, "ship_cosmic_base", StringComparison.OrdinalIgnoreCase)
+                || (activeDef != null
+                    && !string.IsNullOrEmpty(activeDef.ModelResourcePath)
+                    && activeDef.ModelResourcePath.IndexOf("ship_cosmic_base", StringComparison.OrdinalIgnoreCase) >= 0);
 
             if (isPlayerArk && _playerShipVisualGo != null)
             {
+                ClearCustomShipThrusters();
                 float arkRadius = activeDef != null ? Mathf.Max(1f, activeDef.FlightVisualRadius) : 14.50f;
                 GameObject arkVisualGo = _playerShipVisualGo;
                 if (_playerArkThrusters == null || _playerArkThrusters.transform.parent != arkVisualGo.transform)
@@ -2835,25 +2857,169 @@ namespace PlanetDiscover.Presentation
                 SetPlayerTrailEnabled(_shipTrailPort, false);
                 SetPlayerTrailEnabled(_shipTrailStarboard, false);
                 if (_shipEngineLight != null) _shipEngineLight.enabled = false;
+                return;
             }
-            else
+
+            if (_playerArkThrusters != null)
             {
-                if (_playerArkThrusters != null)
+                _playerArkThrusters.DisposeRuntimeResources();
+                _playerArkThrusters = null;
+            }
+
+            ShipPropulsionProfile customProfile = (!isMeasuredCosmicBase && _playerShipVisualGo != null)
+                ? ShipNozzleProfileCatalog.Get(activeShipId)
+                : null;
+            bool useCustomNozzles = !isMeasuredCosmicBase
+                && _playerShipVisualGo != null
+                && customProfile != null
+                && customProfile.Nozzles != null
+                && customProfile.Nozzles.Count > 0;
+
+            if (useCustomNozzles)
+            {
+                if (_shipThruster != null) _shipThruster.gameObject.SetActive(false);
+                if (_shipThrusterLower != null) _shipThrusterLower.gameObject.SetActive(false);
+                if (_shipThrusterPort != null) _shipThrusterPort.gameObject.SetActive(false);
+                if (_shipThrusterStarboard != null) _shipThrusterStarboard.gameObject.SetActive(false);
+                SetPlayerTrailEnabled(_shipTrail, false);
+                SetPlayerTrailEnabled(_shipTrailLower, false);
+                SetPlayerTrailEnabled(_shipTrailPort, false);
+                SetPlayerTrailEnabled(_shipTrailStarboard, false);
+
+                ShipPropulsionPalette palette = customProfile.Palette ?? ShipNozzleProfileCatalog.ResolvePalette(activeShipId);
+                _customThrusterIdentityColor = NormalizePaletteRgb(palette.OuterHdr);
+                _customThrusterCoreColor = NormalizePaletteRgb(palette.CoreHdr);
+                _customThrusterWakeColor = NormalizePaletteRgb(palette.WakeHdr);
+                _customThrusterLightColor = NormalizePaletteRgb(palette.LightColor);
+                Color overdriveColor = Color.Lerp(NormalizePaletteRgb(palette.MachHdr), _customThrusterCoreColor, 0.30f);
+
+                bool alreadyBuilt =
+                    string.Equals(_customThrusterShipId, activeShipId, StringComparison.OrdinalIgnoreCase)
+                    && _customShipThrusters.Count == customProfile.Nozzles.Count
+                    && _customShipThrusters.Count > 0
+                    && _customShipThrusters[0] != null
+                    && _customShipThrusters[0].transform.parent == _playerShipVisualGo.transform;
+
+                if (!alreadyBuilt)
                 {
-                    _playerArkThrusters.DisposeRuntimeResources();
-                    _playerArkThrusters = null;
+                    ClearCustomShipThrusters();
+                    _customThrusterShipId = activeShipId;
+                    float radius = activeDef != null ? Mathf.Max(1.0f, activeDef.FlightVisualRadius) : 3.25f;
+                    _customEngineLightRangeScale = Mathf.Clamp(radius / 3.25f, 0.9f, 2.2f);
+                    if (_additiveTrailMat == null) _additiveTrailMat = CreateAdditiveTrailMaterial();
+
+                    Vector3 centroid = Vector3.zero;
+                    Vector3 avgExhaust = Vector3.zero;
+                    int count = customProfile.Nozzles.Count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        ShipNozzleSpec spec = customProfile.Nozzles[i];
+                        Vector3 exhaustDir = new Vector3(spec.LocalExhaustDir.X, spec.LocalExhaustDir.Y, spec.LocalExhaustDir.Z);
+                        if (exhaustDir.sqrMagnitude < 0.0001f) exhaustDir = Vector3.back;
+                        else exhaustDir.Normalize();
+
+                        Vector3 lipPos = new Vector3(spec.NormalizedLipPos.X, spec.NormalizedLipPos.Y, spec.NormalizedLipPos.Z) * radius;
+                        float recess = Mathf.Min(spec.InnerRecessFrac * radius * 0.45f, 0.14f);
+                        Vector3 rigPos = lipPos - exhaustDir * recess;
+                        float innerLipR = spec.InnerLipRadiusFrac * radius;
+                        // 2.95 keeps ShipThrusterVfxRig radius (0.19 + 0.135t)*s <= innerLipR even at full cruise (t=1.10)
+                        float rigScale = Mathf.Clamp(innerLipR * 2.95f, 0.28f, 2.2f);
+                        Color nozzleIdentityColor = spec.IsSecondaryVernier
+                            ? Color.Lerp(_customThrusterIdentityColor, _customThrusterWakeColor, 0.22f)
+                            : _customThrusterIdentityColor;
+
+                        var rig = ShipThrusterVfxRig.AttachToWithColor(
+                            _playerShipVisualGo.transform,
+                            nozzleIdentityColor,
+                            overdriveColor,
+                            localNozzleOffset: rigPos,
+                            localExhaustDirection: exhaustDir,
+                            scale: rigScale,
+                            enableGroundWash: false);
+                        rig.name = $"ShipThruster_{customProfile.Callsign}_{spec.Name}";
+                        _customShipThrusters.Add(rig);
+
+                        float throttleWeight = spec.IsSecondaryVernier
+                            ? 0.80f
+                            : Mathf.Lerp(0.88f, 1.12f, Mathf.InverseLerp(0.85f, 1.25f, spec.PlumeLengthScale));
+                        _customShipThrusterScales.Add(throttleWeight);
+
+                        float baseTrailWidth = Mathf.Clamp(innerLipR * 1.45f, 0.14f, 0.72f);
+                        float trailDuration = spec.IsSecondaryVernier
+                            ? 0.50f
+                            : Mathf.Lerp(0.60f, 0.86f, Mathf.InverseLerp(0.85f, 1.25f, spec.PlumeLengthScale));
+                        var trail = CreateShipPlasmaTrail(
+                            $"IonPlasmaTrail_{customProfile.Callsign}_{spec.Name}",
+                            _playerShipVisualGo.transform,
+                            lipPos + exhaustDir * 0.06f,
+                            baseTrailWidth,
+                            trailDuration);
+                        trail.startColor = new Color(_customThrusterCoreColor.r, _customThrusterCoreColor.g, _customThrusterCoreColor.b, 0.82f);
+                        trail.endColor = new Color(_customThrusterWakeColor.r, _customThrusterWakeColor.g, _customThrusterWakeColor.b, 0.0f);
+                        _customShipTrails.Add(trail);
+                        _customShipTrailBaseWidths.Add(baseTrailWidth);
+
+                        centroid += lipPos;
+                        avgExhaust += exhaustDir;
+                    }
+
+                    centroid /= count;
+                    avgExhaust = avgExhaust.sqrMagnitude > 0.0001f ? avgExhaust.normalized : Vector3.back;
+                    _customEngineLightLocalPos = centroid + avgExhaust * Mathf.Clamp(radius * 0.09f, 0.25f, 1.1f);
                 }
 
-                if (_shipThruster != null) _shipThruster.gameObject.SetActive(true);
-                if (_shipThrusterLower != null) _shipThrusterLower.gameObject.SetActive(true);
-                if (_shipThrusterPort != null) _shipThrusterPort.gameObject.SetActive(true);
-                if (_shipThrusterStarboard != null) _shipThrusterStarboard.gameObject.SetActive(true);
-                SetPlayerTrailEnabled(_shipTrail, true);
-                SetPlayerTrailEnabled(_shipTrailLower, true);
-                SetPlayerTrailEnabled(_shipTrailPort, true);
-                SetPlayerTrailEnabled(_shipTrailStarboard, true);
-                if (_shipEngineLight != null) _shipEngineLight.enabled = true;
+                if (_shipEngineLight != null)
+                {
+                    _shipEngineLight.enabled = true;
+                    _shipEngineLight.transform.localPosition = _customEngineLightLocalPos;
+                    _shipEngineLight.color = _customThrusterLightColor;
+                }
+                return;
             }
+
+            ClearCustomShipThrusters();
+            if (_shipThruster != null) _shipThruster.gameObject.SetActive(true);
+            if (_shipThrusterLower != null) _shipThrusterLower.gameObject.SetActive(true);
+            if (_shipThrusterPort != null) _shipThrusterPort.gameObject.SetActive(true);
+            if (_shipThrusterStarboard != null) _shipThrusterStarboard.gameObject.SetActive(true);
+            SetPlayerTrailEnabled(_shipTrail, true);
+            SetPlayerTrailEnabled(_shipTrailLower, true);
+            SetPlayerTrailEnabled(_shipTrailPort, true);
+            SetPlayerTrailEnabled(_shipTrailStarboard, true);
+            if (_shipEngineLight != null) _shipEngineLight.enabled = true;
+        }
+
+        private void ClearCustomShipThrusters()
+        {
+            for (int i = 0; i < _customShipThrusters.Count; i++)
+            {
+                if (_customShipThrusters[i] != null)
+                    SafeDestroy(_customShipThrusters[i].gameObject);
+            }
+            _customShipThrusters.Clear();
+            _customShipThrusterScales.Clear();
+
+            for (int i = 0; i < _customShipTrails.Count; i++)
+            {
+                if (_customShipTrails[i] != null)
+                    SafeDestroy(_customShipTrails[i].gameObject);
+            }
+            _customShipTrails.Clear();
+            _customShipTrailBaseWidths.Clear();
+            _customThrusterShipId = "";
+            _customEngineLightRangeScale = 1.0f;
+        }
+
+        private static Color NormalizePaletteRgb(ShipRgb rgb)
+        {
+            float r = Mathf.Max(0f, rgb.R);
+            float g = Mathf.Max(0f, rgb.G);
+            float b = Mathf.Max(0f, rgb.B);
+            float maxC = Mathf.Max(r, Mathf.Max(g, b));
+            if (maxC <= 0.0001f)
+                return new Color(0.18f, 0.88f, 1.00f, 1f);
+            float scale = maxC > 1.0f ? (1.0f / maxC) : 1.0f;
+            return new Color(Mathf.Clamp01(r * scale), Mathf.Clamp01(g * scale), Mathf.Clamp01(b * scale), 1f);
         }
 
         private static void SetPlayerTrailEnabled(TrailRenderer trail, bool enabled)
@@ -2873,6 +3039,7 @@ namespace PlanetDiscover.Presentation
         {
             _playerArkThrusters?.DisposeRuntimeResources();
             _playerArkThrusters = null;
+            ClearCustomShipThrusters();
             for (int i = 0; i < _playerShipRuntimeMats.Count; i++)
             {
                 if (_playerShipRuntimeMats[i] != null)
@@ -3666,18 +3833,18 @@ namespace PlanetDiscover.Presentation
                 // Lente gravitacional/temporal sutil atrás da nave + anéis supersônicos na esteira do Turbo
                 SyncTurboTimeDilationVisuals(dt, ship.WarpActive);
 
-                Color liveTrailStart = Color.Lerp(
-                    new Color(0.18f, 0.94f, 1.00f, 0.88f),
-                    new Color(0.76f, 0.94f, 1.00f, 0.98f),
-                    _thrusterBoostBlend * 0.45f);
-                if (_thrusterBoostBlend > 0.35f)
-                {
-                    liveTrailStart = Color.Lerp(liveTrailStart, new Color(1.00f, 0.80f, 0.28f, 0.98f), Mathf.Clamp01((_thrusterBoostBlend - 0.35f) * 1.15f));
-                }
-                Color liveTrailEnd = Color.Lerp(
-                    new Color(0.28f, 0.24f, 1.00f, 0.0f),
-                    new Color(0.72f, 0.22f, 1.00f, 0.0f),
-                    _thrusterBoostBlend);
+                Vector3 netThrustAccel = ToV3(ship.LastTotalAcceleration - ship.LastGravityAcceleration - ship.LastMagneticAcceleration);
+                float forwardAccel = Vector3.Dot(netThrustAccel, ToV3(ship.Orientation.Forward));
+                bool isReversing = !ship.WarpActive && !turboEngaged && throttle > 0.02f && forwardAccel < -4.0f;
+                float effectiveThrottle = isReversing
+                    ? Mathf.Clamp(0.14f + throttle * 0.16f, 0.14f, 0.34f)
+                    : Mathf.Clamp(
+                        0.18f + throttle * 0.92f
+                        + (ship.WarpActive ? 0.58f : 0f)
+                        + (CombatState.IsWarpSurgeActive ? 0.48f : 0f)
+                        + (turboEngaged ? 0.34f : 0f),
+                        0.14f, 1.85f);
+
                 if (_playerArkThrusters != null)
                 {
                     int playerDriveMode = ship.WarpActive || turboEngaged ? 2 : (throttle < 0.25f ? 0 : 1);
@@ -3690,22 +3857,67 @@ namespace PlanetDiscover.Presentation
                         dt: dt,
                         clockSeconds: PhysicsWorld.SimulationClockSeconds);
                 }
+                else if (_customShipThrusters.Count > 0)
+                {
+                    float trailAlpha = Mathf.Clamp01(0.48f + Mathf.Clamp01(effectiveThrottle) * 0.38f + _thrusterBoostBlend * 0.12f);
+                    Color customTrailStart = Color.Lerp(
+                        new Color(_customThrusterIdentityColor.r, _customThrusterIdentityColor.g, _customThrusterIdentityColor.b, trailAlpha),
+                        new Color(_customThrusterCoreColor.r, _customThrusterCoreColor.g, _customThrusterCoreColor.b, Mathf.Min(0.96f, trailAlpha + 0.12f)),
+                        Mathf.Clamp01(0.28f + _thrusterBoostBlend * 0.62f));
+                    Color customTrailEnd = new Color(_customThrusterWakeColor.r, _customThrusterWakeColor.g, _customThrusterWakeColor.b, 0.0f);
+
+                    if (_shipEngineLight != null)
+                    {
+                        _shipEngineLight.range = (16f + _thrusterBoostBlend * 10.5f) * _customEngineLightRangeScale;
+                        _shipEngineLight.intensity = 1.0f + effectiveThrottle * 1.9f + _thrusterBoostBlend * 2.0f;
+                        _shipEngineLight.color = Color.Lerp(_customThrusterLightColor, _customThrusterCoreColor, _thrusterBoostBlend * 0.45f);
+                    }
+
+                    float trailThrottleScale = Mathf.Lerp(0.68f, 1.0f, Mathf.Clamp01(effectiveThrottle / 1.1f));
+                    for (int i = 0; i < _customShipTrails.Count; i++)
+                    {
+                        float baseW = i < _customShipTrailBaseWidths.Count ? _customShipTrailBaseWidths[i] : 0.30f;
+                        SyncTrailColor(
+                            _customShipTrails[i],
+                            customTrailStart,
+                            customTrailEnd,
+                            Mathf.Lerp(baseW * trailThrottleScale, baseW * 1.65f, _thrusterBoostBlend));
+                    }
+
+                    Vector3 shipWorldPos = _shipRoot.transform.position;
+                    float now = Time.time;
+                    for (int i = 0; i < _customShipThrusters.Count; i++)
+                    {
+                        float scaleFactor = i < _customShipThrusterScales.Count ? _customShipThrusterScales[i] : 1.0f;
+                        _customShipThrusters[i]?.ApplyState(effectiveThrottle * scaleFactor, 0f, shipWorldPos, now, _thrusterBoostBlend);
+                    }
+                }
                 else
                 {
+                    Color liveTrailStart = Color.Lerp(
+                        new Color(0.18f, 0.94f, 1.00f, Mathf.Lerp(0.58f, 0.88f, Mathf.Clamp01(effectiveThrottle / 1.1f))),
+                        new Color(0.76f, 0.94f, 1.00f, 0.96f),
+                        _thrusterBoostBlend * 0.45f);
+                    if (_thrusterBoostBlend > 0.35f)
+                    {
+                        liveTrailStart = Color.Lerp(liveTrailStart, new Color(1.00f, 0.80f, 0.28f, 0.96f), Mathf.Clamp01((_thrusterBoostBlend - 0.35f) * 1.15f));
+                    }
+                    Color liveTrailEnd = Color.Lerp(
+                        new Color(0.28f, 0.24f, 1.00f, 0.0f),
+                        new Color(0.72f, 0.22f, 1.00f, 0.0f),
+                        _thrusterBoostBlend);
+
                     if (_shipEngineLight != null)
                     {
                         _shipEngineLight.range = 18f + _thrusterBoostBlend * 10.5f;
-                        _shipEngineLight.intensity = 1.6f + throttle * 2.2f + _thrusterBoostBlend * 2.2f;
+                        _shipEngineLight.intensity = 1.0f + effectiveThrottle * 1.9f + _thrusterBoostBlend * 2.0f;
                         _shipEngineLight.color = Color.Lerp(new Color(0.18f, 0.88f, 1.00f), new Color(1.00f, 0.78f, 0.30f), _thrusterBoostBlend * 0.72f);
                     }
-                    SyncTrailColor(_shipTrail, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.46f, 0.96f, _thrusterBoostBlend));
-                    SyncTrailColor(_shipTrailLower, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.26f, 0.62f, _thrusterBoostBlend));
-                    SyncTrailColor(_shipTrailPort, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.84f, _thrusterBoostBlend));
-                    SyncTrailColor(_shipTrailStarboard, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.84f, _thrusterBoostBlend));
+                    SyncTrailColor(_shipTrail, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.96f, _thrusterBoostBlend));
+                    SyncTrailColor(_shipTrailLower, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.22f, 0.62f, _thrusterBoostBlend));
+                    SyncTrailColor(_shipTrailPort, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.32f, 0.84f, _thrusterBoostBlend));
+                    SyncTrailColor(_shipTrailStarboard, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.32f, 0.84f, _thrusterBoostBlend));
 
-                    float effectiveThrottle = Mathf.Clamp(
-                        0.42f + throttle + (ship.WarpActive ? 0.62f : 0f) + (CombatState.IsWarpSurgeActive ? 0.52f : 0f) + (turboEngaged ? 0.42f : 0f),
-                        0.25f, 2.25f);
                     Vector3 shipWorldPos = _shipRoot.transform.position;
                     float now = Time.time;
                     _shipThruster?.ApplyState(effectiveThrottle, 0f, shipWorldPos, now, _thrusterBoostBlend);

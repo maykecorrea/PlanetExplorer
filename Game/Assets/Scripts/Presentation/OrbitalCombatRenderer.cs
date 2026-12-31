@@ -64,7 +64,9 @@ namespace PlanetDiscover.Presentation
         private readonly Dictionary<string, GameObject> _shieldDomes = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, GameObject> _damageSparks = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, GameObject> _specialChargeOrbs = new Dictionary<string, GameObject>();
-        private readonly Dictionary<string, ShipThrusterVfxRig> _shipThrusters = new Dictionary<string, ShipThrusterVfxRig>();
+        private readonly Dictionary<string, List<ShipThrusterVfxRig>> _shipThrusters = new Dictionary<string, List<ShipThrusterVfxRig>>();
+        private readonly Dictionary<string, bool> _shipThrusterOverdrive = new Dictionary<string, bool>();
+        private readonly Dictionary<string, float> _shipThrusterPhases = new Dictionary<string, float>();
         private readonly Dictionary<string, LineRenderer> _tacticalVectorLines = new Dictionary<string, LineRenderer>();
         private readonly Dictionary<string, BossPartVisualRig> _bossPartRigs = new Dictionary<string, BossPartVisualRig>();
 
@@ -225,6 +227,16 @@ namespace PlanetDiscover.Presentation
                     }
                     if (_tacticalVectorLines.TryGetValue(actor.ActorId, out var deadLine) && deadLine != null)
                         deadLine.enabled = false;
+                    if (_shipThrusters.TryGetValue(actor.ActorId, out var deadRigs) && deadRigs != null)
+                    {
+                        float nowDead = Time.time;
+                        for (int ri = 0; ri < deadRigs.Count; ri++)
+                        {
+                            if (deadRigs[ri] != null)
+                                deadRigs[ri].ApplyState(0f, 0f, deadRigs[ri].transform.position, nowDead, 0f);
+                        }
+                    }
+                    _shipThrusterOverdrive[actor.ActorId] = false;
                     continue;
                 }
 
@@ -235,6 +247,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 shipGo.SetActive(true);
+                _shipThrusterOverdrive[actor.ActorId] = actor.OverdriveTimer > 0f;
                 Vector3 targetPos = new Vector3(actor.PosX, actor.PosY + 1.2f, actor.PosZ);
                 shipGo.transform.position = Vector3.Lerp(shipGo.transform.position, targetPos, 0.35f);
 
@@ -514,6 +527,12 @@ namespace PlanetDiscover.Presentation
 
             GameObject model;
             float yaw = actor.IsPlayerFleet ? 90f : -90f;
+            Quaternion facingRot = Quaternion.Euler(0f, yaw, 0f);
+            string thrusterShipKey = null;
+            float thrusterFitRadius = 1.0f;
+            bool useExplicitFitBounds = false;
+            bool skipThrusters = actor.IsQuantumSiphon;
+
             bool isLegacyPlayerFleetShip = actor.IsPlayerFleet && !actor.IsFlagship && !actor.IsQuantumSiphon
                 && (string.IsNullOrEmpty(actor.VisualModelId)
                     || !actor.VisualModelId.StartsWith("Enemies/", StringComparison.OrdinalIgnoreCase));
@@ -530,8 +549,11 @@ namespace PlanetDiscover.Presentation
                     lockedHologram: false,
                     disableShadows: false);
                 model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                model.transform.localRotation = facingRot;
                 StripCollidersRecursive(model);
+                thrusterShipKey = shipDef != null ? shipDef.ShipId : null;
+                thrusterFitRadius = radius;
+                useExplicitFitBounds = true;
             }
             else
             {
@@ -542,13 +564,19 @@ namespace PlanetDiscover.Presentation
                         : $"Models/Ships/{actor.VisualModelId}";
                 var prefab = Resources.Load<GameObject>(path);
                 bool usedFallbackProp = false;
+                bool usedTurretFallback = false;
+                string fallbackPath = null;
                 if (prefab == null)
                 {
-                    string fallbackPath = actor.IsPlayerFleet
+                    fallbackPath = actor.IsPlayerFleet
                         ? "Models/Ships/ship_cosmic_base"
                         : "Models/Ships/Enemies/enemy_void_interceptor";
-                    prefab = Resources.Load<GameObject>(fallbackPath)
-                        ?? Resources.Load<GameObject>("Models/SpaceProps/space_orbital_turret");
+                    prefab = Resources.Load<GameObject>(fallbackPath);
+                    if (prefab == null)
+                    {
+                        prefab = Resources.Load<GameObject>("Models/SpaceProps/space_orbital_turret");
+                        usedTurretFallback = prefab != null;
+                    }
                     usedFallbackProp = true;
                 }
 
@@ -579,6 +607,14 @@ namespace PlanetDiscover.Presentation
                     else
                     {
                         EnsureModelUrpSafeMaterials(model, path);
+                        if (usedTurretFallback)
+                            skipThrusters = true;
+                        else if (actor.IsFlagship)
+                            thrusterShipKey = "mothership_droplet_flight";
+                        else if (usedFallbackProp)
+                            thrusterShipKey = fallbackPath;
+                        else
+                            thrusterShipKey = actor.VisualModelId;
                     }
                 }
                 else
@@ -595,6 +631,13 @@ namespace PlanetDiscover.Presentation
                               : new Color(0.95f, 0.32f, 0.25f);
                     var mMat = CreateLitUrpMaterial(col, actor.IsQuantumSiphon ? (Color?)(col * 1.6f) : null);
                     ApplyMaterialToAllRenderers(model, mMat, castShadows: true, receiveShadows: true);
+                    thrusterShipKey = actor.IsFlagship
+                        ? "mothership_droplet_flight"
+                        : actor.IsOrbitalBoss
+                            ? "enemy_leviathan_dreadnought"
+                            : actor.IsPlayerFleet
+                                ? PlayableShipVisualHelper.ResolveLegacyFleetVisualShip(actor.VisualModelId, actor.Role)?.ShipId
+                                : "enemy_void_interceptor";
                 }
             }
 
@@ -678,19 +721,74 @@ namespace PlanetDiscover.Presentation
                 _bossPartRigs[actor.ActorId] = rig;
             }
 
-            // Turbina VFX AAA na cauda
-            if (!actor.IsQuantumSiphon)
+            // Turbinas VFX exatas por bocal usando ShipNozzleProfileCatalog + paleta real da nave
+            if (!skipThrusters)
             {
-                Vector3 rearDir = actor.IsPlayerFleet ? Vector3.left : Vector3.right;
-                float rearDist = actor.IsFlagship || actor.IsOrbitalBoss ? 1.45f : (actor.Role == CombatShipRole.TankBomber ? 0.95f : 0.85f);
-                var thruster = ShipThrusterVfxRig.AttachTo(
-                    container.transform,
-                    actor.Role,
-                    localNozzleOffset: rearDir * rearDist,
-                    localExhaustDirection: rearDir,
-                    scale: actor.IsFlagship || actor.IsOrbitalBoss ? 1.45f : (actor.Role == CombatShipRole.TankBomber ? 1.10f : 0.88f),
-                    enableGroundWash: false);
-                _shipThrusters[actor.ActorId] = thruster;
+                DestroyActorThrusters(actor.ActorId);
+
+                Vector3 facingCenter = Vector3.zero;
+                float maxExtent = thrusterFitRadius;
+                if (!useExplicitFitBounds)
+                {
+                    if (!TryComputeBoundsInFacingFrame(model, container.transform, facingRot, out facingCenter, out maxExtent))
+                    {
+                        facingCenter = Vector3.zero;
+                        maxExtent = actor.IsFlagship || actor.IsOrbitalBoss ? 1.45f : (actor.Role == CombatShipRole.TankBomber ? 0.95f : 0.85f);
+                    }
+                }
+
+                var profile = ShipNozzleProfileCatalog.Get(thrusterShipKey);
+                var palette = profile.Palette ?? ShipNozzleProfileCatalog.ResolvePalette(thrusterShipKey);
+                Color idColor = new Color(palette.LightColor.R, palette.LightColor.G, palette.LightColor.B, 1f);
+                Color coreHdr = new Color(palette.CoreHdr.R, palette.CoreHdr.G, palette.CoreHdr.B, 1f);
+                Color outerHdr = new Color(palette.OuterHdr.R, palette.OuterHdr.G, palette.OuterHdr.B, 1f);
+                Color wakeHdr = new Color(palette.WakeHdr.R, palette.WakeHdr.G, palette.WakeHdr.B, 1f);
+                Color machHdr = new Color(palette.MachHdr.R, palette.MachHdr.G, palette.MachHdr.B, 1f);
+                Color overColor = NormalizePeakColor(machHdr);
+
+                float phase = ((actor.ActorId ?? string.Empty).GetHashCode() & 0x7FFF) * 0.017f;
+                float initThrottle = 0.88f + Mathf.Sin(Time.time * 2.2f + phase) * 0.12f;
+                float now = Time.time;
+
+                var rigs = new List<ShipThrusterVfxRig>(profile.Nozzles.Count);
+                for (int ni = 0; ni < profile.Nozzles.Count; ni++)
+                {
+                    var spec = profile.Nozzles[ni];
+                    Vector3 posInFacing = facingCenter + new Vector3(spec.NormalizedLipPos.X, spec.NormalizedLipPos.Y, spec.NormalizedLipPos.Z) * maxExtent;
+                    Vector3 dirInFacing = new Vector3(spec.LocalExhaustDir.X, spec.LocalExhaustDir.Y, spec.LocalExhaustDir.Z);
+                    if (dirInFacing.sqrMagnitude < 0.0001f) dirInFacing = Vector3.back;
+
+                    Vector3 localNozzleOffset = facingRot * posInFacing;
+                    Vector3 localExhaustDir = (facingRot * dirInFacing).normalized;
+
+                    float desiredScale = Mathf.Clamp((spec.InnerLipRadiusFrac * maxExtent) / 0.30f, 0.08f, 2.20f);
+                    if (spec.IsSecondaryVernier)
+                        desiredScale = Mathf.Max(0.07f, desiredScale * 0.96f);
+                    float attachScale = Mathf.Max(0.25f, desiredScale);
+
+                    var rig = ShipThrusterVfxRig.AttachToWithPalette(
+                        container.transform,
+                        idColor,
+                        coreHdr,
+                        outerHdr,
+                        wakeHdr,
+                        machHdr,
+                        overColor,
+                        localNozzleOffset: localNozzleOffset,
+                        localExhaustDirection: localExhaustDir,
+                        scale: attachScale,
+                        enableGroundWash: false);
+
+                    if (desiredScale < 0.25f)
+                        rig.transform.localScale = Vector3.one * (desiredScale / 0.25f);
+
+                    rig.ApplyState(initThrottle, 0f, rig.transform.position, now, 0f);
+                    rigs.Add(rig);
+                }
+
+                _shipThrusters[actor.ActorId] = rigs;
+                _shipThrusterPhases[actor.ActorId] = phase;
+                _shipThrusterOverdrive[actor.ActorId] = actor.OverdriveTimer > 0f;
             }
 
             return container;
@@ -763,8 +861,20 @@ namespace PlanetDiscover.Presentation
             float now = Time.time;
             foreach (var kv in _shipThrusters)
             {
-                if (kv.Value != null && kv.Value.gameObject.activeInHierarchy)
-                    kv.Value.ApplyState(0.95f, 0f, kv.Value.transform.position, now);
+                var rigs = kv.Value;
+                if (rigs == null || rigs.Count == 0) continue;
+                float phase = _shipThrusterPhases.TryGetValue(kv.Key, out var ph) ? ph : 0f;
+                bool overdrive = _shipThrusterOverdrive.TryGetValue(kv.Key, out var ov) && ov;
+                float pulse = Mathf.Sin(now * (overdrive ? 4.8f : 2.3f) + phase) * (overdrive ? 0.14f : 0.10f)
+                            + Mathf.Sin(now * 5.7f + phase * 1.9f) * 0.04f;
+                float throttle = Mathf.Clamp((overdrive ? 1.24f : 0.88f) + pulse, 0.62f, 1.50f);
+                float boostBlend = overdrive ? Mathf.Clamp01(0.55f + Mathf.Sin(now * 4.2f + phase) * 0.15f) : 0f;
+                for (int ri = 0; ri < rigs.Count; ri++)
+                {
+                    var rig = rigs[ri];
+                    if (rig != null && rig.gameObject.activeInHierarchy)
+                        rig.ApplyState(throttle, 0f, rig.transform.position, now, boostBlend);
+                }
             }
 
             for (int i = _projectiles.Count - 1; i >= 0; i--)
@@ -798,6 +908,17 @@ namespace PlanetDiscover.Presentation
         private void ClearArena()
         {
             if (_root == null) return;
+            foreach (var kv in _shipThrusters)
+            {
+                var rigs = kv.Value;
+                if (rigs == null) continue;
+                for (int ri = 0; ri < rigs.Count; ri++)
+                {
+                    if (rigs[ri] != null)
+                        SafeDestroy(rigs[ri].gameObject);
+                }
+                rigs.Clear();
+            }
             for (int i = _root.childCount - 1; i >= 0; i--)
                 SafeDestroy(_root.GetChild(i).gameObject);
             _shipObjects.Clear();
@@ -808,6 +929,8 @@ namespace PlanetDiscover.Presentation
             _damageSparks.Clear();
             _specialChargeOrbs.Clear();
             _shipThrusters.Clear();
+            _shipThrusterOverdrive.Clear();
+            _shipThrusterPhases.Clear();
             _tacticalVectorLines.Clear();
             _bossPartRigs.Clear();
             _projectiles.Clear();
@@ -823,6 +946,85 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _runtimeMaterials.Count; i++)
                 SafeDestroy(_runtimeMaterials[i]);
             _runtimeMaterials.Clear();
+        }
+
+        private void DestroyActorThrusters(string actorId)
+        {
+            if (string.IsNullOrEmpty(actorId)) return;
+            if (_shipThrusters.TryGetValue(actorId, out var existing) && existing != null)
+            {
+                for (int i = 0; i < existing.Count; i++)
+                {
+                    if (existing[i] != null)
+                        SafeDestroy(existing[i].gameObject);
+                }
+                existing.Clear();
+            }
+            _shipThrusters.Remove(actorId);
+            _shipThrusterOverdrive.Remove(actorId);
+            _shipThrusterPhases.Remove(actorId);
+        }
+
+        private static bool TryComputeBoundsInFacingFrame(
+            GameObject model,
+            Transform container,
+            Quaternion facingRot,
+            out Vector3 centerInFacing,
+            out float maxExtent)
+        {
+            centerInFacing = Vector3.zero;
+            maxExtent = 1.0f;
+            if (model == null || container == null) return false;
+
+            Matrix4x4 worldToFacing = Matrix4x4.Rotate(facingRot).inverse * container.worldToLocalMatrix;
+            bool hasBounds = false;
+            Bounds bounds = default;
+
+            var meshFilters = model.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                var mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                EncapsulateMeshBounds(ref hasBounds, ref bounds, mf.sharedMesh.bounds, worldToFacing * mf.transform.localToWorldMatrix);
+            }
+
+            var skinned = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null || smr.sharedMesh == null) continue;
+                EncapsulateMeshBounds(ref hasBounds, ref bounds, smr.sharedMesh.bounds, worldToFacing * smr.transform.localToWorldMatrix);
+            }
+
+            if (!hasBounds) return false;
+            float ext = Mathf.Max(bounds.extents.x, Mathf.Max(bounds.extents.y, bounds.extents.z));
+            if (ext <= 0.0001f) return false;
+
+            centerInFacing = bounds.center;
+            maxExtent = ext;
+            return true;
+        }
+
+        private static void EncapsulateMeshBounds(ref bool hasBounds, ref Bounds target, Bounds meshBounds, Matrix4x4 toFacing)
+        {
+            Vector3 c = meshBounds.center;
+            Vector3 e = meshBounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 p = toFacing.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                if (!hasBounds) { target = new Bounds(p, Vector3.zero); hasBounds = true; }
+                else target.Encapsulate(p);
+            }
+        }
+
+        private static Color NormalizePeakColor(Color col)
+        {
+            float peak = Mathf.Max(col.r, Mathf.Max(col.g, col.b));
+            if (peak > 1f)
+                return new Color(col.r / peak, col.g / peak, col.b / peak, 1f);
+            return new Color(col.r, col.g, col.b, 1f);
         }
 
         private GameObject CreateBossPartNode(

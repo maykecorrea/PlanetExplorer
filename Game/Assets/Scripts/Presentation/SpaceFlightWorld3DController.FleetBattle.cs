@@ -64,8 +64,9 @@ namespace PlanetDiscover.Presentation
             public float ExternalVolleyCooldown;
             public float VisualRadius;
             public MotherShipThrusterVfxController ArkThrusters;
-            public List<ShipThrusterVfxRig> HostileThrusters;
-            public List<TrailRenderer> HostileTrails;
+            public List<ShipThrusterVfxRig> PropulsionThrusters;
+            public List<TrailRenderer> PropulsionTrails;
+            public float[] PropulsionLengthWeights;
             public EnemyShipSkillDef ActiveTelegraphSkill;
             public string ActiveTelegraphSkillId;
             public int SkillCycleIndex;
@@ -348,8 +349,9 @@ namespace PlanetDiscover.Presentation
                 OwnedMaterials = slotMaterials
             };
 
-            if (faction == SpaceFleetFaction.HostileArchon && fitted != null)
-                AttachHostileArchonPropulsionVfx(shipGo, fitted, def, visualRadius, isBoss, meta);
+            bool isPlanetaryArk = string.Equals(def.ShipId, SpaceFlightPhysicsWorld.PlanetaryMothershipShipId, StringComparison.OrdinalIgnoreCase);
+            if (fitted != null && !isPlanetaryArk && arkThrusters == null)
+                AttachFleetShipPropulsionVfx(shipGo, fitted, faction, def, visualRadius, isBoss, meta);
 
             while (_fleetShipObjects.Count < agentIdx)
                 _fleetShipObjects.Add(null);
@@ -381,7 +383,7 @@ namespace PlanetDiscover.Presentation
             if (oldMeta != null)
             {
                 DisposeFleetShipDamageVfx(oldMeta);
-                ClearHostilePropulsionVfx(oldMeta);
+                ClearFleetPropulsionVfx(oldMeta);
                 oldMeta.ActiveTelegraphSkill = null;
                 oldMeta.ActiveTelegraphSkillId = null;
                 oldMeta.ArkThrusters?.DisposeRuntimeResources();
@@ -828,7 +830,7 @@ namespace PlanetDiscover.Presentation
                     NotifyHostileInvalidated(SpaceMissileTargetKind.FleetHostile, index, BuildFleetAimId(index, meta));
                     RemoveMothershipFleetThreat(index);
                     DisposeFleetShipDamageVfx(meta);
-                    ClearHostilePropulsionVfx(meta);
+                    ClearFleetPropulsionVfx(meta);
                     if (meta != null)
                     {
                         meta.ActiveTelegraphSkill = null;
@@ -1154,7 +1156,7 @@ namespace PlanetDiscover.Presentation
                         Vector3 boomWorld = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
                         RemoveMothershipFleetThreat(i);
                         DisposeFleetShipDamageVfx(meta);
-                        ClearHostilePropulsionVfx(meta);
+                        ClearFleetPropulsionVfx(meta);
                         if (meta != null)
                         {
                             meta.ActiveTelegraphSkill = null;
@@ -1206,9 +1208,9 @@ namespace PlanetDiscover.Presentation
                             clockSeconds: fleetClock);
                     }
 
-                    if (meta.HostileThrusters != null && meta.HostileThrusters.Count > 0)
+                    if (meta.PropulsionThrusters != null && meta.PropulsionThrusters.Count > 0)
                     {
-                        UpdateHostileArchonPropulsionVfx(meta, in a, worldPos, fleetClock);
+                        UpdateFleetShipPropulsionVfx(meta, in a, worldPos, fleetClock);
                     }
 
                     if (a.Faction == SpaceFleetFaction.AlliedAnu)
@@ -1952,43 +1954,49 @@ namespace PlanetDiscover.Presentation
             meta.DamageVfxActive = false;
         }
 
-        private static void ResolveHostileArchonThrusterColors(string shipCatalogId, bool isBoss, out Color primary, out Color overdrive)
+        private static string ResolveFleetPropulsionShipKey(
+            PlayableShipDefinition def,
+            FleetShipRuntimeMeta meta,
+            SpaceFleetFaction faction,
+            bool isBoss)
         {
-            if (string.Equals(shipCatalogId, "ship_archon_world_eater", StringComparison.OrdinalIgnoreCase))
+            if (def != null && !string.IsNullOrWhiteSpace(def.ShipId))
+                return def.ShipId;
+            if (meta != null && !string.IsNullOrWhiteSpace(meta.ShipCatalogId))
+                return meta.ShipCatalogId;
+            if (faction == SpaceFleetFaction.HostileArchon)
+                return isBoss ? "enemy_leviathan_dreadnought" : "enemy_void_interceptor";
+            return ShipNozzleProfileCatalog.DefaultShipId;
+        }
+
+        private static Color NormalizePaletteRgb(ShipRgb rgb, Color fallback)
+        {
+            if (float.IsNaN(rgb.R) || float.IsNaN(rgb.G) || float.IsNaN(rgb.B)
+                || float.IsInfinity(rgb.R) || float.IsInfinity(rgb.G) || float.IsInfinity(rgb.B))
+                return fallback;
+
+            float r = Mathf.Max(0f, rgb.R);
+            float g = Mathf.Max(0f, rgb.G);
+            float b = Mathf.Max(0f, rgb.B);
+            float maxComp = Mathf.Max(r, Mathf.Max(g, b));
+            if (maxComp <= 0.0001f)
+                return fallback;
+            if (maxComp > 1f)
             {
-                primary = new Color(1.00f, 0.14f, 0.44f);
-                overdrive = new Color(0.84f, 0.22f, 1.00f);
+                float inv = 1f / maxComp;
+                r *= inv;
+                g *= inv;
+                b *= inv;
             }
-            else if (string.Equals(shipCatalogId, "ship_archon_singularity_leviathan", StringComparison.OrdinalIgnoreCase))
-            {
-                primary = new Color(0.82f, 0.16f, 1.00f);
-                overdrive = new Color(1.00f, 0.20f, 0.50f);
-            }
-            else if (string.Equals(shipCatalogId, "ship_archon_siege_dreadnought", StringComparison.OrdinalIgnoreCase))
-            {
-                primary = new Color(1.00f, 0.18f, 0.34f);
-                overdrive = new Color(0.92f, 0.18f, 0.96f);
-            }
-            else if (string.Equals(shipCatalogId, "ship_archon_lightning_lance", StringComparison.OrdinalIgnoreCase))
-            {
-                primary = new Color(0.88f, 0.20f, 0.98f);
-                overdrive = new Color(1.00f, 0.24f, 0.54f);
-            }
-            else if (string.Equals(shipCatalogId, "ship_archon_void_scythe", StringComparison.OrdinalIgnoreCase))
-            {
-                primary = new Color(0.74f, 0.20f, 1.00f);
-                overdrive = new Color(1.00f, 0.22f, 0.52f);
-            }
-            else if (isBoss)
-            {
-                primary = new Color(1.00f, 0.14f, 0.48f);
-                overdrive = new Color(0.82f, 0.22f, 1.00f);
-            }
-            else
-            {
-                primary = new Color(0.96f, 0.18f, 0.38f);
-                overdrive = new Color(0.78f, 0.22f, 1.00f);
-            }
+            return new Color(r, g, b, 1f);
+        }
+
+        private static Vector3 ResolveNozzleExhaustDir(in ShipNozzleSpec spec)
+        {
+            Vector3 d = new Vector3(spec.LocalExhaustDir.X, spec.LocalExhaustDir.Y, spec.LocalExhaustDir.Z);
+            if (d.sqrMagnitude < 0.0001f || float.IsNaN(d.x) || float.IsNaN(d.y) || float.IsNaN(d.z))
+                return Vector3.back;
+            return d.normalized;
         }
 
         private Material EnsureHostileFleetTrailMaterial()
@@ -2002,12 +2010,13 @@ namespace PlanetDiscover.Presentation
 
             if (IsUsableVfxShader(cosmicSh))
             {
-                var mat = new Material(cosmicSh) { name = "Mat_HostileFleetTrail_URP" };
+                var mat = new Material(cosmicSh) { name = "Mat_FleetTrail_URP" };
                 if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", 2f);
                 if (mat.HasProperty("_UseTex")) mat.SetFloat("_UseTex", 0f);
                 if (mat.HasProperty("_SpikeStrength")) mat.SetFloat("_SpikeStrength", 0f);
-                if (mat.HasProperty("_CoreBoost")) mat.SetFloat("_CoreBoost", 1.65f);
+                if (mat.HasProperty("_CoreBoost")) mat.SetFloat("_CoreBoost", 1.42f);
                 if (mat.HasProperty("_FlowSpeed")) mat.SetFloat("_FlowSpeed", 4.6f);
+                if (mat.HasProperty("_SoftClipStrength")) mat.SetFloat("_SoftClipStrength", 0.50f);
                 if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", Color.white);
                 mat.renderQueue = (int)RenderQueue.Transparent + 18;
                 _hostileFleetTrailMat = mat;
@@ -2020,7 +2029,7 @@ namespace PlanetDiscover.Presentation
             if (!IsUsableVfxShader(urpFallback))
                 return null;
 
-            var fallbackMat = new Material(urpFallback) { name = "Mat_HostileFleetTrail_URPFallback" };
+            var fallbackMat = new Material(urpFallback) { name = "Mat_FleetTrail_URPFallback" };
             Texture2D softTex = CreateSoftSpaceDustTexture();
             fallbackMat.mainTexture = softTex;
             if (fallbackMat.HasProperty("_BaseMap")) fallbackMat.SetTexture("_BaseMap", softTex);
@@ -2036,130 +2045,227 @@ namespace PlanetDiscover.Presentation
             return _hostileFleetTrailMat;
         }
 
-        private void AttachHostileArchonPropulsionVfx(
+        private void AttachFleetShipPropulsionVfx(
             GameObject shipGo,
             GameObject fitted,
+            SpaceFleetFaction faction,
             PlayableShipDefinition def,
             float visualRadius,
             bool isBoss,
             FleetShipRuntimeMeta meta)
         {
             if (shipGo == null || fitted == null || meta == null) return;
+            if (def != null && string.Equals(def.ShipId, SpaceFlightPhysicsWorld.PlanetaryMothershipShipId, StringComparison.OrdinalIgnoreCase))
+                return;
 
-            ResolveHostileArchonThrusterColors(def != null ? def.ShipId : "", isBoss, out Color primaryCol, out Color overdriveCol);
-
-            // Calcula o limite traseiro (-Z) real da malha no espaço local de shipGo (+Z = nariz, -Z = propulsores)
-            bool hasBounds = false;
-            Bounds localBounds = default;
-            Matrix4x4 worldToShip = shipGo.transform.worldToLocalMatrix;
-            var meshFilters = fitted.GetComponentsInChildren<MeshFilter>(true);
-            for (int i = 0; i < meshFilters.Length; i++)
+            bool isAllied = faction == SpaceFleetFaction.AlliedAnu;
+            string shipKey = ResolveFleetPropulsionShipKey(def, meta, faction, isBoss);
+            if (!ShipNozzleProfileCatalog.TryGet(shipKey, out ShipPropulsionProfile profile))
             {
-                var mf = meshFilters[i];
-                if (mf == null || mf.sharedMesh == null) continue;
-                Bounds mb = mf.sharedMesh.bounds;
-                Matrix4x4 mToShip = worldToShip * mf.transform.localToWorldMatrix;
-                Vector3 c = mb.center;
-                Vector3 e = mb.extents;
-                for (int sx = -1; sx <= 1; sx += 2)
-                for (int sy = -1; sy <= 1; sy += 2)
-                for (int sz = -1; sz <= 1; sz += 2)
+                string fallbackKey = isAllied
+                    ? ShipNozzleProfileCatalog.DefaultShipId
+                    : (isBoss ? "enemy_leviathan_dreadnought" : "enemy_void_interceptor");
+                profile = ShipNozzleProfileCatalog.Get(fallbackKey);
+            }
+
+            IReadOnlyList<ShipNozzleSpec> nozzles = profile != null ? profile.Nozzles : null;
+            if (nozzles == null || nozzles.Count == 0)
+                return;
+
+            ShipPropulsionPalette palette = profile.Palette;
+            Color fallbackPrimary = isAllied
+                ? new Color(0.08f, 0.72f, 1.00f, 1f)
+                : new Color(0.96f, 0.18f, 0.38f, 1f);
+            Color fallbackOverdrive = isAllied
+                ? new Color(0.24f, 0.90f, 1.00f, 1f)
+                : new Color(1.00f, 0.36f, 0.56f, 1f);
+
+            // Normalize HDR palette channels so ShipThrusterVfxRig does not double-multiply into clipped white
+            Color primaryCol = palette != null ? NormalizePaletteRgb(palette.OuterHdr, fallbackPrimary) : fallbackPrimary;
+            Color overdriveCol = palette != null ? NormalizePaletteRgb(palette.LightColor, fallbackOverdrive) : fallbackOverdrive;
+            Color trailCoreCol = palette != null ? NormalizePaletteRgb(palette.LightColor, primaryCol) : primaryCol;
+            Color trailTailCol = palette != null ? NormalizePaletteRgb(palette.WakeHdr, overdriveCol) : overdriveCol;
+
+            int primaryNozzleIdx = 0;
+            float bestPrimaryLip = -1f;
+            bool foundNonVernier = false;
+            int leftmostIdx = 0;
+            int rightmostIdx = 0;
+            Vector3 centroidNorm = Vector3.zero;
+
+            for (int n = 0; n < nozzles.Count; n++)
+            {
+                ShipNozzleSpec spec = nozzles[n];
+                centroidNorm += new Vector3(spec.NormalizedLipPos.X, spec.NormalizedLipPos.Y, spec.NormalizedLipPos.Z);
+                if (spec.NormalizedLipPos.X < nozzles[leftmostIdx].NormalizedLipPos.X)
+                    leftmostIdx = n;
+                if (spec.NormalizedLipPos.X > nozzles[rightmostIdx].NormalizedLipPos.X)
+                    rightmostIdx = n;
+
+                bool isPrimaryCandidate = !spec.IsSecondaryVernier;
+                if ((isPrimaryCandidate && !foundNonVernier)
+                    || (isPrimaryCandidate == foundNonVernier && spec.InnerLipRadiusFrac > bestPrimaryLip))
                 {
-                    Vector3 p = mToShip.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
-                    if (!hasBounds) { localBounds = new Bounds(p, Vector3.zero); hasBounds = true; }
-                    else localBounds.Encapsulate(p);
+                    foundNonVernier = foundNonVernier || isPrimaryCandidate;
+                    bestPrimaryLip = spec.InnerLipRadiusFrac;
+                    primaryNozzleIdx = n;
                 }
             }
+            centroidNorm /= nozzles.Count;
 
-            float rearZ = hasBounds
-                ? Mathf.Clamp(localBounds.min.z, -visualRadius * 1.40f, -visualRadius * 0.45f)
-                : -visualRadius * 0.85f;
-            float halfX = hasBounds
-                ? Mathf.Max(visualRadius * 0.22f, localBounds.extents.x)
-                : visualRadius * 0.52f;
-            float centerY = hasBounds ? localBounds.center.y : 0f;
-
-            float centerScale = Mathf.Clamp(visualRadius * (isBoss ? 0.34f : 0.30f), 0.90f, 4.40f);
-            bool isHeavyCapital = isBoss
-                || (def != null && (def.ShipClass == PlayableShipClass.SiegeDreadnought
-                    || def.ShipClass == PlayableShipClass.Battlecruiser
-                    || def.ShipClass == PlayableShipClass.PlanetaryCapital));
-
-            var thrusters = new List<ShipThrusterVfxRig>(isHeavyCapital ? 3 : 1);
+            var thrusters = new List<ShipThrusterVfxRig>(nozzles.Count);
+            var weights = new List<float>(nozzles.Count);
             var trails = new List<TrailRenderer>(3);
             float clockNow = PhysicsWorld != null ? PhysicsWorld.SimulationClockSeconds : Time.time;
+            float baseInitThrottle = isBoss ? 1.05f : (isAllied ? 0.72f : 0.86f);
+            float initBoost = isBoss ? 0.30f : (isAllied ? 0.06f : 0.12f);
 
-            var centerRig = ShipThrusterVfxRig.AttachToWithColor(
-                shipGo.transform,
-                primaryCol,
-                overdriveCol,
-                localNozzleOffset: new Vector3(0f, centerY, rearZ * 0.94f),
-                localExhaustDirection: Vector3.back,
-                scale: centerScale,
-                enableGroundWash: false);
-            if (centerRig != null)
+            for (int n = 0; n < nozzles.Count; n++)
             {
-                centerRig.ApplyState(isBoss ? 1.15f : 0.92f, 0f, shipGo.transform.position, clockNow, isBoss ? 0.35f : 0.12f);
-                thrusters.Add(centerRig);
-            }
+                ShipNozzleSpec spec = nozzles[n];
+                float innerLipRadius = Mathf.Max(0.01f, spec.InnerLipRadiusFrac) * visualRadius;
+                float scaleDenom = spec.IsSecondaryVernier ? 0.35f : 0.30f;
+                float nozzleScale = Mathf.Clamp(innerLipRadius / scaleDenom, 0.28f, 3.6f);
 
-            if (isHeavyCapital)
-            {
-                float flankX = halfX * 0.44f;
-                float flankScale = Mathf.Max(0.68f, centerScale * 0.68f);
-                for (int side = -1; side <= 1; side += 2)
+                Vector3 exhaustDir = ResolveNozzleExhaustDir(in spec);
+                Vector3 lipPos = new Vector3(spec.NormalizedLipPos.X, spec.NormalizedLipPos.Y, spec.NormalizedLipPos.Z) * visualRadius;
+                // Tuck slightly inside the measured bell lip along -exhaustDir without punching through shallow backplates
+                float recessDepth = Mathf.Min(Mathf.Max(0f, spec.InnerRecessFrac) * visualRadius * 0.35f, nozzleScale * 0.06f);
+                Vector3 nozzleOffset = lipPos - exhaustDir * recessDepth;
+                float lengthWeight = Mathf.Clamp(spec.PlumeLengthScale, 0.72f, 1.24f) * (spec.IsSecondaryVernier ? 0.84f : 1.0f);
+
+                var rig = ShipThrusterVfxRig.AttachToWithColor(
+                    shipGo.transform,
+                    primaryCol,
+                    overdriveCol,
+                    localNozzleOffset: nozzleOffset,
+                    localExhaustDirection: exhaustDir,
+                    scale: nozzleScale,
+                    enableGroundWash: false);
+                if (rig != null)
                 {
-                    var sideRig = ShipThrusterVfxRig.AttachToWithColor(
-                        shipGo.transform,
-                        overdriveCol,
-                        primaryCol,
-                        localNozzleOffset: new Vector3(side * flankX, centerY, rearZ * 0.88f),
-                        localExhaustDirection: Vector3.back,
-                        scale: flankScale,
-                        enableGroundWash: false);
-                    if (sideRig != null)
+                    if (n != primaryNozzleIdx)
                     {
-                        sideRig.ApplyState(isBoss ? 1.05f : 0.84f, 0f, shipGo.transform.position, clockNow, isBoss ? 0.28f : 0.08f);
-                        thrusters.Add(sideRig);
+                        // Keep at most one shared PointLight per fleet ship to avoid stacked light blowout and URP Forward cost
+                        var extraLights = rig.GetComponentsInChildren<Light>(true);
+                        for (int li = 0; li < extraLights.Length; li++)
+                        {
+                            if (extraLights[li] != null)
+                                SafeDestroy(extraLights[li].gameObject);
+                        }
                     }
+
+                    float initThrottle = Mathf.Clamp(baseInitThrottle * lengthWeight, 0.25f, isBoss ? 1.62f : 1.48f);
+                    rig.ApplyState(initThrottle, 0f, shipGo.transform.position, clockNow, initBoost);
+                    thrusters.Add(rig);
+                    weights.Add(lengthWeight);
                 }
             }
 
             Material trailMat = EnsureHostileFleetTrailMaterial();
             if (trailMat != null)
             {
-                trails.Add(CreateHostileEngineTrail(
-                    shipGo.transform,
-                    "ArchonCoreEngineTrail",
-                    new Vector3(0f, centerY, rearZ * 0.98f),
-                    trailMat,
-                    time: isBoss ? 1.25f : 0.88f,
-                    startWidth: Mathf.Clamp(visualRadius * (isBoss ? 0.18f : 0.16f), 0.42f, 2.20f),
-                    endWidth: 0.04f,
-                    startColor: new Color(primaryCol.r, primaryCol.g, primaryCol.b, 0.85f),
-                    endColor: new Color(overdriveCol.r, overdriveCol.g, overdriveCol.b, 0f)));
+                float coreTime = isBoss ? 1.15f : (isAllied ? 0.72f : 0.82f);
+                float flankTime = coreTime * 0.78f;
+                float coreAlpha = isBoss ? 0.82f : (isAllied ? 0.56f : 0.72f);
+                float flankAlpha = isBoss ? 0.56f : (isAllied ? 0.40f : 0.50f);
+                string tag = isAllied ? "Allied" : "Archon";
+                Color coreStart = new Color(trailCoreCol.r, trailCoreCol.g, trailCoreCol.b, coreAlpha);
+                Color coreEnd = new Color(trailTailCol.r, trailTailCol.g, trailTailCol.b, 0f);
+                Color flankStart = new Color(trailCoreCol.r, trailCoreCol.g, trailCoreCol.b, flankAlpha);
+                Color flankEnd = new Color(trailTailCol.r, trailTailCol.g, trailTailCol.b, 0f);
 
-                float tipX = halfX * 0.62f;
-                for (int side = -1; side <= 1; side += 2)
+                if (nozzles.Count == 1)
                 {
-                    trails.Add(CreateHostileEngineTrail(
+                    ShipNozzleSpec n0 = nozzles[0];
+                    Vector3 d0 = ResolveNozzleExhaustDir(in n0);
+                    float r0 = Mathf.Max(0.01f, n0.InnerLipRadiusFrac) * visualRadius;
+                    Vector3 p0 = new Vector3(n0.NormalizedLipPos.X, n0.NormalizedLipPos.Y, n0.NormalizedLipPos.Z) * visualRadius
+                               + d0 * Mathf.Max(0.06f, r0 * 0.45f);
+                    trails.Add(CreateFleetEngineTrail(
                         shipGo.transform,
-                        side < 0 ? "ArchonPortContrail" : "ArchonStarboardContrail",
-                        new Vector3(side * tipX, centerY, rearZ * 0.78f),
+                        $"{tag}CoreEngineTrail",
+                        p0,
                         trailMat,
-                        time: isBoss ? 0.95f : 0.65f,
-                        startWidth: Mathf.Clamp(visualRadius * 0.075f, 0.20f, 0.85f),
+                        time: coreTime,
+                        startWidth: Mathf.Clamp(r0 * (isBoss ? 1.05f : 0.90f), 0.14f, 1.35f),
                         endWidth: 0.02f,
-                        startColor: new Color(overdriveCol.r, overdriveCol.g, overdriveCol.b, 0.62f),
-                        endColor: new Color(primaryCol.r, primaryCol.g, primaryCol.b, 0f)));
+                        startColor: coreStart,
+                        endColor: coreEnd));
+                }
+                else if (nozzles.Count == 2)
+                {
+                    for (int n = 0; n < 2; n++)
+                    {
+                        ShipNozzleSpec ns = nozzles[n];
+                        Vector3 dn = ResolveNozzleExhaustDir(in ns);
+                        float rn = Mathf.Max(0.01f, ns.InnerLipRadiusFrac) * visualRadius;
+                        Vector3 pn = new Vector3(ns.NormalizedLipPos.X, ns.NormalizedLipPos.Y, ns.NormalizedLipPos.Z) * visualRadius
+                                   + dn * Mathf.Max(0.06f, rn * 0.45f);
+                        trails.Add(CreateFleetEngineTrail(
+                            shipGo.transform,
+                            n == 0 ? $"{tag}PortEngineTrail" : $"{tag}StarboardEngineTrail",
+                            pn,
+                            trailMat,
+                            time: coreTime * 0.92f,
+                            startWidth: Mathf.Clamp(rn * (isBoss ? 0.96f : 0.84f), 0.12f, 1.10f),
+                            endWidth: 0.02f,
+                            startColor: coreStart,
+                            endColor: coreEnd));
+                    }
+                }
+                else
+                {
+                    ShipNozzleSpec primarySpec = nozzles[primaryNozzleIdx];
+                    Vector3 primaryDir = ResolveNozzleExhaustDir(in primarySpec);
+                    float primaryLipR = Mathf.Max(0.01f, primarySpec.InnerLipRadiusFrac) * visualRadius;
+                    Vector3 coreNorm = Mathf.Abs(primarySpec.NormalizedLipPos.X) <= 0.03f
+                        ? new Vector3(primarySpec.NormalizedLipPos.X, primarySpec.NormalizedLipPos.Y, primarySpec.NormalizedLipPos.Z)
+                        : centroidNorm;
+                    Vector3 corePos = coreNorm * visualRadius + primaryDir * Mathf.Max(0.06f, primaryLipR * 0.45f);
+                    trails.Add(CreateFleetEngineTrail(
+                        shipGo.transform,
+                        $"{tag}CoreEngineTrail",
+                        corePos,
+                        trailMat,
+                        time: coreTime,
+                        startWidth: Mathf.Clamp(primaryLipR * (isBoss ? 1.05f : 0.92f), 0.14f, 1.35f),
+                        endWidth: 0.02f,
+                        startColor: coreStart,
+                        endColor: coreEnd));
+
+                    float spanX = nozzles[rightmostIdx].NormalizedLipPos.X - nozzles[leftmostIdx].NormalizedLipPos.X;
+                    if (leftmostIdx != rightmostIdx && spanX >= 0.12f)
+                    {
+                        int[] flankIndices = { leftmostIdx, rightmostIdx };
+                        for (int fi = 0; fi < flankIndices.Length; fi++)
+                        {
+                            ShipNozzleSpec fs = nozzles[flankIndices[fi]];
+                            Vector3 fd = ResolveNozzleExhaustDir(in fs);
+                            float fr = Mathf.Max(0.01f, fs.InnerLipRadiusFrac) * visualRadius;
+                            Vector3 fp = new Vector3(fs.NormalizedLipPos.X, fs.NormalizedLipPos.Y, fs.NormalizedLipPos.Z) * visualRadius
+                                       + fd * Mathf.Max(0.05f, fr * 0.45f);
+                            trails.Add(CreateFleetEngineTrail(
+                                shipGo.transform,
+                                fi == 0 ? $"{tag}PortContrail" : $"{tag}StarboardContrail",
+                                fp,
+                                trailMat,
+                                time: flankTime,
+                                startWidth: Mathf.Clamp(fr * (isBoss ? 0.85f : 0.72f), 0.10f, 0.85f),
+                                endWidth: 0.02f,
+                                startColor: flankStart,
+                                endColor: flankEnd));
+                        }
+                    }
                 }
             }
 
-            meta.HostileThrusters = thrusters;
-            meta.HostileTrails = trails;
+            meta.PropulsionThrusters = thrusters;
+            meta.PropulsionTrails = trails;
+            meta.PropulsionLengthWeights = weights.ToArray();
         }
 
-        private static TrailRenderer CreateHostileEngineTrail(
+        private static TrailRenderer CreateFleetEngineTrail(
             Transform parent,
             string name,
             Vector3 localPos,
@@ -2186,46 +2292,67 @@ namespace PlanetDiscover.Presentation
             return tr;
         }
 
-        private static void UpdateHostileArchonPropulsionVfx(
+        private static void UpdateFleetShipPropulsionVfx(
             FleetShipRuntimeMeta meta,
             in SpaceFleetAgent agent,
             Vector3 worldPos,
             float clockSeconds)
         {
-            if (meta?.HostileThrusters == null) return;
+            if (meta?.PropulsionThrusters == null) return;
             float speed = agent.Velocity.Magnitude;
-            float throttle = Mathf.Clamp(0.55f + speed / 68f, 0.60f, meta.IsBoss ? 1.70f : 1.45f);
-            float boost = meta.IsBoss ? 0.42f : Mathf.Clamp01((speed - 38f) / 48f) * 0.48f;
-            for (int t = 0; t < meta.HostileThrusters.Count; t++)
+            if (float.IsNaN(speed) || float.IsInfinity(speed)) speed = 0f;
+
+            bool isAllied = agent.Faction == SpaceFleetFaction.AlliedAnu;
+            float idleFloor = meta.IsBoss ? 0.65f : (isAllied ? 0.34f : 0.48f);
+            float maxThrottle = meta.IsBoss ? 1.56f : (isAllied ? 1.38f : 1.44f);
+            float baseThrottle = Mathf.Clamp((isAllied ? 0.28f : 0.40f) + speed / 68f, idleFloor, maxThrottle);
+            float boost = meta.IsBoss
+                ? Mathf.Clamp(0.28f + (speed / 48f) * 0.22f, 0.28f, 0.50f)
+                : (isAllied
+                    ? Mathf.Clamp01((speed - 42f) / 38f) * 0.42f
+                    : Mathf.Clamp01((speed - 30f) / 36f) * 0.44f);
+
+            var weights = meta.PropulsionLengthWeights;
+            float maxNozzleThrottle = meta.IsBoss ? 1.62f : 1.48f;
+            for (int t = 0; t < meta.PropulsionThrusters.Count; t++)
             {
-                var rig = meta.HostileThrusters[t];
-                if (rig != null)
-                    rig.ApplyState(throttle, 0f, worldPos, clockSeconds, boost);
+                var rig = meta.PropulsionThrusters[t];
+                if (rig == null) continue;
+                float w = (weights != null && t < weights.Length) ? weights[t] : 1.0f;
+                rig.ApplyState(Mathf.Clamp(baseThrottle * w, 0.25f, maxNozzleThrottle), 0f, worldPos, clockSeconds, boost);
             }
         }
 
-        private static void ClearHostilePropulsionVfx(FleetShipRuntimeMeta meta)
+        private static void ClearFleetPropulsionVfx(FleetShipRuntimeMeta meta)
         {
             if (meta == null) return;
-            if (meta.HostileTrails != null)
+            if (meta.PropulsionTrails != null)
             {
-                for (int i = 0; i < meta.HostileTrails.Count; i++)
+                for (int i = 0; i < meta.PropulsionTrails.Count; i++)
                 {
-                    var tr = meta.HostileTrails[i];
+                    var tr = meta.PropulsionTrails[i];
                     if (tr != null)
                     {
                         tr.emitting = false;
                         tr.Clear();
+                        SafeDestroy(tr.gameObject);
                     }
                 }
-                meta.HostileTrails.Clear();
-                meta.HostileTrails = null;
+                meta.PropulsionTrails.Clear();
+                meta.PropulsionTrails = null;
             }
-            if (meta.HostileThrusters != null)
+            if (meta.PropulsionThrusters != null)
             {
-                meta.HostileThrusters.Clear();
-                meta.HostileThrusters = null;
+                for (int i = 0; i < meta.PropulsionThrusters.Count; i++)
+                {
+                    var rig = meta.PropulsionThrusters[i];
+                    if (rig != null)
+                        SafeDestroy(rig.gameObject);
+                }
+                meta.PropulsionThrusters.Clear();
+                meta.PropulsionThrusters = null;
             }
+            meta.PropulsionLengthWeights = null;
         }
 
         private void SpawnFleetShipDeathExplosion(
@@ -2501,7 +2628,7 @@ namespace PlanetDiscover.Presentation
                 var meta = _fleetShipMetas[i];
                 if (meta == null) continue;
                 DisposeFleetShipDamageVfx(meta);
-                ClearHostilePropulsionVfx(meta);
+                ClearFleetPropulsionVfx(meta);
                 meta.ActiveTelegraphSkill = null;
                 meta.ActiveTelegraphSkillId = null;
                 meta.ArkThrusters?.DisposeRuntimeResources();

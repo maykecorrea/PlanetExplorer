@@ -29,6 +29,7 @@ namespace PlanetDiscover.Presentation.UI
         private Transform _turntableRoot;
         private Transform _outerCompassPivot;
         private GameObject _shipModel;
+        private Vfx.HangarIdleJetTurbineController _idleTurbines;
         private string _displayedShipId = "";
         private readonly List<Material> _shipRuntimeMats = new List<Material>();
         private readonly List<Material> _stageRuntimeMats = new List<Material>();
@@ -94,19 +95,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_shipModel != null && string.Equals(_displayedShipId, def.ShipId, System.StringComparison.OrdinalIgnoreCase))
                 return;
 
-            if (_shipModel != null)
-            {
-                if (Application.isPlaying) Destroy(_shipModel);
-                else DestroyImmediate(_shipModel);
-                _shipModel = null;
-            }
-            for (int i = 0; i < _shipRuntimeMats.Count; i++)
-            {
-                if (_shipRuntimeMats[i] == null) continue;
-                if (Application.isPlaying) Destroy(_shipRuntimeMats[i]);
-                else DestroyImmediate(_shipRuntimeMats[i]);
-            }
-            _shipRuntimeMats.Clear();
+            ClearShipModel();
 
             _displayedShipId = def.ShipId;
             _shipModel = PlayableShipVisualHelper.InstantiateFittedShip(
@@ -116,6 +105,17 @@ namespace PlanetDiscover.Presentation.UI
                 lockedHologram: false,
                 disableShadows: true,
                 createdMaterialsOut: _shipRuntimeMats);
+
+            _idleTurbines = Vfx.HangarIdleJetTurbineController.AttachToFittedShip(
+                _shipModel,
+                def,
+                targetRadius: 1.75f,
+                hologramDim: false,
+                includePointLight: false,
+                includeParticles: true,
+                globalIntensity: 0.80f,
+                localSimSpace: true,
+                ldrSafeStage: true);
 
             if (_stageVisible) RenderSingleFrame();
         }
@@ -443,6 +443,17 @@ namespace PlanetDiscover.Presentation.UI
                 disableShadows: true,
                 createdMaterialsOut: _shipRuntimeMats);
 
+            _idleTurbines = Vfx.HangarIdleJetTurbineController.AttachToFittedShip(
+                _shipModel,
+                defaultDef,
+                targetRadius: 1.75f,
+                hologramDim: false,
+                includePointLight: false,
+                includeParticles: true,
+                globalIntensity: 0.80f,
+                localSimSpace: true,
+                ldrSafeStage: true);
+
             // Mesa holográfica giratória multicamada alinhada à doca seca 3D (bg_ship_drydock_bay.png)
             _turntableRoot = new GameObject("ShipHoloTurntableRoot").transform;
             _turntableRoot.SetParent(_stageRoot.transform, false);
@@ -654,11 +665,21 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private void OnDestroy()
+        private void ClearShipModel()
         {
-            EndStageLights();
-            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
-            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            if (_idleTurbines != null)
+            {
+                var turbineGo = _idleTurbines.gameObject;
+                _idleTurbines = null;
+                if (Application.isPlaying) Destroy(turbineGo);
+                else DestroyImmediate(turbineGo);
+            }
+            if (_shipModel != null)
+            {
+                if (Application.isPlaying) Destroy(_shipModel);
+                else DestroyImmediate(_shipModel);
+                _shipModel = null;
+            }
             for (int i = 0; i < _shipRuntimeMats.Count; i++)
             {
                 if (_shipRuntimeMats[i] == null) continue;
@@ -666,6 +687,14 @@ namespace PlanetDiscover.Presentation.UI
                 else DestroyImmediate(_shipRuntimeMats[i]);
             }
             _shipRuntimeMats.Clear();
+        }
+
+        private void OnDestroy()
+        {
+            EndStageLights();
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            ClearShipModel();
             for (int i = 0; i < _stageRuntimeMats.Count; i++)
             {
                 if (_stageRuntimeMats[i] == null) continue;

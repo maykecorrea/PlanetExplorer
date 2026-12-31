@@ -145,7 +145,8 @@ namespace PlanetDiscover.Presentation.UI
                         includePointLight: true,
                         includeParticles: true,
                         globalIntensity: 1.0f,
-                        localSimSpace: true);
+                        localSimSpace: true,
+                        ldrSafeStage: true);
 
                     if (triggerSweep)
                     {
@@ -185,8 +186,8 @@ namespace PlanetDiscover.Presentation.UI
                     break;
                 case AceShipCameraPreset.AfterburnerRear:
                     _targetYawDegrees = 152f;
-                    _targetPitchDegrees = 11f;
-                    _targetCamDistance = MaxCamDistance;
+                    _targetPitchDegrees = 12f;
+                    _targetCamDistance = 8.40f;
                     _autoSpinEnabled = false;
                     break;
                 case AceShipCameraPreset.HeroThreeQuarter:
@@ -270,7 +271,10 @@ namespace PlanetDiscover.Presentation.UI
                 _pulseRemaining = Mathf.Max(0f, _pulseRemaining - dt);
                 float env = Mathf.Sin((_pulseRemaining / PulseDuration) * Mathf.PI);
                 if (_idleTurbines != null)
+                {
                     _idleTurbines.SetIdleIntensityMultiplier(1.0f + env * 0.55f);
+                    _idleTurbines.SetThrottleAndBoost(1.0f + env * 0.45f, env * 0.65f);
+                }
                 if (_rimAccentLight != null)
                 {
                     _rimAccentLight.intensity = 1.75f + env * 0.90f;
@@ -278,7 +282,11 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 if (_pulseRemaining <= 0f)
                 {
-                    if (_idleTurbines != null) _idleTurbines.SetIdleIntensityMultiplier(1.0f);
+                    if (_idleTurbines != null)
+                    {
+                        _idleTurbines.SetIdleIntensityMultiplier(1.0f);
+                        _idleTurbines.SetThrottleAndBoost(1.0f, 0.0f);
+                    }
                     UpdateAccentVisuals();
                 }
             }
