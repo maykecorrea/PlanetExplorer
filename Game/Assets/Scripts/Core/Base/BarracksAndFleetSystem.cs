@@ -24,6 +24,7 @@ namespace PlanetDiscover.Core.Base
         public float TotalSeconds;
         public float RemainingSeconds;
         public SporeMutationTrait Mutation = SporeMutationTrait.None;
+        public string OriginPlanetId = BarracksAndFleetSystem.MainBasePlanetId;
     }
 
     [Serializable]
@@ -34,6 +35,7 @@ namespace PlanetDiscover.Core.Base
         public string ShipName;
         public float TotalSeconds;
         public float RemainingSeconds;
+        public string OriginPlanetId = BarracksAndFleetSystem.MainBasePlanetId;
     }
 
     [Serializable]
@@ -72,9 +74,13 @@ namespace PlanetDiscover.Core.Base
     public class BarracksAndFleetSystem
     {
         public const string MainBasePlanetId = "planet_terra_verde";
+        public const int DefaultMaxSquadCap = 24;
+        public const float MinFreighterTravelSeconds = 15f;
 
         public int BarracksLevel = 1;
         public int EmbassyLevel = 1;
+        public int NextTroopSequence = 1;
+        public int NextShipSequence = 3;
 
         public List<TroopProductionOrder> TroopQueue = new List<TroopProductionOrder>();
         public List<ShipProductionOrder> ShipQueue = new List<ShipProductionOrder>();
@@ -83,12 +89,12 @@ namespace PlanetDiscover.Core.Base
 
         public BarracksAndFleetSystem()
         {
-            // Base principal já começa estabelecida e com 1 Nave de Transporte + 1 Nave de Recursos
+            // Base principal já começa estabelecida e com 1 Nave de Transporte + 1 Nave de Recursos (2 naves protegendo)
             Garrisons.Add(new PlanetGarrisonState
             {
                 PlanetId = MainBasePlanetId,
                 OutpostEstablished = true,
-                ProtectingShipsCount = 1
+                ProtectingShipsCount = 2
             });
 
             Fleet.Add(new StarshipInstance
@@ -106,6 +112,21 @@ namespace PlanetDiscover.Core.Base
                 Class = StarshipClass.ResourceFreighter,
                 CurrentPlanetId = MainBasePlanetId
             });
+        }
+
+        /// <summary>Sincroniza níveis de estrutura do Quartel e Embaixada com o BaseUpgradeManager (mínimo 1).</summary>
+        public void SyncStructureLevels(BaseUpgradeManager upgrades)
+        {
+            if (upgrades == null) return;
+            BarracksLevel = Math.Max(1, upgrades.ArmoryLabLevel);
+            EmbassyLevel = Math.Max(1, upgrades.PlanetaryShieldLevel);
+        }
+
+        /// <summary>Sincroniza níveis explícitos de Quartel e Embaixada garantindo valor mínimo 1.</summary>
+        public void SyncStructureLevels(int barracksLevel, int embassyLevel)
+        {
+            BarracksLevel = Math.Max(1, barracksLevel);
+            EmbassyLevel = Math.Max(1, embassyLevel);
         }
 
         public static bool CanConstructBuildingsOnPlanet(string planetId)
@@ -127,11 +148,39 @@ namespace PlanetDiscover.Core.Base
                 g = new PlanetGarrisonState
                 {
                     PlanetId = planetId,
-                    OutpostEstablished = string.Equals(planetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)
+                    OutpostEstablished = string.Equals(planetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase),
+                    DeployedUnitIds = new List<string>()
                 };
                 Garrisons.Add(g);
             }
+            if (g.DeployedUnitIds == null)
+                g.DeployedUnitIds = new List<string>();
             return g;
+        }
+
+        private static string NormalizePlanetId(string planetId)
+        {
+            return string.IsNullOrWhiteSpace(planetId) ? MainBasePlanetId : planetId.Trim();
+        }
+
+        private void AdjustProtectingShips(string planetId, int delta)
+        {
+            if (string.IsNullOrWhiteSpace(planetId) || delta == 0) return;
+            var g = GetOrCreateGarrison(planetId.Trim());
+            g.ProtectingShipsCount = Math.Max(0, g.ProtectingShipsCount + delta);
+        }
+
+        /// <summary>Remove uma nave destruída/perdida da frota e decrementa a contagem de escolta do planeta onde estava estacionada.</summary>
+        public bool RecordShipLoss(string shipId)
+        {
+            if (string.IsNullOrWhiteSpace(shipId) || Fleet == null) return false;
+            int idx = Fleet.FindIndex(s => s != null && string.Equals(s.ShipId, shipId.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (idx < 0) return false;
+            var lost = Fleet[idx];
+            Fleet.RemoveAt(idx);
+            if (lost.TravelSecondsRemaining <= 0f && string.IsNullOrWhiteSpace(lost.TargetPlanetId))
+                AdjustProtectingShips(NormalizePlanetId(lost.CurrentPlanetId), -1);
+            return true;
         }
 
         // --- CUSTO E FILA DO QUARTEL & FÁBRICA DE TROPAS (barracks_factory) [ECONOMIA HARDCORE] ---
@@ -175,6 +224,12 @@ namespace PlanetDiscover.Core.Base
                 reason = "Conquiste este planeta (ou retorne à Base Principal) para produzir tropas e construir estruturas!";
                 return false;
             }
+            if (resources == null || inv == null)
+            {
+                reason = "Recursos ou inventário indisponíveis.";
+                return false;
+            }
+            if (TroopQueue == null) TroopQueue = new List<TroopProductionOrder>();
 
             var (metals, organic, minerals, seconds, label) = GetTroopCost(kind);
             if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)
@@ -187,12 +242,17 @@ namespace PlanetDiscover.Core.Base
             resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
             resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
 
-            float speedFactor = Math.Max(0.4f, 1.0f - (BarracksLevel - 1) * 0.12f);
+            int effectiveBarracksLevel = Math.Max(1, BarracksLevel);
+            float speedFactor = Math.Max(0.4f, 1.0f - (effectiveBarracksLevel - 1) * 0.12f);
             var mut = kind == TroopOriginKind.SporeMutant
                 ? (SporeMutationTrait)(rng != null ? rng.Next(1, 5) : 1)
                 : SporeMutationTrait.None;
 
-            int num = TroopQueue.Count + 1;
+            int minNext = Math.Max(1, TroopQueue.Count + 1);
+            if (NextTroopSequence < minNext) NextTroopSequence = minNext;
+            int num = NextTroopSequence++;
+
+            string originPlanet = NormalizePlanetId(currentPlanetId);
             var order = new TroopProductionOrder
             {
                 OrderId = $"troop_ord_{Guid.NewGuid().ToString("N").Substring(0, 6)}",
@@ -201,7 +261,8 @@ namespace PlanetDiscover.Core.Base
                            kind == TroopOriginKind.MechUnit ? $"Mecha Titan-{num}" : $"Bio-Mutante #{num} [{mut}]",
                 TotalSeconds = seconds * speedFactor,
                 RemainingSeconds = seconds * speedFactor,
-                Mutation = mut
+                Mutation = mut,
+                OriginPlanetId = originPlanet
             };
             TroopQueue.Add(order);
             reason = $"Quartel: {order.UnitName} entrou na fila de produção ({order.RemainingSeconds:0}s em tempo real)!";
@@ -213,31 +274,80 @@ namespace PlanetDiscover.Core.Base
         /// Todos os soldados nascem iguais (Level 1, Colonist/Recruta, podendo escolher Espada, Arco ou Magia).
         /// </summary>
         public List<CombatUnitState> TickTroopProduction(float deltaSeconds, IList<CombatUnitState> playerSquad, out List<string> logs)
+            => TickTroopProduction(deltaSeconds, playerSquad, out logs, DefaultMaxSquadCap);
+
+        public List<CombatUnitState> TickTroopProduction(float deltaSeconds, IList<CombatUnitState> playerSquad, out List<string> logs, int maxSquadCap)
         {
             logs = new List<string>();
             var spawned = new List<CombatUnitState>();
-            if (TroopQueue.Count == 0 || deltaSeconds <= 0f) return spawned;
+            if (TroopQueue == null || TroopQueue.Count == 0 || playerSquad == null) return spawned;
+            if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f) return spawned;
 
-            var current = TroopQueue[0];
-            current.RemainingSeconds -= deltaSeconds;
-            if (current.RemainingSeconds <= 0f)
+            int effectiveCap = maxSquadCap > 0 ? maxSquadCap : DefaultMaxSquadCap;
+            float remainingDelta = deltaSeconds;
+            int safety = 0;
+
+            while (TroopQueue.Count > 0 && remainingDelta > 0f && safety++ < 1000)
             {
+                var current = TroopQueue[0];
+                if (current == null)
+                {
+                    TroopQueue.RemoveAt(0);
+                    continue;
+                }
+
+                if (current.RemainingSeconds > remainingDelta)
+                {
+                    current.RemainingSeconds -= remainingDelta;
+                    break;
+                }
+
+                remainingDelta -= Math.Max(0f, current.RemainingSeconds);
+                current.RemainingSeconds = 0f;
+
+                if (playerSquad.Count >= effectiveCap)
+                {
+                    logs.Add($"QUARTEL: {current.UnitName} concluído, aguardando vaga no esquadrão ({playerSquad.Count}/{effectiveCap}).");
+                    break;
+                }
+
                 TroopQueue.RemoveAt(0);
-                var unit = CreateEqualBaseTroop(current, playerSquad.Count + 1);
+                string originPlanet = NormalizePlanetId(current.OriginPlanetId);
+                var unit = CreateEqualBaseTroop(current, playerSquad.Count + 1, playerSquad.Count, effectiveCap);
+                if (unit == null)
+                {
+                    TroopQueue.Insert(0, current);
+                    logs.Add($"QUARTEL: {current.UnitName} aguardando vaga no esquadrão ({playerSquad.Count}/{effectiveCap}).");
+                    break;
+                }
+
+                unit.AssignedPlanetId = originPlanet;
                 playerSquad.Add(unit);
-                var homeGarrison = GetOrCreateGarrison(MainBasePlanetId);
-                if (!homeGarrison.DeployedUnitIds.Contains(unit.UnitId))
-                    homeGarrison.DeployedUnitIds.Add(unit.UnitId);
+                var originGarrison = GetOrCreateGarrison(originPlanet);
+                if (!originGarrison.DeployedUnitIds.Contains(unit.UnitId))
+                    originGarrison.DeployedUnitIds.Add(unit.UnitId);
 
                 spawned.Add(unit);
-                logs.Add($"QUARTEL: {unit.DisplayNameWithStars} ({unit.OriginKind}) concluído e pronto na Base Principal!");
+                string destLabel = string.Equals(originPlanet, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)
+                    ? "Base Principal"
+                    : originPlanet;
+                logs.Add($"QUARTEL: {unit.DisplayNameWithStars} ({unit.OriginKind}) concluído e pronto em {destLabel}!");
             }
 
             return spawned;
         }
 
         public static CombatUnitState CreateEqualBaseTroop(TroopProductionOrder order, int squadIndex)
+            => CreateEqualBaseTroop(order, squadIndex, Math.Max(0, squadIndex - 1), DefaultMaxSquadCap);
+
+        public static CombatUnitState CreateEqualBaseTroop(TroopProductionOrder order, int squadIndex, int currentSquadCount, int maxSquadCap)
         {
+            if (order == null) return null;
+            int effectiveCap = maxSquadCap > 0 ? maxSquadCap : DefaultMaxSquadCap;
+            if (currentSquadCount >= effectiveCap) return null;
+
+            string originPlanet = NormalizePlanetId(order.OriginPlanetId);
+
             // Regra: "a classe n vai nascer fixa ao personagem, todos vao nascer iguais, porem ao decorrer das batalhas vc pode selecionar qual classe ele vai ter (espada, arco, magia)"
             var unit = new CombatUnitState
             {
@@ -257,7 +367,7 @@ namespace PlanetDiscover.Core.Base
                 BaseDef = 12,
                 BaseSpeed = 11,
                 JobPoints = 100,
-                AssignedPlanetId = MainBasePlanetId,
+                AssignedPlanetId = originPlanet,
                 Position = new World.TileCoord(-1 + (squadIndex % 3), 1),
                 UnlockedSkillIds = new List<string> { "skill_basic_strike", "skill_revive_spark" }
             };
@@ -284,34 +394,44 @@ namespace PlanetDiscover.Core.Base
         // --- CONSUMO DIÁRIO DE COMIDA DAS TROPAS (+Tropas = +Comida por Dia) ---
         public int ComputeDailyFoodConsumption(IList<CombatUnitState> squad)
         {
+            if (squad == null || squad.Count == 0) return 0;
             int aliveCount = 0;
             foreach (var u in squad)
             {
                 if (u != null && !u.IsPermanentlyDead) aliveCount++;
             }
-            return Math.Max(1, aliveCount); // 1 unidade de alimento/matéria orgânica por tropa viva por dia
+            return aliveCount; // 1 unidade de alimento/matéria orgânica por tropa viva por dia (0 se não houver tropas vivas)
         }
 
         public string ConsumeDailyTroopFood(IList<CombatUnitState> squad, InventorySystem inv, ResourceMineSystem resources)
         {
+            if (squad == null || squad.Count == 0)
+                return "Suprimentos das Tropas: nenhuma tropa ativa para alimentar (0 consumidos).";
+
             int needed = ComputeDailyFoodConsumption(squad);
+            if (needed <= 0)
+                return "Suprimentos das Tropas: nenhuma tropa viva para alimentar (0 consumidos).";
+
             int remaining = needed;
 
             // Consome colheitas/rações/produtos ou Matéria Orgânica para alimentar as tropas
             string[] foodItems = { "crop_turnip", "crop_moonwheat", "crop_solarpepper", "crop_crystalberry", "prod_milk", "prod_egg", "item_animal_feed" };
-            foreach (var itemId in foodItems)
+            if (inv != null)
             {
-                if (remaining <= 0) break;
-                int have = inv.GetCount(itemId);
-                if (have > 0)
+                foreach (var itemId in foodItems)
                 {
-                    int take = Math.Min(remaining, have);
-                    inv.RemoveItem(itemId, take);
-                    remaining -= take;
+                    if (remaining <= 0) break;
+                    int have = inv.GetCount(itemId);
+                    if (have > 0)
+                    {
+                        int take = Math.Min(remaining, have);
+                        inv.RemoveItem(itemId, take);
+                        remaining -= take;
+                    }
                 }
             }
 
-            if (remaining > 0 && resources.OrganicMatter > 0)
+            if (remaining > 0 && resources != null && resources.OrganicMatter > 0)
             {
                 int takeOrg = Math.Min(remaining, resources.OrganicMatter);
                 resources.ConsumeResource(PlanetResourceType.OrganicMatter, takeOrg, inv);
@@ -320,13 +440,24 @@ namespace PlanetDiscover.Core.Base
 
             if (remaining > 0)
             {
-                // Falta de comida enfraquece temporariamente o HP atual das tropas
+                // Falta de comida enfraquece temporariamente apenas as tropas afetadas/sem ração
+                int fedRemaining = needed - remaining;
+                int penalized = 0;
                 foreach (var u in squad)
                 {
-                    if (u != null && u.IsAlive)
+                    if (u == null || u.IsPermanentlyDead) continue;
+                    if (fedRemaining > 0)
+                    {
+                        fedRemaining--;
+                        continue;
+                    }
+                    if (u.IsAlive)
+                    {
                         u.CurrentHp = Math.Max(1, (int)(u.CurrentHp * 0.8f));
+                        penalized++;
+                    }
                 }
-                return $"ALERTA DE SUPRIMENTOS: Faltou comida para {remaining} tropa(s) (Consumo diário: {needed})! Tropas perderam 20% de vigor.";
+                return $"ALERTA DE SUPRIMENTOS: Faltou comida para {remaining} tropa(s) (Consumo diário: {needed})! {penalized} tropa(s) sem ração perderam 20% de vigor.";
             }
 
             return $"Suprimentos das Tropas: {needed} unidades de alimento consumidas pelo exército.";
@@ -370,6 +501,13 @@ namespace PlanetDiscover.Core.Base
                 reason = "Naves só podem ser construídas na Doca Espacial da Base Principal ou de uma colônia conquistada!";
                 return false;
             }
+            if (resources == null || inv == null)
+            {
+                reason = "Recursos ou inventário indisponíveis.";
+                return false;
+            }
+            if (ShipQueue == null) ShipQueue = new List<ShipProductionOrder>();
+            if (Fleet == null) Fleet = new List<StarshipInstance>();
 
             var (metals, organic, minerals, gold, buildSeconds, label) = GetShipBuildCost(shipClass);
             if (inv.Gold < gold)
@@ -389,16 +527,22 @@ namespace PlanetDiscover.Core.Base
                 resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
             resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
 
-            float speedFactor = Math.Max(0.5f, 1.0f - (warpDockLevel - 1) * 0.10f);
-            int idx = Fleet.Count + ShipQueue.Count + 1;
+            int effectiveWarpDockLevel = Math.Max(1, warpDockLevel);
+            float speedFactor = Math.Max(0.5f, 1.0f - (effectiveWarpDockLevel - 1) * 0.10f);
+            int minNextShip = Math.Max(1, Fleet.Count + ShipQueue.Count + 1);
+            if (NextShipSequence < minNextShip) NextShipSequence = minNextShip;
+            int idx = NextShipSequence++;
+
+            string originPlanet = NormalizePlanetId(currentPlanetId);
             var order = new ShipProductionOrder
             {
                 OrderId = $"ship_ord_{Guid.NewGuid().ToString("N").Substring(0, 6)}",
                 Class = shipClass,
-                ShipName = shipClass == StarshipClass.Mothership ? $"Nave Mãe Colónia-{idx}" :
+                ShipName = shipClass == StarshipClass.Mothership ? $"Nave Mãe Colônia-{idx}" :
                            shipClass == StarshipClass.TroopTransport ? $"Transporte Tático-{idx}" : $"Cargueiro Estelar-{idx}",
                 TotalSeconds = buildSeconds * speedFactor,
-                RemainingSeconds = buildSeconds * speedFactor
+                RemainingSeconds = buildSeconds * speedFactor,
+                OriginPlanetId = originPlanet
             };
             ShipQueue.Add(order);
             reason = $"Doca Espacial: {order.ShipName} entrou em construção ({order.RemainingSeconds:0}s em tempo real)!";
@@ -412,24 +556,47 @@ namespace PlanetDiscover.Core.Base
         {
             logs = new List<string>();
             var built = new List<StarshipInstance>();
-            if (ShipQueue.Count == 0 || deltaSeconds <= 0f) return built;
+            if (ShipQueue == null || ShipQueue.Count == 0) return built;
+            if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f) return built;
+            if (Fleet == null) Fleet = new List<StarshipInstance>();
 
-            var current = ShipQueue[0];
-            current.RemainingSeconds -= deltaSeconds;
-            if (current.RemainingSeconds <= 0f)
+            float remainingDelta = deltaSeconds;
+            int safety = 0;
+
+            while (ShipQueue.Count > 0 && remainingDelta > 0f && safety++ < 1000)
             {
+                var current = ShipQueue[0];
+                if (current == null)
+                {
+                    ShipQueue.RemoveAt(0);
+                    continue;
+                }
+
+                if (current.RemainingSeconds > remainingDelta)
+                {
+                    current.RemainingSeconds -= remainingDelta;
+                    break;
+                }
+
+                remainingDelta -= Math.Max(0f, current.RemainingSeconds);
+                current.RemainingSeconds = 0f;
                 ShipQueue.RemoveAt(0);
+
+                string originPlanet = NormalizePlanetId(current.OriginPlanetId);
                 var ship = new StarshipInstance
                 {
                     ShipId = $"ship_{Guid.NewGuid().ToString("N").Substring(0, 6)}",
                     Name = current.ShipName,
                     Class = current.Class,
-                    CurrentPlanetId = MainBasePlanetId
+                    CurrentPlanetId = originPlanet
                 };
                 Fleet.Add(ship);
-                GetOrCreateGarrison(MainBasePlanetId).ProtectingShipsCount++;
+                AdjustProtectingShips(originPlanet, +1);
                 built.Add(ship);
-                logs.Add($"DOCA ESPACIAL: {ship.Name} finalizada e pronta para decolagem!");
+                string destLabel = string.Equals(originPlanet, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)
+                    ? "Base Principal"
+                    : originPlanet;
+                logs.Add($"DOCA ESPACIAL: {ship.Name} finalizada e pronta para decolagem em {destLabel}!");
             }
 
             return built;
@@ -440,23 +607,51 @@ namespace PlanetDiscover.Core.Base
         /// </summary>
         public bool DeployMothershipToPlanet(string targetPlanetId, StarGalaxySystem galaxy, int warpDockLevel, out string reason)
         {
-            var garrison = GetOrCreateGarrison(targetPlanetId);
+            if (string.IsNullOrWhiteSpace(targetPlanetId))
+            {
+                reason = "Planeta de destino inválido.";
+                return false;
+            }
+            if (galaxy == null || galaxy.Ship == null)
+            {
+                reason = "Dados galácticos indisponíveis.";
+                return false;
+            }
+
+            string cleanTargetId = targetPlanetId.Trim();
+            var to = galaxy.GetPlanetOrSecret(cleanTargetId);
+            if (to == null)
+            {
+                reason = "Planeta de destino inválido.";
+                return false;
+            }
+
+            var garrison = GetOrCreateGarrison(cleanTargetId);
             if (garrison.OutpostEstablished)
             {
                 reason = "Este planeta já possui um Posto de Extração estabelecido por uma Nave Mãe.";
                 return false;
             }
 
-            var mothership = Fleet.Find(s => s.Class == StarshipClass.Mothership);
-            if (mothership == null)
+            if (Fleet == null || !Fleet.Exists(s => s != null && s.Class == StarshipClass.Mothership))
             {
                 reason = "Construa uma Nave Mãe na Doca Espacial da Base Principal primeiro!";
                 return false;
             }
 
-            var from = galaxy.GetPlanet(MainBasePlanetId);
-            var to = galaxy.GetPlanet(targetPlanetId);
-            int fuelCost = galaxy.ComputeFuelCost(from, to, warpDockLevel);
+            var mothership = Fleet.Find(s => s != null && s.Class == StarshipClass.Mothership && s.TravelSecondsRemaining <= 0f
+                && string.Equals(s.CurrentPlanetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase))
+                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.Mothership && s.TravelSecondsRemaining <= 0f);
+            if (mothership == null)
+            {
+                reason = "Nenhuma Nave Mãe disponível no momento (todas estão em viagem).";
+                return false;
+            }
+
+            string launchOrigin = NormalizePlanetId(mothership.CurrentPlanetId);
+            var from = galaxy.GetPlanetOrSecret(launchOrigin) ?? galaxy.GetPlanetOrSecret(MainBasePlanetId) ?? galaxy.GetCurrentPlanet();
+            int effectiveWarpDockLevel = Math.Max(1, warpDockLevel);
+            int fuelCost = galaxy.ComputeFuelCost(from, to, effectiveWarpDockLevel);
             if (galaxy.Ship.Fuel < fuelCost)
             {
                 reason = $"Combustível insuficiente para a Nave Mãe ({fuelCost} necessários).";
@@ -464,10 +659,14 @@ namespace PlanetDiscover.Core.Base
             }
 
             galaxy.Ship.Fuel -= fuelCost;
-            mothership.CurrentPlanetId = targetPlanetId;
+            if (!string.Equals(launchOrigin, cleanTargetId, StringComparison.OrdinalIgnoreCase))
+            {
+                AdjustProtectingShips(launchOrigin, -1);
+                AdjustProtectingShips(cleanTargetId, +1);
+            }
+            mothership.CurrentPlanetId = cleanTargetId;
             garrison.OutpostEstablished = true;
-            garrison.ProtectingShipsCount++;
-            reason = $"Nave Mãe estabeleceu Posto de Extração em {to?.Name ?? targetPlanetId} (-{fuelCost} combustível)!";
+            reason = $"Nave Mãe estabeleceu Posto de Extração em {to.Name} (-{fuelCost} combustível)!";
             return true;
         }
 
@@ -481,28 +680,67 @@ namespace PlanetDiscover.Core.Base
             int warpDockLevel,
             out string reason)
         {
-            if (unit == null || !unit.IsAlive)
+            if (unit == null || !unit.IsAlive || unit.IsPermanentlyDead)
             {
                 reason = "Guerreiro indisponível.";
                 return false;
             }
+            if (unit.IsCurrentlyStudying)
+            {
+                reason = $"{unit.DisplayNameWithStars} está estudando na Academia ({unit.StudyHoursRemaining:0.#}h restantes) e não pode ser destacado agora.";
+                return false;
+            }
+            if (unit.IsDowned)
+            {
+                reason = $"{unit.DisplayNameWithStars} está incapacitado e não pode ser destacado agora.";
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(targetPlanetId))
+            {
+                reason = "Planeta de destino inválido.";
+                return false;
+            }
+            if (galaxy == null || galaxy.Ship == null)
+            {
+                reason = "Dados galácticos indisponíveis.";
+                return false;
+            }
 
-            var transport = Fleet.Find(s => s.Class == StarshipClass.TroopTransport);
-            if (transport == null)
+            string cleanTargetId = targetPlanetId.Trim();
+            var to = galaxy.GetPlanetOrSecret(cleanTargetId);
+            if (to == null)
+            {
+                reason = "Planeta de destino inválido.";
+                return false;
+            }
+
+            if (Fleet == null || !Fleet.Exists(s => s != null && s.Class == StarshipClass.TroopTransport))
             {
                 reason = "Requer uma Nave de Transporte de Guerreiros na frota!";
                 return false;
             }
 
-            if (unit.AssignedPlanetId == targetPlanetId)
+            if (string.Equals(unit.AssignedPlanetId, cleanTargetId, StringComparison.OrdinalIgnoreCase))
             {
                 reason = $"{unit.DisplayNameWithStars} já está destacado neste planeta.";
                 return false;
             }
 
-            var from = galaxy.GetPlanet(unit.AssignedPlanetId ?? MainBasePlanetId) ?? galaxy.GetCurrentPlanet();
-            var to = galaxy.GetPlanet(targetPlanetId);
-            int fuelCost = Math.Max(1, galaxy.ComputeFuelCost(from, to, warpDockLevel) / 2);
+            string unitOrigin = NormalizePlanetId(unit.AssignedPlanetId);
+            var transport = Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport && s.TravelSecondsRemaining <= 0f
+                && string.Equals(s.CurrentPlanetId, unitOrigin, StringComparison.OrdinalIgnoreCase))
+                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport && s.TravelSecondsRemaining <= 0f
+                && string.Equals(s.CurrentPlanetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase))
+                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport && s.TravelSecondsRemaining <= 0f);
+            if (transport == null)
+            {
+                reason = "Todas as Naves de Transporte de Guerreiros estão em viagem no momento.";
+                return false;
+            }
+
+            var from = galaxy.GetPlanetOrSecret(unitOrigin) ?? galaxy.GetCurrentPlanet();
+            int effectiveWarpDockLevel = Math.Max(1, warpDockLevel);
+            int fuelCost = Math.Max(1, galaxy.ComputeFuelCost(from, to, effectiveWarpDockLevel) / 2);
             if (galaxy.Ship.Fuel < fuelCost)
             {
                 reason = $"Combustível insuficiente para o Transporte de Guerreiros ({fuelCost} necessários).";
@@ -511,20 +749,27 @@ namespace PlanetDiscover.Core.Base
 
             galaxy.Ship.Fuel -= fuelCost;
             if (!string.IsNullOrEmpty(unit.AssignedPlanetId))
-                GetOrCreateGarrison(unit.AssignedPlanetId).DeployedUnitIds.Remove(unit.UnitId);
+                GetOrCreateGarrison(unitOrigin).DeployedUnitIds.Remove(unit.UnitId);
 
-            unit.AssignedPlanetId = targetPlanetId;
-            var targetGarrison = GetOrCreateGarrison(targetPlanetId);
+            unit.AssignedPlanetId = cleanTargetId;
+            var targetGarrison = GetOrCreateGarrison(cleanTargetId);
             if (!targetGarrison.DeployedUnitIds.Contains(unit.UnitId))
                 targetGarrison.DeployedUnitIds.Add(unit.UnitId);
 
-            transport.CurrentPlanetId = targetPlanetId;
-            reason = $"{transport.Name} fez o deploy de {unit.DisplayNameWithStars} em {to?.Name ?? targetPlanetId} (-{fuelCost} combustível)!";
+            string transportOrigin = NormalizePlanetId(transport.CurrentPlanetId);
+            if (!string.Equals(transportOrigin, cleanTargetId, StringComparison.OrdinalIgnoreCase))
+            {
+                AdjustProtectingShips(transportOrigin, -1);
+                AdjustProtectingShips(cleanTargetId, +1);
+            }
+            transport.CurrentPlanetId = cleanTargetId;
+            reason = $"{transport.Name} fez o deploy de {unit.DisplayNameWithStars} em {to.Name} (-{fuelCost} combustível)!";
             return true;
         }
 
         /// <summary>
-        /// Usa a Nave de Recursos para coletar os recursos acumulados nos outros planetas e trazê-los para a Base Principal.
+        /// Despacha uma Nave de Recursos em viagem real até um posto/mina em outro planeta para coletar carga acumulada
+        /// (Unhauled* ou estoque da mina) e entregá-la na Base Principal via <see cref="TickResourceShipDispatches"/>.
         /// </summary>
         public bool DispatchResourceShipToCollect(
             string targetPlanetId,
@@ -534,22 +779,75 @@ namespace PlanetDiscover.Core.Base
             int warpDockLevel,
             out string reason)
         {
-            if (targetPlanetId == MainBasePlanetId)
+            if (string.IsNullOrWhiteSpace(targetPlanetId))
+            {
+                reason = "Planeta de destino inválido.";
+                return false;
+            }
+
+            string cleanTargetId = targetPlanetId.Trim();
+            if (string.Equals(cleanTargetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase))
             {
                 reason = "Os recursos de Terra Nova já estão na Base Principal.";
                 return false;
             }
+            if (galaxy == null || galaxy.Ship == null)
+            {
+                reason = "Dados galácticos indisponíveis.";
+                return false;
+            }
+            if (resourceMine == null)
+            {
+                reason = "Sistema de mineração indisponível.";
+                return false;
+            }
 
-            var freighter = Fleet.Find(s => s.Class == StarshipClass.ResourceFreighter);
-            if (freighter == null)
+            var planet = galaxy.GetPlanetOrSecret(cleanTargetId);
+            if (planet == null)
+            {
+                reason = "Planeta inválido para coleta.";
+                return false;
+            }
+
+            var garrison = GetOrCreateGarrison(cleanTargetId);
+            var existingMine = resourceMine.PlanetMines != null
+                ? resourceMine.PlanetMines.Find(m => m != null && string.Equals(m.PlanetId, cleanTargetId, StringComparison.OrdinalIgnoreCase))
+                : null;
+            var workers = resourceMine.Workers != null ? resourceMine.GetWorkersOnPlanet(cleanTargetId) : null;
+            bool hasValidMine = existingMine != null && (
+                existingMine.StoredMetals > 0 ||
+                existingMine.StoredOrganicMatter > 0 ||
+                existingMine.StoredMinerals > 0 ||
+                (workers != null && workers.Count > 0));
+            if (!garrison.OutpostEstablished && !hasValidMine)
+            {
+                reason = $"Estabeleça um Posto de Extração (Nave Mãe) ou uma Mina ativa em {planet.Name} antes de enviar a Nave de Recursos!";
+                return false;
+            }
+
+            if (Fleet == null || !Fleet.Exists(s => s != null && s.Class == StarshipClass.ResourceFreighter))
             {
                 reason = "Requer uma Nave de Recursos na frota!";
                 return false;
             }
 
-            var from = galaxy.GetPlanet(MainBasePlanetId);
-            var to = galaxy.GetPlanet(targetPlanetId);
-            int fuelCost = Math.Max(1, galaxy.ComputeFuelCost(from, to, warpDockLevel) / 2);
+            var freighter = Fleet.Find(s => s != null && s.Class == StarshipClass.ResourceFreighter
+                && s.TravelSecondsRemaining <= 0f
+                && s.CargoMetals <= 0 && s.CargoOrganic <= 0 && s.CargoMinerals <= 0
+                && string.Equals(s.CurrentPlanetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase))
+                ?? Fleet.Find(s => s != null && s.Class == StarshipClass.ResourceFreighter
+                && s.TravelSecondsRemaining <= 0f
+                && s.CargoMetals <= 0 && s.CargoOrganic <= 0 && s.CargoMinerals <= 0);
+            if (freighter == null)
+            {
+                reason = "Todas as Naves de Recursos já estão em viagem de coleta! Aguarde o retorno.";
+                return false;
+            }
+
+            string launchOrigin = NormalizePlanetId(freighter.CurrentPlanetId);
+            var from = galaxy.GetPlanetOrSecret(MainBasePlanetId) ?? galaxy.GetCurrentPlanet();
+            int effectiveWarpDockLevel = Math.Max(1, warpDockLevel);
+            int fuelCost = Math.Max(1, galaxy.ComputeFuelCost(from, planet, effectiveWarpDockLevel) / 2);
             if (galaxy.Ship.Fuel < fuelCost)
             {
                 reason = $"Combustível insuficiente para a Nave de Recursos ({fuelCost} necessários).";
@@ -557,23 +855,115 @@ namespace PlanetDiscover.Core.Base
             }
 
             galaxy.Ship.Fuel -= fuelCost;
-            var mine = resourceMine.GetOrCreateMine(targetPlanetId);
-            var planet = galaxy.GetPlanet(targetPlanetId);
 
-            int collectedTotal = 0;
-            if (planet != null && planet.AvailableResources != null)
+            int cargoMetals = 0;
+            int cargoOrganic = 0;
+            int cargoMinerals = 0;
+
+            // Prioriza carga real ainda não transportada (Unhauled*); se vazia, coleta estoque acumulado da mina (sem geração infinita).
+            // Nota: ResourceMineSystem.TickMining atualmente também credita recursos globais; uma wave seguinte deve redirecionar minas externas para Unhauled*.
+            if (garrison.UnhauledMetals > 0 || garrison.UnhauledOrganic > 0 || garrison.UnhauledMinerals > 0)
             {
-                foreach (var rType in planet.AvailableResources)
+                cargoMetals = Math.Max(0, garrison.UnhauledMetals);
+                cargoOrganic = Math.Max(0, garrison.UnhauledOrganic);
+                cargoMinerals = Math.Max(0, garrison.UnhauledMinerals);
+                garrison.UnhauledMetals = 0;
+                garrison.UnhauledOrganic = 0;
+                garrison.UnhauledMinerals = 0;
+            }
+            else if (existingMine != null && (existingMine.StoredMetals > 0 || existingMine.StoredOrganicMatter > 0 || existingMine.StoredMinerals > 0))
+            {
+                cargoMetals = Math.Max(0, existingMine.StoredMetals);
+                cargoOrganic = Math.Max(0, existingMine.StoredOrganicMatter);
+                cargoMinerals = Math.Max(0, existingMine.StoredMinerals);
+                existingMine.StoredMetals = 0;
+                existingMine.StoredOrganicMatter = 0;
+                existingMine.StoredMinerals = 0;
+            }
+
+            float dist = from != null ? galaxy.DistanceBetween(from, planet) : 15f;
+            float warpSpeedBonus = Math.Max(0.55f, 1.0f - (effectiveWarpDockLevel - 1) * 0.10f);
+            float travelSeconds = Math.Max(MinFreighterTravelSeconds, (float)Math.Ceiling((MinFreighterTravelSeconds + dist * 1.5f) * warpSpeedBonus));
+
+            AdjustProtectingShips(launchOrigin, -1);
+            freighter.TargetPlanetId = cleanTargetId;
+            freighter.TravelSecondsRemaining = travelSeconds;
+            freighter.CargoMetals = cargoMetals;
+            freighter.CargoOrganic = cargoOrganic;
+            freighter.CargoMinerals = cargoMinerals;
+
+            int cargoTotal = cargoMetals + cargoOrganic + cargoMinerals;
+            reason = cargoTotal > 0
+                ? $"{freighter.Name} partiu para {planet.Name} com +{cargoTotal} carga ({cargoMetals} Metais, {cargoOrganic} Mat. Orgânica, {cargoMinerals} Minerais) prevista para entrega em {travelSeconds:0}s (-{fuelCost} combustível)."
+                : $"{freighter.Name} partiu em viagem de coleta para {planet.Name} (retorno em {travelSeconds:0}s, sem carga acumulada no posto ainda, -{fuelCost} combustível).";
+            return true;
+        }
+
+        /// <summary>
+        /// Avança viagens em andamento das Naves de Recursos e entrega a carga real na Base Principal ao chegar.
+        /// </summary>
+        public int TickResourceShipDispatches(
+            float deltaSeconds,
+            ResourceMineSystem resourceMine,
+            InventorySystem inv,
+            out List<string> logs)
+        {
+            logs = new List<string>();
+            int totalDelivered = 0;
+            if (Fleet == null || Fleet.Count == 0) return 0;
+            if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f) return 0;
+
+            for (int i = 0; i < Fleet.Count; i++)
+            {
+                var ship = Fleet[i];
+                if (ship == null || ship.Class != StarshipClass.ResourceFreighter)
+                    continue;
+
+                int metals = Math.Max(0, ship.CargoMetals);
+                int organic = Math.Max(0, ship.CargoOrganic);
+                int minerals = Math.Max(0, ship.CargoMinerals);
+                int cargoTotal = metals + organic + minerals;
+                bool hasPendingDispatch = ship.TravelSecondsRemaining > 0f || cargoTotal > 0 || !string.IsNullOrWhiteSpace(ship.TargetPlanetId);
+                if (!hasPendingDispatch)
+                    continue;
+
+                if (ship.TravelSecondsRemaining > 0f)
                 {
-                    int yieldAmt = 3 * mine.MineLevel;
-                    resourceMine.AddResource(rType, yieldAmt, inv);
-                    collectedTotal += yieldAmt;
+                    ship.TravelSecondsRemaining -= deltaSeconds;
+                    if (ship.TravelSecondsRemaining > 0f)
+                        continue;
+                }
+
+                if (cargoTotal > 0 && resourceMine == null)
+                {
+                    ship.TravelSecondsRemaining = 0f;
+                    continue;
+                }
+
+                string originTarget = string.IsNullOrWhiteSpace(ship.TargetPlanetId) ? MainBasePlanetId : ship.TargetPlanetId;
+                ship.TravelSecondsRemaining = 0f;
+                ship.TargetPlanetId = null;
+                ship.CurrentPlanetId = MainBasePlanetId;
+                ship.CargoMetals = 0;
+                ship.CargoOrganic = 0;
+                ship.CargoMinerals = 0;
+                AdjustProtectingShips(MainBasePlanetId, +1);
+
+                if (cargoTotal > 0)
+                {
+                    if (metals > 0) resourceMine.AddResource(PlanetResourceType.Metals, metals, inv);
+                    if (organic > 0) resourceMine.AddResource(PlanetResourceType.OrganicMatter, organic, inv);
+                    if (minerals > 0) resourceMine.AddResource(PlanetResourceType.Minerals, minerals, inv);
+                    totalDelivered += cargoTotal;
+                    logs.Add($"DOCA ESPACIAL: {ship.Name} retornou de {originTarget} e entregou +{metals} Metais, +{organic} Mat. Orgânica, +{minerals} Minerais na Base Principal!");
+                }
+                else
+                {
+                    logs.Add($"DOCA ESPACIAL: {ship.Name} retornou de {originTarget} à Base Principal sem carga acumulada para coletar.");
                 }
             }
 
-            freighter.CurrentPlanetId = MainBasePlanetId;
-            reason = $"{freighter.Name} coletou +{collectedTotal} recursos ({ResourceMineSystem.FormatPlanetResources(planet?.AvailableResources)}) de {planet?.Name} e entregou na Base Principal (-{fuelCost} combustível)!";
-            return true;
+            return totalDelivered;
         }
 
         public static int GetFortificationDefenseContribution(string buildingId)
@@ -721,16 +1111,17 @@ namespace PlanetDiscover.Core.Base
             IDictionary<string, WorldGrid3D> planetGrids)
         {
             var reports = new List<string>();
-            if (galaxy == null || galaxy.Planets == null || resourceMine == null) return reports;
+            if (galaxy == null || galaxy.Planets == null || resourceMine == null || inv == null) return reports;
 
             foreach (var planet in galaxy.Planets)
             {
                 if (planet == null) continue;
-                var workers = resourceMine.GetWorkersOnPlanet(planet.PlanetId);
+                var workers = resourceMine.Workers != null ? resourceMine.GetWorkersOnPlanet(planet.PlanetId) : null;
+                int workerCount = workers != null ? workers.Count : 0;
                 var garrison = GetOrCreateGarrison(planet.PlanetId);
                 var grid = ResolvePlanetGrid(planetGrids, planet.PlanetId);
                 int fortificationPower = ComputeFortificationDefensePower(grid, BaseBuildZone.Expanded);
-                if (workers.Count == 0 && !garrison.OutpostEstablished && fortificationPower <= 0) continue;
+                if (workerCount == 0 && !garrison.OutpostEstablished && fortificationPower <= 0) continue;
                 if (string.Equals(planet.PlanetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)) continue; // Base principal é defendida diretamente pelo jogador
 
                 // Conta guerreiros vivos destacados + naves de escolta + fortificações colocadas na colônia
@@ -759,11 +1150,24 @@ namespace PlanetDiscover.Core.Base
                         }
                     }
 
-                    if (workers.Count > 0)
+                    if (workerCount > 0 && resourceMine.Workers != null)
                     {
-                        var lostWorker = workers[workers.Count - 1];
-                        resourceMine.Workers.Remove(lostWorker);
-                        reports.Add($"ATAQUE EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram {lostWorker.Name} e saquearam recursos!");
+                        var lostWorker = workers[workerCount - 1];
+                        if (resourceMine.Workers.Remove(lostWorker))
+                        {
+                            if (workerCount == 1)
+                            {
+                                reports.Add($"ALERTA CRÍTICO EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram o ÚLTIMO minerador ({lostWorker.Name}) — extração paralisada e recursos saqueados! Envie tropas e um novo minerador.");
+                            }
+                            else
+                            {
+                                reports.Add($"ATAQUE EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram {lostWorker.Name} (restam {workerCount - 1}) e saquearam recursos!");
+                            }
+                        }
+                        else
+                        {
+                            reports.Add($"ALERTA EM {planet.Name}: Sem tropas suficientes para defender! Recursos foram saqueados por monstros.");
+                        }
                     }
                     else
                     {

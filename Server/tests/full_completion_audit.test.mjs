@@ -171,7 +171,24 @@ test('HTTP /api/conquest/clear-orbit, secret planet report-battle, and upgradeCo
     assert.equal(secWin.body.won, true);
     assert.equal(secWin.body.durationSeconds, 60);
 
-    // Found colony on planet_terra_verde, then verify upgradeColony requires wallet
+    // Found colony on planet_terra_verde requires winning ground battle after clear-orbit
+    const terraStart = await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-battle', token, {
+      accountId: account.accountId,
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    });
+    assert.equal(terraStart.status, 200, JSON.stringify(terraStart.body));
+    srv.advanceSeconds(10);
+    const terraWin = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', token, {
+      accountId: account.accountId,
+      planetId: 'planet_terra_verde',
+      won: true,
+      heroLevel: 1,
+      battleId: terraStart.body.battleId,
+    });
+    assert.equal(terraWin.status, 200, JSON.stringify(terraWin.body));
+    assert.equal(terraWin.body.groundBattleWon, true);
+
     const founded = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', token, {
       accountId: account.accountId,
       planetId: 'planet_terra_verde',

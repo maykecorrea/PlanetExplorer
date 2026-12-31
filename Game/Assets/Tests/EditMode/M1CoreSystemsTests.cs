@@ -715,6 +715,7 @@ namespace PlanetDiscover.Tests.EditMode
                     "planet_oceania",
                     oceaniaSession.Upgrades.WarpDockLevel,
                     oceaniaSession.Upgrades.PlanetaryShieldLevel,
+                    mainHeroLevel: 12,
                     out string travelReason), travelReason);
                 oceaniaSession.HeroWorldX = 8f;
                 oceaniaSession.HeroWorldZ = -6f;

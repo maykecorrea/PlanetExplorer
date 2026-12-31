@@ -113,6 +113,7 @@ namespace PlanetDiscover.Backend
         public int siegeStrength;
         public string siegeStartedAtIso;
         public string siegeExpiresAtIso;
+        public string siegeLastResolvedAtIso;
         public string siege_last_resolved_at_iso;
         public int totalBattlesFought;
         public int totalCreepsKilled;
@@ -125,6 +126,10 @@ namespace PlanetDiscover.Backend
     {
         public string planetId;
         public string planetName;
+        public string biome;
+        public bool isSecret;
+        public bool isOrigin;
+        public bool supportsRts = true;
         public string siegeId;
         public bool active;
         public int colonyLevel;
@@ -160,6 +165,8 @@ namespace PlanetDiscover.Backend
         public bool siegeExpired;
         public List<string> expiredSiegePlanetIds = new List<string>();
         public ConquestStateDto state = new ConquestStateDto();
+        [NonSerialized]
+        internal bool HasServerState;
     }
 
     [Serializable]
@@ -191,6 +198,17 @@ namespace PlanetDiscover.Backend
         public string planetId;
         public int heroLevel = 1;
         public bool orbitCleared;
+        public string kind;
+    }
+
+    /// <summary>JsonUtility serializa kind null como string vazia (que falha com invalid_battle_kind); este DTO omite kind quando ausente.</summary>
+    [Serializable]
+    internal sealed class ConquestStartBattleNoKindBody
+    {
+        public string accountId;
+        public string planetId;
+        public int heroLevel = 1;
+        public bool orbitCleared;
     }
 
     [Serializable]
@@ -201,9 +219,14 @@ namespace PlanetDiscover.Backend
         public string error;
         public string planetId;
         public string battleId;
+        public string kind;
         public long startedAtMs;
+        public string startedAtIso;
         public long expiresAtMs;
+        public float minDurationSeconds;
         public int requiredMinLevel;
+        public ConquestRecordDto record;
+        public ConquestStateDto state;
     }
 
     [Serializable]
@@ -248,12 +271,14 @@ namespace PlanetDiscover.Backend
         public bool won;
         public bool groundBattleWon;
         public bool alreadyConquered;
+        public bool wasAlreadyConquered;
         public bool repeatVictory;
         public bool defeatRewardSuppressed;
         public float minDurationSeconds;
         public float durationSeconds;
         public string battleId;
         public int requiredMinLevel;
+        public bool hasReward;
         public ConquestRewardsDto rewards = new ConquestRewardsDto();
         public ConquestRecordDto record;
         public ConquestStateDto state;
@@ -328,6 +353,7 @@ namespace PlanetDiscover.Backend
         public ConquestCostDto cost = new ConquestCostDto();
         public ConquestCostDto nextUpgradeCost;
         public bool hasNextUpgradeCost;
+        public ConquestWalletDto newWallet;
         public ConquestRecordDto record;
         public ConquestStateDto state;
 
@@ -379,6 +405,7 @@ namespace PlanetDiscover.Backend
         public int siegeStrength;
         public string startedAtIso;
         public string expiresAtIso;
+        public int retryAfterSec;
         public ConquestStateDto state;
     }
 
@@ -389,6 +416,7 @@ namespace PlanetDiscover.Backend
         public string planetId;
         public bool won;
         public string battleId;
+        public float durationSeconds;
     }
 
     /// <summary>JsonUtility serializa battleId null como string vazia; este DTO omite battleId quando ausente.</summary>
@@ -398,6 +426,7 @@ namespace PlanetDiscover.Backend
         public string accountId;
         public string planetId;
         public bool won;
+        public float durationSeconds;
     }
 
     [Serializable]
@@ -412,10 +441,29 @@ namespace PlanetDiscover.Backend
         public bool alreadyResolved;
         public bool colonyRetained;
         public bool siegeExpired;
+        public bool hasReward;
+        public string battleId;
         public float minDurationSeconds;
         public ConquestRewardsDto rewards = new ConquestRewardsDto();
         public ConquestRecordDto record;
         public ConquestStateDto state;
+    }
+
+    [Serializable]
+    public sealed class ConquestResetBody
+    {
+        public string accountId;
+    }
+
+    [Serializable]
+    public sealed class ConquestResetResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public bool reset;
+        public int clearedRecords;
+        public ConquestStateDto state = new ConquestStateDto();
     }
 
     [Serializable]
@@ -486,12 +534,16 @@ namespace PlanetDiscover.Backend
         public const string CollectTributesRoute = "/api/conquest/collect-tributes";
         public const string TriggerSiegeRoute = "/api/conquest/trigger-siege";
         public const string ResolveSiegeRoute = "/api/conquest/resolve-siege";
+        public const string ResetRoute = "/api/conquest/reset";
+        private const long FlushStuckTimeoutMs = (DefaultTimeoutSeconds + 15) * 1000L;
 
         private readonly string _baseUrl;
         private readonly IVpsHttpTransport _http;
         private readonly List<ConquestPendingOpDto> _pendingOps = new List<ConquestPendingOpDto>();
         private readonly object _pendingLock = new object();
         private bool _isFlushing;
+        private int _flushGeneration;
+        private long _lastFlushActivityUtcMs;
 
         public PlanetConquestApiClient()
             : this(BackendEndpointConfig.ResolveApiBaseUrl(), new UnityWebRequestVpsTransport())
@@ -522,8 +574,29 @@ namespace PlanetDiscover.Backend
             return $"{StateRoute}?accountId={clean}";
         }
 
-        public static string SerializeStartBattleJson(ConquestStartBattleBody body) =>
-            JsonUtility.ToJson(body ?? new ConquestStartBattleBody());
+        public static string SerializeStartBattleJson(ConquestStartBattleBody body)
+        {
+            if (body == null)
+                return JsonUtility.ToJson(new ConquestStartBattleNoKindBody());
+            if (string.IsNullOrWhiteSpace(body.kind))
+            {
+                return JsonUtility.ToJson(new ConquestStartBattleNoKindBody
+                {
+                    accountId = body.accountId,
+                    planetId = body.planetId,
+                    heroLevel = body.heroLevel,
+                    orbitCleared = body.orbitCleared
+                });
+            }
+            return JsonUtility.ToJson(new ConquestStartBattleBody
+            {
+                accountId = body.accountId,
+                planetId = body.planetId,
+                heroLevel = body.heroLevel,
+                orbitCleared = body.orbitCleared,
+                kind = body.kind.Trim().ToLowerInvariant()
+            });
+        }
 
         public static string SerializeReportBattleJson(ConquestReportBattleBody body)
         {
@@ -583,17 +656,29 @@ namespace PlanetDiscover.Backend
         {
             if (body == null)
                 return JsonUtility.ToJson(new ConquestResolveSiegeNoBattleIdBody());
+            float safeDuration = Math.Max(0f, body.durationSeconds);
             if (string.IsNullOrWhiteSpace(body.battleId))
             {
                 return JsonUtility.ToJson(new ConquestResolveSiegeNoBattleIdBody
                 {
                     accountId = body.accountId,
                     planetId = body.planetId,
-                    won = body.won
+                    won = body.won,
+                    durationSeconds = safeDuration
                 });
             }
-            return JsonUtility.ToJson(body);
+            return JsonUtility.ToJson(new ConquestResolveSiegeBody
+            {
+                accountId = body.accountId,
+                planetId = body.planetId,
+                won = body.won,
+                battleId = body.battleId.Trim(),
+                durationSeconds = safeDuration
+            });
         }
+
+        public static string SerializeResetJson(string accountId) =>
+            JsonUtility.ToJson(new ConquestResetBody { accountId = (accountId ?? string.Empty).Trim() });
 
         public void GetState(string accountId, string token, bool blocking, Action<VpsResult<ConquestStateResponseDto>> cb) =>
             Send(Req("GET", BuildStateRoute(accountId), token), blocking, cb);
@@ -784,8 +869,23 @@ namespace PlanetDiscover.Backend
             Send(Req("POST", CollectTributesRoute, token, SerializeCollectTributesJson(accountId, planetId)), blocking, cb);
         }
 
-        public void TriggerSiege(string token, ConquestTriggerSiegeBody body, bool blocking, Action<VpsResult<ConquestTriggerSiegeResponseDto>> cb) =>
-            Send(Req("POST", TriggerSiegeRoute, token, SerializeTriggerSiegeJson(body)), blocking, cb);
+        public void TriggerSiege(
+            string token,
+            ConquestTriggerSiegeBody body,
+            bool blocking,
+            Action<VpsResult<ConquestTriggerSiegeResponseDto>> cb,
+            string internalApiKey = null)
+        {
+            Dictionary<string, string> headers = null;
+            if (!string.IsNullOrWhiteSpace(internalApiKey))
+            {
+                headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["x-internal-key"] = internalApiKey.Trim()
+                };
+            }
+            Send(Req("POST", TriggerSiegeRoute, token, SerializeTriggerSiegeJson(body), headers), blocking, cb);
+        }
 
         public void TriggerSiege(
             string token,
@@ -794,7 +894,8 @@ namespace PlanetDiscover.Backend
             int strength,
             int durationSeconds,
             bool blocking,
-            Action<VpsResult<ConquestTriggerSiegeResponseDto>> cb)
+            Action<VpsResult<ConquestTriggerSiegeResponseDto>> cb,
+            string internalApiKey = null)
         {
             var body = new ConquestTriggerSiegeBody
             {
@@ -803,7 +904,7 @@ namespace PlanetDiscover.Backend
                 strength = Math.Max(1, Math.Min(5, strength)),
                 durationSeconds = Math.Max(60, durationSeconds)
             };
-            TriggerSiege(token, body, blocking, cb);
+            TriggerSiege(token, body, blocking, cb, internalApiKey);
         }
 
         public void ResolveSiege(
@@ -813,7 +914,7 @@ namespace PlanetDiscover.Backend
             bool won,
             bool blocking,
             Action<VpsResult<ConquestResolveSiegeResponseDto>> cb)
-            => ResolveSiege(token, accountId, planetId, won, battleId: null, blocking: blocking, cb: cb);
+            => ResolveSiege(token, accountId, planetId, won, battleId: null, blocking: blocking, cb: cb, durationSeconds: 0f);
 
         public void ResolveSiege(
             string token,
@@ -822,16 +923,41 @@ namespace PlanetDiscover.Backend
             bool won,
             string battleId,
             bool blocking,
-            Action<VpsResult<ConquestResolveSiegeResponseDto>> cb)
+            Action<VpsResult<ConquestResolveSiegeResponseDto>> cb,
+            float durationSeconds = 0f)
         {
             var body = new ConquestResolveSiegeBody
             {
                 accountId = (accountId ?? string.Empty).Trim(),
                 planetId = (planetId ?? string.Empty).Trim(),
                 won = won,
-                battleId = string.IsNullOrWhiteSpace(battleId) ? null : battleId.Trim()
+                battleId = string.IsNullOrWhiteSpace(battleId) ? null : battleId.Trim(),
+                durationSeconds = Math.Max(0f, durationSeconds)
             };
             Send(Req("POST", ResolveSiegeRoute, token, SerializeResolveSiegeJson(body)), blocking, cb);
+        }
+
+        public void ResetConquestState(string accountId, Action<VpsResult<ConquestResetResponseDto>> onComplete = null)
+        {
+            string token = null;
+            try
+            {
+                token = VpsAccountBackend.ActiveBackend != null ? VpsAccountBackend.ActiveBackend.ActivePlayToken : null;
+            }
+            catch
+            {
+                token = null;
+            }
+            ResetConquestState(token, accountId, blocking: false, cb: onComplete);
+        }
+
+        public void ResetConquestState(
+            string token,
+            string accountId,
+            bool blocking,
+            Action<VpsResult<ConquestResetResponseDto>> cb)
+        {
+            Send(Req("POST", ResetRoute, token, SerializeResetJson(accountId)), blocking, cb);
         }
 
         // =========================================================================
@@ -952,10 +1078,14 @@ namespace PlanetDiscover.Backend
             string cleanPlanet = string.IsNullOrWhiteSpace(planetId) ? string.Empty : planetId.Trim();
             string json = SerializeCollectTributesJson(cleanAccount, string.IsNullOrEmpty(cleanPlanet) ? null : cleanPlanet);
             string scope = string.IsNullOrEmpty(cleanPlanet) ? "all" : cleanPlanet.ToLowerInvariant();
+            long effectiveTs = nowUtcMs.HasValue && nowUtcMs.Value > 0
+                ? nowUtcMs.Value
+                : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            long minuteBucket = effectiveTs / 60000L;
             string key = string.IsNullOrWhiteSpace(idempotencyKey)
-                ? $"collect_tributes:{cleanAccount.ToLowerInvariant()}:{scope}"
+                ? $"collect_tributes:{cleanAccount.ToLowerInvariant()}:{scope}:{minuteBucket}"
                 : idempotencyKey.Trim();
-            return BuildPendingOp("POST", CollectTributesRoute, cleanAccount, cleanPlanet, json, key, nowUtcMs);
+            return BuildPendingOp("POST", CollectTributesRoute, cleanAccount, cleanPlanet, json, key, effectiveTs);
         }
 
         public static ConquestPendingOpDto CreateResolveSiegePendingOp(ConquestResolveSiegeBody body, string idempotencyKey = null, long? nowUtcMs = null)
@@ -969,7 +1099,8 @@ namespace PlanetDiscover.Backend
                 accountId = cleanAccount,
                 planetId = cleanPlanet,
                 won = safe.won,
-                battleId = cleanBattleId
+                battleId = cleanBattleId,
+                durationSeconds = Math.Max(0f, safe.durationSeconds)
             });
             string key = string.IsNullOrWhiteSpace(idempotencyKey)
                 ? $"resolve_siege:{cleanAccount.ToLowerInvariant()}:{cleanPlanet.ToLowerInvariant()}:{(safe.won ? 1 : 0)}:{(cleanBattleId ?? "none")}"
@@ -1145,16 +1276,157 @@ namespace PlanetDiscover.Backend
 
         public int LoadPendingOpsFromPlayerPrefs(string accountId, bool merge = true)
         {
+            if (merge)
+                return LoadAndMergePendingOpsFromPlayerPrefs(accountId);
             try
             {
                 string key = BuildPendingQueuePrefsKey(accountId);
                 string raw = PlayerPrefs.GetString(key, string.Empty);
-                return ImportPendingOpsJson(raw, merge);
+                return ImportPendingOpsJson(raw, merge: false);
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[ConquestApi] Falha ao carregar fila offline do PlayerPrefs: {ex.Message}");
                 return 0;
+            }
+        }
+
+        /// <summary>
+        /// Carrega a fila offline persistida no PlayerPrefs e mescla em <c>_pendingOps</c>
+        /// deduplicando por <c>idempotencyKey</c> sem sobrescrever operacoes mais novas em memoria.
+        /// </summary>
+        public int LoadAndMergePendingOpsFromPlayerPrefs(string accountId)
+        {
+            try
+            {
+                string key = BuildPendingQueuePrefsKey(accountId);
+                string raw = PlayerPrefs.GetString(key, string.Empty);
+                if (string.IsNullOrWhiteSpace(raw))
+                    return 0;
+
+                var items = DeserializePendingOpsJson(raw);
+                if (items.Count == 0)
+                    return 0;
+
+                int merged = 0;
+                lock (_pendingLock)
+                {
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        var incoming = items[i];
+                        if (incoming == null)
+                            continue;
+
+                        int existingIdx = FindPendingOpIndexByKeyLocked(incoming.idempotencyKey);
+                        if (existingIdx < 0)
+                        {
+                            if (EnqueueNormalizedLocked(incoming))
+                                merged++;
+                            continue;
+                        }
+
+                        var existing = _pendingOps[existingIdx];
+                        if (ShouldIncomingReplaceExistingOnMerge(existing, incoming))
+                        {
+                            _pendingOps[existingIdx] = incoming;
+                            merged++;
+                        }
+                    }
+                }
+                return merged;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[ConquestApi] Falha ao carregar e mesclar fila offline do PlayerPrefs: {ex.Message}");
+                return 0;
+            }
+        }
+
+        private int FindPendingOpIndexByKeyLocked(string idempotencyKey)
+        {
+            for (int i = 0; i < _pendingOps.Count; i++)
+            {
+                if (string.Equals(_pendingOps[i].idempotencyKey, idempotencyKey, StringComparison.Ordinal))
+                    return i;
+            }
+            return -1;
+        }
+
+        private static bool ShouldIncomingReplaceExistingOnMerge(ConquestPendingOpDto existing, ConquestPendingOpDto incoming)
+        {
+            if (existing == null) return true;
+            if (incoming == null) return false;
+            // Preserva operacoes mais novas ou com mais progresso de retry em memoria.
+            if (existing.createdAtUtcMs > incoming.createdAtUtcMs) return false;
+            if (existing.attempts > incoming.attempts) return false;
+            if (existing.nextAttemptAtUtcMs > incoming.nextAttemptAtUtcMs) return false;
+            return incoming.attempts > existing.attempts
+                && incoming.nextAttemptAtUtcMs >= existing.nextAttemptAtUtcMs
+                && incoming.createdAtUtcMs >= existing.createdAtUtcMs;
+        }
+
+        private void PersistAffectedAccountsAfterFlush(string cleanFilter, HashSet<string> affectedAccounts)
+        {
+            var snapshots = new List<KeyValuePair<string, List<ConquestPendingOpDto>>>();
+            lock (_pendingLock)
+            {
+                var keysToPersist = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (cleanFilter != null)
+                    keysToPersist.Add(cleanFilter);
+                if (affectedAccounts != null)
+                {
+                    foreach (string acc in affectedAccounts)
+                        keysToPersist.Add(acc ?? string.Empty);
+                }
+
+                if (keysToPersist.Count == 0)
+                    return;
+
+                foreach (string targetAccount in keysToPersist)
+                {
+                    bool hasForeignOp = false;
+                    var matching = new List<ConquestPendingOpDto>();
+                    for (int i = 0; i < _pendingOps.Count; i++)
+                    {
+                        var op = _pendingOps[i];
+                        if (op == null) continue;
+                        string opAcc = (op.accountId ?? string.Empty).Trim();
+                        if (string.Equals(opAcc, targetAccount, StringComparison.OrdinalIgnoreCase))
+                            matching.Add(ClonePendingOp(op));
+                        else
+                            hasForeignOp = true;
+                    }
+
+                    // Quando nao ha operacoes de outra conta na fila, usa SavePendingOpsToPlayerPrefs diretamente.
+                    if (!hasForeignOp)
+                        snapshots.Add(new KeyValuePair<string, List<ConquestPendingOpDto>>(targetAccount, null));
+                    else
+                        snapshots.Add(new KeyValuePair<string, List<ConquestPendingOpDto>>(targetAccount, matching));
+                }
+            }
+
+            for (int i = 0; i < snapshots.Count; i++)
+            {
+                string acc = snapshots[i].Key;
+                List<ConquestPendingOpDto> partition = snapshots[i].Value;
+                if (partition == null)
+                {
+                    SavePendingOpsToPlayerPrefs(acc);
+                    continue;
+                }
+                try
+                {
+                    string prefsKey = BuildPendingQueuePrefsKey(acc);
+                    if (partition.Count == 0)
+                        PlayerPrefs.DeleteKey(prefsKey);
+                    else
+                        PlayerPrefs.SetString(prefsKey, SerializePendingOpsJson(partition));
+                    PlayerPrefs.Save();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[ConquestApi] Falha ao salvar fila offline particionada no PlayerPrefs: {ex.Message}");
+                }
             }
         }
 
@@ -1196,7 +1468,9 @@ namespace PlanetDiscover.Backend
             int maxItems,
             long? nowUtcMs,
             bool blocking,
-            Action<ConquestPendingFlushResult> onDone)
+            Action<ConquestPendingFlushResult> onDone,
+            Action<ConquestStateResponseDto> onStateSynced = null,
+            Action<ConquestPendingOpDto> onOpDropped = null)
         {
             var summary = new ConquestPendingFlushResult();
             if (string.IsNullOrWhiteSpace(token) || maxItems <= 0)
@@ -1209,28 +1483,43 @@ namespace PlanetDiscover.Backend
             long effectiveNowMs = nowUtcMs.HasValue && nowUtcMs.Value > 0
                 ? nowUtcMs.Value
                 : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            long realNowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             string cleanFilter = string.IsNullOrWhiteSpace(accountIdFilter) ? null : accountIdFilter.Trim();
 
-            List<ConquestPendingOpDto> batch;
+            List<ConquestPendingOpDto> batch = null;
+            var affectedAccounts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int myFlushGen = 0;
+
             lock (_pendingLock)
             {
                 if (_isFlushing)
                 {
-                    summary.Remaining = _pendingOps.Count;
-                    batch = null;
+                    if (realNowMs - _lastFlushActivityUtcMs > FlushStuckTimeoutMs)
+                    {
+                        Debug.LogWarning("[ConquestApi] Flush anterior excedeu limite de seguranca sem callback; reiniciando trava _isFlushing.");
+                        _isFlushing = false;
+                        _flushGeneration++;
+                    }
+                    else
+                    {
+                        summary.Remaining = _pendingOps.Count;
+                        batch = null;
+                    }
                 }
-                else
+
+                if (!_isFlushing)
                 {
                     var unreadyMinPriorityByPlanet = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     for (int i = 0; i < _pendingOps.Count; i++)
                     {
                         var op = _pendingOps[i];
                         if (op == null) continue;
-                        if (cleanFilter != null && !string.IsNullOrEmpty(op.accountId) && !string.Equals(op.accountId, cleanFilter, StringComparison.OrdinalIgnoreCase))
+                        string opAcc = (op.accountId ?? string.Empty).Trim();
+                        if (cleanFilter != null && !string.Equals(opAcc, cleanFilter, StringComparison.OrdinalIgnoreCase))
                             continue;
                         if (op.nextAttemptAtUtcMs <= effectiveNowMs)
                             continue;
-                        string depKey = BuildDependencyKey(op.accountId, op.planetId);
+                        string depKey = BuildDependencyKey(opAcc, op.planetId);
                         int prio = ResolvePendingRoutePriority(op.route);
                         MarkBlockedDependency(unreadyMinPriorityByPlanet, depKey, prio);
                     }
@@ -1240,15 +1529,16 @@ namespace PlanetDiscover.Backend
                     {
                         var op = _pendingOps[i];
                         if (op == null) continue;
-                        if (cleanFilter != null && !string.IsNullOrEmpty(op.accountId) && !string.Equals(op.accountId, cleanFilter, StringComparison.OrdinalIgnoreCase))
+                        string opAcc = (op.accountId ?? string.Empty).Trim();
+                        if (cleanFilter != null && !string.Equals(opAcc, cleanFilter, StringComparison.OrdinalIgnoreCase))
                             continue;
                         if (op.nextAttemptAtUtcMs > effectiveNowMs)
                             continue;
-                        string depKey = BuildDependencyKey(op.accountId, op.planetId);
+                        string depKey = BuildDependencyKey(opAcc, op.planetId);
                         int prio = ResolvePendingRoutePriority(op.route);
                         if (!string.IsNullOrEmpty(depKey)
                             && unreadyMinPriorityByPlanet.TryGetValue(depKey, out int blockedPrio)
-                            && prio > blockedPrio)
+                            && prio >= blockedPrio)
                         {
                             summary.DeferredDependency++;
                             continue;
@@ -1264,7 +1554,9 @@ namespace PlanetDiscover.Backend
                     {
                         int idx = candidates[i];
                         selectedSet.Add(idx);
-                        batch.Add(_pendingOps[idx]);
+                        var selectedOp = _pendingOps[idx];
+                        batch.Add(selectedOp);
+                        affectedAccounts.Add((selectedOp.accountId ?? string.Empty).Trim());
                     }
                     for (int i = _pendingOps.Count - 1; i >= 0; i--)
                     {
@@ -1272,9 +1564,15 @@ namespace PlanetDiscover.Backend
                             _pendingOps.RemoveAt(i);
                     }
                     if (batch.Count > 0)
+                    {
                         _isFlushing = true;
+                        myFlushGen = ++_flushGeneration;
+                        _lastFlushActivityUtcMs = realNowMs;
+                    }
                     else
+                    {
                         summary.Remaining = _pendingOps.Count;
+                    }
                 }
             }
 
@@ -1286,15 +1584,54 @@ namespace PlanetDiscover.Backend
 
             var blockedPriorityByPlanet = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             bool authAborted = false;
+            bool queueDirty = false;
+            bool finished = false;
+
+            void NotifyStateSynced(ConquestStateResponseDto stateDto)
+            {
+                if (onStateSynced == null || stateDto == null || !stateDto.HasServerState || stateDto.state == null)
+                    return;
+                try
+                {
+                    onStateSynced(stateDto);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[ConquestApi] Excecao no callback onStateSynced: {ex.Message}");
+                }
+            }
+
+            void NotifyOpDropped(ConquestPendingOpDto droppedOp)
+            {
+                if (onOpDropped == null || droppedOp == null)
+                    return;
+                try
+                {
+                    onOpDropped(ClonePendingOp(droppedOp));
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[ConquestApi] Excecao no callback onOpDropped: {ex.Message}");
+                }
+            }
 
             void FinishFlush()
             {
+                bool isCurrent;
                 lock (_pendingLock)
                 {
-                    _isFlushing = false;
+                    if (finished)
+                        return;
+                    finished = true;
+                    isCurrent = myFlushGen == _flushGeneration;
+                    if (isCurrent)
+                        _isFlushing = false;
                     summary.Remaining = _pendingOps.Count;
                 }
-                onDone?.Invoke(summary);
+                if (queueDirty)
+                    PersistAffectedAccountsAfterFlush(cleanFilter, affectedAccounts);
+                if (isCurrent)
+                    onDone?.Invoke(summary);
             }
 
             void ReenqueueUntouched(ConquestPendingOpDto item)
@@ -1303,97 +1640,175 @@ namespace PlanetDiscover.Backend
                     EnqueueNormalizedLocked(item);
             }
 
-            void Step(int index)
+            void TouchFlushActivity()
             {
-                if (index >= batch.Count)
+                lock (_pendingLock)
                 {
-                    FinishFlush();
-                    return;
+                    if (myFlushGen == _flushGeneration)
+                        _lastFlushActivityUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 }
-
-                var item = batch[index];
-                int priority = ResolvePendingRoutePriority(item.route);
-                string depKey = BuildDependencyKey(item.accountId, item.planetId);
-
-                if (authAborted)
-                {
-                    ReenqueueUntouched(item);
-                    summary.DeferredAuth++;
-                    Step(index + 1);
-                    return;
-                }
-
-                if (!string.IsNullOrEmpty(depKey)
-                    && blockedPriorityByPlanet.TryGetValue(depKey, out int blockedPrio)
-                    && priority > blockedPrio)
-                {
-                    ReenqueueUntouched(item);
-                    summary.DeferredDependency++;
-                    Step(index + 1);
-                    return;
-                }
-
-                string bodyForMethod = string.Equals(item.method, "GET", StringComparison.OrdinalIgnoreCase)
-                    ? (string.IsNullOrEmpty(item.jsonBody) ? null : item.jsonBody)
-                    : (string.IsNullOrEmpty(item.jsonBody) ? "{}" : item.jsonBody);
-                var req = Req(item.method, item.route, token, bodyForMethod);
-                bool stepped = false;
-
-                Send<ConquestGenericResponseDto>(req, blocking, res =>
-                {
-                    if (stepped) return;
-                    stepped = true;
-
-                    int status = res != null ? res.Status : 0;
-                    bool ok = res != null && status >= 200 && status < 300 && res.Body != null && res.Body.ok;
-
-                    if (ok)
-                    {
-                        summary.SentOk++;
-                    }
-                    else if (status == 401)
-                    {
-                        item.lastStatus = status;
-                        item.lastErrorCode = res?.Body?.code ?? "unauthorized";
-                        item.lastError = res?.Body?.error ?? FormatLocalizedError("unauthorized", null, status);
-                        item.nextAttemptAtUtcMs = effectiveNowMs + ComputeRetryBackoffMs(Math.Max(1, item.attempts + 1));
-                        ReenqueueUntouched(item);
-                        summary.DeferredAuth++;
-                        authAborted = true;
-                        MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
-                    }
-                    else if (IsTransientHttpStatus(status))
-                    {
-                        item.attempts++;
-                        item.lastStatus = status;
-                        item.lastErrorCode = res?.Body?.code ?? (status <= 0 ? "network_error" : "http_error");
-                        item.lastError = res?.Body?.error ?? FormatLocalizedError(item.lastErrorCode, null, status);
-                        if (item.attempts < MaxPendingRetryAttempts)
-                        {
-                            item.nextAttemptAtUtcMs = effectiveNowMs + ComputeRetryBackoffMs(item.attempts);
-                            ReenqueueUntouched(item);
-                            summary.Requeued++;
-                        }
-                        else
-                        {
-                            summary.Dropped++;
-                        }
-                        MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
-                    }
-                    else
-                    {
-                        item.lastStatus = status;
-                        item.lastErrorCode = res?.Body?.code ?? "request_failed";
-                        item.lastError = res?.Body?.error ?? FormatLocalizedError(item.lastErrorCode, null, status);
-                        summary.Dropped++;
-                        MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
-                    }
-
-                    Step(index + 1);
-                });
             }
 
-            Step(0);
+            void Step(int index)
+            {
+                try
+                {
+                    lock (_pendingLock)
+                    {
+                        if (finished || myFlushGen != _flushGeneration)
+                            return;
+                        _lastFlushActivityUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    }
+
+                    if (index >= batch.Count)
+                    {
+                        FinishFlush();
+                        return;
+                    }
+
+                    var item = batch[index];
+                    int priority = ResolvePendingRoutePriority(item.route);
+                    string depKey = BuildDependencyKey(item.accountId, item.planetId);
+
+                    if (authAborted)
+                    {
+                        ReenqueueUntouched(item);
+                        summary.DeferredAuth++;
+                        Step(index + 1);
+                        return;
+                    }
+
+                    if (!string.IsNullOrEmpty(depKey)
+                        && blockedPriorityByPlanet.TryGetValue(depKey, out int blockedPrio)
+                        && priority >= blockedPrio)
+                    {
+                        ReenqueueUntouched(item);
+                        summary.DeferredDependency++;
+                        Step(index + 1);
+                        return;
+                    }
+
+                    string bodyForMethod = string.Equals(item.method, "GET", StringComparison.OrdinalIgnoreCase)
+                        ? (string.IsNullOrEmpty(item.jsonBody) ? null : item.jsonBody)
+                        : (string.IsNullOrEmpty(item.jsonBody) ? "{}" : item.jsonBody);
+                    Dictionary<string, string> headers = null;
+                    if (!string.IsNullOrWhiteSpace(item.idempotencyKey))
+                    {
+                        headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            ["Idempotency-Key"] = item.idempotencyKey.Trim()
+                        };
+                    }
+                    var req = Req(item.method, item.route, token, bodyForMethod, headers);
+                    bool stepped = false;
+
+                    Send<ConquestStateResponseDto>(req, blocking, res =>
+                    {
+                        if (stepped) return;
+                        stepped = true;
+
+                        try
+                        {
+                            lock (_pendingLock)
+                            {
+                                if (finished || myFlushGen != _flushGeneration)
+                                    return;
+                                _lastFlushActivityUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            }
+
+                            int status = res != null ? res.Status : 0;
+                            bool isInvalid2xxPayload = res != null && status >= 200 && status < 300 && res.Body == null;
+                            bool ok = res != null && status >= 200 && status < 300 && res.Body != null && res.Body.ok;
+
+                            if (ok)
+                            {
+                                summary.SentOk++;
+                                queueDirty = true;
+                                NotifyStateSynced(res.Body);
+                            }
+                            else if (status == 401)
+                            {
+                                item.lastStatus = status;
+                                item.lastErrorCode = res?.Body?.code ?? "unauthorized";
+                                item.lastError = res?.Body?.error ?? FormatLocalizedError("unauthorized", null, status);
+                                item.nextAttemptAtUtcMs = effectiveNowMs + ComputeRetryBackoffMs(Math.Max(1, item.attempts + 1));
+                                ReenqueueUntouched(item);
+                                summary.DeferredAuth++;
+                                queueDirty = true;
+                                authAborted = true;
+                                MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
+                            }
+                            else if (isInvalid2xxPayload || IsTransientHttpStatus(status))
+                            {
+                                if (isInvalid2xxPayload)
+                                {
+                                    Debug.LogWarning($"[ConquestApi] Resposta HTTP {status} com JSON vazio/malformado em {item.route} (op={item.idempotencyKey}); tratando como falha transitoria.");
+                                }
+                                item.attempts++;
+                                item.lastStatus = status;
+                                item.lastErrorCode = isInvalid2xxPayload
+                                    ? "invalid_json"
+                                    : (res?.Body?.code ?? (status <= 0 ? "network_error" : "http_error"));
+                                item.lastError = isInvalid2xxPayload
+                                    ? FormatLocalizedError("invalid_json", null, status)
+                                    : (res?.Body?.error ?? FormatLocalizedError(item.lastErrorCode, null, status));
+                                queueDirty = true;
+                                if (item.attempts < MaxPendingRetryAttempts)
+                                {
+                                    item.nextAttemptAtUtcMs = effectiveNowMs + ComputeRetryBackoffMs(item.attempts);
+                                    ReenqueueUntouched(item);
+                                    summary.Requeued++;
+                                }
+                                else
+                                {
+                                    summary.Dropped++;
+                                    NotifyOpDropped(item);
+                                }
+                                MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
+                            }
+                            else
+                            {
+                                item.lastStatus = status;
+                                item.lastErrorCode = res?.Body?.code ?? "request_failed";
+                                item.lastError = res?.Body?.error ?? FormatLocalizedError(item.lastErrorCode, null, status);
+                                summary.Dropped++;
+                                queueDirty = true;
+                                NotifyOpDropped(item);
+                                MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.LogWarning($"[ConquestApi] Excecao ao processar resposta do flush ({item.route}): {ex.Message}");
+                            ReenqueueUntouched(item);
+                            queueDirty = true;
+                            summary.Requeued++;
+                            MarkBlockedDependency(blockedPriorityByPlanet, depKey, priority);
+                        }
+
+                        TouchFlushActivity();
+                        Step(index + 1);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[ConquestApi] Excecao durante flush da fila offline: {ex.Message}");
+                    for (int i = index; i < batch.Count; i++)
+                        ReenqueueUntouched(batch[i]);
+                    queueDirty = true;
+                    FinishFlush();
+                }
+            }
+
+            try
+            {
+                Step(0);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[ConquestApi] Falha inesperada ao iniciar flush: {ex.Message}");
+                FinishFlush();
+            }
         }
 
         // =========================================================================
@@ -1419,11 +1834,6 @@ namespace PlanetDiscover.Backend
             string cleanCode = NormalizeErrorCode(code);
             string cleanServer = string.IsNullOrWhiteSpace(serverFallbackError) ? null : serverFallbackError.Trim();
             GameLanguage lang = LocalizationCatalog.ActiveLanguage;
-            bool preferPt = lang == GameLanguage.BR || lang == GameLanguage.PT;
-
-            // Em PT/BR, preserva mensagens dinâmicas do servidor (nome do planeta, nível exigido etc.).
-            if (preferPt && !string.IsNullOrEmpty(cleanServer))
-                return cleanServer;
 
             if (!string.IsNullOrEmpty(cleanCode))
             {
@@ -1441,20 +1851,54 @@ namespace PlanetDiscover.Backend
                 }
             }
 
-            if (TryGetBuiltInErrorFallback(cleanCode, httpStatus, out string fallbackPt, out string fallbackEn))
-                return preferPt ? fallbackPt : fallbackEn;
+            if (TryGetBuiltInErrorFallback(cleanCode, lang, httpStatus, out string localizedFallback))
+                return localizedFallback;
 
             if (!string.IsNullOrEmpty(cleanServer))
                 return cleanServer;
 
             if (httpStatus > 0)
-                return preferPt
-                    ? $"Erro HTTP {httpStatus} no servidor de conquista."
-                    : $"HTTP {httpStatus} error on the conquest server.";
+            {
+                return PickLang(lang,
+                    $"HTTP {httpStatus} error on the conquest server.",
+                    $"Erro HTTP {httpStatus} no servidor de conquista.",
+                    $"Erro HTTP {httpStatus} no servidor de conquista.",
+                    $"征服服务器返回 HTTP {httpStatus} 错误。",
+                    $"Erreur HTTP {httpStatus} sur le serveur de conquête.",
+                    $"HTTP-Fehler {httpStatus} auf dem Eroberungsserver.",
+                    $"خطأ HTTP {httpStatus} في خادم الفتح.");
+            }
 
-            return preferPt
-                ? "Falha de comunicação com o servidor de conquista."
-                : "Communication failure with the conquest server.";
+            return PickLang(lang,
+                "Communication failure with the conquest server.",
+                "Falha de comunicação com o servidor de conquista.",
+                "Falha de comunicação com o servidor de conquista.",
+                "与征服服务器通信失败。",
+                "Échec de communication avec le serveur de conquête.",
+                "Kommunikationsfehler mit dem Eroberungsserver.",
+                "فشل الاتصال بخادم الفتح.");
+        }
+
+        private static string PickLang(
+            GameLanguage lang,
+            string en,
+            string br,
+            string pt,
+            string ch,
+            string fr,
+            string al,
+            string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.AR: return ar;
+                default: return en;
+            }
         }
 
         private static string TryLookupConquestKey(GameLanguage lang, string key)
@@ -1476,178 +1920,521 @@ namespace PlanetDiscover.Backend
         private static string NormalizeErrorCode(string code) =>
             string.IsNullOrWhiteSpace(code) ? string.Empty : code.Trim().ToLowerInvariant();
 
-        private static bool TryGetBuiltInErrorFallback(string code, int httpStatus, out string pt, out string en)
+        private static bool TryGetBuiltInErrorFallback(string code, GameLanguage lang, int httpStatus, out string message)
         {
             switch (code)
             {
                 case "planet_not_found":
-                    pt = "Planeta não encontrado no catálogo.";
-                    en = "Planet not found in catalog.";
+                    message = PickLang(lang,
+                        "Planet not found in catalog.",
+                        "Planeta não encontrado no catálogo.",
+                        "Planeta não encontrado no catálogo.",
+                        "目录中未找到该星球。",
+                        "Planète introuvable dans le catalogue.",
+                        "Planet nicht im Katalog gefunden.",
+                        "لم يُعثر على الكوكب في الدليل.");
+                    return true;
+                case "invalid_planet_id":
+                    message = PickLang(lang,
+                        "Invalid planet identifier.",
+                        "Identificador de planeta inválido.",
+                        "Identificador de planeta inválido.",
+                        "星球编号无效。",
+                        "Identifiant de planète invalide.",
+                        "Ungültige Planeten-ID.",
+                        "معرّف الكوكب غير صالح.");
+                    return true;
+                case "account_id_required":
+                    message = PickLang(lang,
+                        "Account identifier is required.",
+                        "Identificador de conta obrigatório.",
+                        "Identificador de conta obrigatório.",
+                        "需要提供账号编号。",
+                        "Identifiant de compte requis.",
+                        "Konto-ID ist erforderlich.",
+                        "معرّف الحساب مطلوب.");
                     return true;
                 case "level_required":
-                    pt = "Nível insuficiente para este planeta.";
-                    en = "Hero level too low for this planet.";
+                    message = PickLang(lang,
+                        "Hero level too low for this planet.",
+                        "Nível insuficiente para este planeta.",
+                        "Nível insuficiente para este planeta.",
+                        "英雄等级不足，无法进入此星球。",
+                        "Niveau de héros insuffisant pour cette planète.",
+                        "Heldenstufe zu niedrig für diesen Planeten.",
+                        "مستوى البطل منخفض جداً لهذا الكوكب.");
                     return true;
                 case "origin_planet_locked":
-                    pt = "Planeta de origem não pode ser alvo de conquista.";
-                    en = "Origin planet cannot be targeted for conquest.";
+                    message = PickLang(lang,
+                        "Origin planet cannot be targeted for conquest.",
+                        "Planeta de origem não pode ser alvo de conquista.",
+                        "O planeta de origem não pode ser alvo de conquista.",
+                        "母星无法作为征服目标。",
+                        "La planète d'origine ne peut pas être conquise.",
+                        "Der Heimatplanet kann nicht erobert werden.",
+                        "لا يمكن استهداف الكوكب الأم للفتح.");
                     return true;
                 case "rts_not_supported":
-                    pt = "Este planeta não suporta batalha RTS de conquista.";
-                    en = "This planet does not support RTS conquest battles.";
+                    message = PickLang(lang,
+                        "This planet does not support RTS conquest battles.",
+                        "Este planeta não suporta batalha RTS de conquista.",
+                        "Este planeta não suporta batalha RTS de conquista.",
+                        "此星球不支持行星 RTS 征服战斗。",
+                        "Cette planète ne prend pas en charge la bataille RTS de conquête.",
+                        "Dieser Planet unterstützt keine RTS-Eroberungsschlachten.",
+                        "هذا الكوكب لا يدعم معارك الفتح الاستراتيجية.");
                     return true;
                 case "orbit_not_cleared":
-                    pt = "Neutralize as defesas orbitais antes de avançar.";
-                    en = "Clear orbital defenses before advancing.";
+                    message = PickLang(lang,
+                        "Clear orbital defenses before advancing.",
+                        "Neutralize as defesas orbitais antes de avançar.",
+                        "Neutralize as defesas orbitais antes de avançar.",
+                        "推进前请先清除轨道防御。",
+                        "Éliminez les défenses orbitales avant d'avancer.",
+                        "Beseitigen Sie zuerst die Orbitalverteidigung.",
+                        "دمّر الدفاعات المدارية قبل التقدم.");
                     return true;
                 case "invalid_battle_id":
-                    pt = "Identificador de batalha inválido.";
-                    en = "Invalid battle identifier.";
+                    message = PickLang(lang,
+                        "Invalid battle identifier.",
+                        "Identificador de batalha inválido.",
+                        "Identificador de batalha inválido.",
+                        "战斗编号无效。",
+                        "Identifiant de bataille invalide.",
+                        "Ungültige Kampf-ID.",
+                        "معرّف المعركة غير صالح.");
+                    return true;
+                case "battle_id_required":
+                    message = PickLang(lang,
+                        "A valid battle session ID is required.",
+                        "É obrigatório informar um identificador de batalha válido.",
+                        "É obrigatório indicar um identificador de batalha válido.",
+                        "需要提供有效的战斗会话编号。",
+                        "Un identifiant de session de bataille valide est requis.",
+                        "Eine gültige Kampfsitzungs-ID ist erforderlich.",
+                        "مطلوب معرّف جلسة معركة صالح.");
+                    return true;
+                case "battle_kind_mismatch":
+                    message = PickLang(lang,
+                        "Battle session does not match the expected battle type.",
+                        "A sessão de batalha não corresponde ao tipo de batalha esperado.",
+                        "A sessão de batalha não corresponde ao tipo de batalha esperado.",
+                        "战斗会话与预期的战斗类型不匹配。",
+                        "La session de bataille ne correspond pas au type attendu.",
+                        "Die Kampfsitzung entspricht nicht dem erwarteten Kampftyp.",
+                        "جلسة المعركة لا تتطابق مع نوع المعركة المتوقع.");
+                    return true;
+                case "invalid_battle_kind":
+                    message = PickLang(lang,
+                        "Invalid battle type (use ground or siege).",
+                        "Tipo de batalha inválido (use ground ou siege).",
+                        "Tipo de batalha inválido (utilize ground ou siege).",
+                        "无效的战斗类型（请使用 ground 或 siege）。",
+                        "Type de bataille invalide (utilisez ground ou siege).",
+                        "Ungültiger Kampftyp (ground oder siege verwenden).",
+                        "نوع معركة غير صالح (استخدم ground أو siege).");
                     return true;
                 case "battle_required":
-                    pt = "Sessão de batalha obrigatória para reportar o resultado.";
-                    en = "A valid battle session is required to report the result.";
+                    message = PickLang(lang,
+                        "A valid battle session is required to report the result.",
+                        "Sessão de batalha obrigatória para reportar o resultado.",
+                        "Sessão de batalha obrigatória para registar o resultado.",
+                        "需要有效的战斗会话才能上报结果。",
+                        "Une session de bataille valide est requise pour enregistrer le résultat.",
+                        "Zum Melden des Ergebnisses ist eine gültige Kampfsitzung erforderlich.",
+                        "يلزم وجود جلسة معركة صالحة لإرسال النتيجة.");
                     return true;
                 case "battle_not_found":
-                    pt = "Sessão de batalha inválida ou expirada.";
-                    en = "Battle session is invalid or expired.";
+                    message = PickLang(lang,
+                        "Battle session is invalid or expired.",
+                        "Sessão de batalha inválida ou expirada.",
+                        "Sessão de batalha inválida ou expirada.",
+                        "战斗会话无效或已过期。",
+                        "Session de bataille invalide ou expirée.",
+                        "Kampfsitzung ungültig oder abgelaufen.",
+                        "جلسة المعركة غير صالحة أو منتهية.");
                     return true;
                 case "battle_account_mismatch":
-                    pt = "A sessão de batalha não pertence a esta conta.";
-                    en = "Battle session does not belong to this account.";
+                    message = PickLang(lang,
+                        "Battle session does not belong to this account.",
+                        "A sessão de batalha não pertence a esta conta.",
+                        "A sessão de batalha não pertence a esta conta.",
+                        "该战斗会话不属于此账号。",
+                        "La session de bataille n'appartient pas à ce compte.",
+                        "Die Kampfsitzung gehört nicht zu diesem Konto.",
+                        "جلسة المعركة لا تنتمي إلى هذا الحساب.");
                     return true;
                 case "battle_planet_mismatch":
-                    pt = "A sessão de batalha não corresponde ao planeta informado.";
-                    en = "Battle session does not match the specified planet.";
+                    message = PickLang(lang,
+                        "Battle session does not match the specified planet.",
+                        "A sessão de batalha não corresponde ao planeta informado.",
+                        "A sessão de batalha não corresponde ao planeta indicado.",
+                        "战斗会话与指定星球不匹配。",
+                        "La session de bataille ne correspond pas à la planète indiquée.",
+                        "Die Kampfsitzung stimmt nicht mit dem angegebenen Planeten überein.",
+                        "جلسة المعركة لا تتطابق مع الكوكب المحدد.");
                     return true;
                 case "battle_already_reported":
-                    pt = "Esta batalha já foi reportada.";
-                    en = "This battle has already been reported.";
+                    message = PickLang(lang,
+                        "This battle has already been reported.",
+                        "Esta batalha já foi reportada.",
+                        "Esta batalha já foi registada.",
+                        "此战斗结果已被上报。",
+                        "Cette bataille a déjà été enregistrée.",
+                        "Diese Schlacht wurde bereits gemeldet.",
+                        "تم إرسال نتيجة هذه المعركة بالفعل.");
                     return true;
                 case "battle_too_fast":
-                    pt = "Duração mínima de batalha não atingida.";
-                    en = "Minimum battle duration not reached.";
+                    message = PickLang(lang,
+                        "Minimum battle duration not reached.",
+                        "Duração mínima de batalha não atingida.",
+                        "Duração mínima de batalha não atingida.",
+                        "未达到最短战斗时长。",
+                        "La durée minimale de la bataille n'a pas été atteinte.",
+                        "Die Mindestkampfdauer wurde nicht erreicht.",
+                        "لم يتم بلوغ الحد الأدنى لمدة المعركة.");
                     return true;
                 case "invalid_tile_coords":
-                    pt = "Coordenadas de pouso inválidas.";
-                    en = "Invalid landing coordinates.";
+                    message = PickLang(lang,
+                        "Invalid landing coordinates.",
+                        "Coordenadas de pouso inválidas.",
+                        "Coordenadas de aterragem inválidas.",
+                        "着陆坐标无效。",
+                        "Coordonnées d'atterrissage invalides.",
+                        "Ungültige Landekoordinaten.",
+                        "إحداثيات الهبوط غير صالحة.");
                     return true;
                 case "conquest_not_ready":
-                    pt = "Conclua a órbita e a batalha antes de fundar a colônia.";
-                    en = "Complete orbit and ground battle before founding the colony.";
+                    message = PickLang(lang,
+                        "Complete orbit and ground battle before founding the colony.",
+                        "Conclua a órbita e a batalha antes de fundar a colônia.",
+                        "Conclua a órbita e a batalha antes de fundar a colónia.",
+                        "建立殖民地前请先完成轨道战和地面战。",
+                        "Terminez l'orbite et la bataille avant de fonder la colonie.",
+                        "Schließen Sie Orbit und Bodenschlacht vor der Koloniegründung ab.",
+                        "أكمل المدار والمعركة البرية قبل تأسيس المستعمرة.");
                     return true;
                 case "colony_not_founded":
-                    pt = "Conquiste este planeta antes de gerenciar a colônia.";
-                    en = "Conquer this planet before managing the colony.";
+                    message = PickLang(lang,
+                        "Conquer this planet before managing the colony.",
+                        "Conquiste este planeta antes de gerenciar a colônia.",
+                        "Conquiste este planeta antes de gerir a colónia.",
+                        "管理殖民地前请先征服此星球。",
+                        "Conquérez cette planète avant de gérer la colonie.",
+                        "Erobern Sie diesen Planeten, bevor Sie die Kolonie verwalten.",
+                        "افتح هذا الكوكب قبل إدارة المستعمرة.");
                     return true;
                 case "max_level_reached":
-                    pt = "A colônia já atingiu o nível máximo.";
-                    en = "The colony has already reached maximum level.";
+                    message = PickLang(lang,
+                        "The colony has already reached maximum level.",
+                        "A colônia já atingiu o nível máximo.",
+                        "A colónia já atingiu o nível máximo.",
+                        "殖民地已达到最高等级。",
+                        "La colonie a déjà atteint le niveau maximum.",
+                        "Die Kolonie hat bereits die Maximalstufe erreicht.",
+                        "بلغت المستعمرة المستوى الأقصى بالفعل.");
                     return true;
                 case "wallet_required":
-                    pt = "Saldos da carteira são obrigatórios para evoluir a colônia.";
-                    en = "Wallet balances are required to upgrade the colony.";
+                    message = PickLang(lang,
+                        "Wallet balances are required to upgrade the colony.",
+                        "Saldos da carteira são obrigatórios para evoluir a colônia.",
+                        "Os saldos da carteira são obrigatórios para melhorar a colónia.",
+                        "升级殖民地需要提供钱包余额。",
+                        "Les soldes du portefeuille sont requis pour améliorer la colonie.",
+                        "Für den Kolonieausbau sind Kontostände erforderlich.",
+                        "أرصدة المحفظة مطلوبة لترقية المستعمرة.");
                     return true;
                 case "invalid_wallet":
-                    pt = "Valores da carteira inválidos.";
-                    en = "Invalid wallet values.";
+                    message = PickLang(lang,
+                        "Invalid wallet values.",
+                        "Valores da carteira inválidos.",
+                        "Valores da carteira inválidos.",
+                        "钱包数值无效。",
+                        "Valeurs du portefeuille invalides.",
+                        "Ungültige Kontostandswerte.",
+                        "قيم المحفظة غير صالحة.");
                     return true;
                 case "cannot_afford":
-                    pt = "Recursos insuficientes para evoluir a colônia.";
-                    en = "Insufficient resources to upgrade the colony.";
+                    message = PickLang(lang,
+                        "Insufficient resources to upgrade the colony.",
+                        "Recursos insuficientes para evoluir a colônia.",
+                        "Recursos insuficientes para melhorar a colónia.",
+                        "资源不足，无法升级殖民地。",
+                        "Ressources insuffisantes pour améliorer la colonie.",
+                        "Nicht genug Ressourcen für den Kolonieausbau.",
+                        "الموارد غير كافية لترقية المستعمرة.");
                     return true;
                 case "colony_level_too_low":
-                    pt = "Nível da colônia insuficiente para esta ação.";
-                    en = "Colony level is too low for this action.";
+                    message = PickLang(lang,
+                        "Colony level is too low for this action.",
+                        "Nível da colônia insuficiente para esta ação.",
+                        "Nível da colónia insuficiente para esta ação.",
+                        "殖民地等级不足，无法执行此操作。",
+                        "Le niveau de la colonie est trop bas pour cette action.",
+                        "Die Koloniestufe ist zu niedrig für diese Aktion.",
+                        "مستوى المستعمرة منخفض جداً لهذا الإجراء.");
                     return true;
                 case "siege_already_active":
-                    pt = "Já existe um cerco ativo neste planeta.";
-                    en = "A siege is already active on this planet.";
+                    message = PickLang(lang,
+                        "A siege is already active on this planet.",
+                        "Já existe um cerco ativo neste planeta.",
+                        "Já existe um cerco ativo neste planeta.",
+                        "该星球当前已存在活跃围城。",
+                        "Un siège est déjà actif sur cette planète.",
+                        "Auf diesem Planeten läuft bereits eine Belagerung.",
+                        "يوجد حصار نشط بالفعل على هذا الكوكب.");
                     return true;
                 case "siege_not_active":
-                    pt = "Não há cerco ativo neste planeta.";
-                    en = "There is no active siege on this planet.";
+                    message = PickLang(lang,
+                        "There is no active siege on this planet.",
+                        "Não há cerco ativo neste planeta.",
+                        "Não há cerco ativo neste planeta.",
+                        "此星球当前没有活跃围城。",
+                        "Il n'y a aucun siège actif sur cette planète.",
+                        "Auf diesem Planeten läuft keine aktive Belagerung.",
+                        "لا يوجد حصار نشط على هذا الكوكب.");
                     return true;
                 case "siege_cooldown":
-                    pt = "Aguarde o tempo de recarga antes de um novo cerco.";
-                    en = "Wait for cooldown before triggering another siege.";
+                    message = PickLang(lang,
+                        "Wait for cooldown before triggering another siege.",
+                        "Aguarde o tempo de recarga antes de um novo cerco.",
+                        "Aguarde o tempo de recarga antes de iniciar novo cerco.",
+                        "请等待冷却时间结束后再触发新的围城。",
+                        "Attendez la fin du délai avant de déclencher un nouveau siège.",
+                        "Warten Sie die Abklingzeit vor einer neuen Belagerung ab.",
+                        "انتظر انتهاء فترة التهدئة قبل بدء حصار جديد.");
+                    return true;
+                case "invalid_siege_duration":
+                    message = PickLang(lang,
+                        "Siege duration must be between 60 and 604800 seconds.",
+                        "A duração do cerco deve estar entre 60 e 604800 segundos.",
+                        "A duração do cerco deve estar entre 60 e 604800 segundos.",
+                        "围城持续时间须在 60 至 604800 秒之间。",
+                        "La durée du siège doit être comprise entre 60 et 604800 secondes.",
+                        "Die Belagerungsdauer muss zwischen 60 und 604800 Sekunden liegen.",
+                        "يجب أن تتراوح مدة الحصار بين 60 و604800 ثانية.");
+                    return true;
+                case "invalid_siege_strength":
+                    message = PickLang(lang,
+                        "Siege strength must be an integer between 1 and 5.",
+                        "A força do cerco deve ser um número inteiro entre 1 e 5.",
+                        "A força do cerco deve ser um número inteiro entre 1 e 5.",
+                        "围城强度须为 1 至 5 之间的整数。",
+                        "La force du siège doit être un entier entre 1 et 5.",
+                        "Die Belagerungsstärke muss eine ganze Zahl zwischen 1 und 5 sein.",
+                        "يجب أن تكون قوة الحصار عدداً صحيحاً بين 1 و5.");
+                    return true;
+                case "forbidden_internal_route":
+                    message = PickLang(lang,
+                        "This route is restricted to internal server services.",
+                        "Esta rota é restrita a serviços internos do servidor.",
+                        "Esta rota está restrita a serviços internos do servidor.",
+                        "此接口仅限服务器内部服务调用。",
+                        "Cette route est réservée aux services internes du serveur.",
+                        "Diese Route ist internen Serverdiensten vorbehalten.",
+                        "هذا المسار مقصور على خدمات الخادم الداخلية.");
                     return true;
                 case "siege_forbidden":
                 case "forbidden":
-                    pt = "Ação de conquista não permitida para esta conta.";
-                    en = "Conquest action is not permitted for this account.";
+                    message = PickLang(lang,
+                        "Conquest action is not permitted for this account.",
+                        "Ação de conquista não permitida para esta conta.",
+                        "Ação de conquista não permitida para esta conta.",
+                        "此账号无权执行该征服操作。",
+                        "Action de conquête non autorisée pour ce compte.",
+                        "Eroberungsaktion ist für dieses Konto nicht zulässig.",
+                        "إجراء الفتح غير مسموح به لهذا الحساب.");
                     return true;
                 case "unauthorized":
-                    pt = "Autenticação obrigatória no servidor de conquista.";
-                    en = "Authentication required on the conquest server.";
+                    message = PickLang(lang,
+                        "Authentication required on the conquest server.",
+                        "Autenticação obrigatória no servidor de conquista.",
+                        "Autenticação obrigatória no servidor de conquista.",
+                        "征服服务器需要身份验证。",
+                        "Authentification requise sur le serveur de conquête.",
+                        "Authentifizierung auf dem Eroberungsserver erforderlich.",
+                        "المصادقة مطلوبة على خادم الفتح.");
                     return true;
                 case "rate_limited":
-                    pt = "Muitas requisições de conquista. Aguarde alguns segundos.";
-                    en = "Too many conquest requests. Please wait a moment.";
+                    message = PickLang(lang,
+                        "Too many conquest requests. Please wait a moment.",
+                        "Muitas requisições de conquista. Aguarde alguns segundos.",
+                        "Demasiados pedidos de conquista. Aguarde alguns segundos.",
+                        "征服请求过于频繁，请稍候。",
+                        "Trop de requêtes de conquête. Veuillez patienter.",
+                        "Zu viele Eroberungsanfragen. Bitte kurz warten.",
+                        "طلبات فتح كثيرة جداً. يرجى الانتظار قليلاً.");
                     return true;
                 case "account_mismatch":
-                    pt = "A conta informada não corresponde à sessão autenticada.";
-                    en = "Specified account does not match the authenticated session.";
+                    message = PickLang(lang,
+                        "Specified account does not match the authenticated session.",
+                        "A conta informada não corresponde à sessão autenticada.",
+                        "A conta indicada não corresponde à sessão autenticada.",
+                        "指定账号与当前登录会话不匹配。",
+                        "Le compte indiqué ne correspond pas à la session authentifiée.",
+                        "Das angegebene Konto stimmt nicht mit der Sitzung überein.",
+                        "الحساب المحدد لا يتطابق مع الجلسة المصادق عليها.");
                     return true;
                 case "method_not_allowed":
-                    pt = "Método HTTP não permitido para esta rota de conquista.";
-                    en = "HTTP method not allowed for this conquest route.";
+                    message = PickLang(lang,
+                        "HTTP method not allowed for this conquest route.",
+                        "Método HTTP não permitido para esta rota de conquista.",
+                        "Método HTTP não permitido para esta rota de conquista.",
+                        "此征服接口不支持该 HTTP 方法。",
+                        "Méthode HTTP non autorisée pour cette route de conquête.",
+                        "HTTP-Methode für diese Eroberungsroute nicht zulässig.",
+                        "طريقة HTTP غير مسموح بها لهذا المسار.");
+                    return true;
+                case "not_found":
+                    message = PickLang(lang,
+                        "Conquest route not found.",
+                        "Rota de conquista não encontrada.",
+                        "Rota de conquista não encontrada.",
+                        "未找到该征服接口路径。",
+                        "Route de conquête introuvable.",
+                        "Eroberungsroute nicht gefunden.",
+                        "مسار الفتح غير موجود.");
+                    return true;
+                case "bad_request":
+                    message = PickLang(lang,
+                        "Invalid request sent to the conquest server.",
+                        "Requisição inválida enviada ao servidor de conquista.",
+                        "Pedido inválido enviado ao servidor de conquista.",
+                        "发送到征服服务器的请求无效。",
+                        "Requête invalide envoyée au serveur de conquête.",
+                        "Ungültige Anfrage an den Eroberungsserver gesendet.",
+                        "تم إرسال طلب غير صالح إلى خادم الفتح.");
                     return true;
                 case "invalid_payload":
-                    pt = "Dados enviados ao servidor de conquista são inválidos.";
-                    en = "Payload sent to the conquest server is invalid.";
+                    message = PickLang(lang,
+                        "Payload sent to the conquest server is invalid.",
+                        "Dados enviados ao servidor de conquista são inválidos.",
+                        "Os dados enviados ao servidor de conquista são inválidos.",
+                        "发送到征服服务器的数据无效。",
+                        "Les données envoyées au serveur de conquête sont invalides.",
+                        "Die an den Eroberungsserver gesendeten Daten sind ungültig.",
+                        "البيانات المرسلة إلى خادم الفتح غير صالحة.");
                     return true;
                 case "payload_too_large":
-                    pt = "Dados enviados excedem o limite permitido.";
-                    en = "Request payload exceeds the allowed limit.";
+                    message = PickLang(lang,
+                        "Request payload exceeds the allowed limit.",
+                        "Dados enviados excedem o limite permitido.",
+                        "Os dados enviados excedem o limite permitido.",
+                        "请求数据超出允许上限。",
+                        "La taille des données dépasse la limite autorisée.",
+                        "Die Anfragedaten überschreiten das zulässige Limit.",
+                        "البيانات المرسلة تتجاوز الحد المسموح به.");
                     return true;
                 case "invalid_siege_params":
-                    pt = "Parâmetros de cerco inválidos.";
-                    en = "Invalid siege parameters.";
+                    message = PickLang(lang,
+                        "Invalid siege parameters.",
+                        "Parâmetros de cerco inválidos.",
+                        "Parâmetros de cerco inválidos.",
+                        "围城参数无效。",
+                        "Paramètres de siège invalides.",
+                        "Ungültige Belagerungsparameter.",
+                        "معلمات الحصار غير صالحة.");
                     return true;
                 case "internal_error":
-                    pt = "Erro interno no servidor de conquista.";
-                    en = "Internal error on the conquest server.";
+                    message = PickLang(lang,
+                        "Internal error on the conquest server.",
+                        "Erro interno no servidor de conquista.",
+                        "Erro interno no servidor de conquista.",
+                        "征服服务器内部错误。",
+                        "Erreur interne sur le serveur de conquête.",
+                        "Interner Fehler auf dem Eroberungsserver.",
+                        "خطأ داخلي في خادم الفتح.");
                     return true;
                 case "no_response":
-                    pt = "Sem resposta do servidor de conquista.";
-                    en = "No response from the conquest server.";
+                    message = PickLang(lang,
+                        "No response from the conquest server.",
+                        "Sem resposta do servidor de conquista.",
+                        "Sem resposta do servidor de conquista.",
+                        "征服服务器无响应。",
+                        "Aucune réponse du serveur de conquête.",
+                        "Keine Antwort vom Eroberungsserver.",
+                        "لا توجد استجابة من خادم الفتح.");
                     return true;
                 case "network_error":
-                    pt = "Sem resposta de rede do servidor de conquista.";
-                    en = "No network response from the conquest server.";
+                    message = PickLang(lang,
+                        "No network response from the conquest server.",
+                        "Sem resposta de rede do servidor de conquista.",
+                        "Sem resposta de rede do servidor de conquista.",
+                        "无法通过网络连接到征服服务器。",
+                        "Aucune réponse réseau du serveur de conquête.",
+                        "Keine Netzwerkantwort vom Eroberungsserver.",
+                        "لا توجد استجابة شبكة من خادم الفتح.");
                     return true;
                 case "invalid_json":
-                    pt = httpStatus > 0
-                        ? $"Resposta inválida do servidor (HTTP {httpStatus})."
-                        : "Resposta inválida do servidor de conquista.";
-                    en = httpStatus > 0
-                        ? $"Invalid server response (HTTP {httpStatus})."
-                        : "Invalid response from the conquest server.";
+                    message = httpStatus > 0
+                        ? PickLang(lang,
+                            $"Invalid server response (HTTP {httpStatus}).",
+                            $"Resposta inválida do servidor (HTTP {httpStatus}).",
+                            $"Resposta inválida do servidor (HTTP {httpStatus}).",
+                            $"服务器响应无效 (HTTP {httpStatus})。",
+                            $"Réponse serveur invalide (HTTP {httpStatus}).",
+                            $"Ungültige Serverantwort (HTTP {httpStatus}).",
+                            $"استجابة غير صالحة من الخادم (HTTP {httpStatus}).")
+                        : PickLang(lang,
+                            "Invalid response from the conquest server.",
+                            "Resposta inválida do servidor de conquista.",
+                            "Resposta inválida do servidor de conquista.",
+                            "征服服务器响应无效。",
+                            "Réponse invalide du serveur de conquête.",
+                            "Ungültige Antwort vom Eroberungsserver.",
+                            "استجابة غير صالحة من خادم الفتح.");
                     return true;
                 case "invalid_request":
-                    pt = "Configuração HTTP inválida para requisição de conquista.";
-                    en = "Invalid HTTP configuration for conquest request.";
+                    message = PickLang(lang,
+                        "Invalid HTTP configuration for conquest request.",
+                        "Configuração HTTP inválida para requisição de conquista.",
+                        "Configuração HTTP inválida para o pedido de conquista.",
+                        "征服请求的 HTTP 配置无效。",
+                        "Configuration HTTP invalide pour la requête de conquête.",
+                        "Ungültige HTTP-Konfiguration für die Eroberungsanfrage.",
+                        "إعداد HTTP غير صالح لطلب الفتح.");
                     return true;
                 case "request_exception":
-                    pt = "Falha ao enviar requisição de conquista.";
-                    en = "Failed to send conquest request.";
+                    message = PickLang(lang,
+                        "Failed to send conquest request.",
+                        "Falha ao enviar requisição de conquista.",
+                        "Falha ao enviar o pedido de conquista.",
+                        "发送征服请求失败。",
+                        "Échec de l'envoi de la requête de conquête.",
+                        "Eroberungsanfrage konnte nicht gesendet werden.",
+                        "تعذر إرسال طلب الفتح.");
                     return true;
                 case "request_failed":
-                    pt = "Falha na operação de conquista.";
-                    en = "Conquest operation failed.";
+                    message = PickLang(lang,
+                        "Conquest operation failed.",
+                        "Falha na operação de conquista.",
+                        "Falha na operação de conquista.",
+                        "征服操作失败。",
+                        "Échec de l'opération de conquête.",
+                        "Eroberungsvorgang fehlgeschlagen.",
+                        "فشلت عملية الفتح.");
                     return true;
                 case "http_error":
-                    pt = httpStatus > 0
-                        ? $"Erro HTTP {httpStatus} no servidor de conquista."
-                        : "Erro no servidor de conquista.";
-                    en = httpStatus > 0
-                        ? $"HTTP {httpStatus} error on the conquest server."
-                        : "Error on the conquest server.";
+                    message = httpStatus > 0
+                        ? PickLang(lang,
+                            $"HTTP {httpStatus} error on the conquest server.",
+                            $"Erro HTTP {httpStatus} no servidor de conquista.",
+                            $"Erro HTTP {httpStatus} no servidor de conquista.",
+                            $"征服服务器返回 HTTP {httpStatus} 错误。",
+                            $"Erreur HTTP {httpStatus} sur le serveur de conquête.",
+                            $"HTTP-Fehler {httpStatus} auf dem Eroberungsserver.",
+                            $"خطأ HTTP {httpStatus} في خادم الفتح.")
+                        : PickLang(lang,
+                            "Error on the conquest server.",
+                            "Erro no servidor de conquista.",
+                            "Erro no servidor de conquista.",
+                            "征服服务器发生错误。",
+                            "Erreur sur le serveur de conquête.",
+                            "Fehler auf dem Eroberungsserver.",
+                            "حدث خطأ في خادم الفتح.");
                     return true;
                 default:
-                    pt = null;
-                    en = null;
+                    message = null;
                     return false;
             }
         }
@@ -1792,9 +2579,12 @@ namespace PlanetDiscover.Backend
             if (r.StartsWith(StartBattleRoute, StringComparison.OrdinalIgnoreCase)) return 1;
             if (r.StartsWith(ReportBattleRoute, StringComparison.OrdinalIgnoreCase)) return 2;
             if (r.StartsWith(FoundColonyRoute, StringComparison.OrdinalIgnoreCase)) return 3;
-            if (r.StartsWith(UpgradeColonyRoute, StringComparison.OrdinalIgnoreCase)) return 4;
-            if (r.StartsWith(ResolveSiegeRoute, StringComparison.OrdinalIgnoreCase)) return 5;
-            if (r.StartsWith(CollectTributesRoute, StringComparison.OrdinalIgnoreCase)) return 6;
+            if (r.StartsWith(TriggerSiegeRoute, StringComparison.OrdinalIgnoreCase)) return 4;
+            if (r.StartsWith(StartSiegeBattleRoute, StringComparison.OrdinalIgnoreCase)) return 5;
+            if (r.StartsWith(ResolveSiegeRoute, StringComparison.OrdinalIgnoreCase)) return 6;
+            if (r.StartsWith(UpgradeColonyRoute, StringComparison.OrdinalIgnoreCase)) return 7;
+            if (r.StartsWith(CollectTributesRoute, StringComparison.OrdinalIgnoreCase)) return 8;
+            if (r.StartsWith(ResetRoute, StringComparison.OrdinalIgnoreCase)) return 9;
             return 10;
         }
 
@@ -1819,7 +2609,7 @@ namespace PlanetDiscover.Backend
 
         private static void MarkBlockedDependency(Dictionary<string, int> blockedMap, string depKey, int priority)
         {
-            if (string.IsNullOrEmpty(depKey) || priority > 3)
+            if (string.IsNullOrEmpty(depKey))
                 return;
             if (!blockedMap.TryGetValue(depKey, out int existing) || priority < existing)
                 blockedMap[depKey] = priority;
@@ -1915,6 +2705,10 @@ namespace PlanetDiscover.Backend
                     uc.nextUpgradeCost = null;
                 }
             }
+            else if (dto is ConquestStateResponseDto st)
+            {
+                st.HasServerState = InspectTopLevelJsonField(rawJson, "state") == JsonFieldPresence.NonNull;
+            }
         }
 
         private static JsonFieldPresence InspectTopLevelJsonField(string json, string fieldName)
@@ -2000,14 +2794,20 @@ namespace PlanetDiscover.Backend
         // Transporte HTTP interno
         // =========================================================================
 
-        private VpsHttpRequest Req(string method, string path, string token, string jsonBody = null)
+        private VpsHttpRequest Req(
+            string method,
+            string path,
+            string token,
+            string jsonBody = null,
+            Dictionary<string, string> headers = null)
         {
             return new VpsHttpRequest
             {
                 Method = method,
                 Url = _baseUrl + path,
                 BearerToken = string.IsNullOrWhiteSpace(token) ? null : token.Trim(),
-                JsonBody = jsonBody
+                JsonBody = jsonBody,
+                Headers = headers
             };
         }
 
@@ -2034,6 +2834,7 @@ namespace PlanetDiscover.Backend
                 case ConquestCollectTributesResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 case ConquestTriggerSiegeResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 case ConquestResolveSiegeResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
+                case ConquestResetResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 case ConquestGenericResponseDto r: ok = r.ok; code = r.code; error = r.error; return true;
                 default: ok = false; code = null; error = null; return false;
             }
@@ -2052,6 +2853,7 @@ namespace PlanetDiscover.Backend
                 case ConquestCollectTributesResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
                 case ConquestTriggerSiegeResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
                 case ConquestResolveSiegeResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
+                case ConquestResetResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
                 case ConquestGenericResponseDto r: if (forceOkFalse) r.ok = false; r.code = code; r.error = error; break;
             }
         }

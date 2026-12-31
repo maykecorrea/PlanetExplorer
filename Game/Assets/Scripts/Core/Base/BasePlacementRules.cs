@@ -28,7 +28,11 @@ namespace PlanetDiscover.Core.Base
         /// <summary>Zona construtível expandida (49x49 tiles, [-24..24]) compatível com mundos abertos 1000x1000m.</summary>
         public static BaseBuildZone Expanded => new BaseBuildZone(-24, 24, -24, 24);
 
-        /// <summary>Resolve a zona construtível ativa para uma colônia (padrão expandido [-24..24]).</summary>
+        /// <summary>
+        /// Resolve a zona construtível ativa para uma colônia (padrão expandido [-24..24]).
+        /// Atualmente todas as colônias compartilham a mesma zona (em paridade com Server/terra_nova_base.mjs);
+        /// <paramref name="planetId"/> é mantido para compatibilidade de API e eventuais limites específicos por planeta.
+        /// </summary>
         public static BaseBuildZone ForPlanet(string planetId, bool useExpanded = true) => useExpanded ? Expanded : Default;
     }
 
@@ -166,7 +170,9 @@ namespace PlanetDiscover.Core.Base
         NotRevealed,
         BlockedGround,
         Overlap,
-        CannotAfford
+        CannotAfford,
+        ProtectedHq,
+        InstanceNotFound
     }
 
     /// <summary>Resultado da validação de uma posição: válido? motivo? e cor (verde/vermelho) de cada tile do fantasma.</summary>
@@ -238,6 +244,34 @@ namespace PlanetDiscover.Core.Base
             return def != null && def.CanPlaceOnWater && grid.IsWaterGround(x, z);
         }
 
+        public const int MaxBridgeChainTiles = 8;
+
+        private static readonly int[] BridgeNeighborDx = { -1, 1, 0, 0 };
+        private static readonly int[] BridgeNeighborDz = { 0, 0, -1, 1 };
+
+        private readonly struct BridgeBfsNode
+        {
+            public readonly int X;
+            public readonly int Z;
+            public readonly int Distance;
+
+            public BridgeBfsNode(int x, int z, int distance)
+            {
+                X = x;
+                Z = z;
+                Distance = distance;
+            }
+        }
+
+        private static long TileKey(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+        private static bool IsBridgeBuilding(string buildingId)
+        {
+            if (string.IsNullOrWhiteSpace(buildingId)) return false;
+            if (string.Equals(buildingId, "anu_bridge", StringComparison.OrdinalIgnoreCase)) return true;
+            return BaseBuildingCatalog.TryGet(buildingId, out var def) && def.CanPlaceOnWater;
+        }
+
         private static bool HasLandAnchorForBridge(BaseFootprintGrid grid, int originX, int originZ, int width, int depth)
         {
             for (int dz = 0; dz < depth; dz++)
@@ -249,6 +283,70 @@ namespace PlanetDiscover.Core.Base
                         return true;
                 }
             }
+
+            // Encadeamento ponte-a-ponte: BFS sobre tiles de pontes ja erguidas ate alcancar terra firme.
+            HashSet<long> bridgeTiles = null;
+            var buildings = grid.Buildings;
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                var b = buildings[i];
+                if (!IsBridgeBuilding(b.BuildingId)) continue;
+                int bw = Math.Max(1, b.Width);
+                int bd = Math.Max(1, b.Depth);
+                for (int dz = 0; dz < bd; dz++)
+                {
+                    for (int dx = 0; dx < bw; dx++)
+                    {
+                        int tx = b.OriginX + dx, tz = b.OriginZ + dz;
+                        if (!grid.Zone.Contains(tx, tz)) continue;
+                        if (bridgeTiles == null) bridgeTiles = new HashSet<long>();
+                        bridgeTiles.Add(TileKey(tx, tz));
+                    }
+                }
+            }
+
+            if (bridgeTiles == null || bridgeTiles.Count == 0) return false;
+
+            var visited = new HashSet<long>();
+            for (int dz = 0; dz < depth; dz++)
+                for (int dx = 0; dx < width; dx++)
+                    visited.Add(TileKey(originX + dx, originZ + dz));
+
+            var queue = new Queue<BridgeBfsNode>();
+            for (int dz = 0; dz < depth; dz++)
+            {
+                for (int dx = 0; dx < width; dx++)
+                {
+                    int x = originX + dx, z = originZ + dz;
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int nx = x + BridgeNeighborDx[d], nz = z + BridgeNeighborDz[d];
+                        if (!grid.Zone.Contains(nx, nz)) continue;
+                        long nk = TileKey(nx, nz);
+                        if (bridgeTiles.Contains(nk) && visited.Add(nk))
+                            queue.Enqueue(new BridgeBfsNode(nx, nz, 1));
+                    }
+                }
+            }
+
+            while (queue.Count > 0)
+            {
+                var cur = queue.Dequeue();
+                if (grid.IsGroundBuildable(cur.X, cur.Z) || grid.IsAdjacentToBuildableLand(cur.X, cur.Z))
+                    return true;
+                if (cur.Distance >= MaxBridgeChainTiles)
+                    continue;
+
+                for (int d = 0; d < 4; d++)
+                {
+                    int nx = cur.X + BridgeNeighborDx[d], nz = cur.Z + BridgeNeighborDz[d];
+                    if (!grid.Zone.Contains(nx, nz)) continue;
+                    long nk = TileKey(nx, nz);
+                    if (bridgeTiles.Contains(nk) && visited.Add(nk))
+                        queue.Enqueue(new BridgeBfsNode(nx, nz, cur.Distance + 1));
+                }
+            }
+
             return false;
         }
 
@@ -343,6 +441,8 @@ namespace PlanetDiscover.Core.Base
                 case BasePlacementFailure.BlockedGround: return "base_build.err.blocked_ground";
                 case BasePlacementFailure.Overlap: return "base_build.err.overlap";
                 case BasePlacementFailure.CannotAfford: return "base_build.err.cannot_afford";
+                case BasePlacementFailure.ProtectedHq: return "base_build.err.protected_hq";
+                case BasePlacementFailure.InstanceNotFound: return "base_build.err.instance_not_found";
                 default: return "base_build.err.unknown";
             }
         }
@@ -371,6 +471,8 @@ namespace PlanetDiscover.Core.Base
                     case BasePlacementFailure.BlockedGround: return "Invalid ground (water, farm, crop, or resource node).";
                     case BasePlacementFailure.Overlap: return "Overlaps another structure.";
                     case BasePlacementFailure.CannotAfford: return $"Insufficient resources: {BaseBuildingCatalog.FormatCost(def.Cost)}.";
+                    case BasePlacementFailure.ProtectedHq: return "The Headquarters is fixed at the Mothership landing site.";
+                    case BasePlacementFailure.InstanceNotFound: return $"{name} was not found in this base.";
                     default: return "Unknown building.";
                 }
             }
@@ -389,6 +491,8 @@ namespace PlanetDiscover.Core.Base
                 case BasePlacementFailure.BlockedGround: return "Chão impróprio (água, fazenda, plantação ou recurso).";
                 case BasePlacementFailure.Overlap: return "Sobrepõe outra construção.";
                 case BasePlacementFailure.CannotAfford: return $"Recursos insuficientes: {BaseBuildingCatalog.FormatCost(def.Cost)}.";
+                case BasePlacementFailure.ProtectedHq: return "O Quartel General é fixo no ponto de pouso da Nave-Mãe.";
+                case BasePlacementFailure.InstanceNotFound: return $"{name} ainda não foi construído nesta base.";
                 default: return "Prédio desconhecido.";
             }
         }
@@ -432,7 +536,7 @@ namespace PlanetDiscover.Core.Base
                 (int)Math.Floor(def.Cost.Sovereigns * DemolishRefundRatio),
                 (int)Math.Floor(def.Cost.Metals * DemolishRefundRatio),
                 (int)Math.Floor(def.Cost.Minerals * DemolishRefundRatio),
-                0);
+                (int)Math.Floor(def.Cost.Organic * DemolishRefundRatio));
         }
 
         /// <summary>Verifica se um prédio existente pode ser demolido (o Quartel General é protegido).</summary>
@@ -501,7 +605,9 @@ namespace PlanetDiscover.Core.Base
             {
                 for (int x = zone.MinX; x <= zone.MaxX; x++)
                 {
-                    if (!source.IsGroundBuildable(x, z))
+                    if (source.IsWaterGround(x, z))
+                        copy.MarkWaterGround(x, z);
+                    else if (!source.IsGroundBuildable(x, z))
                         copy.MarkGroundBlocked(x, z);
                 }
             }
@@ -592,7 +698,7 @@ namespace PlanetDiscover.Core.Base
                 return new BasePlacementEvaluation
                 {
                     IsValid = false,
-                    Failure = BasePlacementFailure.UnknownBuilding,
+                    Failure = BasePlacementFailure.ProtectedHq,
                     OriginX = newOriginX,
                     OriginZ = newOriginZ,
                     RotationQuarterTurns = NormalizeRotation(newRotationQuarterTurns),
@@ -615,7 +721,7 @@ namespace PlanetDiscover.Core.Base
                 return new BasePlacementEvaluation
                 {
                     IsValid = false,
-                    Failure = BasePlacementFailure.UnknownBuilding,
+                    Failure = BasePlacementFailure.InstanceNotFound,
                     OriginX = newOriginX,
                     OriginZ = newOriginZ,
                     RotationQuarterTurns = NormalizeRotation(newRotationQuarterTurns),

@@ -70,8 +70,8 @@ function parseJsonArray(raw, fallback = []) {
   }
 }
 
-function sendJson(res, status, payload) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS });
+function sendJson(res, status, payload, extraHeaders = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS, ...extraHeaders });
   res.end(JSON.stringify(payload));
 }
 
@@ -83,16 +83,26 @@ async function readJsonBody(req) {
     if (total > MAX_BODY_BYTES) {
       const err = new Error('Payload muito grande.');
       err.status = 413;
+      err.code = 'payload_too_large';
       throw err;
     }
     chunks.push(chunk);
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
-  const parsed = JSON.parse(raw);
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    const err = new Error('JSON inválido.');
+    err.status = 400;
+    err.code = 'invalid_json';
+    throw err;
+  }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     const err = new Error('Corpo JSON deve ser um objeto.');
     err.status = 400;
+    err.code = 'invalid_body';
     throw err;
   }
   return parsed;
@@ -149,7 +159,8 @@ export function ensureStoryProgressionSchema(db) {
       last_daily_chest_day TEXT NOT NULL DEFAULT '',
       crystal_dust_earned_server INTEGER NOT NULL DEFAULT 0,
       sovereigns_earned_server INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_anchor_fates (
       account_id TEXT NOT NULL,
@@ -160,7 +171,8 @@ export function ensureStoryProgressionSchema(db) {
       stance_used INTEGER NOT NULL DEFAULT 0,
       note_or_epitaph TEXT NOT NULL DEFAULT '',
       recorded_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, chapter_id)
+      PRIMARY KEY (account_id, chapter_id),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_quest_progress (
       account_id TEXT NOT NULL,
@@ -173,7 +185,8 @@ export function ensureStoryProgressionSchema(db) {
       reward_gold INTEGER NOT NULL DEFAULT 0,
       chosen_option_id TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, quest_kind, quest_id)
+      PRIMARY KEY (account_id, quest_kind, quest_id),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_daily_missions (
       account_id TEXT NOT NULL,
@@ -186,7 +199,8 @@ export function ensureStoryProgressionSchema(db) {
       reward_gold INTEGER NOT NULL DEFAULT 0,
       reward_jp INTEGER NOT NULL DEFAULT 0,
       updated_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, utc_day, template_id)
+      PRIMARY KEY (account_id, utc_day, template_id),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_daily_chest_claims (
       account_id TEXT NOT NULL,
@@ -195,7 +209,8 @@ export function ensureStoryProgressionSchema(db) {
       dust_awarded INTEGER NOT NULL DEFAULT 150,
       gold_awarded INTEGER NOT NULL DEFAULT 500,
       claimed_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, utc_day)
+      PRIMARY KEY (account_id, utc_day),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_cosmic_acts (
       account_id TEXT NOT NULL,
@@ -203,7 +218,8 @@ export function ensureStoryProgressionSchema(db) {
       enemy_ships_destroyed INTEGER NOT NULL DEFAULT 0,
       revealed_body_id TEXT NOT NULL DEFAULT '',
       completed_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, act_id)
+      PRIMARY KEY (account_id, act_id),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_phase_progress (
       account_id TEXT NOT NULL,
@@ -214,7 +230,8 @@ export function ensureStoryProgressionSchema(db) {
       dilemma_choice INTEGER NOT NULL DEFAULT 0,
       completed INTEGER NOT NULL DEFAULT 0,
       updated_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, phase_id)
+      PRIMARY KEY (account_id, phase_id),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_crew_scenes (
       account_id TEXT NOT NULL,
@@ -222,7 +239,8 @@ export function ensureStoryProgressionSchema(db) {
       reward_dust INTEGER NOT NULL DEFAULT 15,
       reward_jp INTEGER NOT NULL DEFAULT 40,
       watched_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, scene_id)
+      PRIMARY KEY (account_id, scene_id),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_habitat_discoveries (
       account_id TEXT NOT NULL,
@@ -231,14 +249,16 @@ export function ensureStoryProgressionSchema(db) {
       xp_reward INTEGER NOT NULL DEFAULT 0,
       dust_reward INTEGER NOT NULL DEFAULT 0,
       discovered_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, planet_key, habitat_id)
+      PRIMARY KEY (account_id, planet_key, habitat_id),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS account_lore_shrines (
       account_id TEXT NOT NULL,
       planet_key TEXT NOT NULL,
       shrine_id TEXT NOT NULL,
       read_at TEXT NOT NULL,
-      PRIMARY KEY (account_id, planet_key, shrine_id)
+      PRIMARY KEY (account_id, planet_key, shrine_id),
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
     );
   `);
 }
@@ -372,9 +392,9 @@ export function createStoryProgressionStore(db, options = {}) {
     const r = ensureAccountRow(accountId);
     const chapterIndex = body.chapterIndex !== undefined ? Math.max(0, Math.min(11, Math.floor(Number(body.chapterIndex) || 0))) : r.current_chapter_index;
     const progress = body.currentChapterProgress !== undefined ? Math.max(0, Math.min(999, Math.floor(Number(body.currentChapterProgress) || 0))) : r.current_chapter_progress;
-    const puzzleSolved = body.puzzleSolved !== undefined ? (body.puzzleSolved ? 1 : 0) : r.chapter_puzzle_solved;
-    const bossDefeated = body.bossDefeated !== undefined ? (body.bossDefeated ? 1 : 0) : r.chapter_boss_defeated;
-    const hordeCleared = body.hordeCleared !== undefined ? (body.hordeCleared ? 1 : 0) : r.chapter_horde_cleared;
+    const puzzleSolved = body.puzzleSolved !== undefined ? (body.puzzleSolved === true ? 1 : 0) : r.chapter_puzzle_solved;
+    const bossDefeated = body.bossDefeated !== undefined ? (body.bossDefeated === true ? 1 : 0) : r.chapter_boss_defeated;
+    const hordeCleared = body.hordeCleared !== undefined ? (body.hordeCleared === true ? 1 : 0) : r.chapter_horde_cleared;
 
     if (chapterIndex > r.current_chapter_index) {
       return { status: 409, body: { ok: false, code: 'chapter_skip_forbidden', error: 'Não é permitido pular capítulos sem concluí-los.' } };
@@ -793,8 +813,9 @@ export function createStoryProgressionStore(db, options = {}) {
     if (!AUREA_SET.has(id)) return { status: 404, body: { ok: false, code: 'contract_not_found', error: 'Contrato de Áurea-Nexo inválido.' } };
     const spec = AUREA_SPEC_BY_ID.get(id);
     const verifiedLv = readVerifiedHeroLevel(accountId);
-    if (verifiedLv !== null && verifiedLv + MAX_HERO_LEVEL_GRACE < spec.minLevel) {
-      return { status: 403, body: { ok: false, code: 'level_required', error: `Contrato exige Herói Nível ${spec.minLevel} (atual: Nv. ${verifiedLv}).` } };
+    const maxAllowedLv = verifiedLv !== null ? verifiedLv + MAX_HERO_LEVEL_GRACE : 1;
+    if (maxAllowedLv < spec.minLevel) {
+      return { status: 403, body: { ok: false, code: 'level_required', error: `Contrato exige Herói Nível ${spec.minLevel} (atual: Nv. ${verifiedLv ?? 1}).` } };
     }
     const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'aurea' AND quest_id = ?").get(accountId, id);
     if (existing?.status === 'claimed') return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Contrato já concluído.' } };
@@ -824,8 +845,9 @@ export function createStoryProgressionStore(db, options = {}) {
     if (!AUREA_SET.has(id)) return { status: 404, body: { ok: false, code: 'contract_not_found', error: 'Contrato de Áurea-Nexo inválido.' } };
     const spec = AUREA_SPEC_BY_ID.get(id);
     const verifiedLv = readVerifiedHeroLevel(accountId);
-    if (verifiedLv !== null && verifiedLv + MAX_HERO_LEVEL_GRACE < spec.minLevel) {
-      return { status: 403, body: { ok: false, code: 'level_required', error: `Contrato exige Herói Nível ${spec.minLevel} (atual: Nv. ${verifiedLv}).` } };
+    const maxAllowedLv = verifiedLv !== null ? verifiedLv + MAX_HERO_LEVEL_GRACE : 1;
+    if (maxAllowedLv < spec.minLevel) {
+      return { status: 403, body: { ok: false, code: 'level_required', error: `Contrato exige Herói Nível ${spec.minLevel} (atual: Nv. ${verifiedLv ?? 1}).` } };
     }
     const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'aurea' AND quest_id = ?").get(accountId, id);
     if (!existing) return { status: 409, body: { ok: false, code: 'contract_not_accepted', error: 'Aceite e conclua o contrato de Áurea-Nexo antes de resgatá-lo.' } };
@@ -969,10 +991,10 @@ export function createStoryProgressionStore(db, options = {}) {
       };
     }
     const serialized = rawSerialized;
-    const enigmaSolved = body.enigmaSolved ? 1 : 0;
-    const bossDefeated = body.bossDefeated ? 1 : 0;
+    const enigmaSolved = body.enigmaSolved === true ? 1 : 0;
+    const bossDefeated = body.bossDefeated === true ? 1 : 0;
     const dilemmaChoice = Math.max(0, Math.min(3, Math.floor(Number(body.dilemmaChoice) || 0)));
-    const completed = body.completed ? 1 : 0;
+    const completed = body.completed === true ? 1 : 0;
     db.prepare(`
       INSERT OR REPLACE INTO account_phase_progress
         (account_id, phase_id, progress_serialized, enigma_solved, boss_defeated, dilemma_choice, completed, updated_at)
@@ -1158,6 +1180,35 @@ export function createStoryProgressionStore(db, options = {}) {
   };
 }
 
+const STORY_ROUTE_METHODS = Object.freeze({
+  '/api/story/state': Object.freeze(['GET']),
+  '/api/quests/state': Object.freeze(['GET']),
+  '/api/dailies/today': Object.freeze(['GET']),
+  '/api/world/habitats': Object.freeze(['GET']),
+  '/api/story/chapter/sync': Object.freeze(['POST']),
+  '/api/story/chapter/stance': Object.freeze(['POST']),
+  '/api/story/chapter/complete': Object.freeze(['POST']),
+  '/api/story/epilogue/monument': Object.freeze(['POST']),
+  '/api/story/crew-scene/watch': Object.freeze(['POST']),
+  '/api/story/reset': Object.freeze(['POST']),
+  '/api/quests/side/accept': Object.freeze(['POST']),
+  '/api/quests/side/progress': Object.freeze(['POST']),
+  '/api/quests/side/claim': Object.freeze(['POST']),
+  '/api/quests/pioneer/progress': Object.freeze(['POST']),
+  '/api/quests/pioneer/claim': Object.freeze(['POST']),
+  '/api/quests/planetary/progress': Object.freeze(['POST']),
+  '/api/quests/planetary/claim': Object.freeze(['POST']),
+  '/api/quests/aurea/accept': Object.freeze(['POST']),
+  '/api/quests/aurea/progress': Object.freeze(['POST']),
+  '/api/quests/aurea/claim': Object.freeze(['POST']),
+  '/api/dailies/progress': Object.freeze(['POST']),
+  '/api/dailies/claim': Object.freeze(['POST']),
+  '/api/dailies/chest/claim': Object.freeze(['POST']),
+  '/api/cosmic/act/complete': Object.freeze(['POST']),
+  '/api/world/habitats/discover': Object.freeze(['POST']),
+  '/api/world/shrines/read': Object.freeze(['POST']),
+});
+
 export function createStoryProgressionHttpHandler(accountStore, storyStore, options = {}) {
   const limiter = options.limiter || createRateLimiter();
 
@@ -1175,7 +1226,16 @@ export function createStoryProgressionHttpHandler(accountStore, storyStore, opti
     }
 
     // Público: Codex completo
-    if (req.method === 'GET' && pathname === '/api/codex/story') {
+    if (pathname === '/api/codex/story') {
+      if (req.method !== 'GET') {
+        sendJson(
+          res,
+          405,
+          { ok: false, code: 'method_not_allowed', error: `Método ${req.method} não permitido para esta rota.` },
+          { Allow: 'GET' },
+        );
+        return true;
+      }
       sendJson(res, 200, { ok: true, ...storyStore.getCodex() });
       return true;
     }
@@ -1189,7 +1249,31 @@ export function createStoryProgressionHttpHandler(accountStore, storyStore, opti
     }
     const rl = limiter.hit(`story:${auth.account.id}`, 120, 10_000);
     if (!rl.allowed) {
-      sendJson(res, 429, { ok: false, code: 'rate_limited', error: 'Muitas requisições de história. Aguarde.' });
+      const retryAfterSec = Math.max(1, Number(rl.retryAfterSec) || 1);
+      sendJson(
+        res,
+        429,
+        { ok: false, code: 'rate_limited', error: 'Muitas requisições de história. Aguarde.', retryAfterSec },
+        { 'Retry-After': String(retryAfterSec) },
+      );
+      return true;
+    }
+
+    const phaseMatch = /^\/api\/phases\/([^/]+)\/progress$/.exec(pathname);
+    const allowedMethods = phaseMatch
+      ? Object.freeze(['POST'])
+      : (Object.prototype.hasOwnProperty.call(STORY_ROUTE_METHODS, pathname) ? STORY_ROUTE_METHODS[pathname] : null);
+    if (!allowedMethods) {
+      sendJson(res, 404, { ok: false, code: 'not_found', error: 'Rota de história não encontrada.' });
+      return true;
+    }
+    if (!allowedMethods.includes(req.method)) {
+      sendJson(
+        res,
+        405,
+        { ok: false, code: 'method_not_allowed', error: `Método ${req.method} não permitido para esta rota.` },
+        { Allow: allowedMethods.join(', ') },
+      );
       return true;
     }
 
@@ -1202,7 +1286,6 @@ export function createStoryProgressionHttpHandler(accountStore, storyStore, opti
 
       const body = req.method === 'POST' ? await readJsonBody(req) : {};
       let out = null;
-      let m = null;
 
       if (req.method === 'POST' && pathname === '/api/story/chapter/sync') out = storyStore.syncChapterProgress(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/story/chapter/stance') out = storyStore.selectStance(accountId, body);
@@ -1226,18 +1309,34 @@ export function createStoryProgressionHttpHandler(accountStore, storyStore, opti
       else if (req.method === 'POST' && pathname === '/api/cosmic/act/complete') out = storyStore.completeCosmicAct(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/world/habitats/discover') out = storyStore.discoverHabitat(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/world/shrines/read') out = storyStore.readLoreShrine(accountId, body);
-      else if (req.method === 'POST' && (m = /^\/api\/phases\/([^/]+)\/progress$/.exec(pathname))) {
-        out = storyStore.updatePhaseProgress(accountId, decodeURIComponent(m[1]), body);
+      else if (req.method === 'POST' && phaseMatch) {
+        out = storyStore.updatePhaseProgress(accountId, decodeURIComponent(phaseMatch[1]), body);
       }
 
       if (out) {
         sendJson(res, out.status, out.body);
         return true;
       }
-      sendJson(res, 404, { ok: false, error: 'Rota de história não encontrada.' });
+      sendJson(res, 404, { ok: false, code: 'not_found', error: 'Rota de história não encontrada.' });
       return true;
     } catch (err) {
-      sendJson(res, err.status || 400, { ok: false, error: err.message });
+      if (err instanceof URIError) {
+        sendJson(res, 400, { ok: false, code: 'invalid_uri', error: 'URL ou parâmetro inválido.' });
+        return true;
+      }
+      if (err && Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
+        sendJson(res, err.status, {
+          ok: false,
+          code: err.code || 'bad_request',
+          error: err.message || 'Requisição inválida.',
+        });
+        return true;
+      }
+      sendJson(res, 500, {
+        ok: false,
+        code: 'internal_error',
+        error: 'Erro interno no servidor de história.',
+      });
       return true;
     }
   };

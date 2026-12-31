@@ -12,7 +12,7 @@ import {
   loadEncryptedVaultFromDisk,
   verifyActivationKeySignature,
 } from './game_database.mjs';
-import { CORS_HEADERS, createAccountHttpHandler, createAccountStore, openAccountDatabase } from './account_store.mjs';
+import { CORS_HEADERS, createAccountHttpHandler, createAccountStore, createRateLimiter, openAccountDatabase } from './account_store.mjs';
 import { createSocialHttpHandler, createSocialStore } from './social_chat_clans.mjs';
 import { createFactionConflictHttpHandler, createFactionConflictStore } from './faction_conflict.mjs';
 import { createPortalStore, createPortalStoreHttpHandler } from './portal_store.mjs';
@@ -68,6 +68,25 @@ function ensureProfile(state, playerId, displayName) {
 const MAX_BODY_BYTES = 64 * 1024;
 const VALID_PVP_ACTIONS = new Set(['move', 'skill', 'wait', 'finish']);
 const SAFE_ROOM_CODE_RE = /^[A-Za-z0-9_\-]{3,40}$/;
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const BASE_ROUTE_METHODS = Object.freeze({
+  '/api/base/catalog': Object.freeze(['GET']),
+  '/api/base/validate': Object.freeze(['POST']),
+  '/api/base/simulate': Object.freeze(['POST']),
+});
+
+function getClientIp(req, trustProxy = false) {
+  const remote = req.socket?.remoteAddress || 'unknown';
+  if (LOOPBACK.has(remote)) {
+    const real = String(req.headers['x-real-ip'] || '').trim();
+    if (real && real.length <= 64) return real;
+  }
+  if (trustProxy) {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (xff) return xff;
+  }
+  return remote;
+}
 
 function isSafeObjectKey(key) {
   return typeof key === 'string' && key.trim().length > 0 && key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
@@ -83,10 +102,13 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
   const planetConquestHandler = options.planetConquestHandler || null;
   const spaceMissionsHandler = options.spaceMissionsHandler || null;
   const globalMarketHandler = options.globalMarketHandler || null;
-  function sendJson(res, statusCode, payload) {
+  const baseLimiter = options.baseLimiter || options.limiter || createRateLimiter();
+  const trustProxy = options.trustProxy === true || process.env.PD_TRUST_PROXY === '1';
+  function sendJson(res, statusCode, payload, extraHeaders = {}) {
     res.writeHead(statusCode, {
       'Content-Type': 'application/json; charset=utf-8',
       ...CORS_HEADERS,
+      ...extraHeaders,
     });
     res.end(JSON.stringify(payload));
   }
@@ -383,7 +405,36 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       }
 
       // Base Planetária Terra Nova: catálogo oficial + validação e simulação autoritativa (construir/mover/demolir).
-      if (pathname === '/api/base/catalog' || pathname === '/api/base/validate' || pathname === '/api/base/simulate') {
+      if (pathname === '/api/base' || pathname.startsWith('/api/base/')) {
+        const authHdr = /^Bearer\s+([A-Za-z0-9_\-]{20,200})$/.exec(req.headers.authorization || '');
+        const auth = authHdr && options.accountStore ? options.accountStore.authenticate(authHdr[1]) : null;
+        const rlKey = auth ? `base:${auth.account.id}` : `base-ip:${getClientIp(req, trustProxy)}`;
+        const rl = baseLimiter.hit(rlKey, 120, 10_000);
+        if (!rl.allowed) {
+          const retryAfterSec = Math.max(1, Number(rl.retryAfterSec) || 1);
+          return sendJson(
+            res,
+            429,
+            { ok: false, code: 'rate_limited', error: 'Muitas requisições de base. Aguarde.', retryAfterSec },
+            { 'Retry-After': String(retryAfterSec) },
+          );
+        }
+
+        const allowedMethods = Object.prototype.hasOwnProperty.call(BASE_ROUTE_METHODS, pathname)
+          ? BASE_ROUTE_METHODS[pathname]
+          : null;
+        if (!allowedMethods) {
+          return sendJson(res, 404, { ok: false, code: 'not_found', error: 'Rota de base não encontrada.' });
+        }
+        if (!allowedMethods.includes(req.method)) {
+          return sendJson(
+            res,
+            405,
+            { ok: false, code: 'method_not_allowed', error: `Método ${req.method} não permitido para esta rota.` },
+            { Allow: allowedMethods.join(', ') },
+          );
+        }
+
         if (req.method === 'GET' && pathname === '/api/base/catalog') {
           return sendJson(res, 200, { ok: true, ...getPublicBaseCatalogSummary() });
         }
@@ -744,6 +795,7 @@ async function startStandalone() {
     spaceMissionsHandler,
     globalMarketHandler,
     accountStore,
+    trustProxy,
   });
   const host = process.env.HOST || '0.0.0.0';
   server.listen(DEFAULT_PORT, host, () => {

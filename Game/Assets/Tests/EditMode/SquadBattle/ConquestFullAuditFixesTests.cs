@@ -1021,9 +1021,9 @@ namespace PlanetDiscover.Tests
             // Colonia sem frota inicial -> somente fortificacoes (9 / 0.30)
             Assert.AreEqual(9, barracks.ComputeColonyDefensePower("planet_ferrum", troops, fp));
             Assert.AreEqual(0.30f, barracks.ComputeColonySiegeMitigation("planet_ferrum", troops, fp), 0.001f);
-            // Terra Nova nasce com ProtectingShipsCount = 1 (+1 defesa / +0.04 mitigacao)
-            Assert.AreEqual(10, barracks.ComputeColonyDefensePower("planet_terra_verde", troops, fp));
-            Assert.AreEqual(0.34f, barracks.ComputeColonySiegeMitigation("planet_terra_verde", troops, fp), 0.001f);
+            // Terra Nova nasce com ProtectingShipsCount = 2 (+2 defesa / +0.08 mitigacao)
+            Assert.AreEqual(11, barracks.ComputeColonyDefensePower("planet_terra_verde", troops, fp));
+            Assert.AreEqual(0.38f, barracks.ComputeColonySiegeMitigation("planet_terra_verde", troops, fp), 0.001f);
 
             // Clamp em MaxDefenseSiegeMitigation (0.60f)
             for (int i = 0; i < 8; i++)

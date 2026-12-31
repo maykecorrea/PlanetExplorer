@@ -49,7 +49,7 @@ namespace PlanetDiscover.Core.Cosmos
         public MotherShipEngineConfigState EngineConfig = new MotherShipEngineConfigState();
 
         public int WarpTier(int warpDockLevel) => warpDockLevel >= 4 ? 3 : warpDockLevel >= 2 ? 2 : 1;
-        public float MaxWarpDistance(int warpDockLevel) => 22f + (warpDockLevel - 1) * 14f;
+        public float MaxWarpDistance(int warpDockLevel) => 28f + (Math.Max(1, warpDockLevel) - 1) * 14f;
         public int ShieldTier(int shieldLevel) => shieldLevel >= 3 ? 2 : shieldLevel >= 1 ? 1 : 0;
     }
 
@@ -326,7 +326,7 @@ namespace PlanetDiscover.Core.Cosmos
             });
         }
 
-        public PlanetNode GetCurrentPlanet() => GetPlanet(Ship.CurrentPlanetId);
+        public PlanetNode GetCurrentPlanet() => Ship != null ? GetPlanetOrSecret(Ship.CurrentPlanetId) : null;
         public PlanetNode GetPlanet(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId) || Planets == null) return null;
@@ -375,16 +375,22 @@ namespace PlanetDiscover.Core.Cosmos
             return Math.Max(1, (int)Math.Ceiling((dist / 7f) * discount * colonyMult));
         }
 
+        [Obsolete("Use overload passing explicit mainHeroLevel.")]
         public bool CanTravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, out int fuelCost, out string reason)
         {
-            return CanTravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel: 100, out fuelCost, out reason);
+            return CanTravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel: 1, out fuelCost, out reason);
         }
 
         public bool CanTravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, int mainHeroLevel, out int fuelCost, out string reason)
         {
             fuelCost = 0;
+            if (Ship == null)
+            {
+                reason = "Nave indisponível.";
+                return false;
+            }
             var current = GetCurrentPlanet();
-            var target = GetPlanet(targetPlanetId);
+            var target = GetPlanetOrSecret(targetPlanetId);
             if (current == null || target == null)
             {
                 reason = "Planeta inválido.";
@@ -402,12 +408,14 @@ namespace PlanetDiscover.Core.Cosmos
             }
             if (Ship.WarpTier(warpDockLevel) < target.RequiredWarpTier)
             {
-                reason = $"Requer Motor de Dobra Nível {target.RequiredWarpTier * 2 - 1} na Base.";
+                int reqDockLv = target.RequiredWarpTier >= 3 ? 4 : (target.RequiredWarpTier >= 2 ? 2 : 1);
+                reason = $"Requer Motor de Dobra Nível {reqDockLv} na Base (Tier {target.RequiredWarpTier}).";
                 return false;
             }
             if (Ship.ShieldTier(shieldLevel) < target.RequiredShieldTier)
             {
-                reason = $"Requer Escudo Planetário/Térmico Nível {target.RequiredShieldTier}.";
+                int reqShieldLv = target.RequiredShieldTier >= 2 ? 3 : (target.RequiredShieldTier >= 1 ? 1 : 0);
+                reason = $"Requer Escudo Planetário/Térmico Nível {reqShieldLv} (Tier {target.RequiredShieldTier}).";
                 return false;
             }
 
@@ -527,9 +535,10 @@ namespace PlanetDiscover.Core.Cosmos
             return true;
         }
 
+        [Obsolete("Use overload passing explicit mainHeroLevel.")]
         public bool TravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, out string reason)
         {
-            return TravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel: 100, out reason);
+            return TravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel: 1, out reason);
         }
 
         public bool TravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, int mainHeroLevel, out string reason)
@@ -537,10 +546,12 @@ namespace PlanetDiscover.Core.Cosmos
             if (!CanTravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel, out int fuelCost, out reason))
                 return false;
 
+            var dest = GetPlanetOrSecret(targetPlanetId);
             Ship.Fuel -= fuelCost;
-            Ship.CurrentPlanetId = targetPlanetId;
-            var dest = GetCurrentPlanet();
-            reason = $"Pouso concluído em {dest.Name} ({dest.Biome})!";
+            Ship.CurrentPlanetId = dest != null ? dest.PlanetId : targetPlanetId.Trim();
+            reason = dest != null
+                ? $"Pouso concluído em {dest.Name} ({dest.Biome})!"
+                : "Pouso concluído!";
             return true;
         }
 

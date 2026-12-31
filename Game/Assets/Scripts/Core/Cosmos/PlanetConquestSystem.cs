@@ -253,6 +253,9 @@ namespace PlanetDiscover.Core.Cosmos
         [NonSerialized]
         public bool LastTickCoveredTerraNovaColony;
 
+        [NonSerialized]
+        private StarGalaxySystem _lastGalaxy;
+
         public bool IsTerraNovaColonyProductionActive =>
             TerraNovaConquered && IsPlanetConquered(RecommendedFirstBasePlanetId);
 
@@ -285,6 +288,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             if (Records == null) Records = new List<PlanetConquestRecord>();
             if (ActiveSieges == null) ActiveSieges = new List<ColonySiegeAlert>();
+            if (galaxy != null) _lastGalaxy = galaxy;
             if (galaxy == null || galaxy.Planets == null) return;
 
             for (int i = 0; i < galaxy.Planets.Count; i++)
@@ -335,6 +339,7 @@ namespace PlanetDiscover.Core.Cosmos
             TerraNovaTotalPassiveOrganicCredited = 0;
             TerraNovaLastAccrualTimestampIso = "";
             LastTickCoveredTerraNovaColony = false;
+            _lastGalaxy = galaxy;
             EnsureInitializedForGalaxy(galaxy);
         }
 
@@ -348,6 +353,12 @@ namespace PlanetDiscover.Core.Cosmos
                     return rec;
             }
             return null;
+        }
+
+        private static bool IsOriginKharDun(string planetId)
+        {
+            return !string.IsNullOrWhiteSpace(planetId)
+                && string.Equals(planetId.Trim(), Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsBlockedBySecretNonRtsSpec(string planetId)
@@ -419,13 +430,29 @@ namespace PlanetDiscover.Core.Cosmos
         /// Sincroniza conquistas registradas externamente (ex.: saves antigos ou chamadas diretas de MarkPlanetConquered).
         /// </summary>
         public void SyncExternalConqueredPlanet(string planetId, StarGalaxySystem galaxy)
+            => SyncExternalConqueredPlanetCore(planetId, galaxy, heroLevel: null, devOverride: false);
+
+        /// <summary>
+        /// Sincroniza conquista externa validando também o nível mínimo exigido pelo planeta (<see cref="PlanetNode.RequiredMinLevel"/>).
+        /// </summary>
+        public void SyncExternalConqueredPlanet(string planetId, StarGalaxySystem galaxy, int heroLevel, bool devOverride = false)
+            => SyncExternalConqueredPlanetCore(planetId, galaxy, heroLevel, devOverride);
+
+        private void SyncExternalConqueredPlanetCore(string planetId, StarGalaxySystem galaxy, int? heroLevel, bool devOverride)
         {
-            if (string.IsNullOrWhiteSpace(planetId) || IsBlockedBySecretNonRtsSpec(planetId)) return;
-            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(planetId) : null;
-            var rec = planet != null ? GetOrCreateRecord(planet) : GetRecord(planetId);
+            if (string.IsNullOrWhiteSpace(planetId)) return;
+            string cleanId = planetId.Trim();
+            if (IsOriginKharDun(cleanId) || IsBlockedBySecretNonRtsSpec(cleanId)) return;
+
+            if (galaxy != null) _lastGalaxy = galaxy;
+            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(cleanId) : null;
+            if (heroLevel.HasValue && !devOverride && planet != null && heroLevel.Value < planet.RequiredMinLevel)
+                return;
+
+            var rec = planet != null ? GetOrCreateRecord(planet) : GetRecord(cleanId);
             if (rec == null)
             {
-                rec = new PlanetConquestRecord { PlanetId = planetId };
+                rec = new PlanetConquestRecord { PlanetId = cleanId };
                 if (Records == null) Records = new List<PlanetConquestRecord>();
                 Records.Add(rec);
             }
@@ -609,20 +636,42 @@ namespace PlanetDiscover.Core.Cosmos
         /// <c>devOverride</c> em <c>StartPlanetConquestFromMotherShip</c>.
         /// </summary>
         public bool MarkOrbitalPhaseCleared(string planetId, StarGalaxySystem galaxy, out string reason)
+            => MarkOrbitalPhaseClearedCore(planetId, galaxy, heroLevel: null, devOverride: false, out reason);
+
+        /// <summary>
+        /// Marca a fase orbital como concluída validando também o nível mínimo exigido pelo planeta.
+        /// </summary>
+        public bool MarkOrbitalPhaseCleared(string planetId, StarGalaxySystem galaxy, int heroLevel, bool devOverride, out string reason)
+            => MarkOrbitalPhaseClearedCore(planetId, galaxy, heroLevel, devOverride, out reason);
+
+        private bool MarkOrbitalPhaseClearedCore(string planetId, StarGalaxySystem galaxy, int? heroLevel, bool devOverride, out string reason)
         {
             if (string.IsNullOrWhiteSpace(planetId))
             {
                 reason = "Planeta inválido.";
                 return false;
             }
-            if (IsBlockedBySecretNonRtsSpec(planetId))
+            string cleanId = planetId.Trim();
+            if (IsOriginKharDun(cleanId))
+            {
+                reason = "Khar-Dûn é o planeta de origem da Fase 1 e não participa do ciclo de conquista planetária.";
+                return false;
+            }
+            if (IsBlockedBySecretNonRtsSpec(cleanId))
             {
                 reason = "Este planeta secreto é um santuário e não suporta conquista planetária RTS.";
                 return false;
             }
 
-            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(planetId) : null;
-            var rec = planet != null ? GetOrCreateRecord(planet) : GetRecord(planetId);
+            if (galaxy != null) _lastGalaxy = galaxy;
+            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(cleanId) : null;
+            if (heroLevel.HasValue && !devOverride && planet != null && heroLevel.Value < planet.RequiredMinLevel)
+            {
+                reason = $"BLOQUEADO POR NÍVEL: {planet.Name} exige Herói Nível {planet.RequiredMinLevel} (atual: Nv. {heroLevel.Value}).";
+                return false;
+            }
+
+            var rec = planet != null ? GetOrCreateRecord(planet) : GetRecord(cleanId);
             if (rec == null)
             {
                 reason = "Registro de conquista não encontrado.";
@@ -635,7 +684,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (rec.Stage == PlanetConquestStage.Unexplored || rec.Stage == PlanetConquestStage.OrbitalContested)
                 rec.Stage = PlanetConquestStage.ReadyForMothershipLanding;
 
-            string pName = planet != null ? planet.Name : planetId;
+            string pName = planet != null ? planet.Name : cleanId;
             reason = $"Órbita de {pName} limpa! Conquista Planetária e pouso da Nave-Mãe liberados.";
             return true;
         }
@@ -650,6 +699,29 @@ namespace PlanetDiscover.Core.Cosmos
             int tileZ,
             out ColonyFoundingReward reward,
             out string reason)
+            => CompleteMothershipLandingCore(planet, tileX, tileZ, heroLevel: null, devOverride: false, out reward, out reason);
+
+        /// <summary>
+        /// Conclui o pouso da Nave-Mãe validando também o nível mínimo exigido pelo planeta.
+        /// </summary>
+        public bool CompleteMothershipLanding(
+            PlanetNode planet,
+            int tileX,
+            int tileZ,
+            int heroLevel,
+            bool devOverride,
+            out ColonyFoundingReward reward,
+            out string reason)
+            => CompleteMothershipLandingCore(planet, tileX, tileZ, heroLevel, devOverride, out reward, out reason);
+
+        private bool CompleteMothershipLandingCore(
+            PlanetNode planet,
+            int tileX,
+            int tileZ,
+            int? heroLevel,
+            bool devOverride,
+            out ColonyFoundingReward reward,
+            out string reason)
         {
             reward = null;
             if (planet == null)
@@ -657,9 +729,19 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Planeta inválido para fundação da base.";
                 return false;
             }
+            if (IsOriginKharDun(planet.PlanetId))
+            {
+                reason = "Khar-Dûn é o planeta de origem da Fase 1 e não pode ser colonizado como Base Planetária.";
+                return false;
+            }
             if (IsBlockedBySecretNonRtsSpec(planet.PlanetId))
             {
                 reason = $"{planet.Name} é um santuário secreto e não pode ser colonizado como Base Planetária.";
+                return false;
+            }
+            if (heroLevel.HasValue && !devOverride && heroLevel.Value < planet.RequiredMinLevel)
+            {
+                reason = $"BLOQUEADO POR NÍVEL: {planet.Name} exige Herói Nível {planet.RequiredMinLevel} (atual: Nv. {heroLevel.Value}).";
                 return false;
             }
 
@@ -1059,9 +1141,31 @@ namespace PlanetDiscover.Core.Cosmos
             var planet = galaxy != null ? galaxy.GetPlanetOrSecret(siege.PlanetId) : null;
             var rarity = planet != null ? planet.Rarity : siege.PlanetRarity;
             int danger = Math.Max(1, planet != null ? planet.DangerLevel : siege.PlanetDangerLevel);
+            reward = ComputeSiegeVictoryRewards(rarity, danger, lv, siege.SiegeStrength, siege.PlanetId, pName);
+
+            reason = $"Cerco repelido em {pName}! Tributo integral restaurado (+{reward.Sovereigns} SOB, +{reward.CrystalDust} Pó de Cristal).";
+            return true;
+        }
+
+        /// <summary>
+        /// Calcula a recompensa oficial por repelir um cerco de colônia, escalada por raridade, perigo e força do cerco.
+        /// Espelha 1:1 <c>computeSiegeVictoryRewards</c> em <c>Server/planet_conquest.mjs</c>.
+        /// </summary>
+        public static ColonySiegeReward ComputeSiegeVictoryRewards(
+            PlanetRarity rarity,
+            int dangerLevel,
+            int colonyLevel,
+            int siegeStrength = 1,
+            string planetId = "",
+            string planetName = "")
+        {
+            int lv = Math.Max(1, Math.Min(MaxColonyLevel, colonyLevel));
             int rarityMult = GetRarityMultiplier(rarity);
-            // Common/Danger 1 => 1.0x (piso exato legado); Rare/Legendary e perigo maior escalam acima do piso.
-            float scale = 1f + (rarityMult - 1) * 0.35f + (danger - 1) * 0.15f;
+            int danger = Math.Max(1, dangerLevel);
+            int str = Math.Max(1, Math.Min(5, siegeStrength));
+            // Common/Danger 1/Strength 1 => 1.0x (piso exato legado); raridade, perigo e força do cerco escalam acima do piso.
+            // decimal evita deriva binaria IEEE 754 em .5, espelhando 1:1 roundHalfToEven em Server/planet_conquest.mjs.
+            decimal scale = (1m + (rarityMult - 1) * 0.35m + (danger - 1) * 0.15m) * (1m + (str - 1) * 0.10m);
 
             int baseSov = 260 + lv * 140;
             int baseDust = 35 + lv * 20;
@@ -1069,19 +1173,16 @@ namespace PlanetDiscover.Core.Cosmos
             int baseMin = 6 + lv * 4;
             int baseOrg = 4 + lv * 3;
 
-            reward = new ColonySiegeReward
+            return new ColonySiegeReward
             {
-                PlanetId = siege.PlanetId,
-                PlanetName = pName,
+                PlanetId = planetId ?? "",
+                PlanetName = planetName ?? "",
                 Sovereigns = Math.Max(baseSov, (int)Math.Round(baseSov * scale)),
                 CrystalDust = Math.Max(baseDust, (int)Math.Round(baseDust * scale)),
                 Metals = Math.Max(baseMet, (int)Math.Round(baseMet * scale)),
                 Minerals = Math.Max(baseMin, (int)Math.Round(baseMin * scale)),
                 Organic = Math.Max(baseOrg, (int)Math.Round(baseOrg * scale))
             };
-
-            reason = $"Cerco repelido em {pName}! Tributo integral restaurado (+{reward.Sovereigns} SOB, +{reward.CrystalDust} Pó de Cristal).";
-            return true;
         }
 
         /// <summary>
@@ -1093,6 +1194,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (serverState == null) return 0;
             if (Records == null) Records = new List<PlanetConquestRecord>();
             if (ActiveSieges == null) ActiveSieges = new List<ColonySiegeAlert>();
+            if (galaxy != null) _lastGalaxy = galaxy;
 
             if (!string.IsNullOrWhiteSpace(serverState.FirstBasePlanetId))
                 FirstBasePlanetId = serverState.FirstBasePlanetId.Trim();
@@ -1164,6 +1266,8 @@ namespace PlanetDiscover.Core.Cosmos
                     {
                         if (rec.OrbitCleared)
                             planet.OrbitalDefenseCleared = true;
+                        else if (rec.Stage == PlanetConquestStage.OrbitalContested)
+                            planet.OrbitalDefenseCleared = false;
                         if (string.IsNullOrEmpty(rec.DefendingArchonGeneralId))
                             rec.DefendingArchonGeneralId = ResolvePrimaryDefendingGeneralId(planet);
                     }
@@ -1278,14 +1382,86 @@ namespace PlanetDiscover.Core.Cosmos
         public int TickColonyProduction(float deltaSeconds, StarGalaxySystem galaxy)
             => TickColonyProduction(deltaSeconds, galaxy, fortificationMitigationProvider: null);
 
+        private int SettleRecordPendingCycles(
+            PlanetConquestRecord rec,
+            StarGalaxySystem galaxy,
+            float deltaSeconds,
+            float galacticMult,
+            Func<string, float> fortificationMitigationProvider)
+        {
+            if (rec == null || !rec.IsConquered) return 0;
+
+            if (float.IsNaN(rec.ProductionTimerSeconds) || float.IsInfinity(rec.ProductionTimerSeconds) || rec.ProductionTimerSeconds < 0f)
+                rec.ProductionTimerSeconds = 0f;
+
+            double safeDelta = deltaSeconds > 0f && !float.IsNaN(deltaSeconds) && !float.IsInfinity(deltaSeconds)
+                ? deltaSeconds
+                : 0d;
+            double totalTimer = (double)rec.ProductionTimerSeconds + safeDelta;
+            double rawCycles = Math.Floor(totalTimer / ProductionCycleSeconds);
+            if (rawCycles < 1d || double.IsNaN(rawCycles) || double.IsInfinity(rawCycles))
+            {
+                if (double.IsNaN(totalTimer) || double.IsInfinity(totalTimer) || totalTimer < 0d)
+                    rec.ProductionTimerSeconds = 0f;
+                else
+                    rec.ProductionTimerSeconds = (float)Math.Min(ProductionCycleSeconds - 0.001d, totalTimer);
+                return 0;
+            }
+
+            bool capped = rawCycles > MaxAccumulatedCycles;
+            int cyclesToProcess = capped ? MaxAccumulatedCycles : (int)rawCycles;
+            if (capped)
+            {
+                rec.ProductionTimerSeconds = 0f;
+            }
+            else
+            {
+                double remainder = totalTimer - rawCycles * ProductionCycleSeconds;
+                if (double.IsNaN(remainder) || double.IsInfinity(remainder) || remainder < 0d)
+                    rec.ProductionTimerSeconds = 0f;
+                else if (remainder >= ProductionCycleSeconds)
+                    rec.ProductionTimerSeconds = ProductionCycleSeconds - 0.001f;
+                else
+                    rec.ProductionTimerSeconds = (float)remainder;
+            }
+
+            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(rec.PlanetId) : null;
+            var (rawSov, rawMet, rawMin, rawOrg) = ComputeCycleYield(planet, rec.ColonyLevel);
+            float mitigation = fortificationMitigationProvider != null && IsPlanetUnderSiege(rec.PlanetId)
+                ? fortificationMitigationProvider(rec.PlanetId)
+                : 0f;
+            float siegeFactor = EvaluateColonySiegePenalty(rec.PlanetId, mitigation);
+            float mult = galacticMult * siegeFactor;
+
+            int sov = rawSov > 0 ? Math.Max(1, (int)Math.Round(rawSov * mult)) : 0;
+            int met = rawMet > 0 ? Math.Max(1, (int)Math.Round(rawMet * mult)) : 0;
+            int min = rawMin > 0 ? Math.Max(1, (int)Math.Round(rawMin * mult)) : 0;
+            int org = rawOrg > 0 ? Math.Max(1, (int)Math.Round(rawOrg * mult)) : 0;
+
+            // Teto de armazenamento por colônia (paridade 1:1 com MAX_ACCUMULATED_CYCLES = 12 no servidor)
+            int capMult = MaxAccumulatedCycles;
+            long sovCap = (long)Math.Max(sov, (int)Math.Round(rawSov * galacticMult)) * capMult;
+            long metCap = Math.Max(20L, (long)Math.Round(rawMet * galacticMult) * capMult);
+            long minCap = Math.Max(20L, (long)Math.Round(rawMin * galacticMult) * capMult);
+            long orgCap = Math.Max(20L, (long)Math.Round(rawOrg * galacticMult) * capMult);
+
+            rec.AccumulatedSovereigns = (int)Math.Min(sovCap, Math.Max(0L, rec.AccumulatedSovereigns) + (long)sov * cyclesToProcess);
+            rec.AccumulatedMetals = (int)Math.Min(metCap, Math.Max(0L, rec.AccumulatedMetals) + (long)met * cyclesToProcess);
+            rec.AccumulatedMinerals = (int)Math.Min(minCap, Math.Max(0L, rec.AccumulatedMinerals) + (long)min * cyclesToProcess);
+            rec.AccumulatedOrganic = (int)Math.Min(orgCap, Math.Max(0L, rec.AccumulatedOrganic) + (long)org * cyclesToProcess);
+            return cyclesToProcess;
+        }
+
         public int TickColonyProduction(
             float deltaSeconds,
             StarGalaxySystem galaxy,
             Func<string, float> fortificationMitigationProvider)
         {
             LastTickCoveredTerraNovaColony = false;
-            if (deltaSeconds <= 0f || Records == null || galaxy == null) return 0;
+            if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f || Records == null || galaxy == null)
+                return 0;
 
+            _lastGalaxy = galaxy;
             float galacticMult = GetGalacticConquestBonuses().PassiveProductionMultiplier;
             int cyclesCompleted = 0;
             for (int i = 0; i < Records.Count; i++)
@@ -1296,36 +1472,7 @@ namespace PlanetDiscover.Core.Cosmos
                 if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(rec.PlanetId))
                     LastTickCoveredTerraNovaColony = true;
 
-                rec.ProductionTimerSeconds += deltaSeconds;
-                while (rec.ProductionTimerSeconds >= ProductionCycleSeconds)
-                {
-                    rec.ProductionTimerSeconds -= ProductionCycleSeconds;
-                    var planet = galaxy.GetPlanetOrSecret(rec.PlanetId);
-                    var (rawSov, rawMet, rawMin, rawOrg) = ComputeCycleYield(planet, rec.ColonyLevel);
-                    float mitigation = fortificationMitigationProvider != null && IsPlanetUnderSiege(rec.PlanetId)
-                        ? fortificationMitigationProvider(rec.PlanetId)
-                        : 0f;
-                    float siegeFactor = EvaluateColonySiegePenalty(rec.PlanetId, mitigation);
-                    float mult = galacticMult * siegeFactor;
-
-                    int sov = rawSov > 0 ? Math.Max(1, (int)Math.Round(rawSov * mult)) : 0;
-                    int met = rawMet > 0 ? Math.Max(1, (int)Math.Round(rawMet * mult)) : 0;
-                    int min = rawMin > 0 ? Math.Max(1, (int)Math.Round(rawMin * mult)) : 0;
-                    int org = rawOrg > 0 ? Math.Max(1, (int)Math.Round(rawOrg * mult)) : 0;
-
-                    // Teto de armazenamento por colônia (paridade 1:1 com MAX_ACCUMULATED_CYCLES = 12 no servidor)
-                    int capMult = MaxAccumulatedCycles;
-                    int sovCap = Math.Max(sov, (int)Math.Round(rawSov * galacticMult)) * capMult;
-                    int metCap = Math.Max(20, (int)Math.Round(rawMet * galacticMult) * capMult);
-                    int minCap = Math.Max(20, (int)Math.Round(rawMin * galacticMult) * capMult);
-                    int orgCap = Math.Max(20, (int)Math.Round(rawOrg * galacticMult) * capMult);
-
-                    rec.AccumulatedSovereigns = Math.Min(sovCap, rec.AccumulatedSovereigns + sov);
-                    rec.AccumulatedMetals = Math.Min(metCap, rec.AccumulatedMetals + met);
-                    rec.AccumulatedMinerals = Math.Min(minCap, rec.AccumulatedMinerals + min);
-                    rec.AccumulatedOrganic = Math.Min(orgCap, rec.AccumulatedOrganic + org);
-                    cyclesCompleted++;
-                }
+                cyclesCompleted += SettleRecordPendingCycles(rec, galaxy, deltaSeconds, galacticMult, fortificationMitigationProvider);
             }
 
             // Liquida ciclos do período cercado ANTES de remover cercos expirados (evita apagar penalidade retroativamente).
@@ -1395,6 +1542,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool CollectTributes(string planetIdOrNull, out ColonyTributeSummary collected)
         {
+            ClearExpiredSieges(DateTime.UtcNow);
             collected = new ColonyTributeSummary();
             if (Records == null) return false;
 
@@ -1437,6 +1585,23 @@ namespace PlanetDiscover.Core.Cosmos
             InventorySystem inv,
             ResourceMineSystem resources,
             out string reason)
+            => TryUpgradeColony(planetId, inv, resources, galaxy: null, fortificationMitigationProvider: null, out reason);
+
+        public bool TryUpgradeColony(
+            string planetId,
+            InventorySystem inv,
+            ResourceMineSystem resources,
+            StarGalaxySystem galaxy,
+            out string reason)
+            => TryUpgradeColony(planetId, inv, resources, galaxy, fortificationMitigationProvider: null, out reason);
+
+        public bool TryUpgradeColony(
+            string planetId,
+            InventorySystem inv,
+            ResourceMineSystem resources,
+            StarGalaxySystem galaxy,
+            Func<string, float> fortificationMitigationProvider,
+            out string reason)
         {
             var rec = GetRecord(planetId);
             if (rec == null || !rec.IsConquered)
@@ -1462,7 +1627,13 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
+            if (galaxy != null) _lastGalaxy = galaxy;
+            var effectiveGalaxy = galaxy ?? _lastGalaxy;
             Spend(inv, resources, sov, met, min, org);
+            // Liquida ciclos pendentes no nível ANTIGO antes de incrementar ColonyLevel (paridade com Server/planet_conquest.mjs:1760).
+            float galacticMult = GetGalacticConquestBonuses().PassiveProductionMultiplier;
+            SettleRecordPendingCycles(rec, effectiveGalaxy, deltaSeconds: 0f, galacticMult, fortificationMitigationProvider);
+            ClearExpiredSieges(DateTime.UtcNow);
             rec.ColonyLevel++;
 
             reason = $"Colônia evoluída para Nível {rec.ColonyLevel}! Produção passiva de recursos e SOB ampliada.";
@@ -1486,6 +1657,14 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         public static string GetStageLabel(PlanetConquestStage stage)
+            => GetStageLabel(stage, groundBattleWon: false);
+
+        public static string GetStageLabel(PlanetConquestRecord record)
+            => record == null
+                ? GetStageLabel(PlanetConquestStage.Unexplored, groundBattleWon: false)
+                : GetStageLabel(record.Stage, record.GroundBattleWon);
+
+        public static string GetStageLabel(PlanetConquestStage stage, bool groundBattleWon)
         {
             switch (stage)
             {
@@ -1494,7 +1673,9 @@ namespace PlanetDiscover.Core.Cosmos
                 case PlanetConquestStage.GroundConquestBattle:
                     return LocalizationCatalog.T("CONQUISTA (RTS)", "CONQUEST (RTS)");
                 case PlanetConquestStage.ReadyForMothershipLanding:
-                    return LocalizationCatalog.T("POUSAR NAVE-MÃE", "LAND MOTHERSHIP");
+                    return groundBattleWon
+                        ? LocalizationCatalog.T("POUSAR NAVE-MÃE", "LAND MOTHERSHIP")
+                        : LocalizationCatalog.T("BATALHA RTS PENDENTE", "RTS BATTLE PENDING");
                 case PlanetConquestStage.Conquered:
                     return LocalizationCatalog.T("CONQUISTADO", "CONQUERED");
                 default:

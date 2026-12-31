@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS cosmic_4layers_and_planets (
     ship_pos_x                  REAL NOT NULL DEFAULT 0,
     ship_pos_y                  REAL NOT NULL DEFAULT 0,
     ship_pos_z                  REAL NOT NULL DEFAULT 0,
-    visited_planets_json        TEXT NOT NULL,          -- 11 Planetas 3D visitados
+    visited_planets_json        TEXT NOT NULL,          -- 27 Planetas 3D visitados
     completed_quests_2_json     TEXT NOT NULL,          -- Quests Secundárias concluídas
     hidden_missions_json        TEXT NOT NULL,          -- Missões Escondidas descobertas/concluídas
     unlocked_legendaries_json   TEXT NOT NULL,          -- 9 Heróis Lendários desbloqueados após missão planetária
@@ -456,7 +456,7 @@ CREATE TABLE IF NOT EXISTS account_crew_scenes (
 CREATE TABLE IF NOT EXISTS player_planet_conquests (
     account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     planet_id                   TEXT NOT NULL,
-    stage                       INTEGER NOT NULL DEFAULT 0,
+    stage                       INTEGER NOT NULL DEFAULT 0 CHECK (stage BETWEEN 0 AND 5),
     orbit_cleared               INTEGER NOT NULL DEFAULT 0,
     ground_battle_won           INTEGER NOT NULL DEFAULT 0,
     ground_battles_won_count    INTEGER NOT NULL DEFAULT 0,
@@ -465,14 +465,14 @@ CREATE TABLE IF NOT EXISTS player_planet_conquests (
     landing_tile_z              INTEGER NOT NULL DEFAULT -2,
     conquered_order             INTEGER NOT NULL DEFAULT 0,
     conquered_timestamp_iso     TEXT NOT NULL DEFAULT '',
-    colony_level                INTEGER NOT NULL DEFAULT 1,
+    colony_level                INTEGER NOT NULL DEFAULT 1 CHECK (colony_level BETWEEN 1 AND 5),
     production_last_collected_ms INTEGER NOT NULL DEFAULT 0,
     accumulated_sovereigns      INTEGER NOT NULL DEFAULT 0,
     accumulated_metals          INTEGER NOT NULL DEFAULT 0,
     accumulated_minerals        INTEGER NOT NULL DEFAULT 0,
     accumulated_organic         INTEGER NOT NULL DEFAULT 0,
-    siege_active                INTEGER NOT NULL DEFAULT 0,
-    siege_strength              INTEGER NOT NULL DEFAULT 0,
+    siege_active                INTEGER NOT NULL DEFAULT 0 CHECK (siege_active IN (0, 1)),
+    siege_strength              INTEGER NOT NULL DEFAULT 0 CHECK (siege_strength BETWEEN 0 AND 5),
     siege_started_at_iso        TEXT NOT NULL DEFAULT '',
     siege_expires_at_iso        TEXT NOT NULL DEFAULT '',
     siege_last_resolved_at_iso  TEXT NOT NULL DEFAULT '',
@@ -506,6 +506,16 @@ CREATE TABLE IF NOT EXISTS conquest_defeat_cooldowns (
     last_reward_at_ms           INTEGER NOT NULL,
     updated_at                  TEXT NOT NULL,
     PRIMARY KEY (account_id, planet_id)
+);
+
+CREATE TABLE IF NOT EXISTS conquest_wallet_ledger (
+    account_id                  TEXT PRIMARY KEY,
+    sovereigns                  INTEGER NOT NULL DEFAULT 0,
+    metals                      INTEGER NOT NULL DEFAULT 0,
+    minerals                    INTEGER NOT NULL DEFAULT 0,
+    organic                     INTEGER NOT NULL DEFAULT 0,
+    updated_at_iso              TEXT NOT NULL,
+    FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS player_cosmic_acts (

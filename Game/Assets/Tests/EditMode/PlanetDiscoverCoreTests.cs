@@ -337,7 +337,7 @@ namespace PlanetDiscover.Tests
             inv.AddItem("res_minerals", 60);
             Assert.IsTrue(upgrades.TryUpgrade(BaseModuleType.WarpDock, inv, out _));
             Assert.IsTrue(upgrades.TryUpgrade(BaseModuleType.PlanetaryShield, inv, out _));
-            Assert.IsTrue(galaxy.TravelTo("planet_vulcan", upgrades.WarpDockLevel, upgrades.PlanetaryShieldLevel, out _));
+            Assert.IsTrue(galaxy.TravelTo("planet_vulcan", upgrades.WarpDockLevel, upgrades.PlanetaryShieldLevel, mainHeroLevel: 42, out _));
             Assert.AreEqual("planet_vulcan", galaxy.GetCurrentPlanet().PlanetId);
         }
 
@@ -417,6 +417,7 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(session.ClaimCurrentStoryQuest().Ok);
             Assert.AreEqual(1, session.Inventory.GetCount("eq_plasmablade"));
 
+            session.PlayerSquad[0].Level = 12;
             session.Galaxy.GetPlanet("planet_oceania").OrbitalDefenseCleared = true;
             Assert.IsTrue(session.TravelToPlanet("planet_oceania").Ok);
             int repBefore = session.Trade.GetReputation(FactionId.AquaGuild);
@@ -531,6 +532,7 @@ namespace PlanetDiscover.Tests
             // Inicia combate em planeta Lendário (Kharak Duna) e confirma quantidade de monstros defendendo
             session.Upgrades.WarpDockLevel = 4;
             session.Galaxy.Ship.Fuel = 20;
+            session.PlayerSquad[0].Level = 54;
             duna.OrbitalDefenseCleared = true;
             Assert.IsTrue(session.TravelToPlanet("planet_duna").Ok);
             Assert.IsTrue(session.StartTacticalSkirmish().Ok);
@@ -600,6 +602,7 @@ namespace PlanetDiscover.Tests
             // 3. Viajar para Kharak Duna (offset axial +12h): enquanto é 22:15 (noite) em Terra Nova, é 10:15 (Dia Solar) em Kharak Duna!
             session.Upgrades.WarpDockLevel = 4;
             session.Galaxy.Ship.Fuel = 20;
+            session.PlayerSquad[0].Level = 54;
             session.Galaxy.GetPlanet("planet_duna").OrbitalDefenseCleared = true;
             Assert.IsTrue(session.TravelToPlanet("planet_duna").Ok);
             session.Clock.SyncFromRealWorldTime(nightReal, triggerEvents: false);
@@ -713,6 +716,7 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(session.CollectResourcesWithFreighter("planet_oceania").Ok);
 
             // Outros planetas não podem construir módulos da base (servem apenas como fonte de recursos)
+            session.PlayerSquad[0].Level = 12;
             session.Galaxy.GetPlanet("planet_oceania").OrbitalDefenseCleared = true;
             Assert.IsTrue(session.TravelToPlanet("planet_oceania").Ok);
             Assert.IsFalse(session.UpgradeBaseModule(BaseModuleType.Silo).Ok);
@@ -792,6 +796,7 @@ namespace PlanetDiscover.Tests
             // Viaja para Oceania e dorme no acampamento: HP e MP enchem por completo.
             session.Upgrades.WarpDockLevel = 4;
             session.Galaxy.Ship.Fuel = 20;
+            hero.Level = 12;
             session.Galaxy.GetPlanet("planet_oceania").OrbitalDefenseCleared = true;
             Assert.IsTrue(session.TravelToPlanet("planet_oceania").Ok);
             hero.CurrentHp = 20;
@@ -1010,6 +1015,7 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(oceania.IsColonized);
             Assert.IsFalse(oceania.OrbitalDefenseCleared);
 
+            session.PlayerSquad[0].Level = 12;
             Assert.IsTrue(session.TravelToPlanet("planet_oceania").Ok);
             Assert.AreEqual(GameModeState.OrbitalCombat, session.CurrentMode);
             Assert.IsNotNull(session.ActiveOrbitalBattle);
@@ -1023,7 +1029,8 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(session.ActiveOrbitalBattle.PlayerVictory);
             Assert.IsTrue(oceania.OrbitalDefenseCleared);
 
-            // Só após vencer o combate orbital libera o pouso na superfície!
+            // Só após vencer o combate orbital E a batalha RTS em solo libera o pouso na superfície!
+            Assert.IsTrue(session.PlanetConquest.MarkGroundConquestBattleWon(oceania, out string oceaniaGroundReason), oceaniaGroundReason);
             Assert.IsTrue(session.ConfirmOrbitalLandingOrRetreat().Ok);
             Assert.AreEqual(GameModeState.FarmAndExplore, session.CurrentMode);
             Assert.AreEqual("planet_oceania", session.ActivePlanet.PlanetId);

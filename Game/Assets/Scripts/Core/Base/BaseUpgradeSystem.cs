@@ -187,7 +187,9 @@ namespace PlanetDiscover.Core.Base
                 case BaseModuleType.Greenhouse: return GreenhouseLevel;
                 case BaseModuleType.ArmoryLab: return ArmoryLabLevel;
                 case BaseModuleType.WarpDock: return WarpDockLevel;
-                default: return PlanetaryShieldLevel;
+                case BaseModuleType.PlanetaryShield: return PlanetaryShieldLevel;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(module), module, "Módulo de base inválido.");
             }
         }
 
@@ -201,14 +203,21 @@ namespace PlanetDiscover.Core.Base
                 case BaseModuleType.ArmoryLab: ArmoryLabLevel = value; break;
                 case BaseModuleType.WarpDock: WarpDockLevel = value; break;
                 case BaseModuleType.PlanetaryShield: PlanetaryShieldLevel = value; break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(module), module, "Módulo de base inválido.");
             }
         }
 
         public (int goldCost, int metalsCost, int organicCost, int mineralsCost) GetNextUpgradeCost(BaseModuleType module)
         {
-            var def = Catalog[module];
+            if (!Catalog.TryGetValue(module, out var def))
+                return (0, 0, 0, 0);
+
             int curr = GetLevel(module);
-            int nextFactor = curr + 1;
+            if (def.MaxLevel <= 0 || curr >= def.MaxLevel)
+                return (0, 0, 0, 0);
+
+            int nextFactor = Math.Max(1, curr + 1);
             return (
                 def.BaseGoldCost * nextFactor,
                 def.BaseMetalsCost * nextFactor,
@@ -224,8 +233,18 @@ namespace PlanetDiscover.Core.Base
 
         public bool TryUpgrade(BaseModuleType module, InventorySystem inv, ResourceMineSystem resourceMine, out string reason)
         {
-            var def = Catalog[module];
-            int curr = GetLevel(module);
+            if (inv == null)
+            {
+                reason = "Inventário indisponível.";
+                return false;
+            }
+            if (!Catalog.TryGetValue(module, out var def))
+            {
+                reason = $"Módulo de base inválido ({module}).";
+                return false;
+            }
+
+            int curr = Math.Max(0, GetLevel(module));
             if (curr >= def.MaxLevel)
             {
                 reason = $"{def.Name} já está no nível máximo ({def.MaxLevel}).";
@@ -247,7 +266,9 @@ namespace PlanetDiscover.Core.Base
 
             if (haveMetals < metalsCost || (organicCost > 0 && haveOrganic < organicCost) || haveMinerals < mineralsCost)
             {
-                reason = $"Recursos insuficientes para {def.Name}: requer {metalsCost} Metais, {mineralsCost} Minerais.";
+                reason = organicCost > 0
+                    ? $"Recursos insuficientes para {def.Name}: requer {metalsCost} Metais, {organicCost} Mat. Orgânica, {mineralsCost} Minerais."
+                    : $"Recursos insuficientes para {def.Name}: requer {metalsCost} Metais, {mineralsCost} Minerais.";
                 return false;
             }
 
@@ -405,7 +426,7 @@ namespace PlanetDiscover.Core.Base
         {
             switch (module)
             {
-                case BaseModuleType.Silo: return "planetary_mine";
+                case BaseModuleType.Silo: return BaseBuildingCatalog.HeadquartersId;
                 case BaseModuleType.Barn: return "barn_building";
                 case BaseModuleType.Greenhouse: return "anu_astral_shrine";
                 case BaseModuleType.ArmoryLab: return "barracks_factory";
