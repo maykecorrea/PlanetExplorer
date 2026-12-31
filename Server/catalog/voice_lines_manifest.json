@@ -1,0 +1,666 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "planet_discover_priority_campaign_vo",
+  "description": "Manifesto versionado de dublagem prioritaria de campanha e cutscenes do Planet Discover nos 7 idiomas oficiais.",
+  "outputDirectory": "Game/Assets/Resources/Audio/Voices",
+  "resourcesPrefix": "Audio/Voices/",
+  "defaultModelId": "eleven_multilingual_v2",
+  "outputExtension": ".mp3",
+  "languages": [
+    "br",
+    "pt",
+    "en",
+    "fr",
+    "al",
+    "ch",
+    "ar"
+  ],
+  "profiles": [
+    {
+      "key": "hero_captain",
+      "characterId": "hero_captain",
+      "name": "Kael (Capitão)",
+      "gender": "male",
+      "voiceId": "IKne3meq5aSn9XLyUdCD",
+      "stability": 0.45,
+      "similarityBoost": 0.78,
+      "style": 0.35
+    },
+    {
+      "key": "hero_aria",
+      "characterId": "hero_aria",
+      "name": "Aria (Bio-Maga)",
+      "gender": "female",
+      "voiceId": "EXAVITQu4vr4xnSDxMaL",
+      "stability": 0.50,
+      "similarityBoost": 0.80,
+      "style": 0.30
+    },
+    {
+      "key": "syraa_anu_ai",
+      "characterId": "syraa_anu_ai",
+      "name": "SYRON (IA de ANU)",
+      "gender": "male",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+      "stability": 0.54,
+      "similarityBoost": 0.82,
+      "style": 0.30
+    },
+    {
+      "key": "syraa",
+      "characterId": "syraa_anu_ai",
+      "name": "SYRON (IA de ANU)",
+      "gender": "male",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+      "stability": 0.54,
+      "similarityBoost": 0.82,
+      "style": 0.30
+    },
+    {
+      "key": "syron_anu_ai",
+      "characterId": "syraa_anu_ai",
+      "name": "SYRON (IA de ANU)",
+      "gender": "male",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+      "stability": 0.54,
+      "similarityBoost": 0.82,
+      "style": 0.30
+    },
+    {
+      "key": "syron",
+      "characterId": "syraa_anu_ai",
+      "name": "SYRON (IA de ANU)",
+      "gender": "male",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+      "stability": 0.54,
+      "similarityBoost": 0.82,
+      "style": 0.30
+    },
+    {
+      "key": "narrator",
+      "characterId": "narrator",
+      "name": "Narrador Cósmico",
+      "gender": "male",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+      "stability": 0.55,
+      "similarityBoost": 0.75,
+      "style": 0.25
+    },
+    {
+      "key": "marshal",
+      "characterId": "marshal",
+      "name": "Marechal da Frota",
+      "gender": "male",
+      "voiceId": "CwhRBWXzGAHq8TQ4Fs17",
+      "stability": 0.50,
+      "similarityBoost": 0.78,
+      "style": 0.30
+    },
+    {
+      "key": "merchant",
+      "characterId": "merchant",
+      "name": "Mercador Galáctico",
+      "gender": "male",
+      "voiceId": "N2lVS1w4EtoT3dr4eOWO",
+      "stability": 0.48,
+      "similarityBoost": 0.80,
+      "style": 0.44
+    },
+    {
+      "key": "enemy_boss",
+      "characterId": "enemy_boss",
+      "name": "Arquiteto Sombrio / Colosso",
+      "gender": "male",
+      "voiceId": "CstacWqMhJQlnfLPxRG4",
+      "stability": 0.55,
+      "similarityBoost": 0.85,
+      "style": 0.35
+    },
+    {
+      "key": "valerius_korr",
+      "characterId": "valerius_korr",
+      "name": "Valerius Korr",
+      "gender": "male",
+      "voiceId": "CwhRBWXzGAHq8TQ4Fs17",
+      "stability": 0.50,
+      "similarityBoost": 0.78,
+      "style": 0.30
+    },
+    {
+      "key": "hero_prince_anu",
+      "characterId": "hero_prince_anu",
+      "name": "Príncipe de ANU (Kael)",
+      "gender": "male",
+      "voiceId": "IKne3meq5aSn9XLyUdCD",
+      "stability": 0.45,
+      "similarityBoost": 0.78,
+      "style": 0.35
+    },
+    {
+      "key": "hero_princess_anu",
+      "characterId": "hero_princess_anu",
+      "name": "Princesa de ANU (Aelira)",
+      "gender": "female",
+      "voiceId": "EXAVITQu4vr4xnSDxMaL",
+      "stability": 0.50,
+      "similarityBoost": 0.80,
+      "style": 0.30
+    },
+    {
+      "key": "cronicas_de_anu",
+      "characterId": "cronicas_de_anu",
+      "name": "Crônicas de ANU",
+      "gender": "male",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+      "stability": 0.55,
+      "similarityBoost": 0.75,
+      "style": 0.25
+    }
+  ],
+  "lines": [
+    {
+      "id": "opening_cocoon",
+      "scene": "prologue",
+      "speaker": "Grande Rei de ANU",
+      "profileId": "narrator",
+      "outputStem": "vo_prologue_opening_cocoon",
+      "priority": 1,
+      "sourceRef": "MainStoryChroniclesSystem:anu_00_prologo",
+      "text": {
+        "br": "Você cresceu dentro de um casulo de ouro. O casulo acabou de quebrar. Se quiser honrar ANU, não tente colar os cacos, aprenda a voar primeiro.",
+        "pt": "Cresceste dentro de um casulo de ouro. O casulo acabou de partir-se. Se queres honrar ANU, não tentes colar os cacos, aprende a voar primeiro.",
+        "en": "You grew up inside a cocoon of gold. That cocoon has just shattered. If you wish to honor ANU, do not try to glue the shards together; learn to fly first.",
+        "fr": "Tu as grandi dans un cocon d'or. Ce cocon vient de se briser. Si tu veux honorer ANU, n'essaie pas de recoller les éclats, apprends d'abord à voler.",
+        "al": "Du bist in einem Kokon aus Gold aufgewachsen. Dieser Kokon ist gerade zerbrochen. Wenn du ANU ehren willst, klebe die Scherben nicht zusammen, lerne zuerst zu fliegen.",
+        "ch": "你在黄金之茧中长大。如今茧已破碎。若想荣耀阿努，不要试图拼回碎片，先学会飞翔。",
+        "ar": "لقد نشأت داخل شرنقة من ذهب، وقد تحطمت هذه الشرنقة الآن. إن أردت أن تكرّم آنو، فلا تحاول إلصاق الشظايا، بل تعلّم الطيران أولا."
+      }
+    },
+    {
+      "id": "ring_awakening",
+      "scene": "prologue",
+      "speaker": "Crônicas de ANU",
+      "profileId": "cronicas_de_anu",
+      "outputStem": "vo_prologue_ring_awakening",
+      "priority": 1,
+      "sourceRef": "MainStoryChroniclesSystem:anu_00_prologo",
+      "text": {
+        "br": "O Anel Dimensional despertou sobre o altar partido, e a Espada do Destino aguarda os sete fragmentos perdidos entre as estrelas.",
+        "pt": "O Anel Dimensional despertou sobre o altar partido, e a Espada do Destino aguarda os sete fragmentos perdidos entre as estrelas.",
+        "en": "The Dimensional Ring has awakened upon the broken altar, and the Sword of Destiny awaits its seven shards scattered among the stars.",
+        "fr": "L'Anneau Dimensionnel s'est éveillé sur l'autel brisé, et l'Épée du Destin attend ses sept fragments perdus parmi les étoiles.",
+        "al": "Der Dimensionsring ist auf dem zerbrochenen Altar erwacht, und das Schwert des Schicksals wartet auf seine sieben Splitter zwischen den Sternen.",
+        "ch": "次元之环在破碎的祭坛上苏醒，命运之剑正在等待散落于星海之间的七枚碎片。",
+        "ar": "استيقظ الخاتم البُعدي فوق المذبح المحطم، وسيف القدر ينتظر شظاياه السبع المبعثرة بين النجوم."
+      }
+    },
+    {
+      "id": "pod_launch",
+      "scene": "prologue",
+      "speaker": "Marechal da Frota",
+      "profileId": "marshal",
+      "outputStem": "vo_prologue_pod_launch",
+      "priority": 1,
+      "sourceRef": "MainStoryChroniclesSystem:anu_00_prologo",
+      "text": {
+        "br": "Hangar em descompressão! Trave o capacitor da cápsula agora e siga o vetor de emergência até a órbita de Khar-Dûn.",
+        "pt": "Hangar em descompressão! Tranca o condensador da cápsula agora e segue o vetor de emergência até à órbita de Khar-Dûn.",
+        "en": "Hangar decompressing! Lock the pod capacitor now and follow the emergency vector to Khar-Dun orbit.",
+        "fr": "Décompression du hangar! Verrouillez le condensateur de la capsule maintenant et suivez le vecteur d'urgence vers l'orbite de Khar-Dun.",
+        "al": "Hangar verliert Druck! Verriegle jetzt den Kapselkondensator und folge dem Notfallvektor in den Orbit von Khar-Dun.",
+        "ch": "机库正在失压！立即锁定逃生舱电容器，沿着紧急航向前往卡尔顿轨道。",
+        "ar": "حظيرة السفن تفقد الضغط! أقفل مكثّف الكبسولة الآن واتبع مسار الطوارئ نحو مدار خار دون."
+      }
+    },
+    {
+      "id": "bridge_greeting",
+      "scene": "aurelia",
+      "speaker": "Aurelia Solis",
+      "profileId": "hero_aria",
+      "outputStem": "vo_aurelia_bridge_greeting",
+      "priority": 1,
+      "sourceRef": "VaelMoraDialogueCatalog:vaelmora.aurelia.01",
+      "text": {
+        "br": "Esperem! Esse pulso no Anel é de ANU. Vocês não são dos invasores. Achei que fosse segurar esta margem sozinha por mais uma semana.",
+        "pt": "Esperem! Esse pulso no Anel é de ANU. Não sois dos invasores. Pensei que iria segurar esta margem sozinha durante mais uma semana.",
+        "en": "Hold on! That pulse on the Ring belongs to ANU. You are not with the invaders. I thought I would spend another week holding this bank alone.",
+        "fr": "Attendez! Cette pulsation sur l'Anneau vient d'ANU. Vous n'êtes pas des envahisseurs. Je pensais devoir tenir cette rive seule une semaine de plus.",
+        "al": "Wartet! Dieser Impuls auf dem Ring gehört zu ANU. Ihr seid keine Invasoren. Ich dachte, ich müsste dieses Ufer noch eine Woche allein halten.",
+        "ch": "等等！指环上的这道脉动属于阿努。你们不是入侵者！我还以为自己要独自再守这片河岸一周。",
+        "ar": "انتظروا! هذه النبضة في الخاتم تعود إلى آنو. أنتم لستم من الغزاة. ظننت أنني سأظل أحمي هذه الضفة وحدي لأسبوع آخر."
+      }
+    },
+    {
+      "id": "gate_three_keys",
+      "scene": "aurelia",
+      "speaker": "Aurelia Solis",
+      "profileId": "hero_aria",
+      "outputStem": "vo_aurelia_gate_three_keys",
+      "priority": 1,
+      "sourceRef": "VaelMoraDialogueCatalog:vaelmora.portao_chegada.01",
+      "text": {
+        "br": "Aqui está o Portão de Luz. Os três selos continuam fechados, e precisaremos das três Chaves Elementais guardadas pelos colossos de Vael-Mora.",
+        "pt": "Aqui está o Portão de Luz. Os três selos continuam fechados, e vamos precisar das três Chaves Elementais guardadas pelos colossos de Vael-Mora.",
+        "en": "Here stands the Gate of Light. All three seals remain locked, and we must claim the three Elemental Keys guarded by the colossi of Vael-Mora.",
+        "fr": "Voici la Porte de Lumière. Les trois sceaux restent fermés, et il nous faut les trois Clés Élémentaires gardées par les colosses de Vael-Mora.",
+        "al": "Hier steht das Tor des Lichts. Alle drei Siegel sind noch verschlossen, und wir brauchen die drei Elementarschlüssel der Kolosse von Vael-Mora.",
+        "ch": "这里就是光之门。三道封印依旧紧闭，我们必须夺取由瓦尔莫拉巨像守护的三把元素之钥。",
+        "ar": "ها هي بوابة النور. لا تزال الأختام الثلاثة مغلقة، وعلينا انتزاع المفاتيح العنصرية الثلاثة التي تحرسها عمالقة فايل مورا."
+      }
+    },
+    {
+      "id": "solar_oath",
+      "scene": "aurelia",
+      "speaker": "Aurelia Solis",
+      "profileId": "hero_aria",
+      "outputStem": "vo_aurelia_solar_oath",
+      "priority": 2,
+      "sourceRef": "VaelMoraDialogueCatalog:vaelmora.aurelia.05",
+      "text": {
+        "br": "Feito! Prometo manter vocês inteiros enquanto o chão não derreter. Vamos mostrar a Vael-Mora o que a luz solar faz com esse veneno.",
+        "pt": "Combinado! Prometo manter-vos inteiros enquanto o chão não derreter. Vamos mostrar a Vael-Mora o que a luz solar faz a este veneno.",
+        "en": "Deal! I promise to keep you all in one piece as long as the ground does not melt. Let us show Vael-Mora what solar light does to this poison.",
+        "fr": "Marché conclu! Je promets de vous garder entiers tant que le sol ne fond pas. Montrons à Vael-Mora ce que la lumière solaire fait à ce poison.",
+        "al": "Abgemacht! Ich halte euch alle heil, solange der Boden nicht schmilzt. Zeigen wir Vael-Mora, was Sonnenlicht mit diesem Gift anstellt.",
+        "ch": "成交！只要地面还没融化，我就保证让你们平安无事。让瓦尔莫拉见识一下太阳之光如何净化这片剧毒。",
+        "ar": "اتفقنا! أعدكم بأن أحفظ سلامتكم ما لم يذب الأرض تحت أقدامنا. لنُظهر لفايل مورا ما يفعله نور الشمس بهذا السم."
+      }
+    },
+    {
+      "id": "khardun_challenge",
+      "scene": "valerius_korr",
+      "speaker": "Valerius Korr",
+      "profileId": "valerius_korr",
+      "outputStem": "vo_valerius_korr_khardun_challenge",
+      "priority": 1,
+      "sourceRef": "MainStoryChroniclesSystem:anu_01_khar_dun",
+      "text": {
+        "br": "Responda antes que eu saque a lâmina: o que um luminoso faz no meu quintal? Se quer o Cristal da Matéria, prove que sabe liderar sem gritar.",
+        "pt": "Responde antes que eu desembainhe a lâmina: o que faz um luminoso no meu quintal? Se queres o Cristal da Matéria, prova que sabes liderar sem gritar.",
+        "en": "Answer before I draw my blade: what is a radiant doing in my yard? If you want the Crystal of Matter, prove you can lead without shouting.",
+        "fr": "Réponds avant que je ne tire ma lame: que fait un lumineux dans mon domaine? Si tu veux le Cristal de Matière, prouve que tu sais mener sans crier.",
+        "al": "Antworte, bevor ich meine Klinge ziehe: Was tut ein Lichtgeborener auf meinem Boden? Wenn du den Kristall der Materie willst, beweise, dass du ohne Schreien führen kannst.",
+        "ch": "在我拔剑之前回答我：一个光辉者跑到我的地盘来做什么？若想要物质水晶，就证明你懂得沉稳地指挥。",
+        "ar": "أجب قبل أن أستلّ نصلي: ماذا يفعل أحد أبناء النور في ساحتي؟ إن أردت بلورة المادة، فأثبت أنك تستطيع القيادة دون صراخ."
+      }
+    },
+    {
+      "id": "acid_river_clue",
+      "scene": "valerius_korr",
+      "speaker": "Valerius Korr",
+      "profileId": "valerius_korr",
+      "outputStem": "vo_valerius_korr_acid_river_clue",
+      "priority": 1,
+      "sourceRef": "VaelMoraDialogueCatalog:vaelmora.cena1.01",
+      "text": {
+        "br": "O ácido não é natural daqui. Olhe os pilares no meio do rio: as marcas de corrosão começam na altura do joelho. Esse lugar era seco.",
+        "pt": "O ácido não é natural daqui. Olha os pilares no meio do rio: as marcas de corrosão começam à altura do joelho. Este lugar era seco.",
+        "en": "This acid is not native here. Look at the pillars in the river: the corrosion marks begin at knee height. This place used to be dry.",
+        "fr": "Cet acide n'est pas naturel ici. Regardez les piliers dans la rivière: la corrosion commence à hauteur de genou. Cet endroit était sec autrefois.",
+        "al": "Diese Säure stammt nicht von hier. Schaut euch die Pfeiler im Fluss an: Die Ätzspuren beginnen erst auf Kniehöhe. Dieser Ort war einst trocken.",
+        "ch": "这里的酸液并非天然形成。看河中央的石柱，腐蚀痕迹从膝盖高度才开始。这里曾经是一片干地。",
+        "ar": "هذا الحمض ليس طبيعياً هنا. انظروا إلى الأعمدة وسط النهر: آثار التآكل تبدأ عند مستوى الركبة. لقد كان هذا المكان جافاً يوماً ما."
+      }
+    },
+    {
+      "id": "iron_discipline",
+      "scene": "valerius_korr",
+      "speaker": "Valerius Korr",
+      "profileId": "valerius_korr",
+      "outputStem": "vo_valerius_korr_iron_discipline",
+      "priority": 2,
+      "sourceRef": "MainStoryChroniclesSystem:anu_01_khar_dun",
+      "text": {
+        "br": "Todo guerreiro jovem acha que força é quebrar a pedra. Força verdadeira é ouvir o silêncio do aço e saber onde não bater.",
+        "pt": "Todo o guerreiro jovem julga que força é partir a pedra. A verdadeira força é ouvir o silêncio do aço e saber onde não golpear.",
+        "en": "Every young warrior believes strength means shattering stone. True strength is listening to the silence of steel and knowing where not to strike.",
+        "fr": "Tout jeune guerrier croit que la force consiste à briser la pierre. La vraie force est d'écouter le silence de l'acier et de savoir où ne pas frapper.",
+        "al": "Jeder junge Krieger glaubt, Stärke bedeute, Stein zu zertrümmern. Wahre Stärke hört auf die Stille des Stahls und weiß, wo man nicht zuschlägt.",
+        "ch": "每个年轻战士都以为力量就是击碎顽石。真正的力量是倾听钢铁的沉默，并懂得何处不该出手。",
+        "ar": "كل محارب شاب يظن أن القوة هي تحطيم الحجر. أما القوة الحقيقية فهي الإصغاء لصمت الفولاذ ومعرفة الموضع الذي لا ينبغي ضربه."
+      }
+    },
+    {
+      "id": "orbital_scan",
+      "scene": "syron",
+      "speaker": "SYRON",
+      "profileId": "syron",
+      "outputStem": "vo_syron_orbital_scan",
+      "priority": 1,
+      "sourceRef": "AnuAiGuideTutorialCatalog:orbital_briefing",
+      "text": {
+        "br": "Comandante, detectei uma anomalia orbital no setor norte. Mantenha o escudo estável e verifique o scanner antes do salto.",
+        "pt": "Comandante, detetei uma anomalia orbital no setor norte. Mantém o escudo estável e verifica o scanner antes do salto.",
+        "en": "Commander, I have detected an orbital anomaly in the northern sector. Keep the shields steady and review the scanner before jumping.",
+        "fr": "Commandant, j'ai détecté une anomalie orbitale dans le secteur nord. Maintenez les boucliers stables et consultez le scanner avant le saut.",
+        "al": "Kommandant, ich habe eine orbitale Anomalie im Nordsektor erkannt. Halte die Schilde stabil und prüfe den Scanner vor dem Sprung.",
+        "ch": "指挥官，我在北部星区检测到轨道异常。请保持护盾稳定，并在跃迁前查看扫描仪。",
+        "ar": "أيها القائد، رصدت شذوذاً مدارياً في القطاع الشمالي. حافظ على استقرار الدروع وراجع الماسح قبل القفز."
+      }
+    },
+    {
+      "id": "ring_resonance",
+      "scene": "syron",
+      "speaker": "SYRON",
+      "profileId": "syron",
+      "outputStem": "vo_syron_ring_resonance",
+      "priority": 1,
+      "sourceRef": "AnuAiGuideTutorialCatalog:ring_sync",
+      "text": {
+        "br": "Sincronia concluída. A frequência do Anel Dimensional agora responde ao Cristal da Matéria e revela as rotas seguras no mapa.",
+        "pt": "Sincronia concluída. A frequência do Anel Dimensional responde agora ao Cristal da Matéria e revela as rotas seguras no mapa.",
+        "en": "Synchronization complete. The Dimensional Ring frequency now resonates with the Crystal of Matter and reveals safe routes on your map.",
+        "fr": "Synchronisation terminée. La fréquence de l'Anneau Dimensionnel résonne désormais avec le Cristal de Matière et révèle les routes sûres sur la carte.",
+        "al": "Synchronisation abgeschlossen. Die Frequenz des Dimensionsrings schwingt nun mit dem Kristall der Materie und zeigt sichere Routen auf der Karte.",
+        "ch": "同步完成。次元之环的频率已与物质水晶共鸣，并在星图上标出安全航线。",
+        "ar": "اكتملت المزامنة. تردد الخاتم البُعدي يتناغم الآن مع بلورة المادة ويكشف المسارات الآمنة على خريطتك."
+      }
+    },
+    {
+      "id": "beacon_ready",
+      "scene": "syron",
+      "speaker": "SYRON",
+      "profileId": "syron",
+      "outputStem": "vo_syron_beacon_ready",
+      "priority": 2,
+      "sourceRef": "AnuAiGuideTutorialCatalog:beacon_ready",
+      "text": {
+        "br": "Farol de extração calibrado em Terra Nova. Quando a equipe concluir o objetivo, autorize o retorno imediato para a nave-mãe.",
+        "pt": "Farol de extração calibrado em Terra Nova. Quando a equipa concluir o objetivo, autoriza o regresso imediato à nave-mãe.",
+        "en": "Extraction beacon calibrated at Terra Nova. Once the squad completes the objective, authorize immediate return to the mothership.",
+        "fr": "Balise d'extraction calibrée sur Terra Nova. Dès que l'équipe accomplit l'objectif, autorisez le retour immédiat vers le vaisseau-mère.",
+        "al": "Evakuierungsbake auf Terra Nova kalibriert. Sobald das Team das Ziel erreicht, gib die sofortige Rückkehr zum Mutterschiff frei.",
+        "ch": "新地球的撤离信标已校准完毕。小队完成目标后，即可批准立即返回母舰。",
+        "ar": "تمت معايرة منارة الاستخراج في تيرا نوفا. ما إن ينجز الفريق المهمة حتى يمكنك التصريح بالعودة الفورية إلى السفينة الأم."
+      }
+    },
+    {
+      "id": "spiral_butterfly",
+      "scene": "narrator",
+      "speaker": "Narrador Cósmico",
+      "profileId": "narrator",
+      "outputStem": "vo_narrator_spiral_butterfly",
+      "priority": 1,
+      "sourceRef": "MainStoryChroniclesSystem:title_epigraph",
+      "text": {
+        "br": "Nas Crônicas de ANU, cada mundo ferido guarda uma escolha: fugir pelo atalho do medo ou atravessar a tempestade para salvar quem ainda respira.",
+        "pt": "Nas Crónicas de ANU, cada mundo ferido guarda uma escolha: fugir pelo atalho do medo ou atravessar a tempestade para salvar quem ainda respira.",
+        "en": "In the Chronicles of ANU, every wounded world holds a choice: flee down the shortcut of fear, or walk through the storm to save those who still breathe.",
+        "fr": "Dans les Chroniques d'ANU, chaque monde blessé porte un choix: fuir par le raccourci de la peur ou traverser la tempête pour sauver ceux qui respirent encore.",
+        "al": "In den Chroniken von ANU birgt jede verwundete Welt eine Wahl: den kurzen Weg der Angst fliehen oder durch den Sturm gehen, um die Lebenden zu retten.",
+        "ch": "在阿努编年史中，每一颗受伤的星球都蕴藏着抉择：沿着恐惧的捷径逃离，或穿越风暴拯救仍在呼吸的生命。",
+        "ar": "في حوليات آنو، يحمل كل عالم جريح خياراً واحداً: الهرب عبر طريق الخوف المختصر، أو عبور العاصفة لإنقاذ من لا يزال يتنفس."
+      }
+    },
+    {
+      "id": "gate_of_light",
+      "scene": "narrator",
+      "speaker": "Narrador Cósmico",
+      "profileId": "narrator",
+      "outputStem": "vo_narrator_gate_of_light",
+      "priority": 2,
+      "sourceRef": "VaelMoraDialogueCatalog:vaelmora.chegada_portao",
+      "text": {
+        "br": "Quando os três guardiões entregarem suas chaves, o arco de mármore voltará a cantar e o caminho até o coração de Vael-Mora se abrirá.",
+        "pt": "Quando os três guardiões entregarem as suas chaves, o arco de mármore voltará a cantar e o caminho até ao coração de Vael-Mora abrir-se-á.",
+        "en": "When the three guardians yield their keys, the marble arch shall sing once more, and the path to the heart of Vael-Mora will open.",
+        "fr": "Lorsque les trois gardiens céderont leurs clés, l'arche de marbre chantera à nouveau et le chemin vers le cœur de Vael-Mora s'ouvrira.",
+        "al": "Wenn die drei Wächter ihre Schlüssel übergeben, wird der Marmorbogen wieder singen und der Pfad ins Herz von Vael-Mora öffnet sich.",
+        "ch": "当三位守护者交出密钥，大理石拱门将再次鸣唱，通往瓦尔莫拉核心的道路也将开启。",
+        "ar": "عندما يسلّم الحراس الثلاثة مفاتيحهم، سيعود قوس الرخام إلى الغناء وسيُفتح الطريق نحو قلب فايل مورا."
+      }
+    },
+    {
+      "id": "fleet_alert",
+      "scene": "marshal",
+      "speaker": "Marechal da Frota",
+      "profileId": "marshal",
+      "outputStem": "vo_marshal_fleet_alert",
+      "priority": 1,
+      "sourceRef": "SpaceFleetSimulationRules:alert_vanguard",
+      "text": {
+        "br": "Todas as naves em alerta vermelho! A vanguarda de Malakor rompeu o perímetro externo. Formem muralha diante da nave-mãe.",
+        "pt": "Todas as naves em alerta vermelho! A vanguarda de Malakor rompeu o perímetro externo. Formem muralha diante da nave-mãe.",
+        "en": "All ships to red alert! Malakor's vanguard has breached the outer perimeter. Form a defensive wall ahead of the mothership.",
+        "fr": "Tous les vaisseaux en alerte rouge! L'avant-garde de Malakor a percé le périmètre extérieur. Formez un mur défensif devant le vaisseau-mère.",
+        "al": "Alle Schiffe auf Alarmstufe Rot! Malakors Vorhut hat den äußeren Ring durchbrochen. Bildet eine Verteidigungsmauer vor dem Mutterschiff.",
+        "ch": "所有舰艇进入红色警戒！马拉科的先锋已突破外围防线，在母舰前方筑起防壁。",
+        "ar": "إلى جميع السفن، حالة تأهب قصوى! اخترقت طليعة مالاكور المحيط الخارجي. شكّلوا جداراً دفاعياً أمام السفينة الأم."
+      }
+    },
+    {
+      "id": "extract_corridor",
+      "scene": "marshal",
+      "speaker": "Marechal da Frota",
+      "profileId": "marshal",
+      "outputStem": "vo_marshal_extract_corridor",
+      "priority": 2,
+      "sourceRef": "SpaceFleetSimulationRules:extract_vector",
+      "text": {
+        "br": "Corredor de acoplagem liberado e propulsores auxiliares em cem por cento. Tragam o esquadrão inteiro de volta para casa.",
+        "pt": "Corredor de acoplagem libertado e propulsores auxiliares a cem por cento. Tragam o esquadrão inteiro de volta a casa.",
+        "en": "Docking corridor cleared and auxiliary thrusters at full power. Bring the entire squad back home.",
+        "fr": "Couloir d'amarrage dégagé et propulseurs auxiliaires à pleine puissance. Ramenez toute l'escouade à la maison.",
+        "al": "Andockkorridor frei und Hilfstriebwerke auf voller Leistung. Bringt das gesamte Geschwader sicher nach Hause.",
+        "ch": "对接通道已清空，辅助推进器达到满功率。把整支小队安全带回家。",
+        "ar": "تم تأمين ممر الإرساء والدافعات المساعدة تعمل بكامل طاقتها. أعيدوا الفرقة بأكملها إلى الوطن."
+      }
+    },
+    {
+      "id": "accept_sword",
+      "scene": "hero_prince_anu",
+      "speaker": "Kael (Príncipe de ANU)",
+      "profileId": "hero_prince_anu",
+      "outputStem": "vo_hero_prince_anu_accept_sword",
+      "priority": 1,
+      "sourceRef": "MainStoryChroniclesSystem:protagonist_kael",
+      "text": {
+        "br": "Eu aceito o peso desta lâmina. Mesmo que o palácio tenha caído, o juramento de ANU continua vivo em quem se recusa a recuar.",
+        "pt": "Eu aceito o peso desta lâmina. Mesmo que o palácio tenha caído, o juramento de ANU continua vivo em quem se recusa a recuar.",
+        "en": "I accept the weight of this blade. Even if the palace has fallen, the oath of ANU lives on in everyone who refuses to yield.",
+        "fr": "J'accepte le poids de cette lame. Même si le palais est tombé, le serment d'ANU vit en chacun de ceux qui refusent de céder.",
+        "al": "Ich nehme die Last dieser Klinge an. Selbst wenn der Palast gefallen ist, lebt der Schwur von ANU in jedem weiter, der nicht weicht.",
+        "ch": "我接受这柄利刃的重量。即使宫殿已然陨落，阿努的誓言仍活在每一个不肯退缩的人心中。",
+        "ar": "أقبل ثقل هذا النصل. حتى لو سقط القصر، فإن عهد آنو سيبقى حياً في كل من يرفض التراجع."
+      }
+    },
+    {
+      "id": "lead_frontier",
+      "scene": "hero_prince_anu",
+      "speaker": "Kael (Príncipe de ANU)",
+      "profileId": "hero_prince_anu",
+      "outputStem": "vo_hero_prince_anu_lead_frontier",
+      "priority": 2,
+      "sourceRef": "MainStoryChroniclesSystem:protagonist_kael",
+      "text": {
+        "br": "Fiquem atrás da minha guarda quando a tempestade chegar. Nós vamos abrir passagem pela fronteira e reunir cada fragmento perdido.",
+        "pt": "Fiquem atrás da minha guarda quando a tempestade chegar. Vamos abrir passagem pela fronteira e reunir cada fragmento perdido.",
+        "en": "Stay behind my guard when the storm hits. We will carve a path through the frontier and gather every lost shard.",
+        "fr": "Restez derrière ma garde quand la tempête frappera. Nous ouvrirons la route sur la frontière et réunirons chaque fragment perdu.",
+        "al": "Bleibt hinter meiner Deckung, wenn der Sturm losbricht. Wir bahnen uns einen Weg durch das Grenzland und bergen jeden verlorenen Splitter.",
+        "ch": "风暴来袭时紧跟在我的防线后。我们将在边境杀出一条血路，找回每一枚遗失的碎片。",
+        "ar": "ابقوا خلف حمايتي حين تضرب العاصفة. سنشق طريقاً عبر الحدود ونجمع كل شظية مفقودة."
+      }
+    },
+    {
+      "id": "carry_light",
+      "scene": "hero_princess_anu",
+      "speaker": "Aelira (Princesa de ANU)",
+      "profileId": "hero_princess_anu",
+      "outputStem": "vo_hero_princess_anu_carry_light",
+      "priority": 1,
+      "sourceRef": "MainStoryChroniclesSystem:protagonist_aelira",
+      "text": {
+        "br": "Nossa luz não morreu entre as cinzas do palácio. Eu a levo comigo em cada planeta que ainda ousa resistir às trevas.",
+        "pt": "A nossa luz não morreu entre as cinzas do palácio. Levo-a comigo em cada planeta que ainda ousa resistir às trevas.",
+        "en": "Our light did not die among the ashes of the palace. I carry it with me to every world that still dares to stand against the dark.",
+        "fr": "Notre lumière n'est pas morte dans les cendres du palais. Je la porte avec moi vers chaque monde qui ose encore résister aux ténèbres.",
+        "al": "Unser Licht starb nicht in der Asche des Palastes. Ich trage es zu jeder Welt, die es noch wagt, der Dunkelheit zu trotzen.",
+        "ch": "我们的光芒并未熄灭在宫殿的灰烬之中。我将带着它去往每一颗仍敢反抗黑暗的星球。",
+        "ar": "لم يمت نورنا بين رماد القصر. سأحمله معي إلى كل عالم لا يزال يجرؤ على مقاومة الظلام."
+      }
+    },
+    {
+      "id": "protect_crew",
+      "scene": "hero_princess_anu",
+      "speaker": "Aelira (Princesa de ANU)",
+      "profileId": "hero_princess_anu",
+      "outputStem": "vo_hero_princess_anu_protect_crew",
+      "priority": 2,
+      "sourceRef": "MainStoryChroniclesSystem:protagonist_aelira",
+      "text": {
+        "br": "Ninguém fica para trás nesta expedição. Segurem firme minha formação e avançaremos juntos até o fim desta travessia.",
+        "pt": "Ninguém fica para trás nesta expedição. Mantenham firme a minha formação e avançaremos juntos até ao fim desta travessia.",
+        "en": "No one gets left behind on this expedition. Hold fast to my formation and we will press forward together to the very end.",
+        "fr": "Personne ne reste derrière dans cette expédition. Tenez ferme ma formation et nous avancerons ensemble jusqu'au bout de cette traversée.",
+        "al": "Niemand bleibt bei dieser Expedition zurück. Haltet meine Formation fest und wir dringen gemeinsam bis zum Ende vor.",
+        "ch": "这场远征不会丢下任何人。稳住我的阵型，我们并肩前进，直至旅程终点。",
+        "ar": "لن يُترك أحد خلفنا في هذه الحملة. تمسكوا بتشكيلتي وسنتقدم معاً حتى نهاية هذه الرحلة."
+      }
+    },
+    {
+      "id": "breach_order",
+      "scene": "hero_captain",
+      "speaker": "Kael (Capitão)",
+      "profileId": "hero_captain",
+      "outputStem": "vo_hero_captain_breach_order",
+      "priority": 1,
+      "sourceRef": "CrewDialogueAndBanterCatalog:captain_breach",
+      "text": {
+        "br": "Escudos à frente e foco no flanco direito! Assim que a brecha abrir, concentrem todo o fogo no núcleo do guardião.",
+        "pt": "Escudos à frente e foco no flanco direito! Assim que a brecha abrir, concentrem todo o fogo no núcleo do guardião.",
+        "en": "Shields forward and eyes on the right flank! The moment the breach opens, focus all fire on the guardian's core.",
+        "fr": "Boucliers en avant et cap sur le flanc droit! Dès que la brèche s'ouvre, concentrez tout le feu sur le noyau du gardien.",
+        "al": "Schilde nach vorn und Blick auf die rechte Flanke! Sobald die Lücke aufgeht, konzentriert alles Feuer auf den Kern des Wächters.",
+        "ch": "盾牌向前，盯紧右侧翼！缺口一开，所有火力集中打击守护者的核心。",
+        "ar": "الدروع إلى الأمام وراقبوا الجناح الأيمن! ما إن تنفتح الثغرة حتى نركز كل النيران على قلب الحارس."
+      }
+    },
+    {
+      "id": "hold_line",
+      "scene": "hero_captain",
+      "speaker": "Kael (Capitão)",
+      "profileId": "hero_captain",
+      "outputStem": "vo_hero_captain_hold_line",
+      "priority": 2,
+      "sourceRef": "CrewDialogueAndBanterCatalog:captain_hold",
+      "text": {
+        "br": "Mantenham a linha firme! Já atravessamos coisas piores nesta galáxia e não vai ser hoje que vamos ceder terreno.",
+        "pt": "Mantenham a linha firme! Já atravessámos coisas piores nesta galáxia e não é hoje que vamos ceder terreno.",
+        "en": "Hold the line steady! We have survived far worse in this galaxy, and today is not the day we give ground.",
+        "fr": "Tenez la ligne fermement! Nous avons survécu à bien pire dans cette galaxie, et ce n'est pas aujourd'hui que nous reculerons.",
+        "al": "Haltet die Linie fest! Wir haben in dieser Galaxie Schlimmeres überlebt, und heute geben wir keinen Schritt nach.",
+        "ch": "稳住防线！我们在这片星系里经历过更糟的危机，今天绝不会退让半步。",
+        "ar": "حافظوا على تماسك الصف! لقد نجونا من أهوال أكبر في هذه المجرة، ولن نتراجع عن أرضنا اليوم."
+      }
+    },
+    {
+      "id": "aether_barrier",
+      "scene": "hero_aria",
+      "speaker": "Aria (Bio-Maga)",
+      "profileId": "hero_aria",
+      "outputStem": "vo_hero_aria_aether_barrier",
+      "priority": 1,
+      "sourceRef": "CrewDialogueAndBanterCatalog:aria_barrier",
+      "text": {
+        "br": "Barreira de éter pronta! Entrem no círculo luminoso enquanto eu estabilizo a pressão espiritual e restauro suas energias.",
+        "pt": "Barreira de éter pronta! Entrem no círculo luminoso enquanto estabilizo a pressão espiritual e restauro as vossas energias.",
+        "en": "Aether barrier ready! Step inside the luminous circle while I stabilize the spiritual pressure and restore your strength.",
+        "fr": "Barrière d'éther prête! Entrez dans le cercle lumineux pendant que je stabilise la pression spirituelle et restaure vos forces.",
+        "al": "Ätherbarriere bereit! Tretet in den Lichtkreis, während ich den Energiedruck stabilisiere und eure Kräfte erneuere.",
+        "ch": "以太屏障已就绪！快进入光环之内，我来稳定灵压并恢复你们的体力。",
+        "ar": "حاجز الأثير جاهز! ادخلوا إلى الدائرة المضيئة بينما أثبّت الضغط الروحي وأستعيد قواكم."
+      }
+    },
+    {
+      "id": "bio_scan",
+      "scene": "hero_aria",
+      "speaker": "Aria (Bio-Maga)",
+      "profileId": "hero_aria",
+      "outputStem": "vo_hero_aria_bio_scan",
+      "priority": 2,
+      "sourceRef": "CrewDialogueAndBanterCatalog:aria_bioscan",
+      "text": {
+        "br": "Esses esporos respondem ao medo e à fúria. Respirem fundo, diminuam o ruído e o santuário revelará sua passagem.",
+        "pt": "Estes esporos respondem ao medo e à fúria. Respirem fundo, diminuam o ruído e o santuário revelará a sua passagem.",
+        "en": "These spores react to fear and fury. Breathe deeply, quiet your steps, and the sanctuary will reveal its passage.",
+        "fr": "Ces spores réagissent à la peur et à la fureur. Respirez profondément, apaisez vos pas, et le sanctuaire révélera son passage.",
+        "al": "Diese Sporen reagieren auf Angst und Zorn. Atmet tief durch, werdet still, und das Heiligtum wird seinen Pfad offenbaren.",
+        "ch": "这些孢子会对恐惧与愤怒做出反应。深呼吸，放轻脚步，圣殿自然会显现通道。",
+        "ar": "هذه الأبواغ تستجيب للخوف والغضب. تنفسوا بعمق واهدأوا، وسيكشف المعبد ممرّه أمامكم."
+      }
+    },
+    {
+      "id": "forge_welcome",
+      "scene": "merchant",
+      "speaker": "Gurim Korr",
+      "profileId": "merchant",
+      "outputStem": "vo_merchant_forge_welcome",
+      "priority": 1,
+      "sourceRef": "KoorDwarfShopTutorialCatalog:welcome",
+      "text": {
+        "br": "Bem-vindo à forja de Koor, viajante! Traga bom minério, escolha seu aço com calma e eu transformo sucata em arma digna de lenda.",
+        "pt": "Bem-vindo à forja de Koor, viajante! Traz bom minério, escolhe o teu aço com calma e eu transformo sucata em arma digna de lenda.",
+        "en": "Welcome to the forge of Koor, traveler! Bring good ore, pick your steel carefully, and I will turn scrap into a weapon worthy of legend.",
+        "fr": "Bienvenue à la forge de Koor, voyageur! Apporte du bon minerai, choisis ton acier avec soin, et je ferai de la ferraille une arme de légende.",
+        "al": "Willkommen in der Schmiede von Koor, Reisender! Bring gutes Erz, wähle deinen Stahl mit Bedacht, und ich mache aus Schrott eine legendäre Waffe.",
+        "ch": "欢迎来到库尔铁匠铺，旅人！带好优质矿石，仔细挑选你的钢材，我能把废铁打造成传说之兵。",
+        "ar": "أهلاً بك في حدادة كور أيها المسافر! أحضر معدناً طيباً واختر فولاذك بعناية، وسأحوّل الخردة إلى سلاح يليق بالأساطير."
+      }
+    },
+    {
+      "id": "rare_relays",
+      "scene": "merchant",
+      "speaker": "Gurim Korr",
+      "profileId": "merchant",
+      "outputStem": "vo_merchant_rare_relays",
+      "priority": 2,
+      "sourceRef": "KoorDwarfShopTutorialCatalog:rare_stock",
+      "text": {
+        "br": "Chegaram relés estelares e runas de ressonância fresquinhas da fronteira. Se cuidar bem da sua bolsa, leva desconto de amigo.",
+        "pt": "Chegaram relés estelares e runas de ressonância fresquinhas da fronteira. Se cuidares bem da tua bolsa, levas desconto de amigo.",
+        "en": "Fresh star relays and resonance runes just arrived from the frontier. Treat your pouch wisely and you will earn a friend's discount.",
+        "fr": "Des relais stellaires et des runes de résonance tout frais viennent d'arriver de la frontière. Gère bien ta bourse et tu auras un prix d'ami.",
+        "al": "Frische Sternrelais und Resonanzrunen sind gerade aus dem Grenzland eingetroffen. Wenn du klug haushältst, gibt es einen Freundschaftsrabatt.",
+        "ch": "边境刚运来全新的星辰中继器和共鸣符文。只要打理好你的行囊，老朋友少不了给你折扣。",
+        "ar": "وصلت للتو مرحّلات نجمية ورون رنين طازجة من الحدود. أحسن إدارة حقيبتك وستحصل على خصم الأصدقاء."
+      }
+    },
+    {
+      "id": "malakor_threat",
+      "scene": "enemy_boss",
+      "speaker": "Arquiteto Sombrio",
+      "profileId": "enemy_boss",
+      "outputStem": "vo_enemy_boss_malakor_threat",
+      "priority": 1,
+      "sourceRef": "MainStoryChroniclesSystem:malakor_taunt",
+      "text": {
+        "br": "Tolos portadores de cinza. Cada fragmento que vocês erguem apenas ilumina o caminho para a queda final do trono de ANU.",
+        "pt": "Tolos portadores de cinza. Cada fragmento que ergueis apenas ilumina o caminho para a queda final do trono de ANU.",
+        "en": "Foolish bearers of ash. Every shard you raise merely lights the way toward the final fall of the throne of ANU.",
+        "fr": "Porteurs de cendres insensés. Chaque fragment que vous brandissez éclaire seulement la route vers la chute finale du trône d'ANU.",
+        "al": "Törichte Träger der Asche. Jeder Splitter, den ihr erhebt, erhellt nur den Weg zum endgültigen Fall des Thrones von ANU.",
+        "ch": "愚蠢的灰烬持剑者。你们举起的每一枚碎片，都不过是在照亮阿努王座最终崩塌的道路。",
+        "ar": "أيها الحَمَقَة حاملو الرماد. كل شظية ترفعونها لا تفعل سوى إنارة الطريق نحو السقوط الأخير لعرش آنو."
+      }
+    },
+    {
+      "id": "abyss_awakens",
+      "scene": "enemy_boss",
+      "speaker": "Colosso do Abismo",
+      "profileId": "enemy_boss",
+      "outputStem": "vo_enemy_boss_abyss_awakens",
+      "priority": 1,
+      "sourceRef": "BossDialogueCatalog:abyss_colossus_intro",
+      "text": {
+        "br": "Séculos sob a névoa verde não me enfraqueceram. Aproxime-se do meu altar e sinta a maré ácida engolir sua esperança.",
+        "pt": "Séculos sob a névoa verde não me enfraqueceram. Aproxima-te do meu altar e sente a maré ácida engolir a tua esperança.",
+        "en": "Centuries beneath the green mist have not weakened me. Approach my altar and feel the acid tide swallow your hope.",
+        "fr": "Des siècles sous la brume verte ne m'ont pas affaibli. Approche de mon autel et sens la marée acide engloutir ton espoir.",
+        "al": "Jahrhunderte unter dem grünen Nebel haben mich nicht geschwächt. Tritt an meinen Altar und spüre, wie die Säureflut deine Hoffnung verschlingt.",
+        "ch": "在绿雾之下沉睡数百年并未令我虚弱。靠近我的祭坛，感受酸潮吞噬你们的希望吧。",
+        "ar": "قرونٌ تحت الضباب الأخضر لم تُضعفني. اقترب من مذبحي واشعر بموجة الحمض تبتلع أملك."
+      }
+    }
+  ]
+}

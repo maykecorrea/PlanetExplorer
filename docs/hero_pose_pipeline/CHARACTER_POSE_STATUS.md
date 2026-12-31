@@ -170,3 +170,119 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
   - **Teste MonsterEmbeddedWeaponCatalogTests:** os 2 monstros ficam sem arma do catálogo e com a arma embutida na mão, e as mãos certas são achadas. Controle: o paladino continua armado na mão.
   - **f1:** 37/37, com MonsterWeaponCatalogTests, MonsterWeaponClawTrailTests, MonsterEmbeddedWeaponTests e MonsterAuthoredIdleTests.
   - **Captura como na arena** (wrapper + AttachIfArmed): runs/f1/caps/armed_*.png, só a arma embutida, 0 armas do catálogo.
+
+## 2026-12-31 — Auditoria Automatizada Blender 4.0.2
+
+Auditoria estritamente **read-only** em todos os `.fbx` e `.fbx.meta` (zero arquivos binários alterados, zero vídeos gerados), reproduzível via:
+
+`python3 BlenderSource/Scripts/audit_authored_poses_and_fingers.py`
+
+### 1. Resumo — 35/35 `Idle_Authored_*.fbx` (`Game/Assets/Resources/Animations/Hero/`)
+
+- **Cobertura e formato:** `35/35` aprovados (`PASS`), todos `Kaydara FBX Binary` **v7400** (`1,498,556` a `2,144,108` bytes; total `50.91 MB`), `35/35` com `.fbx.meta` válido (`guid` de 32 hexadecimais lowercase, `firstFrame: 1`, `lastFrame: 204`, `loopTime: 1`, `takeName: Scene`).
+- **Esqueleto e escala raiz:** `35/35` com exatamente `1` `Armature` (`0` malhas embutidas), rotação raiz `[90.0, 0.0, 0.0]`, translação `[0.0, 0.0, 0.0]`, escala uniforme positiva (`0.0081..0.0100`) e determinante positivo. **`0` divergências de escala** entre os 34 modelos-base e seus respectivos `Idle_Authored_*.fbx` (e `arconte_eter` coincide com `Class_21_NucleoPrimordial.fbx` em `0.008569`).
+- **Contagem de ossos:** `34` clipes com `78` ossos (`78` `mixamorig:*`), incluindo **`arconte_eter`** (`1,504,028` bytes, `78` ossos, `789` fcurves, `RotD 3.62°`, `LocD 23.98 mm`, `seam 0.0000°`, `foot_drift 0.000 mm`, GUID `ef87fd644c6540938443f9c700b9e717`); **`hero_prince_anu`** com `110` ossos (`78` `mixamorig:*` + `32` extras, incluindo cadeias de dreads, `1,109` fcurves, `2,144,108` bytes).
+- **Animação real confirmada (não estática):** `35/35` com ação `Armature|Scene`, faixa `2..205` no import Blender 4.0.2 (`30 FPS`, duração `6.767 s`; deslocamento de índice +1 em relação a `1..204` no `.meta`), `789..1,109` fcurves e `78..110` ossos animados. Delta máximo de rotação em pose: **`2.94°..92.84°`**; deslocamento máximo de osso: **`22.57..85.18 mm`**; costura de loop (`seam`): `0.0000°` em 29/35 clipes e `0.0396°..0.0685°` em 6 clipes (`hibrida_draconica`, `lancador_orbital`, `luminar`, `psionico`, `quebradora_sistemas`, `tecela_neon`), com `seam_loc = 0.000 mm` em 35/35; deriva máxima de pés no Blender: `0.000..0.005 mm`.
+
+| ID | Bytes | Ver | Ossos | Frames (BL) | RotD (deg) | LocD (mm) | Seam (deg) | Escala | Pe Drift (mm) | Status |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `arcanista_plasma` | 1,504,668 | 7400 | 78 | 2..205 | 5.74 | 26.74 | 0.0000 | 0.0089 | 0.000 | PASS |
+| `arconte_eter` | 1,504,028 | 7400 | 78 | 2..205 | 3.62 | 23.98 | 0.0000 | 0.0086 | 0.000 | PASS |
+| `atirador_fotons` | 1,499,756 | 7400 | 78 | 2..205 | 3.57 | 26.14 | 0.0000 | 0.0089 | 0.001 | PASS |
+| `bio_alquimista` | 1,501,916 | 7400 | 78 | 2..205 | 3.01 | 25.84 | 0.0000 | 0.0084 | 0.001 | PASS |
+| `cavaleiro_vazio` | 1,505,932 | 7400 | 78 | 2..205 | 5.74 | 26.24 | 0.0000 | 0.0086 | 0.000 | PASS |
+| `cibermonge` | 1,501,516 | 7400 | 78 | 2..205 | 5.74 | 26.45 | 0.0000 | 0.0091 | 0.000 | PASS |
+| `corsario_estelar` | 1,516,844 | 7400 | 78 | 2..205 | 80.07 | 81.10 | 0.0000 | 0.0092 | 0.003 | PASS |
+| `cronomante_estelar` | 1,499,180 | 7400 | 78 | 2..205 | 3.47 | 23.01 | 0.0000 | 0.0086 | 0.000 | PASS |
+| `emissario` | 1,503,772 | 7400 | 78 | 2..205 | 2.96 | 23.64 | 0.0000 | 0.0085 | 0.000 | PASS |
+| `engenheiro_balistico` | 1,514,876 | 7400 | 78 | 2..205 | 80.07 | 83.18 | 0.0000 | 0.0095 | 0.000 | PASS |
+| `espectro_fase` | 1,502,588 | 7400 | 78 | 2..205 | 4.15 | 24.02 | 0.0000 | 0.0088 | 0.001 | PASS |
+| `gemea_celeste` | 1,513,372 | 7400 | 78 | 2..205 | 38.44 | 47.86 | 0.0000 | 0.0091 | 0.002 | PASS |
+| `gemeo_abissal` | 1,519,436 | 7400 | 78 | 2..205 | 86.44 | 85.18 | 0.0000 | 0.0093 | 0.005 | PASS |
+| `grao_arquiteto_lamina` | 1,506,092 | 7400 | 78 | 2..205 | 92.84 | 80.40 | 0.0000 | 0.0094 | 0.000 | PASS |
+| `hero_prince_anu` | 2,144,108 | 7400 | 110 | 2..205 | 78.65 | 59.82 | 0.0000 | 0.0100 | 0.001 | PASS |
+| `hero_princess_anu` | 1,510,876 | 7400 | 78 | 2..205 | 51.27 | 47.40 | 0.0000 | 0.0081 | 0.003 | PASS |
+| `hibrida_draconica` | 1,516,220 | 7400 | 78 | 2..205 | 70.47 | 66.89 | 0.0396 | 0.0090 | 0.000 | PASS |
+| `holografico` | 1,498,556 | 7400 | 78 | 2..205 | 4.02 | 28.02 | 0.0000 | 0.0091 | 0.001 | PASS |
+| `inquisidor_psionico` | 1,520,540 | 7400 | 78 | 2..205 | 54.44 | 54.85 | 0.0000 | 0.0094 | 0.004 | PASS |
+| `invocador_cosmico` | 1,500,508 | 7400 | 78 | 2..205 | 2.96 | 25.63 | 0.0000 | 0.0089 | 0.000 | PASS |
+| `lancador_orbital` | 1,500,988 | 7400 | 78 | 2..205 | 5.74 | 25.75 | 0.0560 | 0.0085 | 0.001 | PASS |
+| `luminar` | 1,508,780 | 7400 | 78 | 2..205 | 3.75 | 23.22 | 0.0396 | 0.0083 | 0.000 | PASS |
+| `mercenario_dimensional` | 1,523,244 | 7400 | 78 | 2..205 | 80.07 | 81.96 | 0.0000 | 0.0094 | 0.005 | PASS |
+| `nucleo_primordial` | 1,502,092 | 7400 | 78 | 2..205 | 4.81 | 24.50 | 0.0000 | 0.0086 | 0.000 | PASS |
+| `oraculo_quantico` | 1,504,012 | 7400 | 78 | 2..205 | 3.02 | 23.36 | 0.0000 | 0.0086 | 0.000 | PASS |
+| `paladina_solar` | 1,519,276 | 7400 | 78 | 2..205 | 80.07 | 81.09 | 0.0000 | 0.0093 | 0.000 | PASS |
+| `psionico` | 1,499,868 | 7400 | 78 | 2..205 | 2.94 | 25.28 | 0.0396 | 0.0086 | 0.000 | PASS |
+| `quebradora_sistemas` | 1,512,300 | 7400 | 78 | 2..205 | 76.87 | 81.91 | 0.0685 | 0.0096 | 0.002 | PASS |
+| `ronin_cristal` | 1,499,340 | 7400 | 78 | 2..205 | 5.74 | 22.57 | 0.0000 | 0.0087 | 0.000 | PASS |
+| `saqueador` | 1,501,388 | 7400 | 78 | 2..205 | 4.74 | 29.65 | 0.0000 | 0.0086 | 0.000 | PASS |
+| `sintetizador` | 1,505,836 | 7400 | 78 | 2..205 | 6.12 | 35.96 | 0.0000 | 0.0086 | 0.001 | PASS |
+| `sucateiro` | 1,503,452 | 7400 | 78 | 2..205 | 5.74 | 25.02 | 0.0000 | 0.0086 | 0.001 | PASS |
+| `tecela_neon` | 1,505,276 | 7400 | 78 | 2..205 | 4.28 | 37.87 | 0.0560 | 0.0088 | 0.001 | PASS |
+| `terraformador` | 1,503,676 | 7400 | 78 | 2..205 | 5.74 | 24.48 | 0.0000 | 0.0087 | 0.000 | PASS |
+| `vanguarda` | 1,503,500 | 7400 | 78 | 2..205 | 5.74 | 24.68 | 0.0000 | 0.0087 | 0.000 | PASS |
+
+### 2. Pesos de Dedo e Contenção das Juntas — 34 Modelos-Base (`Models/Characters/`)
+
+- **Integridade:** `34/34` modelos (`2` protagonistas + `10` lendários + `22` classes) em Binary FBX **v7400**, `1` `Armature` e `1` malha skinned (`10,161..31,912` vértices; `20,362..69,567` polígonos), todos com os `50` ossos de dedo presentes (`0` ausentes entre as `30` juntas `Thumb/Index/Middle/Ring/Pinky` `2/3/4` por modelo). Nota: `arconte_eter` reutiliza `Class_21_NucleoPrimordial.fbx`.
+- **Evolução real desde 2026-12-06:** os **2 protagonistas** agora possuem `30` vertex groups de dedo (`Hero_Male_Base.fbx`: `421` vértices, `R 15/15`, `L 14/15`; `Hero_Female_Base.fbx`: `1,012` vértices, `R 11/15`, `L 11/15`).
+- **Motivo pelo qual os pesos de dedo seguem REVERTIDOS nos demais 32 modelos (`10/10` lendários + `22/22` classes):**
+  - **`32/32`** têm **`0` vertex groups de dedo** (`FW = 0`; mão 100% rígida em `mixamorig:RightHand` `383..1,434` vértices e `mixamorig:LeftHand` `386..2,042` vértices).
+  - Nos `960` pontos de junta avaliados nesses 32 modelos (`480` por mão), apenas **`138/480` (28.8%)** na direita e **`129/480` (26.9%)** na esquerda ficam dentro da malha pelo teste da normal da superfície mais próxima — e **`123/480` (25.6%)** / **`124/480` (25.8%)** pela maioria de paridade de 5 raios (`267/960 = 27.8%` normal; `247/960 = 25.7%` ray parity).
+  - Distância média ao contorno da mão nos 32 modelos: `0.60..16.69 cm` (direita, média `2.30 cm`) e `0.51..17.04 cm` (esquerda, média `2.37 cm`). Maiores desvios: `quebradora_sistemas` (`0/15` em ambas as mãos, `16.69 / 17.04 cm`; centroide da malha `mixamorig:RightHand` fica deslocado do osso `RightHandIndex2` em repouso), `luminar` (`4/15` norm / `0/15` ray a `7.08 cm` R e `0/15` a `6.69 cm` L) e `gemea_celeste` (`2.86 / 4.74 cm`). Aplicar pesos sobre pivôs fora da malha reproduz os rasgos e esmagamentos documentados em 2026-12-06.
+
+Coluna `Dentro (n/r)`: `n` = teste de sinal pela normal mais próxima (equivalente ao `fw_align.py`), `r` = maioria de paridade por 5 raios (`BVHTree.ray_cast`).
+
+| ID | Grupo | Arquivo FBX | Escala | Verts Dedo (FW) | Verts Mao (R/L) | R Dentro (n/r) | R Dist Med/Max (cm) | L Dentro (n/r) | L Dist Med/Max (cm) |
+| :--- | :--- | :--- | ---: | ---: | ---: | :---: | :---: | :---: | :---: |
+| `hero_prince_anu` | Protagonista | `Hero_Male_Base.fbx` | 0.0100 | 421 | 113/127 | 15/15 (15/15) | 0.64 / 1.09 | 14/15 (14/15) | 0.49 / 1.20 |
+| `hero_princess_anu` | Protagonista | `Hero_Female_Base.fbx` | 0.0081 | 1012 | 270/301 | 11/15 (11/15) | 0.41 / 0.78 | 11/15 (11/15) | 0.37 / 0.85 |
+| `paladina_solar` | Lendário | `Legendary_01_AngelicaSolis.fbx` | 0.0093 | 0 | 809/707 | 7/15 (7/15) | 0.69 / 1.78 | 7/15 (7/15) | 0.66 / 1.57 |
+| `grao_arquiteto_lamina` | Lendário | `Legendary_02_ValeriusKorr.fbx` | 0.0094 | 0 | 407/407 | 8/15 (7/15) | 1.18 / 3.88 | 8/15 (7/15) | 1.18 / 3.88 |
+| `engenheiro_balistico` | Lendário | `Legendary_03_DanteFerros.fbx` | 0.0095 | 0 | 912/1239 | 7/15 (7/15) | 1.03 / 1.85 | 4/15 (3/15) | 1.47 / 3.19 |
+| `inquisidor_psionico` | Lendário | `Legendary_04_LucienVey.fbx` | 0.0094 | 0 | 417/645 | 9/15 (9/15) | 0.79 / 2.35 | 7/15 (7/15) | 0.54 / 1.19 |
+| `hibrida_draconica` | Lendário | `Legendary_05_NyraAstria.fbx` | 0.0090 | 0 | 1170/1397 | 5/15 (4/15) | 1.08 / 2.57 | 4/15 (3/15) | 1.40 / 3.37 |
+| `quebradora_sistemas` | Lendário | `Legendary_06_RheaVoss.fbx` | 0.0096 | 0 | 882/869 | 0/15 (0/15) | 16.69 / 20.68 | 0/15 (0/15) | 17.04 / 20.85 |
+| `mercenario_dimensional` | Lendário | `Legendary_07_KieranAshvale.fbx` | 0.0094 | 0 | 1434/2042 | 8/15 (6/15) | 1.35 / 2.59 | 0/15 (1/15) | 2.18 / 4.68 |
+| `gemea_celeste` | Lendário | `Legendary_08A_SeleneVaelor.fbx` | 0.0091 | 0 | 611/844 | 4/15 (0/15) | 2.86 / 5.15 | 3/15 (1/15) | 4.74 / 7.65 |
+| `gemeo_abissal` | Lendário | `Legendary_08B_NoxianVaelor.fbx` | 0.0093 | 0 | 600/975 | 3/15 (2/15) | 2.04 / 4.04 | 2/15 (2/15) | 2.07 / 4.50 |
+| `corsario_estelar` | Lendário | `Legendary_09_DarianLocke.fbx` | 0.0092 | 0 | 655/971 | 7/15 (6/15) | 0.87 / 2.30 | 3/15 (2/15) | 1.33 / 3.20 |
+| `sucateiro` | Classe | `Class_00_Sucateiro.fbx` | 0.0086 | 0 | 496/392 | 1/15 (1/15) | 2.70 / 5.30 | 1/15 (1/15) | 4.42 / 7.88 |
+| `bio_alquimista` | Classe | `Class_01_BioAlquimista.fbx` | 0.0084 | 0 | 759/755 | 2/15 (2/15) | 2.04 / 4.43 | 3/15 (3/15) | 1.28 / 3.24 |
+| `luminar` | Classe | `Class_02_Luminar.fbx` | 0.0083 | 0 | 383/386 | 4/15 (0/15) | 7.08 / 11.46 | 0/15 (0/15) | 6.69 / 10.70 |
+| `terraformador` | Classe | `Class_03_Terraformador.fbx` | 0.0087 | 0 | 663/683 | 6/15 (6/15) | 1.21 / 2.66 | 12/15 (12/15) | 0.91 / 2.19 |
+| `vanguarda` | Classe | `Class_04_Vanguarda.fbx` | 0.0087 | 0 | 954/916 | 7/15 (7/15) | 1.55 / 3.63 | 5/15 (5/15) | 1.57 / 3.48 |
+| `emissario` | Classe | `Class_05_Emissario.fbx` | 0.0085 | 0 | 499/504 | 3/15 (3/15) | 2.03 / 4.86 | 2/15 (2/15) | 1.90 / 4.09 |
+| `sintetizador` | Classe | `Class_06_Sintetizador.fbx` | 0.0086 | 0 | 681/644 | 1/15 (1/15) | 2.10 / 4.52 | 1/15 (1/15) | 1.86 / 3.60 |
+| `lancador_orbital` | Classe | `Class_07_LancadorOrbital.fbx` | 0.0085 | 0 | 547/563 | 2/15 (0/15) | 2.21 / 4.95 | 2/15 (2/15) | 2.67 / 5.69 |
+| `cibermonge` | Classe | `Class_08_Cibermonge.fbx` | 0.0091 | 0 | 807/800 | 9/15 (9/15) | 0.60 / 2.33 | 12/15 (12/15) | 0.78 / 2.51 |
+| `psionico` | Classe | `Class_09_Psionico.fbx` | 0.0086 | 0 | 624/680 | 6/15 (6/15) | 1.95 / 4.86 | 10/15 (10/15) | 0.51 / 1.72 |
+| `cronomante_estelar` | Classe | `Class_10_CronomanteEstelar.fbx` | 0.0086 | 0 | 704/751 | 2/15 (2/15) | 2.84 / 5.35 | 2/15 (2/15) | 2.73 / 5.26 |
+| `ronin_cristal` | Classe | `Class_11_RoninCristal.fbx` | 0.0087 | 0 | 598/597 | 1/15 (1/15) | 3.13 / 5.97 | 2/15 (2/15) | 2.04 / 4.22 |
+| `saqueador` | Classe | `Class_12_Saqueador.fbx` | 0.0086 | 0 | 970/593 | 0/15 (0/15) | 2.56 / 5.57 | 3/15 (3/15) | 1.48 / 3.78 |
+| `cavaleiro_vazio` | Classe | `Class_13_CavaleiroVazio.fbx` | 0.0086 | 0 | 561/595 | 2/15 (2/15) | 1.66 / 4.45 | 2/15 (2/15) | 1.60 / 4.36 |
+| `oraculo_quantico` | Classe | `Class_14_OraculoQuantico.fbx` | 0.0086 | 0 | 411/389 | 2/15 (2/15) | 3.11 / 5.65 | 3/15 (3/15) | 1.09 / 2.53 |
+| `arcanista_plasma` | Classe | `Class_15_ArcanistaPlasma.fbx` | 0.0089 | 0 | 649/633 | 7/15 (7/15) | 0.95 / 2.14 | 7/15 (7/15) | 0.93 / 2.38 |
+| `atirador_fotons` | Classe | `Class_16_AtiradorFotons.fbx` | 0.0089 | 0 | 424/552 | 2/15 (2/15) | 1.21 / 2.70 | 2/15 (2/15) | 2.40 / 4.63 |
+| `tecela_neon` | Classe | `Class_17_TecelaNeon.fbx` | 0.0088 | 0 | 721/866 | 0/15 (0/15) | 2.80 / 5.71 | 0/15 (0/15) | 2.51 / 5.09 |
+| `espectro_fase` | Classe | `Class_18_EspectroFase.fbx` | 0.0088 | 0 | 914/1160 | 10/15 (11/15) | 0.62 / 1.40 | 8/15 (8/15) | 0.77 / 3.10 |
+| `invocador_cosmico` | Classe | `Class_19_InvocadorCosmico.fbx` | 0.0089 | 0 | 565/537 | 2/15 (2/15) | 0.88 / 1.79 | 6/15 (6/15) | 3.09 / 7.21 |
+| `holografico` | Classe | `Class_20_Holografico.fbx` | 0.0091 | 0 | 661/684 | 6/15 (6/15) | 0.92 / 3.18 | 4/15 (4/15) | 0.97 / 2.64 |
+| `nucleo_primordial` | Classe | `Class_21_NucleoPrimordial.fbx` | 0.0086 | 0 | 432/439 | 5/15 (5/15) | 0.79 / 2.44 | 4/15 (4/15) | 1.11 / 2.81 |
+
+### 3. Matriz de Decisão — Pesos de Dedo (aprovação de arte / dono)
+
+| Opção | Escopo | Qualidade visual / risco | Impacto em avatares Unity e custo | Recomendação |
+| :--- | :--- | :--- | :--- | :--- |
+| **Opção A** — Manter rígido/revertido (padrão atual) | 32 modelos não-protagonistas mantêm `FW = 0` (`mixamorig:*Hand` rígido); protagonistas preservam seus pesos atuais | **Zero rasgo** e zero deformação nas mãos; pega validada por contato malha-da-mão x cabo; dedos não fecham dinamicamente nos 32 modelos | Nenhum; preserva todos os `.fbx.meta` e avatares Humanoid existentes | **Ativa até nova ordem** (segura para produção) |
+| **Opção B** — Refazer rig de repouso dos dedos + regerar avatares Humanoid | Mover ossos `2/3/4` e corrigir `roll` para o centro da malha (especialmente `quebradora_sistemas` e `luminar`), repintar pesos e reexportar com `FBX_SCALE_UNITS` | Único caminho para fechamento anatômico limpo dos dedos sem esmagar a luva; risco de regressão se `roll`/eixo de dobra não for calibrado | **Alto:** exige regenerar os **33** avatares Humanoid históricos (32 sem pesos + revisão opcional dos 4/15 pontos externos de `Hero_Female_Base`), rerodar `HeroAuthoredAvatarSync` e recapturar todo o elenco no Unity 6.7 | Recomendada **somente** se houver aprovação dedicada de arte + rodada Unity 6.7 |
+| **Opção C** — Pintura manual direcionada de pesos sem mover ossos de repouso | Weight paint manual por personagem mantendo o `rest pose` atual dos ossos | Evita mexer no eixo de dobra do avatar Humanoid, mas **não resolve** pivôs fora da malha (inviável em `quebradora_sistemas` `16.7 cm` e `luminar` `7.1 cm`; viável apenas em mãos próximas como `cibermonge`/`espectro_fase`/`paladina_solar`) | **Médio:** reexportação dos FBX editados preservando escala/hierarquia (`lossyScale` + `BakeMesh`) e validação visual caso a caso no Unity 6.7 | Parcial; útil apenas como piloto localizado em modelos com boa contenção |
+
+### 4. Pendências que Ainda Exigem Unity 6.7
+
+A auditoria acima cobre exclusivamente estrutura binária, hierarquia, curvas/deltas em espaço Blender e contenção geométrica em repouso. Os itens abaixo **não** podem ser verificados sem o Editor **Unity 6.7** e permanecem pendentes de validação na bancada Unity:
+
+- **`HeroAuthoredAvatarSync`** (`Game/Assets/Scripts/Editor/HeroAuthoredAvatarSync.cs`): confirmar sincronização de `humanDescription.skeleton` (`mixamorig:*` x escala `Armature`) para todos os `35` `Idle_Authored_*.fbx`, incluindo **`arconte_eter`** (`hipsY` após `SaveAndReimport`).
+- **Enquadramento `BakeMesh` / `SkinnedMeshRenderer`:** validar `smr.transform.lossyScale` e bounds de câmera após qualquer futura reexportação de modelo (evita regressão de câmera nas pernas observada no piloto `luminar`).
+- **Suítes EditMode no Unity 6.7:** executar `HeroAuthoredPoseTests` (incl. `HeroBaseModels_HaveAll30FingerBonesMappedInHumanoidAvatar`, `OfficialGenderIdleClip_IsHumanLoopWithFingerCurves`, `PureGenderIdle_SkipsProceduralLayer_AndKeepsPoseOfTheClip`), `CharacterIdlePersonalityTests` (incl. `EveryCatalogCharacter_HasPersonality_WithExistingLoopClip`, `AllCharacters_UseDistinctProfileIdles_WithHighClipVariety`) e checagens de pega/forma de arma (`AuthoredIdle_WeaponGripAndTip_MatchBlender`, `AuthoredIdle_WeaponShape_MatchBlender`).
+- **Capturas de palco (stage captures):** gerar e inspecionar visualmente frente/lado/close de mão para `arconte_eter`, protagonistas (`hero_prince_anu`, `hero_princess_anu`), os 10 lendários e as 22 classes no Unity 6.7 (com armas anexadas e auras ativas).
