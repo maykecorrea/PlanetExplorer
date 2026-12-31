@@ -251,7 +251,15 @@ namespace PlanetDiscover.Presentation
         private PlanetarySurfaceHabitatKind _currentSurfaceHabitat = PlanetarySurfaceHabitatKind.ColonyHeartland;
         private string _currentSurfaceHabitatName = string.Empty;
         private string _surfaceHabitatPlanetKey = string.Empty;
+        private PlanetBiome _surfaceHabitatBiome = PlanetBiome.Temperate;
         private readonly HashSet<PlanetarySurfaceHabitatKind> _discoveredSurfaceHabitats = new HashSet<PlanetarySurfaceHabitatKind>();
+        private static readonly Color GlacialFogBaseColor = new Color(0.58f, 0.78f, 0.94f, 1f);
+        private const float GlacialFogBaseDensity = 0.0022f;
+        private static readonly Color GlacialSkyBgColor = new Color(0.10f, 0.22f, 0.38f, 1f);
+        private static readonly Color GlacialAmbientSkyColor = new Color(0.56f, 0.78f, 0.96f, 1f);
+        private static readonly Color GlacialAmbientEquatorColor = new Color(0.36f, 0.56f, 0.72f, 1f);
+        private static readonly Color GlacialAmbientGroundColor = new Color(0.12f, 0.20f, 0.30f, 1f);
+        private const float TileGapOverlapFactor = 1.004f;
         private bool _hasBaseSurfaceFog;
         private Color _baseSurfaceFogColor;
         private float _baseSurfaceFogDensity;
@@ -605,7 +613,8 @@ namespace PlanetDiscover.Presentation
 
             if (grid != null)
             {
-                _activeWaterPreset = RealisticWaterSurfaceLibrary.PresetForBiome(grid.Biome);
+                _activeBiome = grid.Biome;
+                _activeWaterPreset = ResolveWaterPresetForBiome(grid.Biome);
                 _waterController?.SetColorPreset(_activeWaterPreset);
             }
             RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(Camera.main);
@@ -615,10 +624,9 @@ namespace PlanetDiscover.Presentation
             {
                 Camera.main.farClipPlane = EndlessHorizonVistaRules.MinFarClipMeters;
             }
-            if (!isWhitebox && !isChapter01Explore && grid != null
-                && session != null && session.CurrentMode == GameModeState.FarmAndExplore)
+            if (!isWhitebox && !isChapter01Explore && grid != null && grid.Biome == PlanetBiome.Glacial)
             {
-                UpdateSurfaceHabitatFeedback(session, grid, dt: 0f, snapFog: true);
+                ApplyGlacialAtmosphereAndFog();
             }
 
             if (isWhitebox || isChapter01Explore)
@@ -642,6 +650,10 @@ namespace PlanetDiscover.Presentation
             else
             {
                 EnsureExplorationHorizonAndOuterTerrain(session, grid);
+                if (grid != null && session != null && session.CurrentMode == GameModeState.FarmAndExplore)
+                {
+                    UpdateSurfaceHabitatFeedback(session, grid, dt: 0f, snapFog: true);
+                }
                 var needed = new HashSet<TileCoord>();
                 for (int dz = -ViewRadius; dz <= ViewRadius; dz++)
                 {
@@ -740,9 +752,10 @@ namespace PlanetDiscover.Presentation
                         if (kv.Value != null) kv.Value.SetActive(false);
                 }
 
-                bool isColonizedPlanet = session.ActivePlanet.PlanetId == "planet_terra_verde"
-                    || session.ActivePlanet.IsColonized
-                    || (session.PlanetConquest != null && session.PlanetConquest.IsPlanetConquered(session.ActivePlanet.PlanetId));
+                bool isColonizedPlanet = session.ActivePlanet != null
+                    && (PlanetDiscover.Core.Cosmos.TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(session.ActivePlanet.PlanetId)
+                        || session.ActivePlanet.IsColonized
+                        || (session.PlanetConquest != null && session.PlanetConquest.IsPlanetConquered(session.ActivePlanet.PlanetId)));
                 if (isColonySurface && isColonizedPlanet && session.Livestock?.Animals != null && session.Livestock.Animals.Count > 0)
                 {
                     for (int i = 0; i < session.Livestock.Animals.Count; i++)
@@ -821,7 +834,7 @@ namespace PlanetDiscover.Presentation
                     var mobProf = !c.IsPlayerTeam ? MonsterBattleCatalog.Get(c.MonsterProfileId) : null;
                     float visualScale = mobProf != null ? mobProf.VisualScale : (c.HasTailSpikeFlail ? 1.55f : 1.15f);
                     var tex = _art.GetUnitTexture(c.IsPlayerTeam, c.IsRangedArchetype ? JobType.BioMage : JobType.Vanguard, c.IsPlayerTeam ? null : "void_beetle");
-                    var go = SpawnModelOrBillboard($"Arena_{c.UnitId}", resPath, tex, worldPos, visualScale);
+                    var go = SpawnModelOrBillboard($"Arena_{c.UnitId}", resPath, tex, worldPos, visualScale, applyScaleTo3D: !c.IsPlayerTeam);
                     GroundCombatantModelToSurface(go, worldPos.y, isMonster: !c.IsPlayerTeam);
                     go.transform.rotation = Quaternion.Euler(0f, c.FacingYawDeg, 0f);
                     AttachArenaClickCollider(go, c.UnitId, c.IsPlayerTeam);
@@ -923,7 +936,7 @@ namespace PlanetDiscover.Presentation
                         }
                     }
 
-                    var go = SpawnModelOrBillboard($"Unit_{unit.UnitId}", resPath, tex, unitWorldPos, 1.15f);
+                    var go = SpawnModelOrBillboard($"Unit_{unit.UnitId}", resPath, tex, unitWorldPos, 1.15f, applyScaleTo3D: !unit.IsPlayerTeam);
                     _combatUnitPositions[unit.UnitId] = unitWorldPos;
 
                     if (unit.IsPlayerTeam)
@@ -1006,6 +1019,26 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static RealisticWaterPreset ResolveWaterPresetForBiome(PlanetBiome biome)
+        {
+            return biome == PlanetBiome.Glacial
+                ? RealisticWaterPreset.CrystallineAetherCyan
+                : RealisticWaterSurfaceLibrary.PresetForBiome(biome);
+        }
+
+        private static void ApplyGlacialAtmosphereAndFog()
+        {
+            if (Camera.main != null && Camera.main.clearFlags == CameraClearFlags.SolidColor)
+                Camera.main.backgroundColor = GlacialSkyBgColor;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = GlacialFogBaseColor;
+            RenderSettings.fogDensity = GlacialFogBaseDensity;
+            RenderSettings.ambientSkyColor = GlacialAmbientSkyColor;
+            RenderSettings.ambientEquatorColor = GlacialAmbientEquatorColor;
+            RenderSettings.ambientGroundColor = GlacialAmbientGroundColor;
+        }
+
         private static EndlessHorizonBiome ResolveHorizonBiome(PlanetBiome biome)
         {
             switch (biome)
@@ -1014,6 +1047,7 @@ namespace PlanetDiscover.Presentation
                 case PlanetBiome.Volcanic: return EndlessHorizonBiome.Phase3_FerrumIXVolcanicHorizon;
                 case PlanetBiome.Crystalline: return EndlessHorizonBiome.Phase5_MiragemMirrorHorizon;
                 case PlanetBiome.Arid: return EndlessHorizonBiome.Phase1_KharDunSteppe;
+                case PlanetBiome.Glacial: return EndlessHorizonBiome.DreamWorld_AstralHorizon;
                 default: return EndlessHorizonBiome.Phase2_VaelMoraEmeraldValley;
             }
         }
@@ -1054,6 +1088,7 @@ namespace PlanetDiscover.Presentation
                 string albedoTex = biome == PlanetBiome.Arid ? "Textures/PBR/ground_sand"
                                  : biome == PlanetBiome.Volcanic ? "Textures/PBR/mat_basalt_ore"
                                  : biome == PlanetBiome.Crystalline ? "Textures/PBR/ground_crystal"
+                                 : biome == PlanetBiome.Glacial ? "Textures/PBR/ground_snow"
                                  : "Textures/PBR/ground_grass";
                 string normalTex = albedoTex + "_normal";
 
@@ -1066,9 +1101,9 @@ namespace PlanetDiscover.Presentation
                     uvMetersPerTile: 16f,
                     albedoTexPath: albedoTex,
                     normalTexPath: normalTex,
-                    metallic: biome == PlanetBiome.Crystalline ? 0.14f : 0.04f,
-                    smoothness: biome == PlanetBiome.Crystalline ? 0.54f : 0.24f,
-                    tint: Color.white,
+                    metallic: biome == PlanetBiome.Crystalline ? 0.14f : (biome == PlanetBiome.Glacial ? 0.10f : 0.04f),
+                    smoothness: biome == PlanetBiome.Crystalline ? 0.54f : (biome == PlanetBiome.Glacial ? 0.58f : 0.24f),
+                    tint: biome == PlanetBiome.Glacial ? new Color(0.88f, 0.95f, 1.00f, 1f) : Color.white,
                     skipChunkPredicate: null,
                     chunksPerSide: 8,
                     quadsPerChunk: 24,
@@ -1118,28 +1153,42 @@ namespace PlanetDiscover.Presentation
             var habitat = PlanetSurfaceGenerator.ClassifySurfaceHabitat(tx, tz, seed, biome);
 
             if (cell.Ground == GroundType.Water)
-                return new Color(0.16f, 0.42f, 0.62f, 1f);
+                return biome == PlanetBiome.Glacial
+                    ? new Color(0.24f, 0.62f, 0.84f, 1f)
+                    : new Color(0.16f, 0.42f, 0.62f, 1f);
             if (cell.Ground == GroundType.LavaCrust)
                 return new Color(0.84f, 0.28f, 0.12f, 1f);
 
             switch (habitat)
             {
                 case PlanetarySurfaceHabitatKind.CrystalVeinRidge:
-                    return new Color(0.56f, 0.84f, 1.00f, 1f);
+                    return biome == PlanetBiome.Glacial
+                        ? new Color(0.62f, 0.92f, 1.00f, 1f)
+                        : new Color(0.56f, 0.84f, 1.00f, 1f);
                 case PlanetarySurfaceHabitatKind.AncientAnuRuins:
-                    return new Color(0.88f, 0.78f, 0.60f, 1f);
+                    return biome == PlanetBiome.Glacial
+                        ? new Color(0.76f, 0.84f, 0.94f, 1f)
+                        : new Color(0.88f, 0.78f, 0.60f, 1f);
                 case PlanetarySurfaceHabitatKind.ApexPredatorBasin:
                     return biome == PlanetBiome.Volcanic
                         ? new Color(0.58f, 0.30f, 0.24f, 1f)
-                        : new Color(0.76f, 0.58f, 0.46f, 1f);
+                        : biome == PlanetBiome.Glacial
+                            ? new Color(0.42f, 0.58f, 0.78f, 1f)
+                            : new Color(0.76f, 0.58f, 0.46f, 1f);
                 case PlanetarySurfaceHabitatKind.GeothermalOrTidalBasin:
                     return biome == PlanetBiome.Oceanic
                         ? new Color(0.46f, 0.78f, 0.76f, 1f)
-                        : new Color(0.60f, 0.52f, 0.46f, 1f);
+                        : biome == PlanetBiome.Glacial
+                            ? new Color(0.44f, 0.82f, 0.92f, 1f)
+                            : new Color(0.60f, 0.52f, 0.46f, 1f);
                 case PlanetarySurfaceHabitatKind.HorizonOverlook:
-                    return new Color(0.94f, 0.90f, 0.84f, 1f);
+                    return biome == PlanetBiome.Glacial
+                        ? new Color(0.90f, 0.96f, 1.00f, 1f)
+                        : new Color(0.94f, 0.90f, 0.84f, 1f);
                 default:
-                    return Color.white;
+                    return biome == PlanetBiome.Glacial
+                        ? new Color(0.88f, 0.95f, 1.00f, 1f)
+                        : Color.white;
             }
         }
 
@@ -1157,12 +1206,28 @@ namespace PlanetDiscover.Presentation
             switch (node)
             {
                 case ResourceNodeType.OreVein:
-                    primary = TnOreCrystalNodePath;
-                    fallback = "Models/Props/CrystalCluster";
+                    if (biome == PlanetBiome.Glacial)
+                    {
+                        primary = "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster";
+                        fallback = TnOreCrystalNodePath;
+                    }
+                    else
+                    {
+                        primary = TnOreCrystalNodePath;
+                        fallback = "Models/Props/CrystalCluster";
+                    }
                     break;
                 case ResourceNodeType.CrystalCluster:
-                    primary = "Models/Props/CrystalCluster";
-                    fallback = TnOreCrystalNodePath;
+                    if (biome == PlanetBiome.Glacial)
+                    {
+                        primary = "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster";
+                        fallback = "Models/Props/CrystalCluster";
+                    }
+                    else
+                    {
+                        primary = "Models/Props/CrystalCluster";
+                        fallback = TnOreCrystalNodePath;
+                    }
                     break;
                 case ResourceNodeType.WildHerb:
                     if (biome == PlanetBiome.Arid)
@@ -1180,6 +1245,11 @@ namespace PlanetDiscover.Presentation
                         primary = "Models/EnvironmentKit/Phase5/mv_flower_quartz_sun";
                         fallback = "Models/EnvironmentKit/Phase5/mv_grass_crystal_dune";
                     }
+                    else if (biome == PlanetBiome.Glacial)
+                    {
+                        primary = "Models/EnvironmentKit/Phase8/eg_flower_starlight_lotus";
+                        fallback = "Models/EnvironmentKit/Phase5/mv_grass_crystal_dune";
+                    }
                     else
                     {
                         primary = "Models/EnvironmentKit/Phase2/vm_fern_clump";
@@ -1187,8 +1257,16 @@ namespace PlanetDiscover.Presentation
                     }
                     break;
                 case ResourceNodeType.FallenMeteor:
-                    primary = "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster";
-                    fallback = "Models/Stage01Props/prop_basalt_boulder";
+                    if (biome == PlanetBiome.Glacial)
+                    {
+                        primary = "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster";
+                        fallback = "Models/Stage01Props/prop_basalt_boulder";
+                    }
+                    else
+                    {
+                        primary = "Models/EnvironmentKit/Phase3/fx_rock_slag_cluster";
+                        fallback = "Models/Stage01Props/prop_basalt_boulder";
+                    }
                     break;
                 default:
                     primary = $"Models/{node}";
@@ -1204,6 +1282,12 @@ namespace PlanetDiscover.Presentation
             {
                 int variant = Mathf.Abs(tx * 17 + tz * 31) % 3;
                 fallback = TnBoulderClusterPath;
+                if (biome == PlanetBiome.Glacial)
+                {
+                    if (variant == 1) return "Models/EnvironmentKit/Phase8/ice_aurora_obelisk_beacon";
+                    if (variant == 2) return TnBoulderClusterPath;
+                    return "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster";
+                }
                 if (variant == 1) return "Models/Stage01Props/prop_basalt_boulder";
                 if (variant == 2) return "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02";
                 return TnBoulderClusterPath;
@@ -1221,6 +1305,11 @@ namespace PlanetDiscover.Presentation
                         return "Models/Props/tree";
                     case PlanetBiome.Crystalline:
                         if (variant == 0 || variant == 1) return "Models/EnvironmentKit/Phase2/vm_tree_willow_glass";
+                        return "Models/EnvironmentKit/Phase5/mv_tree_glass_palm";
+                    case PlanetBiome.Glacial:
+                        fallback = "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster";
+                        if (variant == 0 || variant == 1) return "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster";
+                        if (variant == 2) return "Models/EnvironmentKit/Phase8/ice_aurora_obelisk_beacon";
                         return "Models/EnvironmentKit/Phase5/mv_tree_glass_palm";
                     case PlanetBiome.Volcanic:
                     case PlanetBiome.Arid:
@@ -1268,9 +1357,11 @@ namespace PlanetDiscover.Presentation
             string planetKey = session.ActivePlanet != null && !string.IsNullOrEmpty(session.ActivePlanet.PlanetId)
                 ? session.ActivePlanet.PlanetId
                 : $"seed_{grid.Seed}";
-            if (!string.Equals(_surfaceHabitatPlanetKey, planetKey, StringComparison.Ordinal))
+            if (!string.Equals(_surfaceHabitatPlanetKey, planetKey, StringComparison.Ordinal)
+                || _surfaceHabitatBiome != grid.Biome)
             {
                 _surfaceHabitatPlanetKey = planetKey;
+                _surfaceHabitatBiome = grid.Biome;
                 _discoveredSurfaceHabitats.Clear();
                 // Preserva o nucleo da colonia (-16..+16) sem disparar toast no spawn inicial.
                 _discoveredSurfaceHabitats.Add(PlanetarySurfaceHabitatKind.ColonyHeartland);
@@ -1286,8 +1377,17 @@ namespace PlanetDiscover.Presentation
                 }
                 _currentSurfaceHabitat = PlanetarySurfaceHabitatKind.ColonyHeartland;
                 _currentSurfaceHabitatName = string.Empty;
-                _baseSurfaceFogColor = RenderSettings.fogColor;
-                _baseSurfaceFogDensity = RenderSettings.fogDensity;
+                if (grid.Biome == PlanetBiome.Glacial)
+                {
+                    _baseSurfaceFogColor = GlacialFogBaseColor;
+                    _baseSurfaceFogDensity = GlacialFogBaseDensity;
+                    if (RenderSettings.fog) RenderSettings.fogMode = FogMode.ExponentialSquared;
+                }
+                else
+                {
+                    _baseSurfaceFogColor = RenderSettings.fogColor;
+                    _baseSurfaceFogDensity = RenderSettings.fogDensity;
+                }
                 _hasBaseSurfaceFog = true;
                 _targetSurfaceFogColor = _baseSurfaceFogColor;
                 _targetSurfaceFogDensity = _baseSurfaceFogDensity;
@@ -1295,8 +1395,17 @@ namespace PlanetDiscover.Presentation
             }
             else if (!_hasBaseSurfaceFog)
             {
-                _baseSurfaceFogColor = RenderSettings.fogColor;
-                _baseSurfaceFogDensity = RenderSettings.fogDensity;
+                if (grid.Biome == PlanetBiome.Glacial)
+                {
+                    _baseSurfaceFogColor = GlacialFogBaseColor;
+                    _baseSurfaceFogDensity = GlacialFogBaseDensity;
+                    if (RenderSettings.fog) RenderSettings.fogMode = FogMode.ExponentialSquared;
+                }
+                else
+                {
+                    _baseSurfaceFogColor = RenderSettings.fogColor;
+                    _baseSurfaceFogDensity = RenderSettings.fogDensity;
+                }
                 _hasBaseSurfaceFog = true;
             }
 
@@ -1361,31 +1470,41 @@ namespace PlanetDiscover.Presentation
             switch (habitat)
             {
                 case PlanetarySurfaceHabitatKind.CrystalVeinRidge:
-                    accent = new Color(0.46f, 0.72f, 0.88f, 1f);
+                    accent = biome == PlanetBiome.Glacial
+                        ? new Color(0.54f, 0.84f, 0.98f, 1f)
+                        : new Color(0.46f, 0.72f, 0.88f, 1f);
                     blend = 0.28f;
                     densityScale = 1.04f;
                     break;
                 case PlanetarySurfaceHabitatKind.AncientAnuRuins:
-                    accent = new Color(0.68f, 0.60f, 0.44f, 1f);
+                    accent = biome == PlanetBiome.Glacial
+                        ? new Color(0.62f, 0.76f, 0.92f, 1f)
+                        : new Color(0.68f, 0.60f, 0.44f, 1f);
                     blend = 0.30f;
                     densityScale = 1.08f;
                     break;
                 case PlanetarySurfaceHabitatKind.ApexPredatorBasin:
                     accent = biome == PlanetBiome.Volcanic
                         ? new Color(0.70f, 0.36f, 0.26f, 1f)
-                        : new Color(0.66f, 0.44f, 0.38f, 1f);
+                        : biome == PlanetBiome.Glacial
+                            ? new Color(0.36f, 0.54f, 0.78f, 1f)
+                            : new Color(0.66f, 0.44f, 0.38f, 1f);
                     blend = 0.34f;
                     densityScale = 1.12f;
                     break;
                 case PlanetarySurfaceHabitatKind.GeothermalOrTidalBasin:
                     accent = biome == PlanetBiome.Oceanic
                         ? new Color(0.36f, 0.68f, 0.74f, 1f)
-                        : new Color(0.74f, 0.50f, 0.36f, 1f);
+                        : biome == PlanetBiome.Glacial
+                            ? new Color(0.42f, 0.78f, 0.94f, 1f)
+                            : new Color(0.74f, 0.50f, 0.36f, 1f);
                     blend = 0.32f;
                     densityScale = 1.10f;
                     break;
                 case PlanetarySurfaceHabitatKind.HorizonOverlook:
-                    accent = new Color(0.70f, 0.76f, 0.88f, 1f);
+                    accent = biome == PlanetBiome.Glacial
+                        ? new Color(0.74f, 0.90f, 1.00f, 1f)
+                        : new Color(0.70f, 0.76f, 0.88f, 1f);
                     blend = 0.24f;
                     densityScale = 0.90f;
                     break;
@@ -1393,7 +1512,9 @@ namespace PlanetDiscover.Presentation
                 default:
                     accent = biome == PlanetBiome.Arid
                         ? new Color(0.74f, 0.62f, 0.46f, 1f)
-                        : new Color(0.56f, 0.68f, 0.64f, 1f);
+                        : biome == PlanetBiome.Glacial
+                            ? new Color(0.60f, 0.80f, 0.96f, 1f)
+                            : new Color(0.56f, 0.68f, 0.64f, 1f);
                     blend = 0.16f;
                     densityScale = 1.02f;
                     break;
@@ -1506,7 +1627,7 @@ namespace PlanetDiscover.Presentation
                 _liveHeroGender = GameSettingsManager.HeroGender;
                 _liveHeroProfileId = desiredProfileId;
                 _liveHeroModelPath = heroModelPath;
-                _liveHeroObject = SpawnModelOrBillboard("HeroPlayer", heroModelPath, tex, TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, hy), 1.15f);
+                _liveHeroObject = SpawnModelOrBillboard("HeroPlayer", heroModelPath, tex, TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, hy), 1.15f, applyScaleTo3D: false);
                 _dynamicObjects.Remove(_liveHeroObject); // Persiste durante Rebuild ao andar para nao reiniciar o PlayableGraph!
                 _liveHeroUnitId = hero.UnitId;
                 _liveHeroIs3D = _liveHeroObject.name.StartsWith("Blender_");
@@ -1566,7 +1687,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private GameObject SpawnModelOrBillboard(string objName, string resourceModelPath, Texture2D fallbackTex, Vector3 groundPos, float scale, string fallbackModelPath = null)
+        private GameObject SpawnModelOrBillboard(string objName, string resourceModelPath, Texture2D fallbackTex, Vector3 groundPos, float scale, string fallbackModelPath = null, bool applyScaleTo3D = true)
         {
             var blenderPrefab = Resources.Load<GameObject>(resourceModelPath)
                                 ?? Resources.Load<GameObject>(resourceModelPath.Replace("Models/", "Models/Buildings/"))
@@ -1584,9 +1705,12 @@ namespace PlanetDiscover.Presentation
                 Quaternion nativeRot = blenderPrefab.transform.localRotation;
                 var inst = Instantiate(blenderPrefab, groundPos, nativeRot, _entitiesRoot);
                 inst.name = "Blender_" + objName;
-                float worldScale = AAAVisualMaterialUpgrader.GetRecommendedWorldScale(objName, loadedPath);
-                if (!Mathf.Approximately(worldScale, 1.0f))
-                    inst.transform.localScale = Vector3.Scale(blenderPrefab.transform.localScale, Vector3.one * worldScale);
+                float recommendedScale = AAAVisualMaterialUpgrader.GetRecommendedWorldScale(objName, loadedPath);
+                float appliedScale = !Mathf.Approximately(recommendedScale, 1.0f)
+                    ? recommendedScale
+                    : (applyScaleTo3D && scale > 0.001f ? scale : 1.0f);
+                if (!Mathf.Approximately(appliedScale, 1.0f))
+                    inst.transform.localScale = Vector3.Scale(blenderPrefab.transform.localScale, Vector3.one * appliedScale);
 
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, loadedPath);
 
@@ -1659,9 +1783,12 @@ namespace PlanetDiscover.Presentation
         private Material[] GetTileSlotMaterials(GroundType ground, int subMeshCount)
         {
             int slots = Mathf.Max(1, subMeshCount);
+            bool isGlacialGround = _activeBiome == PlanetBiome.Glacial
+                                && ground != GroundType.Water
+                                && ground != GroundType.LavaCrust;
             string key = ground == GroundType.Water
                 ? $"Water_{_activeWaterPreset}_{slots}"
-                : $"{ground}_{slots}";
+                : (isGlacialGround ? $"Glacial_{ground}_{slots}" : $"{ground}_{slots}");
             if (_tileSlotMaterials.TryGetValue(key, out var cached) && cached != null && cached.Length == slots)
                 return cached;
 
@@ -1849,16 +1976,110 @@ namespace PlanetDiscover.Presentation
             return go;
         }
 
-        private void SpawnColonialBridge(WorldGrid3D grid, TileCoord origin, StructureOccupancy st, float cx, float cz, float originY)
+        private static bool TryGetCombinedRendererBounds(GameObject root, out Bounds total)
         {
-            var bridgePrefab = Resources.Load<GameObject>(TnBridgePath);
+            total = default;
+            if (root == null) return false;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (!hasBounds) { total = r.bounds; hasBounds = true; }
+                else total.Encapsulate(r.bounds);
+            }
+            return hasBounds;
+        }
+
+        private static void GroundObjectMinYToSurface(GameObject root, float targetMinY)
+        {
+            if (!TryGetCombinedRendererBounds(root, out Bounds total)) return;
+            float dy = targetMinY - total.min.y;
+            if (Mathf.Abs(dy) > 0.002f && Mathf.Abs(dy) < 12f)
+                root.transform.position += new Vector3(0f, dy, 0f);
+        }
+
+        private float ComputeBridgeDeckSurfaceY(WorldGrid3D grid, TileCoord origin, StructureOccupancy st, float fallbackOriginY, out bool spansWater)
+        {
+            spansWater = false;
+            if (grid == null || st == null) return fallbackOriginY;
+            int w = Mathf.Max(1, st.Width);
+            int h = Mathf.Max(1, st.Height);
+            float maxFootprintY = fallbackOriginY;
+            for (int dz = 0; dz < h; dz++)
+            {
+                for (int dx = 0; dx < w; dx++)
+                {
+                    int tx = origin.X + dx;
+                    int tz = origin.Z + dz;
+                    var cell = grid.PeekTile(tx, tz);
+                    if (cell.Ground == GroundType.Water)
+                        spansWater = true;
+                    float y = GetWorldSurfaceY(grid, tx, tz);
+                    if (y > maxFootprintY) maxFootprintY = y;
+                }
+            }
+            if (!spansWater) return maxFootprintY;
+
+            float maxBankY = HeightStep;
+            for (int dz = -1; dz <= h; dz++)
+            {
+                for (int dx = -1; dx <= w; dx++)
+                {
+                    if (dx >= 0 && dx < w && dz >= 0 && dz < h) continue;
+                    int tx = origin.X + dx;
+                    int tz = origin.Z + dz;
+                    var cell = grid.PeekTile(tx, tz);
+                    if (cell.Ground == GroundType.Water || cell.Ground == GroundType.LavaCrust) continue;
+                    float bankY = GetWorldSurfaceY(grid, tx, tz);
+                    if (bankY > maxBankY) maxBankY = bankY;
+                }
+            }
+            return Mathf.Max(maxFootprintY, maxBankY);
+        }
+
+        private GameObject SpawnColonialBridge(
+            WorldGrid3D grid,
+            TileCoord origin,
+            StructureOccupancy st,
+            float cx,
+            float cz,
+            float deckY,
+            bool spansWater,
+            string primaryPath,
+            string fallbackPath,
+            string objectName,
+            bool isAnuBridge)
+        {
+            string loadedPath = primaryPath;
+            var bridgePrefab = Resources.Load<GameObject>(primaryPath);
+            if (bridgePrefab == null && !string.IsNullOrEmpty(fallbackPath))
+            {
+                bridgePrefab = Resources.Load<GameObject>(fallbackPath);
+                if (bridgePrefab != null) loadedPath = fallbackPath;
+            }
+
+            float targetSpanX = TileGapOverlapFactor * TileScale * Mathf.Max(1, st.Width);
+            float targetSpanZ = TileGapOverlapFactor * TileScale * Mathf.Max(1, st.Height);
+            float sinkOffsetY = spansWater ? 0.04f : 0f;
+            Vector3 targetCenterWorld = TileToWorldPos(cx, cz, deckY);
+
             GameObject deck;
             if (bridgePrefab != null)
             {
-                deck = Instantiate(bridgePrefab, _entitiesRoot);
-                deck.name = $"Bridge_{origin.X}_{origin.Z}";
-                foreach (var col in deck.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
-                deck.transform.position = TileToWorldPos(cx, cz, originY);
+                deck = new GameObject(objectName);
+                deck.transform.SetParent(_entitiesRoot, false);
+                deck.transform.position = targetCenterWorld;
+                deck.transform.localRotation = Quaternion.identity;
+                deck.transform.localScale = Vector3.one;
+
+                var model = Instantiate(bridgePrefab, deck.transform, false);
+                model.name = "BridgeMesh";
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localScale = bridgePrefab.transform.localScale;
+                foreach (var col in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+
                 float yawDeg = 0f;
                 if (st.RotationQuarterTurns != 0)
                 {
@@ -1871,23 +2092,46 @@ namespace PlanetDiscover.Presentation
                     bool waterZ = grid.PeekTile(origin.X, origin.Z - 1).Ground == GroundType.Water
                                && grid.PeekTile(origin.X, origin.Z + 1).Ground == GroundType.Water;
                     if (waterX && !waterZ) yawDeg = 90f;
+                    else if (st.Height > st.Width) yawDeg = 90f;
                 }
-                deck.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f) * bridgePrefab.transform.localRotation;
-                bool rotatedQuarterOdd = (Mathf.RoundToInt(yawDeg / 90f) & 1) != 0;
-                float bridgeScaleX = Mathf.Max(1, rotatedQuarterOdd ? st.Height : st.Width);
-                float bridgeScaleZ = Mathf.Max(1, rotatedQuarterOdd ? st.Width : st.Height);
-                deck.transform.localScale = new Vector3(bridgeScaleX, 1f, bridgeScaleZ);
-                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(deck, TnBridgePath);
+                model.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f) * bridgePrefab.transform.localRotation;
+
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(model, loadedPath);
                 SanitizeRendererMaterials(deck);
+
+                if (TryGetCombinedRendererBounds(model, out Bounds rawBounds)
+                    && rawBounds.size.x > 0.01f
+                    && rawBounds.size.z > 0.01f)
+                {
+                    float sx = targetSpanX / rawBounds.size.x;
+                    float sz = targetSpanZ / rawBounds.size.z;
+                    float sy = Mathf.Clamp(Mathf.Min(sx, sz), 0.05f, 3.0f);
+                    deck.transform.localScale = new Vector3(sx, sy, sz);
+                }
+                else
+                {
+                    deck.transform.localScale = new Vector3(targetSpanX, 1f, targetSpanZ);
+                }
+
+                if (TryGetCombinedRendererBounds(deck, out Bounds alignedBounds))
+                {
+                    deck.transform.position += new Vector3(
+                        targetCenterWorld.x - alignedBounds.center.x,
+                        (deckY - sinkOffsetY) - alignedBounds.min.y,
+                        targetCenterWorld.z - alignedBounds.center.z);
+                }
             }
             else
             {
-                var mat = AAAVisualMaterialUpgrader.GetWoodenBridgePbrMaterial() ?? GetGroundMaterial(GroundType.Soil);
-                deck = CreateMeshObject($"Bridge_{origin.X}_{origin.Z}", GetProceduralUnitBoxMesh(), _entitiesRoot, mat);
-                deck.transform.position = TileToWorldPos(cx, cz, originY + 0.01f);
-                deck.transform.localScale = new Vector3(1.004f * TileScale * Mathf.Max(1, st.Width), 0.14f, 1.004f * TileScale * Mathf.Max(1, st.Height));
+                var mat = isAnuBridge
+                    ? (GetGroundMaterial(GroundType.CrystalFloor) ?? CreateTacticalObsidianMat("anu_bridge_deck", new Color(0.24f, 0.34f, 0.48f, 1f), 0.45f, 0.55f))
+                    : (AAAVisualMaterialUpgrader.GetWoodenBridgePbrMaterial() ?? GetGroundMaterial(GroundType.Soil));
+                deck = CreateMeshObject(objectName, GetProceduralUnitBoxMesh(), _entitiesRoot, mat);
+                deck.transform.position = TileToWorldPos(cx, cz, deckY - sinkOffsetY + 0.01f);
+                deck.transform.localScale = new Vector3(targetSpanX, 0.14f, targetSpanZ);
             }
             _dynamicObjects.Add(deck);
+            return deck;
         }
 
         private void SanitizeRendererMaterials(GameObject root)
@@ -1916,26 +2160,17 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static void ClampHorizontalBounds(GameObject root, float maxHorizontalMeters)
+        private static bool ClampHorizontalBounds(GameObject root, float maxHorizontalMeters)
         {
-            if (root == null) return;
-            var renderers = root.GetComponentsInChildren<Renderer>(true);
-            bool hasBounds = false;
-            Bounds total = default;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                var r = renderers[i];
-                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
-                if (!hasBounds) { total = r.bounds; hasBounds = true; }
-                else total.Encapsulate(r.bounds);
-            }
-            if (!hasBounds) return;
+            if (!TryGetCombinedRendererBounds(root, out Bounds total)) return false;
             float horiz = Mathf.Max(total.size.x, total.size.z);
             if (horiz > maxHorizontalMeters && horiz > 0.01f)
             {
                 float ratio = maxHorizontalMeters / horiz;
                 root.transform.localScale *= ratio;
+                return true;
             }
+            return false;
         }
 
         private void SpawnGridStructure(GameSession session, WorldGrid3D grid, StructureOccupancy structure, TileCoord origin)
@@ -1945,9 +2180,29 @@ namespace PlanetDiscover.Presentation
             float cz = origin.Z + (structure.Height - 1) * 0.5f;
             float originY = GetWorldSurfaceY(grid, origin.X, origin.Z);
 
-            if (structure.BuildingId == "bridge")
+            bool isLegacyBridge = string.Equals(structure.BuildingId, "bridge", StringComparison.OrdinalIgnoreCase);
+            bool isAnuBridge = string.Equals(structure.BuildingId, "anu_bridge", StringComparison.OrdinalIgnoreCase);
+            if (isLegacyBridge || isAnuBridge)
             {
-                SpawnColonialBridge(grid, origin, structure, cx, cz, originY);
+                float deckY = ComputeBridgeDeckSurfaceY(grid, origin, structure, originY, out bool spansWater);
+                string primaryPath = TnBridgePath;
+                string fallbackPath = null;
+                if (isAnuBridge && BaseBuildingCatalog.TryGet(structure.BuildingId, out var bridgeDef) && !string.IsNullOrEmpty(bridgeDef.ModelResourcePath))
+                {
+                    primaryPath = bridgeDef.ModelResourcePath;
+                    fallbackPath = TnBridgePath;
+                }
+                string bridgeName = isAnuBridge ? $"Bridge_Anu_{origin.X}_{origin.Z}" : $"Bridge_{origin.X}_{origin.Z}";
+                var bridgeObj = SpawnColonialBridge(grid, origin, structure, cx, cz, deckY, spansWater, primaryPath, fallbackPath, bridgeName, isAnuBridge);
+                if (isAnuBridge && bridgeObj != null)
+                {
+                    if (ClampHorizontalBounds(bridgeObj, 23.5f))
+                        GroundObjectMinYToSurface(bridgeObj, deckY - (spansWater ? 0.04f : 0f));
+                    var interactable = bridgeObj.GetComponent<TerraNovaBuildingInteractable>()
+                                       ?? bridgeObj.AddComponent<TerraNovaBuildingInteractable>();
+                    interactable.BuildingId = structure.BuildingId;
+                    interactable.SearchRadiusMeters = 3.2f;
+                }
                 return;
             }
 
@@ -1970,21 +2225,22 @@ namespace PlanetDiscover.Presentation
             if (spawned != null && isInteractiveBuilding)
             {
                 SanitizeRendererMaterials(spawned);
-                ClampHorizontalBounds(spawned, 23.5f);
+                if (ClampHorizontalBounds(spawned, 23.5f))
+                    GroundObjectMinYToSurface(spawned, structWorldPos.y);
                 var interactable = spawned.GetComponent<TerraNovaBuildingInteractable>()
                                    ?? spawned.AddComponent<TerraNovaBuildingInteractable>();
                 interactable.BuildingId = structure.BuildingId;
                 interactable.SearchRadiusMeters = 3.2f;
             }
-            if (structure.BuildingId == "hangar_building" && spawned != null && _hangarController != null)
+            if (string.Equals(structure.BuildingId, "hangar_building", StringComparison.OrdinalIgnoreCase) && spawned != null && _hangarController != null)
             {
                 _hangarController.BindHangarInstance(spawned, structWorldPos);
             }
-            else if (structure.BuildingId == "base_hub" && spawned != null && _mothershipController != null)
+            else if (string.Equals(structure.BuildingId, "base_hub", StringComparison.OrdinalIgnoreCase) && spawned != null && _mothershipController != null)
             {
                 _mothershipController.BindBaseHubInstance(spawned, TileToWorldPos(cx, cz, originY));
             }
-            else if (structure.BuildingId == "planetary_mine" && spawned != null && _mothershipController != null)
+            else if (string.Equals(structure.BuildingId, "planetary_mine", StringComparison.OrdinalIgnoreCase) && spawned != null && _mothershipController != null)
             {
                 var mineMotion = spawned.GetComponent<BaseBuildingMotionAndPileController>();
                 if (mineMotion != null)
@@ -2018,7 +2274,7 @@ namespace PlanetDiscover.Presentation
             var boxCol = pickGo.GetComponent<BoxCollider>();
             if (boxCol != null)
             {
-                boxCol.size = new Vector3(1.004f * TileScale, h, 1.004f * TileScale);
+                boxCol.size = new Vector3(TileGapOverlapFactor * TileScale, h, TileGapOverlapFactor * TileScale);
                 boxCol.center = new Vector3(0f, h * 0.5f, 0f);
             }
         }
@@ -2060,8 +2316,8 @@ namespace PlanetDiscover.Presentation
                 block.transform.position = TileToWorldPos(coord.X, coord.Z, h * 0.5f);
                 if (boxCol != null) boxCol.center = Vector3.zero;
             }
-            // 1.004f elimina 100% as frestas pretas entre tiles, criando terreno AAA contínuo e sem emendas!
-            block.transform.localScale = new Vector3(1.004f * TileScale, h, 1.004f * TileScale);
+            // TileGapOverlapFactor elimina frestas pretas entre tiles, criando terreno AAA contínuo e sem emendas!
+            block.transform.localScale = new Vector3(TileGapOverlapFactor * TileScale, h, TileGapOverlapFactor * TileScale);
 
             var mr = block.GetComponent<MeshRenderer>();
             mr.enabled = true;
@@ -2078,6 +2334,7 @@ namespace PlanetDiscover.Presentation
             mr.SetPropertyBlock(_tileUvMpb);
         }
 
+        private PlanetBiome _activeBiome = PlanetBiome.Temperate;
         private RealisticWaterPreset _activeWaterPreset = RealisticWaterPreset.RiverCrystalBlue;
 
         private Material GetGroundMaterial(GroundType ground)
@@ -2095,6 +2352,73 @@ namespace PlanetDiscover.Presentation
                 }
                 _groundMaterials[waterKey] = unifiedWater;
                 return unifiedWater;
+            }
+
+            if (_activeBiome == PlanetBiome.Glacial && ground != GroundType.LavaCrust)
+            {
+                string glacialKey = $"Glacial_{ground}";
+                if (_groundMaterials.TryGetValue(glacialKey, out var cachedGlacial) && cachedGlacial != null)
+                    return cachedGlacial;
+
+                string albedoPath = "Textures/PBR/ground_snow";
+                Color tint = new Color(0.88f, 0.94f, 1.00f, 1f);
+                float smoothness = 0.38f;
+                float metallic = 0.04f;
+                bool emitCrystal = false;
+                switch (ground)
+                {
+                    case GroundType.IrrigatedSoil:
+                        albedoPath = "Textures/PBR/ground_ice";
+                        tint = new Color(0.76f, 0.90f, 1.00f, 1f);
+                        smoothness = 0.62f;
+                        metallic = 0.08f;
+                        break;
+                    case GroundType.Sand:
+                        albedoPath = "Textures/PBR/ground_snow";
+                        tint = new Color(0.80f, 0.91f, 0.99f, 1f);
+                        smoothness = 0.48f;
+                        metallic = 0.06f;
+                        break;
+                    case GroundType.Stone:
+                        albedoPath = "Textures/PBR/ground_ice";
+                        tint = new Color(0.62f, 0.78f, 0.92f, 1f);
+                        smoothness = 0.62f;
+                        metallic = 0.08f;
+                        break;
+                    case GroundType.CrystalFloor:
+                        albedoPath = "Textures/PBR/ground_ice";
+                        tint = new Color(0.66f, 0.92f, 1.00f, 1f);
+                        smoothness = 0.78f;
+                        metallic = 0.16f;
+                        emitCrystal = true;
+                        break;
+                }
+
+                var glacialMat = new Material(_baseLitTemplate);
+                var albedo = Resources.Load<Texture2D>(albedoPath) ?? _art.GetGroundTexture(ground);
+                if (albedo != null && glacialMat.HasProperty("_BaseMap"))
+                    glacialMat.SetTexture("_BaseMap", albedo);
+                var normal = Resources.Load<Texture2D>(albedoPath + "_normal");
+                if (normal != null && glacialMat.HasProperty("_BumpMap"))
+                {
+                    glacialMat.SetTexture("_BumpMap", normal);
+                    if (glacialMat.HasProperty("_BumpScale")) glacialMat.SetFloat("_BumpScale", 0.85f);
+                    glacialMat.EnableKeyword("_NORMALMAP");
+                }
+                if (glacialMat.HasProperty("_BaseColor")) glacialMat.SetColor("_BaseColor", tint);
+                else glacialMat.color = tint;
+                if (glacialMat.HasProperty("_Metallic")) glacialMat.SetFloat("_Metallic", metallic);
+                if (glacialMat.HasProperty("_Smoothness")) glacialMat.SetFloat("_Smoothness", smoothness);
+                if (emitCrystal)
+                {
+                    glacialMat.EnableKeyword("_EMISSION");
+                    if (glacialMat.HasProperty("_EmissionColor"))
+                        glacialMat.SetColor("_EmissionColor", new Color(0.06f, 0.24f, 0.36f));
+                }
+                glacialMat.enableInstancing = true;
+                _ownedGroundMaterials.Add(glacialMat);
+                _groundMaterials[glacialKey] = glacialMat;
+                return glacialMat;
             }
 
             string key = ground.ToString();
@@ -2501,19 +2825,25 @@ namespace PlanetDiscover.Presentation
             _waterController?.ResetZones();
             if (grid != null)
             {
-                _activeWaterPreset = RealisticWaterSurfaceLibrary.PresetForBiome(grid.Biome);
+                _activeBiome = grid.Biome;
+                _activeWaterPreset = ResolveWaterPresetForBiome(grid.Biome);
                 _waterController?.SetColorPreset(_activeWaterPreset);
             }
             RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(Camera.main);
             if (terrainMap.IsWhiteboxSandbox)
                 EnsureWhiteboxMaterials();
 
+            bool isGlacialArena = _activeBiome == PlanetBiome.Glacial;
             var plateauMat = terrainMap.IsWhiteboxSandbox
                 ? _whiteboxCubeMat
-                : CreateTacticalObsidianMat("arena_plateau_obsidian", new Color(0.08f, 0.11f, 0.16f, 0.96f), 0.55f, 0.45f);
+                : isGlacialArena
+                    ? CreateTacticalObsidianMat("arena_plateau_glacial", new Color(0.16f, 0.30f, 0.44f, 0.96f), 0.32f, 0.62f)
+                    : CreateTacticalObsidianMat("arena_plateau_obsidian", new Color(0.08f, 0.11f, 0.16f, 0.96f), 0.55f, 0.45f);
             var rampMat = terrainMap.IsWhiteboxSandbox
                 ? _whiteboxRampMat
-                : CreateTacticalObsidianMat("arena_ramp_obsidian", new Color(0.12f, 0.17f, 0.24f, 0.94f), 0.50f, 0.42f);
+                : isGlacialArena
+                    ? CreateTacticalObsidianMat("arena_ramp_glacial", new Color(0.22f, 0.40f, 0.56f, 0.94f), 0.28f, 0.58f)
+                    : CreateTacticalObsidianMat("arena_ramp_obsidian", new Color(0.12f, 0.17f, 0.24f, 0.94f), 0.50f, 0.42f);
             Material waterMat = null;
             var pitMat = GetHighlightMaterial("arena_pit", terrainMap.IsWhiteboxSandbox
                 ? new Color(0.45f, 0.48f, 0.56f, 0.88f)

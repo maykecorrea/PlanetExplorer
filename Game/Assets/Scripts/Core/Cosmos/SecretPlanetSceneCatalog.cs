@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.Cosmos
@@ -11,7 +12,8 @@ namespace PlanetDiscover.Core.Cosmos
         VolcanicCaldera = 1,
         DraconicCitadel = 2,
         EtherForge = 3,
-        CelestialThrone = 4
+        CelestialThrone = 4,
+        GlacialSanctum = 5
     }
 
     public readonly struct SecretPlanetRgb
@@ -79,6 +81,9 @@ namespace PlanetDiscover.Core.Cosmos
         public string SubtitleEn = "";
         public string LocationLabelPt = "";
         public SecretPlanetAtmosphereKind Atmosphere;
+        public PlanetBiome Biome = PlanetBiome.Crystalline;
+        public SquadBiomeHazardKind Hazard = SquadBiomeHazardKind.None;
+        public int RequiredMinLevel = 1;
         public int PlanetTier = 3;
         public bool SupportsPlanetaryConquestRts;
         public bool UsesSharedAetherExteriorInteriorTextures;
@@ -172,11 +177,12 @@ namespace PlanetDiscover.Core.Cosmos
     }
 
     /// <summary>
-    /// Catálogo puro C# das 5 cenas <c>.unity</c> dedicadas de Planetas Secretos:
+    /// Catálogo puro C# das 6 cenas <c>.unity</c> dedicadas de Planetas Secretos:
     /// <list type="bullet">
     /// <item><c>planet_secret_aether</c> -> <c>Scene_Secret_SantuarioEter</c></item>
     /// <item><c>cosmos_planet_14</c> -> <c>Scene_Secret_OrbeObsidiana</c></item>
     /// <item><c>cosmos_planet_17</c> -> <c>Scene_Secret_NebulaDraconis</c></item>
+    /// <item><c>cosmos_planet_18</c> -> <c>Scene_Secret_TalassaGelada</c></item>
     /// <item><c>cosmos_planet_19</c> -> <c>Scene_Secret_ForjaEter</c></item>
     /// <item><c>cosmos_planet_25</c> -> <c>Scene_Secret_TronoEstrelas</c></item>
     /// </list>
@@ -184,17 +190,19 @@ namespace PlanetDiscover.Core.Cosmos
     /// </summary>
     public static class SecretPlanetSceneCatalog
     {
-        public const int SecretPlanetCount = 5;
+        public const int SecretPlanetCount = 6;
 
         public const string SanctuaryPlanetId = SecretPlanetBiomeRegistry.SecretPlanetId;
         public const string ObsidianOrbPlanetId = "cosmos_planet_14";
         public const string NebulaDraconisPlanetId = "cosmos_planet_17";
+        public const string TalassaGeladaPlanetId = "cosmos_planet_18";
         public const string EtherForgePlanetId = "cosmos_planet_19";
         public const string ThroneOfStarsPlanetId = "cosmos_planet_25";
 
         public const string SanctuarySceneName = "Scene_Secret_SantuarioEter";
         public const string ObsidianOrbSceneName = "Scene_Secret_OrbeObsidiana";
         public const string NebulaDraconisSceneName = "Scene_Secret_NebulaDraconis";
+        public const string TalassaGeladaSceneName = "Scene_Secret_TalassaGelada";
         public const string EtherForgeSceneName = "Scene_Secret_ForjaEter";
         public const string ThroneOfStarsSceneName = "Scene_Secret_TronoEstrelas";
 
@@ -242,7 +250,7 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
-        /// Amostrador determinístico puro C# de relevo para as 5 cenas secretas.
+        /// Amostrador determinístico puro C# de relevo para as 6 cenas secretas.
         /// Mantém platôs nivelados nos pontos de spawn, altar, guardião e portais.
         /// </summary>
         public static float SampleFloorY(SecretPlanetSceneSpec spec, float x, float z)
@@ -280,6 +288,12 @@ namespace PlanetDiscover.Core.Cosmos
                     baseUndulation = (float)(Math.Sin(x * 0.045) * Math.Cos(z * 0.045)) * 0.72f + warp * 0.52f;
                     if (r > 48f) baseUndulation += (float)Math.Sin((r - 48f) * 0.05) * 2.4f;
                     if (r > rimStart) baseUndulation -= (r - rimStart) * 0.22f;
+                    break;
+                case SecretPlanetAtmosphereKind.GlacialSanctum:
+                    // Terraços glaciais amplos com cristas congeladas suaves na borda
+                    baseUndulation = (float)(Math.Sin(x * 0.052 + 0.3) * Math.Cos(z * 0.048 - 0.2)) * 1.05f + warp * 0.75f;
+                    if (r > 48f && r < rimStart) baseUndulation += (float)Math.Sin((r - 48f) / Math.Max(12f, rimStart - 48f) * Math.PI) * 5.4f;
+                    else if (r >= rimStart) baseUndulation -= (r - rimStart) * 0.24f;
                     break;
                 default:
                     baseUndulation = 0f;
@@ -319,6 +333,7 @@ namespace PlanetDiscover.Core.Cosmos
                     case SecretPlanetAtmosphereKind.DraconicCitadel: innerR = 24f; midR = 60f; break;
                     case SecretPlanetAtmosphereKind.EtherForge: innerR = 19f; midR = 56f; break;
                     case SecretPlanetAtmosphereKind.CelestialThrone: innerR = 26f; midR = 58f; break;
+                    case SecretPlanetAtmosphereKind.GlacialSanctum: innerR = 22f; midR = 54f; break;
                 }
             }
 
@@ -495,6 +510,7 @@ namespace PlanetDiscover.Core.Cosmos
                 BuildSantuarioEter(),
                 BuildOrbeObsidiana(),
                 BuildNebulaDraconis(),
+                BuildTalassaGelada(),
                 BuildForjaEter(),
                 BuildTronoEstrelas()
             };
@@ -543,6 +559,9 @@ namespace PlanetDiscover.Core.Cosmos
                 SubtitleEn = "Secret Planet · Order of the Aether Archon",
                 LocationLabelPt = "Santuário do Éter - Planeta Secreto",
                 Atmosphere = SecretPlanetAtmosphereKind.AetherSanctum,
+                Biome = PlanetBiome.Crystalline,
+                Hazard = SquadBiomeHazardKind.None,
+                RequiredMinLevel = 1,
                 PlanetTier = 4,
                 SupportsPlanetaryConquestRts = false,
                 UsesSharedAetherExteriorInteriorTextures = true,
@@ -693,6 +712,9 @@ namespace PlanetDiscover.Core.Cosmos
                 SubtitleEn = "Volcanic Caldera · Basalt Forge",
                 LocationLabelPt = "Orbe de Obsidiana - Caldeira Secreta",
                 Atmosphere = SecretPlanetAtmosphereKind.VolcanicCaldera,
+                Biome = PlanetBiome.Volcanic,
+                Hazard = SquadBiomeHazardKind.MagmaPulse,
+                RequiredMinLevel = 45,
                 PlanetTier = 3,
                 SupportsPlanetaryConquestRts = true,
                 UsesSharedAetherExteriorInteriorTextures = false,
@@ -848,6 +870,9 @@ namespace PlanetDiscover.Core.Cosmos
                 SubtitleEn = "Draconic Citadel · Legendary Domain",
                 LocationLabelPt = "Nébula Draconis - Cidadela Lendária",
                 Atmosphere = SecretPlanetAtmosphereKind.DraconicCitadel,
+                Biome = PlanetBiome.Volcanic,
+                Hazard = SquadBiomeHazardKind.MagmaPulse,
+                RequiredMinLevel = 68,
                 PlanetTier = 4,
                 SupportsPlanetaryConquestRts = true,
                 UsesSharedAetherExteriorInteriorTextures = false,
@@ -961,6 +986,164 @@ namespace PlanetDiscover.Core.Cosmos
             };
         }
 
+        private static SecretPlanetSceneSpec BuildTalassaGelada()
+        {
+            var obelisks = BuildRingProps(
+                "IceAuroraObelisk",
+                "Models/EnvironmentKit/Phase8/ice_aurora_obelisk_beacon",
+                "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster",
+                6, 24f, 11.5f, 18f, true);
+            var spires = BuildRingProps(
+                "IceCrystalSpire",
+                "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster",
+                "Models/EnvironmentKit/Phase8/ice_aurora_obelisk_beacon",
+                6, 46f, 12.8f, 34f, false);
+            var perimeterGlacial = BuildPerimeterClusterProps(
+                "IcePerimeter",
+                new[]
+                {
+                    "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster",
+                    "Models/EnvironmentKit/Phase5/mv_crystal_turquoise_geode",
+                    "Models/EnvironmentKit/Phase5/mv_iridescent_crystal",
+                    "Models/ScenarioPhase1/veg_iceplant",
+                    "Models/EnvironmentKit/Phase7/fd_rock_floating_shard"
+                },
+                16, 30f, 74f, 2.2f, 7.2f, seed: 41, excludeX: -12f, excludeZ: -40f);
+            var extras = new[]
+            {
+                new SecretPlanetPropPlacement("IceSanctumDeck", "Models/SpaceProps/space_sanctum_platform", "Models/EnvironmentKit/Phase8/ice_frozen_temple_ruin", 0f, 0f, 0f, 1.4f, false),
+                new SecretPlanetPropPlacement("IceTempleRuins_W", "Models/EnvironmentKit/Phase8/ice_frozen_temple_ruin", "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster", -19f, 18f, 38f, 7.6f, true),
+                new SecretPlanetPropPlacement("IceGlacierArch_N", "Models/EnvironmentKit/Phase8/ice_glacier_arch_cavern", "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 0f, 28f, 0f, 13.4f, false)
+            };
+
+            return new SecretPlanetSceneSpec
+            {
+                PlanetId = TalassaGeladaPlanetId,
+                SceneName = TalassaGeladaSceneName,
+                SceneAssetPath = "Assets/Scenes/" + TalassaGeladaSceneName + ".unity",
+                LoadingMapId = "secret_talassa_gelada",
+                DisplayNamePt = "Tálassa Gelada",
+                DisplayNameEn = "Frozen Thalassa",
+                SubtitlePt = "Santuário Glacial · Mar de Auroras",
+                SubtitleEn = "Glacial Sanctuary · Sea of Auroras",
+                LocationLabelPt = "Tálassa Gelada - Santuário Glacial",
+                Atmosphere = SecretPlanetAtmosphereKind.GlacialSanctum,
+                Biome = PlanetBiome.Glacial,
+                Hazard = SquadBiomeHazardKind.CryoStorm,
+                RequiredMinLevel = 48,
+                PlanetTier = 3,
+                SupportsPlanetaryConquestRts = true,
+                UsesSharedAetherExteriorInteriorTextures = false,
+                HorizonBiome = EndlessHorizonBiome.DreamWorld_AstralHorizon,
+                BgmTrackKey = "SecretPlanets",
+
+                ExteriorPlanetModelPath = "Models/Planets/Cosmos/planet_cosmos_18",
+                ExteriorPlanetFallbackModelPath = "Models/SpaceProps/space_target_planet_beacon",
+                SharedTexturePaths = new[]
+                {
+                    "Textures/Planets/Cosmos/planet_cosmos_18_albedo",
+                    "Textures/Planets/Cosmos/planet_cosmos_18_normal",
+                    "Textures/Planets/Cosmos/planet_cosmos_18_emissive"
+                },
+                ExteriorCavityMaskPath = "",
+
+                TerrainLayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/ground_ice",
+                    "Textures/PBR/ground_snow",
+                    "Textures/PBR/ground_crystal",
+                    "Textures/PBR/ground_rock",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
+                    "Textures/PBR/ground_pbr_06_liquid_aether_shallows"
+                },
+                TerrainLayerNormalPaths = new[]
+                {
+                    "Textures/PBR/ground_ice_normal",
+                    "Textures/PBR/ground_snow_normal",
+                    "Textures/PBR/ground_crystal_normal",
+                    "Textures/PBR/ground_rock_normal",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal",
+                    "Textures/PBR/ground_pbr_06_liquid_aether_shallows_normal"
+                },
+                TerrainLayerTints = new[]
+                {
+                    new SecretPlanetRgb(0.76f, 0.90f, 1.00f),
+                    new SecretPlanetRgb(0.92f, 0.96f, 1.00f),
+                    new SecretPlanetRgb(0.50f, 0.88f, 1.00f),
+                    new SecretPlanetRgb(0.32f, 0.42f, 0.56f),
+                    new SecretPlanetRgb(0.28f, 0.54f, 0.76f),
+                    new SecretPlanetRgb(0.40f, 0.92f, 0.98f)
+                },
+                TerrainLayerScales = new[] { 11f, 12f, 10f, 14f, 13f, 10f },
+                TerrainLayerSmoothness = new[] { 0.78f, 0.34f, 0.74f, 0.28f, 0.56f, 0.88f },
+
+                FogColor = new SecretPlanetRgb(0.16f, 0.28f, 0.42f),
+                FogDensity = 0.0022f,
+                SkyColor = new SecretPlanetRgb(0.05f, 0.12f, 0.24f),
+                AmbientSkyColor = new SecretPlanetRgb(0.56f, 0.78f, 0.96f),
+                AmbientEquatorColor = new SecretPlanetRgb(0.36f, 0.56f, 0.72f),
+                AmbientGroundColor = new SecretPlanetRgb(0.12f, 0.20f, 0.30f),
+                SunColor = new SecretPlanetRgb(0.88f, 0.96f, 1.00f),
+                SunIntensity = 2.22f,
+                SunPitchDeg = 32f,
+                SunYawDeg = -28f,
+                AccentColor = new SecretPlanetRgb(0.42f, 0.92f, 1.00f),
+                SecondaryAccentColor = new SecretPlanetRgb(0.58f, 0.82f, 1.00f),
+                SeaOrLavaColor = new SecretPlanetRgb(0.18f, 0.48f, 0.68f),
+                SeaOrLavaLevelY = -4.0f,
+                HasSeaOrLavaPlane = true,
+
+                WorldHalfExtentMeters = 132f,
+                SpawnX = 0f,
+                SpawnZ = -26f,
+                AltarX = 0f,
+                AltarZ = 2f,
+                AltarHeightMeters = 5.4f,
+                GuardianX = 0f,
+                GuardianZ = 12f,
+                GuardianHeightMeters = 5.6f,
+                OrbitalPortalX = -12f,
+                OrbitalPortalZ = -40f,
+                OrbitalPortalHeightMeters = 7.2f,
+                ConquestGateX = 21f,
+                ConquestGateZ = -17f,
+                ConquestGateHeightMeters = 8.2f,
+
+                AltarModelPath = "Models/EnvironmentKit/Phase8/ice_frozen_temple_ruin",
+                AltarFallbackModelPath = "Models/EnvironmentKit/Phase8/ice_aurora_obelisk_beacon",
+                AltarTitlePt = "Santuário Congelado de Tálassa",
+                AltarTitleEn = "Frozen Sanctuary of Thalassa",
+                AltarDescriptionPt = "Sob as tempestades criogênicas de Tálassa Gelada, o templo preserva relíquias aurorais. Derrote o Guardião Criogênico para reclamar a carga glacial.",
+                AltarDescriptionEn = "Beneath the cryo storms of Frozen Thalassa, the temple preserves aurora relics. Defeat the Cryo Guardian to claim its glacial cache.",
+
+                GuardianModelPath = "Models/Monsters/monster_crystal_wyvern",
+                GuardianFallbackModelPath = "Models/Monsters/monster_abyssal_paladin",
+                GuardianNamePt = "Guardião Criogênico de Tálassa",
+                GuardianNameEn = "Thalassa Cryo Guardian",
+                GuardianRecommendedLevel = 28,
+                GuardianMaxHpBase = 880,
+                GuardianAtkBase = 37,
+
+                OrbitalPortalModelPath = "Models/AureaNexo/Architecture/door_cosmic_portal_arch",
+                OrbitalPortalFallbackModelPath = "Models/AureaNexo/Tech/tech_astral_fast_travel_beacon",
+                ConquestGateModelPath = "Models/EnvironmentKit/Phase8/ice_glacier_arch_cavern",
+                ConquestGateFallbackModelPath = "Models/TerraNova/tn_rts_archon_bastion",
+
+                UnlocksArcanaClassId = "",
+                RewardSovereigns = 3600,
+                RewardCrystalDust = 190,
+                RewardMetals = 200,
+                RewardMinerals = 340,
+                RewardOrganicMatter = 200,
+                RewardXp = 1700,
+                RewardJobPoints = 260,
+                RewardTitlePt = "Relíquia Criogênica (+340 Minerais · +200 Orgânico)",
+                RewardTitleEn = "Cryo Relic (+340 Minerals · +200 Organic)",
+
+                ScenicProps = ConcatProps(obelisks, spires, extras, perimeterGlacial)
+            };
+        }
+
         private static SecretPlanetSceneSpec BuildForjaEter()
         {
             var arches = BuildRingProps(
@@ -1004,6 +1187,9 @@ namespace PlanetDiscover.Core.Cosmos
                 SubtitleEn = "Volcanic-Ethereal Terraces · Star Crucible",
                 LocationLabelPt = "Forja de Éter - Cadinho Secreto",
                 Atmosphere = SecretPlanetAtmosphereKind.EtherForge,
+                Biome = PlanetBiome.Volcanic,
+                Hazard = SquadBiomeHazardKind.MagmaPulse,
+                RequiredMinLevel = 72,
                 PlanetTier = 3,
                 SupportsPlanetaryConquestRts = true,
                 UsesSharedAetherExteriorInteriorTextures = false,
@@ -1160,6 +1346,9 @@ namespace PlanetDiscover.Core.Cosmos
                 SubtitleEn = "Celestial Crystalline Citadel · Legendary World",
                 LocationLabelPt = "Trono das Estrelas - Cidadela Celestial",
                 Atmosphere = SecretPlanetAtmosphereKind.CelestialThrone,
+                Biome = PlanetBiome.Crystalline,
+                Hazard = SquadBiomeHazardKind.AetherFissure,
+                RequiredMinLevel = 88,
                 PlanetTier = 4,
                 SupportsPlanetaryConquestRts = true,
                 UsesSharedAetherExteriorInteriorTextures = false,

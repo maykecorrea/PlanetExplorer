@@ -1,9 +1,14 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Presentation.SquadBattle;
+using PlanetDiscover.Presentation.UI.PlanetaryConquest;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -13,7 +18,8 @@ namespace PlanetDiscover.Presentation.UI
     {
         Fuel = 0,
         EngineConfig = 1,
-        Upgrades = 2
+        Upgrades = 2,
+        Comms = 3
     }
 
     /// <summary>
@@ -71,6 +77,24 @@ namespace PlanetDiscover.Presentation.UI
         private const string SubsysStabilizerArtPath = ArtDir + "anu_subsys_stabilizer";
         private const string SubsysShieldArtPath = ArtDir + "anu_subsys_shield";
 
+        // Icones PNG reais para a aba Comunicacoes (todos validados em Resources/Textures/UI/)
+        private const string CommsTabIconPath = "Textures/UI/SpaceCombat/Icons/icon_space_radar_scan";
+        private const string CommsAlertIconPath = "Textures/UI/SpaceCombat/Icons/icon_space_warp_alert";
+        private const string CommsSiegeIconPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_warning";
+        private const string CommsBountyIconPath = "Textures/UI/SpaceCombat/Icons/icon_space_mission_bounty";
+        private const string CommsContractIconPath = "Textures/UI/AureaNexo/icon_aurea_contracts";
+        private const string CommsPlanetIconPath = "Textures/UI/AureaNexo/icon_aurea_planet_hub";
+        private const string CommsStarIconPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_star";
+        private const string CommsCheckIconPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_check";
+        private const string CommsLaunchIconPath = "Textures/UI/Icons/icon_ui_launch_ship";
+        private const string CommsSobIconPath = "Textures/UI/SpaceCombat/icon_space_sovereign_coin";
+        private const string CommsDustIconPath = "Textures/UI/GemSanctuary/icon_stardust";
+        private const string CommsClockIconPath = "Textures/UI/AureaNexo/icon_aurea_clock";
+        private const string CommsRepairIconPath = "Textures/UI/SpaceCombat/Icons/icon_space_repair";
+        private const string CommsTargetIconPath = "Textures/UI/SpaceCombat/Icons/icon_space_target_lock";
+        private const string CommsFactionAnuIconPath = "Textures/UI/SpaceCombat/Icons/icon_faction_anu";
+        private const string CommsFactionArchonIconPath = "Textures/UI/SpaceCombat/Icons/icon_faction_archon";
+
         // Velocidades dramáticas da turbina / anel externo (graus/s) por modo
         private const float EcoInnerSpinDegPerSec = 14f;
         private const float EcoOuterSpinDegPerSec = -7f;
@@ -92,6 +116,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _backdrop;
         private IVisualElementScheduledItem _animSchedule;
         private float _lastRealtimeTick;
+        private int _lastPlayModeTickFrame = -1;
         private float _innerOrbAngleDeg;
         private float _outerRingAngleDeg;
         private float _orbBreathTime;
@@ -150,10 +175,21 @@ namespace PlanetDiscover.Presentation.UI
         private Button _tabFuelBtn;
         private Button _tabEngineBtn;
         private Button _tabUpgradesBtn;
+        private Button _tabCommsBtn;
 
         private VisualElement _panelFuel;
         private VisualElement _panelEngine;
         private VisualElement _panelUpgrades;
+        private VisualElement _panelComms;
+
+        // Tab 4: Comunicações ao vivo (Alertas, Cercos, Planetas, Contratos)
+        private VisualElement _commsSummaryStrip;
+        private Label _commsTabBadgeLbl;
+        private VisualElement _commsAlertsList;
+        private VisualElement _commsSiegesList;
+        private VisualElement _commsPlanetsList;
+        private VisualElement _commsContractsList;
+        private Label _commsLastSyncLbl;
 
         // Âncoras de destaque do tutorial guiado (SYRON)
         private VisualElement _fuelSourcesSec;
@@ -311,6 +347,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             _tutorialIsMandatory = false;
             _inlineNoticeTimer = 0f;
+            _lastPlayModeTickFrame = -1;
 
             if (_animSchedule != null)
             {
@@ -332,6 +369,15 @@ namespace PlanetDiscover.Presentation.UI
             _holoCoreGlow = null;
             _inlineNotice = null;
             _inlineNoticeLbl = null;
+            _tabCommsBtn = null;
+            _panelComms = null;
+            _commsSummaryStrip = null;
+            _commsTabBadgeLbl = null;
+            _commsAlertsList = null;
+            _commsSiegesList = null;
+            _commsPlanetsList = null;
+            _commsContractsList = null;
+            _commsLastSyncLbl = null;
             _fuelSourcesSec = null;
             _modeCardsSec = null;
             _conduitRowsSec = null;
@@ -357,6 +403,30 @@ namespace PlanetDiscover.Presentation.UI
             Action<string> onToast = null,
             Action onStateMutated = null)
         {
+            OpenConsoleInternal(session, onToast, onStateMutated, ReactorConsoleTab.Fuel, allowFirstTimeTutorial: true);
+        }
+
+        /// <summary>
+        /// Abre o console diretamente na aba de Comunicações (contratos galácticos, cercos ativos,
+        /// planetas conquistados/ameaçados e alertas táticos), sem disparar o tutorial obrigatório do motor.
+        /// </summary>
+        public void OpenCommsConsole(
+            GameSession session,
+            Texture2D portraitTex,
+            string commanderName,
+            Action<string> onToast = null,
+            Action onStateMutated = null)
+        {
+            OpenConsoleInternal(session, onToast, onStateMutated, ReactorConsoleTab.Comms, allowFirstTimeTutorial: false);
+        }
+
+        private void OpenConsoleInternal(
+            GameSession session,
+            Action<string> onToast,
+            Action onStateMutated,
+            ReactorConsoleTab initialTab,
+            bool allowFirstTimeTutorial)
+        {
             _session = session;
             _ship = session?.Galaxy?.Ship ?? new StarshipState();
             _upgrades = session?.Upgrades ?? new BaseUpgradeManager();
@@ -367,12 +437,13 @@ namespace PlanetDiscover.Presentation.UI
             _onStateMutated = onStateMutated;
 
             MotherShipEngineControlSystem.EnsureConfig(_ship);
-            _activeTab = ReactorConsoleTab.Fuel;
+            _activeTab = initialTab;
             _selectedSource = ChooseDefaultRefuelSource();
 
             BuildConsoleUi();
             RefreshAll();
-            MaybeStartFirstTimeTutorial();
+            if (allowFirstTimeTutorial)
+                MaybeStartFirstTimeTutorial();
         }
 
         /// <summary>
@@ -425,6 +496,12 @@ namespace PlanetDiscover.Presentation.UI
         public void Tick(float dt)
         {
             if (!IsOpen) return;
+            if (Application.isPlaying)
+            {
+                int frame = Time.frameCount;
+                if (_lastPlayModeTickFrame == frame) return;
+                _lastPlayModeTickFrame = frame;
+            }
             float safeDt = Mathf.Clamp(dt, 0f, 0.08f);
             _coreCanvas?.Tick(safeDt);
             _fuelPlasmaBar?.Tick(safeDt);
@@ -504,13 +581,23 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SelectTab(ReactorConsoleTab tab)
         {
+            if (IsUpgradeModalOpen) return;
             _activeTab = tab;
             UpdateTabVisibility();
+            if (_activeTab == ReactorConsoleTab.Comms)
+                RefreshCommsTab();
+        }
+
+        public bool TrySelectTabFromShortcut(ReactorConsoleTab tab)
+        {
+            if (IsTutorialActive || IsUpgradeModalOpen) return false;
+            SelectTab(tab);
+            return true;
         }
 
         private bool SwitchTab(int tabIndex)
         {
-            int clamped = Mathf.Clamp(tabIndex, 0, 2);
+            int clamped = Mathf.Clamp(tabIndex, 0, 3);
             SelectTab((ReactorConsoleTab)clamped);
             return true;
         }
@@ -897,12 +984,14 @@ namespace PlanetDiscover.Presentation.UI
                 SwitchTab,
                 OnTutorialCompleted);
 
+            _lastPlayModeTickFrame = -1;
             _lastRealtimeTick = Time.realtimeSinceStartup;
             if (Application.isPlaying)
             {
                 _animSchedule = backdrop.schedule.Execute(() =>
                 {
                     if (!IsOpen) return;
+                    if (Application.isPlaying && _lastPlayModeTickFrame == Time.frameCount) return;
                     float now = Time.realtimeSinceStartup;
                     float dt = Mathf.Clamp(now - _lastRealtimeTick, 0.004f, 0.05f);
                     _lastRealtimeTick = now;
@@ -1256,10 +1345,31 @@ namespace PlanetDiscover.Presentation.UI
 
             _tabFuelBtn = BuildTabButton("ReactorTab_Fuel", TabFuelIconPath, T("COMBUSTÍVEL", "FUEL"), "1", () => SelectTab(ReactorConsoleTab.Fuel), last: false);
             _tabEngineBtn = BuildTabButton("ReactorTab_Engine", TabEngineIconPath, T("MOTOR", "ENGINE"), "2", () => SelectTab(ReactorConsoleTab.EngineConfig), last: false);
-            _tabUpgradesBtn = BuildTabButton("ReactorTab_Upgrades", TabUpgradesIconPath, T("SUBSISTEMAS", "SUBSYSTEMS"), "3", () => SelectTab(ReactorConsoleTab.Upgrades), last: true);
+            _tabUpgradesBtn = BuildTabButton("ReactorTab_Upgrades", TabUpgradesIconPath, T("SUBSISTEMAS", "SUBSYSTEMS"), "3", () => SelectTab(ReactorConsoleTab.Upgrades), last: false);
+            _tabCommsBtn = BuildTabButton("ReactorTab_Comms", CommsTabIconPath, T("COMUNICAÇÕES", "COMMS"), "4", () => SelectTab(ReactorConsoleTab.Comms), last: true);
+            _commsTabBadgeLbl = new Label("") { name = "ReactorTab_CommsBadge", pickingMode = PickingMode.Ignore };
+            _commsTabBadgeLbl.style.display = DisplayStyle.None;
+            _commsTabBadgeLbl.style.fontSize = 9;
+            _commsTabBadgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _commsTabBadgeLbl.style.color = Color.white;
+            _commsTabBadgeLbl.style.backgroundColor = new Color(0.76f, 0.18f, 0.20f, 0.96f);
+            _commsTabBadgeLbl.style.borderTopLeftRadius = 7;
+            _commsTabBadgeLbl.style.borderTopRightRadius = 7;
+            _commsTabBadgeLbl.style.borderBottomLeftRadius = 7;
+            _commsTabBadgeLbl.style.borderBottomRightRadius = 7;
+            _commsTabBadgeLbl.style.paddingLeft = 5;
+            _commsTabBadgeLbl.style.paddingRight = 5;
+            _commsTabBadgeLbl.style.paddingTop = 1;
+            _commsTabBadgeLbl.style.paddingBottom = 1;
+            _commsTabBadgeLbl.style.marginLeft = 4;
+            _commsTabBadgeLbl.style.marginRight = 0;
+            _commsTabBadgeLbl.style.flexShrink = 0;
+            _tabCommsBtn.Add(_commsTabBadgeLbl);
+
             tabBar.Add(_tabFuelBtn);
             tabBar.Add(_tabEngineBtn);
             tabBar.Add(_tabUpgradesBtn);
+            tabBar.Add(_tabCommsBtn);
             col.Add(tabBar);
 
             // Aviso inline transitório (oculta automaticamente após alguns segundos; zero barra fixa de rodapé)
@@ -1297,10 +1407,12 @@ namespace PlanetDiscover.Presentation.UI
             _panelFuel = BuildFuelManagementPanel();
             _panelEngine = BuildEngineConfigPanel();
             _panelUpgrades = BuildSubsystemsUpgradePanel();
+            _panelComms = BuildCommsPanel();
 
             scroll.Add(_panelFuel);
             scroll.Add(_panelEngine);
             scroll.Add(_panelUpgrades);
+            scroll.Add(_panelComms);
             col.Add(scroll);
 
             UpdateTabVisibility();
@@ -1313,20 +1425,32 @@ namespace PlanetDiscover.Presentation.UI
             btn.AddToClassList(CosmicThemeApplier.SkipClass);
             btn.AddToClassList("pd-rc-tab-btn");
             if (last) btn.AddToClassList("pd-rc-tab-btn--last");
+            btn.style.paddingLeft = 6;
+            btn.style.paddingRight = 6;
+            btn.style.marginRight = last ? 0 : 6;
 
             var tex = Resources.Load<Texture2D>(iconPath);
             if (tex != null)
             {
                 var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 img.AddToClassList("pd-rc-tab-icon");
+                img.style.width = 20;
+                img.style.height = 20;
+                img.style.marginRight = 5;
                 btn.Add(img);
             }
             var lbl = new Label(text) { pickingMode = PickingMode.Ignore };
             lbl.AddToClassList("pd-rc-tab-label");
+            lbl.style.fontSize = 10;
+            lbl.style.letterSpacing = 0.5f;
             btn.Add(lbl);
 
             var key = new Label(hotkey) { pickingMode = PickingMode.Ignore };
             key.AddToClassList("pd-rc-tab-key");
+            key.style.fontSize = 9;
+            key.style.paddingLeft = 4;
+            key.style.paddingRight = 4;
+            key.style.marginLeft = 4;
             btn.Add(key);
             return btn;
         }
@@ -2056,6 +2180,7 @@ namespace PlanetDiscover.Presentation.UI
             RefreshFuelTab(tel);
             RefreshEngineTab(tel);
             RefreshUpgradesTab();
+            RefreshCommsTab();
             RefreshHullRepairStrip();
             UpdateTabVisibility();
         }
@@ -2162,13 +2287,13 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_emergencyRecoveryCard != null)
             {
-                bool isEmpty = tel.Fuel <= 0;
-                bool canRescue = MotherShipEngineControlSystem.CanTriggerEmergencyWarpRecovery(_ship, _inventory, _resourceMine);
-                _emergencyRecoveryCard.style.display = isEmpty ? DisplayStyle.Flex : DisplayStyle.None;
-                if (isEmpty && _emergencyRecoveryBtn != null)
+                bool canRescue = tel.Fuel <= 0
+                    && MotherShipEngineControlSystem.CanTriggerEmergencyWarpRecovery(_ship, _inventory, _resourceMine);
+                _emergencyRecoveryCard.style.display = canRescue ? DisplayStyle.Flex : DisplayStyle.None;
+                if (canRescue && _emergencyRecoveryBtn != null)
                 {
-                    _emergencyRecoveryBtn.SetEnabled(canRescue);
-                    _emergencyRecoveryBtn.style.opacity = canRescue ? 1f : 0.65f;
+                    _emergencyRecoveryBtn.SetEnabled(true);
+                    _emergencyRecoveryBtn.style.opacity = 1f;
                 }
             }
         }
@@ -2346,15 +2471,1389 @@ namespace PlanetDiscover.Presentation.UI
             host.Add(chip);
         }
 
+        // ---- TAB 4: COMUNICAÇÕES — ALERTAS TÁTICOS, CERCOS, PLANETAS & CONTRATOS ----
+        private static readonly Color CommsCardBg = new Color(0.045f, 0.045f, 0.045f, 0.94f);
+        private static readonly Color CommsCardAltBg = new Color(0.075f, 0.075f, 0.075f, 0.94f);
+        private static readonly Color CommsChipBg = new Color(0.11f, 0.11f, 0.11f, 0.96f);
+        private static readonly Color CommsBorderNeutral = new Color(0.28f, 0.28f, 0.28f, 0.68f);
+        private static readonly Color CommsAccentCritical = new Color(0.96f, 0.34f, 0.38f, 0.92f);
+        private static readonly Color CommsAccentAmber = new Color(0.96f, 0.76f, 0.28f, 0.92f);
+        private static readonly Color CommsAccentEmerald = new Color(0.28f, 0.90f, 0.66f, 0.90f);
+        private static readonly Color CommsAccentInfo = new Color(0.46f, 0.84f, 0.98f, 0.88f);
+
+        private VisualElement BuildCommsPanel()
+        {
+            var panel = new VisualElement { name = "ReactorPanel_Comms" };
+
+            var topBar = new VisualElement();
+            topBar.style.flexDirection = FlexDirection.Row;
+            topBar.style.alignItems = Align.Center;
+            topBar.style.justifyContent = Justify.SpaceBetween;
+            topBar.style.marginBottom = 6;
+
+            var hint = new Label(T(
+                "Canal tático ao vivo: alertas da frota, cercos Arconde, colônias conquistadas, fronteiras e contratos galácticos.",
+                "Live tactical feed: fleet alerts, Archon sieges, conquered colonies, frontier threats, and galactic contracts."));
+            hint.AddToClassList("pd-rc-section-hint");
+            hint.style.flexShrink = 1;
+            hint.style.marginBottom = 0;
+            hint.style.marginRight = 8;
+            topBar.Add(hint);
+
+            var rightCtrl = new VisualElement();
+            rightCtrl.style.flexDirection = FlexDirection.Row;
+            rightCtrl.style.alignItems = Align.Center;
+            rightCtrl.style.flexShrink = 0;
+
+            _commsLastSyncLbl = new Label("") { name = "CommsLastSyncLabel", pickingMode = PickingMode.Ignore };
+            _commsLastSyncLbl.style.fontSize = 9;
+            _commsLastSyncLbl.style.color = new Color(0.72f, 0.72f, 0.72f, 1f);
+            _commsLastSyncLbl.style.marginRight = 8;
+            rightCtrl.Add(_commsLastSyncLbl);
+
+            var refreshBtn = new Button(RefreshCommsTab)
+            {
+                text = "",
+                name = "CommsRefreshBtn",
+                tooltip = T("Atualizar telemetria de comunicações", "Refresh communications telemetry")
+            };
+            refreshBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+            StyleCommsActionButton(refreshBtn, CommsAccentInfo, new Color(0.10f, 0.10f, 0.10f, 0.96f));
+            CosmicUi.SetButtonIconAndText(refreshBtn, CommsTabIconPath, T("ATUALIZAR", "REFRESH"), 12f, 4f);
+            rightCtrl.Add(refreshBtn);
+            topBar.Add(rightCtrl);
+            panel.Add(topBar);
+
+            // Faixa de resumo rápido (Alertas / Cercos / Colônias / Contratos)
+            _commsSummaryStrip = new VisualElement { name = "CommsSummaryStrip" };
+            _commsSummaryStrip.style.flexDirection = FlexDirection.Row;
+            _commsSummaryStrip.style.flexWrap = Wrap.Wrap;
+            _commsSummaryStrip.style.marginBottom = 7;
+            panel.Add(_commsSummaryStrip);
+
+            // 1. Alertas Táticos
+            var alertsSec = CreateCommsSection(
+                "CommsAlertsSection",
+                T("ALERTAS TÁTICOS", "TACTICAL ALERTS"),
+                T("AO VIVO", "LIVE"),
+                CommsAlertIconPath);
+            _commsAlertsList = new VisualElement { name = "CommsAlertsList" };
+            alertsSec.Add(_commsAlertsList);
+            panel.Add(alertsSec);
+
+            // 2. Cercos Ativos nas Colônias
+            var siegesSec = CreateCommsSection(
+                "CommsSiegesSection",
+                T("CERCOS ATIVOS", "ACTIVE SIEGES"),
+                T("DEFESA DE COLÔNIA", "COLONY DEFENSE"),
+                CommsSiegeIconPath);
+            _commsSiegesList = new VisualElement { name = "CommsSiegesList" };
+            siegesSec.Add(_commsSiegesList);
+            panel.Add(siegesSec);
+
+            // 3. Planetas Conquistados & Ameaçados
+            var planetsSec = CreateCommsSection(
+                "CommsPlanetsSection",
+                T("CONQUISTADOS & FRONTEIRA", "CONQUERED & FRONTIER"),
+                T("BRIEFING RTS", "RTS BRIEFING"),
+                CommsPlanetIconPath);
+            _commsPlanetsList = new VisualElement { name = "CommsPlanetsList" };
+            planetsSec.Add(_commsPlanetsList);
+            panel.Add(planetsSec);
+
+            // 4. Contratos Galácticos & Recompensas
+            var contractsSec = CreateCommsSection(
+                "CommsContractsSection",
+                T("CONTRATOS GALÁCTICOS", "GALACTIC CONTRACTS"),
+                T("COMÉRCIO & RECOMPENSAS", "TRADE & BOUNTIES"),
+                CommsContractIconPath);
+            _commsContractsList = new VisualElement { name = "CommsContractsList" };
+            contractsSec.Add(_commsContractsList);
+            panel.Add(contractsSec);
+
+            return panel;
+        }
+
+        private VisualElement CreateCommsSection(string name, string title, string meta, string iconPath)
+        {
+            var sec = new VisualElement { name = name };
+            sec.AddToClassList("pd-rc-section");
+            sec.style.backgroundColor = CommsCardBg;
+            sec.style.borderTopColor = CommsBorderNeutral;
+            sec.style.borderBottomColor = CommsBorderNeutral;
+            sec.style.borderLeftColor = CommsBorderNeutral;
+            sec.style.borderRightColor = CommsBorderNeutral;
+
+            var hdr = new VisualElement();
+            hdr.AddToClassList("pd-rc-section-header");
+
+            var titleWrap = new VisualElement();
+            titleWrap.style.flexDirection = FlexDirection.Row;
+            titleWrap.style.alignItems = Align.Center;
+            AddCommsPngIcon(titleWrap, iconPath, 14f, 6f);
+            var t = new Label(title);
+            t.AddToClassList("pd-rc-section-title");
+            titleWrap.Add(t);
+
+            var m = new Label(meta);
+            m.AddToClassList("pd-rc-section-meta");
+            hdr.Add(titleWrap);
+            hdr.Add(m);
+            sec.Add(hdr);
+            return sec;
+        }
+
+        private void RefreshCommsTab()
+        {
+            if (_commsAlertsList == null || _commsSiegesList == null || _commsPlanetsList == null || _commsContractsList == null)
+                return;
+
+            _commsSummaryStrip?.Clear();
+            _commsAlertsList.Clear();
+            _commsSiegesList.Clear();
+            _commsPlanetsList.Clear();
+            _commsContractsList.Clear();
+
+            var nowUtc = DateTime.UtcNow;
+            if (_commsLastSyncLbl != null)
+                _commsLastSyncLbl.text = $"{nowUtc:HH:mm:ss} UTC";
+
+            if (_session == null)
+            {
+                UpdateCommsTabBadge(0);
+                AddCommsSummaryChip(T("STATUS", "STATUS"), T("OFFLINE", "OFFLINE"), new Color(0.72f, 0.72f, 0.72f, 1f), CommsTabIconPath);
+                AddCommsEmptyRow(_commsAlertsList, CommsTabIconPath,
+                    T("Sessão viva indisponível (visualização estática do reator).", "Live session unavailable (static reactor preview)."));
+                AddCommsEmptyRow(_commsSiegesList, CommsCheckIconPath,
+                    T("Nenhum dado de cerco disponível.", "No siege data available."));
+                AddCommsEmptyRow(_commsPlanetsList, CommsPlanetIconPath,
+                    T("Nenhum registro planetário disponível.", "No planetary records available."));
+                AddCommsEmptyRow(_commsContractsList, CommsContractIconPath,
+                    T("Nenhum contrato galáctico disponível.", "No galactic contracts available."));
+                return;
+            }
+
+            var conquest = _session.PlanetConquest;
+            var galaxy = _session.Galaxy;
+            var activeSieges = CollectLiveSieges(conquest, nowUtc);
+            int conqueredCount = conquest != null ? conquest.TotalConqueredCount : 0;
+            int activeTradeCount = CountActiveTradeContracts(_session.Trade);
+            int activeBountyCount = CountActiveBounties(_session.SpaceBounties);
+            int alertCount = PopulateCommsAlerts(activeSieges);
+
+            PopulateCommsSummaryStrip(alertCount, activeSieges.Count, conqueredCount, activeTradeCount + activeBountyCount, conquest);
+            PopulateCommsSieges(activeSieges, conquest);
+            PopulateCommsPlanets(conquest, galaxy, activeSieges);
+            PopulateCommsContracts(galaxy);
+            UpdateCommsTabBadge(activeSieges.Count > 0 ? activeSieges.Count : alertCount);
+        }
+
+        private void UpdateCommsTabBadge(int count)
+        {
+            if (_commsTabBadgeLbl == null) return;
+            if (count <= 0)
+            {
+                _commsTabBadgeLbl.style.display = DisplayStyle.None;
+                return;
+            }
+            _commsTabBadgeLbl.text = count > 9 ? "9+" : count.ToString(CultureInfo.InvariantCulture);
+            _commsTabBadgeLbl.style.display = DisplayStyle.Flex;
+        }
+
+        private static List<ColonySiegeAlert> CollectLiveSieges(PlanetConquestManager conquest, DateTime nowUtc)
+        {
+            var result = new List<ColonySiegeAlert>();
+            if (conquest?.ActiveSieges == null) return result;
+            for (int i = 0; i < conquest.ActiveSieges.Count; i++)
+            {
+                var s = conquest.ActiveSieges[i];
+                if (s == null || !s.Active) continue;
+                if (PlanetConquestManager.IsSiegeExpired(s, nowUtc)) continue;
+                result.Add(s);
+            }
+            return result;
+        }
+
+        private static int CountActiveTradeContracts(TradeDiplomacyEngine trade)
+        {
+            if (trade?.ActiveContracts == null) return 0;
+            int count = 0;
+            for (int i = 0; i < trade.ActiveContracts.Count; i++)
+            {
+                var c = trade.ActiveContracts[i];
+                if (c != null && !c.Completed) count++;
+            }
+            return count;
+        }
+
+        private static int CountActiveBounties(SpaceBountyBoardState board)
+        {
+            if (board?.ActiveBounties == null) return 0;
+            int count = 0;
+            for (int i = 0; i < board.ActiveBounties.Count; i++)
+            {
+                var b = board.ActiveBounties[i];
+                if (b != null && b.Status == SpaceBountyStatus.Accepted) count++;
+            }
+            return count;
+        }
+
+        private void PopulateCommsSummaryStrip(
+            int alertCount,
+            int siegeCount,
+            int conqueredCount,
+            int contractCount,
+            PlanetConquestManager conquest)
+        {
+            if (_commsSummaryStrip == null) return;
+            AddCommsSummaryChip(
+                T("ALERTAS", "ALERTS"),
+                alertCount.ToString(CultureInfo.InvariantCulture),
+                alertCount > 0 ? CommsAccentAmber : CommsAccentEmerald,
+                CommsAlertIconPath);
+            AddCommsSummaryChip(
+                T("CERCOS", "SIEGES"),
+                siegeCount.ToString(CultureInfo.InvariantCulture),
+                siegeCount > 0 ? CommsAccentCritical : CommsAccentEmerald,
+                CommsSiegeIconPath);
+            AddCommsSummaryChip(
+                T("COLÔNIAS", "COLONIES"),
+                conqueredCount.ToString(CultureInfo.InvariantCulture),
+                conqueredCount > 0 ? CommsAccentInfo : new Color(0.75f, 0.75f, 0.75f, 1f),
+                CommsStarIconPath);
+            AddCommsSummaryChip(
+                T("CONTRATOS", "CONTRACTS"),
+                contractCount.ToString(CultureInfo.InvariantCulture),
+                contractCount > 0 ? CommsAccentAmber : new Color(0.75f, 0.75f, 0.75f, 1f),
+                CommsContractIconPath);
+
+            if (conquest != null && conqueredCount > 0)
+            {
+                var bonuses = conquest.GetGalacticConquestBonuses();
+                int prodPct = Mathf.RoundToInt(bonuses.PassiveProductionBonusPct);
+                int fuelPct = Mathf.RoundToInt(bonuses.WarpFuelDiscountPct);
+                AddCommsSummaryChip(
+                    T("IMPÉRIO", "EMPIRE"),
+                    $"+{prodPct}% · -{fuelPct}% {T("COMB", "FUEL")}",
+                    CommsAccentEmerald,
+                    CommsFactionAnuIconPath);
+            }
+        }
+
+        private void AddCommsSummaryChip(string keyText, string valueText, Color accentColor, string iconPath)
+        {
+            var chip = new VisualElement { pickingMode = PickingMode.Ignore };
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.backgroundColor = CommsChipBg;
+            chip.style.borderTopWidth = 1;
+            chip.style.borderBottomWidth = 1;
+            chip.style.borderLeftWidth = 2.5f;
+            chip.style.borderRightWidth = 1;
+            chip.style.borderTopColor = CommsBorderNeutral;
+            chip.style.borderBottomColor = CommsBorderNeutral;
+            chip.style.borderRightColor = CommsBorderNeutral;
+            chip.style.borderLeftColor = accentColor;
+            chip.style.borderTopLeftRadius = 6;
+            chip.style.borderTopRightRadius = 6;
+            chip.style.borderBottomLeftRadius = 6;
+            chip.style.borderBottomRightRadius = 6;
+            chip.style.paddingLeft = 7;
+            chip.style.paddingRight = 9;
+            chip.style.paddingTop = 4;
+            chip.style.paddingBottom = 4;
+            chip.style.marginRight = 6;
+            chip.style.marginBottom = 4;
+
+            AddCommsPngIcon(chip, iconPath, 13f, 5f);
+
+            var kLbl = new Label(keyText + " ") { pickingMode = PickingMode.Ignore };
+            kLbl.style.fontSize = 9;
+            kLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            kLbl.style.color = new Color(0.70f, 0.70f, 0.70f, 1f);
+            kLbl.style.marginLeft = 0; kLbl.style.marginRight = 0;
+            kLbl.style.paddingLeft = 0; kLbl.style.paddingRight = 0;
+            chip.Add(kLbl);
+
+            var vLbl = new Label(valueText) { pickingMode = PickingMode.Ignore };
+            vLbl.style.fontSize = 9.5f;
+            vLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            vLbl.style.color = accentColor;
+            vLbl.style.marginLeft = 0; vLbl.style.marginRight = 0;
+            vLbl.style.paddingLeft = 0; vLbl.style.paddingRight = 0;
+            chip.Add(vLbl);
+
+            _commsSummaryStrip.Add(chip);
+        }
+
+        private int PopulateCommsAlerts(List<ColonySiegeAlert> activeSieges)
+        {
+            int count = 0;
+
+            for (int i = 0; i < activeSieges.Count; i++)
+            {
+                var s = activeSieges[i];
+                string pName = string.IsNullOrWhiteSpace(s.PlanetName) ? s.PlanetId : s.PlanetName;
+                string capturedId = s.PlanetId;
+                AddCommsAlertRow(
+                    CommsSiegeIconPath,
+                    CommsAccentCritical,
+                    T("CERCO ATIVO", "ACTIVE SIEGE"),
+                    T($"Colônia {pName} (Nv. {s.ColonyLevel}) sob ataque Arconde! Tributos reduzidos até defesa.",
+                      $"Colony {pName} (Lv. {s.ColonyLevel}) under Archon assault! Tributes penalized until defended."),
+                    T("DEFENDER", "DEFEND"),
+                    CommsLaunchIconPath,
+                    () => OpenConquestBriefingFromComms(capturedId));
+                count++;
+            }
+
+            if (_ship != null)
+            {
+                var tel = MotherShipEngineControlSystem.ComputeTelemetry(_ship, _upgrades);
+                if (tel.Fuel <= 0)
+                {
+                    AddCommsAlertRow(
+                        CommsAlertIconPath,
+                        CommsAccentCritical,
+                        T("COMBUSTÍVEL ZERADO", "FUEL DEPLETED"),
+                        T("Tanque de dobra vazio. Reabasteça na aba Combustível ou acione resgate se sem recursos.",
+                          "Warp tank empty. Refuel in the Fuel tab or trigger emergency rescue if out of resources."),
+                        T("COMBUSTÍVEL", "FUEL"),
+                        TabFuelIconPath,
+                        () => SelectTab(ReactorConsoleTab.Fuel));
+                    count++;
+                }
+                else if (tel.FuelRatio01 <= 0.25f)
+                {
+                    AddCommsAlertRow(
+                        CommsAlertIconPath,
+                        CommsAccentAmber,
+                        T("COMBUSTÍVEL BAIXO", "LOW FUEL"),
+                        T($"Reserva em {tel.FuelPercentInt}% ({tel.Fuel}/{tel.MaxFuel}). Recomenda-se reabastecer antes de saltar.",
+                          $"Reserve at {tel.FuelPercentInt}% ({tel.Fuel}/{tel.MaxFuel}). Refueling recommended before warping."),
+                        T("REABASTECER", "REFUEL"),
+                        TabFuelIconPath,
+                        () => SelectTab(ReactorConsoleTab.Fuel));
+                    count++;
+                }
+
+                if (tel.OperationalState == ReactorOperationalState.ThermalWarning)
+                {
+                    AddCommsAlertRow(
+                        CommsAlertIconPath,
+                        CommsAccentAmber,
+                        T("ALERTA TÉRMICO", "THERMAL WARNING"),
+                        T($"Núcleo a {tel.CoreTemperatureKelvin} K. Ajuste o resfriamento ou saia do modo Sobrecarga.",
+                          $"Core at {tel.CoreTemperatureKelvin} K. Increase cooling or leave Overdrive mode."),
+                        T("MOTOR", "ENGINE"),
+                        TabEngineIconPath,
+                        () => SelectTab(ReactorConsoleTab.EngineConfig));
+                    count++;
+                }
+            }
+
+            var hangar = _session?.Hangar;
+            if (hangar != null)
+            {
+                int dmgPct = Mathf.Clamp(hangar.FlagshipStructuralDamagePercent, 0, 100);
+                var (_, _, damagedCount, _) = hangar.GetFullFleetRepairSummary();
+                if (dmgPct > 0 || damagedCount > 0)
+                {
+                    AddCommsAlertRow(
+                        CommsRepairIconPath,
+                        CommsAccentAmber,
+                        T("DANO ESTRUTURAL", "STRUCTURAL DAMAGE"),
+                        T($"Casco da Nave-Mãe: {100 - dmgPct}% · Naves danificadas na frota: {damagedCount}.",
+                          $"MotherShip hull: {100 - dmgPct}% · Damaged fleet ships: {damagedCount}."),
+                        null,
+                        null,
+                        null);
+                    count++;
+                }
+            }
+
+            var conquest = _session?.PlanetConquest;
+            if (conquest?.Records != null)
+            {
+                int tributePlanets = 0;
+                for (int i = 0; i < conquest.Records.Count; i++)
+                {
+                    var rec = conquest.Records[i];
+                    if (rec != null && rec.IsConquered && rec.HasPendingTribute)
+                        tributePlanets++;
+                }
+                if (tributePlanets > 0)
+                {
+                    AddCommsAlertRow(
+                        CommsSobIconPath,
+                        CommsAccentEmerald,
+                        T("TRIBUTOS DISPONÍVEIS", "TRIBUTES READY"),
+                        T($"{tributePlanets} colônia(s) com recursos prontos para coleta imediata.",
+                          $"{tributePlanets} colony(ies) with pending tributes ready to collect."),
+                        T("COLETAR", "COLLECT"),
+                        CommsSobIconPath,
+                        () => ExecuteCollectTributesFromComms(null));
+                    count++;
+                }
+
+                for (int i = 0; i < conquest.Records.Count; i++)
+                {
+                    var rec = conquest.Records[i];
+                    if (rec == null || rec.IsConquered) continue;
+                    if (!rec.OrbitCleared) continue;
+                    if (rec.Stage != PlanetConquestStage.ReadyForMothershipLanding
+                        && rec.Stage != PlanetConquestStage.GroundConquestBattle)
+                        continue;
+
+                    var pNode = _session.Galaxy?.GetPlanetOrSecret(rec.PlanetId);
+                    string pName = !string.IsNullOrWhiteSpace(pNode?.Name) ? pNode.Name : rec.PlanetId;
+                    string capturedId = rec.PlanetId;
+                    AddCommsAlertRow(
+                        CommsTargetIconPath,
+                        CommsAccentInfo,
+                        T("ÓRBITA LIBERADA", "ORBIT CLEARED"),
+                        T($"{pName} pronto para assalto planetário RTS. Abra o briefing para escolher a dificuldade.",
+                          $"{pName} ready for RTS planetary assault. Open briefing to pick difficulty."),
+                        T("BRIEFING", "BRIEFING"),
+                        CommsLaunchIconPath,
+                        () => OpenConquestBriefingFromComms(capturedId));
+                    count++;
+                }
+            }
+
+            var bounties = _session?.SpaceBounties?.ActiveBounties;
+            if (bounties != null)
+            {
+                bool isEn = !LocalizationCatalog.IsPortuguese(ActiveLang);
+                for (int i = 0; i < bounties.Count; i++)
+                {
+                    var b = bounties[i];
+                    if (b == null || b.Status != SpaceBountyStatus.Accepted) continue;
+                    if (b.CurrentProgress < b.TargetCount) continue;
+                    string bTitle = isEn && !string.IsNullOrWhiteSpace(b.TitleEn) ? b.TitleEn : b.TitlePt;
+                    AddCommsAlertRow(
+                        CommsCheckIconPath,
+                        CommsAccentEmerald,
+                        T("CONTRATO PRONTO", "BOUNTY READY"),
+                        T($"Objetivo concluído em '{bTitle}' ({b.CurrentProgress}/{b.TargetCount}). Resgate no painel de voo.",
+                          $"Objective met for '{bTitle}' ({b.CurrentProgress}/{b.TargetCount}). Claim from flight HUD."),
+                        null,
+                        null,
+                        null);
+                    count++;
+                }
+            }
+
+            if (count == 0)
+            {
+                AddCommsEmptyRow(
+                    _commsAlertsList,
+                    CommsCheckIconPath,
+                    T("Todos os sistemas nominais. Sem alertas críticos neste setor.",
+                      "All systems nominal. No critical alerts in this sector."));
+            }
+
+            return count;
+        }
+
+        private void PopulateCommsSieges(List<ColonySiegeAlert> activeSieges, PlanetConquestManager conquest)
+        {
+            if (activeSieges.Count == 0)
+            {
+                AddCommsEmptyRow(
+                    _commsSiegesList,
+                    CommsCheckIconPath,
+                    T("Nenhuma colônia sob cerco Arconde no momento.",
+                      "No colonies under Archon siege right now."));
+                return;
+            }
+
+            var nowUtc = DateTime.UtcNow;
+            for (int i = 0; i < activeSieges.Count; i++)
+            {
+                var s = activeSieges[i];
+                string pName = string.IsNullOrWhiteSpace(s.PlanetName) ? s.PlanetId : s.PlanetName;
+                float mult = conquest != null ? conquest.EvaluateColonySiegePenalty(s.PlanetId) : PlanetConquestManager.SiegeTributeMultiplier;
+                int penaltyPct = Mathf.RoundToInt((1f - mult) * 100f);
+                string timeTxt = FormatRemainingIsoTime(s.ExpiresAtIso, nowUtc);
+                string capturedId = s.PlanetId;
+
+                var card = CreateCommsCard(CommsAccentCritical);
+                var left = CreateCommsRowLeft(CommsFactionArchonIconPath, 26f);
+
+                var info = new VisualElement();
+                info.style.flexGrow = 1;
+                info.style.flexShrink = 1;
+                info.style.minWidth = 0;
+
+                var titleRow = new VisualElement();
+                titleRow.style.flexDirection = FlexDirection.Row;
+                titleRow.style.flexWrap = Wrap.Wrap;
+                titleRow.style.alignItems = Align.Center;
+                titleRow.Add(CreateCommsTitleLabel($"{pName}"));
+                titleRow.Add(CreateCommsBadge(T($"NV. {s.ColonyLevel}", $"LV. {s.ColonyLevel}"), CommsAccentAmber));
+                titleRow.Add(CreateCommsBadge(T($"FORÇA {Mathf.Max(1, s.SiegeStrength)}", $"STR {Mathf.Max(1, s.SiegeStrength)}"), CommsAccentCritical));
+                info.Add(titleRow);
+
+                string sub = T(
+                    $"Penalidade de tributo: -{penaltyPct}% · Expira em: {timeTxt}",
+                    $"Tribute penalty: -{penaltyPct}% · Expires in: {timeTxt}");
+                info.Add(CreateCommsSubLabel(sub));
+                left.Add(info);
+                card.Add(left);
+
+                var defendBtn = new Button(() => OpenConquestBriefingFromComms(capturedId))
+                {
+                    text = "",
+                    name = $"CommsDefendSiegeBtn_{s.PlanetId}"
+                };
+                defendBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+                StyleCommsActionButton(defendBtn, CommsAccentCritical, new Color(0.22f, 0.08f, 0.08f, 0.96f));
+                CosmicUi.SetButtonIconAndText(defendBtn, CommsLaunchIconPath, T("DEFENDER", "DEFEND"), 12f, 4f);
+                card.Add(defendBtn);
+                _commsSiegesList.Add(card);
+            }
+        }
+
+        private void PopulateCommsPlanets(
+            PlanetConquestManager conquest,
+            StarGalaxySystem galaxy,
+            List<ColonySiegeAlert> activeSieges)
+        {
+            var conqueredRecords = new List<PlanetConquestRecord>();
+            if (conquest?.Records != null)
+            {
+                for (int i = 0; i < conquest.Records.Count; i++)
+                {
+                    var rec = conquest.Records[i];
+                    if (rec != null && rec.IsConquered)
+                        conqueredRecords.Add(rec);
+                }
+            }
+
+            if (conqueredRecords.Count > 0)
+            {
+                _commsPlanetsList.Add(CreateCommsSubHeader(T(
+                    $"COLÔNIAS CONQUISTADAS ({conqueredRecords.Count})",
+                    $"CONQUERED COLONIES ({conqueredRecords.Count})")));
+
+                for (int i = 0; i < conqueredRecords.Count; i++)
+                {
+                    var rec = conqueredRecords[i];
+                    var pNode = galaxy?.GetPlanetOrSecret(rec.PlanetId);
+                    string pName = !string.IsNullOrWhiteSpace(pNode?.Name) ? pNode.Name : rec.PlanetId;
+                    bool underSiege = IsPlanetInSiegeList(activeSieges, rec.PlanetId);
+                    string capturedId = rec.PlanetId;
+
+                    var card = CreateCommsCard(underSiege ? CommsAccentCritical : CommsAccentEmerald);
+                    var left = CreateCommsRowLeft(underSiege ? CommsFactionArchonIconPath : CommsFactionAnuIconPath, 22f);
+
+                    var info = new VisualElement();
+                    info.style.flexGrow = 1;
+                    info.style.flexShrink = 1;
+                    info.style.minWidth = 0;
+
+                    var titleRow = new VisualElement();
+                    titleRow.style.flexDirection = FlexDirection.Row;
+                    titleRow.style.flexWrap = Wrap.Wrap;
+                    titleRow.style.alignItems = Align.Center;
+                    titleRow.Add(CreateCommsTitleLabel(pName));
+                    titleRow.Add(CreateCommsBadge(T($"NV. {rec.ColonyLevel}", $"LV. {rec.ColonyLevel}"), CommsAccentEmerald));
+                    if (underSiege)
+                        titleRow.Add(CreateCommsBadge(T("SOB CERCO", "UNDER SIEGE"), CommsAccentCritical));
+                    info.Add(titleRow);
+
+                    string tribText = rec.HasPendingTribute
+                        ? T($"Tributo: +{rec.AccumulatedSovereigns:N0} SOB · +{rec.AccumulatedMetals}M · +{rec.AccumulatedMinerals}C · +{rec.AccumulatedOrganic}O",
+                            $"Tribute: +{rec.AccumulatedSovereigns:N0} SOB · +{rec.AccumulatedMetals}M · +{rec.AccumulatedMinerals}C · +{rec.AccumulatedOrganic}O")
+                        : T("Tributo em produção", "Tribute producing");
+                    info.Add(CreateCommsSubLabel(tribText));
+                    left.Add(info);
+                    card.Add(left);
+
+                    var actions = new VisualElement();
+                    actions.style.flexDirection = FlexDirection.Row;
+                    actions.style.alignItems = Align.Center;
+                    actions.style.flexShrink = 0;
+
+                    if (rec.HasPendingTribute)
+                    {
+                        var colBtn = new Button(() => ExecuteCollectTributesFromComms(capturedId))
+                        {
+                            text = "",
+                            name = $"CommsCollectBtn_{rec.PlanetId}"
+                        };
+                        colBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+                        StyleCommsActionButton(colBtn, CommsAccentEmerald, new Color(0.08f, 0.14f, 0.11f, 0.96f));
+                        colBtn.style.marginRight = underSiege ? 5 : 0;
+                        CosmicUi.SetButtonIconAndText(colBtn, CommsSobIconPath, T("COLETAR", "COLLECT"), 12f, 4f);
+                        actions.Add(colBtn);
+                    }
+
+                    if (underSiege)
+                    {
+                        var defBtn = new Button(() => OpenConquestBriefingFromComms(capturedId))
+                        {
+                            text = "",
+                            name = $"CommsColonyDefendBtn_{rec.PlanetId}"
+                        };
+                        defBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+                        StyleCommsActionButton(defBtn, CommsAccentCritical, new Color(0.22f, 0.08f, 0.08f, 0.96f));
+                        CosmicUi.SetButtonIconAndText(defBtn, CommsLaunchIconPath, T("DEFENDER", "DEFEND"), 12f, 4f);
+                        actions.Add(defBtn);
+                    }
+
+                    card.Add(actions);
+                    _commsPlanetsList.Add(card);
+                }
+            }
+
+            // Planetas ameaçados / não conquistados elegíveis para Briefing RTS
+            var frontier = new List<PlanetNode>();
+            if (galaxy?.Planets != null)
+            {
+                for (int i = 0; i < galaxy.Planets.Count; i++)
+                {
+                    var p = galaxy.Planets[i];
+                    if (p == null || string.IsNullOrWhiteSpace(p.PlanetId)) continue;
+                    if (TerraNovaOrbitalEntryRules.IsKharDunPlanetId(p.PlanetId)) continue;
+                    if (SecretPlanetSceneCatalog.TryGetByPlanetId(p.PlanetId, out var sec) && !sec.SupportsPlanetaryConquestRts) continue;
+                    var rec = conquest?.GetRecord(p.PlanetId);
+                    if (rec != null && rec.IsConquered) continue;
+                    frontier.Add(p);
+                }
+            }
+
+            frontier.Sort((a, b) =>
+            {
+                int scoreA = ComputeFrontierPriority(a, conquest);
+                int scoreB = ComputeFrontierPriority(b, conquest);
+                if (scoreA != scoreB) return scoreA.CompareTo(scoreB);
+                if (a.RequiredMinLevel != b.RequiredMinLevel) return a.RequiredMinLevel.CompareTo(b.RequiredMinLevel);
+                return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            });
+
+            int maxTargets = Math.Min(8, frontier.Count);
+            if (maxTargets > 0)
+            {
+                _commsPlanetsList.Add(CreateCommsSubHeader(T(
+                    $"PLANETAS AMEAÇADOS & ALVOS ({frontier.Count})",
+                    $"THREATENED & TARGET PLANETS ({frontier.Count})")));
+
+                for (int i = 0; i < maxTargets; i++)
+                {
+                    var p = frontier[i];
+                    string capturedId = p.PlanetId;
+                    var rec = conquest?.GetRecord(p.PlanetId);
+                    bool canBrief = CanOpenConquestOrSiegeBriefing(_session, p, out _, out string blockReason);
+                    bool isReady = canBrief;
+
+                    Color accent = isReady ? CommsAccentInfo : new Color(0.50f, 0.50f, 0.50f, 0.85f);
+                    var card = CreateCommsCard(accent);
+                    var left = CreateCommsRowLeft(
+                        rec == null || !rec.IsConquered ? CommsFactionArchonIconPath : CommsPlanetIconPath,
+                        22f);
+
+                    var info = new VisualElement();
+                    info.style.flexGrow = 1;
+                    info.style.flexShrink = 1;
+                    info.style.minWidth = 0;
+
+                    var titleRow = new VisualElement();
+                    titleRow.style.flexDirection = FlexDirection.Row;
+                    titleRow.style.flexWrap = Wrap.Wrap;
+                    titleRow.style.alignItems = Align.Center;
+                    titleRow.Add(CreateCommsTitleLabel(p.Name ?? p.PlanetId));
+                    titleRow.Add(CreateCommsBadge($"T{Mathf.Max(1, p.DangerLevel)}", CommsAccentAmber));
+                    titleRow.Add(CreateCommsBadge(T($"NV.{Mathf.Max(1, p.RequiredMinLevel)}+", $"LV.{Mathf.Max(1, p.RequiredMinLevel)}+"), new Color(0.76f, 0.76f, 0.76f, 1f)));
+                    if (rec != null && rec.OrbitCleared)
+                        titleRow.Add(CreateCommsBadge(T("ÓRBITA LIMPA", "ORBIT CLEAR"), CommsAccentEmerald));
+                    else if (p.IsColonized && !p.OrbitalDefenseCleared)
+                        titleRow.Add(CreateCommsBadge(T("ÓRBITA HOSTIL", "HOSTILE ORBIT"), CommsAccentCritical));
+                    info.Add(titleRow);
+
+                    string factionLabel = AureaNexoLocalizationCatalog.GetFactionName(p.ControllingFaction, ActiveLang);
+                    string sub = canBrief
+                        ? T($"Facção: {factionLabel} · Pronto para Briefing de Conquista",
+                            $"Faction: {factionLabel} · Ready for Conquest Briefing")
+                        : $"{factionLabel} · {blockReason}";
+                    info.Add(CreateCommsSubLabel(sub));
+                    left.Add(info);
+                    card.Add(left);
+
+                    var launchBtn = new Button(() => OpenConquestBriefingFromComms(capturedId))
+                    {
+                        text = "",
+                        name = $"CommsBriefingBtn_{p.PlanetId}",
+                        tooltip = canBrief
+                            ? T("Abrir Sala de Guerra (escolha de dificuldade)", "Open War Room Briefing (difficulty picker)")
+                            : blockReason
+                    };
+                    launchBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+                    StyleCommsActionButton(
+                        launchBtn,
+                        canBrief ? CommsAccentInfo : new Color(0.42f, 0.42f, 0.42f, 0.8f),
+                        canBrief ? new Color(0.10f, 0.10f, 0.10f, 0.96f) : new Color(0.06f, 0.06f, 0.06f, 0.90f));
+                    launchBtn.SetEnabled(canBrief);
+                    launchBtn.style.opacity = canBrief ? 1f : 0.55f;
+                    CosmicUi.SetButtonIconAndText(launchBtn, CommsLaunchIconPath, T("BRIEFING", "BRIEFING"), 12f, 4f);
+                    card.Add(launchBtn);
+                    _commsPlanetsList.Add(card);
+                }
+            }
+
+            if (conqueredRecords.Count == 0 && maxTargets == 0)
+            {
+                AddCommsEmptyRow(_commsPlanetsList, CommsPlanetIconPath,
+                    T("Nenhum planeta registrado no setor atual.", "No planets registered in the current sector."));
+            }
+        }
+
+        private static bool IsPlanetInSiegeList(List<ColonySiegeAlert> sieges, string planetId)
+        {
+            if (sieges == null || string.IsNullOrWhiteSpace(planetId)) return false;
+            for (int i = 0; i < sieges.Count; i++)
+            {
+                if (sieges[i] != null && string.Equals(sieges[i].PlanetId, planetId, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static int ComputeFrontierPriority(PlanetNode p, PlanetConquestManager conquest)
+        {
+            var rec = conquest?.GetRecord(p.PlanetId);
+            if (rec != null && (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding || rec.Stage == PlanetConquestStage.GroundConquestBattle))
+                return 0;
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(p.PlanetId))
+                return 1;
+            if (rec != null && rec.OrbitCleared)
+                return 2;
+            if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested)
+                return 3;
+            return 4;
+        }
+
+        private void PopulateCommsContracts(StarGalaxySystem galaxy)
+        {
+            int added = 0;
+            bool isEn = !LocalizationCatalog.IsPortuguese(ActiveLang);
+            string currentPid = _session.ActivePlanet != null ? _session.ActivePlanet.PlanetId : "";
+
+            // 1) Contratos Comerciais Interplanetários
+            var trade = _session.Trade;
+            if (trade?.ActiveContracts != null)
+            {
+                for (int i = 0; i < trade.ActiveContracts.Count; i++)
+                {
+                    var c = trade.ActiveContracts[i];
+                    if (c == null || c.Completed) continue;
+
+                    var itemDef = ItemCatalog.Get(c.RequiredItemId);
+                    string itemName = itemDef != null && !string.IsNullOrWhiteSpace(itemDef.Name) ? itemDef.Name : c.RequiredItemId;
+                    string destName = galaxy?.GetPlanetOrSecret(c.TargetPlanetId)?.Name ?? c.TargetPlanetId;
+                    string factionName = AureaNexoLocalizationCatalog.GetFactionName(c.Faction, ActiveLang);
+                    string tierLabel = FormatContractTierLabel(c.Tier);
+                    bool atDest = !string.IsNullOrEmpty(currentPid)
+                        && string.Equals(currentPid, c.TargetPlanetId, StringComparison.OrdinalIgnoreCase);
+
+                    var card = CreateCommsCard(c.Tier == TradeContractTier.Sovereign ? CommsAccentAmber : CommsAccentInfo);
+                    var left = CreateCommsRowLeft(CommsContractIconPath, 22f);
+
+                    var info = new VisualElement();
+                    info.style.flexGrow = 1;
+                    info.style.flexShrink = 1;
+                    info.style.minWidth = 0;
+
+                    var titleRow = new VisualElement();
+                    titleRow.style.flexDirection = FlexDirection.Row;
+                    titleRow.style.flexWrap = Wrap.Wrap;
+                    titleRow.style.alignItems = Align.Center;
+                    titleRow.Add(CreateCommsTitleLabel(TrCore(c.Title)));
+                    titleRow.Add(CreateCommsBadge(tierLabel, c.Tier == TradeContractTier.Sovereign ? CommsAccentAmber : CommsAccentInfo));
+                    titleRow.Add(CreateCommsBadge($"{Mathf.Max(0, c.RemainingDays)}d", new Color(0.75f, 0.75f, 0.75f, 1f)));
+                    info.Add(titleRow);
+
+                    string dustTxt = c.RewardCrystalDust > 0
+                        ? $" · +{c.RewardCrystalDust} {T("Pó", "Dust")}"
+                        : "";
+                    info.Add(CreateCommsSubLabel(T(
+                        $"{factionName} · {c.RequiredQuantity}x {itemName} -> {destName} · +{c.RewardSovereigns:N0} SOB{dustTxt}",
+                        $"{factionName} · {c.RequiredQuantity}x {itemName} -> {destName} · +{c.RewardSovereigns:N0} SOB{dustTxt}")));
+                    left.Add(info);
+                    card.Add(left);
+
+                    if (atDest)
+                    {
+                        string cid = c.ContractId;
+                        var deliverBtn = new Button(() => ExecuteDeliverTradeContractFromComms(cid))
+                        {
+                            text = "",
+                            name = $"CommsDeliverContractBtn_{c.ContractId}"
+                        };
+                        deliverBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+                        StyleCommsActionButton(deliverBtn, CommsAccentEmerald, new Color(0.08f, 0.14f, 0.11f, 0.96f));
+                        CosmicUi.SetButtonIconAndText(deliverBtn, CommsCheckIconPath, T("ENTREGAR", "DELIVER"), 12f, 4f);
+                        card.Add(deliverBtn);
+                    }
+                    else
+                    {
+                        card.Add(CreateCommsBadge(destName, new Color(0.72f, 0.72f, 0.72f, 1f)));
+                    }
+
+                    _commsContractsList.Add(card);
+                    added++;
+                }
+            }
+
+            // 2) Contratos Espaciais (Space Bounties ativos + até 4 disponíveis)
+            var board = _session.SpaceBounties;
+            if (board != null)
+            {
+                if (board.ActiveBounties != null)
+                {
+                    for (int i = 0; i < board.ActiveBounties.Count; i++)
+                    {
+                        var b = board.ActiveBounties[i];
+                        if (b == null) continue;
+                        AddCommsBountyCard(b, isActive: true, isEn);
+                        added++;
+                    }
+                }
+                if (board.AvailableBounties != null)
+                {
+                    int availShown = 0;
+                    for (int i = 0; i < board.AvailableBounties.Count && availShown < 4; i++)
+                    {
+                        var b = board.AvailableBounties[i];
+                        if (b == null) continue;
+                        AddCommsBountyCard(b, isActive: false, isEn);
+                        availShown++;
+                        added++;
+                    }
+                }
+            }
+
+            if (added == 0)
+            {
+                AddCommsEmptyRow(
+                    _commsContractsList,
+                    CommsContractIconPath,
+                    T("Nenhum contrato comercial ou bounty espacial ativo.",
+                      "No active trade contracts or space bounties."));
+            }
+        }
+
+        private void AddCommsBountyCard(SpaceBountyContract b, bool isActive, bool isEn)
+        {
+            bool complete = isActive && b.CurrentProgress >= b.TargetCount;
+            Color accent = complete ? CommsAccentEmerald : (isActive ? CommsAccentAmber : new Color(0.56f, 0.56f, 0.56f, 0.85f));
+            string title = isEn && !string.IsNullOrWhiteSpace(b.TitleEn) ? b.TitleEn : b.TitlePt;
+            string sector = isEn && !string.IsNullOrWhiteSpace(b.SectorNameEn) ? b.SectorNameEn : b.SectorNamePt;
+
+            var card = CreateCommsCard(accent);
+            var left = CreateCommsRowLeft(CommsBountyIconPath, 22f);
+
+            var info = new VisualElement();
+            info.style.flexGrow = 1;
+            info.style.flexShrink = 1;
+            info.style.minWidth = 0;
+
+            var titleRow = new VisualElement();
+            titleRow.style.flexDirection = FlexDirection.Row;
+            titleRow.style.flexWrap = Wrap.Wrap;
+            titleRow.style.alignItems = Align.Center;
+            titleRow.Add(CreateCommsTitleLabel(title));
+            string stateTag = complete ? T("PRONTO", "READY") : (isActive ? T("ATIVO", "ACTIVE") : T("DISPONÍVEL", "AVAILABLE"));
+            titleRow.Add(CreateCommsBadge(stateTag, accent));
+            titleRow.Add(CreateCommsBadge($"{b.CurrentProgress}/{Mathf.Max(1, b.TargetCount)}", new Color(0.84f, 0.84f, 0.84f, 1f)));
+            info.Add(titleRow);
+
+            string dustTxt = b.RewardCrystalDust > 0 ? $" · +{b.RewardCrystalDust} {T("Pó", "Dust")}" : "";
+            info.Add(CreateCommsSubLabel(
+                $"{sector} · +{b.RewardSovereigns:N0} SOB · +{b.RewardPilotXp} XP{dustTxt}"));
+            left.Add(info);
+            card.Add(left);
+            _commsContractsList.Add(card);
+        }
+
+        private void AddCommsAlertRow(
+            string iconPath,
+            Color accentColor,
+            string badgeText,
+            string message,
+            string actionLabel,
+            string actionIconPath,
+            Action onAction)
+        {
+            var card = CreateCommsCard(accentColor);
+            var left = CreateCommsRowLeft(iconPath, 18f);
+
+            var info = new VisualElement();
+            info.style.flexGrow = 1;
+            info.style.flexShrink = 1;
+            info.style.minWidth = 0;
+
+            var header = new VisualElement();
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.alignItems = Align.Center;
+            header.style.marginBottom = 2;
+            header.Add(CreateCommsBadge(badgeText, accentColor));
+            info.Add(header);
+
+            info.Add(CreateCommsSubLabel(message));
+            left.Add(info);
+            card.Add(left);
+
+            if (!string.IsNullOrEmpty(actionLabel) && onAction != null)
+            {
+                var btn = new Button(onAction) { text = "" };
+                btn.AddToClassList(CosmicThemeApplier.SkipClass);
+                StyleCommsActionButton(btn, accentColor, new Color(0.11f, 0.11f, 0.11f, 0.96f));
+                if (!string.IsNullOrEmpty(actionIconPath))
+                    CosmicUi.SetButtonIconAndText(btn, actionIconPath, actionLabel, 11f, 4f);
+                else
+                    btn.text = actionLabel;
+                card.Add(btn);
+            }
+
+            _commsAlertsList.Add(card);
+        }
+
+        private static void AddCommsEmptyRow(VisualElement host, string iconPath, string message)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.backgroundColor = CommsCardAltBg;
+            row.style.borderTopWidth = 1;
+            row.style.borderBottomWidth = 1;
+            row.style.borderLeftWidth = 1;
+            row.style.borderRightWidth = 1;
+            row.style.borderTopColor = CommsBorderNeutral;
+            row.style.borderBottomColor = CommsBorderNeutral;
+            row.style.borderLeftColor = CommsBorderNeutral;
+            row.style.borderRightColor = CommsBorderNeutral;
+            row.style.borderTopLeftRadius = 7;
+            row.style.borderTopRightRadius = 7;
+            row.style.borderBottomLeftRadius = 7;
+            row.style.borderBottomRightRadius = 7;
+            row.style.paddingLeft = 10;
+            row.style.paddingRight = 10;
+            row.style.paddingTop = 7;
+            row.style.paddingBottom = 7;
+            AddCommsPngIcon(row, iconPath, 14f, 6f);
+            row.Add(CreateCommsSubLabel(message));
+            host.Add(row);
+        }
+
+        private static VisualElement CreateCommsCard(Color leftAccent)
+        {
+            var card = new VisualElement();
+            card.style.flexDirection = FlexDirection.Row;
+            card.style.alignItems = Align.Center;
+            card.style.justifyContent = Justify.SpaceBetween;
+            card.style.backgroundColor = CommsCardAltBg;
+            card.style.borderTopWidth = 1;
+            card.style.borderBottomWidth = 1;
+            card.style.borderLeftWidth = 3;
+            card.style.borderRightWidth = 1;
+            card.style.borderTopColor = CommsBorderNeutral;
+            card.style.borderBottomColor = CommsBorderNeutral;
+            card.style.borderRightColor = CommsBorderNeutral;
+            card.style.borderLeftColor = leftAccent;
+            card.style.borderTopLeftRadius = 7;
+            card.style.borderTopRightRadius = 7;
+            card.style.borderBottomLeftRadius = 7;
+            card.style.borderBottomRightRadius = 7;
+            card.style.paddingLeft = 9;
+            card.style.paddingRight = 9;
+            card.style.paddingTop = 6;
+            card.style.paddingBottom = 6;
+            card.style.marginBottom = 5;
+            return card;
+        }
+
+        private static VisualElement CreateCommsRowLeft(string iconPath, float iconSize)
+        {
+            var left = new VisualElement();
+            left.style.flexDirection = FlexDirection.Row;
+            left.style.alignItems = Align.Center;
+            left.style.flexGrow = 1;
+            left.style.flexShrink = 1;
+            left.style.minWidth = 0;
+            left.style.marginRight = 8;
+            AddCommsPngIcon(left, iconPath, iconSize, 7f);
+            return left;
+        }
+
+        private static VisualElement CreateCommsSubHeader(string text)
+        {
+            var lbl = new Label(text) { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 9;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.letterSpacing = 1.2f;
+            lbl.style.color = new Color(0.84f, 0.84f, 0.84f, 1f);
+            lbl.style.marginTop = 4;
+            lbl.style.marginBottom = 4;
+            lbl.style.marginLeft = 0;
+            lbl.style.paddingLeft = 0;
+            return lbl;
+        }
+
+        private static Label CreateCommsTitleLabel(string text)
+        {
+            var lbl = new Label(text ?? "") { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 11;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = new Color(0.95f, 0.95f, 0.95f, 1f);
+            lbl.style.marginLeft = 0;
+            lbl.style.marginRight = 6;
+            lbl.style.paddingLeft = 0;
+            lbl.style.paddingRight = 0;
+            return lbl;
+        }
+
+        private static Label CreateCommsSubLabel(string text)
+        {
+            var lbl = new Label(text ?? "") { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 9.5f;
+            lbl.style.color = new Color(0.76f, 0.76f, 0.76f, 1f);
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            lbl.style.flexShrink = 1;
+            lbl.style.marginLeft = 0;
+            lbl.style.marginRight = 0;
+            lbl.style.paddingLeft = 0;
+            lbl.style.paddingRight = 0;
+            return lbl;
+        }
+
+        private static Label CreateCommsBadge(string text, Color borderAndTextColor)
+        {
+            var lbl = new Label(text ?? "") { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 8.5f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = borderAndTextColor;
+            lbl.style.backgroundColor = CommsChipBg;
+            lbl.style.borderTopWidth = 1;
+            lbl.style.borderBottomWidth = 1;
+            lbl.style.borderLeftWidth = 1;
+            lbl.style.borderRightWidth = 1;
+            lbl.style.borderTopColor = borderAndTextColor;
+            lbl.style.borderBottomColor = borderAndTextColor;
+            lbl.style.borderLeftColor = borderAndTextColor;
+            lbl.style.borderRightColor = borderAndTextColor;
+            lbl.style.borderTopLeftRadius = 4;
+            lbl.style.borderTopRightRadius = 4;
+            lbl.style.borderBottomLeftRadius = 4;
+            lbl.style.borderBottomRightRadius = 4;
+            lbl.style.paddingLeft = 5;
+            lbl.style.paddingRight = 5;
+            lbl.style.paddingTop = 1;
+            lbl.style.paddingBottom = 1;
+            lbl.style.marginLeft = 0;
+            lbl.style.marginRight = 4;
+            lbl.style.whiteSpace = WhiteSpace.NoWrap;
+            return lbl;
+        }
+
+        private static void StyleCommsActionButton(Button btn, Color borderColor, Color bgColor)
+        {
+            btn.style.height = 25;
+            btn.style.paddingLeft = 9;
+            btn.style.paddingRight = 9;
+            btn.style.backgroundColor = bgColor;
+            btn.style.borderTopWidth = 1;
+            btn.style.borderBottomWidth = 1;
+            btn.style.borderLeftWidth = 1;
+            btn.style.borderRightWidth = 1;
+            btn.style.borderTopColor = borderColor;
+            btn.style.borderBottomColor = borderColor;
+            btn.style.borderLeftColor = borderColor;
+            btn.style.borderRightColor = borderColor;
+            btn.style.borderTopLeftRadius = 6;
+            btn.style.borderTopRightRadius = 6;
+            btn.style.borderBottomLeftRadius = 6;
+            btn.style.borderBottomRightRadius = 6;
+            btn.style.color = new Color(0.95f, 0.95f, 0.95f, 1f);
+            btn.style.fontSize = 9.5f;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.flexShrink = 0;
+        }
+
+        private static void AddCommsPngIcon(VisualElement parent, string resourcePath, float size, float marginRight)
+        {
+            var tex = TryLoadTex(resourcePath);
+            if (tex == null) return;
+            var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            img.style.width = size;
+            img.style.height = size;
+            img.style.marginRight = marginRight;
+            img.style.flexShrink = 0;
+            parent.Add(img);
+        }
+
+        private static string FormatContractTierLabel(TradeContractTier tier)
+        {
+            switch (tier)
+            {
+                case TradeContractTier.Sovereign: return T("SOBERANO", "SOVEREIGN");
+                case TradeContractTier.Priority: return T("PRIORITÁRIO", "PRIORITY");
+                default: return T("PADRÃO", "STANDARD");
+            }
+        }
+
+        private static string FormatRemainingIsoTime(string expiresAtIso, DateTime nowUtc)
+        {
+            if (string.IsNullOrWhiteSpace(expiresAtIso))
+                return "--";
+            if (!DateTime.TryParse(
+                    expiresAtIso,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                    out var expUtc))
+                return "--";
+            var rem = expUtc - nowUtc;
+            if (rem.TotalSeconds <= 0)
+                return T("Expirando", "Expiring");
+            if (rem.TotalHours >= 1)
+                return $"{(int)rem.TotalHours}h {rem.Minutes:00}m";
+            return $"{Mathf.Max(0, rem.Minutes)}m {rem.Seconds:00}s";
+        }
+
+        private void ExecuteCollectTributesFromComms(string planetIdOrNull)
+        {
+            if (_session == null) return;
+            var res = _session.CollectColonyTributes(planetIdOrNull);
+            RefreshAll();
+            string msg = TrCore(res.Message);
+            SetFeedback(msg, isSuccess: res.Ok, isError: !res.Ok);
+            if (res.Ok)
+                NotifySessionChanged(msg);
+        }
+
+        private void ExecuteDeliverTradeContractFromComms(string contractId)
+        {
+            if (_session == null || string.IsNullOrWhiteSpace(contractId)) return;
+            var res = _session.TryCompleteInterplanetaryContract(contractId);
+            RefreshAll();
+            string msg = TrCore(res.Message);
+            SetFeedback(msg, isSuccess: res.Ok, isError: !res.Ok);
+            if (res.Ok)
+                NotifySessionChanged(msg);
+        }
+
+        private static int GetPrimaryHeroLevel(GameSession session)
+        {
+            if (session?.PlayerSquad == null) return 1;
+            int lv = 1;
+            for (int i = 0; i < session.PlayerSquad.Count; i++)
+            {
+                var u = session.PlayerSquad[i];
+                if (u != null && u.Level > lv) lv = u.Level;
+            }
+            return lv;
+        }
+
+        private static bool CanOpenConquestOrSiegeBriefing(
+            GameSession session,
+            PlanetNode planet,
+            out bool isUnderSiege,
+            out string blockReason)
+        {
+            isUnderSiege = false;
+            blockReason = null;
+            if (session == null || planet == null || string.IsNullOrWhiteSpace(planet.PlanetId))
+            {
+                blockReason = T("Planeta inválido para operação RTS.", "Invalid planet for RTS operation.");
+                return false;
+            }
+
+            string pid = planet.PlanetId.Trim();
+            if (TerraNovaOrbitalEntryRules.IsKharDunPlanetId(pid))
+            {
+                blockReason = T("Planeta de origem não suporta Conquista RTS.", "Origin planet does not support RTS Conquest.");
+                return false;
+            }
+
+            isUnderSiege = session.PlanetConquest != null && session.PlanetConquest.IsPlanetUnderSiege(pid);
+            if (isUnderSiege)
+                return true;
+
+            if (SecretPlanetSceneCatalog.TryGetByPlanetId(pid, out var secretSpec)
+                && !secretSpec.SupportsPlanetaryConquestRts)
+            {
+                blockReason = T("Santuário secreto sem Conquista RTS.", "Secret sanctuary does not support RTS Conquest.");
+                return false;
+            }
+
+            var rec = session.PlanetConquest?.GetRecord(pid);
+            if (rec != null && rec.IsConquered)
+            {
+                blockReason = T("Planeta já conquistado.", "Planet already conquered.");
+                return false;
+            }
+
+            bool devOverride = DevModeController.IsDevModeEnabled;
+            int heroLevel = GetPrimaryHeroLevel(session);
+            if (!devOverride && heroLevel < planet.RequiredMinLevel)
+            {
+                blockReason = T(
+                    $"Exige Nv. {planet.RequiredMinLevel} (atual: Nv. {heroLevel}).",
+                    $"Requires Lv. {planet.RequiredMinLevel} (current: Lv. {heroLevel}).");
+                return false;
+            }
+
+            bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(pid);
+            bool orbitCleared = isTerraNova
+                ? (rec != null && rec.OrbitCleared && rec.Stage != PlanetConquestStage.OrbitalContested)
+                : (rec != null
+                    ? (rec.OrbitCleared && rec.Stage != PlanetConquestStage.OrbitalContested)
+                    : (planet.OrbitalDefenseCleared || !planet.IsColonized));
+            if (!devOverride && !orbitCleared)
+            {
+                blockReason = T(
+                    "Órbita hostil! Limpe a frota orbital antes da conquista.",
+                    "Hostile orbit! Clear the orbital fleet before conquest.");
+                return false;
+            }
+
+            return true;
+        }
+
+        private void OpenConquestBriefingFromComms(string planetId)
+        {
+            if (_session == null || string.IsNullOrWhiteSpace(planetId)) return;
+
+            var session = _session;
+            var uiTheme = _uiTheme;
+            bool hadTheme = uiTheme != null;
+            var onToast = _onToast;
+            var onStateMutated = _onStateMutated;
+
+            if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(planetId))
+                session.Galaxy?.EnsureExtraConquestPlanetRegistered(planetId);
+            session.PlanetConquest?.EnsureInitializedForGalaxy(session.Galaxy);
+
+            var planet = session.Galaxy?.GetPlanetOrSecret(planetId);
+            if (!CanOpenConquestOrSiegeBriefing(session, planet, out _, out string blockReason))
+            {
+                SetFeedback(blockReason, isSuccess: false, isError: true);
+                InvokeCommsToastSafe(onToast, hadTheme, uiTheme, blockReason);
+                return;
+            }
+
+            // Fecha o console antes de abrir a Sala de Guerra para evitar conflito de ESC / atalhos entre modais.
+            Close();
+
+            var briefing = PlanetaryConquestBriefingModalView.GetOrCreate(uiTheme != null ? uiTheme.transform : null);
+            briefing.Show(session, planet, (pid, chosenDifficulty) =>
+            {
+                if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(pid))
+                    session.Galaxy?.EnsureExtraConquestPlanetRegistered(pid);
+                var resolvedPlanet = session.Galaxy?.GetPlanetOrSecret(pid) ?? planet;
+                if (!CanOpenConquestOrSiegeBriefing(session, resolvedPlanet, out bool siegeAtLaunch, out string launchBlock))
+                {
+                    if (!string.IsNullOrWhiteSpace(launchBlock))
+                        InvokeCommsToastSafe(onToast, hadTheme, uiTheme, launchBlock);
+                    return;
+                }
+
+                string resolvedPid = resolvedPlanet != null && !string.IsNullOrWhiteSpace(resolvedPlanet.PlanetId)
+                    ? resolvedPlanet.PlanetId
+                    : pid;
+                string resolvedName = resolvedPlanet != null && !string.IsNullOrWhiteSpace(resolvedPlanet.Name)
+                    ? resolvedPlanet.Name
+                    : resolvedPid;
+                int tier = resolvedPlanet != null ? Mathf.Max(1, resolvedPlanet.DangerLevel) : 1;
+
+                session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                session.SaveActiveCampaignDirect();
+                KharDunSceneRuntimeController.SharedPhase1Session = session;
+
+                InvokeCommsToastSafe(onToast, hadTheme, uiTheme, siegeAtLaunch
+                    ? T($"Iniciando defesa contra cerco em {resolvedName}...", $"Launching siege defense on {resolvedName}...")
+                    : T($"Iniciando Conquista Planetária RTS em {resolvedName}...", $"Launching Planetary Conquest RTS on {resolvedName}..."));
+
+                SquadBattleLauncher.LaunchPlanetaryConquest(
+                    session,
+                    resolvedPid,
+                    resolvedName,
+                    tier,
+                    chosenDifficulty,
+                    onComplete: won =>
+                    {
+                        if (session == null || (hadTheme && uiTheme == null)) return;
+                        if ((onStateMutated != null || onToast != null) && !IsCommsTargetAlive(onStateMutated) && !IsCommsTargetAlive(onToast))
+                            return;
+
+                        session.RestoreIsInsideMotherShip(true);
+                        KharDunSceneRuntimeController.SharedPhase1Session = session;
+                        InvokeCommsStateMutatedSafe(onStateMutated, hadTheme, uiTheme);
+                        if (won)
+                        {
+                            InvokeCommsToastSafe(onToast, hadTheme, uiTheme, siegeAtLaunch
+                                ? T($"Cerco repelido em {resolvedName}! Tributos restaurados.", $"Siege repelled on {resolvedName}! Tributes restored.")
+                                : T($"Vitória em {resolvedName}! Retornando à Nave-Mãe.", $"Victory on {resolvedName}! Returning to the MotherShip."));
+                        }
+                        else
+                        {
+                            InvokeCommsToastSafe(onToast, hadTheme, uiTheme, T(
+                                $"Batalha em {resolvedName} não concluída. Reorganize sua frota e tente novamente.",
+                                $"Battle on {resolvedName} not completed. Regroup your fleet and try again."));
+                        }
+                    },
+                    onRefreshAfterConquest: _ => InvokeCommsStateMutatedSafe(onStateMutated, hadTheme, uiTheme),
+                    onSaveGame: () => session?.SaveActiveCampaignDirect(),
+                    onShowToast: (msg, style, dur) => InvokeCommsToastSafe(onToast, hadTheme, uiTheme, msg),
+                    allowAutoFoundBase: false);
+            }, onClose: null);
+        }
+
+        private static bool IsCommsTargetAlive(Delegate callback)
+        {
+            if (callback == null) return false;
+            if (callback.Target is UnityEngine.Object unityObj && unityObj == null) return false;
+            return true;
+        }
+
+        private static void InvokeCommsStateMutatedSafe(Action callback, bool hadTheme, UIThemeAndPanelManager theme)
+        {
+            if ((hadTheme && theme == null) || !IsCommsTargetAlive(callback)) return;
+            try
+            {
+                callback();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[MotherShipComms] Callback onStateMutated falhou apos retorno do RTS: {ex.Message}");
+            }
+        }
+
+        private static void InvokeCommsToastSafe(Action<string> callback, bool hadTheme, UIThemeAndPanelManager theme, string message)
+        {
+            if (string.IsNullOrWhiteSpace(message) || (hadTheme && theme == null) || !IsCommsTargetAlive(callback)) return;
+            try
+            {
+                callback(message);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[MotherShipComms] Callback onToast falhou apos retorno do RTS: {ex.Message}");
+            }
+        }
+
         private void UpdateTabVisibility()
         {
             if (_panelFuel != null) _panelFuel.style.display = _activeTab == ReactorConsoleTab.Fuel ? DisplayStyle.Flex : DisplayStyle.None;
             if (_panelEngine != null) _panelEngine.style.display = _activeTab == ReactorConsoleTab.EngineConfig ? DisplayStyle.Flex : DisplayStyle.None;
             if (_panelUpgrades != null) _panelUpgrades.style.display = _activeTab == ReactorConsoleTab.Upgrades ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_panelComms != null) _panelComms.style.display = _activeTab == ReactorConsoleTab.Comms ? DisplayStyle.Flex : DisplayStyle.None;
 
             _tabFuelBtn?.EnableInClassList("pd-rc-tab-btn--active", _activeTab == ReactorConsoleTab.Fuel);
             _tabEngineBtn?.EnableInClassList("pd-rc-tab-btn--active", _activeTab == ReactorConsoleTab.EngineConfig);
             _tabUpgradesBtn?.EnableInClassList("pd-rc-tab-btn--active", _activeTab == ReactorConsoleTab.Upgrades);
+            _tabCommsBtn?.EnableInClassList("pd-rc-tab-btn--active", _activeTab == ReactorConsoleTab.Comms);
         }
 
         private void SetFeedback(string message, bool isSuccess, bool isError)

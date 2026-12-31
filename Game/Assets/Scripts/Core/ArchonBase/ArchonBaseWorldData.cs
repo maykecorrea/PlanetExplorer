@@ -244,6 +244,7 @@ namespace PlanetDiscover.Core.ArchonBase
         public const float DarkExtractorX = 118f;
         public const float DarkExtractorZ = -142f;
         public const float AbyssLevelY = -8.5f;
+        public const float MaxInteractableHorizontalExtentMeters = 22.5f;
 
         // IDs canonicos dos 9 predios Arcondes em SquadCatalog / SquadConquestCatalog
         public const string KeyCathedralCitadel = "archon_cathedral_citadel";
@@ -378,7 +379,7 @@ namespace PlanetDiscover.Core.ArchonBase
                     FallbackModelResourcePath = "Models/TerraNova/tn_base_pad",
                     ArchitecturalFallbackPath = "Models/Stage01Props/base_hangar_crown",
                     PosX = StarshipDockX, PosZ = StarshipDockZ, YawDegrees = -90f,
-                    TargetHeightMeters = 12.5f, ExpectedRadiusMeters = 10.5f, FootprintTiles = 3, SolidCollider = true
+                    TargetHeightMeters = 12.5f, ExpectedRadiusMeters = 11.25f, FootprintTiles = 3, SolidCollider = true
                 },
                 new ArchonBaseBuildingSpec
                 {
@@ -498,7 +499,7 @@ namespace PlanetDiscover.Core.ArchonBase
                     FallbackModelResourcePath = "Models/TerraNova/tn_base_pad",
                     AttachToBuildingAssetKey = KeyStarshipDock,
                     PosX = StarshipDockX, PosZ = StarshipDockZ, YawDegrees = -90f,
-                    TargetHeightMeters = 12.5f, SearchRadiusMeters = 12.0f, SolidCollider = false
+                    TargetHeightMeters = 12.5f, SearchRadiusMeters = 13.5f, SolidCollider = false
                 },
                 new ArchonBaseInteractableSpec
                 {

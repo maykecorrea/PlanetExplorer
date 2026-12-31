@@ -652,29 +652,51 @@ test('Planet Conquest catalog parity: 26 conquistáveis, core 11 biome, cosmos_p
     assert.equal(def.supportsRts, true, `${id} should support RTS`);
   }
 
-  // Secretos alinhados: cosmos_planet_17 (Volcanic) e cosmos_planet_19 (Danger 3 / Rare) + progressão monotônica
+  // Secretos alinhados: cosmos_planet_14/18/17/19/25 (supportsRts: true) + progressão monotônica
   const p14 = getConquestPlanetDef('cosmos_planet_14');
+  const p18 = getConquestPlanetDef('cosmos_planet_18');
   const p17 = getConquestPlanetDef('cosmos_planet_17');
   const p19 = getConquestPlanetDef('cosmos_planet_19');
   const p25 = getConquestPlanetDef('cosmos_planet_25');
+  assert.equal(p14.isSecret, true);
+  assert.equal(p14.supportsRts, true);
   assert.equal(p14.requiredMinLevel, 45);
+  assert.ok(p18);
+  assert.equal(p18.name, 'Tálassa Gelada');
+  assert.equal(p18.biome, 'Oceanic');
+  assert.equal(p18.dangerLevel, 3);
+  assert.equal(p18.rarity, 'Rare');
+  assert.equal(p18.isOrigin, false);
+  assert.equal(p18.isSecret, true);
+  assert.equal(p18.supportsRts, true);
+  assert.equal(p18.requiredMinLevel, 48);
   assert.equal(p19.biome, 'Volcanic');
   assert.equal(p19.dangerLevel, 3);
   assert.equal(p19.rarity, 'Rare');
+  assert.equal(p19.isSecret, true);
+  assert.equal(p19.supportsRts, true);
   assert.equal(p19.requiredMinLevel, 72);
   assert.equal(p17.biome, 'Volcanic');
   assert.equal(p17.dangerLevel, 4);
   assert.equal(p17.rarity, 'Legendary');
+  assert.equal(p17.isSecret, true);
+  assert.equal(p17.supportsRts, true);
   assert.equal(p17.requiredMinLevel, 68);
+  assert.equal(p25.isSecret, true);
+  assert.equal(p25.supportsRts, true);
   assert.equal(p25.requiredMinLevel, 88);
-  assert.ok(p14.requiredMinLevel < p17.requiredMinLevel && p17.requiredMinLevel < p19.requiredMinLevel && p19.requiredMinLevel < p25.requiredMinLevel);
+  assert.ok(
+    p14.requiredMinLevel < p18.requiredMinLevel
+      && p18.requiredMinLevel < p17.requiredMinLevel
+      && p17.requiredMinLevel < p19.requiredMinLevel
+      && p19.requiredMinLevel < p25.requiredMinLevel,
+  );
 
   const expectedExtras = [
     ['cosmos_planet_12', 'Vespera Prime', 'Temperate', 1, 'Common'],
     ['cosmos_planet_13', 'Kaelor Abissal', 'Oceanic', 3, 'Rare'],
     ['cosmos_planet_15', 'Zefíria IV', 'Temperate', 2, 'Rare'],
     ['cosmos_planet_16', 'Cinturão de Ágata', 'Crystalline', 2, 'Common'],
-    ['cosmos_planet_18', 'Tálassa Gelada', 'Oceanic', 3, 'Rare'],
     ['cosmos_planet_20', 'Santuário de Jade', 'Temperate', 2, 'Rare'],
     ['cosmos_planet_21', 'Escarpa Carmesim', 'Arid', 2, 'Common'],
     ['cosmos_planet_22', 'Aurelia Nova', 'Crystalline', 3, 'Rare'],
@@ -682,6 +704,7 @@ test('Planet Conquest catalog parity: 26 conquistáveis, core 11 biome, cosmos_p
     ['cosmos_planet_24', 'Horizonte Cinza', 'Arid', 4, 'Legendary'],
     ['cosmos_planet_jupiter', 'Júpiter Titã', 'Oceanic', 4, 'Legendary'],
   ];
+  assert.equal(expectedExtras.length, 10);
 
   for (const [id, name, biome, dangerLevel, rarity] of expectedExtras) {
     const def = getConquestPlanetDef(id);
@@ -700,6 +723,9 @@ test('Planet Conquest catalog parity: 26 conquistáveis, core 11 biome, cosmos_p
   assert.equal(secretAether.isSecret, true);
   assert.equal(secretAether.requiredMinLevel, 1);
   assert.equal(secretAether.supportsRts, false);
+
+  assert.equal(PLANET_CONQUEST_CATALOG.filter((p) => p.isSecret).length, 6);
+  assert.equal(PLANET_CONQUEST_CATALOG.filter((p) => !p.isSecret && p.planetId.startsWith('cosmos_')).length, 10);
 
   const db = openAccountDatabase(':memory:');
   try {

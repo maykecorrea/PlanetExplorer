@@ -61,6 +61,10 @@ namespace PlanetDiscover.Presentation
         private const string IconHelpPath = "Textures/UI/MotherShipReactor/icon_reactor_help";
         private const string IconPagePrevPath = "Textures/UI/Tabs/btn_nav_keycap_left";
         private const string IconPageNextPath = "Textures/UI/Tabs/btn_nav_keycap_right";
+        private const string IconWalletSobPath = "Textures/UI/GemSanctuary/icon_sob";
+        private const string IconWalletMetalPath = PcIconsRoot + "icon_pc_metal";
+        private const string IconWalletMineralPath = PcIconsRoot + "icon_pc_crystal";
+        private const string IconWalletOrganicPath = PcIconsRoot + "icon_pc_organic";
         private const int CardsPerPage = 6;
         private const int MaxResourceLinks = 6;
 
@@ -134,6 +138,7 @@ namespace PlanetDiscover.Presentation
         private PanelSettings _panelSettings;
         private VisualElement _root;
         private VisualElement _panel;
+        private ScrollView _paletteScroll;
         private VisualElement _palette;
         private VisualElement _confirmOverlay;
         private Label _confirmTitle;
@@ -163,6 +168,7 @@ namespace PlanetDiscover.Presentation
         private Label _walletSob;
         private Label _walletMet;
         private Label _walletMin;
+        private Label _walletOrg;
         private Label _status;
         private Label _roleDesc;
         private VisualElement _moduleRow;
@@ -228,10 +234,24 @@ namespace PlanetDiscover.Presentation
         private BaseFootprintGrid _footprint;
         private BaseFootprintGrid _revealFootprint;
         private BasePlacementEvaluation _lastEval;
-        private bool _pointerOverUi;
+        private bool _pointerOverMainPanel;
+        private bool _pointerOverConfirmOverlay;
+        private bool _pointerOverTutorialCard;
         private bool _hasLastCursorTile;
         private int _lastCursorX;
         private int _lastCursorZ;
+        private bool _ghostCacheValid;
+        private int _ghostCacheCursorX;
+        private int _ghostCacheCursorZ;
+        private int _ghostCacheRotation;
+        private BaseBuildToolMode _ghostCacheToolMode;
+        private string _ghostCacheBuildingId;
+        private bool _ghostCacheHasSourceOrigin;
+        private int _ghostCacheSourceOriginX;
+        private int _ghostCacheSourceOriginZ;
+        private BaseFootprintGrid _ghostCacheFootprint;
+        private bool _ghostCacheCanAfford;
+        private GameLanguage _ghostCacheLang;
 
         public bool IsOpen { get; private set; }
         public bool IsTutorialVisible => _tutorialVisible;
@@ -273,21 +293,60 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void ResetHoverState()
+        {
+            _pointerOverMainPanel = false;
+            _pointerOverConfirmOverlay = false;
+            _pointerOverTutorialCard = false;
+        }
+
+        private bool IsPointerOverOwnUi() =>
+            _pointerOverMainPanel
+            || (_pointerOverConfirmOverlay && _confirmOverlay != null && _confirmOverlay.style.display != DisplayStyle.None)
+            || (_pointerOverTutorialCard && _tutorialCard != null && _tutorialCard.style.display != DisplayStyle.None);
+
+        private static bool IsExternalModalBlocking()
+        {
+            if (UIInputBlocker.IsSoftMenuOpen) return true;
+            if (!UIInputBlocker.IsModalOpen) return false;
+            int ownCount = UIInputBlocker.IsModalOpenFor(DemolishConfirmModalOwner) ? 1 : 0;
+            return UIInputBlocker.GateState.OpenCount > ownCount;
+        }
+
+        private void InvalidateGhostCache()
+        {
+            _ghostCacheValid = false;
+            _ghostCacheBuildingId = null;
+            _ghostCacheFootprint = null;
+        }
+
         public void Open()
         {
+            if (_session == null || _session.CurrentMode != GameModeState.FarmAndExplore || !_session.IsActivePlanetConquered)
+            {
+                if (_session != null && !_session.IsActivePlanetConquered)
+                {
+                    string msg = Loc("base_build.fail.colony_not_founded",
+                        "Pouse a Nave-Mãe e funde a colônia antes de construir.",
+                        "Land the Mothership and found the colony before building.");
+                    _toast?.Invoke(msg, false);
+                    GameAudioManager.PlaySfxResourceGlobal(ErrorSfxResource, 0.72f);
+                }
+                if (IsOpen) Close();
+                return;
+            }
             EnsureBuilt();
             IsOpen = true;
-            _pointerOverUi = false;
+            ResetHoverState();
             _hasLastCursorTile = false;
+            InvalidateGhostCache();
             _toolMode = BaseBuildToolMode.Build;
             _activeDetailBuildingId = BaseBuildingCatalog.HeadquartersId;
             _cycleInstanceIndex = 0;
             _lastCycledBuildingId = null;
             _selectedInstanceIndex = 0;
             _selectedInstanceCount = 0;
-            ClearPendingDemolishState();
-            UIInputBlocker.SetModalOpen(DemolishConfirmModalOwner, false);
-            if (_confirmOverlay != null) _confirmOverlay.style.display = DisplayStyle.None;
+            HideDemolishConfirmation();
             _root.style.display = DisplayStyle.Flex;
             UIInputBlocker.RegisterPanelRoot(_root);
             _lastRenderedLang = LocalizationCatalog.ActiveLanguage;
@@ -320,11 +379,10 @@ namespace PlanetDiscover.Presentation
         {
             bool wasOpen = IsOpen;
             IsOpen = false;
-            _pointerOverUi = false;
+            ResetHoverState();
             _hasLastCursorTile = false;
-            ClearPendingDemolishState();
-            UIInputBlocker.SetModalOpen(DemolishConfirmModalOwner, false);
-            if (_confirmOverlay != null) _confirmOverlay.style.display = DisplayStyle.None;
+            InvalidateGhostCache();
+            HideDemolishConfirmation();
             HideTutorial(markCompleted: false);
             CancelSelection(playSfx: false);
             if (_root != null)
@@ -342,9 +400,8 @@ namespace PlanetDiscover.Presentation
             _toolMode = mode;
             _cycleInstanceIndex = 0;
             _lastCycledBuildingId = null;
-            ClearPendingDemolishState();
-            UIInputBlocker.SetModalOpen(DemolishConfirmModalOwner, false);
-            if (_confirmOverlay != null) _confirmOverlay.style.display = DisplayStyle.None;
+            InvalidateGhostCache();
+            HideDemolishConfirmation();
             CancelSelection(playSfx: false);
             RefreshModeTabs();
             RefreshCards();
@@ -580,6 +637,7 @@ namespace PlanetDiscover.Presentation
                     _ghostModel.transform.localRotation = Quaternion.Euler(0f, 90f * _rotation, 0f) * _ghostModelBaseRotation;
                 UpdateRevealFootprintForCurrentSelection();
                 RebuildRevealOverlay(forceRebuild: false);
+                InvalidateGhostCache();
                 if (_hasLastCursorTile)
                     UpdateGhostAtTile(_lastCursorX, _lastCursorZ);
                 RefreshCards();
@@ -618,6 +676,7 @@ namespace PlanetDiscover.Presentation
             _selectedInstanceCount = currentCount;
             _lastCycledBuildingId = null;
             _rotation = 0;
+            InvalidateGhostCache();
             RebuildGhostModel();
             UpdateRevealFootprintForCurrentSelection();
             RebuildRevealOverlay(forceRebuild: false);
@@ -646,6 +705,7 @@ namespace PlanetDiscover.Presentation
             _selectedInstanceIndex = 0;
             _selectedInstanceCount = 0;
             _lastEval = null;
+            InvalidateGhostCache();
             if (_ghostModel != null) SafeDestroy(_ghostModel);
             _ghostModel = null;
             _ghostModelYOffset = 0f;
@@ -667,6 +727,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_selected == null) return;
             _rotation = BasePlacementRules.NormalizeRotation(_rotation + 1);
+            InvalidateGhostCache();
             if (_ghostModel != null)
                 _ghostModel.transform.localRotation = Quaternion.Euler(0f, 90f * _rotation, 0f) * _ghostModelBaseRotation;
             if (_hasLastCursorTile)
@@ -689,13 +750,36 @@ namespace PlanetDiscover.Presentation
             return GroundY;
         }
 
-        /// <summary>Avalia o fantasma com o cursor neste tile (usado pelo Update e pelos testes).</summary>
+        /// <summary>Avalia o fantasma com o cursor neste tile (com cache por tile/estado; usado pelo Update e pelos testes).</summary>
         public BasePlacementEvaluation UpdateGhostAtTile(int cursorX, int cursorZ)
         {
             _hasLastCursorTile = true;
             _lastCursorX = cursorX;
             _lastCursorZ = cursorZ;
-            if (_selected == null || _session == null) return null;
+            if (_selected == null || _session == null)
+            {
+                InvalidateGhostCache();
+                return null;
+            }
+
+            bool canAfford = _toolMode == BaseBuildToolMode.Move || _session.CanAffordBaseBuilding(_selected);
+            var lang = LocalizationCatalog.ActiveLanguage;
+            if (_ghostCacheValid
+                && _lastEval != null
+                && _ghostCacheCursorX == cursorX
+                && _ghostCacheCursorZ == cursorZ
+                && _ghostCacheRotation == _rotation
+                && _ghostCacheToolMode == _toolMode
+                && string.Equals(_ghostCacheBuildingId, _selected.Id, StringComparison.OrdinalIgnoreCase)
+                && _ghostCacheHasSourceOrigin == _hasSelectedSourceOrigin
+                && (!_hasSelectedSourceOrigin || (_ghostCacheSourceOriginX == _selectedSourceOriginX && _ghostCacheSourceOriginZ == _selectedSourceOriginZ))
+                && ReferenceEquals(_ghostCacheFootprint, _footprint)
+                && _ghostCacheCanAfford == canAfford
+                && _ghostCacheLang == lang)
+            {
+                return _lastEval;
+            }
+
             BasePlacementRules.RotatedSize(_selected, _rotation, out int w, out int d);
             var origin = BasePlacementRules.OriginFromCursor(cursorX, cursorZ, w, d);
             _lastEval = _toolMode == BaseBuildToolMode.Move
@@ -705,6 +789,19 @@ namespace PlanetDiscover.Presentation
                 : _session.EvaluateBaseBuildingPlacement(_selected.Id, origin.X, origin.Z, _rotation, _footprint);
             DrawGhost(_lastEval);
             SetStatus(FormatPlacementMessage(_selected, _lastEval), _lastEval.IsValid);
+
+            _ghostCacheValid = true;
+            _ghostCacheCursorX = cursorX;
+            _ghostCacheCursorZ = cursorZ;
+            _ghostCacheRotation = _rotation;
+            _ghostCacheToolMode = _toolMode;
+            _ghostCacheBuildingId = _selected.Id;
+            _ghostCacheHasSourceOrigin = _hasSelectedSourceOrigin;
+            _ghostCacheSourceOriginX = _selectedSourceOriginX;
+            _ghostCacheSourceOriginZ = _selectedSourceOriginZ;
+            _ghostCacheFootprint = _footprint;
+            _ghostCacheCanAfford = canAfford;
+            _ghostCacheLang = lang;
             return _lastEval;
         }
 
@@ -830,6 +927,7 @@ namespace PlanetDiscover.Presentation
             if (LocalizationCatalog.ActiveLanguage != _lastRenderedLang)
             {
                 _lastRenderedLang = LocalizationCatalog.ActiveLanguage;
+                InvalidateGhostCache();
                 RefreshHeaderTitles();
                 RefreshLocalizedStaticLabels();
                 RefreshWalletAndProgress();
@@ -837,13 +935,19 @@ namespace PlanetDiscover.Presentation
                 RefreshRotateButton();
                 RefreshModuleUpgradeRow(_activeDetailBuildingId);
                 if (_tutorialVisible) RefreshTutorialStepUi();
+                if (_selected != null && _hasLastCursorTile)
+                    UpdateGhostAtTile(_lastCursorX, _lastCursorZ);
             }
+
+            if (IsExternalModalBlocking()) return;
 
             var kb = Keyboard.current;
             if (kb != null && !GameInputBindings.IsTextInputFocused())
             {
                 if (kb.escapeKey.wasPressedThisFrame)
                 {
+                    if (UIInputBlocker.AreConfirmKeysBlocked && !UIInputBlocker.IsModalOpenFor(DemolishConfirmModalOwner))
+                        return;
                     if (!string.IsNullOrEmpty(_pendingDemolishId)) { HideDemolishConfirmation(); return; }
                     if (_selected != null) CancelSelection();
                     else Close();
@@ -888,6 +992,11 @@ namespace PlanetDiscover.Presentation
 
             var mouse = Mouse.current;
             if (mouse == null) return;
+            bool ownUiHovered = IsPointerOverOwnUi();
+            bool worldPointerBlocked = UIInputBlocker.IsWorldPointerBlocked;
+            bool swallowing = UIInputBlocker.GateState.IsSwallowing(Time.frameCount, Time.unscaledTime);
+            if (swallowing || (worldPointerBlocked && !ownUiHovered)) return;
+
             if (mouse.middleButton.wasPressedThisFrame) Rotate();
             if (mouse.rightButton.wasPressedThisFrame)
             {
@@ -896,7 +1005,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (_pointerOverUi) return;
+            if (ownUiHovered || worldPointerBlocked) return;
             var cam = Camera.main;
             if (cam == null) return;
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
@@ -1731,6 +1840,7 @@ namespace PlanetDiscover.Presentation
         private void RefreshFootprint(bool forceRebuild = false)
         {
             _footprint = _session != null ? _session.GetActiveBaseFootprint() : new BaseFootprintGrid(BaseBuildZone.Default);
+            InvalidateGhostCache();
             UpdateRevealFootprintForCurrentSelection();
             if (forceRebuild) _revealOverlayDirty = true;
             RebuildRevealOverlay(forceRebuild);
@@ -1817,8 +1927,8 @@ namespace PlanetDiscover.Presentation
             _panel = new VisualElement { name = "base_build_panel" };
             _panel.AddToClassList("tn-build-panel");
             _panel.AddToClassList("tn-build-panel--main");
-            _panel.RegisterCallback<PointerEnterEvent>(_ => _pointerOverUi = true);
-            _panel.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverUi = false);
+            _panel.RegisterCallback<PointerEnterEvent>(_ => _pointerOverMainPanel = true);
+            _panel.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverMainPanel = false);
 
             var bgTex = Resources.Load<Texture2D>(BgBaseBuildPanelPath);
             if (bgTex != null)
@@ -1845,6 +1955,7 @@ namespace PlanetDiscover.Presentation
             // Header: Título Multi-Colônia + Abas de Modo + Tutorial + Girar + Fechar (100% PNG icons!)
             var header = new VisualElement();
             header.AddToClassList("tn-build-header");
+            header.style.flexShrink = 0;
 
             var titleBlock = new VisualElement();
             titleBlock.AddToClassList("tn-build-title-block");
@@ -1892,6 +2003,7 @@ namespace PlanetDiscover.Presentation
             // Faixa de Progresso Unificado (Core x/6 | Defesas y/54) + Paginação PNG + Estoque ao Vivo
             var walletBar = new VisualElement { name = "base_build_wallet_bar" };
             walletBar.AddToClassList("tn-build-wallet-bar");
+            walletBar.style.flexShrink = 0;
 
             var progWrap = new VisualElement();
             progWrap.AddToClassList("tn-progress-wrap");
@@ -1921,19 +2033,34 @@ namespace PlanetDiscover.Presentation
 
             var resStrip = new VisualElement();
             resStrip.AddToClassList("tn-resource-strip");
-            _walletSob = CreateWalletChip("0 SOB", "tn-res-chip--sob");
-            _walletMet = CreateWalletChip("0M", "tn-res-chip--met");
-            _walletMin = CreateWalletChip("0Min", "tn-res-chip--min");
-            resStrip.Add(_walletSob);
-            resStrip.Add(_walletMet);
-            resStrip.Add(_walletMin);
+            resStrip.Add(CreateWalletChip(IconWalletSobPath, "0 SOB", "tn-res-chip-item--sob", out _walletSob));
+            resStrip.Add(CreateWalletChip(IconWalletMetalPath, "0M", "tn-res-chip-item--met", out _walletMet));
+            resStrip.Add(CreateWalletChip(IconWalletMineralPath, "0Min", "tn-res-chip-item--min", out _walletMin));
+            resStrip.Add(CreateWalletChip(IconWalletOrganicPath, "0 Org", "tn-res-chip-item--org", out _walletOrg, isLast: true));
             walletBar.Add(resStrip);
             _panel.Add(walletBar);
+
+            // ScrollView vertical para segurança em viewports estreitos / 32:9 ultrawide (logicalH=764px)
+            _paletteScroll = new ScrollView(ScrollViewMode.Vertical) { name = "base_build_palette_scroll" };
+            _paletteScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            _paletteScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            _paletteScroll.style.flexGrow = 0;
+            _paletteScroll.style.flexShrink = 1;
+            _paletteScroll.style.minWidth = 0;
+            _paletteScroll.style.minHeight = 0;
+            _paletteScroll.style.width = Length.Percent(100);
+            _paletteScroll.contentContainer.style.minWidth = 0;
+            _paletteScroll.contentContainer.style.width = Length.Percent(100);
+            _paletteScroll.contentContainer.style.alignItems = Align.Center;
+            _panel.Add(_paletteScroll);
 
             // Palete paginado de Cards (ExpandedPalette = 13 estruturas)
             _palette = new VisualElement { name = "base_build_palette" };
             _palette.AddToClassList("tn-build-palette");
-            _panel.Add(_palette);
+            _palette.style.width = Length.Percent(100);
+            _palette.style.paddingTop = 4;
+            _palette.style.paddingBottom = 2;
+            _paletteScroll.Add(_palette);
 
             var paletteDefs = BaseBuildingCatalog.ExpandedPalette();
             for (int i = 0; i < paletteDefs.Count; i++)
@@ -1942,6 +2069,7 @@ namespace PlanetDiscover.Presentation
             // Rodapé de Status + Descrição da Estrutura + Upgrade inline de Módulo + Atalhos
             var detailStrip = new VisualElement();
             detailStrip.AddToClassList("tn-build-detail-strip");
+            detailStrip.style.flexShrink = 0;
 
             _status = new Label();
             _status.AddToClassList("tn-build-status");
@@ -1978,8 +2106,8 @@ namespace PlanetDiscover.Presentation
             _confirmOverlay = new VisualElement { name = "base_build_demolish_confirm" };
             _confirmOverlay.AddToClassList("tn-build-demolish-backdrop");
             _confirmOverlay.style.display = DisplayStyle.None;
-            _confirmOverlay.RegisterCallback<PointerEnterEvent>(_ => _pointerOverUi = true);
-            _confirmOverlay.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverUi = false);
+            _confirmOverlay.RegisterCallback<PointerEnterEvent>(_ => _pointerOverConfirmOverlay = true);
+            _confirmOverlay.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverConfirmOverlay = false);
 
             var cCard = new VisualElement();
             cCard.AddToClassList("tn-build-panel");
@@ -2032,8 +2160,8 @@ namespace PlanetDiscover.Presentation
             _tutorialCard = new VisualElement { name = "base_build_tutorial_card" };
             _tutorialCard.AddToClassList("tn-build-tut-card");
             _tutorialCard.style.display = DisplayStyle.None;
-            _tutorialCard.RegisterCallback<PointerEnterEvent>(_ => _pointerOverUi = true);
-            _tutorialCard.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverUi = false);
+            _tutorialCard.RegisterCallback<PointerEnterEvent>(_ => _pointerOverTutorialCard = true);
+            _tutorialCard.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverTutorialCard = false);
 
             var head = new VisualElement();
             head.AddToClassList("tn-build-tut-head");
@@ -2090,8 +2218,14 @@ namespace PlanetDiscover.Presentation
 
         private bool ShouldAutoShowTutorial()
         {
-            string pid = _session?.ActivePlanet?.PlanetId;
-            if (!TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(pid)) return false;
+            if (_session == null || !_session.IsActivePlanetConquered) return false;
+            string pid = _session.ActivePlanet?.PlanetId;
+            if (string.IsNullOrWhiteSpace(pid)) return false;
+            // Habilita o tutorial de 5 passos em qualquer colônia conquistada (Terra Nova case-insensitive
+            // ou demais colônias), exibido automaticamente apenas uma vez por campanha.
+            bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(pid);
+            if (!isTerraNova && _session.ActivePlanetConquestRecord?.IsConquered != true)
+                return false;
             return PlayerPrefs.GetInt(GetTutorialPrefsKey(), 0) == 0;
         }
 
@@ -2115,6 +2249,7 @@ namespace PlanetDiscover.Presentation
         public void HideTutorial(bool markCompleted)
         {
             _tutorialVisible = false;
+            _pointerOverTutorialCard = false;
             if (_tutorialCard != null) _tutorialCard.style.display = DisplayStyle.None;
             if (markCompleted && Application.isPlaying)
             {
@@ -2356,6 +2491,7 @@ namespace PlanetDiscover.Presentation
         private void HideDemolishConfirmation()
         {
             ClearPendingDemolishState();
+            _pointerOverConfirmOverlay = false;
             UIInputBlocker.SetModalOpen(DemolishConfirmModalOwner, false);
             if (_confirmOverlay != null) _confirmOverlay.style.display = DisplayStyle.None;
         }
@@ -2375,6 +2511,7 @@ namespace PlanetDiscover.Presentation
         {
             int totalPages = Mathf.Max(1, Mathf.CeilToInt(_cards.Count / (float)CardsPerPage));
             _currentPage = (_currentPage + delta + totalPages) % totalPages;
+            if (_paletteScroll != null) _paletteScroll.scrollOffset = Vector2.zero;
             RefreshCards();
             GameAudioManager.PlaySfxResourceGlobal(RotateSfxResource, 0.55f);
         }
@@ -2387,12 +2524,26 @@ namespace PlanetDiscover.Presentation
             return btn;
         }
 
-        private static Label CreateWalletChip(string text, string variantClass)
+        private static VisualElement CreateWalletChip(string iconPath, string text, string variantClass, out Label valueLabel, bool isLast = false)
         {
-            var lbl = new Label(text);
-            lbl.AddToClassList("tn-res-chip");
-            lbl.AddToClassList(variantClass);
-            return lbl;
+            var chip = new VisualElement();
+            chip.pickingMode = PickingMode.Ignore;
+            chip.AddToClassList("tn-res-chip-item");
+            chip.AddToClassList(variantClass);
+            if (isLast) chip.AddToClassList("tn-res-chip-item--last");
+
+            var icon = CosmicUi.CreateInlineImageIcon(iconPath, 13f, null);
+            if (icon != null)
+            {
+                icon.AddToClassList("tn-res-chip-icon");
+                chip.Add(icon);
+            }
+
+            valueLabel = new Label(text);
+            valueLabel.pickingMode = PickingMode.Ignore;
+            valueLabel.AddToClassList("tn-res-chip-text");
+            chip.Add(valueLabel);
+            return chip;
         }
 
         private VisualElement BuildCard(BaseBuildingDefinition def, int hotkeyNum)
@@ -2494,6 +2645,20 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void GetWalletCounts(out int gold, out int metals, out int minerals, out int organic)
+        {
+            gold = _session?.Inventory != null ? _session.Inventory.Gold : 0;
+            metals = _session?.ResourceMine != null
+                ? _session.ResourceMine.Metals
+                : (_session?.Inventory != null ? _session.Inventory.GetCount("res_metals") : 0);
+            minerals = _session?.ResourceMine != null
+                ? _session.ResourceMine.Minerals
+                : (_session?.Inventory != null ? _session.Inventory.GetCount("res_minerals") : 0);
+            organic = _session?.ResourceMine != null
+                ? _session.ResourceMine.OrganicMatter
+                : (_session?.Inventory != null ? _session.Inventory.GetCount("res_organic") : 0);
+        }
+
         private void RefreshModuleUpgradeRow(string buildingId)
         {
             if (_moduleRow == null) return;
@@ -2521,10 +2686,7 @@ namespace PlanetDiscover.Presentation
             }
 
             var (goldCost, metCost, orgCost, minCost) = _session.Upgrades.GetNextUpgradeCost(mod.Value);
-            int haveGold = _session.Inventory != null ? _session.Inventory.Gold : 0;
-            int haveMet = _session.ResourceMine != null ? _session.ResourceMine.Metals : (_session.Inventory != null ? _session.Inventory.GetCount("res_metals") : 0);
-            int haveOrg = _session.ResourceMine != null ? _session.ResourceMine.OrganicMatter : (_session.Inventory != null ? _session.Inventory.GetCount("res_organic") : 0);
-            int haveMin = _session.ResourceMine != null ? _session.ResourceMine.Minerals : (_session.Inventory != null ? _session.Inventory.GetCount("res_minerals") : 0);
+            GetWalletCounts(out int haveGold, out int haveMet, out int haveMin, out int haveOrg);
             bool afford = haveGold >= goldCost && haveMet >= metCost && haveMin >= minCost && (orgCost <= 0 || haveOrg >= orgCost);
 
             _moduleCostLbl.text = orgCost > 0
@@ -2558,48 +2720,27 @@ namespace PlanetDiscover.Presentation
         private void RefreshWalletAndProgress()
         {
             if (_session == null || _walletSob == null) return;
-            int gold = _session.Inventory != null ? _session.Inventory.Gold : 0;
-            int metals = _session.ResourceMine != null ? _session.ResourceMine.Metals : 0;
-            int minerals = _session.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
+            GetWalletCounts(out int gold, out int metals, out int minerals, out int organic);
 
             _walletSob.text = $"{gold:N0} {Loc("res.sovereigns", "SOB", "SOB")}";
             _walletMet.text = $"{metals} {Loc("res.metals", "Metais", "Metals")}";
             _walletMin.text = $"{minerals} {Loc("res.minerals", "Minerais", "Minerals")}";
+            if (_walletOrg != null)
+                _walletOrg.text = $"{organic} {Loc("res.organic", "Orgânico", "Organic")}";
 
-            // Contagem unificada: núcleo (x/6) + defesas (y/54), consistente com PlanetConquestHudOverlay
-            var coreDefs = BaseBuildingCatalog.Palette();
-            int coreBuilt = 0;
-            int coreTotal = coreDefs.Count;
-            for (int i = 0; i < coreDefs.Count; i++)
-            {
-                if (_footprint != null && _footprint.CountOf(coreDefs[i].Id) > 0)
-                    coreBuilt++;
-            }
-
-            var defenseDefs = BaseBuildingCatalog.ExpandedDefenses;
-            int defensesBuilt = 0;
-            int defensesTotal = 0;
-            for (int i = 0; i < defenseDefs.Count; i++)
-            {
-                int cap = Math.Max(1, defenseDefs[i].MaxCount);
-                defensesTotal += cap;
-                if (_footprint != null)
-                    defensesBuilt += Math.Min(cap, _footprint.CountOf(defenseDefs[i].Id));
-            }
-
-            int totalBuilt = coreBuilt + defensesBuilt;
-            int totalMax = coreTotal + defensesTotal;
-            float pct = totalMax > 0 ? Mathf.Clamp01(totalBuilt / (float)totalMax) * 100f : 0f;
-            bool allComplete = totalMax > 0 && coreBuilt >= coreTotal && defensesBuilt >= defensesTotal;
+            // Contagem unificada via fonte única em Core (zero alocações): núcleo (x/6) + defesas (y/54)
+            var prog = BaseBuildingCatalog.ComputeColonyBuildProgress(_footprint);
+            float pct = prog.TotalMax > 0 ? Mathf.Clamp01(prog.TotalBuilt / (float)prog.TotalMax) * 100f : 0f;
+            bool allComplete = prog.TotalMax > 0 && prog.IsCoreComplete && prog.DefensesBuilt >= prog.DefensesMax;
             _progressLabel.text = allComplete
                 ? LocFmt("base_build.progress_complete",
                     "BASE {0} COMPLETA ({1}/{2} | {3}/{4})",
                     "{0} COMPLETE ({1}/{2} | {3}/{4})",
-                    ActiveColonyName.ToUpperInvariant(), coreBuilt, coreTotal, defensesBuilt, defensesTotal)
+                    ActiveColonyName.ToUpperInvariant(), prog.CoreBuilt, prog.CoreMax, prog.DefensesBuilt, prog.DefensesMax)
                 : LocFmt("base_build.progress_fmt",
                     "NÚCLEO {0}/{1} | DEFESAS {2}/{3}",
                     "CORE {0}/{1} | DEF {2}/{3}",
-                    coreBuilt, coreTotal, defensesBuilt, defensesTotal);
+                    prog.CoreBuilt, prog.CoreMax, prog.DefensesBuilt, prog.DefensesMax);
             _progressFill.style.width = Length.Percent(pct);
         }
 

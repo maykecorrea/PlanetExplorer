@@ -634,6 +634,8 @@ namespace PlanetDiscover.Core.Localization
                     return Pick(lang, "Cristalino", "Cristalino", "Crystalline", "Cristallin", "Kristallin", "晶体", "بلوري");
                 case PlanetBiome.Arid:
                     return Pick(lang, "Árido", "Árido", "Arid", "Aride", "Trocken", "干旱", "قاحل");
+                case PlanetBiome.Glacial:
+                    return Pick(lang, "Glacial", "Glacial", "Glacial", "Glaciaire", "Glazial", "冰川", "جليدي");
                 default:
                     return Pick(lang, "Temperado", "Temperado", "Temperate", "Tempéré", "Gemäßigt", "温带", "معتدل");
             }

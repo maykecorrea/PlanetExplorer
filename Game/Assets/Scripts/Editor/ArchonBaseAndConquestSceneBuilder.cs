@@ -83,8 +83,8 @@ namespace PlanetDiscover.Editor
 
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.11f, 0.05f, 0.09f, 1f);
-            RenderSettings.fogDensity = 0.0018f;
+            RenderSettings.fogColor = new Color(0.12f, 0.045f, 0.095f, 1f);
+            RenderSettings.fogDensity = 0.0024f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.24f, 0.14f, 0.28f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.32f, 0.14f, 0.18f, 1f);
@@ -123,11 +123,11 @@ namespace PlanetDiscover.Editor
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.05f, 0.07f, 0.11f, 1f);
-            RenderSettings.fogStartDistance = 86f;
-            RenderSettings.fogEndDistance = 215f;
+            RenderSettings.fogStartDistance = 112f;
+            RenderSettings.fogEndDistance = 265f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.42f, 0.50f, 0.62f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.32f, 0.36f, 0.38f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.30f, 0.34f, 0.36f, 1f);
             RenderSettings.ambientGroundColor = new Color(0.14f, 0.13f, 0.14f, 1f);
 
             var camGo = new GameObject("Main Camera");
@@ -138,7 +138,7 @@ namespace PlanetDiscover.Editor
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.03f, 0.04f, 0.07f, 1f);
             cam.nearClipPlane = 0.5f;
-            cam.farClipPlane = 400f;
+            cam.farClipPlane = 560f;
             cam.fieldOfView = 38f;
             camGo.AddComponent<AudioListener>();
             var urpCam = camGo.AddComponent<UniversalAdditionalCameraData>();
@@ -148,6 +148,7 @@ namespace PlanetDiscover.Editor
             var boot = bootGo.AddComponent<SquadBattleSceneBootstrap>();
             boot.AutoInitializeOnStart = true;
             boot.DefaultIsPlanetaryConquest = true;
+            // Sincronizado com as constantes privadas de SquadBattleSceneBootstrap (DefaultTerraNovaPlanetId/Name, DefaultCommanderName).
             boot.DefaultPlanetId = "planet_terra_verde";
             boot.DefaultPlanetName = "Terra Nova";
             boot.DefaultPlanetTier = 1;

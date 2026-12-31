@@ -447,13 +447,13 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void StarGalaxySystem_BasePlanetsStay11_ExtraConquestAndWaypointsAre13()
+        public void StarGalaxySystem_BasePlanetsStay11_ExtraConquestAndWaypointsAre12()
         {
             var galaxy = new StarGalaxySystem(7742);
             Assert.AreEqual(11, galaxy.Planets.Count);
-            Assert.AreEqual(13, galaxy.ExtraConquestAndWaypointPlanets.Count);
+            Assert.AreEqual(12, galaxy.ExtraConquestAndWaypointPlanets.Count);
             Assert.AreEqual(2, StarGalaxySystem.StoryWaypointPlanetIds.Length);
-            Assert.AreEqual(11, StarGalaxySystem.ExtraCosmosConquestPlanetIds.Length);
+            Assert.AreEqual(10, StarGalaxySystem.ExtraCosmosConquestPlanetIds.Length);
 
             var baseIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < galaxy.Planets.Count; i++)
@@ -578,13 +578,13 @@ namespace PlanetDiscover.Tests.EditMode
                     nonSecretTheaters.Add(id);
             }
 
-            Assert.AreEqual(11, nonSecretTheaters.Count);
+            Assert.AreEqual(10, nonSecretTheaters.Count);
             Assert.IsTrue(expectedFromGalaxy.SetEquals(nonSecretTheaters), "StarGalaxySystem must match non-secret SquadPlanetTheaterCatalog IDs.");
 
             string serverPath = Path.Combine(ResolveRepoRoot(), "Server", "planet_conquest.mjs");
             Assert.IsTrue(File.Exists(serverPath), $"Missing {serverPath}.");
             HashSet<string> serverIds = ParseServerNonSecretCosmosPlanetIds(File.ReadAllText(serverPath));
-            Assert.AreEqual(11, serverIds.Count);
+            Assert.AreEqual(10, serverIds.Count);
             Assert.IsTrue(expectedFromGalaxy.SetEquals(serverIds), "StarGalaxySystem must match non-secret Server/planet_conquest.mjs IDs.");
         }
 

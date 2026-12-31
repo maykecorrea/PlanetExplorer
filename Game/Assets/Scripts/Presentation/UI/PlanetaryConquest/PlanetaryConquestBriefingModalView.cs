@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Presentation.Input;
@@ -30,6 +31,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private const string IconOrganicPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_organic";
         private const string IconDustPath = "Textures/UI/GemSanctuary/icon_stardust";
         private const string IconPlanetFallbackPath = "Textures/UI/AureaNexo/icon_aurea_planet_hub";
+        private const string IconRelayPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_relay_beacon";
+        private const string IconWarningPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_warning";
+        private const string IconBossFallbackPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_tag_massive";
 
         private static GameLanguage ActiveLang => LocalizationCatalog.ActiveLanguage;
 
@@ -105,6 +109,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             bool wasOpen = _isOpen;
             _session = session;
             _planet = planet;
+            _difficulty = SquadAiDifficulty.Normal;
             _onLaunch = onLaunch;
             _onClose = onClose;
             _isOpen = true;
@@ -127,6 +132,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 UIInputBlocker.UnregisterPanelRoot(_root);
             }
             UIInputBlocker.CloseModal(InputOwner);
+            _onLaunch = null;
             var cb = _onClose;
             _onClose = null;
             cb?.Invoke();
@@ -134,6 +140,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private void OnDestroy()
         {
+            _onLaunch = null;
+            _onClose = null;
             if (_isOpen)
                 UIInputBlocker.CloseModal(InputOwner);
             if (_root != null)
@@ -316,6 +324,41 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             theaterNameLbl.AddToClassList("pc-intel-title");
             theaterInfoCol.Add(theaterNameLbl);
 
+            string relayNamesText = theater != null ? FormatRelayNames(theater.RelayNamesPt) : string.Empty;
+            if (!string.IsNullOrEmpty(relayNamesText))
+            {
+                var relayRow = new VisualElement();
+                relayRow.AddToClassList("pc-kicker-row");
+                relayRow.style.flexWrap = Wrap.NoWrap;
+                AddPngIcon(relayRow, IconRelayPath, 13f);
+                var relayLbl = new Label(LocFmt("briefing.intel_relays",
+                    "Relés: {0}",
+                    "Relays: {0}",
+                    relayNamesText));
+                relayLbl.AddToClassList("pc-intel-hazard");
+                relayLbl.AddToClassList("pc-feedback-text");
+                relayRow.Add(relayLbl);
+                theaterInfoCol.Add(relayRow);
+            }
+
+            string bossCreepName = theater != null ? ResolveBossCreepDisplayName(theater.BossCreepId) : string.Empty;
+            if (!string.IsNullOrEmpty(bossCreepName))
+            {
+                var bossRow = new VisualElement();
+                bossRow.AddToClassList("pc-kicker-row");
+                bossRow.style.flexWrap = Wrap.NoWrap;
+                AddPngIcon(bossRow, ResolveBossCreepIconPath(theater.BossCreepId), 13f);
+                var bossLbl = new Label(LocFmt("briefing.intel_boss",
+                    "Chefe Neutro: {0}",
+                    "Neutral Boss: {0}",
+                    bossCreepName));
+                bossLbl.AddToClassList("pc-intel-hazard");
+                bossLbl.AddToClassList("pc-feedback-text");
+                bossLbl.AddToClassList("pc-feedback-text--warn");
+                bossRow.Add(bossLbl);
+                theaterInfoCol.Add(bossRow);
+            }
+
             bool hasHazard = theater != null && theater.HazardKind != SquadBiomeHazardKind.None;
             string hazardText = hasHazard
                 ? LocFmt("briefing.hazard_active",
@@ -328,10 +371,17 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 : Loc("briefing.hazard_none",
                     "Clima estável — sem perigo ambiental periódico neste teatro.",
                     "Stable climate — no periodic environmental hazard in this theater.");
+            var hazardRow = new VisualElement();
+            hazardRow.AddToClassList("pc-kicker-row");
+            hazardRow.style.flexWrap = Wrap.NoWrap;
+            AddPngIcon(hazardRow, hasHazard ? IconWarningPath : IconStarPath, 13f);
             var hazardLbl = new Label(hazardText);
             hazardLbl.AddToClassList("pc-intel-hazard");
             hazardLbl.AddToClassList(hasHazard ? "pc-intel-hazard--warn" : "pc-intel-hazard--safe");
-            theaterInfoCol.Add(hazardLbl);
+            hazardLbl.style.flexShrink = 1f;
+            hazardLbl.style.marginLeft = 8f;
+            hazardRow.Add(hazardLbl);
+            theaterInfoCol.Add(hazardRow);
 
             var empireCol = new VisualElement();
             empireCol.AddToClassList("pc-intel-empire-col");
@@ -379,7 +429,23 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             anuModulesScroll.AddToClassList("pc-scroll");
             colAnu.Add(anuModulesScroll);
 
-            int extraAnuCount = SquadExpandedRosterCatalog.AnuTacticalUnits.Count + CountLotDByFaction(SquadFaction.Expedition);
+            CountExtraByBranch(
+                SquadFaction.Expedition,
+                out int anuExtraGround,
+                out int anuExtraMonsters,
+                out int anuExtraShips,
+                out int anuExtraAirShips,
+                out int anuExtraCosmicShips);
+            int anuGroundBase = SquadConquestCatalog.AnuGroundClasses.Count;
+            int anuUniqueBase = SquadConquestCatalog.AnuUniqueClasses.Count;
+            int anuMonsterBase = SquadConquestCatalog.AnuMonsters.Count;
+            int anuShipBase = SquadConquestCatalog.AnuShips.Count;
+            CountShipsByLayer(SquadConquestCatalog.AnuShips, out int anuBaseAirShips, out int anuBaseCosmicShips);
+            int totalAnuMonsters = anuMonsterBase + anuExtraMonsters;
+            int totalAnuShips = anuShipBase + anuExtraShips;
+            int totalAnuAirShips = anuBaseAirShips + anuExtraAirShips;
+            int totalAnuCosmicShips = anuBaseCosmicShips + anuExtraCosmicShips;
+
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel",
                 Loc("briefing.mod_citadel_title",
@@ -391,35 +457,41 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes",
-                LocFmt("briefing.mod_barracks_title",
-                    "Tropas Terrenas: {0} Classes + {1} Únicos + {2} Táticas/Orbitais",
-                    "Ground Troops: {0} Classes + {1} Uniques + {2} Tactical/Orbital",
-                    SquadConquestCatalog.AnuGroundClasses.Count,
-                    SquadConquestCatalog.AnuUniqueClasses.Count,
-                    extraAnuCount),
-                Loc("briefing.mod_barracks_desc",
-                    "Todas as Classes Arcanas, Heróis Únicos, Detectores/Furtivas e tropas verticais Solo/Aérea/Cósmica nas 3 rotas (Topo/Meio/Baixo)!",
-                    "All Arcana Classes, Unique Heroes, tactical Detectors/Stealth, and vertical Ground/Air/Cosmic squads across 3 lanes!"));
+                LocFmt("briefing.mod_barracks_ground_title",
+                    "Tropas Terrenas: {0} Classes + {1} Únicos + {2} Táticas",
+                    "Ground Troops: {0} Classes + {1} Uniques + {2} Tactical",
+                    anuGroundBase,
+                    anuUniqueBase,
+                    anuExtraGround),
+                Loc("briefing.mod_barracks_ground_desc",
+                    "Todas as Classes Arcanas, Heróis Únicos, infiltradores furtivos e baterias antiaéreas/antiorbitais terrestres nas 3 rotas (Topo/Meio/Baixo)!",
+                    "All Arcana Classes, Unique Heroes, stealth infiltrators, and ground anti-air/anti-orbital batteries across 3 lanes!"));
 
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_monster_den",
                 LocFmt("briefing.mod_monster_title",
                     "Santuário de Monstros ANU ({0} Criaturas Aliadas)",
                     "ANU Monster Sanctuary ({0} Allied Creatures)",
-                    SquadConquestCatalog.AnuMonsters.Count),
-                Loc("briefing.mod_monster_desc",
-                    "Mecha-Guaxinim, Abelha Sentinela, Sapo Quântico, Lobo Magma, Serpe, Guardião Cristal e Dragão Mecânico usando skills reais do Bestiário!",
-                    "Mecha-Raccoon, Sentinel Bee, Quantum Frog, Magma Wolf, Wyvern, Crystal Guardian, and Mechanical Dragon with active Bestiary skills!"));
+                    totalAnuMonsters),
+                LocFmt("briefing.mod_monster_desc_counts",
+                    "{0} base + {1} táticas (Guaxinim, Vespa, Sapo, Flamingo, Guardião Micélio, Planta de Vyr, Serpe, Hidra, Titã, Garça, Vespa EMP, Purificador e Cão de Basalto) com skills reais!",
+                    "{0} base + {1} tactical (Mecha-Raccoon, Sentinel Bee, Marsh Frog, Prism Flamingo, Warden, Carnivore Plant, Wyvern, Hydra, Titan, Heron, EMP Wasp, Purifier & Basalt Hound) with real skills!",
+                    anuMonsterBase,
+                    anuExtraMonsters));
 
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_ship_hangar",
                 LocFmt("briefing.mod_ship_title",
                     "Hangar Estelar ANU ({0} Naves Aéreas/Cósmicas)",
                     "ANU Star Hangar ({0} Air/Cosmic Ships)",
-                    SquadConquestCatalog.AnuShips.Count),
-                Loc("briefing.mod_ship_desc",
-                    "Falcão, Fênix, Corveta Aegis, Lança de Enlil, Arca de Anu e Leviatã — voam nas camadas Aérea e Cósmica sobre cordilheiras!",
-                    "Falcon, Phoenix, Aegis Corvette, Enlil Lance, Ark of Anu & Leviathan flying across Air and Cosmic altitude layers!"));
+                    totalAnuShips),
+                LocFmt("briefing.mod_ship_desc_counts",
+                    "{0} Aéreas + {1} Cósmicas ({2} base + {3} táticas/orbitais: inclui Sonda Detectora, Porta-Drones, Dardo EMP, Caça Serafim e Corveta Gravitacional).",
+                    "{0} Air + {1} Cosmic ({2} base + {3} tactical/orbital: includes Detector Probe, Drone Carrier, EMP Dart, Seraph Fighter & Gravity Corvette).",
+                    totalAnuAirShips,
+                    totalAnuCosmicShips,
+                    anuShipBase,
+                    anuExtraShips));
 
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
@@ -446,18 +518,31 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             arcScroll.AddToClassList("pc-scroll");
             colArc.Add(arcScroll);
 
-            int arcExclusive = SquadExpandedRosterCatalog.ArchonExclusiveUnits.Count + CountLotDByFaction(SquadFaction.Void);
+            CountExtraByBranch(
+                SquadFaction.Void,
+                out int arcExtraGround,
+                out int arcExtraMonsters,
+                out int arcExtraShips,
+                out int arcExtraAirShips,
+                out int arcExtraCosmicShips);
+            CountShipsByLayer(SquadConquestCatalog.ArchonShips, out int arcBaseAirShips, out int arcBaseCosmicShips);
+            int totalArcMonsters = SquadConquestCatalog.ArchonMonsters.Count + arcExtraMonsters;
+            int totalArcShips = SquadConquestCatalog.ArchonShips.Count + arcExtraShips;
+            int totalArcAirShips = arcBaseAirShips + arcExtraAirShips;
+            int totalArcCosmicShips = arcBaseCosmicShips + arcExtraCosmicShips;
             AddModuleSummaryRow(arcScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel",
                 Loc("briefing.archon_fortress_title",
                     "Fortaleza Catedral Arconde (NE)",
                     "Archon Cathedral Fortress (NE)"),
-                LocFmt("briefing.archon_fortress_desc",
-                    "Cidadela Catedral, 4 Torres Espinho Carmesim, Cripta ({0} exclusivas/Lote D), Fossa Abissal ({1} Monstros) e Doca Orbital ({2} Naves da Armada Arconde).",
-                    "Cathedral Citadel, 4 Crimson Spire Towers, Crypt ({0} exclusive/Lot D troops), Abyss Pit ({1} Monsters) and Orbital Dock ({2} Ships).",
-                    arcExclusive,
-                    SquadConquestCatalog.ArchonMonsters.Count,
-                    SquadConquestCatalog.ArchonShips.Count),
+                LocFmt("briefing.archon_fortress_desc_counts",
+                    "Cidadela Catedral, 4 Torres Espinho Carmesim, Cripta ({0} Terrenas exclusivas/Lote D), Fossa Abissal ({1} Monstros) e Doca Orbital ({2} Naves: {3} Aéreas / {4} Cósmicas).",
+                    "Cathedral Citadel, 4 Crimson Spire Towers, Crypt ({0} Ground exclusive/Lot D), Abyss Pit ({1} Monsters), and Orbital Dock ({2} Ships: {3} Air / {4} Cosmic).",
+                    arcExtraGround,
+                    totalArcMonsters,
+                    totalArcShips,
+                    totalArcAirShips,
+                    totalArcCosmicShips),
                 isArchon: true);
 
             var genSection = new Label(LocFmt("briefing.archon_generals_head",
@@ -567,10 +652,19 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             var launchBtn = new Button(() =>
             {
+                if (!_isOpen) return;
                 var cb = _onLaunch;
                 var diff = _difficulty;
-                Close();
-                cb?.Invoke(planetId, diff);
+                _onLaunch = null;
+                try
+                {
+                    cb?.Invoke(planetId, diff);
+                }
+                finally
+                {
+                    if (_isOpen && _onLaunch == null)
+                        Close();
+                }
             })
             {
                 text = underSiege
@@ -581,12 +675,130 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             ctaRow.Add(launchBtn);
         }
 
-        private static int CountLotDByFaction(SquadFaction faction)
+        private static void CountExtraByBranch(
+            SquadFaction faction,
+            out int groundCount,
+            out int monsterCount,
+            out int shipCount,
+            out int airShipCount,
+            out int cosmicShipCount)
         {
-            int n = 0;
-            foreach (var u in SquadExpandedRosterCatalog.LotDVerticalCombatUnits)
-                if (u != null && u.Faction == faction) n++;
-            return n;
+            groundCount = 0;
+            monsterCount = 0;
+            shipCount = 0;
+            airShipCount = 0;
+            cosmicShipCount = 0;
+
+            var factionExtra = faction == SquadFaction.Expedition
+                ? SquadExpandedRosterCatalog.AnuTacticalUnits
+                : SquadExpandedRosterCatalog.ArchonExclusiveUnits;
+
+            CountUnitsByBranch(factionExtra, faction, ref groundCount, ref monsterCount, ref shipCount, ref airShipCount, ref cosmicShipCount);
+            CountUnitsByBranch(SquadExpandedRosterCatalog.LotDVerticalCombatUnits, faction, ref groundCount, ref monsterCount, ref shipCount, ref airShipCount, ref cosmicShipCount);
+        }
+
+        private static void CountUnitsByBranch(
+            IReadOnlyList<SquadUnitDef> units,
+            SquadFaction faction,
+            ref int groundCount,
+            ref int monsterCount,
+            ref int shipCount,
+            ref int airShipCount,
+            ref int cosmicShipCount)
+        {
+            if (units == null) return;
+            for (int i = 0; i < units.Count; i++)
+            {
+                var u = units[i];
+                if (u == null || u.Faction != faction) continue;
+                switch (u.Branch)
+                {
+                    case SquadTroopBranch.Worker:
+                    case SquadTroopBranch.General:
+                        break;
+                    case SquadTroopBranch.Monster:
+                        monsterCount++;
+                        break;
+                    case SquadTroopBranch.AirShip:
+                        shipCount++;
+                        if (u.AltitudeLayer == SquadAltitudeLayer.Cosmic) cosmicShipCount++;
+                        else airShipCount++;
+                        break;
+                    default:
+                        if (u.IsFlying || u.AltitudeLayer == SquadAltitudeLayer.Air || u.AltitudeLayer == SquadAltitudeLayer.Cosmic)
+                        {
+                            shipCount++;
+                            if (u.AltitudeLayer == SquadAltitudeLayer.Cosmic) cosmicShipCount++;
+                            else airShipCount++;
+                        }
+                        else
+                        {
+                            groundCount++;
+                        }
+                        break;
+                }
+            }
+        }
+
+        private static void CountShipsByLayer(IReadOnlyList<SquadUnitDef> ships, out int airCount, out int cosmicCount)
+        {
+            airCount = 0;
+            cosmicCount = 0;
+            if (ships == null) return;
+            for (int i = 0; i < ships.Count; i++)
+            {
+                var u = ships[i];
+                if (u == null) continue;
+                if (u.AltitudeLayer == SquadAltitudeLayer.Cosmic) cosmicCount++;
+                else airCount++;
+            }
+        }
+
+        private static string FormatRelayNames(string[] relayNamesPt)
+        {
+            if (relayNamesPt == null || relayNamesPt.Length == 0)
+                return string.Empty;
+            var parts = new List<string>(relayNamesPt.Length);
+            for (int i = 0; i < relayNamesPt.Length; i++)
+            {
+                string raw = relayNamesPt[i];
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                parts.Add(LocalizationCatalog.TranslateText(raw, ActiveLang));
+            }
+            return string.Join(" / ", parts);
+        }
+
+        private static string ResolveBossCreepDisplayName(string bossCreepId)
+        {
+            if (string.IsNullOrWhiteSpace(bossCreepId))
+                return string.Empty;
+            var def = SquadCatalog.Unit(bossCreepId);
+            if (def != null && !string.IsNullOrWhiteSpace(def.NamePt))
+                return LocGenText(def.NamePt);
+
+            string clean = bossCreepId.Trim();
+            if (clean.StartsWith("creep_", StringComparison.OrdinalIgnoreCase))
+                clean = clean.Substring("creep_".Length);
+            string[] words = clean.Split(new[] { '_' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < words.Length; i++)
+            {
+                string w = words[i];
+                words[i] = w.Length == 1
+                    ? w.ToUpperInvariant()
+                    : char.ToUpperInvariant(w[0]) + w.Substring(1);
+            }
+            return string.Join(" ", words);
+        }
+
+        private static string ResolveBossCreepIconPath(string bossCreepId)
+        {
+            if (!string.IsNullOrWhiteSpace(bossCreepId))
+            {
+                var def = SquadCatalog.Unit(bossCreepId);
+                if (def != null && !string.IsNullOrWhiteSpace(def.PortraitPath) && Resources.Load<Texture2D>(def.PortraitPath) != null)
+                    return def.PortraitPath;
+            }
+            return IconBossFallbackPath;
         }
 
         private static string FormatLayoutLabel(SquadTheaterLayoutKind layout)
@@ -620,6 +832,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     return Loc("briefing.hazard_spore", "Tempestade de Esporos (dreno de mana)", "Spore Storm (mana drain)");
                 case SquadBiomeHazardKind.AetherFissure:
                     return Loc("briefing.hazard_aether", "Fissura de Éter (atordoamento)", "Aether Fissure (stun)");
+                case SquadBiomeHazardKind.CryoStorm:
+                    return Loc("briefing.hazard_cryo", "Tempestade Criogênica", "Cryo Storm");
                 default:
                     return Loc("briefing.hazard_stable", "Estável", "Stable");
             }
@@ -686,6 +900,19 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             return Resources.Load<Texture2D>(IconPlanetFallbackPath);
         }
 
+        private static (int sov, int met, int min, int org, int dust) ComputeFoundingReward(PlanetRarity rarity, int tier, bool isFirst)
+        {
+            int rarityBonus = rarity == PlanetRarity.Legendary ? 3 : rarity == PlanetRarity.Rare ? 2 : 1;
+            int clampedTier = Mathf.Max(1, tier);
+            return (
+                (isFirst ? 500 : 350) + rarityBonus * 220 + clampedTier * 90,
+                16 + rarityBonus * 10,
+                14 + rarityBonus * 8,
+                12 + rarityBonus * 8,
+                45 + rarityBonus * 30
+            );
+        }
+
         private VisualElement BuildExpectedRewardsPanel(string planetId, int tier, bool underSiege)
         {
             var strip = new VisualElement();
@@ -696,6 +923,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 : null;
             bool isConquered = rec != null && rec.IsConquered;
             bool alreadyWon = rec != null && (rec.GroundBattleWon || rec.GroundBattlesWonCount > 0);
+            bool hasPendingFounding = !isConquered;
+            bool isFirst = _session == null || _session.PlanetConquest == null || !_session.PlanetConquest.HasFirstBase;
             var rarity = _planet != null ? _planet.Rarity : PlanetRarity.Common;
 
             int expSov;
@@ -722,37 +951,64 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             else if (alreadyWon)
             {
                 var rep = PlanetConquestManager.ComputeRepeatSkirmishRewards(rarity, tier);
-                expSov = rep.Sovereigns;
-                expMet = rep.Metals;
-                expMin = rep.Minerals;
-                expOrg = rep.Organic;
-                expDust = rep.CrystalDust;
-                modeSub = Loc("briefing.rewards_sub_repeat", "Escaramuça repetida (20%)", "Repeat skirmish (20%)");
-                var (cSov, _, _, _) = PlanetConquestManager.ComputeCycleYield(_planet, rec != null ? rec.ColonyLevel : 1);
-                colonyBonusText = isConquered
-                    ? LocFmt("briefing.rewards_colony_cycle", "+{0} SOB/60s", "+{0} SOB/60s", cSov)
-                    : Loc("briefing.rewards_colony_unlock", "+Colônia", "+Colony");
+                if (hasPendingFounding)
+                {
+                    var founding = ComputeFoundingReward(rarity, tier, isFirst);
+                    expSov = rep.Sovereigns + founding.sov;
+                    expMet = rep.Metals + founding.met;
+                    expMin = rep.Minerals + founding.min;
+                    expOrg = rep.Organic + founding.org;
+                    expDust = rep.CrystalDust + founding.dust;
+                    var (cSov, _, _, _) = PlanetConquestManager.ComputeCycleYield(_planet, 1);
+                    modeSub = isFirst
+                        ? Loc("briefing.rewards_sub_repeat_founding_first",
+                            "Escaramuça (20%) + 1a Fundação da Base pendente",
+                            "Repeat skirmish (20%) + Pending 1st Base Founding")
+                        : Loc("briefing.rewards_sub_repeat_founding",
+                            "Escaramuça (20%) + Fundação da Colônia pendente",
+                            "Repeat skirmish (20%) + Pending Colony Founding");
+                    colonyBonusText = LocFmt("briefing.rewards_colony_empire", "+4% prod · +{0} SOB/60s", "+4% prod · +{0} SOB/60s", cSov);
+                }
+                else
+                {
+                    expSov = rep.Sovereigns;
+                    expMet = rep.Metals;
+                    expMin = rep.Minerals;
+                    expOrg = rep.Organic;
+                    expDust = rep.CrystalDust;
+                    modeSub = Loc("briefing.rewards_sub_repeat", "Escaramuça repetida (20%)", "Repeat skirmish (20%)");
+                    var (cSov, _, _, _) = PlanetConquestManager.ComputeCycleYield(_planet, rec != null ? rec.ColonyLevel : 1);
+                    colonyBonusText = LocFmt("briefing.rewards_colony_cycle", "+{0} SOB/60s", "+{0} SOB/60s", cSov);
+                }
             }
             else
             {
                 var bat = PlanetConquestManager.ComputeBattleRewards(rarity, tier, won: true);
-                bool isFirst = _session == null || _session.PlanetConquest == null || !_session.PlanetConquest.HasFirstBase;
-                int rarityBonus = rarity == PlanetRarity.Legendary ? 3 : rarity == PlanetRarity.Rare ? 2 : 1;
-                int fSov = (isFirst ? 500 : 350) + rarityBonus * 220 + Mathf.Max(1, tier) * 90;
-                int fMet = 16 + rarityBonus * 10;
-                int fMin = 14 + rarityBonus * 8;
-                int fOrg = 12 + rarityBonus * 8;
-                int fDust = 45 + rarityBonus * 30;
-                expSov = bat.Sovereigns + fSov;
-                expMet = bat.Metals + fMet;
-                expMin = bat.Minerals + fMin;
-                expOrg = bat.Organic + fOrg;
-                expDust = bat.CrystalDust + fDust;
-                var (cSov, _, _, _) = PlanetConquestManager.ComputeCycleYield(_planet, 1);
-                modeSub = isFirst
-                    ? Loc("briefing.rewards_sub_first", "Batalha + 1a Fundação da Base", "Battle + 1st Base Founding")
-                    : Loc("briefing.rewards_sub_conquest", "Batalha + Fundação da Colônia", "Battle + Colony Founding");
-                colonyBonusText = LocFmt("briefing.rewards_colony_empire", "+4% prod · +{0} SOB/60s", "+4% prod · +{0} SOB/60s", cSov);
+                if (hasPendingFounding)
+                {
+                    var founding = ComputeFoundingReward(rarity, tier, isFirst);
+                    expSov = bat.Sovereigns + founding.sov;
+                    expMet = bat.Metals + founding.met;
+                    expMin = bat.Minerals + founding.min;
+                    expOrg = bat.Organic + founding.org;
+                    expDust = bat.CrystalDust + founding.dust;
+                    var (cSov, _, _, _) = PlanetConquestManager.ComputeCycleYield(_planet, 1);
+                    modeSub = isFirst
+                        ? Loc("briefing.rewards_sub_first", "Batalha + 1a Fundação da Base", "Battle + 1st Base Founding")
+                        : Loc("briefing.rewards_sub_conquest", "Batalha + Fundação da Colônia", "Battle + Colony Founding");
+                    colonyBonusText = LocFmt("briefing.rewards_colony_empire", "+4% prod · +{0} SOB/60s", "+4% prod · +{0} SOB/60s", cSov);
+                }
+                else
+                {
+                    expSov = bat.Sovereigns;
+                    expMet = bat.Metals;
+                    expMin = bat.Minerals;
+                    expOrg = bat.Organic;
+                    expDust = bat.CrystalDust;
+                    var (cSov, _, _, _) = PlanetConquestManager.ComputeCycleYield(_planet, rec != null ? rec.ColonyLevel : 1);
+                    modeSub = Loc("briefing.rewards_sub_battle_only", "Vitória em batalha", "Battle victory");
+                    colonyBonusText = LocFmt("briefing.rewards_colony_cycle", "+{0} SOB/60s", "+{0} SOB/60s", cSov);
+                }
             }
 
             var header = new VisualElement();

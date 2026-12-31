@@ -186,7 +186,7 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
     isOrigin: false,
     supportsRts: true,
   }),
-  // 5 Planetas Secretos Dedicados (espelhando SecretPlanetSceneCatalog.cs & StarGalaxySystem.cs)
+  // 6 Planetas Secretos Dedicados (espelhando SecretPlanetSceneCatalog.cs & StarGalaxySystem.cs — inclui cosmos_planet_18 abaixo)
   Object.freeze({
     planetId: 'planet_secret_aether',
     name: 'Santuário do Éter',
@@ -258,7 +258,7 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
     isSecret: true,
     supportsRts: true,
   }),
-  // 11 Mundos Cosmos Extras restantes (espelhando SquadPlanetTheaterCatalog.cs:704-718 — total 26 conquistáveis)
+  // 10 Mundos Cosmos Extras não-secretos restantes (cosmos_planet_18 promovido a secreto; espelhando SquadPlanetTheaterCatalog.cs:704-718 — total 26 conquistáveis)
   Object.freeze({
     planetId: 'cosmos_planet_12',
     name: 'Vespera Prime',
@@ -326,7 +326,7 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
     defaultOrbitCleared: true,
     isRecommendedFirstBase: false,
     isOrigin: false,
-    isSecret: false,
+    isSecret: true, // Paridade com SecretPlanetSceneCatalog.cs (Scene_Secret_TalassaGelada)
     supportsRts: true,
   }),
   Object.freeze({

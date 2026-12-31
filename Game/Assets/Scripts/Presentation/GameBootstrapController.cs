@@ -3066,8 +3066,9 @@ namespace PlanetDiscover.Presentation
                 return false;
             }
 
-            if (SecretPlanetSceneCatalog.TryGetByPlanetId(pid, out var secretSpec)
-                && !secretSpec.SupportsPlanetaryConquestRts)
+            bool isNonRtsSecret = TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(pid)
+                || (SecretPlanetSceneCatalog.TryGetByPlanetId(pid, out var secretSpec) && secretSpec != null && !secretSpec.SupportsPlanetaryConquestRts);
+            if (isNonRtsSecret)
             {
                 blockReason = ConquestLocalization.Format(
                     "conquest.secret_non_rts",
@@ -5282,10 +5283,42 @@ namespace PlanetDiscover.Presentation
         private BaseBuildModeController _baseBuildMode;
         public bool IsBaseBuildModeOpen => _baseBuildMode != null && _baseBuildMode.IsOpen;
 
+        private static bool IsNonColonizableSecretOrOriginPlanet(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string pid = planetId.Trim();
+            if (TerraNovaOrbitalEntryRules.IsKharDunPlanetId(pid)
+                || TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(pid))
+                return true;
+            return SecretPlanetSceneCatalog.TryGetByPlanetId(pid, out var spec)
+                && spec != null
+                && !spec.SupportsPlanetaryConquestRts;
+        }
+
         public void TriggerMothershipConquestLandingHover()
         {
             var ms = _surfaceRenderer != null ? _surfaceRenderer.MothershipController : null;
             if (ms == null) return;
+
+            string activePid = Session?.ActivePlanet != null ? Session.ActivePlanet.PlanetId : null;
+            if (IsNonColonizableSecretOrOriginPlanet(activePid))
+            {
+                string blockMsg = ConquestLocalization.Format(
+                    "conquest.secret_non_rts",
+                    "{0} é um santuário secreto e não suporta conquista planetária RTS.",
+                    "{0} is a secret sanctuary and does not support RTS planetary conquest.",
+                    Session?.ActivePlanet?.Name ?? activePid);
+                if (TerraNovaOrbitalEntryRules.IsKharDunPlanetId(activePid))
+                {
+                    blockMsg = ConquestLocalization.T(
+                        "conquest.khardun_blocked",
+                        "Khar-Dûn é o planeta de origem e não suporta conquista planetária.",
+                        "Khar-Dûn is the origin planet and does not support planetary conquest.");
+                }
+                ExclusiveUI?.Feedback?.ShowToast(blockMsg, CombatFeedbackStyle.NormalDamage);
+                Session?.Log("[Conquista] " + blockMsg);
+                return;
+            }
 
             var rec = Session.ActivePlanetConquestRecord;
             if (rec != null && !rec.IsConquered && !DevModeController.IsDevModeEnabled)
@@ -5328,10 +5361,12 @@ namespace PlanetDiscover.Presentation
             var rec = Session.ActivePlanetConquestRecord;
             if (rec != null && !rec.IsConquered)
             {
+                bool nonColonizable = IsNonColonizableSecretOrOriginPlanet(rec.PlanetId)
+                    || IsNonColonizableSecretOrOriginPlanet(Session.ActivePlanet?.PlanetId);
                 // Pouso em modo DEV: libera a órbita e marca a batalha terrestre como vencida para CompleteMothershipLandingConquest aceitar
-                if (DevModeController.IsDevModeEnabled && rec.Stage == PlanetConquestStage.OrbitalContested)
+                if (!nonColonizable && DevModeController.IsDevModeEnabled && rec.Stage == PlanetConquestStage.OrbitalContested)
                     Session.ClearOrbitalConquestHook(rec.PlanetId);
-                if (DevModeController.IsDevModeEnabled && !rec.GroundBattleWon && Session.ActivePlanet != null)
+                if (!nonColonizable && DevModeController.IsDevModeEnabled && !rec.GroundBattleWon && Session.ActivePlanet != null)
                     Session.PlanetConquest?.MarkGroundConquestBattleWon(Session.ActivePlanet, out _);
 
                 var res = Session.CompleteMothershipLandingConquest(tx, tz);
@@ -5848,8 +5883,137 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            string trimmedPlanetId = planetId != null ? planetId.Trim() : "";
+
+            // Fortaleza Imperial Arconde (Scene_ArchonBase): redireciona diretamente para a cena dedicada
+            string archonScene = PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName;
+            if (!string.IsNullOrEmpty(trimmedPlanetId)
+                && (string.Equals(trimmedPlanetId, archonScene, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(trimmedPlanetId, "archon_base", StringComparison.OrdinalIgnoreCase)))
+            {
+                _spaceFlightHud?.SetStarMapExpanded(false);
+                if (!Application.CanStreamedLevelBeLoaded(archonScene))
+                {
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        ConquestLocalization.Format(
+                            "conquest.archon_fortress_missing",
+                            "{0}: cena indisponível no build.",
+                            "{0}: scene unavailable in build.",
+                            ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Arconde", "Archon Fortress")),
+                        CombatFeedbackStyle.NormalDamage);
+                    return;
+                }
+                try
+                {
+                    if (Session != null && !Session.SaveActiveCampaignDirect())
+                        Debug.LogWarning("[GameBootstrapController] SaveActiveCampaignDirect retornou falso antes de abrir Fortaleza Arconde.");
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[GameBootstrapController] Falha ao salvar sessao antes de abrir Fortaleza Arconde: " + ex.Message);
+                }
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                if (Session != null)
+                    KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.LaunchArchonBase())
+                {
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        ConquestLocalization.Format(
+                            "conquest.archon_fortress_failed",
+                            "Não foi possível abrir {0}.",
+                            "Could not open {0}.",
+                            ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Arconde", "Archon Fortress")),
+                        CombatFeedbackStyle.NormalDamage);
+                }
+                return;
+            }
+
+            // Planetas Secretos (todos os registros de SecretPlanetSceneCatalog, incluindo TalassaGelada/cosmos_planet_18 quando cadastrado)
+            SecretPlanetSceneSpec secretSpec = null;
+            bool isSecretAetherAlias = TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(trimmedPlanetId);
+            bool isSecretMatch = isSecretAetherAlias
+                ? SecretPlanetSceneCatalog.TryGetByPlanetId(SecretPlanetBiomeRegistry.SecretPlanetId, out secretSpec)
+                : (SecretPlanetSceneCatalog.TryGetByPlanetId(trimmedPlanetId, out secretSpec)
+                    || SecretPlanetSceneCatalog.TryGetBySceneName(trimmedPlanetId, out secretSpec));
+            if (isSecretAetherAlias || (isSecretMatch && secretSpec != null))
+            {
+                _spaceFlightHud?.SetStarMapExpanded(false);
+                bool isNonColonizableSecret = isSecretAetherAlias
+                    || (secretSpec != null && !secretSpec.SupportsPlanetaryConquestRts);
+                if (isNonColonizableSecret)
+                {
+                    bool secretUnlocked = (Session != null && Session.SecretPlanetAetherUnlocked) || DevModeController.IsDevModeEnabled;
+                    if (!secretUnlocked)
+                    {
+                        int pieces = Session != null ? Session.CosmicMapMinigamePiecesCollected : 0;
+                        ExclusiveUI?.Feedback?.ShowToast(
+                            LocalizationCatalog.T(
+                                $"Santuário do Éter selado! Reúna 5/5 pedaços do Mapa Cósmico em Baús do Tesouro (atual: {pieces}/5).",
+                                $"Aether Sanctuary sealed! Gather 5/5 Cosmic Map pieces from Treasure Chests (current: {pieces}/5).",
+                                Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage),
+                            CombatFeedbackStyle.NormalDamage,
+                            3.5f);
+                        return;
+                    }
+                    if (secretSpec != null && Application.CanStreamedLevelBeLoaded(secretSpec.SceneName))
+                    {
+                        Session?.NotifyWorldPlanetVisited(secretSpec.PlanetId);
+                        Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                        if (Session != null)
+                        {
+                            Session.CurrentSaveSceneName = secretSpec.SceneName;
+                            Session.CurrentSaveLocationLabel = secretSpec.LocationLabelPt;
+                            KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                        }
+                        if (!MapTransitionLoadingController.TransitionToScene(
+                            secretSpec.SceneName,
+                            secretSpec.LoadingMapId,
+                            Session))
+                        {
+                            SceneManager.LoadScene(secretSpec.SceneName, LoadSceneMode.Single);
+                        }
+                        return;
+                    }
+                    if (_spaceFlightWorld != null && (secretSpec == null || TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(secretSpec.PlanetId)))
+                    {
+                        _spaceFlightWorld.OpenSecretPlanetSanctuary();
+                        return;
+                    }
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        ConquestLocalization.Format(
+                            "conquest.secret_non_rts",
+                            "{0} é um santuário secreto e não suporta conquista planetária RTS.",
+                            "{0} is a secret sanctuary and does not support RTS planetary conquest.",
+                            secretSpec != null ? secretSpec.DisplayNamePt : trimmedPlanetId),
+                        CombatFeedbackStyle.NormalDamage);
+                    return;
+                }
+
+                if (secretSpec != null && Application.CanStreamedLevelBeLoaded(secretSpec.SceneName))
+                {
+                    Session?.NotifyWorldPlanetVisited(secretSpec.PlanetId);
+                    Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                    if (Session != null)
+                    {
+                        Session.CurrentSaveSceneName = secretSpec.SceneName;
+                        Session.CurrentSaveLocationLabel = secretSpec.LocationLabelPt;
+                        KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                    }
+                    if (!MapTransitionLoadingController.TransitionToScene(
+                        secretSpec.SceneName,
+                        secretSpec.LoadingMapId,
+                        Session))
+                    {
+                        SceneManager.LoadScene(secretSpec.SceneName, LoadSceneMode.Single);
+                    }
+                    return;
+                }
+            }
+
+            if (Session == null) return;
+
             _spaceFlightHud?.SetStarMapExpanded(false);
-            bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId);
+            bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(trimmedPlanetId);
             if (isTerraNova)
             {
                 string terraNovaId = TerraNovaOrbitalEntryRules.TerraNovaPlanetId;
@@ -5975,7 +6139,12 @@ namespace PlanetDiscover.Presentation
                                 if (won)
                                     completedSynchronouslyWithVictory = true;
                                 else
+                                {
+                                    // Falha síncrona dentro de LaunchInternal (não é derrota de batalha):
+                                    // evita toast enganoso de derrota e deixa RestoreSpaceFlightAfterFailedLaunch avisar corretamente.
                                     completedSynchronouslyWithDefeat = true;
+                                    return;
+                                }
                             }
                             if (Session != null && !Session.IsActivePlanetConquered)
                             {
@@ -6009,16 +6178,49 @@ namespace PlanetDiscover.Presentation
                     launchCallReturned = true;
 
                     if (!PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.IsActive
-                        && !completedSynchronouslyWithVictory
-                        && !completedSynchronouslyWithDefeat)
+                        && (completedSynchronouslyWithDefeat || !completedSynchronouslyWithVictory))
                         RestoreSpaceFlightAfterFailedLaunch();
                     return;
                 }
             }
-            var rec = isTerraNova ? null : Session.PlanetConquest?.GetOrCreateRecord(ResolvePlanetAndRegisterIfExtra(planetId));
-            if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested && !DevModeController.IsDevModeEnabled)
+
+            PlanetNode targetPlanet = isTerraNova ? null : ResolvePlanetAndRegisterIfExtra(trimmedPlanetId);
+            if (!isTerraNova)
             {
-                var combatRes = Session.StartOrbitalCombatFromSpace(planetId);
+                if (targetPlanet == null)
+                {
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        ConquestLocalization.T(
+                            "conquest.invalid_planet",
+                            "Planeta inválido para operação de conquista.",
+                            "Invalid planet for conquest operation."),
+                        CombatFeedbackStyle.NormalDamage);
+                    return;
+                }
+                if (IsNonColonizableSecretOrOriginPlanet(targetPlanet.PlanetId)
+                    && !TerraNovaOrbitalEntryRules.IsKharDunPlanetId(targetPlanet.PlanetId))
+                {
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        ConquestLocalization.Format(
+                            "conquest.secret_non_rts",
+                            "{0} é um santuário secreto e não suporta conquista planetária RTS.",
+                            "{0} is a secret sanctuary and does not support RTS planetary conquest.",
+                            targetPlanet.Name),
+                        CombatFeedbackStyle.NormalDamage);
+                    return;
+                }
+                Session.PlanetConquest?.EnsureInitializedForGalaxy(Session.Galaxy);
+            }
+
+            string resolvedTargetId = isTerraNova ? TerraNovaOrbitalEntryRules.TerraNovaPlanetId : targetPlanet.PlanetId;
+            bool targetIsKharDun = !isTerraNova && TerraNovaOrbitalEntryRules.IsKharDunPlanetId(resolvedTargetId);
+            var rec = (isTerraNova || targetIsKharDun) ? null : Session.PlanetConquest?.GetOrCreateRecord(targetPlanet);
+            bool orbitBlocked = rec != null
+                && !rec.IsConquered
+                && (rec.Stage == PlanetConquestStage.OrbitalContested || !rec.OrbitCleared);
+            if (orbitBlocked && !DevModeController.IsDevModeEnabled)
+            {
+                var combatRes = Session.StartOrbitalCombatFromSpace(resolvedTargetId);
                 if (!combatRes.Ok)
                 {
                     ExclusiveUI?.Feedback?.ShowToast(combatRes.Message, CombatFeedbackStyle.NormalDamage);
@@ -6030,10 +6232,17 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            // Fecha bypass de entrada: planetas não conquistados (sem vitória terrestre RTS) passam obrigatoriamente pelo Briefing/Conquista RTS.
+            if (rec != null && !rec.IsConquered && !rec.GroundBattleWon && !DevModeController.IsDevModeEnabled)
+            {
+                OpenPlanetaryConquestBriefing(resolvedTargetId);
+                return;
+            }
+
             // Terra Nova: o bloqueio orbital já foi vencido no Voo 3D; pousa direto na superfície (sem Marechal 2D legado).
             var res = isTerraNova
                 ? Session.LandOnTerraNovaFromOrbit(DevModeController.IsDevModeEnabled)
-                : Session.StartPlanetConquestFromMotherShip(planetId, DevModeController.IsDevModeEnabled);
+                : Session.StartPlanetConquestFromMotherShip(resolvedTargetId, DevModeController.IsDevModeEnabled);
             if (!res.Ok)
             {
                 ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
@@ -6056,10 +6265,10 @@ namespace PlanetDiscover.Presentation
             ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
             if (Application.isPlaying && Session != null)
             {
-                var landedPlanet = Session.ActivePlanet ?? ResolvePlanetAndRegisterIfExtra(planetId);
+                var landedPlanet = Session.ActivePlanet ?? targetPlanet ?? ResolvePlanetAndRegisterIfExtra(resolvedTargetId);
                 string keyId = !string.IsNullOrWhiteSpace(landedPlanet?.PlanetId)
                     ? landedPlanet.PlanetId
-                    : (!string.IsNullOrWhiteSpace(planetId) ? planetId : "terra_nova");
+                    : (!string.IsNullOrWhiteSpace(resolvedTargetId) ? resolvedTargetId : "terra_nova");
                 string planetName = !string.IsNullOrWhiteSpace(landedPlanet?.Name)
                     ? landedPlanet.Name
                     : (isTerraNova ? "Terra Nova" : keyId);

@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Navigation;
@@ -17,6 +18,7 @@ using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.SquadBattle;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.UI.PlanetaryConquest;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -34,7 +36,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
     }
 
     /// <summary>
-    /// Componente <see cref="IWorldInteractable"/> oficial dos interagíveis 3D nas 5 cenas dedicadas de
+    /// Componente <see cref="IWorldInteractable"/> oficial dos interagíveis 3D nas 6 cenas dedicadas de
     /// Planetas Secretos (Altar, Guardião, Portal Orbital e Portão de Conquista RTS), garantindo conformidade
     /// com <see cref="InteractableVisualGuard"/> (malha 3D real, material válido e extensão &lt; 24m).
     /// </summary>
@@ -49,11 +51,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
     }
 
     /// <summary>
-    /// Controlador Runtime compartilhado pelas 5 cenas dedicadas de Planetas Secretos:
+    /// Controlador Runtime compartilhado pelas 6 cenas dedicadas de Planetas Secretos:
     /// <list type="bullet">
     /// <item><c>Scene_Secret_SantuarioEter</c> (<c>planet_secret_aether</c> — EXTERIOR = INTERIOR, 7/7 texturas, desbloqueia <c>arconte_eter</c>)</item>
     /// <item><c>Scene_Secret_OrbeObsidiana</c> (<c>cosmos_planet_14</c> — caldeira vulcânica + Conquista RTS)</item>
     /// <item><c>Scene_Secret_NebulaDraconis</c> (<c>cosmos_planet_17</c> — cidadela dracônica lendária + Conquista RTS)</item>
+    /// <item><c>Scene_Secret_TalassaGelada</c> (<c>cosmos_planet_18</c> — santuário glacial + Tempestade Criogênica + Conquista RTS)</item>
     /// <item><c>Scene_Secret_ForjaEter</c> (<c>cosmos_planet_19</c> — terraços vulcânicos-etéreos + Conquista RTS)</item>
     /// <item><c>Scene_Secret_TronoEstrelas</c> (<c>cosmos_planet_25</c> — cidadela cristalina celestial + Conquista RTS)</item>
     /// </list>
@@ -63,7 +66,6 @@ namespace PlanetDiscover.Presentation.SecretPlanets
     internal sealed class SecretPlanetMinimapSceneSource : IKharDunMinimapSource
     {
         private const int GridSize = 80;
-        private const float TileMeters = 4.0f;
         private const float StepMeters = 0.5f;
 
         private readonly SecretPlanetSceneRuntimeController _ctrl;
@@ -73,9 +75,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         {
             _ctrl = ctrl;
             float half = ctrl != null && ctrl.CurrentSpec != null ? ctrl.CurrentSpec.WorldHalfExtentMeters : 120f;
+            float playableHalf = ctrl != null && ctrl.CurrentSpec != null ? Mathf.Max(30f, half - 12f) : 108f;
             float span = Mathf.Max(80f, half * 2f);
             float tile = span / GridSize;
-            float orig = -half;
+            float orig = -span * 0.5f;
             _nav = new WalkGridNavGraph(
                 GridSize, GridSize, tile, StepMeters,
                 walkable: (gx, gy) =>
@@ -83,7 +86,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     if (ctrl == null || ctrl.CurrentSpec == null) return true;
                     float wx = orig + (gx + 0.5f) * tile;
                     float wz = orig + ((GridSize - 1) - gy + 0.5f) * tile;
-                    return Mathf.Abs(wx) <= half - 8f && Mathf.Abs(wz) <= half - 8f;
+                    return Mathf.Abs(wx) <= playableHalf && Mathf.Abs(wz) <= playableHalf;
                 },
                 elevationSteps: (gx, gy) =>
                 {
@@ -146,6 +149,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private const float AegisBuffDurationSec = 2.2f;
         private const float ActiveCombatWindowSec = 10.0f;
         private const float DefeatRecoveryInvulnSec = 3.0f;
+        private const float CryoStormIntervalSec = 14.0f;
+        private const float CryoStormTelegraphSec = 2.2f;
+        private const float CryoStormRadiusMeters = 5.5f;
 
         [Header("Configuração da Cena")]
         public string DefaultPlanetId = SecretPlanetSceneCatalog.SanctuaryPlanetId;
@@ -190,6 +196,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private GameObject _guardianHitRingGo;
         private Material _guardianHitRingMat;
         private Light _guardianAuraLight;
+        private ReflectionProbe _arenaProbe;
+        private GameObject _cryoStormRingGo;
+        private Material _cryoStormRingMat;
         private GameObject _orbitalPortalGo;
         private GameObject _conquestGateGo;
         private Light _conquestGateGlowLight;
@@ -207,6 +216,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private bool _modalOpen;
         private GameObject _dedicatedModalRootGo;
+        private PlanetaryConquestBriefingModalView _conquestBriefingModal;
         private GameplayUiRuntime _gameplayUi;
         private KharDunHudMinimap _minimap;
         private SecretPlanetMinimapSceneSource _minimapSource;
@@ -233,6 +243,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private float _guardianAttackTimer = 3.8f;
         private float _guardianTelegraphTimer;
         private float _guardianHitFlashTimer;
+        private float _cryoStormCooldownTimer = CryoStormIntervalSec * 0.7f;
+        private float _cryoStormTelegraphTimer;
+        private Vector3 _cryoStormCenter;
         private float _lastCombatTime = -999f;
         private float _recoveryInvulnTimer;
         private int _guardianAtk;
@@ -300,6 +313,20 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 && _session.PlanetConquest.IsPlanetConquered(CurrentSpec.PlanetId);
         }
 
+        private bool IsGlacialPlanet()
+        {
+            if (CurrentSpec == null) return false;
+            return CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.GlacialSanctum
+                || CurrentSpec.Biome == PlanetBiome.Glacial
+                || string.Equals(CurrentSpec.PlanetId, SecretPlanetSceneCatalog.TalassaGeladaPlanetId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool HasCryoStormHazard()
+        {
+            if (CurrentSpec == null) return false;
+            return CurrentSpec.Hazard == SquadBiomeHazardKind.CryoStorm || IsGlacialPlanet();
+        }
+
         private string ResolvePlanetSlug()
         {
             switch (CurrentSpec?.PlanetId)
@@ -307,6 +334,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 case "planet_secret_aether": return "aether";
                 case "cosmos_planet_14": return "obsidian";
                 case "cosmos_planet_17": return "draconic";
+                case "cosmos_planet_18": return "glacial";
                 case "cosmos_planet_19": return "forge";
                 case "cosmos_planet_25": return "throne";
                 default: return string.Empty;
@@ -485,6 +513,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private bool IsUiBlockingMovement =>
             _modalOpen
             || _conquestLaunched
+            || SquadBattleLauncher.IsActive
             || (_gameplayUi != null && _gameplayUi.IsBlockingWorld())
             || UIInputBlocker.IsModalOpen;
 
@@ -517,6 +546,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 return;
             }
 
+            CloseModal();
+            if (_conquestBriefingModal != null && _conquestBriefingModal.IsOpen)
+                _conquestBriefingModal.Close();
+
             _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession(11100);
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
             _session.CurrentSaveSceneName = CurrentSpec.SceneName;
@@ -528,6 +561,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             ResetEncounterState();
             BuildSecretPlanetWorld();
             SpawnHero();
+            if (Application.isPlaying && _arenaProbe != null)
+                _arenaProbe.RenderProbe();
             BuildHud();
             _gameplayUi = GameplayUiRuntime.Ensure(gameObject, _session);
 
@@ -595,6 +630,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _guardianAttackTimer = 3.8f;
             _guardianTelegraphTimer = 0f;
             _guardianHitFlashTimer = 0f;
+            _cryoStormCooldownTimer = CryoStormIntervalSec * 0.7f;
+            _cryoStormTelegraphTimer = 0f;
+            _cryoStormCenter = Vector3.zero;
             _lastCombatTime = -999f;
             _recoveryInvulnTimer = 0f;
             _guardianRewardsGranted = false;
@@ -651,6 +689,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _rotatingVisuals.Clear();
             _auroraRibbons.Clear();
             _aetherInteriorTerrainMat = null;
+            _arenaProbe = null;
+            _cryoStormRingGo = null;
+            _cryoStormRingMat = null;
             _conquestGateGlowLight = null;
             _conquestGateInteractable = null;
 
@@ -707,6 +748,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             probe.hdr = true;
             probe.size = new Vector3(170f, 60f, 170f);
             probe.importance = 2;
+            _arenaProbe = probe;
 
             EndlessHorizonVistaController.Attach(_worldRoot.transform, CurrentSpec.HorizonBiome, Vector3.zero, true, true);
             BuildCosmicSkyDome(_worldRoot.transform);
@@ -775,7 +817,6 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 BindSanctumSharedMaterials(_altarGo, null, sharedGold, sharedPlasma, sharedSeal, preserveNonMatchingSlots: true);
             AddPointLight(_altarGo.transform, "AltarGlow", new Vector3(0f, CurrentSpec.AltarHeightMeters * 0.85f, 0f), ToColor(CurrentSpec.AccentColor), 6.2f, 30f);
             AttachInteractable(_altarGo, SecretPlanetInteractKind.Altar, $"altar_{CurrentSpec.PlanetId}", CurrentSpec.AltarTitlePt, CurrentSpec.AltarTitleEn, 5.2f);
-            if (Application.isPlaying) probe.RenderProbe();
 
             // 2. Guardião Chefe [F]
             float guardianY = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, CurrentSpec.GuardianX, CurrentSpec.GuardianZ);
@@ -859,6 +900,18 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     gateEn, 6.4f);
                 RefreshConquestGateVisualAndLabels();
             }
+
+            // 5. Indicador de solo da Tempestade Criogênica (Talassa Gelada / bioma Glacial)
+            if (HasCryoStormHazard())
+            {
+                var cryoTex = CreateRadialRingTexture("CryoStormRingTex", rimStart: 0.80f, rimAlpha: 0.94f, fillAlpha: 0.20f);
+                _cryoStormRingMat = CreateTransparentUnlitRingMaterial("CryoStormRingMat", new Color(0.56f, 0.94f, 1.00f, 0.72f), cryoTex);
+                var cryoMesh = BuildHorizontalQuadMesh("CryoStormRingQuad");
+                _cryoStormRingGo = CreateMeshObject("CryoStormTelegraphRing", _worldRoot.transform, cryoMesh, _cryoStormRingMat);
+                float d = CryoStormRadiusMeters * 2f;
+                _cryoStormRingGo.transform.localScale = new Vector3(d, 1f, d);
+                _cryoStormRingGo.SetActive(false);
+            }
         }
 
         private void BuildTerrain(Transform parent)
@@ -905,9 +958,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 LayerScales = CurrentSpec.TerrainLayerScales,
                 LayerSmoothness = CurrentSpec.TerrainLayerSmoothness,
                 EmissiveColor = ToColor(CurrentSpec.AccentColor),
-                EmissiveIntensity = CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.VolcanicCaldera ? 0.55f : 0.36f,
+                EmissiveIntensity = CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.VolcanicCaldera
+                    ? 0.55f
+                    : (IsGlacialPlanet() ? 0.32f : 0.36f),
                 EmissivePulseSpeed = 1.15f,
-                WetSmoothness = 0.86f,
+                WetSmoothness = IsGlacialPlanet() ? 0.92f : 0.86f,
                 WetDarken = 0.24f,
                 MacroStrength = 0.22f,
                 HeightBlendContrast = 1.6f,
@@ -951,6 +1006,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     tint = new Color(0.42f, 0.88f, 1.00f, 1f); exposure = 1.15f; stars = 1.65f; break;
                 case SecretPlanetAtmosphereKind.CelestialThrone:
                     tint = new Color(0.60f, 0.84f, 1.00f, 1f); exposure = 1.38f; stars = 2.35f; break;
+                case SecretPlanetAtmosphereKind.GlacialSanctum:
+                    tint = new Color(0.56f, 0.88f, 1.00f, 1f); exposure = 1.28f; stars = 2.05f; break;
                 default:
                     tint = new Color(0.84f, 0.56f, 1.00f, 1f); exposure = 1.20f; stars = 1.95f; break;
             }
@@ -1012,6 +1069,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     shTint = new Color(0.26f, 0.38f, 0.62f, 1f); hiTint = new Color(1.00f, 0.96f, 0.82f, 1f);
                     vigCol = new Color(0.02f, 0.05f, 0.12f, 1f);
                     break;
+                case SecretPlanetAtmosphereKind.GlacialSanctum:
+                    exp = 0.09f; contrast = 7f; sat = 8f; bloom = 0.34f; vigInt = 0.10f;
+                    shTint = new Color(0.16f, 0.32f, 0.56f, 1f); hiTint = new Color(0.86f, 0.96f, 1.00f, 1f);
+                    vigCol = new Color(0.02f, 0.06f, 0.14f, 1f);
+                    break;
             }
 
             if (prof.TryGet<UnityEngine.Rendering.Universal.ColorAdjustments>(out var ca))
@@ -1059,6 +1121,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     break;
                 case SecretPlanetAtmosphereKind.CelestialThrone:
                     SpawnAmbientParticleLayer(root.transform, "StarlightDust", new Color(0.68f, 0.92f, 1.00f, 0.86f), new Color(1.00f, 0.90f, 0.54f, 0.42f), true, 34f, 8.2f, 0.16f, 0.34f, new Vector3(0.1f, -0.35f, 0.1f), new Vector3(84f, 24f, 84f), 280);
+                    break;
+                case SecretPlanetAtmosphereKind.GlacialSanctum:
+                    SpawnAmbientParticleLayer(root.transform, "CryoSnow", new Color(0.84f, 0.96f, 1.00f, 0.78f), new Color(0.54f, 0.86f, 1.00f, 0.44f), false, 48f, 7.6f, 0.12f, 0.28f, new Vector3(1.1f, -2.1f, 0.6f), new Vector3(86f, 24f, 86f), 340);
+                    SpawnAmbientParticleLayer(root.transform, "AuroraIceCrystals", new Color(0.42f, 0.94f, 1.00f, 0.82f), new Color(0.58f, 0.76f, 1.00f, 0.40f), true, 20f, 6.8f, 0.14f, 0.30f, new Vector3(-0.3f, 0.5f, 0.2f), new Vector3(78f, 20f, 78f), 160);
                     break;
                 default:
                     SpawnAmbientParticleLayer(root.transform, "SanctumStarlight", new Color(0.88f, 0.56f, 1.00f, 0.84f), new Color(1.00f, 0.86f, 0.44f, 0.42f), true, 28f, 8.0f, 0.15f, 0.32f, new Vector3(0.15f, 0.42f, -0.10f), new Vector3(78f, 20f, 78f), 240);
@@ -1173,6 +1239,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 RealisticWaterPreset preset = CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.DraconicCitadel
                     ? RealisticWaterPreset.DreamNightmareCrimson
                     : (CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.CelestialThrone
+                        || CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.GlacialSanctum
+                        || IsGlacialPlanet()
                         ? RealisticWaterPreset.DreamLucidCyan
                         : RealisticWaterPreset.DreamAstralBlue);
                 mat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(preset, $"Mat_{CurrentSpec.SceneName}_WaterSea", useUvEdgeFallback: false);
@@ -1312,6 +1380,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     skyPos = new Vector3(-62f, 146f, 232f); skyRot = new Vector3(8f, 62f, -15f); targetH = 88f; ringTiltX = 68f; ringTiltY = 18f; break;
                 case SecretPlanetAtmosphereKind.CelestialThrone:
                     skyPos = new Vector3(18f, 158f, 245f); skyRot = new Vector3(34f, -18f, 12f); targetH = 118f; ringTiltX = 72f; ringTiltY = -8f; break;
+                case SecretPlanetAtmosphereKind.GlacialSanctum:
+                    skyPos = new Vector3(-48f, 138f, 224f); skyRot = new Vector3(18f, 28f, -14f); targetH = 102f; ringTiltX = 72f; ringTiltY = 16f; break;
                 default:
                     skyPos = new Vector3(68f, 122f, 205f); skyRot = new Vector3(14f, 0f, 18f); targetH = 92f; ringTiltX = 70f; ringTiltY = -12f; break;
             }
@@ -1450,8 +1520,19 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
         }
 
+        private void DestroyHeroActor()
+        {
+            if (_heroActor != null)
+            {
+                DestroySafe(_heroActor.gameObject);
+                _heroActor = null;
+            }
+            _heroRig = null;
+        }
+
         private void SpawnHero()
         {
+            DestroyHeroActor();
             float sy = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, CurrentSpec.SpawnX, CurrentSpec.SpawnZ);
             _floorY = sy;
             Vector3 spawnPos = new Vector3(CurrentSpec.SpawnX, sy, CurrentSpec.SpawnZ);
@@ -1923,17 +2004,28 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private void Update()
         {
             if (_heroActor == null || CurrentSpec == null) return;
+            if (SquadBattleLauncher.IsActive) return;
+            if (_conquestLaunched)
+            {
+                _conquestLaunched = false;
+                RefreshConquestGateVisualAndLabels();
+            }
+
             float dt = Mathf.Min(0.05f, Time.deltaTime);
-            _sceneClock += dt;
+            bool uiBlocked = IsUiBlockingMovement;
 
             TickToast(dt);
-            TickAmbientAnimations(dt);
-            TickCastVfx(dt);
-            TickGuardianCombat(dt);
+            if (!uiBlocked)
+            {
+                _sceneClock += dt;
+                TickAmbientAnimations(dt);
+                TickCastVfx(dt);
+            }
+            TickGuardianCombat(dt, uiBlocked);
 
             var kb = Keyboard.current;
             bool gameplayKeysBlocked = UIInputBlocker.AreGameplayKeysBlocked || GameInputBindings.IsTextInputFocused();
-            if (!IsUiBlockingMovement)
+            if (!uiBlocked)
             {
                 if (!gameplayKeysBlocked && GameInputBindings.WasPressed(GameInputAction.Map))
                     _minimap?.ToggleExpanded();
@@ -1973,8 +2065,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     _rotatingVisuals[i].Rotate(Vector3.up, (i == 0 ? 10f : -7f) * dt, Space.Self);
         }
 
-        private void TickGuardianCombat(float dt)
+        private void TickGuardianCombat(float dt, bool uiBlocked)
         {
+            if (uiBlocked)
+                return;
+
             if (_strikeCd > 0f) _strikeCd = Mathf.Max(0f, _strikeCd - dt);
             if (_burstCd > 0f) _burstCd = Mathf.Max(0f, _burstCd - dt);
             if (_guardCd > 0f) _guardCd = Mathf.Max(0f, _guardCd - dt);
@@ -1987,6 +2082,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 float hoverY = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, CurrentSpec.GuardianX, CurrentSpec.GuardianZ);
                 float bob = CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.AetherSanctum
                     || CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.DraconicCitadel
+                    || CurrentSpec.Atmosphere == SecretPlanetAtmosphereKind.GlacialSanctum
                     ? Mathf.Sin(_sceneClock * 2.1f) * 0.25f
                     : 0f;
                 float lunge = _guardianTelegraphTimer > 0f ? Mathf.Sin(_sceneClock * 18f) * 0.35f : 0f;
@@ -2081,8 +2177,14 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                                 GetLocalizedGuardianName());
                         }
                     }
+                    if (_cryoStormTelegraphTimer > 0f)
+                    {
+                        _cryoStormTelegraphTimer = 0f;
+                        _cryoStormCooldownTimer = CryoStormIntervalSec * 0.7f;
+                        if (_cryoStormRingGo != null) _cryoStormRingGo.SetActive(false);
+                    }
                 }
-                else if (!IsUiBlockingMovement)
+                else
                 {
                     string activeSkill = GetLocalizedGuardianSkillName();
                     if (_guardianTelegraphTimer > 0f)
@@ -2134,7 +2236,82 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                                 activeSkill);
                         }
                     }
+
+                    if (HasCryoStormHazard() && (_cryoStormTelegraphTimer > 0f || heroDist < GuardianAggroRadiusMeters))
+                        TickGlacialCryoStormHazard(dt);
+                    else if (_cryoStormRingGo != null && _cryoStormRingGo.activeSelf && _cryoStormTelegraphTimer <= 0f)
+                        _cryoStormRingGo.SetActive(false);
                 }
+            }
+            else if (_cryoStormRingGo != null && _cryoStormRingGo.activeSelf)
+            {
+                _cryoStormTelegraphTimer = 0f;
+                _cryoStormRingGo.SetActive(false);
+            }
+        }
+
+        private void TickGlacialCryoStormHazard(float dt)
+        {
+            if (_heroActor == null) return;
+            if (_cryoStormTelegraphTimer > 0f)
+            {
+                _cryoStormTelegraphTimer -= dt;
+                if (_cryoStormRingGo != null)
+                {
+                    _cryoStormRingGo.SetActive(true);
+                    float d = CryoStormRadiusMeters * 2f;
+                    _cryoStormRingGo.transform.position = _cryoStormCenter + Vector3.up * 0.16f;
+                    _cryoStormRingGo.transform.localScale = new Vector3(d, 1f, d);
+                    if (_cryoStormRingMat != null)
+                    {
+                        float pulse = 0.52f + 0.36f * Mathf.Abs(Mathf.Sin(_sceneClock * 10f));
+                        SetTransparentColor(_cryoStormRingMat, new Color(0.56f, 0.94f, 1.00f, pulse));
+                    }
+                }
+                if (_cryoStormTelegraphTimer <= 0f)
+                {
+                    _cryoStormTelegraphTimer = 0f;
+                    _cryoStormCooldownTimer = CryoStormIntervalSec;
+                    if (_cryoStormRingGo != null) _cryoStormRingGo.SetActive(false);
+                    Vector2 delta = new Vector2(_heroActor.position.x - _cryoStormCenter.x, _heroActor.position.z - _cryoStormCenter.z);
+                    if (delta.magnitude <= CryoStormRadiusMeters)
+                    {
+                        float mult = _guardBuffTimer > 0f ? 0.25f : 1.0f;
+                        int dmg = Mathf.Max(5, Mathf.RoundToInt(_guardianAtk * 0.42f * mult));
+                        HeroResonance = Mathf.Max(0, HeroResonance - dmg);
+                        if (HeroResonance <= 0)
+                        {
+                            HandleHeroDefeatReset();
+                            return;
+                        }
+                        SetStatus(
+                            "secret.status_cryo_hit_fmt",
+                            "Tempestade Criogênica atingiu você ({0} dano)!",
+                            "Cryo Storm struck you ({0} damage)!",
+                            dmg);
+                    }
+                    else
+                    {
+                        SetStatus(
+                            "secret.status_cryo_dodged",
+                            "Esquiva da Tempestade Criogênica!",
+                            "Dodged the Cryo Storm!");
+                    }
+                }
+                return;
+            }
+
+            _cryoStormCooldownTimer -= dt;
+            if (_cryoStormCooldownTimer <= 0f)
+            {
+                float fy = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, _heroActor.position.x, _heroActor.position.z);
+                _cryoStormCenter = new Vector3(_heroActor.position.x, fy, _heroActor.position.z);
+                _cryoStormTelegraphTimer = CryoStormTelegraphSec;
+                GameAudioManager.Instance?.PlaySfx(GameSfxKind.MagicCast, 0.55f);
+                ShowToast(ConquestLocalization.T(
+                    "hazard.cryo_storm",
+                    "[PERIGO DE BIOMA] Tempestade Criogênica iminente! Saia do círculo glacial.",
+                    "[BIOME HAZARD] Cryo Storm incoming! Exit the glacial ring."), 2.4f);
             }
         }
 
@@ -2152,12 +2329,15 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _guardianTelegraphTimer = 0f;
             _guardianHitFlashTimer = 0f;
             _guardianAttackTimer = GuardianAttackIntervalSec;
+            _cryoStormCooldownTimer = CryoStormIntervalSec * 0.7f;
+            _cryoStormTelegraphTimer = 0f;
             _lastCombatTime = -999f;
             _recoveryInvulnTimer = DefeatRecoveryInvulnSec;
 
             if (_guardianTelegraphRingGo != null) _guardianTelegraphRingGo.SetActive(false);
             if (_guardianTelegraphFillGo != null) _guardianTelegraphFillGo.SetActive(false);
             if (_guardianHitRingGo != null) _guardianHitRingGo.SetActive(false);
+            if (_cryoStormRingGo != null) _cryoStormRingGo.SetActive(false);
             if (_guardianGo != null)
             {
                 float guardianY = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, CurrentSpec.GuardianX, CurrentSpec.GuardianZ);
@@ -2280,7 +2460,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private bool TryStepCandidate(Vector3 cur, float candX, float candZ, out float floorY)
         {
-            float half = CurrentSpec.WorldHalfExtentMeters - 10f;
+            float half = Mathf.Max(30f, CurrentSpec.WorldHalfExtentMeters - 12f);
             if (Mathf.Abs(candX) > half || Mathf.Abs(candZ) > half)
             {
                 floorY = _floorY;
@@ -2479,15 +2659,18 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 RemoveGuardianInteractable();
                 _minimap?.InvalidateLandmarks();
                 MysticAudioRuntimeService.PlayMonster(guardianSfxId, PlanetDiscover.Core.Audio.MysticMonsterAction.Death, guardianPos, 1.0f);
+                string lootToast = null;
                 bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(CurrentSpec.PlanetId);
                 if (firstDefeat)
                 {
-                    GrantGuardianRewards();
+                    lootToast = GrantGuardianRewards();
                     _session?.SaveActiveCampaignDirect();
                 }
                 if (_guardianTelegraphRingGo != null) _guardianTelegraphRingGo.SetActive(false);
                 if (_guardianTelegraphFillGo != null) _guardianTelegraphFillGo.SetActive(false);
                 if (_guardianHitRingGo != null) _guardianHitRingGo.SetActive(false);
+                _cryoStormTelegraphTimer = 0f;
+                if (_cryoStormRingGo != null) _cryoStormRingGo.SetActive(false);
                 if (_guardianGo != null)
                     _guardianGo.transform.localScale = Vector3.one * 0.72f;
                 SetStatus(
@@ -2496,7 +2679,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     "{0} defeated! Interact with {1} [F].",
                     guardianName,
                     GetLocalizedAltarTitle());
-                ShowToast(ResolveStatusText(), 4.4f);
+                string defeatToast = ResolveStatusText();
+                if (!string.IsNullOrEmpty(lootToast))
+                    ShowToast($"{defeatToast} | {lootToast}", 5.2f);
+                else
+                    ShowToast(defeatToast, 4.4f);
             }
             else if (interrupted)
             {
@@ -2544,9 +2731,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
         }
 
-        private void GrantGuardianRewards()
+        private string GrantGuardianRewards()
         {
-            if (_guardianRewardsGranted || _session == null || CurrentSpec == null) return;
+            if (_guardianRewardsGranted || _session == null || CurrentSpec == null) return null;
             _guardianRewardsGranted = true;
 
             var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(_guardianLevel, MonsterCombatRank.UniqueBoss);
@@ -2554,16 +2741,49 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 _session.Inventory.Gold += Mathf.Max(CurrentSpec.RewardSovereigns / 2, snap.SovereignsReward);
             _session.CrystalDust += Mathf.Max(CurrentSpec.RewardCrystalDust / 2, snap.CrystalDustReward);
 
+            int xpAward = Mathf.Max(CurrentSpec.RewardXp, snap.XpReward);
+            int jpAward = Mathf.Max(CurrentSpec.RewardJobPoints, snap.JobPointsReward);
             if (_session.PlayerSquad != null)
             {
                 for (int i = 0; i < _session.PlayerSquad.Count; i++)
                 {
                     var u = _session.PlayerSquad[i];
                     if (u != null && u.IsAlive)
-                        ExperienceSystem.AwardExperience(u, CurrentSpec.RewardXp, CurrentSpec.RewardJobPoints, null);
+                        ExperienceSystem.AwardExperience(u, xpAward, jpAward, null);
                 }
             }
+
+            string lootToast = null;
+            var leader = _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
+            double luck = KillDropRules.ResolveLuckMultiplier(leader, leader);
+            var rng = _session.Rng ?? new System.Random();
+            string guardianSpeciesId = string.Equals(CurrentSpec.PlanetId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase)
+                ? "secret_sanctum_guardian"
+                : PlanetDiscover.Core.Audio.MysticAudioCatalog.ResolveSecretGuardianIdForPlanet(CurrentSpec.PlanetId);
+            var drops = SpaceLootDropSystem.RollSpaceKillLoot(
+                SpaceLootSourceKind.SanctuaryGuardian,
+                guardianSpeciesId,
+                CurrentSpec.PlanetId,
+                _guardianLevel,
+                isElite: true,
+                isBoss: true,
+                rng: rng,
+                luckMultiplier: luck);
+            if (drops != null && drops.Count > 0)
+            {
+                var lootResult = _session.GrantSpaceLootDirectToBackpack(drops, notifyStateChanged: false);
+                if (lootResult != null && (lootResult.TotalAddedToBackpack > 0 || lootResult.TotalRoutedToOverflow > 0))
+                {
+                    MysticAudioRuntimeService.PlayGeneral("world_item_pickup", Vector3.zero, 0.42f, is2D: true, pitchJitter: 0.03f);
+                    lootToast = SpaceLootLocalizationCatalog.FormatLootSummaryToast(
+                        LocalizationCatalog.ActiveLanguage,
+                        lootResult.TotalAddedToBackpack,
+                        lootResult.TotalRoutedToOverflow);
+                }
+            }
+
             _session.NotifyStateChanged();
+            return lootToast;
         }
 
         public bool TryAttuneAltar()
@@ -2649,6 +2869,19 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             string header = newlyGranted
                 ? ConquestLocalization.Format("secret.reward_unlocked_fmt", "Recompensa Desbloqueada: {0}", "Reward Claimed: {0}", reward)
                 : $"{ConquestLocalization.T("secret.relic_claimed", "Relíquia Reivindicada", "Relic Claimed")}: {reward}";
+            if (newlyClaimedRelic)
+            {
+                string relicBreakdown = ConquestLocalization.Format(
+                    "secret.relic_reward_breakdown_fmt",
+                    "Recompensa da Relíquia: +{0:N0} SOB | +{1} Pó | +{2} Metais | +{3} Minerais | +{4} Orgânicos.",
+                    "Relic Reward: +{0:N0} SOB | +{1} Dust | +{2} Metals | +{3} Minerals | +{4} Organic.",
+                    CurrentSpec.RewardSovereigns,
+                    CurrentSpec.RewardCrystalDust,
+                    CurrentSpec.RewardMetals,
+                    CurrentSpec.RewardMinerals,
+                    CurrentSpec.RewardOrganicMatter);
+                header = $"{header}\n{relicBreakdown}";
+            }
             if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
                 string classNote = newlyUnlockedClass
@@ -2700,57 +2933,114 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     "This secret sanctuary is not a planetary RTS conquest theater."), 3.2f);
                 return;
             }
+            if (_conquestLaunched || SquadBattleLauncher.IsActive)
+                return;
 
             CloseModal();
-            _conquestLaunched = true;
-            SquadAiDifficulty diff = CurrentSpec.PlanetTier >= 4 ? SquadAiDifficulty.Hard : SquadAiDifficulty.Normal;
-            bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
+            PlanetNode planet = _session?.Galaxy?.GetPlanetOrSecret(CurrentSpec.PlanetId);
+            if (planet == null)
+            {
+                planet = new PlanetNode
+                {
+                    PlanetId = CurrentSpec.PlanetId,
+                    Name = GetLocalizedPlanetName(),
+                    Biome = CurrentSpec.Biome,
+                    DangerLevel = Mathf.Clamp(CurrentSpec.PlanetTier, 1, 4),
+                    RequiredMinLevel = Mathf.Max(1, CurrentSpec.RequiredMinLevel > 0 ? CurrentSpec.RequiredMinLevel : CurrentSpec.GuardianRecommendedLevel)
+                };
+            }
+
+            string capturedPlanetId = CurrentSpec.PlanetId;
+            int capturedTier = CurrentSpec.PlanetTier;
+            var modal = PlanetaryConquestBriefingModalView.GetOrCreate(transform);
+            _conquestBriefingModal = modal;
+            modal.Show(
                 _session,
-                CurrentSpec.PlanetId,
-                GetLocalizedPlanetName(),
-                CurrentSpec.PlanetTier,
-                diff,
-                onComplete: victory =>
+                planet,
+                onLaunch: (pid, diff) =>
                 {
-                    _conquestLaunched = false;
-                    if (victory)
-                    {
-                        _conquestVictoryShown = true;
-                        _session?.NotifyStateChanged();
-                        RefreshConquestGateVisualAndLabels();
-                        _minimap?.InvalidateLandmarks();
-                        RefreshHud(0f);
-                        string banner = ConquestLocalization.T("secret.conquered_banner", "Planeta Secreto Conquistado", "Secret Planet Conquered");
-                        string victoryLbl = ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY");
-                        ShowToast($"{victoryLbl}! {banner}: {GetLocalizedPlanetName()}", 5.0f);
-                    }
-                    else
-                    {
-                        RefreshConquestGateVisualAndLabels();
-                        _minimap?.InvalidateLandmarks();
-                        RefreshHud(0f);
-                        ShowToast(ConquestLocalization.T(
-                            "secret.returned_from_conquest",
-                            "Retornou da Conquista Planetária.",
-                            "Returned from planetary conquest."), 4.0f);
-                    }
+                    if (this == null || CurrentSpec == null) return;
+                    if (_conquestLaunched || SquadBattleLauncher.IsActive) return;
+
+                    string targetPlanetId = !string.IsNullOrWhiteSpace(pid) ? pid : capturedPlanetId;
+                    SyncLiveHeroPoseToSession(_session);
+                    if (Application.isPlaying)
+                        _session?.SaveActiveCampaignDirect();
+
+                    _conquestLaunched = true;
+                    bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
+                        _session,
+                        targetPlanetId,
+                        GetLocalizedPlanetName(),
+                        capturedTier,
+                        diff,
+                        onComplete: victory =>
+                        {
+                            if (this == null) return;
+                            _conquestLaunched = false;
+                            if (victory)
+                            {
+                                _conquestVictoryShown = true;
+                                _session?.NotifyStateChanged();
+                                RefreshConquestGateVisualAndLabels();
+                                _minimap?.InvalidateLandmarks();
+                                RefreshHud(0f);
+                                string banner = ConquestLocalization.T("secret.conquered_banner", "Planeta Secreto Conquistado", "Secret Planet Conquered");
+                                string victoryLbl = ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY");
+                                ShowToast($"{victoryLbl}! {banner}: {GetLocalizedPlanetName()}", 5.0f);
+                            }
+                            else
+                            {
+                                RefreshConquestGateVisualAndLabels();
+                                _minimap?.InvalidateLandmarks();
+                                RefreshHud(0f);
+                                ShowToast(ConquestLocalization.T(
+                                    "secret.returned_from_conquest",
+                                    "Retornou da Conquista Planetária.",
+                                    "Returned from planetary conquest."), 4.0f);
+                            }
+                        },
+                        onRefreshAfterConquest: _ =>
+                        {
+                            if (this == null) return;
+                            if (!SquadBattleLauncher.IsActive)
+                                _conquestLaunched = false;
+                            RefreshConquestGateVisualAndLabels();
+                            _minimap?.InvalidateLandmarks();
+                            RefreshHud(0f);
+                        },
+                        onSaveGame: () =>
+                        {
+                            if (Application.isPlaying)
+                                _session?.SaveActiveCampaignDirect();
+                        },
+                        onShowToast: (msg, _, dur) => ShowToast(msg, dur));
+
+                    if (!launched || !SquadBattleLauncher.IsActive)
+                        _conquestLaunched = false;
                 },
-                onRefreshAfterConquest: _ =>
+                onClose: () =>
                 {
-                    RefreshConquestGateVisualAndLabels();
-                    _minimap?.InvalidateLandmarks();
-                    RefreshHud(0f);
-                },
-                onShowToast: (msg, _, dur) => ShowToast(msg, dur));
-            if (!launched || !SquadBattleLauncher.IsActive)
-                _conquestLaunched = false;
+                    if (!SquadBattleLauncher.IsActive)
+                        _conquestLaunched = false;
+                });
         }
 
         public void ReturnToSpaceOrStarMap()
         {
             CloseModal();
+            _conquestLaunched = false;
+            if (_conquestBriefingModal != null)
+            {
+                if (_conquestBriefingModal.IsOpen)
+                    _conquestBriefingModal.Close();
+                _conquestBriefingModal = null;
+            }
             if (_session != null)
             {
+                SyncLiveHeroPoseToSession(_session);
+                if (Application.isPlaying)
+                    _session.SaveActiveCampaignDirect();
                 _session.LaunchIntoSpaceFlight3D();
                 KharDunSceneRuntimeController.SharedPhase1Session = _session;
                 GameBootstrapController.PendingCrossScenePlanetResume = true;
@@ -2804,8 +3094,53 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         // =========================================================================
         // HUD CÓSMICO ZERO-EMOJI + MINIMAPA + MODAIS DEDICADOS
         // =========================================================================
+        private void ClearHud()
+        {
+            CloseModal();
+            _worldPrompt.Dispose();
+            if (_minimap != null)
+            {
+                DestroySafe(_minimap.gameObject);
+                _minimap = null;
+            }
+            if (_hudCanvas != null)
+            {
+                DestroySafe(_hudCanvas.gameObject);
+                _hudCanvas = null;
+            }
+            _minimapSource = null;
+            _zoneBannerText = null;
+            _zoneSubText = null;
+            _guardianPanelGo = null;
+            _guardianPortraitImg = null;
+            _guardianNameText = null;
+            _guardianHpText = null;
+            _guardianHpFill = null;
+            _heroResonanceText = null;
+            _heroResonanceFill = null;
+            _guardianTelegraphBarFill = null;
+            _guardianTelegraphText = null;
+            _combatStatusText = null;
+            _strikeBtn = null;
+            _strikeBtnTxt = null;
+            _burstBtn = null;
+            _burstBtnTxt = null;
+            _guardBtn = null;
+            _guardBtnTxt = null;
+            _professionsBtn = null;
+            _professionsBtnTxt = null;
+            _returnSpaceBtnTxt = null;
+            _conquestBtn = null;
+            _conquestBtnTxt = null;
+            _conquestBtnBgImg = null;
+            _toastRootGo = null;
+            _toastText = null;
+            _toastTimer = 0f;
+        }
+
         private void BuildHud()
         {
+            ClearHud();
             var canvasGo = new GameObject($"SecretPlanetHud_{CurrentSpec.SceneName}");
             canvasGo.transform.SetParent(transform, false);
             _hudCanvas = canvasGo.AddComponent<Canvas>();
@@ -2888,33 +3223,45 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 ConquestLocalization.T("secret.btn_aegis", "[Q] Égide", "[Q] Aegis"), new Vector2(153f, -61f), new Vector2(142f, 32f), () => PerformAegisGuard(), out _guardBtnTxt);
 
             // Barra inferior esquerda de navegação/portais com ícones PNG dedicados
+            bool hasConquestBtn = CurrentSpec.SupportsPlanetaryConquestRts;
+            bool hasProfessionsBtn = !string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId);
+            int navBtnCount = 1 + (hasConquestBtn ? 1 : 0) + (hasProfessionsBtn ? 1 : 0);
+            float navBtnWidth = navBtnCount >= 3 ? 196f : 200f;
+            float navGap = 10f;
+            float navTotalW = navBtnCount * navBtnWidth + (navBtnCount - 1) * navGap + 12f;
+
             var navBar = new GameObject("SecretPlanetNavBar", typeof(RectTransform));
             navBar.transform.SetParent(canvasGo.transform, false);
             var nrt = navBar.GetComponent<RectTransform>();
             nrt.anchorMin = new Vector2(0f, 0f); nrt.anchorMax = new Vector2(0f, 0f);
-            nrt.anchoredPosition = new Vector2(228f, 44f); nrt.sizeDelta = new Vector2(420f, 52f);
+            nrt.anchoredPosition = new Vector2(18f + navTotalW * 0.5f, 44f); nrt.sizeDelta = new Vector2(navTotalW, 52f);
+
+            float navStartX = -(navTotalW - 12f) * 0.5f + navBtnWidth * 0.5f;
+            int navSlot = 0;
 
             CreateIconButton(navBar.transform, "BtnReturnSpace", PortalIconPath, FallbackReturnIconPath,
                 ConquestLocalization.T("secret.orbital_portal", "Portal Orbital", "Orbital Portal"),
-                new Vector2(-104f, 0f), new Vector2(204f, 42f), ReturnToSpaceOrStarMap, out _returnSpaceBtnTxt);
+                new Vector2(navStartX + navSlot * (navBtnWidth + navGap), 0f), new Vector2(navBtnWidth, 42f), ReturnToSpaceOrStarMap, out _returnSpaceBtnTxt);
+            navSlot++;
 
             _conquestBtn = null;
             _conquestBtnTxt = null;
             _conquestBtnBgImg = null;
             _professionsBtn = null;
             _professionsBtnTxt = null;
-            if (CurrentSpec.SupportsPlanetaryConquestRts)
+            if (hasConquestBtn)
             {
                 _conquestBtn = CreateIconButton(navBar.transform, "BtnConquestRts", ConquestIconPath, ConquestIconPath,
                     ConquestLocalization.T("secret.enter_rts", "Entrar em Batalha RTS", "Enter RTS Battle"),
-                    new Vector2(108f, 0f), new Vector2(198f, 42f), LaunchConquestRts, out _conquestBtnTxt);
+                    new Vector2(navStartX + navSlot * (navBtnWidth + navGap), 0f), new Vector2(navBtnWidth, 42f), LaunchConquestRts, out _conquestBtnTxt);
                 _conquestBtnBgImg = _conquestBtn != null ? _conquestBtn.GetComponent<Image>() : null;
+                navSlot++;
             }
-            else if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
+            if (hasProfessionsBtn)
             {
                 _professionsBtn = CreateIconButton(navBar.transform, "BtnProfessions", ProfessionsIconPath, AltarIconPath,
                     ConquestLocalization.T("secret.professions", "Profissões", "Professions"),
-                    new Vector2(108f, 0f), new Vector2(198f, 42f), () => _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions), out _professionsBtnTxt);
+                    new Vector2(navStartX + navSlot * (navBtnWidth + navGap), 0f), new Vector2(navBtnWidth, 42f), () => _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions), out _professionsBtnTxt);
             }
 
             // Minimapa (Altar, Guardiao, Portal Orbital, Portao RTS!)
@@ -3110,6 +3457,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     return ConquestLocalization.T("secret.skill.obsidian", "Erupção de Basalto Magmático", "Magma Basalt Eruption");
                 case "cosmos_planet_17":
                     return ConquestLocalization.T("secret.skill.draconic", "Sopro de Cristal Dracônico", "Draconic Crystal Breath");
+                case "cosmos_planet_18":
+                    return ConquestLocalization.T("secret.skill.glacial", "Nevasca Criogênica", "Cryogenic Blizzard");
                 case "cosmos_planet_19":
                     return ConquestLocalization.T("secret.skill.forge", "Sobrecarga da Forja Etérea", "Ether Forge Overload");
                 case "cosmos_planet_25":
@@ -3134,6 +3483,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 case "planet_secret_aether": return SecretRoot + "bg_secret_santuario_eter";
                 case "cosmos_planet_14": return SecretRoot + "bg_secret_orbe_obsidiana";
                 case "cosmos_planet_17": return SecretRoot + "bg_secret_nebula_draconis";
+                case "cosmos_planet_18": return SecretRoot + "bg_secret_trono_estrelas";
                 case "cosmos_planet_19": return SecretRoot + "bg_secret_forja_eter";
                 case "cosmos_planet_25": return SecretRoot + "bg_secret_trono_estrelas";
                 default: return SecretRoot + "bg_secret_santuario_eter";
@@ -3147,6 +3497,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 case "planet_secret_aether": return SecretRoot + "portrait_secret_guardian_1";
                 case "cosmos_planet_14": return SecretRoot + "portrait_secret_guardian_2";
                 case "cosmos_planet_17": return SecretRoot + "portrait_secret_guardian_3";
+                case "cosmos_planet_18": return SecretRoot + "portrait_secret_guardian_5";
                 case "cosmos_planet_19": return SecretRoot + "portrait_secret_guardian_4";
                 case "cosmos_planet_25": return SecretRoot + "portrait_secret_guardian_5";
                 default: return SecretRoot + "portrait_secret_guardian_1";
@@ -3345,9 +3696,16 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private static GameBgmTrack ResolveBgmTrack(string key)
         {
-            if (!string.IsNullOrWhiteSpace(key) && Enum.TryParse(key, true, out GameBgmTrack track))
+            if (string.IsNullOrWhiteSpace(key)
+                || string.Equals(key, "SecretPlanets", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, "Glacial", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, "TalassaGelada", StringComparison.OrdinalIgnoreCase))
+            {
+                return GameBgmTrack.SecretPlanets;
+            }
+            if (Enum.TryParse(key, true, out GameBgmTrack track))
                 return track;
-            return GameBgmTrack.DreamWorld;
+            return GameBgmTrack.SecretPlanets;
         }
 
         private static BiomePostPreset ResolvePostPreset(SecretPlanetAtmosphereKind kind)
@@ -3358,6 +3716,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 case SecretPlanetAtmosphereKind.DraconicCitadel: return BiomePostPreset.MiragemDeVidro;
                 case SecretPlanetAtmosphereKind.EtherForge: return BiomePostPreset.NoZero;
                 case SecretPlanetAtmosphereKind.CelestialThrone: return BiomePostPreset.AureaNexo;
+                case SecretPlanetAtmosphereKind.GlacialSanctum: return BiomePostPreset.NoZero;
                 default: return BiomePostPreset.NoZero;
             }
         }
@@ -3727,6 +4086,26 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 DestroySafe(_worldRoot);
                 _worldRoot = null;
             }
+            _arenaProbe = null;
+            _altarGo = null;
+            _guardianGo = null;
+            _guardianTelegraphRingGo = null;
+            _guardianTelegraphRingMat = null;
+            _guardianTelegraphFillGo = null;
+            _guardianTelegraphFillMat = null;
+            _guardianHitRingGo = null;
+            _guardianHitRingMat = null;
+            _guardianAuraLight = null;
+            _cryoStormRingGo = null;
+            _cryoStormRingMat = null;
+            _orbitalPortalGo = null;
+            _conquestGateGo = null;
+            _conquestGateGlowLight = null;
+            _conquestGateInteractable = null;
+            _skyPlanetSpinTarget = null;
+            _runicSealTransform = null;
+            _ambientVfxRoot = null;
+            _aetherInteriorTerrainMat = null;
             for (int i = 0; i < _runtimeMaterials.Count; i++)
                 DestroySafe(_runtimeMaterials[i]);
             _runtimeMaterials.Clear();
@@ -3741,15 +4120,25 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private void OnDisable()
         {
             _modalOpen = false;
+            _conquestLaunched = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
         }
 
         private void OnDestroy()
         {
             _modalOpen = false;
+            _conquestLaunched = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
+            if (_conquestBriefingModal != null)
+            {
+                if (_conquestBriefingModal.IsOpen)
+                    _conquestBriefingModal.Close();
+                _conquestBriefingModal = null;
+            }
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
+            ClearHud();
+            DestroyHeroActor();
             ClearWorldObjects();
             foreach (var sp in _runtimeSprites.Values)
                 DestroySafe(sp);
