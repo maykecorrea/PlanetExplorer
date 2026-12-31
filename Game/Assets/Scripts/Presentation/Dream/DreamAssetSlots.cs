@@ -15,12 +15,44 @@ namespace PlanetDiscover.Presentation.Dream
     /// <item><c>Sky/&lt;Fase&gt;</c> ou <c>Sky/Default</c> — Material de skybox.</item>
     /// <item><c>VFX/[Fase/]&lt;Slot&gt;</c> — prefab de efeito (partículas) que substitui o efeito procedural.</item>
     /// </list>
+    /// Além dos overrides opcionais por fase abaixo, os 20 FBXs AAA ativos ficam diretamente na raiz
+    /// <c>Assets/Resources/DreamAssets/dream_*.fbx</c> (ver <see cref="FlatFbxAssetPaths"/>) e são carregados
+    /// por <c>DreamWorldBuilder.LoadDreamAssetPrefab</c> (incluindo <c>dream_aura_orb.fbx</c> e
+    /// <c>dream_nightmare_boss.fbx</c>).
     /// A variante por fase vence a genérica. Tudo é carregado com <c>Resources.LoadAsync</c> no passo "slots" da
     /// montagem fatiada (síncrono só em EditMode/capturas/testes) — ausência de arquivo custa só uma requisição vazia.
     /// </summary>
     public static class DreamAssetSlots
     {
         public const string Root = "DreamAssets";
+
+        /// <summary>
+        /// Os 20 FBXs AAA ativos diretamente em <c>Game/Assets/Resources/DreamAssets/dream_*.fbx</c>
+        /// (carregados via <c>DreamWorldBuilder.LoadDreamAssetPrefab</c> sem interferir nos overrides por fase).
+        /// </summary>
+        public static readonly string[] FlatFbxAssetPaths =
+        {
+            "DreamAssets/dream_abyss_pillar.fbx",
+            "DreamAssets/dream_astral_avatar_fallback.fbx",
+            "DreamAssets/dream_astral_portal.fbx",
+            "DreamAssets/dream_aura_orb.fbx",
+            "DreamAssets/dream_chest.fbx",
+            "DreamAssets/dream_crystal_beam.fbx",
+            "DreamAssets/dream_door_leaf.fbx",
+            "DreamAssets/dream_escher_stairway.fbx",
+            "DreamAssets/dream_ethereal_jellyfish.fbx",
+            "DreamAssets/dream_floating_tome.fbx",
+            "DreamAssets/dream_giant_astral_key.fbx",
+            "DreamAssets/dream_hall_platform.fbx",
+            "DreamAssets/dream_hourglass_frame.fbx",
+            "DreamAssets/dream_labyrinth_wall.fbx",
+            "DreamAssets/dream_lucid_archway_door.fbx",
+            "DreamAssets/dream_nightmare_boss.fbx",
+            "DreamAssets/dream_sky_monolith.fbx",
+            "DreamAssets/dream_stair_step.fbx",
+            "DreamAssets/dream_tome_closed.fbx",
+            "DreamAssets/dream_veil_membrane.fbx",
+        };
 
         /// <summary>Peças do kit (placeholder: Resources/Models/Dream/DreamKit.fbx, objetos &lt;Slot&gt;_LOD0/_LOD1).</summary>
         public static readonly string[] ModelSlots =

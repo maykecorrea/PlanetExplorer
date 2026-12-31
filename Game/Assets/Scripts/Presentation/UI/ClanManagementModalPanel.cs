@@ -41,6 +41,43 @@ namespace PlanetDiscover.Presentation.UI
         public const string FrameCardOrnateResource = "Textures/UI/Clans/frame_clan_card_ornate";
         public const string FramePodiumGoldResource = "Textures/UI/Clans/frame_clan_podium_gold";
         public const string FrameMedallionResource = "Textures/UI/Clans/frame_clan_crest_medallion";
+        public const string StarOrnamentIconPath = "Textures/UI/Common/icon_ui_star_ornament";
+
+        private static void ApplyClanStarButtonIcon(
+            Button btn, string labelText, Color textColor, float fontSize, float letterSpacing = 0.8f,
+            float iconSize = 12f, float gap = 5f)
+        {
+            CosmicUi.SetButtonIconAndText(btn, StarOrnamentIconPath, labelText, iconSize, gap);
+            var lbl = btn.Q<Label>("pd_btn_png_label");
+            if (lbl == null) return;
+            lbl.style.color = textColor;
+            lbl.style.fontSize = fontSize;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.letterSpacing = letterSpacing;
+        }
+
+        private static VisualElement CreateClanStarRow(VisualElement label, float iconSize = 12f, float gap = 5f, bool center = false)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            if (center) row.style.justifyContent = Justify.Center;
+            var icon = CosmicUi.CreateInlineImageIcon(StarOrnamentIconPath, iconSize, "clan_star_icon");
+            if (icon != null) { icon.style.marginRight = gap; row.Add(icon); }
+            row.Add(label);
+            return row;
+        }
+
+        private static void AttachLeadingLabelStar(Label lbl, float iconSize = 11f, float leftPx = 7f, float topPx = 4f)
+        {
+            var icon = CosmicUi.CreateInlineImageIcon(StarOrnamentIconPath, iconSize, "clan_badge_star_icon");
+            if (icon == null) return;
+            lbl.style.paddingLeft = leftPx + iconSize + 5f;
+            icon.style.position = Position.Absolute;
+            icon.style.left = leftPx;
+            icon.style.top = topPx;
+            lbl.Add(icon);
+        }
 
         private enum NoClanTab { Browse = 0, Create = 1, Invites = 2, FactionConflict = 3, Ranking = 4 }
         private enum InClanTab { Overview = 0, Members = 1, FactionWar = 2, Ranking = 3, Manage = 4 }
@@ -392,11 +429,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var titleCol = new VisualElement();
             titleCol.AddToClassList("pd-clan-topbar-left");
-            var eyebrow = new Label(IsPt ? "✦ CHANCELARIA ESTELAR DE ANU" : "✦ ANU STELLAR CHANCELLERY");
+            var eyebrow = new Label(IsPt ? "CHANCELARIA ESTELAR DE ANU" : "ANU STELLAR CHANCELLERY");
             eyebrow.AddToClassList("pd-clan-topbar-eyebrow");
             var titleLbl = new Label(IsPt ? "QUARTEL-GENERAL DE CLÃS" : "CLAN HEADQUARTERS");
             titleLbl.AddToClassList("pd-clan-topbar-title");
-            titleCol.Add(eyebrow);
+            titleCol.Add(CreateClanStarRow(eyebrow, 11f, 5f));
             titleCol.Add(titleLbl);
             topbar.Add(titleCol);
 
@@ -409,15 +446,16 @@ namespace PlanetDiscover.Presentation.UI
 
             _walletPill = new Label("0 SOB");
             _walletPill.AddToClassList("pd-clan-wallet-pill");
+            AttachLeadingLabelStar(_walletPill, 12f, 9f, 8f);
             topRight.Add(_walletPill);
 
             var syncBtn = new Button(() =>
             {
                 RefreshAllRemoteData();
-                ShowToast(IsPt ? "✦ Dados do Quartel-General sincronizados." : "✦ Clan Headquarters data synced.", false);
-            })
-            { text = IsPt ? "✦ SINCRONIZAR" : "✦ SYNC" };
+                ShowToast(IsPt ? "Dados do Quartel-General sincronizados." : "Clan Headquarters data synced.", false);
+            });
             syncBtn.AddToClassList("pd-btn-cyan");
+            ApplyClanStarButtonIcon(syncBtn, IsPt ? "SINCRONIZAR" : "SYNC", new Color(232f / 255f, 253f / 255f, 1f), 11f, 0.8f);
             syncBtn.style.marginRight = 8;
             topRight.Add(syncBtn);
 
@@ -499,7 +537,7 @@ namespace PlanetDiscover.Presentation.UI
                 ? $"  ·  {FactionConflictRules.GetFactionDisplayName(pf.FactionId, pt)} ({pf.RankLabel})"
                 : "";
             _topbarSub.text = conn + facBadge;
-            if (_walletPill != null) _walletPill.text = $"✦ {gold:N0} SOB";
+            if (_walletPill != null) _walletPill.text = $"{gold:N0} SOB";
 
             ApplyContextualBackdrop(inClan);
             _navBar.Clear();
@@ -535,7 +573,7 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // HELPERS VISUAIS AAA (CARDS 9-SLICE, MEDALHÕES, CHIPS, SCROLL)
         // =========================================================================
-        private VisualElement CreateOrnateCard(string title, string rightTag = null, bool featuredGold = false)
+        private VisualElement CreateOrnateCard(string title, string rightTag = null, bool featuredGold = false, bool useStarIcon = false)
         {
             var card = new VisualElement();
             card.AddToClassList("pd-clan-card");
@@ -558,7 +596,7 @@ namespace PlanetDiscover.Presentation.UI
                 head.AddToClassList("pd-clan-card-head");
                 var tLbl = new Label(title);
                 tLbl.AddToClassList("pd-clan-card-title");
-                head.Add(tLbl);
+                head.Add(useStarIcon ? CreateClanStarRow(tLbl, 13f, 6f) : (VisualElement)tLbl);
                 if (!string.IsNullOrEmpty(rightTag))
                 {
                     var tag = new Label(rightTag);
@@ -643,20 +681,20 @@ namespace PlanetDiscover.Presentation.UI
                 _service?.SearchClans(_searchQuery, factionId: _browseFactionFilter);
                 RebuildView();
             });
-            AddNavButton(pt ? $"✦ FUNDAR CLÃ ({OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB)" : $"✦ FOUND CLAN ({OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB)",
-                _noClanTab == NoClanTab.Create, () => { _noClanTab = NoClanTab.Create; RebuildView(); });
+            AddNavButton(pt ? $"FUNDAR CLÃ ({OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB)" : $"FOUND CLAN ({OnlineChatAndClanRules.ClanCreationCostSovereigns} SOB)",
+                _noClanTab == NoClanTab.Create, () => { _noClanTab = NoClanTab.Create; RebuildView(); }, useStarIcon: true);
             AddNavButton(pt ? $"CONVITES ({invCount})" : $"INVITES ({invCount})", _noClanTab == NoClanTab.Invites, () =>
             {
                 _noClanTab = NoClanTab.Invites;
                 _service?.RefreshMyClan();
                 RebuildView();
             });
-            AddNavButton(pt ? "✦ CONFLITO DE FACÇÕES" : "✦ FACTION CONFLICT", _noClanTab == NoClanTab.FactionConflict, () =>
+            AddNavButton(pt ? "CONFLITO DE FACÇÕES" : "FACTION CONFLICT", _noClanTab == NoClanTab.FactionConflict, () =>
             {
                 _noClanTab = NoClanTab.FactionConflict;
                 _service?.RefreshFactionConflict();
                 RebuildView();
-            });
+            }, useStarIcon: true);
             AddNavButton(pt ? "★ RANKING" : "★ RANKING", _noClanTab == NoClanTab.Ranking, () =>
             {
                 _noClanTab = NoClanTab.Ranking;
@@ -741,8 +779,9 @@ namespace PlanetDiscover.Presentation.UI
                 empty.style.marginBottom = 14;
                 empty.style.whiteSpace = WhiteSpace.Normal;
                 emptyCard.Add(empty);
-                var goCreate = new Button(() => { _noClanTab = NoClanTab.Create; RebuildView(); }) { text = pt ? "✦ FUNDAR MEU CLÃ" : "✦ FOUND MY CLAN" };
+                var goCreate = new Button(() => { _noClanTab = NoClanTab.Create; RebuildView(); });
                 goCreate.AddToClassList("pd-btn-primary");
+                ApplyClanStarButtonIcon(goCreate, pt ? "FUNDAR MEU CLÃ" : "FOUND MY CLAN", new Color(1f, 246f / 255f, 218f / 255f), 11.5f, 0.9f);
                 emptyCard.Add(goCreate);
                 scroll.Add(emptyCard);
                 return;
@@ -793,7 +832,7 @@ namespace PlanetDiscover.Presentation.UI
                 var kpi = new Label(
                     $"NV. {c.Level}  ·  {c.MemberCount}/{c.MaxMembers} ({c.OnlineCount} online)  ·  " +
                     $"{OnlineChatAndClanRules.GetRecruitmentLabel(c.RecruitmentMode, pt)}  ·  " +
-                    $"✦ {c.WarPoints:N0} pts ({c.WarWins}V/{c.WarLosses}D)");
+                    $"{c.WarPoints:N0} pts ({c.WarWins}V/{c.WarLosses}D)");
                 kpi.style.fontSize = 11;
                 kpi.style.color = new Color(0.78f, 0.88f, 0.96f);
                 kpi.style.marginTop = 3;
@@ -1018,8 +1057,9 @@ namespace PlanetDiscover.Presentation.UI
             var createBtn = new Button(() =>
             {
                 _service?.CreateClan(_createName, _createTag, _createEmblemId, _createAccentHex, _createDesc, _createRecruitMode, null, _createFactionId);
-            }) { text = pt ? "✦ FUNDAR CLÃ OFICIALMENTE" : "✦ FOUND CLAN OFFICIALLY" };
+            });
             createBtn.AddToClassList("pd-btn-primary");
+            ApplyClanStarButtonIcon(createBtn, pt ? "FUNDAR CLÃ OFICIALMENTE" : "FOUND CLAN OFFICIALLY", new Color(1f, 246f / 255f, 218f / 255f), 11.5f, 0.9f);
             createBtn.style.width = Length.Percent(100);
             createBtn.style.height = 40;
             previewCard.Add(createBtn);
@@ -1151,9 +1191,10 @@ namespace PlanetDiscover.Presentation.UI
             kVault.AddToClassList("pd-clan-kpi-chip--gold");
             kpiRow.Add(kVault);
 
-            var kWar = new Label($"✦ {c.WarPoints:N0} pts  ·  {c.WarWins}V/{c.WarLosses}D  ·  {c.TerritoriesHeld} {(pt ? "setor" : "sector")}{(c.TerritoriesHeld == 1 ? "" : "es")}");
+            var kWar = new Label($"{c.WarPoints:N0} pts  ·  {c.WarWins}V/{c.WarLosses}D  ·  {c.TerritoriesHeld} {(pt ? "setor" : "sector")}{(c.TerritoriesHeld == 1 ? "" : "es")}");
             kWar.AddToClassList("pd-clan-kpi-chip");
             kWar.AddToClassList("pd-clan-kpi-chip--cyan");
+            AttachLeadingLabelStar(kWar, 11f, 8f, 4f);
             kpiRow.Add(kWar);
             center.Add(kpiRow);
 
@@ -1183,8 +1224,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 Close();
                 _onOpenClanChatRequested?.Invoke();
-            }) { text = pt ? "✦ CHAT DO CLÃ" : "✦ CLAN CHAT" };
+            });
             chatBtn.AddToClassList("pd-btn-cyan");
+            ApplyClanStarButtonIcon(chatBtn, pt ? "CHAT DO CLÃ" : "CLAN CHAT", new Color(232f / 255f, 253f / 255f, 1f), 11f, 0.8f);
             chatBtn.style.height = 36;
             chatBtn.style.flexShrink = 0;
             chatBtn.style.marginLeft = 14;
@@ -1212,7 +1254,7 @@ namespace PlanetDiscover.Presentation.UI
             });
             AddNavButton(pt ? $"MEMBROS ({state.Members.Count}/{state.Clan.MaxMembers})" : $"MEMBERS ({state.Members.Count}/{state.Clan.MaxMembers})",
                 _inClanTab == InClanTab.Members, () => { _inClanTab = InClanTab.Members; RebuildView(); });
-            AddNavButton(pt ? $"✦ GUERRAS & FACÇÕES{(openWars > 0 ? $" ({openWars})" : "")}" : $"✦ WARS & FACTIONS{(openWars > 0 ? $" ({openWars})" : "")}",
+            AddNavButton(pt ? $"GUERRAS & FACÇÕES{(openWars > 0 ? $" ({openWars})" : "")}" : $"WARS & FACTIONS{(openWars > 0 ? $" ({openWars})" : "")}",
                 _inClanTab == InClanTab.FactionWar, () =>
                 {
                     _inClanTab = InClanTab.FactionWar;
@@ -1220,7 +1262,7 @@ namespace PlanetDiscover.Presentation.UI
                     _service?.RefreshClanWars();
                     _service?.SearchClans("");
                     RebuildView();
-                });
+                }, useStarIcon: true);
             AddNavButton(pt ? "★ RANKING" : "★ RANKING", _inClanTab == InClanTab.Ranking, () =>
             {
                 _inClanTab = InClanTab.Ranking;
@@ -1281,9 +1323,10 @@ namespace PlanetDiscover.Presentation.UI
 
             // 2) Cofre Imperial & Doação (card destacado ouro!)
             var donateCard = CreateOrnateCard(
-                pt ? "✦ COFRE DO CLÃ & DOAÇÃO DE SOBERANOS" : "✦ CLAN TREASURY & DONATIONS",
+                pt ? "COFRE DO CLÃ & DOAÇÃO DE SOBERANOS" : "CLAN TREASURY & DONATIONS",
                 $"{state.Clan.TreasurySovereigns:N0} SOB",
-                featuredGold: true);
+                featuredGold: true,
+                useStarIcon: true);
 
             var donateSub = new Label(pt
                 ? $"Cada 1 SOB doado gera +1 XP para evoluir o Clã e soma na sua Contribuição. Seu saldo atual: {gold:N0} SOB."
@@ -1699,11 +1742,13 @@ namespace PlanetDiscover.Presentation.UI
 
             var sLeft = new VisualElement();
             sLeft.style.flexShrink = 1;
-            var sTitle = new Label($"✦ {(ov.Season != null && !string.IsNullOrEmpty(ov.Season.Title) ? ov.Season.Title : "Temporada I — Guerra do Éter Partido")}");
+            var sTitle = new Label($"{(ov.Season != null && !string.IsNullOrEmpty(ov.Season.Title) ? ov.Season.Title : "Temporada I — Guerra do Éter Partido")}");
             sTitle.AddToClassList("pd-clan-card-title");
             sTitle.style.fontSize = 15;
-            sTitle.style.marginBottom = 4;
-            sLeft.Add(sTitle);
+            sTitle.style.marginBottom = 0;
+            var sTitleRow = CreateClanStarRow(sTitle, 13f, 6f);
+            sTitleRow.style.marginBottom = 4;
+            sLeft.Add(sTitleRow);
 
             var pRow = new VisualElement();
             pRow.style.flexDirection = FlexDirection.Row;
@@ -1745,8 +1790,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _service?.RefreshFactionConflict();
                 _service?.RefreshClanWars();
-            }) { text = pt ? "✦ ATUALIZAR FRONTE" : "✦ REFRESH FRONT" };
+            });
             refreshBtn.AddToClassList("pd-btn-cyan");
+            ApplyClanStarButtonIcon(refreshBtn, pt ? "ATUALIZAR FRONTE" : "REFRESH FRONT", new Color(232f / 255f, 253f / 255f, 1f), 11f, 0.8f);
             refreshBtn.style.flexShrink = 0;
             seasonBar.Add(refreshBtn);
             _body.Add(seasonBar);
@@ -1876,8 +1922,9 @@ namespace PlanetDiscover.Presentation.UI
                 tagRow.Add(CreateFactionPill(s.ControllingFactionId, pt));
                 if (s.IsContested)
                 {
-                    var cont = new Label(pt ? "✦ EM DISPUTA" : "✦ CONTESTED");
+                    var cont = new Label(pt ? "EM DISPUTA" : "CONTESTED");
                     cont.AddToClassList("pd-contested-badge");
+                    AttachLeadingLabelStar(cont, 10f, 6f, 3.5f);
                     tagRow.Add(cont);
                 }
                 sCard.Add(tagRow);
@@ -1910,10 +1957,10 @@ namespace PlanetDiscover.Presentation.UI
                 actRow.style.marginTop = 6;
 
                 string capSecId = s.SectorId;
-                var assaultBtn = new Button(() => _service?.ContributeToSector(capSecId, FactionContributionActionType.Skirmish))
-                { text = pt ? "✦ ASSALTO (+60)" : "✦ ASSAULT (+60)" };
+                var assaultBtn = new Button(() => _service?.ContributeToSector(capSecId, FactionContributionActionType.Skirmish));
                 assaultBtn.AddToClassList("pd-btn-cyan");
                 assaultBtn.AddToClassList("pd-btn-sm");
+                ApplyClanStarButtonIcon(assaultBtn, pt ? "ASSALTO (+60)" : "ASSAULT (+60)", new Color(232f / 255f, 253f / 255f, 1f), 10.5f, 0.8f, iconSize: 11f, gap: 4f);
                 assaultBtn.style.marginRight = 6;
                 actRow.Add(assaultBtn);
 
@@ -1932,7 +1979,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildClanWarsSection(ScrollView container, ClanDetailState state, bool pt)
         {
-            var warsCard = CreateOrnateCard(pt ? "✦ GUERRAS DE CLÃ & DESAFIOS" : "✦ CLAN WARS & CHALLENGES", pt ? "ESCROW" : "ESCROW");
+            var warsCard = CreateOrnateCard(pt ? "GUERRAS DE CLÃ & DESAFIOS" : "CLAN WARS & CHALLENGES", pt ? "ESCROW" : "ESCROW", useStarIcon: true);
             var wars = _service?.ClanWars;
             if (wars == null || wars.Count == 0)
             {
@@ -1991,8 +2038,9 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     else if (w.Status == ClanWarStatus.Active)
                     {
-                        var skBtn = new Button(() => _service?.SubmitClanWarScore(wid, FactionContributionActionType.Skirmish)) { text = pt ? "✦ ESCARAMUÇA (+35)" : "✦ SKIRMISH (+35)" };
+                        var skBtn = new Button(() => _service?.SubmitClanWarScore(wid, FactionContributionActionType.Skirmish));
                         skBtn.AddToClassList("pd-btn-cyan"); skBtn.AddToClassList("pd-btn-sm"); skBtn.style.marginRight = 6;
+                        ApplyClanStarButtonIcon(skBtn, pt ? "ESCARAMUÇA (+35)" : "SKIRMISH (+35)", new Color(232f / 255f, 253f / 255f, 1f), 10.5f, 0.8f, iconSize: 11f, gap: 4f);
                         var rdBtn = new Button(() => _service?.SubmitClanWarScore(wid, FactionContributionActionType.Raid)) { text = pt ? "★ INCURSÃO (+85)" : "★ RAID (+85)" };
                         rdBtn.AddToClassList("pd-btn-primary"); rdBtn.AddToClassList("pd-btn-sm");
                         btnRow.Add(skBtn); btnRow.Add(rdBtn);
@@ -2067,9 +2115,9 @@ namespace PlanetDiscover.Presentation.UI
                         wagerRow.Add(CreateChip(wAmt == 0 ? (pt ? "Sem Aposta" : "No Wager") : $"{wAmt:N0} SOB", _selectedWarWager == wAmt,
                             () => { _selectedWarWager = wAmt; RebuildView(); }));
                     }
-                    var declBtn = new Button(() => _service?.DeclareClanWar(_selectedWarTargetClanId, _selectedWarWager, 300, 24))
-                    { text = pt ? "✦ DECLARAR GUERRA" : "✦ DECLARE WAR" };
+                    var declBtn = new Button(() => _service?.DeclareClanWar(_selectedWarTargetClanId, _selectedWarWager, 300, 24));
                     declBtn.AddToClassList("pd-btn-danger");
+                    ApplyClanStarButtonIcon(declBtn, pt ? "DECLARAR GUERRA" : "DECLARE WAR", new Color(1f, 224f / 255f, 228f / 255f), 11f, 0.8f);
                     declBtn.style.marginLeft = 4;
                     wagerRow.Add(declBtn);
                     warsCard.Add(wagerRow);
@@ -2173,7 +2221,7 @@ namespace PlanetDiscover.Presentation.UI
                 fPill.style.marginRight = 0;
                 pCard.Add(fPill);
 
-                var ptsLbl = new Label($"✦ {c.WarPoints:N0} pts  ·  {c.WarWins}V/{c.WarLosses}D  ·  ◆ {c.TerritoriesHeld} {(pt ? "setor" : "sec")}{(c.TerritoriesHeld == 1 ? "" : "es")}");
+                var ptsLbl = new Label($"{c.WarPoints:N0} pts  ·  {c.WarWins}V/{c.WarLosses}D  ·  ◆ {c.TerritoriesHeld} {(pt ? "setor" : "sec")}{(c.TerritoriesHeld == 1 ? "" : "es")}");
                 ptsLbl.style.fontSize = 11.5f;
                 ptsLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 ptsLbl.style.color = new Color(1f, 0.90f, 0.56f);
@@ -2227,7 +2275,7 @@ namespace PlanetDiscover.Presentation.UI
                 left.Add(CreateFactionPill(c.FactionId, pt));
                 row.Add(left);
 
-                var scoreLbl = new Label($"✦ {c.WarPoints:N0} pts   ·   {c.WarWins}V/{c.WarLosses}D   ·   ◆ {c.TerritoriesHeld} {(pt ? "setor" : "sec")}{(c.TerritoriesHeld == 1 ? "" : "es")}");
+                var scoreLbl = new Label($"{c.WarPoints:N0} pts   ·   {c.WarWins}V/{c.WarLosses}D   ·   ◆ {c.TerritoriesHeld} {(pt ? "setor" : "sec")}{(c.TerritoriesHeld == 1 ? "" : "es")}");
                 scoreLbl.style.fontSize = 12;
                 scoreLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 scoreLbl.style.color = new Color(1f, 0.88f, 0.50f);
@@ -2478,7 +2526,7 @@ namespace PlanetDiscover.Presentation.UI
             return pill;
         }
 
-        private void AddNavButton(string text, bool active, Action onClick)
+        private void AddNavButton(string text, bool active, Action onClick, bool useStarIcon = false)
         {
             var btn = new Button(onClick) { text = text };
             btn.AddToClassList("pd-clan-nav-btn");
@@ -2487,6 +2535,11 @@ namespace PlanetDiscover.Presentation.UI
                 btn.AddToClassList("pd-clan-nav-btn--active");
                 var activeTex = LoadTex(FrameTabActiveResource);
                 if (activeTex != null) btn.style.backgroundImage = new StyleBackground(activeTex);
+            }
+            if (useStarIcon)
+            {
+                Color navCol = active ? new Color(1f, 244f / 255f, 204f / 255f) : new Color(206f / 255f, 220f / 255f, 238f / 255f, 0.88f);
+                ApplyClanStarButtonIcon(btn, text, navCol, 12f, 1.1f, iconSize: 12f, gap: 5f);
             }
             _navBar.Add(btn);
         }

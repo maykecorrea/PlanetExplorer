@@ -68,6 +68,38 @@ namespace PlanetDiscover.Presentation.UI
         public const string ForgeCrystalWingAmberPath = "Textures/UI/Forge/crystal_wing_solar_amber";
         public const string ForgeSacredRingArtPath = "Textures/UI/Forge/forge_altar_sacred_ring";
         public const string ForgeFloorSigilArtPath = "Textures/UI/Forge/forge_altar_floor_sigil";
+        public const string StarOrnamentIconPath = "Textures/UI/Common/icon_ui_star_ornament";
+
+        private static void ApplyHubStarButtonIcon(
+            Button btn, string labelText, Color textColor, float fontSize, float letterSpacing,
+            float iconSize = 12f, float gap = 6f)
+        {
+            CosmicUi.SetButtonIconAndText(btn, StarOrnamentIconPath, labelText, iconSize, gap);
+            var lbl = btn.Q<Label>("pd_btn_png_label");
+            if (lbl == null) return;
+            lbl.style.color = textColor;
+            lbl.style.fontSize = fontSize;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.letterSpacing = letterSpacing;
+        }
+
+        private static VisualElement CreateHubStarRow(
+            VisualElement label, float iconSize = 12f, float gap = 5f, bool center = false, bool trail = false)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            if (center) row.style.justifyContent = Justify.Center;
+            var lead = CosmicUi.CreateInlineImageIcon(StarOrnamentIconPath, iconSize, "dwarf_star_icon_left");
+            if (lead != null) { lead.style.marginRight = gap; row.Add(lead); }
+            row.Add(label);
+            if (trail)
+            {
+                var tr = CosmicUi.CreateInlineImageIcon(StarOrnamentIconPath, iconSize, "dwarf_star_icon_right");
+                if (tr != null) { tr.style.marginLeft = gap; row.Add(tr); }
+            }
+            return row;
+        }
         public const string ForgeEnchantVideoRelativePath = "Videos/blacksmith_forge_enchant.mp4";
         private static readonly string[] ForgeEnchantVideoCandidates =
         {
@@ -1063,9 +1095,19 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "btn_dwarf_talk",
-                    text = "✦ CONVERSAR"
+                    text = "CONVERSAR"
                 };
                 talkBtn.AddToClassList("pd-dh-talk-btn");
+                // Preserva talkBtn.text == "CONVERSAR" (assertado em BlacksmithBuybackAndMotherShipTests).
+                var talkStar = CosmicUi.CreateInlineImageIcon(StarOrnamentIconPath, 13f, "dwarf_talk_star_icon");
+                if (talkStar != null)
+                {
+                    talkBtn.style.paddingLeft = 32f;
+                    talkStar.style.position = Position.Absolute;
+                    talkStar.style.left = 13f;
+                    talkStar.style.top = 11f;
+                    talkBtn.Add(talkStar);
+                }
                 ApplyHubFont(talkBtn, bodyFont);
                 npcActions.Add(talkBtn);
             }
@@ -1118,10 +1160,11 @@ namespace PlanetDiscover.Presentation.UI
                 title: "1º · VENDA & COMPRA DE ITENS",
                 subtitle: "Loja Universal de poções, armas, armaduras e recompra instantânea com busca e filtros.",
                 chips: new[] { "Comprar & Vender 25%", "Buy Back +5%", "Vender Sucata", "Afinidade" },
-                ctaText: "✦ ENTRAR NO EMPÓRIO  ▸",
+                ctaText: "ENTRAR NO EMPÓRIO  ▸",
                 texPath: "Textures/UI/panels/card_npc_merchant_shop",
                 frameArtPath: HubPortalGoldFrameArtPath,
                 isCyanTheme: false,
+                leadStarIcon: true,
                 onClick: () =>
                 {
                     if (isDwarfVendor
@@ -1187,7 +1230,8 @@ namespace PlanetDiscover.Presentation.UI
             string frameArtPath,
             bool isCyanTheme,
             Action onClick,
-            string missionBadgeText = null)
+            string missionBadgeText = null,
+            bool leadStarIcon = false)
         {
             var titleFont = CosmicNameStyle.DisplayFont;
             var bodyFont = PartyUiKit.BodyFont;
@@ -1289,6 +1333,13 @@ namespace PlanetDiscover.Presentation.UI
             var ctaBtn = new Button(InvokeOnce) { name = ctaName, text = ctaText };
             ctaBtn.AddToClassList("pd-dh-portal-cta");
             ctaBtn.AddToClassList(isCyanTheme ? "pd-dh-portal-cta--cyan" : "pd-dh-portal-cta--gold");
+            if (leadStarIcon)
+            {
+                Color ctaCol = isCyanTheme ? new Color(235f / 255f, 252f / 255f, 1f) : new Color(1f, 248f / 255f, 222f / 255f);
+                ApplyHubStarButtonIcon(ctaBtn, ctaText, ctaCol, 12f, 1.5f, iconSize: 13f, gap: 6f);
+                var ctaLbl = ctaBtn.Q<Label>("pd_btn_png_label");
+                if (ctaLbl != null) ApplyHubFont(ctaLbl, bodyFont);
+            }
             ApplyHubFont(ctaBtn, bodyFont);
             ctaBtn.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
             footer.Add(ctaBtn);
@@ -5057,7 +5108,7 @@ namespace PlanetDiscover.Presentation.UI
             SetForgeBorder(passivePill, 1f, new Color(0.68f, 0.54f, 1.00f, 0.44f), 6f);
 
             float sharedMasteryPct = masterySnap.SharedTypeDamageBonusPct * 100f;
-            var passiveLbl = new Label($"✦ Maestria {masterySnap.WeaponKindPluralName}: Nv. {masterySnap.TypeMasteryLevel}/{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}  ·  +{sharedMasteryPct:0.#}% ATQ/MAG em todas")
+            var passiveLbl = new Label($"Maestria {masterySnap.WeaponKindPluralName}: Nv. {masterySnap.TypeMasteryLevel}/{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}  ·  +{sharedMasteryPct:0.#}% ATQ/MAG em todas")
             {
                 pickingMode = PickingMode.Ignore
             };
@@ -5067,7 +5118,7 @@ namespace PlanetDiscover.Presentation.UI
             passiveLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             passiveLbl.style.whiteSpace = WhiteSpace.Normal;
             ApplyHubFont(passiveLbl, forgeBodyFont);
-            passivePill.Add(passiveLbl);
+            passivePill.Add(CreateHubStarRow(passiveLbl, 12f, 5f, center: true));
             reqCard.Add(passivePill);
 
             rightCol.Add(reqCard);
@@ -5108,7 +5159,7 @@ namespace PlanetDiscover.Presentation.UI
                 int newLv = res.NewLevel;
                 float newMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(newLv);
                 bool unlockedRune = res.UnlockedRuneSlotIndex > 0 || newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11;
-                string kicker = unlockedRune ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  EVOLUÇÃO COM PÓ DE ESTRELA  ✦";
+                string kicker = unlockedRune ? "SLOT DE RUNA DESBLOQUEADO" : "EVOLUÇÃO COM PÓ DE ESTRELA";
                 string title = $"+{newLv} EVOLUÍDO";
                 string sub = $"{weaponLabel}  ·  Dano ×{prevMult:0.00} → ×{newMult:0.00}";
 
@@ -5189,7 +5240,7 @@ namespace PlanetDiscover.Presentation.UI
                 int newLv = res.NewLevel;
                 float newMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(newLv);
                 bool unlockedRune = res.UnlockedRuneSlotIndex > 0 || newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11;
-                string kicker = unlockedRune ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  ENCANTAMENTO CONCLUÍDO  ✦";
+                string kicker = unlockedRune ? "SLOT DE RUNA DESBLOQUEADO" : "ENCANTAMENTO CONCLUÍDO";
                 string title = $"+{newLv} ENCANTADO";
                 string sub = $"{weaponLabel}  ·  Dano ×{prevMult:0.00} → ×{newMult:0.00}";
 
@@ -6400,10 +6451,10 @@ namespace PlanetDiscover.Presentation.UI
             // Telemetria de Bônus Totais de Gemas do Herói Selecionado
             var bonusStrip = new VisualElement();
             bonusStrip.AddToClassList("pd-gw-bonus-strip");
-            var bTitle = new Label($"✦ BÔNUS ATIVO DE GEMAS — {(unit?.Name ?? "HERÓI").ToUpperInvariant()}");
+            var bTitle = new Label($"BÔNUS ATIVO DE GEMAS — {(unit?.Name ?? "HERÓI").ToUpperInvariant()}");
             bTitle.AddToClassList("pd-gw-bonus-strip-title");
             ApplyHubFont(bTitle, bodyFont);
-            bonusStrip.Add(bTitle);
+            bonusStrip.Add(CreateHubStarRow(bTitle, 12f, 5f));
 
             var bVals = new Label(BuildGemWorkshopBonusSummaryText(bonusTotals));
             bVals.AddToClassList("pd-gw-bonus-strip-values");
@@ -6694,9 +6745,13 @@ namespace PlanetDiscover.Presentation.UI
                 ApplyHubFont(altarModeBtn, bodyFont);
                 modeBar.Add(altarModeBtn);
 
-                var codexModeBtn = new Button(() => { _gemAltarShowCodex = true; RebuildView(); }) { text = "✦ CÓDICE (6 FAMÍLIAS)" };
+                var codexModeBtn = new Button(() => { _gemAltarShowCodex = true; RebuildView(); });
                 codexModeBtn.AddToClassList("pd-gw-mode-btn");
                 if (showCodex) codexModeBtn.AddToClassList("pd-gw-mode-btn--active");
+                Color modeCol = showCodex ? new Color(1f, 239f / 255f, 190f / 255f) : new Color(183f / 255f, 200f / 255f, 224f / 255f);
+                ApplyHubStarButtonIcon(codexModeBtn, "CÓDICE (6 FAMÍLIAS)", modeCol, 11f, 0.9f, iconSize: 11f, gap: 5f);
+                var modeLbl = codexModeBtn.Q<Label>("pd_btn_png_label");
+                if (modeLbl != null) ApplyHubFont(modeLbl, bodyFont);
                 ApplyHubFont(codexModeBtn, bodyFont);
                 modeBar.Add(codexModeBtn);
 
@@ -6891,20 +6946,20 @@ namespace PlanetDiscover.Presentation.UI
             fusionBox.AddToClassList("pd-gw-altar-box");
             fusionBox.AddToClassList("pd-gw-altar-box--fusion");
 
-            var fHdr = new Label("✦ CRISOL DE FUSÃO CRISTALINA (2 → 1)");
+            var fHdr = new Label("CRISOL DE FUSÃO CRISTALINA (2 → 1)");
             fHdr.AddToClassList("pd-gw-altar-box-title");
             fHdr.AddToClassList("pd-gw-altar-box-title--violet");
             ApplyHubFont(fHdr, bodyFont);
-            fusionBox.Add(fHdr);
+            fusionBox.Add(CreateHubStarRow(fHdr, 12f, 5f));
 
             if (tier >= GemSocketCatalog.TierCount)
             {
-                var apexLbl = new Label("✦ ÁPICE CÓSMICO ATINGIDO — TIER 6 (CÓSMICA DE ANU) MÁXIMO ✦");
+                var apexLbl = new Label("ÁPICE CÓSMICO ATINGIDO — TIER 6 (CÓSMICA DE ANU) MÁXIMO");
                 apexLbl.AddToClassList("pd-gw-fusion-rule-note");
                 apexLbl.style.color = new Color(1.00f, 0.90f, 0.54f, 1f);
                 apexLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 ApplyHubFont(apexLbl, bodyFont);
-                fusionBox.Add(apexLbl);
+                fusionBox.Add(CreateHubStarRow(apexLbl, 12f, 5f, center: true, trail: true));
             }
             else
             {
@@ -6985,10 +7040,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (ctaArtTex != null)
                     fuseSobBtn.style.backgroundImage = new StyleBackground(ctaArtTex);
 
-                var ctaTitle = new Label($"✦ FUNDIR 2 → 1  ·  {sobCost:N0} SOB") { pickingMode = PickingMode.Ignore };
+                var ctaTitle = new Label($"FUNDIR 2 → 1  ·  {sobCost:N0} SOB") { pickingMode = PickingMode.Ignore };
                 ctaTitle.AddToClassList("pd-gw-cta-title");
                 ApplyHubFont(ctaTitle, bodyFont);
-                fuseSobBtn.Add(ctaTitle);
+                fuseSobBtn.Add(CreateHubStarRow(ctaTitle, 13f, 6f, center: true));
 
                 string subReason = !hasTwo
                     ? $"PRECISA DE 2× GEMAS IGUAIS (ATUAL: {selEntry.Quantity})"
@@ -7128,10 +7183,10 @@ namespace PlanetDiscover.Presentation.UI
             var progBox = new VisualElement();
             progBox.AddToClassList("pd-gw-altar-box");
 
-            var progTitle = new Label($"✦ EVOLUÇÃO {GemSocketCatalog.GetFamilyDisplayName(fam).ToUpperInvariant()} (T1 BRUTA → T6 CÓSMICA DE ANU)");
+            var progTitle = new Label($"EVOLUÇÃO {GemSocketCatalog.GetFamilyDisplayName(fam).ToUpperInvariant()} (T1 BRUTA → T6 CÓSMICA DE ANU)");
             progTitle.AddToClassList("pd-gw-altar-box-title");
             ApplyHubFont(progTitle, bodyFont);
-            progBox.Add(progTitle);
+            progBox.Add(CreateHubStarRow(progTitle, 12f, 5f));
 
             var tierStrip = new VisualElement();
             tierStrip.AddToClassList("pd-gw-codex-tier-strip");
@@ -7277,10 +7332,10 @@ namespace PlanetDiscover.Presentation.UI
 
                     if (canFuse)
                     {
-                        var fuseTag = new Label($"✦ PRONTA P/ FUSÃO 2→1 ({fuseChance}%)") { pickingMode = PickingMode.Ignore };
+                        var fuseTag = new Label($"PRONTA P/ FUSÃO 2→1 ({fuseChance}%)") { pickingMode = PickingMode.Ignore };
                         fuseTag.AddToClassList("pd-gw-gem-fuse-ready");
                         ApplyHubFont(fuseTag, bodyFont);
-                        info.Add(fuseTag);
+                        info.Add(CreateHubStarRow(fuseTag, 11f, 4f));
                     }
 
                     card.Add(info);
@@ -7335,10 +7390,10 @@ namespace PlanetDiscover.Presentation.UI
             // Tabela Oficial de Taxas & Custos de Fusão 2 → 1 (sempre útil e elimina espaço morto!)
             var ratesBox = new VisualElement();
             ratesBox.AddToClassList("pd-gw-rates-box");
-            var rTitle = new Label("✦ TABELA OFICIAL DE FUSÃO 2 → 1");
+            var rTitle = new Label("TABELA OFICIAL DE FUSÃO 2 → 1");
             rTitle.AddToClassList("pd-gw-altar-box-title");
             ApplyHubFont(rTitle, bodyFont);
-            ratesBox.Add(rTitle);
+            ratesBox.Add(CreateHubStarRow(rTitle, 12f, 5f));
 
             for (int t = 1; t < GemSocketCatalog.TierCount; t++)
             {
@@ -7413,7 +7468,7 @@ namespace PlanetDiscover.Presentation.UI
                     1.95f,
                     NextGenUpgradeCssVfx.GetGemFusionPalette(),
                     tier + 1,
-                    "✦  FUSÃO CRISTALINA 2 → 1  ✦",
+                    "FUSÃO CRISTALINA 2 → 1",
                     upDef != null ? upDef.Name.ToUpperInvariant() : "GEMA APRIMORADA",
                     $"Tier {tier} → Tier {tier + 1}  ·  {(upDef != null ? GemSocketManager.BuildGemShortBonusText(upDef) : "Poder ampliado")}");
             }

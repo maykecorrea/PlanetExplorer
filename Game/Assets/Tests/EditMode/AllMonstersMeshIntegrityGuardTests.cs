@@ -8,7 +8,7 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Guarda Core EditMode (puro C# / NUnit, sem dependencia de UnityEngine) cobrindo:
-    /// - Todos os 158 FBXs de monstros/bosses em Resources/Models/ com .fbx.meta GUIDs validos e unicos;
+    /// - Todos os 169 FBXs de monstros/bosses em Resources/Models/ com .fbx.meta GUIDs validos e unicos;
     /// - Zero sufixos ".001" em externalObjects de qualquer .fbx.meta de monstro/boss
     ///   (exceto allowlist explicita dos 4 slots nativos legados dos 3 FBXs classicos
     ///   preservados bit-a-bit por causa de MonsterStrideTable.cs);
@@ -22,7 +22,7 @@ namespace PlanetDiscover.Tests.EditMode
     {
         private const string UrpLitShaderGuid = "933532a4fcc9baf4fa0491de14d08ed7";
         private const long MaxRepairedFbxBytes = (long)(4.5 * 1024 * 1024);
-        private const int ExpectedTotalMonsterFbxCount = 158; // 142 anteriores + 15 novos do Bestiario em Monsters/ + 1 novo NoZero/Bosses/miniboss_nozero_abyssal_paladin.fbx
+        private const int ExpectedTotalMonsterFbxCount = 169; // 158 anteriores + 5 novos VaelMora/boss_*.fbx + 2 EclipsePerpetuo/Bosses + 4 EclipsePerpetuo/Monsters
 
         private static readonly Regex ReGuid = new Regex(@"^guid:\s*([0-9a-f]{32})\s*$", RegexOptions.Multiline);
         private static readonly Regex ReExtMat = new Regex(
@@ -34,6 +34,8 @@ namespace PlanetDiscover.Tests.EditMode
 
         private static readonly string[] FullMonsterDirs =
         {
+            "EclipsePerpetuo/Bosses",
+            "EclipsePerpetuo/Monsters",
             "Fase2",
             "FerrumIX/Bosses",
             "FerrumIX/Monsters",
@@ -75,7 +77,7 @@ namespace PlanetDiscover.Tests.EditMode
 
         // Allowlist explicita apenas para os 4 nomes de slots nativos legados dos 3 FBXs classicos
         // preservados bit-a-bit por causa de MonsterStrideTable.cs. Qualquer outro ".001" nos demais
-        // 155 monstros (ou qualquer "Mat_*") continua sendo rejeitado.
+        // 166 monstros (ou qualquer "Mat_*") continua sendo rejeitado.
         private static readonly Dictionary<string, HashSet<string>> LegacyNative001SlotAllowlist =
             new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
             {

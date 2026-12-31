@@ -140,6 +140,7 @@ namespace PlanetDiscover.Presentation.UI
             var backdrop = new VisualElement { name = "SettingsModalRoot" };
             backdrop.AddToClassList("pd-modal-backdrop");
             backdrop.AddToClassList("pd-settings-root");
+            backdrop.AddToClassList(CosmicThemeApplier.SkipClass);
             backdrop.AddToClassList(SolidTextBackdrop.SkipClass);
             backdrop.pickingMode = PickingMode.Position;
             _settingsBackdrop = backdrop;
