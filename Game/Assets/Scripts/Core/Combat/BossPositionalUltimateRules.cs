@@ -657,7 +657,7 @@ namespace PlanetDiscover.Core.Combat
 
         /// <summary>
         /// Looks up a showcase positional-ultimate preset by skill ID (case-insensitive).
-        /// Covers bf_38_s6, bf_27_s6, bf_32_s6, bf_39_s6, db_110..db_121 slot-5 ultimates,
+        /// Covers bf_38_s6, bf_27_s6, bf_32_s6, bf_39_s6, db_110..db_128 slot-5 ultimates,
         /// and the 9 Planetary Apex slot-5 ultimates.
         /// </summary>
         public static BossPositionalUltimateDef TryGetPresetForSkill(string skillId)
@@ -858,7 +858,7 @@ namespace PlanetDiscover.Core.Combat
                     }),
 
                 // -----------------------------------------------------------------
-                // DriveBossPackCatalog slot-5 ultimates (db_110..db_121, 12)
+                // DriveBossPackCatalog slot-5 ultimates (db_110..db_128, 19)
                 // -----------------------------------------------------------------
                 new BossPositionalUltimateDef(
                     skillId: "db_110_capitao_nevoa_s6",
@@ -1153,6 +1153,188 @@ namespace PlanetDiscover.Core.Combat
                             spinRadPerSec: -0.55f,
                             blinkCycleSec: 1.20f,
                             blinkGapFraction: 0.35f)
+                    }),
+
+                // db_122 (FerrumIX Lv 36, #A855F7/#C48A3A): 3 bronze-shielded forge safe pockets
+                new BossPositionalUltimateDef(
+                    skillId: "db_122_pangolim_forja_s6",
+                    ownerId: "db_122_pangolim_forja",
+                    pattern: PositionalUltimatePattern.SafePocketCircles,
+                    totalCastSec: 3.10f,
+                    totalActiveSec: 5.20f,
+                    damageFractionMaxHp: 0.78f,
+                    arenaRadiusMeters: 26f,
+                    beats: new[]
+                    {
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.SafePocketCircles,
+                            beatDelaySec: 0f,
+                            castSec: 3.10f,
+                            activeSec: 5.20f,
+                            damageFractionMaxHp: 0.78f,
+                            safePockets: BuildRadialPockets(3, 8.8f, 3.3f, 0.35f),
+                            lineWidth: 2.5f,
+                            outerRadius: 26f,
+                            lineCount: 4)
+                    }),
+
+                // db_123 (MarDeNevoa Lv 93, #E0B14A/#4B3A6B): 6 golden-obsidian counter-rotating clock rays
+                new BossPositionalUltimateDef(
+                    skillId: "db_123_sacerdote_abissal_s6",
+                    ownerId: "db_123_sacerdote_abissal",
+                    pattern: PositionalUltimatePattern.ClockRays360,
+                    totalCastSec: 3.30f,
+                    totalActiveSec: 5.60f,
+                    damageFractionMaxHp: 0.88f,
+                    arenaRadiusMeters: 28f,
+                    beats: new[]
+                    {
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.ClockRays360,
+                            beatDelaySec: 0f,
+                            castSec: 3.30f,
+                            activeSec: 5.60f,
+                            damageFractionMaxHp: 0.88f,
+                            safePockets: BuildRadialPockets(2, 9.8f, 3.1f, 0.52f),
+                            rayCount: 6,
+                            outerRadius: 28f,
+                            rayHalfWidthRad: 0.092f,
+                            spinRadPerSec: -0.56f,
+                            blinkCycleSec: 1.25f,
+                            blinkGapFraction: 0.34f)
+                    }),
+
+                // db_124 (FendaDestrocos Lv 84, #38BDF8/#7C3AED): 6-strand gossamer rift web sweeps
+                new BossPositionalUltimateDef(
+                    skillId: "db_124_rainha_aracnidea_s6",
+                    ownerId: "db_124_rainha_aracnidea",
+                    pattern: PositionalUltimatePattern.SweepingStraightLines,
+                    totalCastSec: 3.00f,
+                    totalActiveSec: 5.00f,
+                    damageFractionMaxHp: 0.85f,
+                    arenaRadiusMeters: 28f,
+                    beats: new[]
+                    {
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.SweepingStraightLines,
+                            beatDelaySec: 0f,
+                            castSec: 3.00f,
+                            activeSec: 5.00f,
+                            damageFractionMaxHp: 0.85f,
+                            safePockets: BuildRadialPockets(2, 9.2f, 3.1f, 0.62f),
+                            lineWidth: 2.4f,
+                            outerRadius: 28f,
+                            lineCount: 6)
+                    }),
+
+                // db_125 (FerrumIX Lv 38, #FF6B2B/#6E4B3A): molten furnace expanding shock ring
+                new BossPositionalUltimateDef(
+                    skillId: "db_125_colosso_fornalha_s6",
+                    ownerId: "db_125_colosso_fornalha",
+                    pattern: PositionalUltimatePattern.ExpandingShockRings,
+                    totalCastSec: 3.20f,
+                    totalActiveSec: 5.20f,
+                    damageFractionMaxHp: 0.80f,
+                    arenaRadiusMeters: 26f,
+                    beats: new[]
+                    {
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.ExpandingShockRings,
+                            beatDelaySec: 0f,
+                            castSec: 3.20f,
+                            activeSec: 5.20f,
+                            damageFractionMaxHp: 0.80f,
+                            safePockets: BuildRadialPockets(3, 9.0f, 3.2f, 0.785f),
+                            outerRadius: 26f,
+                            innerRadius: 3.8f)
+                    }),
+
+                // db_126 (NoZero Lv 46, #38E8FF/#4E7A42): glacial moss expanding shock ring
+                new BossPositionalUltimateDef(
+                    skillId: "db_126_beemote_glacial_s6",
+                    ownerId: "db_126_beemote_glacial",
+                    pattern: PositionalUltimatePattern.ExpandingShockRings,
+                    totalCastSec: 3.30f,
+                    totalActiveSec: 5.40f,
+                    damageFractionMaxHp: 0.81f,
+                    arenaRadiusMeters: 28f,
+                    beats: new[]
+                    {
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.ExpandingShockRings,
+                            beatDelaySec: 0f,
+                            castSec: 3.30f,
+                            activeSec: 5.40f,
+                            damageFractionMaxHp: 0.81f,
+                            safePockets: BuildRadialPockets(2, 10.2f, 3.4f, 1.05f),
+                            outerRadius: 28f,
+                            innerRadius: 3.8f)
+                    }),
+
+                // db_127 (MarDeNevoa Lv 94, #22D3EE/#FF6B2B): 3-beat tri-elemental sequence (lines -> rays -> ring)
+                new BossPositionalUltimateDef(
+                    skillId: "db_127_hidra_tri_elemental_s6",
+                    ownerId: "db_127_hidra_tri_elemental",
+                    pattern: PositionalUltimatePattern.MultiBeatSequence,
+                    totalCastSec: 3.90f,
+                    totalActiveSec: 6.20f,
+                    damageFractionMaxHp: 0.93f,
+                    arenaRadiusMeters: 30f,
+                    beats: new[]
+                    {
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.SweepingStraightLines,
+                            beatDelaySec: 0f,
+                            castSec: 1.25f,
+                            activeSec: 1.90f,
+                            damageFractionMaxHp: 0.90f,
+                            lineWidth: 2.7f,
+                            outerRadius: 30f,
+                            lineCount: 3),
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.ClockRays360,
+                            beatDelaySec: 0.15f,
+                            castSec: 1.30f,
+                            activeSec: 2.10f,
+                            damageFractionMaxHp: 0.91f,
+                            rayCount: 9,
+                            outerRadius: 30f,
+                            rayHalfWidthRad: 0.075f,
+                            spinRadPerSec: 0.72f,
+                            blinkCycleSec: 1.00f,
+                            blinkGapFraction: 0.34f),
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.ExpandingShockRings,
+                            beatDelaySec: 0.15f,
+                            castSec: 1.35f,
+                            activeSec: 2.20f,
+                            damageFractionMaxHp: 0.93f,
+                            safePockets: BuildRadialPockets(3, 9.5f, 3.2f, 0.0f),
+                            outerRadius: 30f,
+                            innerRadius: 3.8f)
+                    }),
+
+                // db_128 (MiragemDeVidro Lv 70, #D4AF37/#A855F7): 4 gilded-violet lance sweeps
+                new BossPositionalUltimateDef(
+                    skillId: "db_128_senhor_draconato_s6",
+                    ownerId: "db_128_senhor_draconato",
+                    pattern: PositionalUltimatePattern.SweepingStraightLines,
+                    totalCastSec: 3.15f,
+                    totalActiveSec: 4.90f,
+                    damageFractionMaxHp: 0.84f,
+                    arenaRadiusMeters: 28f,
+                    beats: new[]
+                    {
+                        new BossUltimateBeatDef(
+                            pattern: PositionalUltimatePattern.SweepingStraightLines,
+                            beatDelaySec: 0f,
+                            castSec: 3.15f,
+                            activeSec: 4.90f,
+                            damageFractionMaxHp: 0.84f,
+                            safePockets: BuildRadialPockets(2, 9.5f, 3.2f, 1.57f),
+                            lineWidth: 2.9f,
+                            outerRadius: 28f,
+                            lineCount: 4)
                     }),
 
                 // -----------------------------------------------------------------

@@ -40,7 +40,7 @@ namespace PlanetDiscover.Core
     }
 
     /// <summary>
-    /// Identificador canônico de fase para o pacote dos 12 Drive Bosses.
+    /// Identificador canônico de fase para o pacote dos 19 Drive Bosses.
     /// Inclui <see cref="CoracaoAnu"/> (ausente em <see cref="PlanetaryMonsterMapId"/>).
     /// </summary>
     public enum DriveBossPhaseId
@@ -125,7 +125,7 @@ namespace PlanetDiscover.Core
     }
 
     /// <summary>
-    /// Ficha completa de um dos 12 chefes do pacote Google Drive (zips 110..121).
+    /// Ficha completa de um dos 19 chefes do pacote Google Drive (zips 110..128).
     /// </summary>
     [Serializable]
     public sealed class DriveBossDef
@@ -165,10 +165,10 @@ namespace PlanetDiscover.Core
     }
 
     /// <summary>
-    /// Catálogo puro (zero UnityEngine, C# 9.0) dos 12 Drive Bosses (zips 110..121) e suas
-    /// 72 habilidades exclusivas (6 por chefe, slot 5 = Ultimate posicional).
+    /// Catálogo puro (zero UnityEngine, C# 9.0) dos 19 Drive Bosses (zips 110..128) e suas
+    /// 114 habilidades exclusivas (6 por chefe, slot 5 = Ultimate posicional).
     /// </summary>
-    public static class DriveBossPackCatalog
+    public static partial class DriveBossPackCatalog
     {
         public const string ModelsRoot = "Models/DriveBosses";
         public const string TexturesRoot = "Textures/DriveBosses";
@@ -176,7 +176,7 @@ namespace PlanetDiscover.Core
         public const string PortraitsRoot = UiRoot + "/Portraits";
         public const string SigilsRoot = UiRoot + "/Sigils";
 
-        public const int BossCount = 12;
+        public const int BossCount = 19;
         public const int SkillsPerBoss = 6;
         public const bool DriveBossSkillThumbnailsEnabled = false;
         public const float MinUltimateDamageFraction = 0.75f;
@@ -222,6 +222,13 @@ namespace PlanetDiscover.Core
         public const string IdTitaFraturado = "db_119_tita_fraturado";
         public const string IdOraculoOpala = "db_120_oraculo_opala";
         public const string IdGuardiaoAureo = "db_121_guardiao_aureo";
+        public const string IdPangolimForja = "db_122_pangolim_forja";
+        public const string IdSacerdoteAbissal = "db_123_sacerdote_abissal";
+        public const string IdRainhaAracnidea = "db_124_rainha_aracnidea";
+        public const string IdColossoFornalha = "db_125_colosso_fornalha";
+        public const string IdBeemoteGlacial = "db_126_beemote_glacial";
+        public const string IdHidraTriElemental = "db_127_hidra_tri_elemental";
+        public const string IdSenhorDraconato = "db_128_senhor_draconato";
 
         private static readonly DriveBossClipFrameRange[] ClipRangeTemplates =
         {
@@ -236,7 +243,7 @@ namespace PlanetDiscover.Core
         };
 
         private static readonly List<DriveBossDef> _allBosses = new List<DriveBossDef>(BossCount);
-        private static readonly List<DriveBossSkillDef> _allSkills = new List<DriveBossSkillDef>(BossCount * SkillsPerBoss); // 72
+        private static readonly List<DriveBossSkillDef> _allSkills = new List<DriveBossSkillDef>(BossCount * SkillsPerBoss); // 114
         private static readonly Dictionary<string, DriveBossDef> _byId =
             new Dictionary<string, DriveBossDef>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<int, DriveBossDef> _byZip =
@@ -1335,6 +1342,8 @@ namespace PlanetDiscover.Core
                     DriveBossDeliveryKind.RadialNova, DriveBossAnimKind.Skill,
                     StatusEffectType.Stop, 3.0f, 3.20f, 29.0f, 28.0f, 2.90f, 0f, true,
                     "#D4AF37", "#7C3AED", 2, 0.78f, "ClockRays360"));
+
+            RegisterWave2Bosses();
         }
 
         private static void Register(

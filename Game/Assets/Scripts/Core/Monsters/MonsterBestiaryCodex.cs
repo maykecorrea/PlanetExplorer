@@ -418,7 +418,7 @@ namespace PlanetDiscover.Core.Monsters
         private static List<BestiaryMonsterEntry> _driveBossEntries;
 
         /// <summary>
-        /// Entradas dedicadas dos 12 Drive Bosses (zips 110–121) construídas a partir de <see cref="DriveBossPackCatalog.AllBosses"/>,
+        /// Entradas dedicadas dos 19 Drive Bosses (zips 110–128) construídas a partir de <see cref="DriveBossPackCatalog.AllBosses"/>,
         /// sem alterar <see cref="AllMonsters"/>, <see cref="PlanetaryMonsterCodexEntries"/> nem <see cref="SpaceMonsterCodexEntries"/>.
         /// </summary>
         public static IReadOnlyList<BestiaryMonsterEntry> DriveBossCodexEntries
@@ -561,7 +561,8 @@ namespace PlanetDiscover.Core.Monsters
 
                 bool isCaster = string.Equals(def.BossId, DriveBossPackCatalog.IdArautoRunico, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(def.BossId, DriveBossPackCatalog.IdOraculoOpala, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(def.BossId, DriveBossPackCatalog.IdArquitetoSoberano, StringComparison.OrdinalIgnoreCase);
+                    || string.Equals(def.BossId, DriveBossPackCatalog.IdArquitetoSoberano, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(def.BossId, DriveBossPackCatalog.IdSacerdoteAbissal, StringComparison.OrdinalIgnoreCase);
 
                 result.Add(new BestiaryMonsterEntry
                 {
@@ -859,7 +860,7 @@ namespace PlanetDiscover.Core.Monsters
                 EnsureInitialized();
                 if (_allCodexEntries == null)
                 {
-                    var list = new List<BestiaryMonsterEntry>(_entries.Count + 136);
+                    var list = new List<BestiaryMonsterEntry>(_entries.Count + 143);
                     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                     void AppendUnique(IReadOnlyList<BestiaryMonsterEntry> source)

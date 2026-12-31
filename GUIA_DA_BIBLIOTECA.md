@@ -593,19 +593,19 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 
 ---
 
-## Bosses & Monstros do Drive AAA (12 Bosses · 48 Skills · 100 Monstros · 7 Fases)
+## Bosses & Monstros do Drive AAA (19 Bosses · 114 Skills · 100 Monstros · 7 Fases)
 
 | Arquivo / Pasta | Papel |
 | :--- | :--- |
-| `Game/Assets/Scripts/Core/Monsters/DriveBossPackCatalog.cs` (+ `.cs.meta`) | Catálogo Core puro dos **12 Bosses do Drive** × **4 skills** = **48 skills únicas** (`IconResourcePath=""`, sem miniaturas de skill) e **8 clipes bare** (`Spawn`, `Idle`, `Walk`, `Attack`, `Defend`, `CastMagic`, `Skill`, `Death`). |
+| `Game/Assets/Scripts/Core/Monsters/DriveBossPackCatalog.cs` + `DriveBossPackCatalog.Wave2.cs` (+ `.cs.meta`) | Catálogo Core puro dos **19 Bosses do Drive** (`db_110..db_128`: `12` em `DriveBossPackCatalog.cs` e `7` em `DriveBossPackCatalog.Wave2.cs`) × **6 skills** = **114 skills únicas** (`IconResourcePath=""`, sem miniaturas de skill) e **8 clipes bare** (`Spawn`, `Idle`, `Walk`, `Attack`, `Defend`, `CastMagic`, `Skill`, `Death`). |
 | `Game/Assets/Scripts/Core/Monsters/DriveMonsterPackCatalog.cs` (+ `.cs.meta`) | Catálogo Core puro dos **100 monstros únicos do Drive** distribuídos em **7 fases** (9 zips duplicados excluídos). |
 | `Game/Assets/Scripts/Presentation/Combat/DriveBossAnimationDriver.cs` (+ `.cs.meta`) | Driver de animação `PlayableGraph` com **8 clipes bare**, cache de smoothness com contagem de referência (refcounted) e poda em `sceneUnloaded`. |
 | `Game/Assets/Scripts/Presentation/Combat/DriveBossRuntimeDirector.cs` (+ `.cs.meta`) | Diretor em runtime dos bosses: IA, transições de fase, enrage, respawn, telégrafos e fiação com o HUD. |
 | `Game/Assets/Scripts/Presentation/Combat/DriveMonsterFieldDirector.cs` (+ `.cs.meta`) | Diretor de campo dos monstros com **12 slots ativos rotativos por fase**, pausa sob modais e materiais de fallback por slot. |
 | `Game/Assets/Scripts/Presentation/UI/DriveBossSkillUxOverlay.cs` (+ `.cs.meta`) + `Game/Assets/Resources/UI/DriveBossSkillUx.uss` (+ `.uss.meta`) | Overlay UI Toolkit (`sortingOrder = 106`) sem miniaturas de skill: **4 pílulas horizontais de texto/CD**, telégrafos `Painter2D` e sigilos rotativos; USS em tema obsidiana/ouro, banner de conjuração `680×176` e zero propriedades USS proibidas. |
-| `Game/Assets/Resources/Models/DriveBosses/` (+ `.fbx.meta`) | **12 modelos 3D FBX** de bosses (`14k` tris, **8 clipes bare**). |
-| `Game/Assets/Resources/Textures/DriveBosses/` (+ `.png.meta`) | **48 texturas PBR `1024px` PNG** (`12 × 4` mapas). |
-| `Game/Assets/Resources/Textures/UI/DriveBosses/{Frames,Portraits,Sigils}/` (+ `.png.meta`) | **26 artes UI PNG**: `Frames/` (`2` PNGs), `Portraits/` (`12` PNGs) e `Sigils/` (`12` PNGs) — **ZERO** miniaturas em `Skills/`. |
+| `Game/Assets/Resources/Models/DriveBosses/` (+ `.fbx.meta`) | **26 modelos 3D FBX** (**19** bosses `db_110..db_128` + **7** `bf_*` FBXs; `14k` tris, **8 clipes bare**). |
+| `Game/Assets/Resources/Textures/DriveBosses/` (+ `.png.meta`) | **102 texturas PBR `1024px` PNG** (`19 × 4 = 76` `tex_db_*` + `26` `tex_bf_*` mapas). |
+| `Game/Assets/Resources/Textures/UI/DriveBosses/{Frames,Portraits,Sigils}/` (+ `.png.meta`) | **40 artes UI PNG**: `Frames/` (`2` PNGs), `Portraits/` (`19` PNGs) e `Sigils/` (`19` PNGs) — **ZERO** miniaturas em `Skills/`. |
 | `Game/Assets/Resources/Models/DriveMonsters/` (+ `.fbx.meta`) | **100 modelos 3D FBX** de monstros (`< 1.4 MB` cada, máx. `1,399,916 B`, **8 clipes bare**). |
 | `Game/Assets/Resources/Textures/DriveMonsters/` (+ `.png.meta`) | **400 texturas PBR `512px` PNG** (`100 × 4` mapas). |
 | `Game/Assets/Tests/EditMode/DriveMonstersAndBossesTests.cs` (+ `.cs.meta`) | Suíte NUnit EditMode pure-Core (**18 testes de guarda**): catálogos, fases/enrage/clipes, âncoras, `BossBuffWarningCatalog`, `MonsterBestiaryCodex`, assets/metas/GUIDs em disco, proibição de `Skills/`, USS e zero ícones/glifos Unicode proibidos. |
@@ -1361,3 +1361,15 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Game/Assets/Resources/Models/{ConquestMonsters,ArchonBase/Generals,ArchonBase/Units,SquadBattle/Units}/*.fbx` (`+ .fbx.meta`, `47` modelos) | Todos os `47` FBXs dedicados da Conquista rigados (`animationType: 2`, `importAnimation: 1`, `legacyGenerateAnimations: 4`, `8` `clipAnimations`) e validados visualmente (`FRENTE | LATERAL | VERSO` + `5` poses) com GUIDs originais preservados (`47/47`). |
 | `Game/Assets/Scripts/Presentation/SquadBattle/SquadEntityView.cs` + `Game/Assets/Scripts/Presentation/ArchonBase/ArchonBaseRuntimeController.cs` | Liga `PlaySpawn()` ao anexar `_monsterAnim`, seleciona `Skill2` por `SecondSkillTokens` (`TriggerCast`), aplica roll/banking aéreo em `_baseFlightAltitude > 0.1f` e anexa `UniversalMonsterIdleAndCombatAnimator` nos pedestais do conselho em `BuildGeneralCouncilPedestals`. |
 | `Game/Assets/Tests/EditMode/SquadBattle/ConquestTroopRigAndAnimTests.cs` (`+ .meta`, GUID `39dd8c51cc4fd49ea1529c509de0c155`) | Teste EditMode puro-Core validando rigging/animação/metas dos `47/47` FBXs da Conquista e fiação de `PlaySpawn`, `Skill2`, banking aéreo e `Idle` nos pedestais. |
+
+### Importação Drive — NOVOS_BOSS (7 Bosses 3D) & Auditoria CRIATURAS_ALIEN_28_PARCIAL (2026-12-31)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Scripts/Core/Monsters/DriveBossPackCatalog.Wave2.cs` (+ `.cs.meta`) | Extensão do catálogo Core dos **7 novos Bosses do Drive** (`db_122..db_128`, `6` skills cada = `+42` skills, elevando o total para **`19` bosses / `114` skills** sem miniaturas em `Skills/`). |
+| `Game/BlenderSource/Scripts/build_novos_boss_batch_a.py` | Pipeline Blender 4.0.2 (Lote A) para **`4` bosses**: `db_122_pangolim_forja`, `db_123_sacerdote_abissal`, `db_125_colosso_fornalha` e `db_128_senhor_draconato`. |
+| `Game/BlenderSource/Scripts/build_novos_boss_batch_b.py` | Pipeline Blender 4.0.2 (Lote B) para **`3` bosses**: `db_124_rainha_aracnidea`, `db_126_beemote_glacial` e `db_127_hidra_tri_elemental`. |
+| `Game/BlenderSource/Scripts/build_novos_boss_sigils.py` | Gerador dos **`7` sigilos VFX** `512×512` RGBA de `db_122..db_128`. |
+| `Game/Assets/Resources/Models/DriveBosses/db_12{2..8}_*.fbx`, `Textures/DriveBosses/tex_db_12{2..8}_*.png` (`28` mapas PBR) & `Textures/UI/DriveBosses/{Portraits,Sigils}/*db_12{2..8}*` (`14` PNGs RGBA) | **`7` novos FBXs**, **`28` mapas PBR `1024px`** (`7 × 4`) e **`14` PNGs UI RGBA** (`7` retratos + `7` sigilos), elevando `Models/DriveBosses/` para **`26` FBXs** (`19` `db_*` + `7` `bf_*`), `Textures/DriveBosses/` para **`102` PNGs** e `Textures/UI/DriveBosses/` para **`40` PNGs** (**ZERO** `Skills/`). |
+| Auditoria Drive — `CRIATURAS_ALIEN_28_PARCIAL` (`1tYCYRYYqab3NBrI5fmB-14htGwh1ygS2`) | Todos os **`25/25` `.zip`** (`1.zip..25.zip`, datados `2026-12-27`) já estavam 100% integrados no Wave-3 de `PlanetaryMonsters` (`f59_rig_batch_{f5,f6,f7,f89}.py`); apenas os **`3` conceitos** `A6-04_sifao_lotus_copa_mae`, `A6-05_crisalida_vitral_draconica` e `A6-06_no_mangue_valvulas` continuam sem `.zip` 3D no Drive. |
+| Auditoria Drive — `NOVOS_BOSS` (`1eng53MJBw8n0GbT-lgdPc4KE228gXxjS`) | **`7/7` `.zip`** (`1.zip..7.zip`, datados `2026-12-30`) importados integralmente como `db_122..db_128`; **`8` imagens turnaround WhatsApp extras** aguardam seus respectivos `.zip` 3D no Drive (drake roxo/ouro, tartaruga galáctica, treant antigo, divindade bicéfala ouro/obsidiana, golem de gelo/cristal, escorpião do deserto, mariposa cósmica, leão alado celestial). |

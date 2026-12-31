@@ -14,15 +14,15 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Pure-Core EditMode validation suite for the Google Drive pack:
-    /// 12 Drive Bosses (zips 110..121, 72 unique skills, zero skill thumbnails)
+    /// 19 Drive Bosses (zips 110..128, 114 unique skills, zero skill thumbnails)
     /// and 100 unique Drive Monsters (zips 1..109 minus 9 duplicate zips).
     /// Zero engine dependencies so Roslyn pure-Core runner executes this suite directly.
     /// </summary>
     public sealed class DriveMonstersAndBossesTests
     {
-        private const int ExpectedBossCount = 12;
+        private const int ExpectedBossCount = 19;
         private const int ExpectedSkillsPerBoss = 6;
-        private const int ExpectedTotalBossSkills = 72;
+        private const int ExpectedTotalBossSkills = 114;
         private const int ExpectedMonsterCount = 100;
         private const long MaxMonsterAssetBytes = 1_400_000L;
         private const double MinAnchorSeparationMeters = 10.0;
@@ -370,7 +370,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(ids.Add(b.BossId), $"Duplicate BossId: {b.BossId}");
                 Assert.IsTrue(zips.Add(b.ZipNumber), $"Duplicate boss ZipNumber: {b.ZipNumber}");
                 Assert.GreaterOrEqual(b.ZipNumber, 110);
-                Assert.LessOrEqual(b.ZipNumber, 121);
+                Assert.LessOrEqual(b.ZipNumber, 128);
                 Assert.IsTrue(Enum.IsDefined(typeof(DriveBossPhaseId), b.PhaseId), $"Invalid PhaseId on {b.BossId}");
                 Assert.IsTrue(Enum.IsDefined(typeof(DriveBossRigArchetype), b.RigArchetype), $"Invalid RigArchetype on {b.BossId}");
                 Assert.AreEqual(DriveBossPackCatalog.GetPhasePlanetIdString(b.PhaseId), b.PhasePlanetId);
@@ -409,13 +409,13 @@ namespace PlanetDiscover.Tests.EditMode
                 phaseCounts[b.PhaseId] = c + 1;
             }
 
-            Assert.AreEqual(1, phaseCounts.TryGetValue(DriveBossPhaseId.FerrumIX, out int f3) ? f3 : 0);
-            Assert.AreEqual(1, phaseCounts.TryGetValue(DriveBossPhaseId.NoZero, out int f4) ? f4 : 0);
-            Assert.AreEqual(2, phaseCounts.TryGetValue(DriveBossPhaseId.MiragemDeVidro, out int f5) ? f5 : 0);
+            Assert.AreEqual(3, phaseCounts.TryGetValue(DriveBossPhaseId.FerrumIX, out int f3) ? f3 : 0);
+            Assert.AreEqual(2, phaseCounts.TryGetValue(DriveBossPhaseId.NoZero, out int f4) ? f4 : 0);
+            Assert.AreEqual(3, phaseCounts.TryGetValue(DriveBossPhaseId.MiragemDeVidro, out int f5) ? f5 : 0);
             Assert.AreEqual(0, phaseCounts.TryGetValue(DriveBossPhaseId.SelvaVyr, out int f6) ? f6 : 0);
-            Assert.AreEqual(1, phaseCounts.TryGetValue(DriveBossPhaseId.FendaDestrocos, out int f7) ? f7 : 0);
+            Assert.AreEqual(2, phaseCounts.TryGetValue(DriveBossPhaseId.FendaDestrocos, out int f7) ? f7 : 0);
             Assert.AreEqual(2, phaseCounts.TryGetValue(DriveBossPhaseId.EclipsePerpetuo, out int f8) ? f8 : 0);
-            Assert.AreEqual(1, phaseCounts.TryGetValue(DriveBossPhaseId.MarDeNevoa, out int f9) ? f9 : 0);
+            Assert.AreEqual(3, phaseCounts.TryGetValue(DriveBossPhaseId.MarDeNevoa, out int f9) ? f9 : 0);
             Assert.AreEqual(4, phaseCounts.TryGetValue(DriveBossPhaseId.CoracaoAnu, out int f10) ? f10 : 0);
         }
 
@@ -426,7 +426,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNull(DriveBossPackCatalog.FindById("   "));
             Assert.IsNull(DriveBossPackCatalog.FindById("nonexistent_boss"));
             Assert.IsNull(DriveBossPackCatalog.FindByZipNumber(109));
-            Assert.IsNull(DriveBossPackCatalog.FindByZipNumber(122));
+            Assert.IsNull(DriveBossPackCatalog.FindByZipNumber(129));
 
             foreach (DriveBossDef b in DriveBossPackCatalog.AllBosses)
             {
@@ -437,9 +437,9 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(4, DriveBossPackCatalog.GetBossesForPhase("planet_anu_core").Count);
             Assert.AreEqual(4, DriveBossPackCatalog.GetBossesForPhase("CoracaoAnu").Count);
             Assert.AreEqual(0, DriveBossPackCatalog.GetBossesForPhase("unknown_phase").Count);
-            Assert.AreEqual(1, DriveBossPackCatalog.GetBossesForPhase(PlanetaryMonsterMapId.FerrumIX).Count);
+            Assert.AreEqual(3, DriveBossPackCatalog.GetBossesForPhase(PlanetaryMonsterMapId.FerrumIX).Count);
             Assert.AreEqual(0, DriveBossPackCatalog.GetBossesForPhase(PlanetaryMonsterMapId.SelvaVyr).Count);
-            Assert.AreEqual(1, DriveBossPackCatalog.GetBossesForPhase(PlanetaryMonsterMapId.NoZero).Count);
+            Assert.AreEqual(2, DriveBossPackCatalog.GetBossesForPhase(PlanetaryMonsterMapId.NoZero).Count);
         }
 
         [Test]
