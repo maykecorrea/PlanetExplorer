@@ -2041,6 +2041,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
             else
             {
+                _orbitDragging = false;
                 _worldPrompt.Hide(dt);
                 if (_modalOpen && kb != null && kb.escapeKey.wasPressedThisFrame) CloseModal();
             }
@@ -2376,7 +2377,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         {
             var mouse = Mouse.current;
             if (mouse == null) return;
-            if (mouse.rightButton.isPressed)
+            bool pointerBlocked = UIInputBlocker.IsWorldPointerBlocked;
+            if (mouse.rightButton.isPressed && !pointerBlocked)
             {
                 Vector2 pos = mouse.position.ReadValue();
                 if (_orbitDragging)
@@ -2390,7 +2392,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
             else _orbitDragging = false;
 
-            if (!KharDunHudMinimap.PointerCapturesScroll && !UIInputBlocker.IsWorldPointerBlocked)
+            if (!KharDunHudMinimap.PointerCapturesScroll && !pointerBlocked)
             {
                 float s = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(s) > 0.01f)
@@ -2909,8 +2911,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     : ConquestLocalization.T("secret.enter_rts", "Entrar em Batalha RTS", "Enter RTS Battle");
                 buttons.Add((rtsBtnLabel, ConquestIconPath, () =>
                 {
-                    CloseModal();
-                    LaunchConquestRts();
+                    if (!_conquestLaunched && !SquadBattleLauncher.IsActive)
+                        LaunchConquestRts();
+                    else
+                        CloseModal();
                 }));
             }
             buttons.Add((ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), PortalIconPath, () =>
@@ -2936,7 +2940,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (_conquestLaunched || SquadBattleLauncher.IsActive)
                 return;
 
-            CloseModal();
+            GameCursorTheme.SetUiPointerRequired(ModalOwnerKey, true);
+            CloseModal(releaseCursorIfIdle: false);
             PlanetNode planet = _session?.Galaxy?.GetPlanetOrSecret(CurrentSpec.PlanetId);
             if (planet == null)
             {
@@ -2968,6 +2973,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         _session?.SaveActiveCampaignDirect();
 
                     _conquestLaunched = true;
+                    GameCursorTheme.SetUiPointerRequired(ModalOwnerKey, true);
                     bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
                         _session,
                         targetPlanetId,
@@ -2978,6 +2984,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         {
                             if (this == null) return;
                             _conquestLaunched = false;
+                            SyncCursorOwnership();
                             if (victory)
                             {
                                 _conquestVictoryShown = true;
@@ -3005,6 +3012,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                             if (this == null) return;
                             if (!SquadBattleLauncher.IsActive)
                                 _conquestLaunched = false;
+                            SyncCursorOwnership();
                             RefreshConquestGateVisualAndLabels();
                             _minimap?.InvalidateLandmarks();
                             RefreshHud(0f);
@@ -3017,18 +3025,25 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         onShowToast: (msg, _, dur) => ShowToast(msg, dur));
 
                     if (!launched || !SquadBattleLauncher.IsActive)
+                    {
                         _conquestLaunched = false;
+                        SyncCursorOwnership();
+                    }
                 },
                 onClose: () =>
                 {
+                    if (_conquestBriefingModal == modal)
+                        _conquestBriefingModal = null;
                     if (!SquadBattleLauncher.IsActive)
                         _conquestLaunched = false;
+                    SyncCursorOwnership();
                 });
+            SyncCursorOwnership();
         }
 
         public void ReturnToSpaceOrStarMap()
         {
-            CloseModal();
+            CloseModal(releaseCursorIfIdle: false);
             _conquestLaunched = false;
             if (_conquestBriefingModal != null)
             {
@@ -3036,6 +3051,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     _conquestBriefingModal.Close();
                 _conquestBriefingModal = null;
             }
+            GameCursorTheme.SetUiPointerRequired(ModalOwnerKey, false);
             if (_session != null)
             {
                 SyncLiveHeroPoseToSession(_session);
@@ -3412,18 +3428,27 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             var iconTex = Resources.Load<Texture2D>(iconResourcePath)
                        ?? (!string.IsNullOrEmpty(fallbackIconPath) ? Resources.Load<Texture2D>(fallbackIconPath) : null);
             bool hasText = !string.IsNullOrEmpty(text);
+            const float iconLeftPad = 10f;
+            const float iconSize = 20f;
+            const float iconTextGap = 8f;
+            const float rightPad = 10f;
             float textOffsetX = 0f;
+            float labelWidth = Mathf.Max(8f, size.x - (iconLeftPad + rightPad));
             if (iconTex != null)
             {
                 var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
                 iconGo.transform.SetParent(go.transform, false);
                 var irt = iconGo.GetComponent<RectTransform>();
+                irt.pivot = new Vector2(0.5f, 0.5f);
                 if (hasText)
                 {
                     irt.anchorMin = new Vector2(0f, 0.5f); irt.anchorMax = new Vector2(0f, 0.5f);
-                    irt.anchoredPosition = new Vector2(18f, 0f);
-                    irt.sizeDelta = new Vector2(20f, 20f);
-                    textOffsetX = 12f;
+                    irt.anchoredPosition = new Vector2(iconLeftPad + iconSize * 0.5f, 0f);
+                    irt.sizeDelta = new Vector2(iconSize, iconSize);
+                    float labelLeft = iconLeftPad + iconSize + iconTextGap;
+                    float labelRight = Mathf.Max(labelLeft + 8f, size.x - rightPad);
+                    labelWidth = labelRight - labelLeft;
+                    textOffsetX = (labelLeft + labelRight) * 0.5f - size.x * 0.5f;
                 }
                 else
                 {
@@ -3438,8 +3463,13 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
 
             labelOut = CreateUiText("Label", go.transform, _hudFont, 11, TextAnchor.MiddleCenter,
-                new Color(0.96f, 0.94f, 0.88f), new Vector2(textOffsetX, 0f), new Vector2(Mathf.Max(8f, size.x - 36f), Mathf.Max(8f, size.y - 4f)));
+                new Color(0.96f, 0.94f, 0.88f), new Vector2(textOffsetX, 0f), new Vector2(labelWidth, Mathf.Max(8f, size.y - 4f)));
             labelOut.fontStyle = FontStyle.Bold;
+            labelOut.horizontalOverflow = HorizontalWrapMode.Wrap;
+            labelOut.verticalOverflow = VerticalWrapMode.Overflow;
+            labelOut.resizeTextForBestFit = true;
+            labelOut.resizeTextMinSize = 10;
+            labelOut.resizeTextMaxSize = 11;
             labelOut.text = text;
 
             var btn = go.GetComponent<Button>();
@@ -3506,15 +3536,32 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private void OpenDedicatedModal(string title, string body, List<(string Label, string IconPath, Action OnClick)> buttons)
         {
-            CloseModal();
-            if (_hudCanvas == null) return;
+            CloseModal(releaseCursorIfIdle: false);
+            if (_hudCanvas == null)
+            {
+                SyncCursorOwnership();
+                return;
+            }
 
-            _dedicatedModalRootGo = new GameObject("SecretPlanetDedicatedModal", typeof(RectTransform), typeof(Image));
+            _dedicatedModalRootGo = new GameObject("SecretPlanetDedicatedModal", typeof(RectTransform));
             _dedicatedModalRootGo.transform.SetParent(_hudCanvas.transform, false);
             var ovRt = _dedicatedModalRootGo.GetComponent<RectTransform>();
             ovRt.anchorMin = Vector2.zero; ovRt.anchorMax = Vector2.one;
             ovRt.offsetMin = Vector2.zero; ovRt.offsetMax = Vector2.zero;
-            _dedicatedModalRootGo.GetComponent<Image>().color = new Color(0.02f, 0.02f, 0.06f, 0.84f);
+
+            // Irmao separado atras do painel para evitar bubbling de IPointerClickHandler vindo de dentro do modal
+            var backdropGo = new GameObject("ModalBackdrop", typeof(RectTransform), typeof(Image), typeof(Button));
+            backdropGo.transform.SetParent(_dedicatedModalRootGo.transform, false);
+            var bdRt = backdropGo.GetComponent<RectTransform>();
+            bdRt.anchorMin = Vector2.zero; bdRt.anchorMax = Vector2.one;
+            bdRt.offsetMin = Vector2.zero; bdRt.offsetMax = Vector2.zero;
+            var bdImg = backdropGo.GetComponent<Image>();
+            bdImg.color = new Color(0.02f, 0.02f, 0.06f, 0.84f);
+            bdImg.raycastTarget = true;
+            var bdBtn = backdropGo.GetComponent<Button>();
+            bdBtn.transition = Selectable.Transition.None;
+            bdBtn.targetGraphic = bdImg;
+            bdBtn.onClick.AddListener(CloseModal);
 
             const float w = 1020f, h = 580f;
             var panel = new GameObject("ModalPanel", typeof(RectTransform), typeof(Image));
@@ -3523,6 +3570,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0.5f);
             prt.sizeDelta = new Vector2(w, h);
             var pImg = panel.GetComponent<Image>();
+            pImg.raycastTarget = true;
             var bgTex = Resources.Load<Texture2D>(ResolveSecretBgPath());
             if (bgTex != null)
             {
@@ -3564,20 +3612,133 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 var pi = piGo.GetComponent<Image>();
                 pi.sprite = GetOrCreateSprite(portTex);
                 pi.preserveAspect = true;
+                pi.raycastTarget = false;
                 ApplySlicedFrameOverlay(pfGo.transform, CardSlotFallbackPath, 40f, -4f);
             }
 
+            float textCenterX = portTex != null ? 102f : 0f;
+            float textWidth = portTex != null ? 620f : 860f;
             var tLbl = CreateUiText("Title", panel.transform, PartyUiKit.TitleFont ?? _hudFont, 26, TextAnchor.MiddleLeft,
-                ToColor(CurrentSpec.SecondaryAccentColor), new Vector2(portTex != null ? 102f : 0f, 224f), new Vector2(portTex != null ? 620f : 860f, 44f));
+                ToColor(CurrentSpec.SecondaryAccentColor), new Vector2(textCenterX, 224f), new Vector2(textWidth, 44f));
             tLbl.fontStyle = FontStyle.Bold;
+            tLbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            tLbl.verticalOverflow = VerticalWrapMode.Overflow;
+            tLbl.resizeTextForBestFit = true;
+            tLbl.resizeTextMinSize = 18;
+            tLbl.resizeTextMaxSize = 26;
             tLbl.text = title;
 
-            var bLbl = CreateUiText("Body", panel.transform, _hudFont, 15, TextAnchor.UpperLeft,
-                new Color(0.92f, 0.95f, 1f), new Vector2(portTex != null ? 102f : 0f, 36f), new Vector2(portTex != null ? 620f : 860f, 286f));
+            const float bodyHeight = 296f;
+            var bodyScrollGo = new GameObject("BodyScroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
+            bodyScrollGo.transform.SetParent(panel.transform, false);
+            var bodyScrollRt = bodyScrollGo.GetComponent<RectTransform>();
+            bodyScrollRt.anchoredPosition = new Vector2(textCenterX, 31f);
+            bodyScrollRt.sizeDelta = new Vector2(textWidth, bodyHeight);
+            var bodyScrollBg = bodyScrollGo.GetComponent<Image>();
+            bodyScrollBg.color = new Color(0.03f, 0.03f, 0.06f, 0.34f);
+            bodyScrollBg.raycastTarget = true;
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(bodyScrollGo.transform, false);
+            var contentRt = contentGo.GetComponent<RectTransform>();
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = new Vector2(0f, bodyHeight);
+            var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(12, 18, 10, 12);
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+            var csf = contentGo.GetComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var bLbl = CreateUiText("Body", contentGo.transform, _hudFont, 15, TextAnchor.UpperLeft,
+                new Color(0.92f, 0.95f, 1f), Vector2.zero, new Vector2(textWidth - 30f, bodyHeight));
+            bLbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            bLbl.verticalOverflow = VerticalWrapMode.Overflow;
+            bLbl.lineSpacing = 1.18f;
             bLbl.text = body;
 
-            // Botao fechar canto superior direito
-            CreateIconButton(panel.transform, "BtnCloseX", CloseIconPath, null, "", new Vector2(w * 0.5f - 44f, h * 0.5f - 44f), new Vector2(40f, 40f), CloseModal, out _);
+            var sbGo = new GameObject("BodyScrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            sbGo.transform.SetParent(bodyScrollGo.transform, false);
+            var sbRt = sbGo.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(1f, 0f);
+            sbRt.anchorMax = new Vector2(1f, 1f);
+            sbRt.pivot = new Vector2(1f, 0.5f);
+            sbRt.offsetMin = new Vector2(-10f, 6f);
+            sbRt.offsetMax = new Vector2(-2f, -6f);
+            sbGo.GetComponent<Image>().color = new Color(0.08f, 0.07f, 0.05f, 0.55f);
+
+            var slideArea = new GameObject("SlidingArea", typeof(RectTransform));
+            slideArea.transform.SetParent(sbGo.transform, false);
+            var saRt = slideArea.GetComponent<RectTransform>();
+            saRt.anchorMin = Vector2.zero; saRt.anchorMax = Vector2.one;
+            saRt.offsetMin = Vector2.zero; saRt.offsetMax = Vector2.zero;
+
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleGo.transform.SetParent(slideArea.transform, false);
+            var hRt = handleGo.GetComponent<RectTransform>();
+            hRt.anchorMin = Vector2.zero; hRt.anchorMax = Vector2.one;
+            hRt.offsetMin = Vector2.zero; hRt.offsetMax = Vector2.zero;
+            var handleImg = handleGo.GetComponent<Image>();
+            handleImg.color = new Color(0.847f, 0.706f, 0.424f, 0.85f);
+
+            var sb = sbGo.GetComponent<Scrollbar>();
+            sb.direction = Scrollbar.Direction.BottomToTop;
+            sb.handleRect = hRt;
+            sb.targetGraphic = handleImg;
+
+            var sr = bodyScrollGo.GetComponent<ScrollRect>();
+            sr.viewport = bodyScrollRt;
+            sr.content = contentRt;
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Clamped;
+            sr.scrollSensitivity = 28f;
+            sr.verticalScrollbar = sb;
+            sr.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(contentRt);
+            sr.verticalNormalizedPosition = 1f;
+
+            // Botao fechar canto superior direito (obsidiana + dourado + icon_pc_close PNG)
+            var closeBtn = CreateIconButton(panel.transform, "BtnCloseX", CloseIconPath, null, "", new Vector2(w * 0.5f - 44f, h * 0.5f - 44f), new Vector2(40f, 40f), CloseModal, out _);
+            if (closeBtn != null)
+            {
+                var closeImg = closeBtn.GetComponent<Image>();
+                if (closeImg != null)
+                    closeImg.color = Color.white;
+                var cb = closeBtn.colors;
+                cb.normalColor = new Color(0.055f, 0.047f, 0.035f, 0.96f);
+                cb.highlightedColor = new Color(0.18f, 0.145f, 0.085f, 0.98f);
+                cb.pressedColor = new Color(0.28f, 0.22f, 0.11f, 1f);
+                cb.selectedColor = new Color(0.14f, 0.115f, 0.07f, 0.98f);
+                cb.disabledColor = new Color(0.05f, 0.05f, 0.05f, 0.50f);
+                cb.colorMultiplier = 1f;
+                closeBtn.colors = cb;
+                var closeOutline = closeBtn.gameObject.AddComponent<Outline>();
+                closeOutline.effectColor = new Color(0.847f, 0.706f, 0.424f, 0.88f);
+                closeOutline.effectDistance = new Vector2(1.5f, -1.5f);
+                closeOutline.useGraphicAlpha = true;
+                var closeFrame = closeBtn.transform.Find("FrameOverlay");
+                if (closeFrame != null)
+                {
+                    var cfImg = closeFrame.GetComponent<Image>();
+                    if (cfImg != null)
+                        cfImg.color = new Color(0.847f, 0.706f, 0.424f, 0.78f);
+                }
+                var closeIconTr = closeBtn.transform.Find("Icon");
+                if (closeIconTr != null)
+                {
+                    var ci = closeIconTr.GetComponent<RawImage>();
+                    if (ci != null)
+                        ci.color = new Color(0.957f, 0.937f, 0.894f, 1f);
+                }
+            }
 
             if (buttons != null && buttons.Count > 0)
             {
@@ -3595,6 +3756,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             _modalOpen = true;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, true);
+            GameCursorTheme.SetUiPointerRequired(ModalOwnerKey, true);
         }
 
         private Sprite GetOrCreateSprite(Texture2D tex, float border = 0f)
@@ -3658,7 +3820,19 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             img.raycastTarget = false;
         }
 
-        private void CloseModal()
+        private bool ShouldRequireUiPointer() =>
+            _modalOpen
+            || _conquestLaunched
+            || (_conquestBriefingModal != null && _conquestBriefingModal.IsOpen);
+
+        private void SyncCursorOwnership()
+        {
+            GameCursorTheme.SetUiPointerRequired(ModalOwnerKey, ShouldRequireUiPointer());
+        }
+
+        private void CloseModal() => CloseModal(releaseCursorIfIdle: true);
+
+        private void CloseModal(bool releaseCursorIfIdle)
         {
             if (_dedicatedModalRootGo != null)
             {
@@ -3667,6 +3841,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
             _modalOpen = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
+            if (releaseCursorIfIdle)
+                SyncCursorOwnership();
         }
 
         private void ShowToast(string msg, float seconds = 3.2f)
@@ -3757,6 +3933,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             t.fontSize = fontSize;
             t.alignment = align;
             t.color = color;
+            t.raycastTarget = false;
             return t;
         }
 
@@ -4122,6 +4299,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _modalOpen = false;
             _conquestLaunched = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
+            GameCursorTheme.SetUiPointerRequired(ModalOwnerKey, false);
         }
 
         private void OnDestroy()
@@ -4129,6 +4307,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _modalOpen = false;
             _conquestLaunched = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
+            GameCursorTheme.SetUiPointerRequired(ModalOwnerKey, false);
             if (_conquestBriefingModal != null)
             {
                 if (_conquestBriefingModal.IsOpen)

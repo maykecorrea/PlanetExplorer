@@ -504,11 +504,27 @@ namespace PlanetDiscover.Presentation
             if (required) _uiPointerSources.Add(source);
             else _uiPointerSources.Remove(source);
             bool nowRequired = _uiPointerSources.Count > 0;
-            if (nowRequired == wasRequired) return;
+            if (nowRequired == wasRequired)
+            {
+                if (nowRequired && required)
+                {
+                    if (Cursor.lockState != CursorLockMode.None)
+                        Cursor.lockState = CursorLockMode.None;
+                    bool overlayDrawing = CelestialManaCursorOverlay.Instance != null
+                        && CelestialManaCursorOverlay.Instance.IsShown
+                        && CelestialManaCursorOverlay.Instance.IsHidingOsCursor;
+                    if (!overlayDrawing && !Cursor.visible)
+                        Cursor.visible = true;
+                }
+                return;
+            }
 
             if (nowRequired)
             {
-                _savedVisible = Cursor.visible;
+                bool overlayHidingUnlocked = Cursor.lockState == CursorLockMode.None
+                    && CelestialManaCursorOverlay.Instance != null
+                    && CelestialManaCursorOverlay.Instance.IsHidingOsCursor;
+                _savedVisible = Cursor.visible || overlayHidingUnlocked;
                 _savedLock = Cursor.lockState;
                 _hasSavedPointer = true;
                 Cursor.lockState = CursorLockMode.None;
@@ -520,6 +536,58 @@ namespace PlanetDiscover.Presentation
                 Cursor.visible = _savedVisible;
                 Cursor.lockState = _savedLock;
                 _hasSavedPointer = false;
+            }
+        }
+
+        /// <summary>
+        /// Forca o cursor visivel e destrancado imediatamente (ex.: entrada no RTS ou recuperacao de estado).
+        /// Quando ha donos ativos (ou <paramref name="owner"/> e informado), atualiza o estado salvo para
+        /// que o fechamento do ultimo dono nao volte a travar/ocultar o cursor com valores obsoletos.
+        /// </summary>
+        public static void ForceUnlockAndShow(string owner = null)
+        {
+            if (!string.IsNullOrEmpty(owner))
+            {
+                _uiPointerSources.Add(owner);
+                _hasSavedPointer = true;
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            if (_hasSavedPointer || _uiPointerSources.Count > 0)
+            {
+                _savedVisible = true;
+                _savedLock = CursorLockMode.None;
+                _hasSavedPointer = true;
+            }
+        }
+
+        /// <summary>
+        /// Seguranca de foco (Alt-Tab): evita cursor preso ou invisivel ao perder ou recuperar foco da janela.
+        /// </summary>
+        public static void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                if (IsUiPointerRequired || Cursor.lockState != CursorLockMode.Locked)
+                {
+                    if (Cursor.lockState != CursorLockMode.None)
+                        Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
+                return;
+            }
+
+            if (IsUiPointerRequired)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                bool overlayDrawing = CelestialManaCursorOverlay.Instance != null
+                    && CelestialManaCursorOverlay.Instance.IsShown
+                    && CelestialManaCursorOverlay.Instance.IsHidingOsCursor;
+                if (!overlayDrawing)
+                    Cursor.visible = true;
+                CelestialManaCursorOverlay.EnsureCursorCanvasEnabled();
             }
         }
 

@@ -2180,6 +2180,70 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Pylon", "Pilar", "Pilar", "晶塔", "Pylône", "Pylon", "العمود");
             Add(d, "pc.wave_keep_one",
                 "At least 1 unit must remain in the auto wave roster ({0} kept).", "Pelo menos 1 unidade deve permanecer na escalação automática ({0} mantido).", "Pelo menos 1 unidade deve permanecer na formação automática ({0} mantido).", "自动波次阵容中必须至少保留 1 个单位（已保留 {0}）。", "Au moins 1 unité doit rester dans la vague automatique ({0} conservé).", "Mindestens 1 Einheit muss in der automatischen Welle bleiben ({0} behalten).", "يجب بقاء وحدة واحدة على الأقل في تشكيلة الموجة التلقائية (تم الاحتفاظ بـ {0}).");
+
+            // =========================================================================
+            // CONQUEST HUD OVERHAUL & TOOLTIPS (hud.*) (30)
+            // =========================================================================
+            Add(d, "hud.gq_scroll_tip",
+                "<b>Global Queue</b>\nScroll to view all orders. Right-click to cancel.", "<b>Fila Global</b>\nRole para ver todas as ordens. Botão direito cancela.", "<b>Fila Global</b>\nDesloque para ver todas as ordens. Botão direito cancela.", "<b>全局队列</b>\n滚动查看全部命令。右键取消。", "<b>File globale</b>\nFaites défiler pour voir tous les ordres. Clic droit annule.", "<b>Globale Schlange</b>\nScrollen für alle Befehle. Rechtsklick bricht ab.", "<b>القائمة العامة</b>\nمرّر لعرض كل الأوامر. انقر يمينًا للإلغاء.");
+            Add(d, "hud.org_tip",
+                "<b>Organic Matter</b>\nUsed for living troops and biological upgrades. Harvested by organic collectors.", "<b>Matéria Orgânica</b>\nUsada em tropas vivas e melhorias biológicas. Coletada por extratores orgânicos.", "<b>Matéria Orgânica</b>\nUsada em tropas vivas e melhorias biológicas. Recolhida por extratores orgânicos.", "<b>有机质</b>\n用于生物兵种与生命科技升级。由有机采集单位采集。", "<b>Matière organique</b>\nUtilisée pour les troupes vivantes et améliorations biologiques. Récoltée par les extracteurs organiques.", "<b>Organische Materie</b>\nFür lebende Truppen und biologische Ausbauten. Von organischen Sammlern geerntet.", "<b>المادة العضوية</b>\nتُستخدم للقوات الحية والترقيات الحيوية. تجمعها حاصدات المادة العضوية.");
+            Add(d, "hud.speed_tip",
+                "<b>Match Speed</b>\nClick to cycle: 1x / 1.5x / 2x.", "<b>Velocidade da Partida</b>\nClique para alternar: 1x / 1,5x / 2x.", "<b>Velocidade da Partida</b>\nClique para alternar: 1x / 1,5x / 2x.", "<b>比赛速度</b>\n点击切换：1x / 1.5x / 2x。", "<b>Vitesse de la partie</b>\nCliquez pour alterner : 1x / 1,5x / 2x.", "<b>Spieltempo</b>\nKlicken zum Wechseln: 1x / 1,5x / 2x.", "<b>سرعة المباراة</b>\nانقر للتبديل: 1x / 1.5x / 2x.");
+            Add(d, "hud.free_move_on",
+                "Hero Free Move (WASD): ON", "Movimento do Herói (WASD): ATIVO", "Movimento do Herói (WASD): ATIVO", "英雄自由移动 (WASD)：开", "Dépl. libre héros (WASD) : ACTIVÉ", "Freie Heldenbewegung (WASD): EIN", "حركة البطل الحرة (WASD): تشغيل");
+            Add(d, "hud.free_move_off",
+                "Hero Free Move (WASD): OFF", "Movimento do Herói (WASD): DESATIVADO", "Movimento do Herói (WASD): DESATIVADO", "英雄自由移动 (WASD)：关", "Dépl. libre héros (WASD) : DÉSACTIVÉ", "Freie Heldenbewegung (WASD): AUS", "حركة البطل الحرة (WASD): إيقاف");
+            Add(d, "hud.minimap_ping_tip",
+                "<b>Tactical Ping</b>\nClick minimap or terrain to signal an alert.", "<b>Sinal Tático</b>\nClique no minimapa ou no terreno para emitir um alerta.", "<b>Sinal Tático</b>\nClique no minimapa ou no terreno para emitir um alerta.", "<b>战术信号</b>\n点击小地图或地面发出警报标记。", "<b>Signal tactique</b>\nCliquez sur la minicarte ou le terrain pour alerter.", "<b>Taktisches Signal</b>\nAuf Minikarte oder Gelände klicken, um zu markieren.", "<b>إشارة تكتيكية</b>\nانقر على الخريطة المصغرة أو التضاريس لإرسال تنبيه.");
+            Add(d, "hud.minimap_home_tip",
+                "<b>Center on Base</b>\nJumps the camera back to your main base.", "<b>Centralizar na Base</b>\nRetorna a câmera para sua base principal.", "<b>Centrar na Base</b>\nRetorna a câmara para a sua base principal.", "<b>聚焦基地</b>\n将视角切回你的主基地。", "<b>Centrer sur la base</b>\nRamène la caméra vers votre base principale.", "<b>Auf Basis zentrieren</b>\nSetzt die Kamera auf Ihre Hauptbasis zurück.", "<b>التركيز على القاعدة</b>\nيعيد الكاميرا إلى قاعدتك الرئيسية.");
+            Add(d, "hud.minimap_cam_lock_tip",
+                "<b>Toggle Camera Follow</b>\nLocks or unlocks camera tracking on your hero.", "<b>Alternar Seguir Câmera</b>\nTrava ou libera o acompanhamento do seu herói.", "<b>Alternar Seguir Câmara</b>\nBloqueia ou liberta o acompanhamento do seu herói.", "<b>切换镜头跟随</b>\n锁定或解除对英雄的镜头追踪。", "<b>Basculer suivi caméra</b>\nVerrouille ou libère le suivi de votre héros.", "<b>Kameraverfolgung umschalten</b>\nSperrt oder löst die Kamerafolge Ihres Helden.", "<b>تبديل تتبع الكاميرا</b>\nيثبّت أو يحرّر تتبع الكاميرا لبطلك.");
+            Add(d, "hud.minimap_grid_tip",
+                "<b>Toggle Tactical Grid</b>\nShows or hides minimap sector grid lines.", "<b>Alternar Grade Tática</b>\nExibe ou oculta as linhas de setor no minimapa.", "<b>Alternar Grelha Tática</b>\nMostra ou oculta as linhas de setor no minimapa.", "<b>切换战术网格</b>\n显示或隐藏小地图区域网格线。", "<b>Basculer grille tactique</b>\nAffiche ou masque la grille des secteurs sur la minicarte.", "<b>Taktisches Raster umschalten</b>\nZeigt oder verbirgt Sektorlinien auf der Minikarte.", "<b>تبديل الشبكة التكتيكية</b>\nيُظهر أو يُخفي خطوط القطاعات على الخريطة المصغرة.");
+            Add(d, "hud.settings_cam_speed",
+                "Camera Speed", "Velocidade da Câmera", "Velocidade da Câmara", "镜头速度", "Vitesse de la caméra", "Kamerageschwindigkeit", "سرعة الكاميرا");
+            Add(d, "hud.settings_edge_pan",
+                "Edge Panning", "Deslize nas Bordas", "Deslocamento nas Bordas", "边缘滚屏", "Défilement aux bords", "Randbewegung", "تحريك عند الحواف");
+            Add(d, "hud.settings_confine_cursor",
+                "Confine Cursor to Window", "Confinar Cursor à Janela", "Confinar Cursor à Janela", "将光标限制在窗口内", "Confiner le curseur à la fenêtre", "Mauszeiger im Fenster halten", "حصر المؤشر داخل النافذة");
+            Add(d, "hud.continue",
+                "Continue", "Continuar", "Continuar", "继续", "Continuer", "Weiter", "متابعة");
+            Add(d, "hud.difficulty_normal_desc",
+                "Balanced enemy economy and pacing for standard planetary assaults.", "Economia e ritmo inimigos equilibrados para ataques planetários padrão.", "Economia e ritmo inimigos equilibrados para ataques planetários padrão.", "均衡的敌军经济与节奏，适合标准行星突袭。", "Économie et rythme ennemis équilibrés pour un assaut standard.", "Ausgewogene Feindwirtschaft und Tempo für Standard-Eroberungen.", "اقتصاد وإيقاع متوازنان للعدو لهجمات الكواكب القياسية.");
+            Add(d, "hud.difficulty_hard_desc",
+                "Faster Archon waves, tougher garrisons, and stronger tactical pressure.", "Ondas Arcondes mais rápidas, guarnições resistentes e maior pressão tática.", "Vagas Arcondes mais rápidas, guarnições resistentes e maior pressão tática.", "更快的执政官波次、更顽强的守军与更强的战术压迫。", "Vagues Archontes plus rapides, garnisons renforcées et pression tactique accrue.", "Schnellere Archon-Wellen, stärkere Garnisonen und höherer taktischer Druck.", "موجات أركون أسرع وحاميات أقوى وضغط تكتيكي متزايد.");
+            Add(d, "hud.difficulty_brutal_desc",
+                "Relentless armada assaults, peak enemy economy, and minimal room for error.", "Ataques implacáveis da armada, economia inimiga máxima e margem mínima para erro.", "Ataques implacáveis da armada, economia inimiga máxima e margem mínima para erro.", "无情的舰队猛攻、满额敌方经济，几乎不容失误。", "Assauts acharnés de l'armada, économie ennemie maximale et marge d'erreur réduite.", "Gnadenlose Armada-Angriffe, maximale Feindwirtschaft und kaum Raum für Fehler.", "هجمات أسطول لا ترحم واقتصاد عدو في ذروته وهامش خطأ ضئيل للغاية.");
+            Add(d, "hud.tab_all",
+                "All", "Todos", "Todos", "全部", "Tous", "Alle", "الكل");
+            Add(d, "hud.tab_core",
+                "Core", "Núcleo", "Núcleo", "核心", "Noyau", "Kern", "الأساس");
+            Add(d, "hud.tab_defenses",
+                "Defenses", "Defesas", "Defesas", "防御", "Défenses", "Verteidigung", "الدفاعات");
+            Add(d, "hud.tab_built",
+                "Built", "Construídos", "Construídos", "已建", "Construits", "Gebaut", "المبنية");
+            Add(d, "hud.search_placeholder",
+                "Search...", "Buscar...", "Pesquisar...", "搜索...", "Rechercher...", "Suchen...", "بحث...");
+            Add(d, "hud.search_count_fmt",
+                "{0} / {1}", "{0} / {1}", "{0} / {1}", "{0} / {1}", "{0} / {1}", "{0} / {1}", "{0} / {1}");
+            Add(d, "hud.selection_stats_dmg",
+                "DMG", "DANO", "DANO", "伤害", "DÉG.", "SCH.", "ضرر");
+            Add(d, "hud.selection_stats_arm",
+                "ARM", "ARM.", "ARM.", "护甲", "ARM.", "RÜST.", "درع");
+            Add(d, "hud.selection_stats_rng",
+                "RNG", "ALC.", "ALC.", "射程", "PORT.", "RW.", "مدى");
+            Add(d, "hud.selection_stats_spd",
+                "SPD", "VEL.", "VEL.", "速度", "VIT.", "TEMPO", "سرعة");
+            Add(d, "hud.resource_metals",
+                "Metals", "Metais", "Metais", "金属", "Métaux", "Metalle", "فلزات");
+            Add(d, "hud.resource_crystals",
+                "Crystals", "Cristais", "Cristais", "水晶", "Cristaux", "Kristalle", "بلورات");
+            Add(d, "hud.resource_organic",
+                "Organic", "Orgânica", "Orgânica", "有机质", "Organique", "Organik", "عضوي");
+            Add(d, "hud.resource_sovereigns",
+                "Sovereigns", "Soberanos", "Soberanos", "主权币", "Souverains", "Souveräne", "عملة SOB");
         }
     }
 }

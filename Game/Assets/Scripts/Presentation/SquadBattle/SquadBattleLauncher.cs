@@ -81,6 +81,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static float _standaloneExitStartTime;
         private static string _conquestPlanetId;
         private static System.Action<bool> _onConquestComplete;
+        private static string _pendingPointerReleaseSceneName;
+        private static bool _pointerReleaseHooked;
 
         public static bool IsActive => _active;
         public static bool IsSiegeDefense => _isSiegeDefense;
@@ -88,6 +90,64 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public static string ActiveBattleId => _activeBattleId;
         public static bool PendingStartWithoutPlayerMain { get; set; }
         public static GameSession ActiveSession => ResolveActiveSession();
+
+        private static void CancelPendingTransitionPointerRelease()
+        {
+            _pendingPointerReleaseSceneName = null;
+            if (_pointerReleaseHooked)
+            {
+                SceneManager.sceneLoaded -= HandleTransitionSceneLoaded;
+                _pointerReleaseHooked = false;
+            }
+        }
+
+        private static void ScheduleTransitionPointerRelease(string targetSceneName)
+        {
+            if (string.IsNullOrWhiteSpace(targetSceneName))
+            {
+                CancelPendingTransitionPointerRelease();
+                return;
+            }
+            _pendingPointerReleaseSceneName = targetSceneName.Trim();
+            if (!_pointerReleaseHooked)
+            {
+                SceneManager.sceneLoaded += HandleTransitionSceneLoaded;
+                _pointerReleaseHooked = true;
+            }
+        }
+
+        private static void HandleTransitionSceneLoaded(Scene loaded, LoadSceneMode mode)
+        {
+            if (_active)
+            {
+                CancelPendingTransitionPointerRelease();
+                return;
+            }
+            string target = _pendingPointerReleaseSceneName;
+            if (string.IsNullOrEmpty(target)
+                || string.Equals(loaded.name, target, System.StringComparison.OrdinalIgnoreCase)
+                || (mode == LoadSceneMode.Single && !IsDedicatedConquestScene(loaded)))
+            {
+                CancelPendingTransitionPointerRelease();
+                GameCursorTheme.SetUiPointerRequired(InputOwner, false);
+                UnityEngine.Cursor.lockState = CursorLockMode.None;
+                UnityEngine.Cursor.visible = true;
+                CelestialManaCursorOverlay.EnsureCursorCanvasEnabled();
+            }
+        }
+
+        private static void ReleasePointerForAbortedLaunch()
+        {
+            UIInputBlocker.CloseModal(InputOwner);
+            GameCursorTheme.SetUiPointerRequired(InputOwner, false);
+            if (!UIInputBlocker.IsModalOpen && !UIInputBlocker.IsSoftMenuOpen && !GameCursorTheme.IsUiPointerRequired)
+            {
+                UnityEngine.Cursor.lockState = CursorLockMode.None;
+                UnityEngine.Cursor.visible = true;
+            }
+            _prevCursorLock = CursorLockMode.None;
+            _prevCursorVisible = true;
+        }
 
         /// <summary>
         /// Registra o contexto de sessão/callbacks para cenas sem <see cref="GameBootstrapController"/>
@@ -233,8 +293,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             Time.timeScale = 1f;
             UIInputBlocker.CloseModal(InputOwner);
+            GameCursorTheme.SetUiPointerRequired(InputOwner, true);
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
+            CelestialManaCursorOverlay.EnsureCursorCanvasEnabled();
+            ScheduleTransitionPointerRelease(sceneName);
 
             if (sessionToKeep != null)
             {
@@ -496,6 +559,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(resolvedId)
                 && (session?.PlanetConquest?.TerraNovaRtsTutorialCompleted != true);
 
+            CancelPendingTransitionPointerRelease();
             _previousActive = SceneManager.GetActiveScene();
             _callerSceneName = _previousActive.IsValid() ? _previousActive.name : null;
             _allowAutoFoundBase = requestedAutoFoundBase && !IsIsolatedCallerScene(_callerSceneName);
@@ -509,8 +573,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _prevTimeScale = Time.timeScale;
             Time.timeScale = 0f;
             UIInputBlocker.OpenModal(InputOwner);
+            GameCursorTheme.SetUiPointerRequired(InputOwner, true);
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
+            CelestialManaCursorOverlay.EnsureCursorCanvasEnabled();
 
             try
             {
@@ -638,6 +704,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     else
                         ctrl.Init(realPartyIds, heroName, difficulty);
                 }
+                CelestialManaCursorOverlay.EnsureCursorCanvasEnabled();
             }
             catch (System.Exception ex)
             {
@@ -693,6 +760,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 ctrl.InitPlanetaryConquestForPlanet(planetNode, planetId, planetName, planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, isSiegeDefense);
             else
                 ctrl.Init(realPartyIds, heroName, difficulty);
+            CelestialManaCursorOverlay.EnsureCursorCanvasEnabled();
         }
 
         private sealed class SquadBattleLifecycleGuard : MonoBehaviour
@@ -709,9 +777,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             private void OnApplicationQuit() => _quitting = true;
 
-            private void OnDestroy()
+            private void OnDisable()
             {
                 if (_quitting || !_armed || !_active || _scene != _ownedScene) return;
+                if (!_ownedScene.isLoaded)
+                    ReleasePointerForAbortedLaunch();
+            }
+
+            private void OnDestroy()
+            {
+                if (!_armed || !_active || _scene != _ownedScene) return;
+                if (_quitting)
+                {
+                    ReleasePointerForAbortedLaunch();
+                    return;
+                }
                 Exit(false, 0, 0, 0);
             }
         }
@@ -792,10 +872,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             RestoreRenderSettings();
             ResumeLoadedScenes();
             Time.timeScale = _prevTimeScale <= 0f ? 1f : _prevTimeScale;
-            UnityEngine.Cursor.lockState = _prevCursorLock;
-            UnityEngine.Cursor.visible = _prevCursorVisible;
             UIInputBlocker.CloseModal(InputOwner);
-            RestoreEventSystemAndInput();
 
             GameSession activeSession = ResolveActiveSession();
             var refreshCb = _onRefreshAfterConquest;
@@ -804,6 +881,48 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var bootRef = _boot;
             _boot = null;
             ClearSessionContext();
+
+            CursorLockMode prevLock = _prevCursorLock;
+            bool prevVisible = _prevCursorVisible;
+            _prevCursorLock = CursorLockMode.None;
+            _prevCursorVisible = true;
+
+            bool hasExclusiveUiOpen = bootRef != null
+                && bootRef.ExclusiveUI != null
+                && bootRef.ExclusiveUI.ThemeManager != null
+                && UIThemeAndPanelManager.RequiresClickCursor(bootRef.ExclusiveUI.ThemeManager.ActivePanel);
+            bool anyUiOpen = UIInputBlocker.IsModalOpen
+                || UIInputBlocker.IsSoftMenuOpen
+                || hasExclusiveUiOpen;
+
+            GameCursorTheme.SetUiPointerRequired(InputOwner, false);
+
+            bool returningToActiveFlight = launchedFromSpaceFlight
+                && !victory
+                && !effectiveAutoFoundBase
+                && !suppressFallbackLoad
+                && hasValidPrevious
+                && !IsIsolatedCallerScene(prevSceneName)
+                && activeSession != null
+                && activeSession.CurrentMode == GameModeState.SpaceFlight3D
+                && !activeSession.IsInsideMotherShip
+                && !activeSession.IsActivePlanetConquered
+                && !anyUiOpen
+                && !GameCursorTheme.IsUiPointerRequired;
+
+            if (returningToActiveFlight && prevLock == CursorLockMode.Locked)
+            {
+                UnityEngine.Cursor.lockState = prevLock;
+                UnityEngine.Cursor.visible = prevVisible;
+            }
+            else
+            {
+                UnityEngine.Cursor.lockState = CursorLockMode.None;
+                UnityEngine.Cursor.visible = true;
+                CelestialManaCursorOverlay.EnsureCursorCanvasEnabled();
+            }
+
+            RestoreEventSystemAndInput();
 
             bool stageReverted = false;
             bool shouldPersist = false;
@@ -1194,8 +1313,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _standaloneExitStartTime = Time.realtimeSinceStartup;
             Time.timeScale = 1f;
             UIInputBlocker.CloseModal(InputOwner);
+            GameCursorTheme.SetUiPointerRequired(InputOwner, true);
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
+            CelestialManaCursorOverlay.EnsureCursorCanvasEnabled();
+            ScheduleTransitionPointerRelease(SquadBattleSceneBootstrap.ResolveFallbackExitSceneName());
             GameSession session = ResolveActiveSession();
             if (session != null)
                 KharDunSceneRuntimeController.SharedPhase1Session = session;
@@ -1203,6 +1325,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             bool loaded = LoadFallbackSceneAfterDirectExit(session);
             if (!loaded)
             {
+                CancelPendingTransitionPointerRelease();
                 _standaloneExitingScene = default;
                 _standaloneExitStartTime = 0f;
             }
@@ -2044,6 +2167,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static bool IsDontDestroyOnLoadScene(Scene scene)
             => scene.IsValid() && string.Equals(scene.name, "DontDestroyOnLoad", System.StringComparison.Ordinal);
 
+        private static bool IsCursorOverlayCanvas(Canvas c)
+        {
+            if (c == null) return false;
+            if (c.GetComponentInParent<CelestialManaCursorOverlay>(true) != null) return true;
+            if (c.GetComponent<CelestialManaCursorOverlay>() != null) return true;
+            for (Transform t = c.transform; t != null; t = t.parent)
+            {
+                if (string.Equals(t.name, "PD_CelestialManaCursor", System.StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
         private static void SuspendLoadedScenes()
         {
             _disabled.Clear(); _disabledRenderers.Clear(); _hiddenUi.Clear(); _hiddenUiSet.Clear(); _paused.Clear();
@@ -2057,7 +2193,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     foreach (var c in root.GetComponentsInChildren<AudioListener>(false)) Disable(c);
                     foreach (var c in root.GetComponentsInChildren<Light>(false)) Disable(c);
                     foreach (var c in root.GetComponentsInChildren<Volume>(false)) Disable(c);
-                    foreach (var c in root.GetComponentsInChildren<Canvas>(false)) if (c.isRootCanvas) Disable(c);
+                    foreach (var c in root.GetComponentsInChildren<Canvas>(false))
+                        if (c.isRootCanvas && !IsCursorOverlayCanvas(c)) Disable(c);
                     // EventSystem permanece ativo (reutilizado pela cena RTS para manter o UI Toolkit e InputSystem intactos).
                     foreach (var d in root.GetComponentsInChildren<UIDocument>(false)) HideDocument(d);
                     foreach (var a in root.GetComponentsInChildren<AudioSource>(false)) if (a.isPlaying) { a.Pause(); _paused.Add(a); }
@@ -2076,7 +2213,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             foreach (var v in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
                 if (v != null && IsDontDestroyOnLoadScene(v.gameObject.scene)) Disable(v);
             foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
-                if (c != null && c.isRootCanvas && IsDontDestroyOnLoadScene(c.gameObject.scene)) Disable(c);
+                if (c != null && c.isRootCanvas && IsDontDestroyOnLoadScene(c.gameObject.scene) && !IsCursorOverlayCanvas(c)) Disable(c);
             foreach (var a in Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None))
                 if (a != null && IsDontDestroyOnLoadScene(a.gameObject.scene) && a.isPlaying) { a.Pause(); _paused.Add(a); }
             PlanetDiscover.Presentation.Audio.GameAudioManager.Instance?.SetRtsBgmSuspended(true);
@@ -2134,6 +2271,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         uiMod.leftClick.action.Enable();
                     if (uiMod.rightClick != null && uiMod.rightClick.action != null && !uiMod.rightClick.action.enabled)
                         uiMod.rightClick.action.Enable();
+                    if (uiMod.middleClick != null && uiMod.middleClick.action != null && !uiMod.middleClick.action.enabled)
+                        uiMod.middleClick.action.Enable();
                     if (uiMod.scrollWheel != null && uiMod.scrollWheel.action != null && !uiMod.scrollWheel.action.enabled)
                         uiMod.scrollWheel.action.Enable();
                     if (uiMod.submit != null && uiMod.submit.action != null && !uiMod.submit.action.enabled)

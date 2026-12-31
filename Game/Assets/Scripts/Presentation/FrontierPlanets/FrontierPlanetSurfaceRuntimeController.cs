@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Mounts;
@@ -185,6 +186,7 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
         private bool _envSaved;
         private bool _envRestored;
         private bool _exiting;
+        private bool _deferCursorReleaseForHandoff;
         private bool _initialized;
 
         private RenderEnvironmentSnapshot _prevEnv;
@@ -297,6 +299,12 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
         private Image _hudSurveyIcon;
         private Text _hudGuardianStatusText;
         private Image _hudGuardianStatusIcon;
+        private Image _hudConquestBadgeBg;
+        private Outline _hudConquestBadgeOutline;
+        private Image _hudConquestBadgeIcon;
+        private Text _hudConquestBadgeText;
+        private int _lastConquestBadgeState = -1;
+        private GameLanguage _lastConquestBadgeLang = (GameLanguage)(-1);
         private Text _hudOrbitBtnText;
         private Text _hudHeroHpText;
         private Image _hudHeroHpFill;
@@ -1888,16 +1896,18 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             Mouse mouse = Mouse.current;
             if (mouse != null)
             {
-                if (mouse.rightButton.wasPressedThisFrame)
+                bool pointerFree = !IsPointerOverHud() && !UIInputBlocker.IsWorldPointerBlocked;
+                if (mouse.rightButton.wasReleasedThisFrame || !mouse.rightButton.isPressed || !pointerFree)
+                {
+                    _orbitDragging = false;
+                }
+                else if (mouse.rightButton.wasPressedThisFrame)
                 {
                     _orbitDragging = true;
                     _lastPointerPos = mouse.position.ReadValue();
                 }
-                else if (mouse.rightButton.wasReleasedThisFrame)
-                {
-                    _orbitDragging = false;
-                }
-                if (_orbitDragging)
+
+                if (_orbitDragging && pointerFree)
                 {
                     Vector2 cur = mouse.position.ReadValue();
                     Vector2 delta = cur - _lastPointerPos;
@@ -1905,9 +1915,13 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
                     _orbitYawDeg += delta.x * 0.24f;
                     _orbitPitchDeg = Mathf.Clamp(_orbitPitchDeg - delta.y * 0.18f, 8f, 54f);
                 }
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                    _orbitDistMeters = Mathf.Clamp(_orbitDistMeters - scroll * 0.012f, 5.8f, 18.5f);
+
+                if (pointerFree)
+                {
+                    float scroll = mouse.scroll.ReadValue().y;
+                    if (Mathf.Abs(scroll) > 0.01f)
+                        _orbitDistMeters = Mathf.Clamp(_orbitDistMeters - scroll * 0.012f, 5.8f, 18.5f);
+                }
             }
 
             if (kb != null)
@@ -2517,8 +2531,29 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             string pid = CurrentSpec.PlanetId;
             Action<string> cb = _onLaunchConquest;
             ShowToast(Tr("conquest.launching"), 1.8f);
-            ExitToOrbitInternal(invokeCallback: false);
-            cb?.Invoke(pid);
+
+            // Keep CursorOwnerKey active across the handoff and update saved cursor state so
+            // ExitToOrbitInternal / DestroyImmediate cannot restore SpaceFlight3D's Locked/hidden
+            // cursor directly under the Briefing modal.
+            _deferCursorReleaseForHandoff = true;
+            GameCursorTheme.ForceUnlockAndShow(CursorOwnerKey);
+
+            try
+            {
+                ExitToOrbitInternal(invokeCallback: false, releaseCursor: false);
+                GameCursorTheme.ForceUnlockAndShow(CursorOwnerKey);
+                cb?.Invoke(pid);
+            }
+            finally
+            {
+                _deferCursorReleaseForHandoff = false;
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerKey, false);
+                if (UIInputBlocker.IsModalOpen)
+                {
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
+            }
         }
 
         public void ExitToOrbit()
@@ -2526,14 +2561,15 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             ExitToOrbitInternal(invokeCallback: true);
         }
 
-        private void ExitToOrbitInternal(bool invokeCallback)
+        private void ExitToOrbitInternal(bool invokeCallback, bool releaseCursor = true)
         {
             if (_exiting) return;
             _exiting = true;
 
             CloseSurveyModal();
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
-            GameCursorTheme.SetUiPointerRequired(CursorOwnerKey, false);
+            if (releaseCursor && !_deferCursorReleaseForHandoff)
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerKey, false);
 
             // Cleanly dismount hero rig pivot before destroying root
             if (_heroGo != null)
@@ -2662,7 +2698,7 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
 
             // 1. Top-Left compact Obsidian Planet Nameplate
             var card = CreateObsidianPanel("PlanetNameplate", canvasGo.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -24f), new Vector2(368f, 198f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -24f), new Vector2(368f, 204f),
                 new Color(0.03f, 0.045f, 0.08f, 0.90f), _accentColor);
 
             var biomeIcon = CreatePngIcon("BiomeIcon", card.transform, IconOrbitalPath, new Vector2(28f, -26f), new Vector2(24f, 24f), _accentColor);
@@ -2685,8 +2721,26 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             _hudHeroHpFill = CreateHudBar("HeroHpBar", card.transform, new Vector2(18f, -150f), new Vector2(332f, 16f),
                 new Color(0.08f, 0.14f, 0.18f, 0.96f), new Color(0.22f, 0.86f, 0.62f, 1f), out _hudHeroHpText);
 
-            var factionLbl = CreateTopLeftText("FactionMeta", card.transform, 11, FontStyle.Normal, new Color(0.60f, 0.68f, 0.80f), new Vector2(18f, -172f), new Vector2(332f, 16f));
+            var factionLbl = CreateTopLeftText("FactionMeta", card.transform, 11, FontStyle.Normal, new Color(0.60f, 0.68f, 0.80f), new Vector2(18f, -174f), new Vector2(156f, 18f));
             factionLbl.text = Tr("faction." + CurrentSpec.FactionId.ToString());
+
+            var badgeGo = new GameObject("ConquestStatusBadge", typeof(RectTransform), typeof(Image));
+            badgeGo.transform.SetParent(card.transform, false);
+            var badgeRt = badgeGo.GetComponent<RectTransform>();
+            badgeRt.anchorMin = new Vector2(1f, 1f); badgeRt.anchorMax = new Vector2(1f, 1f);
+            badgeRt.pivot = new Vector2(1f, 1f);
+            badgeRt.anchoredPosition = new Vector2(-18f, -173f);
+            badgeRt.sizeDelta = new Vector2(168f, 20f);
+            _hudConquestBadgeBg = badgeGo.GetComponent<Image>();
+            _hudConquestBadgeBg.color = new Color(0.05f, 0.08f, 0.13f, 0.92f);
+            _hudConquestBadgeBg.raycastTarget = false;
+            _hudConquestBadgeOutline = badgeGo.AddComponent<Outline>();
+            _hudConquestBadgeOutline.effectColor = new Color(_accentColor.r, _accentColor.g, _accentColor.b, 0.65f);
+            _hudConquestBadgeOutline.effectDistance = new Vector2(1.0f, -1.0f);
+            _hudConquestBadgeIcon = CreatePngIcon("BadgeIcon", badgeGo.transform, IconConquestGatePath, new Vector2(10f, 0f), new Vector2(12f, 12f), _accentColor).GetComponent<Image>();
+            _hudConquestBadgeText = CreateUiText("BadgeText", badgeGo.transform, _hudFont, 10, TextAnchor.MiddleCenter,
+                new Color(0.92f, 0.95f, 1.0f), new Vector2(7f, 0f), new Vector2(144f, 18f));
+            _hudConquestBadgeText.fontStyle = FontStyle.Bold;
 
             // 2. Top-Right Quick Orbit Return Button
             var orbitBtnGo = CreateObsidianButton("BtnReturnOrbit", canvasGo.transform,
@@ -2744,12 +2798,22 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
 
         private void BuildLoreModal(Transform canvasTr)
         {
-            _loreModalRoot = new GameObject("SurveyLoreModalBackdrop", typeof(RectTransform), typeof(Image));
+            _loreModalRoot = new GameObject("SurveyLoreModalBackdrop", typeof(RectTransform));
             _loreModalRoot.transform.SetParent(canvasTr, false);
             var brt = _loreModalRoot.GetComponent<RectTransform>();
             brt.anchorMin = Vector2.zero; brt.anchorMax = Vector2.one;
             brt.offsetMin = Vector2.zero; brt.offsetMax = Vector2.zero;
-            _loreModalRoot.GetComponent<Image>().color = new Color(0.01f, 0.015f, 0.03f, 0.72f);
+
+            // Sibling dismiss layer so clicks inside SurveyLoreCard never bubble up to close the modal.
+            var backdropDismiss = new GameObject("BackdropDismiss", typeof(RectTransform), typeof(Image), typeof(Button));
+            backdropDismiss.transform.SetParent(_loreModalRoot.transform, false);
+            var bdrt = backdropDismiss.GetComponent<RectTransform>();
+            bdrt.anchorMin = Vector2.zero; bdrt.anchorMax = Vector2.one;
+            bdrt.offsetMin = Vector2.zero; bdrt.offsetMax = Vector2.zero;
+            backdropDismiss.GetComponent<Image>().color = new Color(0.01f, 0.015f, 0.03f, 0.72f);
+            var backdropBtn = backdropDismiss.GetComponent<Button>();
+            backdropBtn.transition = Selectable.Transition.None;
+            backdropBtn.onClick.AddListener(CloseSurveyModal);
 
             var card = CreateObsidianPanel("SurveyLoreCard", _loreModalRoot.transform,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(640f, 410f),
@@ -2768,14 +2832,25 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             cxRt.pivot = new Vector2(1f, 1f);
             cxRt.anchoredPosition = new Vector2(-18f, -18f);
             cxRt.sizeDelta = new Vector2(34f, 34f);
-            closeX.GetComponent<Image>().color = new Color(0.10f, 0.14f, 0.22f, 0.95f);
-            closeX.GetComponent<Button>().onClick.AddListener(CloseSurveyModal);
+            var cxImg = closeX.GetComponent<Image>();
+            Color cxNormalBg = new Color(0.10f, 0.14f, 0.22f, 0.95f);
+            Color cxHoverBg = Color.Lerp(cxNormalBg, _accentColor, 0.28f);
+            cxHoverBg.a = 0.98f;
+            cxImg.color = cxNormalBg;
+            var cxOl = closeX.AddComponent<Outline>();
+            Color cxNormalBorder = new Color(_accentColor.r, _accentColor.g, _accentColor.b, 0.48f);
+            Color cxHoverBorder = new Color(_accentColor.r, _accentColor.g, _accentColor.b, 1.0f);
+            cxOl.effectColor = cxNormalBorder;
+            cxOl.effectDistance = new Vector2(1.0f, -1.0f);
+            var cxBtn = closeX.GetComponent<Button>();
+            cxBtn.onClick.AddListener(CloseSurveyModal);
+            AttachButtonHoverAccent(closeX, cxBtn, cxImg, cxOl, cxNormalBg, cxHoverBg, cxNormalBorder, cxHoverBorder);
             var cxIcon = CreatePngIcon("ClosePng", closeX.transform, IconClosePath, Vector2.zero, new Vector2(18f, 18f), Color.white);
             cxIcon.anchorMin = new Vector2(0.5f, 0.5f); cxIcon.anchorMax = new Vector2(0.5f, 0.5f);
 
             _loreModalMeta = CreateTopLeftText("MetaRow", card.transform, 13, FontStyle.Bold, new Color(0.76f, 0.86f, 0.96f), new Vector2(28f, -94f), new Vector2(584f, 22f));
 
-            _loreModalBody = CreateTopLeftText("LoreBody", card.transform, 16, FontStyle.Normal, new Color(0.90f, 0.93f, 0.98f), new Vector2(28f, -132f), new Vector2(584f, 148f));
+            _loreModalBody = CreateTopLeftText("LoreBody", card.transform, 16, FontStyle.Normal, new Color(0.90f, 0.93f, 0.98f), new Vector2(28f, -132f), new Vector2(584f, 148f), bestFit: false);
             _loreModalBody.horizontalOverflow = HorizontalWrapMode.Wrap;
             _loreModalBody.verticalOverflow = VerticalWrapMode.Overflow;
             _loreModalBody.lineSpacing = 1.24f;
@@ -2852,6 +2927,7 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
 
             _hudOrbitBtnText.text = Tr("hud.orbit_shortcut");
             _hudControlsHintText.text = Tr("hud.controls_hint");
+            RefreshConquestStatusBadge(lang);
 
             float heroFrac = HeroMaxHp > 0 ? Mathf.Clamp01(HeroHp / (float)HeroMaxHp) : 0f;
             _hudHeroHpFill.fillAmount = heroFrac;
@@ -2870,6 +2946,81 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
 
                 if (_guardianWorldHpFill != null) _guardianWorldHpFill.fillAmount = bFrac;
                 if (_guardianWorldNameText != null) _guardianWorldNameText.text = CurrentSpec.GetLocalizedBossTitle(lang);
+            }
+        }
+
+        private void RefreshConquestStatusBadge(GameLanguage lang)
+        {
+            if (_hudConquestBadgeText == null || _hudConquestBadgeBg == null || CurrentSpec == null)
+                return;
+
+            int state;
+            if (!CurrentSpec.ConquestAvailable)
+            {
+                state = 0;
+            }
+            else if (_session != null && _session.PlanetConquest != null)
+            {
+                if (_session.PlanetConquest.IsPlanetConquered(CurrentSpec.PlanetId))
+                    state = 1;
+                else if (_session.PlanetConquest.IsPlanetUnderSiege(CurrentSpec.PlanetId))
+                    state = 2;
+                else
+                    state = 3;
+            }
+            else
+            {
+                state = 3;
+            }
+
+            if (state == _lastConquestBadgeState && lang == _lastConquestBadgeLang)
+                return;
+            _lastConquestBadgeState = state;
+            _lastConquestBadgeLang = lang;
+
+            string label;
+            string iconPath;
+            Color accent;
+            Color bg;
+            switch (state)
+            {
+                case 0:
+                    label = ConquestLocalization.Get(lang, "base_build.card.unavailable", "INDISPONÍVEL", "UNAVAILABLE");
+                    iconPath = IconClosePath;
+                    accent = new Color(0.64f, 0.70f, 0.80f);
+                    bg = new Color(0.08f, 0.09f, 0.13f, 0.90f);
+                    break;
+                case 1:
+                    label = ConquestLocalization.Get(lang, "modal.conquered", "CONQUISTADO", "CONQUERED");
+                    iconPath = IconCheckPath;
+                    accent = new Color(0.30f, 0.94f, 0.64f);
+                    bg = new Color(0.04f, 0.12f, 0.09f, 0.92f);
+                    break;
+                case 2:
+                    label = ConquestLocalization.Get(lang, "modal.under_siege", "Sob Cerco", "Under Siege").ToUpperInvariant();
+                    iconPath = IconWarningPath;
+                    accent = new Color(1.0f, 0.36f, 0.28f);
+                    bg = new Color(0.14f, 0.04f, 0.05f, 0.92f);
+                    break;
+                default:
+                    label = ConquestLocalization.Get(lang, "modal.ground_battle", "Batalha Terrestre", "Ground Battle").ToUpperInvariant();
+                    iconPath = IconConquestGatePath;
+                    accent = Color.Lerp(_accentColor, new Color(0.95f, 0.78f, 0.36f), 0.45f);
+                    bg = new Color(0.05f, 0.08f, 0.13f, 0.92f);
+                    break;
+            }
+
+            _hudConquestBadgeText.text = label;
+            _hudConquestBadgeText.color = Color.Lerp(accent, Color.white, 0.22f);
+            _hudConquestBadgeBg.color = bg;
+            if (_hudConquestBadgeOutline != null)
+                _hudConquestBadgeOutline.effectColor = new Color(accent.r, accent.g, accent.b, 0.68f);
+            if (_hudConquestBadgeIcon != null)
+            {
+                Sprite sp = LoadCachedSprite(iconPath);
+                if (sp != null) _hudConquestBadgeIcon.sprite = sp;
+                _hudConquestBadgeIcon.enabled = sp != null;
+                _hudConquestBadgeIcon.color = accent;
             }
         }
 
@@ -2940,6 +3091,55 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             return go;
         }
 
+        private sealed class ObsidianButtonHoverAccent : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+        {
+            public Image Background;
+            public Outline Border;
+            public Color NormalBg;
+            public Color HoverBg;
+            public Color NormalBorder;
+            public Color HoverBorder;
+
+            public void OnPointerEnter(PointerEventData eventData)
+            {
+                if (Background != null) Background.color = HoverBg;
+                if (Border != null) Border.effectColor = HoverBorder;
+            }
+
+            public void OnPointerExit(PointerEventData eventData)
+            {
+                if (Background != null) Background.color = NormalBg;
+                if (Border != null) Border.effectColor = NormalBorder;
+            }
+
+            private void OnDisable()
+            {
+                if (Background != null) Background.color = NormalBg;
+                if (Border != null) Border.effectColor = NormalBorder;
+            }
+        }
+
+        private static void AttachButtonHoverAccent(
+            GameObject go,
+            Button btn,
+            Image bg,
+            Outline border,
+            Color normalBg,
+            Color hoverBg,
+            Color normalBorder,
+            Color hoverBorder)
+        {
+            if (btn != null)
+                btn.transition = Selectable.Transition.None;
+            var hover = go.AddComponent<ObsidianButtonHoverAccent>();
+            hover.Background = bg;
+            hover.Border = border;
+            hover.NormalBg = normalBg;
+            hover.HoverBg = hoverBg;
+            hover.NormalBorder = normalBorder;
+            hover.HoverBorder = hoverBorder;
+        }
+
         private GameObject CreateObsidianButton(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size,
             string iconPath, string label, Color accent, Action onClick, out Text labelOut)
         {
@@ -2950,12 +3150,19 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             rt.anchorMax = anchorMax;
             rt.anchoredPosition = pos;
             rt.sizeDelta = size;
-            go.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.14f, 0.94f);
+            var bg = go.GetComponent<Image>();
+            Color normalBg = new Color(0.05f, 0.08f, 0.14f, 0.94f);
+            Color hoverBg = Color.Lerp(normalBg, accent, 0.22f);
+            hoverBg.a = 0.98f;
+            bg.color = normalBg;
             var ol = go.AddComponent<Outline>();
-            ol.effectColor = new Color(accent.r, accent.g, accent.b, 0.72f);
+            Color normalBorder = new Color(accent.r, accent.g, accent.b, 0.72f);
+            Color hoverBorder = new Color(accent.r, accent.g, accent.b, 1.0f);
+            ol.effectColor = normalBorder;
             ol.effectDistance = new Vector2(1.2f, -1.2f);
             var btn = go.GetComponent<Button>();
             if (onClick != null) btn.onClick.AddListener(() => onClick());
+            AttachButtonHoverAccent(go, btn, bg, ol, normalBg, hoverBg, normalBorder, hoverBorder);
 
             CreatePngIcon("BtnIcon", go.transform, iconPath, new Vector2(22f, 0f), new Vector2(18f, 18f), accent);
             labelOut = CreateUiText("BtnLabel", go.transform, _hudFont, 13, TextAnchor.MiddleCenter,
@@ -3003,7 +3210,7 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             return img;
         }
 
-        private Text CreateTopLeftText(string name, Transform parent, int fontSize, FontStyle style, Color color, Vector2 pos, Vector2 size)
+        private Text CreateTopLeftText(string name, Transform parent, int fontSize, FontStyle style, Color color, Vector2 pos, Vector2 size, bool bestFit = true)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
@@ -3019,11 +3226,14 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             t.fontStyle = style;
             t.alignment = TextAnchor.MiddleLeft;
             t.color = color;
+            t.resizeTextForBestFit = bestFit;
+            t.resizeTextMinSize = Mathf.Min(10, fontSize);
+            t.resizeTextMaxSize = fontSize;
             t.raycastTarget = false;
             return t;
         }
 
-        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)
+        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size, bool bestFit = true)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
@@ -3035,6 +3245,9 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             t.fontSize = fontSize;
             t.alignment = align;
             t.color = color;
+            t.resizeTextForBestFit = bestFit;
+            t.resizeTextMinSize = Mathf.Min(10, fontSize);
+            t.resizeTextMaxSize = fontSize;
             t.raycastTarget = false;
             return t;
         }
@@ -3694,14 +3907,16 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
         {
             _loreModalOpen = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
-            GameCursorTheme.SetUiPointerRequired(CursorOwnerKey, false);
+            if (!_deferCursorReleaseForHandoff)
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerKey, false);
         }
 
         private void OnDestroy()
         {
             _loreModalOpen = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
-            GameCursorTheme.SetUiPointerRequired(CursorOwnerKey, false);
+            if (!_deferCursorReleaseForHandoff)
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerKey, false);
             RestoreHostEnvironmentIfNeeded();
 
             if (ActiveInstance == this)

@@ -69,7 +69,7 @@ namespace PlanetDiscover.Core.Audio
     /// <summary>
     /// Catálogo puro C# (zero dependência de UnityEngine) da biblioteca mística e suave de áudio:
     /// - 18 perfis acústicos/ambientes estéreo sem costura cobrindo TODAS as 26 cenas do jogo.
-    /// - 100 espécies de monstros (60 pm_*, 11 sm_*, 5 mb_*/Hidra, 14 kd_*/monster_*, 5 Vael-Mora, 5 Planetas Secretos).
+    /// - 101 espécies de monstros (60 pm_*, 11 sm_*, 5 mb_*/Hidra, 14 kd_*/monster_*, 5 Vael-Mora, 6 Planetas Secretos).
     /// - 42 SFX místicos gerais (UI, mundo, magia, espaço, mísseis, RTS, passos por bioma).
     /// - 9 drop-ins de alta qualidade de Vael-Mora em Resources/Audio/VaelMora/.
     /// </summary>
@@ -131,7 +131,7 @@ namespace PlanetDiscover.Core.Audio
         public static readonly string[] AllSecretGuardianIds =
         {
             "secret_santuario_eter", "secret_orbe_obsidiana", "secret_nebula_draconis",
-            "secret_forja_eter", "secret_trono_estrelas"
+            "secret_talassa_guardian", "secret_forja_eter", "secret_trono_estrelas"
         };
 
         private static readonly HashSet<string> MiniBossSet = new HashSet<string>(AllMiniBossIds, StringComparer.OrdinalIgnoreCase);
