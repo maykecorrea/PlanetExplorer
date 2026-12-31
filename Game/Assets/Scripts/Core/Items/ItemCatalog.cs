@@ -2167,6 +2167,11 @@ namespace PlanetDiscover.Core.Items
         {
             HistoricalItemRules.ApplyFlags(def);
             BossUniqueItemRules.ApplyFlags(def);
+            if (HistoricalItemRules.IsPet(def))
+            {
+                def.Weight = 0f;
+                def.MaxStack = 1;
+            }
             if (string.IsNullOrEmpty(def.ThumbnailResourcePath))
                 def.ThumbnailResourcePath = "Textures/UI/Items/" + def.Id;
 

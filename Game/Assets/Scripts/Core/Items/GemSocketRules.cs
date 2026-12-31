@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Story;
 
 namespace PlanetDiscover.Core.Items
 {
@@ -149,7 +150,14 @@ namespace PlanetDiscover.Core.Items
         };
 
         /// <summary>Gema comum (gem_*) ou Cristal do Destino — tudo que pode ocupar um encaixe.</summary>
-        public static bool IsSocketableId(string itemId) => GemSocketManager.IsGem(itemId) || DestinyCrystalGems.IsDestinyCrystal(itemId);
+        public static bool IsSocketableId(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return false;
+            string clean = itemId.Trim();
+            return GemSocketManager.IsGem(clean)
+                || DestinyCrystalGems.IsDestinyCrystal(clean)
+                || DestinyCrystalCatalog.GetById(clean) != null;
+        }
 
         public static bool IsEntryActive(CombatUnitState unit, EquippedGemSocketEntry entry)
         {
@@ -382,8 +390,10 @@ namespace PlanetDiscover.Core.Items
             var toReturnIds = new List<string>();
             foreach (var e in targets)
             {
-                if (!string.IsNullOrEmpty(e.GemItemId) && IsSocketableId(e.GemItemId))
-                    toReturnIds.Add(e.GemItemId);
+                if (string.IsNullOrWhiteSpace(e.GemItemId)) continue;
+                string clean = e.GemItemId.Trim();
+                if (IsSocketableId(clean))
+                    toReturnIds.Add(clean);
             }
             if (toReturnIds.Count > 0 && !CanFitMultipleItems(inv, toReturnIds))
                 return false;
@@ -391,8 +401,10 @@ namespace PlanetDiscover.Core.Items
             var added = new List<string>();
             foreach (var e in targets)
             {
-                if (string.IsNullOrEmpty(e.GemItemId) || !IsSocketableId(e.GemItemId)) continue;
-                if (!inv.AddItem(e.GemItemId, 1))
+                if (string.IsNullOrWhiteSpace(e.GemItemId)) continue;
+                string clean = e.GemItemId.Trim();
+                if (!IsSocketableId(clean)) continue;
+                if (!inv.AddItem(clean, 1))
                 {
                     foreach (var a in added)
                     {
@@ -401,12 +413,12 @@ namespace PlanetDiscover.Core.Items
                     }
                     return false;
                 }
-                added.Add(e.GemItemId);
+                added.Add(clean);
             }
             foreach (var e in targets)
             {
                 unit.SocketedGems.Remove(e);
-                if (!string.IsNullOrEmpty(e.GemItemId) && IsSocketableId(e.GemItemId)) returned.Add(e);
+                if (!string.IsNullOrWhiteSpace(e.GemItemId) && IsSocketableId(e.GemItemId.Trim())) returned.Add(e);
             }
             ClampVitals(unit);
             return true;
@@ -420,8 +432,9 @@ namespace PlanetDiscover.Core.Items
             bool restoredAny = false;
             foreach (var e in returned)
             {
-                if (e == null || string.IsNullOrEmpty(e.GemItemId)) continue;
-                bool removed = inv.RemoveItem(e.GemItemId, 1) || TryRemoveOneFromOverflow(inv, e.GemItemId);
+                if (e == null || string.IsNullOrWhiteSpace(e.GemItemId)) continue;
+                string clean = e.GemItemId.Trim();
+                bool removed = inv.RemoveItem(clean, 1) || TryRemoveOneFromOverflow(inv, clean);
                 if (!removed) continue; // evita duplicar gema caso não esteja mais na bolsa/transbordo
                 unit.SocketedGems.Add(e);
                 restoredAny = true;
@@ -447,10 +460,14 @@ namespace PlanetDiscover.Core.Items
             return CanFitBatchAfterRemoval(inv, null, 0, batch);
         }
 
+        public static bool CanFitItemsInInventory(InventorySystem inv, IList<string> addItemIds) =>
+            CanFitMultipleItems(inv, addItemIds);
+
         private static ItemDefinition ResolveItemDef(string itemId)
         {
-            if (string.IsNullOrEmpty(itemId)) return null;
-            return ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            string clean = itemId.Trim();
+            return ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
         }
 
         private static bool IsZeroSpaceCompartmentDef(ItemDefinition def)
@@ -505,7 +522,7 @@ namespace PlanetDiscover.Core.Items
 
             for (int i = 0; i < addItems.Count; i++)
             {
-                if (addItems[i].qty <= 0 || string.IsNullOrEmpty(addItems[i].itemId) || ItemCatalog.Get(addItems[i].itemId) == null)
+                if (addItems[i].qty <= 0 || string.IsNullOrEmpty(addItems[i].itemId) || ResolveItemDef(addItems[i].itemId) == null)
                     return false;
             }
 
@@ -528,7 +545,7 @@ namespace PlanetDiscover.Core.Items
             bool anyBagItemToAdd = false;
             for (int i = 0; i < addItems.Count; i++)
             {
-                var addDef = ItemCatalog.Get(addItems[i].itemId);
+                var addDef = ResolveItemDef(addItems[i].itemId);
                 if (IsZeroSpaceCompartmentDef(addDef)) continue;
                 anyBagItemToAdd = true;
                 totalWeight += (double)Math.Max(0f, addDef.Weight) * (long)addItems[i].qty;
@@ -558,6 +575,7 @@ namespace PlanetDiscover.Core.Items
                     if (syncedPlacements && gridQty[i] <= 0) continue;
                     var p = inv.GridPlacements[i];
                     if (p == null || p.Quantity <= 0) continue;
+                    if (IsZeroSpaceCompartmentDef(ResolveItemDef(p.ItemId))) continue;
                     MarkOccupied(occupied, p.GridX, p.GridY, Math.Max(1, p.Width), Math.Max(1, p.Height));
                 }
             }
@@ -566,8 +584,9 @@ namespace PlanetDiscover.Core.Items
             for (int a = 0; a < addItems.Count; a++)
             {
                 string addId = addItems[a].itemId;
-                var addDef = ItemCatalog.Get(addId);
+                var addDef = ResolveItemDef(addId);
                 if (IsZeroSpaceCompartmentDef(addDef)) continue;
+                addId = !string.IsNullOrEmpty(addDef.Id) ? addDef.Id : addId;
                 int maxStack = Math.Max(1, addDef.MaxStack);
                 int itemW = Math.Max(1, addDef.GridWidth);
                 int itemH = Math.Max(1, addDef.GridHeight);
@@ -663,11 +682,13 @@ namespace PlanetDiscover.Core.Items
 
         private static bool TryRemoveOneFromOverflow(InventorySystem inv, string itemId)
         {
-            if (inv?.OverflowMailbox == null || string.IsNullOrEmpty(itemId)) return false;
+            if (inv?.OverflowMailbox == null || string.IsNullOrWhiteSpace(itemId)) return false;
+            string cleanId = itemId.Trim();
             for (int i = inv.OverflowMailbox.Count - 1; i >= 0; i--)
             {
                 var st = inv.OverflowMailbox[i];
-                if (st == null || st.Quantity <= 0 || st.ItemId != itemId) continue;
+                if (st == null || st.Quantity <= 0 || string.IsNullOrWhiteSpace(st.ItemId)) continue;
+                if (!string.Equals(st.ItemId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                 st.Quantity--;
                 if (st.Quantity <= 0) inv.OverflowMailbox.RemoveAt(i);
                 return true;
