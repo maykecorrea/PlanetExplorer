@@ -1572,7 +1572,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 + SquadStructureUpgradeRules.HarvesterCarryBonus(p.GetStructureLevel(SquadStructureBranch.MineRefinery));
             int baseCap = type == PlanetResourceType.Metals ? BaseCarryMetals : type == PlanetResourceType.OrganicMatter ? BaseCarryOrganic : BaseCarryMinerals;
             int cap = baseCap + (type == PlanetResourceType.Metals ? bonus / 2 : bonus);
-            if (w.DefId == SquadConquestCatalog.ExpWorkerGolem)
+            if (w.DefId == SquadConquestCatalog.ExpWorkerGolem || w.DefId == SquadConquestCatalog.VoidWorkerGolem)
                 cap = (int)Math.Round(cap * 1.5f);
             return cap;
         }

@@ -21,6 +21,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public const string ExpMineRefinery = "exp_mina_base";
         public const string ExpWorkerDrone = "exp_coletor_drone";
         public const string ExpWorkerGolem = "exp_coletor_golem";
+        public const string VoidWorkerGolem = "void_coletor_golem";
 
         public const string VoidMonsterPit = "void_fossa_monstros";
         public const string VoidShipyard = "void_estaleiro";
@@ -250,6 +251,20 @@ namespace PlanetDiscover.Core.SquadBattle
                 FallbackModelPath = "Models/Props/collector_concept_03_indigenous_golem",
                 ModelHeight = 1.55f,
                 IconKey = "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine", PortraitPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
+                XpValue = 22, BountyMinerals = 8
+            });
+
+            addUnit(new SquadUnitDef
+            {
+                Id = VoidWorkerGolem, NamePt = "Golem Coletor do Vazio", DescriptionPt = "Coletor pesado Arconde: carrega +50% carga por viagem e suporta fogo inimigo.",
+                Faction = SquadFaction.Void, Role = SquadUnitRole.Worker, Branch = SquadTroopBranch.Worker, Hotkey = "G",
+                MaxHp = 380, Armor = 3, ArmorType = SquadArmorType.Heavy, Damage = 10, AttackRange = 1.5f, AttackCooldown = 1.4f,
+                MoveSpeed = 3.9f, SightRange = 9f, Radius = 0.62f, Supply = 1, CostMinerals = 80, CostMetals = 25, TrainSeconds = 15f,
+                RequiredStructureLevel = 3, Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag,
+                ModelPath = "Models/ArchonBase/Units/archon_harvester_golem",
+                FallbackModelPath = "Models/Props/collector_concept_03_indigenous_golem",
+                ModelHeight = 1.65f,
+                IconKey = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_extractor", PortraitPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_extractor",
                 XpValue = 22, BountyMinerals = 8
             });
         }
@@ -1236,6 +1251,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 voidMain.FallbackModelPath = "Models/TerraNova/tn_rts_nexus_core";
                 voidMain.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
                 voidMain.IconKey = voidMain.ThumbnailPath;
+                voidMain.Trains = new[] { SquadCatalog.VoidWorker, VoidWorkerGolem };
                 voidMain.AttackDamage = 24;
                 voidMain.AttackRange = 11f;
                 voidMain.AttackCooldown = 1.15f;
@@ -1342,7 +1358,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 DescriptionPt = "Ponto de entrega e amplificador de extração dos drones Arconde.",
                 Faction = SquadFaction.Void, StructureBranch = SquadStructureBranch.MineRefinery, Hotkey = "R",
                 MaxHp = 1150, Armor = 5, FootprintTiles = 3, CostMinerals = 160, CostMetals = 40, BuildSeconds = 28f,
-                IsDropoff = true, SupplyProvided = 4, Trains = new[] { SquadCatalog.VoidWorker },
+                IsDropoff = true, SupplyProvided = 4, Trains = new[] { SquadCatalog.VoidWorker, VoidWorkerGolem },
                 SightRange = 12f, ModelPath = "Models/ArchonBase/archon_dark_extractor",
                 FallbackModelPath = "Models/TerraNova/tn_collector_rig",
                 ModelHeight = 6.2f, IconKey = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_extractor",

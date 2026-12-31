@@ -94,7 +94,17 @@ namespace PlanetDiscover.Presentation.Combat
 
         public bool IsDead => _isDead;
         public bool IsSpawning => !_isDead && _spawnT >= 0f;
-        public bool UseUnscaledTime { get; set; }
+        private bool _useUnscaledTime;
+        public bool UseUnscaledTime
+        {
+            get => _useUnscaledTime;
+            set
+            {
+                _useUnscaledTime = value;
+                if (_stance != null)
+                    _stance.UseUnscaledTime = value;
+            }
+        }
         /// <summary>Quando true, suprime a inclinacao procedural de morte (78 deg) para evitar somar com um driver pai (ex.: SquadEntityView).</summary>
         public bool SuppressProceduralDeathTip { get; set; }
 
@@ -176,7 +186,10 @@ namespace PlanetDiscover.Presentation.Combat
 
             _stance = MonsterProceduralCombatStance.Attach(visualInst.transform, _visualHeight);
             if (_stance != null)
+            {
                 _stance.AmbientIdleEnabled = true;
+                _stance.UseUnscaledTime = _useUnscaledTime;
+            }
 
             _path = AnimPath.ProceduralFallback;
         }
@@ -748,7 +761,9 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void LateUpdate()
         {
-            float dt = UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            if (_stance != null)
+                _stance.UseUnscaledTime = _useUnscaledTime;
+            float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
             if (dt <= 0f) return;
             _clock += dt;
 

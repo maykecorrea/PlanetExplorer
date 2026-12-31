@@ -182,33 +182,36 @@ namespace PlanetDiscover.Core.SquadBattle
             AddUpgrade(new SquadUpgradeDef { Id = "void_up_neon", NamePt = "Fios Restauradores", DescriptionPt = "+40% de cura das tecelãs por nível.", Faction = SquadFaction.Void, Hotkey = "Z", Effect = SquadUpgradeEffect.CasterPower, AmountPerLevel = 40, MaxLevel = 2, IconKey = "Textures/UI/PlanetaryConquest/Icons/icon_pc_star" });
 
             // ── Criaturas neutras (acampamentos de XP) ─────────────────────
-            AddCreep("creep_sapo", "Sapo Mecânico", "Models/Monsters/monster_mecha_frog", 1, 230, 9, 1.4f, 25, 12, 1.0f);
-            AddCreep("creep_guaxinim", "Guaxinim Sucateiro", "Models/Monsters/monster_mecha_raccoon", 2, 340, 12, 1.5f, 40, 18, 1.1f);
-            AddCreep("creep_cao", "Cão de Obsidiana", "Models/Monsters/monster_obsidian_hound", 3, 480, 16, 1.6f, 60, 25, 1.3f);
-            AddCreep("creep_espreitador", "Espreitador Venenoso", "Models/Monsters/monster_venom_stalker", 4, 620, 20, 1.7f, 85, 32, 1.6f);
-            var wyvern = AddCreep("creep_wyvern", "Serpe de Cristal", "Models/Monsters/monster_crystal_wyvern", 6, 1000, 30, 6.5f, 150, 55, 2.6f);
+            AddCreep("creep_sapo", "Sapo Mecânico", "Models/ConquestMonsters/cq01_lebre_farpa_quartzo", 1, 230, 9, 1.4f, 25, 12, 1.0f, "Models/Monsters/monster_mecha_frog");
+            var guaxinim = AddCreep("creep_guaxinim", "Guaxinim Sucateiro", "Models/ConquestMonsters/cq03_morcego_lodo_fosforico", 2, 340, 12, 1.5f, 40, 18, 1.1f, "Models/Monsters/monster_mecha_raccoon");
+            AddCreep("creep_cao", "Cão de Obsidiana", "Models/ConquestMonsters/cq05_hiena_escoria", 3, 480, 16, 1.6f, 60, 25, 1.3f, "Models/Monsters/monster_obsidian_hound");
+            AddCreep("creep_espreitador", "Espreitador Venenoso", "Models/ConquestMonsters/cq06_camaleao_lamina", 4, 620, 20, 1.7f, 85, 32, 1.6f, "Models/Monsters/monster_venom_stalker");
+            var wyvern = AddCreep("creep_wyvern", "Serpe de Cristal", "Models/ConquestMonsters/cq10_serpe_tempestade_ionica", 6, 1000, 30, 6.5f, 150, 55, 2.6f, "Models/Monsters/monster_crystal_wyvern");
             wyvern.AttackType = SquadAttackType.Pierce;
             wyvern.IsFlying = true;
             wyvern.AltitudeLayer = SquadAltitudeLayer.Air;
             wyvern.FlightAltitude = 5.2f;
             wyvern.TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air;
-            var dragon = AddCreep("creep_dragao", "Dragão Mecânico Ancestral", "Models/Monsters/monster_mechanical_dragon", 8, 2600, 52, 3.2f, 420, 150, 5.5f);
+            var dragon = AddCreep("creep_dragao", "Dragão Mecânico Ancestral", "Models/ConquestMonsters/cq15_tita_escavador_ancestral", 8, 2600, 52, 3.2f, 420, 150, 5.5f, "Models/Monsters/monster_mechanical_dragon");
             dragon.AttackType = SquadAttackType.Chaos; dragon.SplashRadius = 3f; dragon.Armor = 4; dragon.ArmorType = SquadArmorType.Heavy; dragon.Radius = 1.6f;
 
             // Registra o elenco completo da Conquista Planetária (22 Classes + 13 Únicas + Monstros + Naves + Base ANU/Arconde + 6 Generais)
             SquadConquestCatalog.RegisterAll(AddUnit, AddBuilding, Building);
             // Registra as expansoes WC3+SC2 (Arconde exclusivas, ANU taticas, tokens Summon, 18 creeps neutros + variantes planetarias) e aplica tags/autocast
             SquadExpandedRosterCatalog.ApplyEnrichmentsAndRegister(AddUnit, Building, _units);
+            // Aplica Hover apos ApplyEnrichmentsAndRegister (que sobrescreve guax.Tags em EnrichAllCreepsAndBuildCoreList)
+            // para o modelo voador cq03_morcego_lodo_fosforico flutuar (2.6m + bob) sem alterar camada ou alcance de combate.
+            guaxinim.Tags |= SquadUnitTags.Hover;
         }
 
-        private static SquadUnitDef AddCreep(string id, string name, string model, int level, int hp, int dmg, float range, int xp, int bounty, float height)
+        private static SquadUnitDef AddCreep(string id, string name, string model, int level, int hp, int dmg, float range, int xp, int bounty, float height, string fallbackModel = null)
         {
             var d = new SquadUnitDef
             {
                 Id = id, NamePt = name, DescriptionPt = "Criatura selvagem (nível " + level + "). Derrote para ganhar XP e cristais.",
                 Faction = SquadFaction.Neutral, Role = SquadUnitRole.Creep, Branch = SquadTroopBranch.Monster, MaxHp = hp, Armor = 1 + level / 3, ArmorType = SquadArmorType.Medium,
                 Damage = dmg, DamageSpread = 2 + level, AttackRange = range, AttackCooldown = 1.5f, MoveSpeed = 4.0f, SightRange = 9f,
-                Radius = 0.6f + height * 0.12f, Supply = 0, ModelPath = model, ModelHeight = height, IconKey = "squad_" + id, Level = level, XpValue = xp, BountyMinerals = bounty,
+                Radius = 0.6f + height * 0.12f, Supply = 0, ModelPath = model, FallbackModelPath = fallbackModel, ModelHeight = height, IconKey = "squad_" + id, Level = level, XpValue = xp, BountyMinerals = bounty,
                 HpRegen = 1.0f
             };
             SquadCombatRules.ApplyCreepTierRules(d);

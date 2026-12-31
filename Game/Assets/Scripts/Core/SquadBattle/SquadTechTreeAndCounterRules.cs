@@ -544,7 +544,7 @@ namespace PlanetDiscover.Core.SquadBattle
                         ? SquadBattleSim.BaseCarryMetals
                         : resType == PlanetResourceType.OrganicMatter ? SquadBattleSim.BaseCarryOrganic : SquadBattleSim.BaseCarryMinerals;
                     int cap = baseCap + (resType == PlanetResourceType.Metals ? totalCarryBonus / 2 : totalCarryBonus);
-                    if (e.DefId == SquadConquestCatalog.ExpWorkerGolem)
+                    if (e.DefId == SquadConquestCatalog.ExpWorkerGolem || e.DefId == SquadConquestCatalog.VoidWorkerGolem)
                         cap = (int)Math.Round(cap * 1.5f);
 
                     var drop = sim.NearestDropoff(f, node != null ? node.Pos : e.Pos);
