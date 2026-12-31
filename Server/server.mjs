@@ -659,9 +659,15 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
 
       // Obter partida e novas ações desde sinceSeq
       if (req.method === 'GET' && pathname.startsWith('/api/pvp/match/')) {
+        const authCheck = options.accountStore ? authorizeLegacyRoute(req, res, null) : { allowed: true, auth: null };
+        if (!authCheck.allowed) return;
         const matchId = decodeURIComponent(pathname.replace('/api/pvp/match/', ''));
+        if (!isSafeObjectKey(matchId)) return sendJson(res, 400, { ok: false, error: 'matchId obrigatório' });
         const match = Object.prototype.hasOwnProperty.call(state.matches, matchId) ? state.matches[matchId] : null;
         if (!match) return sendJson(res, 404, { ok: false, error: 'Partida não encontrada' });
+        if (authCheck.auth?.account?.id && match.player1?.playerId !== authCheck.auth.account.id && match.player2?.playerId !== authCheck.auth.account.id) {
+          return sendJson(res, 403, { ok: false, code: 'not_participant', error: 'Jogador não participa desta partida' });
+        }
 
         const sinceSeq = Number(url.searchParams.get('sinceSeq') || 0);
         const newActions = match.actions.filter((a) => a.seq > sinceSeq);
@@ -840,22 +846,26 @@ async function startStandalone() {
     onSaveStored: (accountId, slot, gameProfile) => portalStore.upsertGameProfileForAccount(accountId, gameProfile, slot),
   });
   accountStore.purgeExpiredSessions();
-  setInterval(() => { try { accountStore.purgeExpiredSessions(); } catch { /* ignore */ } }, 60 * 60 * 1000).unref();
+  const sessionPurgeTimer = setInterval(() => { try { accountStore.purgeExpiredSessions(); } catch { /* ignore */ } }, 60 * 60 * 1000);
+  sessionPurgeTimer.unref();
   const trustProxy = process.env.PD_TRUST_PROXY === '1';
   const accountHandler = createAccountHttpHandler(accountStore, { trustProxy });
   const portalStoreHandler = createPortalStoreHttpHandler(accountStore, portalStore, { trustProxy });
   const socialStore = createSocialStore(accountsDb, { seedStarterClans: true });
   const socialHandler = createSocialHttpHandler(accountStore, socialStore, { trustProxy });
   const factionConflictStore = createFactionConflictStore(accountsDb);
-  setInterval(() => { try { factionConflictStore.resolveExpiredWars(); } catch { /* ignore */ } }, 5 * 60 * 1000).unref();
+  const warResolveTimer = setInterval(() => { try { factionConflictStore.resolveExpiredWars(); } catch { /* ignore */ } }, 5 * 60 * 1000);
+  warResolveTimer.unref();
   const factionConflictHandler = createFactionConflictHttpHandler(accountStore, factionConflictStore, { trustProxy });
   const groundDropsStore = createGroundDropsStore(accountsDb);
-  setInterval(() => { try { groundDropsStore.purgeExpiredDrops(); } catch { /* ignore */ } }, 60 * 1000).unref();
+  const dropsPurgeTimer = setInterval(() => { try { groundDropsStore.purgeExpiredDrops(); } catch { /* ignore */ } }, 60 * 1000);
+  dropsPurgeTimer.unref();
   const groundDropsHandler = createGroundDropsHttpHandler(accountStore, groundDropsStore, { trustProxy });
   const spaceMissionsStore = createSpaceMissionsStore(accountsDb);
   const spaceMissionsHandler = createSpaceMissionsHttpHandler(accountStore, spaceMissionsStore, { trustProxy });
   const planetConquestStore = createPlanetConquestStore(accountsDb);
-  setInterval(() => { try { planetConquestStore.sweepExpiredSieges(); } catch { /* ignore */ } }, 60 * 1000).unref();
+  const siegeSweepTimer = setInterval(() => { try { planetConquestStore.sweepExpiredSieges(); } catch { /* ignore */ } }, 60 * 1000);
+  siegeSweepTimer.unref();
   const planetConquestHandler = createPlanetConquestHttpHandler(accountStore, planetConquestStore);
   const storyProgressionStore = createStoryProgressionStore(accountsDb, { spaceMissionsStore, planetConquestStore });
   const storyProgressionHandler = createStoryProgressionHttpHandler(accountStore, storyProgressionStore, { trustProxy });
@@ -876,6 +886,34 @@ async function startStandalone() {
     accountStore,
     trustProxy,
   });
+
+  let shuttingDown = false;
+  let finalized = false;
+  const shutdown = (sig) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Recebido ${sig}; encerrando servidor Planet Discover...`);
+    clearInterval(sessionPurgeTimer);
+    clearInterval(warResolveTimer);
+    clearInterval(dropsPurgeTimer);
+    clearInterval(siegeSweepTimer);
+    const finalize = () => {
+      if (finalized) return;
+      finalized = true;
+      clearTimeout(forceExitTimer);
+      try { accountsDb.close(); } catch { /* ignore */ }
+      process.exit(0);
+    };
+    const forceExitTimer = setTimeout(finalize, 5000);
+    forceExitTimer.unref();
+    try { globalMarketStore.close(); } catch { /* ignore */ }
+    try { server.pvpWs?.close(); } catch { /* ignore */ }
+    server.closeIdleConnections?.();
+    server.close(finalize);
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
   const host = process.env.HOST || '0.0.0.0';
   server.listen(DEFAULT_PORT, host, () => {
     console.log(`Planet Discover PvP, Loja & Dashboard Portal, Chat Global, Clãs, Conflito de Facções, Codex, Voice & Cloud Server ativo em http://${host}:${DEFAULT_PORT}`);

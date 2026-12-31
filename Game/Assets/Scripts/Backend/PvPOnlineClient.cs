@@ -134,8 +134,17 @@ namespace PlanetDiscover.Backend
                 ServerBaseUrl = BackendEndpointConfig.ResolveApiBaseUrl();
         }
 
+        [Serializable]
+        private sealed class WsMatchEnvelopeDto
+        {
+            public MatchDto match;
+        }
+
         private GameSession _session;
         private LocalJsonSaveRepository _saveRepo;
+        private PvPWebSocketClient _wsClient;
+        private string _wsAuthToken = string.Empty;
+        private string _wsBaseUrl = string.Empty;
         private float _pollTimer;
         private bool _waitingForOpponent;
         private bool _balancedRules;
@@ -169,6 +178,15 @@ namespace PlanetDiscover.Backend
                 _session.OnLocalPvPActionGenerated -= HandleLocalActionGenerated;
                 _session.OnOnlinePvPMatchEnded -= HandleOnlineMatchEnded;
             }
+
+            if (_wsClient != null)
+            {
+                _wsClient.OnEnvelopeReceived -= HandleWebSocketEnvelope;
+                _wsClient.Dispose();
+                _wsClient = null;
+            }
+            _wsAuthToken = string.Empty;
+            _wsBaseUrl = string.Empty;
         }
 
         public void JoinMatchmaking(string roomCode, bool balancedLevel10)
@@ -197,7 +215,25 @@ namespace PlanetDiscover.Backend
 
         private void Update()
         {
+            if (_wsClient != null)
+            {
+                if (_wsClient.IsRunning || (!string.IsNullOrEmpty(CurrentOnlineMatchId) && !_waitingForOpponent))
+                {
+                    string currentToken = ResolveAuthToken() ?? string.Empty;
+                    if (!string.Equals(_wsAuthToken, currentToken, StringComparison.Ordinal))
+                    {
+                        _wsAuthToken = currentToken;
+                        _wsClient.UpdateAuthToken(currentToken);
+                    }
+                }
+
+                _wsClient.Tick(Time.unscaledDeltaTime);
+            }
+
             if (!IsPolling || _session == null) return;
+
+            if (!_waitingForOpponent && _wsClient != null && _wsClient.IsConnected)
+                return;
 
             _pollTimer -= Time.unscaledDeltaTime;
             if (_pollTimer > 0f) return;
@@ -232,7 +268,7 @@ namespace PlanetDiscover.Backend
                 };
             }
 
-            StartCoroutine(CoSendAction(matchId, payload));
+            SendMatchAction(matchId, payload);
         }
 
         private void HandleOnlineMatchEnded(bool localWon)
@@ -259,12 +295,12 @@ namespace PlanetDiscover.Backend
             if (string.IsNullOrEmpty(winnerId))
                 _session?.Log("Aviso PvP Online: ID do vencedor indisponível; encerramento enviado sem declaredWinnerId.");
 
-            StartCoroutine(CoSendAction(matchId, new PvPActionPayload
+            SendMatchAction(matchId, new PvPActionPayload
             {
                 PlayerId = localPlayerId,
                 ActionType = "finish",
                 DeclaredWinnerId = winnerId
-            }));
+            });
         }
 
         private IEnumerator CoMatchmake(string roomCode)
@@ -397,36 +433,42 @@ namespace PlanetDiscover.Backend
                     || resp.match.actions == null)
                     yield break;
 
-                string localPlayerId = !string.IsNullOrWhiteSpace(_currentLocalPlayerId)
-                    ? _currentLocalPlayerId
-                    : ResolvePlayerId();
-                foreach (var act in resp.match.actions)
-                {
-                    if (act == null) continue;
-                    _lastSeq = Math.Max(_lastSeq, act.seq);
-                    if (!string.IsNullOrWhiteSpace(localPlayerId) && act.playerId == localPlayerId) continue;
-                    if (string.IsNullOrEmpty(act.actionType)) continue;
-
-                    _session.ApplyRemotePvPAction(new PvPActionPayload
-                    {
-                        Seq = act.seq,
-                        PlayerId = act.playerId,
-                        ActionType = act.actionType,
-                        UnitId = act.unitId,
-                        SkillId = act.skillId,
-                        TargetX = act.targetX,
-                        TargetZ = act.targetZ
-                    });
-                }
+                ApplyMatchActions(resp.match.actions);
             }
         }
 
-        private IEnumerator CoSendAction(string matchId, PvPActionPayload payload)
+        private void ApplyMatchActions(List<ActionDto> actions)
         {
-            if (string.IsNullOrEmpty(matchId) || payload == null) yield break;
+            if (_session == null || actions == null) return;
 
-            string url = BuildUrl($"/api/pvp/match/{UnityWebRequest.EscapeURL(matchId)}/action");
-            var dto = new ActionSendDto
+            string localPlayerId = !string.IsNullOrWhiteSpace(_currentLocalPlayerId)
+                ? _currentLocalPlayerId
+                : ResolvePlayerId();
+            int prevLastSeq = _lastSeq;
+            foreach (var act in actions)
+            {
+                if (act == null) continue;
+                if (act.seq <= prevLastSeq) continue;
+                _lastSeq = Math.Max(_lastSeq, act.seq);
+                if (!string.IsNullOrWhiteSpace(localPlayerId) && act.playerId == localPlayerId) continue;
+                if (string.IsNullOrEmpty(act.actionType)) continue;
+
+                _session.ApplyRemotePvPAction(new PvPActionPayload
+                {
+                    Seq = act.seq,
+                    PlayerId = act.playerId,
+                    ActionType = act.actionType,
+                    UnitId = act.unitId,
+                    SkillId = act.skillId,
+                    TargetX = act.targetX,
+                    TargetZ = act.targetZ
+                });
+            }
+        }
+
+        private static ActionSendDto CreateActionSendDto(PvPActionPayload payload)
+        {
+            return new ActionSendDto
             {
                 playerId = payload.PlayerId,
                 actionType = payload.ActionType,
@@ -436,6 +478,114 @@ namespace PlanetDiscover.Backend
                 targetZ = payload.TargetZ,
                 declaredWinnerId = payload.DeclaredWinnerId
             };
+        }
+
+        private void SendMatchAction(string matchId, PvPActionPayload payload)
+        {
+            if (string.IsNullOrEmpty(matchId) || payload == null) return;
+
+            var dto = CreateActionSendDto(payload);
+            if (_wsClient != null && _wsClient.IsConnected)
+            {
+                if (_wsClient.SendAction(matchId, payload.PlayerId, payload.ActionType, JsonUtility.ToJson(dto)))
+                    return;
+            }
+
+            StartCoroutine(CoSendAction(matchId, payload));
+        }
+
+        private void ConnectAndSubscribeWebSocket(string matchId, string playerId, int sinceSeq)
+        {
+            if (string.IsNullOrWhiteSpace(matchId))
+                return;
+
+            string token = ResolveAuthToken() ?? string.Empty;
+            string baseUrl = ServerBaseUrl ?? string.Empty;
+
+            if (_wsClient == null)
+            {
+                _wsClient = new PvPWebSocketClient();
+                _wsClient.OnEnvelopeReceived += HandleWebSocketEnvelope;
+                _wsBaseUrl = baseUrl;
+                _wsAuthToken = token;
+                _wsClient.Connect(baseUrl, token);
+                _wsClient.Subscribe(matchId, playerId, sinceSeq);
+                return;
+            }
+
+            bool baseChanged = !string.Equals(_wsBaseUrl, baseUrl, StringComparison.Ordinal);
+            bool tokenChanged = !string.Equals(_wsAuthToken, token, StringComparison.Ordinal);
+
+            if (baseChanged)
+            {
+                _wsBaseUrl = baseUrl;
+                _wsAuthToken = token;
+                _wsClient.Connect(baseUrl, token);
+            }
+            else
+            {
+                if (tokenChanged)
+                {
+                    _wsAuthToken = token;
+                    _wsClient.UpdateAuthToken(token);
+                }
+
+                bool loggedOut = tokenChanged && string.IsNullOrEmpty(token);
+                if (loggedOut)
+                    return;
+                if (!_wsClient.IsRunning && !(_wsClient.AuthRejected && !tokenChanged))
+                    _wsClient.Connect(baseUrl, token);
+            }
+
+            _wsClient.Subscribe(matchId, playerId, sinceSeq);
+        }
+
+        private void HandleWebSocketEnvelope(PvPWsServerEnvelope env)
+        {
+            if (env == null) return;
+
+            PvPWsServerMessageType msgType = PvPRealtimeProtocol.ParseServerEnvelopeType(env.type);
+            if (msgType != PvPWsServerMessageType.MatchState
+                && msgType != PvPWsServerMessageType.ActionApplied
+                && msgType != PvPWsServerMessageType.MatchFinished)
+            {
+                return;
+            }
+
+            TryFromJson(env.rawJson, out WsMatchEnvelopeDto dto);
+
+            string envelopeMatchId = !string.IsNullOrEmpty(env.matchId)
+                ? env.matchId
+                : (dto != null && dto.match != null ? dto.match.matchId : null);
+
+            if (_session != null
+                && !_waitingForOpponent
+                && !string.IsNullOrEmpty(CurrentOnlineMatchId)
+                && string.Equals(envelopeMatchId, CurrentOnlineMatchId, StringComparison.Ordinal)
+                && dto != null
+                && dto.match != null
+                && dto.match.actions != null)
+            {
+                ApplyMatchActions(dto.match.actions);
+            }
+
+            bool isFinishedState = msgType == PvPWsServerMessageType.MatchFinished
+                || (msgType == PvPWsServerMessageType.MatchState
+                    && dto != null
+                    && dto.match != null
+                    && string.Equals(dto.match.status, "finished", StringComparison.OrdinalIgnoreCase));
+            if (isFinishedState && !string.IsNullOrEmpty(envelopeMatchId))
+            {
+                _wsClient?.Unsubscribe(envelopeMatchId);
+            }
+        }
+
+        private IEnumerator CoSendAction(string matchId, PvPActionPayload payload)
+        {
+            if (string.IsNullOrEmpty(matchId) || payload == null) yield break;
+
+            string url = BuildUrl($"/api/pvp/match/{UnityWebRequest.EscapeURL(matchId)}/action");
+            var dto = CreateActionSendDto(payload);
 
             using (var req = PostJson(url, JsonUtility.ToJson(dto)))
             {
@@ -606,8 +756,12 @@ namespace PlanetDiscover.Backend
                 CurrentOnlineMatchId = null;
                 _currentLocalPlayerId = null;
                 _currentOpponentPlayerId = null;
+                _wsClient?.Unsubscribe();
                 _session.Log(res.Message);
+                return;
             }
+
+            ConnectAndSubscribeWebSocket(match.matchId, localPlayerId, _lastSeq);
         }
 
         private string BuildUrl(string path)

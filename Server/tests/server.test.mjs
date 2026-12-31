@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeEloUpdate, createMatchApp, createPvPServerState } from '../server.mjs';
+import { createAccountHttpHandler, createAccountStore, openAccountDatabase } from '../account_store.mjs';
 
 test('cálculo ELO atualiza ratings simetricamente', () => {
   const res = computeEloUpdate(1000, 1000, 1);
@@ -88,5 +89,80 @@ test('matchmaking PvP, ações em tempo real, ranking ELO e cloud save funcionam
     }
   } finally {
     app.close();
+  }
+});
+
+test('GET /api/pvp/match/:matchId exige Bearer e participação quando accountStore está ativo', async () => {
+  const db = openAccountDatabase(':memory:');
+  const accountStore = createAccountStore(db);
+  const accountHandler = createAccountHttpHandler(accountStore);
+  const state = createPvPServerState();
+  const app = createMatchApp(state, async () => {}, { accountHandler, accountStore });
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  const { port } = app.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  const register = async (username, email) => {
+    const r = await fetch(`${base}/api/account/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        username,
+        password: 'StrongPassword123!',
+        displayName: username,
+        remember30d: false,
+      }),
+    });
+    const body = await r.json();
+    assert.equal(r.status, 201, `register ${username} failed: ${JSON.stringify(body)}`);
+    return { accountId: body.account.accountId, token: body.token };
+  };
+
+  try {
+    const p1 = await register('PvpAuthP1', 'pvp_auth_p1@planetdiscover.test');
+    const p2 = await register('PvpAuthP2', 'pvp_auth_p2@planetdiscover.test');
+    const outsider = await register('PvpAuthOut', 'pvp_auth_out@planetdiscover.test');
+
+    const matchId = 'm_auth_guard_1';
+    state.matches[matchId] = {
+      matchId,
+      seed: 42,
+      status: 'active',
+      player1: { playerId: p1.accountId, displayName: 'PvpAuthP1', elo: 1000, squadJson: '[]' },
+      player2: { playerId: p2.accountId, displayName: 'PvpAuthP2', elo: 1000, squadJson: '[]' },
+      actions: [{ seq: 1, playerId: p1.accountId, actionType: 'move', unitId: 'hero_1' }],
+      winnerId: null,
+    };
+
+    const unauth = await fetch(`${base}/api/pvp/match/${matchId}?sinceSeq=0`);
+    assert.equal(unauth.status, 401);
+
+    const forbidden = await fetch(`${base}/api/pvp/match/${matchId}?sinceSeq=0`, {
+      headers: { Authorization: `Bearer ${outsider.token}` },
+    });
+    assert.equal(forbidden.status, 403);
+    const forbiddenBody = await forbidden.json();
+    assert.equal(forbiddenBody.code, 'not_participant');
+
+    const p1Res = await fetch(`${base}/api/pvp/match/${matchId}?sinceSeq=0`, {
+      headers: { Authorization: `Bearer ${p1.token}` },
+    });
+    assert.equal(p1Res.status, 200);
+    const p1Body = await p1Res.json();
+    assert.equal(p1Body.ok, true);
+    assert.equal(p1Body.match.matchId, matchId);
+    assert.equal(p1Body.match.actions.length, 1);
+
+    const p2Res = await fetch(`${base}/api/pvp/match/${matchId}?sinceSeq=0`, {
+      headers: { Authorization: `Bearer ${p2.token}` },
+    });
+    assert.equal(p2Res.status, 200);
+    const p2Body = await p2Res.json();
+    assert.equal(p2Body.ok, true);
+    assert.equal(p2Body.match.matchId, matchId);
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+    db.close();
   }
 });

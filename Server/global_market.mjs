@@ -1937,6 +1937,14 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       };
     }
 
+    const totalPriceSob = quantity * unitPriceSob;
+    if (!Number.isSafeInteger(totalPriceSob) || totalPriceSob <= 0 || totalPriceSob > MAX_INT32) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_price', error: 'Valor total do anúncio excede o limite permitido.' },
+      };
+    }
+
     const quality = payload.quality === undefined || payload.quality === null ? 0 : parseStrictInt(payload.quality);
     if (quality === null || quality < 0 || quality > MAX_QUALITY) {
       return {
@@ -2196,8 +2204,6 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
         },
       };
     });
-
-    return tx();
   }
 
   function cancelListing(account, listingId) {
@@ -2762,6 +2768,9 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       if (auction.seller_account_id === bidderAccountId) {
         return { status: 400, body: { ok: false, code: 'own_auction', error: 'Você não pode dar lance no próprio leilão.' } };
       }
+      if (String(auction.current_bidder_account_id || '').trim() === bidderAccountId) {
+        return { status: 400, body: { ok: false, code: 'already_highest_bidder', error: 'Você já possui o maior lance neste leilão.' } };
+      }
 
       const minNextBid = computeMinNextBid(auction);
       if (amountSob < minNextBid) {
@@ -2772,6 +2781,18 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
             code: 'bid_too_low',
             minNextBid,
             error: `O lance mínimo atual é ${minNextBid} SOB.`,
+          },
+        };
+      }
+      const buyoutSob = Number(auction.buyout_price_sob || 0);
+      if (buyoutSob > 0 && amountSob >= buyoutSob) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            code: 'bid_exceeds_buyout',
+            buyoutPriceSob: buyoutSob,
+            error: `O lance não pode atingir ou superar o preço de compra imediata (${buyoutSob} SOB). Use a compra imediata.`,
           },
         };
       }
@@ -2901,6 +2922,9 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       if (grossSob <= 0) {
         return { status: 400, body: { ok: false, code: 'buyout_disabled', error: 'Este leilão não permite compra imediata.' } };
       }
+      if (Number(auction.current_bid_sob || 0) >= grossSob) {
+        return { status: 409, body: { ok: false, code: 'buyout_unavailable', error: 'Compra imediata indisponível porque o lance atual já atingiu ou superou o valor.' } };
+      }
       if (auction.seller_account_id === buyerAccountId) {
         return { status: 400, body: { ok: false, code: 'own_auction', error: 'Você não pode comprar o próprio leilão.' } };
       }
@@ -2957,6 +2981,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
           );
         }
       }
+      st.insertAuctionBid.run(newId('mab'), auction.id, buyerAccountId, buyerName, grossSob, ts);
 
       const qty = Math.max(1, Number(auction.quantity || 1));
       const feeSob = computeMarketFee(grossSob);
@@ -3652,11 +3677,9 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
       return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Dados da lista de desejos inválidos.' } };
     }
-    const rawItemId = String(payload.itemId ?? '').trim();
-    if (!ITEM_ID_RE.test(rawItemId)) {
-      return { status: 400, body: { ok: false, code: 'invalid_item_id', error: 'Identificador de item inválido.' } };
-    }
-    const itemId = rawItemId.toLowerCase();
+    const itemCheck = validateTradableItem(payload.itemId, 'list');
+    if (!itemCheck.ok) return itemCheck.response;
+    const itemId = itemCheck.itemId;
     const targetRes = validateOptionalBoundedInt(payload.targetMaxPriceSob, 0, MAX_UNIT_PRICE_SOB);
     if (!targetRes.ok) {
       return { status: 400, body: { ok: false, code: 'invalid_price', error: 'Preço máximo desejado inválido.' } };
@@ -4058,6 +4081,7 @@ export function createGlobalMarketHttpHandler(accountStore, marketStore, { trust
           send(res, 401, { ok: false, code: 'invalid_session', error: 'Faça login online para ouvir notificações do Mercado Global.' });
           return true;
         }
+        if (!enforceLimit(res, `market:stream:${streamAuth.account.id}:${ip}`, 20, 60_000)) return true;
         const rawLastId = req.headers['last-event-id'] ?? url.searchParams.get('lastEventId') ?? '0';
         const parsedLastId = parseStrictInt(Array.isArray(rawLastId) ? rawLastId[0] : rawLastId);
         const out = marketStore.subscribeStream(streamAuth.account.id, req, res, {

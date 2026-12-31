@@ -43,30 +43,30 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_21_NucleoPrimordial.fbx (perfil nucleo_primordial) — pose autorada Blender aprovada (Núcleo Primordial (O Mundo): soberano, ponta da espada à frente ao centro, escudo erguido junto ao corpo); falta Unity do lote
 
 ## Monstros (Resources/Models/Monsters) — rigs não-Humanoid/variados; auditar rig+clips antes
-- [ ] monster_abyssal_eye.fbx
-- [ ] monster_abyssal_paladin.fbx
-- [ ] monster_anu_titan.fbx
-- [ ] monster_carnivore_plant.fbx
-- [ ] monster_crystal_wyvern.fbx
-- [ ] monster_eclipse_hollow_knight.fbx
-- [ ] monster_iron_general.fbx
-- [ ] monster_mecha_bee.fbx
-- [ ] monster_mecha_flamingo.fbx
-- [ ] monster_mecha_frog.fbx
-- [ ] monster_mecha_raccoon.fbx
-- [ ] monster_mechanical_dragon.fbx
-- [ ] monster_obsidian_hound.fbx
-- [ ] monster_photon_scorpion.fbx
-- [ ] monster_rift_reaper.fbx
-- [ ] monster_shadow_inquisitor.fbx
-- [ ] monster_shroom_warden.fbx
-- [ ] monster_slag_hound.fbx
-- [ ] monster_venom_stalker.fbx
-- [ ] monster_void_beetle.fbx
+- [x] monster_abyssal_eye.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18, flutua)
+- [x] monster_abyssal_paladin.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_anu_titan.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [ ] monster_carnivore_plant.fbx — pendente (adiado para integração `out_loco`)
+- [ ] monster_crystal_wyvern.fbx — pendente (adiado para integração `out_loco`)
+- [x] monster_eclipse_hollow_knight.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_iron_general.fbx — FEITO (m7/m8: `MonsterAuthoredIdleTests` 18/18; arma embutida w1/f1 PASS)
+- [x] monster_mecha_bee.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_mecha_flamingo.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_mecha_frog.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_mecha_raccoon.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_mechanical_dragon.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_obsidian_hound.fbx — FEITO (m7/m8: `MonsterAuthoredIdleTests` 18/18, chão −0,60..0,00 %H)
+- [x] monster_photon_scorpion.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_rift_reaper.fbx — FEITO (m7/m8: `MonsterAuthoredIdleTests` 18/18; arma embutida w1/f1 PASS)
+- [x] monster_shadow_inquisitor.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_shroom_warden.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_slag_hound.fbx — FEITO (m7/m8: `MonsterAuthoredIdleTests` 18/18, 6,25 %H Unity / 6,28 Blender)
+- [x] monster_venom_stalker.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
+- [x] monster_void_beetle.fbx — FEITO (m5/m8: `MonsterAuthoredIdleTests` 18/18)
 
 ## Bosses KharDun (Resources/Models/KharDun): boss_colosso_caranguejo_cosmico, boss_colosso_subterraneo — [ ] a auditar
 
-Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). Feito: 1.
+Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). Feito: 19 (1 herói + 18 monstros validados em m8; seguem em aberto: `monster_carnivore_plant`, `monster_crystal_wyvern`, 2 bosses KharDun, pesos de dedo dos 32 modelos não-protagonistas [Opção A] e validação/capturas Unity 6.7).
 
 ## Achados (2026-12-06)
 - NENHUM dos 34 FBX de personagem tem pesos de dedo (só `mixamorig:*Hand`): dedos são modelados rígidos na mão. O fit/penetração de dedo por osso não muda o visual; a pega é avaliada pelo contato malha-da-mão × cabo (`contact` no report: touch/inside/gap_mm). Kael tem mão modelada fechada (punho), Princesa e demais têm mão aberta/relaxada. Fechar a mão de verdade exige adicionar pesos de dedo no FBX dos modelos — mudança de arte, aguardando decisão do Mayke.

@@ -5549,7 +5549,7 @@ namespace PlanetDiscover.Presentation
                     return;
             }
 
-            // Os 12 planetas de fronteira (planet_vulcan + 11 ExtraCosmosConquestPlanetIds) usam superfície 3D
+            // Os 11 planetas de fronteira (planet_vulcan + 10 ExtraCosmosConquestPlanetIds) usam superfície 3D
             // jogável in-place via FrontierPlanetSurfaceRuntimeController:
             // - Já conquistados, em DevMode, ou sem handler de briefing: pousam diretamente na superfície 3D do bioma
             //   (que também oferece o Portão de Conquista RTS [F] para abrir o Briefing de Conquista).
@@ -5561,7 +5561,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Mundos conquistáveis sem cena dedicada: planetas da galáxia (ex.: planet_vulcan)
-            // e os 11 mundos extras não-secretos do Cosmos (cosmos_planet_12..24, jupiter).
+            // e os 10 mundos extras não-secretos do Cosmos (cosmos_planet_12..24, jupiter).
             if (!isAlreadyConquered && (isGalaxyPlanet || isExtraCosmosConquestPlanet) && OnRequestPlanetaryConquestBattle != null)
             {
                 if (isExtraCosmosConquestPlanet && !isGalaxyPlanet)
