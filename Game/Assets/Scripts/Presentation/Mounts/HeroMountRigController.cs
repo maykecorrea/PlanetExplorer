@@ -76,6 +76,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private GameObject _mountModelInstance;
         private Transform _mountSeat;
         private Light _antiGravLight;
+        private MountVfxController _vfxController;
         private AudioSource _audioSource;
         private MountHudOverlay _hudOverlay;
         private HeroAnimationController _heroAnim;
@@ -313,6 +314,7 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             ClearMountModel();
+            _vfxController?.Clear();
             if (_antiGravLight != null)
             {
                 _antiGravLight.enabled = false;
@@ -409,6 +411,8 @@ namespace PlanetDiscover.Presentation.Mounts
 
                 if (_antiGravLight != null)
                 {
+                    MountVfxProfile profile = MountVfxProfileCatalog.GetForMount(def.Id);
+                    _antiGravLight.color = ResolveMountLightColor(profile);
                     _antiGravLight.enabled = true;
                 }
 
@@ -416,6 +420,10 @@ namespace PlanetDiscover.Presentation.Mounts
                 ApplyRiderSeatOffset();
                 SyncHeroAnimationPose(mountedOverride: true, flightOverride: _activeMode == MountTravelMode.Flight);
                 UpdateCreatureAnimation(0f);
+
+                float targetSpeed = Mathf.Max(1f, MountCatalog.ResolveSpeedMetersPerSec(def, _activeMode));
+                float speedNorm = Mathf.Clamp01(_measuredPlanarSpeed / targetSpeed);
+                _vfxController?.SetState(true, _activeMode, _flightBlend, speedNorm, 0f);
 
                 if (playSfx)
                 {
@@ -438,6 +446,7 @@ namespace PlanetDiscover.Presentation.Mounts
             }
             else
             {
+                _vfxController?.SetState(false, _activeMode, 0f, 0f, 0f);
                 RestoreRiderVisual();
                 SyncHeroAnimationPose(mountedOverride: false, flightOverride: false);
 
@@ -526,6 +535,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 float pulse = Mathf.Sin(_bobPhase * 1.4f) * 0.10f;
                 _antiGravLight.intensity = Mathf.Max(0.8f, AntiGravLightBaseIntensity + pulse + _flightBlend * 0.12f);
             }
+
+            _vfxController?.SetState(_isMounted, _activeMode, _flightBlend, speedNorm, dt);
         }
 
         private void UpdateMountTransformImmediate()
@@ -769,6 +780,15 @@ namespace PlanetDiscover.Presentation.Mounts
                 _antiGravLight.enabled = _isMounted;
             }
 
+            if (_vfxController == null && _mountVisualPivot != null)
+            {
+                _vfxController = _mountVisualPivot.GetComponent<MountVfxController>();
+                if (_vfxController == null)
+                {
+                    _vfxController = _mountVisualPivot.gameObject.AddComponent<MountVfxController>();
+                }
+            }
+
             if (_audioSource == null)
             {
                 Transform existingAudio = transform.Find(MountAudioName);
@@ -846,10 +866,19 @@ namespace PlanetDiscover.Presentation.Mounts
 
             _mountSeat = FindChildIgnoreCase(_mountModelInstance.transform, MountSeatName);
             CacheMountCreatureAnimations(_mountModelInstance);
+
+            MountVfxProfile profile = MountVfxProfileCatalog.GetForMount(def.Id);
+            if (_antiGravLight != null)
+            {
+                _antiGravLight.color = ResolveMountLightColor(profile);
+            }
+            _vfxController?.Configure(def, profile, _mountVisualPivot, _mountModelInstance.transform, _antiGravLight);
         }
 
         private void ClearMountModel()
         {
+            _vfxController?.Clear();
+
             if (_mountModelInstance != null)
             {
                 if (Application.isPlaying)
@@ -877,6 +906,17 @@ namespace PlanetDiscover.Presentation.Mounts
             _mountAnimHasIsFlying = false;
             _mountAnimHasFly = false;
             _loadedMountId = string.Empty;
+        }
+
+        private static Color ResolveMountLightColor(MountVfxProfile profile)
+        {
+            if (profile == null)
+            {
+                return AntiGravSapphireColor;
+            }
+
+            MountRgbColor c = profile.PrimaryColor;
+            return new Color(c.R, c.G, c.B, 1f);
         }
 
         private static void StripPhysicsComponents(GameObject root)

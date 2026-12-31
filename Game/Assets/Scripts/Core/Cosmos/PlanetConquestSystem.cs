@@ -603,8 +603,10 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
-        /// Hook oficial para o futuro Sistema de Combate Cósmico: ao vencer em órbita,
-        /// chama este método para liberar o desembarque de conquista na superfície.
+        /// Marca a fase orbital como concluída para liberar o desembarque de conquista na superfície.
+        /// Chamado via <c>GameSession.ClearOrbitalConquestHook</c> (vitória orbital em
+        /// <c>SpaceFlightWorld3DController</c> e fluxo dev em <c>GameBootstrapController</c>) ou
+        /// <c>devOverride</c> em <c>StartPlanetConquestFromMotherShip</c>.
         /// </summary>
         public bool MarkOrbitalPhaseCleared(string planetId, StarGalaxySystem galaxy, out string reason)
         {

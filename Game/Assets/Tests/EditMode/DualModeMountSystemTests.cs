@@ -10,8 +10,8 @@ using PlanetDiscover.Core.Mounts;
 namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
-    /// Pure-Core EditMode suite for the Dual-Mode ANU Mount system:
-    /// catalog integrity, disk fallback models and PNG icons, ground/flight asymmetry,
+    /// Pure-Core EditMode suite for the Dual-Mode ANU Mount system (14-mount AAA Drive catalog):
+    /// catalog integrity, unique VFX profiles, disk models and PNG icons, ground/flight asymmetry,
     /// scene allowlist, 7-language localization without broken Unicode icon glyphs,
     /// zero-weight / zero-slot inventory behavior, and source-wiring guards.
     /// </summary>
@@ -33,13 +33,23 @@ namespace PlanetDiscover.Tests.EditMode
         private static readonly string[] GroundSpecialistIds =
         {
             "mount_anu_zephyr_speeder",
-            "mount_anu_khor_lupine"
+            "mount_anu_khor_lupine",
+            "mount_chrono_prism_steed",
+            "mount_mycelium_stag",
+            "mount_eclipse_strider",
+            "mount_spectral_aurora_steed"
         };
 
         private static readonly string[] AirSpecialistIds =
         {
             "mount_anu_solaris_skiff",
-            "mount_anu_draco_seraph"
+            "mount_anu_draco_seraph",
+            "mount_nebula_pegasus",
+            "mount_solar_comet_steed",
+            "mount_void_prism_drill",
+            "mount_cosmic_macaw",
+            "mount_capy_serafim",
+            "mount_astral_siren_leviathan"
         };
 
         private static readonly Regex UnicodeEscapeRx = new Regex(
@@ -174,16 +184,18 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void MountCatalog_HasFourUniqueMounts_WithValidModelPathsAndDiskAssets()
+        public void MountCatalog_HasFourteenUniqueMounts_WithValidModelPathsAndDiskAssets()
         {
             string assetsRoot = ResolveGameAssetsRoot();
             string resourcesRoot = Path.Combine(assetsRoot, "Resources");
 
             IReadOnlyList<MountDefinition> all = MountCatalog.All;
             Assert.IsNotNull(all);
-            Assert.AreEqual(4, all.Count, "MountCatalog must define exactly 4 ANU mounts.");
+            Assert.AreEqual(14, all.Count, "MountCatalog must define exactly 14 ANU mounts.");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenModelPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenIconPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int hoverVehicleCount = 0;
             int bioCyberCount = 0;
 
@@ -200,6 +212,12 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotEmpty(def.ModelResourcePath, $"Mount '{def.Id}' missing ModelResourcePath.");
                 StringAssert.StartsWith("Models/Mounts/", def.ModelResourcePath,
                     $"Mount '{def.Id}' ModelResourcePath must live under Models/Mounts/.");
+                Assert.IsTrue(seenModelPaths.Add(def.ModelResourcePath),
+                    $"Duplicate ModelResourcePath detected for '{def.Id}': {def.ModelResourcePath}");
+
+                string modelFbx = Path.Combine(resourcesRoot, def.ModelResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".fbx");
+                Assert.IsTrue(File.Exists(modelFbx), $"Model FBX missing for '{def.Id}': {modelFbx}");
+                Assert.IsTrue(File.Exists(modelFbx + ".meta"), $"Model FBX meta missing for '{def.Id}': {modelFbx}.meta");
 
                 Assert.IsNotEmpty(def.FallbackModelResourcePath, $"Mount '{def.Id}' missing FallbackModelResourcePath.");
                 Assert.Greater(def.FallbackModelScale, 0f, $"Mount '{def.Id}' FallbackModelScale must be positive.");
@@ -208,6 +226,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(File.Exists(fallbackFbx + ".meta"), $"Fallback FBX meta missing for '{def.Id}': {fallbackFbx}.meta");
 
                 Assert.IsNotEmpty(def.IconResourcePath, $"Mount '{def.Id}' missing IconResourcePath.");
+                Assert.IsTrue(seenIconPaths.Add(def.IconResourcePath),
+                    $"Duplicate IconResourcePath detected for '{def.Id}': {def.IconResourcePath}");
                 string iconPng = Path.Combine(resourcesRoot, def.IconResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png");
                 Assert.IsTrue(File.Exists(iconPng), $"Icon PNG missing for '{def.Id}': {iconPng}");
                 Assert.IsTrue(File.Exists(iconPng + ".meta"), $"Icon PNG meta missing for '{def.Id}': {iconPng}.meta");
@@ -215,8 +235,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreSame(def, MountCatalog.Get(def.Id));
             }
 
-            Assert.AreEqual(2, hoverVehicleCount, "Catalog must include 2 HoverVehicle mounts.");
-            Assert.AreEqual(2, bioCyberCount, "Catalog must include 2 BioCyberCreature mounts.");
+            Assert.AreEqual(3, hoverVehicleCount, "Catalog must include 3 HoverVehicle mounts.");
+            Assert.AreEqual(11, bioCyberCount, "Catalog must include 11 BioCyberCreature mounts.");
             Assert.IsNotNull(MountCatalog.Get(MountCatalog.DefaultStarterMountId));
             Assert.IsNull(MountCatalog.Get(""));
             Assert.IsNull(MountCatalog.Get("mount_nonexistent_id"));
@@ -225,11 +245,71 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void MountVfxProfileCatalog_HasFourteenUniqueProfiles_MatchingWingAndSteppingRules()
+        {
+            IReadOnlyList<MountVfxProfile> profiles = MountVfxProfileCatalog.All;
+            Assert.IsNotNull(profiles);
+            Assert.AreEqual(14, profiles.Count, "MountVfxProfileCatalog must define exactly 14 VFX profiles.");
+
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenStyles = new HashSet<MountVfxStyle>();
+            var seenTrailKinds = new HashSet<MountGroundTrailKind>();
+
+            for (int i = 0; i < profiles.Count; i++)
+            {
+                MountVfxProfile profile = profiles[i];
+                Assert.IsNotNull(profile);
+                Assert.IsNotEmpty(profile.Id, $"VFX profile at index {i} must have a non-empty Id.");
+                Assert.IsTrue(seenIds.Add(profile.Id), $"Duplicate VFX profile Id detected: {profile.Id}");
+                Assert.AreNotEqual(MountVfxStyle.None, profile.Style, $"VFX profile '{profile.Id}' must not use MountVfxStyle.None.");
+                Assert.IsTrue(seenStyles.Add(profile.Style), $"Duplicate MountVfxStyle detected: {profile.Style}");
+                Assert.AreNotEqual(MountGroundTrailKind.None, profile.GroundTrailKind,
+                    $"VFX profile '{profile.Id}' must not use MountGroundTrailKind.None.");
+                Assert.IsTrue(seenTrailKinds.Add(profile.GroundTrailKind),
+                    $"Duplicate MountGroundTrailKind detected: {profile.GroundTrailKind}");
+                Assert.IsNotEmpty(profile.SummaryKey, $"VFX profile '{profile.Id}' must have a non-empty SummaryKey.");
+            }
+
+            int wingedCount = 0;
+            int winglessCount = 0;
+
+            for (int i = 0; i < MountCatalog.All.Count; i++)
+            {
+                MountDefinition def = MountCatalog.All[i];
+                MountVfxProfile profile = MountVfxProfileCatalog.GetForMount(def.Id);
+                Assert.IsNotNull(profile, $"Missing VFX profile for mount '{def.Id}'.");
+                Assert.AreEqual(def.Id, profile.Id, $"VFX profile lookup mismatch for mount '{def.Id}'.");
+                Assert.AreEqual(def.HasWings, profile.HasWings, $"HasWings mismatch between catalog and VFX profile for '{def.Id}'.");
+                Assert.AreEqual(def.Archetype == MountArchetype.HoverVehicle, profile.IsHoverVehicle,
+                    $"IsHoverVehicle mismatch for '{def.Id}'.");
+
+                if (def.HasWings)
+                {
+                    wingedCount++;
+                    Assert.IsTrue(profile.SpawnWingtipTrails,
+                        $"Winged mount '{def.Id}' must have SpawnWingtipTrails == true.");
+                }
+                else
+                {
+                    winglessCount++;
+                    Assert.IsTrue(profile.SpawnSteppingPlatforms,
+                        $"Wingless mount '{def.Id}' must have SpawnSteppingPlatforms == true.");
+                }
+            }
+
+            Assert.AreEqual(5, wingedCount, "Catalog must have exactly 5 winged mounts.");
+            Assert.AreEqual(9, winglessCount, "Catalog must have exactly 9 wingless mounts.");
+        }
+
+        [Test]
         public void MountCatalog_EnforcesDualModeSpeedAndAltitudeAsymmetry()
         {
+            var coveredIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             for (int i = 0; i < GroundSpecialistIds.Length; i++)
             {
                 string id = GroundSpecialistIds[i];
+                Assert.IsTrue(coveredIds.Add(id), $"Duplicate specialist Id in test list: {id}");
                 MountDefinition def = MountCatalog.Get(id);
                 Assert.IsNotNull(def, $"Ground specialist '{id}' missing from MountCatalog.");
                 Assert.IsFalse(def.IsAirSpecialist, $"'{id}' must be a ground specialist.");
@@ -252,6 +332,7 @@ namespace PlanetDiscover.Tests.EditMode
             for (int i = 0; i < AirSpecialistIds.Length; i++)
             {
                 string id = AirSpecialistIds[i];
+                Assert.IsTrue(coveredIds.Add(id), $"Duplicate specialist Id in test list: {id}");
                 MountDefinition def = MountCatalog.Get(id);
                 Assert.IsNotNull(def, $"Air specialist '{id}' missing from MountCatalog.");
                 Assert.IsTrue(def.IsAirSpecialist, $"'{id}' must be an air specialist.");
@@ -270,6 +351,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(def.GroundHoverHeightMeters, MountCatalog.ResolveAltitudeMeters(def, MountTravelMode.GroundHover), 0.001f);
                 Assert.AreEqual(def.FlightAltitudeMeters, MountCatalog.ResolveAltitudeMeters(def, MountTravelMode.Flight), 0.001f);
             }
+
+            Assert.AreEqual(MountCatalog.All.Count, coveredIds.Count,
+                "GroundSpecialistIds and AirSpecialistIds must cover every mount in MountCatalog.All.");
         }
 
         [Test]
@@ -289,7 +373,12 @@ namespace PlanetDiscover.Tests.EditMode
                 "Scene_MarDeNevoa",
                 "Scene_CoracaoAnu",
                 "Scene_PortoLivreAnu",
-                "Scene_Secret_OrbeObsidiana"
+                "Scene_ArchonBase",
+                "Scene_Secret_SantuarioEter",
+                "Scene_Secret_OrbeObsidiana",
+                "Scene_Secret_NebulaDraconis",
+                "Scene_Secret_ForjaEter",
+                "Scene_Secret_TronoEstrelas"
             };
 
             for (int i = 0; i < allowedScenes.Length; i++)
@@ -306,6 +395,7 @@ namespace PlanetDiscover.Tests.EditMode
                 "Scene_KharDun_CenarioB",
                 "Scene_KharDun_CenarioC",
                 "Scene_AureaNexo",
+                "Scene_DreamWorld",
                 "",
                 "   ",
                 null
@@ -322,16 +412,29 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void MountLocalization_CoversAllSevenLanguages_WithZeroForbiddenUnicodeGlyphs()
         {
-            Assert.GreaterOrEqual(MountLocalization.KeyCount, 28, "MountLocalization must register at least 28 keys.");
+            Assert.GreaterOrEqual(MountLocalization.KeyCount, 108, "MountLocalization must register at least 108 keys for the 14-mount catalog.");
             Assert.AreEqual(MountLocalization.KeyCount, MountLocalization.AllKeys.Count);
 
             var keySet = new HashSet<string>(MountLocalization.AllKeys, StringComparer.Ordinal);
+            var seenNameKeys = new HashSet<string>(StringComparer.Ordinal);
+            var seenVfxKeys = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < MountCatalog.All.Count; i++)
             {
                 MountDefinition def = MountCatalog.All[i];
+                StringAssert.StartsWith("mount.name.", def.NameKey, $"Mount '{def.Id}' NameKey must start with 'mount.name.'.");
+                Assert.IsTrue(seenNameKeys.Add(def.NameKey), $"Duplicate NameKey detected: '{def.NameKey}'.");
                 Assert.IsTrue(keySet.Contains(def.NameKey), $"Mount NameKey missing in MountLocalization: '{def.NameKey}'.");
                 Assert.IsTrue(keySet.Contains(def.RoleKey), $"Mount RoleKey missing in MountLocalization: '{def.RoleKey}'.");
+
+                MountVfxProfile profile = MountVfxProfileCatalog.GetForMount(def.Id);
+                Assert.IsNotNull(profile, $"Missing VFX profile for mount '{def.Id}'.");
+                StringAssert.StartsWith("mount.vfx.", profile.SummaryKey, $"Mount '{def.Id}' VFX SummaryKey must start with 'mount.vfx.'.");
+                Assert.IsTrue(seenVfxKeys.Add(profile.SummaryKey), $"Duplicate VFX SummaryKey detected: '{profile.SummaryKey}'.");
+                Assert.IsTrue(keySet.Contains(profile.SummaryKey), $"Mount VFX SummaryKey missing in MountLocalization: '{profile.SummaryKey}'.");
             }
+
+            Assert.AreEqual(14, seenNameKeys.Count, "All 14 mounts must have distinct mount.name.* keys.");
+            Assert.AreEqual(14, seenVfxKeys.Count, "All 14 mounts must have distinct mount.vfx.* keys.");
 
             var issues = new List<string>();
             foreach (string key in MountLocalization.AllKeys)
@@ -403,7 +506,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
             inv.EquippedMountId = MountCatalog.DefaultStarterMountId;
 
-            Assert.AreEqual(4, inv.OwnedMountIds.Count);
+            Assert.AreEqual(14, inv.OwnedMountIds.Count);
             Assert.AreEqual(MountCatalog.DefaultStarterMountId, inv.EquippedMountId);
             Assert.AreEqual(weightBefore, inv.CurrentWeight, 0.0001f, "Adding mounts must add 0 weight.");
             Assert.AreEqual(cellsBefore, inv.UsedGridCells, "Adding mounts must consume 0 grid bag cells.");
@@ -458,8 +561,11 @@ namespace PlanetDiscover.Tests.EditMode
                 "Presentation/MarDeNevoa/MarDeNevoaRuntimeController.cs",
                 "Presentation/CoracaoAnu/CoracaoAnuRuntimeController.cs",
                 "Presentation/CoracaoAnu/PortoLivreAnuRuntimeController.cs",
+                "Presentation/ArchonBase/ArchonBaseRuntimeController.cs",
+                "Presentation/SecretPlanets/SecretPlanetSceneRuntimeController.cs",
                 "Presentation/GameBootstrapController.cs"
             };
+            Assert.AreEqual(14, wiredControllers.Length, "Expected all 14 open-world/secret mount controllers to be checked.");
 
             var missingWiring = new List<string>();
             for (int i = 0; i < wiredControllers.Length; i++)

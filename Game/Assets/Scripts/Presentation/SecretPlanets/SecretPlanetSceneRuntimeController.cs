@@ -5,6 +5,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.World;
@@ -12,6 +13,7 @@ using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Mounts;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.SquadBattle;
 using PlanetDiscover.Presentation.UI;
@@ -1470,6 +1472,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     mr.sharedMaterial = CreateThemedLitMaterial("HeroFallback", new Color(0.28f, 0.72f, 1.00f), 0.3f, 0.6f, new Color(0.10f, 0.34f, 0.56f));
                 _heroActor = fb.transform;
             }
+            if (_heroActor != null)
+                HeroMountRigController.AttachOrGet(_heroActor.gameObject, _session, CurrentSpec.SceneName);
         }
 
         private SecretPlanetInteractable AttachInteractable(GameObject go, SecretPlanetInteractKind kind, string id, string namePt, string nameEn, float radius)
@@ -2219,6 +2223,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
             Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
             bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
+            bool isMounted = _session != null && _session.IsMounted && _session.ActiveMountSpeedMetersPerSec > 0.01f;
+            bool isFlying = isMounted && _session.ActiveMountMode == MountTravelMode.Flight;
+            float speed = isMounted
+                ? TerraNovaLocomotionRules.ComputeEffectiveSpeedMetersPerSec(false, false, sprint, 1f, 1f, _session.ActiveMountSpeedMetersPerSec)
+                : HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f);
             Vector3 wish = move.sqrMagnitude > 0.01f
                 ? (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized
                 : Vector3.zero;
@@ -2226,10 +2235,19 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             Vector3 cur = _heroActor.position;
             if (wish.sqrMagnitude > 0.001f)
             {
-                float stepLen = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * dt;
+                float stepLen = speed * dt;
                 float dx = wish.x * stepLen;
                 float dz = wish.z * stepLen;
-                if (TryStepCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
+                if (isFlying)
+                {
+                    float candX = SecretPlanetSceneCatalog.ClampToPlayableBounds(CurrentSpec, cur.x + dx);
+                    float candZ = SecretPlanetSceneCatalog.ClampToPlayableBounds(CurrentSpec, cur.z + dz);
+                    float flyFloorY = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, candX, candZ);
+                    cur.x = candX;
+                    cur.z = candZ;
+                    _floorY = Mathf.Lerp(_floorY, flyFloorY, 1f - Mathf.Exp(-8f * dt));
+                }
+                else if (TryStepCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
                 { cur.x = SecretPlanetSceneCatalog.ClampToPlayableBounds(CurrentSpec, cur.x + dx); cur.z = SecretPlanetSceneCatalog.ClampToPlayableBounds(CurrentSpec, cur.z + dz); _floorY = nextY; }
                 else if (Mathf.Abs(dx) > 1e-4f && TryStepCandidate(cur, cur.x + dx, cur.z, out float yX))
                 { cur.x = SecretPlanetSceneCatalog.ClampToPlayableBounds(CurrentSpec, cur.x + dx); _floorY = yX; }
@@ -2253,8 +2271,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
             cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
             _heroActor.position = cur;
-            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
-            animCtrl?.SetExplorationLocomotion(wish.sqrMagnitude > 0.01f ? (sprint ? 1f : 0.65f) : 0f, sprint, _floorY, dt);
+            if (!isMounted)
+            {
+                var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+                animCtrl?.SetExplorationLocomotion(wish.sqrMagnitude > 0.01f ? (sprint ? 1f : 0.65f) : 0f, sprint, _floorY, dt);
+            }
         }
 
         private bool TryStepCandidate(Vector3 cur, float candX, float candZ, out float floorY)

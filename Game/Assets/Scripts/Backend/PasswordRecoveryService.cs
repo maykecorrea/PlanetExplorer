@@ -245,8 +245,8 @@ namespace PlanetDiscover.Backend
 
             onDone?.Invoke(new PasswordRecoveryResult
             {
-                Ok = true,
-                Message = "Código confirmado! Se sua conta estiver na VPS, faça login quando o servidor estiver online.",
+                Ok = false,
+                Message = "Código confirmado, mas não foi possível atualizar a senha da conta local (ela pode existir apenas na VPS ou o servidor pode estar indisponível). Tente novamente quando o servidor estiver online ou faça login com sua senha atual.",
                 UsedDirectResendFallback = true
             });
         }

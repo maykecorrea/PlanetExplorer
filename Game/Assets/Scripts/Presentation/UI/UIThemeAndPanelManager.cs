@@ -30,7 +30,8 @@ namespace PlanetDiscover.Presentation.UI
         PrologueIntro = 19,
         TreasureChestLootModal = 20,
         Journal = 21,
-        LanguageSelection = 22
+        LanguageSelection = 22,
+        MountShowcase = 23
     }
 
     /// <summary>
@@ -236,7 +237,8 @@ namespace PlanetDiscover.Presentation.UI
             ActivePanel == ExclusivePanelId.Login ||
             ActivePanel == ExclusivePanelId.MainMenu ||
             ActivePanel == ExclusivePanelId.HeroCreation ||
-            ActivePanel == ExclusivePanelId.PrologueIntro;
+            ActivePanel == ExclusivePanelId.PrologueIntro ||
+            ActivePanel == ExclusivePanelId.MountShowcase;
 
         public void EnsureInitialized()
         {
@@ -438,7 +440,8 @@ namespace PlanetDiscover.Presentation.UI
         public static bool IsMenuFrontendPanel(ExclusivePanelId id)
         {
             return id == ExclusivePanelId.LanguageSelection || id == ExclusivePanelId.Login || id == ExclusivePanelId.MainMenu
-                   || id == ExclusivePanelId.HeroCreation || id == ExclusivePanelId.PrologueIntro;
+                   || id == ExclusivePanelId.HeroCreation || id == ExclusivePanelId.PrologueIntro
+                   || id == ExclusivePanelId.MountShowcase;
         }
 
         public void ToggleExclusive(ExclusivePanelId id)

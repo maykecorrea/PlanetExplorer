@@ -413,7 +413,7 @@ namespace PlanetDiscover.Core.Items
                 IsBossExclusive = true,
                 BossSourceSpeciesId = "ferrum_iron_general",
                 VisualAssetId = "esc_t3_egide_obsidiana",
-                ResourceModelPath = "Models/Weapons/esc_t3_egide_obsidiana",
+                ResourceModelPath = "Models/Weapons/boss_escudo_fornalha_kargos",
                 BasePrice = 3400,
                 MaxStack = 1,
                 Weight = 5.4f,

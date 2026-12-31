@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Mounts;
@@ -17,12 +18,17 @@ namespace PlanetDiscover.Presentation.Mounts
     /// Compact obsidian (#000000) uGUI HUD overlay for the Dual-Mode ANU Mount system.
     /// Scene-owned and tied to <see cref="HeroMountRigController"/> so it auto-destroys on scene unload
     /// and hides cleanly on disallowed scenes.
+    /// Popover uses a responsive ScrollRect built dynamically from <see cref="MountCatalog.All"/>.
     /// Uses real transparent PNG icons from Resources/Textures/UI/Mounts/ with zero emojis or icon glyphs.
     /// </summary>
     public sealed class MountHudOverlay : MonoBehaviour
     {
         public const string IconMountToggleResource = "Textures/UI/Mounts/icon_mount_toggle";
         public const string IconMountModeResource = "Textures/UI/Mounts/icon_mount_mode";
+
+        private const string IconWingTraitPrimaryResource = "Textures/Mounts/Vfx/vfx_feather_energy";
+        private const string IconTrailTraitPrimaryResource = "Textures/Mounts/Vfx/vfx_arcane_rune_ring";
+        private const string IconTrailTraitFallbackResource = "Textures/UI/Tutorial/icon_tut_action_spark";
 
         private const int CanvasSortingOrder = 1860;
         private const float PillRightOffset = 104f;
@@ -31,37 +37,61 @@ namespace PlanetDiscover.Presentation.Mounts
         private const float PillHeight = 54f;
 
         private const float PopoverGapAbovePill = 8f;
-        private const float PopoverWidth = 376f;
-        private const float PopoverHeight = 366f;
+        private const float PopoverWidth = 420f;
+        private const float PopoverMinHeight = 260f;
+        private const float PopoverMaxHeight = 560f;
+        private const float PopoverTopSafeMargin = 36f;
+        private const float PopoverSideSafeMargin = 12f;
+        private const float PopoverHeaderHeight = 46f;
+        private const float PopoverFooterHeight = 20f;
+        private const float PopoverCardHeight = 86f;
+        private const float PopoverCardGap = 6f;
+        private const float PopoverContentPadTop = 6f;
+        private const float PopoverContentPadBottom = 6f;
+        private const float ScrollbarWidth = 6f;
+        private const float ScrollbarGutter = 6f;
         private const float PopoverFadeSeconds = 0.14f;
 
-        private static readonly Color ObsidianFillTop = new Color(0.030f, 0.034f, 0.044f, 0.96f);
-        private static readonly Color ObsidianFillBottom = new Color(0.000f, 0.000f, 0.000f, 0.96f);
-        private static readonly Color ObsidianCardTop = new Color(0.040f, 0.045f, 0.056f, 0.96f);
-        private static readonly Color ObsidianCardBottom = new Color(0.012f, 0.014f, 0.018f, 0.98f);
+        // Strict Obsidian zero-blue surfaces (b - r <= 0 on all dark fills/neutrals).
+        private static readonly Color ObsidianFillTop = new Color(0.024f, 0.024f, 0.024f, 0.97f);
+        private static readonly Color ObsidianFillBottom = new Color(0.000f, 0.000f, 0.000f, 0.98f);
+        private static readonly Color ObsidianCardTop = new Color(0.035f, 0.035f, 0.035f, 0.96f);
+        private static readonly Color ObsidianCardBottom = new Color(0.008f, 0.008f, 0.008f, 0.98f);
+        private static readonly Color ObsidianCardEquippedTop = new Color(0.055f, 0.055f, 0.055f, 0.98f);
+        private static readonly Color ObsidianCardEquippedBottom = new Color(0.012f, 0.012f, 0.012f, 0.98f);
+        private static readonly Color ObsidianWellTop = new Color(0.020f, 0.020f, 0.020f, 0.98f);
+        private static readonly Color ObsidianWellBottom = new Color(0.000f, 0.000f, 0.000f, 1.00f);
+        private static readonly Color ObsidianBadgeFill = new Color(0.032f, 0.032f, 0.032f, 0.98f);
 
         private static readonly Color CyanAccent = CosmicTheme.Cyan;
-        private static readonly Color CyanTintTop = new Color(0.055f, 0.175f, 0.250f, 0.95f);
-        private static readonly Color CyanTintBottom = new Color(0.018f, 0.068f, 0.110f, 0.96f);
-        private static readonly Color CyanBadgeFill = new Color(0.050f, 0.160f, 0.230f, 0.96f);
+        private static readonly Color FlightTintTop = new Color(0.045f, 0.045f, 0.045f, 0.96f);
+        private static readonly Color FlightTintBottom = new Color(0.008f, 0.008f, 0.008f, 0.98f);
 
         private static readonly Color GoldAccent = CosmicTheme.Gold;
-        private static readonly Color GoldTintTop = new Color(0.210f, 0.155f, 0.045f, 0.95f);
-        private static readonly Color GoldTintBottom = new Color(0.085f, 0.058f, 0.014f, 0.96f);
-        private static readonly Color GoldBadgeFill = new Color(0.200f, 0.145f, 0.038f, 0.96f);
+        private static readonly Color GoldTintTop = new Color(0.115f, 0.088f, 0.024f, 0.96f);
+        private static readonly Color GoldTintBottom = new Color(0.032f, 0.024f, 0.006f, 0.98f);
 
-        private static readonly Color MutedRim = new Color(0.32f, 0.39f, 0.48f, 0.72f);
-        private static readonly Color SubtleDivider = new Color(0.36f, 0.80f, 1.00f, 0.26f);
-        private static readonly Color ButtonIdleFillTop = new Color(0.050f, 0.056f, 0.070f, 0.94f);
-        private static readonly Color ButtonIdleFillBottom = new Color(0.012f, 0.014f, 0.018f, 0.96f);
-        private static readonly Color IconDimTint = new Color(0.70f, 0.76f, 0.84f, 0.78f);
+        private static readonly Color MutedRim = new Color(0.34f, 0.34f, 0.34f, 0.72f);
+        private static readonly Color SubtleDivider = new Color(0.28f, 0.28f, 0.28f, 0.65f);
+        private static readonly Color ButtonIdleFillTop = new Color(0.048f, 0.048f, 0.048f, 0.96f);
+        private static readonly Color ButtonIdleFillBottom = new Color(0.012f, 0.012f, 0.012f, 0.98f);
+        private static readonly Color IconDimTint = new Color(0.76f, 0.76f, 0.76f, 0.82f);
+
+        private static readonly Color ScrollbarTrackColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
+        private static readonly Color ScrollbarHandleTop = new Color(0.36f, 0.36f, 0.36f, 0.92f);
+        private static readonly Color ScrollbarHandleBottom = new Color(0.22f, 0.22f, 0.22f, 0.92f);
+        private static readonly Color ScrollbarHandleRim = new Color(0.54f, 0.54f, 0.54f, 0.82f);
 
         private static readonly Color TextBright = CosmicTheme.TextTitle;
-        private static readonly Color TextBody = new Color(0.84f, 0.90f, 0.95f, 0.96f);
-        private static readonly Color TextMuted = new Color(0.58f, 0.67f, 0.77f, 0.95f);
+        private static readonly Color TextBody = new Color(0.90f, 0.90f, 0.90f, 0.96f);
+        private static readonly Color TextMuted = new Color(0.64f, 0.64f, 0.64f, 0.95f);
         private static readonly Color TextGoldSoft = new Color(1.00f, 0.92f, 0.70f, 0.98f);
         private static readonly Color TextCyanSoft = new Color(0.74f, 0.95f, 1.00f, 0.98f);
         private static readonly Color TextOnAccentDark = new Color(0.06f, 0.04f, 0.01f, 0.98f);
+
+        private static readonly PropertyInfo MountHasWingsProperty =
+            typeof(MountDefinition).GetProperty("HasWings", BindingFlags.Public | BindingFlags.Instance)
+            ?? typeof(MountDefinition).GetProperty("IsWinged", BindingFlags.Public | BindingFlags.Instance);
 
         private static Font _cachedCjkFont;
         private static Font _cachedArabicFont;
@@ -78,10 +108,20 @@ namespace PlanetDiscover.Presentation.Mounts
         private MountTravelMode _lastMode = MountTravelMode.GroundHover;
         private string _lastEquippedId = string.Empty;
         private float _lastSpeed = -1f;
+        private float _lastCanvasWidth = -1f;
+        private float _lastCanvasHeight = -1f;
+        private bool _lastScrollNeeded;
 
         private Texture2D _toggleIconTex;
         private Texture2D _modeIconTex;
+        private Sprite _toggleIconSprite;
+        private Sprite _modeIconSprite;
+        private Sprite _wingTraitSprite;
+        private Sprite _trailTraitSprite;
         private readonly Dictionary<string, Texture2D> _iconCache = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Sprite> _spriteCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        private readonly List<Sprite> _createdSprites = new List<Sprite>();
+        private readonly Dictionary<string, bool> _wingedCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
         private Sprite _pillNeutralSprite;
         private Sprite _pillGroundSprite;
@@ -92,14 +132,22 @@ namespace PlanetDiscover.Presentation.Mounts
         private Sprite _cardNeutralSprite;
         private Sprite _cardGroundEquippedSprite;
         private Sprite _cardFlightEquippedSprite;
+        private Sprite _wellGroundSprite;
+        private Sprite _wellFlightSprite;
         private Sprite _badgeGroundSprite;
         private Sprite _badgeFlightSprite;
+        private Sprite _traitWingedBadgeSprite;
+        private Sprite _traitTrailBadgeSprite;
         private Sprite _popoverBgSprite;
-        private Sprite _equipReadySprite;
+        private Sprite _equipReadyGroundSprite;
+        private Sprite _equipReadyFlightSprite;
         private Sprite _equipActiveGoldSprite;
         private Sprite _equipActiveCyanSprite;
+        private Sprite _scrollTrackSprite;
+        private Sprite _scrollHandleSprite;
 
         private Canvas _canvas;
+        private RectTransform _canvasRect;
         private GameObject _pillGo;
         private Image _pillBg;
         private Image _pillBottomAccent;
@@ -121,21 +169,33 @@ namespace PlanetDiscover.Presentation.Mounts
         private Text _pickerBtnLabel;
 
         private GameObject _popoverGo;
+        private RectTransform _popoverRect;
         private CanvasGroup _popoverGroup;
         private Text _popoverTitleText;
         private Text _popoverCountText;
         private Button _popoverCloseBtn;
-        private readonly List<MountCardRefs> _cardRefs = new List<MountCardRefs>(4);
+        private ScrollRect _scrollRect;
+        private RectTransform _scrollRectTransform;
+        private RectTransform _viewportRect;
+        private RectTransform _contentRect;
+        private GameObject _scrollbarGo;
+        private GameObject _footerHintGo;
+        private Text _footerHintText;
+        private readonly List<MountCardRefs> _cardRefs = new List<MountCardRefs>();
 
         private sealed class MountCardRefs
         {
             public MountDefinition Def;
             public Image CardBg;
+            public Image SpecialtyBar;
             public Image IconWellBg;
-            public RawImage IconImg;
+            public Image IconImg;
             public Text NameText;
             public Image BadgeBg;
             public Text BadgeText;
+            public Image TraitBg;
+            public Image TraitIcon;
+            public Text TraitText;
             public Text RoleText;
             public Text GroundSpeedText;
             public Text FlightSpeedText;
@@ -221,6 +281,15 @@ namespace PlanetDiscover.Presentation.Mounts
         private void OnDestroy()
         {
             UnsubscribeSession();
+            for (int i = 0; i < _createdSprites.Count; i++)
+            {
+                if (_createdSprites[i] != null)
+                {
+                    Destroy(_createdSprites[i]);
+                }
+            }
+            _createdSprites.Clear();
+            _spriteCache.Clear();
         }
 
         private void UnsubscribeSession()
@@ -253,6 +322,13 @@ namespace PlanetDiscover.Presentation.Mounts
                 SetPopoverOpen(false, instant: false);
             }
 
+            if (_canvasRect != null
+                && (Mathf.Abs(_canvasRect.rect.width - _lastCanvasWidth) > 1f
+                    || Mathf.Abs(_canvasRect.rect.height - _lastCanvasHeight) > 1f))
+            {
+                UpdatePopoverLayout();
+            }
+
             UpdatePopoverFade();
 
             GameLanguage currentLang = LocalizationCatalog.ActiveLanguage;
@@ -265,7 +341,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 || mounted != _lastMounted
                 || mode != _lastMode
                 || !string.Equals(equippedId, _lastEquippedId, StringComparison.Ordinal)
-                || Mathf.Abs(speed - _lastSpeed) > 0.05f)
+                || Mathf.Abs(speed - _lastSpeed) > 0.05f
+                || _cardRefs.Count != MountCatalog.All.Count)
             {
                 RefreshVisuals();
             }
@@ -306,6 +383,8 @@ namespace PlanetDiscover.Presentation.Mounts
             _lastSpeed = speed;
 
             Font bodyFont = ResolveFontForLanguage(lang);
+            EnsureCardsMatchCatalog(bodyFont);
+            UpdatePopoverLayout();
 
             if (_pillBg != null)
             {
@@ -315,7 +394,7 @@ namespace PlanetDiscover.Presentation.Mounts
 
             if (_pillBottomAccent != null)
             {
-                if (!mounted) _pillBottomAccent.color = new Color(0.32f, 0.39f, 0.48f, 0.45f);
+                if (!mounted) _pillBottomAccent.color = new Color(0.32f, 0.32f, 0.32f, 0.50f);
                 else _pillBottomAccent.color = isFlight
                     ? new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.90f)
                     : new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.90f);
@@ -359,7 +438,7 @@ namespace PlanetDiscover.Presentation.Mounts
             {
                 _modeBtnIcon.texture = _modeIconTex;
                 _modeBtnIcon.enabled = _modeIconTex != null;
-                if (!mounted) _modeBtnIcon.color = new Color(0.55f, 0.62f, 0.72f, 0.60f);
+                if (!mounted) _modeBtnIcon.color = new Color(0.68f, 0.68f, 0.68f, 0.68f);
                 else _modeBtnIcon.color = isFlight ? new Color(0.84f, 0.98f, 1.00f, 1.0f) : TextGoldSoft;
             }
             if (_modeBtnTopText != null)
@@ -377,7 +456,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 _modeBtnSpeedText.font = bodyFont;
                 _modeBtnSpeedText.text = MountLocalization.FormatLang(
                     lang, "mount.hud.speed_fmt", "{0:0} m/s", "{0:0} m/s", speed);
-                if (!mounted) _modeBtnSpeedText.color = new Color(0.72f, 0.79f, 0.88f, 0.85f);
+                if (!mounted) _modeBtnSpeedText.color = new Color(0.82f, 0.82f, 0.82f, 0.88f);
                 else _modeBtnSpeedText.color = isFlight ? TextCyanSoft : TextGoldSoft;
             }
 
@@ -393,7 +472,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 _pickerBtnLabel.color = _isPopoverOpen ? CyanAccent : TextBody;
             }
 
-            // Popover header & cards
+            // Popover header & scroll footer
+            int totalCount = MountCatalog.All.Count;
             if (_popoverTitleText != null)
             {
                 _popoverTitleText.font = bodyFont;
@@ -402,13 +482,25 @@ namespace PlanetDiscover.Presentation.Mounts
             if (_popoverCountText != null)
             {
                 _popoverCountText.font = bodyFont;
-                _popoverCountText.text = MountCatalog.All.Count.ToString();
+                _popoverCountText.text = totalCount.ToString();
+            }
+            if (_footerHintText != null)
+            {
+                _footerHintText.font = bodyFont;
+                _footerHintText.text = MountLocalization.FormatLang(
+                    lang,
+                    "mount.hud.scroll_hint_fmt",
+                    "Role para ver todas ({0})",
+                    "Scroll to view all ({0})",
+                    totalCount);
             }
 
             string groundStatLabel = MountLocalization.Get(lang, "mount.hud.ground_stat", "Vel. Terra", "Ground Speed");
             string airStatLabel = MountLocalization.Get(lang, "mount.hud.air_stat", "Vel. Ar", "Flight Speed");
             string tagGround = MountLocalization.Get(lang, "mount.tag.ground_spec", "TERRA", "GROUND");
             string tagAir = MountLocalization.Get(lang, "mount.tag.air_spec", "AR", "AIR");
+            string tagWinged = MountLocalization.Get(lang, "mount.tag.winged", "ALADA", "WINGED");
+            string tagMagicTrail = MountLocalization.Get(lang, "mount.tag.magic_trail", "TRILHA MAGICA", "MAGIC TRAIL");
             string equipLabel = MountLocalization.Get(lang, "mount.hud.equip", "Equipar", "Equip");
             string equippedLabel = MountLocalization.Get(lang, "mount.hud.equipped", "Equipada", "Equipped");
 
@@ -417,6 +509,7 @@ namespace PlanetDiscover.Presentation.Mounts
                 MountCardRefs card = _cardRefs[i];
                 MountDefinition def = card.Def;
                 bool isEquipped = string.Equals(def.Id, equippedId, StringComparison.OrdinalIgnoreCase);
+                bool isWinged = ResolveIsWingedMount(def);
 
                 if (card.CardBg != null)
                 {
@@ -424,17 +517,25 @@ namespace PlanetDiscover.Presentation.Mounts
                     else card.CardBg.sprite = def.IsAirSpecialist ? _cardFlightEquippedSprite : _cardGroundEquippedSprite;
                 }
 
-                Texture2D iconTex = LoadCachedTexture(def.IconResourcePath)
-                    ?? (def.IsAirSpecialist ? _modeIconTex : _toggleIconTex);
+                if (card.SpecialtyBar != null)
+                {
+                    Color accent = def.IsAirSpecialist ? CyanAccent : GoldAccent;
+                    card.SpecialtyBar.color = new Color(accent.r, accent.g, accent.b, isEquipped ? 0.96f : 0.40f);
+                }
+
+                bool isFallbackIcon;
+                Sprite iconSprite = ResolveMountCardSprite(def, out isFallbackIcon);
                 if (card.IconImg != null)
                 {
-                    card.IconImg.texture = iconTex;
-                    card.IconImg.enabled = iconTex != null;
-                    card.IconImg.color = def.IsAirSpecialist ? TextCyanSoft : TextGoldSoft;
+                    card.IconImg.sprite = iconSprite;
+                    card.IconImg.enabled = iconSprite != null;
+                    card.IconImg.color = isFallbackIcon
+                        ? (def.IsAirSpecialist ? new Color(0.92f, 0.98f, 1.00f, 0.95f) : new Color(1.00f, 0.96f, 0.88f, 0.95f))
+                        : Color.white;
                 }
                 if (card.IconWellBg != null)
                 {
-                    card.IconWellBg.sprite = def.IsAirSpecialist ? _badgeFlightSprite : _badgeGroundSprite;
+                    card.IconWellBg.sprite = def.IsAirSpecialist ? _wellFlightSprite : _wellGroundSprite;
                 }
 
                 if (card.NameText != null)
@@ -455,6 +556,24 @@ namespace PlanetDiscover.Presentation.Mounts
                     card.BadgeText.font = bodyFont;
                     card.BadgeText.text = def.IsAirSpecialist ? tagAir : tagGround;
                     card.BadgeText.color = def.IsAirSpecialist ? CyanAccent : GoldAccent;
+                }
+
+                if (card.TraitBg != null)
+                {
+                    card.TraitBg.sprite = isWinged ? _traitWingedBadgeSprite : _traitTrailBadgeSprite;
+                }
+                if (card.TraitIcon != null)
+                {
+                    Sprite traitSprite = isWinged ? _wingTraitSprite : _trailTraitSprite;
+                    card.TraitIcon.sprite = traitSprite;
+                    card.TraitIcon.enabled = traitSprite != null;
+                    card.TraitIcon.color = isWinged ? TextCyanSoft : TextGoldSoft;
+                }
+                if (card.TraitText != null)
+                {
+                    card.TraitText.font = bodyFont;
+                    card.TraitText.text = isWinged ? tagWinged : tagMagicTrail;
+                    card.TraitText.color = isWinged ? TextCyanSoft : TextGoldSoft;
                 }
 
                 if (card.RoleText != null)
@@ -487,8 +606,10 @@ namespace PlanetDiscover.Presentation.Mounts
 
                 if (card.EquipBtnBg != null)
                 {
-                    if (!isEquipped) card.EquipBtnBg.sprite = _equipReadySprite;
-                    else card.EquipBtnBg.sprite = def.IsAirSpecialist ? _equipActiveCyanSprite : _equipActiveGoldSprite;
+                    if (!isEquipped)
+                        card.EquipBtnBg.sprite = def.IsAirSpecialist ? _equipReadyFlightSprite : _equipReadyGroundSprite;
+                    else
+                        card.EquipBtnBg.sprite = def.IsAirSpecialist ? _equipActiveCyanSprite : _equipActiveGoldSprite;
                 }
                 if (card.EquipBtnText != null)
                 {
@@ -550,6 +671,7 @@ namespace PlanetDiscover.Presentation.Mounts
             _canvas = canvasGo.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _canvas.sortingOrder = CanvasSortingOrder;
+            _canvasRect = (RectTransform)canvasGo.transform;
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -570,86 +692,124 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             _pillNeutralSprite = HudRightRailStyle.Rounded(
-                "mount_hud_pill_neutral", 64, 10f, 4f, 1.25f,
+                "mount_hud_v2_pill_neutral", 64, 10f, 4f, 1.25f,
                 ObsidianFillTop, ObsidianFillBottom,
-                MutedRim, new Color(0.24f, 0.36f, 0.48f, 0.14f), new Color(0f, 0f, 0f, 0f));
+                MutedRim, new Color(0.24f, 0.24f, 0.24f, 0.14f), new Color(0f, 0f, 0f, 0f));
 
             _pillGroundSprite = HudRightRailStyle.Rounded(
-                "mount_hud_pill_ground", 64, 10f, 4f, 1.35f,
+                "mount_hud_v2_pill_ground", 64, 10f, 4f, 1.35f,
                 ObsidianFillTop, ObsidianFillBottom,
                 GoldAccent, new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.24f),
                 new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.12f));
 
             _pillFlightSprite = HudRightRailStyle.Rounded(
-                "mount_hud_pill_flight", 64, 10f, 4f, 1.35f,
+                "mount_hud_v2_pill_flight", 64, 10f, 4f, 1.35f,
                 ObsidianFillTop, ObsidianFillBottom,
-                CyanAccent, new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.26f),
-                new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.14f));
+                CyanAccent, new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.24f),
+                new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.12f));
 
             _btnNeutralSprite = HudRightRailStyle.Rounded(
-                "mount_hud_btn_neutral", 48, 7f, 0f, 1.0f,
+                "mount_hud_v2_btn_neutral", 48, 7f, 0f, 1.0f,
                 ButtonIdleFillTop, ButtonIdleFillBottom,
-                new Color(0.32f, 0.40f, 0.50f, 0.65f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+                new Color(0.32f, 0.32f, 0.32f, 0.68f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _btnGroundSprite = HudRightRailStyle.Rounded(
-                "mount_hud_btn_ground", 48, 7f, 0f, 1.15f,
+                "mount_hud_v2_btn_ground", 48, 7f, 0f, 1.15f,
                 GoldTintTop, GoldTintBottom,
                 GoldAccent, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _btnFlightSprite = HudRightRailStyle.Rounded(
-                "mount_hud_btn_flight", 48, 7f, 0f, 1.15f,
-                CyanTintTop, CyanTintBottom,
+                "mount_hud_v2_btn_flight", 48, 7f, 0f, 1.15f,
+                FlightTintTop, FlightTintBottom,
                 CyanAccent, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _cardNeutralSprite = HudRightRailStyle.Rounded(
-                "mount_hud_card_neutral", 48, 8f, 0f, 1.0f,
+                "mount_hud_v2_card_neutral", 48, 8f, 0f, 1.0f,
                 ObsidianCardTop, ObsidianCardBottom,
-                new Color(0.28f, 0.35f, 0.44f, 0.56f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+                new Color(0.24f, 0.24f, 0.24f, 0.68f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _cardGroundEquippedSprite = HudRightRailStyle.Rounded(
-                "mount_hud_card_ground_eq", 48, 8f, 0f, 1.35f,
-                new Color(0.115f, 0.088f, 0.028f, 0.96f), new Color(0.036f, 0.026f, 0.008f, 0.98f),
+                "mount_hud_v2_card_ground_eq", 48, 8f, 0f, 1.35f,
+                ObsidianCardEquippedTop, ObsidianCardEquippedBottom,
                 GoldAccent, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _cardFlightEquippedSprite = HudRightRailStyle.Rounded(
-                "mount_hud_card_flight_eq", 48, 8f, 0f, 1.35f,
-                new Color(0.032f, 0.105f, 0.155f, 0.96f), new Color(0.010f, 0.036f, 0.060f, 0.98f),
+                "mount_hud_v2_card_flight_eq", 48, 8f, 0f, 1.35f,
+                ObsidianCardEquippedTop, ObsidianCardEquippedBottom,
                 CyanAccent, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
+            _wellGroundSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_well_ground", 32, 6f, 0f, 1.0f,
+                ObsidianWellTop, ObsidianWellBottom,
+                new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.72f),
+                new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
+            _wellFlightSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_well_flight", 32, 6f, 0f, 1.0f,
+                ObsidianWellTop, ObsidianWellBottom,
+                new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.72f),
+                new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
             _badgeGroundSprite = HudRightRailStyle.Rounded(
-                "mount_hud_badge_ground", 32, 5f, 0f, 1.0f,
-                GoldBadgeFill, new Color(0.10f, 0.072f, 0.018f, 0.96f),
+                "mount_hud_v2_badge_ground", 32, 5f, 0f, 1.0f,
+                ObsidianBadgeFill, ObsidianWellBottom,
                 GoldAccent, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _badgeFlightSprite = HudRightRailStyle.Rounded(
-                "mount_hud_badge_flight", 32, 5f, 0f, 1.0f,
-                CyanBadgeFill, new Color(0.020f, 0.075f, 0.120f, 0.96f),
+                "mount_hud_v2_badge_flight", 32, 5f, 0f, 1.0f,
+                ObsidianBadgeFill, ObsidianWellBottom,
                 CyanAccent, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
-            _popoverBgSprite = HudRightRailStyle.Rounded(
-                "mount_hud_popover_bg", 64, 12f, 5f, 1.35f,
-                ObsidianFillTop, ObsidianFillBottom,
-                new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.78f),
-                new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.16f),
-                new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.14f));
+            _traitWingedBadgeSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_trait_winged", 32, 5f, 0f, 1.0f,
+                ObsidianBadgeFill, ObsidianWellBottom,
+                new Color(0.72f, 0.90f, 0.98f, 0.85f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
-            _equipReadySprite = HudRightRailStyle.Rounded(
-                "mount_hud_equip_ready", 32, 6f, 0f, 1.1f,
-                new Color(0.065f, 0.076f, 0.098f, 0.96f), new Color(0.018f, 0.022f, 0.030f, 0.98f),
+            _traitTrailBadgeSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_trait_trail", 32, 5f, 0f, 1.0f,
+                ObsidianBadgeFill, ObsidianWellBottom,
+                new Color(0.86f, 0.68f, 0.34f, 0.85f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
+            _popoverBgSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_popover_bg", 64, 12f, 5f, 1.35f,
+                ObsidianFillTop, ObsidianFillBottom,
+                new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.72f),
+                new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.14f),
+                new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.12f));
+
+            _equipReadyGroundSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_equip_ready_ground", 32, 6f, 0f, 1.1f,
+                ButtonIdleFillTop, ButtonIdleFillBottom,
+                new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.72f),
+                new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
+            _equipReadyFlightSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_equip_ready_flight", 32, 6f, 0f, 1.1f,
+                ButtonIdleFillTop, ButtonIdleFillBottom,
                 new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.72f),
                 new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _equipActiveGoldSprite = HudRightRailStyle.Rounded(
-                "mount_hud_equip_gold", 32, 6f, 0f, 1.0f,
+                "mount_hud_v2_equip_gold", 32, 6f, 0f, 1.0f,
                 new Color(1.00f, 0.87f, 0.46f, 0.98f), new Color(0.84f, 0.63f, 0.20f, 0.98f),
                 new Color(1.00f, 0.94f, 0.72f, 0.95f),
                 new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
 
             _equipActiveCyanSprite = HudRightRailStyle.Rounded(
-                "mount_hud_equip_cyan", 32, 6f, 0f, 1.0f,
+                "mount_hud_v2_equip_cyan", 32, 6f, 0f, 1.0f,
                 new Color(0.36f, 0.91f, 1.00f, 0.98f), new Color(0.14f, 0.66f, 0.86f, 0.98f),
                 new Color(0.80f, 0.98f, 1.00f, 0.95f),
                 new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
+            _scrollTrackSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_scroll_track", 16, 3f, 0f, 0f,
+                ScrollbarTrackColor, ScrollbarTrackColor,
+                new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
+
+            _scrollHandleSprite = HudRightRailStyle.Rounded(
+                "mount_hud_v2_scroll_handle", 16, 3f, 0f, 0.8f,
+                ScrollbarHandleTop, ScrollbarHandleBottom,
+                ScrollbarHandleRim, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f));
         }
 
         private void EnsureTexturesLoaded()
@@ -661,6 +821,24 @@ namespace PlanetDiscover.Presentation.Mounts
             if (_modeIconTex == null)
             {
                 _modeIconTex = LoadCachedTexture(IconMountModeResource);
+            }
+            if (_toggleIconSprite == null)
+            {
+                _toggleIconSprite = LoadCachedSprite(IconMountToggleResource);
+            }
+            if (_modeIconSprite == null)
+            {
+                _modeIconSprite = LoadCachedSprite(IconMountModeResource);
+            }
+            if (_wingTraitSprite == null)
+            {
+                _wingTraitSprite = LoadCachedSprite(IconWingTraitPrimaryResource) ?? _modeIconSprite;
+            }
+            if (_trailTraitSprite == null)
+            {
+                _trailTraitSprite = LoadCachedSprite(IconTrailTraitPrimaryResource)
+                    ?? LoadCachedSprite(IconTrailTraitFallbackResource)
+                    ?? _toggleIconSprite;
             }
         }
 
@@ -680,6 +858,139 @@ namespace PlanetDiscover.Presentation.Mounts
             Texture2D loaded = Resources.Load<Texture2D>(resourcePath);
             _iconCache[resourcePath] = loaded;
             return loaded;
+        }
+
+        private Sprite LoadCachedSprite(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath))
+            {
+                return null;
+            }
+
+            Sprite cached;
+            if (_spriteCache.TryGetValue(resourcePath, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Sprite loaded = Resources.Load<Sprite>(resourcePath);
+            if (loaded == null)
+            {
+                Texture2D tex = LoadCachedTexture(resourcePath);
+                if (tex != null)
+                {
+                    loaded = Sprite.Create(
+                        tex,
+                        new Rect(0f, 0f, tex.width, tex.height),
+                        new Vector2(0.5f, 0.5f),
+                        100f);
+                    loaded.name = "PD_MountIcon_" + tex.name;
+                    _createdSprites.Add(loaded);
+                }
+            }
+
+            _spriteCache[resourcePath] = loaded;
+            return loaded;
+        }
+
+        private Sprite ResolveMountCardSprite(MountDefinition def, out bool isFallback)
+        {
+            if (def != null && !string.IsNullOrEmpty(def.IconResourcePath))
+            {
+                Sprite direct = LoadCachedSprite(def.IconResourcePath);
+                if (direct != null)
+                {
+                    isFallback = string.Equals(def.IconResourcePath, IconMountToggleResource, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(def.IconResourcePath, IconMountModeResource, StringComparison.OrdinalIgnoreCase);
+                    return direct;
+                }
+            }
+
+            isFallback = true;
+            return (def != null && def.IsAirSpecialist) ? _modeIconSprite : _toggleIconSprite;
+        }
+
+        private bool ResolveIsWingedMount(MountDefinition def)
+        {
+            if (def == null)
+            {
+                return false;
+            }
+
+            string key = def.Id ?? string.Empty;
+            bool cached;
+            if (key.Length > 0 && _wingedCache.TryGetValue(key, out cached))
+            {
+                return cached;
+            }
+
+            bool result;
+            if (MountHasWingsProperty != null && MountHasWingsProperty.PropertyType == typeof(bool))
+            {
+                try
+                {
+                    result = (bool)MountHasWingsProperty.GetValue(def, null);
+                }
+                catch
+                {
+                    result = InferWingedFromMetadata(def);
+                }
+            }
+            else
+            {
+                result = InferWingedFromMetadata(def);
+            }
+
+            if (key.Length > 0)
+            {
+                _wingedCache[key] = result;
+            }
+            return result;
+        }
+
+        private static bool InferWingedFromMetadata(MountDefinition def)
+        {
+            string combined = ((def.Id ?? string.Empty) + " "
+                + (def.RoleKey ?? string.Empty) + " "
+                + (def.FallbackNameEn ?? string.Empty) + " "
+                + (def.FallbackNamePt ?? string.Empty)).ToLowerInvariant();
+
+            if (combined.Contains("wingless") || combined.Contains("sem_asas") || combined.Contains("no_wing"))
+            {
+                return false;
+            }
+
+            if (def.Archetype == MountArchetype.HoverVehicle)
+            {
+                return combined.Contains("wing") || combined.Contains("alad")
+                    || combined.Contains("seraph") || combined.Contains("serafim");
+            }
+
+            if (combined.Contains("air_creature") || combined.Contains("wing") || combined.Contains("alad")
+                || combined.Contains("draco") || combined.Contains("dragao") || combined.Contains("dragon")
+                || combined.Contains("seraph") || combined.Contains("serafim")
+                || combined.Contains("gryph") || combined.Contains("grifo")
+                || combined.Contains("pegas") || combined.Contains("phoenix") || combined.Contains("fenix")
+                || combined.Contains("wyvern") || combined.Contains("valkyr") || combined.Contains("valquir")
+                || combined.Contains("raven") || combined.Contains("corvo")
+                || combined.Contains("falcon") || combined.Contains("falcao")
+                || combined.Contains("eagle") || combined.Contains("aguia")
+                || combined.Contains("hawk") || combined.Contains("gaviao")
+                || combined.Contains("owl") || combined.Contains("coruja")
+                || combined.Contains("moth") || combined.Contains("mariposa")
+                || combined.Contains("harpy") || combined.Contains("harpia")
+                || combined.Contains("bat") || combined.Contains("morcego")
+                || combined.Contains("roc") || combined.Contains("garuda")
+                || combined.Contains("angel") || combined.Contains("anjo")
+                || combined.Contains("wasp") || combined.Contains("vespa")
+                || combined.Contains("butterfl") || combined.Contains("borbolet")
+                || combined.Contains("hippogriff") || combined.Contains("hipogrif")
+                || combined.Contains("alicorn") || combined.Contains("feather") || combined.Contains("pena"))
+            {
+                return true;
+            }
+
+            return false;
         }
 
         private void BuildCompactPill(Transform canvasTransform)
@@ -743,12 +1054,12 @@ namespace PlanetDiscover.Presentation.Mounts
         {
             _popoverGo = new GameObject("MountPickerPopover", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
             _popoverGo.transform.SetParent(canvasTransform, false);
-            var popRt = (RectTransform)_popoverGo.transform;
-            popRt.anchorMin = new Vector2(1f, 0f);
-            popRt.anchorMax = new Vector2(1f, 0f);
-            popRt.pivot = new Vector2(1f, 0f);
-            popRt.anchoredPosition = new Vector2(-PillRightOffset, PillBottomOffset + PillHeight + PopoverGapAbovePill);
-            popRt.sizeDelta = new Vector2(PopoverWidth, PopoverHeight);
+            _popoverRect = (RectTransform)_popoverGo.transform;
+            _popoverRect.anchorMin = new Vector2(1f, 0f);
+            _popoverRect.anchorMax = new Vector2(1f, 0f);
+            _popoverRect.pivot = new Vector2(1f, 0f);
+            _popoverRect.anchoredPosition = new Vector2(-PillRightOffset, PillBottomOffset + PillHeight + PopoverGapAbovePill);
+            _popoverRect.sizeDelta = new Vector2(PopoverWidth, PopoverMaxHeight);
 
             var bg = _popoverGo.GetComponent<Image>();
             bg.sprite = _popoverBgSprite;
@@ -763,25 +1074,25 @@ namespace PlanetDiscover.Presentation.Mounts
 
             Font initFont = ResolveFontForLanguage(LocalizationCatalog.ActiveLanguage);
 
-            // Header bar (42px)
+            // Header bar (46px)
             _popoverTitleText = CreateLabel(_popoverGo.transform, "PopoverTitle", "ANU Mounts", initFont, 15, FontStyle.Bold, GoldAccent, TextAnchor.MiddleLeft, 11, 15);
-            PositionRect(_popoverTitleText.rectTransform, 14f, 8f, 270f, 26f, topAnchored: true);
+            PositionRect(_popoverTitleText.rectTransform, 14f, 9f, 296f, 28f, topAnchored: true);
 
-            // Subtle count chip beside close button
+            // Count chip beside close button (sized for 2-3 digit counts such as 16+)
             var countBgGo = new GameObject("CountBadge", typeof(RectTransform), typeof(Image));
             countBgGo.transform.SetParent(_popoverGo.transform, false);
             var countBgRt = (RectTransform)countBgGo.transform;
             countBgRt.anchorMin = new Vector2(1f, 1f);
             countBgRt.anchorMax = new Vector2(1f, 1f);
             countBgRt.pivot = new Vector2(1f, 1f);
-            countBgRt.anchoredPosition = new Vector2(-46f, -11f);
-            countBgRt.sizeDelta = new Vector2(24f, 20f);
+            countBgRt.anchoredPosition = new Vector2(-46f, -12f);
+            countBgRt.sizeDelta = new Vector2(36f, 22f);
             var countImg = countBgGo.GetComponent<Image>();
             countImg.sprite = _badgeFlightSprite;
             countImg.type = Image.Type.Sliced;
             countImg.raycastTarget = false;
-            _popoverCountText = CreateLabel(countBgGo.transform, "CountText", "4", initFont, 10, FontStyle.Bold, CyanAccent, TextAnchor.MiddleCenter, 8, 10);
-            Stretch(_popoverCountText.rectTransform, 0f, 0f, 0f, 0f);
+            _popoverCountText = CreateLabel(countBgGo.transform, "CountText", MountCatalog.All.Count.ToString(), initFont, 10, FontStyle.Bold, CyanAccent, TextAnchor.MiddleCenter, 8, 10);
+            Stretch(_popoverCountText.rectTransform, 2f, 0f, 2f, 0f);
 
             // Close button ("X", pure ASCII)
             var closeGo = new GameObject("CloseBtn", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -790,7 +1101,7 @@ namespace PlanetDiscover.Presentation.Mounts
             closeRt.anchorMin = new Vector2(1f, 1f);
             closeRt.anchorMax = new Vector2(1f, 1f);
             closeRt.pivot = new Vector2(1f, 1f);
-            closeRt.anchoredPosition = new Vector2(-12f, -8f);
+            closeRt.anchoredPosition = new Vector2(-12f, -9f);
             closeRt.sizeDelta = new Vector2(26f, 26f);
             var closeImg = closeGo.GetComponent<Image>();
             closeImg.sprite = _btnNeutralSprite;
@@ -801,33 +1112,231 @@ namespace PlanetDiscover.Presentation.Mounts
             var closeLbl = CreateLabel(closeGo.transform, "CloseLabel", "X", initFont, 11, FontStyle.Bold, TextBody, TextAnchor.MiddleCenter, 9, 11);
             Stretch(closeLbl.rectTransform, 0f, 0f, 0f, 0f);
 
-            // Hairline divider (y = 42)
+            // Hairline divider (y = 45..46)
             var divGo = new GameObject("HeaderDivider", typeof(RectTransform), typeof(Image));
             divGo.transform.SetParent(_popoverGo.transform, false);
             var divRt = (RectTransform)divGo.transform;
             divRt.anchorMin = new Vector2(0f, 1f);
             divRt.anchorMax = new Vector2(1f, 1f);
             divRt.pivot = new Vector2(0.5f, 1f);
-            divRt.offsetMin = new Vector2(12f, -43f);
-            divRt.offsetMax = new Vector2(-12f, -42f);
+            divRt.offsetMin = new Vector2(12f, -(PopoverHeaderHeight - 1f));
+            divRt.offsetMax = new Vector2(-12f, -(PopoverHeaderHeight - 2f));
             var divImg = divGo.GetComponent<Image>();
             divImg.color = SubtleDivider;
             divImg.raycastTarget = false;
 
-            // Build cards for all catalog mounts (4 ANU dual-mode mounts)
-            _cardRefs.Clear();
-            IReadOnlyList<MountDefinition> allMounts = MountCatalog.All;
-            float y = 53f;
-            const float cardHeight = 72f;
-            const float cardGap = 6f;
+            // ScrollRect container (transparent raycast surface for wheel input)
+            var scrollGo = new GameObject("MountScrollRect", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
+            scrollGo.transform.SetParent(_popoverGo.transform, false);
+            _scrollRectTransform = (RectTransform)scrollGo.transform;
+            Stretch(_scrollRectTransform, 8f, 10f, 8f, PopoverHeaderHeight + 4f);
+            var scrollHitImg = scrollGo.GetComponent<Image>();
+            scrollHitImg.color = new Color(0f, 0f, 0f, 0f);
+            scrollHitImg.raycastTarget = true;
 
+            // Viewport with RectMask2D for crisp GPU-clipped scrolling
+            var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+            viewportGo.transform.SetParent(scrollGo.transform, false);
+            _viewportRect = (RectTransform)viewportGo.transform;
+            Stretch(_viewportRect, 0f, 0f, ScrollbarWidth + ScrollbarGutter, 0f);
+            var viewportImg = viewportGo.GetComponent<Image>();
+            viewportImg.color = new Color(0f, 0f, 0f, 0f);
+            viewportImg.raycastTarget = true;
+            var rectMask = viewportGo.GetComponent<RectMask2D>();
+            rectMask.softness = new Vector2Int(0, 4);
+
+            // Vertical Content root (explicit card offsets + dynamic total height)
+            var contentGo = new GameObject("Content", typeof(RectTransform));
+            contentGo.transform.SetParent(viewportGo.transform, false);
+            _contentRect = (RectTransform)contentGo.transform;
+            _contentRect.anchorMin = new Vector2(0f, 1f);
+            _contentRect.anchorMax = new Vector2(1f, 1f);
+            _contentRect.pivot = new Vector2(0.5f, 1f);
+            _contentRect.anchoredPosition = Vector2.zero;
+            _contentRect.sizeDelta = Vector2.zero;
+
+            // Sleek vertical obsidian scrollbar
+            _scrollbarGo = new GameObject("VerticalScrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            _scrollbarGo.transform.SetParent(scrollGo.transform, false);
+            var sbRt = (RectTransform)_scrollbarGo.transform;
+            sbRt.anchorMin = new Vector2(1f, 0f);
+            sbRt.anchorMax = new Vector2(1f, 1f);
+            sbRt.pivot = new Vector2(1f, 0.5f);
+            sbRt.offsetMin = new Vector2(-ScrollbarWidth, 2f);
+            sbRt.offsetMax = new Vector2(0f, -2f);
+            var trackImg = _scrollbarGo.GetComponent<Image>();
+            trackImg.sprite = _scrollTrackSprite;
+            trackImg.type = Image.Type.Sliced;
+            trackImg.color = Color.white;
+            trackImg.raycastTarget = true;
+
+            var slidingAreaGo = new GameObject("SlidingArea", typeof(RectTransform));
+            slidingAreaGo.transform.SetParent(_scrollbarGo.transform, false);
+            var slidingRt = (RectTransform)slidingAreaGo.transform;
+            Stretch(slidingRt, 0f, 0f, 0f, 0f);
+
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleGo.transform.SetParent(slidingAreaGo.transform, false);
+            var handleRt = (RectTransform)handleGo.transform;
+            Stretch(handleRt, 0f, 0f, 0f, 0f);
+            handleRt.sizeDelta = Vector2.zero;
+            var handleImg = handleGo.GetComponent<Image>();
+            handleImg.sprite = _scrollHandleSprite;
+            handleImg.type = Image.Type.Sliced;
+            handleImg.color = Color.white;
+            handleImg.raycastTarget = true;
+
+            var scrollbar = _scrollbarGo.GetComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.handleRect = handleRt;
+            scrollbar.targetGraphic = handleImg;
+            ColorBlock sbColors = scrollbar.colors;
+            sbColors.normalColor = Color.white;
+            sbColors.highlightedColor = new Color(1.22f, 1.22f, 1.22f, 1f);
+            sbColors.pressedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
+            sbColors.selectedColor = Color.white;
+            sbColors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.6f);
+            sbColors.fadeDuration = 0.08f;
+            scrollbar.colors = sbColors;
+
+            _scrollRect = scrollGo.GetComponent<ScrollRect>();
+            _scrollRect.horizontal = false;
+            _scrollRect.vertical = true;
+            _scrollRect.movementType = ScrollRect.MovementType.Elastic;
+            _scrollRect.elasticity = 0.08f;
+            _scrollRect.inertia = true;
+            _scrollRect.decelerationRate = 0.135f;
+            _scrollRect.scrollSensitivity = 36f;
+            _scrollRect.viewport = _viewportRect;
+            _scrollRect.content = _contentRect;
+            _scrollRect.verticalScrollbar = scrollbar;
+            _scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+
+            // Optional slim footer hint displayed only when list overflows viewport
+            _footerHintGo = new GameObject("FooterScrollHint", typeof(RectTransform));
+            _footerHintGo.transform.SetParent(_popoverGo.transform, false);
+            var footerRt = (RectTransform)_footerHintGo.transform;
+            footerRt.anchorMin = new Vector2(0f, 0f);
+            footerRt.anchorMax = new Vector2(1f, 0f);
+            footerRt.pivot = new Vector2(0.5f, 0f);
+            footerRt.offsetMin = new Vector2(14f, 6f);
+            footerRt.offsetMax = new Vector2(-14f, 22f);
+            _footerHintText = CreateLabel(_footerHintGo.transform, "ScrollHintLabel", string.Empty, initFont, 9, FontStyle.Normal, TextMuted, TextAnchor.MiddleCenter, 7, 9);
+            Stretch(_footerHintText.rectTransform, 0f, 0f, 0f, 0f);
+            _footerHintGo.SetActive(false);
+
+            EnsureCardsMatchCatalog(initFont, forceRebuild: true);
+            UpdatePopoverLayout();
+            _scrollRect.verticalNormalizedPosition = 1f;
+        }
+
+        private void EnsureCardsMatchCatalog(Font font, bool forceRebuild = false)
+        {
+            if (_contentRect == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<MountDefinition> allMounts = MountCatalog.All;
+            bool matches = !forceRebuild && _cardRefs.Count == allMounts.Count;
+            if (matches)
+            {
+                for (int i = 0; i < allMounts.Count; i++)
+                {
+                    MountDefinition def = allMounts[i];
+                    string expectedId = def != null ? def.Id : string.Empty;
+                    if (_cardRefs[i].Def == null || !string.Equals(_cardRefs[i].Def.Id, expectedId, StringComparison.Ordinal))
+                    {
+                        matches = false;
+                        break;
+                    }
+                }
+            }
+
+            if (matches)
+            {
+                return;
+            }
+
+            for (int i = _contentRect.childCount - 1; i >= 0; i--)
+            {
+                Destroy(_contentRect.GetChild(i).gameObject);
+            }
+            _cardRefs.Clear();
+
+            float y = PopoverContentPadTop;
             for (int i = 0; i < allMounts.Count; i++)
             {
                 MountDefinition def = allMounts[i];
-                MountCardRefs card = BuildMountCard(_popoverGo.transform, def, y, cardHeight, initFont);
+                if (def == null)
+                {
+                    continue;
+                }
+
+                MountCardRefs card = BuildMountCard(_contentRect, def, y, PopoverCardHeight, font);
                 _cardRefs.Add(card);
-                y += cardHeight + cardGap;
+                y += PopoverCardHeight + PopoverCardGap;
             }
+
+            float contentHeight = _cardRefs.Count > 0
+                ? (y - PopoverCardGap + PopoverContentPadBottom)
+                : (PopoverContentPadTop + PopoverContentPadBottom);
+
+            _contentRect.sizeDelta = new Vector2(0f, contentHeight);
+            UpdatePopoverLayout();
+            if (_scrollRect != null)
+            {
+                _scrollRect.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void UpdatePopoverLayout()
+        {
+            if (_popoverRect == null || _scrollRectTransform == null || _viewportRect == null || _contentRect == null)
+            {
+                return;
+            }
+
+            float canvasWidth = _canvasRect != null && _canvasRect.rect.width > 1f ? _canvasRect.rect.width : 1920f;
+            float canvasHeight = _canvasRect != null && _canvasRect.rect.height > 1f ? _canvasRect.rect.height : 1080f;
+            _lastCanvasWidth = canvasWidth;
+            _lastCanvasHeight = canvasHeight;
+
+            float bottomOffset = PillBottomOffset + PillHeight + PopoverGapAbovePill;
+            float availableHeight = Mathf.Max(PopoverMinHeight, canvasHeight - bottomOffset - PopoverTopSafeMargin);
+            float maxHeight = Mathf.Min(PopoverMaxHeight, availableHeight);
+
+            float contentHeight = _contentRect.sizeDelta.y;
+            float chromeWithoutFooter = PopoverHeaderHeight + 4f + 10f;
+            bool needsScroll = (chromeWithoutFooter + contentHeight) > (maxHeight + 0.5f);
+            float targetHeight = needsScroll
+                ? maxHeight
+                : Mathf.Clamp(chromeWithoutFooter + contentHeight, Mathf.Min(PopoverMinHeight, maxHeight), maxHeight);
+
+            float maxRightWidth = Mathf.Max(280f, canvasWidth - PopoverSideSafeMargin * 2f);
+            float targetWidth = Mathf.Min(PopoverWidth, maxRightWidth);
+            float maxRightOffset = Mathf.Max(PopoverSideSafeMargin, canvasWidth - targetWidth - PopoverSideSafeMargin);
+            float targetRightOffset = Mathf.Clamp(PillRightOffset, PopoverSideSafeMargin, maxRightOffset);
+
+            _popoverRect.anchoredPosition = new Vector2(-targetRightOffset, bottomOffset);
+            _popoverRect.sizeDelta = new Vector2(targetWidth, targetHeight);
+
+            float scrollBottom = needsScroll ? (PopoverFooterHeight + 8f) : 10f;
+            Stretch(_scrollRectTransform, 8f, scrollBottom, 8f, PopoverHeaderHeight + 4f);
+
+            float viewportRightInset = needsScroll ? (ScrollbarWidth + ScrollbarGutter) : 0f;
+            Stretch(_viewportRect, 0f, 0f, viewportRightInset, 0f);
+
+            if (_scrollbarGo != null && _scrollbarGo.activeSelf != needsScroll)
+            {
+                _scrollbarGo.SetActive(needsScroll);
+            }
+            if (_footerHintGo != null && _footerHintGo.activeSelf != needsScroll)
+            {
+                _footerHintGo.SetActive(needsScroll);
+            }
+
+            _lastScrollNeeded = needsScroll;
         }
 
         private MountCardRefs BuildMountCard(Transform parent, MountDefinition def, float topY, float height, Font font)
@@ -838,60 +1347,100 @@ namespace PlanetDiscover.Presentation.Mounts
             cardRt.anchorMin = new Vector2(0f, 1f);
             cardRt.anchorMax = new Vector2(1f, 1f);
             cardRt.pivot = new Vector2(0.5f, 1f);
-            cardRt.offsetMin = new Vector2(10f, -(topY + height));
-            cardRt.offsetMax = new Vector2(-10f, -topY);
+            cardRt.offsetMin = new Vector2(2f, -(topY + height));
+            cardRt.offsetMax = new Vector2(-2f, -topY);
 
             var cardBg = cardGo.GetComponent<Image>();
             cardBg.sprite = _cardNeutralSprite;
             cardBg.type = Image.Type.Sliced;
             cardBg.raycastTarget = true;
 
-            // Icon well (46x46)
+            // Left vertical specialty accent strip
+            var stripGo = new GameObject("SpecialtyBar", typeof(RectTransform), typeof(Image));
+            stripGo.transform.SetParent(cardGo.transform, false);
+            var stripRt = (RectTransform)stripGo.transform;
+            stripRt.anchorMin = new Vector2(0f, 0f);
+            stripRt.anchorMax = new Vector2(0f, 1f);
+            stripRt.pivot = new Vector2(0f, 0.5f);
+            stripRt.offsetMin = new Vector2(3f, 8f);
+            stripRt.offsetMax = new Vector2(6f, -8f);
+            var stripImg = stripGo.GetComponent<Image>();
+            stripImg.color = def.IsAirSpecialist
+                ? new Color(CyanAccent.r, CyanAccent.g, CyanAccent.b, 0.42f)
+                : new Color(GoldAccent.r, GoldAccent.g, GoldAccent.b, 0.42f);
+            stripImg.raycastTarget = false;
+
+            // Icon well (52x52 obsidian zero-blue frame)
             var wellGo = new GameObject("IconWell", typeof(RectTransform), typeof(Image));
             wellGo.transform.SetParent(cardGo.transform, false);
             var wellRt = (RectTransform)wellGo.transform;
             wellRt.anchorMin = new Vector2(0f, 0.5f);
             wellRt.anchorMax = new Vector2(0f, 0.5f);
             wellRt.pivot = new Vector2(0f, 0.5f);
-            wellRt.anchoredPosition = new Vector2(9f, 0f);
-            wellRt.sizeDelta = new Vector2(46f, 46f);
+            wellRt.anchoredPosition = new Vector2(11f, 0f);
+            wellRt.sizeDelta = new Vector2(52f, 52f);
             var wellBg = wellGo.GetComponent<Image>();
-            wellBg.sprite = def.IsAirSpecialist ? _badgeFlightSprite : _badgeGroundSprite;
+            wellBg.sprite = def.IsAirSpecialist ? _wellFlightSprite : _wellGroundSprite;
             wellBg.type = Image.Type.Sliced;
             wellBg.raycastTarget = false;
 
-            RawImage iconImg = CreateRawIcon(wellGo.transform, "Icon", LoadCachedTexture(def.IconResourcePath), 0f, 0f, 36f, 36f, centered: true);
+            bool isFallbackIcon;
+            Sprite initialIcon = ResolveMountCardSprite(def, out isFallbackIcon);
+            Image iconImg = CreateSpriteImage(wellGo.transform, "Icon", initialIcon, 0f, 0f, 44f, 44f, centered: true);
+            iconImg.color = Color.white;
 
-            // Row 1: Name + Specialty badge
+            // Row 1: Full-width Mount Name (avoids collision with badges on long names)
             Text nameText = CreateLabel(cardGo.transform, "Name", def.FallbackNameEn, font, 13, FontStyle.Bold, TextBright, TextAnchor.MiddleLeft, 9, 13);
-            PositionRect(nameText.rectTransform, 63f, 8f, 134f, 19f, topAnchored: true);
+            StretchTopRow(nameText.rectTransform, 70f, 100f, 7f, 19f);
 
+            // Row 2: Ground/Air specialty badge + Winged vs Magic-Ground-Trail indicator chip
             var badgeGo = new GameObject("SpecialtyBadge", typeof(RectTransform), typeof(Image));
             badgeGo.transform.SetParent(cardGo.transform, false);
             var badgeRt = (RectTransform)badgeGo.transform;
             badgeRt.anchorMin = new Vector2(0f, 1f);
             badgeRt.anchorMax = new Vector2(0f, 1f);
             badgeRt.pivot = new Vector2(0f, 1f);
-            badgeRt.anchoredPosition = new Vector2(200f, -9f);
+            badgeRt.anchoredPosition = new Vector2(70f, -28f);
             badgeRt.sizeDelta = new Vector2(58f, 17f);
             var badgeBg = badgeGo.GetComponent<Image>();
             badgeBg.sprite = def.IsAirSpecialist ? _badgeFlightSprite : _badgeGroundSprite;
             badgeBg.type = Image.Type.Sliced;
             badgeBg.raycastTarget = false;
 
-            Text badgeText = CreateLabel(badgeGo.transform, "BadgeLabel", def.IsAirSpecialist ? "AIR" : "GROUND", font, 9, FontStyle.Bold, def.IsAirSpecialist ? CyanAccent : GoldAccent, TextAnchor.MiddleCenter, 6, 9);
+            Text badgeText = CreateLabel(badgeGo.transform, "BadgeLabel", def.IsAirSpecialist ? "AIR" : "GROUND", font, 8, FontStyle.Bold, def.IsAirSpecialist ? CyanAccent : GoldAccent, TextAnchor.MiddleCenter, 6, 9);
             Stretch(badgeText.rectTransform, 2f, 0f, 2f, 0f);
 
-            // Row 2: Archetype / role
-            Text roleText = CreateLabel(cardGo.transform, "Role", "", font, 10, FontStyle.Normal, TextMuted, TextAnchor.MiddleLeft, 7, 10);
-            PositionRect(roleText.rectTransform, 63f, 29f, 196f, 15f, topAnchored: true);
+            bool isWinged = ResolveIsWingedMount(def);
+            var traitGo = new GameObject("TraitBadge", typeof(RectTransform), typeof(Image));
+            traitGo.transform.SetParent(cardGo.transform, false);
+            var traitRt = (RectTransform)traitGo.transform;
+            traitRt.anchorMin = new Vector2(0f, 1f);
+            traitRt.anchorMax = new Vector2(0f, 1f);
+            traitRt.pivot = new Vector2(0f, 1f);
+            traitRt.anchoredPosition = new Vector2(133f, -28f);
+            traitRt.sizeDelta = new Vector2(114f, 17f);
+            var traitBg = traitGo.GetComponent<Image>();
+            traitBg.sprite = isWinged ? _traitWingedBadgeSprite : _traitTrailBadgeSprite;
+            traitBg.type = Image.Type.Sliced;
+            traitBg.raycastTarget = false;
 
-            // Row 3: Ground vs Flight speed comparison
-            Text groundSpeedText = CreateLabel(cardGo.transform, "GroundSpeed", "", font, 10, FontStyle.Bold, GoldAccent, TextAnchor.MiddleLeft, 6, 10);
-            PositionRect(groundSpeedText.rectTransform, 63f, 47f, 97f, 17f, topAnchored: true);
+            Sprite traitSprite = isWinged ? _wingTraitSprite : _trailTraitSprite;
+            Image traitIcon = CreateSpriteImage(traitGo.transform, "TraitIcon", traitSprite, 4f, 0f, 11f, 11f, centered: false);
+            traitIcon.color = isWinged ? TextCyanSoft : TextGoldSoft;
 
-            Text flightSpeedText = CreateLabel(cardGo.transform, "FlightSpeed", "", font, 10, FontStyle.Bold, CyanAccent, TextAnchor.MiddleLeft, 6, 10);
-            PositionRect(flightSpeedText.rectTransform, 162f, 47f, 97f, 17f, topAnchored: true);
+            Text traitText = CreateLabel(traitGo.transform, "TraitLabel", isWinged ? "WINGED" : "MAGIC TRAIL", font, 8, FontStyle.Bold, isWinged ? TextCyanSoft : TextGoldSoft, TextAnchor.MiddleLeft, 6, 8);
+            PositionRect(traitText.rectTransform, 18f, 0f, 92f, 17f, topAnchored: true);
+
+            // Row 3: Archetype / role subtitle
+            Text roleText = CreateLabel(cardGo.transform, "Role", string.Empty, font, 9, FontStyle.Normal, TextMuted, TextAnchor.MiddleLeft, 7, 10);
+            StretchTopRow(roleText.rectTransform, 70f, 100f, 47f, 14f);
+
+            // Row 4: Ground vs Flight speed comparison
+            Text groundSpeedText = CreateLabel(cardGo.transform, "GroundSpeed", string.Empty, font, 9, FontStyle.Bold, GoldAccent, TextAnchor.MiddleLeft, 6, 10);
+            PositionRect(groundSpeedText.rectTransform, 70f, 63f, 104f, 16f, topAnchored: true);
+
+            Text flightSpeedText = CreateLabel(cardGo.transform, "FlightSpeed", string.Empty, font, 9, FontStyle.Bold, CyanAccent, TextAnchor.MiddleLeft, 6, 10);
+            PositionRect(flightSpeedText.rectTransform, 178f, 63f, 104f, 16f, topAnchored: true);
 
             // Right Equip button (82x32)
             var equipGo = new GameObject("EquipBtn", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -900,11 +1449,11 @@ namespace PlanetDiscover.Presentation.Mounts
             equipRt.anchorMin = new Vector2(1f, 0.5f);
             equipRt.anchorMax = new Vector2(1f, 0.5f);
             equipRt.pivot = new Vector2(1f, 0.5f);
-            equipRt.anchoredPosition = new Vector2(-9f, 0f);
+            equipRt.anchoredPosition = new Vector2(-10f, 0f);
             equipRt.sizeDelta = new Vector2(82f, 32f);
 
             var equipBg = equipGo.GetComponent<Image>();
-            equipBg.sprite = _equipReadySprite;
+            equipBg.sprite = def.IsAirSpecialist ? _equipReadyFlightSprite : _equipReadyGroundSprite;
             equipBg.type = Image.Type.Sliced;
 
             var equipBtn = equipGo.GetComponent<Button>();
@@ -920,11 +1469,15 @@ namespace PlanetDiscover.Presentation.Mounts
             {
                 Def = def,
                 CardBg = cardBg,
+                SpecialtyBar = stripImg,
                 IconWellBg = wellBg,
                 IconImg = iconImg,
                 NameText = nameText,
                 BadgeBg = badgeBg,
                 BadgeText = badgeText,
+                TraitBg = traitBg,
+                TraitIcon = traitIcon,
+                TraitText = traitText,
                 RoleText = roleText,
                 GroundSpeedText = groundSpeedText,
                 FlightSpeedText = flightSpeedText,
@@ -932,6 +1485,45 @@ namespace PlanetDiscover.Presentation.Mounts
                 EquipBtnBg = equipBg,
                 EquipBtnText = equipText
             };
+        }
+
+        private static Image CreateSpriteImage(Transform parent, string name, Sprite sprite, float x, float y, float width, float height, bool centered)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            if (centered)
+            {
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = new Vector2(x, y);
+            }
+            else
+            {
+                rt.anchorMin = new Vector2(0f, 0.5f);
+                rt.anchorMax = new Vector2(0f, 0.5f);
+                rt.pivot = new Vector2(0f, 0.5f);
+                rt.anchoredPosition = new Vector2(x, y);
+            }
+            rt.sizeDelta = new Vector2(width, height);
+
+            var img = go.GetComponent<Image>();
+            img.sprite = sprite;
+            img.preserveAspect = true;
+            img.enabled = sprite != null;
+            img.color = Color.white;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private static void StretchTopRow(RectTransform rt, float left, float right, float yFromTop, float height)
+        {
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.offsetMin = new Vector2(left, -(yFromTop + height));
+            rt.offsetMax = new Vector2(-right, -yFromTop);
         }
 
         private Button CreatePillButton(Transform parent, string name, float x, float width, Sprite bgSprite, Action onClick, out Image bgImage)
@@ -967,9 +1559,9 @@ namespace PlanetDiscover.Presentation.Mounts
             ColorBlock cb = btn.colors;
             cb.normalColor = Color.white;
             cb.highlightedColor = new Color(1.12f, 1.12f, 1.12f, 1f);
-            cb.pressedColor = new Color(0.84f, 0.88f, 0.94f, 1f);
+            cb.pressedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
             cb.selectedColor = Color.white;
-            cb.disabledColor = new Color(0.75f, 0.78f, 0.82f, 0.80f);
+            cb.disabledColor = new Color(0.62f, 0.62f, 0.62f, 0.75f);
             cb.fadeDuration = 0.08f;
             btn.colors = cb;
         }
