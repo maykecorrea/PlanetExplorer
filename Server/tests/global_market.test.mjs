@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
 import {
   createAccountHttpHandler,
   createAccountStore,
@@ -7,9 +9,16 @@ import {
 } from '../account_store.mjs';
 import { createGemRules, loadGemCatalog } from '../gem_sockets.mjs';
 import {
+  AUCTION_MAX_DURATION_HOURS,
+  AUCTION_MIN_DURATION_HOURS,
+  AUCTION_SOFT_CLOSE_WINDOW_MS,
   MARKET_DEFAULT_EXPIRY_MS,
   MARKET_EQUIP_SLOT_FILTERS,
+  MARKET_MAX_ACTIVE_AUCTIONS_PER_ACCOUNT,
+  MARKET_MAX_ACTIVE_BUY_ORDERS_PER_ACCOUNT,
   MARKET_MAX_ACTIVE_LISTINGS_PER_ACCOUNT,
+  MARKET_MAX_STREAMS_PER_ACCOUNT,
+  MARKET_MAX_WISHLIST_ITEMS,
   MARKET_NON_ALL_CATEGORIES,
   MARKET_TAX_RATE,
   MERCHANT_MISSION_POOL,
@@ -32,6 +41,19 @@ import { createMatchApp, createPvPServerState } from '../server.mjs';
 
 const UNLIMITED_LIMITER = { hit: () => ({ allowed: true, retryAfterSec: 0 }) };
 
+const MARKET_SCHEMA_TABLES = Object.freeze([
+  'market_listings',
+  'market_sales_history',
+  'market_mailbox',
+  'market_merchant_progress',
+  'market_merchant_counted_events',
+  'market_auctions',
+  'market_auction_bids',
+  'market_buy_orders',
+  'market_wishlist',
+  'market_notifications',
+]);
+
 const CANONICAL_INDEX_NAMES = Object.freeze([
   'idx_market_listings_status_cat_price',
   'idx_market_listings_browse_slot',
@@ -41,6 +63,19 @@ const CANONICAL_INDEX_NAMES = Object.freeze([
   'idx_market_sales_seller_sold_at',
   'idx_market_sales_buyer_sold_at',
   'idx_market_mailbox_account_claimed',
+  'idx_market_auctions_status_cat_ends',
+  'idx_market_auctions_seller_status',
+  'idx_market_auctions_item_status',
+  'idx_market_auctions_status_ends',
+  'idx_market_auction_bids_auction_created',
+  'idx_market_auction_bids_bidder_created',
+  'idx_market_buy_orders_status_cat_price',
+  'idx_market_buy_orders_buyer_status',
+  'idx_market_buy_orders_item_status',
+  'idx_market_buy_orders_status_expires',
+  'idx_market_wishlist_item',
+  'idx_market_notifications_account_id',
+  'idx_market_notifications_account_read',
 ]);
 
 const LEGACY_INDEX_NAMES = Object.freeze([
@@ -87,7 +122,11 @@ async function startTestServer(options = {}) {
     accountStore,
     marketStore,
     baseUrl,
-    close: () => new Promise((resolve) => app.close(() => { db.close(); resolve(); })),
+    close: () => new Promise((resolve) => {
+      marketStore.close();
+      if (typeof app.closeAllConnections === 'function') app.closeAllConnections();
+      app.close(() => { db.close(); resolve(); });
+    }),
   };
 }
 
@@ -147,18 +186,49 @@ test('schema creation and idempotent 26-listing starter seed with 6 sales rows',
         assert.ok(cols.has(col), `missing column ${table}.${col}`);
       }
     }
-    for (const table of ['market_merchant_progress', 'market_merchant_counted_events']) {
+    for (const table of MARKET_SCHEMA_TABLES) {
       assert.ok(tables.has(table), `missing table ${table}`);
     }
 
+    assert.equal(CANONICAL_INDEX_NAMES.length, 21);
     const indexes = new Set(
-      db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((r) => r.name),
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_market_%'").all().map((r) => r.name),
     );
+    assert.equal(indexes.size, CANONICAL_INDEX_NAMES.length);
     for (const idx of CANONICAL_INDEX_NAMES) {
       assert.ok(indexes.has(idx), `missing canonical index ${idx}`);
     }
     for (const legacyIdx of LEGACY_INDEX_NAMES) {
       assert.ok(!indexes.has(legacyIdx), `legacy index should not exist: ${legacyIdx}`);
+    }
+
+    // Exact 1:1 parity between ensureGlobalMarketSchema and Server/database_schema.sql.
+    const schemaSql = fs.readFileSync(new URL('../database_schema.sql', import.meta.url), 'utf8');
+    const sqlDb = openAccountDatabase(':memory:');
+    try {
+      const marketSectionStart = schemaSql.indexOf('CREATE TABLE IF NOT EXISTS market_listings');
+      assert.ok(marketSectionStart >= 0, 'market_listings DDL missing from database_schema.sql');
+      sqlDb.exec(schemaSql.slice(marketSectionStart));
+
+      const normalizeSql = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+      for (const table of MARKET_SCHEMA_TABLES) {
+        const runtimeCols = db.prepare(`PRAGMA table_info(${table})`).all()
+          .map(({ name, type, notnull, dflt_value, pk }) => ({ name, type, notnull, dflt_value, pk }));
+        const fileCols = sqlDb.prepare(`PRAGMA table_info(${table})`).all()
+          .map(({ name, type, notnull, dflt_value, pk }) => ({ name, type, notnull, dflt_value, pk }));
+        assert.deepEqual(runtimeCols, fileCols, `column parity mismatch for ${table}`);
+      }
+
+      const runtimeIdxRows = db.prepare(
+        "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_market_%' ORDER BY name",
+      ).all().map((r) => ({ name: r.name, tbl_name: r.tbl_name, sql: normalizeSql(r.sql) }));
+      const fileIdxRows = sqlDb.prepare(
+        "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_market_%' ORDER BY name",
+      ).all().map((r) => ({ name: r.name, tbl_name: r.tbl_name, sql: normalizeSql(r.sql) }));
+      assert.equal(runtimeIdxRows.length, 21);
+      assert.deepEqual(runtimeIdxRows, fileIdxRows, 'idx_market_* parity mismatch vs database_schema.sql');
+    } finally {
+      sqlDb.close();
     }
 
     const fixedNow = 1_750_000_000_000;
@@ -1202,7 +1272,7 @@ test('additive migration from old PR #67 schema adds columns, tops up 12 equipme
     // Run migration + top-up via createGlobalMarketStore.
     const store = createGlobalMarketStore(db, { now: () => fixedNow + 1000, seedStarter: true });
 
-    // Verify all 4 columns were added cleanly on all 3 tables, new merchant tables exist, legacy indexes dropped, and all 8 canonical indexes created.
+    // Verify all 4 columns were added cleanly on all 3 tables, new market tables exist, legacy indexes dropped, and all 21 canonical indexes created.
     const tables = new Set(
       db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name),
     );
@@ -1212,7 +1282,7 @@ test('additive migration from old PR #67 schema adds columns, tops up 12 equipme
         assert.ok(cols.has(col), `migration missing column ${table}.${col}`);
       }
     }
-    for (const table of ['market_merchant_progress', 'market_merchant_counted_events']) {
+    for (const table of MARKET_SCHEMA_TABLES) {
       assert.ok(tables.has(table), `migration missing table ${table}`);
     }
     const indexes = new Set(
@@ -1998,12 +2068,22 @@ test('POST /api/market/missions/:id/claim: auth, validation, completion, cosmeti
   }
 });
 
-test('account_store.deleteAccount purges market_merchant_progress and market_merchant_counted_events cleanly', async () => {
+test('account_store.deleteAccount purges all 4 market tables cleanly (21 total)', async () => {
   const clock = findUtcDayMsWithMission('buy_1');
   const srv = await startTestServer({ now: () => clock, seedStarter: true, limiter: UNLIMITED_LIMITER });
   try {
     const victim = await registerPlayer(srv.baseUrl, 'ExcluirMercador', 'victim@planetdiscover.test');
     const survivor = await registerPlayer(srv.baseUrl, 'ManterMercador', 'survivor@planetdiscover.test');
+
+    // Register wishlists before listing so each player receives a wishlist_match notification.
+    for (const p of [victim, survivor]) {
+      const wish = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', p.token, {
+        itemId: 'ore_iron',
+        itemName: 'Minério de Ferro',
+        targetMaxPriceSob: 100,
+      });
+      assert.equal(wish.status, 200);
+    }
 
     for (const p of [victim, survivor]) {
       const listed = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', p.token, {
@@ -2022,6 +2102,8 @@ test('account_store.deleteAccount purges market_merchant_progress and market_mer
 
     assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_progress WHERE account_id = ?').get(victim.accountId).cnt, 1);
     assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ?').get(victim.accountId).cnt, 3);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_wishlist WHERE account_id = ?').get(victim.accountId).cnt, 1);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_notifications WHERE account_id = ?').get(victim.accountId).cnt, 1);
 
     const del = await reqJson(srv.baseUrl, 'DELETE', '/api/account', victim.token, {
       password: 'StrongPassword123!',
@@ -2029,18 +2111,1082 @@ test('account_store.deleteAccount purges market_merchant_progress and market_mer
     assert.equal(del.status, 200);
     assert.equal(del.body.ok, true);
     assert.equal(del.body.deleted, true);
-    assert.equal(del.body.purgedMarketTables, 2);
+    assert.equal(del.body.purgedMarketTables, 4);
     assert.equal(del.body.purgedCampaignTables, 14);
     assert.equal(del.body.purgedAuxTables, 3);
-    assert.equal(del.body.purgedTotalTables, 19);
+    assert.equal(del.body.purgedTotalTables, 21);
 
     assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_progress WHERE account_id = ?').get(victim.accountId).cnt, 0);
     assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ?').get(victim.accountId).cnt, 0);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_wishlist WHERE account_id = ?').get(victim.accountId).cnt, 0);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_notifications WHERE account_id = ?').get(victim.accountId).cnt, 0);
 
-    // Survivor merchant rows remain untouched.
+    // Survivor market rows remain untouched.
     assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_progress WHERE account_id = ?').get(survivor.accountId).cnt, 1);
     assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ?').get(survivor.accountId).cnt, 3);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_wishlist WHERE account_id = ?').get(survivor.accountId).cnt, 1);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_notifications WHERE account_id = ?').get(survivor.accountId).cnt, 1);
   } finally {
+    await srv.close();
+  }
+});
+
+function openSseClient(baseUrl, path, { token = null, lastEventId = null } = {}) {
+  const url = new URL(baseUrl + path);
+  const headers = { Accept: 'text/event-stream' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (lastEventId !== null && lastEventId !== undefined) {
+    headers['Last-Event-ID'] = String(lastEventId);
+  }
+
+  let req = null;
+  let res = null;
+  let buffer = '';
+  const events = [];
+  const waiters = [];
+  let connectedResolve;
+  let connectedSettled = false;
+
+  const settleConnected = () => {
+    if (connectedSettled) return;
+    connectedSettled = true;
+    connectedResolve();
+  };
+  const connected = new Promise((resolve) => {
+    connectedResolve = resolve;
+  });
+
+  const parseBuffer = () => {
+    let idx;
+    while ((idx = buffer.indexOf('\n\n')) !== -1) {
+      const rawBlock = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      const lines = rawBlock.split('\n');
+      let eventId = null;
+      let event = null;
+      const dataLines = [];
+      let sawComment = false;
+      for (const line of lines) {
+        if (line.startsWith(':')) {
+          sawComment = true;
+          continue;
+        }
+        if (line.startsWith('id:')) eventId = Number(line.slice(3).trim());
+        else if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (sawComment) settleConnected();
+      if (event && dataLines.length > 0) {
+        events.push({
+          eventId,
+          event,
+          data: JSON.parse(dataLines.join('\n')),
+        });
+        const pending = waiters.splice(0, waiters.length);
+        for (const w of pending) w.check();
+      }
+    }
+  };
+
+  const opened = new Promise((resolve, reject) => {
+    req = http.request(
+      {
+        hostname: url.hostname,
+        port: url.port,
+        path: url.pathname + url.search,
+        method: 'GET',
+        headers,
+        agent: false,
+      },
+      (response) => {
+        res = response;
+        if (response.statusCode !== 200) {
+          const chunks = [];
+          response.on('data', (c) => chunks.push(c));
+          response.on('end', () => {
+            const raw = Buffer.concat(chunks).toString('utf8');
+            let body = raw;
+            try {
+              body = JSON.parse(raw);
+            } catch {
+              // keep raw body text if not JSON
+            }
+            settleConnected();
+            resolve({ status: response.statusCode, headers: response.headers, body });
+          });
+          return;
+        }
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => {
+          buffer += chunk;
+          parseBuffer();
+        });
+        response.on('end', () => settleConnected());
+        resolve({ status: response.statusCode, headers: response.headers, body: null });
+      },
+    );
+    req.on('error', (err) => {
+      settleConnected();
+      reject(err);
+    });
+    req.end();
+  });
+
+  const waitForEventCount = (targetCount, timeoutMs = 3000) => {
+    if (events.length >= targetCount) return Promise.resolve(events.slice(0, targetCount));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const idx = waiters.indexOf(entry);
+        if (idx >= 0) waiters.splice(idx, 1);
+        reject(new Error(`Timed out waiting for ${targetCount} SSE events (got ${events.length})`));
+      }, timeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+      const entry = {
+        check() {
+          if (events.length >= targetCount) {
+            clearTimeout(timer);
+            resolve(events.slice(0, targetCount));
+          } else {
+            waiters.push(entry);
+          }
+        },
+      };
+      waiters.push(entry);
+    });
+  };
+
+  const close = () => new Promise((resolve) => {
+    if (!req && !res) {
+      resolve();
+      return;
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    const fallback = setTimeout(finish, 200);
+    if (typeof fallback.unref === 'function') fallback.unref();
+    res?.once?.('close', () => { clearTimeout(fallback); finish(); });
+    req?.once?.('close', () => { clearTimeout(fallback); finish(); });
+    try { res?.destroy(); } catch { /* ignore */ }
+    try { req?.destroy(); } catch { /* ignore */ }
+  });
+
+  return { opened, connected, events, waitForEventCount, close };
+}
+
+test('auctions: create validation, cap 20, list/filter with LIKE escaping', async () => {
+  let clock = Date.UTC(2026, 5, 10, 12, 0, 0);
+  const realGemRules = createGemRules(loadGemCatalog());
+  const srv = await startTestServer({
+    now: () => clock,
+    seedStarter: false,
+    gemRules: realGemRules,
+    limiter: UNLIMITED_LIMITER,
+  });
+  try {
+    const seller = await registerPlayer(srv.baseUrl, 'LeiloeiroUm', 'auc_s1@planetdiscover.test');
+
+    // Auth required.
+    const noAuth = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', null, {
+      itemId: 'ore_iron',
+      category: 'minerals',
+      quantity: 1,
+      startingBidSob: 100,
+    });
+    assert.equal(noAuth.status, 401);
+    assert.equal(noAuth.body.code, 'invalid_session');
+
+    // Protected items rejected.
+    for (const itemId of ['eq_backpack_t1', 'eq_escudo_do_destino', 'pet_pug', 'crystal_test_01']) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+        itemId,
+        category: 'other',
+        quantity: 1,
+        startingBidSob: 100,
+      });
+      assert.equal(r.status, 422, `expected 422 for protected item ${itemId}`);
+      assert.equal(r.body.code, 'item_protected');
+    }
+
+    // Invalid durationHours rejected.
+    for (const durationHours of [0, -1, AUCTION_MIN_DURATION_HOURS - 1, AUCTION_MAX_DURATION_HOURS + 1, 1.5, 'abc']) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+        itemId: 'ore_iron',
+        category: 'minerals',
+        quantity: 1,
+        startingBidSob: 100,
+        durationHours,
+      });
+      assert.equal(r.status, 400, `expected 400 for durationHours=${String(durationHours)}`);
+      assert.equal(r.body.code, 'invalid_duration');
+    }
+
+    // Buyout below startingBidSob rejected; invalid category/status on GET rejected.
+    const badBuyout = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+      itemId: 'ore_iron',
+      category: 'minerals',
+      quantity: 1,
+      startingBidSob: 200,
+      buyoutPriceSob: 150,
+    });
+    assert.equal(badBuyout.status, 400);
+    assert.equal(badBuyout.body.code, 'invalid_price');
+
+    const badCat = await reqJson(srv.baseUrl, 'GET', '/api/market/auctions?category=ships');
+    assert.equal(badCat.status, 400);
+    assert.equal(badCat.body.code, 'invalid_category');
+
+    const badStatus = await reqJson(srv.baseUrl, 'GET', '/api/market/auctions?status=paused');
+    assert.equal(badStatus.status, 400);
+    assert.equal(badStatus.body.code, 'invalid_status');
+
+    // Create 20 active auctions (including LIKE special characters and categories), then #21 hits cap.
+    assert.equal(MARKET_MAX_ACTIVE_AUCTIONS_PER_ACCOUNT, 20);
+    const createdIds = [];
+    for (let i = 0; i < MARKET_MAX_ACTIVE_AUCTIONS_PER_ACCOUNT; i++) {
+      const itemName = i === 0
+        ? 'Lote a%b Especial'
+        : i === 1
+          ? 'Lote a_b Raro'
+          : i === 2
+            ? 'Lote axb Comum'
+            : `Item Leilao ${i}`;
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+        itemId: `ore_auc_${i}`,
+        itemName,
+        category: i % 2 === 0 ? 'minerals' : 'equipment',
+        quantity: 1 + (i % 3),
+        startingBidSob: 100 + i * 10,
+        minIncrementSob: 10,
+        buyoutPriceSob: i === 0 ? 0 : 500 + i * 10,
+        durationHours: i === 0 ? 2 : 12,
+      });
+      assert.equal(r.status, 201, `auction #${i + 1} failed: ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.auction.status, 'active');
+      assert.equal(r.body.auction.bidCount, 0);
+      assert.equal(r.body.auction.minNextBidSob, 100 + i * 10);
+      createdIds.push(r.body.auction.id);
+    }
+
+    const overCap = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+      itemId: 'ore_auc_overflow',
+      itemName: 'Excedente',
+      category: 'minerals',
+      quantity: 1,
+      startingBidSob: 100,
+      durationHours: 6,
+    });
+    assert.equal(overCap.status, 409);
+    assert.equal(overCap.body.code, 'auction_limit_reached');
+
+    // Public list/filter/LIKE escaping/pagination checks.
+    const allRes = await reqJson(srv.baseUrl, 'GET', '/api/market/auctions?category=all&status=active');
+    assert.equal(allRes.status, 200);
+    assert.equal(allRes.body.total, 20);
+    assert.equal(allRes.body.activeCount, 20);
+    assert.equal(allRes.body.auctions[0].id, createdIds[0]); // earliest endsAt first
+
+    const equipRes = await reqJson(srv.baseUrl, 'GET', '/api/market/auctions?category=equipment&limit=5&offset=0');
+    assert.equal(equipRes.status, 200);
+    assert.equal(equipRes.body.total, 10);
+    assert.equal(equipRes.body.auctions.length, 5);
+    assert.ok(equipRes.body.auctions.every((a) => a.category === 'equipment'));
+
+    const qPct = await reqJson(srv.baseUrl, 'GET', '/api/market/auctions?q=' + encodeURIComponent('a%b'));
+    assert.equal(qPct.status, 200);
+    assert.equal(qPct.body.total, 1);
+    assert.equal(qPct.body.auctions[0].id, createdIds[0]);
+
+    const qUnd = await reqJson(srv.baseUrl, 'GET', '/api/market/auctions?search=' + encodeURIComponent('a_b'));
+    assert.equal(qUnd.status, 200);
+    assert.equal(qUnd.body.total, 1);
+    assert.equal(qUnd.body.auctions[0].id, createdIds[1]);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('auctions: bidding, own_auction, bid_too_low, outbid refund, soft-close +120s, and cancel guards', async () => {
+  let clock = Date.UTC(2026, 5, 11, 12, 0, 0);
+  const srv = await startTestServer({ now: () => clock, seedStarter: false, limiter: UNLIMITED_LIMITER });
+  try {
+    const seller = await registerPlayer(srv.baseUrl, 'VendedorLeilao', 'vs_auc@planetdiscover.test');
+    const bidder1 = await registerPlayer(srv.baseUrl, 'LicitanteUm', 'b1_auc@planetdiscover.test');
+    const bidder2 = await registerPlayer(srv.baseUrl, 'LicitanteDois', 'b2_auc@planetdiscover.test');
+
+    const created = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+      itemId: 'w1m_t2_sabre_foton',
+      itemName: 'Sabre de Fótons',
+      category: 'equipment',
+      equipSlot: 'Weapon',
+      rarityTier: 2,
+      requiredLevel: 15,
+      quantity: 1,
+      startingBidSob: 200,
+      minIncrementSob: 25,
+      buyoutPriceSob: 1000,
+      durationHours: 1,
+      metaJson: { enchant: 4 },
+    });
+    assert.equal(created.status, 201);
+    const auctionId = created.body.auction.id;
+    const originalEndsAt = created.body.auction.endsAt;
+
+    // Missing auction & own_auction.
+    const missing = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions/auc_missing/bid', bidder1.token, {
+      amountSob: 250,
+    });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.code, 'auction_not_found');
+
+    const ownBid = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/bid`, seller.token, {
+      amountSob: 200,
+    });
+    assert.equal(ownBid.status, 400);
+    assert.equal(ownBid.body.code, 'own_auction');
+
+    // First bid below startingBidSob fails with bid_too_low.
+    const lowFirst = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/bid`, bidder1.token, {
+      amountSob: 199,
+    });
+    assert.equal(lowFirst.status, 400);
+    assert.equal(lowFirst.body.code, 'bid_too_low');
+    assert.equal(lowFirst.body.minNextBid, 200);
+
+    // Valid first bid by bidder1 (far from close -> no soft-close).
+    clock += 10_000;
+    const bid1 = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/bid`, bidder1.token, {
+      amountSob: 250,
+    });
+    assert.equal(bid1.status, 200);
+    assert.equal(bid1.body.auction.bidCount, 1);
+    assert.equal(bid1.body.auction.currentBidSob, 250);
+    assert.equal(bid1.body.auction.currentBidderAccountId, bidder1.accountId);
+    assert.equal(bid1.body.minNextBid, 275);
+    assert.equal(bid1.body.outbidRefundQueued, false);
+    assert.equal(bid1.body.softCloseExtended, false);
+    assert.equal(bid1.body.auction.endsAt, originalEndsAt);
+
+    // Cancel rejected once bid_count > 0.
+    const cancelWithBids = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/cancel`, seller.token);
+    assert.equal(cancelWithBids.status, 409);
+    assert.equal(cancelWithBids.body.code, 'auction_has_bids');
+
+    // Second bid below minNextBid fails.
+    const lowSecond = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/bid`, bidder2.token, {
+      amountSob: 274,
+    });
+    assert.equal(lowSecond.status, 400);
+    assert.equal(lowSecond.body.code, 'bid_too_low');
+    assert.equal(lowSecond.body.minNextBid, 275);
+
+    // Advance clock to < 120s remaining -> soft-close extends endsAt by +120_000ms and refunds bidder1 exact 250 SOB.
+    clock = originalEndsAt - (AUCTION_SOFT_CLOSE_WINDOW_MS - 30_000);
+    const bid2 = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/bid`, bidder2.token, {
+      amountSob: 300,
+    });
+    assert.equal(bid2.status, 200);
+    assert.equal(bid2.body.outbidRefundQueued, true);
+    assert.equal(bid2.body.softCloseExtended, true);
+    assert.equal(bid2.body.auction.bidCount, 2);
+    assert.equal(bid2.body.auction.currentBidSob, 300);
+    assert.equal(bid2.body.auction.endsAt, originalEndsAt + AUCTION_SOFT_CLOSE_WINDOW_MS);
+
+    // Confirm bidder1 received EXACTLY 250 SOB bid_refund (zero free SOB) and bid row is marked refunded.
+    const b1My = await reqJson(srv.baseUrl, 'GET', '/api/market/my', bidder1.token);
+    const b1Refunds = b1My.body.mailbox.filter((m) => m.kind === 'bid_refund' && m.listingId === auctionId);
+    assert.equal(b1Refunds.length, 1);
+    assert.equal(b1Refunds[0].sobAmount, 250);
+    assert.equal(b1Refunds[0].quantity, 0);
+    assert.equal(b1Refunds[0].metaJson, '{"enchant":4}');
+
+    const bidRows = srv.db.prepare('SELECT bidder_account_id, amount_sob, refunded_at FROM market_auction_bids WHERE auction_id = ? ORDER BY created_at ASC').all(auctionId);
+    assert.equal(bidRows.length, 2);
+    assert.equal(bidRows[0].bidder_account_id, bidder1.accountId);
+    assert.equal(bidRows[0].amount_sob, 250);
+    assert.ok(Number.isFinite(bidRows[0].refunded_at) && bidRows[0].refunded_at > 0);
+    assert.equal(bidRows[1].bidder_account_id, bidder2.accountId);
+    assert.equal(bidRows[1].refunded_at, null);
+
+    // Notifications emitted for outbid (bidder1) and bids (seller).
+    const b1Notifs = await reqJson(srv.baseUrl, 'GET', '/api/market/notifications', bidder1.token);
+    assert.ok(b1Notifs.body.notifications.some((n) => n.kind === 'auction_outbid' && n.payload.refundSob === 250 && n.payload.newBidSob === 300));
+    const sNotifs = await reqJson(srv.baseUrl, 'GET', '/api/market/notifications', seller.token);
+    assert.equal(sNotifs.body.notifications.filter((n) => n.kind === 'auction_bid').length, 2);
+
+    // Separate auction with bid_count === 0: non-owner denied, owner cancels cleanly and gets item_return.
+    const noBidAuc = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+      itemId: 'ore_meteor',
+      itemName: 'Fragmento Meteórico',
+      category: 'minerals',
+      quantity: 4,
+      startingBidSob: 150,
+      durationHours: 6,
+    });
+    assert.equal(noBidAuc.status, 201);
+    const noBidId = noBidAuc.body.auction.id;
+
+    const deniedCancel = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${noBidId}/cancel`, bidder1.token);
+    assert.equal(deniedCancel.status, 403);
+    assert.equal(deniedCancel.body.code, 'not_owner');
+
+    const cancelled = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${noBidId}/cancel`, seller.token);
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.body.auction.status, 'cancelled');
+    assert.equal(cancelled.body.mail.kind, 'item_return');
+    assert.equal(cancelled.body.mail.quantity, 4);
+    assert.equal(cancelled.body.mail.sobAmount, 0);
+
+    const doubleCancel = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${noBidId}/cancel`, seller.token);
+    assert.equal(doubleCancel.status, 409);
+    assert.equal(doubleCancel.body.code, 'auction_ended');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('auctions: buyout (5% fee, proceeds, overflow, previous bidder refund, sales history) and lazy expireStaleAuctions', async () => {
+  let clock = Date.UTC(2026, 5, 12, 12, 0, 0);
+  const srv = await startTestServer({ now: () => clock, seedStarter: false, limiter: UNLIMITED_LIMITER });
+  try {
+    const seller = await registerPlayer(srv.baseUrl, 'BuyoutSeller', 'bo_s@planetdiscover.test');
+    const bidder = await registerPlayer(srv.baseUrl, 'BuyoutBidder', 'bo_b@planetdiscover.test');
+    const buyer = await registerPlayer(srv.baseUrl, 'BuyoutWinner', 'bo_w@planetdiscover.test');
+
+    // Buyout-disabled auction rejects buyout.
+    const noBuyout = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+      itemId: 'ore_iron',
+      itemName: 'Minério de Ferro',
+      category: 'minerals',
+      quantity: 3,
+      startingBidSob: 100,
+      buyoutPriceSob: 0,
+      durationHours: 1,
+    });
+    assert.equal(noBuyout.status, 201);
+    const disabledRes = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${noBuyout.body.auction.id}/buyout`, buyer.token);
+    assert.equal(disabledRes.status, 400);
+    assert.equal(disabledRes.body.code, 'buyout_disabled');
+
+    // Auction with buyoutPriceSob: bidder bids 400, buyer buys out at 1000.
+    const aucBuyout = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+      itemId: 'gem_rubi_t1',
+      itemName: 'Gema Rubi',
+      category: 'gems',
+      quantity: 2,
+      startingBidSob: 300,
+      minIncrementSob: 50,
+      buyoutPriceSob: 1000,
+      durationHours: 2,
+    });
+    assert.equal(aucBuyout.status, 201);
+    const buyoutId = aucBuyout.body.auction.id;
+
+    const ownBuyout = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${buyoutId}/buyout`, seller.token);
+    assert.equal(ownBuyout.status, 400);
+    assert.equal(ownBuyout.body.code, 'own_auction');
+
+    assert.equal(
+      (await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${buyoutId}/bid`, bidder.token, { amountSob: 400 })).status,
+      200,
+    );
+
+    const buyoutRes = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${buyoutId}/buyout`, buyer.token);
+    assert.equal(buyoutRes.status, 200);
+    assert.equal(buyoutRes.body.auction.status, 'settled');
+    assert.equal(buyoutRes.body.auction.currentBidSob, 1000);
+    assert.equal(buyoutRes.body.feeSob, 50); // 5% of 1000
+    assert.equal(buyoutRes.body.sellerNetSob, 950);
+
+    // Repeating buyout fails with auction_ended.
+    const repeatBuyout = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${buyoutId}/buyout`, buyer.token);
+    assert.equal(repeatBuyout.status, 409);
+    assert.equal(repeatBuyout.body.code, 'auction_ended');
+
+    // Verify seller proceeds, buyer overflow, previous bidder refund, and sales history.
+    const sellerMail = (await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token)).body.mailbox;
+    const boProceeds = sellerMail.find((m) => m.listingId === buyoutId && m.kind === 'proceeds');
+    assert.ok(boProceeds);
+    assert.equal(boProceeds.sobAmount, 950);
+    assert.equal(boProceeds.quantity, 2);
+
+    const buyerMail = (await reqJson(srv.baseUrl, 'GET', '/api/market/my', buyer.token)).body.mailbox;
+    const boOverflow = buyerMail.find((m) => m.listingId === buyoutId && m.kind === 'purchase_overflow');
+    assert.ok(boOverflow);
+    assert.equal(boOverflow.quantity, 2);
+    assert.equal(boOverflow.sobAmount, 0);
+
+    const bidderMail = (await reqJson(srv.baseUrl, 'GET', '/api/market/my', bidder.token)).body.mailbox;
+    const boRefund = bidderMail.find((m) => m.listingId === buyoutId && m.kind === 'bid_refund');
+    assert.ok(boRefund);
+    assert.equal(boRefund.sobAmount, 400);
+
+    const boSale = srv.db.prepare('SELECT * FROM market_sales_history WHERE listing_id = ?').get(buyoutId);
+    assert.ok(boSale);
+    assert.equal(boSale.total_sob, 1000);
+    assert.equal(boSale.fee_sob, 50);
+    assert.equal(boSale.quantity, 2);
+    assert.equal(boSale.seller_account_id, seller.accountId);
+    assert.equal(boSale.buyer_account_id, buyer.accountId);
+
+    // Lazy expireStaleAuctions: one auction with bid (settled), one without bids (expired -> item_return).
+    const expWithBid = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+      itemId: 'pot_heal_t2',
+      itemName: 'Poção T2',
+      category: 'potions',
+      quantity: 5,
+      startingBidSob: 200,
+      minIncrementSob: 20,
+      buyoutPriceSob: 0,
+      durationHours: 1,
+    });
+    assert.equal(expWithBid.status, 201);
+    const expBidId = expWithBid.body.auction.id;
+    assert.equal(
+      (await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${expBidId}/bid`, bidder.token, { amountSob: 240 })).status,
+      200,
+    );
+
+    clock = Math.max(noBuyout.body.auction.endsAt, expWithBid.body.auction.endsAt);
+
+    // Trigger lazy expiration via public GET /api/market/auctions.
+    const activeAfterExp = await reqJson(srv.baseUrl, 'GET', '/api/market/auctions?status=active');
+    assert.equal(activeAfterExp.status, 200);
+    assert.equal(activeAfterExp.body.activeCount, 0);
+    assert.equal(srv.marketStore.expireStaleAuctions(clock), 0); // already processed
+
+    const noBidRow = srv.db.prepare('SELECT status FROM market_auctions WHERE id = ?').get(noBuyout.body.auction.id);
+    assert.equal(noBidRow.status, 'expired');
+    const expBidRow = srv.db.prepare('SELECT status FROM market_auctions WHERE id = ?').get(expBidId);
+    assert.equal(expBidRow.status, 'settled');
+
+    const sellerMailAfter = (await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token)).body.mailbox;
+    const retMail = sellerMailAfter.find((m) => m.listingId === noBuyout.body.auction.id && m.kind === 'item_return');
+    assert.ok(retMail);
+    assert.equal(retMail.quantity, 3);
+    assert.equal(retMail.sobAmount, 0);
+
+    const expProceeds = sellerMailAfter.find((m) => m.listingId === expBidId && m.kind === 'proceeds');
+    assert.ok(expProceeds);
+    assert.equal(expProceeds.sobAmount, 240 - computeMarketFee(240)); // 240 - 12 = 228
+
+    const bidderMailAfter = (await reqJson(srv.baseUrl, 'GET', '/api/market/my', bidder.token)).body.mailbox;
+    const wonOverflow = bidderMailAfter.find((m) => m.listingId === expBidId && m.kind === 'purchase_overflow');
+    assert.ok(wonOverflow);
+    assert.equal(wonOverflow.quantity, 5);
+
+    const expSale = srv.db.prepare('SELECT * FROM market_sales_history WHERE listing_id = ?').get(expBidId);
+    assert.ok(expSale);
+    assert.equal(expSale.total_sob, 240);
+    assert.equal(expSale.fee_sob, 12);
+
+    const postExpBid = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${expBidId}/bid`, buyer.token, { amountSob: 500 });
+    assert.equal(postExpBid.status, 409);
+    assert.equal(postExpBid.body.code, 'auction_ended');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('buy orders: escrow math, protected items, cap 20, list/filter, partial/full fill, cancel atomic CAS, lazy expiry', async () => {
+  let clock = Date.UTC(2026, 5, 13, 12, 0, 0);
+  const realGemRules = createGemRules(loadGemCatalog());
+  const srv = await startTestServer({
+    now: () => clock,
+    seedStarter: false,
+    gemRules: realGemRules,
+    limiter: UNLIMITED_LIMITER,
+  });
+  try {
+    const buyer = await registerPlayer(srv.baseUrl, 'CompradorOrdem', 'bo_buy@planetdiscover.test');
+    const seller = await registerPlayer(srv.baseUrl, 'VendedorOrdem', 'bo_sell@planetdiscover.test');
+    const other = await registerPlayer(srv.baseUrl, 'OutroOrdem', 'bo_other@planetdiscover.test');
+
+    // Auth required & protected item rejected.
+    const noAuth = await reqJson(srv.baseUrl, 'POST', '/api/market/buy-orders', null, {
+      itemId: 'ore_iron',
+      category: 'minerals',
+      quantity: 2,
+      unitOfferSob: 50,
+    });
+    assert.equal(noAuth.status, 401);
+    assert.equal(noAuth.body.code, 'invalid_session');
+
+    for (const itemId of ['eq_backpack_t2', 'eq_escudo_do_destino', 'pet_pug', 'crystal_test_01']) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/buy-orders', buyer.token, {
+        itemId,
+        category: 'other',
+        quantity: 1,
+        unitOfferSob: 100,
+      });
+      assert.equal(r.status, 422, `expected 422 for protected item ${itemId}`);
+      assert.equal(r.body.code, 'item_protected');
+    }
+
+    // Overflowing escrow rejected & invalid GET filters rejected.
+    const badEscrow = await reqJson(srv.baseUrl, 'POST', '/api/market/buy-orders', buyer.token, {
+      itemId: 'ore_iron',
+      category: 'minerals',
+      quantity: 1000,
+      unitOfferSob: 5_000_000,
+    });
+    assert.equal(badEscrow.status, 400);
+    assert.equal(badEscrow.body.code, 'invalid_price');
+
+    assert.equal((await reqJson(srv.baseUrl, 'GET', '/api/market/buy-orders?category=nope')).body.code, 'invalid_category');
+    assert.equal((await reqJson(srv.baseUrl, 'GET', '/api/market/buy-orders?status=nope')).body.code, 'invalid_status');
+
+    // Primary order for partial fill -> cancel double-refund guard.
+    const order1 = await reqJson(srv.baseUrl, 'POST', '/api/market/buy-orders', buyer.token, {
+      itemId: 'ore_crystal',
+      itemName: 'Cristal Aether',
+      category: 'minerals',
+      quantity: 10,
+      unitOfferSob: 100,
+      durationHours: 24,
+    });
+    assert.equal(order1.status, 201);
+    assert.equal(order1.body.escrowSob, 1000);
+    assert.equal(order1.body.order.escrowRemainingSob, 1000);
+    assert.equal(order1.body.order.remainingQty, 10);
+    const o1Id = order1.body.order.id;
+
+    // Own order fulfill rejected & excessive qty rejected.
+    const ownFill = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${o1Id}/fulfill`, buyer.token, { quantity: 1 });
+    assert.equal(ownFill.status, 400);
+    assert.equal(ownFill.body.code, 'own_order');
+
+    const tooMany = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${o1Id}/fulfill`, seller.token, { quantity: 11 });
+    assert.equal(tooMany.status, 400);
+    assert.equal(tooMany.body.code, 'insufficient_quantity');
+
+    // Partial fill of 4 units: gross 400, 5% fee 20, seller net 380.
+    const partial = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${o1Id}/fulfill`, seller.token, { quantity: 4 });
+    assert.equal(partial.status, 200);
+    assert.equal(partial.body.filledQty, 4);
+    assert.equal(partial.body.grossSob, 400);
+    assert.equal(partial.body.feeSob, 20);
+    assert.equal(partial.body.netSob, 380);
+    assert.equal(partial.body.order.remainingQty, 6);
+    assert.equal(partial.body.order.escrowRemainingSob, 600);
+    assert.equal(partial.body.order.status, 'active');
+
+    const sellerMail1 = (await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token)).body.mailbox;
+    const o1Proceeds = sellerMail1.find((m) => m.listingId === o1Id && m.kind === 'proceeds');
+    assert.ok(o1Proceeds);
+    assert.equal(o1Proceeds.sobAmount, 380);
+    assert.equal(o1Proceeds.quantity, 4);
+
+    const buyerMail1 = (await reqJson(srv.baseUrl, 'GET', '/api/market/my', buyer.token)).body.mailbox;
+    const o1Overflow = buyerMail1.find((m) => m.listingId === o1Id && m.kind === 'purchase_overflow');
+    assert.ok(o1Overflow);
+    assert.equal(o1Overflow.quantity, 4);
+    assert.equal(o1Overflow.sobAmount, 0);
+
+    const o1Sale = srv.db.prepare('SELECT * FROM market_sales_history WHERE listing_id = ?').get(o1Id);
+    assert.ok(o1Sale);
+    assert.equal(o1Sale.total_sob, 400);
+    assert.equal(o1Sale.fee_sob, 20);
+    assert.equal(o1Sale.quantity, 4);
+
+    // Non-owner cannot cancel.
+    const badCancel = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${o1Id}/cancel`, other.token);
+    assert.equal(badCancel.status, 403);
+    assert.equal(badCancel.body.code, 'not_owner');
+
+    // Atomic CAS cancel emits order_refund for remaining_qty * unit_offer_sob (6 * 100 = 600).
+    const cancelled = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${o1Id}/cancel`, buyer.token);
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.body.order.status, 'cancelled');
+    assert.equal(cancelled.body.refundSob, 600);
+
+    // Double-cancel returns order_closed and NEVER emits a second refund!
+    const doubleCancel = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${o1Id}/cancel`, buyer.token);
+    assert.equal(doubleCancel.status, 409);
+    assert.equal(doubleCancel.body.code, 'order_closed');
+    const refundRows = srv.db.prepare(
+      "SELECT sob_amount FROM market_mailbox WHERE listing_id = ? AND kind = 'order_refund'",
+    ).all(o1Id);
+    assert.equal(refundRows.length, 1);
+    assert.equal(refundRows[0].sob_amount, 600);
+
+    // Fulfill on closed order returns order_closed.
+    const fillClosed = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${o1Id}/fulfill`, seller.token, { quantity: 1 });
+    assert.equal(fillClosed.status, 409);
+    assert.equal(fillClosed.body.code, 'order_closed');
+
+    // Full fill transitions order to 'fulfilled'.
+    const order2 = await reqJson(srv.baseUrl, 'POST', '/api/market/buy-orders', buyer.token, {
+      itemId: 'gem_safira_t1',
+      itemName: 'Gema Safira',
+      category: 'gems',
+      quantity: 3,
+      unitOfferSob: 150,
+      durationHours: 12,
+    });
+    assert.equal(order2.status, 201);
+    assert.equal(order2.body.escrowSob, 450);
+    const fullFill = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${order2.body.order.id}/fulfill`, seller.token, { quantity: 3 });
+    assert.equal(fullFill.status, 200);
+    assert.equal(fullFill.body.order.status, 'fulfilled');
+    assert.equal(fullFill.body.order.remainingQty, 0);
+    assert.equal(fullFill.body.order.escrowRemainingSob, 0);
+    assert.equal(fullFill.body.grossSob, 450);
+    assert.equal(fullFill.body.feeSob, 22); // floor(450 * 0.05) = 22
+    assert.equal(fullFill.body.netSob, 428);
+
+    const fillFulfilled = await reqJson(srv.baseUrl, 'POST', `/api/market/buy-orders/${order2.body.order.id}/fulfill`, seller.token, { quantity: 1 });
+    assert.equal(fillFulfilled.status, 409);
+    assert.equal(fillFulfilled.body.code, 'order_closed');
+
+    // List/filter, sorting by unit_offer_sob DESC, and cap 20.
+    const expOrder = await reqJson(srv.baseUrl, 'POST', '/api/market/buy-orders', buyer.token, {
+      itemId: 'pot_heal',
+      itemName: 'Poção Vida x%y',
+      category: 'potions',
+      quantity: 5,
+      unitOfferSob: 40,
+      durationHours: 1,
+    });
+    assert.equal(expOrder.status, 201);
+    assert.equal(MARKET_MAX_ACTIVE_BUY_ORDERS_PER_ACCOUNT, 20);
+    for (let i = 1; i < MARKET_MAX_ACTIVE_BUY_ORDERS_PER_ACCOUNT; i++) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/buy-orders', buyer.token, {
+        itemId: `ore_ord_${i}`,
+        itemName: `Ordem ${i}`,
+        category: 'minerals',
+        quantity: 1,
+        unitOfferSob: 50 + i,
+        durationHours: 48,
+      });
+      assert.equal(r.status, 201);
+    }
+    const overOrderCap = await reqJson(srv.baseUrl, 'POST', '/api/market/buy-orders', buyer.token, {
+      itemId: 'ore_ord_over',
+      category: 'minerals',
+      quantity: 1,
+      unitOfferSob: 99,
+    });
+    assert.equal(overOrderCap.status, 409);
+    assert.equal(overOrderCap.body.code, 'order_limit_reached');
+
+    const activeOrders = await reqJson(srv.baseUrl, 'GET', '/api/market/buy-orders?status=active');
+    assert.equal(activeOrders.status, 200);
+    assert.equal(activeOrders.body.total, 20);
+    assert.equal(activeOrders.body.activeCount, 20);
+    for (let i = 1; i < activeOrders.body.orders.length; i++) {
+      assert.ok(activeOrders.body.orders[i - 1].unitOfferSob >= activeOrders.body.orders[i].unitOfferSob);
+    }
+    const filteredPot = await reqJson(srv.baseUrl, 'GET', '/api/market/buy-orders?category=potions&q=' + encodeURIComponent('x%y'));
+    assert.equal(filteredPot.body.total, 1);
+    assert.equal(filteredPot.body.orders[0].id, expOrder.body.order.id);
+
+    // Lazy expireStaleBuyOrders refunds remaining_qty * unit_offer_sob for expired order only.
+    clock = expOrder.body.order.expiresAt;
+    const afterExp = await reqJson(srv.baseUrl, 'GET', '/api/market/buy-orders?status=active');
+    assert.equal(afterExp.status, 200);
+    assert.equal(afterExp.body.activeCount, 19);
+    assert.equal(srv.marketStore.expireStaleBuyOrders(clock), 0);
+
+    const expRow = srv.db.prepare('SELECT status FROM market_buy_orders WHERE id = ?').get(expOrder.body.order.id);
+    assert.equal(expRow.status, 'expired');
+    const expRefund = srv.db.prepare(
+      "SELECT sob_amount FROM market_mailbox WHERE listing_id = ? AND kind = 'order_refund'",
+    ).all(expOrder.body.order.id);
+    assert.equal(expRefund.length, 1);
+    assert.equal(expRefund[0].sob_amount, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('wishlist: upsert/list/matches lowest active price, cap 50, upsert at cap, and delete', async () => {
+  let clock = Date.UTC(2026, 5, 14, 12, 0, 0);
+  const srv = await startTestServer({ now: () => clock, seedStarter: false, limiter: UNLIMITED_LIMITER });
+  try {
+    const watcher = await registerPlayer(srv.baseUrl, 'ObservadorWish', 'wish_w@planetdiscover.test');
+    const seller = await registerPlayer(srv.baseUrl, 'VendedorWish', 'wish_s@planetdiscover.test');
+
+    assert.equal((await reqJson(srv.baseUrl, 'GET', '/api/market/wishlist')).status, 401);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', null, { itemId: 'ore_iron' })).status, 401);
+    assert.equal((await reqJson(srv.baseUrl, 'DELETE', '/api/market/wishlist/ore_iron')).status, 401);
+
+    // Validation errors.
+    const badItem = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, { itemId: 'bad!item' });
+    assert.equal(badItem.status, 400);
+    assert.equal(badItem.body.code, 'invalid_item_id');
+
+    const badPrice = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, {
+      itemId: 'ore_iron',
+      targetMaxPriceSob: -5,
+    });
+    assert.equal(badPrice.status, 400);
+    assert.equal(badPrice.body.code, 'invalid_price');
+
+    // Create multiple listings for ore_iron (90 and 45) plus one for ore_crystal (200).
+    assert.equal(
+      (await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+        itemId: 'ore_iron', itemName: 'Minério de Ferro', category: 'minerals', quantity: 2, unitPriceSob: 90,
+      })).status,
+      201,
+    );
+    assert.equal(
+      (await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+        itemId: 'ore_iron', itemName: 'Minério de Ferro', category: 'minerals', quantity: 1, unitPriceSob: 45,
+      })).status,
+      201,
+    );
+    assert.equal(
+      (await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+        itemId: 'ore_crystal', itemName: 'Cristal Aether', category: 'minerals', quantity: 1, unitPriceSob: 200,
+      })).status,
+      201,
+    );
+
+    // Add ore_iron (target 60 -> matches lowest 45) and ore_crystal (target 150 -> does not match 200).
+    const w1 = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, {
+      itemId: 'ORE_IRON',
+      itemName: 'Minério Ferro',
+      targetMaxPriceSob: 60,
+    });
+    assert.equal(w1.status, 200);
+    assert.equal(w1.body.entry.itemId, 'ore_iron');
+    assert.equal(w1.body.entry.activeLowestPriceSob, 45);
+    assert.equal(w1.body.entry.activeListingCount, 2);
+    assert.equal(w1.body.entry.hasMatch, true);
+
+    const w2 = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, {
+      itemId: 'ore_crystal',
+      itemName: 'Cristal Aether',
+      targetMaxPriceSob: 150,
+    });
+    assert.equal(w2.status, 200);
+    assert.equal(w2.body.entry.activeLowestPriceSob, 200);
+    assert.equal(w2.body.entry.hasMatch, false);
+
+    // Fill wishlist up to cap 50.
+    assert.equal(MARKET_MAX_WISHLIST_ITEMS, 50);
+    for (let i = 2; i < MARKET_MAX_WISHLIST_ITEMS; i++) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, {
+        itemId: `wish_item_${i}`,
+        itemName: `Item Desejado ${i}`,
+        targetMaxPriceSob: 0,
+      });
+      assert.equal(r.status, 200, `wishlist #${i + 1} failed`);
+      assert.equal(r.body.total, i + 1);
+    }
+
+    // 51st distinct item returns 409 wishlist_full.
+    const fullRes = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, {
+      itemId: 'wish_overflow_51',
+      itemName: 'Excedente',
+      targetMaxPriceSob: 100,
+    });
+    assert.equal(fullRes.status, 409);
+    assert.equal(fullRes.body.code, 'wishlist_full');
+
+    // Upserting existing item while at cap 50 is ALLOWED and updates targetMaxPriceSob so ore_crystal now matches.
+    const upsertAtCap = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, {
+      itemId: 'ore_crystal',
+      itemName: 'Cristal Aether Atualizado',
+      targetMaxPriceSob: 250,
+    });
+    assert.equal(upsertAtCap.status, 200);
+    assert.equal(upsertAtCap.body.total, 50);
+    assert.equal(upsertAtCap.body.entry.itemName, 'Cristal Aether Atualizado');
+    assert.equal(upsertAtCap.body.entry.targetMaxPriceSob, 250);
+    assert.equal(upsertAtCap.body.entry.hasMatch, true);
+
+    const listRes = await reqJson(srv.baseUrl, 'GET', '/api/market/wishlist');
+    assert.equal(listRes.status, 401);
+    const listAuthed = await reqJson(srv.baseUrl, 'GET', '/api/market/wishlist', watcher.token);
+    assert.equal(listAuthed.status, 200);
+    assert.equal(listAuthed.body.items.length, 50);
+    assert.equal(listAuthed.body.matches.length, 2);
+    const ironMatch = listAuthed.body.matches.find((m) => m.itemId === 'ore_iron');
+    assert.equal(ironMatch.activeLowestPriceSob, 45);
+    assert.equal(ironMatch.activeListingCount, 2);
+
+    // DELETE removes entry and frees a slot; deleting again reports removed: false.
+    const delRes = await reqJson(srv.baseUrl, 'DELETE', '/api/market/wishlist/ORE_IRON', watcher.token);
+    assert.equal(delRes.status, 200);
+    assert.equal(delRes.body.removed, true);
+
+    const delAgain = await reqJson(srv.baseUrl, 'DELETE', '/api/market/wishlist/ore_iron', watcher.token);
+    assert.equal(delAgain.status, 200);
+    assert.equal(delAgain.body.removed, false);
+
+    const addAfterDel = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, {
+      itemId: 'wish_replacement',
+      itemName: 'Substituto',
+      targetMaxPriceSob: 0,
+    });
+    assert.equal(addAfterDel.status, 200);
+    assert.equal(addAfterDel.body.total, 50);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('notifications & SSE: wishlist_match, listing_sold, sinceId polling, read ids/upToId, live stream, Last-Event-ID catch-up, and 429 stream cap', async () => {
+  let clock = Date.UTC(2026, 5, 15, 12, 0, 0);
+  const srv = await startTestServer({ now: () => clock, seedStarter: false, limiter: UNLIMITED_LIMITER });
+  const openStreams = [];
+  try {
+    const seller = await registerPlayer(srv.baseUrl, 'StreamSeller', 'sse_s@planetdiscover.test');
+    const buyer = await registerPlayer(srv.baseUrl, 'StreamBuyer', 'sse_b@planetdiscover.test');
+
+    // Unauthenticated SSE & OPTIONS CORS includes Last-Event-ID.
+    const optRes = await fetch(srv.baseUrl + '/api/market/stream', { method: 'OPTIONS' });
+    assert.equal(optRes.status, 204);
+    assert.ok(String(optRes.headers.get('access-control-allow-headers') || '').includes('Last-Event-ID'));
+
+    const unauthStream = openSseClient(srv.baseUrl, '/api/market/stream');
+    openStreams.push(unauthStream);
+    const unauthOpen = await unauthStream.opened;
+    assert.equal(unauthOpen.status, 401);
+    assert.equal(unauthOpen.body.code, 'invalid_session');
+
+    // Buyer watches ore_meteor (max 200); seller also watches ore_meteor to verify no self-notification.
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', buyer.token, {
+      itemId: 'ore_meteor', itemName: 'Fragmento Meteórico', targetMaxPriceSob: 200,
+    })).status, 200);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', seller.token, {
+      itemId: 'ore_meteor', itemName: 'Fragmento Meteórico', targetMaxPriceSob: 0,
+    })).status, 200);
+
+    // Open live SSE stream for buyer (Bearer) and seller (?token= query param).
+    const buyerStream = openSseClient(srv.baseUrl, '/api/market/stream', { token: buyer.token });
+    openStreams.push(buyerStream);
+    const bOpen = await buyerStream.opened;
+    assert.equal(bOpen.status, 200);
+    assert.ok(String(bOpen.headers['content-type'] || '').includes('text/event-stream'));
+    await buyerStream.connected;
+
+    const sellerStream = openSseClient(srv.baseUrl, `/api/market/stream?token=${encodeURIComponent(seller.token)}`);
+    openStreams.push(sellerStream);
+    assert.equal((await sellerStream.opened).status, 200);
+    await sellerStream.connected;
+
+    // Listing #1 priced at 250 > buyer target 200 -> no wishlist_match.
+    const pricey = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_meteor', itemName: 'Fragmento Meteórico', category: 'minerals', quantity: 1, unitPriceSob: 250,
+    });
+    assert.equal(pricey.status, 201);
+
+    // Listing #2 priced at 150 <= 200 -> triggers live wishlist_match for buyer (and NOT for seller).
+    const matchListing = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_meteor', itemName: 'Fragmento Meteórico', category: 'minerals', quantity: 3, unitPriceSob: 150,
+    });
+    assert.equal(matchListing.status, 201);
+    const matchId = matchListing.body.listing.id;
+
+    const [ev1] = await buyerStream.waitForEventCount(1);
+    assert.equal(ev1.event, 'wishlist_match');
+    assert.ok(ev1.eventId > 0);
+    assert.equal(ev1.data.kind, 'wishlist_match');
+    assert.equal(ev1.data.payload.listingId, matchId);
+    assert.equal(ev1.data.payload.unitPriceSob, 150);
+
+    // Buying matchListing triggers live listing_sold SSE event for seller.
+    const buyRes = await reqJson(srv.baseUrl, 'POST', `/api/market/listings/${matchId}/buy`, buyer.token, { quantity: 2 });
+    assert.equal(buyRes.status, 200);
+    const [sEv1] = await sellerStream.waitForEventCount(1);
+    assert.equal(sEv1.event, 'listing_sold');
+    assert.equal(sEv1.data.payload.listingId, matchId);
+    assert.equal(sEv1.data.payload.quantity, 2);
+    assert.equal(sEv1.data.payload.totalSob, 300);
+    assert.equal(sEv1.data.payload.feeSob, 15);
+    assert.equal(sEv1.data.payload.netSob, 285);
+    assert.equal(sellerStream.events.length, 1); // seller never received own wishlist_match
+
+    // Close buyerStream, generate 2 more wishlist_match events, then verify Last-Event-ID ring buffer catch-up.
+    await buyerStream.close();
+    await new Promise((r) => setTimeout(r, 30));
+
+    const matchListing2 = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_meteor', itemName: 'Fragmento Meteórico', category: 'minerals', quantity: 1, unitPriceSob: 140,
+    });
+    assert.equal(matchListing2.status, 201);
+    const matchListing3 = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_meteor', itemName: 'Fragmento Meteórico', category: 'minerals', quantity: 1, unitPriceSob: 130,
+    });
+    assert.equal(matchListing3.status, 201);
+
+    const catchupStream = openSseClient(srv.baseUrl, '/api/market/stream', {
+      token: buyer.token,
+      lastEventId: ev1.eventId,
+    });
+    openStreams.push(catchupStream);
+    assert.equal((await catchupStream.opened).status, 200);
+    const missed = await catchupStream.waitForEventCount(2);
+    assert.equal(missed.length, 2);
+    assert.equal(missed[0].event, 'wishlist_match');
+    assert.equal(missed[0].data.payload.listingId, matchListing2.body.listing.id);
+    assert.equal(missed[1].event, 'wishlist_match');
+    assert.equal(missed[1].data.payload.listingId, matchListing3.body.listing.id);
+    assert.ok(missed[0].eventId > ev1.eventId);
+    assert.ok(missed[1].eventId > missed[0].eventId);
+
+    // Polling GET /api/market/notifications?sinceId=... and mark read via ids & upToId.
+    const allBuyerNotifs = await reqJson(srv.baseUrl, 'GET', '/api/market/notifications', buyer.token);
+    assert.equal(allBuyerNotifs.status, 200);
+    assert.equal(allBuyerNotifs.body.unreadCount, 3);
+    assert.equal(allBuyerNotifs.body.notifications.length, 3);
+    const ascIds = allBuyerNotifs.body.notifications.map((n) => n.id).sort((a, b) => a - b);
+    assert.equal(allBuyerNotifs.body.latestId, ascIds[2]);
+
+    const sinceFirst = await reqJson(srv.baseUrl, 'GET', `/api/market/notifications?sinceId=${ascIds[0]}`, buyer.token);
+    assert.equal(sinceFirst.status, 200);
+    assert.deepEqual(sinceFirst.body.notifications.map((n) => n.id), [ascIds[1], ascIds[2]]);
+
+    // Mark only middle ID read; invalid payload rejected.
+    const badRead = await reqJson(srv.baseUrl, 'POST', '/api/market/notifications/read', buyer.token, {});
+    assert.equal(badRead.status, 400);
+    assert.equal(badRead.body.code, 'invalid_payload');
+
+    const markIds = await reqJson(srv.baseUrl, 'POST', '/api/market/notifications/read', buyer.token, {
+      ids: [ascIds[1]],
+    });
+    assert.equal(markIds.status, 200);
+    assert.equal(markIds.body.updated, 1);
+    assert.equal(markIds.body.unreadCount, 2);
+
+    // Mark all upToId = latestId read -> remaining 2 updated, unreadCount 0.
+    const markUpTo = await reqJson(srv.baseUrl, 'POST', '/api/market/notifications/read', buyer.token, {
+      upToId: ascIds[2],
+    });
+    assert.equal(markUpTo.status, 200);
+    assert.equal(markUpTo.body.updated, 2);
+    assert.equal(markUpTo.body.unreadCount, 0);
+
+    // Seller notification remains untouched.
+    const sellerNotifs = await reqJson(srv.baseUrl, 'GET', '/api/market/notifications', seller.token);
+    assert.equal(sellerNotifs.body.unreadCount, 1);
+    assert.equal(sellerNotifs.body.notifications[0].kind, 'listing_sold');
+
+    // 4th concurrent SSE stream for same account returns 429 too_many_streams (catchupStream is already #1 for buyer).
+    assert.equal(MARKET_MAX_STREAMS_PER_ACCOUNT, 3);
+    const buyerStream2 = openSseClient(srv.baseUrl, '/api/market/stream', { token: buyer.token });
+    openStreams.push(buyerStream2);
+    assert.equal((await buyerStream2.opened).status, 200);
+    await buyerStream2.connected;
+
+    const buyerStream3 = openSseClient(srv.baseUrl, '/api/market/stream', { token: buyer.token });
+    openStreams.push(buyerStream3);
+    assert.equal((await buyerStream3.opened).status, 200);
+    await buyerStream3.connected;
+
+    const buyerStream4 = openSseClient(srv.baseUrl, '/api/market/stream', { token: buyer.token });
+    openStreams.push(buyerStream4);
+    const s4Open = await buyerStream4.opened;
+    assert.equal(s4Open.status, 429);
+    assert.equal(s4Open.body.code, 'too_many_streams');
+  } finally {
+    await Promise.all(openStreams.map((s) => s.close()));
     await srv.close();
   }
 });

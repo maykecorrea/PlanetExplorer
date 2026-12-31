@@ -297,7 +297,7 @@ namespace PlanetDiscover.Core.Market
 
         private static Dictionary<string, string[]> BuildTable()
         {
-            var d = new Dictionary<string, string[]>(300, StringComparer.Ordinal);
+            var d = new Dictionary<string, string[]>(384, StringComparer.Ordinal);
 
             // Titulo, cabecalho, ponto de entrada e redirecionamento
             Add(d, "market.title",
@@ -902,6 +902,196 @@ namespace PlanetDiscover.Core.Market
                 "Page {0} / {1}", "Página {0} / {1}", "Página {0} / {1}", "第 {0} / {1} 页", "Page {0} / {1}", "Seite {0} / {1}", "صفحة {0} / {1}");
             Add(d, "market.page.range_fmt",
                 "{0}-{1} of {2}", "{0}-{1} de {2}", "{0}-{1} de {2}", "第 {0}-{1} 项，共 {2} 项", "{0}-{1} sur {2}", "{0}-{1} von {2}", "{0}-{1} من {2}");
+
+            // Grafico de historico de precos (10)
+            Add(d, "market.chart.title",
+                "Price History", "Histórico de Preços", "Histórico de Preços", "价格走势", "Historique des Prix", "Preisverlauf", "سجل الأسعار");
+            Add(d, "market.chart.empty",
+                "No price history yet.", "Sem histórico de preços ainda.", "Ainda sem histórico de preços.", "暂无价格历史。", "Aucun historique de prix.", "Noch kein Preisverlauf.", "لا يوجد سجل أسعار بعد.");
+            Add(d, "market.chart.min",
+                "Min", "Mín", "Mín", "最低", "Min", "Min", "الأدنى");
+            Add(d, "market.chart.avg",
+                "Avg", "Méd", "Méd", "均价", "Moy", "Schnitt", "المتوسط");
+            Add(d, "market.chart.max",
+                "Max", "Máx", "Máx", "最高", "Max", "Max", "الأعلى");
+            Add(d, "market.chart.vol",
+                "Vol", "Vol", "Vol", "成交量", "Vol", "Vol", "الحجم");
+            Add(d, "market.chart.trend_up",
+                "Rising", "Alta", "Alta", "上涨", "Hausse", "Steigend", "صعود");
+            Add(d, "market.chart.trend_down",
+                "Falling", "Queda", "Queda", "下跌", "Baisse", "Fallend", "هبوط");
+            Add(d, "market.chart.trend_flat",
+                "Stable", "Estável", "Estável", "平稳", "Stable", "Stabil", "مستقر");
+            Add(d, "market.chart.samples",
+                "Samples", "Amostras", "Amostras", "样本", "Échantillons", "Proben", "عينات");
+
+            // Leiloes (26)
+            Add(d, "market.tab.auctions",
+                "Auctions", "Leilões", "Leilões", "拍卖", "Enchères", "Auktionen", "مزادات");
+            Add(d, "market.auction.title",
+                "Auctions", "Leilões", "Leilões", "拍卖行", "Enchères", "Auktionen", "المزادات");
+            Add(d, "market.auction.empty",
+                "No active auctions right now.", "Nenhum leilão ativo no momento.", "Sem leilões ativos de momento.", "当前暂无进行中的拍卖。", "Aucune enchère active pour le moment.", "Derzeit keine aktiven Auktionen.", "لا توجد مزادات نشطة حاليا.");
+            Add(d, "market.auction.create",
+                "Create Auction", "Criar Leilão", "Criar Leilão", "创建拍卖", "Créer une Enchère", "Auktion erstellen", "إنشاء مزاد");
+            Add(d, "market.auction.start_bid",
+                "Starting Bid", "Lance Inicial", "Licitação Inicial", "起拍价", "Mise de Départ", "Startgebot", "سعر البداية");
+            Add(d, "market.auction.min_inc",
+                "Min Increment", "Incremento Mín.", "Incremento Mín.", "最小加价", "Incrément Min.", "Mindesterhöhung", "أقل زيادة");
+            Add(d, "market.auction.buyout",
+                "Buyout Price", "Compra Imediata", "Compra Imediata", "一口价", "Achat Immédiat", "Sofortkaufpreis", "سعر الشراء الفوري");
+            Add(d, "market.auction.duration_h",
+                "Duration (h)", "Duração (h)", "Duração (h)", "时长 (小时)", "Durée (h)", "Dauer (Std.)", "المدة (س)");
+            Add(d, "market.auction.current_bid",
+                "Current Bid", "Lance Atual", "Licitação Atual", "当前出价", "Enchère Actuelle", "Aktuelles Gebot", "المزايدة الحالية");
+            Add(d, "market.auction.no_bids",
+                "No bids yet", "Sem lances", "Sem licitações", "暂无出价", "Aucune enchère", "Noch keine Gebote", "لا توجد مزايدات");
+            Add(d, "market.auction.bid_btn",
+                "Place Bid", "Dar Lance", "Licitar", "出价", "Enchérir", "Bieten", "تقديم مزايدة");
+            Add(d, "market.auction.bid_hint",
+                "Min next bid", "Lance mín. seguinte", "Licitação mín. seguinte", "最低下次出价", "Enchère min. suivante", "Nächstes Mindestgebot", "الحد الأدنى للمزايدة التالية");
+            Add(d, "market.auction.buyout_btn",
+                "Buyout", "Comprar Já", "Comprar Já", "一口价购买", "Achat Immédiat", "Sofortkauf", "شراء فوري");
+            Add(d, "market.auction.cancel_btn",
+                "Cancel", "Cancelar", "Cancelar", "取消", "Annuler", "Abbrechen", "إلغاء");
+            Add(d, "market.auction.ends_in",
+                "Ends in", "Termina em", "Termina em", "剩余时间", "Fin dans", "Endet in", "ينتهي خلال");
+            Add(d, "market.auction.ended",
+                "Ended", "Encerrado", "Terminado", "已结束", "Terminée", "Beendet", "انتهى");
+            Add(d, "market.auction.soft_close_note",
+                "Late bids (under 2m) extend the timer by 2m.", "Lances nos 2m finais estendem o leilão em 2m.", "Licitações nos 2m finais estendem o leilão em 2m.", "最后 2 分钟出价将自动延长 2 分钟。", "Les enchères des 2 dernières min ajoutent 2 min.", "Gebote in den letzten 2 Min. verlängern um 2 Min.", "المزايدة في آخر دقيقتين تمدد الوقت دقيقتين.");
+            Add(d, "market.auction.your_bid",
+                "Your Bid", "Seu Lance", "A Sua Licitação", "我的出价", "Votre Enchère", "Dein Gebot", "مزايدتك");
+            Add(d, "market.auction.outbid_refund_note",
+                "Outbid amounts refund to your market mailbox.", "Lances superados voltam ao correio do mercado.", "Licitações ultrapassadas voltam ao correio do mercado.", "被超越的出价将退回市场邮箱。", "Les enchères dépassées reviennent dans la messagerie.", "Überbotene Gebote gehen ins Marktpostfach zurück.", "تسترد المزايدات المتجاوزة إلى بريد السوق.");
+            Add(d, "market.auction.seller_fee_note",
+                "5% fee applies to seller upon settlement.", "Taxa de 5% aplicada ao vendedor no encerramento.", "Taxa de 5% aplicada ao vendedor no fecho.", "结算时向卖家收取 5% 手续费。", "Taxe de 5% appliquée au vendeur à la clôture.", "5% Gebühr für den Verkäufer bei Abschluss.", "تطبق رسوم 5% على البائع عند التسوية.");
+            Add(d, "market.auction.bid_ok",
+                "Bid placed.", "Lance registrado.", "Licitação registada.", "出价成功。", "Enchère placée.", "Gebot abgegeben.", "تم تقديم المزايدة.");
+            Add(d, "market.auction.buyout_ok",
+                "Buyout complete. Check your market mailbox.", "Compra imediata concluída. Confira o correio.", "Compra imediata concluída. Verifique o correio.", "一口价购买成功，请查收市场邮箱。", "Achat immédiat effectué. Vérifiez la messagerie.", "Sofortkauf abgeschlossen. Prüfe dein Postfach.", "تم الشراء الفوري. تحقق من بريد السوق.");
+            Add(d, "market.auction.created_ok",
+                "Auction created.", "Leilão criado.", "Leilão criado.", "拍卖已创建。", "Enchère créée.", "Auktion erstellt.", "تم إنشاء المزاد.");
+            Add(d, "market.auction.cancelled_ok",
+                "Auction cancelled. Item sent to mailbox.", "Leilão cancelado. Item enviado ao correio.", "Leilão cancelado. Item enviado para o correio.", "拍卖已取消，物品已退回邮箱。", "Enchère annulée. Objet envoyé à la messagerie.", "Auktion storniert. Item ins Postfach gesendet.", "تم إلغاء المزاد وإرسال العنصر للبريد.");
+            Add(d, "market.auction.mail_won",
+                "Auction won - item delivered.", "Leilão vencido - item entregue.", "Leilão vencido - item entregue.", "竞拍获胜 - 物品已送达。", "Enchère remportée - objet livré.", "Auktion gewonnen - Gegenstand geliefert.", "فزت بالمزاد - تم تسليم العنصر.");
+            Add(d, "market.auction.mail_refund",
+                "Outbid - bid refunded.", "Lance superado - valor devolvido.", "Licitação ultrapassada - valor devolvido.", "出价被超越 - 已退款。", "Enchère dépassée - montant remboursé.", "Überboten - Gebot erstattet.", "تم تجاوز مزايدتك - تم استرداد المبلغ.");
+
+            // Ordens de compra (16)
+            Add(d, "market.tab.orders",
+                "Buy Orders", "Ordens", "Ordens", "求购", "Ordres", "Kauforder", "طلبات شراء");
+            Add(d, "market.order.title",
+                "Buy Orders", "Ordens de Compra", "Ordens de Compra", "求购单", "Ordres d'Achat", "Kaufaufträge", "طلبات الشراء");
+            Add(d, "market.order.empty",
+                "No active buy orders right now.", "Nenhuma ordem de compra ativa.", "Sem ordens de compra ativas.", "当前暂无求购单。", "Aucun ordre d'achat actif.", "Derzeit keine aktiven Kaufaufträge.", "لا توجد طلبات شراء نشطة.");
+            Add(d, "market.order.create",
+                "Place Order", "Criar Ordem", "Criar Ordem", "发布求购", "Créer un Ordre", "Auftrag erstellen", "إنشاء طلب");
+            Add(d, "market.order.unit_offer",
+                "Unit Offer", "Oferta Unit.", "Oferta Unit.", "求购单价", "Offre Unit.", "Stückgebot", "عرض الوحدة");
+            Add(d, "market.order.qty",
+                "Quantity", "Quantidade", "Quantidade", "数量", "Quantité", "Menge", "الكمية");
+            Add(d, "market.order.escrow_total",
+                "Escrow Total", "Total em Custódia", "Total em Custódia", "托管总额", "Total Bloqué", "Treuhandbetrag", "إجمالي الضمان");
+            Add(d, "market.order.remaining",
+                "Remaining", "Restante", "Restante", "剩余", "Restant", "Offen", "المتبقي");
+            Add(d, "market.order.fulfill_btn",
+                "Fulfill", "Atender", "Atender", "供货", "Honorer", "Erfüllen", "تلبية");
+            Add(d, "market.order.fulfill_qty",
+                "Fill Qty", "Qtd. a Vender", "Qtd. a Vender", "供货数量", "Qté à Fournir", "Liefermenge", "كمية البيع");
+            Add(d, "market.order.cancel_btn",
+                "Cancel", "Cancelar", "Cancelar", "取消", "Annuler", "Abbrechen", "إلغاء");
+            Add(d, "market.order.created_ok",
+                "Buy order created. SOB held in escrow.", "Ordem criada. SOB retido em custódia.", "Ordem criada. SOB retido em custódia.", "求购已发布，SOB 已托管。", "Ordre créé. SOB bloqué en garantie.", "Kaufauftrag erstellt. SOB hinterlegt.", "تم إنشاء الطلب وحجز SOB في الضمان.");
+            Add(d, "market.order.fulfilled_ok",
+                "Buy order fulfilled.", "Ordem atendida com sucesso.", "Ordem atendida com sucesso.", "求购供货完成。", "Ordre honoré.", "Kaufauftrag erfüllt.", "تمت تلبية طلب الشراء.");
+            Add(d, "market.order.cancelled_ok",
+                "Order cancelled. Escrow refunded to mailbox.", "Ordem cancelada. Custódia devolvida ao correio.", "Ordem cancelada. Custódia devolvida ao correio.", "求购已取消，托管已退回邮箱。", "Ordre annulé. Garantie renvoyée à la messagerie.", "Auftrag storniert. Betrag ins Postfach erstattet.", "تم إلغاء الطلب واسترداد الضمان للبريد.");
+            Add(d, "market.order.mail_refund",
+                "Buy order escrow refunded.", "Custódia da ordem devolvida.", "Custódia da ordem devolvida.", "求购托管资金已退回。", "Garantie d'ordre remboursée.", "Treuhandbetrag erstattet.", "تم استرداد ضمان طلب الشراء.");
+            Add(d, "market.order.fee_note",
+                "5% fee deducted from seller proceeds.", "Taxa de 5% descontada do vendedor.", "Taxa de 5% descontada ao vendedor.", "卖家收益扣除 5% 手续费。", "Taxe de 5% déduite du gain vendeur.", "5% Gebühr vom Verkäufererlös abgezogen.", "تخصم رسوم 5% من عائد البائع.");
+
+            // Tipos de correio estendidos (3)
+            Add(d, "market.mail.kind.bid_refund",
+                "Bid Refund", "Lance Devolvido", "Licitação Devolvida", "出价退款", "Mise Remboursée", "Gebotserstattung", "استرداد مزايدة");
+            Add(d, "market.mail.kind.auction_won",
+                "Auction Won", "Leilão Vencido", "Leilão Vencido", "竞拍获胜", "Enchère Remportée", "Auktion Gewonnen", "فوز بالمزاد");
+            Add(d, "market.mail.kind.order_refund",
+                "Order Refund", "Estorno de Ordem", "Estorno de Ordem", "求购退款", "Remboursement d'Ordre", "Auftragserstattung", "استرداد طلب");
+
+            // Lista de desejos (8)
+            Add(d, "market.wish.filter_chip",
+                "Wishlist", "Desejos", "Desejos", "心愿单", "Favoris", "Wunschliste", "المفضلة");
+            Add(d, "market.wish.add",
+                "Add to Wishlist", "Adicionar aos Desejos", "Adicionar aos Desejos", "加入心愿单", "Ajouter aux Favoris", "Zur Wunschliste", "إضافة للمفضلة");
+            Add(d, "market.wish.remove",
+                "Remove from Wishlist", "Remover dos Desejos", "Remover dos Desejos", "移出心愿单", "Retirer des Favoris", "Von Wunschliste entfernen", "إزالة من المفضلة");
+            Add(d, "market.wish.added_ok",
+                "Added to wishlist.", "Adicionado aos desejos.", "Adicionado aos desejos.", "已加入心愿单。", "Ajouté aux favoris.", "Zur Wunschliste hinzugefügt.", "تمت الإضافة للمفضلة.");
+            Add(d, "market.wish.removed_ok",
+                "Removed from wishlist.", "Removido dos desejos.", "Removido dos desejos.", "已移出心愿单。", "Retiré des favoris.", "Von der Wunschliste entfernt.", "تمت الإزالة من المفضلة.");
+            Add(d, "market.wish.full",
+                "Wishlist is full (max 50).", "Lista de desejos cheia (máx. 50).", "Lista de desejos cheia (máx. 50).", "心愿单已满（最多 50 项）。", "Favoris pleins (max. 50).", "Wunschliste voll (max. 50).", "قائمة المفضلة ممتلئة (50 كحد أقصى).");
+            Add(d, "market.wish.match_badge",
+                "MATCH", "NO ALVO", "NO ALVO", "匹配", "TROUVÉ", "TREFFER", "مطابق");
+            Add(d, "market.wish.empty",
+                "Your wishlist is empty.", "Sua lista de desejos está vazia.", "A sua lista de desejos está vazia.", "您的心愿单为空。", "Votre liste de favoris est vide.", "Deine Wunschliste ist leer.", "قائمة المفضلة فارغة.");
+
+            // Notificacoes e SSE (11)
+            Add(d, "market.notif.title",
+                "Notifications", "Notificações", "Notificações", "通知", "Notifications", "Benachrichtigungen", "الإشعارات");
+            Add(d, "market.notif.empty",
+                "No notifications yet.", "Sem notificações no momento.", "Sem notificações de momento.", "暂无通知。", "Aucune notification.", "Noch keine Meldungen.", "لا توجد إشعارات بعد.");
+            Add(d, "market.notif.mark_read",
+                "Mark Read", "Marcar Lidas", "Marcar Lidas", "全部已读", "Tout Lire", "Gelesen", "تحديد كمقروء");
+            Add(d, "market.notif.live_sse",
+                "LIVE", "AO VIVO", "EM DIRETO", "实时", "EN DIRECT", "LIVE", "مباشر");
+            Add(d, "market.notif.polling",
+                "SYNC", "SYNC", "SYNC", "同步", "SYNC", "SYNC", "مزامنة");
+            Add(d, "market.notif.offline",
+                "LOCAL", "LOCAL", "LOCAL", "本地", "LOCAL", "LOKAL", "محلي");
+            Add(d, "market.notif.sale",
+                "Listing sold", "Anúncio vendido", "Anúncio vendido", "商品已售出", "Annonce vendue", "Angebot verkauft", "تم بيع الإعلان");
+            Add(d, "market.notif.bid",
+                "New auction bid", "Novo lance no leilão", "Nova licitação no leilão", "拍卖有新出价", "Nouvelle enchère", "Neues Auktionsgebot", "مزايدة جديدة");
+            Add(d, "market.notif.outbid",
+                "You were outbid", "Seu lance foi superado", "A sua licitação foi ultrapassada", "您的出价已被超越", "Enchère dépassée", "Du wurdest überboten", "تم تجاوز مزايدتك");
+            Add(d, "market.notif.order_filled",
+                "Buy order filled", "Ordem de compra atendida", "Ordem de compra atendida", "求购单已成交", "Ordre d'achat honoré", "Kaufauftrag erfüllt", "تم تنفيذ طلب الشراء");
+            Add(d, "market.notif.wish_match",
+                "Wishlist match", "Item desejado disponível", "Item desejado disponível", "心愿单商品上架", "Favori disponible", "Wunschlisten-Treffer", "توفر عنصر مفضل");
+
+            // Links no chat (2)
+            Add(d, "market.chat.open_tooltip",
+                "Click to open in Global Market", "Clique para abrir no Mercado Global", "Clique para abrir no Mercado Global", "点击在全球市场中打开", "Cliquer pour ouvrir au Marché Mondial", "Klicken für Globalen Markt", "انقر للفتح في السوق العالمية");
+            Add(d, "market.chat.opened_item",
+                "Opened item in Global Market.", "Item aberto no Mercado Global.", "Item aberto no Mercado Global.", "已在全球市场中打开物品。", "Objet ouvert au Marché Mondial.", "Item im Globalen Markt geöffnet.", "تم فتح العنصر في السوق العالمية.");
+
+            // Codigos de erro estendidos (11)
+            Add(d, "market.err.auction_not_found",
+                "Auction not found.", "Leilão não encontrado.", "Leilão não encontrado.", "未找到该拍卖。", "Enchère introuvable.", "Auktion nicht gefunden.", "لم يتم العثور على المزاد.");
+            Add(d, "market.err.auction_ended",
+                "This auction has already ended.", "Este leilão já foi encerrado.", "Este leilão já terminou.", "该拍卖已结束。", "Cette enchère est terminée.", "Diese Auktion ist beendet.", "انتهى هذا المزاد بالفعل.");
+            Add(d, "market.err.bid_too_low",
+                "Bid is below the minimum required.", "Lance abaixo do valor mínimo exigido.", "Licitação abaixo do mínimo exigido.", "出价低于最低要求。", "Enchère inférieure au minimum requis.", "Gebot liegt unter dem Minimum.", "المزايدة أقل من الحد الأدنى المطلوب.");
+            Add(d, "market.err.auction_has_bids",
+                "Cannot cancel an auction with active bids.", "Não é possível cancelar leilão com lances.", "Não é possível cancelar leilão com licitações.", "已有出价的拍卖无法取消。", "Impossible d'annuler une enchère avec des mises.", "Auktion mit Geboten nicht stornierbar.", "لا يمكن إلغاء مزاد به مزايدات.");
+            Add(d, "market.err.buyout_disabled",
+                "Buyout is not enabled for this auction.", "Compra imediata indisponível neste leilão.", "Compra imediata indisponível neste leilão.", "该拍卖未启用一口价。", "Achat immédiat désactivé pour cette enchère.", "Sofortkauf ist hier nicht aktiv.", "الشراء الفوري غير مفعل لهذا المزاد.");
+            Add(d, "market.err.order_not_found",
+                "Buy order not found.", "Ordem de compra não encontrada.", "Ordem de compra não encontrada.", "未找到该求购单。", "Ordre d'achat introuvable.", "Kaufauftrag nicht gefunden.", "لم يتم العثور على طلب الشراء.");
+            Add(d, "market.err.order_closed",
+                "This buy order is no longer active.", "Esta ordem de compra não está mais ativa.", "Esta ordem de compra já não está ativa.", "该求购单已失效。", "Cet ordre d'achat n'est plus actif.", "Dieser Kaufauftrag ist nicht mehr aktiv.", "طلب الشراء لم يعد نشطا.");
+            Add(d, "market.err.wishlist_full",
+                "Wishlist limit reached (max 50).", "Limite da lista de desejos atingido (máx. 50).", "Limite da lista de desejos atingido (máx. 50).", "已达心愿单上限（最多 50 项）。", "Limite de favoris atteinte (max. 50).", "Wunschlisten-Limit erreicht (max. 50).", "تم بلوغ حد المفضلة (50 كحد أقصى).");
+            Add(d, "market.err.too_many_streams",
+                "Too many live connections open (max 3).", "Muitas conexões ao vivo abertas (máx. 3).", "Demasiadas ligações em direto abertas (máx. 3).", "实时连接数已达上限（最多 3 个）。", "Trop de connexions actives (max. 3).", "Zu viele Live-Verbindungen (max. 3).", "اتصالات مباشرة كثيرة جدا (3 كحد أقصى).");
+            Add(d, "market.err.own_order",
+                "You cannot fulfill your own buy order.", "Você não pode atender a própria ordem.", "Não pode atender a sua própria ordem.", "不能向自己的求购单供货。", "Vous ne pouvez pas honorer votre propre ordre.", "Du kannst deinen eigenen Auftrag nicht erfüllen.", "لا يمكنك تلبية طلب الشراء الخاص بك.");
+            Add(d, "market.err.own_auction",
+                "You cannot bid on your own auction.", "Você não pode dar lance no próprio leilão.", "Não pode licitar no seu próprio leilão.", "不能对自己的拍卖出价。", "Vous ne pouvez pas enchérir sur votre propre enchère.", "Du kannst nicht auf deine eigene Auktion bieten.", "لا يمكنك المزايدة على مزادك الخاص.");
 
             return d;
         }

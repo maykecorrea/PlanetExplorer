@@ -8,6 +8,15 @@ import { CORS_HEADERS, createRateLimiter } from './account_store.mjs';
 
 export const MARKET_TAX_RATE = 0.05;
 export const MARKET_MAX_ACTIVE_LISTINGS_PER_ACCOUNT = 30;
+export const MARKET_MAX_ACTIVE_AUCTIONS_PER_ACCOUNT = 20;
+export const MARKET_MAX_ACTIVE_BUY_ORDERS_PER_ACCOUNT = 20;
+export const MARKET_MAX_WISHLIST_ITEMS = 50;
+export const MARKET_MAX_STREAMS_PER_ACCOUNT = 3;
+export const AUCTION_SOFT_CLOSE_WINDOW_MS = 120_000;
+export const AUCTION_MIN_DURATION_HOURS = 1;
+export const AUCTION_MAX_DURATION_HOURS = 168;
+export const MARKET_SSE_RING_BUFFER_SIZE = 100;
+export const MARKET_SSE_KEEPALIVE_MS = 20_000;
 export const MARKET_DEFAULT_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 export const MARKET_NON_ALL_CATEGORIES = Object.freeze([
   'equipment',
@@ -87,7 +96,12 @@ const MERCHANT_DAILY_MISSION_COUNT = 3;
 const MIN_UNIX_MS = -62135596800000;
 const MAX_UNIX_MS = 253402300799999;
 const MS_PER_DAY = 86_400_000;
+const MS_PER_HOUR = 3_600_000;
 const MAX_INT32 = 2_147_483_647;
+const VALID_AUCTION_STATUSES = new Set(['active', 'settled', 'cancelled', 'expired', 'all']);
+const VALID_ORDER_STATUSES = new Set(['active', 'fulfilled', 'cancelled', 'expired', 'all']);
+const MAX_NOTIFICATION_BATCH_IDS = 200;
+const TOKEN_RE = /^[A-Za-z0-9_\-]{20,200}$/;
 
 export const MERCHANT_RANK_THRESHOLDS = Object.freeze({
   bronze: 0,
@@ -573,6 +587,78 @@ export function ensureGlobalMarketSchema(db) {
       created_at INTEGER NOT NULL,
       PRIMARY KEY (account_id, event_kind, event_id)
     );
+
+    CREATE TABLE IF NOT EXISTS market_auctions (
+      id TEXT PRIMARY KEY,
+      seller_account_id TEXT NOT NULL,
+      seller_name TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      item_name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      quantity INTEGER NOT NULL,
+      starting_bid_sob INTEGER NOT NULL,
+      min_increment_sob INTEGER NOT NULL DEFAULT 1,
+      buyout_price_sob INTEGER NOT NULL DEFAULT 0,
+      current_bid_sob INTEGER NOT NULL DEFAULT 0,
+      current_bidder_account_id TEXT NOT NULL DEFAULT '',
+      current_bidder_name TEXT NOT NULL DEFAULT '',
+      bid_count INTEGER NOT NULL DEFAULT 0,
+      equip_slot TEXT NOT NULL DEFAULT '',
+      rarity_tier INTEGER NOT NULL DEFAULT 0,
+      required_level INTEGER NOT NULL DEFAULT 0,
+      meta_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL CHECK (status IN ('active', 'settled', 'cancelled', 'expired')),
+      ends_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS market_auction_bids (
+      id TEXT PRIMARY KEY,
+      auction_id TEXT NOT NULL REFERENCES market_auctions(id) ON DELETE CASCADE,
+      bidder_account_id TEXT NOT NULL,
+      bidder_name TEXT NOT NULL,
+      amount_sob INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      refunded_at INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS market_buy_orders (
+      id TEXT PRIMARY KEY,
+      buyer_account_id TEXT NOT NULL,
+      buyer_name TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      item_name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      quantity INTEGER NOT NULL,
+      remaining_qty INTEGER NOT NULL,
+      unit_offer_sob INTEGER NOT NULL,
+      equip_slot TEXT NOT NULL DEFAULT '',
+      rarity_tier INTEGER NOT NULL DEFAULT 0,
+      required_level INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL CHECK (status IN ('active', 'fulfilled', 'cancelled', 'expired')),
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS market_wishlist (
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      item_id TEXT NOT NULL,
+      item_name TEXT NOT NULL,
+      target_max_price_sob INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (account_id, item_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS market_notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      read_at INTEGER,
+      created_at INTEGER NOT NULL
+    );
   `);
 
   ensureEquipmentColumns(db, 'market_listings');
@@ -590,6 +676,19 @@ export function ensureGlobalMarketSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_market_sales_seller_sold_at ON market_sales_history(seller_account_id, sold_at);
     CREATE INDEX IF NOT EXISTS idx_market_sales_buyer_sold_at ON market_sales_history(buyer_account_id, sold_at);
     CREATE INDEX IF NOT EXISTS idx_market_mailbox_account_claimed ON market_mailbox(account_id, claimed_at);
+    CREATE INDEX IF NOT EXISTS idx_market_auctions_status_cat_ends ON market_auctions(status, category, ends_at);
+    CREATE INDEX IF NOT EXISTS idx_market_auctions_seller_status ON market_auctions(seller_account_id, status);
+    CREATE INDEX IF NOT EXISTS idx_market_auctions_item_status ON market_auctions(item_id, status);
+    CREATE INDEX IF NOT EXISTS idx_market_auctions_status_ends ON market_auctions(status, ends_at);
+    CREATE INDEX IF NOT EXISTS idx_market_auction_bids_auction_created ON market_auction_bids(auction_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_market_auction_bids_bidder_created ON market_auction_bids(bidder_account_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_market_buy_orders_status_cat_price ON market_buy_orders(status, category, unit_offer_sob);
+    CREATE INDEX IF NOT EXISTS idx_market_buy_orders_buyer_status ON market_buy_orders(buyer_account_id, status);
+    CREATE INDEX IF NOT EXISTS idx_market_buy_orders_item_status ON market_buy_orders(item_id, status);
+    CREATE INDEX IF NOT EXISTS idx_market_buy_orders_status_expires ON market_buy_orders(status, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_market_wishlist_item ON market_wishlist(item_id);
+    CREATE INDEX IF NOT EXISTS idx_market_notifications_account_id ON market_notifications(account_id, id);
+    CREATE INDEX IF NOT EXISTS idx_market_notifications_account_read ON market_notifications(account_id, read_at);
   `);
 }
 
@@ -793,6 +892,104 @@ function formatMailbox(row) {
     requiredLevel: Number(row.required_level || 0),
     metaJson: row.meta_json || '{}',
   };
+}
+
+function parseJsonObjectSafe(raw) {
+  if (typeof raw !== 'string' || !raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function computeMinNextBid(row) {
+  const bidCount = Number(row?.bid_count || 0);
+  if (bidCount <= 0) return Number(row?.starting_bid_sob || 0);
+  return Number(row?.current_bid_sob || 0) + Math.max(1, Number(row?.min_increment_sob || 1));
+}
+
+function formatAuction(row) {
+  if (!row) return null;
+  const bidCount = Number(row.bid_count || 0);
+  const currentBidSob = Number(row.current_bid_sob || 0);
+  const minIncrementSob = Math.max(1, Number(row.min_increment_sob || 1));
+  return {
+    id: row.id,
+    sellerAccountId: row.seller_account_id,
+    sellerName: row.seller_name,
+    itemId: row.item_id,
+    itemName: row.item_name,
+    category: row.category,
+    quantity: Number(row.quantity || 0),
+    startingBidSob: Number(row.starting_bid_sob || 0),
+    minIncrementSob,
+    buyoutPriceSob: Number(row.buyout_price_sob || 0),
+    currentBidSob,
+    currentBidderAccountId: row.current_bidder_account_id || '',
+    currentBidderName: row.current_bidder_name || '',
+    bidCount,
+    minNextBidSob: computeMinNextBid(row),
+    equipSlot: row.equip_slot || '',
+    rarityTier: Number(row.rarity_tier || 0),
+    requiredLevel: Number(row.required_level || 0),
+    metaJson: row.meta_json || '{}',
+    status: row.status,
+    endsAt: Number(row.ends_at || 0),
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+function formatBuyOrder(row) {
+  if (!row) return null;
+  const remainingQty = Number(row.remaining_qty || 0);
+  const unitOfferSob = Number(row.unit_offer_sob || 0);
+  return {
+    id: row.id,
+    buyerAccountId: row.buyer_account_id,
+    buyerName: row.buyer_name,
+    itemId: row.item_id,
+    itemName: row.item_name,
+    category: row.category,
+    quantity: Number(row.quantity || 0),
+    remainingQty,
+    unitOfferSob,
+    escrowRemainingSob: remainingQty * unitOfferSob,
+    equipSlot: row.equip_slot || '',
+    rarityTier: Number(row.rarity_tier || 0),
+    requiredLevel: Number(row.required_level || 0),
+    status: row.status,
+    expiresAt: Number(row.expires_at || 0),
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+function formatNotification(row) {
+  if (!row) return null;
+  const readAt = row.read_at === null || row.read_at === undefined ? null : Number(row.read_at);
+  const payloadJson = row.payload_json || '{}';
+  return {
+    id: Number(row.id),
+    kind: row.kind,
+    payloadJson,
+    payload: parseJsonObjectSafe(payloadJson),
+    readAt,
+    isRead: readAt !== null,
+    createdAt: Number(row.created_at || 0),
+  };
+}
+
+function formatSseFrame(ev) {
+  return `id: ${ev.eventId}\nevent: ${ev.kind}\ndata: ${JSON.stringify({
+    id: ev.id,
+    eventId: ev.eventId,
+    kind: ev.kind,
+    payload: ev.payload,
+    createdAt: ev.createdAt,
+  })}\n\n`;
 }
 
 export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarter = true, gemRules = null } = {}) {
@@ -1017,7 +1214,378 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       INSERT OR IGNORE INTO market_merchant_counted_events (account_id, event_kind, event_id, created_at)
       VALUES (?, ?, ?, ?)
     `),
+    findExpiredAuctionsBatch: db.prepare(`
+      SELECT * FROM market_auctions
+      WHERE status = 'active' AND ends_at <= ?
+      LIMIT ?
+    `),
+    markAuctionExpired: db.prepare(`
+      UPDATE market_auctions
+      SET status = 'expired', updated_at = ?
+      WHERE id = ? AND status = 'active' AND bid_count = 0
+    `),
+    settleExpiredAuction: db.prepare(`
+      UPDATE market_auctions
+      SET status = 'settled', updated_at = ?
+      WHERE id = ? AND status = 'active' AND bid_count > 0
+    `),
+    countActiveAuctionsAll: db.prepare(`
+      SELECT COUNT(*) AS cnt FROM market_auctions
+      WHERE status = 'active' AND ends_at > ?
+    `),
+    countActiveAuctionsBySeller: db.prepare(`
+      SELECT COUNT(*) AS cnt FROM market_auctions
+      WHERE seller_account_id = ? AND status = 'active' AND ends_at > ?
+    `),
+    findAuctionById: db.prepare('SELECT * FROM market_auctions WHERE id = ?'),
+    insertAuction: db.prepare(`
+      INSERT INTO market_auctions (
+        id, seller_account_id, seller_name, item_id, item_name, category,
+        quantity, starting_bid_sob, min_increment_sob, buyout_price_sob,
+        current_bid_sob, current_bidder_account_id, current_bidder_name, bid_count,
+        equip_slot, rarity_tier, required_level, meta_json,
+        status, ends_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', '', 0, ?, ?, ?, ?, 'active', ?, ?, ?)
+    `),
+    casUpdateAuctionBid: db.prepare(`
+      UPDATE market_auctions
+      SET current_bid_sob = ?,
+          current_bidder_account_id = ?,
+          current_bidder_name = ?,
+          bid_count = bid_count + 1,
+          ends_at = ?,
+          updated_at = ?
+      WHERE id = ?
+        AND status = 'active'
+        AND ends_at > ?
+        AND bid_count = ?
+        AND current_bid_sob = ?
+    `),
+    casBuyoutAuction: db.prepare(`
+      UPDATE market_auctions
+      SET status = 'settled',
+          current_bid_sob = ?,
+          current_bidder_account_id = ?,
+          current_bidder_name = ?,
+          updated_at = ?
+      WHERE id = ?
+        AND status = 'active'
+        AND ends_at > ?
+        AND bid_count = ?
+        AND current_bid_sob = ?
+    `),
+    casCancelAuction: db.prepare(`
+      UPDATE market_auctions
+      SET status = 'cancelled', updated_at = ?
+      WHERE id = ? AND status = 'active' AND bid_count = 0
+    `),
+    insertAuctionBid: db.prepare(`
+      INSERT INTO market_auction_bids (
+        id, auction_id, bidder_account_id, bidder_name, amount_sob, created_at, refunded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, NULL)
+    `),
+    markPriorBidsRefunded: db.prepare(`
+      UPDATE market_auction_bids
+      SET refunded_at = ?
+      WHERE auction_id = ? AND refunded_at IS NULL
+    `),
+    findExpiredBuyOrdersBatch: db.prepare(`
+      SELECT * FROM market_buy_orders
+      WHERE status = 'active' AND expires_at <= ?
+      LIMIT ?
+    `),
+    markBuyOrderExpired: db.prepare(`
+      UPDATE market_buy_orders
+      SET status = 'expired', updated_at = ?
+      WHERE id = ? AND status = 'active'
+    `),
+    countActiveBuyOrdersAll: db.prepare(`
+      SELECT COUNT(*) AS cnt FROM market_buy_orders
+      WHERE status = 'active' AND expires_at > ? AND remaining_qty > 0
+    `),
+    countActiveBuyOrdersByBuyer: db.prepare(`
+      SELECT COUNT(*) AS cnt FROM market_buy_orders
+      WHERE buyer_account_id = ? AND status = 'active' AND expires_at > ? AND remaining_qty > 0
+    `),
+    findBuyOrderById: db.prepare('SELECT * FROM market_buy_orders WHERE id = ?'),
+    insertBuyOrder: db.prepare(`
+      INSERT INTO market_buy_orders (
+        id, buyer_account_id, buyer_name, item_id, item_name, category,
+        quantity, remaining_qty, unit_offer_sob,
+        equip_slot, rarity_tier, required_level,
+        status, expires_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+    `),
+    casDecrementBuyOrder: db.prepare(`
+      UPDATE market_buy_orders
+      SET remaining_qty = remaining_qty - ?,
+          status = CASE WHEN remaining_qty - ? <= 0 THEN 'fulfilled' ELSE 'active' END,
+          updated_at = ?
+      WHERE id = ? AND status = 'active' AND expires_at > ? AND remaining_qty >= ?
+    `),
+    casCancelBuyOrder: db.prepare(`
+      UPDATE market_buy_orders
+      SET status = 'cancelled', updated_at = ?
+      WHERE id = ? AND status = 'active'
+    `),
+    listWishlistByAccount: db.prepare(`
+      SELECT * FROM market_wishlist
+      WHERE account_id = ?
+      ORDER BY created_at DESC, item_id ASC
+    `),
+    countWishlistByAccount: db.prepare('SELECT COUNT(*) AS cnt FROM market_wishlist WHERE account_id = ?'),
+    getWishlistEntry: db.prepare('SELECT * FROM market_wishlist WHERE account_id = ? AND item_id = ?'),
+    upsertWishlistEntry: db.prepare(`
+      INSERT INTO market_wishlist (account_id, item_id, item_name, target_max_price_sob, created_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(account_id, item_id) DO UPDATE SET
+        item_name = excluded.item_name,
+        target_max_price_sob = excluded.target_max_price_sob
+    `),
+    deleteWishlistEntry: db.prepare('DELETE FROM market_wishlist WHERE account_id = ? AND item_id = ?'),
+    findWishlistMatches: db.prepare(`
+      SELECT account_id, target_max_price_sob
+      FROM market_wishlist
+      WHERE LOWER(item_id) = LOWER(?)
+        AND (target_max_price_sob = 0 OR target_max_price_sob >= ?)
+        AND account_id <> ?
+    `),
+    itemActiveLowestAndCount: db.prepare(`
+      SELECT MIN(unit_price_sob) AS min_price, COUNT(*) AS cnt
+      FROM market_listings
+      WHERE LOWER(item_id) = LOWER(?) AND status = 'active' AND expires_at > ? AND remaining_qty > 0
+    `),
+    insertNotification: db.prepare(`
+      INSERT INTO market_notifications (account_id, kind, payload_json, read_at, created_at)
+      VALUES (?, ?, ?, NULL, ?)
+    `),
+    listNotificationsInitial: db.prepare(`
+      SELECT * FROM market_notifications
+      WHERE account_id = ?
+      ORDER BY id DESC
+      LIMIT ?
+    `),
+    listNotificationsSince: db.prepare(`
+      SELECT * FROM market_notifications
+      WHERE account_id = ? AND id > ?
+      ORDER BY id ASC
+      LIMIT ?
+    `),
+    countUnreadNotifications: db.prepare(`
+      SELECT COUNT(*) AS cnt FROM market_notifications
+      WHERE account_id = ? AND read_at IS NULL
+    `),
+    latestNotificationId: db.prepare(`
+      SELECT COALESCE(MAX(id), 0) AS latest_id FROM market_notifications
+      WHERE account_id = ?
+    `),
+    markNotificationsReadUpTo: db.prepare(`
+      UPDATE market_notifications
+      SET read_at = ?
+      WHERE account_id = ? AND read_at IS NULL AND id <= ?
+    `),
   };
+
+  let nextEventId = 0;
+  let txDepth = 0;
+  let pendingSseEvents = [];
+  const eventRingBuffer = [];
+  const subscribers = new Map();
+  let keepaliveTimer = null;
+
+  function totalSubscriberCount() {
+    let total = 0;
+    for (const set of subscribers.values()) total += set.size;
+    return total;
+  }
+
+  function stopKeepaliveIfIdle() {
+    if (totalSubscriberCount() === 0 && keepaliveTimer !== null) {
+      clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
+  }
+
+  function detachSubscriber(accountId, res) {
+    const set = subscribers.get(accountId);
+    if (!set) return;
+    set.delete(res);
+    if (set.size === 0) subscribers.delete(accountId);
+    stopKeepaliveIfIdle();
+  }
+
+  function writeSseChunk(accountId, res, chunk) {
+    if (res.writableEnded || res.destroyed) {
+      detachSubscriber(accountId, res);
+      return false;
+    }
+    try {
+      res.write(chunk);
+      return true;
+    } catch {
+      detachSubscriber(accountId, res);
+      return false;
+    }
+  }
+
+  function ensureKeepalive() {
+    if (keepaliveTimer !== null) return;
+    keepaliveTimer = setInterval(() => {
+      for (const [accId, set] of [...subscribers.entries()]) {
+        for (const res of [...set]) {
+          writeSseChunk(accId, res, ': keepalive\n\n');
+        }
+      }
+      stopKeepaliveIfIdle();
+    }, MARKET_SSE_KEEPALIVE_MS);
+    if (typeof keepaliveTimer.unref === 'function') keepaliveTimer.unref();
+  }
+
+  function flushPendingSse() {
+    if (pendingSseEvents.length === 0) return;
+    const batch = pendingSseEvents;
+    pendingSseEvents = [];
+    for (const item of batch) {
+      const eventId = ++nextEventId;
+      const ev = {
+        eventId,
+        id: item.dbId,
+        accountId: item.accountId,
+        kind: item.kind,
+        payload: item.payload,
+        createdAt: item.createdAt,
+      };
+      eventRingBuffer.push(ev);
+      if (eventRingBuffer.length > MARKET_SSE_RING_BUFFER_SIZE) {
+        eventRingBuffer.shift();
+      }
+      const set = subscribers.get(item.accountId);
+      if (!set || set.size === 0) continue;
+      const frame = formatSseFrame(ev);
+      for (const res of [...set]) {
+        writeSseChunk(item.accountId, res, frame);
+      }
+    }
+  }
+
+  function runTx(fn) {
+    const isOuter = txDepth === 0;
+    txDepth++;
+    try {
+      const result = db.transaction(fn)();
+      txDepth--;
+      if (isOuter) flushPendingSse();
+      return result;
+    } catch (err) {
+      txDepth--;
+      if (isOuter) pendingSseEvents = [];
+      throw err;
+    }
+  }
+
+  function emitNotification(accountId, kind, payloadObj, ts) {
+    if (!accountId || accountId === NPC_MARKET_SELLER_ID || !st.accountExists.get(accountId)) return null;
+    const payload = payloadObj && typeof payloadObj === 'object' ? payloadObj : {};
+    const payloadJson = JSON.stringify(payload);
+    const info = st.insertNotification.run(accountId, String(kind), payloadJson, ts);
+    const item = {
+      dbId: Number(info.lastInsertRowid),
+      accountId,
+      kind: String(kind),
+      payload,
+      createdAt: ts,
+    };
+    pendingSseEvents.push(item);
+    if (txDepth === 0) flushPendingSse();
+    return item;
+  }
+
+  function validateTradableItem(rawItemIdInput, action = 'list') {
+    const rawItemId = String(rawItemIdInput ?? '').trim();
+    if (!ITEM_ID_RE.test(rawItemId)) {
+      return {
+        ok: false,
+        response: { status: 400, body: { ok: false, code: 'invalid_item_id', error: 'Identificador de item inválido.' } },
+      };
+    }
+    const itemId = rawItemId.toLowerCase();
+
+    if (gemRules && typeof gemRules.validateItemAction === 'function') {
+      const check = gemRules.validateItemAction({ action, itemId });
+      if (!check.ok) {
+        if (check.code === 'item_protected') {
+          return {
+            ok: false,
+            response: {
+              status: 422,
+              body: {
+                ok: false,
+                code: 'item_protected',
+                reason: check.reason || 'protected',
+                itemId,
+                error: 'Este item é protegido ou histórico e não pode ser negociado no Mercado Global.',
+              },
+            },
+          };
+        }
+        return {
+          ok: false,
+          response: {
+            status: 400,
+            body: { ok: false, code: check.code || 'invalid_item_id', error: 'Não foi possível validar este item.' },
+          },
+        };
+      }
+    }
+
+    if (MARKET_BLOCKED_ITEM_IDS.has(itemId)) {
+      const isBackpack = itemId.startsWith('eq_backpack_');
+      return {
+        ok: false,
+        response: {
+          status: 422,
+          body: {
+            ok: false,
+            code: 'item_protected',
+            reason: isBackpack ? 'backpack_bound' : 'historical',
+            itemId,
+            error: isBackpack
+              ? 'Mochilas equipáveis não podem ser negociadas no Mercado Global.'
+              : 'Este item é protegido ou histórico e não pode ser negociado no Mercado Global.',
+          },
+        },
+      };
+    }
+
+    if (FALLBACK_BLOCKED_PREFIXES.some((prefix) => itemId.startsWith(prefix))) {
+      return {
+        ok: false,
+        response: {
+          status: 422,
+          body: {
+            ok: false,
+            code: 'item_protected',
+            reason: itemId.startsWith('pet_') ? 'pet' : 'historical',
+            itemId,
+            error: 'Pets, fragmentos, chaves, relíquias e cristais do destino não podem ser negociados no Mercado Global.',
+          },
+        },
+      };
+    }
+
+    return { ok: true, itemId };
+  }
+
+  function validateDurationHours(raw, defaultHours) {
+    if (raw === undefined || raw === null || raw === '') {
+      return { ok: true, value: defaultHours };
+    }
+    const hours = parseStrictInt(raw);
+    if (hours === null || hours < AUCTION_MIN_DURATION_HOURS || hours > AUCTION_MAX_DURATION_HOURS) {
+      return { ok: false, value: 0 };
+    }
+    return { ok: true, value: hours };
+  }
 
   function saveMerchantState(accountId, state, ts) {
     st.upsertMerchantProgress.run(
@@ -1349,62 +1917,9 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Dados do anúncio inválidos.' } };
     }
 
-    const rawItemId = String(payload.itemId ?? '').trim();
-    if (!ITEM_ID_RE.test(rawItemId)) {
-      return { status: 400, body: { ok: false, code: 'invalid_item_id', error: 'Identificador de item inválido.' } };
-    }
-    const itemId = rawItemId.toLowerCase();
-
-    if (gemRules && typeof gemRules.validateItemAction === 'function') {
-      const check = gemRules.validateItemAction({ action: 'list', itemId });
-      if (!check.ok) {
-        if (check.code === 'item_protected') {
-          return {
-            status: 422,
-            body: {
-              ok: false,
-              code: 'item_protected',
-              reason: check.reason || 'protected',
-              itemId,
-              error: 'Este item é protegido ou histórico e não pode ser anunciado no Mercado Global.',
-            },
-          };
-        }
-        return {
-          status: 400,
-          body: { ok: false, code: check.code || 'invalid_item_id', error: 'Não foi possível validar este item.' },
-        };
-      }
-    }
-
-    if (MARKET_BLOCKED_ITEM_IDS.has(itemId)) {
-      const isBackpack = itemId.startsWith('eq_backpack_');
-      return {
-        status: 422,
-        body: {
-          ok: false,
-          code: 'item_protected',
-          reason: isBackpack ? 'backpack_bound' : 'historical',
-          itemId,
-          error: isBackpack
-            ? 'Mochilas equipáveis não podem ser anunciadas no Mercado Global.'
-            : 'Este item é protegido ou histórico e não pode ser anunciado no Mercado Global.',
-        },
-      };
-    }
-
-    if (FALLBACK_BLOCKED_PREFIXES.some((prefix) => itemId.startsWith(prefix))) {
-      return {
-        status: 422,
-        body: {
-          ok: false,
-          code: 'item_protected',
-          reason: itemId.startsWith('pet_') ? 'pet' : 'historical',
-          itemId,
-          error: 'Pets, fragmentos, chaves, relíquias e cristais do destino não podem ser anunciados no Mercado Global.',
-        },
-      };
-    }
+    const itemCheck = validateTradableItem(payload.itemId, 'list');
+    if (!itemCheck.ok) return itemCheck.response;
+    const itemId = itemCheck.itemId;
 
     const quantity = parseStrictInt(payload.quantity);
     if (quantity === null || quantity < 1 || quantity > MAX_QUANTITY) {
@@ -1462,7 +1977,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     const sellerName = resolveAccountName(account, payload.sellerName);
     const ts = resolveNowMs(now);
 
-    const tx = db.transaction(() => {
+    return runTx(() => {
       expireStaleListings(ts);
       const activeCount = Number(st.countActiveBySeller.get(accountId, ts)?.cnt || 0);
       if (activeCount >= MARKET_MAX_ACTIVE_LISTINGS_PER_ACCOUNT) {
@@ -1498,14 +2013,29 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
         metaJson,
       );
       recordMerchantListing(accountId, id, category, ts);
+      const wishRows = st.findWishlistMatches.all(itemId, unitPriceSob, accountId);
+      for (const w of wishRows) {
+        emitNotification(
+          w.account_id,
+          'wishlist_match',
+          {
+            listingId: id,
+            itemId,
+            itemName,
+            unitPriceSob,
+            quantity,
+            sellerName,
+            targetMaxPriceSob: Number(w.target_max_price_sob || 0),
+          },
+          ts,
+        );
+      }
       const created = st.findListingById.get(id);
       return {
         status: 201,
         body: { ok: true, listing: formatListing(created) },
       };
     });
-
-    return tx();
   }
 
   function buyListing(account, listingId, { quantity = 1, deliverToMailboxOnly = false, buyerName = '' } = {}) {
@@ -1526,7 +2056,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     const toMailbox = deliverToMailboxOnly === true;
     const ts = resolveNowMs(now);
 
-    const tx = db.transaction(() => {
+    return runTx(() => {
       expireStaleListings(ts);
       const listing = st.findListingById.get(id);
       if (!listing) {
@@ -1611,6 +2141,23 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
           Number(listing.rarity_tier || 0),
           Number(listing.required_level || 0),
           listing.meta_json || '{}',
+        );
+        emitNotification(
+          listing.seller_account_id,
+          'listing_sold',
+          {
+            listingId: listing.id,
+            saleId,
+            itemId: listing.item_id,
+            itemName: listing.item_name,
+            quantity: qty,
+            unitPriceSob,
+            totalSob,
+            feeSob,
+            netSob,
+            buyerName: safeBuyerName,
+          },
+          ts,
         );
       }
 
@@ -1826,6 +2373,1509 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     return tx();
   }
 
+  function expireStaleAuctions(tsInput) {
+    const ts = tsInput === undefined ? resolveNowMs(now) : Math.floor(Number(tsInput));
+    const expired = st.findExpiredAuctionsBatch.all(ts, MAX_EXPIRE_BATCH);
+    if (expired.length === 0) return 0;
+    return runTx(() => {
+      let count = 0;
+      for (const row of expired) {
+        const bidCount = Number(row.bid_count || 0);
+        const currentBidSob = Number(row.current_bid_sob || 0);
+        const winnerId = String(row.current_bidder_account_id || '').trim();
+        const qty = Math.max(1, Number(row.quantity || 1));
+
+        if (bidCount > 0 && winnerId && currentBidSob > 0) {
+          const info = st.settleExpiredAuction.run(ts, row.id);
+          if (info.changes !== 1) continue;
+          count++;
+          const grossSob = currentBidSob;
+          const feeSob = computeMarketFee(grossSob);
+          const sellerNetSob = Math.max(0, grossSob - feeSob);
+          const unitPriceSob = Math.max(1, Math.round(grossSob / qty));
+          const saleId = newId('mks');
+
+          st.insertMailbox.run(
+            newId('mkm'),
+            winnerId,
+            'purchase_overflow',
+            row.id,
+            row.item_id,
+            row.item_name,
+            row.category,
+            0,
+            qty,
+            0,
+            'Leilão vencido — item entregue no Correio do Mercado.',
+            ts,
+            row.equip_slot || '',
+            Number(row.rarity_tier || 0),
+            Number(row.required_level || 0),
+            row.meta_json || '{}',
+          );
+
+          if (row.seller_account_id !== NPC_MARKET_SELLER_ID) {
+            const proceedsNote = feeSob > 0
+              ? `Leilão concluído (taxa de 5%: ${feeSob} SOB descontados).`
+              : 'Leilão concluído (isento de taxa).';
+            st.insertMailbox.run(
+              newId('mkm'),
+              row.seller_account_id,
+              'proceeds',
+              row.id,
+              row.item_id,
+              row.item_name,
+              row.category,
+              0,
+              qty,
+              sellerNetSob,
+              proceedsNote,
+              ts,
+              row.equip_slot || '',
+              Number(row.rarity_tier || 0),
+              Number(row.required_level || 0),
+              row.meta_json || '{}',
+            );
+          }
+
+          st.insertSale.run(
+            saleId,
+            row.id,
+            row.item_id,
+            row.item_name,
+            row.category,
+            0,
+            qty,
+            unitPriceSob,
+            grossSob,
+            feeSob,
+            row.seller_account_id,
+            row.seller_name,
+            winnerId,
+            row.current_bidder_name || 'Explorador',
+            ts,
+            row.equip_slot || '',
+            Number(row.rarity_tier || 0),
+            Number(row.required_level || 0),
+            row.meta_json || '{}',
+          );
+
+          recordMerchantPurchase(winnerId, saleId, row.category, grossSob, false, ts);
+          if (row.seller_account_id !== NPC_MARKET_SELLER_ID) {
+            recordMerchantSale(row.seller_account_id, saleId, row.category, grossSob, ts);
+            emitNotification(
+              row.seller_account_id,
+              'listing_sold',
+              {
+                auctionId: row.id,
+                saleId,
+                itemId: row.item_id,
+                itemName: row.item_name,
+                quantity: qty,
+                totalSob: grossSob,
+                feeSob,
+                netSob: sellerNetSob,
+                buyerName: row.current_bidder_name || 'Explorador',
+                via: 'auction_expiry',
+              },
+              ts,
+            );
+          }
+          emitNotification(
+            winnerId,
+            'auction_won',
+            {
+              auctionId: row.id,
+              itemId: row.item_id,
+              itemName: row.item_name,
+              quantity: qty,
+              amountSob: grossSob,
+              via: 'auction_expiry',
+            },
+            ts,
+          );
+        } else {
+          const info = st.markAuctionExpired.run(ts, row.id);
+          if (info.changes !== 1) continue;
+          count++;
+          if (row.seller_account_id !== NPC_MARKET_SELLER_ID && Number(row.quantity || 0) > 0) {
+            st.insertMailbox.run(
+              newId('mkm'),
+              row.seller_account_id,
+              'item_return',
+              row.id,
+              row.item_id,
+              row.item_name,
+              row.category,
+              0,
+              Number(row.quantity || 0),
+              0,
+              'Leilão expirado sem lances — item devolvido.',
+              ts,
+              row.equip_slot || '',
+              Number(row.rarity_tier || 0),
+              Number(row.required_level || 0),
+              row.meta_json || '{}',
+            );
+          }
+        }
+      }
+      return count;
+    });
+  }
+
+  function listAuctions({
+    category = 'all',
+    search = '',
+    status = 'active',
+    limit = 50,
+    offset = 0,
+  } = {}) {
+    const ts = resolveNowMs(now);
+    expireStaleAuctions(ts);
+
+    const rawCat = String(category ?? 'all').trim().toLowerCase() || 'all';
+    if (!MARKET_CATEGORIES.has(rawCat)) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_category', error: 'Categoria de mercado inválida.' },
+      };
+    }
+
+    const rawStatus = String(status ?? 'active').trim().toLowerCase() || 'active';
+    if (!VALID_AUCTION_STATUSES.has(rawStatus)) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_status', error: 'Status de leilão inválido.' },
+      };
+    }
+
+    const lim = Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)));
+    const off = Math.max(0, Math.floor(Number(offset) || 0));
+    const q = sanitizeText(search, 64).toLowerCase();
+
+    const where = [];
+    const params = [];
+    if (rawStatus === 'active') {
+      where.push(`status = 'active'`, 'ends_at > ?');
+      params.push(ts);
+    } else if (rawStatus !== 'all') {
+      where.push('status = ?');
+      params.push(rawStatus);
+    }
+    if (rawCat !== 'all') {
+      where.push('category = ?');
+      params.push(rawCat);
+    }
+    if (q) {
+      const like = `%${escapeLike(q)}%`;
+      where.push(`(LOWER(item_name) LIKE ? ESCAPE '\\' OR LOWER(item_id) LIKE ? ESCAPE '\\' OR LOWER(seller_name) LIKE ? ESCAPE '\\')`);
+      params.push(like, like, like);
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const orderSql = rawStatus === 'active'
+      ? 'ends_at ASC, created_at ASC, id ASC'
+      : 'updated_at DESC, id DESC';
+
+    const total = Number(db.prepare(`SELECT COUNT(*) AS cnt FROM market_auctions ${whereSql}`).get(...params)?.cnt || 0);
+    const rows = db.prepare(`SELECT * FROM market_auctions ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`).all(...params, lim, off);
+    const activeCount = Number(st.countActiveAuctionsAll.get(ts)?.cnt || 0);
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        auctions: rows.map(formatAuction),
+        total,
+        activeCount,
+      },
+    };
+  }
+
+  function createAuction(account, payload = {}) {
+    const accountId = String(account?.id ?? '').trim();
+    if (!accountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Dados do leilão inválidos.' } };
+    }
+
+    const itemCheck = validateTradableItem(payload.itemId, 'list');
+    if (!itemCheck.ok) return itemCheck.response;
+    const itemId = itemCheck.itemId;
+
+    const category = String(payload.category ?? 'other').trim().toLowerCase() || 'other';
+    if (category === 'all' || !MARKET_CATEGORIES.has(category)) {
+      return { status: 400, body: { ok: false, code: 'invalid_category', error: 'Categoria de item inválida.' } };
+    }
+
+    const quantity = parseStrictInt(payload.quantity);
+    if (quantity === null || quantity < 1 || quantity > MAX_QUANTITY) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_quantity', error: `Quantidade deve ser um inteiro entre 1 e ${MAX_QUANTITY}.` },
+      };
+    }
+
+    const startingBidSob = parseStrictInt(payload.startingBidSob);
+    if (startingBidSob === null || startingBidSob < 1 || startingBidSob > MAX_UNIT_PRICE_SOB) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_price', error: `Lance inicial deve ser um inteiro entre 1 e ${MAX_UNIT_PRICE_SOB} SOB.` },
+      };
+    }
+
+    const minIncRaw = payload.minIncrementSob;
+    const minIncrementSob = minIncRaw === undefined || minIncRaw === null || minIncRaw === ''
+      ? 1
+      : parseStrictInt(minIncRaw);
+    if (minIncrementSob === null || minIncrementSob < 1 || minIncrementSob > MAX_UNIT_PRICE_SOB) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_price', error: `Incremento mínimo deve ser um inteiro entre 1 e ${MAX_UNIT_PRICE_SOB} SOB.` },
+      };
+    }
+
+    const buyoutRaw = payload.buyoutPriceSob;
+    const buyoutPriceSob = buyoutRaw === undefined || buyoutRaw === null || buyoutRaw === ''
+      ? 0
+      : parseStrictInt(buyoutRaw);
+    if (
+      buyoutPriceSob === null
+      || buyoutPriceSob < 0
+      || buyoutPriceSob > MAX_INT32
+      || (buyoutPriceSob > 0 && buyoutPriceSob < startingBidSob)
+    ) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_price', error: 'Preço de compra imediata inválido.' },
+      };
+    }
+
+    const durationRes = validateDurationHours(payload.durationHours, 24);
+    if (!durationRes.ok) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: 'invalid_duration',
+          error: `Duração deve ser um inteiro entre ${AUCTION_MIN_DURATION_HOURS} e ${AUCTION_MAX_DURATION_HOURS} horas.`,
+        },
+      };
+    }
+
+    const rarityRes = validateOptionalBoundedInt(payload.rarityTier, 0, MAX_RARITY_TIER);
+    if (!rarityRes.ok) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_payload', error: `rarityTier deve ser um inteiro entre 0 e ${MAX_RARITY_TIER}.` },
+      };
+    }
+
+    const levelRes = validateOptionalBoundedInt(payload.requiredLevel, 0, MAX_REQUIRED_LEVEL);
+    if (!levelRes.ok) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_payload', error: `requiredLevel deve ser um inteiro entre 0 e ${MAX_REQUIRED_LEVEL}.` },
+      };
+    }
+
+    const itemName = sanitizeText(payload.itemName, 80) || itemId;
+    const equipSlot = normalizeEquipSlot(payload.equipSlot);
+    const metaJson = sanitizeMetaJson(payload.metaJson);
+    const sellerName = resolveAccountName(account, payload.sellerName);
+    const ts = resolveNowMs(now);
+    const endsAt = ts + durationRes.value * MS_PER_HOUR;
+
+    return runTx(() => {
+      expireStaleAuctions(ts);
+      const activeCount = Number(st.countActiveAuctionsBySeller.get(accountId, ts)?.cnt || 0);
+      if (activeCount >= MARKET_MAX_ACTIVE_AUCTIONS_PER_ACCOUNT) {
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: 'auction_limit_reached',
+            error: `Limite de ${MARKET_MAX_ACTIVE_AUCTIONS_PER_ACCOUNT} leilões ativos atingido.`,
+          },
+        };
+      }
+
+      const id = newId('auc');
+      st.insertAuction.run(
+        id,
+        accountId,
+        sellerName,
+        itemId,
+        itemName,
+        category,
+        quantity,
+        startingBidSob,
+        minIncrementSob,
+        buyoutPriceSob,
+        equipSlot,
+        rarityRes.value,
+        levelRes.value,
+        metaJson,
+        endsAt,
+        ts,
+        ts,
+      );
+      const created = st.findAuctionById.get(id);
+      return {
+        status: 201,
+        body: { ok: true, auction: formatAuction(created) },
+      };
+    });
+  }
+
+  function placeAuctionBid(account, auctionId, payload = {}) {
+    const bidderAccountId = String(account?.id ?? '').trim();
+    if (!bidderAccountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const id = String(auctionId ?? '').trim();
+    if (!id) {
+      return { status: 404, body: { ok: false, code: 'auction_not_found', error: 'Leilão não encontrado.' } };
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Dados do lance inválidos.' } };
+    }
+    const amountSob = parseStrictInt(payload.amountSob);
+    if (amountSob === null || amountSob < 1 || amountSob > MAX_INT32) {
+      return { status: 400, body: { ok: false, code: 'invalid_price', error: 'Valor do lance inválido.' } };
+    }
+
+    const bidderName = resolveAccountName(account, payload.bidderName);
+    const ts = resolveNowMs(now);
+
+    return runTx(() => {
+      expireStaleAuctions(ts);
+      const auction = st.findAuctionById.get(id);
+      if (!auction) {
+        return { status: 404, body: { ok: false, code: 'auction_not_found', error: 'Leilão não encontrado.' } };
+      }
+      if (auction.status !== 'active' || Number(auction.ends_at) <= ts) {
+        return { status: 409, body: { ok: false, code: 'auction_ended', error: 'Este leilão já foi encerrado.' } };
+      }
+      if (auction.seller_account_id === bidderAccountId) {
+        return { status: 400, body: { ok: false, code: 'own_auction', error: 'Você não pode dar lance no próprio leilão.' } };
+      }
+
+      const minNextBid = computeMinNextBid(auction);
+      if (amountSob < minNextBid) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            code: 'bid_too_low',
+            minNextBid,
+            error: `O lance mínimo atual é ${minNextBid} SOB.`,
+          },
+        };
+      }
+
+      const oldEndsAt = Number(auction.ends_at);
+      const remainingMs = oldEndsAt - ts;
+      const softCloseExtended = remainingMs < AUCTION_SOFT_CLOSE_WINDOW_MS;
+      const newEndsAt = softCloseExtended ? oldEndsAt + AUCTION_SOFT_CLOSE_WINDOW_MS : oldEndsAt;
+
+      const upd = st.casUpdateAuctionBid.run(
+        amountSob,
+        bidderAccountId,
+        bidderName,
+        newEndsAt,
+        ts,
+        auction.id,
+        ts,
+        Number(auction.bid_count || 0),
+        Number(auction.current_bid_sob || 0),
+      );
+      if (upd.changes !== 1) {
+        const latest = st.findAuctionById.get(auction.id);
+        if (latest && latest.status === 'active' && Number(latest.ends_at) > ts) {
+          const latestMin = computeMinNextBid(latest);
+          return {
+            status: 400,
+            body: { ok: false, code: 'bid_too_low', minNextBid: latestMin, error: `Lance superado. Mínimo atual: ${latestMin} SOB.` },
+          };
+        }
+        return { status: 409, body: { ok: false, code: 'auction_ended', error: 'Este leilão já foi encerrado.' } };
+      }
+
+      const prevBidderId = String(auction.current_bidder_account_id || '').trim();
+      const prevBidSob = Number(auction.current_bid_sob || 0);
+      st.markPriorBidsRefunded.run(ts, auction.id);
+      st.insertAuctionBid.run(newId('mab'), auction.id, bidderAccountId, bidderName, amountSob, ts);
+
+      let outbidRefundQueued = false;
+      if (prevBidderId && prevBidSob > 0) {
+        st.insertMailbox.run(
+          newId('mkm'),
+          prevBidderId,
+          'bid_refund',
+          auction.id,
+          auction.item_id,
+          auction.item_name,
+          auction.category,
+          0,
+          0,
+          prevBidSob,
+          `Lance superado no leilão (${amountSob} SOB) — reembolso integral.`,
+          ts,
+          auction.equip_slot || '',
+          Number(auction.rarity_tier || 0),
+          Number(auction.required_level || 0),
+          auction.meta_json || '{}',
+        );
+        outbidRefundQueued = true;
+        if (prevBidderId !== bidderAccountId) {
+          emitNotification(
+            prevBidderId,
+            'auction_outbid',
+            {
+              auctionId: auction.id,
+              itemId: auction.item_id,
+              itemName: auction.item_name,
+              newBidSob: amountSob,
+              refundSob: prevBidSob,
+              outbidBy: bidderName,
+            },
+            ts,
+          );
+        }
+      }
+
+      const updated = st.findAuctionById.get(auction.id);
+      emitNotification(
+        auction.seller_account_id,
+        'auction_bid',
+        {
+          auctionId: auction.id,
+          itemId: auction.item_id,
+          itemName: auction.item_name,
+          amountSob,
+          bidderName,
+          bidCount: Number(updated.bid_count || 0),
+          endsAt: Number(updated.ends_at || 0),
+        },
+        ts,
+      );
+
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          auction: formatAuction(updated),
+          minNextBid: computeMinNextBid(updated),
+          outbidRefundQueued,
+          softCloseExtended,
+        },
+      };
+    });
+  }
+
+  function buyoutAuction(account, auctionId, payload = {}) {
+    const buyerAccountId = String(account?.id ?? '').trim();
+    if (!buyerAccountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const id = String(auctionId ?? '').trim();
+    if (!id) {
+      return { status: 404, body: { ok: false, code: 'auction_not_found', error: 'Leilão não encontrado.' } };
+    }
+    const buyerName = resolveAccountName(account, payload?.buyerName);
+    const ts = resolveNowMs(now);
+
+    return runTx(() => {
+      expireStaleAuctions(ts);
+      const auction = st.findAuctionById.get(id);
+      if (!auction) {
+        return { status: 404, body: { ok: false, code: 'auction_not_found', error: 'Leilão não encontrado.' } };
+      }
+      if (auction.status !== 'active' || Number(auction.ends_at) <= ts) {
+        return { status: 409, body: { ok: false, code: 'auction_ended', error: 'Este leilão já foi encerrado.' } };
+      }
+      const grossSob = Number(auction.buyout_price_sob || 0);
+      if (grossSob <= 0) {
+        return { status: 400, body: { ok: false, code: 'buyout_disabled', error: 'Este leilão não permite compra imediata.' } };
+      }
+      if (auction.seller_account_id === buyerAccountId) {
+        return { status: 400, body: { ok: false, code: 'own_auction', error: 'Você não pode comprar o próprio leilão.' } };
+      }
+
+      const upd = st.casBuyoutAuction.run(
+        grossSob,
+        buyerAccountId,
+        buyerName,
+        ts,
+        auction.id,
+        ts,
+        Number(auction.bid_count || 0),
+        Number(auction.current_bid_sob || 0),
+      );
+      if (upd.changes !== 1) {
+        return { status: 409, body: { ok: false, code: 'auction_ended', error: 'Este leilão já foi encerrado ou alterado.' } };
+      }
+
+      const prevBidderId = String(auction.current_bidder_account_id || '').trim();
+      const prevBidSob = Number(auction.current_bid_sob || 0);
+      if (prevBidderId && prevBidSob > 0) {
+        st.markPriorBidsRefunded.run(ts, auction.id);
+        st.insertMailbox.run(
+          newId('mkm'),
+          prevBidderId,
+          'bid_refund',
+          auction.id,
+          auction.item_id,
+          auction.item_name,
+          auction.category,
+          0,
+          0,
+          prevBidSob,
+          'Leilão encerrado por compra imediata — lance reembolsado.',
+          ts,
+          auction.equip_slot || '',
+          Number(auction.rarity_tier || 0),
+          Number(auction.required_level || 0),
+          auction.meta_json || '{}',
+        );
+        if (prevBidderId !== buyerAccountId) {
+          emitNotification(
+            prevBidderId,
+            'auction_outbid',
+            {
+              auctionId: auction.id,
+              itemId: auction.item_id,
+              itemName: auction.item_name,
+              buyout: true,
+              refundSob: prevBidSob,
+              outbidBy: buyerName,
+            },
+            ts,
+          );
+        }
+      }
+
+      const qty = Math.max(1, Number(auction.quantity || 1));
+      const feeSob = computeMarketFee(grossSob);
+      const sellerNetSob = Math.max(0, grossSob - feeSob);
+      const unitPriceSob = Math.max(1, Math.round(grossSob / qty));
+      const saleId = newId('mks');
+
+      st.insertMailbox.run(
+        newId('mkm'),
+        buyerAccountId,
+        'purchase_overflow',
+        auction.id,
+        auction.item_id,
+        auction.item_name,
+        auction.category,
+        0,
+        qty,
+        0,
+        'Compra imediata do leilão — item entregue no Correio do Mercado.',
+        ts,
+        auction.equip_slot || '',
+        Number(auction.rarity_tier || 0),
+        Number(auction.required_level || 0),
+        auction.meta_json || '{}',
+      );
+
+      if (auction.seller_account_id !== NPC_MARKET_SELLER_ID) {
+        const proceedsNote = feeSob > 0
+          ? `Leilão vendido por compra imediata (taxa de 5%: ${feeSob} SOB descontados).`
+          : 'Leilão vendido por compra imediata (isento de taxa).';
+        st.insertMailbox.run(
+          newId('mkm'),
+          auction.seller_account_id,
+          'proceeds',
+          auction.id,
+          auction.item_id,
+          auction.item_name,
+          auction.category,
+          0,
+          qty,
+          sellerNetSob,
+          proceedsNote,
+          ts,
+          auction.equip_slot || '',
+          Number(auction.rarity_tier || 0),
+          Number(auction.required_level || 0),
+          auction.meta_json || '{}',
+        );
+      }
+
+      st.insertSale.run(
+        saleId,
+        auction.id,
+        auction.item_id,
+        auction.item_name,
+        auction.category,
+        0,
+        qty,
+        unitPriceSob,
+        grossSob,
+        feeSob,
+        auction.seller_account_id,
+        auction.seller_name,
+        buyerAccountId,
+        buyerName,
+        ts,
+        auction.equip_slot || '',
+        Number(auction.rarity_tier || 0),
+        Number(auction.required_level || 0),
+        auction.meta_json || '{}',
+      );
+
+      recordMerchantPurchase(buyerAccountId, saleId, auction.category, grossSob, false, ts);
+      if (auction.seller_account_id !== NPC_MARKET_SELLER_ID) {
+        recordMerchantSale(auction.seller_account_id, saleId, auction.category, grossSob, ts);
+        emitNotification(
+          auction.seller_account_id,
+          'listing_sold',
+          {
+            auctionId: auction.id,
+            saleId,
+            itemId: auction.item_id,
+            itemName: auction.item_name,
+            quantity: qty,
+            totalSob: grossSob,
+            feeSob,
+            netSob: sellerNetSob,
+            buyerName,
+            via: 'auction_buyout',
+          },
+          ts,
+        );
+      }
+      emitNotification(
+        buyerAccountId,
+        'auction_won',
+        {
+          auctionId: auction.id,
+          itemId: auction.item_id,
+          itemName: auction.item_name,
+          quantity: qty,
+          amountSob: grossSob,
+          via: 'auction_buyout',
+        },
+        ts,
+      );
+
+      const updated = st.findAuctionById.get(auction.id);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          auction: formatAuction(updated),
+          feeSob,
+          sellerNetSob,
+        },
+      };
+    });
+  }
+
+  function cancelAuction(account, auctionId) {
+    const accountId = String(account?.id ?? '').trim();
+    if (!accountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const id = String(auctionId ?? '').trim();
+    if (!id) {
+      return { status: 404, body: { ok: false, code: 'auction_not_found', error: 'Leilão não encontrado.' } };
+    }
+    const ts = resolveNowMs(now);
+
+    return runTx(() => {
+      expireStaleAuctions(ts);
+      const auction = st.findAuctionById.get(id);
+      if (!auction) {
+        return { status: 404, body: { ok: false, code: 'auction_not_found', error: 'Leilão não encontrado.' } };
+      }
+      if (auction.seller_account_id !== accountId) {
+        return { status: 403, body: { ok: false, code: 'not_owner', error: 'Você só pode cancelar seus próprios leilões.' } };
+      }
+      if (auction.status !== 'active' || Number(auction.ends_at) <= ts) {
+        return { status: 409, body: { ok: false, code: 'auction_ended', error: 'Este leilão já foi encerrado.' } };
+      }
+      if (Number(auction.bid_count || 0) > 0) {
+        return { status: 409, body: { ok: false, code: 'auction_has_bids', error: 'Não é possível cancelar um leilão com lances.' } };
+      }
+
+      const upd = st.casCancelAuction.run(ts, auction.id);
+      if (upd.changes !== 1) {
+        const latest = st.findAuctionById.get(auction.id);
+        if (latest && latest.status === 'active' && Number(latest.bid_count || 0) > 0) {
+          return { status: 409, body: { ok: false, code: 'auction_has_bids', error: 'Não é possível cancelar um leilão com lances.' } };
+        }
+        return { status: 409, body: { ok: false, code: 'auction_ended', error: 'Este leilão já foi encerrado.' } };
+      }
+
+      let mailRow = null;
+      if (Number(auction.quantity || 0) > 0) {
+        const mailId = newId('mkm');
+        st.insertMailbox.run(
+          mailId,
+          accountId,
+          'item_return',
+          auction.id,
+          auction.item_id,
+          auction.item_name,
+          auction.category,
+          0,
+          Number(auction.quantity || 0),
+          0,
+          'Leilão cancelado — item devolvido.',
+          ts,
+          auction.equip_slot || '',
+          Number(auction.rarity_tier || 0),
+          Number(auction.required_level || 0),
+          auction.meta_json || '{}',
+        );
+        mailRow = st.findMailboxById.get(mailId);
+      }
+
+      const updated = st.findAuctionById.get(auction.id);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          auction: formatAuction(updated),
+          mail: mailRow ? formatMailbox(mailRow) : null,
+        },
+      };
+    });
+  }
+
+  function expireStaleBuyOrders(tsInput) {
+    const ts = tsInput === undefined ? resolveNowMs(now) : Math.floor(Number(tsInput));
+    const expired = st.findExpiredBuyOrdersBatch.all(ts, MAX_EXPIRE_BATCH);
+    if (expired.length === 0) return 0;
+    return runTx(() => {
+      let count = 0;
+      for (const row of expired) {
+        const info = st.markBuyOrderExpired.run(ts, row.id);
+        if (info.changes !== 1) continue;
+        count++;
+        const refundSob = Number(row.remaining_qty || 0) * Number(row.unit_offer_sob || 0);
+        if (refundSob > 0 && row.buyer_account_id !== NPC_MARKET_SELLER_ID) {
+          st.insertMailbox.run(
+            newId('mkm'),
+            row.buyer_account_id,
+            'order_refund',
+            row.id,
+            row.item_id,
+            row.item_name,
+            row.category,
+            0,
+            0,
+            refundSob,
+            'Ordem de compra expirada — saldo reembolsado.',
+            ts,
+            row.equip_slot || '',
+            Number(row.rarity_tier || 0),
+            Number(row.required_level || 0),
+            '{}',
+          );
+        }
+      }
+      return count;
+    });
+  }
+
+  function listBuyOrders({
+    category = 'all',
+    search = '',
+    status = 'active',
+    limit = 50,
+    offset = 0,
+  } = {}) {
+    const ts = resolveNowMs(now);
+    expireStaleBuyOrders(ts);
+
+    const rawCat = String(category ?? 'all').trim().toLowerCase() || 'all';
+    if (!MARKET_CATEGORIES.has(rawCat)) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_category', error: 'Categoria de mercado inválida.' },
+      };
+    }
+
+    const rawStatus = String(status ?? 'active').trim().toLowerCase() || 'active';
+    if (!VALID_ORDER_STATUSES.has(rawStatus)) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_status', error: 'Status de ordem de compra inválido.' },
+      };
+    }
+
+    const lim = Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)));
+    const off = Math.max(0, Math.floor(Number(offset) || 0));
+    const q = sanitizeText(search, 64).toLowerCase();
+
+    const where = [];
+    const params = [];
+    if (rawStatus === 'active') {
+      where.push(`status = 'active'`, 'expires_at > ?', 'remaining_qty > 0');
+      params.push(ts);
+    } else if (rawStatus !== 'all') {
+      where.push('status = ?');
+      params.push(rawStatus);
+    }
+    if (rawCat !== 'all') {
+      where.push('category = ?');
+      params.push(rawCat);
+    }
+    if (q) {
+      const like = `%${escapeLike(q)}%`;
+      where.push(`(LOWER(item_name) LIKE ? ESCAPE '\\' OR LOWER(item_id) LIKE ? ESCAPE '\\' OR LOWER(buyer_name) LIKE ? ESCAPE '\\')`);
+      params.push(like, like, like);
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const orderSql = rawStatus === 'active'
+      ? 'unit_offer_sob DESC, created_at ASC, id ASC'
+      : 'updated_at DESC, id DESC';
+
+    const total = Number(db.prepare(`SELECT COUNT(*) AS cnt FROM market_buy_orders ${whereSql}`).get(...params)?.cnt || 0);
+    const rows = db.prepare(`SELECT * FROM market_buy_orders ${whereSql} ORDER BY ${orderSql} LIMIT ? OFFSET ?`).all(...params, lim, off);
+    const activeCount = Number(st.countActiveBuyOrdersAll.get(ts)?.cnt || 0);
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        orders: rows.map(formatBuyOrder),
+        total,
+        activeCount,
+      },
+    };
+  }
+
+  function createBuyOrder(account, payload = {}) {
+    const accountId = String(account?.id ?? '').trim();
+    if (!accountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Dados da ordem inválidos.' } };
+    }
+
+    const itemCheck = validateTradableItem(payload.itemId, 'list');
+    if (!itemCheck.ok) return itemCheck.response;
+    const itemId = itemCheck.itemId;
+
+    const category = String(payload.category ?? 'other').trim().toLowerCase() || 'other';
+    if (category === 'all' || !MARKET_CATEGORIES.has(category)) {
+      return { status: 400, body: { ok: false, code: 'invalid_category', error: 'Categoria de item inválida.' } };
+    }
+
+    const quantity = parseStrictInt(payload.quantity);
+    if (quantity === null || quantity < 1 || quantity > MAX_QUANTITY) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_quantity', error: `Quantidade deve ser um inteiro entre 1 e ${MAX_QUANTITY}.` },
+      };
+    }
+
+    const unitOfferSob = parseStrictInt(payload.unitOfferSob);
+    if (unitOfferSob === null || unitOfferSob < 1 || unitOfferSob > MAX_UNIT_PRICE_SOB) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_price', error: `Oferta unitária deve ser um inteiro entre 1 e ${MAX_UNIT_PRICE_SOB} SOB.` },
+      };
+    }
+
+    const escrowSob = quantity * unitOfferSob;
+    if (!Number.isSafeInteger(escrowSob) || escrowSob <= 0 || escrowSob > MAX_INT32) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_price', error: 'Valor total reservado excede o limite permitido.' },
+      };
+    }
+
+    const durationRes = validateDurationHours(payload.durationHours, 168);
+    if (!durationRes.ok) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: 'invalid_duration',
+          error: `Duração deve ser um inteiro entre ${AUCTION_MIN_DURATION_HOURS} e ${AUCTION_MAX_DURATION_HOURS} horas.`,
+        },
+      };
+    }
+
+    const rarityRes = validateOptionalBoundedInt(payload.rarityTier, 0, MAX_RARITY_TIER);
+    if (!rarityRes.ok) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_payload', error: `rarityTier deve ser um inteiro entre 0 e ${MAX_RARITY_TIER}.` },
+      };
+    }
+
+    const levelRes = validateOptionalBoundedInt(payload.requiredLevel, 0, MAX_REQUIRED_LEVEL);
+    if (!levelRes.ok) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_payload', error: `requiredLevel deve ser um inteiro entre 0 e ${MAX_REQUIRED_LEVEL}.` },
+      };
+    }
+
+    const itemName = sanitizeText(payload.itemName, 80) || itemId;
+    const equipSlot = normalizeEquipSlot(payload.equipSlot);
+    const buyerName = resolveAccountName(account, payload.buyerName);
+    const ts = resolveNowMs(now);
+    const expiresAt = ts + durationRes.value * MS_PER_HOUR;
+
+    return runTx(() => {
+      expireStaleBuyOrders(ts);
+      const activeCount = Number(st.countActiveBuyOrdersByBuyer.get(accountId, ts)?.cnt || 0);
+      if (activeCount >= MARKET_MAX_ACTIVE_BUY_ORDERS_PER_ACCOUNT) {
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: 'order_limit_reached',
+            error: `Limite de ${MARKET_MAX_ACTIVE_BUY_ORDERS_PER_ACCOUNT} ordens de compra ativas atingido.`,
+          },
+        };
+      }
+
+      const id = newId('mbo');
+      st.insertBuyOrder.run(
+        id,
+        accountId,
+        buyerName,
+        itemId,
+        itemName,
+        category,
+        quantity,
+        quantity,
+        unitOfferSob,
+        equipSlot,
+        rarityRes.value,
+        levelRes.value,
+        expiresAt,
+        ts,
+        ts,
+      );
+      const created = st.findBuyOrderById.get(id);
+      return {
+        status: 201,
+        body: { ok: true, order: formatBuyOrder(created), escrowSob },
+      };
+    });
+  }
+
+  function fulfillBuyOrder(account, orderId, payload = {}) {
+    const sellerAccountId = String(account?.id ?? '').trim();
+    if (!sellerAccountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const id = String(orderId ?? '').trim();
+    if (!id) {
+      return { status: 404, body: { ok: false, code: 'order_not_found', error: 'Ordem de compra não encontrada.' } };
+    }
+    if (payload !== null && payload !== undefined && (typeof payload !== 'object' || Array.isArray(payload))) {
+      return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Dados inválidos.' } };
+    }
+    const qtyRaw = payload?.quantity === undefined || payload?.quantity === null ? 1 : payload.quantity;
+    const qty = parseStrictInt(qtyRaw);
+    if (qty === null || qty < 1 || qty > MAX_QUANTITY) {
+      return { status: 400, body: { ok: false, code: 'invalid_quantity', error: 'Quantidade informada inválida.' } };
+    }
+
+    const sellerName = resolveAccountName(account, payload?.sellerName);
+    const ts = resolveNowMs(now);
+
+    return runTx(() => {
+      expireStaleBuyOrders(ts);
+      const order = st.findBuyOrderById.get(id);
+      if (!order) {
+        return { status: 404, body: { ok: false, code: 'order_not_found', error: 'Ordem de compra não encontrada.' } };
+      }
+      if (order.status !== 'active' || Number(order.expires_at) <= ts || Number(order.remaining_qty) <= 0) {
+        return { status: 409, body: { ok: false, code: 'order_closed', error: 'Esta ordem de compra não está mais ativa.' } };
+      }
+      if (order.buyer_account_id === sellerAccountId) {
+        return { status: 400, body: { ok: false, code: 'own_order', error: 'Você não pode atender a própria ordem de compra.' } };
+      }
+
+      const itemCheck = validateTradableItem(order.item_id, 'list');
+      if (!itemCheck.ok) return itemCheck.response;
+
+      if (qty > Number(order.remaining_qty)) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            code: 'insufficient_quantity',
+            remainingQty: Number(order.remaining_qty),
+            error: `Quantidade excede o restante da ordem (${order.remaining_qty}).`,
+          },
+        };
+      }
+
+      const upd = st.casDecrementBuyOrder.run(qty, qty, ts, order.id, ts, qty);
+      if (upd.changes !== 1) {
+        return { status: 409, body: { ok: false, code: 'order_closed', error: 'Esta ordem de compra foi alterada ou encerrada.' } };
+      }
+
+      const grossSob = qty * Number(order.unit_offer_sob);
+      const feeSob = computeMarketFee(grossSob);
+      const netSob = Math.max(0, grossSob - feeSob);
+      const saleId = newId('mks');
+
+      const proceedsNote = feeSob > 0
+        ? `Ordem de compra atendida (taxa de 5%: ${feeSob} SOB descontados).`
+        : 'Ordem de compra atendida (isento de taxa).';
+      st.insertMailbox.run(
+        newId('mkm'),
+        sellerAccountId,
+        'proceeds',
+        order.id,
+        order.item_id,
+        order.item_name,
+        order.category,
+        0,
+        qty,
+        netSob,
+        proceedsNote,
+        ts,
+        order.equip_slot || '',
+        Number(order.rarity_tier || 0),
+        Number(order.required_level || 0),
+        '{}',
+      );
+
+      st.insertMailbox.run(
+        newId('mkm'),
+        order.buyer_account_id,
+        'purchase_overflow',
+        order.id,
+        order.item_id,
+        order.item_name,
+        order.category,
+        0,
+        qty,
+        0,
+        'Ordem de compra atendida — item entregue no Correio do Mercado.',
+        ts,
+        order.equip_slot || '',
+        Number(order.rarity_tier || 0),
+        Number(order.required_level || 0),
+        '{}',
+      );
+
+      st.insertSale.run(
+        saleId,
+        order.id,
+        order.item_id,
+        order.item_name,
+        order.category,
+        0,
+        qty,
+        Number(order.unit_offer_sob),
+        grossSob,
+        feeSob,
+        sellerAccountId,
+        sellerName,
+        order.buyer_account_id,
+        order.buyer_name,
+        ts,
+        order.equip_slot || '',
+        Number(order.rarity_tier || 0),
+        Number(order.required_level || 0),
+        '{}',
+      );
+
+      recordMerchantPurchase(order.buyer_account_id, saleId, order.category, grossSob, false, ts);
+      recordMerchantSale(sellerAccountId, saleId, order.category, grossSob, ts);
+
+      const updated = st.findBuyOrderById.get(order.id);
+      emitNotification(
+        order.buyer_account_id,
+        'order_filled',
+        {
+          orderId: order.id,
+          saleId,
+          itemId: order.item_id,
+          itemName: order.item_name,
+          filledQty: qty,
+          remainingQty: Number(updated.remaining_qty || 0),
+          grossSob,
+          sellerName,
+        },
+        ts,
+      );
+      emitNotification(
+        sellerAccountId,
+        'listing_sold',
+        {
+          orderId: order.id,
+          saleId,
+          itemId: order.item_id,
+          itemName: order.item_name,
+          quantity: qty,
+          totalSob: grossSob,
+          feeSob,
+          netSob,
+          buyerName: order.buyer_name,
+          via: 'buy_order',
+        },
+        ts,
+      );
+
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          order: formatBuyOrder(updated),
+          filledQty: qty,
+          grossSob,
+          feeSob,
+          netSob,
+        },
+      };
+    });
+  }
+
+  function cancelBuyOrder(account, orderId) {
+    const accountId = String(account?.id ?? '').trim();
+    if (!accountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const id = String(orderId ?? '').trim();
+    if (!id) {
+      return { status: 404, body: { ok: false, code: 'order_not_found', error: 'Ordem de compra não encontrada.' } };
+    }
+    const ts = resolveNowMs(now);
+
+    return runTx(() => {
+      expireStaleBuyOrders(ts);
+      const order = st.findBuyOrderById.get(id);
+      if (!order) {
+        return { status: 404, body: { ok: false, code: 'order_not_found', error: 'Ordem de compra não encontrada.' } };
+      }
+      if (order.buyer_account_id !== accountId) {
+        return { status: 403, body: { ok: false, code: 'not_owner', error: 'Você só pode cancelar suas próprias ordens de compra.' } };
+      }
+      if (order.status !== 'active') {
+        return { status: 409, body: { ok: false, code: 'order_closed', error: 'Esta ordem de compra não está mais ativa.' } };
+      }
+
+      const upd = st.casCancelBuyOrder.run(ts, order.id);
+      if (upd.changes !== 1) {
+        return { status: 409, body: { ok: false, code: 'order_closed', error: 'Esta ordem de compra não está mais ativa.' } };
+      }
+
+      const refundSob = Number(order.remaining_qty || 0) * Number(order.unit_offer_sob || 0);
+      if (refundSob > 0) {
+        st.insertMailbox.run(
+          newId('mkm'),
+          accountId,
+          'order_refund',
+          order.id,
+          order.item_id,
+          order.item_name,
+          order.category,
+          0,
+          0,
+          refundSob,
+          'Ordem de compra cancelada — saldo reembolsado.',
+          ts,
+          order.equip_slot || '',
+          Number(order.rarity_tier || 0),
+          Number(order.required_level || 0),
+          '{}',
+        );
+      }
+
+      const updated = st.findBuyOrderById.get(order.id);
+      return {
+        status: 200,
+        body: { ok: true, order: formatBuyOrder(updated), refundSob },
+      };
+    });
+  }
+
+  function getWishlist(accountId) {
+    const id = String(accountId ?? '').trim();
+    if (!id) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const ts = resolveNowMs(now);
+    expireStaleListings(ts);
+
+    const rows = st.listWishlistByAccount.all(id);
+    const items = [];
+    const matches = [];
+    for (const row of rows) {
+      const lowest = st.itemActiveLowestAndCount.get(row.item_id, ts);
+      const activeLowestPriceSob = lowest?.min_price === null || lowest?.min_price === undefined
+        ? 0
+        : Number(lowest.min_price);
+      const activeListingCount = Number(lowest?.cnt || 0);
+      const targetMaxPriceSob = Number(row.target_max_price_sob || 0);
+      const hasMatch = activeLowestPriceSob > 0 && (targetMaxPriceSob === 0 || activeLowestPriceSob <= targetMaxPriceSob);
+      const formatted = {
+        itemId: row.item_id,
+        itemName: row.item_name,
+        targetMaxPriceSob,
+        createdAt: Number(row.created_at || 0),
+        activeLowestPriceSob,
+        activeListingCount,
+        hasMatch,
+      };
+      items.push(formatted);
+      if (hasMatch) {
+        matches.push({
+          itemId: row.item_id,
+          itemName: row.item_name,
+          targetMaxPriceSob,
+          activeLowestPriceSob,
+          activeListingCount,
+        });
+      }
+    }
+
+    return { status: 200, body: { ok: true, items, matches } };
+  }
+
+  function upsertWishlist(account, payload = {}) {
+    const accountId = String(account?.id ?? '').trim();
+    if (!accountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Dados da lista de desejos inválidos.' } };
+    }
+    const rawItemId = String(payload.itemId ?? '').trim();
+    if (!ITEM_ID_RE.test(rawItemId)) {
+      return { status: 400, body: { ok: false, code: 'invalid_item_id', error: 'Identificador de item inválido.' } };
+    }
+    const itemId = rawItemId.toLowerCase();
+    const targetRes = validateOptionalBoundedInt(payload.targetMaxPriceSob, 0, MAX_UNIT_PRICE_SOB);
+    if (!targetRes.ok) {
+      return { status: 400, body: { ok: false, code: 'invalid_price', error: 'Preço máximo desejado inválido.' } };
+    }
+    const itemName = sanitizeText(payload.itemName, 80) || itemId;
+    const ts = resolveNowMs(now);
+
+    return runTx(() => {
+      const existing = st.getWishlistEntry.get(accountId, itemId);
+      if (!existing) {
+        const currentCount = Number(st.countWishlistByAccount.get(accountId)?.cnt || 0);
+        if (currentCount >= MARKET_MAX_WISHLIST_ITEMS) {
+          return {
+            status: 409,
+            body: {
+              ok: false,
+              code: 'wishlist_full',
+              error: `Limite de ${MARKET_MAX_WISHLIST_ITEMS} itens na lista de desejos atingido.`,
+            },
+          };
+        }
+      }
+      st.upsertWishlistEntry.run(accountId, itemId, itemName, targetRes.value, ts);
+      const saved = st.getWishlistEntry.get(accountId, itemId);
+      const total = Number(st.countWishlistByAccount.get(accountId)?.cnt || 0);
+      const lowest = st.itemActiveLowestAndCount.get(itemId, ts);
+      const activeLowestPriceSob = lowest?.min_price === null || lowest?.min_price === undefined
+        ? 0
+        : Number(lowest.min_price);
+      const targetMaxPriceSob = Number(saved.target_max_price_sob || 0);
+      const hasMatch = activeLowestPriceSob > 0 && (targetMaxPriceSob === 0 || activeLowestPriceSob <= targetMaxPriceSob);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          entry: {
+            itemId: saved.item_id,
+            itemName: saved.item_name,
+            targetMaxPriceSob,
+            createdAt: Number(saved.created_at || 0),
+            activeLowestPriceSob,
+            activeListingCount: Number(lowest?.cnt || 0),
+            hasMatch,
+          },
+          total,
+        },
+      };
+    });
+  }
+
+  function removeWishlist(account, rawItemIdInput) {
+    const accountId = String(account?.id ?? '').trim();
+    if (!accountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const rawItemId = String(rawItemIdInput ?? '').trim();
+    if (!ITEM_ID_RE.test(rawItemId)) {
+      return { status: 400, body: { ok: false, code: 'invalid_item_id', error: 'Identificador de item inválido.' } };
+    }
+    const itemId = rawItemId.toLowerCase();
+    const info = st.deleteWishlistEntry.run(accountId, itemId);
+    return { status: 200, body: { ok: true, removed: info.changes > 0 } };
+  }
+
+  function getNotifications(accountId, { sinceId = 0, limit = 30 } = {}) {
+    const id = String(accountId ?? '').trim();
+    if (!id) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const parsedSince = sinceId === '' || sinceId === null || sinceId === undefined ? 0 : parseStrictInt(sinceId);
+    const safeSince = parsedSince !== null && parsedSince > 0 ? parsedSince : 0;
+    const lim = Math.max(1, Math.min(100, Math.floor(Number(limit) || 30)));
+
+    const rows = safeSince > 0
+      ? st.listNotificationsSince.all(id, safeSince, lim)
+      : st.listNotificationsInitial.all(id, lim);
+    const unreadCount = Number(st.countUnreadNotifications.get(id)?.cnt || 0);
+    const latestId = Number(st.latestNotificationId.get(id)?.latest_id || 0);
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        notifications: rows.map(formatNotification),
+        unreadCount,
+        latestId,
+      },
+    };
+  }
+
+  function markNotificationsRead(account, payload = {}) {
+    const accountId = String(account?.id ?? '').trim();
+    if (!accountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Dados inválidos.' } };
+    }
+    const ts = resolveNowMs(now);
+
+    if (Array.isArray(payload.ids)) {
+      if (payload.ids.length > MAX_NOTIFICATION_BATCH_IDS) {
+        return { status: 400, body: { ok: false, code: 'invalid_payload', error: `Máximo de ${MAX_NOTIFICATION_BATCH_IDS} IDs por vez.` } };
+      }
+      const cleanIds = [];
+      for (const rawId of payload.ids) {
+        const parsed = parseStrictInt(rawId);
+        if (parsed === null || parsed < 1) {
+          return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'IDs de notificação inválidos.' } };
+        }
+        cleanIds.push(parsed);
+      }
+      let updated = 0;
+      if (cleanIds.length > 0) {
+        const uniqueIds = [...new Set(cleanIds)];
+        const placeholders = uniqueIds.map(() => '?').join(', ');
+        const info = db.prepare(`
+          UPDATE market_notifications
+          SET read_at = ?
+          WHERE account_id = ? AND read_at IS NULL AND id IN (${placeholders})
+        `).run(ts, accountId, ...uniqueIds);
+        updated = info.changes;
+      }
+      const unreadCount = Number(st.countUnreadNotifications.get(accountId)?.cnt || 0);
+      return { status: 200, body: { ok: true, updated, unreadCount } };
+    }
+
+    if (payload.upToId !== undefined && payload.upToId !== null && payload.upToId !== '') {
+      const upToId = parseStrictInt(payload.upToId);
+      if (upToId === null || upToId < 0) {
+        return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'upToId inválido.' } };
+      }
+      const updated = upToId > 0
+        ? st.markNotificationsReadUpTo.run(ts, accountId, upToId).changes
+        : 0;
+      const unreadCount = Number(st.countUnreadNotifications.get(accountId)?.cnt || 0);
+      return { status: 200, body: { ok: true, updated, unreadCount } };
+    }
+
+    return { status: 400, body: { ok: false, code: 'invalid_payload', error: 'Informe upToId ou ids.' } };
+  }
+
+  function subscribeStream(accountId, req, res, { lastEventId = 0 } = {}) {
+    const id = String(accountId ?? '').trim();
+    if (!id) {
+      return { status: 401, streamed: false, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    let set = subscribers.get(id);
+    if (set && set.size >= MARKET_MAX_STREAMS_PER_ACCOUNT) {
+      return {
+        status: 429,
+        streamed: false,
+        body: {
+          ok: false,
+          code: 'too_many_streams',
+          error: `Limite de ${MARKET_MAX_STREAMS_PER_ACCOUNT} conexões em tempo real simultâneas atingido.`,
+        },
+      };
+    }
+
+    if (!set) {
+      set = new Set();
+      subscribers.set(id, set);
+    }
+    set.add(res);
+    res.socket?.setTimeout?.(0);
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+      ...CORS_HEADERS,
+    });
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+    writeSseChunk(id, res, ': connected\n\n');
+
+    const safeLastId = Math.max(0, Math.floor(Number(lastEventId) || 0));
+    if (safeLastId > 0) {
+      for (const ev of eventRingBuffer) {
+        if (ev.accountId === id && ev.eventId > safeLastId) {
+          if (!writeSseChunk(id, res, formatSseFrame(ev))) break;
+        }
+      }
+    }
+
+    ensureKeepalive();
+
+    let closed = false;
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      detachSubscriber(id, res);
+    };
+    req?.on?.('close', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
+
+    return { status: 200, streamed: true };
+  }
+
+  function close() {
+    if (keepaliveTimer !== null) {
+      clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
+    pendingSseEvents = [];
+    for (const [, set] of [...subscribers.entries()]) {
+      for (const res of [...set]) {
+        try {
+          if (!res.writableEnded && !res.destroyed) res.end();
+        } catch {
+          // ignore close errors on already-aborted sockets
+        }
+      }
+    }
+    subscribers.clear();
+  }
+
   return {
     listListings,
     getMyMarket,
@@ -1836,6 +3886,24 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     claimMailboxItem,
     claimAllMailbox,
     claimDailyMission,
+    expireStaleAuctions,
+    listAuctions,
+    createAuction,
+    placeAuctionBid,
+    buyoutAuction,
+    cancelAuction,
+    expireStaleBuyOrders,
+    listBuyOrders,
+    createBuyOrder,
+    fulfillBuyOrder,
+    cancelBuyOrder,
+    getWishlist,
+    upsertWishlist,
+    removeWishlist,
+    getNotifications,
+    markNotificationsRead,
+    subscribeStream,
+    close,
   };
 }
 
@@ -1867,6 +3935,11 @@ function bearer(req) {
   const h = req.headers.authorization || '';
   const m = /^Bearer\s+([A-Za-z0-9_\-]{20,200})$/.exec(h);
   return m ? m[1] : null;
+}
+
+function queryToken(url) {
+  const raw = String(url?.searchParams?.get('token') || '').trim();
+  return TOKEN_RE.test(raw) ? raw : null;
 }
 
 function safeDecode(raw) {
@@ -1946,10 +4019,51 @@ export function createGlobalMarketHttpHandler(accountStore, marketStore, { trust
         return true;
       }
 
+      if (method === 'GET' && pathname === '/api/market/auctions') {
+        const out = marketStore.listAuctions({
+          category: url.searchParams.get('category') || 'all',
+          search: url.searchParams.get('q') ?? url.searchParams.get('search') ?? '',
+          status: url.searchParams.get('status') || 'active',
+          limit: url.searchParams.get('limit') || 50,
+          offset: url.searchParams.get('offset') || 0,
+        });
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'GET' && pathname === '/api/market/buy-orders') {
+        const out = marketStore.listBuyOrders({
+          category: url.searchParams.get('category') || 'all',
+          search: url.searchParams.get('q') ?? url.searchParams.get('search') ?? '',
+          status: url.searchParams.get('status') || 'active',
+          limit: url.searchParams.get('limit') || 50,
+          offset: url.searchParams.get('offset') || 0,
+        });
+        send(res, out.status, out.body);
+        return true;
+      }
+
       let m;
       if (method === 'GET' && (m = /^\/api\/market\/item-stats\/([^/]+)$/.exec(pathname))) {
         const out = marketStore.getItemStats(safeDecode(m[1]));
         send(res, out.status, out.body);
+        return true;
+      }
+
+      // ---- STREAM SSE (Bearer ou ?token=) ----
+      if (method === 'GET' && pathname === '/api/market/stream') {
+        const streamToken = bearer(req) || queryToken(url);
+        const streamAuth = streamToken ? accountStore.authenticate(streamToken) : null;
+        if (!streamAuth) {
+          send(res, 401, { ok: false, code: 'invalid_session', error: 'Faça login online para ouvir notificações do Mercado Global.' });
+          return true;
+        }
+        const rawLastId = req.headers['last-event-id'] ?? url.searchParams.get('lastEventId') ?? '0';
+        const parsedLastId = parseStrictInt(Array.isArray(rawLastId) ? rawLastId[0] : rawLastId);
+        const out = marketStore.subscribeStream(streamAuth.account.id, req, res, {
+          lastEventId: parsedLastId !== null && parsedLastId > 0 ? parsedLastId : 0,
+        });
+        if (!out.streamed) send(res, out.status, out.body);
         return true;
       }
 
@@ -1986,6 +4100,98 @@ export function createGlobalMarketHttpHandler(accountStore, marketStore, { trust
       if (method === 'POST' && (m = /^\/api\/market\/listings\/([^/]+)\/cancel$/.exec(pathname))) {
         if (!enforceLimit(res, `market:cancel:${auth.account.id}:${ip}`, 30, 60_000)) return true;
         const out = marketStore.cancelListing(auth.account, safeDecode(m[1]));
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && pathname === '/api/market/auctions') {
+        if (!enforceLimit(res, `market:auction-create:${auth.account.id}:${ip}`, 15, 60_000)) return true;
+        const body = await readJsonBody(req, MAX_MARKET_BODY);
+        const out = marketStore.createAuction(auth.account, body);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && (m = /^\/api\/market\/auctions\/([^/]+)\/bid$/.exec(pathname))) {
+        if (!enforceLimit(res, `market:auction-bid:${auth.account.id}:${ip}`, 40, 60_000)) return true;
+        const body = await readJsonBody(req, MAX_MARKET_BODY);
+        const out = marketStore.placeAuctionBid(auth.account, safeDecode(m[1]), body);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && (m = /^\/api\/market\/auctions\/([^/]+)\/buyout$/.exec(pathname))) {
+        if (!enforceLimit(res, `market:auction-buyout:${auth.account.id}:${ip}`, 20, 60_000)) return true;
+        const body = await readJsonBody(req, MAX_MARKET_BODY);
+        const out = marketStore.buyoutAuction(auth.account, safeDecode(m[1]), body);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && (m = /^\/api\/market\/auctions\/([^/]+)\/cancel$/.exec(pathname))) {
+        if (!enforceLimit(res, `market:auction-cancel:${auth.account.id}:${ip}`, 30, 60_000)) return true;
+        const out = marketStore.cancelAuction(auth.account, safeDecode(m[1]));
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && pathname === '/api/market/buy-orders') {
+        if (!enforceLimit(res, `market:order-create:${auth.account.id}:${ip}`, 15, 60_000)) return true;
+        const body = await readJsonBody(req, MAX_MARKET_BODY);
+        const out = marketStore.createBuyOrder(auth.account, body);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && (m = /^\/api\/market\/buy-orders\/([^/]+)\/fulfill$/.exec(pathname))) {
+        if (!enforceLimit(res, `market:order-fulfill:${auth.account.id}:${ip}`, 30, 60_000)) return true;
+        const body = await readJsonBody(req, MAX_MARKET_BODY);
+        const out = marketStore.fulfillBuyOrder(auth.account, safeDecode(m[1]), body);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && (m = /^\/api\/market\/buy-orders\/([^/]+)\/cancel$/.exec(pathname))) {
+        if (!enforceLimit(res, `market:order-cancel:${auth.account.id}:${ip}`, 30, 60_000)) return true;
+        const out = marketStore.cancelBuyOrder(auth.account, safeDecode(m[1]));
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'GET' && pathname === '/api/market/wishlist') {
+        const out = marketStore.getWishlist(auth.account.id);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && pathname === '/api/market/wishlist') {
+        if (!enforceLimit(res, `market:wishlist-add:${auth.account.id}:${ip}`, 40, 60_000)) return true;
+        const body = await readJsonBody(req, MAX_MARKET_BODY);
+        const out = marketStore.upsertWishlist(auth.account, body);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'DELETE' && (m = /^\/api\/market\/wishlist\/([^/]+)$/.exec(pathname))) {
+        if (!enforceLimit(res, `market:wishlist-del:${auth.account.id}:${ip}`, 40, 60_000)) return true;
+        const out = marketStore.removeWishlist(auth.account, safeDecode(m[1]));
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'GET' && pathname === '/api/market/notifications') {
+        const out = marketStore.getNotifications(auth.account.id, {
+          sinceId: url.searchParams.get('sinceId') ?? '0',
+          limit: url.searchParams.get('limit') ?? '30',
+        });
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && pathname === '/api/market/notifications/read') {
+        if (!enforceLimit(res, `market:notif-read:${auth.account.id}:${ip}`, 60, 60_000)) return true;
+        const body = await readJsonBody(req, MAX_MARKET_BODY);
+        const out = marketStore.markNotificationsRead(auth.account, body);
         send(res, out.status, out.body);
         return true;
       }

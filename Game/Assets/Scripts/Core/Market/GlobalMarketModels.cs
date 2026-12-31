@@ -63,7 +63,10 @@ namespace PlanetDiscover.Core.Market
     {
         Proceeds = 0,
         ItemReturn = 1,
-        PurchaseOverflow = 2
+        PurchaseOverflow = 2,
+        BidRefund = 3,
+        AuctionWon = 4,
+        OrderRefund = 5
     }
 
     /// <summary>
@@ -611,6 +614,9 @@ namespace PlanetDiscover.Core.Market
             {
                 case MarketMailboxKind.ItemReturn: return "item_return";
                 case MarketMailboxKind.PurchaseOverflow: return "purchase_overflow";
+                case MarketMailboxKind.BidRefund: return "bid_refund";
+                case MarketMailboxKind.AuctionWon: return "auction_won";
+                case MarketMailboxKind.OrderRefund: return "order_refund";
                 default: return "proceeds";
             }
         }
@@ -624,6 +630,9 @@ namespace PlanetDiscover.Core.Market
             {
                 case "item_return": return MarketMailboxKind.ItemReturn;
                 case "purchase_overflow": return MarketMailboxKind.PurchaseOverflow;
+                case "bid_refund": return MarketMailboxKind.BidRefund;
+                case "auction_won": return MarketMailboxKind.AuctionWon;
+                case "order_refund": return MarketMailboxKind.OrderRefund;
                 default: return MarketMailboxKind.Proceeds;
             }
         }

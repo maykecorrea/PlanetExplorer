@@ -644,21 +644,40 @@
 
 .pd-chat-trade-chip {
     margin-top: 3px;
+    margin-left: 0;
+    margin-right: 0;
+    margin-bottom: 0;
     padding-left: 8px;
     padding-right: 8px;
     padding-top: 3px;
     padding-bottom: 3px;
     border-radius: 5px;
-    background-color: rgba(56, 36, 10, 0.62);
+    background-color: rgba(20, 16, 11, 0.88);
     border-width: 1px;
-    border-color: rgba(255, 209, 102, 0.64);
-    color: rgb(255, 244, 198);
+    border-color: rgba(179, 142, 67, 0.72);
+    color: rgb(244, 239, 228);
     font-size: 11.5px;
     -unity-font-style: bold;
+    -unity-text-align: middle-left;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
     white-space: normal;
     max-width: 100%;
     align-self: flex-start;
+    cursor: link;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s;
+}
+
+.pd-chat-trade-chip:hover {
+    background-color: rgba(34, 27, 17, 0.96);
+    border-color: rgb(240, 207, 134);
+    color: rgb(240, 207, 134);
+}
+
+.pd-chat-trade-chip:active {
+    background-color: rgba(43, 35, 21, 0.98);
+    border-color: rgb(216, 180, 108);
+    color: rgb(244, 239, 228);
 }
 
 .pd-chat-empty-state {

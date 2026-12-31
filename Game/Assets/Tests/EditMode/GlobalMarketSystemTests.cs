@@ -82,7 +82,22 @@ namespace PlanetDiscover.Tests.EditMode
             "icon_market_trend_up.png",
             "icon_market_trend_down.png",
             "icon_market_clock.png",
-            "icon_market_check.png"
+            "icon_market_check.png",
+            // 5 Task 3 extension SDF icons (128x128 RGBA)
+            "icon_market_gavel.png",
+            "icon_market_order.png",
+            "icon_market_star_idle.png",
+            "icon_market_star_active.png",
+            "icon_market_bell.png"
+        };
+
+        private static readonly string[] RequiredMarketTask3IconNames =
+        {
+            "icon_market_gavel.png",
+            "icon_market_order.png",
+            "icon_market_star_idle.png",
+            "icon_market_star_active.png",
+            "icon_market_bell.png"
         };
 
         private static readonly HashSet<string> MarketRgbBackdropNames = new HashSet<string>(StringComparer.Ordinal)
@@ -422,6 +437,65 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 if (text[i] == '{') depth++;
                 else if (text[i] == '}')
+                {
+                    depth--;
+                    Assert.GreaterOrEqual(depth, 0, fileLabel + ": unmatched '}' at index " + i);
+                }
+            }
+
+            Assert.AreEqual(0, depth, fileLabel + ": unbalanced braces (remaining depth=" + depth + ").");
+        }
+
+        private static void AssertBalancedCSharpBraces(string codeNoComments, string fileLabel)
+        {
+            int depth = 0;
+            bool inString = false;
+            bool inVerbatim = false;
+            bool inChar = false;
+
+            for (int i = 0; i < codeNoComments.Length; i++)
+            {
+                char ch = codeNoComments[i];
+                if (inString)
+                {
+                    if (inVerbatim)
+                    {
+                        if (ch == '"' && i + 1 < codeNoComments.Length && codeNoComments[i + 1] == '"') { i++; continue; }
+                        if (ch == '"') { inString = false; inVerbatim = false; }
+                    }
+                    else
+                    {
+                        if (ch == '\\' && i + 1 < codeNoComments.Length) { i++; continue; }
+                        if (ch == '"') inString = false;
+                    }
+
+                    continue;
+                }
+
+                if (inChar)
+                {
+                    if (ch == '\\' && i + 1 < codeNoComments.Length) { i++; continue; }
+                    if (ch == '\'') inChar = false;
+                    continue;
+                }
+
+                if (ch == '"')
+                {
+                    inString = true;
+                    inVerbatim = (i >= 1 && codeNoComments[i - 1] == '@')
+                        || (i >= 2 && ((codeNoComments[i - 2] == '@' && codeNoComments[i - 1] == '$')
+                            || (codeNoComments[i - 2] == '$' && codeNoComments[i - 1] == '@')));
+                    continue;
+                }
+
+                if (ch == '\'')
+                {
+                    inChar = true;
+                    continue;
+                }
+
+                if (ch == '{') depth++;
+                else if (ch == '}')
                 {
                     depth--;
                     Assert.GreaterOrEqual(depth, 0, fileLabel + ": unmatched '}' at index " + i);
@@ -1491,7 +1565,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void GlobalMarketLocalization_AllKeysAllSevenLanguages_ValidPlaceholdersAndZeroForbiddenUnicode()
         {
-            Assert.GreaterOrEqual(GlobalMarketLocalization.KeyCount, 276, "Expected at least 276 localization keys (193 base+equipment + 61 V2 gamification/UX + 22 Block 2).");
+            Assert.GreaterOrEqual(GlobalMarketLocalization.KeyCount, 363, "Expected at least 363 localization keys (193 base+equipment + 61 V2 gamification/UX + 22 Block 2 + 87 Task 3).");
             IReadOnlyCollection<string> keys = GlobalMarketLocalization.AllKeys;
             Assert.AreEqual(GlobalMarketLocalization.KeyCount, keys.Count);
 
@@ -1571,6 +1645,51 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 Assert.IsTrue(keySet.Contains(requiredBlock2Keys[i]),
                     "GlobalMarketLocalization missing required Block 2 key: " + requiredBlock2Keys[i]);
+            }
+
+            string[] requiredTask3Keys =
+            {
+                // Price History Chart (10)
+                "market.chart.title", "market.chart.empty", "market.chart.min", "market.chart.avg",
+                "market.chart.max", "market.chart.vol", "market.chart.trend_up", "market.chart.trend_down",
+                "market.chart.trend_flat", "market.chart.samples",
+                // Auctions (26)
+                "market.tab.auctions",
+                "market.auction.title", "market.auction.empty", "market.auction.create", "market.auction.start_bid",
+                "market.auction.min_inc", "market.auction.buyout", "market.auction.duration_h", "market.auction.current_bid",
+                "market.auction.no_bids", "market.auction.bid_btn", "market.auction.bid_hint", "market.auction.buyout_btn",
+                "market.auction.cancel_btn", "market.auction.ends_in", "market.auction.ended", "market.auction.soft_close_note",
+                "market.auction.your_bid", "market.auction.outbid_refund_note", "market.auction.seller_fee_note",
+                "market.auction.bid_ok", "market.auction.buyout_ok", "market.auction.created_ok",
+                "market.auction.cancelled_ok", "market.auction.mail_won", "market.auction.mail_refund",
+                // Buy Orders (16)
+                "market.tab.orders",
+                "market.order.title", "market.order.empty", "market.order.create", "market.order.unit_offer",
+                "market.order.qty", "market.order.escrow_total", "market.order.remaining", "market.order.fulfill_btn",
+                "market.order.fulfill_qty", "market.order.cancel_btn", "market.order.created_ok",
+                "market.order.fulfilled_ok", "market.order.cancelled_ok", "market.order.mail_refund", "market.order.fee_note",
+                // Extended Mailbox Kinds (3)
+                "market.mail.kind.bid_refund", "market.mail.kind.auction_won", "market.mail.kind.order_refund",
+                // Wishlist (8)
+                "market.wish.filter_chip", "market.wish.add", "market.wish.remove", "market.wish.added_ok",
+                "market.wish.removed_ok", "market.wish.full", "market.wish.match_badge", "market.wish.empty",
+                // Notifications / SSE (11)
+                "market.notif.title", "market.notif.empty", "market.notif.mark_read", "market.notif.live_sse",
+                "market.notif.polling", "market.notif.offline", "market.notif.sale", "market.notif.bid",
+                "market.notif.outbid", "market.notif.order_filled", "market.notif.wish_match",
+                // Chat Link (2)
+                "market.chat.open_tooltip", "market.chat.opened_item",
+                // Error Codes (11)
+                "market.err.auction_not_found", "market.err.auction_ended", "market.err.bid_too_low",
+                "market.err.auction_has_bids", "market.err.buyout_disabled", "market.err.order_not_found",
+                "market.err.order_closed", "market.err.wishlist_full", "market.err.too_many_streams",
+                "market.err.own_order", "market.err.own_auction"
+            };
+            Assert.AreEqual(87, requiredTask3Keys.Length, "Expected exactly 87 new Task 3 localization keys.");
+            for (int i = 0; i < requiredTask3Keys.Length; i++)
+            {
+                Assert.IsTrue(keySet.Contains(requiredTask3Keys[i]),
+                    "GlobalMarketLocalization missing required Task 3 key: " + requiredTask3Keys[i]);
             }
 
             foreach (MerchantRankTier tier in Enum.GetValues(typeof(MerchantRankTier)))
@@ -1735,13 +1854,21 @@ namespace PlanetDiscover.Tests.EditMode
                 StringAssert.Contains("25", GlobalMarketLocalization.FormatLang(lang, "market.mail.note_sold_fee_fmt", "", "", 25));
             }
 
-            // Every market.err.* literal referenced in GlobalMarketModels.cs must exist in the catalog.
+            // Every market.err.* literal referenced in GlobalMarketModels.cs and GlobalMarketExtendedModels.cs must exist in the catalog.
             string assetsRoot = ResolveGameAssetsRoot();
-            string modelsSrc = ReadAssetText(assetsRoot, "Scripts/Core/Market/GlobalMarketModels.cs");
-            foreach (Match m in Regex.Matches(modelsSrc, @"""(market\.err\.[a-z0-9_]+)"""))
+            string[] modelFiles =
             {
-                string errKey = m.Groups[1].Value;
-                Assert.IsTrue(keySet.Contains(errKey), "GlobalMarketModels references missing localization key: " + errKey);
+                "Scripts/Core/Market/GlobalMarketModels.cs",
+                "Scripts/Core/Market/GlobalMarketExtendedModels.cs"
+            };
+            for (int f = 0; f < modelFiles.Length; f++)
+            {
+                string modelsSrc = ReadAssetText(assetsRoot, modelFiles[f]);
+                foreach (Match m in Regex.Matches(modelsSrc, @"""(market\.err\.[a-z0-9_]+)"""))
+                {
+                    string errKey = m.Groups[1].Value;
+                    Assert.IsTrue(keySet.Contains(errKey), modelFiles[f] + " references missing localization key: " + errKey);
+                }
             }
 
             Assert.IsEmpty(errors, "GlobalMarketLocalization validation failures (" + errors.Count + "):\n"
@@ -1945,6 +2072,91 @@ namespace PlanetDiscover.Tests.EditMode
                     "GlobalMarketModal.uss missing core selector: " + requiredSelectors[i]);
             }
 
+            // Task 3: exact 66 new .gm-* classes, full .gm-overlay scoping, pure LF/ASCII, zero unsupported USS props,
+            // and zero new blue/purple colors across all Task 3 rules.
+            Assert.IsFalse(rawUss.Contains("\r"), "GlobalMarketModal.uss must use pure LF line endings.");
+            for (int i = 0; i < rawUss.Length; i++)
+                Assert.LessOrEqual((int)rawUss[i], 127, "GlobalMarketModal.uss must remain pure ASCII (char index " + i + ").");
+
+            string[] requiredTask3Selectors =
+            {
+                // Price History Chart / Sparkline (15)
+                ".gm-chart-panel", ".gm-chart-head", ".gm-chart-title", ".gm-chart-trend-up", ".gm-chart-trend-down",
+                ".gm-chart-trend-flat", ".gm-chart-trend-icon", ".gm-chart-bars", ".gm-chart-bar-wrap", ".gm-chart-bar",
+                ".gm-chart-bar-peak", ".gm-chart-bar-last", ".gm-chart-stats-row", ".gm-chart-stat-pill", ".gm-chart-empty",
+                // Auctions View (15)
+                ".gm-auction-root", ".gm-auction-split", ".gm-auction-form-col", ".gm-auction-list-col", ".gm-auction-row",
+                ".gm-auction-row-top", ".gm-auction-meta", ".gm-auction-bid-box", ".gm-auction-timer", ".gm-auction-timer-hot",
+                ".gm-auction-btn-bid", ".gm-auction-btn-buyout", ".gm-auction-btn-cancel", ".gm-auction-note", ".gm-auction-empty",
+                // Buy Orders View (12)
+                ".gm-order-root", ".gm-order-split", ".gm-order-form-col", ".gm-order-list-col", ".gm-order-row",
+                ".gm-order-row-top", ".gm-order-meta", ".gm-order-escrow-box", ".gm-order-btn-fulfill", ".gm-order-btn-cancel",
+                ".gm-order-note", ".gm-order-empty",
+                // Wishlist Controls (7)
+                ".gm-wish-chip", ".gm-wish-chip-active", ".gm-wish-btn", ".gm-wish-btn-compact", ".gm-wish-btn-active",
+                ".gm-wish-icon", ".gm-wish-match-badge",
+                // Notifications Bell & Popover (17)
+                ".gm-notif-bell-btn", ".gm-notif-bell-icon", ".gm-notif-badge", ".gm-notif-badge-hidden", ".gm-notif-popover",
+                ".gm-notif-head", ".gm-notif-status-dot", ".gm-notif-status-live", ".gm-notif-status-poll", ".gm-notif-status-off",
+                ".gm-notif-list", ".gm-notif-row", ".gm-notif-row-unread", ".gm-notif-kind", ".gm-notif-time",
+                ".gm-notif-mark-btn", ".gm-notif-empty"
+            };
+            Assert.AreEqual(66, requiredTask3Selectors.Length, "Expected exactly 66 new Task 3 USS classes.");
+            for (int i = 0; i < requiredTask3Selectors.Length; i++)
+            {
+                string cls = requiredTask3Selectors[i];
+                Assert.IsTrue(Regex.IsMatch(ussNoComments, Regex.Escape(cls) + @"(?![A-Za-z0-9_-])"),
+                    "GlobalMarketModal.uss missing Task 3 selector: " + cls);
+            }
+
+            var unsupportedPropRx = new Regex(
+                @"(?<![A-Za-z0-9_-])(box-shadow|gap|row-gap|column-gap|grid|grid-template-columns|grid-template-rows|z-index|pointer-events|transform|line-height|font-weight|text-align|outline|filter|backdrop-filter)\s*:",
+                RegexOptions.IgnoreCase);
+            var unsupportedValRx = new Regex(@"(linear-gradient|radial-gradient|calc)\s*\(", RegexOptions.IgnoreCase);
+            var unscopedSelectors = new List<string>();
+            var unsupportedViolations = new List<string>();
+            foreach (Match block in Regex.Matches(ussNoComments, @"([^{}]+)\{([^{}]*)\}"))
+            {
+                string selector = Regex.Replace(block.Groups[1].Value, @"\s+", " ").Trim();
+                string[] parts = selector.Split(',');
+                for (int p = 0; p < parts.Length; p++)
+                {
+                    if (!parts[p].Trim().StartsWith(".gm-overlay", StringComparison.Ordinal))
+                        unscopedSelectors.Add(parts[p].Trim());
+                }
+
+                string body = block.Groups[2].Value;
+                foreach (Match pm in unsupportedPropRx.Matches(body))
+                    unsupportedViolations.Add(selector + " -> " + pm.Groups[1].Value);
+                foreach (Match vm in unsupportedValRx.Matches(body))
+                    unsupportedViolations.Add(selector + " -> " + vm.Groups[1].Value + "()");
+            }
+
+            Assert.IsEmpty(unscopedSelectors, "Unscoped USS selectors outside .gm-overlay:\n" + string.Join("\n", unscopedSelectors));
+            Assert.IsEmpty(unsupportedViolations, "Unsupported Unity USS properties/functions in GlobalMarketModal.uss:\n" + string.Join("\n", unsupportedViolations));
+
+            int task3Start = ussNoComments.IndexOf(".gm-chart-panel", StringComparison.Ordinal);
+            Assert.Greater(task3Start, 0, "Could not locate Task 3 USS section starting at .gm-chart-panel.");
+            string task3Tail = ussNoComments.Substring(task3Start);
+            var task3BluePurpleViolations = new List<string>();
+            foreach (Match hm in Regex.Matches(task3Tail, @"#[0-9a-fA-F]{3,8}\b"))
+            {
+                CssColor c = ParseCssColor(hm.Value, "Task 3 USS hex");
+                float maxRgb = Math.Max(c.R, Math.Max(c.G, c.B));
+                if (c.A > 0f && maxRgb > 0f && (c.B - c.R) > 10f && c.B >= c.G)
+                    task3BluePurpleViolations.Add("hex " + hm.Value);
+            }
+
+            foreach (Match rm in Regex.Matches(task3Tail, @"rgba?\s*\([^)]+\)", RegexOptions.IgnoreCase))
+            {
+                CssColor c = ParseCssColor(rm.Value, "Task 3 USS rgb/rgba");
+                float maxRgb = Math.Max(c.R, Math.Max(c.G, c.B));
+                if (c.A > 0f && maxRgb > 0f && (c.B - c.R) > 10f && c.B >= c.G)
+                    task3BluePurpleViolations.Add(rm.Value);
+            }
+
+            Assert.IsEmpty(task3BluePurpleViolations, "Blue/purple colors forbidden in Task 3 USS rules:\n" + string.Join("\n", task3BluePurpleViolations));
+
             Assert.IsTrue(Regex.IsMatch(ussNoComments, @"\.gm-qty-input\s*>\s*\.unity-integer-field__input\b"),
                 "GlobalMarketModal.uss must style .gm-qty-input > .unity-integer-field__input.");
             Assert.IsTrue(Regex.IsMatch(ussNoComments, @"\.gm-sell-input\s*>\s*\.unity-integer-field__input\b"),
@@ -2028,7 +2240,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void GlobalMarketV2Assets_All39PngsValidMetas9SliceBordersAndUniqueGuids()
+        public void GlobalMarketV2Assets_All44PngsValidMetas9SliceBordersAndUniqueGuids()
         {
             string assetsRoot = ResolveGameAssetsRoot();
             string resourcesRoot = Path.Combine(assetsRoot, "Resources");
@@ -2042,16 +2254,21 @@ namespace PlanetDiscover.Tests.EditMode
                 "Market.meta must declare folderAsset: yes.");
 
             var expectedSet = new HashSet<string>(RequiredMarketV2AssetNames, StringComparer.Ordinal);
-            Assert.AreEqual(39, expectedSet.Count, "Expected exactly 39 unique V2 market asset entries.");
+            Assert.AreEqual(44, expectedSet.Count, "Expected exactly 44 unique market asset entries (39 V2 + 5 Task 3 icons).");
+            for (int i = 0; i < RequiredMarketTask3IconNames.Length; i++)
+            {
+                Assert.IsTrue(expectedSet.Contains(RequiredMarketTask3IconNames[i]),
+                    "Missing Task 3 Market icon in expected set: " + RequiredMarketTask3IconNames[i]);
+            }
 
             string[] actualPngPaths = Directory.GetFiles(marketDir, "*.png", SearchOption.TopDirectoryOnly);
             var actualNames = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < actualPngPaths.Length; i++)
                 actualNames.Add(Path.GetFileName(actualPngPaths[i]));
 
-            Assert.AreEqual(39, actualNames.Count, "Market folder must contain exactly 39 PNG assets.");
+            Assert.AreEqual(44, actualNames.Count, "Market folder must contain exactly 44 PNG assets (39 V2 + 5 Task 3 icons).");
             Assert.IsTrue(expectedSet.SetEquals(actualNames),
-                "Market folder PNG set mismatch against expected 39 V2 assets.");
+                "Market folder PNG set mismatch against expected 44 assets.");
 
             var expectedBorders = new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -2866,6 +3083,544 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 StringAssert.Contains(requiredWirings[i], panel,
                     "GlobalMarketPanel.cs missing required equipment marketplace wiring: " + requiredWirings[i]);
+            }
+        }
+
+        [Test]
+        public void GlobalMarketPriceHistory_BuildFromRecentSales_HandlesEdgeCasesOrderingAndZeroNaN()
+        {
+            Assert.AreEqual(25, GlobalMarketPriceHistory.MaxPoints);
+
+            // 1) Null and empty inputs.
+            MarketPriceHistorySummary nullSummary = GlobalMarketPriceHistory.BuildFromRecentSales(null, null);
+            Assert.IsNotNull(nullSummary);
+            Assert.AreEqual(string.Empty, nullSummary.ItemId);
+            Assert.AreEqual(0, nullSummary.SampleCount);
+            Assert.AreEqual(0L, nullSummary.TotalVolume);
+            Assert.AreEqual(0, nullSummary.MinPriceSob);
+            Assert.AreEqual(0, nullSummary.MaxPriceSob);
+            Assert.AreEqual(0, nullSummary.AvgPriceSob);
+            Assert.AreEqual(0, nullSummary.FirstPriceSob);
+            Assert.AreEqual(0, nullSummary.LastPriceSob);
+            Assert.AreEqual(0f, nullSummary.DeltaPercent, 0.0001f);
+            Assert.IsFalse(nullSummary.IsUpTrend);
+            Assert.IsNotNull(nullSummary.Points);
+            Assert.AreEqual(0, nullSummary.Points.Count);
+
+            MarketPriceHistorySummary emptySummary = GlobalMarketPriceHistory.BuildFromRecentSales("ore_iron", new List<MarketSaleRecord>());
+            Assert.AreEqual("ore_iron", emptySummary.ItemId);
+            Assert.AreEqual(0, emptySummary.SampleCount);
+
+            // 2) Only invalid samples (null / non-positive unit price) yield empty series.
+            MarketPriceHistorySummary invalidOnly = GlobalMarketPriceHistory.BuildFromRecentSales("ore_iron", new List<MarketSaleRecord>
+            {
+                null,
+                new MarketSaleRecord { UnitPriceSob = 0, Quantity = 5, SoldAtMs = 100L },
+                new MarketSaleRecord { UnitPriceSob = -50, Quantity = 2, SoldAtMs = 200L }
+            });
+            Assert.AreEqual(0, invalidOnly.SampleCount);
+            Assert.AreEqual(0, invalidOnly.Points.Count);
+
+            // 3) Single valid sample (negative quantity clamped to 0, NormalizedHeight == 0.5f).
+            MarketPriceHistorySummary single = GlobalMarketPriceHistory.BuildFromRecentSales("pot_heal", new List<MarketSaleRecord>
+            {
+                new MarketSaleRecord { UnitPriceSob = 120, Quantity = -4, SoldAtMs = 1000L }
+            });
+            Assert.AreEqual(1, single.SampleCount);
+            Assert.AreEqual(0L, single.TotalVolume);
+            Assert.AreEqual(120, single.MinPriceSob);
+            Assert.AreEqual(120, single.MaxPriceSob);
+            Assert.AreEqual(120, single.AvgPriceSob);
+            Assert.AreEqual(120, single.FirstPriceSob);
+            Assert.AreEqual(120, single.LastPriceSob);
+            Assert.AreEqual(0f, single.DeltaPercent, 0.0001f);
+            Assert.IsFalse(single.IsUpTrend);
+            Assert.AreEqual(0.5f, single.Points[0].NormalizedHeight, 0.0001f);
+            Assert.AreEqual(0, single.Points[0].Quantity);
+
+            // 4) Equal-price samples normalize to 0.5f with flat trend.
+            MarketPriceHistorySummary equalPrices = GlobalMarketPriceHistory.BuildFromRecentSales("ore_iron", new List<MarketSaleRecord>
+            {
+                new MarketSaleRecord { UnitPriceSob = 150, Quantity = 2, SoldAtMs = 3000L },
+                new MarketSaleRecord { UnitPriceSob = 150, Quantity = 3, SoldAtMs = 2000L },
+                new MarketSaleRecord { UnitPriceSob = 150, Quantity = 4, SoldAtMs = 1000L }
+            });
+            Assert.AreEqual(3, equalPrices.SampleCount);
+            Assert.AreEqual(9L, equalPrices.TotalVolume);
+            Assert.AreEqual(150, equalPrices.MinPriceSob);
+            Assert.AreEqual(150, equalPrices.MaxPriceSob);
+            Assert.AreEqual(150, equalPrices.AvgPriceSob);
+            Assert.AreEqual(0f, equalPrices.DeltaPercent, 0.0001f);
+            Assert.IsFalse(equalPrices.IsUpTrend);
+            for (int i = 0; i < equalPrices.Points.Count; i++)
+                Assert.AreEqual(0.5f, equalPrices.Points[i].NormalizedHeight, 0.0001f);
+            Assert.AreEqual(1000L, equalPrices.Points[0].SoldAtUnixMs);
+            Assert.AreEqual(3000L, equalPrices.Points[2].SoldAtUnixMs);
+
+            // 5) DESC -> ASC chronological reversal, exact min/avg/max/vol/delta/trend (up-trend).
+            MarketPriceHistorySummary upTrend = GlobalMarketPriceHistory.BuildFromRecentSales("gem_rubi_t1", new List<MarketSaleRecord>
+            {
+                new MarketSaleRecord { UnitPriceSob = 200, Quantity = 1, SoldAtMs = 300L },
+                new MarketSaleRecord { UnitPriceSob = 150, Quantity = 4, SoldAtMs = 200L },
+                new MarketSaleRecord { UnitPriceSob = 100, Quantity = 5, SoldAtMs = 100L }
+            });
+            Assert.AreEqual(3, upTrend.SampleCount);
+            Assert.AreEqual(10L, upTrend.TotalVolume);
+            Assert.AreEqual(100, upTrend.MinPriceSob);
+            Assert.AreEqual(200, upTrend.MaxPriceSob);
+            Assert.AreEqual(150, upTrend.AvgPriceSob);
+            Assert.AreEqual(100, upTrend.FirstPriceSob);
+            Assert.AreEqual(200, upTrend.LastPriceSob);
+            Assert.AreEqual(100f, upTrend.DeltaPercent, 0.001f);
+            Assert.IsTrue(upTrend.IsUpTrend);
+            Assert.AreEqual(100, upTrend.Points[0].UnitPriceSob);
+            Assert.AreEqual(150, upTrend.Points[1].UnitPriceSob);
+            Assert.AreEqual(200, upTrend.Points[2].UnitPriceSob);
+            Assert.AreEqual(0f, upTrend.Points[0].NormalizedHeight, 0.0001f);
+            Assert.AreEqual(0.5f, upTrend.Points[1].NormalizedHeight, 0.0001f);
+            Assert.AreEqual(1f, upTrend.Points[2].NormalizedHeight, 0.0001f);
+
+            // Down-trend verification.
+            MarketPriceHistorySummary downTrend = GlobalMarketPriceHistory.BuildFromRecentSales("gem_rubi_t1", new List<MarketSaleRecord>
+            {
+                new MarketSaleRecord { UnitPriceSob = 100, Quantity = 2, SoldAtMs = 200L },
+                new MarketSaleRecord { UnitPriceSob = 200, Quantity = 3, SoldAtMs = 100L }
+            });
+            Assert.AreEqual(-50f, downTrend.DeltaPercent, 0.001f);
+            Assert.IsFalse(downTrend.IsUpTrend);
+            Assert.AreEqual(1f, downTrend.Points[0].NormalizedHeight, 0.0001f);
+            Assert.AreEqual(0f, downTrend.Points[1].NormalizedHeight, 0.0001f);
+
+            // 6) 25+ sample cap takes newest 25 valid records (skipping invalid rows) and reverses to ASC.
+            var thirtyDesc = new List<MarketSaleRecord>();
+            thirtyDesc.Add(new MarketSaleRecord { UnitPriceSob = 0, Quantity = 1, SoldAtMs = 9999L });
+            thirtyDesc.Add(null);
+            for (int i = 30; i >= 1; i--)
+            {
+                thirtyDesc.Add(new MarketSaleRecord
+                {
+                    UnitPriceSob = i * 10,
+                    Quantity = 2,
+                    SoldAtMs = i * 1000L
+                });
+            }
+
+            MarketPriceHistorySummary capped = GlobalMarketPriceHistory.BuildFromRecentSales("ore_crystal", thirtyDesc);
+            Assert.AreEqual(25, capped.SampleCount);
+            Assert.AreEqual(25, capped.Points.Count);
+            Assert.AreEqual(50L, capped.TotalVolume);
+            Assert.AreEqual(60, capped.FirstPriceSob);
+            Assert.AreEqual(300, capped.LastPriceSob);
+            Assert.AreEqual(60, capped.MinPriceSob);
+            Assert.AreEqual(300, capped.MaxPriceSob);
+            Assert.AreEqual(180, capped.AvgPriceSob);
+            Assert.AreEqual(400f, capped.DeltaPercent, 0.001f);
+            Assert.IsTrue(capped.IsUpTrend);
+            Assert.AreEqual(6000L, capped.Points[0].SoldAtUnixMs);
+            Assert.AreEqual(30000L, capped.Points[24].SoldAtUnixMs);
+
+            // 7) Extreme values never emit NaN or Infinity.
+            MarketPriceHistorySummary extreme = GlobalMarketPriceHistory.BuildFromRecentSales("eq_sword_iron", new List<MarketSaleRecord>
+            {
+                new MarketSaleRecord { UnitPriceSob = int.MaxValue, Quantity = int.MaxValue, SoldAtMs = 200L },
+                new MarketSaleRecord { UnitPriceSob = 1, Quantity = int.MaxValue, SoldAtMs = 100L }
+            });
+            Assert.AreEqual(2, extreme.SampleCount);
+            Assert.IsFalse(float.IsNaN(extreme.DeltaPercent) || float.IsInfinity(extreme.DeltaPercent));
+            Assert.AreEqual(1, extreme.MinPriceSob);
+            Assert.AreEqual(int.MaxValue, extreme.MaxPriceSob);
+            Assert.GreaterOrEqual(extreme.AvgPriceSob, 1);
+            for (int i = 0; i < extreme.Points.Count; i++)
+            {
+                float h = extreme.Points[i].NormalizedHeight;
+                Assert.IsFalse(float.IsNaN(h) || float.IsInfinity(h), "NormalizedHeight produced NaN/Inf.");
+                Assert.GreaterOrEqual(h, 0f);
+                Assert.LessOrEqual(h, 1f);
+            }
+        }
+
+        [Test]
+        public void GlobalMarketExtendedModels_AndRules_AuctionsBuyOrdersWishlistAndDuration()
+        {
+            // Constants parity.
+            Assert.AreEqual(50, GlobalMarketExtendedRules.MaxWishlistItems);
+            Assert.AreEqual(20, GlobalMarketExtendedRules.MaxActiveAuctionsPerAccount);
+            Assert.AreEqual(20, GlobalMarketExtendedRules.MaxActiveBuyOrdersPerAccount);
+            Assert.AreEqual(120000L, GlobalMarketExtendedRules.AuctionSoftCloseWindowMs);
+            Assert.AreEqual(1, GlobalMarketExtendedRules.DefaultMinBidIncrementSob);
+            Assert.AreEqual(1, GlobalMarketExtendedRules.MinAuctionDurationHours);
+            Assert.AreEqual(168, GlobalMarketExtendedRules.MaxAuctionDurationHours);
+
+            // Default DTO shapes (JsonUtility-safe).
+            var emptyAuction = new MarketAuction();
+            Assert.AreEqual("{}", emptyAuction.MetaJson);
+            Assert.AreEqual("active", emptyAuction.Status);
+            Assert.IsTrue(emptyAuction.IsActive);
+            Assert.IsFalse(emptyAuction.HasBuyout);
+            Assert.AreEqual(1, emptyAuction.MinNextBidSob);
+
+            var emptyOrder = new MarketBuyOrder();
+            Assert.AreEqual("active", emptyOrder.Status);
+            Assert.IsFalse(emptyOrder.IsActive);
+            Assert.AreEqual(0L, emptyOrder.RemainingEscrowSob);
+
+            var emptyWish = new MarketWishlistEntry();
+            Assert.AreEqual(string.Empty, emptyWish.ItemId);
+            Assert.IsFalse(emptyWish.HasMatch);
+
+            var emptyNotif = new MarketNotificationEntry();
+            Assert.AreEqual("{}", emptyNotif.PayloadJson);
+            Assert.IsFalse(emptyNotif.IsRead);
+
+            // ComputeMinNextBid.
+            Assert.AreEqual(1, GlobalMarketExtendedRules.ComputeMinNextBid(null));
+            Assert.AreEqual(1, GlobalMarketExtendedRules.ComputeMinNextBid(new MarketAuction { StartingBidSob = 0, BidCount = 0 }));
+            Assert.AreEqual(1, GlobalMarketExtendedRules.ComputeMinNextBid(new MarketAuction { StartingBidSob = -5, BidCount = 0 }));
+            Assert.AreEqual(250, GlobalMarketExtendedRules.ComputeMinNextBid(new MarketAuction { StartingBidSob = 250, BidCount = 0 }));
+            Assert.AreEqual(260, GlobalMarketExtendedRules.ComputeMinNextBid(new MarketAuction { StartingBidSob = 250, CurrentBidSob = 250, MinIncrementSob = 10, BidCount = 1 }));
+            Assert.AreEqual(251, GlobalMarketExtendedRules.ComputeMinNextBid(new MarketAuction { StartingBidSob = 250, CurrentBidSob = 250, MinIncrementSob = 0, BidCount = 2 }));
+            Assert.AreEqual(int.MaxValue, GlobalMarketExtendedRules.ComputeMinNextBid(new MarketAuction { CurrentBidSob = int.MaxValue - 5, MinIncrementSob = 100, BidCount = 3 }));
+
+            // ComputeBuyOrderEscrow overflow safety.
+            Assert.AreEqual(0L, GlobalMarketExtendedRules.ComputeBuyOrderEscrow(0, 100));
+            Assert.AreEqual(0L, GlobalMarketExtendedRules.ComputeBuyOrderEscrow(-5, 100));
+            Assert.AreEqual(0L, GlobalMarketExtendedRules.ComputeBuyOrderEscrow(5, -10));
+            Assert.AreEqual(500L, GlobalMarketExtendedRules.ComputeBuyOrderEscrow(5, 100));
+            Assert.AreEqual((long)int.MaxValue * int.MaxValue,
+                GlobalMarketExtendedRules.ComputeBuyOrderEscrow(int.MaxValue, int.MaxValue));
+            Assert.AreEqual((long)GlobalMarketRules.MaxQuantityPerListing * GlobalMarketRules.MaxUnitPriceSob,
+                GlobalMarketExtendedRules.ComputeBuyOrderEscrow(GlobalMarketRules.MaxQuantityPerListing, GlobalMarketRules.MaxUnitPriceSob));
+
+            // ComputeOrderFillSettlement 5% fee conservation & clamping.
+            int gross;
+            int fee;
+            int net;
+            GlobalMarketExtendedRules.ComputeOrderFillSettlement(0, 100, out gross, out fee, out net);
+            Assert.AreEqual(0, gross);
+            Assert.AreEqual(0, fee);
+            Assert.AreEqual(0, net);
+
+            int[] sampleTotals = { 19, 20, 100, 1000, 999999 };
+            for (int i = 0; i < sampleTotals.Length; i++)
+            {
+                int t = sampleTotals[i];
+                GlobalMarketExtendedRules.ComputeOrderFillSettlement(1, t, out gross, out fee, out net);
+                Assert.AreEqual(t, gross);
+                Assert.AreEqual(GlobalMarketRules.ComputeFeeSob(t), fee);
+                Assert.AreEqual(GlobalMarketRules.ComputeNetProceedsSob(t), net);
+                Assert.AreEqual(gross, fee + net, "Order settlement fee + net must equal gross for " + t);
+            }
+
+            GlobalMarketExtendedRules.ComputeOrderFillSettlement(1000, 10000000, out gross, out fee, out net);
+            Assert.AreEqual(int.MaxValue, gross);
+            Assert.AreEqual(GlobalMarketRules.ComputeFeeSob(10000000000L), fee);
+            Assert.AreEqual(int.MaxValue, net);
+
+            // CanBidOnAuction.
+            const long nowMs = 1767170000000L;
+            string err;
+            var activeAuction = new MarketAuction
+            {
+                Id = "auc_1",
+                SellerAccountId = "acct_seller",
+                StartingBidSob = 100,
+                MinIncrementSob = 25,
+                BuyoutPriceSob = 500,
+                Status = "active",
+                EndsAtUnixMs = nowMs + 60000L
+            };
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBidOnAuction(null, "acct_buyer", 100, nowMs, out err));
+            Assert.AreEqual("market.err.auction_not_found", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBidOnAuction(new MarketAuction { Status = "sold", EndsAtUnixMs = nowMs + 1000L }, "acct_buyer", 100, nowMs, out err));
+            Assert.AreEqual("market.err.auction_ended", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBidOnAuction(activeAuction, "acct_buyer", 100, activeAuction.EndsAtUnixMs, out err));
+            Assert.AreEqual("market.err.auction_ended", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBidOnAuction(activeAuction, "ACCT_SELLER", 100, nowMs, out err));
+            Assert.AreEqual("market.err.own_auction", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBidOnAuction(activeAuction, "acct_buyer", 99, nowMs, out err));
+            Assert.AreEqual("market.err.bid_too_low", err);
+            Assert.IsTrue(GlobalMarketExtendedRules.CanBidOnAuction(activeAuction, "acct_buyer", 100, nowMs, out err));
+            Assert.AreEqual(string.Empty, err);
+
+            activeAuction.BidCount = 1;
+            activeAuction.CurrentBidSob = 100;
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBidOnAuction(activeAuction, "acct_buyer", 124, nowMs, out err));
+            Assert.AreEqual("market.err.bid_too_low", err);
+            Assert.IsTrue(GlobalMarketExtendedRules.CanBidOnAuction(activeAuction, "acct_buyer", 125, nowMs, out err));
+            Assert.AreEqual(string.Empty, err);
+
+            // CanBuyoutAuction.
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBuyoutAuction(null, "acct_buyer", nowMs, out err));
+            Assert.AreEqual("market.err.auction_not_found", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBuyoutAuction(activeAuction, "acct_buyer", activeAuction.EndsAtUnixMs, out err));
+            Assert.AreEqual("market.err.auction_ended", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBuyoutAuction(new MarketAuction { Status = "active", SellerAccountId = "acct_seller", BuyoutPriceSob = 0, EndsAtUnixMs = nowMs + 1000L }, "acct_buyer", nowMs, out err));
+            Assert.AreEqual("market.err.buyout_disabled", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanBuyoutAuction(activeAuction, "acct_seller", nowMs, out err));
+            Assert.AreEqual("market.err.own_auction", err);
+            Assert.IsTrue(GlobalMarketExtendedRules.CanBuyoutAuction(activeAuction, "acct_buyer", nowMs, out err));
+            Assert.AreEqual(string.Empty, err);
+
+            // CanCancelAuction.
+            Assert.IsFalse(GlobalMarketExtendedRules.CanCancelAuction(null, "acct_seller", out err));
+            Assert.AreEqual("market.err.auction_not_found", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanCancelAuction(new MarketAuction { Status = "cancelled", SellerAccountId = "acct_seller" }, "acct_seller", out err));
+            Assert.AreEqual("market.err.auction_ended", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanCancelAuction(activeAuction, "acct_other", out err));
+            Assert.AreEqual("market.err.not_owner", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanCancelAuction(activeAuction, "acct_seller", out err));
+            Assert.AreEqual("market.err.auction_has_bids", err);
+            activeAuction.BidCount = 0;
+            Assert.IsTrue(GlobalMarketExtendedRules.CanCancelAuction(activeAuction, "acct_seller", out err));
+            Assert.AreEqual(string.Empty, err);
+
+            // CanFulfillBuyOrder.
+            var activeOrder = new MarketBuyOrder
+            {
+                Id = "ord_1",
+                BuyerAccountId = "acct_buyer",
+                ItemId = "ore_iron",
+                Quantity = 10,
+                RemainingQty = 6,
+                UnitOfferSob = 40,
+                Status = "active",
+                ExpiresAtUnixMs = nowMs + 60000L
+            };
+            Assert.AreEqual(240L, activeOrder.RemainingEscrowSob);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanFulfillBuyOrder(null, "acct_seller", 1, nowMs, out err));
+            Assert.AreEqual("market.err.order_not_found", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanFulfillBuyOrder(activeOrder, "acct_seller", 1, activeOrder.ExpiresAtUnixMs, out err));
+            Assert.AreEqual("market.err.order_closed", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanFulfillBuyOrder(new MarketBuyOrder { Status = "active", RemainingQty = 0, ExpiresAtUnixMs = nowMs + 1000L }, "acct_seller", 1, nowMs, out err));
+            Assert.AreEqual("market.err.order_closed", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanFulfillBuyOrder(activeOrder, "ACCT_BUYER", 1, nowMs, out err));
+            Assert.AreEqual("market.err.own_order", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanFulfillBuyOrder(activeOrder, "acct_seller", 0, nowMs, out err));
+            Assert.AreEqual("market.err.invalid_quantity", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanFulfillBuyOrder(activeOrder, "acct_seller", 7, nowMs, out err));
+            Assert.AreEqual("market.err.insufficient_quantity", err);
+            Assert.IsTrue(GlobalMarketExtendedRules.CanFulfillBuyOrder(activeOrder, "acct_seller", 3, nowMs, out err));
+            Assert.AreEqual(string.Empty, err);
+            Assert.IsTrue(GlobalMarketExtendedRules.CanFulfillBuyOrder(activeOrder, "acct_seller", 6, nowMs, out err));
+            Assert.AreEqual(string.Empty, err);
+
+            // CanAddWishlistEntry cap 50.
+            Assert.IsFalse(GlobalMarketExtendedRules.CanAddWishlistEntry(0, "", false, out err));
+            Assert.AreEqual("market.err.invalid_item", err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanAddWishlistEntry(0, "   ", false, out err));
+            Assert.AreEqual("market.err.invalid_item", err);
+            Assert.IsTrue(GlobalMarketExtendedRules.CanAddWishlistEntry(49, "ore_iron", false, out err));
+            Assert.AreEqual(string.Empty, err);
+            Assert.IsFalse(GlobalMarketExtendedRules.CanAddWishlistEntry(50, "ore_iron", false, out err));
+            Assert.AreEqual("market.err.wishlist_full", err);
+            Assert.IsTrue(GlobalMarketExtendedRules.CanAddWishlistEntry(50, "ore_iron", true, out err));
+            Assert.AreEqual(string.Empty, err);
+
+            // FormatRemainingDuration.
+            Assert.AreEqual("Ended", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs - 1L, nowMs));
+            Assert.AreEqual("Ended", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs, nowMs));
+            Assert.AreEqual("1s", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs + 1L, nowMs));
+            Assert.AreEqual("12s", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs + 12000L, nowMs));
+            Assert.AreEqual("45m", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs + 45L * 60000L, nowMs));
+            Assert.AreEqual("2h 15m", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs + (2L * 3600L + 15L * 60L) * 1000L, nowMs));
+            Assert.AreEqual("3h", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs + 3L * 3600000L, nowMs));
+            Assert.AreEqual("3d 4h", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs + (3L * 86400L + 4L * 3600L) * 1000L, nowMs));
+            Assert.AreEqual("2d", GlobalMarketExtendedRules.FormatRemainingDuration(nowMs + 2L * 86400000L, nowMs));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(GlobalMarketExtendedRules.FormatRemainingDuration(long.MaxValue, -100L)));
+        }
+
+        [Test]
+        public void MarketMailboxKind_ExtendedRoundTrips_AndSevenLanguageLocalization()
+        {
+            Assert.AreEqual("bid_refund", GlobalMarketRules.ToServerMailboxKind(MarketMailboxKind.BidRefund));
+            Assert.AreEqual("auction_won", GlobalMarketRules.ToServerMailboxKind(MarketMailboxKind.AuctionWon));
+            Assert.AreEqual("order_refund", GlobalMarketRules.ToServerMailboxKind(MarketMailboxKind.OrderRefund));
+
+            Assert.AreEqual(MarketMailboxKind.BidRefund, GlobalMarketRules.ParseMailboxKind("bid_refund"));
+            Assert.AreEqual(MarketMailboxKind.BidRefund, GlobalMarketRules.ParseMailboxKind("  BID_REFUND "));
+            Assert.AreEqual(MarketMailboxKind.AuctionWon, GlobalMarketRules.ParseMailboxKind("auction_won"));
+            Assert.AreEqual(MarketMailboxKind.AuctionWon, GlobalMarketRules.ParseMailboxKind("Auction_Won"));
+            Assert.AreEqual(MarketMailboxKind.OrderRefund, GlobalMarketRules.ParseMailboxKind("order_refund"));
+            Assert.AreEqual(MarketMailboxKind.OrderRefund, GlobalMarketRules.ParseMailboxKind("ORDER_REFUND"));
+
+            Assert.AreEqual(MarketMailboxKind.BidRefund, new MarketMailboxItem { Kind = "bid_refund" }.KindEnum);
+            Assert.AreEqual(MarketMailboxKind.AuctionWon, new MarketMailboxItem { Kind = "auction_won" }.KindEnum);
+            Assert.AreEqual(MarketMailboxKind.OrderRefund, new MarketMailboxItem { Kind = "order_refund" }.KindEnum);
+
+            MarketMailboxKind[] extKinds =
+            {
+                MarketMailboxKind.BidRefund,
+                MarketMailboxKind.AuctionWon,
+                MarketMailboxKind.OrderRefund
+            };
+            for (int i = 0; i < AllLanguages.Length; i++)
+            {
+                GameLanguage lang = AllLanguages[i];
+                for (int k = 0; k < extKinds.Length; k++)
+                {
+                    MarketMailboxKind kind = extKinds[k];
+                    string key = "market.mail.kind." + GlobalMarketRules.ToServerMailboxKind(kind);
+                    string label = GlobalMarketLocalization.GetMailboxKindLabel(kind, lang);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(label), "Empty mailbox kind label for " + lang + "/" + kind);
+                    Assert.AreNotEqual(key, label, "Unlocalized mailbox kind key fallback for " + lang + "/" + kind);
+                    Assert.IsEmpty(FindForbiddenUnicodeInText(label, "MailboxKind[" + lang + "," + kind + "]"));
+                }
+            }
+        }
+
+        [Test]
+        public void GlobalMarketTask3_Contracts_PartialsChatLinkBackendAndServerSchema()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string repoRoot = ResolveRepoRoot(assetsRoot);
+
+            // 1) GlobalMarketPanel is partial and exposes OpenGlobalMarketForItem.
+            string panelRaw = ReadAssetText(assetsRoot, "Scripts/Presentation/UI/GlobalMarketPanel.cs");
+            string panelCode = StripCSharpComments(panelRaw);
+            Assert.IsTrue(Regex.IsMatch(panelCode, @"\bpublic\s+sealed\s+partial\s+class\s+GlobalMarketPanel\b"),
+                "GlobalMarketPanel.cs must declare public sealed partial class GlobalMarketPanel.");
+            Assert.IsTrue(Regex.IsMatch(panelCode, @"\bpublic\s+void\s+OpenGlobalMarketForItem\s*\("),
+                "GlobalMarketPanel.cs must expose public void OpenGlobalMarketForItem(...).");
+
+            // 2) All 4 new GlobalMarketPanel.*.cs partials exist with unique .meta GUIDs and clean hygiene.
+            var seenGuids = new Dictionary<string, string>(StringComparer.Ordinal);
+            string panelMeta = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "GlobalMarketPanel.cs.meta");
+            seenGuids[ExtractValidLowercaseGuid(panelMeta)] = "GlobalMarketPanel.cs.meta";
+
+            string[] partialFiles =
+            {
+                "Scripts/Presentation/UI/GlobalMarketPanel.PriceChart.cs",
+                "Scripts/Presentation/UI/GlobalMarketPanel.Auctions.cs",
+                "Scripts/Presentation/UI/GlobalMarketPanel.BuyOrders.cs",
+                "Scripts/Presentation/UI/GlobalMarketPanel.NotificationsAndWishlist.cs"
+            };
+            for (int i = 0; i < partialFiles.Length; i++)
+            {
+                string raw = ReadAssetText(assetsRoot, partialFiles[i]);
+                Assert.IsFalse(raw.Contains("\r"), partialFiles[i] + " must use pure LF line endings.");
+                for (int c = 0; c < raw.Length; c++)
+                    Assert.LessOrEqual((int)raw[c], 127, partialFiles[i] + " must remain pure ASCII.");
+                Assert.IsEmpty(FindForbiddenUnicodeInCSharpCode(raw, partialFiles[i]));
+                string code = StripCSharpComments(raw);
+                AssertBalancedCSharpBraces(code, partialFiles[i]);
+                Assert.IsTrue(Regex.IsMatch(code, @"\bpartial\s+class\s+GlobalMarketPanel\b"),
+                    partialFiles[i] + " must declare partial class GlobalMarketPanel.");
+
+                string metaPath = Path.Combine(assetsRoot, partialFiles[i].Replace('/', Path.DirectorySeparatorChar) + ".meta");
+                string guid = ExtractValidLowercaseGuid(metaPath);
+                Assert.IsFalse(seenGuids.ContainsKey(guid),
+                    "Duplicate script GUID '" + guid + "' between " + partialFiles[i] + " and " + (seenGuids.ContainsKey(guid) ? seenGuids[guid] : ""));
+                seenGuids[guid] = partialFiles[i] + ".meta";
+            }
+
+            // 3) GlobalOnlineChatOverlay uses clickable Button for pd-chat-trade-chip calling OpenGlobalMarketForItemLink.
+            string chatRaw = ReadAssetText(assetsRoot, "Scripts/Presentation/UI/GlobalOnlineChatOverlay.cs");
+            string chatCode = StripCSharpComments(chatRaw);
+            Assert.IsTrue(Regex.IsMatch(chatCode, @"public\s+void\s+OpenGlobalMarketForItemLink\s*\("),
+                "GlobalOnlineChatOverlay.cs must expose public void OpenGlobalMarketForItemLink(...).");
+            int chipClassIdx = chatCode.IndexOf("pd-chat-trade-chip", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(chipClassIdx, 0, "GlobalOnlineChatOverlay.cs missing pd-chat-trade-chip.");
+            int chipWindowStart = Math.Max(0, chipClassIdx - 1200);
+            string chipWindow = chatCode.Substring(chipWindowStart, chipClassIdx - chipWindowStart + 40);
+            StringAssert.Contains("new Button(", chipWindow, "pd-chat-trade-chip must be a clickable Button.");
+            StringAssert.Contains("OpenGlobalMarketForItemLink(", chipWindow, "pd-chat-trade-chip Button must call OpenGlobalMarketForItemLink.");
+
+            // 4) Backend & Core Task 3 scripts exist with .meta, zero forbidden Unicode, and zero Dictionary<.
+            string[] zeroDictFiles =
+            {
+                "Scripts/Backend/MarketSseClient.cs",
+                "Scripts/Backend/GlobalMarketApiClient.Extended.cs",
+                "Scripts/Core/Market/GlobalMarketExtendedModels.cs",
+                "Scripts/Core/Market/GlobalMarketPriceHistory.cs"
+            };
+            for (int i = 0; i < zeroDictFiles.Length; i++)
+            {
+                string rel = zeroDictFiles[i];
+                string raw = ReadAssetText(assetsRoot, rel);
+                Assert.IsFalse(raw.Contains("\r"), rel + " must use pure LF line endings.");
+                for (int c = 0; c < raw.Length; c++)
+                    Assert.LessOrEqual((int)raw[c], 127, rel + " must remain pure ASCII.");
+                Assert.IsEmpty(FindForbiddenUnicodeInCSharpCode(raw, rel));
+                string code = StripCSharpComments(raw);
+                AssertBalancedCSharpBraces(code, rel);
+                StringAssert.DoesNotContain("Dictionary<", code, rel + " must not use Dictionary<.");
+                if (rel.StartsWith("Scripts/Core/", StringComparison.Ordinal))
+                    StringAssert.DoesNotContain("UnityEngine", code, rel + " must stay pure-Core (zero UnityEngine).");
+
+                string metaPath = Path.Combine(assetsRoot, rel.Replace('/', Path.DirectorySeparatorChar) + ".meta");
+                string guid = ExtractValidLowercaseGuid(metaPath);
+                Assert.IsFalse(seenGuids.ContainsKey(guid),
+                    "Duplicate script GUID '" + guid + "' between " + rel + " and " + (seenGuids.ContainsKey(guid) ? seenGuids[guid] : ""));
+                seenGuids[guid] = rel + ".meta";
+            }
+
+            // 5) Server/global_market.mjs and Server/database_schema.sql expose all 10 tables and 21 idx_market_* indexes.
+            string[] expectedTables =
+            {
+                "market_listings",
+                "market_sales_history",
+                "market_mailbox",
+                "market_merchant_progress",
+                "market_merchant_counted_events",
+                "market_auctions",
+                "market_auction_bids",
+                "market_buy_orders",
+                "market_wishlist",
+                "market_notifications"
+            };
+            string[] expectedIndexes =
+            {
+                "idx_market_listings_status_cat_price",
+                "idx_market_listings_browse_slot",
+                "idx_market_listings_seller_status",
+                "idx_market_listings_item_status",
+                "idx_market_sales_item_sold_at",
+                "idx_market_sales_seller_sold_at",
+                "idx_market_sales_buyer_sold_at",
+                "idx_market_mailbox_account_claimed",
+                "idx_market_auctions_status_cat_ends",
+                "idx_market_auctions_seller_status",
+                "idx_market_auctions_item_status",
+                "idx_market_auctions_status_ends",
+                "idx_market_auction_bids_auction_created",
+                "idx_market_auction_bids_bidder_created",
+                "idx_market_buy_orders_status_cat_price",
+                "idx_market_buy_orders_buyer_status",
+                "idx_market_buy_orders_item_status",
+                "idx_market_buy_orders_status_expires",
+                "idx_market_wishlist_item",
+                "idx_market_notifications_account_id",
+                "idx_market_notifications_account_read"
+            };
+            Assert.AreEqual(10, expectedTables.Length, "Expected 10 market tables.");
+            Assert.AreEqual(21, expectedIndexes.Length, "Expected 21 idx_market_* indexes.");
+
+            string[] serverSchemaFiles =
+            {
+                "Server/global_market.mjs",
+                "Server/database_schema.sql"
+            };
+            var tableDefRx = new Regex(@"CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+(market_[a-z0-9_]+)\b", RegexOptions.IgnoreCase);
+            var indexDefRx = new Regex(@"CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+(idx_market_[a-z0-9_]+)\b", RegexOptions.IgnoreCase);
+            var expectedTableSet = new HashSet<string>(expectedTables, StringComparer.Ordinal);
+            var expectedIndexSet = new HashSet<string>(expectedIndexes, StringComparer.Ordinal);
+
+            for (int f = 0; f < serverSchemaFiles.Length; f++)
+            {
+                string text = ReadRepoText(repoRoot, serverSchemaFiles[f]);
+                var actualTables = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Match tm in tableDefRx.Matches(text))
+                    actualTables.Add(tm.Groups[1].Value);
+                Assert.AreEqual(10, actualTables.Count, serverSchemaFiles[f] + " must define exactly 10 market tables.");
+                Assert.IsTrue(expectedTableSet.SetEquals(actualTables),
+                    serverSchemaFiles[f] + " table set mismatch against expected 10 market tables.");
+
+                var actualIndexes = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Match im in indexDefRx.Matches(text))
+                    actualIndexes.Add(im.Groups[1].Value);
+                Assert.AreEqual(21, actualIndexes.Count, serverSchemaFiles[f] + " must define exactly 21 idx_market_* indexes.");
+                Assert.IsTrue(expectedIndexSet.SetEquals(actualIndexes),
+                    serverSchemaFiles[f] + " index set mismatch against expected 21 idx_market_* indexes.");
             }
         }
     }
