@@ -690,6 +690,13 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     applyObsidianTintOnFallback: false,
                     out bool usedDropIn);
 
+                var genVisualGo = slot.transform.Find("Model_" + g.GeneralId)?.gameObject;
+                if (genVisualGo != null)
+                {
+                    string animModelPath = usedDropIn ? g.PrimaryModelResourcePath : g.FallbackModelResourcePath;
+                    UniversalMonsterIdleAndCombatAnimator.Attach(genVisualGo, animModelPath, g.TargetHeightMeters);
+                }
+
                 _manifestLoadStatus[g.GeneralId] = usedDropIn;
                 var auraLight = AddPointLight(slot.transform, "Light_" + g.GeneralId, new Vector3(0f, pedestalHeight + 2.4f, 1.2f), new Color(1.00f, 0.28f, 0.34f), 2.6f, 14f);
 

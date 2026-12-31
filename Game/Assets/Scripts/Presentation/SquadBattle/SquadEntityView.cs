@@ -1221,7 +1221,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             _monsterAnim = UniversalMonsterIdleAndCombatAnimator.Attach(modelGo, usedModelPath, modelHeight);
             // SquadBattleLauncher seta Time.timeScale = 0f para pausar o RPG de fundo; o congelamento em modais RTS e feito via Session.Paused em SetRtsPauseState.
-            if (_monsterAnim != null) _monsterAnim.UseUnscaledTime = true;
+            if (_monsterAnim != null)
+            {
+                _monsterAnim.UseUnscaledTime = true;
+                if (_monsterAnim.HasActiveAnimator) _monsterAnim.PlaySpawn();
+            }
         }
 
         private static bool ShouldShowGroundContactShadow()
@@ -2062,10 +2066,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     _planetaryAnim.TriggerSkill(1.25f);
             }
             if (_spaceAnim != null) _spaceAnim.TriggerSkill(1.1f, SquadVisualKit.FactionAccent(Faction));
-            if (_monsterAnim != null) _monsterAnim.PlaySkill(false);
+            if (_monsterAnim != null) _monsterAnim.PlaySkill(ShouldUseSecondSkillClip(skillId));
             if (_anim == null) return;
             if (skillId == "heal") { _anim.TriggerActionAnimation(HeroMotionState.MagicHeal, 0.9f); return; }
             _anim.PlaySkillChoreography(skillId, at, 1.1f);
+        }
+
+        private static readonly string[] SecondSkillTokens =
+        {
+            "heal", "mend", "siphon", "restore",
+            "shield", "ward", "armor_pact", "steel",
+            "rally", "inspire", "dispel", "purge",
+            "silence", "siege", "frenzy", "reveal",
+            "slow", "nova", "eclipse", "colap",
+            "apocalipse", "collapse", "breath", "detonate",
+            "skill2", "ult", "blindagem", "egide"
+        };
+
+        private static bool ShouldUseSecondSkillClip(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return false;
+            for (int i = 0; i < SecondSkillTokens.Length; i++)
+            {
+                if (skillId.IndexOf(SecondSkillTokens[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         public void BeginDeath()
@@ -2328,7 +2354,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             hoverBob = Mathf.Sin(_bobPhase) * bobAmp;
                         }
                         _motionRoot.localPosition = new Vector3(0f, FlightAltitude + hoverBob + workBob * 0.75f, 0f);
-                        _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch + workPitch * 0.8f, 0f, workRoll * 0.7f);
+                        float rollDeg = _baseFlightAltitude > 0.1f && !isEnsnaredAir && !isGravityPulled
+                            ? Mathf.Clamp(-yawRate * 0.14f, -20f, 20f)
+                            : 0f;
+                        _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch + workPitch * 0.8f, 0f, rollDeg + workRoll * 0.7f);
                     }
                     if (isWorking && _workActionCooldown <= 0f)
                     {
