@@ -962,32 +962,46 @@ namespace PlanetDiscover.Presentation.SquadBattle
         /// <summary>Helpers for Pause menu sliders persisted via GameSettingsManager.</summary>
         public void SetAmbientVolume(float normalizedVolume)
         {
+            bool wasSubscribed = _subscribed;
             GameSettingsManager.EnsureLoaded();
             GameSettingsManager.SetAmbientVolume(Mathf.Clamp01(normalizedVolume));
-            ApplyMuteAndVolumes();
+            if (!wasSubscribed)
+            {
+                ApplyMuteAndVolumes();
+            }
         }
 
         public void SetSfxVolume(float normalizedVolume)
         {
+            bool wasSubscribed = _subscribed;
             GameSettingsManager.EnsureLoaded();
             GameSettingsManager.SetSfxVolume(Mathf.Clamp01(normalizedVolume));
-            ApplyMuteAndVolumes();
+            if (!wasSubscribed)
+            {
+                ApplyMuteAndVolumes();
+            }
         }
 
         public void SetMusicVolume(float normalizedVolume)
         {
             float clamped = Mathf.Clamp01(normalizedVolume);
+            bool appliedByEvent = false;
             try
             {
+                bool wasSubscribed = _subscribed;
                 GameSettingsManager.EnsureLoaded();
                 GameSettingsManager.SetMusicVolume(clamped);
+                appliedByEvent = wasSubscribed;
             }
             catch
             {
                 // Allow isolated hosts without PlayerPrefs backing to update local output safely.
             }
 
-            ApplyMuteAndVolumes();
+            if (!appliedByEvent)
+            {
+                ApplyMuteAndVolumes();
+            }
         }
 
         /// <summary>Applies pause audio ducking to BGM, ambience, and combat SFX while keeping UI/alerts crisp.</summary>

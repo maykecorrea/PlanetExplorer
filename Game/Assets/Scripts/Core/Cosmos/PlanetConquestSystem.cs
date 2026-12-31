@@ -363,9 +363,10 @@ namespace PlanetDiscover.Core.Cosmos
 
         private static bool IsBlockedBySecretNonRtsSpec(string planetId)
         {
-            return !string.IsNullOrWhiteSpace(planetId)
-                && SecretPlanetSceneCatalog.TryGetByPlanetId(planetId.Trim(), out var spec)
-                && !spec.SupportsPlanetaryConquestRts;
+            return TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(planetId)
+                || (!string.IsNullOrWhiteSpace(planetId)
+                    && SecretPlanetSceneCatalog.TryGetByPlanetId(planetId.Trim(), out var spec)
+                    && !spec.SupportsPlanetaryConquestRts);
         }
 
         private static string ResolvePrimaryDefendingGeneralId(PlanetNode planet)

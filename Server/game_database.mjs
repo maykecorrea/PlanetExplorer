@@ -2,7 +2,23 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const MASTER_PEPPER = process.env.ANU_DB_MASTER_PEPPER || 'ANU-COSMIC-SOVEREIGN-VAULT-2026-FFXI-119-KEY';
+const DEV_FALLBACK_MASTER_PEPPER = 'ANU-COSMIC-SOVEREIGN-VAULT-2026-FFXI-119-KEY';
+
+function resolveMasterPepper() {
+  const configured = process.env.ANU_DB_MASTER_PEPPER;
+  if (typeof configured === 'string' && configured.trim().length > 0) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'ANU_DB_MASTER_PEPPER must be set to a non-empty value when NODE_ENV=production; ' +
+      'refusing insecure boot with the development fallback pepper.'
+    );
+  }
+  return configured || DEV_FALLBACK_MASTER_PEPPER;
+}
+
+const MASTER_PEPPER = resolveMasterPepper();
 
 // =============================================================================
 // 1. COFRE CRIPTOGRÁFICO (AES-256-GCM + HMAC-SHA256 + SCRYPT/PBKDF2)

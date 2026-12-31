@@ -1171,14 +1171,19 @@ namespace PlanetDiscover.Presentation
                             AddDrawerLabel($"  ★ {fb.Name} [{PotionBuffSystem.FormatLiveCountdown(fb.RemainingSeconds)}]");
                     }
 
-                    AddDrawerLabel($"─── Classes Arcanas Desbloqueadas ({s.SideQuests.UnlockedArcanaClassIds.Count}/22) ───");
-                    foreach (var clsId in s.SideQuests.UnlockedArcanaClassIds)
+                    var unlockedArcanaClasses = s.SideQuests?.UnlockedArcanaClassIds;
+                    int unlockedArcanaCount = unlockedArcanaClasses != null ? unlockedArcanaClasses.Count : 0;
+                    AddDrawerLabel($"─── Classes Arcanas Desbloqueadas ({unlockedArcanaCount}/22) ───");
+                    if (unlockedArcanaClasses != null)
                     {
-                        string cId = clsId;
-                        bool isCur = string.Equals(unit.ArcanaClassId, cId, StringComparison.OrdinalIgnoreCase);
-                        CreateButton(_drawerContent, isCur ? $"★ Classe Ativa: {cId}" : $"  Equipar Classe Arcana: {cId}",
-                            isCur ? new Color(0.20f, 0.48f, 0.36f) : new Color(0.22f, 0.28f, 0.44f),
-                            () => _ctrl.SwitchUnitArcanaClass(unit.UnitId, cId));
+                        foreach (var clsId in unlockedArcanaClasses)
+                        {
+                            string cId = clsId;
+                            bool isCur = string.Equals(unit.ArcanaClassId, cId, StringComparison.OrdinalIgnoreCase);
+                            CreateButton(_drawerContent, isCur ? $"★ Classe Ativa: {cId}" : $"  Equipar Classe Arcana: {cId}",
+                                isCur ? new Color(0.20f, 0.48f, 0.36f) : new Color(0.22f, 0.28f, 0.44f),
+                                () => _ctrl.SwitchUnitArcanaClass(unit.UnitId, cId));
+                        }
                     }
 
                     AddDrawerLabel("─── Árvore de Classes (Tier 1 -> Tier 4) ───");
@@ -1251,8 +1256,9 @@ namespace PlanetDiscover.Presentation
                         break;
                     }
                     bool planetConquered = s.IsActivePlanetConquered;
-                    bool canManageColony = planetConquered || DevModeController.IsDevModeEnabled;
                     string activePlanetId = activePlanet.PlanetId;
+                    bool canUpgradeBase = BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(activePlanetId, s.PlanetConquest);
+                    bool canManageColony = canUpgradeBase || DevModeController.IsDevModeEnabled;
                     var mine = s.ResourceMine.GetOrCreateMine(activePlanetId);
                     var workers = s.ResourceMine.GetWorkersOnPlanet(activePlanetId);
                     int maxWorkers = s.ResourceMine.GetMaxWorkersForMine(mine.MineLevel);
@@ -1317,8 +1323,9 @@ namespace PlanetDiscover.Presentation
                     AddDrawerLabel("--- Guerra de Conquista & Módulos da Base ---");
                     bool isOriginPlanet = string.Equals(activePlanetId, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)
                                           || TerraNovaOrbitalEntryRules.IsKharDunPlanetId(activePlanetId);
-                    bool isNonRtsSecret = SecretPlanetSceneCatalog.TryGetByPlanetId(activePlanetId, out var secSpec)
-                                          && !secSpec.SupportsPlanetaryConquestRts;
+                    bool isNonRtsSecret = TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(activePlanetId)
+                                          || (SecretPlanetSceneCatalog.TryGetByPlanetId(activePlanetId, out var secSpec)
+                                              && secSpec != null && !secSpec.SupportsPlanetaryConquestRts);
                     bool conquestDisabled = planetConquered || isOriginPlanet || isNonRtsSecret;
                     string conquestLabel = planetConquered
                         ? $"Conquista Concluída — {activePlanet.Name} é sua colônia!"
@@ -1349,10 +1356,10 @@ namespace PlanetDiscover.Presentation
                             int lv = s.Upgrades.GetLevel(mod);
                             bool maxed = def.MaxLevel > 0 && lv >= def.MaxLevel;
                             var (gold, met, org, min) = s.Upgrades.GetNextUpgradeCost(mod);
-                            bool upgDisabled = maxed || !canManageColony;
+                            bool upgDisabled = maxed || !canUpgradeBase;
                             string upgLabel = maxed
                                 ? $"{def.Name} [Nv.{lv}/{def.MaxLevel} — MÁXIMO]"
-                                : !canManageColony
+                                : !canUpgradeBase
                                     ? $"{def.Name} [Nv.{lv}/{def.MaxLevel}] (Conquiste o planeta)"
                                     : org > 0
                                         ? $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{org}O/{min}Min"
@@ -1436,11 +1443,12 @@ namespace PlanetDiscover.Presentation
                 case HudTab.StoryCampaign:
                     int dailyTotalHeader = s.DailyMissions?.TodayMissions != null ? s.DailyMissions.TodayMissions.Count : 0;
                     int dailyClaimedHeader = s.DailyMissions != null ? s.DailyMissions.ClaimedCountToday : 0;
+                    int unlockedArcanaHeader = s.SideQuests?.UnlockedArcanaClassIds != null ? s.SideQuests.UnlockedArcanaClassIds.Count : 0;
                     _drawerTitle.text = $"Crônicas & Missões  ·  ✦ Pó de Estrela: {s.CrystalDust}";
                     CreateButton(_drawerContent, $"{(_missionSubTab == 0 ? "> " : "")}1. História Principal (Crônicas de ANU)",
                         _missionSubTab == 0 ? new Color(0.56f, 0.38f, 0.14f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 0; RefreshAll(); });
-                    CreateButton(_drawerContent, $"{(_missionSubTab == 1 ? "> " : "")}2. Secundárias & Classes ({s.SideQuests.UnlockedArcanaClassIds.Count}/22)",
+                    CreateButton(_drawerContent, $"{(_missionSubTab == 1 ? "> " : "")}2. Secundárias & Classes ({unlockedArcanaHeader}/22)",
                         _missionSubTab == 1 ? new Color(0.22f, 0.44f, 0.56f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 1; RefreshAll(); });
                     CreateButton(_drawerContent, $"{(_missionSubTab == 2 ? "> " : "")}3. Diárias · Pó de Estrela ({dailyClaimedHeader}/{dailyTotalHeader})",
@@ -1590,14 +1598,23 @@ namespace PlanetDiscover.Presentation
                     }
                     else if (_missionSubTab == 1)
                     {
-                        AddDrawerLabel($"─── Missões Secundárias & Desbloqueio de Classes ({s.SideQuests.CompletedQuestIds.Count}/{SideQuestCatalog.AllQuests.Count}) ───");
+                        var sideQuests = s.SideQuests;
+                        int completedSideCount = sideQuests?.CompletedQuestIds != null ? sideQuests.CompletedQuestIds.Count : 0;
+                        AddDrawerLabel($"─── Missões Secundárias & Desbloqueio de Classes ({completedSideCount}/{SideQuestCatalog.AllQuests.Count}) ───");
+                        if (sideQuests == null || sideQuests.CompletedQuestIds == null || sideQuests.AcceptedQuests == null)
+                        {
+                            AddDrawerLabel("Sistema de missões secundárias indisponível.");
+                            break;
+                        }
+                        int currentChapterIndex = s.MainStory != null ? s.MainStory.CurrentChapterIndex : 0;
                         foreach (var sq in SideQuestCatalog.AllQuests)
                         {
-                            var st = SideQuestCatalog.GetStatus(s.SideQuests, sq.QuestId, s.MainStory.CurrentChapterIndex);
+                            if (sq == null) continue;
+                            var st = SideQuestCatalog.GetStatus(sideQuests, sq.QuestId, currentChapterIndex);
                             if (st == SideQuestStatus.Completed) continue;
 
                             string sqId = sq.QuestId;
-                            var activeEntry = s.SideQuests.AcceptedQuests.Find(a => a.QuestId == sqId);
+                            var activeEntry = sideQuests.AcceptedQuests.Find(a => a != null && a.QuestId == sqId);
                             int prog = activeEntry != null ? activeEntry.Progress : 0;
                             string unlockTag = !string.IsNullOrEmpty(sq.UnlocksClassDisplayName) ? $" ★ LIBERA {sq.UnlocksClassDisplayName}" : "";
                             AddDrawerLabel($"• {sq.Title}{unlockTag}");
@@ -1632,17 +1649,26 @@ namespace PlanetDiscover.Presentation
 
                         var todayMissions = s.DailyMissions.TodayMissions;
                         int totalDailyMissions = todayMissions != null ? todayMissions.Count : 0;
+                        var dailyLeader = s.PlayerSquad != null && s.PlayerSquad.Count > 0 ? s.PlayerSquad[0] : null;
+                        float potionDustMult = dailyLeader != null ? dailyLeader.PotionCrystalDustMultiplier : 1.0f;
+                        float missionDustMult = s.DailyMissions.StreakCrystalDustMultiplier * potionDustMult;
+                        int missionBonusPct = Mathf.RoundToInt((missionDustMult - 1f) * 100f);
+                        string missionBonusTag = missionBonusPct > 0
+                            ? (potionDustMult > 1.001f ? $" (+{missionBonusPct}% seq./poção)" : $" (+{missionBonusPct}% seq.)")
+                            : "";
                         if (todayMissions != null)
                         {
                             foreach (var dm in todayMissions)
                             {
+                                if (dm == null) continue;
                                 string tId = dm.TemplateId;
+                                int dmDust = Math.Max(1, (int)Math.Round(dm.RewardCrystalDust * missionDustMult));
                                 string statusTag = dm.Claimed ? "[RESGATADA]" : (dm.IsReadyToClaim ? "[PRONTA!]" : $"[{dm.CurrentCount}/{dm.TargetCount}]");
                                 AddDrawerLabel($"• {dm.Title} {statusTag} — {dm.Description}");
-                                AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó de Estrela · +{dm.RewardGold:N0} SOB · +{dm.RewardJp} JP");
+                                AddDrawerLabel($"  Recompensa: +{dmDust} Pó de Estrela{missionBonusTag} · +{dm.RewardGold:N0} SOB · +{dm.RewardJp} JP");
                                 if (dm.IsReadyToClaim)
                                 {
-                                    CreateButton(_drawerContent, $"  ★ Resgatar {dm.Title} (+{dm.RewardCrystalDust} Pó de Estrela)",
+                                    CreateButton(_drawerContent, $"  ★ Resgatar {dm.Title} (+{dmDust} Pó de Estrela)",
                                         new Color(0.36f, 0.22f, 0.58f), () => _ctrl.ClaimDailyMission(tId));
                                 }
                             }
@@ -1654,8 +1680,17 @@ namespace PlanetDiscover.Presentation
                         }
                         else if (s.DailyMissions.IsFullChestReady)
                         {
+                            // GameSession.ClaimDailyCompletionChest() increments DailyStreakDays before applying StreakCrystalDustMultiplier.
+                            int nextChestStreakDays = Math.Max(0, s.DailyMissions.DailyStreakDays) + 1;
+                            float chestStreakMult = 1.0f + Math.Min(0.50f, nextChestStreakDays * 0.10f);
+                            float chestDustMult = chestStreakMult * potionDustMult;
+                            int chestDust = (int)Math.Round(DailyMissionSystem.DailyChestBaseCrystalDust * chestDustMult);
+                            int chestBonusPct = Mathf.RoundToInt((chestDustMult - 1f) * 100f);
+                            string chestBonusTag = chestBonusPct > 0
+                                ? (potionDustMult > 1.001f ? $" [+{chestBonusPct}% bônus seq./poção]" : $" [bônus seq. +{chestBonusPct}%]")
+                                : "";
                             CreateButton(_drawerContent,
-                                $"★ ABRIR BAÚ CÓSMICO DIÁRIO {totalDailyMissions}/{totalDailyMissions} (+{DailyMissionSystem.DailyChestBaseCrystalDust} Pó de Estrela + {DailyMissionSystem.DailyChestBaseGold} SOB + Elixir Supremo!)",
+                                $"★ ABRIR BAÚ CÓSMICO DIÁRIO {totalDailyMissions}/{totalDailyMissions} (+{chestDust} Pó de Estrela{chestBonusTag} + {DailyMissionSystem.DailyChestBaseGold} SOB + Elixir Supremo!)",
                                 new Color(0.58f, 0.42f, 0.12f), () => _ctrl.ClaimDailyCompletionChest());
                         }
                         else

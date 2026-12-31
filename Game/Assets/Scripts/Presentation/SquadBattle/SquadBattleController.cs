@@ -2939,11 +2939,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     HandleTacticalEvent(Sim.TacticalEvents[i]);
                 Sim.TacticalEvents.Clear();
             }
-            bool matchPaused = IsMatchPaused;
-            if (!matchPaused)
+            if (!paused)
                 _fxAnimTime += dt;
-            SyncViews(dt, matchPaused);
-            if (!matchPaused)
+            SyncViews(dt, paused);
+            if (!paused)
             {
                 SyncRelayVisuals(dt);
                 SyncBiomeHazardVisual(dt);
@@ -2965,7 +2964,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             RefreshQueuedBuildMarkers();
             UpdateRallyBeam();
             _cam.FreeHeroMoveActive = _heroFreeMoveEnabled;
-            _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen && !extModalOpen && !_ended, _heroFreeMoveEnabled, suppressEdgePan: IsEdgePanSuppressed, matchPaused: matchPaused);
+            _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen && !extModalOpen && !_ended, _heroFreeMoveEnabled, suppressEdgePan: IsEdgePanSuppressed, matchPaused: paused);
             UpdateContextualCursorAndHover(extModalOpen);
             RefreshHud(dt);
             if (_settingsSliderPanel != null && _settingsSliderPanel.activeSelf)
@@ -4066,7 +4065,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                 }
                 _terraNovaHud.HeroGuardActive = anyGuard;
-                _terraNovaHud.Refresh(Sim, Human, _heroFreeMoveEnabled, dt);
+                _terraNovaHud.Refresh(Sim, Human, _heroFreeMoveEnabled, dt, IsMatchPaused);
             }
 
             // Barras de vida flutuantes
@@ -5035,7 +5034,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         float c = Mathf.Clamp01(val);
                         if (_audio != null) _audio.SetMusicVolume(c);
                         else GameSettingsManager.SetMusicVolume(c);
-                        _hud?.SetMusicVolumeDisplay(c);
                     });
                 _ambientSliderRow = CreateSettingsSliderRow(
                     panel.transform,

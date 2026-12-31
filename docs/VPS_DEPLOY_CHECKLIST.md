@@ -10,7 +10,7 @@ Operational runbook for deploying the Planet Discover authoritative Node.js back
 
 | Requirement | Verified Spec / Source | Notes |
 | :--- | :--- | :--- |
-| Node.js | `>=20` (`Server/package.json` `engines.node`) | ESM (`"type": "module"`). Verified with Node 22 (`node --test Server/tests/*.test.mjs`, 23 test files / 160 tests passing). |
+| Node.js | `>=20` (`Server/package.json` `engines.node`) | ESM (`"type": "module"`). Verified with Node 22 (`node --test Server/tests/*.test.mjs`, `24` test files / **`166`** tests total, incl. `3` new tests in `game_database_pepper.test.mjs`). |
 | npm dependencies | Strictly 2 production deps: `argon2` (`^0.45.2`) and `better-sqlite3` (`^12.11.1`) | Both are native addons listed in `allowScripts` (`Server/package.json`). No `devDependencies`. |
 | Build toolchain (if prebuilds unavailable) | `python3`, `make`, `g++` | Required only if `npm ci --omit=dev` needs to compile `argon2` or `better-sqlite3` from source on the VPS OS/arch. |
 | SSE / WebSocket dependencies | **Zero extra npm packages** | `/api/market/stream` (SSE) uses Node `http` response streaming (`Server/global_market.mjs`). `/ws/pvp` (RFC 6455 WebSocket) uses pure Node `node:crypto` + raw HTTP `upgrade` (`Server/pvp_websocket.mjs`). |
@@ -41,7 +41,7 @@ Deploy the contents of `Server/` to `/opt/planet-discover/server/` (excluding `n
 | `Server/aether_codex.mjs` | Codex REST data (25 status effects, 23 Arcana classes, 9 legendaries). |
 | `Server/elevenlabs_voice.mjs` | ElevenLabs TTS wrapper and 14 `CHARACTER_VOICE_PROFILES`; reads `Server/.env` lazily via `loadDotEnv()`. |
 | `Server/faction_conflict.mjs` | Faction seasons, sectors, influence, player factions, contributions, and clan wars (`/api/factions/*`, `/api/clans/*`). |
-| `Server/game_database.mjs` | Encrypted game DB vault (`AES-256-GCM` + `HMAC`), official activation keys, checkpoint discs. |
+| `Server/game_database.mjs` | Encrypted game DB vault (`AES-256-GCM` + `HMAC`), official activation keys, checkpoint discs. Includes `NODE_ENV=production` startup guard (`resolveMasterPepper()`): throws refusing boot if `ANU_DB_MASTER_PEPPER` is unset/empty/whitespace. |
 | `Server/gem_sockets.mjs` | Server-side gem socket rules mirror using `Server/catalog/gem_socket_catalog.json` + Premium venue validation (`PD_GEM_VALIDATION`). |
 | `Server/global_market.mjs` | Global Market store & HTTP handler (`/api/market/*`): listings, auctions, buy orders, wishlist, notifications, mailbox, merchant progress, and SSE `/api/market/stream`. |
 | `Server/planet_conquest.mjs` | Planetary conquest colonies, tributes, battles (nonce validation), and sieges (`/api/conquest/*`). |
@@ -82,6 +82,7 @@ Deploy the contents of `Server/` to `/opt/planet-discover/server/` (excluding `n
 
 | File | Target / Usage |
 | :--- | :--- |
+| `Server/scripts/deploy-smoke-test.sh` | Executable post-deploy smoke test (landed in PR `#91`): checks public Market/PvP endpoints (`200 ok:true`), unauthenticated `401` guards on `/api/market/my`, `/api/market/stream`, and `WS /ws/pvp`, and optional authenticated SSE `text/event-stream` headers via `BEARER_TOKEN`. |
 | `Server/scripts/pd-db-backup.sh` | Install at `/usr/local/bin/pd-db-backup.sh` (`chmod 750`). Online SQLite backup + `PRAGMA integrity_check` + `gzip -9` + retention cleanup. |
 | `Server/scripts/generate_voice_dubbing.mjs` | Optional CLI validator/generator for `voice_lines_manifest.json` via ElevenLabs API. Safe default: `--dry-run`. |
 | `Server/scripts/grant_qa_account.mjs` | Manual QA sandbox grant script targeting `/opt/planet-discover/server/data/accounts.sqlite` (creates timestamped backup before writing). |
@@ -94,7 +95,7 @@ Deploy the contents of `Server/` to `/opt/planet-discover/server/` (excluding `n
 - `Server/migrations/20261215_gem_workbench_premium.sql`
 - `Server/migrations/20261225_campaign_and_open_world_habitats.sql`
 - `Server/migrations/20261228_story_integrity_and_cascades.sql`
-- `Server/tests/*.test.mjs` (`23` test files, optional on VPS; run in CI/dev before deploy)
+- `Server/tests/*.test.mjs` (`24` test files incl. `game_database_pepper.test.mjs`, optional on VPS; run in CI/dev before deploy)
 
 ### 2.7 Runtime Data Directory (Do Not Overwrite)
 
@@ -112,12 +113,13 @@ Preserve `/opt/planet-discover/server/data/` during deploys:
 > 2. `Server/resend_email.mjs` (`ensureServerDotEnvLoaded()`)
 > 3. `Server/scripts/generate_voice_dubbing.mjs` (calls `getApiKey()` from `elevenlabs_voice.mjs`)
 >
-> All core runtime variables (`PORT`, `HOST`, `PD_ACCOUNTS_DB_PATH`, `PD_TRUST_PROXY`, `PD_ENABLE_DEV_ROUTES`, `PD_GEM_VALIDATION`, `PD_ALLOW_LEGACY_NO_NONCE`, `PD_INTERNAL_API_KEY`, `ANU_DB_MASTER_PEPPER`) **MUST be injected into the process environment via `pm2` (`ecosystem.config.cjs` / `--update-env`) or `systemd` (`EnvironmentFile=` / `Environment=`).** Putting them only in `Server/.env` will have NO effect on `server.mjs`.
+> All core runtime variables (`NODE_ENV`, `PORT`, `HOST`, `PD_ACCOUNTS_DB_PATH`, `PD_TRUST_PROXY`, `PD_ENABLE_DEV_ROUTES`, `PD_GEM_VALIDATION`, `PD_ALLOW_LEGACY_NO_NONCE`, `PD_INTERNAL_API_KEY`, `ANU_DB_MASTER_PEPPER`) **MUST be injected into the process environment via `pm2` (`ecosystem.config.cjs` / `--update-env`) or `systemd` (`EnvironmentFile=` / `Environment=`).** Putting them only in `Server/.env` will have NO effect on `server.mjs`.
 
 ### 3.1 Backend Server Variables
 
 | Name | Default | Required in Prod | Read By | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
+| `NODE_ENV` | Unset (dev/test behavior) | **Recommended (`production`)** | `Server/game_database.mjs` | When set to `production`, enforces the strict `ANU_DB_MASTER_PEPPER` startup guard below (refusing boot with the development fallback pepper). |
 | `PORT` | `4180` | No | `Server/server.mjs` | HTTP + WS listen port (must match Nginx upstream `127.0.0.1:4180`). |
 | `HOST` | `0.0.0.0` | No (recommend `127.0.0.1` if firewall permits) | `Server/server.mjs` | Bind interface. Use `127.0.0.1` when Nginx is local and direct `:4180` exposure is unwanted. |
 | `PD_ACCOUNTS_DB_PATH` | `Server/data/accounts.sqlite` | Recommended | `Server/server.mjs` | Path to the shared SQLite WAL database (`/opt/planet-discover/server/data/accounts.sqlite` on VPS). |
@@ -126,7 +128,7 @@ Preserve `/opt/planet-discover/server/data/` during deploys:
 | `PD_GEM_VALIDATION` | `enforce` | No | `Server/gem_sockets.mjs` | Gem socket manifest mode: `enforce` (reject invalid / non-Premium menu edits), `report` (warn only), or `off`. |
 | `PD_ALLOW_LEGACY_NO_NONCE` | Unset (nonce required) | **Leave unset** | `Server/planet_conquest.mjs` | When `1`, relaxes battle nonce requirement for legacy clients. Keep unset in production. |
 | `PD_INTERNAL_API_KEY` | Empty | Conditional | `Server/planet_conquest.mjs` | Shared secret checked via `X-Internal-Key` header on `POST /api/conquest/trigger-siege` (legacy fallback names also checked: `PD_INTERNAL_KEY`, `INTERNAL_API_KEY`). |
-| `ANU_DB_MASTER_PEPPER` | Hardcoded dev fallback in source | **Yes (override!)** | `Server/game_database.mjs` | Master pepper for the encrypted vault. Always override with a strong unique secret in production via `pm2`/`systemd`. |
+| `ANU_DB_MASTER_PEPPER` | Dev fallback when `NODE_ENV !== 'production'`; **throws on boot** if unset/empty/whitespace in `production` | **Yes (enforced when `NODE_ENV=production`)** | `Server/game_database.mjs` (`resolveMasterPepper()`) | Master pepper for the encrypted vault. When `NODE_ENV=production`, startup throws an `Error` refusing insecure boot unless set to a non-empty secret via `pm2`/`systemd` (covered by `Server/tests/game_database_pepper.test.mjs`). |
 | `ELEVENLABS_API_KEY` | Empty | Optional | `Server/elevenlabs_voice.mjs`, `Server/scripts/generate_voice_dubbing.mjs` | Needed only for live `/api/voice/*` synthesis and live dubbing generation. May be stored in `Server/.env` (mode `600`) or injected via `pm2`/`systemd`. |
 | `ELEVENLABS_DEFAULT_MODEL` | `eleven_multilingual_v2` | No | `Server/elevenlabs_voice.mjs`, `Server/scripts/generate_voice_dubbing.mjs` | Default ElevenLabs TTS model ID override. |
 | `RESEND_API_KEY` | Empty | Optional (for password reset emails) | `Server/resend_email.mjs` | Resend API key for transactional password recovery emails. May be stored in `Server/.env` (mode `600`) or injected via `pm2`/`systemd`. |
@@ -223,54 +225,54 @@ sqlite3 /opt/planet-discover/server/data/accounts.sqlite \
 
 ---
 
-## 5. Nginx Updates Required for Tasks 3 & 4
+## 5. Nginx Config for Tasks 3 & 4
 
-The current `Server/deploy/nginx-planet-discover-api.conf` only defines `location /` with `proxy_read_timeout 60s;` and no WebSocket `Upgrade` headers. Without the two exact `location` blocks below:
-- **Task 3 SSE (`/api/market/stream`)** will be buffered and forcibly disconnected after 60 seconds.
-- **Task 4 WebSocket (`/ws/pvp`)** will fail the RFC 6455 `101 Switching Protocols` handshake because `Connection ""` strips `Upgrade`.
+As of PR `#91`, `Server/deploy/nginx-planet-discover-api.conf` **already includes** both `location` blocks below above `location /`. Sync that file to `/etc/nginx/sites-available/planet-discover-api` on the VPS so:
+- **Task 3 SSE (`/api/market/stream`)** disables buffering and compression (`proxy_buffering off;`, `gzip off;`) and stays open (`proxy_read_timeout 3600s;`).
+- **Task 4 WebSocket (`/ws/pvp`)** passes RFC 6455 `Upgrade` / `Connection "upgrade"` headers with `proxy_buffering off;` and `proxy_read_timeout 3600s;` / `proxy_send_timeout 3600s;`.
 
-### 5.1 Ready-to-Paste `location` Blocks
+### 5.1 Live `location` Blocks (Synced with `Server/deploy/nginx-planet-discover-api.conf`)
 
-Place both blocks inside the `server { listen 443 ssl http2; ... }` block **above** `location /` in `/etc/nginx/sites-available/planet-discover-api` (and update `Server/deploy/nginx-planet-discover-api.conf` when deploying):
+Both blocks live inside `server { listen 443 ssl http2; ... }` **above** `location /`:
 
 ```nginx
-    # Task 3 — Global Market SSE (keepalive every 20s, max 3 streams/account)
     location = /api/market/stream {
         proxy_pass http://planet_discover_api_upstream;
         proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_buffering off;
         proxy_cache off;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto https;
+        gzip off;
         proxy_connect_timeout 5s;
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
         proxy_hide_header X-Accel-Buffering;
         add_header X-Accel-Buffering no;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
     }
 
-    # Task 4 — Real-Time PvP WebSocket (RFC 6455, ping/pong every 25s, max 4 conns/key)
     location = /ws/pvp {
         proxy_pass http://planet_discover_api_upstream;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto https;
-        proxy_connect_timeout 5s;
-        proxy_read_timeout 120s;
-        proxy_send_timeout 120s;
     }
 ```
 
 Notes:
-- `Server/global_market.mjs` already sends `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-cache`, `Connection: keep-alive`, and `X-Accel-Buffering: no`, with `: keepalive\n\n` every `20_000 ms` (`20s`), ring buffer size `100`, and `3` max concurrent streams per account (`429 too_many_streams`). Using `proxy_hide_header X-Accel-Buffering;` avoids emitting a duplicate header alongside `add_header X-Accel-Buffering no;`.
-- `Server/pvp_websocket.mjs` sends WebSocket `PING` frames every `25000 ms` (`25s`), comfortably under `proxy_read_timeout 120s;`, with max payload `16384` bytes (`16 KiB`), max `4` concurrent connections per key (`acct:<id>` or `ip:<ip>`), and max `8` match subscriptions per socket.
+- `Server/global_market.mjs` already sends `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-cache`, `Connection: keep-alive`, and `X-Accel-Buffering: no`, with `: keepalive\n\n` every `20_000 ms` (`20s`), ring buffer size `100`, and `3` max concurrent streams per account (`429 too_many_streams`). `gzip off;` prevents Nginx from buffering compressed chunks, and `proxy_hide_header X-Accel-Buffering;` avoids emitting a duplicate header alongside `add_header X-Accel-Buffering no;`.
+- `Server/pvp_websocket.mjs` sends WebSocket `PING` frames every `25000 ms` (`25s`), comfortably under `proxy_read_timeout 3600s;`, with max payload `16384` bytes (`16 KiB`), max `4` concurrent connections per key (`acct:<id>` or `ip:<ip>`), and max `8` match subscriptions per socket.
 - Keep `http2` enabled for REST if desired, and ensure WebSocket clients negotiate HTTP/1.1 ALPN (standard `wss://` clients and `curl --http1.1` do).
 - Validate and reload Nginx without dropping connections:
 
@@ -309,7 +311,7 @@ sudo cp -a /etc/nginx/sites-available/planet-discover-api "/root/backups/nginx-p
    ```bash
    cd /opt/planet-discover/server && npm ci --omit=dev
    ```
-3. Ensure PM2 env vars (Section 3.1) are configured (`ecosystem.config.cjs` or existing PM2 env) and verify `PD_ENABLE_DEV_ROUTES` is **unset**.
+3. Ensure PM2 env vars (Section 3.1) are configured (`ecosystem.config.cjs` or existing PM2 env): verify `PD_ENABLE_DEV_ROUTES` is **unset**, and when running with `NODE_ENV=production`, ensure `ANU_DB_MASTER_PEPPER` is set to a non-empty secret (otherwise `Server/game_database.mjs` throws on boot).
 4. Restart the process and save the PM2 process list:
    ```bash
    pm2 restart planet-discover-api --update-env
@@ -318,7 +320,7 @@ sudo cp -a /etc/nginx/sites-available/planet-discover-api "/root/backups/nginx-p
    ```
    Confirm startup log shows:
    `Planet Discover PvP, Loja & Dashboard Portal, Chat Global, Clãs, Conflito de Facções, Codex, Voice & Cloud Server ativo em http://<HOST>:<PORT>`
-5. Apply the Nginx blocks from Section 5 and reload:
+5. Sync `Server/deploy/nginx-planet-discover-api.conf` (Section 5) to `/etc/nginx/sites-available/planet-discover-api` and reload:
    ```bash
    sudo nginx -t && sudo systemctl reload nginx
    ```
@@ -378,7 +380,28 @@ Run this only when generating production MP3 voice clips into `Game/Assets/Resou
 
 ## 8. Smoke Tests & Clean Rollback Procedure
 
-### 8.1 Public HTTP Smoke Tests
+### 8.0 Automated Smoke Test Script (`Server/scripts/deploy-smoke-test.sh`, PR `#91`)
+
+Run the bundled executable smoke test script immediately after restarting PM2 and reloading Nginx (defaults to `http://127.0.0.1:4180`; never prints or hardcodes tokens):
+
+```bash
+# Public + unauthenticated security checks (local loopback or public HTTPS)
+./Server/scripts/deploy-smoke-test.sh https://167-172-205-195.sslip.io
+
+# Include authenticated SSE header check (/api/market/stream -> 200 text/event-stream)
+BEARER_TOKEN="$PD_TOKEN" ./Server/scripts/deploy-smoke-test.sh https://167-172-205-195.sslip.io
+```
+
+Checks covered automatically:
+- `GET /api/market/listings`, `/api/market/auctions`, `/api/market/buy-orders`, `/api/pvp/leaderboard` -> HTTP `200` with `"ok":true`
+- `GET /api/market/my` (no token) -> HTTP `401`
+- `GET /api/market/stream` (no token) -> HTTP `401`
+- `WS /ws/pvp` (no token, HTTP/1.1 `Upgrade: websocket`) -> HTTP `401`
+- Optional with `BEARER_TOKEN`: `GET /api/market/stream` -> HTTP `200` + `Content-Type: text/event-stream`
+
+Exit code is `0` when all checks pass (`1` if any check fails). Follow with the manual deep checks below for `/api/health`, `/api/client/version`, `/api/auth/sample-keys` (`404`), SSE `: keepalive`, and authenticated WS `101 Switching Protocols`.
+
+### 8.1 Public HTTP Smoke Tests (Manual `curl`)
 
 ```bash
 BASE="https://167-172-205-195.sslip.io"
