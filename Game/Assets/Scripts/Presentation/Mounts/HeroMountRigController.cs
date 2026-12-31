@@ -24,6 +24,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private const string MountSeatName = "MountSeat";
         private const string MountLightName = "MountAntiGravLight";
         private const string MountAudioName = "MountAudioSource";
+        private const string MountLoopAudioName = "MountLoopAudioSource";
         private const string RiderOffsetPivotName = "MountRiderOffsetPivot";
         private const string EquippedMeshesRootName = "EquippedMeshesRoot";
 
@@ -36,16 +37,19 @@ namespace PlanetDiscover.Presentation.Mounts
         private const float MaxBoundsLiftClamp = 1.5f;
         private const float TeleportIgnoreDistanceSq = 225f;
 
-        private const string SfxMountEngagePrimary = "Audio/SFX/mystic_general/gen_ui_equip_seal";
-        private const string SfxMountEngageFallback = "Audio/SFX/mystic_general/gen_buff_astral_shimmer";
-        private const string SfxDismountPrimary = "Audio/SFX/mystic_general/gen_ui_modal_close";
-        private const string SfxDismountFallback = "Audio/SFX/mystic_general/gen_space_dock_latch";
-        private const string SfxFlightPrimary = "Audio/SFX/mystic_general/gen_space_warp_jump";
-        private const string SfxFlightFallback = "Audio/SFX/mystic_general/gen_shield_aether_bloom";
-        private const string SfxGroundPrimary = "Audio/SFX/mystic_general/gen_space_dock_latch";
-        private const string SfxGroundFallback = "Audio/SFX/mystic_general/gen_ui_confirm_chime";
-        private const string SfxEquipPrimary = "Audio/SFX/mystic_general/gen_ui_confirm_chime";
-        private const string SfxBlockedPrimary = "Audio/SFX/mystic_general/gen_ui_error_soft";
+        private const float MinMoveSpeedForLocomotionSfx = 0.35f;
+        private const float SignatureCooldownSeconds = 1.25f;
+        private const float SignatureSummonVolumeScale = 0.42f;
+        private const float SignatureEquipVolumeScale = 0.38f;
+        private const float DashBoostCooldownSeconds = 2.4f;
+        private const float DashBoostAccelThreshold = 14.0f;
+        private const float DashBoostSpeedNormThreshold = 0.75f;
+        private const float LoopBaseVolumeGround = 0.08f;
+        private const float LoopSpeedBonusGround = 0.14f;
+        private const float LoopBaseVolumeFlight = 0.18f;
+        private const float LoopSpeedBonusFlight = 0.20f;
+        private const float LoopVolumeLerpSpeed = 6.0f;
+        private const float LoopFadeOutSpeed = 2.5f;
 
         private static readonly Color AntiGravSapphireColor = new Color(0.24f, 0.72f, 1.0f, 1.0f);
         private static readonly Dictionary<string, AudioClip> SfxCache =
@@ -71,6 +75,9 @@ namespace PlanetDiscover.Presentation.Mounts
         private float _lastYawDeg;
         private bool _hasMotionSample;
         private float _measuredPlanarSpeed;
+        private float _nextSignatureSfxTime = -10f;
+        private float _locomotionStepTimer;
+        private float _dashBoostCooldown;
 
         private Transform _mountVisualPivot;
         private GameObject _mountModelInstance;
@@ -78,6 +85,7 @@ namespace PlanetDiscover.Presentation.Mounts
         private Light _antiGravLight;
         private MountVfxController _vfxController;
         private AudioSource _audioSource;
+        private AudioSource _loopAudioSource;
         private MountHudOverlay _hudOverlay;
         private HeroAnimationController _heroAnim;
 
@@ -140,7 +148,7 @@ namespace PlanetDiscover.Presentation.Mounts
             string activeScene = ResolveSceneName();
             if (!_isMounted && !MountCatalog.IsMountAllowedInScene(activeScene))
             {
-                PlaySfx(SfxBlockedPrimary, null, 0.55f);
+                PlaySfx(MountAudioCatalog.Blocked, null, 0.55f);
                 return false;
             }
 
@@ -149,7 +157,7 @@ namespace PlanetDiscover.Presentation.Mounts
             {
                 if (!_session.SetMounted(targetMounted, activeScene))
                 {
-                    PlaySfx(SfxBlockedPrimary, null, 0.55f);
+                    PlaySfx(MountAudioCatalog.Blocked, null, 0.55f);
                     return false;
                 }
 
@@ -223,7 +231,8 @@ namespace PlanetDiscover.Presentation.Mounts
                 UpdateCreatureAnimation(0f);
             }
 
-            PlaySfx(SfxEquipPrimary, SfxMountEngageFallback, 0.7f);
+            PlaySfx(MountAudioCatalog.Equip, null, 0.70f);
+            TryPlayFamilySignature(def.Id, SignatureEquipVolumeScale);
             RefreshHud();
             return true;
         }
@@ -277,6 +286,7 @@ namespace PlanetDiscover.Presentation.Mounts
             {
                 _hasMotionSample = false;
                 _measuredPlanarSpeed = 0f;
+                FadeOutAndStopLoopAudio(Time.unscaledDeltaTime);
                 return;
             }
 
@@ -301,8 +311,15 @@ namespace PlanetDiscover.Presentation.Mounts
             ApplyRiderSeatOffset();
         }
 
+        private void OnDisable()
+        {
+            StopLoopAudioImmediate();
+        }
+
         private void OnDestroy()
         {
+            StopLoopAudioImmediate();
+
             if (_isMounted)
             {
                 RestoreRiderVisual();
@@ -398,6 +415,8 @@ namespace PlanetDiscover.Presentation.Mounts
                     _currentPitchDeg = 0f;
                     _hasMotionSample = false;
                     _measuredPlanarSpeed = 0f;
+                    _locomotionStepTimer = 0.28f;
+                    _dashBoostCooldown = 0.60f;
                     if (_activeMode == MountTravelMode.Flight)
                     {
                         _currentHoverHeight = Mathf.Max(0f, def.FlightAltitudeMeters);
@@ -424,22 +443,24 @@ namespace PlanetDiscover.Presentation.Mounts
                 float targetSpeed = Mathf.Max(1f, MountCatalog.ResolveSpeedMetersPerSec(def, _activeMode));
                 float speedNorm = Mathf.Clamp01(_measuredPlanarSpeed / targetSpeed);
                 _vfxController?.SetState(true, _activeMode, _flightBlend, speedNorm, 0f);
+                UpdateMountLoopAudio(0f, speedNorm);
 
                 if (playSfx)
                 {
                     if (!wasMounted)
                     {
-                        PlaySfx(SfxMountEngagePrimary, SfxMountEngageFallback, 0.8f);
+                        PlaySfx(MountAudioCatalog.Summon, null, 0.80f);
+                        TryPlayFamilySignature(def.Id, SignatureSummonVolumeScale);
                     }
                     else if (prevMode != _activeMode)
                     {
                         if (_activeMode == MountTravelMode.Flight)
                         {
-                            PlaySfx(SfxFlightPrimary, SfxFlightFallback, 0.72f);
+                            PlaySfx(MountAudioCatalog.ModeToAir, null, 0.72f);
                         }
                         else
                         {
-                            PlaySfx(SfxGroundPrimary, SfxGroundFallback, 0.75f);
+                            PlaySfx(MountAudioCatalog.ModeToGround, null, 0.75f);
                         }
                     }
                 }
@@ -467,10 +488,17 @@ namespace PlanetDiscover.Presentation.Mounts
                 _currentPitchDeg = 0f;
                 _hasMotionSample = false;
                 _measuredPlanarSpeed = 0f;
+                _locomotionStepTimer = 0f;
+                _dashBoostCooldown = 0f;
+
+                if (!Application.isPlaying)
+                {
+                    StopLoopAudioImmediate();
+                }
 
                 if (playSfx && wasMounted)
                 {
-                    PlaySfx(SfxDismountPrimary, SfxDismountFallback, 0.75f);
+                    PlaySfx(MountAudioCatalog.Dismiss, null, 0.75f);
                 }
             }
 
@@ -483,6 +511,8 @@ namespace PlanetDiscover.Presentation.Mounts
             Vector3 worldPos = transform.position;
             float yawDeg = transform.eulerAngles.y;
 
+            float prevMeasuredSpeed = _measuredPlanarSpeed;
+            bool isTeleport = false;
             float yawRateDegPerSec = 0f;
             if (_hasMotionSample)
             {
@@ -498,7 +528,9 @@ namespace PlanetDiscover.Presentation.Mounts
                 }
                 else
                 {
+                    isTeleport = true;
                     _measuredPlanarSpeed = 0f;
+                    prevMeasuredSpeed = 0f;
                 }
             }
 
@@ -537,6 +569,8 @@ namespace PlanetDiscover.Presentation.Mounts
             }
 
             _vfxController?.SetState(_isMounted, _activeMode, _flightBlend, speedNorm, dt);
+            UpdateMountLoopAudio(dt, speedNorm);
+            UpdateMountLocomotionAndBoostSfx(dt, def, speedNorm, prevMeasuredSpeed, isTeleport);
         }
 
         private void UpdateMountTransformImmediate()
@@ -725,6 +759,7 @@ namespace PlanetDiscover.Presentation.Mounts
 
             return string.Equals(name, MountPivotName, StringComparison.Ordinal)
                 || string.Equals(name, MountAudioName, StringComparison.Ordinal)
+                || string.Equals(name, MountLoopAudioName, StringComparison.Ordinal)
                 || string.Equals(name, RiderOffsetPivotName, StringComparison.Ordinal)
                 || string.Equals(name, EquippedMeshesRootName, StringComparison.Ordinal);
         }
@@ -813,6 +848,33 @@ namespace PlanetDiscover.Presentation.Mounts
                 _audioSource.playOnAwake = false;
                 _audioSource.loop = false;
                 _audioSource.spatialBlend = 0f;
+            }
+
+            if (_loopAudioSource == null)
+            {
+                Transform existingLoop = transform.Find(MountLoopAudioName);
+                GameObject loopGo;
+                if (existingLoop != null)
+                {
+                    loopGo = existingLoop.gameObject;
+                }
+                else
+                {
+                    loopGo = new GameObject(MountLoopAudioName);
+                    loopGo.transform.SetParent(transform, false);
+                    loopGo.transform.localPosition = Vector3.zero;
+                }
+
+                _loopAudioSource = loopGo.GetComponent<AudioSource>();
+                if (_loopAudioSource == null)
+                {
+                    _loopAudioSource = loopGo.AddComponent<AudioSource>();
+                }
+
+                _loopAudioSource.playOnAwake = false;
+                _loopAudioSource.loop = true;
+                _loopAudioSource.spatialBlend = 0f;
+                _loopAudioSource.volume = 0f;
             }
         }
 
@@ -1276,18 +1338,189 @@ namespace PlanetDiscover.Presentation.Mounts
             return false;
         }
 
-        private void PlaySfx(string primaryPath, string fallbackPath, float clipScale)
+        private void TryPlayFamilySignature(string mountId, float clipScale)
+        {
+            float now = Time.unscaledTime;
+            if (now < _nextSignatureSfxTime)
+            {
+                return;
+            }
+
+            string signaturePath = MountAudioCatalog.GetSignaturePath(mountId);
+            if (PlaySfx(signaturePath, null, clipScale))
+            {
+                _nextSignatureSfxTime = now + SignatureCooldownSeconds;
+            }
+        }
+
+        private void UpdateMountLoopAudio(float dt, float speedNorm)
+        {
+            if (_loopAudioSource == null)
+            {
+                return;
+            }
+
+            GameSettingsManager.EnsureLoaded();
+            float groundTarget = LoopBaseVolumeGround + speedNorm * LoopSpeedBonusGround;
+            float flightTarget = LoopBaseVolumeFlight + speedNorm * LoopSpeedBonusFlight;
+            float targetVolume = Mathf.Lerp(groundTarget, flightTarget, _flightBlend) * Mathf.Clamp01(GameSettingsManager.SfxVolume);
+
+            if (targetVolume <= 0.001f)
+            {
+                if (dt > 0f)
+                {
+                    FadeOutAndStopLoopAudio(dt);
+                }
+                else
+                {
+                    StopLoopAudioImmediate();
+                }
+
+                return;
+            }
+
+            AudioClip loopClip = LoadSfxCached(MountAudioCatalog.HoverMysticLoop);
+            if (loopClip == null)
+            {
+                return;
+            }
+
+            if (_loopAudioSource.clip != loopClip)
+            {
+                _loopAudioSource.clip = loopClip;
+            }
+
+            _loopAudioSource.loop = true;
+            _loopAudioSource.spatialBlend = 0f;
+
+            if (!_loopAudioSource.isPlaying)
+            {
+                _loopAudioSource.volume = 0f;
+                _loopAudioSource.Play();
+            }
+
+            float intensity = Mathf.Clamp01(speedNorm * 0.65f + _flightBlend * 0.35f);
+            _loopAudioSource.pitch = Mathf.Lerp(0.94f, 1.08f, intensity);
+
+            if (dt > 0f)
+            {
+                float blend = 1f - Mathf.Exp(-LoopVolumeLerpSpeed * dt);
+                _loopAudioSource.volume = Mathf.Lerp(_loopAudioSource.volume, targetVolume, blend);
+            }
+        }
+
+        private void FadeOutAndStopLoopAudio(float dt)
+        {
+            if (_loopAudioSource == null)
+            {
+                return;
+            }
+
+            if (!_loopAudioSource.isPlaying)
+            {
+                _loopAudioSource.volume = 0f;
+                return;
+            }
+
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            _loopAudioSource.volume = Mathf.MoveTowards(_loopAudioSource.volume, 0f, LoopFadeOutSpeed * dt);
+            if (_loopAudioSource.volume <= 0.001f)
+            {
+                StopLoopAudioImmediate();
+            }
+        }
+
+        private void StopLoopAudioImmediate()
+        {
+            if (_loopAudioSource == null)
+            {
+                return;
+            }
+
+            _loopAudioSource.volume = 0f;
+            if (_loopAudioSource.isPlaying)
+            {
+                _loopAudioSource.Stop();
+            }
+        }
+
+        private void UpdateMountLocomotionAndBoostSfx(
+            float dt,
+            MountDefinition def,
+            float speedNorm,
+            float prevMeasuredSpeed,
+            bool isTeleport)
+        {
+            if (_locomotionStepTimer > 0f)
+            {
+                _locomotionStepTimer = Mathf.Max(0f, _locomotionStepTimer - dt);
+            }
+
+            if (_dashBoostCooldown > 0f)
+            {
+                _dashBoostCooldown = Mathf.Max(0f, _dashBoostCooldown - dt);
+            }
+
+            if (isTeleport)
+            {
+                _locomotionStepTimer = Mathf.Max(_locomotionStepTimer, 0.30f);
+                return;
+            }
+
+            if (_measuredPlanarSpeed <= MinMoveSpeedForLocomotionSfx)
+            {
+                return;
+            }
+
+            float accel = dt > 0.0001f ? (_measuredPlanarSpeed - prevMeasuredSpeed) / dt : 0f;
+            if (_dashBoostCooldown <= 0f && accel >= DashBoostAccelThreshold && speedNorm >= DashBoostSpeedNormThreshold)
+            {
+                if (PlaySfx(MountAudioCatalog.DashBoost, null, 0.42f))
+                {
+                    _dashBoostCooldown = DashBoostCooldownSeconds;
+                }
+            }
+
+            if (_locomotionStepTimer > 0f)
+            {
+                return;
+            }
+
+            string mountId = def != null ? def.Id : GetEquippedMountId();
+            MountAudioProfile audioProfile = MountAudioCatalog.GetForMount(mountId);
+            bool isFlying = _activeMode == MountTravelMode.Flight && _flightBlend >= 0.35f;
+            string stepPath = MountAudioCatalog.GetLocomotionOneShotPath(mountId, isFlying);
+            if (string.IsNullOrEmpty(stepPath))
+            {
+                return;
+            }
+
+            float stepScale = isFlying
+                ? Mathf.Lerp(0.24f, 0.38f, speedNorm)
+                : Mathf.Lerp(0.16f, 0.30f, speedNorm);
+            float interval = isFlying
+                ? Mathf.Max(0.55f, Mathf.Lerp(audioProfile.WingbeatIntervalSeconds * 1.25f, audioProfile.WingbeatIntervalSeconds * 0.85f, speedNorm))
+                : Mathf.Max(0.26f, Mathf.Lerp(audioProfile.StepIntervalSeconds * 1.35f, audioProfile.StepIntervalSeconds * 0.72f, speedNorm));
+
+            _locomotionStepTimer = PlaySfx(stepPath, null, stepScale) ? interval : 0.25f;
+        }
+
+        private bool PlaySfx(string primaryPath, string fallbackPath, float clipScale)
         {
             if (_audioSource == null)
             {
-                return;
+                return false;
             }
 
             GameSettingsManager.EnsureLoaded();
             float volume = Mathf.Clamp01(GameSettingsManager.SfxVolume) * clipScale;
             if (volume <= 0.001f)
             {
-                return;
+                return false;
             }
 
             AudioClip clip = LoadSfxCached(primaryPath);
@@ -1299,7 +1532,10 @@ namespace PlanetDiscover.Presentation.Mounts
             if (clip != null)
             {
                 _audioSource.PlayOneShot(clip, volume);
+                return true;
             }
+
+            return false;
         }
 
         private static AudioClip LoadSfxCached(string resourcePath)

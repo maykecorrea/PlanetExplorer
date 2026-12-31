@@ -4,6 +4,7 @@ using System.Globalization;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Presentation.Mounts;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -26,6 +27,14 @@ namespace PlanetDiscover.Presentation.UI
         private const float PreviewSpeedIdle = 0.0f;
         private const float PreviewSpeedGallop = 0.58f;
         private const float PreviewSpeedTurbo = 1.0f;
+
+        private const string PreviewAudioChildName = "MountShowcaseAudioSource";
+        private const float SignaturePreviewVolumeScale = 0.36f;
+        private const float ModePreviewVolumeScale = 0.38f;
+        private const float EquipPreviewVolumeScale = 0.48f;
+        private const float SignaturePreviewCooldownSeconds = 0.45f;
+        private const float ModePreviewCooldownSeconds = 0.30f;
+        private const float EquipPreviewCooldownSeconds = 0.25f;
 
         private enum ShowcaseFilter
         {
@@ -99,8 +108,16 @@ namespace PlanetDiscover.Presentation.UI
         private Button _equipBtn;
         private Button _testBtn;
 
+        private static readonly Dictionary<string, AudioClip> PreviewSfxCache =
+            new Dictionary<string, AudioClip>(StringComparer.Ordinal);
+
         private readonly Dictionary<string, Texture2D> _iconCache = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         private readonly List<MountDefinition> _filteredMounts = new List<MountDefinition>(16);
+
+        private AudioSource _previewAudioSource;
+        private float _nextSignaturePreviewTime = -10f;
+        private float _nextModePreviewTime = -10f;
+        private float _nextEquipPreviewTime = -10f;
 
         private ShowcaseFilter _activeFilter = ShowcaseFilter.All;
         private string _selectedMountId = string.Empty;
@@ -702,6 +719,11 @@ namespace PlanetDiscover.Presentation.UI
 
             UpdateCardSelectionVisuals();
             SyncInspector();
+            PlayPreviewSfx(
+                MountAudioCatalog.GetSignaturePath(def.Id),
+                SignaturePreviewVolumeScale,
+                SignaturePreviewCooldownSeconds,
+                ref _nextSignaturePreviewTime);
         }
 
         private void EnsureSelectedMountInFilteredList()
@@ -720,10 +742,19 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SetPreviewFlightMode(bool flightMode)
         {
+            bool changed = _isFlightPreview != flightMode;
             _isFlightPreview = flightMode;
             _stage?.SetTravelMode(flightMode);
             SyncControlButtonStates();
             SyncInspector();
+            if (changed)
+            {
+                PlayPreviewSfx(
+                    flightMode ? MountAudioCatalog.ModeToAir : MountAudioCatalog.ModeToGround,
+                    ModePreviewVolumeScale,
+                    ModePreviewCooldownSeconds,
+                    ref _nextModePreviewTime);
+            }
         }
 
         private void SetPreviewSpeed(float speed01)
@@ -749,6 +780,11 @@ namespace PlanetDiscover.Presentation.UI
             _lastEquippedId = currentId;
             UpdateCardEquippedBadges(currentId);
             UpdateEquipButtonState(currentId);
+            PlayPreviewSfx(
+                MountAudioCatalog.Equip,
+                EquipPreviewVolumeScale,
+                EquipPreviewCooldownSeconds,
+                ref _nextEquipPreviewTime);
             OnMountEquipped?.Invoke(_selectedMountId);
         }
 
@@ -1308,6 +1344,73 @@ namespace PlanetDiscover.Presentation.UI
             btn.AddToClassList(className);
             btn.AddToClassList(StyledGuardClass);
             return btn;
+        }
+
+        private void PlayPreviewSfx(string resourcePath, float clipScale, float cooldownSeconds, ref float nextAllowedTime)
+        {
+            if (string.IsNullOrEmpty(resourcePath))
+                return;
+
+            float now = Time.unscaledTime;
+            if (now < nextAllowedTime)
+                return;
+
+            GameSettingsManager.EnsureLoaded();
+            float volume = Mathf.Clamp01(GameSettingsManager.SfxVolume) * clipScale;
+            if (volume <= 0.001f)
+                return;
+
+            AudioClip clip = LoadPreviewSfxCached(resourcePath);
+            if (clip == null)
+                return;
+
+            AudioSource source = EnsurePreviewAudioSource();
+            if (source == null)
+                return;
+
+            source.PlayOneShot(clip, volume);
+            nextAllowedTime = now + Mathf.Max(0.05f, cooldownSeconds);
+        }
+
+        private AudioSource EnsurePreviewAudioSource()
+        {
+            if (_previewAudioSource != null)
+                return _previewAudioSource;
+
+            Transform existing = transform.Find(PreviewAudioChildName);
+            GameObject audioGo;
+            if (existing != null)
+            {
+                audioGo = existing.gameObject;
+            }
+            else
+            {
+                audioGo = new GameObject(PreviewAudioChildName);
+                audioGo.transform.SetParent(transform, false);
+                audioGo.transform.localPosition = Vector3.zero;
+            }
+
+            _previewAudioSource = audioGo.GetComponent<AudioSource>();
+            if (_previewAudioSource == null)
+                _previewAudioSource = audioGo.AddComponent<AudioSource>();
+
+            _previewAudioSource.playOnAwake = false;
+            _previewAudioSource.loop = false;
+            _previewAudioSource.spatialBlend = 0f;
+            return _previewAudioSource;
+        }
+
+        private static AudioClip LoadPreviewSfxCached(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath))
+                return null;
+
+            if (PreviewSfxCache.TryGetValue(resourcePath, out AudioClip cached))
+                return cached;
+
+            AudioClip loaded = Resources.Load<AudioClip>(resourcePath);
+            PreviewSfxCache[resourcePath] = loaded;
+            return loaded;
         }
 
         private static void SetClassEnabled(VisualElement el, string className, bool enabled)

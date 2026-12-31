@@ -479,21 +479,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else
                 {
-                    var prefab = !string.IsNullOrEmpty(def.ModelPath) ? Resources.Load<GameObject>(def.ModelPath) : null;
+                    GameObject prefab = null;
                     string usedModelPath = def.ModelPath;
+                    var genDef = e.IsHero && e.Hero != null ? SquadConquestCatalog.GetArchonGeneral(e.Hero.HeroId) : null;
+                    if (genDef != null && !string.IsNullOrEmpty(genDef.ModelPath))
+                    {
+                        prefab = Resources.Load<GameObject>(genDef.ModelPath);
+                        if (prefab != null)
+                            usedModelPath = genDef.ModelPath;
+                    }
+                    if (prefab == null && !string.IsNullOrEmpty(def.ModelPath))
+                    {
+                        prefab = Resources.Load<GameObject>(def.ModelPath);
+                        if (prefab != null)
+                            usedModelPath = def.ModelPath;
+                    }
                     if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
                     {
                         prefab = Resources.Load<GameObject>(def.FallbackModelPath);
-                        usedModelPath = def.FallbackModelPath;
+                        if (prefab != null)
+                            usedModelPath = def.FallbackModelPath;
                     }
-                    if (prefab == null && e.IsHero && e.Hero != null)
+                    if (prefab == null && genDef != null && !string.IsNullOrEmpty(genDef.FallbackModelPath))
                     {
-                        var genDef = SquadConquestCatalog.GetArchonGeneral(e.Hero.HeroId);
-                        if (genDef != null && !string.IsNullOrEmpty(genDef.FallbackModelPath))
-                        {
-                            prefab = Resources.Load<GameObject>(genDef.FallbackModelPath);
+                        prefab = Resources.Load<GameObject>(genDef.FallbackModelPath);
+                        if (prefab != null)
                             usedModelPath = genDef.FallbackModelPath;
-                        }
                     }
                     if (prefab != null)
                     {

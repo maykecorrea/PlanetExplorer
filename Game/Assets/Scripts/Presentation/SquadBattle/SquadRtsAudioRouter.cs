@@ -20,6 +20,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
         Ability = 9
     }
 
+    public enum SquadWeaponSfxKind
+    {
+        Rifle = 0,
+        Laser = 1,
+        Cannon = 2,
+        TurretAa = 3,
+        AirPlasma = 4,
+        Melee = 5
+    }
+
     public enum SquadSfxCategory
     {
         Ui = 0,
@@ -29,7 +39,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         Combat = 4,
         Ability = 5,
         Death = 6,
-        Outcome = 7
+        Outcome = 7,
+        Weapon = 8
     }
 
     /// <summary>
@@ -80,56 +91,112 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const string BgmTensionDungeonPath = "Audio/BGM/bgm_tension_dungeon_v3";
         private const string BgmVaelmoraPath = "Audio/BGM/bgm_vaelmora";
 
+        // UI & Orders (stereo)
         private const string UiClickPrimaryPath = "Audio/SFX/mystic_general/gen_ui_click_crystal";
         private const string UiClickFallbackPath = "Audio/SFX/sfx_uiclick";
-        private const string OrderAckPath = "Audio/SFX/mystic_general/gen_ui_confirm_chime";
-        private const string BuildPlacedPath = "Audio/SFX/ui/sfx_base_build_confirm";
+        private const string UiSelectUnitPath = "Audio/SFX/conquest/cq_ui_select_unit";
+        private const string UiSelectBuildingPath = "Audio/SFX/conquest/cq_ui_select_building";
+        private const string UiBuildCancelPath = "Audio/SFX/conquest/cq_ui_build_cancel";
+        private const string MinimapPingPrimaryPath = "Audio/SFX/conquest/cq_ui_ping";
+        private const string MinimapPingFallbackPath = "Audio/SFX/ui/sfx_ui_notification_01";
+
+        private const string OrderAckPath = "Audio/SFX/conquest/cq_order_move";
+        private const string OrderAckAttackPath = "Audio/SFX/conquest/cq_order_attack";
+        private const string OrderAckGatherPath = "Audio/SFX/conquest/cq_order_gather";
+        private const string OrderAckBuildPath = "Audio/SFX/conquest/cq_order_build";
+        private const string OrderAckRepairPath = "Audio/SFX/conquest/cq_order_repair";
+        private const string OrderAckHoldPath = "Audio/SFX/conquest/cq_order_hold";
+        private const string OrderAckStopPath = "Audio/SFX/conquest/cq_order_stop";
+        private const string OrderAckPatrolPath = "Audio/SFX/conquest/cq_order_patrol";
+        private const string OrderAckRallyPath = "Audio/SFX/conquest/cq_order_rally";
+        private const string OrderAckAbilityPath = "Audio/SFX/conquest/cq_order_ability";
+
+        // Macro / Alerts / Outcomes (stereo) — keep gen_rts_build_mystic, gen_rts_unit_ready, gen_rts_warning_horn intact
+        private const string BuildPlacedPath = "Audio/SFX/conquest/cq_build_placed";
+        private const string BuildPlacedFallbackPath = "Audio/SFX/ui/sfx_base_build_confirm";
         private const string BuildCompletePath = "Audio/SFX/mystic_general/gen_rts_build_mystic";
         private const string UnitReadyPath = "Audio/SFX/mystic_general/gen_rts_unit_ready";
         private const string WarningHornPath = "Audio/SFX/mystic_general/gen_rts_warning_horn";
-        private const string VictoryPrimaryPath = "Audio/SFX/mystic_general/gen_ui_quest_complete";
-        private const string VictoryFallbackPath = "Audio/SFX/sfx_levelup";
-        private const string DefeatPath = "Audio/SFX/world/sfx_world_death_sting_01";
+        private const string ResearchCompletePath = "Audio/SFX/conquest/cq_research_complete";
+        private const string StructureUpgradedPath = "Audio/SFX/conquest/cq_structure_upgraded";
+        private const string HeroRevivedPath = "Audio/SFX/conquest/cq_hero_revived";
+        private const string LevelUpPath = "Audio/SFX/conquest/cq_hero_level_up";
+        private const string ResourceDepositPath = "Audio/SFX/conquest/cq_resource_deposit";
+
+        private const string AlertWaveHornPath = "Audio/SFX/conquest/cq_alert_wave_horn";
+        private const string AlertUnderAttackPath = "Audio/SFX/conquest/cq_alert_under_attack";
+        private const string AlertLowHpPath = "Audio/SFX/conquest/cq_alert_low_hp";
+        private const string AlertHeroFellPath = "Audio/SFX/conquest/cq_alert_hero_fell";
+        private const string AlertHazardPath = "Audio/SFX/conquest/cq_alert_hazard";
+
+        private const string RelayCapturedAllyPath = "Audio/SFX/conquest/cq_relay_captured_ally";
+        private const string RelayCapturedEnemyPath = "Audio/SFX/conquest/cq_relay_captured_enemy";
+        private const string RelayNeutralizedPath = "Audio/SFX/conquest/cq_relay_neutralized";
+
+        private const string OrbitalTelegraphPath = "Audio/SFX/conquest/cq_orbital_telegraph";
+        private const string GeneralSpawnPath = "Audio/SFX/conquest/cq_general_spawn";
+        private const string GeneralAbilityPath = "Audio/SFX/conquest/cq_general_ability";
+
+        private const string VictoryPrimaryPath = "Audio/SFX/conquest/cq_outcome_victory";
+        private const string VictoryFallbackPath = "Audio/SFX/mystic_general/gen_ui_quest_complete";
+        private const string DefeatPath = "Audio/SFX/conquest/cq_outcome_defeat";
+        private const string DefeatFallbackPath = "Audio/SFX/world/sfx_world_death_sting_01";
+        private const string DrawPath = "Audio/SFX/conquest/cq_outcome_draw";
         private const string ErrorPrimaryPath = "Audio/SFX/mystic_general/gen_ui_error_soft";
         private const string ErrorFallbackPath = "Audio/SFX/ui/sfx_ui_error_01";
 
-        private const string LevelUpPath = "Audio/SFX/mystic_general/gen_level_up_celestial";
-        private const string ResearchCompletePath = "Audio/SFX/mystic_general/gen_ui_decode_success";
-        private const string StructureUpgradedPath = "Audio/SFX/mystic_general/gen_world_forge_chime";
-        private const string HeroRevivedPath = "Audio/SFX/mystic_general/gen_world_checkpoint_bloom";
-        private const string MinimapPingPrimaryPath = "Audio/SFX/ui/sfx_ui_notification_01";
-        private const string MinimapPingFallbackPath = "Audio/SFX/mystic_general/gen_space_target_lock";
-
+        // Combat / Weapons / Impacts / Deaths (mono, manually panned, cooldown-gated)
         private const string ExplosionStandardPath = "Audio/SFX/skills/sfx_skills_impact_fire_01";
         private const string ExplosionBigPrimaryPath = "Audio/SFX/boss/sfx_boss_crab_charge_impact_01";
         private const string ExplosionBigFallbackPath = "Audio/SFX/skills/sfx_skills_impact_cosmic_01";
 
+        private const string OrbitalImpactPath = "Audio/SFX/conquest/cq_orbital_impact";
+        private const string ExplosionBuildingPath = "Audio/SFX/conquest/cq_explosion_building";
+        private const string ExplosionAirPath = "Audio/SFX/conquest/cq_explosion_air";
+        private const string ShieldHitPath = "Audio/SFX/conquest/cq_hit_shield";
+        private const string ShieldBreakPath = "Audio/SFX/conquest/cq_shield_break";
+        private const string DeathGeneralPath = "Audio/SFX/conquest/cq_death_general";
+
+        private const string WeaponTurretAaPath = "Audio/SFX/conquest/cq_wpn_turret_aa";
+        private const string WeaponAirPlasmaPath = "Audio/SFX/conquest/cq_wpn_air_plasma";
+        private const string WeaponMeleeSwingPath = "Audio/SFX/conquest/cq_wpn_melee_swing";
+
+        private static readonly string[] WeaponRiflePaths =
+        {
+            "Audio/SFX/conquest/cq_wpn_rifle_01",
+            "Audio/SFX/conquest/cq_wpn_rifle_02"
+        };
+
+        private static readonly string[] WeaponLaserPaths =
+        {
+            "Audio/SFX/conquest/cq_wpn_laser_01",
+            "Audio/SFX/conquest/cq_wpn_laser_02"
+        };
+
+        private static readonly string[] WeaponCannonPaths =
+        {
+            "Audio/SFX/conquest/cq_wpn_cannon_01",
+            "Audio/SFX/conquest/cq_wpn_cannon_02"
+        };
+
         private static readonly string[] LightHitPaths =
         {
-            "Audio/SFX/skills/sfx_skills_impact_physical_01",
-            "Audio/SFX/skills/sfx_skills_impact_physical_02",
-            "Audio/SFX/skills/sfx_skills_impact_physical_03"
+            "Audio/SFX/conquest/cq_hit_light_01"
         };
 
         private static readonly string[] HeavyHitPaths =
         {
-            "Audio/SFX/weapons/sfx_weapons_heavy_hit_01",
-            "Audio/SFX/weapons/sfx_weapons_heavy_hit_02",
-            "Audio/SFX/weapons/sfx_weapons_heavy_hit_03"
+            "Audio/SFX/conquest/cq_hit_heavy_01"
         };
 
         private static readonly string[] GroundDeathLightPaths =
         {
-            "Audio/SFX/monsters/sfx_monsters_scout_weak_death_01",
-            "Audio/SFX/monsters/sfx_monsters_scout_weak_death_02",
-            "Audio/SFX/monsters/sfx_monsters_scout_strong_death_01",
-            "Audio/SFX/monsters/sfx_monsters_scout_strong_death_02"
+            "Audio/SFX/conquest/cq_death_infantry_01"
         };
 
         private static readonly string[] GroundDeathHeavyPaths =
         {
-            "Audio/SFX/monsters/sfx_monsters_colosso_pedra_death_01",
-            "Audio/SFX/boss/sfx_boss_crab_death_01"
+            "Audio/SFX/conquest/cq_death_mech_01"
         };
 
         private static readonly Dictionary<string, string> PlanetAmbienceMap =
@@ -253,31 +320,61 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
 
         private const float CooldownClick = 0.05f;
+        private const float CooldownSelect = 0.06f;
+        private const float CooldownBuildCancel = 0.08f;
         private const float CooldownOrder = 0.09f;
         private const float CooldownLightHit = 0.08f;
         private const float CooldownHeavyHit = 0.09f;
+        private const float CooldownShieldHit = 0.10f;
+        private const float CooldownShieldBreak = 0.18f;
         private const float CooldownExplosion = 0.14f;
+        private const float CooldownOrbitalImpact = 0.20f;
+        private const float CooldownBuildingExplosion = 0.16f;
+        private const float CooldownAirExplosion = 0.14f;
         private const float CooldownUnitDeath = 0.10f;
+        private const float CooldownGeneralDeath = 0.35f;
         private const float CooldownAbility = 0.09f;
+        private const float CooldownGeneralAbility = 0.50f;
         private const float CooldownBuild = 0.35f;
         private const float CooldownUnitReady = 0.60f;
         private const float CooldownProgression = 0.25f;
+        private const float CooldownResourceDeposit = 1.20f;
         private const float CooldownPing = 0.22f;
         private const float CooldownWarning = 4.00f;
+        private const float CooldownWaveSpawned = 3.00f;
+        private const float CooldownUnderAttack = 4.50f;
+        private const float CooldownLowHp = 10.00f;
+        private const float CooldownHeroFell = 2.00f;
+        private const float CooldownHazardAlert = 2.50f;
+        private const float CooldownRelayEvent = 0.80f;
+        private const float CooldownOrbitalTelegraph = 0.60f;
+        private const float CooldownGeneralSpawn = 2.00f;
         private const float CooldownError = 0.25f;
         private const float CooldownOutcome = 1.00f;
+
+        private const float CooldownWeaponRifle = 0.09f;
+        private const float CooldownWeaponLaser = 0.10f;
+        private const float CooldownWeaponCannon = 0.14f;
+        private const float CooldownWeaponTurretAa = 0.10f;
+        private const float CooldownWeaponAirPlasma = 0.11f;
+        private const float CooldownWeaponMelee = 0.12f;
 
         private const float CategoryCooldownUi = 0.04f;
         private const float CategoryCooldownOrder = 0.06f;
         private const float CategoryCooldownAlert = 0.00f;
         private const float CategoryCooldownProgression = 0.12f;
-        private const float CategoryCooldownCombat = 0.07f;
+        private const float CategoryCooldownCombat = 0.05f;
         private const float CategoryCooldownAbility = 0.08f;
         private const float CategoryCooldownDeath = 0.09f;
         private const float CategoryCooldownOutcome = 0.50f;
+        private const float CategoryCooldownWeapon = 0.06f;
 
-        private const int CategoryCount = 8;
-        private const int CombatVoicePoolSize = 4;
+        private const float CombatPitchJitterMin = 0.94f;
+        private const float CombatPitchJitterMax = 1.06f;
+
+        private const int CategoryCount = 9;
+        private const int WeaponKindCount = 6;
+        private const int CombatVoicePoolSize = 6;
 
         private const float FallbackSfxVolume = 0.70f;
         private const float FallbackAmbienceVolume = 0.40f;
@@ -304,6 +401,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly Dictionary<string, AudioClip> _clipCache =
             new Dictionary<string, AudioClip>(StringComparer.Ordinal);
         private readonly float[] _categoryLastPlayedTime = new float[CategoryCount];
+        private readonly float[] _weaponLastPlayedTime = new float[WeaponKindCount];
         private readonly AudioSource[] _combatSfxSources = new AudioSource[CombatVoicePoolSize];
 
         private AudioSource _uiSfxSource;
@@ -323,12 +421,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private float _lastObservedMusicVolume = -1f;
         private float _alertDuckUntil = float.NegativeInfinity;
         private int _combatVoiceIndex;
+        private int _weaponRifleIndex;
+        private int _weaponLaserIndex;
+        private int _weaponCannonIndex;
         private int _lightHitIndex;
         private int _heavyHitIndex;
         private int _lightDeathIndex;
         private int _heavyDeathIndex;
 
         private float _lastClickTime = float.NegativeInfinity;
+        private float _lastSelectTime = float.NegativeInfinity;
+        private float _lastBuildCancelTime = float.NegativeInfinity;
         private float _lastOrderTime = float.NegativeInfinity;
         private float _lastBuildPlacedTime = float.NegativeInfinity;
         private float _lastBuildCompleteTime = float.NegativeInfinity;
@@ -337,13 +440,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private float _lastResearchCompleteTime = float.NegativeInfinity;
         private float _lastStructureUpgradedTime = float.NegativeInfinity;
         private float _lastHeroRevivedTime = float.NegativeInfinity;
+        private float _lastResourceDepositTime = float.NegativeInfinity;
         private float _lastLightHitTime = float.NegativeInfinity;
         private float _lastHeavyHitTime = float.NegativeInfinity;
+        private float _lastShieldHitTime = float.NegativeInfinity;
+        private float _lastShieldBreakTime = float.NegativeInfinity;
         private float _lastExplosionTime = float.NegativeInfinity;
+        private float _lastOrbitalImpactTime = float.NegativeInfinity;
+        private float _lastBuildingExplosionTime = float.NegativeInfinity;
+        private float _lastAirExplosionTime = float.NegativeInfinity;
         private float _lastDeathTime = float.NegativeInfinity;
+        private float _lastGeneralDeathTime = float.NegativeInfinity;
         private float _lastAbilityTime = float.NegativeInfinity;
+        private float _lastGeneralAbilityTime = float.NegativeInfinity;
         private float _lastPingTime = float.NegativeInfinity;
         private float _lastWarningTime = float.NegativeInfinity;
+        private float _lastWaveSpawnedTime = float.NegativeInfinity;
+        private float _lastUnderAttackTime = float.NegativeInfinity;
+        private float _lastLowHpTime = float.NegativeInfinity;
+        private float _lastHeroFellTime = float.NegativeInfinity;
+        private float _lastHazardAlertTime = float.NegativeInfinity;
+        private float _lastRelayCapturedTime = float.NegativeInfinity;
+        private float _lastRelayNeutralizedTime = float.NegativeInfinity;
+        private float _lastOrbitalTelegraphTime = float.NegativeInfinity;
+        private float _lastGeneralSpawnTime = float.NegativeInfinity;
         private float _lastErrorTime = float.NegativeInfinity;
         private float _lastOutcomeTime = float.NegativeInfinity;
 
@@ -694,28 +814,114 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return primary;
         }
 
+        /// <summary>Classifies an attacking entity into one of the dedicated Conquest weapon SFX roles.</summary>
+        public static SquadWeaponSfxKind ResolveWeaponSfxKind(SquadEntity attacker, SquadEntity target = null)
+        {
+            if (attacker == null)
+            {
+                return SquadWeaponSfxKind.Rifle;
+            }
+
+            if (attacker.IsBuilding)
+            {
+                if (attacker.Building != null)
+                {
+                    int effectiveLv = Math.Max(1, attacker.StructureLevel);
+                    if (attacker.Building.AttackSplashRadius > 0f
+                        || attacker.Building.AttackType == SquadAttackType.Siege
+                        || SquadStructureUpgradeRules.TowerSplashRadius(effectiveLv) > 0f)
+                    {
+                        return SquadWeaponSfxKind.Cannon;
+                    }
+
+                    if (target != null && target.IsEffectivelyFlying)
+                    {
+                        return SquadWeaponSfxKind.TurretAa;
+                    }
+
+                    if (attacker.Building.AttackType == SquadAttackType.Magic || attacker.Faction == SquadFaction.Void)
+                    {
+                        return SquadWeaponSfxKind.Laser;
+                    }
+                }
+
+                return SquadWeaponSfxKind.TurretAa;
+            }
+
+            if (attacker.Unit != null)
+            {
+                if (attacker.Unit.AttackRange <= 3.0f)
+                {
+                    return SquadWeaponSfxKind.Melee;
+                }
+
+                if (attacker.Unit.Branch == SquadTroopBranch.AirShip || attacker.IsFlying)
+                {
+                    return SquadWeaponSfxKind.AirPlasma;
+                }
+
+                if (attacker.Unit.SplashRadius > 0f
+                    || attacker.Unit.Role == SquadUnitRole.Siege
+                    || attacker.Unit.AttackType == SquadAttackType.Siege
+                    || attacker.Unit.AttackType == SquadAttackType.Chaos)
+                {
+                    return SquadWeaponSfxKind.Cannon;
+                }
+
+                if (attacker.Unit.Role == SquadUnitRole.Caster
+                    || attacker.Unit.AttackType == SquadAttackType.Magic
+                    || attacker.Unit.AttackType == SquadAttackType.Spell
+                    || attacker.Faction == SquadFaction.Void)
+                {
+                    return SquadWeaponSfxKind.Laser;
+                }
+            }
+
+            return SquadWeaponSfxKind.Rifle;
+        }
+
+        public static string GetWeaponSfxPath(SquadWeaponSfxKind kind)
+        {
+            switch (kind)
+            {
+                case SquadWeaponSfxKind.Laser:
+                    return WeaponLaserPaths[0];
+                case SquadWeaponSfxKind.Cannon:
+                    return WeaponCannonPaths[0];
+                case SquadWeaponSfxKind.TurretAa:
+                    return WeaponTurretAaPath;
+                case SquadWeaponSfxKind.AirPlasma:
+                    return WeaponAirPlasmaPath;
+                case SquadWeaponSfxKind.Melee:
+                    return WeaponMeleeSwingPath;
+                case SquadWeaponSfxKind.Rifle:
+                default:
+                    return WeaponRiflePaths[0];
+            }
+        }
+
         public static string GetOrderAckPath(SquadOrderSfxKind kind)
         {
             switch (kind)
             {
                 case SquadOrderSfxKind.Attack:
-                    return "Audio/SFX/mystic_general/gen_space_target_lock";
+                    return OrderAckAttackPath;
                 case SquadOrderSfxKind.Gather:
-                    return "Audio/SFX/mystic_general/gen_world_item_pickup";
+                    return OrderAckGatherPath;
                 case SquadOrderSfxKind.Build:
-                    return BuildPlacedPath;
+                    return OrderAckBuildPath;
                 case SquadOrderSfxKind.Repair:
-                    return StructureUpgradedPath;
+                    return OrderAckRepairPath;
                 case SquadOrderSfxKind.Hold:
-                    return "Audio/SFX/mystic_general/gen_ui_equip_seal";
+                    return OrderAckHoldPath;
                 case SquadOrderSfxKind.Stop:
-                    return "Audio/SFX/mystic_general/gen_ui_hover_soft";
+                    return OrderAckStopPath;
                 case SquadOrderSfxKind.Patrol:
-                    return "Audio/SFX/mystic_general/gen_ui_tab_silk";
+                    return OrderAckPatrolPath;
                 case SquadOrderSfxKind.Rally:
-                    return UnitReadyPath;
+                    return OrderAckRallyPath;
                 case SquadOrderSfxKind.Ability:
-                    return "Audio/SFX/mystic_general/gen_magic_cast_velvet";
+                    return OrderAckAbilityPath;
                 case SquadOrderSfxKind.Move:
                 default:
                     return OrderAckPath;
@@ -922,6 +1128,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
             PlayThrottled(SquadSfxCategory.Ui, UiClickPrimaryPath, UiClickFallbackPath, ref _lastClickTime, CooldownClick, 0.70f, 0f);
         }
 
+        public void PlaySelectUnit()
+        {
+            PlayThrottled(SquadSfxCategory.Ui, UiSelectUnitPath, UiClickPrimaryPath, ref _lastSelectTime, CooldownSelect, 0.62f, 0f);
+        }
+
+        public void PlaySelectBuilding()
+        {
+            PlayThrottled(SquadSfxCategory.Ui, UiSelectBuildingPath, UiClickPrimaryPath, ref _lastSelectTime, CooldownSelect, 0.68f, 0f);
+        }
+
+        public void PlayBuildCancel()
+        {
+            PlayThrottled(SquadSfxCategory.Ui, UiBuildCancelPath, UiClickPrimaryPath, ref _lastBuildCancelTime, CooldownBuildCancel, 0.70f, 0f);
+        }
+
         public void PlayOrderAck()
         {
             PlayOrderAck(SquadOrderSfxKind.Move);
@@ -935,7 +1156,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void PlayBuildPlaced()
         {
-            PlayThrottled(SquadSfxCategory.Order, BuildPlacedPath, null, ref _lastBuildPlacedTime, CooldownBuild, 0.85f, 0f);
+            PlayThrottled(SquadSfxCategory.Order, BuildPlacedPath, BuildPlacedFallbackPath, ref _lastBuildPlacedTime, CooldownBuild, 0.85f, 0f);
         }
 
         public void PlayBuildComplete()
@@ -966,6 +1187,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void PlayHeroRevived()
         {
             PlayThrottled(SquadSfxCategory.Progression, HeroRevivedPath, UnitReadyPath, ref _lastHeroRevivedTime, CooldownProgression, 0.90f, 0f);
+        }
+
+        public void PlayResourceDeposit()
+        {
+            PlayThrottled(SquadSfxCategory.Progression, ResourceDepositPath, null, ref _lastResourceDepositTime, CooldownResourceDeposit, 0.45f, 0f);
         }
 
         public void PlayMinimapPing()
@@ -1001,12 +1227,94 @@ namespace PlanetDiscover.Presentation.SquadBattle
             PlayThrottled(SquadSfxCategory.Ability, primary, fallback, ref _lastAbilityTime, CooldownAbility, vol, pan);
         }
 
+        public void PlayGeneralAbility()
+        {
+            PlayThrottled(SquadSfxCategory.Alert, GeneralAbilityPath, null, ref _lastGeneralAbilityTime, CooldownGeneralAbility, 0.84f, 0f);
+        }
+
+        public void PlayGeneralAbilityAt(Vector3 worldPos)
+        {
+            float atten = ComputeDistanceAttenuation(worldPos, FullAudibleDist, MaxLargeEventAudibleDist);
+            if (atten <= MinAudibleAttenuation)
+            {
+                return;
+            }
+
+            // Stereo asset: attenuate by distance while keeping L/R stereo centered.
+            PlayThrottled(SquadSfxCategory.Alert, GeneralAbilityPath, null, ref _lastGeneralAbilityTime, CooldownGeneralAbility, 0.84f * atten, 0f);
+        }
+
+        public void PlayWeaponFire(SquadWeaponSfxKind kind)
+        {
+            int idx = (int)kind;
+            if (idx < 0 || idx >= _weaponLastPlayedTime.Length)
+            {
+                return;
+            }
+
+            float vol;
+            float cooldown;
+            string path = NextWeaponVariantPath(kind, out vol, out cooldown);
+            PlayThrottled(
+                SquadSfxCategory.Weapon,
+                path,
+                null,
+                ref _weaponLastPlayedTime[idx],
+                cooldown,
+                vol,
+                0f,
+                CombatPitchJitterMin,
+                CombatPitchJitterMax);
+        }
+
+        public void PlayWeaponFireAt(SquadWeaponSfxKind kind, Vector3 worldPos)
+        {
+            int idx = (int)kind;
+            if (idx < 0 || idx >= _weaponLastPlayedTime.Length)
+            {
+                return;
+            }
+
+            float maxDist = kind == SquadWeaponSfxKind.Cannon || kind == SquadWeaponSfxKind.AirPlasma || kind == SquadWeaponSfxKind.TurretAa
+                ? MaxLargeEventAudibleDist
+                : MaxHitAudibleDist;
+            float atten = ComputeDistanceAttenuation(worldPos, FullAudibleDist, maxDist);
+            if (atten <= MinAudibleAttenuation)
+            {
+                return;
+            }
+
+            float pan = ComputeStereoPan(worldPos);
+            float vol;
+            float cooldown;
+            string path = NextWeaponVariantPath(kind, out vol, out cooldown);
+            PlayThrottled(
+                SquadSfxCategory.Weapon,
+                path,
+                null,
+                ref _weaponLastPlayedTime[idx],
+                cooldown,
+                vol * atten,
+                pan,
+                CombatPitchJitterMin,
+                CombatPitchJitterMax);
+        }
+
         public void PlayUnitDeath(bool largeOrMechanical = false)
         {
             string path = largeOrMechanical
                 ? NextVariantPath(GroundDeathHeavyPaths, ref _heavyDeathIndex)
                 : NextVariantPath(GroundDeathLightPaths, ref _lightDeathIndex);
-            PlayThrottled(SquadSfxCategory.Death, path, null, ref _lastDeathTime, CooldownUnitDeath, largeOrMechanical ? 0.78f : 0.56f, 0f);
+            PlayThrottled(
+                SquadSfxCategory.Death,
+                path,
+                null,
+                ref _lastDeathTime,
+                CooldownUnitDeath,
+                largeOrMechanical ? 0.78f : 0.56f,
+                0f,
+                CombatPitchJitterMin,
+                CombatPitchJitterMax);
         }
 
         public void PlayUnitDeathAt(Vector3 worldPos, bool largeOrMechanical = false)
@@ -1021,7 +1329,33 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string path = largeOrMechanical
                 ? NextVariantPath(GroundDeathHeavyPaths, ref _heavyDeathIndex)
                 : NextVariantPath(GroundDeathLightPaths, ref _lightDeathIndex);
-            PlayThrottled(SquadSfxCategory.Death, path, null, ref _lastDeathTime, CooldownUnitDeath, (largeOrMechanical ? 0.78f : 0.56f) * atten, pan);
+            PlayThrottled(
+                SquadSfxCategory.Death,
+                path,
+                null,
+                ref _lastDeathTime,
+                CooldownUnitDeath,
+                (largeOrMechanical ? 0.78f : 0.56f) * atten,
+                pan,
+                CombatPitchJitterMin,
+                CombatPitchJitterMax);
+        }
+
+        public void PlayGeneralDeath()
+        {
+            PlayThrottled(SquadSfxCategory.Death, DeathGeneralPath, null, ref _lastGeneralDeathTime, CooldownGeneralDeath, 0.90f, 0f, 0.97f, 1.03f);
+        }
+
+        public void PlayGeneralDeathAt(Vector3 worldPos)
+        {
+            float atten = ComputeDistanceAttenuation(worldPos, FullAudibleDist, MaxLargeEventAudibleDist);
+            if (atten <= MinAudibleAttenuation)
+            {
+                return;
+            }
+
+            float pan = ComputeStereoPan(worldPos);
+            PlayThrottled(SquadSfxCategory.Death, DeathGeneralPath, null, ref _lastGeneralDeathTime, CooldownGeneralDeath, 0.90f * atten, pan, 0.97f, 1.03f);
         }
 
         public void PlayHit(bool heavy = false)
@@ -1029,12 +1363,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (heavy)
             {
                 string path = NextVariantPath(HeavyHitPaths, ref _heavyHitIndex);
-                PlayThrottled(SquadSfxCategory.Combat, path, null, ref _lastHeavyHitTime, CooldownHeavyHit, 0.65f, 0f);
+                PlayThrottled(SquadSfxCategory.Combat, path, null, ref _lastHeavyHitTime, CooldownHeavyHit, 0.62f, 0f, CombatPitchJitterMin, CombatPitchJitterMax);
             }
             else
             {
                 string path = NextVariantPath(LightHitPaths, ref _lightHitIndex);
-                PlayThrottled(SquadSfxCategory.Combat, path, null, ref _lastLightHitTime, CooldownLightHit, 0.48f, 0f);
+                PlayThrottled(SquadSfxCategory.Combat, path, null, ref _lastLightHitTime, CooldownLightHit, 0.46f, 0f, CombatPitchJitterMin, CombatPitchJitterMax);
             }
         }
 
@@ -1050,13 +1384,47 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (heavy)
             {
                 string path = NextVariantPath(HeavyHitPaths, ref _heavyHitIndex);
-                PlayThrottled(SquadSfxCategory.Combat, path, null, ref _lastHeavyHitTime, CooldownHeavyHit, 0.65f * atten, pan);
+                PlayThrottled(SquadSfxCategory.Combat, path, null, ref _lastHeavyHitTime, CooldownHeavyHit, 0.62f * atten, pan, CombatPitchJitterMin, CombatPitchJitterMax);
             }
             else
             {
                 string path = NextVariantPath(LightHitPaths, ref _lightHitIndex);
-                PlayThrottled(SquadSfxCategory.Combat, path, null, ref _lastLightHitTime, CooldownLightHit, 0.48f * atten, pan);
+                PlayThrottled(SquadSfxCategory.Combat, path, null, ref _lastLightHitTime, CooldownLightHit, 0.46f * atten, pan, CombatPitchJitterMin, CombatPitchJitterMax);
             }
+        }
+
+        public void PlayShieldHit()
+        {
+            PlayThrottled(SquadSfxCategory.Combat, ShieldHitPath, null, ref _lastShieldHitTime, CooldownShieldHit, 0.56f, 0f, CombatPitchJitterMin, CombatPitchJitterMax);
+        }
+
+        public void PlayShieldHitAt(Vector3 worldPos)
+        {
+            float atten = ComputeDistanceAttenuation(worldPos, FullAudibleDist, MaxHitAudibleDist);
+            if (atten <= MinAudibleAttenuation)
+            {
+                return;
+            }
+
+            float pan = ComputeStereoPan(worldPos);
+            PlayThrottled(SquadSfxCategory.Combat, ShieldHitPath, null, ref _lastShieldHitTime, CooldownShieldHit, 0.56f * atten, pan, CombatPitchJitterMin, CombatPitchJitterMax);
+        }
+
+        public void PlayShieldBreak()
+        {
+            PlayThrottled(SquadSfxCategory.Combat, ShieldBreakPath, null, ref _lastShieldBreakTime, CooldownShieldBreak, 0.80f, 0f, 0.95f, 1.05f);
+        }
+
+        public void PlayShieldBreakAt(Vector3 worldPos)
+        {
+            float atten = ComputeDistanceAttenuation(worldPos, FullAudibleDist, MaxLargeEventAudibleDist);
+            if (atten <= MinAudibleAttenuation)
+            {
+                return;
+            }
+
+            float pan = ComputeStereoPan(worldPos);
+            PlayThrottled(SquadSfxCategory.Combat, ShieldBreakPath, null, ref _lastShieldBreakTime, CooldownShieldBreak, 0.80f * atten, pan, 0.95f, 1.05f);
         }
 
         public void PlayExplosion(bool big = false)
@@ -1090,9 +1458,137 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        public void PlayOrbitalImpact()
+        {
+            PlayThrottled(SquadSfxCategory.Combat, OrbitalImpactPath, ExplosionBigPrimaryPath, ref _lastOrbitalImpactTime, CooldownOrbitalImpact, 0.92f, 0f, 0.96f, 1.04f);
+        }
+
+        public void PlayOrbitalImpactAt(Vector3 worldPos)
+        {
+            float atten = ComputeDistanceAttenuation(worldPos, FullAudibleDist, MaxLargeEventAudibleDist);
+            if (atten <= MinAudibleAttenuation)
+            {
+                return;
+            }
+
+            float pan = ComputeStereoPan(worldPos);
+            PlayThrottled(SquadSfxCategory.Combat, OrbitalImpactPath, ExplosionBigPrimaryPath, ref _lastOrbitalImpactTime, CooldownOrbitalImpact, 0.92f * atten, pan, 0.96f, 1.04f);
+        }
+
+        public void PlayBuildingExplosion()
+        {
+            PlayThrottled(SquadSfxCategory.Death, ExplosionBuildingPath, ExplosionBigPrimaryPath, ref _lastBuildingExplosionTime, CooldownBuildingExplosion, 0.90f, 0f, 0.95f, 1.05f);
+        }
+
+        public void PlayBuildingExplosionAt(Vector3 worldPos)
+        {
+            float atten = ComputeDistanceAttenuation(worldPos, FullAudibleDist, MaxLargeEventAudibleDist);
+            if (atten <= MinAudibleAttenuation)
+            {
+                return;
+            }
+
+            float pan = ComputeStereoPan(worldPos);
+            PlayThrottled(SquadSfxCategory.Death, ExplosionBuildingPath, ExplosionBigPrimaryPath, ref _lastBuildingExplosionTime, CooldownBuildingExplosion, 0.90f * atten, pan, 0.95f, 1.05f);
+        }
+
+        public void PlayAirExplosion()
+        {
+            PlayThrottled(SquadSfxCategory.Death, ExplosionAirPath, ExplosionStandardPath, ref _lastAirExplosionTime, CooldownAirExplosion, 0.86f, 0f, 0.95f, 1.05f);
+        }
+
+        public void PlayAirExplosionAt(Vector3 worldPos)
+        {
+            float atten = ComputeDistanceAttenuation(worldPos, FullAudibleDist, MaxLargeEventAudibleDist);
+            if (atten <= MinAudibleAttenuation)
+            {
+                return;
+            }
+
+            float pan = ComputeStereoPan(worldPos);
+            PlayThrottled(SquadSfxCategory.Death, ExplosionAirPath, ExplosionStandardPath, ref _lastAirExplosionTime, CooldownAirExplosion, 0.86f * atten, pan, 0.95f, 1.05f);
+        }
+
         public void PlayWarningHorn()
         {
             if (PlayThrottled(SquadSfxCategory.Alert, WarningHornPath, null, ref _lastWarningTime, CooldownWarning, 0.92f, 0f))
+            {
+                TriggerAlertDuck();
+            }
+        }
+
+        public void PlayWaveSpawned()
+        {
+            if (PlayThrottled(SquadSfxCategory.Alert, AlertWaveHornPath, WarningHornPath, ref _lastWaveSpawnedTime, CooldownWaveSpawned, 0.82f, 0f))
+            {
+                TriggerAlertDuck();
+            }
+        }
+
+        public void PlayUnderAttack()
+        {
+            if (PlayThrottled(SquadSfxCategory.Alert, AlertUnderAttackPath, WarningHornPath, ref _lastUnderAttackTime, CooldownUnderAttack, 0.90f, 0f))
+            {
+                TriggerAlertDuck();
+            }
+        }
+
+        public void PlayLowHpAlert()
+        {
+            if (PlayThrottled(SquadSfxCategory.Alert, AlertLowHpPath, WarningHornPath, ref _lastLowHpTime, CooldownLowHp, 0.92f, 0f))
+            {
+                TriggerAlertDuck();
+            }
+        }
+
+        public void PlayHeroFell()
+        {
+            if (PlayThrottled(SquadSfxCategory.Alert, AlertHeroFellPath, WarningHornPath, ref _lastHeroFellTime, CooldownHeroFell, 0.92f, 0f))
+            {
+                TriggerAlertDuck();
+            }
+        }
+
+        public void PlayBiomeHazardAlert()
+        {
+            if (PlayThrottled(SquadSfxCategory.Alert, AlertHazardPath, WarningHornPath, ref _lastHazardAlertTime, CooldownHazardAlert, 0.86f, 0f))
+            {
+                TriggerAlertDuck();
+            }
+        }
+
+        public void PlayRelayCaptured(bool friendly)
+        {
+            string path = friendly ? RelayCapturedAllyPath : RelayCapturedEnemyPath;
+            string fallback = friendly ? StructureUpgradedPath : WarningHornPath;
+            if (PlayThrottled(SquadSfxCategory.Alert, path, fallback, ref _lastRelayCapturedTime, CooldownRelayEvent, 0.90f, 0f))
+            {
+                if (!friendly)
+                {
+                    TriggerAlertDuck();
+                }
+            }
+        }
+
+        public void PlayRelayNeutralized()
+        {
+            PlayThrottled(SquadSfxCategory.Alert, RelayNeutralizedPath, null, ref _lastRelayNeutralizedTime, CooldownRelayEvent, 0.82f, 0f);
+        }
+
+        public void PlayOrbitalTelegraph(bool friendly)
+        {
+            if (PlayThrottled(SquadSfxCategory.Alert, OrbitalTelegraphPath, WarningHornPath, ref _lastOrbitalTelegraphTime, CooldownOrbitalTelegraph, friendly ? 0.82f : 0.92f, 0f))
+            {
+                if (!friendly)
+                {
+                    TriggerAlertDuck();
+                }
+            }
+        }
+
+        public void PlayGeneralSpawn()
+        {
+            if (PlayThrottled(SquadSfxCategory.Alert, GeneralSpawnPath, WarningHornPath, ref _lastGeneralSpawnTime, CooldownGeneralSpawn, 0.92f, 0f))
             {
                 TriggerAlertDuck();
             }
@@ -1108,7 +1604,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void PlayDefeat()
         {
-            if (PlayThrottled(SquadSfxCategory.Outcome, DefeatPath, null, ref _lastOutcomeTime, CooldownOutcome, 0.95f, 0f))
+            if (PlayThrottled(SquadSfxCategory.Outcome, DefeatPath, DefeatFallbackPath, ref _lastOutcomeTime, CooldownOutcome, 0.95f, 0f))
+            {
+                TriggerAlertDuck();
+            }
+        }
+
+        public void PlayDraw()
+        {
+            if (PlayThrottled(SquadSfxCategory.Outcome, DrawPath, DefeatFallbackPath, ref _lastOutcomeTime, CooldownOutcome, 0.95f, 0f))
             {
                 TriggerAlertDuck();
             }
@@ -1396,6 +1900,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     _categoryLastPlayedTime[i] = float.NegativeInfinity;
                 }
             }
+
+            for (int i = 0; i < _weaponLastPlayedTime.Length; i++)
+            {
+                if (_weaponLastPlayedTime[i] == 0f)
+                {
+                    _weaponLastPlayedTime[i] = float.NegativeInfinity;
+                }
+            }
         }
 
         private void UnsubscribeSettings()
@@ -1544,6 +2056,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadSfxCategory.Combat:
                 case SquadSfxCategory.Ability:
                 case SquadSfxCategory.Death:
+                case SquadSfxCategory.Weapon:
                 default:
                     return SelectCombatVoice();
             }
@@ -1588,6 +2101,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     return CategoryCooldownDeath;
                 case SquadSfxCategory.Outcome:
                     return CategoryCooldownOutcome;
+                case SquadSfxCategory.Weapon:
+                    return CategoryCooldownWeapon;
                 default:
                     return CategoryCooldownCombat;
             }
@@ -1607,6 +2122,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadSfxCategory.Combat:
                 case SquadSfxCategory.Ability:
                 case SquadSfxCategory.Death:
+                case SquadSfxCategory.Weapon:
                 default:
                     return Mathf.Clamp01(sfxVolume * CombatMixGain * (_paused ? PauseWorldSfxDuckFactor : 1f) * GetCombatAlertDuckFactor());
             }
@@ -1619,7 +2135,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             ref float lastPlayedTime,
             float minCooldownSeconds,
             float volumeScale,
-            float stereoPan)
+            float stereoPan,
+            float pitchMin = 1f,
+            float pitchMax = 1f)
         {
             if (_muted || volumeScale <= 0.001f)
             {
@@ -1674,6 +2192,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             source.mute = false;
             source.volume = effectiveVol;
+            source.pitch = (pitchMin != 1f || pitchMax != 1f)
+                ? UnityEngine.Random.Range(pitchMin, pitchMax)
+                : 1f;
             source.panStereo = IsSpatialCategory(category)
                 ? Mathf.Clamp(stereoPan, -MaxStereoPan, MaxStereoPan)
                 : 0f;
@@ -1690,7 +2211,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             return category == SquadSfxCategory.Combat
                 || category == SquadSfxCategory.Ability
-                || category == SquadSfxCategory.Death;
+                || category == SquadSfxCategory.Death
+                || category == SquadSfxCategory.Weapon;
         }
 
         private AudioClip LoadClip(string resourcePath)
@@ -1720,6 +2242,38 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             return LoadClip(fallbackPath);
+        }
+
+        private string NextWeaponVariantPath(SquadWeaponSfxKind kind, out float volumeScale, out float cooldownSeconds)
+        {
+            switch (kind)
+            {
+                case SquadWeaponSfxKind.Laser:
+                    volumeScale = 0.42f;
+                    cooldownSeconds = CooldownWeaponLaser;
+                    return NextVariantPath(WeaponLaserPaths, ref _weaponLaserIndex);
+                case SquadWeaponSfxKind.Cannon:
+                    volumeScale = 0.58f;
+                    cooldownSeconds = CooldownWeaponCannon;
+                    return NextVariantPath(WeaponCannonPaths, ref _weaponCannonIndex);
+                case SquadWeaponSfxKind.TurretAa:
+                    volumeScale = 0.50f;
+                    cooldownSeconds = CooldownWeaponTurretAa;
+                    return WeaponTurretAaPath;
+                case SquadWeaponSfxKind.AirPlasma:
+                    volumeScale = 0.48f;
+                    cooldownSeconds = CooldownWeaponAirPlasma;
+                    return WeaponAirPlasmaPath;
+                case SquadWeaponSfxKind.Melee:
+                    volumeScale = 0.40f;
+                    cooldownSeconds = CooldownWeaponMelee;
+                    return WeaponMeleeSwingPath;
+                case SquadWeaponSfxKind.Rifle:
+                default:
+                    volumeScale = 0.42f;
+                    cooldownSeconds = CooldownWeaponRifle;
+                    return NextVariantPath(WeaponRiflePaths, ref _weaponRifleIndex);
+            }
         }
 
         private static string NextVariantPath(string[] paths, ref int index)

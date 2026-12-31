@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.FrontierPlanets;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -866,9 +867,12 @@ namespace PlanetDiscover.Presentation
 
         // Estado do interior mock de planeta (para planetas ainda sem mapa construído)
         public bool IsInsideMockPlanet { get; private set; }
+        public bool IsInsideFrontierPlanetSurface { get; private set; }
         public string ActiveMockPlanetId { get; private set; }
         public string ActiveMockPlanetName { get; private set; }
+        public event Action<bool> OnFrontierSurfaceStateChanged;
 
+        private FrontierPlanetSurfaceRuntimeController _activeFrontierSurface;
         private GameObject _mockPlanetRoot;
         private GameObject _dropletColonizerObj;
         private readonly List<Material> _mockPlanetRuntimeMaterials = new List<Material>();
@@ -5533,6 +5537,7 @@ namespace PlanetDiscover.Presentation
             bool isGalaxyPlanet = _session?.Galaxy?.GetPlanet(body.BodyId) != null;
             bool isExtraCosmosConquestPlanet = StarGalaxySystem.IsExtraCosmosConquestPlanetId(body.BodyId);
             bool hasDedicatedSecretScene = SecretPlanetSceneCatalog.TryGetByPlanetId(body.BodyId, out _);
+            bool isFrontierSurfacePlanet = FrontierPlanetSurfaceCatalog.IsFrontierSurfacePlanet(body.BodyId);
 
             // Para os 4 planetas secretos conquistáveis (cosmos_planet_14/17/19/25):
             // preserva o Briefing de Conquista em órbita quando ainda não conquistados em modo normal;
@@ -5542,6 +5547,17 @@ namespace PlanetDiscover.Presentation
             {
                 if (TryEnterDedicatedSecretPlanetScene(body.BodyId))
                     return;
+            }
+
+            // Os 12 planetas de fronteira (planet_vulcan + 11 ExtraCosmosConquestPlanetIds) usam superfície 3D
+            // jogável in-place via FrontierPlanetSurfaceRuntimeController:
+            // - Já conquistados, em DevMode, ou sem handler de briefing: pousam diretamente na superfície 3D do bioma
+            //   (que também oferece o Portão de Conquista RTS [F] para abrir o Briefing de Conquista).
+            // - Ainda não conquistados em modo normal com handler: preservam o Briefing de Conquista em órbita.
+            if (isFrontierSurfacePlanet && (isAlreadyConquered || DevModeController.IsDevModeEnabled || OnRequestPlanetaryConquestBattle == null))
+            {
+                OpenFrontierPlanetSurface(body);
+                return;
             }
 
             // Mundos conquistáveis sem cena dedicada: planetas da galáxia (ex.: planet_vulcan)
@@ -5554,9 +5570,9 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Reentrada em planeta já conquistado sem cena dedicada (ex.: planet_vulcan ou cosmos_planet_*):
+            // Reentrada em planeta já conquistado sem cena dedicada nem superfície 3D de fronteira:
             // encaminha para o Modo Colônia/Base na superfície em vez do interior mock "EM BREVE".
-            if (isAlreadyConquered && !hasDedicatedSecretScene && (isGalaxyPlanet || isExtraCosmosConquestPlanet) && OnRequestLandOrConquerPlanet != null)
+            if (isAlreadyConquered && !hasDedicatedSecretScene && !isFrontierSurfacePlanet && (isGalaxyPlanet || isExtraCosmosConquestPlanet) && OnRequestLandOrConquerPlanet != null)
             {
                 if (isExtraCosmosConquestPlanet && !isGalaxyPlanet)
                     _session?.Galaxy?.EnsureExtraConquestPlanetRegistered(body.BodyId);
@@ -5567,7 +5583,91 @@ namespace PlanetDiscover.Presentation
             if (hasDedicatedSecretScene && TryEnterDedicatedSecretPlanetScene(body.BodyId))
                 return;
 
+            if (isFrontierSurfacePlanet)
+            {
+                OpenFrontierPlanetSurface(body);
+                return;
+            }
+
             OpenMockPlanetInterior(body);
+        }
+
+        private void OpenFrontierPlanetSurface(CelestialBodyPhysicsState body)
+        {
+            if (body == null) return;
+            StopMissileLockAudioAndReset();
+            _dualLaserVfx?.ForceStopImmediate();
+            ForceEndKillCamAndRestoreTimeScale();
+            ApplyJetFlightCursorLock(false);
+
+            string targetPlanetId = body.BodyId;
+            if (_activeFrontierSurface != null)
+            {
+                var previousSurface = _activeFrontierSurface;
+                _activeFrontierSurface = null;
+                IsInsideFrontierPlanetSurface = false;
+                IsInsideMockPlanet = false;
+                previousSurface.ExitToOrbit();
+            }
+
+            IsInsideMockPlanet = true;
+            IsInsideFrontierPlanetSurface = true;
+            ActiveMockPlanetId = targetPlanetId;
+            ActiveMockPlanetName = body.Name;
+            _dropletColonizeAnimTime = -1f;
+
+            if (_mockOverlayRoot != null)
+                _mockOverlayRoot.style.display = DisplayStyle.None;
+
+            if (_worldRoot != null)
+                _worldRoot.gameObject.SetActive(false);
+
+            OnFrontierSurfaceStateChanged?.Invoke(true);
+
+            var launched = FrontierPlanetSurfaceRuntimeController.LaunchInPlace(
+                targetPlanetId,
+                _session,
+                onReturnToOrbit: () => RestoreFromFrontierPlanetSurface(showReturnToast: true),
+                onLaunchConquest: conquestPlanetId =>
+                {
+                    RestoreFromFrontierPlanetSurface(showReturnToast: false);
+                    string resolvedId = !string.IsNullOrWhiteSpace(conquestPlanetId) ? conquestPlanetId : targetPlanetId;
+                    if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(resolvedId) && _session?.Galaxy?.GetPlanet(resolvedId) == null)
+                        _session?.Galaxy?.EnsureExtraConquestPlanetRegistered(resolvedId);
+                    OnRequestPlanetaryConquestBattle?.Invoke(resolvedId);
+                });
+
+            if (launched == null)
+            {
+                RestoreFromFrontierPlanetSurface(showReturnToast: false);
+                return;
+            }
+
+            if (IsInsideFrontierPlanetSurface)
+                _activeFrontierSurface = launched;
+        }
+
+        private void RestoreFromFrontierPlanetSurface(bool showReturnToast)
+        {
+            if (!IsInsideFrontierPlanetSurface && _activeFrontierSurface == null && !IsInsideMockPlanet)
+                return;
+
+            _activeFrontierSurface = null;
+            IsInsideFrontierPlanetSurface = false;
+            IsInsideMockPlanet = false;
+            ActiveMockPlanetId = null;
+            ActiveMockPlanetName = null;
+            _dropletColonizeAnimTime = -1f;
+
+            if (_worldRoot != null)
+                _worldRoot.gameObject.SetActive(IsActive);
+
+            SnapCameraBehindShip();
+            RefreshConquestRings();
+            OnFrontierSurfaceStateChanged?.Invoke(false);
+
+            if (showReturnToast)
+                OnToastMessage?.Invoke(TLocal("Retornou ao Espaço 3D na Nave Base.", "Returned to 3D Space in the Base Ship."));
         }
 
         private bool TryEnterDedicatedSecretPlanetScene(string planetId)
@@ -5603,6 +5703,12 @@ namespace PlanetDiscover.Presentation
 
         private void OpenMockPlanetInterior(CelestialBodyPhysicsState body)
         {
+            if (body != null && FrontierPlanetSurfaceCatalog.IsFrontierSurfacePlanet(body.BodyId))
+            {
+                OpenFrontierPlanetSurface(body);
+                return;
+            }
+
             StopMissileLockAudioAndReset();
             IsInsideMockPlanet = true;
             ActiveMockPlanetId = body.BodyId;
@@ -5632,6 +5738,19 @@ namespace PlanetDiscover.Presentation
 
         public void ExitMockPlanetInterior()
         {
+            if (_activeFrontierSurface != null)
+            {
+                var surface = _activeFrontierSurface;
+                _activeFrontierSurface = null;
+                surface.ExitToOrbit();
+                RestoreFromFrontierPlanetSurface(showReturnToast: false);
+                return;
+            }
+            if (IsInsideFrontierPlanetSurface)
+            {
+                RestoreFromFrontierPlanetSurface(showReturnToast: true);
+                return;
+            }
             if (!IsInsideMockPlanet) return;
             IsInsideMockPlanet = false;
             ActiveMockPlanetId = null;
@@ -5659,6 +5778,20 @@ namespace PlanetDiscover.Presentation
 
         private void ClearMockPlanetRuntimeMaterials()
         {
+            if (_activeFrontierSurface != null)
+            {
+                var surface = _activeFrontierSurface;
+                _activeFrontierSurface = null;
+                bool wasFrontier = IsInsideFrontierPlanetSurface;
+                IsInsideFrontierPlanetSurface = false;
+                if (wasFrontier)
+                {
+                    IsInsideMockPlanet = false;
+                    ActiveMockPlanetId = null;
+                    ActiveMockPlanetName = null;
+                }
+                surface.ExitToOrbit();
+            }
             for (int i = 0; i < _mockPlanetRuntimeMaterials.Count; i++)
                 SafeDestroy(_mockPlanetRuntimeMaterials[i]);
             _mockPlanetRuntimeMaterials.Clear();
@@ -5765,6 +5898,7 @@ namespace PlanetDiscover.Presentation
 
         private void TriggerDropletColonization()
         {
+            if (IsInsideFrontierPlanetSurface || _activeFrontierSurface != null) return;
             if (!IsInsideMockPlanet || _mockColonizedThisVisit) return;
             _mockColonizedThisVisit = true;
             if (!string.IsNullOrEmpty(ActiveMockPlanetId))
@@ -5805,6 +5939,14 @@ namespace PlanetDiscover.Presentation
 
         private void TickMockPlanetInterior(float dt)
         {
+            if (_activeFrontierSurface != null)
+                return;
+            if (IsInsideFrontierPlanetSurface)
+            {
+                RestoreFromFrontierPlanetSurface(showReturnToast: false);
+                return;
+            }
+
             // Animação de descida da Nave Gota de colonização
             if (_dropletColonizerObj != null)
             {
