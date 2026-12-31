@@ -15,7 +15,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// 1) CreatureAnatomyCatalog iconic profiles, slender vs brute multipliers, clawless kite, stat scaling;
     /// 2) BossPositionalUltimateRules clamping, hit geometry, BossTierStats integration, NaN safety, 3.5s vulnerability;
     /// 3) DriveBossFaltandoCatalog counts (20 + 16 = 36, 168 skills), duplicate skips, zero icons, single HP scaling;
-    /// 4) DriveBossPackCatalog promotion (12 x 6 = 72), disabled thumbnails, slot-5 ult clamping;
+    /// 4) DriveBossPackCatalog promotion (19 x 6 = 114), disabled thumbnails, slot-5 ult clamping;
     /// 5) PlanetaryMonsterCatalog selective Apex promotion (51 x 3 + 9 x 6 = 207), empty s4..s6 icons;
     /// 6) SpaceMonsterCatalog strict unpromoted guard (11 x 3 = 33);
     /// 7) VFX_EnemyTelegraphSDF.shader disk guard (Mode 4 ExpandingShockRing, UnityPerMaterial CBUFFER, URP only);
@@ -519,10 +519,10 @@ namespace PlanetDiscover.Tests.EditMode
         public void DriveBossPackCatalog_Has12BossesBy6Skills_NoThumbnails_AndClampedSlot5Ult()
         {
             Assert.IsFalse(DriveBossPackCatalog.DriveBossSkillThumbnailsEnabled);
-            Assert.AreEqual(12, DriveBossPackCatalog.BossCount);
+            Assert.AreEqual(19, DriveBossPackCatalog.BossCount);
             Assert.AreEqual(6, DriveBossPackCatalog.SkillsPerBoss);
-            Assert.AreEqual(12, DriveBossPackCatalog.AllBosses.Count);
-            Assert.AreEqual(72, DriveBossPackCatalog.AllSkills.Count);
+            Assert.AreEqual(19, DriveBossPackCatalog.AllBosses.Count);
+            Assert.AreEqual(114, DriveBossPackCatalog.AllSkills.Count);
 
             var seenBossIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenSkillIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

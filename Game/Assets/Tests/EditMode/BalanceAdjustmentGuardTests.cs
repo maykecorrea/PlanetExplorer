@@ -46,7 +46,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             // DriveBossPackCatalog: raw literal 72000f (db_110_capitao_nevoa), min raw literal 14500f
-            Assert.AreEqual(12, DriveBossPackCatalog.AllBosses.Count);
+            Assert.AreEqual(19, DriveBossPackCatalog.AllBosses.Count);
             DriveBossDef mistCaptain = DriveBossPackCatalog.FindById(DriveBossPackCatalog.IdCapitaoNevoa);
             Assert.IsNotNull(mistCaptain);
             Assert.AreEqual(216000f, mistCaptain.MaxHp, FloatDelta);

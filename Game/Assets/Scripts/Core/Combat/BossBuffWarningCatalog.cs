@@ -60,7 +60,7 @@ namespace PlanetDiscover.Core
         public const string CenarioCAbyssScarabId = "Socket_MiniBoss_C_AbyssScarab";
         public const string DefaultFallbackPortraitPath = "Textures/UI/BossWarning/icon_boss_warn_skull_sigil";
 
-        private static readonly List<BossBuffWarningEntry> Entries = new List<BossBuffWarningEntry>(46);
+        private static readonly List<BossBuffWarningEntry> Entries = new List<BossBuffWarningEntry>(53);
         private static readonly Dictionary<string, BossBuffWarningEntry> ById =
             new Dictionary<string, BossBuffWarningEntry>(StringComparer.OrdinalIgnoreCase);
 
@@ -555,7 +555,7 @@ namespace PlanetDiscover.Core
                 "建筑师马拉科尔——碎裂以太之主",
                 "المعماري مالاكور — سيد الأثير المحطم");
 
-            // Drive Bosses (db_110..db_121 — Fases 3 a 10)
+            // Drive Bosses (db_110..db_128 — Fases 3 a 10)
             Add(
                 "db_110_capitao_nevoa", 9, 92, false,
                 "Textures/UI/DriveBosses/Portraits/portrait_db_110_capitao_nevoa",
@@ -676,6 +676,76 @@ namespace PlanetDiscover.Core
                 "Königlicher Wächter der Zeit",
                 "皇家时间守卫",
                 "الحارس الملكي للزمن");
+            Add(
+                "db_122_pangolim_forja", 3, 36, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_122_pangolim_forja",
+                "Pangolim Blindado da Forja",
+                "Pangolim Blindado da Forja",
+                "Armored Forge Pangolin",
+                "Pangolin Blindé de la Forge",
+                "Gepanzertes Schmiede-Schuppentier",
+                "熔炉重甲穿山甲",
+                "آكل النمل المدرع للمسبك");
+            Add(
+                "db_123_sacerdote_abissal", 9, 93, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_123_sacerdote_abissal",
+                "Sacerdote Abissal da Névoa",
+                "Sacerdote Abissal da Névoa",
+                "Abyssal Mist Priest",
+                "Prêtre Abyssal de la Brume",
+                "Abgrund-Nebelpriester",
+                "深渊迷雾祭司",
+                "كاهن الضباب السحيق");
+            Add(
+                "db_124_rainha_aracnidea", 7, 84, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_124_rainha_aracnidea",
+                "Rainha Aracnídea da Fenda",
+                "Rainha Aracnídea da Fenda",
+                "Rift Arachnid Queen",
+                "Reine Arachnide de la Faille",
+                "Riss-Spinnenkönigin",
+                "裂隙蛛后",
+                "ملكة العناكب للصدع");
+            Add(
+                "db_125_colosso_fornalha", 3, 38, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_125_colosso_fornalha",
+                "Colosso Chifrudo da Fornalha",
+                "Colosso Chifrudo da Fornalha",
+                "Horned Furnace Colossus",
+                "Colosse Cornu de la Fournaise",
+                "Gehörnter Hochofen-Koloss",
+                "巨角熔炉巨像",
+                "عملاق الأتون ذو القرون");
+            Add(
+                "db_126_beemote_glacial", 4, 46, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_126_beemote_glacial",
+                "Beemote Glacial de Nó-Zero",
+                "Beemote Glacial de Nó-Zero",
+                "Node-Zero Glacial Behemoth",
+                "Béhémoth Glacial de Nœud-Zéro",
+                "Knoten-Null-Gletscherbehemoth",
+                "零节点冰川巨兽",
+                "بهيموث الجليد للعقدة صفر");
+            Add(
+                "db_127_hidra_tri_elemental", 9, 94, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_127_hidra_tri_elemental",
+                "Hidra Tri-Elemental da Névoa",
+                "Hidra Tri-Elemental da Névoa",
+                "Tri-Elemental Mist Hydra",
+                "Hydre Tri-Élémentaire de la Brume",
+                "Dreielementar-Nebelhydra",
+                "迷雾三元素九头蛇",
+                "هيدرا الضباب ثلاثية العناصر");
+            Add(
+                "db_128_senhor_draconato", 5, 70, false,
+                "Textures/UI/DriveBosses/Portraits/portrait_db_128_senhor_draconato",
+                "Senhor Draconato de Bronze",
+                "Senhor Draconato de Bronze",
+                "Bronze Dragonkin Warlord",
+                "Seigneur Draconien de Bronze",
+                "Bronzener Drachenblut-Kriegsherr",
+                "青铜龙裔战王",
+                "سيد حرب التنانين البرونزي");
         }
     }
 }
