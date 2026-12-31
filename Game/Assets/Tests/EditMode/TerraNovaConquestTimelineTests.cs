@@ -320,20 +320,20 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(placedMain, "Coletor deve iniciar/erguer a estrutura real ExpMain.");
             Assert.IsTrue(placedMain.IsPrimaryCitadel, "Primeira ExpMain construida deve receber IsPrimaryCitadel.");
 
-            // Tambem valida caminho sem coletor vivo: cobra custo real e posiciona fundacao diretamente
+            // Sem coletor vivo: falha sem cobrar recursos e sem criar fundacao remota sem construtor
             var simNoWorker = BuildTerraNovaSim(startWithoutPlayerMain: true, heroes: BuildDefaultHeroes(), seed: 2033);
             foreach (var w in simNoWorker.Entities.Where(e => e.Faction == SquadFaction.Expedition && e.IsWorker).ToList())
                 simNoWorker.DealDamage(null, w, 99999);
             var exp2 = simNoWorker.Player(SquadFaction.Expedition);
             exp2.Minerals = mainDef.CostMinerals;
             exp2.Metals = mainDef.CostMetals;
-            Assert.IsTrue(simNoWorker.TryQuickEstablishOrUpgradeBase(SquadFaction.Expedition, out string fb2), fb2);
-            Assert.AreEqual(0, exp2.Minerals);
-            Assert.AreEqual(0, exp2.Metals);
-            var directMain = simNoWorker.GetMainBase(SquadFaction.Expedition);
-            Assert.IsNotNull(directMain);
-            Assert.IsTrue(directMain.UnderConstruction);
-            Assert.IsTrue(directMain.IsPrimaryCitadel);
+            Assert.IsFalse(simNoWorker.TryQuickEstablishOrUpgradeBase(SquadFaction.Expedition, out string fb2),
+                "Sem coletores vivos, TryQuickEstablishOrUpgradeBase deve falhar sem criar fundacao remota.");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(fb2), "Falha sem coletores vivos deve retornar feedback claro.");
+            Assert.AreEqual(mainDef.CostMinerals, exp2.Minerals, "Falha sem coletores vivos nao pode cobrar minerais.");
+            Assert.AreEqual(mainDef.CostMetals, exp2.Metals, "Falha sem coletores vivos nao pode cobrar metais.");
+            Assert.IsNull(simNoWorker.GetMainBase(SquadFaction.Expedition),
+                "Nao pode posicionar ExpMain sem coletor vivo para construir.");
         }
 
         [Test]
@@ -468,7 +468,7 @@ namespace PlanetDiscover.Tests.EditMode
                 for (int wave = 0; wave < 10; wave++)
                 {
                     attackingField.SetValue(ai, false);
-                    ai.Tick(1.1f);
+                    ai.Tick(Math.Max(1.1f, ai.ThinkInterval + 0.1f));
                     int th = (int)thresholdField.GetValue(ai);
                     Assert.LessOrEqual(th, 46, $"Difficulty {diff} wave {wave}: _attackThreshold ({th}) excedeu cap 46.");
                 }

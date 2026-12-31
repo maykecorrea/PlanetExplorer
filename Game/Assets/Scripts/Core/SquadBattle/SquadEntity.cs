@@ -42,7 +42,19 @@ namespace PlanetDiscover.Core.SquadBattle
         public float Progress01 => Total <= 0.01f ? 1f : 1f - Math.Max(0f, Remaining) / Total;
     }
 
-    public enum SquadCommandResult { Ok, NotEnoughMinerals, NotEnoughMetals, SupplyBlocked, MissingRequirement, QueueFull, InvalidPlacement, NotReady, Invalid }
+    public enum SquadCommandResult
+    {
+        Ok = 0,
+        NotEnoughMinerals = 1,
+        NotEnoughMetals = 2,
+        SupplyBlocked = 3,
+        MissingRequirement = 4,
+        QueueFull = 5,
+        InvalidPlacement = 6,
+        NotReady = 7,
+        Invalid = 8,
+        NotEnoughOrganic = 9
+    }
 
     public static class SquadCommandResultText
     {
@@ -52,6 +64,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 case SquadCommandResult.NotEnoughMinerals: return "Cristais insuficientes.";
                 case SquadCommandResult.NotEnoughMetals: return "Metal insuficiente.";
+                case SquadCommandResult.NotEnoughOrganic: return "Orgânico insuficiente.";
                 case SquadCommandResult.SupplyBlocked: return "Suprimento esgotado: construa mais silos.";
                 case SquadCommandResult.MissingRequirement: return "Requisito de tecnologia ou nível de base não cumprido.";
                 case SquadCommandResult.QueueFull: return "Fila de produção cheia.";
@@ -102,6 +115,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public float AttackAnimTimer;
 
         // Rota automática estilo LoL
+        /// <summary>Legado / compatibilidade de serialização: mantido sincronizado para ondas automáticas e testes; prefira <see cref="SquadOrder.Lane"/> em novas lógicas de ordem.</summary>
         public SquadLaneId AssignedLane = SquadLaneId.Mid;
         public int LaneWaypointIndex;
         public bool IsWaveUnit;
@@ -130,8 +144,10 @@ namespace PlanetDiscover.Core.SquadBattle
         // Campeão & Skills automáticas de Tropa
         public int Level = 1;
         public int Xp;
+        // Tamanho fixo 4 mantido para compatibilidade com heróis, tropas e snapshots existentes.
         public readonly float[] AbilityCooldowns = new float[4];
         public readonly bool[] AbilityAutocast = new bool[4] { true, true, true, true };
+        /// <summary>Depreciado (mantido para compatibilidade de serialização): apenas decrementado em SquadBattleSim.Tick; use <see cref="AutocastTickCooldown"/>.</summary>
         public float UnitSkillCheckTimer;
         public bool HeroDead;
         public float ReviveTimer;
@@ -167,6 +183,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public float CreepLastSwitchTimer;
         public float AutocastTickCooldown;
         public float LastDamagedAt = -999f;
+        /// <summary>Depreciado (mantido para compatibilidade de serialização): apenas gravado em SquadBattleSim.Tick sem leitor interno; use eventos <see cref="SquadEventType.Hit"/> para rastrear o atacante.</summary>
         public int LastAttackerId;
 
         // Criaturas
@@ -236,6 +253,7 @@ namespace PlanetDiscover.Core.SquadBattle
             && RevealedTimer <= 0f
             && CloakDelayTimer <= 0f;
 
+        /// <summary>Armadura base da entidade (inclui bônus de nível de herói e <see cref="ArmorShredAmount"/> ativo). Não inclui bônus de nível de estrutura nem o upgrade global <c>UnitArmor</c>: para cálculo de combate/UI use <c>SquadBattleSim.EffectiveArmor(e)</c>.</summary>
         public float EffectiveArmor
         {
             get
@@ -292,9 +310,9 @@ namespace PlanetDiscover.Core.SquadBattle
 
     public enum SquadEventType
     {
-        Spawned, Died, Attack, Hit, Cast, LevelUp, BuildingPlaced, BuildingComplete,
-        TrainComplete, ResearchComplete, Alert, ResourceDelivered, HeroRevived,
-        UnderAttack, Victory, Defeat, StructureUpgraded, WaveSpawned
+        Spawned = 0, Died = 1, Attack = 2, Hit = 3, Cast = 4, LevelUp = 5, BuildingPlaced = 6, BuildingComplete = 7,
+        TrainComplete = 8, ResearchComplete = 9, Alert = 10, ResourceDelivered = 11, HeroRevived = 12,
+        UnderAttack = 13, Victory = 14, Defeat = 15, StructureUpgraded = 16, WaveSpawned = 17, Draw = 18
     }
 
     public struct SquadEvent

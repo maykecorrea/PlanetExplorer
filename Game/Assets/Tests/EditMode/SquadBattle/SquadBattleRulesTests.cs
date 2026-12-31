@@ -30,7 +30,7 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(1f, SquadCombatRules.ArmorDamageFactor(0f), 1e-4f);
             Assert.AreEqual(1f - 0.3f / 1.3f, SquadCombatRules.ArmorDamageFactor(5f), 1e-3f);
             Assert.Greater(SquadCombatRules.ArmorDamageFactor(-2f), 1f);
-            Assert.GreaterOrEqual(SquadCombatRules.ResolveDamage(0, SquadAttackType.Normal, SquadArmorType.Heavy, 20f), 1);
+            Assert.AreEqual(0, SquadCombatRules.ResolveDamage(0, SquadAttackType.Normal, SquadArmorType.Heavy, 20f));
         }
 
         [Test]
@@ -107,7 +107,7 @@ namespace PlanetDiscover.Tests
         {
             var sim = EmptySim();
             var p = sim.Player(SquadFaction.Expedition);
-            p.Minerals = 2000; p.Metals = 500;
+            p.Minerals = 2000; p.Metals = 500; p.Organic = 500;
             var main = sim.PlaceBuilding(SquadCatalog.ExpMain, SquadFaction.Expedition, new Vec2(20f, 20f), true);
             var rax = sim.PlaceBuilding(SquadCatalog.ExpBarracks, SquadFaction.Expedition, new Vec2(40f, 20f), true);
             Assert.AreEqual(SquadCommandResult.Ok, sim.TryTrain(rax, SquadCatalog.ExpMelee));

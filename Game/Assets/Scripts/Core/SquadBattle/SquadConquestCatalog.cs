@@ -6,7 +6,7 @@ namespace PlanetDiscover.Core.SquadBattle
 {
     /// <summary>
     /// Catálogo Mestre do Modo Conquista Planetária (StarCraft + LoL + Warcraft):
-    /// - Time ANU: TODAS as 22 Classes Arcanas + 12 Heróis Únicos + Arconte do Éter (35 Tropas Terrenas),
+    /// - Time ANU: TODAS as 22 Classes Arcanas + 13 Heróis Únicos (incluindo Arconte do Éter, 35 Tropas Terrenas),
     ///   9 Monstros Aliados, 9 Naves Estelares Aéreas e 3 Coletores Warcraft.
     /// - Base ANU: 100% composta pelos modelos 3D reais da Terra Nova (Stage01Props) e Cidade Principal (Áurea-Nexo).
     /// - Império Arconde: Base Arconde completa (Cidadela Catedral, Cripta, Fossa de Monstros, Doca Orbital,
@@ -87,6 +87,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 case "planet_fenda": return "gen_archon_zephyra";
                 case "planet_eclipse": return "gen_archon_nyxara";
                 case "planet_anu_core": return "gen_archon_malakor_avatar";
+                case "planet_secret_aether": return "gen_archon_malakor_avatar";
                 case "cosmos_planet_12": return "gen_archon_vorath";
                 case "cosmos_planet_13": return "gen_archon_nyxara";
                 case "cosmos_planet_14": return "gen_archon_kralox";
@@ -113,11 +114,32 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private static string ResolveSecondaryGeneralIdForPlanet(string planetId, string primaryId)
         {
-            if (primaryId == "gen_archon_malakor_avatar") return "gen_archon_nyxara";
-            if (primaryId == "gen_archon_kralox") return "gen_archon_zephyra";
-            if (primaryId == "gen_archon_nyxara") return "gen_archon_vorath";
-            if (primaryId == "gen_archon_morthael") return "gen_archon_vorath";
-            return "gen_archon_morthael";
+            switch ((planetId ?? "").Trim().ToLowerInvariant())
+            {
+                case "planet_vulcan": return "gen_archon_zephyra";
+                case "planet_duna": return "gen_archon_vorath";
+                case "planet_vyr": return "gen_archon_nyxara";
+                case "planet_fenda": return "gen_archon_kralox";
+                case "planet_eclipse": return "gen_archon_vorath";
+                case "planet_anu_core": return "gen_archon_nyxara";
+                case "planet_secret_aether": return "gen_archon_zephyra";
+                case "cosmos_planet_13": return "gen_archon_kralox";
+                case "cosmos_planet_14": return "gen_archon_morthael";
+                case "cosmos_planet_17": return "gen_archon_kralox";
+                case "cosmos_planet_18": return "gen_archon_zephyra";
+                case "cosmos_planet_19": return "gen_archon_vorath";
+                case "cosmos_planet_22": return "gen_archon_morthael";
+                case "cosmos_planet_23": return "gen_archon_vorath";
+                case "cosmos_planet_24": return "gen_archon_kralox";
+                case "cosmos_planet_25": return "gen_archon_zephyra";
+                case "cosmos_planet_jupiter": return "gen_archon_nyxara";
+                default:
+                    if (primaryId == "gen_archon_malakor_avatar") return "gen_archon_nyxara";
+                    if (primaryId == "gen_archon_kralox") return "gen_archon_zephyra";
+                    if (primaryId == "gen_archon_nyxara") return "gen_archon_vorath";
+                    if (primaryId == "gen_archon_morthael") return "gen_archon_vorath";
+                    return "gen_archon_morthael";
+            }
         }
 
         public static void EnsureInitialized()
@@ -183,11 +205,11 @@ namespace PlanetDiscover.Core.SquadBattle
             }
         }
 
-        private static SquadAbilityDef Ab(string id, string name, SquadAbilityKind kind, int power, float cd, float range, float radius = 0f, int mana = 25, float dur = 0f, bool ult = false)
+        private static SquadAbilityDef Ab(string id, string name, SquadAbilityKind kind, int power, float cd, float range, float radius = 0f, int mana = 25, float dur = 0f, bool ult = false, string iconId = null)
             => new SquadAbilityDef
             {
-                SkillId = id, NamePt = name, IconKey = ResolveCatalogAbilityIconKey(id, kind), Kind = kind, Power = power,
-                Cooldown = cd, Range = range, Radius = radius, ManaCost = mana, Duration = dur,
+                SkillId = id, NamePt = name, IconKey = ResolveCatalogAbilityIconKey(iconId ?? id, kind), Kind = kind, Power = power,
+                Cooldown = cd, Range = range, Radius = radius, ManaCost = mana, Duration = dur, DurationSeconds = dur,
                 RequiredHeroLevel = 1, IsUltimate = ult
             };
 
@@ -236,7 +258,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             void AddCls(string classId, string namePt, string desc, int tier, SquadUnitRole role, int hp, int mp, int armor, SquadArmorType armorType,
                 int dmg, SquadAttackType atkType, float range, float cd, float speed, int minCost, int metCost, int supply, string fbxFile,
-                SquadAbilityDef ab1, SquadAbilityDef ab2, float splash = 0f, int healPower = 0, string hotkey = "")
+                SquadAbilityDef ab1, SquadAbilityDef ab2, float splash = 0f, int healPower = 0, string hotkey = "", int orgCost = 0, float sightRange = 12f)
             {
                 var def = new SquadUnitDef
                 {
@@ -260,11 +282,12 @@ namespace PlanetDiscover.Core.SquadBattle
                     AttackCooldown = cd,
                     SplashRadius = splash,
                     MoveSpeed = speed,
-                    SightRange = 12f,
+                    SightRange = sightRange,
                     Radius = 0.58f,
                     Supply = supply,
                     CostMinerals = minCost,
                     CostMetals = metCost,
+                    CostOrganic = orgCost,
                     TrainSeconds = 14f + tier * 4f,
                     RequiredStructureLevel = tier,
                     ModelPath = "Models/Characters/Classes/" + fbxFile,
@@ -288,94 +311,94 @@ namespace PlanetDiscover.Core.SquadBattle
             AddCls("sucateiro", "Sucateiro", "T1 · Ordem · Sobrevivente versátil de linha inicial.", 1, SquadUnitRole.Melee,
                 290, 80, 2, SquadArmorType.Medium, 11, SquadAttackType.Normal, 1.7f, 1.35f, 4.5f, 95, 0, 1, "Class_00_Sucateiro",
                 Ab("suc_rush", "Investida Cinética", SquadAbilityKind.Damage, 38, 7f, 4.5f),
-                Ab("suc_shrapnel", "Disparo de Estilhaço", SquadAbilityKind.AreaDamage, 30, 10f, 6.5f, 2.4f), hotkey: "S");
+                Ab("suc_shrapnel", "Disparo de Estilhaço", SquadAbilityKind.AreaDamage, 30, 10f, 6.5f, 2.4f), hotkey: "S", orgCost: 15);
 
             AddCls("bio_alquimista", "Bio-Alquimista", "T1 · Equilíbrio · Suporte químico com curas e ácido.", 1, SquadUnitRole.Caster,
                 290, 140, 1, SquadArmorType.Light, 11, SquadAttackType.Magic, 7.0f, 1.55f, 4.3f, 95, 15, 1, "Class_01_BioAlquimista",
                 Ab("alq_nanosoro", "Cápsula de Nano-Soro", SquadAbilityKind.Heal, 55, 8f, 7f, 4.5f),
-                Ab("alq_acid_flask", "Ampola Corrosiva", SquadAbilityKind.AreaDamage, 36, 9f, 7.5f, 2.6f), healPower: 22, hotkey: "B");
+                Ab("alq_acid_flask", "Ampola Corrosiva", SquadAbilityKind.AreaDamage, 36, 9f, 7.5f, 2.6f), healPower: 22, hotkey: "B", orgCost: 15);
 
             AddCls("luminar", "Luminar", "T2 · Ordem · Curandeira estelar e feixe solar.", 2, SquadUnitRole.Caster,
                 340, 190, 1, SquadArmorType.Unarmored, 14, SquadAttackType.Magic, 7.5f, 1.6f, 4.3f, 130, 40, 2, "Class_02_Luminar",
                 Ab("lum_restore", "Luz Restauradora", SquadAbilityKind.Heal, 80, 7.5f, 8f, 5.5f),
-                Ab("lum_holy", "Feixe Solar — Holy", SquadAbilityKind.AreaDamage, 62, 12f, 8.5f, 3.0f), healPower: 32, hotkey: "L");
+                Ab("lum_holy", "Feixe Solar — Holy", SquadAbilityKind.AreaDamage, 62, 12f, 8.5f, 3.0f), healPower: 32, hotkey: "L", orgCost: 20);
 
             AddCls("terraformador", "Terraformador", "T2 · Equilíbrio · Mestre dos biomas com controle em área.", 2, SquadUnitRole.Caster,
                 390, 160, 2, SquadArmorType.Medium, 16, SquadAttackType.Magic, 7.5f, 1.55f, 4.2f, 140, 45, 2, "Class_03_Terraformador",
                 Ab("ter_tectonic", "Fratura Tectônica", SquadAbilityKind.AreaDamage, 56, 9f, 7.5f, 3.2f),
-                Ab("ter_cryo_bloom", "Cristalização Glacial", SquadAbilityKind.Stun, 40, 11f, 7f, 0f, 30, 2.0f), hotkey: "T");
+                Ab("ter_cryo_bloom", "Cristalização Glacial", SquadAbilityKind.Stun, 40, 11f, 7f, 0f, 30, 2.0f), hotkey: "T", orgCost: 20);
 
             AddCls("vanguarda", "Vanguarda", "T2 · Ordem · Tanque solar blindado de linha de frente.", 2, SquadUnitRole.Melee,
                 560, 100, 4, SquadArmorType.Heavy, 18, SquadAttackType.Normal, 1.7f, 1.3f, 4.3f, 125, 25, 2, "Class_04_Vanguarda",
                 Ab("van_bastion_taunt", "Chamado do Bastião", SquadAbilityKind.Rally, 0, 12f, 0f, 6.5f, 20, 6f),
-                Ab("van_titan_slam", "Esmagamento Titânico", SquadAbilityKind.AreaDamage, 58, 10f, 3.5f, 3.0f), hotkey: "G");
+                Ab("van_titan_slam", "Esmagamento Titânico", SquadAbilityKind.AreaDamage, 58, 10f, 3.5f, 3.0f), hotkey: "G", orgCost: 25);
 
             AddCls("emissario", "Emissário", "T2 · Ordem · Estrategista vocal que inspira aliados e atordoa.", 2, SquadUnitRole.Caster,
                 360, 160, 2, SquadArmorType.Light, 15, SquadAttackType.Magic, 7.5f, 1.5f, 4.4f, 130, 35, 2, "Class_05_Emissario",
                 Ab("emi_inspire", "Frequência de Coragem", SquadAbilityKind.Rally, 0, 11f, 0f, 7.5f, 25, 7f),
-                Ab("emi_alpha_sleep", "Onda Alfa — Hibernação", SquadAbilityKind.Stun, 32, 12f, 7.5f, 0f, 30, 2.2f), hotkey: "E");
+                Ab("emi_alpha_sleep", "Onda Alfa — Hibernação", SquadAbilityKind.Stun, 32, 12f, 7.5f, 0f, 30, 2.2f), hotkey: "E", orgCost: 20);
 
             AddCls("sintetizador", "Sintetizador", "T2 · Equilíbrio · Maestro harmônico de cura e velocidade.", 2, SquadUnitRole.Caster,
                 350, 180, 1, SquadArmorType.Light, 14, SquadAttackType.Magic, 7.5f, 1.5f, 4.4f, 135, 45, 2, "Class_06_Sintetizador",
                 Ab("sin_vital_pulse", "Pulso Vital Harmônico", SquadAbilityKind.Heal, 70, 8f, 8f, 6f),
-                Ab("sin_cosmic_symphony", "Sinfonia Cósmica", SquadAbilityKind.Rally, 0, 13f, 0f, 8f, 30, 7.5f), healPower: 26, hotkey: "Z");
+                Ab("sin_cosmic_symphony", "Sinfonia Cósmica", SquadAbilityKind.Rally, 0, 13f, 0f, 8f, 30, 7.5f), healPower: 26, hotkey: "Z", orgCost: 20);
 
             AddCls("cibermonge", "Cibermonge", "T2 · Ordem · Lutador cinético de combos rápidos e choque.", 2, SquadUnitRole.Melee,
                 480, 120, 3, SquadArmorType.Medium, 22, SquadAttackType.Normal, 1.6f, 1.05f, 4.9f, 130, 30, 2, "Class_08_Cibermonge",
                 Ab("mon_shock", "Onda de Choque", SquadAbilityKind.Stun, 54, 8.5f, 4.5f, 2.8f, 25, 1.6f),
-                Ab("mon_chakra", "Fluxo Interno — Chakra", SquadAbilityKind.Heal, 65, 11f, 0f, 3.5f), hotkey: "C");
+                Ab("mon_chakra", "Fluxo Interno — Chakra", SquadAbilityKind.Heal, 65, 11f, 0f, 3.5f), hotkey: "C", orgCost: 25);
 
             AddCls("psionico", "Psiônico", "T2 · Equilíbrio · Controlador mental com paralisia e dreno.", 2, SquadUnitRole.Caster,
                 340, 180, 1, SquadArmorType.Light, 17, SquadAttackType.Magic, 8.0f, 1.5f, 4.4f, 135, 45, 2, "Class_09_Psionico",
                 Ab("psi_drain", "Sifão Vital & de Éter", SquadAbilityKind.Damage, 58, 7.5f, 8f),
-                Ab("psi_petrify", "Cristalização", SquadAbilityKind.Stun, 45, 12f, 7.5f, 0f, 35, 2.5f), hotkey: "P");
+                Ab("psi_petrify", "Cristalização", SquadAbilityKind.Stun, 45, 12f, 7.5f, 0f, 35, 2.5f), hotkey: "P", orgCost: 20);
 
             AddCls("saqueador", "Saqueador", "T2 · Caos · Infiltrador ágil furtivo com golpe de fase e controle.", 2, SquadUnitRole.Melee,
                 350, 110, 2, SquadArmorType.Light, 19, SquadAttackType.Pierce, 1.7f, 1.15f, 5.2f, 135, 35, 2, "Class_12_Saqueador",
                 Ab("saq_backstab", "Corte nas Costas", SquadAbilityKind.BlinkStrike, 68, 7f, 5.5f),
-                Ab("saq_phantom_heist", "Roubo Quântico", SquadAbilityKind.Stun, 44, 11f, 4.5f, 0f, 25, 1.8f), hotkey: "Q");
+                Ab("saq_phantom_heist", "Roubo Quântico", SquadAbilityKind.Stun, 44, 11f, 4.5f, 0f, 25, 1.8f), hotkey: "Q", orgCost: 20);
             _anuGroundClasses[_anuGroundClasses.Count - 1].StartsCloaked = true;
 
             AddCls("atirador_fotons", "Atirador de Fótons", "T2 · Caos · Atirador de precisão anti-aéreo de longo alcance.", 2, SquadUnitRole.Ranged,
                 340, 110, 1, SquadArmorType.Medium, 22, SquadAttackType.Pierce, 9.0f, 1.35f, 4.5f, 130, 30, 2, "Class_16_AtiradorFotons",
                 Ab("ati_headshot_aim", "Mira Craniana", SquadAbilityKind.Damage, 76, 8.5f, 10f),
-                Ab("ati_photon_rain", "Chuva de Fótons Orbitais", SquadAbilityKind.AreaDamage, 54, 12f, 9.5f, 3.2f), hotkey: "U");
+                Ab("ati_photon_rain", "Chuva de Fótons Orbitais", SquadAbilityKind.AreaDamage, 54, 12f, 9.5f, 3.2f), hotkey: "U", orgCost: 20);
 
             AddCls("lancador_orbital", "Lançador Orbital", "T3 · Ordem · Artilharia de cerco devastadora contra torres e bases (apenas solo).", 3, SquadUnitRole.Siege,
                 490, 140, 3, SquadArmorType.Heavy, 52, SquadAttackType.Siege, 12.5f, 2.8f, 3.8f, 195, 85, 3, "Class_07_LancadorOrbital",
                 Ab("lan_orbital_drop", "Salto Orbital", SquadAbilityKind.AreaDamage, 95, 11f, 11f, 3.6f),
-                Ab("lan_meteor_lance", "Lança do Cometa", SquadAbilityKind.Damage, 115, 13f, 12.5f), splash: 2.6f, hotkey: "O");
+                Ab("lan_meteor_lance", "Lança do Cometa", SquadAbilityKind.Damage, 115, 13f, 12.5f), splash: 2.6f, hotkey: "O", orgCost: 0, sightRange: 13.5f);
             _anuGroundClasses[_anuGroundClasses.Count - 1].CanTargetAir = false;
 
             AddCls("cronomante_estelar", "Cronomante Estelar", "T3 · Equilíbrio · Arquiteto do tempo com meteoros e aceleração.", 3, SquadUnitRole.Caster,
                 420, 220, 2, SquadArmorType.Light, 24, SquadAttackType.Magic, 8.5f, 1.45f, 4.5f, 185, 80, 3, "Class_10_CronomanteEstelar",
                 Ab("cro_haste", "Aceleração Temporal", SquadAbilityKind.Rally, 0, 11f, 0f, 8f, 25, 7f),
-                Ab("cro_meteor", "Chuva de Meteoros", SquadAbilityKind.AreaDamage, 96, 13f, 9.5f, 3.8f), hotkey: "M");
+                Ab("cro_meteor", "Chuva de Meteoros", SquadAbilityKind.AreaDamage, 96, 13f, 9.5f, 3.8f), hotkey: "M", orgCost: 30);
 
             AddCls("ronin_cristal", "Ronin de Cristal", "T3 · Ordem · Espadachim cristalino de altíssimo DPS.", 3, SquadUnitRole.Elite,
                 760, 140, 5, SquadArmorType.Heavy, 36, SquadAttackType.Normal, 2.0f, 1.15f, 4.9f, 210, 95, 3, "Class_11_RoninCristal",
                 Ab("ron_ashura", "Corte Ashura", SquadAbilityKind.Damage, 92, 7.5f, 4f),
-                Ab("ron_masamune", "Ascensão Masamune", SquadAbilityKind.AreaDamage, 88, 12f, 5f, 3.5f), hotkey: "N");
+                Ab("ron_masamune", "Ascensão Masamune", SquadAbilityKind.AreaDamage, 88, 12f, 5f, 3.5f), hotkey: "N", orgCost: 35);
 
             AddCls("arcanista_plasma", "Arcanista de Plasma", "T3 · Caos · Destruidor elemental de explosões em área.", 3, SquadUnitRole.Siege,
                 410, 230, 2, SquadArmorType.Unarmored, 34, SquadAttackType.Magic, 9.5f, 1.75f, 4.2f, 190, 90, 3, "Class_15_ArcanistaPlasma",
                 Ab("arc_fire", "Explosão de Plasma Solar", SquadAbilityKind.AreaDamage, 86, 8.5f, 9.5f, 3.4f),
-                Ab("arc_flare", "Fulgor Estelar — Flare", SquadAbilityKind.AreaDamage, 118, 14f, 10f, 4.0f), splash: 1.8f, hotkey: "I");
+                Ab("arc_flare", "Fulgor Estelar — Flare", SquadAbilityKind.AreaDamage, 118, 14f, 10f, 4.0f), splash: 1.8f, hotkey: "I", orgCost: 30);
 
             AddCls("tecela_neon", "Tecelã de Néon", "T3 · Caos · Dançarina da entropia com sifão e suporte.", 3, SquadUnitRole.Caster,
                 430, 210, 2, SquadArmorType.Light, 23, SquadAttackType.Magic, 8.0f, 1.4f, 4.8f, 175, 75, 3, "Class_17_TecelaNeon",
                 Ab("tec_siphon_dance", "Dança do Sifão", SquadAbilityKind.Heal, 85, 9f, 7f, 6f),
-                Ab("tec_entropy_dance", "Dança da Entropia", SquadAbilityKind.AreaDamage, 76, 11f, 8f, 3.4f), healPower: 34, hotkey: "W");
+                Ab("tec_entropy_dance", "Dança da Entropia", SquadAbilityKind.AreaDamage, 76, 11f, 8f, 3.4f), healPower: 34, hotkey: "W", orgCost: 30);
 
             AddCls("espectro_fase", "Espectro de Fase", "T3 · Caos · Assassino lunar de rajadas e lâminas quânticas.", 3, SquadUnitRole.Ranged,
                 450, 150, 2, SquadArmorType.Light, 31, SquadAttackType.Pierce, 8.0f, 1.15f, 5.2f, 185, 80, 3, "Class_18_EspectroFase",
                 Ab("esp_venom_blade", "Lâmina Neurotóxica", SquadAbilityKind.Damage, 86, 7.5f, 7.5f),
-                Ab("esp_phase_barrage", "Tempestade de Lâminas", SquadAbilityKind.AreaDamage, 82, 11.5f, 8f, 3.2f), hotkey: "J");
+                Ab("esp_phase_barrage", "Tempestade de Lâminas", SquadAbilityKind.AreaDamage, 82, 11.5f, 8f, 3.2f), hotkey: "J", orgCost: 30);
 
             AddCls("oraculo_quantico", "Oráculo Quântico", "T4 · Equilíbrio · Senhor do rollback, estase e colapso temporal.", 4, SquadUnitRole.Caster,
                 560, 260, 3, SquadArmorType.Medium, 34, SquadAttackType.Magic, 9.0f, 1.4f, 4.6f, 250, 125, 4, "Class_14_OraculoQuantico",
                 Ab("ora_stasis_prison", "Prisão de Estase Absoluta", SquadAbilityKind.Stun, 80, 10f, 9f, 0f, 35, 2.8f),
-                Ab("ora_temporal_collapse", "Colapso da Ampulheta", SquadAbilityKind.AreaDamage, 130, 14f, 9.5f, 4.2f), hotkey: "D");
+                Ab("ora_temporal_collapse", "Colapso da Ampulheta", SquadAbilityKind.AreaDamage, 130, 14f, 9.5f, 4.2f), hotkey: "D", orgCost: 45);
 
             AddCls("invocador_cosmico", "Invocador Cósmico", "T4 · Caos · Arauto das constelações que conjura Titã Solar e Bahamut.", 4, SquadUnitRole.Siege,
                 540, 280, 3, SquadArmorType.Unarmored, 38, SquadAttackType.Chaos, 10.0f, 1.85f, 4.3f, 265, 140, 4, "Class_19_InvocadorCosmico",
@@ -392,29 +415,29 @@ namespace PlanetDiscover.Core.SquadBattle
                     Kind = SquadAbilityKind.Summon, Power = 0, Cooldown = 30f, Range = 7.0f, Radius = 0f, ManaCost = 60,
                     Duration = 22f, DurationSeconds = 22f, SummonUnitId = "sum_bahamut_drake", SummonCount = 1,
                     AutocastEnabled = true, AutocastPriority = 2, RequiredHeroLevel = 1
-                }, splash: 2.2f, hotkey: "X");
+                }, splash: 2.2f, hotkey: "X", orgCost: 50);
 
             AddCls("holografico", "Holográfico", "T4 · Equilíbrio · Espelho quântico com feixes refratados e clones.", 4, SquadUnitRole.Elite,
                 680, 220, 4, SquadArmorType.Medium, 40, SquadAttackType.Magic, 7.5f, 1.25f, 4.9f, 245, 120, 4, "Class_20_Holografico",
                 Ab("hol_prism_beam", "Feixe Refratado", SquadAbilityKind.Damage, 115, 8f, 8.5f),
-                Ab("hol_singularity_clone", "Sobreposição Quântica", SquadAbilityKind.AreaDamage, 118, 13f, 8.5f, 3.8f), hotkey: "H");
+                Ab("hol_singularity_clone", "Sobreposição Quântica", SquadAbilityKind.AreaDamage, 118, 13f, 8.5f, 3.8f), hotkey: "H", orgCost: 45);
 
             AddCls("cavaleiro_vazio", "Cavaleiro do Vazio", "T5 · Caos · Ceifador abissal de dano Chaos e colapso gravitacional.", 5, SquadUnitRole.Elite,
                 980, 200, 6, SquadArmorType.Heavy, 52, SquadAttackType.Chaos, 2.2f, 1.2f, 4.8f, 310, 165, 4, "Class_13_CavaleiroVazio",
                 Ab("cav_abis", "Corte Abissal", SquadAbilityKind.Damage, 145, 7.5f, 4.5f),
-                Ab("cav_colap", "Colapso Gravitacional", SquadAbilityKind.AreaDamage, 155, 13f, 6.5f, 4.2f), hotkey: "Y");
+                Ab("cav_colap", "Colapso Gravitacional", SquadAbilityKind.AreaDamage, 155, 13f, 6.5f, 4.2f), hotkey: "Y", orgCost: 60);
 
             AddCls("nucleo_primordial", "Núcleo Primordial", "T5 · Ordem · Soberano Primordial de ANU — Genesis em área.", 5, SquadUnitRole.Elite,
                 1050, 280, 6, SquadArmorType.Hero, 54, SquadAttackType.Chaos, 7.5f, 1.35f, 4.7f, 340, 185, 5, "Class_21_NucleoPrimordial",
                 Ab("nuc_stellar_pulse", "Pulso Primordial", SquadAbilityKind.Heal, 130, 10f, 8f, 7f),
-                Ab("nuc_big_bang", "Plenitude Cósmica — Genesis", SquadAbilityKind.AreaDamage, 185, 15f, 9.5f, 4.8f), splash: 2.0f, healPower: 42, hotkey: "NP");
+                Ab("nuc_big_bang", "Plenitude Cósmica — Genesis", SquadAbilityKind.AreaDamage, 185, 15f, 9.5f, 4.8f), splash: 2.0f, healPower: 42, hotkey: "N", orgCost: 65);
         }
 
         private static void RegisterAllUniqueHeroClasses(Action<SquadUnitDef> addUnit)
         {
             void AddUnique(string heroKey, string namePt, string titlePt, int reqLv, SquadUnitRole role, int hp, int mp, int armor, int dmg,
                 SquadAttackType atkType, float range, float speed, int minCost, int metCost, string modelPath, string portraitPath,
-                SquadAbilityDef ab1, SquadAbilityDef ab2, float splash = 0f, int healPower = 0, string hotkey = "")
+                SquadAbilityDef ab1, SquadAbilityDef ab2, float splash = 0f, int healPower = 0, string hotkey = "", int orgCost = 0)
             {
                 var def = new SquadUnitDef
                 {
@@ -444,6 +467,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     Supply = 5,
                     CostMinerals = minCost,
                     CostMetals = metCost,
+                    CostOrganic = orgCost,
                     TrainSeconds = 36f,
                     RequiredStructureLevel = reqLv,
                     ModelPath = modelPath,
@@ -466,74 +490,74 @@ namespace PlanetDiscover.Core.SquadBattle
             AddUnique("kael", "Kael · Herdeiro de ANU", "Lâmina Soberana do 3º Olho", 4, SquadUnitRole.Elite, 1120, 220, 6, 56, SquadAttackType.Hero, 2.2f, 5.1f, 330, 170,
                 "Models/Characters/Hero_Male_Base", "Textures/UI/Professions/Cards/card_hero_kael",
                 Ab("anu_corte_soberano", "Corte Soberano", SquadAbilityKind.Damage, 150, 7f, 4.5f),
-                Ab("anu_julgamento_anu", "Julgamento de ANU", SquadAbilityKind.AreaDamage, 175, 13f, 7f, 4.5f), hotkey: "KL");
+                Ab("anu_julgamento_anu", "Julgamento de ANU", SquadAbilityKind.AreaDamage, 175, 13f, 7f, 4.5f), hotkey: "K", orgCost: 65);
 
             AddUnique("aelira", "Aelira · Herdeira de ANU", "Espiral da Borboleta Cósmica", 4, SquadUnitRole.Elite, 1060, 250, 5, 54, SquadAttackType.Hero, 3.0f, 5.2f, 330, 170,
                 "Models/Characters/Hero_Female_Base", "Textures/UI/Professions/Cards/card_hero_aelira",
                 Ab("anu_lamina_astral", "Lâmina do Destino", SquadAbilityKind.Damage, 148, 7f, 6.5f),
-                Ab("anu_espiral_borboleta", "Espiral da Borboleta", SquadAbilityKind.AreaDamage, 180, 14f, 8f, 4.6f), hotkey: "AE");
+                Ab("anu_espiral_borboleta", "Espiral da Borboleta", SquadAbilityKind.AreaDamage, 180, 14f, 8f, 4.6f), hotkey: "A", orgCost: 65);
 
             AddUnique("angelica_solis", "Aurelia Solis · Paladina Solar", "Lança Solar & Supernova Sagrada", 4, SquadUnitRole.Elite, 1280, 230, 7, 52, SquadAttackType.Hero, 2.6f, 4.9f, 350, 180,
                 "Models/Characters/Legendaries/Legendary_01_AngelicaSolis", "Textures/UI/Professions/Cards/card_hero_angelica_solis",
                 Ab("leg_pal_stasis", "Julgamento de Estase", SquadAbilityKind.Stun, 115, 9f, 6f, 0f, 30, 2.4f),
-                Ab("leg_pal_nova", "Supernova Sagrada", SquadAbilityKind.AreaDamage, 180, 14f, 7.5f, 4.8f), healPower: 35, hotkey: "AS");
+                Ab("leg_pal_nova", "Supernova Sagrada", SquadAbilityKind.AreaDamage, 180, 14f, 7.5f, 4.8f), healPower: 35, hotkey: "S", orgCost: 70);
 
             AddUnique("valerius_korr", "Valerius Korr · Grão-Arquiteto", "Arte Suprema da Lâmina", 5, SquadUnitRole.Elite, 1360, 240, 8, 66, SquadAttackType.Chaos, 2.4f, 5.0f, 380, 210,
                 "Models/Characters/Legendaries/Legendary_02_ValeriusKorr", "Textures/UI/Professions/Cards/card_hero_valerius_korr",
                 Ab("leg_orl_solar_cleave", "Corte Solar Supremo", SquadAbilityKind.AreaDamage, 170, 9f, 5.5f, 3.8f),
-                Ab("leg_orl_trinity_blade", "Trindade da Lâmina", SquadAbilityKind.Damage, 210, 13f, 5.5f), hotkey: "VK");
+                Ab("leg_orl_trinity_blade", "Trindade da Lâmina", SquadAbilityKind.Damage, 210, 13f, 5.5f), hotkey: "V", orgCost: 80);
 
             AddUnique("dante_ferros", "Dante Ferros · Eng. Balístico", "Tiro Cirúrgico Anti-Aéreo", 4, SquadUnitRole.Ranged, 920, 210, 4, 62, SquadAttackType.Pierce, 11.5f, 4.8f, 340, 180,
                 "Models/Characters/Legendaries/Legendary_03_DanteFerros", "Textures/UI/Professions/Cards/card_hero_dante_ferros",
                 Ab("leg_mus_arm", "Disparo nos Atuadores", SquadAbilityKind.Stun, 105, 8.5f, 11.5f, 0f, 25, 2.2f),
-                Ab("leg_mus_head", "Calibração Balística", SquadAbilityKind.Damage, 200, 12f, 12f), hotkey: "DF");
+                Ab("leg_mus_head", "Calibração Balística", SquadAbilityKind.Damage, 200, 12f, 12f), hotkey: "D", orgCost: 60);
 
             AddUnique("lucien_vey", "Lucien Vey · Inquisidor Psiônico", "Lâmina Neural & Sentença de Quartzo", 4, SquadUnitRole.Elite, 1100, 260, 5, 55, SquadAttackType.Magic, 4.5f, 5.0f, 345, 185,
                 "Models/Characters/Legendaries/Legendary_04_LucienVey", "Textures/UI/Professions/Cards/card_hero_lucien_vey",
                 Ab("leg_beo_shock", "Impacto de Choque", SquadAbilityKind.AreaDamage, 145, 9f, 6.5f, 3.6f),
-                Ab("leg_beo_petrify_blade", "Sentença de Quartzo", SquadAbilityKind.Stun, 120, 11f, 6f, 0f, 30, 2.8f), hotkey: "LV");
+                Ab("leg_beo_petrify_blade", "Sentença de Quartzo", SquadAbilityKind.Stun, 120, 11f, 6f, 0f, 30, 2.8f), hotkey: "U", orgCost: 65);
 
             AddUnique("nyra_astria", "Nyra Astria · Híbrida Dracônica", "Sopro Cósmico Elemental", 5, SquadUnitRole.Siege, 1240, 280, 6, 60, SquadAttackType.Chaos, 8.5f, 5.0f, 370, 200,
                 "Models/Characters/Legendaries/Legendary_05_NyraAstria", "Textures/UI/Professions/Cards/card_hero_nyra_astria",
                 Ab("leg_rei_solar_breath", "Sopro Solar Dracônico", SquadAbilityKind.AreaDamage, 165, 9f, 8.5f, 4.2f),
-                Ab("leg_rei_holy", "Julgamento Estelar", SquadAbilityKind.AreaDamage, 195, 14f, 9.5f, 4.8f), splash: 2.2f, hotkey: "NA");
+                Ab("leg_rei_holy", "Julgamento Estelar", SquadAbilityKind.AreaDamage, 195, 14f, 9.5f, 4.8f), splash: 2.2f, hotkey: "Y", orgCost: 80);
 
             AddUnique("rhea_voss", "Rhea Voss · Quebradora de Sistemas", "Corte Desmontador Anti-Torre", 4, SquadUnitRole.Siege, 1180, 210, 6, 68, SquadAttackType.Siege, 2.4f, 5.0f, 350, 185,
                 "Models/Characters/Legendaries/Legendary_06_RheaVoss", "Textures/UI/Professions/Cards/card_hero_rhea_voss",
                 Ab("leg_mel_break_armor", "Demolir Carapaça", SquadAbilityKind.Damage, 160, 7.5f, 4f),
-                Ab("leg_mel_system_crash", "Colapso de Sistema", SquadAbilityKind.AreaDamage, 175, 12f, 5.5f, 4f), hotkey: "RV");
+                Ab("leg_mel_system_crash", "Colapso de Sistema", SquadAbilityKind.AreaDamage, 175, 12f, 5.5f, 4f), hotkey: "R", orgCost: 65);
 
             AddUnique("kieran_ashvale", "Kieran Ashvale · Mercenário Dim.", "Overdrive & Onicorte Omnislash", 5, SquadUnitRole.Elite, 1190, 230, 5, 68, SquadAttackType.Hero, 2.4f, 5.4f, 375, 205,
                 "Models/Characters/Legendaries/Legendary_07_KieranAshvale", "Textures/UI/Professions/Cards/card_hero_kieran_ashvale",
                 Ab("leg_cld_meteorain", "Chuva de Cometas", SquadAbilityKind.AreaDamage, 165, 10f, 7.5f, 4f),
-                Ab("leg_cld_omnislash", "Onicorte — Omnislash", SquadAbilityKind.Damage, 235, 14f, 5f), hotkey: "KA");
+                Ab("leg_cld_omnislash", "Onicorte — Omnislash", SquadAbilityKind.Damage, 235, 14f, 5f), hotkey: "I", orgCost: 75);
 
             AddUnique("selene_vaelor", "Selene Vaelor · Gêmea Celeste", "Tempestade Celeste & Ressonância", 5, SquadUnitRole.Caster, 1020, 300, 4, 58, SquadAttackType.Magic, 9.0f, 5.1f, 360, 195,
                 "Models/Characters/Legendaries/Legendary_08A_SeleneVaelor", "Textures/UI/Professions/Cards/card_hero_selene_vaelor",
                 Ab("leg_gem_celeste", "Tempestade Celeste", SquadAbilityKind.AreaDamage, 165, 9.5f, 9f, 4.2f),
-                Ab("leg_gem_asura", "Ressonância Asura", SquadAbilityKind.Heal, 145, 11f, 8f, 7.5f), healPower: 45, hotkey: "SV");
+                Ab("leg_gem_asura", "Ressonância Asura", SquadAbilityKind.Heal, 145, 11f, 8f, 7.5f), healPower: 45, hotkey: "E", orgCost: 75);
 
             AddUnique("noxian_vaelor", "Noxian Vaelor · Gêmeo Abissal", "Vórtice Abissal & Convergência", 5, SquadUnitRole.Caster, 1040, 290, 4, 62, SquadAttackType.Chaos, 9.0f, 5.1f, 360, 195,
                 "Models/Characters/Legendaries/Legendary_08B_NoxianVaelor", "Textures/UI/Professions/Cards/card_hero_noxian_vaelor",
                 Ab("leg_gem_abissal", "Vórtice Abissal", SquadAbilityKind.AreaDamage, 175, 9.5f, 9f, 4.2f),
-                Ab("leg_gem_eclipse", "Convergência Yin-Yang", SquadAbilityKind.AreaDamage, 195, 14f, 9.5f, 4.6f), hotkey: "NV");
+                Ab("leg_gem_eclipse", "Convergência Yin-Yang", SquadAbilityKind.AreaDamage, 195, 14f, 9.5f, 4.6f), hotkey: "X", orgCost: 75);
 
             AddUnique("darian_locke", "Darian Locke · Corsário Estelar", "Rajada Orbital & Salva da Fragata", 4, SquadUnitRole.Ranged, 980, 210, 4, 60, SquadAttackType.Pierce, 10.5f, 5.1f, 345, 185,
                 "Models/Characters/Legendaries/Legendary_09_DarianLocke", "Textures/UI/Professions/Cards/card_hero_darian_locke",
                 Ab("leg_bal_barrage", "Rajada Orbital", SquadAbilityKind.AreaDamage, 150, 9f, 10.5f, 3.6f),
-                Ab("leg_bal_star_salvo", "Salva da Fragata", SquadAbilityKind.AreaDamage, 185, 14f, 11f, 4.5f), hotkey: "DL");
+                Ab("leg_bal_star_salvo", "Salva da Fragata", SquadAbilityKind.AreaDamage, 185, 14f, 11f, 4.5f), hotkey: "C", orgCost: 60);
 
             AddUnique("arconte_eter", "Arconte do Éter · Mago Secreto", "Ciência Espiritual Cósmica", 5, SquadUnitRole.Caster, 1080, 340, 5, 66, SquadAttackType.Chaos, 10.0f, 4.8f, 390, 220,
                 "Models/Characters/Classes/Class_21_NucleoPrimordial", "Textures/UI/Professions/Cards/card_hero_arconte_eter",
                 Ab("eter_campo_gravidade", "Campo de Ressonância", SquadAbilityKind.Stun, 125, 10f, 9.5f, 0f, 35, 2.8f),
-                Ab("eter_meteoro_dual", "Meteoro de Luz e Escuridão", SquadAbilityKind.AreaDamage, 225, 15f, 10.5f, 5.0f), splash: 2.2f, hotkey: "ET");
+                Ab("eter_meteoro_dual", "Meteoro de Luz e Escuridão", SquadAbilityKind.AreaDamage, 225, 15f, 10.5f, 5.0f), splash: 2.2f, hotkey: "T", orgCost: 85);
         }
 
         private static void RegisterAnuMonsters(Action<SquadUnitDef> addUnit)
         {
             void AddMon(string speciesId, string namePt, string desc, int tier, SquadUnitRole role, int hp, int armor, int dmg,
                 SquadAttackType atkType, float range, float speed, int minCost, int metCost, int supply, string modelPath, float height,
-                SquadAbilityDef ab1, SquadAbilityDef ab2, bool flying = false, float splash = 0f, string hotkey = "")
+                SquadAbilityDef ab1, SquadAbilityDef ab2, bool flying = false, float splash = 0f, string hotkey = "", int orgCost = 0)
             {
                 var def = new SquadUnitDef
                 {
@@ -562,6 +586,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     Supply = supply,
                     CostMinerals = minCost,
                     CostMetals = metCost,
+                    CostOrganic = orgCost,
                     TrainSeconds = 16f + tier * 5f,
                     RequiredStructureLevel = tier,
                     ModelPath = modelPath,
@@ -580,50 +605,51 @@ namespace PlanetDiscover.Core.SquadBattle
                 _anuMonsters.Add(def);
             }
 
+            // Monstros mecânicos (mecha_* e monster_mechanical_dragon) permanecem com CostOrganic = 0.
             AddMon("mecha_raccoon_scrapper", "Guaxinim-Sucateiro ANU", "T1 · Monstro Ágil · Granada EMP e chute magnético.", 1, SquadUnitRole.Melee,
                 380, 2, 16, SquadAttackType.Normal, 1.7f, 4.7f, 100, 15, 2, "Models/Monsters/monster_mecha_raccoon", 1.25f,
                 Ab("mon_rac_kick", "Chute Magneto-Sucata", SquadAbilityKind.Damage, 44, 7.5f, 3.5f),
-                Ab("mon_rac_emp", "Granada EMP de Sucata", SquadAbilityKind.Stun, 34, 11f, 6f, 0f, 25, 1.8f), hotkey: "R");
+                Ab("mon_rac_emp", "Granada EMP de Sucata", SquadAbilityKind.Stun, 34, 11f, 6f, 0f, 25, 1.8f), hotkey: "R", orgCost: 0);
 
             AddMon("mecha_bee_sentinel", "Vespa-Drone Sentinela", "T1 · Enxame Aéreo · Ferrão de plasma anti-aéreo.", 1, SquadUnitRole.Ranged,
                 310, 1, 18, SquadAttackType.Pierce, 7.5f, 5.2f, 110, 25, 2, "Models/Monsters/monster_mecha_bee", 1.3f,
                 Ab("mon_bee_sting", "Ferrão de Plasma", SquadAbilityKind.Damage, 48, 7f, 7.5f),
-                Ab("mon_bee_sonic", "Rajada Sônica", SquadAbilityKind.AreaDamage, 38, 10f, 7.5f, 2.5f), flying: true, hotkey: "A");
+                Ab("mon_bee_sonic", "Rajada Sônica", SquadAbilityKind.AreaDamage, 38, 10f, 7.5f, 2.5f), flying: true, hotkey: "A", orgCost: 0);
 
             AddMon("mecha_frog_marsh", "Anfíbio-Meca do Pântano", "T2 · Saltador Sísmico · Impacto em área nas rotas.", 2, SquadUnitRole.Melee,
                 540, 3, 23, SquadAttackType.Normal, 2.0f, 4.5f, 145, 40, 2, "Models/Monsters/monster_mecha_frog", 1.45f,
                 Ab("mon_frog_whip", "Chicote Hidráulico", SquadAbilityKind.Damage, 62, 7.5f, 5.5f),
-                Ab("mon_frog_leap", "Salto Sísmico", SquadAbilityKind.AreaDamage, 56, 11f, 6f, 3.0f), hotkey: "S");
+                Ab("mon_frog_leap", "Salto Sísmico", SquadAbilityKind.AreaDamage, 56, 11f, 6f, 3.0f), hotkey: "S", orgCost: 0);
 
             AddMon("mecha_flamingo_prism", "Flamingo-Prisma Vítreo", "T2 · Artilharia Prismática · Raio solar perfurante.", 2, SquadUnitRole.Ranged,
                 420, 2, 26, SquadAttackType.Magic, 9.0f, 4.6f, 155, 55, 2, "Models/Monsters/monster_mecha_flamingo", 1.9f,
                 Ab("mon_flam_ray", "Raio Prisma Solar", SquadAbilityKind.Damage, 76, 8f, 9.5f),
-                Ab("mon_flam_lance", "Lança Fotônica Cegante", SquadAbilityKind.Stun, 55, 12f, 9f, 0f, 30, 2.0f), hotkey: "F");
+                Ab("mon_flam_lance", "Lança Fotônica Cegante", SquadAbilityKind.Stun, 55, 12f, 9f, 0f, 30, 2.0f), hotkey: "F", orgCost: 0);
 
             AddMon("shroom_warden_alpha", "Guardião Micélio Alfa", "T3 · Tanque Regenerador · Nova de Esporos & Cura.", 3, SquadUnitRole.Elite,
                 880, 5, 34, SquadAttackType.Normal, 2.2f, 4.1f, 220, 95, 3, "Models/Monsters/monster_shroom_warden", 2.3f,
                 Ab("mon_shr_regen", "Regeneração da Floresta", SquadAbilityKind.Heal, 110, 9.5f, 6f, 6f),
-                Ab("mon_shr_nova", "Nova de Esporos Alfa", SquadAbilityKind.AreaDamage, 92, 12f, 5f, 3.8f), hotkey: "M");
+                Ab("mon_shr_nova", "Nova de Esporos Alfa", SquadAbilityKind.AreaDamage, 92, 12f, 5f, 3.8f), hotkey: "M", orgCost: 40);
 
             AddMon("vyr_carnivore_bloom", "Planta Carnívora de Vyr", "T3 · Suporte Corrosivo · Chuva Ácida & Polinização.", 3, SquadUnitRole.Caster,
                 690, 3, 30, SquadAttackType.Magic, 8.0f, 3.9f, 210, 90, 3, "Models/Monsters/monster_carnivore_plant", 2.1f,
                 Ab("mon_vyr_acid", "Chuva de Néctar Ácido", SquadAbilityKind.AreaDamage, 88, 9f, 8.5f, 3.4f),
-                Ab("mon_vyr_pollen", "Polinização Curativa", SquadAbilityKind.Heal, 105, 10f, 7f, 6.5f), hotkey: "P");
+                Ab("mon_vyr_pollen", "Polinização Curativa", SquadAbilityKind.Heal, 105, 10f, 7f, 6.5f), hotkey: "P", orgCost: 35);
 
             AddMon("vyr_crystal_wyvern", "Serpe-Cristal de Vyr", "T4 · Dragão Aéreo · Sopro de Cristal Venenoso.", 4, SquadUnitRole.Elite,
                 1040, 5, 44, SquadAttackType.Pierce, 8.0f, 5.4f, 290, 145, 4, "Models/Monsters/monster_crystal_wyvern", 2.8f,
                 Ab("mon_wyv_dive", "Rasante Esmeralda", SquadAbilityKind.AreaDamage, 118, 9f, 8.5f, 3.4f),
-                Ab("mon_wyv_breath", "Sopro de Cristal Venenoso", SquadAbilityKind.AreaDamage, 138, 13f, 8.5f, 4.0f), flying: true, splash: 1.8f, hotkey: "W");
+                Ab("mon_wyv_breath", "Sopro de Cristal Venenoso", SquadAbilityKind.AreaDamage, 138, 13f, 8.5f, 4.0f), flying: true, splash: 1.8f, hotkey: "W", orgCost: 55);
 
             AddMon("monster_mechanical_dragon", "Hidra Mecânica de ANU", "T5 · Colosso de Cerco · Sopro Termobárico Quádruplo.", 5, SquadUnitRole.Siege,
                 1950, 7, 68, SquadAttackType.Chaos, 6.0f, 4.2f, 420, 240, 6, "Models/Monsters/monster_mechanical_dragon", 4.4f,
                 Ab("mon_drg_breath", "Sopro Termobárico Quádruplo", SquadAbilityKind.AreaDamage, 195, 11f, 8.5f, 4.6f),
-                Ab("mon_drg_melt", "Protocolo Sobrecarga", SquadAbilityKind.Rally, 0, 15f, 0f, 8f, 35, 8f), splash: 3.0f, hotkey: "H");
+                Ab("mon_drg_melt", "Protocolo Sobrecarga", SquadAbilityKind.Rally, 0, 15f, 0f, 8f, 35, 8f), splash: 3.0f, hotkey: "H", orgCost: 0);
 
             AddMon("anu_fractured_titan", "Titã Fraturado de ANU", "T5 · Titã Soberano · Julgamento Supernova de ANU.", 5, SquadUnitRole.Elite,
                 2150, 9, 64, SquadAttackType.Siege, 2.8f, 4.0f, 430, 245, 6, "Models/Monsters/monster_anu_titan", 4.2f,
                 Ab("mon_tit_aegis", "Égide Primordial", SquadAbilityKind.Rally, 0, 12f, 0f, 7.5f, 30, 7f),
-                Ab("mon_tit_nova", "Julgamento Supernova", SquadAbilityKind.AreaDamage, 210, 14f, 7f, 4.8f), splash: 2.4f, hotkey: "T");
+                Ab("mon_tit_nova", "Julgamento Supernova", SquadAbilityKind.AreaDamage, 210, 14f, 7f, 4.8f), splash: 2.4f, hotkey: "T", orgCost: 75);
         }
 
         private static void RegisterAnuShips(Action<SquadUnitDef> addUnit)
@@ -731,7 +757,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             void AddArcMon(string speciesId, string namePt, string desc, int tier, SquadUnitRole role, int hp, int armor, int dmg,
                 SquadAttackType atkType, float range, float speed, int minCost, int metCost, int supply, string modelPath, float height,
-                SquadAbilityDef ab1, SquadAbilityDef ab2, bool flying = false, float splash = 0f, string hotkey = "")
+                SquadAbilityDef ab1, SquadAbilityDef ab2, bool flying = false, float splash = 0f, string hotkey = "", int orgCost = 0)
             {
                 string portraitPath = speciesId == "khardun_lava_crab"
                     ? "Textures/UI/Bestiary/khardun_lava_crab"
@@ -763,6 +789,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     Supply = supply,
                     CostMinerals = minCost,
                     CostMetals = metCost,
+                    CostOrganic = orgCost,
                     TrainSeconds = 16f + tier * 5f,
                     RequiredStructureLevel = tier,
                     ModelPath = modelPath,
@@ -784,57 +811,57 @@ namespace PlanetDiscover.Core.SquadBattle
             AddArcMon("khardun_scout_weak", "Batedor da Horda Arconde", "T1 · Infantaria corrompida rápida.", 1, SquadUnitRole.Melee,
                 330, 1, 15, SquadAttackType.Normal, 1.7f, 4.7f, 85, 0, 1, "Models/KharDun/khardun_scout_weak", 1.55f,
                 Ab("mw_spear_prism_thrust", "Estocada Prismática", SquadAbilityKind.Damage, 38, 7.5f, 3.5f),
-                Ab("mw_spear_crystal_burst", "Rajada de Cristais", SquadAbilityKind.AreaDamage, 32, 10f, 5.5f, 2.2f), hotkey: "B");
+                Ab("mw_spear_crystal_burst", "Rajada de Cristais", SquadAbilityKind.AreaDamage, 32, 10f, 5.5f, 2.2f), hotkey: "B", orgCost: 15);
 
             AddArcMon("khardun_lava_crab", "Caranguejo de Lava Arconde", "T1 · Blindado vulcânico de pinças.", 1, SquadUnitRole.Melee,
                 420, 3, 17, SquadAttackType.Normal, 1.8f, 4.2f, 105, 15, 2, "Models/KharDun/monster_devorador_crosta", 1.35f,
                 Ab("crab_pincer_slam", "Pinça Vulcânica", SquadAbilityKind.Damage, 48, 8f, 3f),
-                Ab("crab_shell_guard", "Carapaça de Magma", SquadAbilityKind.Rally, 0, 12f, 0f, 4f, 20, 5f), hotkey: "L");
+                Ab("crab_shell_guard", "Carapaça de Magma", SquadAbilityKind.Rally, 0, 12f, 0f, 4f, 20, 5f), hotkey: "L", orgCost: 20);
 
             AddArcMon("khardun_scout_strong", "Batedor Pesado da Horda", "T2 · Lanceiro de choque Arconde.", 2, SquadUnitRole.Melee,
                 520, 3, 24, SquadAttackType.Pierce, 2.1f, 4.5f, 135, 30, 2, "Models/KharDun/khardun_scout_strong", 1.85f,
-                Ab("mw_spear_prism_thrust", "Estocada Prismática", SquadAbilityKind.Damage, 64, 7.5f, 4f),
-                Ab("mw_spear_crystal_burst", "Rajada de Cristais", SquadAbilityKind.AreaDamage, 56, 10f, 6.5f, 2.8f), hotkey: "P");
+                Ab("mw_spear_prism_thrust_heavy", "Estocada Prismática Pesada", SquadAbilityKind.Damage, 64, 7.5f, 4f),
+                Ab("mw_spear_crystal_burst_heavy", "Rajada de Cristais Pesada", SquadAbilityKind.AreaDamage, 56, 10f, 6.5f, 2.8f), hotkey: "P", orgCost: 25);
 
             AddArcMon("ferrum_slag_hound", "Cão de Escória Arconde", "T2 · Predador flamejante de metal líquido.", 2, SquadUnitRole.Ranged,
                 460, 2, 24, SquadAttackType.Magic, 7.5f, 5.0f, 145, 40, 2, "Models/Monsters/monster_slag_hound", 1.45f,
                 Ab("mon_slag_spit", "Cuspe de Metal Líquido", SquadAbilityKind.Damage, 66, 7.5f, 8f),
-                Ab("mon_slag_dash", "Arrancada Incandescente", SquadAbilityKind.AreaDamage, 58, 11f, 6f, 2.8f), hotkey: "R");
+                Ab("mon_slag_dash", "Arrancada Incandescente", SquadAbilityKind.AreaDamage, 58, 11f, 6f, 2.8f), hotkey: "R", orgCost: 25);
 
             AddArcMon("pyros_obsidian_hound", "Cérbero de Obsidiana", "T3 · Fera vulcânica de erupção em área.", 3, SquadUnitRole.Melee,
                 740, 4, 34, SquadAttackType.Normal, 2.1f, 4.9f, 205, 80, 3, "Models/Monsters/monster_obsidian_hound", 1.85f,
                 Ab("mon_obs_claws", "Garras de Basalto", SquadAbilityKind.Damage, 88, 7.5f, 4f),
-                Ab("mon_obs_erupt", "Erupção de Obsidiana", SquadAbilityKind.AreaDamage, 92, 11.5f, 6f, 3.4f), hotkey: "O");
+                Ab("mon_obs_erupt", "Erupção de Obsidiana", SquadAbilityKind.AreaDamage, 92, 11.5f, 6f, 3.4f), hotkey: "O", orgCost: 35);
 
             AddArcMon("void_beetle", "Besouro do Vazio", "T3 · Tanque gravitacional de fenda estática.", 3, SquadUnitRole.Melee,
                 840, 5, 32, SquadAttackType.Siege, 2.2f, 4.1f, 215, 85, 3, "Models/Monsters/monster_void_beetle", 2.0f,
                 Ab("mon_vb_horn", "Chifre Gravitacional", SquadAbilityKind.Stun, 72, 10f, 4.5f, 0f, 30, 2.2f),
-                Ab("mon_vb_rift", "Fenda Estática do Vazio", SquadAbilityKind.AreaDamage, 95, 12f, 6.5f, 3.6f), hotkey: "V");
+                Ab("mon_vb_rift", "Fenda Estática do Vazio", SquadAbilityKind.AreaDamage, 95, 12f, 6.5f, 3.6f), hotkey: "V", orgCost: 40);
 
             AddArcMon("dune_photon_scorpion", "Escorpião-Fóton Arconde", "T4 · Artilharia laser concentrada.", 4, SquadUnitRole.Ranged,
                 780, 4, 46, SquadAttackType.Pierce, 10.0f, 4.6f, 260, 130, 4, "Models/Monsters/monster_photon_scorpion", 2.3f,
                 Ab("mon_scorp_whip", "Chicote Fotônico", SquadAbilityKind.Damage, 118, 8f, 10f),
-                Ab("mon_scorp_laser", "Laser de Fóton Concentrado", SquadAbilityKind.AreaDamage, 130, 12.5f, 10.5f, 3.2f), hotkey: "E");
+                Ab("mon_scorp_laser", "Laser de Fóton Concentrado", SquadAbilityKind.AreaDamage, 130, 12.5f, 10.5f, 3.2f), hotkey: "E", orgCost: 45);
 
             AddArcMon("monster_abyssal_eye", "Olho Abissal Flutuante", "T4 · Sentinela aérea de olhar petrificante.", 4, SquadUnitRole.Caster,
                 720, 3, 42, SquadAttackType.Magic, 9.5f, 5.2f, 265, 135, 4, "Models/Monsters/monster_abyssal_eye", 2.3f,
                 Ab("mon_eye_petrify", "Olhar Petrificante", SquadAbilityKind.Stun, 90, 10f, 9.5f, 0f, 30, 2.6f),
-                Ab("mon_eye_beam", "Raio Óptico de Plasma", SquadAbilityKind.Damage, 140, 9f, 10f), flying: true, hotkey: "A");
+                Ab("mon_eye_beam", "Raio Óptico de Plasma", SquadAbilityKind.Damage, 140, 9f, 10f), flying: true, hotkey: "A", orgCost: 45);
 
             AddArcMon("monster_abyssal_paladin", "Paladino Abissal Alado", "T4 · Cavaleiro de elite com execução abissal.", 4, SquadUnitRole.Elite,
                 1140, 6, 48, SquadAttackType.Chaos, 2.3f, 4.9f, 295, 150, 4, "Models/Monsters/monster_abyssal_paladin", 2.5f,
                 Ab("mon_pal_slash", "Corte Quádruplo Abissal", SquadAbilityKind.AreaDamage, 128, 9f, 5f, 3.4f),
-                Ab("mon_pal_exec", "Execução Abissal", SquadAbilityKind.Damage, 165, 11.5f, 4.5f), hotkey: "D");
+                Ab("mon_pal_exec", "Execução Abissal", SquadAbilityKind.Damage, 165, 11.5f, 4.5f), hotkey: "D", orgCost: 55);
 
             AddArcMon("eclipse_hollow_knight", "Cavaleiro Oco do Eclipse", "T5 · Campeão do Eclipse de dano em pilares.", 5, SquadUnitRole.Elite,
                 1680, 8, 60, SquadAttackType.Chaos, 2.4f, 4.6f, 380, 210, 5, "Models/Monsters/monster_eclipse_hollow_knight", 2.8f,
                 Ab("mon_ehk_blade", "Lâmina do Vazio Silencioso", SquadAbilityKind.Damage, 180, 8.5f, 5f),
-                Ab("mon_ehk_pillars", "Pilares do Eclipse Perpétuo", SquadAbilityKind.AreaDamage, 195, 13f, 7.5f, 4.4f), hotkey: "H");
+                Ab("mon_ehk_pillars", "Pilares do Eclipse Perpétuo", SquadAbilityKind.AreaDamage, 195, 13f, 7.5f, 4.4f), hotkey: "H", orgCost: 70);
 
             AddArcMon("khardun_crust_devourer", "Colosso Caranguejo Cósmico", "T5 · Titã de Cerco Arconde · Pinças & Raízes Sísmicas.", 5, SquadUnitRole.Siege,
                 2250, 9, 72, SquadAttackType.Siege, 3.0f, 3.7f, 450, 260, 6, "Models/KharDun/boss_colosso_caranguejo_cosmico", 4.5f,
                 Ab("crab_pincer_stun", "Esmagamento de Pinças", SquadAbilityKind.Stun, 140, 10f, 4.5f, 0f, 35, 2.6f),
-                Ab("crab_seismic_slam", "Raízes Sísmicas da Crosta", SquadAbilityKind.AreaDamage, 215, 14f, 7.5f, 4.8f), splash: 2.8f, hotkey: "K");
+                Ab("crab_seismic_slam", "Raízes Sísmicas da Crosta", SquadAbilityKind.AreaDamage, 215, 14f, 7.5f, 4.8f), splash: 2.8f, hotkey: "K", orgCost: 80);
         }
 
         private static void RegisterArchonShips(Action<SquadUnitDef> addUnit)
@@ -919,7 +946,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             void AddGen(string id, string namePt, string titlePt, string rolePt, string lorePt, int minTier, SquadLaneId lane,
                 string portraitPath, string modelPath, string fallbackModel, int hp, int mp, int armor, int dmg, float range, float speed,
-                SquadAbilityDef a1, SquadAbilityDef a2, SquadAbilityDef a3, SquadAbilityDef a4)
+                SquadAbilityDef a1, SquadAbilityDef a2, SquadAbilityDef a3, SquadAbilityDef a4, int orgCost = 0)
             {
                 a1.RequiredHeroLevel = 1; a2.RequiredHeroLevel = 2; a3.RequiredHeroLevel = 4; a4.RequiredHeroLevel = 6; a4.IsUltimate = true;
                 var body = new SquadUnitDef
@@ -945,6 +972,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     SightRange = 14f,
                     Radius = 0.78f,
                     Supply = 5,
+                    CostOrganic = orgCost,
                     ModelPath = fallbackModel, // Usa FBX real hoje; override automático para Models/ArchonBase/Generals/<id> quando criado!
                     ModelHeight = 2.35f,
                     IconKey = portraitPath,
@@ -992,7 +1020,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 Ab("cav_sang", "Lâmina Sanguínea", SquadAbilityKind.Damage, 130, 8f, 4.5f, 0f, 40),
                 Ab("cav_armor_pact", "Pacto de Obsidiana", SquadAbilityKind.Rally, 0, 14f, 0f, 8f, 45, 7f),
                 Ab("cav_rupt", "Ruptura do Vazio", SquadAbilityKind.Stun, 105, 12f, 5.5f, 0f, 55, 2.5f),
-                Ab("cav_colap", "Colapso Gravitacional", SquadAbilityKind.AreaDamage, 250, 28f, 8f, 4.8f, 95, 0f, true));
+                Ab("gen_cav_colap", "Colapso Gravitacional", SquadAbilityKind.AreaDamage, 250, 28f, 8f, 4.8f, 95, 0f, true, iconId: "cav_colap"),
+                orgCost: 65);
 
             AddGen("gen_archon_nyxara", "Arquiduquesa Nyxara", "Tecelã do Eclipse", "Maga / Controladora Umbral",
                 "Arquiteta das anomalias de eclipse. Aprisiona esquadrões ANU em estase antes de detonar singularidades violetas.",
@@ -1000,10 +1029,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Textures/UI/PlanetaryConquest/Generals/gen_archon_nyxara",
                 "Models/ArchonBase/Generals/gen_archon_nyxara", "Models/Characters/Classes/Class_17_TecelaNeon",
                 940, 380, 3, 44, 9.0f, 4.6f,
-                Ab("arc_fire", "Explosão de Plasma Negro", SquadAbilityKind.AreaDamage, 135, 9f, 9.5f, 3.6f, 50),
-                Ab("ora_stasis_prison", "Prisão de Estase", SquadAbilityKind.Stun, 95, 13f, 9f, 0f, 55, 2.8f),
+                Ab("gen_arc_fire", "Explosão de Plasma Negro", SquadAbilityKind.AreaDamage, 135, 9f, 9.5f, 3.6f, 50, iconId: "arc_fire"),
+                Ab("gen_ora_stasis_prison", "Prisão de Estase", SquadAbilityKind.Stun, 95, 13f, 9f, 0f, 55, 2.8f, iconId: "ora_stasis_prison"),
                 Ab("cav_onda", "Onda de Matéria Escura", SquadAbilityKind.AreaDamage, 160, 14f, 9.5f, 4.2f, 65),
-                Ab("mon_inq_eclipse", "Eclipse Anulador", SquadAbilityKind.AreaDamage, 285, 30f, 10.5f, 5.4f, 110, 0f, true));
+                Ab("mon_inq_eclipse", "Eclipse Anulador", SquadAbilityKind.AreaDamage, 285, 30f, 10.5f, 5.4f, 110, 0f, true),
+                orgCost: 65);
 
             AddGen("gen_archon_kralox", "Marechal Kralox", "Titã das Fornalhas", "Cerco / Demolidor de Torres",
                 "Colosso blindado forjado nas caldeiras de Ferrum-IX. Marcha sobre torres defensivas ANU esmagando fortificações.",
@@ -1014,7 +1044,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 Ab("mon_kargos_hammer", "Martelada de Fundição", SquadAbilityKind.Damage, 155, 8.5f, 4.5f, 0f, 45),
                 Ab("mon_kargos_steel", "Blindagem de Aço Arconde", SquadAbilityKind.Rally, 0, 14f, 0f, 8f, 45, 8f),
                 Ab("mon_kargos_quake", "Terremoto da Fornalha", SquadAbilityKind.AreaDamage, 165, 13f, 6.5f, 4.2f, 65),
-                Ab("mon_drg_breath", "Cataclismo Termobárico", SquadAbilityKind.AreaDamage, 290, 30f, 8.5f, 5.2f, 105, 0f, true));
+                Ab("gen_mon_drg_breath", "Cataclismo Termobárico", SquadAbilityKind.AreaDamage, 290, 30f, 8.5f, 5.2f, 105, 0f, true),
+                orgCost: 75);
 
             AddGen("gen_archon_zephyra", "Inquisidora Zephyra", "Ceifadora de Fase", "Assassina / Caçadora de Heróis",
                 "Líder dos Espectros da Fenda. Salta sobre linhas de apoio e elimina curandeiros e coletores em segundos.",
@@ -1022,10 +1053,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Textures/UI/PlanetaryConquest/Generals/gen_archon_zephyra",
                 "Models/ArchonBase/Generals/gen_archon_zephyra", "Models/Monsters/monster_rift_reaper",
                 980, 300, 4, 58, 3.2f, 5.6f,
-                Ab("esp_venom_blade", "Lâmina Neurotóxica", SquadAbilityKind.Damage, 150, 7f, 5f, 0f, 40),
-                Ab("saq_phantom_heist", "Passo da Fenda", SquadAbilityKind.Stun, 110, 11f, 6f, 0f, 45, 2.2f),
-                Ab("esp_phase_barrage", "Tempestade de Lâminas", SquadAbilityKind.AreaDamage, 155, 12f, 7f, 3.8f, 60),
-                Ab("mon_reaper_collapse", "Colapso da Ampulheta", SquadAbilityKind.AreaDamage, 275, 28f, 8f, 4.6f, 100, 0f, true));
+                Ab("gen_esp_venom_blade", "Lâmina Neurotóxica", SquadAbilityKind.Damage, 150, 7f, 5f, 0f, 40, iconId: "esp_venom_blade"),
+                Ab("gen_saq_phantom_heist", "Passo da Fenda", SquadAbilityKind.Stun, 110, 11f, 6f, 0f, 45, 2.2f, iconId: "saq_phantom_heist"),
+                Ab("gen_esp_phase_barrage", "Tempestade de Lâminas", SquadAbilityKind.AreaDamage, 155, 12f, 7f, 3.8f, 60, iconId: "esp_phase_barrage"),
+                Ab("mon_reaper_collapse", "Colapso da Ampulheta", SquadAbilityKind.AreaDamage, 275, 28f, 8f, 4.6f, 100, 0f, true),
+                orgCost: 65);
 
             AddGen("gen_archon_morthael", "Sumo-Sacerdote Morthael", "Profeta da Entropia", "Suporte / Necro-Curandeiro",
                 "Oráculo sombrio da Catedral Arconde. Regenera ondas inteiras de monstros corrompidos e drena a força vital dos heróis ANU.",
@@ -1033,10 +1065,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Textures/UI/PlanetaryConquest/Generals/gen_archon_morthael",
                 "Models/ArchonBase/Generals/gen_archon_morthael", "Models/Monsters/monster_shadow_inquisitor",
                 1040, 420, 4, 42, 8.5f, 4.5f,
-                Ab("psi_drain", "Sifão de Fé Entrópico", SquadAbilityKind.Damage, 125, 8f, 9f, 0f, 45),
-                Ab("tec_siphon_dance", "Restauração Profana", SquadAbilityKind.Heal, 210, 10f, 8.5f, 7.5f, 55),
-                Ab("emi_inspire", "Cântico da Legião", SquadAbilityKind.Rally, 0, 14f, 0f, 9f, 50, 8f),
-                Ab("vaz_colapso_apocalipse", "Sentença do Abismo", SquadAbilityKind.AreaDamage, 270, 30f, 9.5f, 5.0f, 115, 0f, true));
+                Ab("gen_psi_drain", "Sifão de Fé Entrópico", SquadAbilityKind.Damage, 125, 8f, 9f, 0f, 45, iconId: "psi_drain"),
+                Ab("gen_tec_siphon_dance", "Restauração Profana", SquadAbilityKind.Heal, 210, 10f, 8.5f, 7.5f, 55, iconId: "tec_siphon_dance"),
+                Ab("gen_emi_inspire", "Cântico da Legião", SquadAbilityKind.Rally, 0, 14f, 0f, 9f, 50, 8f, iconId: "emi_inspire"),
+                Ab("vaz_colapso_apocalipse", "Sentença do Abismo", SquadAbilityKind.AreaDamage, 270, 30f, 9.5f, 5.0f, 115, 0f, true),
+                orgCost: 75);
 
             AddGen("gen_archon_malakor_avatar", "Avatar de Malakor", "Soberano do Éter Partido", "Comandante Supremo Arconde",
                 "Manifestação bélica direta do Arquiteto Malakor. Comanda todas as legiões nos planetas de Tier Supremo.",
@@ -1044,10 +1077,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Textures/UI/PlanetaryConquest/Generals/gen_archon_malakor_avatar",
                 "Models/ArchonBase/Generals/gen_archon_malakor_avatar", "Models/Monsters/monster_eclipse_hollow_knight",
                 1720, 460, 8, 66, 6.5f, 4.9f,
-                Ab("cav_abis", "Corte do Éter Partido", SquadAbilityKind.Damage, 190, 7.5f, 7.5f, 0f, 50),
-                Ab("ora_stasis_prison", "Paradoxo Temporal", SquadAbilityKind.Stun, 140, 12f, 9f, 0f, 60, 2.8f),
+                Ab("gen_cav_abis", "Corte do Éter Partido", SquadAbilityKind.Damage, 190, 7.5f, 7.5f, 0f, 50, iconId: "cav_abis"),
+                Ab("gen_mal_ora_stasis_prison", "Paradoxo Temporal", SquadAbilityKind.Stun, 140, 12f, 9f, 0f, 60, 2.8f, iconId: "ora_stasis_prison"),
                 Ab("vaz_chuva_meteoros", "Chuva de Meteoros Sombrios", SquadAbilityKind.AreaDamage, 210, 13f, 10f, 4.8f, 75),
-                Ab("vaz_buraco_negro", "Singularidade: Buraco Negro", SquadAbilityKind.AreaDamage, 340, 32f, 11f, 5.8f, 130, 0f, true));
+                Ab("vaz_buraco_negro", "Singularidade: Buraco Negro", SquadAbilityKind.AreaDamage, 340, 32f, 11f, 5.8f, 130, 0f, true),
+                orgCost: 90);
         }
 
         private static void ConfigureBaseBuildingsAndNewModules(Action<SquadBuildingDef> addBuilding, Func<string, SquadBuildingDef> getBuilding)
@@ -1071,8 +1105,8 @@ namespace PlanetDiscover.Core.SquadBattle
             var expBarracks = getBuilding(SquadCatalog.ExpBarracks);
             if (expBarracks != null)
             {
-                expBarracks.NamePt = "Quartel das 22 Classes ANU";
-                expBarracks.DescriptionPt = "Base Terrena evoluível (Nv.1 a 5): treina e lança em ondas todas as 22 Classes + Heróis Únicos.";
+                expBarracks.NamePt = "Quartel das Classes ANU";
+                expBarracks.DescriptionPt = "Base Terrena evoluível (Nv.1 a 5): treina e lança em ondas as Classes Arcanas (Núcleo Primordial e Heróis Únicos treinam no Liceu Astral ANU).";
                 expBarracks.StructureBranch = SquadStructureBranch.GroundBarracks;
                 expBarracks.SpawnsAutoWaves = true;
                 expBarracks.ModelPath = "Models/SquadBattle/Base/anu_barracks";
@@ -1080,8 +1114,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 expBarracks.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes";
                 expBarracks.IconKey = expBarracks.ThumbnailPath;
                 var trains = new List<string>(expBarracks.Trains);
-                foreach (var u in _anuGroundClasses) if (!trains.Contains(u.Id)) trains.Add(u.Id);
-                foreach (var u in _anuUniqueClasses) if (!trains.Contains(u.Id)) trains.Add(u.Id);
+                foreach (var u in _anuGroundClasses)
+                {
+                    // Núcleo Primordial e os 13 Heróis Únicos treinam no Liceu Astral ANU (exp_santuario)
+                    // para manter 100% das hotkeys A-Z únicas e ativas em cada prédio (26 no Quartel + 16 no Liceu).
+                    if (u.Id == "anu_cls_nucleo_primordial") continue;
+                    if (!trains.Contains(u.Id)) trains.Add(u.Id);
+                }
                 expBarracks.Trains = trains.ToArray();
             }
 
@@ -1089,6 +1128,8 @@ namespace PlanetDiscover.Core.SquadBattle
             if (expForge != null)
             {
                 expForge.NamePt = "Forja Hidro-Éter ANU";
+                expForge.StructureBranch = SquadStructureBranch.Forge;
+                expForge.SpawnsAutoWaves = false;
                 expForge.ModelPath = "Models/SquadBattle/Base/anu_forge";
                 expForge.FallbackModelPath = "Models/Hangar/Props/hangar_ship_forge";
                 expForge.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_forge";
@@ -1099,17 +1140,25 @@ namespace PlanetDiscover.Core.SquadBattle
             if (expSanctum != null)
             {
                 expSanctum.NamePt = "Liceu Astral ANU";
-                expSanctum.StructureBranch = SquadStructureBranch.GroundBarracks;
+                expSanctum.DescriptionPt = "Santuário arcano evoluível (Nv.1 a 5): treina conjuradores, artilharia orbital, Núcleo Primordial e os 13 Heróis Únicos.";
+                expSanctum.StructureBranch = SquadStructureBranch.Sanctum;
+                expSanctum.SpawnsAutoWaves = false;
                 expSanctum.ModelPath = "Models/SquadBattle/Base/anu_astral_lyceum";
                 expSanctum.FallbackModelPath = "Models/TerraNova/tn_rts_ascension_pillar";
                 expSanctum.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_astral_lyceum";
                 expSanctum.IconKey = expSanctum.ThumbnailPath;
+                var sTrains = new List<string>(expSanctum.Trains);
+                if (!sTrains.Contains("anu_cls_nucleo_primordial")) sTrains.Add("anu_cls_nucleo_primordial");
+                foreach (var u in _anuUniqueClasses) if (!sTrains.Contains(u.Id)) sTrains.Add(u.Id);
+                expSanctum.Trains = sTrains.ToArray();
             }
 
             var expSupply = getBuilding(SquadCatalog.ExpSupply);
             if (expSupply != null)
             {
                 expSupply.NamePt = "Obelisco de Éter ANU";
+                expSupply.StructureBranch = SquadStructureBranch.SupplyPylon;
+                expSupply.SpawnsAutoWaves = false;
                 expSupply.ModelPath = "Models/SquadBattle/Base/anu_supply_pylon";
                 expSupply.FallbackModelPath = "Models/TerraNova/tn_colony_beacon";
                 expSupply.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_supply_pylon";
@@ -1120,9 +1169,11 @@ namespace PlanetDiscover.Core.SquadBattle
             if (expTower != null)
             {
                 expTower.NamePt = "Torre de Defesa Solar ANU";
-                expTower.DescriptionPt = "Defesa anti-solo e anti-aérea evoluível (Nv.1 a 5) com feixe solar e splash em níveis altos.";
+                expTower.DescriptionPt = "Defesa anti-solo e anti-aérea evoluível (Nv.1 a 5) com detector de camuflagem e splash em níveis altos.";
                 expTower.StructureBranch = SquadStructureBranch.Tower;
                 expTower.CanAttackAir = true;
+                expTower.IsDetector = true;
+                expTower.DetectionRadius = 11f;
                 expTower.ModelPath = "Models/SquadBattle/Base/anu_defense_turret";
                 expTower.FallbackModelPath = "Models/TerraNova/tn_rts_turret_pylon";
                 expTower.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_tower_upgrade";
@@ -1206,9 +1257,10 @@ namespace PlanetDiscover.Core.SquadBattle
             if (voidAltar != null)
             {
                 voidAltar.NamePt = "Altar dos Generais Arconde";
-                voidAltar.DescriptionPt = "Base de Criação dos 6 Generais Especiais do Império Arconde e pesquisas profanas.";
+                voidAltar.DescriptionPt = "Invoca e revive os 6 Generais Especiais do Império Arconde e pesquisa tecnologias profanas do Vazio.";
                 voidAltar.StructureBranch = SquadStructureBranch.GeneralAltar;
                 voidAltar.RevivesHeroes = true;
+                voidAltar.SpawnsAutoWaves = false;
                 voidAltar.ModelPath = "Models/ArchonBase/archon_generals_altar";
                 voidAltar.FallbackModelPath = "Models/TerraNova/tn_rts_faction_plinth";
                 voidAltar.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_altar";
@@ -1219,7 +1271,8 @@ namespace PlanetDiscover.Core.SquadBattle
             if (voidObelisk != null)
             {
                 voidObelisk.NamePt = "Obelisco de Guerra Arconde";
-                voidObelisk.StructureBranch = SquadStructureBranch.GroundBarracks;
+                voidObelisk.StructureBranch = SquadStructureBranch.Sanctum;
+                voidObelisk.SpawnsAutoWaves = false;
                 voidObelisk.ModelPath = "Models/ArchonBase/archon_war_obelisk";
                 voidObelisk.FallbackModelPath = "Models/TerraNova/tn_rts_ascension_pillar";
                 voidObelisk.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_obelisk";
@@ -1230,6 +1283,8 @@ namespace PlanetDiscover.Core.SquadBattle
             if (voidPylon != null)
             {
                 voidPylon.NamePt = "Pilar de Sifão do Vazio";
+                voidPylon.StructureBranch = SquadStructureBranch.SupplyPylon;
+                voidPylon.SpawnsAutoWaves = false;
                 voidPylon.ModelPath = "Models/ArchonBase/archon_void_pylon";
                 voidPylon.FallbackModelPath = "Models/TerraNova/tn_colony_beacon";
                 voidPylon.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_pylon";
@@ -1240,9 +1295,11 @@ namespace PlanetDiscover.Core.SquadBattle
             if (voidTower != null)
             {
                 voidTower.NamePt = "Torre Espinho Carmesim Arconde";
-                voidTower.DescriptionPt = "Torre defensiva Arconde evoluível (Nv.1 a 5) anti-solo e anti-aérea.";
+                voidTower.DescriptionPt = "Torre defensiva Arconde evoluível (Nv.1 a 5) anti-solo, anti-aérea e detectora de camuflagem.";
                 voidTower.StructureBranch = SquadStructureBranch.Tower;
                 voidTower.CanAttackAir = true;
+                voidTower.IsDetector = true;
+                voidTower.DetectionRadius = 11f;
                 voidTower.ModelPath = "Models/ArchonBase/archon_crimson_spire_tower";
                 voidTower.FallbackModelPath = "Models/TerraNova/tn_rts_turret_pylon";
                 voidTower.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_tower";

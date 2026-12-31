@@ -571,18 +571,27 @@ namespace PlanetDiscover.Tests
             Assert.IsFalse(sim.IsDetectedBy(SquadFaction.Expedition, cloaked),
                 "Sem detector proximo, unidade camuflada nao deve ser detectada.");
 
-            // Verifica o ramo de construcao detectora em SquadBattleSim.IsDetectedBy:
-            // enquanto em construcao NAO detecta; ao concluir com tag Detector passa a detectar pelo SightRange.
-            // Nota: SquadBuildingDef / ExpTower ainda nao declaram flag IsDetector no catalogo base.
+            var expTowerDef = SquadCatalog.Building(SquadCatalog.ExpTower);
+            Assert.IsNotNull(expTowerDef, "exp_torre deve existir no SquadCatalog.");
+            Assert.IsTrue(expTowerDef.IsDetector, "exp_torre deve declarar IsDetector == true no catalogo real.");
+            Assert.GreaterOrEqual(expTowerDef.DetectionRadius, 11f,
+                "exp_torre deve declarar DetectionRadius >= 11f no catalogo real.");
+
+            var voidTowerDef = SquadCatalog.Building(SquadCatalog.VoidTower);
+            Assert.IsNotNull(voidTowerDef, "void_espinho deve existir no SquadCatalog.");
+            Assert.IsTrue(voidTowerDef.IsDetector, "void_espinho deve declarar IsDetector == true no catalogo real.");
+            Assert.GreaterOrEqual(voidTowerDef.DetectionRadius, 11f,
+                "void_espinho deve declarar DetectionRadius >= 11f no catalogo real.");
+
+            // Verifica a torre detectora real sem mutar tower.Unit:
+            // enquanto em construcao NAO detecta; ao concluir passa a detectar dentro de DetectionRadius.
             var tower = sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, new Vec2(36f, 32f), complete: false);
             Assert.IsNotNull(tower);
-            tower.Unit = new SquadUnitDef
-            {
-                Id = "test_detector_building_tag",
-                Tags = SquadUnitTags.Detector,
-                IsDetector = false,
-                DetectionRadius = 0f
-            };
+            Assert.IsNull(tower.Unit, "Construcao detectora real nao deve depender de tower.Unit sintetico.");
+            Assert.IsNotNull(tower.Building);
+            Assert.IsTrue(tower.Building.IsDetector, "exp_torre instanciada deve ter IsDetector == true.");
+            Assert.GreaterOrEqual(tower.Building.DetectionRadius, 11f,
+                "exp_torre instanciada deve ter DetectionRadius >= 11f.");
             Assert.IsTrue(tower.UnderConstruction);
             Assert.IsFalse(sim.IsDetectedBy(SquadFaction.Expedition, cloaked),
                 "Construcao detectora inacabada (UnderConstruction) nao deve detectar unidade camuflada.");
@@ -590,7 +599,15 @@ namespace PlanetDiscover.Tests
             tower.UnderConstruction = false;
             Assert.IsTrue(tower.IsCompleteBuilding);
             Assert.IsTrue(sim.IsDetectedBy(SquadFaction.Expedition, cloaked),
-                "Construcao detectora concluida deve detectar unidade camuflada dentro do alcance.");
+                "exp_torre concluida deve detectar unidade camuflada dentro de DetectionRadius.");
+
+            // Fora de DetectionRadius (mas ainda dentro de SightRange=13f quando DetectionRadius=11f) nao deve detectar.
+            var cloakedOutside = sim.SpawnUnit("arc_inf_stalker", SquadFaction.Void,
+                new Vec2(tower.Pos.X + expTowerDef.DetectionRadius + 1f, tower.Pos.Z));
+            Assert.IsNotNull(cloakedOutside);
+            Assert.IsTrue(cloakedOutside.IsCurrentlyCloaked);
+            Assert.IsFalse(sim.IsDetectedBy(SquadFaction.Expedition, cloakedOutside),
+                "exp_torre concluida nao deve detectar unidade camuflada fora de DetectionRadius.");
         }
 
         [Test]

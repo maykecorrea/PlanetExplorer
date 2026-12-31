@@ -36,8 +36,27 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public static int ResolveDamage(int rawDamage, SquadAttackType attack, SquadArmorType armorType, float armor)
         {
-            float d = Math.Max(0, rawDamage) * TypeMultiplier(attack, armorType) * ArmorDamageFactor(armor);
+            if (rawDamage <= 0) return 0;
+            float d = rawDamage * TypeMultiplier(attack, armorType) * ArmorDamageFactor(armor);
             return Math.Max(1, (int)Math.Round(d));
+        }
+
+        private static float NormalizeSpellResistance(float spellResistanceFactor)
+        {
+            if (float.IsNaN(spellResistanceFactor) || float.IsInfinity(spellResistanceFactor)) return 1f;
+            return Math.Max(0f, spellResistanceFactor);
+        }
+
+        /// <summary>
+        /// Resolve dano de feitiço (<see cref="SquadAttackType.Spell"/>) ignorando armadura e matriz física,
+        /// centralizando imunidade mágica e resistência mágica em uma única fonte de verdade.
+        /// </summary>
+        public static int ResolveSpellDamage(int rawDamage, float spellResistanceFactor, bool isMagicImmune)
+        {
+            if (isMagicImmune || rawDamage <= 0) return 0;
+            float resist = NormalizeSpellResistance(spellResistanceFactor);
+            if (resist <= 0f) return 0;
+            return Math.Max(1, (int)Math.Round(rawDamage * resist));
         }
 
         /// <summary>
@@ -67,7 +86,7 @@ namespace PlanetDiscover.Core.SquadBattle
             float mult = TypeMultiplier(atk, armType);
             if (atk == SquadAttackType.Spell)
             {
-                float resist = Math.Max(0f, spellResistanceFactor);
+                float resist = NormalizeSpellResistance(spellResistanceFactor);
                 if (resist <= 0f) return 0;
                 mult *= resist;
             }
@@ -118,6 +137,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public static float HeroStatScale(int level) => 1f + 0.09f * (Math.Max(1, level) - 1);
         public static float HeroDamageScale(int level) => 1f + 0.07f * (Math.Max(1, level) - 1);
+        /// <summary>Fator de escala do poder das habilidades por nível do campeão (+8% por nível acima do 1).</summary>
+        public static float ComputeAbilityPowerScale(int heroLevel) => 1f + Math.Max(0, heroLevel - 1) * 0.08f;
         public static float HeroReviveSeconds(int level) => 12f + 4f * Math.Max(1, level);
 
         /// <summary>Níveis de campeão em que cada slot de habilidade libera (estilo WC3: 1, 3, 5 e o supremo no 6).</summary>
@@ -131,6 +152,11 @@ namespace PlanetDiscover.Core.SquadBattle
     public static class SquadHeroFactory
     {
         public static readonly string[] DefaultPartyIds = { "party_leader", "party_valerius", "party_rhea" };
+        /// <summary>Callback opcional para registrar falhas esperadas ao carregar habilidades de um herói.</summary>
+        public static Action<string> OnSkillLoadWarning;
+        [ThreadStatic] private static string _lastSkillLoadWarning;
+        /// <summary>Último aviso de carregamento de habilidades na thread atual (null quando não houve falha).</summary>
+        public static string LastSkillLoadWarning => _lastSkillLoadWarning;
 
         public static string HeroDisplayName(PartyMemberSpec spec, string protagonistName)
         {
@@ -144,7 +170,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public static SquadHeroDef BuildFromParty(string memberId, SquadFaction faction, string protagonistName = null,
             Func<string, int, List<ClassSkillBarSlotData>> skillProvider = null)
         {
-            return BuildFromParty(memberId, faction, protagonistName, skillProvider, leaderModelPathOverride: null);
+            return BuildFromParty(memberId, faction, protagonistName, skillProvider, leaderModelPathOverride: null, isFemaleOverride: null);
         }
 
         /// <summary>Resolve o caminho Resources/ da arte de retrato de herói (evita quadrado preto na HUD RTS).</summary>
@@ -246,7 +272,8 @@ namespace PlanetDiscover.Core.SquadBattle
         }
 
         public static SquadHeroDef BuildFromParty(string memberId, SquadFaction faction, string protagonistName,
-            Func<string, int, List<ClassSkillBarSlotData>> skillProvider, string leaderModelPathOverride)
+            Func<string, int, List<ClassSkillBarSlotData>> skillProvider, string leaderModelPathOverride,
+            bool? isFemaleOverride = null)
         {
             var spec = PartyRosterCatalog.Get(memberId);
             if (spec == null) return null;
@@ -256,7 +283,17 @@ namespace PlanetDiscover.Core.SquadBattle
             bool leaderIsFemale = false;
             if (spec.IsLeader)
             {
-                if (!string.IsNullOrWhiteSpace(leaderModelPathOverride))
+                bool hasModelOverride = !string.IsNullOrWhiteSpace(leaderModelPathOverride);
+                if (isFemaleOverride.HasValue)
+                {
+                    leaderIsFemale = isFemaleOverride.Value;
+                    modelPath = hasModelOverride
+                        ? leaderModelPathOverride
+                        : (leaderIsFemale
+                            ? "Models/Characters/Hero_Female_Base"
+                            : (!string.IsNullOrWhiteSpace(spec.ModelResourcePath) ? spec.ModelResourcePath : "Models/Characters/Hero_Male_Base"));
+                }
+                else if (hasModelOverride)
                 {
                     modelPath = leaderModelPathOverride;
                     leaderIsFemale = leaderModelPathOverride.IndexOf("Female", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -303,7 +340,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxMana = 120 + (int)(baseMp * 0.25f),
                 HpRegen = 1.2f,
                 ManaRegen = 1.4f,
-                Armor = Math.Max(1, defense / 300),
+                Armor = Math.Max(1, (int)Math.Round(defense / 300.0)),
                 ArmorType = SquadArmorType.Hero,
                 Damage = Math.Max(14, (int)(weaponDamage * 0.15f + mainStat * 0.05f)),
                 DamageSpread = 4,
@@ -324,13 +361,21 @@ namespace PlanetDiscover.Core.SquadBattle
             };
             var hero = new SquadHeroDef { HeroId = heroId, NamePt = name, ClassId = classId, PortraitPath = portraitPath, Faction = faction, Body = body };
             List<ClassSkillBarSlotData> slots = null;
+            _lastSkillLoadWarning = null;
             try
             {
                 slots = skillProvider != null
                     ? skillProvider(classId, SquadCombatRules.MaxHeroLevel * 10)
                     : ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(null, classId, null, 99);
             }
-            catch (Exception) { slots = null; }
+            catch (Exception ex) when (ex is ArgumentException || ex is KeyNotFoundException || ex is InvalidOperationException || ex is NotSupportedException)
+            {
+                slots = null;
+                string warning = $"[SquadHeroFactory] Falha ao carregar skills de '{classId}' ({heroId}): {ex.GetType().Name}: {ex.Message}";
+                _lastSkillLoadWarning = warning;
+                OnSkillLoadWarning?.Invoke(warning);
+                System.Diagnostics.Trace.TraceWarning(warning);
+            }
             BuildAbilities(hero, slots);
             return hero;
         }
@@ -338,6 +383,7 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Escolhe até 4 skills reais (sem o golpe básico) e converte para habilidades RTS.</summary>
         public static void BuildAbilities(SquadHeroDef hero, List<ClassSkillBarSlotData> slots)
         {
+            if (hero == null) return;
             hero.Abilities.Clear();
             if (slots != null)
             {
@@ -350,35 +396,220 @@ namespace PlanetDiscover.Core.SquadBattle
                     if (hero.Abilities.Count >= 4) break;
                 }
             }
-            // Garante as 4 habilidades com assinaturas genéricas da Party quando a classe tiver menos skills.
-            string[] fallbackNames = { "Golpe de Éter", "Onda Arcana", "Bênção de ANU", "Fúria do Campeão" };
+            // Garante as 4 habilidades com assinaturas da facção quando a classe tiver menos skills.
+            bool isVoid = hero.Faction == SquadFaction.Void;
+            string[] fallbackNames = isVoid
+                ? new[] { "Golpe do Vazio", "Ruptura Abissal", "Égide do Vazio", "Ira do Arconde" }
+                : new[] { "Golpe de Éter", "Onda Arcana", "Bênção de ANU", "Fúria do Campeão" };
             var fallbackKinds = new[] { SquadAbilityKind.Damage, SquadAbilityKind.AreaDamage, SquadAbilityKind.Heal, SquadAbilityKind.Rally };
             for (int i = hero.Abilities.Count; i < 4; i++)
             {
+                var kind = fallbackKinds[i];
+                bool isRally = kind == SquadAbilityKind.Rally;
+                float dur = isRally ? 8f : 0f;
                 hero.Abilities.Add(new SquadAbilityDef
                 {
-                    SkillId = "squad_generic_" + i, NamePt = fallbackNames[i], IconKey = "squad_generic_" + i, Kind = fallbackKinds[i],
-                    ManaCost = 60 + 15 * i, Cooldown = 9f + 4f * i, Range = 7f, Radius = 4f, Power = hero.Body.Damage * 3, Duration = 8f
+                    SkillId = "squad_generic_" + i,
+                    NamePt = fallbackNames[i],
+                    IconKey = "squad_generic_" + i,
+                    Kind = kind,
+                    ManaCost = 60 + 15 * i,
+                    Cooldown = 9f + 4f * i,
+                    Range = isRally ? 0f : 7f,
+                    Radius = kind == SquadAbilityKind.Damage ? 0f : 4f,
+                    Power = isRally ? 0 : hero.Body.Damage * 3,
+                    Duration = dur,
+                    DurationSeconds = dur
                 });
             }
             for (int i = 0; i < hero.Abilities.Count; i++)
             {
-                hero.Abilities[i].RequiredHeroLevel = SquadCombatRules.AbilityUnlockLevel(i);
-                hero.Abilities[i].IsUltimate = i == 3;
-                if (i == 3) { hero.Abilities[i].Power = (int)(hero.Abilities[i].Power * 1.8f); hero.Abilities[i].Cooldown = Math.Max(hero.Abilities[i].Cooldown, 45f); hero.Abilities[i].Radius = Math.Max(hero.Abilities[i].Radius, 5.5f); hero.Abilities[i].ManaCost = Math.Max(hero.Abilities[i].ManaCost, 100); }
+                var ab = hero.Abilities[i];
+                ab.RequiredHeroLevel = SquadCombatRules.AbilityUnlockLevel(i);
+                ab.IsUltimate = i == 3;
+                if (i == 3)
+                {
+                    if (ab.Kind == SquadAbilityKind.Rally)
+                    {
+                        float baseDur = ab.DurationSeconds > 0f ? ab.DurationSeconds : (ab.Duration > 0f ? ab.Duration : 9f);
+                        float boostedDur = Math.Max(14f, baseDur * 1.5f);
+                        ab.Duration = boostedDur;
+                        ab.DurationSeconds = boostedDur;
+                        ab.Radius = Math.Max(ab.Radius + 2f, 7.5f);
+                        ab.Range = 0f;
+                    }
+                    else
+                    {
+                        ab.Power = (int)(ab.Power * 1.8f);
+                        if (ab.EffectValue > 0f && (ab.Kind == SquadAbilityKind.Shield || ab.Kind == SquadAbilityKind.ManaBurn
+                            || ab.Kind == SquadAbilityKind.Dispel || ab.Kind == SquadAbilityKind.PoisonDoT))
+                            ab.EffectValue *= 1.8f;
+                        ab.Radius = Math.Max(ab.Radius, 5.5f);
+                    }
+                    ab.Cooldown = Math.Max(ab.Cooldown, 45f);
+                    ab.ManaCost = Math.Max(ab.ManaCost, 100);
+                }
             }
+        }
+
+        private static bool ContainsAny(string haystack, params string[] needles)
+        {
+            if (string.IsNullOrEmpty(haystack)) return false;
+            for (int i = 0; i < needles.Length; i++)
+            {
+                if (haystack.IndexOf(needles[i], StringComparison.Ordinal) >= 0) return true;
+            }
+            return false;
+        }
+
+        private static SquadAbilityKind ClassifyAbilityKind(ClassSkillBarSlotData s)
+        {
+            if (s.IsHeal) return SquadAbilityKind.Heal;
+
+            string nameId = ((s.DisplayName ?? "") + " " + (s.SkillId ?? "")).ToLowerInvariant();
+            string desc = (s.Description ?? "").ToLowerInvariant();
+            var st = s.InflictsStatus;
+
+            // Status explícitos têm prioridade sobre heurística de texto.
+            if (st == StatusEffectType.Shield || st == StatusEffectType.Protect
+                || st == StatusEffectType.Shell || st == StatusEffectType.Reflect)
+                return SquadAbilityKind.Shield;
+            if (st == StatusEffectType.Silence)
+                return SquadAbilityKind.Silence;
+            if (st == StatusEffectType.Pressagio)
+                return SquadAbilityKind.ArmorShred;
+            if (st == StatusEffectType.Poison || st == StatusEffectType.Burn)
+                return SquadAbilityKind.PoisonDoT;
+            if (st == StatusEffectType.Slow || st == StatusEffectType.Immobilize)
+                return SquadAbilityKind.Slow;
+            if (st == StatusEffectType.Stun || st == StatusEffectType.Stop
+                || st == StatusEffectType.Petrify || st == StatusEffectType.Sleep
+                || st == StatusEffectType.Disable)
+                return SquadAbilityKind.Stun;
+
+            if (ContainsAny(nameId, "dispel", "purif", "expurg", "dissip", "cleanse", "purge", "desfazer", "anula")
+                || ContainsAny(desc, "remove buff", "remove debuff", "dissipa", "purifica", "expurga", "dispel"))
+                return SquadAbilityKind.Dispel;
+            if (ContainsAny(nameId, "revel", "reveal", "detect", "varredura", "sonar", "visão verdade", "visao verdade", "true sight", "camuflag")
+                || ContainsAny(desc, "revela inimig", "detecta invis", "detecta camufl", "visão verdadeira", "visao verdadeira"))
+                return SquadAbilityKind.Reveal;
+            if (ContainsAny(nameId, "taunt", "provoc", "desafio", "desafiar", "rugido", "uivo", "aggro")
+                || ContainsAny(desc, "provoca", "atrai ataque", "força inimigos", "forca inimigos", "taunt"))
+                return SquadAbilityKind.Taunt;
+            if (ContainsAny(nameId, "manaburn", "mana_burn", "queima de mana", "queima de éter", "queima de eter", "dreno de mana", "drena mana", "drenar mana", "descarga iônica", "descarga ionica", "emp")
+                || ContainsAny(desc, "queima mana", "drena mana", "drena mp", "queima mp", "mana burn", "remove mana", "zera mana"))
+                return SquadAbilityKind.ManaBurn;
+            if (!s.AppliesKnockback && (s.IsSelfOrPartyBuff || !ContainsAny(nameId, "golpe", "bash", "impact", "quebra", "rompe", "destr", "shatter", "break", "pierc", "ataque"))
+                && ContainsAny(nameId, "escudo", "égide", "egide", "barreira", "shield", "barrier", "aegis", "bastião", "bastiao", "cúpula", "cupula", "muralha"))
+                return SquadAbilityKind.Shield;
+            if (ContainsAny(nameId, "blink", "telep", "salto", "investida", "dash", "passo sombrio", "passo de fase", "passo dimensional", "passo_dimensional", "shadowstep", "shadow_step", "dobra_realidade", "lunge", "corte fantasma", "ataque de fase", "warp"))
+                return SquadAbilityKind.BlinkStrike;
+            if (ContainsAny(nameId, "silenc", "silênc", "mudez", "supress", "interferência neural", "interferencia neural", "bloqueio arcano"))
+                return SquadAbilityKind.Silence;
+            if (ContainsAny(nameId, "shred", "corros", "ácid", "acid", "ruptor", "quebra-armadura", "quebra armadura", "break_armor", "armor_shatter", "fenda de armadura", "perfura armadura", "carapaça", "carapaca", "estilhaç", "estilhac", "derret", "desmantel")
+                || ContainsAny(desc, "reduz armadura", "reduz defesa", "quebra armadura", "da armadura", "corrói", "corroi", "armor shred"))
+                return SquadAbilityKind.ArmorShred;
+            if (ContainsAny(nameId, "venen", "peçonh", "peconh", "tóxic", "toxic", "poison", "venom", "necro", "infecç", "infecc", "praga", "esporo", "queimad", "radiaç", "radiac", "hemorrag", "sangram"))
+                return SquadAbilityKind.PoisonDoT;
+            if (ContainsAny(nameId, "slow", "lentid", "lento", "retard", "estase", "congel", "gélid", "gelid", "crio", "cryo", "gelo", "viscos", "gravit"))
+                return SquadAbilityKind.Slow;
+
+            if (s.AppliesKnockback) return SquadAbilityKind.Stun;
+            if (s.IsSelfOrPartyBuff) return SquadAbilityKind.Rally;
+            if (s.IsAreaOfEffect) return SquadAbilityKind.AreaDamage;
+            return SquadAbilityKind.Damage;
         }
 
         public static SquadAbilityDef FromSlot(ClassSkillBarSlotData s, int heroDamage)
         {
-            SquadAbilityKind kind;
-            if (s.IsHeal) kind = SquadAbilityKind.Heal;
-            else if (s.IsSelfOrPartyBuff) kind = SquadAbilityKind.Rally;
-            else if (s.IsAreaOfEffect) kind = SquadAbilityKind.AreaDamage;
-            else if (s.InflictsStatus == StatusEffectType.Stun || s.AppliesKnockback) kind = SquadAbilityKind.Stun;
-            else kind = SquadAbilityKind.Damage;
+            SquadAbilityKind kind = ClassifyAbilityKind(s);
             float mult = Math.Max(0.8f, Math.Min(4f, s.PowerMultiplier <= 0f ? 1f : s.PowerMultiplier));
-            int power = kind == SquadAbilityKind.Heal ? (int)(110 * mult) : (int)(heroDamage * 2.2f * mult + 25);
+            int dmgPower = (int)(heroDamage * 2.2f * mult + 25);
+            float clampedRange = Math.Max(2.5f, Math.Min(12f, s.RangeMax <= 1 ? 2.5f : s.RangeMax));
+
+            float range = clampedRange;
+            float radius = 0f;
+            int power = dmgPower;
+            float duration = 0f;
+            float effectValue = 0f;
+            bool isAura = false;
+
+            switch (kind)
+            {
+                case SquadAbilityKind.Heal:
+                    radius = 4.5f;
+                    power = (int)(110 * mult);
+                    break;
+                case SquadAbilityKind.Rally:
+                    range = 0f;
+                    radius = 4.5f;
+                    power = 0;
+                    duration = 9f;
+                    break;
+                case SquadAbilityKind.AreaDamage:
+                    radius = 4.5f;
+                    break;
+                case SquadAbilityKind.Stun:
+                    radius = s.IsAreaOfEffect ? 3.5f : 0f;
+                    duration = 1.6f;
+                    break;
+                case SquadAbilityKind.Shield:
+                    range = s.IsSelfOrPartyBuff ? 0f : clampedRange;
+                    radius = s.IsAreaOfEffect || s.IsSelfOrPartyBuff ? 4.5f : 0f;
+                    power = (int)(130 * mult);
+                    effectValue = power;
+                    duration = 8f;
+                    isAura = s.IsSelfOrPartyBuff && s.IsAreaOfEffect;
+                    break;
+                case SquadAbilityKind.Slow:
+                    radius = s.IsAreaOfEffect ? 4.0f : 0f;
+                    power = Math.Max(10, dmgPower / 2);
+                    effectValue = 0.35f;
+                    duration = 4.5f;
+                    break;
+                case SquadAbilityKind.ArmorShred:
+                    radius = s.IsAreaOfEffect ? 4.0f : 0f;
+                    power = Math.Max(10, dmgPower / 2);
+                    effectValue = Math.Max(3f, Math.Min(8f, 3f + mult));
+                    duration = 6f;
+                    break;
+                case SquadAbilityKind.Silence:
+                    radius = s.IsAreaOfEffect ? 4.0f : 0f;
+                    power = Math.Max(10, dmgPower / 2);
+                    duration = 3.5f;
+                    break;
+                case SquadAbilityKind.PoisonDoT:
+                    radius = s.IsAreaOfEffect ? 4.0f : 0f;
+                    power = Math.Max(15, dmgPower / 3);
+                    effectValue = Math.Max(6f, heroDamage * 0.45f * mult);
+                    duration = 6f;
+                    break;
+                case SquadAbilityKind.ManaBurn:
+                    power = (int)(90 * mult);
+                    effectValue = power;
+                    break;
+                case SquadAbilityKind.BlinkStrike:
+                    range = Math.Max(6f, Math.Min(12f, s.RangeMax <= 1 ? 6.5f : s.RangeMax));
+                    break;
+                case SquadAbilityKind.Dispel:
+                    radius = 4.5f;
+                    power = (int)(90 * mult);
+                    effectValue = power;
+                    break;
+                case SquadAbilityKind.Reveal:
+                    range = Math.Max(8f, Math.Min(14f, s.RangeMax <= 1 ? 10f : s.RangeMax));
+                    radius = 10f;
+                    power = 0;
+                    duration = 8f;
+                    break;
+                case SquadAbilityKind.Taunt:
+                    range = 0f;
+                    radius = 6.5f;
+                    power = 0;
+                    duration = 4f;
+                    break;
+            }
+
             return new SquadAbilityDef
             {
                 SkillId = s.SkillId,
@@ -387,10 +618,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 Kind = kind,
                 ManaCost = Math.Max(40, Math.Min(150, s.MpCost > 0 ? s.MpCost / 2 : 60)),
                 Cooldown = Math.Max(6f, Math.Min(60f, s.CooldownTotalSeconds > 0f ? s.CooldownTotalSeconds : 10f)),
-                Range = kind == SquadAbilityKind.Rally ? 0f : Math.Max(2.5f, Math.Min(12f, s.RangeMax <= 1 ? 2.5f : s.RangeMax)),
-                Radius = kind == SquadAbilityKind.AreaDamage || kind == SquadAbilityKind.Heal || kind == SquadAbilityKind.Rally ? 4.5f : 0f,
+                Range = range,
+                Radius = radius,
                 Power = power,
-                Duration = kind == SquadAbilityKind.Stun ? 1.6f : kind == SquadAbilityKind.Rally ? 9f : 0f,
+                Duration = duration,
+                DurationSeconds = duration,
+                EffectValue = effectValue,
+                IsAura = isAura,
             };
         }
 

@@ -2483,8 +2483,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     break;
                 case SquadEventType.Victory:
                 case SquadEventType.Defeat:
+                case SquadEventType.Draw:
                 {
-                    bool isDraw = Sim.Winner == SquadFaction.Neutral || string.Equals(ev.Text, "draw", StringComparison.OrdinalIgnoreCase);
+                    bool isDraw = ev.Type == SquadEventType.Draw || Sim.Winner == SquadFaction.Neutral || string.Equals(ev.Text, "draw", StringComparison.OrdinalIgnoreCase);
                     ShowEndScreen(!isDraw && ev.Type == SquadEventType.Victory);
                     break;
                 }

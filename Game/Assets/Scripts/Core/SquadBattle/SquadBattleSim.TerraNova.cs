@@ -118,7 +118,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 return true;
             }
 
-            feedback = LocalizeCommandResult(r);
+            feedback = LocalizeCommandResult(r2);
             return false;
         }
 
@@ -134,17 +134,12 @@ namespace PlanetDiscover.Core.SquadBattle
                 return false;
             }
 
-            for (int i = 0; i < Entities.Count; i++)
+            if (HasWorkerQueuedBuild(faction, mainId))
             {
-                var w = Entities[i];
-                if (!w.Alive || w.Faction != faction || !w.IsWorker) continue;
-                if (w.Order.Type == SquadOrderType.Build && w.Order.BuildingId == mainId)
-                {
-                    feedback = LocalizationCatalog.T(
-                        "Um coletor já está indo erguer a Base Principal!",
-                        "A collector is already on the way to construct the Main Base!");
-                    return true;
-                }
+                feedback = LocalizationCatalog.T(
+                    "Um coletor já está indo erguer a Base Principal!",
+                    "A collector is already on the way to construct the Main Base!");
+                return true;
             }
 
             var p = Player(faction);
@@ -187,22 +182,14 @@ namespace PlanetDiscover.Core.SquadBattle
                 return false;
             }
 
-            // Sem coletor vivo: cobra o custo real e posiciona a fundação em construção (progresso pela obra).
-            p.Minerals -= def.CostMinerals;
-            p.Metals -= def.CostMetals;
-            var placed = PlaceBuilding(mainId, faction, buildPos, complete: false);
-            if (placed == null)
-            {
-                p.Minerals += def.CostMinerals;
-                p.Metals += def.CostMetals;
-                feedback = LocalizeCommandResult(SquadCommandResult.InvalidPlacement);
-                return false;
-            }
-            placed.IsPrimaryCitadel = true;
-            feedback = LocalizationCatalog.T(
-                "Fundação da Base Principal posicionada!",
-                "Main Base foundation placed!");
-            return true;
+            feedback = HasAnyAliveWorker(faction)
+                ? LocalizationCatalog.T(
+                    "Todos os coletores estão ocupados em outras obras. Aguarde para construir a Base Principal.",
+                    "All collectors are busy with other constructions. Wait to build the Main Base.")
+                : LocalizationCatalog.T(
+                    "Nenhum coletor vivo disponível para construir a Base Principal.",
+                    "No living collector available to construct the Main Base.");
+            return false;
         }
 
         private Vec2 ResolveInitialBaseAnchor(SquadFaction faction)
@@ -324,6 +311,52 @@ namespace PlanetDiscover.Core.SquadBattle
             return false;
         }
 
+        private bool HasAnyAliveWorker(SquadFaction faction)
+        {
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var w = Entities[i];
+                if (w.Alive && w.Faction == faction && w.IsWorker)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool HasWorkerQueuedBuild(SquadFaction faction, string buildingId)
+        {
+            if (string.IsNullOrEmpty(buildingId)) return false;
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var w = Entities[i];
+                if (!w.Alive || w.Faction != faction || !w.IsWorker) continue;
+                if (w.Order.Type == SquadOrderType.Build && w.Order.BuildingId == buildingId)
+                    return true;
+                for (int q = 0; q < w.Queue.Count; q++)
+                {
+                    var qo = w.Queue[q];
+                    if (qo.Type == SquadOrderType.Build && qo.BuildingId == buildingId)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool OrderMatchesBuilding(SquadOrder o, SquadEntity building)
+        {
+            if (o.Type == SquadOrderType.Repair)
+                return o.TargetId == building.Id;
+            if (o.Type == SquadOrderType.Build)
+            {
+                if (o.TargetId != 0)
+                    return o.TargetId == building.Id;
+                if (o.BuildingId != building.DefId)
+                    return false;
+                float snapTol = Math.Max(0.5f, SquadGrid.TileSize * 0.5f);
+                return Vec2.SqrDistance(o.Point, building.Pos) <= snapTol * snapTol;
+            }
+            return false;
+        }
+
         private bool HasWorkerBuildingOrRepairing(SquadFaction faction, SquadEntity building)
         {
             if (building == null) return false;
@@ -331,8 +364,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var w = Entities[i];
                 if (!w.Alive || w.Faction != faction || !w.IsWorker) continue;
-                if (w.Order.Type == SquadOrderType.Build && w.Order.BuildingId == building.DefId) return true;
-                if (w.Order.Type == SquadOrderType.Repair && w.Order.TargetId == building.Id) return true;
+                if (OrderMatchesBuilding(w.Order, building)) return true;
             }
             return false;
         }
@@ -358,15 +390,27 @@ namespace PlanetDiscover.Core.SquadBattle
                 return false;
             }
 
-            string[] preferredOrder =
-            {
-                "anu_cls_vanguarda",
-                "anu_cls_sucateiro",
-                "anu_inf_stealth",
-                "anu_aa_orbital_flak",
-                "anu_cls_atirador_fotons",
-                SquadCatalog.ExpMelee
-            };
+            string[] preferredOrder = faction == SquadFaction.Void
+                ? new[]
+                {
+                    "arc_inf_acolyte",
+                    "arc_inf_marksman",
+                    "arc_inf_stalker",
+                    "arc_inf_templar",
+                    "archon_aa_orbital_flak",
+                    SquadCatalog.VoidMelee,
+                    SquadCatalog.VoidRanged
+                }
+                : new[]
+                {
+                    "anu_cls_vanguarda",
+                    "anu_cls_sucateiro",
+                    "anu_inf_stealth",
+                    "anu_aa_orbital_flak",
+                    "anu_cls_atirador_fotons",
+                    SquadCatalog.ExpMelee,
+                    SquadCatalog.ExpRanged
+                };
 
             SquadCommandResult bestResult = SquadCommandResult.Invalid;
 
@@ -411,7 +455,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (res == SquadCommandResult.Ok)
                 {
                     var uDef = SquadCatalog.Unit(chosenId);
-                    string unitName = uDef?.NamePt ?? "Vanguarda";
+                    string unitName = !string.IsNullOrEmpty(uDef?.NamePt)
+                        ? uDef.NamePt
+                        : (faction == SquadFaction.Void ? "Saqueador Abissal" : "Vanguarda");
                     feedback = LocalizationCatalog.T(
                         $"Soldado ({unitName}) em treinamento!",
                         $"Soldier ({LocalizationCatalog.TranslateText(unitName, GameLanguage.EN)}) queued!");
@@ -465,6 +511,13 @@ namespace PlanetDiscover.Core.SquadBattle
 
             if (!hasCompletedTower && anyTower == null)
             {
+                if (HasWorkerQueuedBuild(faction, towerId))
+                {
+                    feedback = LocalizationCatalog.T(
+                        "Um coletor já está indo construir uma Torre de Defesa!",
+                        "A collector is already on the way to build a Defense Tower!");
+                    return false;
+                }
                 var def = SquadCatalog.Building(towerId);
                 if (def == null)
                 {
@@ -520,20 +573,14 @@ namespace PlanetDiscover.Core.SquadBattle
                     return false;
                 }
 
-                p.Minerals -= def.CostMinerals;
-                p.Metals -= def.CostMetals;
-                var placed = PlaceBuilding(towerId, faction, buildPos, complete: false);
-                if (placed == null)
-                {
-                    p.Minerals += def.CostMinerals;
-                    p.Metals += def.CostMetals;
-                    feedback = LocalizeCommandResult(SquadCommandResult.InvalidPlacement);
-                    return false;
-                }
-                feedback = LocalizationCatalog.T(
-                    "Fundação de Torre de Defesa posicionada!",
-                    "Defense Tower foundation placed!");
-                return true;
+                feedback = HasAnyAliveWorker(faction)
+                    ? LocalizationCatalog.T(
+                        "Todos os coletores estão ocupados em outras obras. Aguarde para construir a Torre de Defesa.",
+                        "All collectors are busy with other constructions. Wait to build the Defense Tower.")
+                    : LocalizationCatalog.T(
+                        "Nenhum coletor vivo disponível para construir a Torre de Defesa.",
+                        "No living collector available to build a Defense Tower.");
+                return false;
             }
 
             if (!hasCompletedTower && anyTower != null)
@@ -542,7 +589,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (!HasWorkerBuildingOrRepairing(faction, anyTower))
                 {
                     var helper = FindBestBuilderWorker(faction, anyTower.Pos);
-                    if (helper != null) OrderRepair(new[] { helper.Id }, anyTower.Id, queue: false);
+                    if (helper != null && OrderRepair(new[] { helper.Id }, anyTower.Id, queue: false) == SquadCommandResult.Ok)
+                    {
+                        feedback = LocalizationCatalog.T(
+                            $"Torre de Defesa em construção ({pct}%) - coletor enviado para acelerar a obra!",
+                            $"Defense Tower under construction ({pct}%) - collector dispatched to speed up construction!");
+                        return false;
+                    }
                 }
                 feedback = LocalizationCatalog.T(
                     $"Torre de Defesa em construção ({pct}%).",
@@ -564,7 +617,7 @@ namespace PlanetDiscover.Core.SquadBattle
         }
 
         /// <summary>
-        /// Coleta apenas tropas de combate produzidas pela Base (EXCLUI Heróis, Robôs Mineradores e unidades de onda!).
+        /// Coleta apenas tropas de combate produzidas pela Base (EXCLUI Heróis, Robôs Mineradores, invocações e unidades de onda!).
         /// Assim o Esquadrão de Heróis e as ondas automáticas mantêm comportamento independente das ordens rápidas da Base.
         /// </summary>
         public List<int> GetBaseCombatTroopIds(SquadFaction faction)
@@ -576,6 +629,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (e.Kind != SquadEntityKind.Unit) continue; // exclui Heróis (Hero), Construções e Recursos
                 if (e.IsWorker) continue;
                 if (e.IsWaveUnit) continue;
+                if (e.IsSummoned || (e.Tags & SquadUnitTags.Summoned) != 0) continue;
                 list.Add(e.Id);
             }
             return list;
@@ -601,7 +655,8 @@ namespace PlanetDiscover.Core.SquadBattle
             for (int i = 0; i < allProd.Count; i++)
                 SetRally(allProd[i], targetPos, enemyBase != null ? enemyBase.Id : 0);
 
-            TerraNovaTutorial?.NotifyAttackCommandIssued();
+            if (faction == HumanFaction)
+                TerraNovaTutorial?.NotifyAttackCommandIssued(troops.Count);
             Alert(faction, troops.Count > 0
                 ? LocalizationCatalog.T(
                     $"[ATAQUE] {troops.Count} tropas avançando contra a Base Inimiga!",
@@ -622,7 +677,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 ? myBase.Pos
                 : (ActiveMap != null
                     ? (faction == SquadFaction.Void ? ActiveMap.VoidStart : ActiveMap.ExpeditionStart)
-                    : new Vec2(40f, 40f));
+                    : new Vec2(Grid.WorldWidth * 0.5f, Grid.WorldHeight * 0.5f));
             Vec2 center = new Vec2(Grid.WorldWidth * 0.5f, Grid.WorldHeight * 0.5f);
             Vec2 toCenter = (center - anchor).Normalized;
             if (toCenter.SqrLength < 0.01f)
@@ -659,11 +714,21 @@ namespace PlanetDiscover.Core.SquadBattle
                 foreach (var e in Entities)
                     if (e.Alive && e.Faction == faction && e.IsHero) { hero = e; break; }
             }
-            if (hero == null) return 0;
+            if (hero == null)
+            {
+                Alert(faction, LocalizationCatalog.T(
+                    "[ESCOLTA] Nenhum herói vivo disponível para escoltar.",
+                    "[ESCORT] No living hero available to escort."));
+                return 0;
+            }
 
             var troops = GetBaseCombatTroopIds(faction);
             if (troops.Count > 0)
-                IssueGroupOrder(troops, SquadOrder.AttackMove(hero.Pos), queue: false);
+            {
+                var followOrder = SquadOrder.AttackMove(hero.Pos);
+                followOrder.TargetId = hero.Id;
+                IssueGroupOrder(troops, followOrder, queue: false);
+            }
 
             var allProd = GetAllProductionBuildings(faction, completedOnly: false);
             for (int i = 0; i < allProd.Count; i++)
@@ -687,6 +752,13 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             var e = GetAlive(heroId);
             if (e == null || e.Faction != f || !e.IsHero) return false;
+            if (e.StunTimer > 0f)
+            {
+                Alert(f, LocalizationCatalog.T(
+                    $"[{e.NamePt}] Atordoado - não é possível alternar a Postura de Defesa.",
+                    $"[{e.NamePt}] Stunned - cannot toggle Guard Stance."), e.Pos);
+                return e.IsDefendingStance;
+            }
 
             e.IsDefendingStance = !e.IsDefendingStance;
             if (e.IsDefendingStance)
@@ -724,9 +796,13 @@ namespace PlanetDiscover.Core.SquadBattle
         /// </summary>
         public bool MoveHeroSquadFreely(SquadFaction faction, IList<int> heroIds, IList<int> selectedIds, Vec2 worldDir, float dt)
         {
-            if (heroIds == null || heroIds.Count == 0 || dt <= 0f) return false;
+            if (heroIds == null || heroIds.Count == 0) return false;
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f) return false;
+            if (float.IsNaN(worldDir.X) || float.IsInfinity(worldDir.X)
+                || float.IsNaN(worldDir.Z) || float.IsInfinity(worldDir.Z)) return false;
             float len = worldDir.Length;
-            if (len < 0.01f) return false;
+            if (float.IsNaN(len) || float.IsInfinity(len) || len < 0.01f) return false;
+            dt = Math.Min(dt, 0.1f);
             Vec2 dir = worldDir * (1f / len);
             Vec2 side = new Vec2(dir.Z, -dir.X);
 
@@ -763,15 +839,15 @@ namespace PlanetDiscover.Core.SquadBattle
             for (int i = 0; i < movers.Count; i++)
             {
                 var h = movers[i];
-                CancelOrdersForManualMove(h);
-                h.ManualMoveGraceTimer = HeroManualMoveGraceSeconds;
-
                 float speed = MoveSpeedOf(h);
-                if (speed <= 0f)
+                if (float.IsNaN(speed) || float.IsInfinity(speed) || speed <= 0f)
                 {
                     h.Velocity = Vec2.Zero;
                     continue;
                 }
+
+                CancelOrdersForManualMove(h);
+                h.ManualMoveGraceTimer = HeroManualMoveGraceSeconds;
 
                 Vec2 moveDir = dir;
                 if (movers.Count > 1)
@@ -781,11 +857,17 @@ namespace PlanetDiscover.Core.SquadBattle
                     float latBias = Math.Max(-1f, Math.Min(1f, (desiredOffset - curOffset) * 0.45f));
                     Vec2 blended = dir + side * (latBias * 0.35f);
                     float blen = blended.Length;
-                    if (blen > 0.01f) moveDir = blended * (1f / blen);
+                    if (!float.IsNaN(blen) && !float.IsInfinity(blen) && blen > 0.01f) moveDir = blended * (1f / blen);
                 }
 
                 Vec2 prevPos = h.Pos;
                 Vec2 next = prevPos + moveDir * (speed * dt);
+                if (float.IsNaN(next.X) || float.IsInfinity(next.X)
+                    || float.IsNaN(next.Z) || float.IsInfinity(next.Z))
+                {
+                    h.Velocity = Vec2.Zero;
+                    continue;
+                }
                 float margin = h.IsEffectivelyFlying ? Math.Max(h.Radius + 0.5f, 1.5f) : Math.Max(2.5f, h.Radius + 0.5f);
                 float maxW = Math.Max(margin, Grid.WorldWidth - margin);
                 float maxH = Math.Max(margin, Grid.WorldHeight - margin);
@@ -884,6 +966,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadCommandResult.SupplyBlocked: return 5;
                 case SquadCommandResult.NotEnoughMinerals: return 4;
                 case SquadCommandResult.NotEnoughMetals: return 4;
+                case SquadCommandResult.NotEnoughOrganic: return 4;
                 case SquadCommandResult.MissingRequirement: return 3;
                 case SquadCommandResult.QueueFull: return 2;
                 case SquadCommandResult.NotReady: return 1;
@@ -899,8 +982,10 @@ namespace PlanetDiscover.Core.SquadBattle
                     return LocalizationCatalog.T("Cristais insuficientes.", "Not enough Crystals.");
                 case SquadCommandResult.NotEnoughMetals:
                     return LocalizationCatalog.T("Metal insuficiente.", "Not enough Metal.");
+                case SquadCommandResult.NotEnoughOrganic:
+                    return LocalizationCatalog.T("Orgânico insuficiente.", "Not enough Organic.");
                 case SquadCommandResult.SupplyBlocked:
-                    return LocalizationCatalog.T("Suprimento esgotado: construa mais silos.", "Supply blocked: build more Supply pylons.");
+                    return LocalizationCatalog.T("Suprimento esgotado: construa mais Pilares de Suprimento.", "Supply blocked: build more Supply pylons.");
                 case SquadCommandResult.MissingRequirement:
                     return LocalizationCatalog.T("Requisito de tecnologia ou nível de base não cumprido.", "Technology or structure level requirement not met.");
                 case SquadCommandResult.QueueFull:
@@ -942,6 +1027,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     return LocalizationCatalog.T("Muito próximo da linha mineral (mínimo 2,5 células).", "Too close to the mineral line (minimum 2.5 tiles).");
                 case SquadPlacementFailReason.BlockedByEnemyUnit:
                     return LocalizationCatalog.T("Bloqueado por unidade inimiga.", "Blocked by an enemy unit.");
+                case SquadPlacementFailReason.BlockedByNeutralCreep:
+                    return LocalizationCatalog.T("Bloqueado por criatura neutra.", "Blocked by a neutral creature.");
                 default:
                     return LocalizationCatalog.T("Não é possível construir aqui.", "Cannot build here.");
             }

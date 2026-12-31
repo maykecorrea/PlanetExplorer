@@ -24,6 +24,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public TerraNovaTutorialStep Step { get; private set; } = TerraNovaTutorialStep.Step1_BuildBase;
         public bool Skipped { get; private set; }
+        public bool WasSkipped { get; private set; }
         public bool BaseEstablished { get; private set; }
         public int MinersBuilt { get; private set; }
         public int MinersQueuedInStep { get; private set; }
@@ -254,11 +255,18 @@ namespace PlanetDiscover.Core.SquadBattle
                 else MinersQueuedInStep++;
                 CheckStep2Completion();
             }
+            else if (_pendingQueuedMiners > _totalPendingQueuedMiners)
+            {
+                _pendingQueuedMiners = _totalPendingQueuedMiners;
+            }
         }
 
-        /// <summary>Reverte um minerador cancelado da fila (ou contagem de Passo 2) impedindo bypass por fila+cancelamento.</summary>
+        /// <summary>Reverte um minerador cancelado da fila sem decrementar mineradores já concluídos.</summary>
         public void NotifyMinerCancelled()
         {
+            if (Step >= TerraNovaTutorialStep.Completed) return;
+            if (_pendingQueuedMiners <= 0 && _totalPendingQueuedMiners <= 0) return;
+
             if (Step == TerraNovaTutorialStep.Step2_BuildMinersAndGather)
             {
                 if (_pendingQueuedMiners > 0)
@@ -273,17 +281,11 @@ namespace PlanetDiscover.Core.SquadBattle
                     _totalPendingQueuedMiners--;
                     return;
                 }
-                if (MinersQueuedInStep > 0) MinersQueuedInStep--;
-                if (MinersCompletedInStep > 0) MinersCompletedInStep--;
-                MinersBuilt = Math.Max(0, MinersBuilt - 1);
                 return;
             }
-            if (Step < TerraNovaTutorialStep.Completed)
-            {
-                if (_totalPendingQueuedMiners > 0) { _totalPendingQueuedMiners--; return; }
-                if (_pendingQueuedMiners > 0) { _pendingQueuedMiners--; return; }
-                MinersBuilt = Math.Max(0, MinersBuilt - 1);
-            }
+
+            if (_totalPendingQueuedMiners > 0) _totalPendingQueuedMiners--;
+            if (_pendingQueuedMiners > 0) _pendingQueuedMiners--;
         }
 
         public void NotifyResourceDelivered(PlanetResourceType type, int amount)
@@ -302,9 +304,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 AdvanceTo(TerraNovaTutorialStep.Step4_CommandAttack);
         }
 
-        public void NotifyAttackCommandIssued()
+        public void NotifyAttackCommandIssued() => NotifyAttackCommandIssued(combatTroopCount: 1);
+
+        /// <summary>Conclui o Passo 4 somente quando a ordem de ataque inclui ao menos uma tropa de combate.</summary>
+        public void NotifyAttackCommandIssued(int combatTroopCount)
         {
             if (Step != TerraNovaTutorialStep.Step4_CommandAttack) return;
+            if (combatTroopCount <= 0) return;
             AttackCommandIssued = true;
             AdvanceTo(TerraNovaTutorialStep.Completed);
         }
@@ -315,6 +321,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             if (Step == TerraNovaTutorialStep.Completed) return;
             Skipped = true;
+            WasSkipped = true;
             AdvanceTo(TerraNovaTutorialStep.Completed);
         }
 
@@ -322,8 +329,14 @@ namespace PlanetDiscover.Core.SquadBattle
         public void ResetForReplay()
         {
             Skipped = false;
+            WasSkipped = false;
             _justCompleted = false;
+            BaseEstablished = false;
+            AttackCommandIssued = false;
+            SoldiersTrained = 0;
+            MinersBuilt = 0;
             _pendingQueuedMiners = 0;
+            _totalPendingQueuedMiners = 0;
             MinersQueuedInStep = 0;
             MinersCompletedInStep = 0;
             BaselineMineralsDelivered = MineralsDelivered;
@@ -333,10 +346,34 @@ namespace PlanetDiscover.Core.SquadBattle
             OnStepChanged?.Invoke(Step);
         }
 
+        /// <summary>
+        /// Verifica se o Passo 2 pode avançar considerando veios esgotados no mapa ou limite de mineradores atingido.
+        /// Continua exigindo entrega para todo tipo de recurso que ainda possua veio disponível.
+        /// </summary>
+        public bool CanAdvanceStep2Fallback(bool hasMineralVeins, bool hasMetalVeins, bool hasOrganicVeins, bool minerCapReached)
+        {
+            if (Step != TerraNovaTutorialStep.Step2_BuildMinersAndGather) return false;
+            bool minerOk = MinersCompletedInStep >= 1 || minerCapReached;
+            bool minOk = MineralsDeliveredInStep > 0 || !hasMineralVeins;
+            bool metOk = MetalsDeliveredInStep > 0 || !hasMetalVeins;
+            bool orgOk = OrganicDeliveredInStep > 0 || !hasOrganicVeins;
+            return minerOk && minOk && metOk && orgOk;
+        }
+
+        /// <summary>
+        /// Avança do Passo 2 para o Passo 3 quando <see cref="CanAdvanceStep2Fallback"/> é verdadeiro,
+        /// evitando deadlock caso um tipo de veio se esgote ou o limite de mineradores seja atingido.
+        /// </summary>
+        public bool TryAdvanceStep2Fallback(bool hasMineralVeins, bool hasMetalVeins, bool hasOrganicVeins, bool minerCapReached)
+        {
+            if (!CanAdvanceStep2Fallback(hasMineralVeins, hasMetalVeins, hasOrganicVeins, minerCapReached)) return false;
+            AdvanceTo(TerraNovaTutorialStep.Step3_TrainSoldiers);
+            return true;
+        }
+
         private void CheckStep2Completion()
         {
-            if (Step != TerraNovaTutorialStep.Step2_BuildMinersAndGather) return;
-            if (MinersCompletedInStep >= 1 && MineralsDeliveredInStep > 0 && MetalsDeliveredInStep > 0 && OrganicDeliveredInStep > 0)
+            if (CanAdvanceStep2Fallback(hasMineralVeins: true, hasMetalVeins: true, hasOrganicVeins: true, minerCapReached: false))
                 AdvanceTo(TerraNovaTutorialStep.Step3_TrainSoldiers);
         }
 
@@ -349,12 +386,15 @@ namespace PlanetDiscover.Core.SquadBattle
                 BaselineMineralsDelivered = MineralsDelivered;
                 BaselineMetalsDelivered = MetalsDelivered;
                 BaselineOrganicDelivered = OrganicDelivered;
-                MinersQueuedInStep = 0;
                 MinersCompletedInStep = 0;
-                _pendingQueuedMiners = 0;
+                _pendingQueuedMiners = _totalPendingQueuedMiners;
+                MinersQueuedInStep = _totalPendingQueuedMiners;
             }
             else if (next == TerraNovaTutorialStep.Completed)
             {
+                _pendingQueuedMiners = 0;
+                _totalPendingQueuedMiners = 0;
+                if (!Skipped) WasSkipped = false;
                 _justCompleted = true;
             }
 

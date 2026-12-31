@@ -927,6 +927,41 @@ namespace PlanetDiscover.Tests
                     || File.Exists(Path.Combine(resourcesRoot, norm + ".prefab"));
             }
 
+            var pendingDropInUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                // 2 drop-ins pendentes ANU (Models/SquadBattle/Units/*)
+                "Models/SquadBattle/Units/anu_det_probe",
+                "Models/SquadBattle/Units/anu_inf_stealth",
+                // 10 drop-ins pendentes Arconde em SquadExpandedRosterCatalog (Models/ArchonBase/Units/*)
+                "Models/ArchonBase/Units/arc_inf_acolyte",
+                "Models/ArchonBase/Units/arc_inf_bombardier",
+                "Models/ArchonBase/Units/arc_inf_marksman",
+                "Models/ArchonBase/Units/arc_inf_stalker",
+                "Models/ArchonBase/Units/arc_inf_templar",
+                "Models/ArchonBase/Units/arc_inf_warlock",
+                "Models/ArchonBase/Units/archon_aa_orbital_flak",
+                "Models/ArchonBase/Units/archon_air_siphon_frigate",
+                "Models/ArchonBase/Units/archon_cosmic_harpoon_corvette",
+                "Models/ArchonBase/Units/archon_cosmic_wraith_fighter",
+                // 5 drop-ins pendentes Arconde base em SquadConquestCatalog.SetArchonBaseUnitPath (void_drone ja existe em disco)
+                "Models/ArchonBase/Units/void_saqueador",
+                "Models/ArchonBase/Units/void_espectro",
+                "Models/ArchonBase/Units/void_tecela",
+                "Models/ArchonBase/Units/void_arcanista",
+                "Models/ArchonBase/Units/void_holografico",
+            };
+
+            var pendingDropInGeneralModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                // 6 drop-ins pendentes Generais Arconde (Models/ArchonBase/Generals/*)
+                "Models/ArchonBase/Generals/gen_archon_vorath",
+                "Models/ArchonBase/Generals/gen_archon_nyxara",
+                "Models/ArchonBase/Generals/gen_archon_kralox",
+                "Models/ArchonBase/Generals/gen_archon_zephyra",
+                "Models/ArchonBase/Generals/gen_archon_morthael",
+                "Models/ArchonBase/Generals/gen_archon_malakor_avatar",
+            };
+
             var errors = new List<string>();
             int checkedCount = 0;
 
@@ -935,9 +970,10 @@ namespace PlanetDiscover.Tests
                 checkedCount++;
                 bool hasModel = ExistsInResources(u.ModelPath);
                 bool hasFallback = ExistsInResources(u.FallbackModelPath);
+                bool allowedPending = hasFallback && !string.IsNullOrWhiteSpace(u.ModelPath) && pendingDropInUnitModels.Contains(u.ModelPath);
                 if (!string.IsNullOrWhiteSpace(u.FallbackModelPath) && !hasFallback)
                     errors.Add($"UNIT {u.Id}: FallbackModelPath ausente -> {u.FallbackModelPath}");
-                if (!string.IsNullOrWhiteSpace(u.ModelPath) && !u.ModelPath.StartsWith("Models/ArchonBase/", StringComparison.OrdinalIgnoreCase) && !hasModel)
+                if (!string.IsNullOrWhiteSpace(u.ModelPath) && !hasModel && !allowedPending)
                     errors.Add($"UNIT {u.Id}: ModelPath ausente -> {u.ModelPath}");
                 if (!hasModel && !hasFallback)
                     errors.Add($"UNIT {u.Id}: nenhum modelo/fallback valido em disco (Model={u.ModelPath}, Fallback={u.FallbackModelPath})");
@@ -950,7 +986,7 @@ namespace PlanetDiscover.Tests
                 bool hasFallback = ExistsInResources(b.FallbackModelPath);
                 if (!string.IsNullOrWhiteSpace(b.FallbackModelPath) && !hasFallback)
                     errors.Add($"BLD {b.Id}: FallbackModelPath ausente -> {b.FallbackModelPath}");
-                if (!string.IsNullOrWhiteSpace(b.ModelPath) && !b.ModelPath.StartsWith("Models/ArchonBase/", StringComparison.OrdinalIgnoreCase) && !hasModel)
+                if (!string.IsNullOrWhiteSpace(b.ModelPath) && !hasModel)
                     errors.Add($"BLD {b.Id}: ModelPath ausente -> {b.ModelPath}");
                 if (!hasModel && !hasFallback)
                     errors.Add($"BLD {b.Id}: nenhum modelo/fallback valido em disco (Model={b.ModelPath}, Fallback={b.FallbackModelPath})");
@@ -961,8 +997,11 @@ namespace PlanetDiscover.Tests
                 checkedCount++;
                 bool hasModel = ExistsInResources(g.ModelPath);
                 bool hasFallback = ExistsInResources(g.FallbackModelPath);
+                bool allowedPending = hasFallback && !string.IsNullOrWhiteSpace(g.ModelPath) && pendingDropInGeneralModels.Contains(g.ModelPath);
                 if (!string.IsNullOrWhiteSpace(g.FallbackModelPath) && !hasFallback)
                     errors.Add($"GEN {g.GeneralId}: FallbackModelPath ausente -> {g.FallbackModelPath}");
+                if (!string.IsNullOrWhiteSpace(g.ModelPath) && !hasModel && !allowedPending)
+                    errors.Add($"GEN {g.GeneralId}: ModelPath ausente -> {g.ModelPath}");
                 if (!hasModel && !hasFallback)
                     errors.Add($"GEN {g.GeneralId}: nenhum modelo/fallback valido em disco (Model={g.ModelPath}, Fallback={g.FallbackModelPath})");
             }

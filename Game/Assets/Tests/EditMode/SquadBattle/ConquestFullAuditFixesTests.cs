@@ -116,8 +116,10 @@ namespace PlanetDiscover.Tests
             sim.FogEnabled = fogEnabled;
             sim.Player(SquadFaction.Expedition).Minerals = 5000;
             sim.Player(SquadFaction.Expedition).Metals = 3000;
+            sim.Player(SquadFaction.Expedition).Organic = 1000;
             sim.Player(SquadFaction.Void).Minerals = 5000;
             sim.Player(SquadFaction.Void).Metals = 3000;
+            sim.Player(SquadFaction.Void).Organic = 1000;
             return sim;
         }
 
@@ -334,7 +336,7 @@ namespace PlanetDiscover.Tests
                 Assert.IsNotNull(immune);
                 Assert.IsTrue(immune.IsMagicImmune, "Hierofante do Vazio deve ser MagicImmune.");
                 float manaBefore = hero.Mana;
-                Assert.AreEqual(SquadCommandResult.Ok, sim.OrderCast(hero, 0, immune.Id, immune.Pos));
+                Assert.AreEqual(SquadCommandResult.Invalid, sim.OrderCast(hero, 0, immune.Id, immune.Pos), "Damage contra MagicImmune deve ser rejeitado imediatamente.");
                 AdvanceSim(sim, 0.5f);
                 Assert.AreEqual(manaBefore, hero.Mana, 0.01f, "Damage abortado contra MagicImmune nao pode consumir mana.");
                 Assert.AreEqual(0f, hero.AbilityCooldowns[0], 0.01f, "Damage abortado contra MagicImmune nao pode iniciar cooldown.");
@@ -469,7 +471,7 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(SquadFog.Explored, sim.Fog.Get(SquadFaction.Expedition, bx, bz));
             Assert.IsTrue(sim.TryGetLastKnownBuilding(SquadFaction.Expedition, enemyBldg.Id, out var cached));
             Assert.AreEqual(enemyBldg.Id, cached.Id);
-            Assert.IsTrue(sim.IsVisibleTo(SquadFaction.Expedition, enemyBldg), "Estrutura explorada deve continuar visivel via snapshot.");
+            Assert.IsFalse(sim.IsVisibleTo(SquadFaction.Expedition, enemyBldg), "Estrutura explorada na nevoa nao deve ficar visivel como alvo vivo (use TryGetLastKnownBuilding).");
         }
 
         [Test]
@@ -721,6 +723,7 @@ namespace PlanetDiscover.Tests
 
             int startMin = p.Minerals;
             int startMet = p.Metals;
+            int startOrg = p.Organic;
 
             Assert.AreEqual(SquadCommandResult.Ok, sim.TryTrain(barracks, SquadCatalog.ExpMelee));
             Assert.AreEqual(SquadCommandResult.Ok, sim.TryResearch(forge, "exp_up_laminas"));
@@ -734,6 +737,7 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(sim.CancelProduction(forge, 0, SquadFaction.Expedition));
             Assert.AreEqual(startMin, p.Minerals, "CancelProduction deve reembolsar 100% dos cristais.");
             Assert.AreEqual(startMet, p.Metals, "CancelProduction deve reembolsar 100% do metal.");
+            Assert.AreEqual(startOrg, p.Organic, "CancelProduction deve reembolsar 100% do organico.");
             Assert.IsFalse(p.ResearchInProgress.Contains("exp_up_laminas"), "CancelProduction deve limpar ResearchInProgress.");
         }
 
@@ -802,8 +806,8 @@ namespace PlanetDiscover.Tests
 
             Assert.IsTrue(sim.IsOver);
             Assert.AreEqual(SquadFaction.Neutral, sim.Winner);
-            Assert.IsTrue(sim.Events.Any(e => e.Type == SquadEventType.Defeat && e.Faction == SquadFaction.Neutral && e.Text == "draw"),
-                "Destruicao mutua deve emitir evento de empate (Text == \"draw\").");
+            Assert.IsTrue(sim.Events.Any(e => e.Type == SquadEventType.Draw && e.Faction == SquadFaction.Neutral && e.Text == "draw"),
+                "Destruicao mutua deve emitir evento de empate (SquadEventType.Draw, Text == \"draw\").");
         }
 
         // ── 9. Relays (Cosmic block + Upkeep yield) & Fountain (>=3s OOC) ────

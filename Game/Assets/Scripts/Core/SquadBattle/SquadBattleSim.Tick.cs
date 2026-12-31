@@ -16,6 +16,13 @@ namespace PlanetDiscover.Core.SquadBattle
         private readonly Dictionary<int, Vec2> _idleLeashAnchor = new Dictionary<int, Vec2>();
         private readonly Dictionary<int, int> _unreachableGoalRetries = new Dictionary<int, int>();
         private readonly Dictionary<int, Vec2> _lastUnreachableGoal = new Dictionary<int, Vec2>();
+        private readonly Dictionary<int, (Vec2 Anchor, Vec2 Goal)> _moveStuckState = new Dictionary<int, (Vec2 Anchor, Vec2 Goal)>();
+        private readonly Dictionary<int, SquadFaction> _poisonSourceFaction = new Dictionary<int, SquadFaction>();
+        private readonly Dictionary<int, float> _lastRepairNoResAlertTime = new Dictionary<int, float>();
+        private readonly Dictionary<int, float> _lastRelayProgressEmitTime = new Dictionary<int, float>();
+        internal readonly float[] _relayOrganicAccum = new float[3];
+        public readonly List<SquadBiomeHazardTelegraph> ActiveBiomeHazardTelegraphs = new List<SquadBiomeHazardTelegraph>();
+        internal bool _syncedLegacyHazardActive;
         private readonly List<SquadEntity> _tickSnapshot = new List<SquadEntity>(256);
         private readonly Dictionary<long, List<SquadEntity>> _sepBuckets = new Dictionary<long, List<SquadEntity>>(64);
         private readonly List<List<SquadEntity>> _sepBucketPool = new List<List<SquadEntity>>(64);
@@ -80,7 +87,12 @@ namespace PlanetDiscover.Core.SquadBattle
             if (IsOver) return;
 
             _supplyTimer -= dt;
-            if (_supplyTimer <= 0f) { _supplyTimer = 0.5f; RecomputeSupply(); }
+            if (_supplyTimer <= 0f)
+            {
+                _supplyTimer = 0.5f;
+                RecomputeSupply();
+                EvaluateTerraNovaTutorialStep2Fallback();
+            }
             _fogElapsed += dt;
             _fogTimer -= dt;
             if (_fogTimer <= 0f) { _fogTimer = 0.2f; UpdateFog(_fogElapsed); _fogElapsed = 0f; }
@@ -98,7 +110,19 @@ namespace PlanetDiscover.Core.SquadBattle
             if (e.AutocastTickCooldown > 0f) e.AutocastTickCooldown = Math.Max(0f, e.AutocastTickCooldown - dt);
             if (e.CreepLastSwitchTimer > 0f) e.CreepLastSwitchTimer = Math.Max(0f, e.CreepLastSwitchTimer - dt);
             if (e.SilenceTimer > 0f) e.SilenceTimer = Math.Max(0f, e.SilenceTimer - dt);
-            if (e.EnsnareTimer > 0f) e.EnsnareTimer = Math.Max(0f, e.EnsnareTimer - dt);
+            if (e.EnsnareTimer > 0f)
+            {
+                e.EnsnareTimer = Math.Max(0f, e.EnsnareTimer - dt);
+                if (e.EnsnareTimer > 0f && e.Unit != null && e.IsFlying && !e.IsEffectivelyFlying && !Grid.IsWalkableWorld(e.Pos))
+                {
+                    if (Grid.TryNearestWalkable(e.Pos, out Vec2 safeGround, 18))
+                    {
+                        e.Pos = safeGround;
+                        e.Path.Clear();
+                        e.Velocity = Vec2.Zero;
+                    }
+                }
+            }
             if (e.GravityPulledTimer > 0f) e.GravityPulledTimer = Math.Max(0f, e.GravityPulledTimer - dt);
             if (e.RevealedTimer > 0f) e.RevealedTimer = Math.Max(0f, e.RevealedTimer - dt);
             if (e.CloakDelayTimer > 0f) e.CloakDelayTimer = Math.Max(0f, e.CloakDelayTimer - dt);
@@ -162,36 +186,68 @@ namespace PlanetDiscover.Core.SquadBattle
             if (e.PoisonTimer > 0f && e.PoisonDps > 0f)
             {
                 e.PoisonTimer -= dt;
-                _poisonAccum.TryGetValue(e.Id, out float acc);
-                acc += e.PoisonDps * dt;
-                int pdmg = (int)Math.Floor(acc);
-                if (pdmg >= 1)
+                var src = e.PoisonSourceId != 0 ? Get(e.PoisonSourceId) : null;
+                if (src != null && src.Faction != SquadFaction.Neutral)
+                    _poisonSourceFaction[e.Id] = src.Faction;
+                SquadFaction attribFaction = src != null
+                    ? src.Faction
+                    : (_poisonSourceFaction.TryGetValue(e.Id, out SquadFaction cachedFac) ? cachedFac : SquadFaction.Neutral);
+
+                if (e.IsMagicImmune || IsCCBlockedByInvuln(e))
                 {
-                    acc -= pdmg;
-                    var src = e.PoisonSourceId != 0 ? Get(e.PoisonSourceId) : null;
-                    DealDamage(src, e, pdmg);
-                    if (!e.Alive || (e.IsHero && e.HeroDead))
-                    {
-                        _poisonAccum.Remove(e.Id);
-                        return;
-                    }
-                }
-                if (e.PoisonTimer <= 0f)
-                {
-                    e.PoisonTimer = 0f;
-                    e.PoisonDps = 0f;
-                    e.PoisonSourceId = 0;
                     _poisonAccum.Remove(e.Id);
+                    if (e.IsMagicImmune)
+                    {
+                        e.PoisonTimer = 0f;
+                        e.PoisonDps = 0f;
+                        e.PoisonSourceId = 0;
+                        _poisonSourceFaction.Remove(e.Id);
+                    }
                 }
                 else
                 {
-                    _poisonAccum[e.Id] = acc;
+                    float rawResist = e.Unit != null ? e.Unit.SpellResistanceFactor : 1f;
+                    float resist = (float.IsNaN(rawResist) || float.IsInfinity(rawResist)) ? 1f : Math.Max(0f, rawResist);
+                    _poisonAccum.TryGetValue(e.Id, out float acc);
+                    acc += e.PoisonDps * dt * resist;
+                    int pdmg = (int)Math.Floor(acc);
+                    if (pdmg >= 1)
+                    {
+                        acc -= pdmg;
+                        int resolvedDmg = SquadCombatRules.ResolveSpellDamage(pdmg, 1f, e.IsMagicImmune);
+                        if (resolvedDmg > 0)
+                            DealDamageCore(src, attribFaction, e, resolvedDmg, orbitalAlert: false);
+                        if (!e.Alive || (e.IsHero && e.HeroDead))
+                        {
+                            _poisonAccum.Remove(e.Id);
+                            _poisonSourceFaction.Remove(e.Id);
+                            return;
+                        }
+                    }
+                    if (e.PoisonTimer <= 0f)
+                    {
+                        e.PoisonTimer = 0f;
+                        e.PoisonDps = 0f;
+                        e.PoisonSourceId = 0;
+                        _poisonAccum.Remove(e.Id);
+                        _poisonSourceFaction.Remove(e.Id);
+                    }
+                    else
+                    {
+                        _poisonAccum[e.Id] = acc;
+                    }
                 }
             }
             else if (e.PoisonTimer > 0f)
             {
                 e.PoisonTimer = Math.Max(0f, e.PoisonTimer - dt);
-                if (e.PoisonTimer <= 0f) { e.PoisonDps = 0f; e.PoisonSourceId = 0; _poisonAccum.Remove(e.Id); }
+                if (e.PoisonTimer <= 0f)
+                {
+                    e.PoisonDps = 0f;
+                    e.PoisonSourceId = 0;
+                    _poisonAccum.Remove(e.Id);
+                    _poisonSourceFaction.Remove(e.Id);
+                }
             }
 
             if (e.Unit != null && !e.UnderConstruction)
@@ -209,17 +265,17 @@ namespace PlanetDiscover.Core.SquadBattle
                 // Regeneração acelerada estilo Warcraft 3 perto da Base Principal ou Santuário (somente fora de combate >= 3s)
                 if (e.Faction != SquadFaction.Neutral && Time - e.LastDamagedAt >= FountainOutOfCombatSeconds && (e.Hp < e.MaxHp || (e.MaxMana > 0f && e.Mana < e.MaxMana)))
                 {
-                    bool nearFountain = IsNearAlliedHealingSource(e);
-                    if (nearFountain)
+                    float healMult = GetAlliedHealingSourceMultiplier(e);
+                    if (healMult > 0f)
                     {
                         if (e.IsHero)
                         {
-                            regen += Math.Max(14f, e.MaxHp * 0.055f);
-                            manaRegen += 5.0f;
+                            regen += Math.Max(14f, e.MaxHp * 0.055f) * healMult;
+                            manaRegen += 5.0f * healMult;
                         }
                         else if (!e.IsWorker)
                         {
-                            regen += 3.5f;
+                            regen += 3.5f * healMult;
                         }
                     }
                 }
@@ -237,17 +293,28 @@ namespace PlanetDiscover.Core.SquadBattle
             return null;
         }
 
-        private bool IsNearAlliedHealingSource(SquadEntity unit)
+        private float GetAlliedHealingSourceMultiplier(SquadEntity unit)
         {
             const float radiusSqr = 15f * 15f;
+            float best = 0f;
             for (int i = 0; i < Entities.Count; i++)
             {
                 var b = Entities[i];
                 if (!b.Alive || !b.IsCompleteBuilding || b.Faction != unit.Faction || b.Building == null) continue;
-                if (!b.Building.IsMain && b.DefId != SquadCatalog.ExpSanctum && b.DefId != SquadCatalog.VoidSanctum) continue;
-                if (Vec2.SqrDistance(unit.Pos, b.Pos) <= radiusSqr) return true;
+                bool isSanctum = b.DefId == SquadCatalog.ExpSanctum
+                    || b.DefId == SquadCatalog.VoidSanctum
+                    || b.Building.StructureBranch == SquadStructureBranch.Sanctum;
+                if (!b.Building.IsMain && !isSanctum) continue;
+                if (Vec2.SqrDistance(unit.Pos, b.Pos) > radiusSqr) continue;
+                float mult = 1f;
+                if (isSanctum)
+                {
+                    int lv = Math.Max(b.StructureLevel, Player(unit.Faction).GetStructureLevel(SquadStructureBranch.Sanctum));
+                    mult = SquadStructureUpgradeRules.GetSanctumHealMultiplier(lv);
+                }
+                if (mult > best) best = mult;
             }
-            return false;
+            return best;
         }
 
         // ── Construções ─────────────────────────────────────────────────
@@ -256,11 +323,13 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             if (b.UnderConstruction)
             {
-                float step = dt / Math.Max(1f, b.Building.BuildSeconds);
+                float rawStep = dt / Math.Max(1f, b.Building.BuildSeconds);
+                float step = Math.Min(rawStep, Math.Max(0f, 1f - b.BuildProgress));
                 b.BuildProgress = Math.Min(1f, b.BuildProgress + step);
                 b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * 0.9f * step);
                 if (b.BuildProgress >= 1f)
                 {
+                    b.Hp = Math.Max(1f, Math.Min(b.MaxHp, b.Hp));
                     b.UnderConstruction = false;
                     OnBuildingCompleted(b);
                 }
@@ -298,16 +367,31 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var w = Entities[i];
                 if (w.Id == excludeUnitId || !w.Alive || w.Faction != faction || !w.IsWorker) continue;
-                var gn = GetAlive(w.GatherNodeId);
-                PlanetResourceType rt = gn != null && gn.IsResource ? gn.ResourceType : w.LastGatherType;
+                PlanetResourceType rt;
+                if (w.Order.Type == SquadOrderType.ReturnCargo || (w.Carry > 0 && w.Order.Type != SquadOrderType.Gather))
+                {
+                    rt = w.CarryType;
+                }
+                else if (w.Order.Type == SquadOrderType.Gather)
+                {
+                    var gn = GetAlive(w.GatherNodeId);
+                    if (gn != null && gn.IsResource) rt = gn.ResourceType;
+                    else if (w.Carry > 0) rt = w.CarryType;
+                    else continue;
+                }
+                else
+                {
+                    // Ignora LastGatherType obsoleto de trabalhadores ociosos ou em obra/reparo.
+                    continue;
+                }
                 if (rt == PlanetResourceType.Metals) metW++;
                 else if (rt == PlanetResourceType.OrganicMatter) orgW++;
                 else minW++;
             }
 
-            bool hasMin = NearestResource(fromPos, PlanetResourceType.Minerals, 40f) != null;
-            bool hasMet = NearestResource(fromPos, PlanetResourceType.Metals, 40f) != null;
-            bool hasOrg = NearestResource(fromPos, PlanetResourceType.OrganicMatter, 40f) != null;
+            bool hasMin = NearestVisibleResource(faction, fromPos, PlanetResourceType.Minerals, 40f) != null;
+            bool hasMet = NearestVisibleResource(faction, fromPos, PlanetResourceType.Metals, 40f) != null;
+            bool hasOrg = NearestVisibleResource(faction, fromPos, PlanetResourceType.OrganicMatter, 40f) != null;
 
             int bestCount = int.MaxValue;
             PlanetResourceType best = PlanetResourceType.Minerals;
@@ -330,7 +414,8 @@ namespace PlanetDiscover.Core.SquadBattle
             if (b.Faction == HumanFaction && TerraNovaTutorial != null)
             {
                 if (u.IsWorker) TerraNovaTutorial.NotifyMinerBuilt();
-                else TerraNovaTutorial.NotifySoldierTrained();
+                else if (u.Unit != null && u.Unit.Damage > 0 && u.Unit.Branch != SquadTroopBranch.AirShip && u.Unit.Branch != SquadTroopBranch.Monster)
+                    TerraNovaTutorial.NotifySoldierTrained();
             }
             RecomputeSupply();
             if (u.IsWorker)
@@ -343,9 +428,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 else
                 {
                     var prefType = PickBalancedWorkerResourceType(b.Faction, u.Pos, u.Id);
-                    var node = NearestResource(u.Pos, prefType, 40f)
-                        ?? NearestResource(u.Pos, PlanetResourceType.Minerals, 40f)
-                        ?? NearestAnyResource(u.Pos, 40f);
+                    var node = NearestVisibleResource(b.Faction, u.Pos, prefType, 40f)
+                        ?? NearestVisibleResource(b.Faction, u.Pos, PlanetResourceType.Minerals, 40f)
+                        ?? NearestAnyVisibleResource(b.Faction, u.Pos, 40f);
                     if (node != null) IssueOrder(u, SquadOrder.Gather(node.Id));
                     else if (b.HasRally) IssueOrder(u, SquadOrder.Move(b.RallyPoint));
                 }
@@ -383,34 +468,34 @@ namespace PlanetDiscover.Core.SquadBattle
             for (int i = 0; i < h.AbilityCooldowns.Length; i++)
                 if (h.AbilityCooldowns[i] > 0f)
                     h.AbilityCooldowns[i] = Math.Max(0f, h.AbilityCooldowns[i] - dt);
-            h.ReviveTimer -= dt;
-            if (h.ReviveTimer > 0f) return;
+
             SquadEntity altar = null;
-            foreach (var e in Entities)
-                if (e.Faction == h.Faction && e.IsCompleteBuilding && e.Building.RevivesHeroes)
-                {
-                    altar = e;
-                    if (e.Building.StructureBranch == SquadStructureBranch.GeneralAltar) break;
-                }
-            Vec2 revivePos;
-            if (altar != null)
+            for (int i = 0; i < Entities.Count; i++)
             {
-                float half = altar.Footprint * SquadGrid.TileSize * 0.5f + 1.5f;
-                revivePos = Grid.NearestWalkable(altar.Pos + new Vec2(h.Faction == SquadFaction.Void ? -half : half, 0f));
+                var e = Entities[i];
+                if (!e.Alive || e.Faction != h.Faction || !e.IsCompleteBuilding || e.Building == null || !e.Building.RevivesHeroes)
+                    continue;
+                altar = e;
+                if (e.Building.StructureBranch == SquadStructureBranch.GeneralAltar) break;
             }
-            else
-            {
-                // Fallback seguro quando Base Principal ainda nao foi construida ou foi destruida (ex.: inicio de Terra Nova).
-                Vec2 fallbackBase = ActiveMap != null ? ResolveInitialBaseAnchor(h.Faction) : h.HomePos;
-                if (fallbackBase.SqrLength < 0.01f) fallbackBase = ResolveInitialBaseAnchor(h.Faction);
-                Vec2 offset = h.Faction == SquadFaction.Void ? new Vec2(-4f, -4f) : new Vec2(4f, 4f);
-                revivePos = Grid.NearestWalkable(fallbackBase + offset);
-            }
+            // Sem Altar ou Base Principal concluída viva, heróis não revivem.
+            if (altar == null) return;
+
+            float reviveSpeed = altar.Building.StructureBranch == SquadStructureBranch.GeneralAltar
+                ? SquadStructureUpgradeRules.GetGeneralAltarReviveSpeedMultiplier(
+                    Math.Max(altar.StructureLevel, Player(h.Faction).GetStructureLevel(SquadStructureBranch.GeneralAltar)))
+                : 1f;
+            h.ReviveTimer -= dt * reviveSpeed;
+            if (h.ReviveTimer > 0f) return;
+
+            float half = altar.Footprint * SquadGrid.TileSize * 0.5f + 1.5f;
+            Vec2 revivePos = Grid.NearestWalkable(altar.Pos + new Vec2(h.Faction == SquadFaction.Void ? -half : half, 0f));
             h.HeroDead = false;
             ClearStatusOnHeroDeath(h);
             h.Pos = revivePos;
             RefreshHeroStats(h, true);
             h.Hp = h.MaxHp; h.Mana = h.MaxMana;
+            _detectorCacheDirty = true;
             h.Queue.Clear(); BeginOrder(h, new SquadOrder());
             Emit(new SquadEvent { Type = SquadEventType.HeroRevived, SourceId = h.Id, Point = h.Pos, Faction = h.Faction, Text = h.NamePt });
         }
@@ -433,7 +518,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (e.TauntTimer > 0f && e.TauntTargetId != 0 && !e.IsHero && (e.Tags & SquadUnitTags.Heroic) == 0 && !e.IsWorker && !e.Leashing)
             {
                 var taunter = GetAlive(e.TauntTargetId);
-                if (taunter == null)
+                if (taunter == null || !IsVisibleTo(e.Faction, taunter))
                 {
                     e.TauntTimer = 0f;
                     e.TauntTargetId = 0;
@@ -556,6 +641,7 @@ namespace PlanetDiscover.Core.SquadBattle
             }
 
             var wps = SquadLaneWaveSystem.GetWaypoints(ActiveMap, e.Order.Lane == SquadLaneId.All ? SquadLaneId.Mid : e.Order.Lane, e.Faction);
+            if (wps == null || wps.Length == 0) { CompleteOrder(e); return; }
             int idx = Math.Max(0, Math.Min(wps.Length - 1, e.LaneWaypointIndex));
             Vec2 wp = wps[idx];
             float arrive = idx < wps.Length - 1 ? 6.5f : ArrivalRadius(e) + 1.2f;
@@ -662,12 +748,43 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void TickAttackMove(SquadEntity e, float dt)
         {
+            if (e.Order.Type == SquadOrderType.AttackMove && e.Order.TargetId != 0)
+            {
+                var follow = GetAlive(e.Order.TargetId);
+                if (follow != null && follow.Faction == e.Faction && follow.IsHero)
+                    e.Order.Point = follow.Pos;
+                else
+                    e.Order.TargetId = 0;
+            }
             if (CanAttack(e) && !e.IsWorker)
             {
                 var t = GetAlive(e.TargetId);
                 if (t == null || !IsValidAutoTarget(e, t) || DistanceEdge(e, t) > AcquireRange(e) + 4f) t = AcquireTarget(e, AcquireRange(e));
                 e.TargetId = t?.Id ?? 0;
                 if (t != null) { TickAttackTarget(e, dt, t, finishWhenDead: false); return; }
+            }
+            if (e.Order.Type == SquadOrderType.AttackMove && e.Order.TargetId != 0)
+            {
+                var follow = GetAlive(e.Order.TargetId);
+                if (follow != null && follow.Faction == e.Faction && follow.IsHero)
+                {
+                    float escortRadius = e.Radius + follow.Radius + 1.8f;
+                    if (Vec2.Distance(e.Pos, follow.Pos) <= escortRadius)
+                    {
+                        e.Velocity = Vec2.Zero;
+                        return;
+                    }
+                    MoveTowards(e, follow.Pos, escortRadius, dt, chasing: true);
+                    return;
+                }
+                e.Order.TargetId = 0;
+            }
+            if (e.Order.Type == SquadOrderType.Patrol && Vec2.Distance(e.Order.Point, e.Order.PatrolOrigin) <= ArrivalRadius(e) + 0.4f)
+            {
+                e.Velocity = Vec2.Zero;
+                e.Order = new SquadOrder();
+                CompleteOrder(e);
+                return;
             }
             if (MoveTowards(e, e.Order.Point, ArrivalRadius(e) + 0.4f, dt)) CompleteOrder(e);
         }
@@ -713,11 +830,43 @@ namespace PlanetDiscover.Core.SquadBattle
                 && e.Order.Type != SquadOrderType.Hold && e.Order.Type != SquadOrderType.Attack && e.AttackTimer > 0.15f)
             {
                 var threat = FindNearestMeleeThreat(e, 2.8f);
-                if (threat != null && SquadUnitAutocastAi.ShouldKite(e, threat, out Vec2 retreatDir))
+                if (threat != null && SquadUnitAutocastAi.ShouldKite(this, e, threat, out Vec2 retreatDir))
                 {
                     Vec2 kiteGoal = e.IsEffectivelyFlying ? ClampToWorld(e.Pos + retreatDir * 2.5f) : Grid.NearestWalkable(e.Pos + retreatDir * 2.5f);
-                    MoveTowards(e, kiteGoal, 0.25f, dt);
-                    return;
+                    bool withinLeash = true;
+                    if (_idleLeashAnchor.TryGetValue(e.Id, out Vec2 leashAnchor))
+                    {
+                        float maxLeash = Math.Max(IdleChaseLeashRadius, AttackRangeOf(e) + 4f);
+                        withinLeash = Vec2.Distance(kiteGoal, leashAnchor) <= maxLeash;
+                    }
+                    if (withinLeash)
+                    {
+                        // Recuo curto direto sem destruir e.Path / e.PathGoal / e.RepathTimer a cada frame.
+                        var toKite = kiteGoal - e.Pos;
+                        float kd = toKite.Length;
+                        if (kd > 0.25f)
+                        {
+                            var dirK = toKite * (1f / kd);
+                            float spd = MoveSpeedOf(e);
+                            var nextK = e.IsEffectivelyFlying
+                                ? ClampToWorld(e.Pos + dirK * Math.Min(kd, spd * dt))
+                                : e.Pos + dirK * Math.Min(kd, spd * dt);
+                            if (!e.IsEffectivelyFlying && !Grid.IsWalkableWorld(nextK))
+                            {
+                                var nx = new Vec2(nextK.X, e.Pos.Z);
+                                var nz = new Vec2(e.Pos.X, nextK.Z);
+                                nextK = Grid.IsWalkableWorld(nx) ? nx : Grid.IsWalkableWorld(nz) ? nz : e.Pos;
+                            }
+                            e.Velocity = (nextK - e.Pos) * (1f / dt);
+                            e.Pos = nextK;
+                            Face(e, e.Pos + dirK);
+                        }
+                        else
+                        {
+                            e.Velocity = Vec2.Zero;
+                        }
+                        return;
+                    }
                 }
             }
 
@@ -778,6 +927,11 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public void DealDamage(SquadEntity src, SquadEntity t, int dmg)
         {
+            DealDamageCore(src, src?.Faction ?? SquadFaction.Neutral, t, dmg, orbitalAlert: false);
+        }
+
+        private void DealDamageCore(SquadEntity src, SquadFaction attribFaction, SquadEntity t, int dmg, bool orbitalAlert)
+        {
             if (t == null || !t.Alive || t.IsResource || dmg <= 0) return;
             if (t.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) return;
             if (t.IsDefendingStance)
@@ -793,10 +947,12 @@ namespace PlanetDiscover.Core.SquadBattle
             t.LastDamagedAt = Time;
             t.LastAttackerId = src?.Id ?? 0;
             Emit(new SquadEvent { Type = SquadEventType.Hit, SourceId = src?.Id ?? 0, TargetId = t.Id, Amount = dmg, Point = t.Pos, Faction = t.Faction });
-            if (t.Faction != SquadFaction.Neutral && Time - _lastUnderAttackAlert[(int)t.Faction] > 10f && src != null && src.Faction != SquadFaction.Neutral)
+            if (t.Faction != SquadFaction.Neutral && Time - _lastUnderAttackAlert[(int)t.Faction] > 10f && attribFaction != SquadFaction.Neutral && AreEnemies(attribFaction, t.Faction))
             {
                 _lastUnderAttackAlert[(int)t.Faction] = Time;
-                string alertText = (t.IsBuilding || t.IsWorker) ? "Nossa base está sob ataque!" : "Suas tropas estão sob ataque!";
+                string alertText = orbitalAlert
+                    ? ((t.IsBuilding || t.IsWorker) ? "Nossa base está sob ataque orbital!" : "Suas tropas estão sob ataque orbital!")
+                    : ((t.IsBuilding || t.IsWorker) ? "Nossa base está sob ataque!" : "Suas tropas estão sob ataque!");
                 Emit(new SquadEvent { Type = SquadEventType.UnderAttack, TargetId = t.Id, Point = t.Pos, Faction = t.Faction, Text = alertText });
                 if (t.Faction == HumanFaction)
                     PushUnderAttackAlert(t.Pos, alertText);
@@ -806,7 +962,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 (t.Order.Type == SquadOrderType.None || t.Order.Type == SquadOrderType.Hold) && CanAttack(t) && !t.Leashing)
                 t.TargetId = src.Id;
             if (t.IsCreep && src != null && !t.Leashing) WakeCamp(t.CampId, src.Id);
-            if (t.Hp <= 0f) Kill(src, t);
+            if (t.Hp <= 0f) KillCore(src, attribFaction, t);
         }
 
         private void ClearStatusOnHeroDeath(SquadEntity t)
@@ -823,6 +979,7 @@ namespace PlanetDiscover.Core.SquadBattle
             t.PoisonDps = 0f;
             t.PoisonSourceId = 0;
             _poisonAccum.Remove(t.Id);
+            _poisonSourceFaction.Remove(t.Id);
             t.ArmorShredTimer = 0f;
             t.ArmorShredAmount = 0f;
             t.SilenceTimer = 0f;
@@ -844,25 +1001,38 @@ namespace PlanetDiscover.Core.SquadBattle
             _idleLeashAnchor.Remove(t.Id);
             _unreachableGoalRetries.Remove(t.Id);
             _lastUnreachableGoal.Remove(t.Id);
+            _moveStuckState.Remove(t.Id);
         }
 
         private void Kill(SquadEntity killer, SquadEntity t)
+        {
+            KillCore(killer, killer?.Faction ?? SquadFaction.Neutral, t);
+        }
+
+        private void KillCore(SquadEntity killer, SquadFaction attribFaction, SquadEntity t)
         {
             t.Hp = 0f;
             _idleLeashAnchor.Remove(t.Id);
             _unreachableGoalRetries.Remove(t.Id);
             _lastUnreachableGoal.Remove(t.Id);
+            _moveStuckState.Remove(t.Id);
+            _poisonSourceFaction.Remove(t.Id);
+            _lastRepairNoResAlertTime.Remove(t.Id);
             Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = t.Id, TargetId = killer?.Id ?? 0, Point = t.Pos, Faction = t.Faction });
             if (t.Faction != SquadFaction.Neutral) Player(t.Faction).Losses++;
-            if (killer != null && killer.Faction != SquadFaction.Neutral)
+            if (attribFaction != SquadFaction.Neutral)
             {
-                var kp = Player(killer.Faction);
+                var kp = Player(attribFaction);
                 kp.Kills++;
-                if (t.IsCreep) CreepsKilled[(int)killer.Faction]++;
-                if (t.IsHero && AreEnemies(killer.Faction, t.Faction)) GeneralsDefeated[(int)killer.Faction]++;
+                if (t.IsCreep) CreepsKilled[(int)attribFaction]++;
+                if (t.IsHero && AreEnemies(attribFaction, t.Faction)) TryRecordUniqueGeneralDefeat(attribFaction, t);
                 int bounty = t.Unit != null ? t.Unit.BountyMinerals : 0;
-                if (!t.IsSummoned && bounty > 0 && (t.Faction == SquadFaction.Neutral || IsPlanetaryConquestMode)) kp.Minerals += bounty;
-                if (!t.IsSummoned) GrantKillXp(killer.Faction, t);
+                if (!t.IsSummoned && bounty > 0 && (t.Faction == SquadFaction.Neutral || IsPlanetaryConquestMode))
+                {
+                    kp.Minerals += bounty;
+                    kp.MineralsGathered += bounty;
+                }
+                if (!t.IsSummoned && !IsOver) GrantKillXp(attribFaction, t);
             }
             // Fix Bug #3: trabalhador morto a caminho da obra devolve o custo pago antecipadamente
             if (t.IsWorker)
@@ -882,6 +1052,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (t.IsBuilding)
             {
                 Grid.Release(t.Id);
+                RemoveLastKnownBuilding(t.Id);
                 _repairMinAccumByEntity.Remove(t.Id);
                 _repairMetAccumByEntity.Remove(t.Id);
                 foreach (var item in t.Production)
@@ -945,7 +1116,7 @@ namespace PlanetDiscover.Core.SquadBattle
             return true;
         }
 
-        /// <summary>Prioridade por função (<see cref="SquadUnitAutocastAi.ScoreTargetForRole"/>), respeitando Taunt, Cloak/Detector e domínio Ar/Solo.</summary>
+        /// <summary>Prioridade por função (<see cref="SquadUnitAutocastAi.ScoreTargetForRole(SquadBattleSim, SquadEntity, SquadEntity)"/>), respeitando Taunt, Cloak/Detector e domínio Ar/Solo.</summary>
         private SquadEntity AcquireTarget(SquadEntity e, float range)
         {
             if (e.TauntTimer > 0f && e.TauntTargetId != 0 && !e.IsHero && (e.Tags & SquadUnitTags.Heroic) == 0)
@@ -961,7 +1132,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (!IsValidAutoTarget(e, t)) continue;
                 float d = DistanceEdge(e, t);
                 if (d > range) continue;
-                float score = SquadUnitAutocastAi.ScoreTargetForRole(e, t);
+                float score = SquadUnitAutocastAi.ScoreTargetForRole(this, e, t);
                 if (score <= -9999f) continue;
                 if (score > bestScore) { bestScore = score; best = t; }
             }
@@ -1021,6 +1192,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
             _unreachableGoalRetries.Remove(e.Id);
             _lastUnreachableGoal.Remove(e.Id);
+            _moveStuckState.Remove(e.Id);
             if (chasing)
             {
                 e.TargetId = 0;
@@ -1037,7 +1209,28 @@ namespace PlanetDiscover.Core.SquadBattle
             else if (e.Order.Type == SquadOrderType.LanePush)
             {
                 e.TargetId = 0;
-                CompleteOrder(e);
+                var wps = SquadLaneWaveSystem.GetWaypoints(ActiveMap, e.Order.Lane == SquadLaneId.All ? SquadLaneId.Mid : e.Order.Lane, e.Faction);
+                if (wps != null && e.LaneWaypointIndex < wps.Length - 1)
+                {
+                    e.LaneWaypointIndex++;
+                    e.Path.Clear();
+                    e.PathIndex = 0;
+                    e.RepathTimer = 0f;
+                    e.StuckTimer = 0f;
+                }
+                else
+                {
+                    var foe = AcquireTarget(e, 32f);
+                    if (foe != null)
+                    {
+                        e.TargetId = foe.Id;
+                        e.Path.Clear();
+                    }
+                    else
+                    {
+                        CompleteOrder(e);
+                    }
+                }
             }
             else
             {
@@ -1061,6 +1254,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 _buildProgressTime.Remove(e.Id);
                 _unreachableGoalRetries.Remove(e.Id);
                 _lastUnreachableGoal.Remove(e.Id);
+                _moveStuckState.Remove(e.Id);
                 return true;
             }
 
@@ -1069,6 +1263,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 _unreachableGoalRetries.Remove(e.Id);
                 _lastUnreachableGoal.Remove(e.Id);
+                _moveStuckState.Remove(e.Id);
                 float fSpeed = MoveSpeedOf(e);
                 var toF = goal - e.Pos;
                 var dirF = toF * (1f / Math.Max(0.0001f, distGoal));
@@ -1143,21 +1338,32 @@ namespace PlanetDiscover.Core.SquadBattle
             e.Pos = next;
             Face(e, e.Pos + dir);
             UpdateBuildStuckTimer(e, dt);
-            if (moved.Length < speed * dt * 0.2f)
+            float anchorThresh = Math.Max(0.25f, Math.Min(0.45f, speed * 0.25f));
+            bool advancedFromAnchor = !_moveStuckState.TryGetValue(e.Id, out var stuckState)
+                || Vec2.Distance(stuckState.Goal, goal) > 1.0f
+                || Vec2.Distance(e.Pos, stuckState.Anchor) > anchorThresh;
+            if (advancedFromAnchor)
+            {
+                _moveStuckState[e.Id] = (e.Pos, goal);
+                e.StuckTimer = 0f;
+            }
+            else
             {
                 e.StuckTimer += dt;
                 if (e.StuckTimer > 1.2f)
                 {
                     e.StuckTimer = 0f;
+                    _moveStuckState.Remove(e.Id);
                     if (distGoal < arriveRadius + 1.6f) { e.Velocity = Vec2.Zero; return true; }
                     RecordUnreachableGoalAttempt(e, goal, dt, chasing);
                 }
             }
-            else
+            if (last && Vec2.Distance(e.Pos, goal) <= arriveRadius)
             {
-                e.StuckTimer = 0f;
+                e.Velocity = Vec2.Zero;
+                _moveStuckState.Remove(e.Id);
+                return true;
             }
-            if (last && Vec2.Distance(e.Pos, goal) <= arriveRadius) { e.Velocity = Vec2.Zero; return true; }
             return false;
         }
 
@@ -1256,6 +1462,30 @@ namespace PlanetDiscover.Core.SquadBattle
             SquadEntity best = null; float bd = maxDist;
             foreach (var e in Entities)
                 if (e.IsResource && e.Alive) { float d = Vec2.Distance(from, e.Pos); if (d < bd) { bd = d; best = e; } }
+            return best;
+        }
+
+        private SquadEntity NearestVisibleResource(SquadFaction faction, Vec2 from, PlanetResourceType type, float maxDist)
+        {
+            SquadEntity best = null; float bd = maxDist;
+            foreach (var e in Entities)
+                if (e.IsResource && e.Alive && e.ResourceType == type && (!FogEnabled || IsVisibleTo(faction, e)))
+                {
+                    float d = Vec2.Distance(from, e.Pos);
+                    if (d < bd) { bd = d; best = e; }
+                }
+            return best;
+        }
+
+        private SquadEntity NearestAnyVisibleResource(SquadFaction faction, Vec2 from, float maxDist)
+        {
+            SquadEntity best = null; float bd = maxDist;
+            foreach (var e in Entities)
+                if (e.IsResource && e.Alive && (!FogEnabled || IsVisibleTo(faction, e)))
+                {
+                    float d = Vec2.Distance(from, e.Pos);
+                    if (d < bd) { bd = d; best = e; }
+                }
             return best;
         }
 
@@ -1393,6 +1623,27 @@ namespace PlanetDiscover.Core.SquadBattle
             Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = node.Id, Point = node.Pos, Faction = SquadFaction.Neutral });
             Entities.Remove(node);
             _byId.Remove(node.Id);
+            EvaluateTerraNovaTutorialStep2Fallback();
+        }
+
+        private void EvaluateTerraNovaTutorialStep2Fallback()
+        {
+            if (TerraNovaTutorial == null || TerraNovaTutorial.Step != TerraNovaTutorialStep.Step2_BuildMinersAndGather)
+                return;
+            bool hasMin = false, hasMet = false, hasOrg = false;
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var res = Entities[i];
+                if (!res.Alive || !res.IsResource) continue;
+                if (res.ResourceType == PlanetResourceType.Minerals) hasMin = true;
+                else if (res.ResourceType == PlanetResourceType.Metals) hasMet = true;
+                else if (res.ResourceType == PlanetResourceType.OrganicMatter) hasOrg = true;
+            }
+            var hp = Player(HumanFaction);
+            var wDef = SquadCatalog.Unit(SquadCatalog.WorkerOf(HumanFaction));
+            int wSupply = wDef != null ? wDef.Supply : 1;
+            bool minerCapReached = hp.SupplyCap >= SquadCatalog.MaxSupply && hp.SupplyUsed + wSupply > hp.SupplyCap;
+            TerraNovaTutorial.TryAdvanceStep2Fallback(hasMin, hasMet, hasOrg, minerCapReached);
         }
 
         private void TickBuildOrder(SquadEntity w, float dt)
@@ -1447,6 +1698,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (!b.UnderConstruction && b.Hp >= b.MaxHp - 0.01f)
             {
                 b.Hp = b.MaxHp;
+                _lastRepairNoResAlertTime.Remove(b.Id);
                 FinishRepairAndResume(w);
                 return;
             }
@@ -1476,13 +1728,14 @@ namespace PlanetDiscover.Core.SquadBattle
 
             if (b.UnderConstruction)
             {
-                float step = (dt * 0.5f) / Math.Max(1f, b.Building.BuildSeconds);
+                float rawStep = (dt * 0.5f) / Math.Max(1f, b.Building.BuildSeconds);
+                float step = Math.Min(rawStep, Math.Max(0f, 1f - b.BuildProgress));
                 b.BuildProgress = Math.Min(1f, b.BuildProgress + step);
                 b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * 0.9f * step);
                 if (b.BuildProgress >= 1f)
                 {
+                    b.Hp = Math.Max(1f, Math.Min(b.MaxHp, b.Hp));
                     b.UnderConstruction = false;
-                    b.Hp = b.MaxHp;
                     OnBuildingCompleted(b);
                     FinishRepairAndResume(w);
                 }
@@ -1497,8 +1750,18 @@ namespace PlanetDiscover.Core.SquadBattle
             float minCostF = b.Building.CostMinerals * repairTotalCostRatio * hpFrac;
             float metCostF = b.Building.CostMetals * repairTotalCostRatio * hpFrac;
 
-            if (b.Building.CostMinerals > 0 && p.Minerals <= 0) return;
-            if (b.Building.CostMetals > 0 && p.Metals <= 0) return;
+            if (b.Building.CostMinerals > 0 && p.Minerals <= 0)
+            {
+                EmitRepairOutOfResourceAlert(w.Faction, b, SquadCommandResult.NotEnoughMinerals);
+                FinishRepairAndResume(w);
+                return;
+            }
+            if (b.Building.CostMetals > 0 && p.Metals <= 0)
+            {
+                EmitRepairOutOfResourceAlert(w.Faction, b, SquadCommandResult.NotEnoughMetals);
+                FinishRepairAndResume(w);
+                return;
+            }
 
             _repairMinAccumByEntity.TryGetValue(b.Id, out float minAcc);
             _repairMetAccumByEntity.TryGetValue(b.Id, out float metAcc);
@@ -1525,7 +1788,17 @@ namespace PlanetDiscover.Core.SquadBattle
                 b.Hp = b.MaxHp;
                 _repairMinAccumByEntity.Remove(b.Id);
                 _repairMetAccumByEntity.Remove(b.Id);
+                _lastRepairNoResAlertTime.Remove(b.Id);
                 FinishRepairAndResume(w);
+            }
+        }
+
+        private void EmitRepairOutOfResourceAlert(SquadFaction faction, SquadEntity building, SquadCommandResult reason)
+        {
+            if (!_lastRepairNoResAlertTime.TryGetValue(building.Id, out float lastAt) || Time - lastAt >= 5f)
+            {
+                _lastRepairNoResAlertTime[building.Id] = Time;
+                Alert(faction, SquadCommandResultText.Pt(reason), building.Pos);
             }
         }
 
@@ -1536,6 +1809,7 @@ namespace PlanetDiscover.Core.SquadBattle
             _detectorCacheDirty = true;
             _repairMinAccumByEntity.Remove(b.Id);
             _repairMetAccumByEntity.Remove(b.Id);
+            _lastRepairNoResAlertTime.Remove(b.Id);
             RecomputeSupply();
             Emit(new SquadEvent { Type = SquadEventType.BuildingComplete, SourceId = b.Id, Point = b.Pos, Faction = b.Faction, Text = b.NamePt });
 
@@ -1582,10 +1856,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 var ally = GetAlive(h.Order.TargetId);
                 if (ally != null && ally.Faction == h.Faction && ally.IsUnitLike) target = ally;
             }
-            if (a.NeedsTarget && target == null) { CompleteOrder(h); return; }
-            if (a.NeedsTarget && (!FogEnabled || Time > 0.1f || target.IsCurrentlyCloaked) && !IsVisibleTo(h.Faction, target)) { CompleteOrder(h); return; }
-            if (a.NeedsTarget && a.Kind != SquadAbilityKind.GravityPull && !CanHitDomain(h, target)) { CompleteOrder(h); return; }
-            Vec2 at = target != null ? target.Pos : a.NeedsPoint ? h.Order.Point : h.Pos;
+            bool allowGroundBlink = a.Kind == SquadAbilityKind.BlinkStrike && h.Order.TargetId == 0;
+            if (a.NeedsTarget && !allowGroundBlink && target == null) { CompleteOrder(h); return; }
+            if (a.NeedsTarget && !allowGroundBlink && (!FogEnabled || Time > 0.1f || target.IsCurrentlyCloaked) && !IsVisibleTo(h.Faction, target)) { CompleteOrder(h); return; }
+            if (a.NeedsTarget && !allowGroundBlink && a.Kind != SquadAbilityKind.GravityPull && !CanHitDomain(h, target)) { CompleteOrder(h); return; }
+            Vec2 at = target != null ? target.Pos : (a.NeedsPoint || allowGroundBlink) ? h.Order.Point : h.Pos;
             float range = a.Range + (target != null ? target.Radius : 0f);
             if (a.NeedsTarget || a.NeedsPoint || target != null)
             {
@@ -1622,6 +1897,9 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             c.HealTimer -= dt;
             if (c.HealTimer > 0f || c.Mana < c.Unit.HealManaCost) return;
+            if (c.Order.Type == SquadOrderType.Move || c.Order.Type == SquadOrderType.Attack
+                || c.Order.Type == SquadOrderType.Cast || c.Order.Type == SquadOrderType.Hold)
+                return;
             SquadEntity best = null; float worst = 1f;
             foreach (var e in Entities)
             {
@@ -1748,13 +2026,16 @@ namespace PlanetDiscover.Core.SquadBattle
                             }
                         }
                         // Em Terra Nova sem base inicial do jogador, ou antes da conclusao da cidadela primaria,
-                        // perder uma fundacao ou construir silo/quartel nao pode causar derrota instantanea.
+                        // perder uma fundacao ou construir silo/quartel nao pode causar derrota instantanea,
+                        // mas perder todas as construcoes, herois e trabalhadores encerra a partida sem soft-lock.
                         if (!aliveKeyBuilding && fac == HumanFaction && !_everCompletedPrimaryCitadel[f])
                         {
-                            if (IsTerraNovaMode) continue;
                             foreach (var e in Entities)
                             {
-                                if (e.Faction == fac && e.Alive && (e.IsHero || (e.IsBuilding && !e.UnderConstruction)))
+                                if (e.Faction != fac || !e.Alive) continue;
+                                if (IsTerraNovaMode
+                                    ? (e.IsHero || e.IsWorker || e.IsBuilding)
+                                    : (e.IsHero || (e.IsBuilding && !e.UnderConstruction)))
                                 {
                                     aliveKeyBuilding = true;
                                     break;
@@ -1778,27 +2059,48 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 IsOver = true;
                 bool isDraw = expDead && voidDead;
+                IsDraw = isDraw;
                 Winner = isDraw ? SquadFaction.Neutral : expDead ? SquadFaction.Void : SquadFaction.Expedition;
                 Emit(new SquadEvent
                 {
-                    Type = Winner == HumanFaction ? SquadEventType.Victory : SquadEventType.Defeat,
+                    Type = isDraw ? SquadEventType.Draw : (Winner == HumanFaction ? SquadEventType.Victory : SquadEventType.Defeat),
                     Faction = Winner,
                     Text = isDraw ? "draw" : null
                 });
             }
         }
 
-        /// <summary>Recompensa da vitória para a economia real da base (ResourceMineSystem).</summary>
+        /// <summary>Recompensa da partida (compatibilidade): delega para a fórmula única oficial de <see cref="BuildMatchReport"/>.</summary>
         public void ComputeRewards(SquadFaction f, out int metals, out int minerals, out int organic)
         {
-            var p = Player(f);
-            bool won = Winner == f;
-            minerals = (won ? 120 : 30) + p.MineralsGathered / 20 + p.Kills * 2;
-            metals = (won ? 80 : 20) + p.MetalsGathered / 10 + p.Kills;
-            organic = (won ? 40 + Camps.FindAll(c => c.Cleared).Count * 15 : 10) + p.OrganicGathered / 15;
+            var report = BuildMatchReport(f);
+            metals = report.RewardMetals;
+            minerals = report.RewardMinerals;
+            organic = report.RewardOrganic;
         }
 
         // ── Relés Táticos Neutros (captura por proximidade) ─────────────
+
+        private void EmitRelayCaptureProgress(SquadControlRelay relay, float prev, float next)
+        {
+            if (Math.Abs(next - prev) < 0.0001f) return;
+            int prevBucket = (int)Math.Floor(prev * 4f);
+            int nextBucket = (int)Math.Floor(next * 4f);
+            bool crossedMilestone = prevBucket != nextBucket || prev <= 0.0001f;
+            if (!crossedMilestone && _lastRelayProgressEmitTime.TryGetValue(relay.Id, out float lastAt) && Time - lastAt < 0.5f)
+                return;
+            _lastRelayProgressEmitTime[relay.Id] = Time;
+            EmitTactical(new SquadTacticalEvent
+            {
+                Type = SquadTacticalEventType.RelayCaptureProgress,
+                Faction = relay.CapturingFaction,
+                Point = relay.Pos,
+                Radius = relay.CaptureRadius,
+                Amount = (int)Math.Round(next * 100f),
+                RelayId = relay.Id,
+                Text = "relay_capture_progress"
+            });
+        }
 
         private void TickRelays(float dt)
         {
@@ -1816,8 +2118,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     var e = Entities[i];
                     if (!e.Alive || !e.IsUnitLike || e.IsWorker || e.Faction == SquadFaction.Neutral) continue;
-                    // Naves orbitais (camada Cosmic) nao capturam relés de superfície.
-                    if (e.EffectiveAltitudeLayer == SquadAltitudeLayer.Cosmic) continue;
+                    // Apenas unidades terrestres capturam relés de superfície (Air e Cosmic bloqueados).
+                    if (e.EffectiveAltitudeLayer != SquadAltitudeLayer.Ground) continue;
                     if (Vec2.SqrDistance(e.Pos, relay.Pos) > rSq) continue;
                     if (e.Faction == SquadFaction.Expedition) expCount++;
                     else if (e.Faction == SquadFaction.Void) voidCount++;
@@ -1830,19 +2132,52 @@ namespace PlanetDiscover.Core.SquadBattle
                     : voidCount > 0 ? SquadFaction.Void
                     : SquadFaction.Neutral;
 
-                if (presenter == SquadFaction.Neutral) continue;
+                if (presenter == SquadFaction.Neutral)
+                {
+                    if (relay.Owner == SquadFaction.Neutral)
+                    {
+                        if (relay.CaptureProgress01 > 0f)
+                        {
+                            float prev = relay.CaptureProgress01;
+                            relay.CaptureProgress01 = Math.Max(0f, relay.CaptureProgress01 - RelayCaptureRatePerSecond * 0.25f * dt);
+                            if (relay.CaptureProgress01 <= 0.0001f)
+                            {
+                                relay.CaptureProgress01 = 0f;
+                                relay.CapturingFaction = SquadFaction.Neutral;
+                                _lastRelayProgressEmitTime.Remove(relay.Id);
+                            }
+                            else
+                            {
+                                EmitRelayCaptureProgress(relay, prev, relay.CaptureProgress01);
+                            }
+                        }
+                    }
+                    else if (relay.CaptureProgress01 < 1f)
+                    {
+                        float prev = relay.CaptureProgress01;
+                        relay.CapturingFaction = relay.Owner;
+                        relay.CaptureProgress01 = Math.Min(1f, relay.CaptureProgress01 + RelayCaptureRatePerSecond * 0.20f * dt);
+                        EmitRelayCaptureProgress(relay, prev, relay.CaptureProgress01);
+                    }
+                    continue;
+                }
 
                 if (relay.Owner == presenter)
                 {
                     relay.CapturingFaction = presenter;
                     if (relay.CaptureProgress01 < 1f)
+                    {
+                        float prev = relay.CaptureProgress01;
                         relay.CaptureProgress01 = Math.Min(1f, relay.CaptureProgress01 + RelayCaptureRatePerSecond * dt);
+                        EmitRelayCaptureProgress(relay, prev, relay.CaptureProgress01);
+                    }
                     continue;
                 }
 
                 if (relay.Owner != SquadFaction.Neutral)
                 {
                     // Primeiro neutraliza o controle inimigo até 0%
+                    float prev = relay.CaptureProgress01;
                     relay.CapturingFaction = presenter;
                     relay.CaptureProgress01 = Math.Max(0f, relay.CaptureProgress01 - RelayCaptureRatePerSecond * 1.25f * dt);
                     if (relay.CaptureProgress01 <= 0.0001f)
@@ -1850,6 +2185,7 @@ namespace PlanetDiscover.Core.SquadBattle
                         var oldOwner = relay.Owner;
                         relay.Owner = SquadFaction.Neutral;
                         relay.CaptureProgress01 = 0f;
+                        _lastRelayProgressEmitTime.Remove(relay.Id);
                         EmitTactical(new SquadTacticalEvent
                         {
                             Type = SquadTacticalEventType.RelayNeutralized,
@@ -1861,17 +2197,27 @@ namespace PlanetDiscover.Core.SquadBattle
                         });
                         Alert(oldOwner, relay.NamePt + " foi neutralizado!", relay.Pos);
                     }
+                    else
+                    {
+                        EmitRelayCaptureProgress(relay, prev, relay.CaptureProgress01);
+                    }
                     continue;
                 }
 
                 // Relé neutro: progride captura 0..1 para o controlador presente
                 if (relay.CapturingFaction != presenter)
                 {
+                    float prev = relay.CaptureProgress01;
                     relay.CaptureProgress01 = Math.Max(0f, relay.CaptureProgress01 - RelayCaptureRatePerSecond * 1.4f * dt);
                     if (relay.CaptureProgress01 <= 0.0001f)
                     {
                         relay.CaptureProgress01 = 0f;
                         relay.CapturingFaction = presenter;
+                        _lastRelayProgressEmitTime.Remove(relay.Id);
+                    }
+                    else
+                    {
+                        EmitRelayCaptureProgress(relay, prev, relay.CaptureProgress01);
                     }
                 }
                 else
@@ -1885,6 +2231,8 @@ namespace PlanetDiscover.Core.SquadBattle
                         RelaysCapturedCount[(int)presenter]++;
                         if (presenter == SquadFaction.Expedition) relay.EverCapturedByExpedition = true;
                         else if (presenter == SquadFaction.Void) relay.EverCapturedByVoid = true;
+                        _lastRelayProgressEmitTime.Remove(relay.Id);
+                        ResyncOrbitalCooldownForRelays(presenter);
 
                         EmitTactical(new SquadTacticalEvent
                         {
@@ -1896,6 +2244,10 @@ namespace PlanetDiscover.Core.SquadBattle
                             Text = "relay_captured"
                         });
                         Alert(presenter, relay.NamePt + " capturado! Bônus tático ativo.", relay.Pos);
+                    }
+                    else
+                    {
+                        EmitRelayCaptureProgress(relay, prev, relay.CaptureProgress01);
                     }
                 }
             }
@@ -1911,6 +2263,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 float bonusMult = GetPassiveIncomeBonusMultiplier(fac) * Players[f].IncomeMultiplier * upkeep;
                 _relayMineralsAccum[f] += owned * 4.0f * bonusMult * dt;
                 _relayMetalsAccum[f] += owned * 1.5f * bonusMult * dt;
+                _relayOrganicAccum[f] += owned * 1.5f * bonusMult * dt;
 
                 if (_relayMineralsAccum[f] >= 1f)
                 {
@@ -1925,6 +2278,13 @@ namespace PlanetDiscover.Core.SquadBattle
                     _relayMetalsAccum[f] -= addMet;
                     Players[f].Metals += addMet;
                     Players[f].MetalsGathered += addMet;
+                }
+                if (_relayOrganicAccum[f] >= 1f)
+                {
+                    int addOrg = (int)Math.Floor(_relayOrganicAccum[f]);
+                    _relayOrganicAccum[f] -= addOrg;
+                    Players[f].Organic += addOrg;
+                    Players[f].OrganicGathered += addOrg;
                 }
             }
         }
@@ -1987,81 +2347,113 @@ namespace PlanetDiscover.Core.SquadBattle
 
                 float falloff = dist <= strike.Radius * 0.45f ? 1.0f : 0.72f;
                 float typeScale = e.IsBuilding ? 0.65f : (e.IsHero ? 0.85f : 1.0f);
-                int dmg = Math.Max(1, (int)Math.Round(strike.Damage * falloff * typeScale));
-                ApplyEnvironmentalOrOrbitalDamage(strike.Faction, e, dmg);
-            }
-        }
-
-        private void ApplyEnvironmentalOrOrbitalDamage(SquadFaction casterFaction, SquadEntity target, int dmg)
-        {
-            if (IsOver || target == null || !target.Alive || target.IsResource) return;
-            if (target.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) return;
-            bool wasAlive = target.Alive;
-            DealDamage(null, target, dmg);
-
-            if (casterFaction != SquadFaction.Neutral && target.Faction != SquadFaction.Neutral
-                && AreEnemies(casterFaction, target.Faction)
-                && Time - _lastUnderAttackAlert[(int)target.Faction] > 10f)
-            {
-                _lastUnderAttackAlert[(int)target.Faction] = Time;
-                string alertText = (target.IsBuilding || target.IsWorker)
-                    ? "Nossa base está sob ataque orbital!"
-                    : "Suas tropas estão sob ataque orbital!";
-                Emit(new SquadEvent { Type = SquadEventType.UnderAttack, TargetId = target.Id, Point = target.Pos, Faction = target.Faction, Text = alertText });
-                if (target.Faction == HumanFaction)
-                    PushUnderAttackAlert(target.Pos, alertText);
-            }
-
-            // Atribui abate/XP/estatísticas à facção que chamou o Ataque Orbital
-            if (wasAlive && !target.Alive && casterFaction != SquadFaction.Neutral)
-            {
-                var kp = Player(casterFaction);
-                kp.Kills++;
-                if (target.IsCreep) CreepsKilled[(int)casterFaction]++;
-                if (target.IsHero && AreEnemies(casterFaction, target.Faction)) GeneralsDefeated[(int)casterFaction]++;
-                int bounty = target.Unit != null ? target.Unit.BountyMinerals : 0;
-                if (!target.IsSummoned && bounty > 0 && (target.Faction == SquadFaction.Neutral || IsPlanetaryConquestMode)) kp.Minerals += bounty;
-                if (!target.IsSummoned && !IsOver) GrantKillXp(casterFaction, target);
+                int rawDmg = Math.Max(1, (int)Math.Round(strike.Damage * falloff * typeScale));
+                float resist = e.Unit != null ? e.Unit.SpellResistanceFactor : 1f;
+                int dmg = SquadCombatRules.ResolveSpellDamage(rawDmg, resist, e.IsMagicImmune);
+                if (dmg > 0)
+                    DealDamageCore(null, strike.Faction, e, dmg, orbitalAlert: true);
             }
         }
 
         // ── Perigo Ambiental de Bioma ───────────────────────────────────
 
+        internal void ClearActiveHazardTelegraphs()
+        {
+            ActiveBiomeHazardTelegraphs.Clear();
+            BiomeHazardTelegraphActive = false;
+            BiomeHazardTelegraphRemaining = 0f;
+            _syncedLegacyHazardActive = false;
+        }
+
+        internal void SyncLegacyBiomeHazardTelegraph()
+        {
+            if (ActiveBiomeHazardTelegraphs.Count > 0)
+            {
+                var first = ActiveBiomeHazardTelegraphs[0];
+                BiomeHazardTelegraphActive = true;
+                BiomeHazardTelegraphPos = first.Pos;
+                BiomeHazardTelegraphRemaining = first.Remaining;
+                BiomeHazardTelegraphTotal = first.Total;
+                _syncedLegacyHazardActive = true;
+            }
+            else
+            {
+                BiomeHazardTelegraphActive = false;
+                BiomeHazardTelegraphRemaining = 0f;
+                _syncedLegacyHazardActive = false;
+            }
+        }
+
         private void TickBiomeHazard(float dt)
         {
             if (IsOver || ActiveHazardKind == SquadBiomeHazardKind.None || ActiveHazardIntervalSeconds <= 0f) return;
 
-            if (BiomeHazardTelegraphActive)
+            // Compatibilidade com reset/injeção direta nos campos legados de telégrafo único.
+            if (_syncedLegacyHazardActive && !BiomeHazardTelegraphActive && ActiveBiomeHazardTelegraphs.Count > 0)
             {
-                BiomeHazardTelegraphRemaining -= dt;
-                if (BiomeHazardTelegraphRemaining <= 0f)
+                ActiveBiomeHazardTelegraphs.Clear();
+                _syncedLegacyHazardActive = false;
+            }
+            else if (!_syncedLegacyHazardActive && BiomeHazardTelegraphActive && ActiveBiomeHazardTelegraphs.Count == 0)
+            {
+                float total = BiomeHazardTelegraphTotal > 0.01f ? BiomeHazardTelegraphTotal : 2.0f;
+                ActiveBiomeHazardTelegraphs.Add(new SquadBiomeHazardTelegraph
                 {
-                    BiomeHazardTelegraphActive = false;
-                    ExecuteBiomeHazardStrike();
-                    BiomeHazardTimer = ActiveHazardIntervalSeconds;
+                    Kind = ActiveHazardKind,
+                    Pos = BiomeHazardTelegraphPos,
+                    Radius = ActiveHazardRadius,
+                    Damage = ActiveHazardDamage,
+                    Total = total,
+                    Remaining = BiomeHazardTelegraphRemaining > 0f ? BiomeHazardTelegraphRemaining : total
+                });
+            }
+
+            for (int i = ActiveBiomeHazardTelegraphs.Count - 1; i >= 0; i--)
+            {
+                if (IsOver) break;
+                var h = ActiveBiomeHazardTelegraphs[i];
+                h.Remaining -= dt;
+                if (h.Remaining <= 0f)
+                {
+                    ActiveBiomeHazardTelegraphs.RemoveAt(i);
+                    ExecuteBiomeHazardStrike(h);
                 }
+            }
+
+            if (IsOver)
+            {
+                SyncLegacyBiomeHazardTelegraph();
                 return;
             }
 
             BiomeHazardTimer -= dt;
             if (BiomeHazardTimer <= 0f)
             {
-                BiomeHazardTelegraphPos = PickBiomeHazardTargetPos();
-                BiomeHazardTelegraphTotal = 2.0f;
-                BiomeHazardTelegraphRemaining = BiomeHazardTelegraphTotal;
-                BiomeHazardTelegraphActive = true;
+                var hazard = new SquadBiomeHazardTelegraph
+                {
+                    Kind = ActiveHazardKind,
+                    Pos = PickBiomeHazardTargetPos(),
+                    Radius = ActiveHazardRadius,
+                    Damage = ActiveHazardDamage,
+                    Total = 2.0f,
+                    Remaining = 2.0f
+                };
+                ActiveBiomeHazardTelegraphs.Add(hazard);
+                BiomeHazardTimer = ActiveHazardIntervalSeconds;
 
                 EmitTactical(new SquadTacticalEvent
                 {
                     Type = SquadTacticalEventType.BiomeHazardTelegraph,
                     Faction = SquadFaction.Neutral,
-                    Point = BiomeHazardTelegraphPos,
-                    Radius = ActiveHazardRadius,
-                    Amount = ActiveHazardDamage,
-                    HazardKind = ActiveHazardKind,
+                    Point = hazard.Pos,
+                    Radius = hazard.Radius,
+                    Amount = hazard.Damage,
+                    HazardKind = hazard.Kind,
                     Text = "biome_hazard_telegraph"
                 });
             }
+
+            SyncLegacyBiomeHazardTelegraph();
         }
 
         private Vec2 PickBiomeHazardTargetPos()
@@ -2083,7 +2475,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (avoidCamps && IsNearAliveNeutralCamp(candidate, 8f)) continue;
                 return candidate;
             }
-            return Grid.NearestWalkable(new Vec2(minSafe, minSafe), 20);
+            return Grid.NearestWalkable(new Vec2(ws * 0.5f, ws * 0.5f), 20);
         }
 
         private bool IsNearAliveNeutralCamp(Vec2 p, float minDist)
@@ -2098,61 +2490,124 @@ namespace PlanetDiscover.Core.SquadBattle
             return false;
         }
 
-        private void ExecuteBiomeHazardStrike()
+        private void EmitBiomeHazardUnderAttackAlert(SquadEntity e, SquadBiomeHazardKind kind)
         {
+            if (e == null || e.Faction == SquadFaction.Neutral) return;
+            if (Time - _lastUnderAttackAlert[(int)e.Faction] <= 10f) return;
+            _lastUnderAttackAlert[(int)e.Faction] = Time;
+            string alertText = kind == SquadBiomeHazardKind.CryoStorm
+                ? "Suas tropas foram atingidas por tempestade criogênica!"
+                : "Suas tropas estão sob perigo ambiental!";
+            Emit(new SquadEvent { Type = SquadEventType.UnderAttack, TargetId = e.Id, Point = e.Pos, Faction = e.Faction, Text = alertText });
+            if (e.Faction == HumanFaction)
+                PushUnderAttackAlert(e.Pos, alertText);
+        }
+
+        private void ExecuteBiomeHazardStrike(SquadBiomeHazardTelegraph hazard)
+        {
+            if (hazard == null) return;
             EmitTactical(new SquadTacticalEvent
             {
                 Type = SquadTacticalEventType.BiomeHazardStrike,
                 Faction = SquadFaction.Neutral,
-                Point = BiomeHazardTelegraphPos,
-                Radius = ActiveHazardRadius,
-                Amount = ActiveHazardDamage,
-                HazardKind = ActiveHazardKind,
+                Point = hazard.Pos,
+                Radius = hazard.Radius,
+                Amount = hazard.Damage,
+                HazardKind = hazard.Kind,
                 Text = "biome_hazard_strike"
             });
 
             var targets = Snapshot();
             for (int i = 0; i < targets.Count; i++)
             {
+                if (IsOver) break;
                 var e = targets[i];
                 if (!e.Alive || !e.IsUnitLike) continue;
                 if (e.Faction == SquadFaction.Neutral) continue;
                 if (e.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) continue;
-                if (Vec2.Distance(e.Pos, BiomeHazardTelegraphPos) > ActiveHazardRadius + e.Radius) continue;
+                if (Vec2.Distance(e.Pos, hazard.Pos) > hazard.Radius + e.Radius) continue;
 
+                var layer = e.EffectiveAltitudeLayer;
                 float resist = e.Unit != null ? e.Unit.SpellResistanceFactor : 1f;
-                int baseRaw = Math.Max(1, ActiveHazardDamage);
-                switch (ActiveHazardKind)
+                int baseRaw = Math.Max(1, hazard.Damage);
+                bool ccBlocked = e.IsMagicImmune || IsCCBlockedByInvuln(e);
+                switch (hazard.Kind)
                 {
                     case SquadBiomeHazardKind.MagmaPulse:
                     {
+                        if (layer == SquadAltitudeLayer.Air || layer == SquadAltitudeLayer.Cosmic) continue;
                         int dmg = SquadCombatRules.ResolveDamageWithTags(baseRaw, SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0) DealDamage(null, e, dmg);
+                        if (dmg > 0)
+                        {
+                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                            DealDamage(null, e, dmg);
+                        }
                         break;
                     }
                     case SquadBiomeHazardKind.IonicTide:
                     {
                         int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.70f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0) DealDamage(null, e, dmg);
-                        if (e.Alive && !e.IsMagicImmune) e.StunTimer = Math.Max(e.StunTimer, 1.2f);
+                        if (dmg > 0)
+                        {
+                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                            DealDamage(null, e, dmg);
+                        }
+                        if (e.Alive && !ccBlocked) e.StunTimer = Math.Max(e.StunTimer, 1.2f);
                         break;
                     }
                     case SquadBiomeHazardKind.SporeStorm:
                     {
                         int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.80f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0) DealDamage(null, e, dmg);
-                        if (e.Alive && !e.IsMagicImmune && e.MaxMana > 0f) e.Mana = Math.Max(0f, e.Mana - 25f);
+                        if (dmg > 0)
+                        {
+                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                            DealDamage(null, e, dmg);
+                        }
+                        if (e.Alive && !ccBlocked && e.MaxMana > 0f) e.Mana = Math.Max(0f, e.Mana - 25f);
                         break;
                     }
                     case SquadBiomeHazardKind.AetherFissure:
                     {
+                        if (layer == SquadAltitudeLayer.Air || layer == SquadAltitudeLayer.Cosmic) continue;
                         int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 1.15f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
-                        if (dmg > 0) DealDamage(null, e, dmg);
-                        if (e.Alive && !e.IsMagicImmune) e.StunTimer = Math.Max(e.StunTimer, 0.9f);
+                        if (dmg > 0)
+                        {
+                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                            DealDamage(null, e, dmg);
+                        }
+                        if (e.Alive && !ccBlocked) e.StunTimer = Math.Max(e.StunTimer, 0.9f);
+                        break;
+                    }
+                    case SquadBiomeHazardKind.CryoStorm:
+                    {
+                        if (layer == SquadAltitudeLayer.Cosmic) continue;
+                        int dmg = SquadCombatRules.ResolveDamageWithTags(Math.Max(1, (int)Math.Round(baseRaw * 0.85f)), SquadAttackType.Spell, ArmorTypeOf(e), EffectiveArmor(e) * 0.5f, e.Tags, 0, SquadUnitTags.None, e.IsMagicImmune, resist);
+                        if (dmg > 0)
+                        {
+                            EmitBiomeHazardUnderAttackAlert(e, hazard.Kind);
+                            DealDamage(null, e, dmg);
+                        }
+                        if (e.Alive && !ccBlocked)
+                        {
+                            ApplyPairedDebuff(ref e.SlowTimer, ref e.SlowFactor, 3.5f, 0.35f);
+                            ApplyPairedDebuff(ref e.AttackSlowTimer, ref e.AttackSlowFactor, 3.5f, 0.20f);
+                        }
                         break;
                     }
                 }
             }
         }
+    }
+
+    /// <summary>Telégrafo ativo de um perigo ambiental de bioma (suporta múltiplos impactos simultâneos).</summary>
+    [Serializable]
+    public sealed class SquadBiomeHazardTelegraph
+    {
+        public SquadBiomeHazardKind Kind;
+        public Vec2 Pos;
+        public float Radius;
+        public int Damage;
+        public float Remaining;
+        public float Total;
     }
 }

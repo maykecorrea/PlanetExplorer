@@ -14,6 +14,17 @@ namespace PlanetDiscover.Core.SquadBattle
         public readonly int Height;
         private readonly bool[] _terrainBlocked;
         private readonly int[] _occupant; // id da construção/recurso, 0 = livre
+        private readonly byte[] _occupantCount; // quantidade de ocupantes sobre a célula (saturado em 255)
+        private readonly Dictionary<int, FootprintBounds> _entityBounds = new Dictionary<int, FootprintBounds>();
+        private Dictionary<int, List<int>> _tileOverlaps;
+
+        private struct FootprintBounds
+        {
+            public int MinX;
+            public int MinZ;
+            public int MaxX;
+            public int MaxZ;
+        }
 
         public SquadGrid(int width, int height)
         {
@@ -21,6 +32,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Height = Math.Max(4, height);
             _terrainBlocked = new bool[Width * Height];
             _occupant = new int[Width * Height];
+            _occupantCount = new byte[Width * Height];
         }
 
         public float WorldWidth => Width * TileSize;
@@ -31,13 +43,18 @@ namespace PlanetDiscover.Core.SquadBattle
         public Vec2 TileCenter(int x, int z) => new Vec2((x + 0.5f) * TileSize, (z + 0.5f) * TileSize);
         public bool IsTerrainBlocked(int x, int z) => !InBounds(x, z) || _terrainBlocked[z * Width + x];
         public int OccupantAt(int x, int z) => InBounds(x, z) ? _occupant[z * Width + x] : -1;
+        public int OccupantCountAt(int x, int z) => InBounds(x, z) ? _occupantCount[z * Width + x] : 0;
         public bool IsWalkable(int x, int z) => InBounds(x, z) && !_terrainBlocked[z * Width + x] && _occupant[z * Width + x] == 0;
-        public bool IsWalkableWorld(Vec2 p) => IsWalkable(TileX(p.X), TileZ(p.Z));
+        public bool IsWalkableWorld(Vec2 p) => IsFinite(p) && IsWalkable(TileX(p.X), TileZ(p.Z));
+
+        private static bool IsFinite(Vec2 p) =>
+            !float.IsNaN(p.X) && !float.IsInfinity(p.X) && !float.IsNaN(p.Z) && !float.IsInfinity(p.Z);
 
         public void SetTerrainBlocked(int x, int z, bool blocked) { if (InBounds(x, z)) _terrainBlocked[z * Width + x] = blocked; }
 
         public void BlockCircle(Vec2 center, float radius)
         {
+            if (!IsFinite(center) || float.IsNaN(radius) || float.IsInfinity(radius) || radius < 0f) return;
             int r = (int)Math.Ceiling(radius / TileSize) + 1;
             int cx = TileX(center.X), cz = TileZ(center.Z);
             for (int z = cz - r; z <= cz + r; z++)
@@ -73,9 +90,10 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Resultado célula a célula (para o fantasma verde/vermelho na tela).</summary>
         public bool CanPlace(Vec2 center, int footprint, Func<int, int, bool> isTileVisibleToBuilder, List<bool> perTileOk = null)
         {
+            perTileOk?.Clear();
+            if (footprint <= 0 || !IsFinite(center)) return false;
             AnchorFor(center, footprint, out int ax, out int az);
             bool ok = true;
-            perTileOk?.Clear();
             for (int z = az; z < az + footprint; z++)
                 for (int x = ax; x < ax + footprint; x++)
                 {
@@ -88,44 +106,136 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public void Occupy(Vec2 center, int footprint, int entityId)
         {
+            if (footprint <= 0 || entityId <= 0 || !IsFinite(center)) return;
+            if (_entityBounds.ContainsKey(entityId)) Release(entityId);
+
             AnchorFor(center, footprint, out int ax, out int az);
-            for (int z = az; z < az + footprint; z++)
-                for (int x = ax; x < ax + footprint; x++)
-                    if (InBounds(x, z)) _occupant[z * Width + x] = entityId;
+            int minX = Math.Max(0, ax);
+            int minZ = Math.Max(0, az);
+            int maxX = Math.Min(Width - 1, ax + footprint - 1);
+            int maxZ = Math.Min(Height - 1, az + footprint - 1);
+            if (minX > maxX || minZ > maxZ) return;
+
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                int row = z * Width;
+                for (int x = minX; x <= maxX; x++)
+                {
+                    int idx = row + x;
+                    int existing = _occupant[idx];
+                    if (existing == 0)
+                    {
+                        _occupant[idx] = entityId;
+                        _occupantCount[idx] = 1;
+                    }
+                    else if (existing != entityId)
+                    {
+                        if (_tileOverlaps == null) _tileOverlaps = new Dictionary<int, List<int>>();
+                        if (!_tileOverlaps.TryGetValue(idx, out var overlaps))
+                        {
+                            overlaps = new List<int>(2);
+                            _tileOverlaps[idx] = overlaps;
+                        }
+                        if (!overlaps.Contains(entityId))
+                        {
+                            overlaps.Add(entityId);
+                            int total = 1 + overlaps.Count;
+                            _occupantCount[idx] = total > byte.MaxValue ? byte.MaxValue : (byte)total;
+                        }
+                    }
+                }
+            }
+
+            _entityBounds[entityId] = new FootprintBounds
+            {
+                MinX = minX,
+                MinZ = minZ,
+                MaxX = maxX,
+                MaxZ = maxZ
+            };
         }
 
         public void Release(int entityId)
         {
-            for (int i = 0; i < _occupant.Length; i++) if (_occupant[i] == entityId) _occupant[i] = 0;
+            if (entityId <= 0) return;
+            if (!_entityBounds.TryGetValue(entityId, out FootprintBounds bounds)) return;
+            _entityBounds.Remove(entityId);
+
+            for (int z = bounds.MinZ; z <= bounds.MaxZ; z++)
+            {
+                int row = z * Width;
+                for (int x = bounds.MinX; x <= bounds.MaxX; x++)
+                {
+                    int idx = row + x;
+                    if (_occupant[idx] == entityId)
+                    {
+                        if (_tileOverlaps != null && _tileOverlaps.TryGetValue(idx, out var overlaps) && overlaps.Count > 0)
+                        {
+                            int lastIdx = overlaps.Count - 1;
+                            int nextOwner = overlaps[lastIdx];
+                            overlaps.RemoveAt(lastIdx);
+                            _occupant[idx] = nextOwner;
+                            int total = 1 + overlaps.Count;
+                            _occupantCount[idx] = total > byte.MaxValue ? byte.MaxValue : (byte)total;
+                            if (overlaps.Count == 0) _tileOverlaps.Remove(idx);
+                        }
+                        else
+                        {
+                            _occupant[idx] = 0;
+                            _occupantCount[idx] = 0;
+                        }
+                    }
+                    else if (_tileOverlaps != null && _tileOverlaps.TryGetValue(idx, out var overlaps))
+                    {
+                        if (overlaps.Remove(entityId))
+                        {
+                            int total = 1 + overlaps.Count;
+                            _occupantCount[idx] = total > byte.MaxValue ? byte.MaxValue : (byte)total;
+                            if (overlaps.Count == 0) _tileOverlaps.Remove(idx);
+                        }
+                    }
+                }
+            }
         }
 
         // ── Caminho A* ─────────────────────────────────────────────────────
 
-        public bool TryNearestWalkable(Vec2 p, out Vec2 walkable, int maxRing = 12)
+        public bool TryNearestWalkable(Vec2 p, out Vec2 walkable, int maxRing = 18)
         {
+            if (!IsFinite(p))
+            {
+                walkable = new Vec2(WorldWidth * 0.5f, WorldHeight * 0.5f);
+                return false;
+            }
+            if (maxRing < 0) maxRing = 0;
             int cx = TileX(p.X), cz = TileZ(p.Z);
             if (IsWalkable(cx, cz)) { walkable = p; return true; }
             for (int r = 1; r <= maxRing; r++)
             {
                 float best = float.MaxValue; Vec2 bestP = p; bool found = false;
                 for (int z = cz - r; z <= cz + r; z++)
+                {
+                    if (z < 0 || z >= Height) continue;
                     for (int x = cx - r; x <= cx + r; x++)
                     {
+                        if (x < 0 || x >= Width) continue;
                         if (Math.Abs(x - cx) != r && Math.Abs(z - cz) != r) continue;
                         if (!IsWalkable(x, z)) continue;
                         var c = TileCenter(x, z);
                         float d = Vec2.SqrDistance(c, p);
                         if (d < best) { best = d; bestP = c; found = true; }
                     }
+                }
                 if (found) { walkable = bestP; return true; }
             }
-            walkable = p;
+            walkable = ClampToGridWorld(p);
             return false;
         }
 
-        public Vec2 NearestWalkable(Vec2 p, int maxRing = 12)
+        public Vec2 NearestWalkable(Vec2 p, int maxRing = 18)
         {
-            return TryNearestWalkable(p, out Vec2 walkable, maxRing) ? walkable : p;
+            TryNearestWalkable(p, out Vec2 walkable, maxRing);
+            return walkable;
         }
 
         /// <summary>Valida folga radial contra paredes e construções ao redor do centro.</summary>
@@ -153,14 +263,19 @@ namespace PlanetDiscover.Core.SquadBattle
                 && IsWalkable(x - 1, z)
                 && IsWalkable(x + 1, z)
                 && IsWalkable(x, z - 1)
-                && IsWalkable(x, z + 1);
+                && IsWalkable(x, z + 1)
+                && IsWalkable(x - 1, z - 1)
+                && IsWalkable(x + 1, z - 1)
+                && IsWalkable(x - 1, z + 1)
+                && IsWalkable(x + 1, z + 1);
         }
 
-        private bool HasLineOfWalk(Vec2 a, Vec2 b, bool requireClearance)
+        public bool HasLineOfWalk(Vec2 a, Vec2 b, bool requireClearance)
         {
+            if (!IsFinite(a) || !IsFinite(b)) return false;
             int x = TileX(a.X), z = TileZ(a.Z);
             int endX = TileX(b.X), endZ = TileZ(b.Z);
-            if (!IsWalkable(endX, endZ)) return false;
+            if (!IsWalkable(x, z) || !IsWalkable(endX, endZ)) return false;
             if (x == endX && z == endZ) return true;
 
             double dirX = b.X - a.X;
@@ -190,6 +305,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     if (stepX != 0 && !IsWalkable(x + stepX, z)) return false;
                     if (stepZ != 0 && !IsWalkable(x, z + stepZ)) return false;
+                    if (requireClearance)
+                    {
+                        if (stepX != 0 && (x + stepX != endX || z != endZ) && !HasTileClearance(x + stepX, z)) return false;
+                        if (stepZ != 0 && (x != endX || z + stepZ != endZ) && !HasTileClearance(x, z + stepZ)) return false;
+                    }
                     x += stepX;
                     z += stepZ;
                     tMaxX += tDeltaX;
@@ -212,6 +332,9 @@ namespace PlanetDiscover.Core.SquadBattle
             return true;
         }
 
+        private const int MaxSmoothLookahead = 48;
+        private const int MaxSmoothChecks = 512;
+
         private int[] _gScore, _came, _closedStamp, _openStamp;
         private int _stamp;
         private MinHeap _open;
@@ -221,6 +344,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             float maxX = Math.Max(0.01f, WorldWidth - 0.01f);
             float maxZ = Math.Max(0.01f, WorldHeight - 0.01f);
+            if (!IsFinite(p)) return new Vec2(WorldWidth * 0.5f, WorldHeight * 0.5f);
             float cx = p.X < 0.01f ? 0.01f : (p.X > maxX ? maxX : p.X);
             float cz = p.Z < 0.01f ? 0.01f : (p.Z > maxZ ? maxZ : p.Z);
             return new Vec2(cx, cz);
@@ -230,9 +354,10 @@ namespace PlanetDiscover.Core.SquadBattle
         public List<Vec2> FindPath(Vec2 from, Vec2 to, int maxExpanded = 12000)
             => FindPath(from, to, maxExpanded, 0f);
 
-        /// <summary>Caminho A* com dica opcional de folga para unidades grandes (faz fallback para A* padrão de 1 célula em passagens estreitas).</summary>
+        /// <summary>Caminho A* com dica opcional de folga para unidades grandes (usa fallback de 1 célula apenas se concluir a rota ou avançar sem piorar a folga em beco sem saída).</summary>
         public List<Vec2> FindPath(Vec2 from, Vec2 to, int maxExpanded, float unitRadius)
         {
+            if (!IsFinite(from) || !IsFinite(to)) return new List<Vec2>();
             Vec2 clampedTo = ClampToGridWorld(to);
             Vec2 clampedFrom = ClampToGridWorld(from);
             Vec2 goal = clampedTo;
@@ -245,28 +370,47 @@ namespace PlanetDiscover.Core.SquadBattle
             int remainingBudget = Math.Max(64, maxExpanded);
             if (unitRadius > TileSize * 0.45f)
             {
-                int wideBudget = Math.Min(Math.Max(512, remainingBudget / 4), 2500);
-                var wide = FindPathCore(start, goal, wideBudget, preferClearance: true, out bool reachedWide, out int wideUsed);
+                int wideBudget = Math.Min(remainingBudget / 4, 2500);
+                var wide = FindPathCore(start, goal, wideBudget, preferClearance: true, out bool reachedWide, out int wideUsed, out int wideBestH, out bool wideBudgetExhausted);
                 if (reachedWide && wide.Count > 0) return wide;
-                remainingBudget = Math.Max(1024, remainingBudget - wideUsed);
+
+                remainingBudget = Math.Max(0, remainingBudget - wideUsed);
+                if (remainingBudget == 0) return wide;
+
+                var narrow = FindPathCore(start, goal, remainingBudget, preferClearance: false, out bool reachedNarrow, out _, out int narrowBestH, out _);
+                if (reachedNarrow && narrow.Count > 0) return narrow;
+
+                // Se nenhuma busca atingiu o destino, preserva o progresso com folga em vez de enfiar a unidade grande em beco de 1 célula.
+                if (wide.Count > 0 && (wideBudgetExhausted || narrow.Count == 0 || wideBestH <= narrowBestH))
+                    return wide;
+                return narrow;
             }
-            return FindPathCore(start, goal, remainingBudget, preferClearance: false, out _, out _);
+            return FindPathCore(start, goal, remainingBudget, preferClearance: false, out _, out _, out _, out _);
         }
 
-        private List<Vec2> FindPathCore(Vec2 start, Vec2 goal, int maxExpanded, bool preferClearance, out bool reached, out int expanded)
+        private List<Vec2> FindPathCore(Vec2 start, Vec2 goal, int maxExpanded, bool preferClearance, out bool reached, out int expanded, out int bestH, out bool budgetExhausted)
         {
             expanded = 0;
+            reached = false;
+            budgetExhausted = false;
             var result = new List<Vec2>();
             int sx = TileX(start.X), sz = TileZ(start.Z), gx = TileX(goal.X), gz = TileZ(goal.Z);
+            int startH = Heuristic(sx, sz, gx, gz);
+            bestH = startH;
             if (!InBounds(sx, sz) || !InBounds(gx, gz) || !IsWalkable(sx, sz) || !IsWalkable(gx, gz))
+                return result;
+            if (sx == gx && sz == gz)
             {
-                reached = false;
+                reached = true;
+                bestH = 0;
+                result.Add(goal);
                 return result;
             }
             if (HasLineOfWalk(start, goal, preferClearance))
             {
-                result.Add(goal);
                 reached = true;
+                bestH = 0;
+                result.Add(goal);
                 return result;
             }
 
@@ -291,20 +435,22 @@ namespace PlanetDiscover.Core.SquadBattle
             else _open.Clear();
             var open = _open;
             _gScore[sIdx] = 0; _came[sIdx] = -1; _openStamp[sIdx] = _stamp;
-            open.Push(sIdx, Heuristic(sx, sz, gx, gz));
-            int bestIdx = sIdx, bestH = int.MaxValue;
-            expanded = 0;
-            reached = false;
+            open.Push(sIdx, startH);
+            int bestIdx = sIdx;
             while (open.Count > 0 && expanded < maxExpanded)
             {
                 int cur = open.Pop();
                 if (_closedStamp[cur] == _stamp) continue;
                 _closedStamp[cur] = _stamp;
                 expanded++;
-                if (cur == gIdx) { reached = true; break; }
+                if (cur == gIdx) { reached = true; bestH = 0; bestIdx = gIdx; break; }
                 int cx = cur % Width, cz = cur / Width;
                 int h0 = Heuristic(cx, cz, gx, gz);
-                if (h0 < bestH) { bestH = h0; bestIdx = cur; }
+                if (h0 < bestH || (h0 == bestH && cur != sIdx && _gScore[cur] < _gScore[bestIdx]))
+                {
+                    bestH = h0;
+                    bestIdx = cur;
+                }
                 for (int dz = -1; dz <= 1; dz++)
                     for (int dx = -1; dx <= 1; dx++)
                     {
@@ -326,20 +472,50 @@ namespace PlanetDiscover.Core.SquadBattle
                         open.Push(ni, g + Heuristic(nx, nz, gx, gz));
                     }
             }
+            budgetExhausted = !reached && open.Count > 0 && expanded >= maxExpanded;
+            if (!reached)
+            {
+                if (bestIdx == sIdx || bestH >= startH) return result;
+                Vec2 bestPos = TileCenter(bestIdx % Width, bestIdx / Width);
+                if (Vec2.SqrDistance(bestPos, goal) >= Vec2.SqrDistance(start, goal)) return result;
+            }
             int endIdx = reached ? gIdx : bestIdx;
-            if (_tiles == null) _tiles = new List<Vec2>();
+            if (_tiles == null) _tiles = new List<Vec2>(256);
             else _tiles.Clear();
             var tiles = _tiles;
-            for (int i = endIdx; i != -1 && i != sIdx; i = _came[i]) tiles.Add(TileCenter(i % Width, i / Width));
+            int safety = n;
+            for (int i = endIdx; i != -1 && i != sIdx && safety-- > 0; i = _came[i])
+                tiles.Add(TileCenter(i % Width, i / Width));
             tiles.Reverse();
             if (reached) { if (tiles.Count > 0) tiles[tiles.Count - 1] = goal; else tiles.Add(goal); }
-            // Suavização: pula pontos intermediários quando há linha livre.
+            if (tiles.Count == 0) return result;
+            // Suavização limitada (sem alocações extras, limite de checagens para evitar O(N^2) em labirintos longos).
+            result.Capacity = Math.Min(tiles.Count, 32);
             Vec2 anchor = start;
             int k = 0;
+            int smoothChecksLeft = MaxSmoothChecks;
             while (k < tiles.Count)
             {
                 int far = k;
-                for (int j = tiles.Count - 1; j > k; j--) if (HasLineOfWalk(anchor, tiles[j], preferClearance)) { far = j; break; }
+                int lastIdx = tiles.Count - 1;
+                if (k < lastIdx && smoothChecksLeft > 0)
+                {
+                    int windowEnd = Math.Min(lastIdx, k + MaxSmoothLookahead);
+                    smoothChecksLeft--;
+                    if (HasLineOfWalk(anchor, tiles[lastIdx], preferClearance))
+                    {
+                        far = lastIdx;
+                    }
+                    else
+                    {
+                        for (int j = windowEnd; j > k && smoothChecksLeft > 0; j--)
+                        {
+                            if (j == lastIdx) continue;
+                            smoothChecksLeft--;
+                            if (HasLineOfWalk(anchor, tiles[j], preferClearance)) { far = j; break; }
+                        }
+                    }
+                }
                 result.Add(tiles[far]);
                 anchor = tiles[far];
                 k = far + 1;
@@ -397,29 +573,45 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public SquadFog(int width, int height)
         {
-            Width = width; Height = height;
-            for (int i = 0; i < 3; i++) _state[i] = new byte[width * height];
+            Width = Math.Max(0, width);
+            Height = Math.Max(0, height);
+            for (int i = 0; i < 3; i++) _state[i] = new byte[Width * Height];
         }
 
-        public byte Get(SquadFaction f, int x, int z) => x < 0 || z < 0 || x >= Width || z >= Height ? Unexplored : _state[(int)f][z * Width + x];
+        private byte[] GetState(SquadFaction f)
+        {
+            int idx = (int)f;
+            return (uint)idx < (uint)_state.Length ? _state[idx] : null;
+        }
+
+        public byte Get(SquadFaction f, int x, int z)
+        {
+            var s = GetState(f);
+            if (s == null || x < 0 || z < 0 || x >= Width || z >= Height) return Unexplored;
+            return s[z * Width + x];
+        }
+
         public bool IsVisible(SquadFaction f, int x, int z) => Get(f, x, z) == Visible;
         public bool IsExplored(SquadFaction f, int x, int z) => Get(f, x, z) >= Explored;
-        public byte[] Raw(SquadFaction f) => _state[(int)f];
+        public byte[] Raw(SquadFaction f) => GetState(f) ?? Array.Empty<byte>();
 
         public void BeginUpdate(SquadFaction f)
         {
-            var s = _state[(int)f];
+            var s = GetState(f);
+            if (s == null) return;
             for (int i = 0; i < s.Length; i++) if (s[i] == Visible) s[i] = Explored;
         }
 
         public void Reveal(SquadFaction f, Vec2 world, float sightMeters)
         {
-            if (sightMeters < 0f) return;
-            var s = _state[(int)f];
+            if (sightMeters < 0f || float.IsNaN(sightMeters) || float.IsInfinity(sightMeters)) return;
+            if (float.IsNaN(world.X) || float.IsNaN(world.Z) || float.IsInfinity(world.X) || float.IsInfinity(world.Z)) return;
+            var s = GetState(f);
+            if (s == null) return;
             float t = SquadGrid.TileSize;
             float cx = world.X / t, cz = world.Z / t;
             int centerTileX = (int)Math.Floor(cx), centerTileZ = (int)Math.Floor(cz);
-            float rt = sightMeters / t;
+            float rt = Math.Min(sightMeters / t, Width + Height + 2f);
             int r = (int)Math.Ceiling(rt);
             float r2 = rt * rt;
             for (int z = centerTileZ - r; z <= centerTileZ + r; z++)
@@ -434,6 +626,11 @@ namespace PlanetDiscover.Core.SquadBattle
             }
         }
 
-        public void RevealAll(SquadFaction f) { var s = _state[(int)f]; for (int i = 0; i < s.Length; i++) s[i] = Visible; }
+        public void RevealAll(SquadFaction f)
+        {
+            var s = GetState(f);
+            if (s == null) return;
+            for (int i = 0; i < s.Length; i++) s[i] = Visible;
+        }
     }
 }
