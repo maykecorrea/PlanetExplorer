@@ -10,19 +10,58 @@ import {
   MARKET_DEFAULT_EXPIRY_MS,
   MARKET_EQUIP_SLOT_FILTERS,
   MARKET_MAX_ACTIVE_LISTINGS_PER_ACCOUNT,
+  MARKET_NON_ALL_CATEGORIES,
   MARKET_TAX_RATE,
+  MERCHANT_MISSION_POOL,
+  MERCHANT_RANK_THRESHOLDS,
   NPC_MARKET_SELLER_ID,
   NPC_MARKET_SELLER_NAME,
+  computeFnv1a32,
   computeMarketFee,
+  computeMerchantTier,
+  computeMerchantXp,
   createGlobalMarketHttpHandler,
   createGlobalMarketStore,
   ensureGlobalMarketSchema,
+  getUtcDayKey,
   matchesSlotFilter,
   seedStarterMarketListingsIfEmpty,
+  selectDailyMissionIds,
 } from '../global_market.mjs';
 import { createMatchApp, createPvPServerState } from '../server.mjs';
 
 const UNLIMITED_LIMITER = { hit: () => ({ allowed: true, retryAfterSec: 0 }) };
+
+const CANONICAL_INDEX_NAMES = Object.freeze([
+  'idx_market_listings_status_cat_price',
+  'idx_market_listings_browse_slot',
+  'idx_market_listings_seller_status',
+  'idx_market_listings_item_status',
+  'idx_market_sales_item_sold_at',
+  'idx_market_sales_seller_sold_at',
+  'idx_market_sales_buyer_sold_at',
+  'idx_market_mailbox_account_claimed',
+]);
+
+const LEGACY_INDEX_NAMES = Object.freeze([
+  'idx_market_listings_browse',
+  'idx_market_listings_seller',
+  'idx_market_listings_item',
+  'idx_market_sales_item',
+  'idx_market_sales_seller',
+  'idx_market_sales_buyer',
+  'idx_market_mailbox_account',
+]);
+
+function findUtcDayMsWithMission(missionId, startMs = Date.UTC(2026, 5, 1, 12, 0, 0)) {
+  for (let offsetDays = 0; offsetDays < 365; offsetDays++) {
+    const ts = startMs + offsetDays * 86_400_000;
+    if (selectDailyMissionIds(getUtcDayKey(ts)).includes(missionId)) {
+      return ts;
+    }
+  }
+  throw new Error(`mission ${missionId} not found in 365-day scan`);
+}
 
 async function startTestServer(options = {}) {
   const db = openAccountDatabase(':memory:');
@@ -108,21 +147,18 @@ test('schema creation and idempotent 26-listing starter seed with 6 sales rows',
         assert.ok(cols.has(col), `missing column ${table}.${col}`);
       }
     }
+    for (const table of ['market_merchant_progress', 'market_merchant_counted_events']) {
+      assert.ok(tables.has(table), `missing table ${table}`);
+    }
 
     const indexes = new Set(
       db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((r) => r.name),
     );
-    for (const idx of [
-      'idx_market_listings_browse',
-      'idx_market_listings_browse_slot',
-      'idx_market_listings_seller',
-      'idx_market_listings_item',
-      'idx_market_sales_item',
-      'idx_market_sales_seller',
-      'idx_market_sales_buyer',
-      'idx_market_mailbox_account',
-    ]) {
-      assert.ok(indexes.has(idx), `missing index ${idx}`);
+    for (const idx of CANONICAL_INDEX_NAMES) {
+      assert.ok(indexes.has(idx), `missing canonical index ${idx}`);
+    }
+    for (const legacyIdx of LEGACY_INDEX_NAMES) {
+      assert.ok(!indexes.has(legacyIdx), `legacy index should not exist: ${legacyIdx}`);
     }
 
     const fixedNow = 1_750_000_000_000;
@@ -481,6 +517,7 @@ test('POST /api/market/listings: auth, protected items, validation, 30-listing c
       'eq_backpack_t1',
       'eq_backpack_t2',
       'eq_backpack_t3',
+      'eq_escudo_do_destino',
       'pet_pug',
       'pet_custom_companion',
       'frag_01_materia',
@@ -492,6 +529,7 @@ test('POST /api/market/listings: auth, protected items, validation, 30-listing c
       'relic_custom_ancient',
       'crystal_01_materia',
       'crystal_07_polaridade',
+      'crystal_test_01',
       'wpn_espada_do_destino',
     ];
     for (const itemId of blockedIds) {
@@ -504,13 +542,30 @@ test('POST /api/market/listings: auth, protected items, validation, 30-listing c
       });
       assert.equal(r.status, 422, `expected 422 for ${itemId}, got ${r.status}`);
       assert.equal(r.body.code, 'item_protected', `expected item_protected for ${itemId}`);
+      if (itemId === 'eq_escudo_do_destino' || itemId === 'crystal_test_01') {
+        assert.equal(r.body.reason, 'historical', `expected historical reason for ${itemId}`);
+      }
+      if (itemId.startsWith('eq_backpack_')) {
+        assert.equal(r.body.reason, 'backpack_bound', `expected backpack_bound reason for ${itemId}`);
+      }
     }
 
-    // Fallback protection also works without gemRules.
+    // Fallback protection also works without gemRules (including eq_escudo_do_destino and crystal_ prefix).
     const fallbackDb = openAccountDatabase(':memory:');
     try {
       const fallbackStore = createGlobalMarketStore(fallbackDb, { seedStarter: false, gemRules: null });
-      for (const itemId of ['eq_backpack_t1', 'eq_backpack_t2', 'eq_backpack_t3', 'pet_test', 'frag_test', 'key_test', 'relic_test']) {
+      const fallbackCases = [
+        ['eq_backpack_t1', 'backpack_bound'],
+        ['eq_backpack_t2', 'backpack_bound'],
+        ['eq_backpack_t3', 'backpack_bound'],
+        ['eq_escudo_do_destino', 'historical'],
+        ['pet_test', 'pet'],
+        ['frag_test', 'historical'],
+        ['key_test', 'historical'],
+        ['relic_test', 'historical'],
+        ['crystal_test_01', 'historical'],
+      ];
+      for (const [itemId, expectedReason] of fallbackCases) {
         const out = fallbackStore.createListing({ id: 'acc_fallback', display_name: 'Tester' }, {
           itemId,
           category: 'other',
@@ -519,12 +574,13 @@ test('POST /api/market/listings: auth, protected items, validation, 30-listing c
         });
         assert.equal(out.status, 422, `fallback expected 422 for ${itemId}`);
         assert.equal(out.body.code, 'item_protected', `fallback expected item_protected for ${itemId}`);
+        assert.equal(out.body.reason, expectedReason, `fallback expected reason ${expectedReason} for ${itemId}`);
       }
     } finally {
       fallbackDb.close();
     }
 
-    // Invalid quantity, price, quality, and category.
+    // Invalid quantity, price, quality, category, rarityTier, and requiredLevel.
     for (const quantity of [0, -1, 1.5, 10000, 'abc', null]) {
       const r = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
         itemId: 'ore_iron',
@@ -570,12 +626,36 @@ test('POST /api/market/listings: auth, protected items, validation, 30-listing c
       assert.equal(r.body.code, 'invalid_category');
     }
 
-    // Valid listings succeed for potion, mineral, gem, and equipment.
+    for (const rarityTier of [-1, 7, 1.5, 'raro']) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+        itemId: 'ore_iron',
+        category: 'minerals',
+        quantity: 1,
+        unitPriceSob: 50,
+        rarityTier,
+      });
+      assert.equal(r.status, 400, `expected 400 for rarityTier=${String(rarityTier)}`);
+      assert.equal(r.body.code, 'invalid_payload');
+    }
+
+    for (const requiredLevel of [-1, 1000, 'abc', 12.5]) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+        itemId: 'ore_iron',
+        category: 'minerals',
+        quantity: 1,
+        unitPriceSob: 50,
+        requiredLevel,
+      });
+      assert.equal(r.status, 400, `expected 400 for requiredLevel=${String(requiredLevel)}`);
+      assert.equal(r.body.code, 'invalid_payload');
+    }
+
+    // Valid listings succeed for potion, mineral, gem, and equipment (including rarityTier/requiredLevel defaults & max bounds).
     const validItems = [
-      { itemId: 'pot_heal', itemName: 'Poção de Vida', category: 'potions', quality: 0, quantity: 5, unitPriceSob: 40 },
-      { itemId: 'ore_iron', itemName: 'Minério de Ferro', category: 'minerals', quality: 0, quantity: 10, unitPriceSob: 35 },
+      { itemId: 'pot_heal', itemName: 'Poção de Vida', category: 'potions', quality: 0, quantity: 5, unitPriceSob: 40, rarityTier: null, requiredLevel: '' },
+      { itemId: 'ore_iron', itemName: 'Minério de Ferro', category: 'minerals', quality: 0, quantity: 10, unitPriceSob: 35, rarityTier: 0, requiredLevel: 0 },
       { itemId: 'gem_rubi_t1', itemName: 'Gema Rubi T1', category: 'gems', quality: 1, quantity: 2, unitPriceSob: 150 },
-      { itemId: 'anl_t2_anel_foco_ciano', itemName: 'Anel de Foco Ciano', category: 'equipment', quality: 2, quantity: 1, unitPriceSob: 420 },
+      { itemId: 'anl_t2_anel_foco_ciano', itemName: 'Anel de Foco Ciano', category: 'equipment', quality: 2, quantity: 1, unitPriceSob: 420, rarityTier: 6, requiredLevel: 999 },
     ];
     for (const payload of validItems) {
       const r = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, payload);
@@ -583,6 +663,10 @@ test('POST /api/market/listings: auth, protected items, validation, 30-listing c
       assert.equal(r.body.listing.itemId, payload.itemId);
       assert.equal(r.body.listing.status, 'active');
       assert.equal(r.body.listing.remainingQty, payload.quantity);
+      const expectedRarity = payload.rarityTier === 6 ? 6 : 0;
+      const expectedLevel = payload.requiredLevel === 999 ? 999 : 0;
+      assert.equal(r.body.listing.rarityTier, expectedRarity);
+      assert.equal(r.body.listing.requiredLevel, expectedLevel);
     }
 
     // Fill remaining slots up to 30 active listings, then verify #31 returns 409.
@@ -1118,17 +1202,28 @@ test('additive migration from old PR #67 schema adds columns, tops up 12 equipme
     // Run migration + top-up via createGlobalMarketStore.
     const store = createGlobalMarketStore(db, { now: () => fixedNow + 1000, seedStarter: true });
 
-    // Verify all 4 columns were added cleanly on all 3 tables + browse_slot index.
+    // Verify all 4 columns were added cleanly on all 3 tables, new merchant tables exist, legacy indexes dropped, and all 8 canonical indexes created.
+    const tables = new Set(
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name),
+    );
     for (const table of ['market_listings', 'market_sales_history', 'market_mailbox']) {
       const cols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
       for (const col of ['equip_slot', 'rarity_tier', 'required_level', 'meta_json']) {
         assert.ok(cols.has(col), `migration missing column ${table}.${col}`);
       }
     }
+    for (const table of ['market_merchant_progress', 'market_merchant_counted_events']) {
+      assert.ok(tables.has(table), `migration missing table ${table}`);
+    }
     const indexes = new Set(
       db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((r) => r.name),
     );
-    assert.ok(indexes.has('idx_market_listings_browse_slot'));
+    for (const idx of CANONICAL_INDEX_NAMES) {
+      assert.ok(indexes.has(idx), `migration missing canonical index ${idx}`);
+    }
+    for (const legacyIdx of LEGACY_INDEX_NAMES) {
+      assert.ok(!indexes.has(legacyIdx), `migration failed to drop legacy index ${legacyIdx}`);
+    }
 
     // Original 14 + 12 equipment seeds + 1 legacy player row = 27 listings; 4 + 2 + 1 = 7 sales.
     assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_listings').get().cnt, 27);
@@ -1334,6 +1429,617 @@ test('equipment metadata propagates through createListing, buyListing, cancelLis
         assert.equal(r.body.listing.equipSlot, '');
       }
     }
+  } finally {
+    await srv.close();
+  }
+});
+
+test('GET /api/market/listings: hasMore, totalActive, categoryCounts, itemAvgPrices, hotDealsCount, deals filter, and featured non-own preference', async () => {
+  // 1) Empty DB contract and non-integer AVG rounding + zero featuredAvgPrice when no sales exist.
+  const emptySrv = await startTestServer({ seedStarter: false, limiter: UNLIMITED_LIMITER });
+  try {
+    const alice = await registerPlayer(emptySrv.baseUrl, 'EmptyAlice', 'ealice@planetdiscover.test');
+    const emptyRes = await reqJson(emptySrv.baseUrl, 'GET', '/api/market/listings?category=all');
+    assert.equal(emptyRes.status, 200);
+    assert.equal(emptyRes.body.total, 0);
+    assert.equal(emptyRes.body.totalActive, 0);
+    assert.equal(emptyRes.body.activeCount, 0);
+    assert.equal(emptyRes.body.hasMore, false);
+    assert.equal(emptyRes.body.hotDealsCount, 0);
+    assert.equal(emptyRes.body.featured, null);
+    assert.equal(emptyRes.body.featuredAvgPrice, 0);
+    assert.deepEqual(emptyRes.body.itemAvgPrices, []);
+    assert.equal(emptyRes.body.categoryCounts.length, 9);
+    assert.deepEqual(
+      emptyRes.body.categoryCounts.map((c) => c.category),
+      ['all', ...MARKET_NON_ALL_CATEGORIES],
+    );
+    assert.ok(emptyRes.body.categoryCounts.every((c) => c.count === 0));
+
+    const noHist = await reqJson(emptySrv.baseUrl, 'POST', '/api/market/listings', alice.token, {
+      itemId: 'ore_no_hist',
+      itemName: 'Minério Sem Histórico',
+      category: 'minerals',
+      quantity: 1,
+      unitPriceSob: 100,
+    });
+    assert.equal(noHist.status, 201);
+
+    const noHistRes = await reqJson(emptySrv.baseUrl, 'GET', '/api/market/listings');
+    assert.equal(noHistRes.status, 200);
+    assert.equal(noHistRes.body.featured.id, noHist.body.listing.id);
+    assert.equal(noHistRes.body.featuredAvgPrice, 0);
+    assert.deepEqual(noHistRes.body.itemAvgPrices, []);
+
+    const insSale = emptySrv.db.prepare(`
+      INSERT INTO market_sales_history (
+        id, listing_id, item_id, item_name, category, quality, quantity,
+        unit_price_sob, total_sob, fee_sob, seller_account_id, seller_name,
+        buyer_account_id, buyer_name, sold_at, equip_slot, rarity_tier, required_level, meta_json
+      ) VALUES (?, 'l_hist', 'ore_no_hist', 'Minério Sem Histórico', 'minerals', 0, 1, ?, ?, 0, 'npc_global_exchange', 'Consórcio Áurea', 'npc_archive_buyer', 'Mercador', ?, '', 0, 0, '{}')
+    `);
+    insSale.run('mks_round_1', 10, 10, Date.now() - 2000);
+    insSale.run('mks_round_2', 11, 11, Date.now() - 1000);
+
+    const roundedRes = await reqJson(emptySrv.baseUrl, 'GET', '/api/market/listings');
+    assert.equal(roundedRes.status, 200);
+    assert.equal(roundedRes.body.featuredAvgPrice, 11);
+    assert.deepEqual(roundedRes.body.itemAvgPrices, [
+      { itemId: 'ore_no_hist', avgPrice: 11, salesCount: 2 },
+    ]);
+  } finally {
+    await emptySrv.close();
+  }
+
+  // 2) Seeded DB global summaries, pagination hasMore, hot deals filter, and featured non-own preference.
+  let clock = Date.UTC(2026, 5, 1, 12, 0, 0);
+  const srv = await startTestServer({ now: () => clock, seedStarter: true, limiter: UNLIMITED_LIMITER });
+  try {
+    const alice = await registerPlayer(srv.baseUrl, 'ResumoAlice', 'ralice@planetdiscover.test');
+    const bob = await registerPlayer(srv.baseUrl, 'ResumoBob', 'rbob@planetdiscover.test');
+
+    const baseRes = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?category=all');
+    assert.equal(baseRes.status, 200);
+    assert.equal(baseRes.body.total, 26);
+    assert.equal(baseRes.body.totalActive, baseRes.body.activeCount);
+    assert.equal(baseRes.body.totalActive, 26);
+    assert.equal(baseRes.body.hasMore, false);
+    assert.equal(baseRes.body.hotDealsCount, 0);
+    assert.equal(baseRes.body.categoryCounts.length, 9);
+    const baseCatMap = new Map(baseRes.body.categoryCounts.map((c) => [c.category, c.count]));
+    assert.deepEqual(Object.fromEntries(baseCatMap), {
+      all: 26,
+      equipment: 12,
+      potions: 3,
+      minerals: 6,
+      gems: 3,
+      food: 1,
+      materials: 0,
+      blueprints: 1,
+      other: 0,
+    });
+    assert.deepEqual(baseRes.body.itemAvgPrices, [
+      { itemId: 'eq_t2_hv_colosso', avgPrice: 840, salesCount: 1 },
+      { itemId: 'gem_rubi_t1', avgPrice: 132, salesCount: 1 },
+      { itemId: 'ore_crystal', avgPrice: 98, salesCount: 1 },
+      { itemId: 'ore_iron', avgPrice: 34, salesCount: 1 },
+      { itemId: 'pot_heal', avgPrice: 36, salesCount: 1 },
+      { itemId: 'w1m_t2_sabre_foton', avgPrice: 675, salesCount: 1 },
+    ]);
+
+    // Alice adds 4 listings -> 30 total active, exactly 3 hot deals (<= 80% of rounded sales avg).
+    clock += 1000;
+    const ironHot = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', alice.token, {
+      itemId: 'ore_iron',
+      itemName: 'Minério de Ferro Oferta',
+      category: 'minerals',
+      quantity: 1,
+      unitPriceSob: 27, // 27 * 100 = 2700 <= 34 * 80 = 2720 (hot deal)
+    });
+    assert.equal(ironHot.status, 201);
+
+    clock += 1000;
+    const ironWarm = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', alice.token, {
+      itemId: 'ore_iron',
+      itemName: 'Minério de Ferro Quase',
+      category: 'minerals',
+      quantity: 1,
+      unitPriceSob: 28, // 28 * 100 = 2800 > 2720 (not hot deal)
+    });
+    assert.equal(ironWarm.status, 201);
+
+    clock += 1000;
+    const potHot = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', alice.token, {
+      itemId: 'pot_heal',
+      itemName: 'Poção de Vida Promoção',
+      category: 'potions',
+      quantity: 1,
+      unitPriceSob: 28, // 28 * 100 = 2800 <= 36 * 80 = 2880 (hot deal)
+    });
+    assert.equal(potHot.status, 201);
+
+    clock += 1000;
+    const aliceArmor = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', alice.token, {
+      itemId: 'eq_t2_hv_colosso',
+      itemName: 'Couraça Colosso Oferta',
+      category: 'equipment',
+      equipSlot: 'Armor',
+      rarityTier: 4,
+      requiredLevel: 15,
+      quality: 3,
+      quantity: 1,
+      unitPriceSob: 500, // 500 * 100 <= 840 * 80 (hot deal + top featured score)
+    });
+    assert.equal(aliceArmor.status, 201);
+
+    // Pagination hasMore boundary checks.
+    const page1 = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?limit=10&offset=0');
+    const pageLast = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?limit=10&offset=20');
+    const pageBeyond = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?limit=10&offset=50');
+    assert.equal(page1.body.listings.length, 10);
+    assert.equal(page1.body.total, 30);
+    assert.equal(page1.body.totalActive, 30);
+    assert.equal(page1.body.activeCount, 30);
+    assert.equal(page1.body.hasMore, true);
+    assert.equal(pageLast.body.listings.length, 10);
+    assert.equal(pageLast.body.hasMore, false);
+    assert.equal(pageBeyond.body.listings.length, 0);
+    assert.equal(pageBeyond.body.hasMore, false);
+
+    // Filtered query still returns global totalActive, categoryCounts, hotDealsCount, featured & featured's itemAvgPrices entry.
+    const foodOnly = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?category=food&limit=1');
+    assert.equal(foodOnly.status, 200);
+    assert.equal(foodOnly.body.total, 1);
+    assert.equal(foodOnly.body.totalActive, 30);
+    assert.equal(foodOnly.body.hotDealsCount, 3);
+    assert.equal(foodOnly.body.featured.id, aliceArmor.body.listing.id);
+    assert.equal(foodOnly.body.featuredAvgPrice, 840);
+    assert.ok(foodOnly.body.itemAvgPrices.some((p) => p.itemId === 'eq_t2_hv_colosso' && p.avgPrice === 840 && p.salesCount === 1));
+
+    // Hot deal global filters: deals=hot, hotDealsOnly=true, hotDealsOnly=1.
+    const expectedHotIds = new Set([
+      ironHot.body.listing.id,
+      potHot.body.listing.id,
+      aliceArmor.body.listing.id,
+    ]);
+    for (const qs of ['deals=hot', 'hotDealsOnly=true', 'hotDealsOnly=1']) {
+      const r = await reqJson(srv.baseUrl, 'GET', `/api/market/listings?${qs}`);
+      assert.equal(r.status, 200, `${qs} status`);
+      assert.equal(r.body.total, 3, `${qs} total`);
+      assert.equal(r.body.totalActive, 30, `${qs} totalActive stays global`);
+      assert.equal(r.body.activeCount, 30, `${qs} activeCount stays global`);
+      assert.equal(r.body.hotDealsCount, 3, `${qs} hotDealsCount`);
+      assert.deepEqual(new Set(r.body.listings.map((l) => l.id)), expectedHotIds, `${qs} ids`);
+      const catMap = new Map(r.body.categoryCounts.map((c) => [c.category, c.count]));
+      assert.equal(catMap.get('all'), 30);
+      assert.equal(catMap.get('equipment'), 13);
+      assert.equal(catMap.get('minerals'), 8);
+      assert.equal(catMap.get('potions'), 4);
+    }
+
+    for (const qs of ['hotDealsOnly=false', 'hotDealsOnly=0']) {
+      const r = await reqJson(srv.baseUrl, 'GET', `/api/market/listings?${qs}`);
+      assert.equal(r.status, 200);
+      assert.equal(r.body.total, 30, `${qs} should not filter`);
+    }
+
+    // Featured prefers non-own listing when authenticated, and stays public with missing/invalid Bearer.
+    const unauth = await reqJson(srv.baseUrl, 'GET', '/api/market/listings');
+    assert.equal(unauth.status, 200);
+    assert.equal(unauth.body.featured.id, aliceArmor.body.listing.id);
+    assert.equal(unauth.body.featuredAvgPrice, 840);
+
+    const invalidBearer = await reqJson(srv.baseUrl, 'GET', '/api/market/listings', 'invalid_token_1234567890123456');
+    assert.equal(invalidBearer.status, 200);
+    assert.equal(invalidBearer.body.featured.id, aliceArmor.body.listing.id);
+    assert.equal(invalidBearer.body.featuredAvgPrice, 840);
+
+    const asBob = await reqJson(srv.baseUrl, 'GET', '/api/market/listings', bob.token);
+    assert.equal(asBob.status, 200);
+    assert.equal(asBob.body.featured.id, aliceArmor.body.listing.id);
+    assert.equal(asBob.body.featuredAvgPrice, 840);
+
+    const asAlice = await reqJson(srv.baseUrl, 'GET', '/api/market/listings', alice.token);
+    assert.equal(asAlice.status, 200);
+    assert.ok(asAlice.body.featured);
+    assert.notEqual(asAlice.body.featured.sellerAccountId, alice.accountId);
+    assert.equal(asAlice.body.featured.sellerAccountId, NPC_MARKET_SELLER_ID);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('merchant gamification helpers match exact parity (FNV-1a, UTC day key, daily selection, XP/volume cap, tier thresholds)', () => {
+  assert.deepEqual(MERCHANT_RANK_THRESHOLDS, {
+    bronze: 0,
+    silver: 150,
+    gold: 450,
+    platinum: 1050,
+    sovereign: 2200,
+  });
+  assert.deepEqual(
+    MERCHANT_MISSION_POOL.map((m) => m.id),
+    ['list_2', 'buy_1', 'buy_deal', 'sell_1', 'equip_trade', 'volume_500', 'list_3', 'trade_2'],
+  );
+
+  assert.equal(computeFnv1a32(''), 2166136261);
+  assert.equal(computeFnv1a32('a'), 0xe40c292c);
+  assert.equal(computeFnv1a32('foobar'), 0xbf9cf968);
+
+  assert.equal(getUtcDayKey(Date.UTC(2026, 0, 1, 0, 0, 0)), '2026-01-01');
+  assert.equal(getUtcDayKey(Date.UTC(2026, 11, 31, 23, 59, 59, 999)), '2026-12-31');
+
+  const dayIds1 = selectDailyMissionIds('2026-06-01');
+  const dayIds2 = selectDailyMissionIds('2026-06-01');
+  assert.deepEqual(dayIds1, dayIds2);
+  assert.equal(dayIds1.length, 3);
+  assert.equal(new Set(dayIds1).size, 3);
+  const poolSet = new Set(MERCHANT_MISSION_POOL.map((m) => m.id));
+  assert.ok(dayIds1.every((id) => poolSet.has(id)));
+
+  // Volume XP requires trades > 0 and caps at trades * 60.
+  assert.equal(computeMerchantXp({ totalVolumeSob: 5000 }), 0);
+  assert.equal(computeMerchantXp({ totalPurchases: 1, totalVolumeSob: 10000 }), 100); // 40 + cap(60)
+  assert.equal(
+    computeMerchantXp({
+      totalListingsCreated: 2,
+      totalPurchases: 1,
+      totalSales: 1,
+      totalDealsSniped: 1,
+      totalVolumeSob: 500,
+      bonusMissionXp: 45,
+    }),
+    205, // 30 + 40 + 55 + 25 + 10 + 45
+  );
+
+  assert.equal(computeMerchantTier(0), 'bronze');
+  assert.equal(computeMerchantTier(149), 'bronze');
+  assert.equal(computeMerchantTier(150), 'silver');
+  assert.equal(computeMerchantTier(449), 'silver');
+  assert.equal(computeMerchantTier(450), 'gold');
+  assert.equal(computeMerchantTier(1049), 'gold');
+  assert.equal(computeMerchantTier(1050), 'platinum');
+  assert.equal(computeMerchantTier(2199), 'platinum');
+  assert.equal(computeMerchantTier(2200), 'sovereign');
+  assert.equal(computeMerchantTier(9999), 'sovereign');
+});
+
+test('authoritative merchant progress: listing/buy/sell/deal XP, UTC streak transitions, daily rollover, orphan seller, and zero double counting', async () => {
+  let clock = Date.UTC(2026, 5, 1, 12, 0, 0); // 2026-06-01T12:00:00Z
+  const srv = await startTestServer({ now: () => clock, seedStarter: false, limiter: UNLIMITED_LIMITER });
+  try {
+    const seller = await registerPlayer(srv.baseUrl, 'ProgressoSeller', 'pseller@planetdiscover.test');
+    const buyer = await registerPlayer(srv.baseUrl, 'ProgressoBuyer', 'pbuyer@planetdiscover.test');
+
+    const initialMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token);
+    assert.equal(initialMy.status, 200);
+    assert.deepEqual(initialMy.body.merchantProgress, {
+      totalListingsCreated: 0,
+      totalPurchases: 0,
+      totalSales: 0,
+      totalVolumeSob: 0,
+      totalDealsSniped: 0,
+      bonusMissionXp: 0,
+      streakDays: 0,
+      lastTradeDayKeyUtc: '',
+      dailyDayKeyUtc: '2026-06-01',
+      dailyMissionIds: selectDailyMissionIds('2026-06-01'),
+      dailyMissionProgress: [0, 0, 0],
+      dailyMissionClaimed: [false, false, false],
+      unlockedBadges: [],
+      serverUpdatedAtMs: 0,
+      xp: 0,
+      tier: 'bronze',
+    });
+
+    // Seed historical avg price = 100 for ore_deal (deal threshold <= 95%).
+    srv.db.prepare(`
+      INSERT INTO market_sales_history (
+        id, listing_id, item_id, item_name, category, quality, quantity,
+        unit_price_sob, total_sob, fee_sob, seller_account_id, seller_name,
+        buyer_account_id, buyer_name, sold_at, equip_slot, rarity_tier, required_level, meta_json
+      ) VALUES ('mks_ref_deal', 'mkt_ref', 'ore_deal', 'Minério Referência', 'minerals', 0, 1, 100, 100, 5, ?, ?, 'npc_archive_buyer', 'Mercador', ?, '', 0, 0, '{}')
+    `).run(NPC_MARKET_SELLER_ID, NPC_MARKET_SELLER_NAME, clock - 60_000);
+
+    // Day 1: listing #1 at 96 SOB (above 95% of avg 100 -> not a deal).
+    const l1 = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_deal',
+      itemName: 'Minério Referência',
+      category: 'minerals',
+      quantity: 1,
+      unitPriceSob: 96,
+    });
+    assert.equal(l1.status, 201);
+
+    let sMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token);
+    assert.equal(sMy.body.merchantProgress.totalListingsCreated, 1);
+    assert.equal(sMy.body.merchantProgress.xp, 15);
+    assert.equal(sMy.body.merchantProgress.tier, 'bronze');
+
+    // Re-inserting same event PK yields 0 changes and zero double counting.
+    const dupListingInsert = srv.db.prepare(
+      'INSERT OR IGNORE INTO market_merchant_counted_events (account_id, event_kind, event_id, created_at) VALUES (?, ?, ?, ?)',
+    ).run(seller.accountId, 'listing', l1.body.listing.id, clock);
+    assert.equal(dupListingInsert.changes, 0);
+    assert.throws(() => {
+      srv.db.prepare(
+        'INSERT INTO market_merchant_counted_events (account_id, event_kind, event_id, created_at) VALUES (?, ?, ?, ?)',
+      ).run(seller.accountId, 'listing', l1.body.listing.id, clock);
+    });
+
+    const b1 = await reqJson(srv.baseUrl, 'POST', `/api/market/listings/${l1.body.listing.id}/buy`, buyer.token, {
+      quantity: 1,
+    });
+    assert.equal(b1.status, 200);
+
+    sMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token);
+    let bMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', buyer.token);
+    assert.equal(bMy.body.merchantProgress.totalPurchases, 1);
+    assert.equal(bMy.body.merchantProgress.totalDealsSniped, 0);
+    assert.equal(bMy.body.merchantProgress.totalVolumeSob, 96);
+    assert.equal(bMy.body.merchantProgress.streakDays, 1);
+    assert.equal(bMy.body.merchantProgress.lastTradeDayKeyUtc, '2026-06-01');
+    assert.equal(bMy.body.merchantProgress.xp, 41); // 40 + floor(96/50)
+    assert.equal(sMy.body.merchantProgress.totalSales, 1);
+    assert.equal(sMy.body.merchantProgress.totalVolumeSob, 96);
+    assert.equal(sMy.body.merchantProgress.streakDays, 1);
+    assert.equal(sMy.body.merchantProgress.lastTradeDayKeyUtc, '2026-06-01');
+    assert.equal(sMy.body.merchantProgress.xp, 71); // 15 + 55 + 1
+
+    // Same Day 1 (23:30Z): pre-insert avg is ROUND((100+96)/2) = 98; price 93 <= 98*0.95 (93.1) -> deal sniped!
+    // (Post-insert avg would be ROUND((100+96+93)/3) = 96 where 93 > 91.2, proving pre-insert avg is used.)
+    clock = Date.UTC(2026, 5, 1, 23, 30, 0);
+    const l2 = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_deal',
+      itemName: 'Minério Referência',
+      category: 'minerals',
+      quantity: 1,
+      unitPriceSob: 93,
+    });
+    const b2 = await reqJson(srv.baseUrl, 'POST', `/api/market/listings/${l2.body.listing.id}/buy`, buyer.token, {
+      quantity: 1,
+    });
+    assert.equal(b2.status, 200);
+
+    sMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token);
+    bMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', buyer.token);
+    assert.equal(bMy.body.merchantProgress.totalPurchases, 2);
+    assert.equal(bMy.body.merchantProgress.totalDealsSniped, 1);
+    assert.equal(bMy.body.merchantProgress.totalVolumeSob, 189);
+    assert.equal(bMy.body.merchantProgress.streakDays, 1); // same UTC day does not increment streak
+    assert.equal(bMy.body.merchantProgress.xp, 108); // 80 + 25 + floor(189/50)
+    assert.equal(sMy.body.merchantProgress.totalListingsCreated, 2);
+    assert.equal(sMy.body.merchantProgress.totalSales, 2);
+    assert.equal(sMy.body.merchantProgress.xp, 143); // 30 + 110 + 3
+
+    // Day 2 (2026-06-02T00:10:00Z): daily missions roll over cleanly while lifetime counters persist.
+    clock = Date.UTC(2026, 5, 2, 0, 10, 0);
+    const rollover = await reqJson(srv.baseUrl, 'GET', '/api/market/my', buyer.token);
+    assert.equal(rollover.body.merchantProgress.dailyDayKeyUtc, '2026-06-02');
+    assert.deepEqual(rollover.body.merchantProgress.dailyMissionIds, selectDailyMissionIds('2026-06-02'));
+    assert.deepEqual(rollover.body.merchantProgress.dailyMissionProgress, [0, 0, 0]);
+    assert.deepEqual(rollover.body.merchantProgress.dailyMissionClaimed, [false, false, false]);
+    assert.equal(rollover.body.merchantProgress.totalPurchases, 2);
+
+    const l3 = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_iron',
+      itemName: 'Minério de Ferro',
+      category: 'minerals',
+      quantity: 1,
+      unitPriceSob: 100,
+    });
+    const b3 = await reqJson(srv.baseUrl, 'POST', `/api/market/listings/${l3.body.listing.id}/buy`, buyer.token, {
+      quantity: 1,
+    });
+    assert.equal(b3.status, 200);
+
+    sMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token);
+    bMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', buyer.token);
+    assert.equal(bMy.body.merchantProgress.streakDays, 2);
+    assert.equal(bMy.body.merchantProgress.lastTradeDayKeyUtc, '2026-06-02');
+    assert.equal(bMy.body.merchantProgress.xp, 150); // 120 + 25 + floor(289/50)
+    assert.equal(bMy.body.merchantProgress.tier, 'silver');
+    assert.equal(sMy.body.merchantProgress.streakDays, 2);
+    assert.equal(sMy.body.merchantProgress.lastTradeDayKeyUtc, '2026-06-02');
+    assert.equal(sMy.body.merchantProgress.xp, 215); // 45 + 165 + 5
+    assert.equal(sMy.body.merchantProgress.tier, 'silver');
+
+    // Day 4 (2-day gap): streak resets to 1.
+    clock = Date.UTC(2026, 5, 4, 10, 0, 0);
+    const l4 = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_iron',
+      itemName: 'Minério de Ferro',
+      category: 'minerals',
+      quantity: 1,
+      unitPriceSob: 50,
+    });
+    const b4 = await reqJson(srv.baseUrl, 'POST', `/api/market/listings/${l4.body.listing.id}/buy`, buyer.token, {
+      quantity: 1,
+    });
+    assert.equal(b4.status, 200);
+
+    sMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token);
+    bMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', buyer.token);
+    assert.equal(bMy.body.merchantProgress.streakDays, 1);
+    assert.equal(bMy.body.merchantProgress.lastTradeDayKeyUtc, '2026-06-04');
+    assert.equal(bMy.body.merchantProgress.totalDealsSniped, 2); // 50 <= 95% of ore_iron prior avg (100)
+    assert.equal(bMy.body.merchantProgress.xp, 216); // 160 + 50 + floor(339/50)
+    assert.equal(sMy.body.merchantProgress.streakDays, 1);
+    assert.equal(sMy.body.merchantProgress.lastTradeDayKeyUtc, '2026-06-04');
+    assert.equal(sMy.body.merchantProgress.xp, 286); // 60 + 220 + 6
+
+    const sellerEvents = srv.db.prepare(
+      'SELECT event_kind, COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ? GROUP BY event_kind',
+    ).all(seller.accountId);
+    assert.deepEqual(
+      Object.fromEntries(sellerEvents.map((r) => [r.event_kind, r.cnt])),
+      { listing: 4, sale: 4 },
+    );
+    const buyerEvents = srv.db.prepare(
+      'SELECT event_kind, COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ? GROUP BY event_kind',
+    ).all(buyer.accountId);
+    assert.deepEqual(
+      Object.fromEntries(buyerEvents.map((r) => [r.event_kind, r.cnt])),
+      { purchase: 4 },
+    );
+
+    const dupPurchaseInsert = srv.db.prepare(
+      'INSERT OR IGNORE INTO market_merchant_counted_events (account_id, event_kind, event_id, created_at) VALUES (?, ?, ?, ?)',
+    ).run(buyer.accountId, 'purchase', b1.body.sale.id, clock);
+    assert.equal(dupPurchaseInsert.changes, 0);
+
+    // NPC and orphan-seller listings can be bought without FK errors or ghost progress rows.
+    const insDirect = srv.db.prepare(`
+      INSERT INTO market_listings (
+        id, seller_account_id, seller_name, item_id, item_name, category,
+        quality, quantity, remaining_qty, unit_price_sob, status,
+        expires_at, created_at, updated_at, equip_slot, rarity_tier, required_level, meta_json
+      ) VALUES (?, ?, ?, 'ore_iron', 'Minério Direto', 'minerals', 0, 1, 1, 30, 'active', ?, ?, ?, '', 0, 0, '{}')
+    `);
+    insDirect.run('mkt_npc_direct', NPC_MARKET_SELLER_ID, NPC_MARKET_SELLER_NAME, clock + 60_000, clock, clock);
+    insDirect.run('mkt_orphan_direct', 'acc_orphan_deleted', 'Fantasma', clock + 60_000, clock, clock);
+
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/market/listings/mkt_npc_direct/buy', buyer.token, { quantity: 1 })).status, 200);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/market/listings/mkt_orphan_direct/buy', buyer.token, { quantity: 1 })).status, 200);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_progress WHERE account_id IN (?, ?)').get(NPC_MARKET_SELLER_ID, 'acc_orphan_deleted').cnt, 0);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('POST /api/market/missions/:id/claim: auth, validation, completion, cosmetic-only reward, duplicate/tamper 409', async () => {
+  let clock = findUtcDayMsWithMission('buy_1');
+  const dayKey = getUtcDayKey(clock);
+  const srv = await startTestServer({ now: () => clock, seedStarter: true, limiter: UNLIMITED_LIMITER });
+  try {
+    // Unauthenticated returns 401.
+    const noAuth = await reqJson(srv.baseUrl, 'POST', '/api/market/missions/buy_1/claim');
+    assert.equal(noAuth.status, 401);
+    assert.equal(noAuth.body.code, 'invalid_session');
+
+    const player = await registerPlayer(srv.baseUrl, 'MissaoMercador', 'mission@planetdiscover.test');
+    const before = await reqJson(srv.baseUrl, 'GET', '/api/market/my', player.token);
+    const activeIds = before.body.merchantProgress.dailyMissionIds;
+    const buyIdx = activeIds.indexOf('buy_1');
+    assert.ok(buyIdx >= 0, 'expected buy_1 to be active today');
+
+    // Unknown and inactive missions return 400 invalid_mission.
+    const unknown = await reqJson(srv.baseUrl, 'POST', '/api/market/missions/missao_inexistente/claim', player.token);
+    assert.equal(unknown.status, 400);
+    assert.equal(unknown.body.code, 'invalid_mission');
+
+    const inactiveId = MERCHANT_MISSION_POOL.find((m) => !activeIds.includes(m.id)).id;
+    const inactive = await reqJson(srv.baseUrl, 'POST', `/api/market/missions/${inactiveId}/claim`, player.token);
+    assert.equal(inactive.status, 400);
+    assert.equal(inactive.body.code, 'invalid_mission');
+
+    // Active but incomplete mission returns 400 mission_not_completed.
+    const incomplete = await reqJson(srv.baseUrl, 'POST', '/api/market/missions/buy_1/claim', player.token);
+    assert.equal(incomplete.status, 400);
+    assert.equal(incomplete.body.code, 'mission_not_completed');
+
+    // Complete buy_1 genuinely via NPC starter purchase.
+    const buy = await reqJson(srv.baseUrl, 'POST', '/api/market/listings/mkt_seed_01/buy', player.token, { quantity: 1 });
+    assert.equal(buy.status, 200);
+
+    const ready = await reqJson(srv.baseUrl, 'GET', '/api/market/my', player.token);
+    assert.equal(ready.body.merchantProgress.dailyMissionProgress[buyIdx], 1);
+    assert.equal(ready.body.merchantProgress.dailyMissionClaimed[buyIdx], false);
+    const xpBeforeClaim = ready.body.merchantProgress.xp;
+    assert.equal(xpBeforeClaim, 40);
+
+    // Valid claim awards XP + badge only, with zero currency/mailbox payout.
+    const claim = await reqJson(srv.baseUrl, 'POST', '/api/market/missions/buy_1/claim', player.token);
+    assert.equal(claim.status, 200);
+    assert.equal(claim.body.ok, true);
+    assert.equal(claim.body.missionId, 'buy_1');
+    assert.equal(claim.body.rewardXp, 40);
+    assert.equal(claim.body.sobAwarded, undefined);
+    assert.equal(claim.body.sobAmount, undefined);
+    assert.equal(claim.body.totalSob, undefined);
+    assert.equal(claim.body.merchantProgress.dailyMissionClaimed[buyIdx], true);
+    assert.equal(claim.body.merchantProgress.bonusMissionXp, 40);
+    assert.ok(claim.body.merchantProgress.unlockedBadges.includes('badge_market_buy_1'));
+    assert.equal(claim.body.merchantProgress.xp, xpBeforeClaim + 40);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_mailbox WHERE account_id = ?').get(player.accountId).cnt, 0);
+    const hasWalletTable = !!srv.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'conquest_wallet_ledger'").get();
+    if (hasWalletTable) {
+      assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM conquest_wallet_ledger WHERE account_id = ?').get(player.accountId).cnt, 0);
+    }
+
+    // Duplicate claim returns 409 already_claimed.
+    const dup = await reqJson(srv.baseUrl, 'POST', '/api/market/missions/buy_1/claim', player.token);
+    assert.equal(dup.status, 409);
+    assert.equal(dup.body.code, 'already_claimed');
+
+    // Tampering daily_missions_json back to claimed:false still yields 409 via counted_events PK.
+    const tamperedRow = srv.db.prepare('SELECT daily_missions_json FROM market_merchant_progress WHERE account_id = ?').get(player.accountId);
+    const tamperedMissions = JSON.parse(tamperedRow.daily_missions_json).map((m) => (m.id === 'buy_1' ? { ...m, claimed: false } : m));
+    srv.db.prepare('UPDATE market_merchant_progress SET daily_missions_json = ? WHERE account_id = ?').run(JSON.stringify(tamperedMissions), player.accountId);
+
+    const tamperRetry = await reqJson(srv.baseUrl, 'POST', '/api/market/missions/buy_1/claim', player.token);
+    assert.equal(tamperRetry.status, 409);
+    assert.equal(tamperRetry.body.code, 'already_claimed');
+    assert.equal(
+      srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ? AND event_kind = ? AND event_id = ?')
+        .get(player.accountId, 'mission_claim', `${dayKey}:buy_1`).cnt,
+      1,
+    );
+
+    // Next UTC day resets daily mission state while preserving bonusMissionXp and unlockedBadges.
+    clock += 86_400_000;
+    const nextDay = await reqJson(srv.baseUrl, 'GET', '/api/market/my', player.token);
+    assert.equal(nextDay.body.merchantProgress.dailyDayKeyUtc, getUtcDayKey(clock));
+    assert.deepEqual(nextDay.body.merchantProgress.dailyMissionClaimed, [false, false, false]);
+    assert.equal(nextDay.body.merchantProgress.bonusMissionXp, 40);
+    assert.ok(nextDay.body.merchantProgress.unlockedBadges.includes('badge_market_buy_1'));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('account_store.deleteAccount purges market_merchant_progress and market_merchant_counted_events cleanly', async () => {
+  const clock = findUtcDayMsWithMission('buy_1');
+  const srv = await startTestServer({ now: () => clock, seedStarter: true, limiter: UNLIMITED_LIMITER });
+  try {
+    const victim = await registerPlayer(srv.baseUrl, 'ExcluirMercador', 'victim@planetdiscover.test');
+    const survivor = await registerPlayer(srv.baseUrl, 'ManterMercador', 'survivor@planetdiscover.test');
+
+    for (const p of [victim, survivor]) {
+      const listed = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', p.token, {
+        itemId: 'ore_iron',
+        itemName: 'Minério de Ferro',
+        category: 'minerals',
+        quantity: 1,
+        unitPriceSob: 50,
+      });
+      assert.equal(listed.status, 201);
+      const bought = await reqJson(srv.baseUrl, 'POST', '/api/market/listings/mkt_seed_01/buy', p.token, { quantity: 1 });
+      assert.equal(bought.status, 200);
+      const claimed = await reqJson(srv.baseUrl, 'POST', '/api/market/missions/buy_1/claim', p.token);
+      assert.equal(claimed.status, 200);
+    }
+
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_progress WHERE account_id = ?').get(victim.accountId).cnt, 1);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ?').get(victim.accountId).cnt, 3);
+
+    const del = await reqJson(srv.baseUrl, 'DELETE', '/api/account', victim.token, {
+      password: 'StrongPassword123!',
+    });
+    assert.equal(del.status, 200);
+    assert.equal(del.body.ok, true);
+    assert.equal(del.body.deleted, true);
+    assert.equal(del.body.purgedMarketTables, 2);
+    assert.equal(del.body.purgedCampaignTables, 14);
+    assert.equal(del.body.purgedAuxTables, 3);
+    assert.equal(del.body.purgedTotalTables, 19);
+
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_progress WHERE account_id = ?').get(victim.accountId).cnt, 0);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ?').get(victim.accountId).cnt, 0);
+
+    // Survivor merchant rows remain untouched.
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_progress WHERE account_id = ?').get(survivor.accountId).cnt, 1);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS cnt FROM market_merchant_counted_events WHERE account_id = ?').get(survivor.accountId).cnt, 3);
   } finally {
     await srv.close();
   }

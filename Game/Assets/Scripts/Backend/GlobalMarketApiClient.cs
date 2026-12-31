@@ -156,6 +156,92 @@ namespace PlanetDiscover.Backend
     }
 
     [Serializable]
+    public sealed class MarketCategoryCountDto
+    {
+        public string category;
+        public int count;
+
+        public MarketCategoryCount ToModel() => new MarketCategoryCount
+        {
+            Category = string.IsNullOrWhiteSpace(category) ? string.Empty : category.Trim().ToLowerInvariant(),
+            Count = Math.Max(0, count)
+        };
+    }
+
+    [Serializable]
+    public sealed class MarketItemAvgPriceDto
+    {
+        public string itemId;
+        public int avgPrice;
+        public int salesCount;
+
+        public MarketItemAvgPrice ToModel() => new MarketItemAvgPrice
+        {
+            ItemId = string.IsNullOrWhiteSpace(itemId) ? string.Empty : itemId.Trim().ToLowerInvariant(),
+            AvgPrice = Math.Max(0, avgPrice),
+            SalesCount = Math.Max(0, salesCount)
+        };
+    }
+
+    [Serializable]
+    public sealed class MarketMerchantProgressDto
+    {
+        public int totalListingsCreated;
+        public int totalPurchases;
+        public int totalSales;
+        public long totalVolumeSob;
+        public int totalDealsSniped;
+        public int bonusMissionXp;
+        public int streakDays;
+        public string lastTradeDayKeyUtc;
+        public string dailyDayKeyUtc;
+        public List<string> dailyMissionIds = new List<string>();
+        public List<int> dailyMissionProgress = new List<int>();
+        public List<bool> dailyMissionClaimed = new List<bool>();
+        public List<string> unlockedBadges = new List<string>();
+        public long serverUpdatedAtMs;
+        public int xp;
+        public string tier;
+
+        public MerchantProgressState ToModel()
+        {
+            var model = new MerchantProgressState
+            {
+                TotalListingsCreated = Math.Max(0, totalListingsCreated),
+                TotalPurchases = Math.Max(0, totalPurchases),
+                TotalSales = Math.Max(0, totalSales),
+                TotalVolumeSob = Math.Max(0L, totalVolumeSob),
+                TotalDealsSniped = Math.Max(0, totalDealsSniped),
+                BonusMissionXp = Math.Max(0, bonusMissionXp),
+                StreakDays = Math.Max(0, streakDays),
+                LastTradeDayKeyUtc = lastTradeDayKeyUtc ?? string.Empty,
+                DailyDayKeyUtc = dailyDayKeyUtc ?? string.Empty,
+                DailyMissionIds = dailyMissionIds != null ? new List<string>(dailyMissionIds) : new List<string>(),
+                DailyMissionProgress = dailyMissionProgress != null ? new List<int>(dailyMissionProgress) : new List<int>(),
+                DailyMissionClaimed = dailyMissionClaimed != null ? new List<bool>(dailyMissionClaimed) : new List<bool>(),
+                UnlockedBadges = unlockedBadges != null ? new List<string>(unlockedBadges) : new List<string>(),
+                ServerSynced = true,
+                ServerUpdatedAtMs = Math.Max(0L, serverUpdatedAtMs)
+            };
+            model.EnsureNormalized();
+            return model;
+        }
+    }
+
+    [Serializable]
+    public sealed class MarketMissionClaimResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string missionId;
+        public int rewardXp;
+        public MarketMerchantProgressDto merchantProgress;
+        public string error;
+        public string message;
+        public int retryAfterSec;
+    }
+
+    [Serializable]
     public sealed class MarketListingsResponseDto
     {
         public bool ok;
@@ -164,6 +250,13 @@ namespace PlanetDiscover.Backend
         public int retryAfterSec;
         public int total;
         public int activeCount;
+        public bool hasMore;
+        public int totalActive;
+        public List<MarketCategoryCountDto> categoryCounts = new List<MarketCategoryCountDto>();
+        public List<MarketItemAvgPriceDto> itemAvgPrices = new List<MarketItemAvgPriceDto>();
+        public int hotDealsCount;
+        public MarketListingDto featured;
+        public int featuredAvgPrice;
         public List<MarketListingDto> listings = new List<MarketListingDto>();
     }
 
@@ -218,6 +311,7 @@ namespace PlanetDiscover.Backend
         public List<MarketListingDto> listings = new List<MarketListingDto>();
         public List<MarketMailboxDto> mailbox = new List<MarketMailboxDto>();
         public List<MarketSaleDto> recentSales = new List<MarketSaleDto>();
+        public MarketMerchantProgressDto merchantProgress;
     }
 
     [Serializable]
@@ -401,7 +495,7 @@ namespace PlanetDiscover.Backend
             string cat = GlobalMarketRules.ToServerCategory(q.Category);
             string sort = GlobalMarketRules.ToServerSort(q.Sort);
             string slot = GlobalMarketRules.ToServerSlotFilter(q.SlotFilter);
-            int limit = Math.Max(1, Math.Min(100, q.Limit > 0 ? q.Limit : 50));
+            int limit = Math.Max(1, Math.Min(GlobalMarketRules.MaxPageSize, q.Limit > 0 ? q.Limit : GlobalMarketRules.DefaultPageSize));
             int offset = Math.Max(0, q.Offset);
 
             string path = $"/api/market/listings?category={UnityWebRequest.EscapeURL(cat)}&sort={UnityWebRequest.EscapeURL(sort)}&limit={limit}&offset={offset}";
@@ -413,6 +507,8 @@ namespace PlanetDiscover.Backend
             }
             if (!string.IsNullOrWhiteSpace(q.Search))
                 path += "&q=" + UnityWebRequest.EscapeURL(q.Search.Trim());
+            if (q.HotDealsOnly)
+                path += "&deals=hot";
 
             Send(Req("GET", path, token), blocking, cb);
         }
@@ -511,6 +607,16 @@ namespace PlanetDiscover.Backend
             string token = null)
         {
             Send(Req("POST", "/api/market/mailbox/claim-all", token, new EmptyMarketBody()), blocking, cb);
+        }
+
+        public void ClaimDailyMission(
+            string missionId,
+            bool blocking,
+            Action<VpsResult<MarketMissionClaimResponseDto>> cb,
+            string token = null)
+        {
+            string safeId = Uri.EscapeDataString((missionId ?? string.Empty).Trim());
+            Send(Req("POST", $"/api/market/missions/{safeId}/claim", token, new EmptyMarketBody()), blocking, cb);
         }
     }
 }

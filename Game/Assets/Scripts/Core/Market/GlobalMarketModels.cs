@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Market
@@ -182,6 +184,27 @@ namespace PlanetDiscover.Core.Market
     }
 
     /// <summary>
+    /// Contagem de anuncios ativos por categoria para resumos do Mercado Global (compativel com JsonUtility).
+    /// </summary>
+    [Serializable]
+    public sealed class MarketCategoryCount
+    {
+        public string Category = string.Empty;
+        public int Count;
+    }
+
+    /// <summary>
+    /// Preco medio historico agregado por item no Mercado Global (compativel com JsonUtility).
+    /// </summary>
+    [Serializable]
+    public sealed class MarketItemAvgPrice
+    {
+        public string ItemId = string.Empty;
+        public int AvgPrice;
+        public int SalesCount;
+    }
+
+    /// <summary>
     /// Consulta de filtro, busca e ordenacao para listagens do Mercado Global.
     /// </summary>
     [Serializable]
@@ -194,6 +217,7 @@ namespace PlanetDiscover.Core.Market
         public int Limit = 100;
         public int Offset;
         public bool IncludeInactive;
+        public bool HotDealsOnly;
     }
 
     /// <summary>
@@ -205,6 +229,9 @@ namespace PlanetDiscover.Core.Market
         public const int MaxActiveListingsPerAccount = 30;
         public const int MaxQuantityPerListing = 9999;
         public const int MaxUnitPriceSob = 99999999;
+        public const int DefaultPageSize = 50;
+        public const int MaxPageSize = 100;
+        public const int MaxMetaJsonLength = 2048;
         public const long DefaultExpiryMs = 7L * 24L * 60L * 60L * 1000L;
         public const string NpcSellerId = "npc_global_exchange";
         public const string NpcSellerName = "Consórcio Áurea";
@@ -223,6 +250,14 @@ namespace PlanetDiscover.Core.Market
                 "eq_backpack_t1",
                 "eq_backpack_t2",
                 "eq_backpack_t3"
+            };
+
+        // Starter shield blocked on Global Market to match server MARKET_BLOCKED_ITEM_IDS
+        // without moving it into HistoricalItemRules (preserves the 25-historical-items invariant).
+        private static readonly HashSet<string> BlockedStarterShieldIds =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "eq_escudo_do_destino"
             };
 
         private struct StarterSeedSpec
@@ -619,6 +654,12 @@ namespace PlanetDiscover.Core.Market
                 return false;
             }
 
+            if (BlockedStarterShieldIds.Contains(def.Id))
+            {
+                reasonKey = "market.err.historical_or_pet";
+                return false;
+            }
+
             if (def.EquipSlot == EquipmentSlot.Backpack || BlockedBackpackIds.Contains(def.Id))
             {
                 reasonKey = "market.err.backpack_bound";
@@ -681,7 +722,26 @@ namespace PlanetDiscover.Core.Market
             var q = query ?? new MarketFilterQuery();
             string term = string.IsNullOrWhiteSpace(q.Search) ? string.Empty : q.Search.Trim();
 
-            foreach (var listing in source)
+            IEnumerable<MarketListing> iterSource = source;
+            List<MarketListing> activePool = null;
+            if (q.HotDealsOnly)
+            {
+                var buffered = new List<MarketListing>();
+                activePool = new List<MarketListing>();
+                foreach (var item in source)
+                {
+                    if (item == null)
+                        continue;
+
+                    buffered.Add(item);
+                    if (item.IsActive)
+                        activePool.Add(item);
+                }
+
+                iterSource = buffered;
+            }
+
+            foreach (var listing in iterSource)
             {
                 if (listing == null)
                     continue;
@@ -715,6 +775,13 @@ namespace PlanetDiscover.Core.Market
                 if (term.Length > 0 && !MatchesSearch(listing, term))
                     continue;
 
+                if (q.HotDealsOnly)
+                {
+                    MarketDealEvaluation deal = GlobalMarketGamification.EvaluateDeal(listing, null, activePool);
+                    if (deal == null || deal.Signal != MarketDealSignal.HotDeal)
+                        continue;
+                }
+
                 result.Add(listing);
             }
 
@@ -725,11 +792,11 @@ namespace PlanetDiscover.Core.Market
             if (offset >= result.Count)
                 return new List<MarketListing>();
 
-            int limit = q.Limit;
-            if (offset == 0 && (limit <= 0 || limit >= result.Count))
+            int limit = q.Limit > 0 ? Math.Min(q.Limit, MaxPageSize) : DefaultPageSize;
+            int count = Math.Min(limit, result.Count - offset);
+            if (offset == 0 && count >= result.Count)
                 return result;
 
-            int count = limit <= 0 ? result.Count - offset : Math.Min(limit, result.Count - offset);
             return result.GetRange(offset, count);
         }
 
@@ -778,6 +845,164 @@ namespace PlanetDiscover.Core.Market
             }
 
             return string.Compare(a.Id ?? string.Empty, b.Id ?? string.Empty, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Builds a deterministic compact JSON object (&lt;= 2048 chars) containing only verified non-zero
+        /// catalog fields from ItemDefinition using a pure StringBuilder (zero external dependencies).
+        /// </summary>
+        public static string BuildCompactItemMetaJson(ItemDefinition def)
+        {
+            if (def == null)
+                return "{}";
+
+            var sb = new StringBuilder(192);
+            sb.Append('{');
+            bool hasField = false;
+
+            if (def.EquipSlot != EquipmentSlot.None)
+                AppendJsonStringField(sb, ref hasField, "slot", def.EquipSlot.ToString());
+            if ((int)def.RarityTier != 0)
+                AppendJsonIntField(sb, ref hasField, "rarity", (int)def.RarityTier);
+            if (def.RequiredLevel > 0)
+                AppendJsonIntField(sb, ref hasField, "reqLv", def.RequiredLevel);
+            AppendJsonFloatField(sb, ref hasField, "weight", def.Weight, 3, "0.###");
+
+            if (def.BonusAtk != 0) AppendJsonIntField(sb, ref hasField, "atk", def.BonusAtk);
+            if (def.BonusMag != 0) AppendJsonIntField(sb, ref hasField, "mag", def.BonusMag);
+            if (def.BonusDef != 0) AppendJsonIntField(sb, ref hasField, "def", def.BonusDef);
+            if (def.BonusMDef != 0) AppendJsonIntField(sb, ref hasField, "mdef", def.BonusMDef);
+            if (def.BonusMaxHp != 0) AppendJsonIntField(sb, ref hasField, "hp", def.BonusMaxHp);
+            if (def.BonusMaxMp != 0) AppendJsonIntField(sb, ref hasField, "mp", def.BonusMaxMp);
+            if (def.BonusStr != 0) AppendJsonIntField(sb, ref hasField, "str", def.BonusStr);
+            if (def.BonusInt != 0) AppendJsonIntField(sb, ref hasField, "int", def.BonusInt);
+            if (def.BonusDex != 0) AppendJsonIntField(sb, ref hasField, "dex", def.BonusDex);
+            if (def.BonusSta != 0) AppendJsonIntField(sb, ref hasField, "sta", def.BonusSta);
+            if (def.BonusSpeed != 0) AppendJsonIntField(sb, ref hasField, "spd", def.BonusSpeed);
+
+            AppendJsonFloatField(sb, ref hasField, "crit", def.BonusCritChance, 4, "0.####");
+            AppendJsonFloatField(sb, ref hasField, "hit", def.BonusHitChance, 4, "0.####");
+
+            if (def.BonusRange != 0) AppendJsonIntField(sb, ref hasField, "rng", def.BonusRange);
+            if (def.BonusJump != 0) AppendJsonIntField(sb, ref hasField, "jmp", def.BonusJump);
+            if (def.GemSlots > 0) AppendJsonIntField(sb, ref hasField, "sockets", def.GemSlots);
+            if (def.IsTwoHanded) AppendJsonBoolField(sb, ref hasField, "twoHanded", true);
+            if (!string.IsNullOrWhiteSpace(def.ArmorSetId))
+                AppendJsonStringField(sb, ref hasField, "set", def.ArmorSetId.Trim());
+
+            if (def.HealHp != 0) AppendJsonIntField(sb, ref hasField, "healHp", def.HealHp);
+            if (def.RestoreMp != 0) AppendJsonIntField(sb, ref hasField, "restoreMp", def.RestoreMp);
+            AppendJsonFloatField(sb, ref hasField, "shield", def.ShipShieldBonus, 2, "0.##");
+            AppendJsonFloatField(sb, ref hasField, "warp", def.ShipWarpSpeedBonus, 2, "0.##");
+
+            if (!hasField)
+                return "{}";
+
+            sb.Append('}');
+            return sb.Length <= MaxMetaJsonLength ? sb.ToString() : "{}";
+        }
+
+        private static void AppendJsonFieldPrefix(StringBuilder sb, ref bool hasField, string key)
+        {
+            if (hasField)
+                sb.Append(',');
+            AppendJsonEscapedString(sb, key);
+            sb.Append(':');
+            hasField = true;
+        }
+
+        private static void AppendJsonIntField(StringBuilder sb, ref bool hasField, string key, int value)
+        {
+            int savedLen = sb.Length;
+            bool savedHasField = hasField;
+            AppendJsonFieldPrefix(sb, ref hasField, key);
+            sb.Append(value.ToString(CultureInfo.InvariantCulture));
+            if (sb.Length + 1 > MaxMetaJsonLength)
+            {
+                sb.Length = savedLen;
+                hasField = savedHasField;
+            }
+        }
+
+        private static void AppendJsonBoolField(StringBuilder sb, ref bool hasField, string key, bool value)
+        {
+            int savedLen = sb.Length;
+            bool savedHasField = hasField;
+            AppendJsonFieldPrefix(sb, ref hasField, key);
+            sb.Append(value ? "true" : "false");
+            if (sb.Length + 1 > MaxMetaJsonLength)
+            {
+                sb.Length = savedLen;
+                hasField = savedHasField;
+            }
+        }
+
+        private static void AppendJsonFloatField(
+            StringBuilder sb,
+            ref bool hasField,
+            string key,
+            float value,
+            int decimals,
+            string format)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+                return;
+
+            double rounded = Math.Round(value, decimals, MidpointRounding.AwayFromZero);
+            if (rounded == 0d)
+                return;
+
+            int savedLen = sb.Length;
+            bool savedHasField = hasField;
+            AppendJsonFieldPrefix(sb, ref hasField, key);
+            sb.Append(rounded.ToString(format, CultureInfo.InvariantCulture));
+            if (sb.Length + 1 > MaxMetaJsonLength)
+            {
+                sb.Length = savedLen;
+                hasField = savedHasField;
+            }
+        }
+
+        private static void AppendJsonStringField(StringBuilder sb, ref bool hasField, string key, string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return;
+
+            int savedLen = sb.Length;
+            bool savedHasField = hasField;
+            AppendJsonFieldPrefix(sb, ref hasField, key);
+            AppendJsonEscapedString(sb, value);
+            if (sb.Length + 1 > MaxMetaJsonLength)
+            {
+                sb.Length = savedLen;
+                hasField = savedHasField;
+            }
+        }
+
+        private static void AppendJsonEscapedString(StringBuilder sb, string value)
+        {
+            sb.Append('"');
+            for (int i = 0; i < value.Length; i++)
+            {
+                char ch = value[i];
+                switch (ch)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (ch < 0x20)
+                            sb.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
+                        else
+                            sb.Append(ch);
+                        break;
+                }
+            }
+            sb.Append('"');
         }
 
         /// <summary>

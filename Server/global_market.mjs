@@ -9,8 +9,7 @@ import { CORS_HEADERS, createRateLimiter } from './account_store.mjs';
 export const MARKET_TAX_RATE = 0.05;
 export const MARKET_MAX_ACTIVE_LISTINGS_PER_ACCOUNT = 30;
 export const MARKET_DEFAULT_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
-export const MARKET_CATEGORIES = new Set([
-  'all',
+export const MARKET_NON_ALL_CATEGORIES = Object.freeze([
   'equipment',
   'potions',
   'minerals',
@@ -19,6 +18,10 @@ export const MARKET_CATEGORIES = new Set([
   'materials',
   'blueprints',
   'other',
+]);
+export const MARKET_CATEGORIES = new Set([
+  'all',
+  ...MARKET_NON_ALL_CATEGORIES,
 ]);
 export const MARKET_EQUIP_SLOT_FILTERS = new Set([
   'all',
@@ -53,6 +56,7 @@ export const MARKET_BLOCKED_ITEM_IDS = new Set([
   'eq_backpack_t1',
   'eq_backpack_t2',
   'eq_backpack_t3',
+  'eq_escudo_do_destino',
 ]);
 
 export const NPC_MARKET_SELLER_ID = 'npc_global_exchange';
@@ -62,16 +66,59 @@ const NPC_ARCHIVE_BUYER_NAME = 'Mercador de Órbita';
 
 const VALID_SORTS = new Set(['price_asc', 'price_desc', 'newest']);
 const ITEM_ID_RE = /^[A-Za-z0-9_\-.]{1,96}$/;
-const FALLBACK_BLOCKED_PREFIXES = ['pet_', 'frag_', 'key_', 'relic_'];
+const FALLBACK_BLOCKED_PREFIXES = ['pet_', 'frag_', 'key_', 'relic_', 'crystal_'];
 const MAX_QUANTITY = 9999;
 const MAX_UNIT_PRICE_SOB = 99999999;
 const MAX_QUALITY = 3;
-const MAX_RARITY_TIER = 20;
+const MAX_RARITY_TIER = 6;
 const MAX_REQUIRED_LEVEL = 999;
 const MAX_META_JSON_LEN = 2048;
 const MAX_MARKET_BODY = 32 * 1024;
 const MAX_EXPIRE_BATCH = 500;
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+const MERCHANT_XP_PER_LISTING = 15;
+const MERCHANT_XP_PER_PURCHASE = 40;
+const MERCHANT_XP_PER_SALE = 55;
+const MERCHANT_XP_PER_DEAL_SNIPED_BONUS = 25;
+const MERCHANT_MAX_VOLUME_XP_PER_TRADE = 60;
+const MERCHANT_SOB_PER_VOLUME_XP = 50;
+const MERCHANT_DAILY_MISSION_COUNT = 3;
+const MIN_UNIX_MS = -62135596800000;
+const MAX_UNIX_MS = 253402300799999;
+const MS_PER_DAY = 86_400_000;
+const MAX_INT32 = 2_147_483_647;
+
+export const MERCHANT_RANK_THRESHOLDS = Object.freeze({
+  bronze: 0,
+  silver: 150,
+  gold: 450,
+  platinum: 1050,
+  sovereign: 2200,
+});
+
+// Exact parity with GlobalMarketGamification.cs MissionPool order (FNV-1a selection depends on order).
+export const MERCHANT_MISSION_POOL = Object.freeze([
+  Object.freeze({ id: 'list_2', kind: 'list', target: 2, rewardXp: 45, badgeId: 'badge_market_list_2' }),
+  Object.freeze({ id: 'buy_1', kind: 'buy', target: 1, rewardXp: 40, badgeId: 'badge_market_buy_1' }),
+  Object.freeze({ id: 'buy_deal', kind: 'deal', target: 1, rewardXp: 60, badgeId: 'badge_market_buy_deal' }),
+  Object.freeze({ id: 'sell_1', kind: 'sell', target: 1, rewardXp: 65, badgeId: 'badge_market_sell_1' }),
+  Object.freeze({ id: 'equip_trade', kind: 'equip', target: 1, rewardXp: 55, badgeId: 'badge_market_equip_trade' }),
+  Object.freeze({ id: 'volume_500', kind: 'volume', target: 500, rewardXp: 70, badgeId: 'badge_market_volume_500' }),
+  Object.freeze({ id: 'list_3', kind: 'list', target: 3, rewardXp: 65, badgeId: 'badge_market_list_3' }),
+  Object.freeze({ id: 'trade_2', kind: 'trade', target: 2, rewardXp: 55, badgeId: 'badge_market_trade_2' }),
+]);
+const MERCHANT_MISSION_BY_ID = new Map(MERCHANT_MISSION_POOL.map((m) => [m.id, m]));
+
+const LEGACY_INDEX_NAMES = Object.freeze([
+  'idx_market_listings_browse',
+  'idx_market_listings_seller',
+  'idx_market_listings_item',
+  'idx_market_sales_item',
+  'idx_market_sales_seller',
+  'idx_market_sales_buyer',
+  'idx_market_mailbox_account',
+]);
 
 const STARTER_LISTINGS = Object.freeze([
   { id: 'mkt_seed_01', itemId: 'pot_heal', itemName: 'Poção de Vida Inicial (T1)', category: 'potions', quality: 0, quantity: 25, unitPriceSob: 38 },
@@ -145,18 +192,226 @@ function normalizeEquipSlot(raw) {
   return /^[A-Za-z0-9_]+$/.test(cleaned) ? cleaned : '';
 }
 
-function normalizeRarityTier(raw) {
-  if (raw === undefined || raw === null || raw === '') return 0;
+function validateOptionalBoundedInt(raw, min, max) {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: 0 };
   const n = parseStrictInt(raw);
-  if (n === null) return 0;
-  return Math.max(0, Math.min(MAX_RARITY_TIER, n));
+  if (n === null || n < min || n > max) return { ok: false, value: 0 };
+  return { ok: true, value: n };
 }
 
-function normalizeRequiredLevel(raw) {
-  if (raw === undefined || raw === null || raw === '') return 0;
-  const n = parseStrictInt(raw);
-  if (n === null) return 0;
-  return Math.max(0, Math.min(MAX_REQUIRED_LEVEL, n));
+export function computeFnv1a32(text) {
+  let hash = 2166136261 >>> 0;
+  const str = String(text ?? '');
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+export function getUtcDayKey(nowMs) {
+  const num = Number(nowMs);
+  const clamped = Number.isFinite(num)
+    ? Math.max(MIN_UNIX_MS, Math.min(MAX_UNIX_MS, Math.floor(num)))
+    : 0;
+  const d = new Date(clamped);
+  const yyyy = String(d.getUTCFullYear()).padStart(4, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function parseUtcDayKeyMs(dayKey) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dayKey ?? ''));
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const ms = Date.UTC(year, month - 1, day);
+  const check = new Date(ms);
+  if (
+    check.getUTCFullYear() !== year
+    || check.getUTCMonth() + 1 !== month
+    || check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return ms;
+}
+
+export function selectDailyMissionIds(dayKey) {
+  const poolIndices = MERCHANT_MISSION_POOL.map((_, idx) => idx);
+  let seed = computeFnv1a32(`pd_market_daily_v1:${dayKey}`);
+  const ids = [];
+  const targetCount = Math.min(MERCHANT_DAILY_MISSION_COUNT, poolIndices.length);
+  for (let pick = 0; pick < targetCount; pick++) {
+    seed = computeFnv1a32(`${seed}:${pick}`);
+    const pickIdx = seed % poolIndices.length;
+    const poolIdx = poolIndices.splice(pickIdx, 1)[0];
+    ids.push(MERCHANT_MISSION_POOL[poolIdx].id);
+  }
+  return ids;
+}
+
+export function computeMerchantXp(state) {
+  const listings = Math.max(0, Math.floor(Number(state?.totalListingsCreated) || 0));
+  const purchases = Math.max(0, Math.floor(Number(state?.totalPurchases) || 0));
+  const sales = Math.max(0, Math.floor(Number(state?.totalSales) || 0));
+  const dealsSniped = Math.max(0, Math.floor(Number(state?.totalDealsSniped) || 0));
+  const volumeSob = Math.max(0, Math.floor(Number(state?.totalVolumeSob) || 0));
+  const bonusXp = Math.max(0, Math.floor(Number(state?.bonusMissionXp) || 0));
+  const totalTrades = purchases + sales;
+  const rawVolumeXp = volumeSob > 0 ? Math.floor(volumeSob / MERCHANT_SOB_PER_VOLUME_XP) : 0;
+  const maxVolumeXp = totalTrades > 0 ? totalTrades * MERCHANT_MAX_VOLUME_XP_PER_TRADE : 0;
+  const volumeXp = Math.min(rawVolumeXp, maxVolumeXp);
+  const totalXp = (
+    listings * MERCHANT_XP_PER_LISTING
+    + purchases * MERCHANT_XP_PER_PURCHASE
+    + sales * MERCHANT_XP_PER_SALE
+    + dealsSniped * MERCHANT_XP_PER_DEAL_SNIPED_BONUS
+    + volumeXp
+    + bonusXp
+  );
+  return Math.max(0, Math.min(MAX_INT32, totalXp));
+}
+
+export function computeMerchantTier(xp) {
+  const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+  if (safeXp >= MERCHANT_RANK_THRESHOLDS.sovereign) return 'sovereign';
+  if (safeXp >= MERCHANT_RANK_THRESHOLDS.platinum) return 'platinum';
+  if (safeXp >= MERCHANT_RANK_THRESHOLDS.gold) return 'gold';
+  if (safeXp >= MERCHANT_RANK_THRESHOLDS.silver) return 'silver';
+  return 'bronze';
+}
+
+function touchTradeStreakState(state, nowMs) {
+  const todayKey = getUtcDayKey(nowMs);
+  if (!state.lastTradeDayKeyUtc) {
+    state.streakDays = 1;
+    state.lastTradeDayKeyUtc = todayKey;
+    return;
+  }
+  if (state.lastTradeDayKeyUtc === todayKey) {
+    if (state.streakDays < 1) state.streakDays = 1;
+    return;
+  }
+  const lastMs = parseUtcDayKeyMs(state.lastTradeDayKeyUtc);
+  const todayMs = parseUtcDayKeyMs(todayKey);
+  if (lastMs === null || todayMs === null) {
+    state.streakDays = 1;
+    state.lastTradeDayKeyUtc = todayKey;
+    return;
+  }
+  const diffDays = Math.trunc((todayMs - lastMs) / MS_PER_DAY);
+  if (diffDays === 1) {
+    state.streakDays = Math.min(MAX_INT32, Math.max(1, state.streakDays) + 1);
+    state.lastTradeDayKeyUtc = todayKey;
+  } else if (diffDays > 1) {
+    state.streakDays = 1;
+    state.lastTradeDayKeyUtc = todayKey;
+  }
+}
+
+function parseJsonArraySafe(raw) {
+  if (typeof raw !== 'string' || !raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function hasValidDailyMissionEntries(entries) {
+  if (!Array.isArray(entries) || entries.length !== MERCHANT_DAILY_MISSION_COUNT) return false;
+  const seen = new Set();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') return false;
+    const id = String(entry.id ?? '').trim();
+    if (!MERCHANT_MISSION_BY_ID.has(id) || seen.has(id)) return false;
+    seen.add(id);
+  }
+  return true;
+}
+
+function loadMerchantState(row, nowMs) {
+  const state = {
+    totalListingsCreated: Math.max(0, Math.floor(Number(row?.total_listings_created) || 0)),
+    totalPurchases: Math.max(0, Math.floor(Number(row?.total_purchases) || 0)),
+    totalSales: Math.max(0, Math.floor(Number(row?.total_sales) || 0)),
+    totalVolumeSob: Math.max(0, Math.floor(Number(row?.total_volume_sob) || 0)),
+    totalDealsSniped: Math.max(0, Math.floor(Number(row?.total_deals_sniped) || 0)),
+    bonusMissionXp: Math.max(0, Math.floor(Number(row?.bonus_mission_xp) || 0)),
+    streakDays: Math.max(0, Math.floor(Number(row?.streak_days) || 0)),
+    lastTradeDayKeyUtc: String(row?.last_trade_day_utc || ''),
+    dailyDayKeyUtc: String(row?.daily_day_utc || ''),
+    missions: [],
+    unlockedBadges: [],
+    serverUpdatedAtMs: Math.max(0, Math.floor(Number(row?.updated_at) || 0)),
+  };
+
+  const badgeSeen = new Set();
+  for (const rawBadge of parseJsonArraySafe(row?.unlocked_badges_json)) {
+    const badge = String(rawBadge ?? '').trim();
+    if (badge && !badgeSeen.has(badge)) {
+      badgeSeen.add(badge);
+      state.unlockedBadges.push(badge);
+    }
+  }
+
+  const dayKey = getUtcDayKey(nowMs);
+  const rawMissions = parseJsonArraySafe(row?.daily_missions_json);
+  if (state.dailyDayKeyUtc === dayKey && hasValidDailyMissionEntries(rawMissions)) {
+    state.missions = rawMissions.map((entry) => {
+      const id = String(entry.id).trim();
+      const def = MERCHANT_MISSION_BY_ID.get(id);
+      const rawProg = Math.max(0, Math.floor(Number(entry.progress) || 0));
+      return {
+        id,
+        progress: Math.min(def.target, rawProg),
+        claimed: entry.claimed === true,
+      };
+    });
+  } else {
+    state.dailyDayKeyUtc = dayKey;
+    state.missions = selectDailyMissionIds(dayKey).map((id) => ({ id, progress: 0, claimed: false }));
+  }
+
+  return state;
+}
+
+function advanceDailyMissions(state, kind, delta) {
+  const safeDelta = Math.floor(Number(delta) || 0);
+  if (safeDelta <= 0) return;
+  for (const mission of state.missions) {
+    const def = MERCHANT_MISSION_BY_ID.get(mission.id);
+    if (!def || def.kind !== kind) continue;
+    mission.progress = Math.min(def.target, Math.min(MAX_INT32, mission.progress + safeDelta));
+  }
+}
+
+function formatMerchantProgress(row, nowMs) {
+  const state = loadMerchantState(row, nowMs);
+  const xp = computeMerchantXp(state);
+  const tier = computeMerchantTier(xp);
+  return {
+    totalListingsCreated: state.totalListingsCreated,
+    totalPurchases: state.totalPurchases,
+    totalSales: state.totalSales,
+    totalVolumeSob: state.totalVolumeSob,
+    totalDealsSniped: state.totalDealsSniped,
+    bonusMissionXp: state.bonusMissionXp,
+    streakDays: state.streakDays,
+    lastTradeDayKeyUtc: state.lastTradeDayKeyUtc,
+    dailyDayKeyUtc: state.dailyDayKeyUtc,
+    dailyMissionIds: state.missions.map((m) => m.id),
+    dailyMissionProgress: state.missions.map((m) => m.progress),
+    dailyMissionClaimed: state.missions.map((m) => m.claimed),
+    unlockedBadges: [...state.unlockedBadges],
+    serverUpdatedAtMs: state.serverUpdatedAtMs,
+    xp,
+    tier,
+  };
 }
 
 function sanitizeMetaJson(raw) {
@@ -252,9 +507,6 @@ export function ensureGlobalMarketSchema(db) {
       required_level INTEGER NOT NULL DEFAULT 0,
       meta_json TEXT NOT NULL DEFAULT '{}'
     );
-    CREATE INDEX IF NOT EXISTS idx_market_listings_browse ON market_listings(status, category, unit_price_sob);
-    CREATE INDEX IF NOT EXISTS idx_market_listings_seller ON market_listings(seller_account_id, status);
-    CREATE INDEX IF NOT EXISTS idx_market_listings_item ON market_listings(item_id, status);
 
     CREATE TABLE IF NOT EXISTS market_sales_history (
       id TEXT PRIMARY KEY,
@@ -277,9 +529,6 @@ export function ensureGlobalMarketSchema(db) {
       required_level INTEGER NOT NULL DEFAULT 0,
       meta_json TEXT NOT NULL DEFAULT '{}'
     );
-    CREATE INDEX IF NOT EXISTS idx_market_sales_item ON market_sales_history(item_id, sold_at);
-    CREATE INDEX IF NOT EXISTS idx_market_sales_seller ON market_sales_history(seller_account_id, sold_at);
-    CREATE INDEX IF NOT EXISTS idx_market_sales_buyer ON market_sales_history(buyer_account_id, sold_at);
 
     CREATE TABLE IF NOT EXISTS market_mailbox (
       id TEXT PRIMARY KEY,
@@ -300,15 +549,47 @@ export function ensureGlobalMarketSchema(db) {
       required_level INTEGER NOT NULL DEFAULT 0,
       meta_json TEXT NOT NULL DEFAULT '{}'
     );
-    CREATE INDEX IF NOT EXISTS idx_market_mailbox_account ON market_mailbox(account_id, claimed_at);
+
+    CREATE TABLE IF NOT EXISTS market_merchant_progress (
+      account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      total_listings_created INTEGER NOT NULL DEFAULT 0 CHECK (total_listings_created >= 0),
+      total_purchases INTEGER NOT NULL DEFAULT 0 CHECK (total_purchases >= 0),
+      total_sales INTEGER NOT NULL DEFAULT 0 CHECK (total_sales >= 0),
+      total_volume_sob INTEGER NOT NULL DEFAULT 0 CHECK (total_volume_sob >= 0),
+      total_deals_sniped INTEGER NOT NULL DEFAULT 0 CHECK (total_deals_sniped >= 0),
+      bonus_mission_xp INTEGER NOT NULL DEFAULT 0 CHECK (bonus_mission_xp >= 0),
+      streak_days INTEGER NOT NULL DEFAULT 0 CHECK (streak_days >= 0),
+      last_trade_day_utc TEXT NOT NULL DEFAULT '',
+      daily_day_utc TEXT NOT NULL DEFAULT '',
+      daily_missions_json TEXT NOT NULL DEFAULT '[]',
+      unlocked_badges_json TEXT NOT NULL DEFAULT '[]',
+      updated_at INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS market_merchant_counted_events (
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      event_kind TEXT NOT NULL CHECK (event_kind IN ('listing', 'purchase', 'sale', 'mission_claim')),
+      event_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (account_id, event_kind, event_id)
+    );
   `);
 
   ensureEquipmentColumns(db, 'market_listings');
   ensureEquipmentColumns(db, 'market_sales_history');
   ensureEquipmentColumns(db, 'market_mailbox');
 
+  const dropLegacySql = LEGACY_INDEX_NAMES.map((name) => `DROP INDEX IF EXISTS ${name};`).join('\n    ');
   db.exec(`
+    ${dropLegacySql}
+    CREATE INDEX IF NOT EXISTS idx_market_listings_status_cat_price ON market_listings(status, category, unit_price_sob);
     CREATE INDEX IF NOT EXISTS idx_market_listings_browse_slot ON market_listings(status, category, equip_slot, unit_price_sob);
+    CREATE INDEX IF NOT EXISTS idx_market_listings_seller_status ON market_listings(seller_account_id, status);
+    CREATE INDEX IF NOT EXISTS idx_market_listings_item_status ON market_listings(item_id, status);
+    CREATE INDEX IF NOT EXISTS idx_market_sales_item_sold_at ON market_sales_history(item_id, sold_at);
+    CREATE INDEX IF NOT EXISTS idx_market_sales_seller_sold_at ON market_sales_history(seller_account_id, sold_at);
+    CREATE INDEX IF NOT EXISTS idx_market_sales_buyer_sold_at ON market_sales_history(buyer_account_id, sold_at);
+    CREATE INDEX IF NOT EXISTS idx_market_mailbox_account_claimed ON market_mailbox(account_id, claimed_at);
   `);
 }
 
@@ -632,7 +913,194 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       FROM market_listings
       WHERE LOWER(item_id) = LOWER(?) AND status = 'active' AND expires_at > ? AND remaining_qty > 0
     `),
+    itemAvgSalePrice: db.prepare(`
+      SELECT CAST(ROUND(AVG(unit_price_sob)) AS INTEGER) AS avg_price
+      FROM market_sales_history
+      WHERE LOWER(item_id) = LOWER(?)
+    `),
+    countActiveByCategory: db.prepare(`
+      SELECT category, COUNT(*) AS cnt
+      FROM market_listings
+      WHERE status = 'active' AND expires_at > ? AND remaining_qty > 0
+      GROUP BY category
+    `),
+    countHotDealsAll: db.prepare(`
+      WITH avg_p AS (
+        SELECT LOWER(item_id) AS item_id, CAST(ROUND(AVG(unit_price_sob)) AS INTEGER) AS avg_price
+        FROM market_sales_history
+        GROUP BY LOWER(item_id)
+      )
+      SELECT COUNT(*) AS cnt
+      FROM market_listings l
+      INNER JOIN avg_p ON avg_p.item_id = LOWER(l.item_id)
+      WHERE l.status = 'active' AND l.expires_at > ? AND l.remaining_qty > 0
+        AND avg_p.avg_price > 0
+        AND l.unit_price_sob * 100 <= avg_p.avg_price * 80
+    `),
+    selectFeaturedGlobal: db.prepare(`
+      WITH avg_p AS (
+        SELECT LOWER(item_id) AS item_id, CAST(ROUND(AVG(unit_price_sob)) AS INTEGER) AS avg_price
+        FROM market_sales_history
+        GROUP BY LOWER(item_id)
+      ),
+      max_ts AS (
+        SELECT COALESCE(MAX(created_at), 0) AS newest_ts
+        FROM market_listings
+        WHERE status = 'active' AND expires_at > ? AND remaining_qty > 0 AND unit_price_sob > 0
+      ),
+      scored AS (
+        SELECT
+          l.*,
+          COALESCE(avg_p.avg_price, 0) AS avg_price,
+          CASE
+            WHEN COALESCE(avg_p.avg_price, 0) > 0
+            THEN CAST(ROUND(((avg_p.avg_price - l.unit_price_sob) * 100.0) / avg_p.avg_price) AS INTEGER)
+            ELSE 0
+          END AS discount_pct,
+          CASE
+            WHEN ? <> '' AND LOWER(l.seller_account_id) = LOWER(?) THEN 1
+            ELSE 0
+          END AS is_own,
+          max_ts.newest_ts AS newest_ts
+        FROM market_listings l
+        LEFT JOIN avg_p ON avg_p.item_id = LOWER(l.item_id)
+        CROSS JOIN max_ts
+        WHERE l.status = 'active' AND l.expires_at > ? AND l.remaining_qty > 0 AND l.unit_price_sob > 0
+      )
+      SELECT
+        s.*,
+        (
+          CASE
+            WHEN s.avg_price <= 0 THEN 0
+            WHEN s.unit_price_sob * 100 <= s.avg_price * 80 THEN 60 + MAX(0, MIN(60, s.discount_pct * 2))
+            WHEN s.unit_price_sob * 100 <= s.avg_price * 95 THEN 35 + MAX(0, MIN(30, s.discount_pct * 2))
+            WHEN s.unit_price_sob * 100 <= s.avg_price * 112 THEN 10
+            ELSE -20
+          END
+          + CASE WHEN s.rarity_tier > 0 THEN s.rarity_tier * 20 ELSE 0 END
+          + CASE WHEN s.quality > 0 THEN s.quality * 10 ELSE 0 END
+          + CASE WHEN s.category = 'equipment' OR TRIM(COALESCE(s.equip_slot, '')) <> '' THEN 15 ELSE 0 END
+          + CASE
+              WHEN s.newest_ts > 0 AND s.created_at > 0 AND s.created_at <= s.newest_ts
+              THEN MAX(0, 10 - MIN(10, CAST(((s.newest_ts - s.created_at) / 3600000) / 16 AS INTEGER)))
+              ELSE 0
+            END
+        ) AS featured_score
+      FROM scored s
+      ORDER BY s.is_own ASC, featured_score DESC, s.created_at DESC, s.discount_pct DESC, s.id ASC
+      LIMIT 1
+    `),
+    accountExists: db.prepare('SELECT 1 FROM accounts WHERE id = ?'),
+    getMerchantProgress: db.prepare('SELECT * FROM market_merchant_progress WHERE account_id = ?'),
+    upsertMerchantProgress: db.prepare(`
+      INSERT INTO market_merchant_progress (
+        account_id, total_listings_created, total_purchases, total_sales,
+        total_volume_sob, total_deals_sniped, bonus_mission_xp, streak_days,
+        last_trade_day_utc, daily_day_utc, daily_missions_json,
+        unlocked_badges_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(account_id) DO UPDATE SET
+        total_listings_created = excluded.total_listings_created,
+        total_purchases = excluded.total_purchases,
+        total_sales = excluded.total_sales,
+        total_volume_sob = excluded.total_volume_sob,
+        total_deals_sniped = excluded.total_deals_sniped,
+        bonus_mission_xp = excluded.bonus_mission_xp,
+        streak_days = excluded.streak_days,
+        last_trade_day_utc = excluded.last_trade_day_utc,
+        daily_day_utc = excluded.daily_day_utc,
+        daily_missions_json = excluded.daily_missions_json,
+        unlocked_badges_json = excluded.unlocked_badges_json,
+        updated_at = excluded.updated_at
+    `),
+    insertCountedMerchantEvent: db.prepare(`
+      INSERT OR IGNORE INTO market_merchant_counted_events (account_id, event_kind, event_id, created_at)
+      VALUES (?, ?, ?, ?)
+    `),
   };
+
+  function saveMerchantState(accountId, state, ts) {
+    st.upsertMerchantProgress.run(
+      accountId,
+      state.totalListingsCreated,
+      state.totalPurchases,
+      state.totalSales,
+      state.totalVolumeSob,
+      state.totalDealsSniped,
+      state.bonusMissionXp,
+      state.streakDays,
+      state.lastTradeDayKeyUtc,
+      state.dailyDayKeyUtc,
+      JSON.stringify(state.missions),
+      JSON.stringify(state.unlockedBadges),
+      ts,
+    );
+  }
+
+  function recordMerchantListing(accountId, listingId, category, ts) {
+    if (!accountId || accountId === NPC_MARKET_SELLER_ID || !st.accountExists.get(accountId)) return;
+    const ev = st.insertCountedMerchantEvent.run(accountId, 'listing', listingId, ts);
+    if (ev.changes !== 1) return;
+    const state = loadMerchantState(st.getMerchantProgress.get(accountId), ts);
+    state.totalListingsCreated = Math.min(MAX_INT32, state.totalListingsCreated + 1);
+    advanceDailyMissions(state, 'list', 1);
+    if (category === 'equipment') advanceDailyMissions(state, 'equip', 1);
+    saveMerchantState(accountId, state, ts);
+  }
+
+  function recordMerchantPurchase(buyerAccountId, saleId, category, totalSob, isGoodDeal, ts) {
+    if (!buyerAccountId || buyerAccountId === NPC_MARKET_SELLER_ID || !st.accountExists.get(buyerAccountId)) return;
+    const ev = st.insertCountedMerchantEvent.run(buyerAccountId, 'purchase', saleId, ts);
+    if (ev.changes !== 1) return;
+    const state = loadMerchantState(st.getMerchantProgress.get(buyerAccountId), ts);
+    const safeVolume = Math.max(0, Math.floor(Number(totalSob) || 0));
+    state.totalPurchases = Math.min(MAX_INT32, state.totalPurchases + 1);
+    state.totalVolumeSob = state.totalVolumeSob + safeVolume;
+    if (isGoodDeal) state.totalDealsSniped = Math.min(MAX_INT32, state.totalDealsSniped + 1);
+    touchTradeStreakState(state, ts);
+    advanceDailyMissions(state, 'buy', 1);
+    advanceDailyMissions(state, 'trade', 1);
+    if (isGoodDeal) advanceDailyMissions(state, 'deal', 1);
+    if (category === 'equipment') advanceDailyMissions(state, 'equip', 1);
+    if (safeVolume > 0) advanceDailyMissions(state, 'volume', Math.min(MAX_INT32, safeVolume));
+    saveMerchantState(buyerAccountId, state, ts);
+  }
+
+  function recordMerchantSale(sellerAccountId, saleId, category, totalSob, ts) {
+    if (!sellerAccountId || sellerAccountId === NPC_MARKET_SELLER_ID || !st.accountExists.get(sellerAccountId)) return;
+    const ev = st.insertCountedMerchantEvent.run(sellerAccountId, 'sale', saleId, ts);
+    if (ev.changes !== 1) return;
+    const state = loadMerchantState(st.getMerchantProgress.get(sellerAccountId), ts);
+    const safeVolume = Math.max(0, Math.floor(Number(totalSob) || 0));
+    state.totalSales = Math.min(MAX_INT32, state.totalSales + 1);
+    state.totalVolumeSob = state.totalVolumeSob + safeVolume;
+    touchTradeStreakState(state, ts);
+    advanceDailyMissions(state, 'sell', 1);
+    advanceDailyMissions(state, 'trade', 1);
+    if (category === 'equipment') advanceDailyMissions(state, 'equip', 1);
+    if (safeVolume > 0) advanceDailyMissions(state, 'volume', Math.min(MAX_INT32, safeVolume));
+    saveMerchantState(sellerAccountId, state, ts);
+  }
+
+  function loadItemAvgPrices(itemIds) {
+    if (itemIds.length === 0) return [];
+    const placeholders = itemIds.map(() => '?').join(', ');
+    const rows = db.prepare(`
+      SELECT
+        LOWER(item_id) AS item_id,
+        CAST(ROUND(AVG(unit_price_sob)) AS INTEGER) AS avg_price,
+        COUNT(*) AS sales_count
+      FROM market_sales_history
+      WHERE LOWER(item_id) IN (${placeholders})
+      GROUP BY LOWER(item_id)
+      ORDER BY LOWER(item_id) ASC
+    `).all(...itemIds);
+    return rows.map((row) => ({
+      itemId: row.item_id,
+      avgPrice: Number(row.avg_price || 0),
+      salesCount: Number(row.sales_count || 0),
+    }));
+  }
 
   function expireStaleListings(ts) {
     const expired = st.findExpiredBatch.all(ts, MAX_EXPIRE_BATCH);
@@ -669,7 +1137,17 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     return tx();
   }
 
-  function listListings({ category = 'all', slot = 'all', search = '', sort = 'price_asc', limit = 50, offset = 0 } = {}) {
+  function listListings({
+    category = 'all',
+    slot = 'all',
+    search = '',
+    sort = 'price_asc',
+    limit = 50,
+    offset = 0,
+    deals = '',
+    hotDealsOnly = false,
+    viewerAccountId = '',
+  } = {}) {
     const ts = resolveNowMs(now);
     expireStaleListings(ts);
 
@@ -692,50 +1170,116 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     const rawSort = String(sort ?? 'price_asc').trim().toLowerCase() || 'price_asc';
     const orderKey = VALID_SORTS.has(rawSort) ? rawSort : 'price_asc';
     const orderSql = orderKey === 'price_desc'
-      ? 'unit_price_sob DESC, created_at DESC, id ASC'
-      : (orderKey === 'newest' ? 'created_at DESC, id DESC' : 'unit_price_sob ASC, created_at DESC, id ASC');
+      ? 'l.unit_price_sob DESC, l.created_at DESC, l.id ASC'
+      : (orderKey === 'newest' ? 'l.created_at DESC, l.id DESC' : 'l.unit_price_sob ASC, l.created_at DESC, l.id ASC');
 
     const lim = Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)));
     const off = Math.max(0, Math.floor(Number(offset) || 0));
     const q = sanitizeText(search, 64).toLowerCase();
+    const hotDealsRaw = String(hotDealsOnly ?? '').trim().toLowerCase();
+    const dealsHot = String(deals ?? '').trim().toLowerCase() === 'hot'
+      || hotDealsOnly === true
+      || hotDealsRaw === '1'
+      || hotDealsRaw === 'true';
 
-    const where = [`status = 'active'`, 'expires_at > ?', 'remaining_qty > 0'];
+    const where = [`l.status = 'active'`, 'l.expires_at > ?', 'l.remaining_qty > 0'];
     const params = [ts];
     if (rawCat !== 'all') {
-      where.push('category = ?');
+      where.push('l.category = ?');
       params.push(rawCat);
     }
     if (rawSlot !== 'all') {
       const slotGroup = EQUIP_SLOT_FILTER_GROUPS[rawSlot] || [];
       if (slotGroup.length > 0) {
         const placeholders = slotGroup.map(() => '?').join(', ');
-        where.push(`equip_slot IN (${placeholders})`);
+        where.push(`l.equip_slot IN (${placeholders})`);
         params.push(...slotGroup);
       }
     }
     if (q) {
       const like = `%${escapeLike(q)}%`;
-      where.push(`(LOWER(item_name) LIKE ? ESCAPE '\\' OR LOWER(item_id) LIKE ? ESCAPE '\\' OR LOWER(seller_name) LIKE ? ESCAPE '\\')`);
+      where.push(`(LOWER(l.item_name) LIKE ? ESCAPE '\\' OR LOWER(l.item_id) LIKE ? ESCAPE '\\' OR LOWER(l.seller_name) LIKE ? ESCAPE '\\')`);
       params.push(like, like, like);
+    }
+    if (dealsHot) {
+      where.push('avg_p.avg_price > 0');
+      where.push('l.unit_price_sob * 100 <= avg_p.avg_price * 80');
     }
     const whereSql = where.join(' AND ');
 
-    const totalRow = db.prepare(`SELECT COUNT(*) AS cnt FROM market_listings WHERE ${whereSql}`).get(...params);
+    const avgCte = dealsHot
+      ? `WITH avg_p AS (
+        SELECT LOWER(item_id) AS item_id, CAST(ROUND(AVG(unit_price_sob)) AS INTEGER) AS avg_price
+        FROM market_sales_history
+        GROUP BY LOWER(item_id)
+      )`
+      : '';
+    const joinSql = dealsHot
+      ? 'INNER JOIN avg_p ON avg_p.item_id = LOWER(l.item_id)'
+      : '';
+
+    const totalRow = db.prepare(`
+      ${avgCte}
+      SELECT COUNT(*) AS cnt
+      FROM market_listings l
+      ${joinSql}
+      WHERE ${whereSql}
+    `).get(...params);
     const rows = db.prepare(`
-      SELECT * FROM market_listings
+      ${avgCte}
+      SELECT l.*
+      FROM market_listings l
+      ${joinSql}
       WHERE ${whereSql}
       ORDER BY ${orderSql}
       LIMIT ? OFFSET ?
     `).all(...params, lim, off);
-    const activeCount = Number(st.countActiveAll.get(ts)?.cnt || 0);
+
+    const catRows = st.countActiveByCategory.all(ts);
+    const catMap = new Map(MARKET_NON_ALL_CATEGORIES.map((c) => [c, 0]));
+    for (const row of catRows) {
+      const cat = String(row.category || '').toLowerCase();
+      const cnt = Number(row.cnt || 0);
+      if (catMap.has(cat)) catMap.set(cat, catMap.get(cat) + cnt);
+      else catMap.set('other', catMap.get('other') + cnt);
+    }
+    let totalActive = 0;
+    for (const cnt of catMap.values()) totalActive += cnt;
+    const categoryCounts = [
+      { category: 'all', count: totalActive },
+      ...MARKET_NON_ALL_CATEGORIES.map((cat) => ({ category: cat, count: catMap.get(cat) })),
+    ];
+
+    const hotDealsCount = Number(st.countHotDealsAll.get(ts)?.cnt || 0);
+    const safeViewerId = String(viewerAccountId ?? '').trim();
+    const featuredRow = st.selectFeaturedGlobal.get(ts, safeViewerId, safeViewerId, ts) || null;
+    const featured = featuredRow ? formatListing(featuredRow) : null;
+    const featuredAvgPrice = featuredRow ? Number(featuredRow.avg_price || 0) : 0;
+
+    const uniqueItemIds = new Set();
+    for (const row of rows) {
+      if (row.item_id) uniqueItemIds.add(String(row.item_id).toLowerCase());
+    }
+    if (featuredRow?.item_id) uniqueItemIds.add(String(featuredRow.item_id).toLowerCase());
+    const itemAvgPrices = loadItemAvgPrices([...uniqueItemIds]);
+
+    const total = Number(totalRow?.cnt || 0);
+    const hasMore = off + rows.length < total;
 
     return {
       status: 200,
       body: {
         ok: true,
         listings: rows.map(formatListing),
-        total: Number(totalRow?.cnt || 0),
-        activeCount,
+        total,
+        activeCount: totalActive,
+        totalActive,
+        hasMore,
+        categoryCounts,
+        itemAvgPrices,
+        hotDealsCount,
+        featured,
+        featuredAvgPrice,
       },
     };
   }
@@ -752,6 +1296,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     const mailbox = st.listMyMailbox.all(id).map(formatMailbox);
     const recentSales = st.listMyRecentSales.all(id, id).map(formatSale);
     const pendingClaimCount = Number(st.countPendingMailbox.get(id)?.cnt || 0);
+    const merchantProgress = formatMerchantProgress(st.getMerchantProgress.get(id), ts);
 
     return {
       status: 200,
@@ -761,6 +1306,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
         mailbox,
         recentSales,
         pendingClaimCount,
+        merchantProgress,
       },
     };
   }
@@ -832,14 +1378,17 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     }
 
     if (MARKET_BLOCKED_ITEM_IDS.has(itemId)) {
+      const isBackpack = itemId.startsWith('eq_backpack_');
       return {
         status: 422,
         body: {
           ok: false,
           code: 'item_protected',
-          reason: 'backpack_bound',
+          reason: isBackpack ? 'backpack_bound' : 'historical',
           itemId,
-          error: 'Mochilas equipáveis não podem ser anunciadas no Mercado Global.',
+          error: isBackpack
+            ? 'Mochilas equipáveis não podem ser anunciadas no Mercado Global.'
+            : 'Este item é protegido ou histórico e não pode ser anunciado no Mercado Global.',
         },
       };
     }
@@ -852,7 +1401,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
           code: 'item_protected',
           reason: itemId.startsWith('pet_') ? 'pet' : 'historical',
           itemId,
-          error: 'Pets, fragmentos, chaves e relíquias não podem ser anunciados no Mercado Global.',
+          error: 'Pets, fragmentos, chaves, relíquias e cristais do destino não podem ser anunciados no Mercado Global.',
         },
       };
     }
@@ -889,10 +1438,26 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       };
     }
 
+    const rarityRes = validateOptionalBoundedInt(payload.rarityTier, 0, MAX_RARITY_TIER);
+    if (!rarityRes.ok) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_payload', error: `rarityTier deve ser um inteiro entre 0 e ${MAX_RARITY_TIER}.` },
+      };
+    }
+
+    const levelRes = validateOptionalBoundedInt(payload.requiredLevel, 0, MAX_REQUIRED_LEVEL);
+    if (!levelRes.ok) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_payload', error: `requiredLevel deve ser um inteiro entre 0 e ${MAX_REQUIRED_LEVEL}.` },
+      };
+    }
+
     const itemName = sanitizeText(payload.itemName, 80) || itemId;
     const equipSlot = normalizeEquipSlot(payload.equipSlot);
-    const rarityTier = normalizeRarityTier(payload.rarityTier);
-    const requiredLevel = normalizeRequiredLevel(payload.requiredLevel);
+    const rarityTier = rarityRes.value;
+    const requiredLevel = levelRes.value;
     const metaJson = sanitizeMetaJson(payload.metaJson);
     const sellerName = resolveAccountName(account, payload.sellerName);
     const ts = resolveNowMs(now);
@@ -932,6 +1497,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
         requiredLevel,
         metaJson,
       );
+      recordMerchantListing(accountId, id, category, ts);
       const created = st.findListingById.get(id);
       return {
         status: 201,
@@ -989,7 +1555,12 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
         return { status: 409, body: { ok: false, code: 'listing_not_active', error: 'Este anúncio já foi vendido ou alterado.' } };
       }
 
-      const totalSob = qty * Number(listing.unit_price_sob);
+      // Compute historical average BEFORE inserting this sale so the purchase does not bias its own deal check.
+      const prevAvgPrice = Number(st.itemAvgSalePrice.get(listing.item_id)?.avg_price || 0);
+      const unitPriceSob = Number(listing.unit_price_sob);
+      const isGoodDeal = prevAvgPrice > 0 && unitPriceSob * 100 <= prevAvgPrice * 95;
+
+      const totalSob = qty * unitPriceSob;
       const feeSob = computeMarketFee(totalSob);
       const netSob = Math.max(0, totalSob - feeSob);
 
@@ -1016,7 +1587,10 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
         listing.meta_json || '{}',
       );
 
+      recordMerchantPurchase(buyerAccountId, saleId, listing.category, totalSob, isGoodDeal, ts);
+
       if (listing.seller_account_id !== NPC_MARKET_SELLER_ID) {
+        recordMerchantSale(listing.seller_account_id, saleId, listing.category, totalSob, ts);
         const proceedsNote = feeSob > 0
           ? `Venda concluída (taxa de 5%: ${feeSob} SOB descontados).`
           : 'Venda concluída (isento de taxa).';
@@ -1201,6 +1775,57 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     return tx();
   }
 
+  function claimDailyMission(account, missionId) {
+    const accountId = String(account?.id ?? '').trim();
+    if (!accountId) {
+      return { status: 401, body: { ok: false, code: 'invalid_session', error: 'Sessão inválida.' } };
+    }
+    const id = String(missionId ?? '').trim();
+    const ts = resolveNowMs(now);
+    const dayKey = getUtcDayKey(ts);
+
+    const tx = db.transaction(() => {
+      const state = loadMerchantState(st.getMerchantProgress.get(accountId), ts);
+      const mission = state.missions.find((m) => m.id === id);
+      const def = MERCHANT_MISSION_BY_ID.get(id);
+      if (!mission || !def) {
+        return { status: 400, body: { ok: false, code: 'invalid_mission', error: 'Missão diária inválida para hoje.' } };
+      }
+      if (mission.progress < def.target) {
+        return { status: 400, body: { ok: false, code: 'mission_not_completed', error: 'Esta missão ainda não foi concluída.' } };
+      }
+
+      if (mission.claimed) {
+        return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Recompensa desta missão já foi resgatada.' } };
+      }
+
+      const eventId = `${dayKey}:${def.id}`;
+      const ev = st.insertCountedMerchantEvent.run(accountId, 'mission_claim', eventId, ts);
+      if (ev.changes !== 1) {
+        return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Recompensa desta missão já foi resgatada.' } };
+      }
+
+      mission.claimed = true;
+      state.bonusMissionXp = Math.min(MAX_INT32, state.bonusMissionXp + Math.max(0, def.rewardXp));
+      if (def.badgeId && !state.unlockedBadges.includes(def.badgeId)) {
+        state.unlockedBadges.push(def.badgeId);
+      }
+      saveMerchantState(accountId, state, ts);
+      const updated = st.getMerchantProgress.get(accountId);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          missionId: def.id,
+          rewardXp: def.rewardXp,
+          merchantProgress: formatMerchantProgress(updated, ts),
+        },
+      };
+    });
+
+    return tx();
+  }
+
   return {
     listListings,
     getMyMarket,
@@ -1210,6 +1835,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     cancelListing,
     claimMailboxItem,
     claimAllMailbox,
+    claimDailyMission,
   };
 }
 
@@ -1303,6 +1929,8 @@ export function createGlobalMarketHttpHandler(accountStore, marketStore, { trust
     try {
       // ---- LEITURAS PUBLICAS ----
       if (method === 'GET' && pathname === '/api/market/listings') {
+        const optToken = bearer(req);
+        const optAuth = optToken ? accountStore.authenticate(optToken) : null;
         const out = marketStore.listListings({
           category: url.searchParams.get('category') || 'all',
           slot: url.searchParams.get('slot') || 'all',
@@ -1310,6 +1938,9 @@ export function createGlobalMarketHttpHandler(accountStore, marketStore, { trust
           sort: url.searchParams.get('sort') || 'price_asc',
           limit: url.searchParams.get('limit') || 50,
           offset: url.searchParams.get('offset') || 0,
+          deals: url.searchParams.get('deals') || '',
+          hotDealsOnly: url.searchParams.get('hotDealsOnly') || '',
+          viewerAccountId: optAuth?.account?.id || '',
         });
         send(res, out.status, out.body);
         return true;
@@ -1369,6 +2000,13 @@ export function createGlobalMarketHttpHandler(accountStore, marketStore, { trust
       if (method === 'POST' && (m = /^\/api\/market\/mailbox\/([^/]+)\/claim$/.exec(pathname))) {
         if (!enforceLimit(res, `market:claim:${auth.account.id}:${ip}`, 30, 60_000)) return true;
         const out = marketStore.claimMailboxItem(auth.account, safeDecode(m[1]));
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && (m = /^\/api\/market\/missions\/([^/]+)\/claim$/.exec(pathname))) {
+        if (!enforceLimit(res, `market:mission-claim:${auth.account.id}:${ip}`, 30, 60_000)) return true;
+        const out = marketStore.claimDailyMission(auth.account, safeDecode(m[1]));
         send(res, out.status, out.body);
         return true;
       }

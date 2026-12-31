@@ -508,7 +508,11 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
         'conquest_defeat_cooldowns',
         'conquest_wallet_ledger',
       ];
-      const tablesToPurge = [...campaignTables, ...conquestAuxTables];
+      const marketTables = [
+        'market_merchant_counted_events',
+        'market_merchant_progress',
+      ];
+      const tablesToPurge = [...campaignTables, ...conquestAuxTables, ...marketTables];
       const tx = db.transaction(() => {
         for (const tbl of tablesToPurge) {
           const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
@@ -526,6 +530,7 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
           deleted: true,
           purgedCampaignTables: campaignTables.length,
           purgedAuxTables: conquestAuxTables.length,
+          purgedMarketTables: marketTables.length,
           purgedTotalTables: tablesToPurge.length,
         },
       };

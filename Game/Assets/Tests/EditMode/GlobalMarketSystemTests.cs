@@ -981,6 +981,170 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void GlobalMarketRules_BuildCompactItemMetaJsonAndPaginationConstants()
+        {
+            // 1) Pagination and MetaJson constants.
+            Assert.AreEqual(50, GlobalMarketRules.DefaultPageSize);
+            Assert.AreEqual(100, GlobalMarketRules.MaxPageSize);
+            Assert.AreEqual(2048, GlobalMarketRules.MaxMetaJsonLength);
+
+            // 2) HotDealsOnly filtering (uses active peer pool; inactive row at 10 SOB must not poison peer avg).
+            var dealPool = new List<MarketListing>
+            {
+                new MarketListing { Id = "ore_p1", ItemId = "ore_iron", Category = "minerals", UnitPriceSob = 200, Quantity = 1, RemainingQty = 1, Status = "active", CreatedAtMs = 1000L },
+                new MarketListing { Id = "ore_p2", ItemId = "ore_iron", Category = "minerals", UnitPriceSob = 200, Quantity = 1, RemainingQty = 1, Status = "active", CreatedAtMs = 1001L },
+                new MarketListing { Id = "ore_p3", ItemId = "ore_iron", Category = "minerals", UnitPriceSob = 200, Quantity = 1, RemainingQty = 1, Status = "active", CreatedAtMs = 1002L },
+                new MarketListing { Id = "ore_hot", ItemId = "ore_iron", Category = "minerals", UnitPriceSob = 160, Quantity = 1, RemainingQty = 1, Status = "active", CreatedAtMs = 1003L },
+                new MarketListing { Id = "ore_sold_low", ItemId = "ore_iron", Category = "minerals", UnitPriceSob = 10, Quantity = 1, RemainingQty = 1, Status = "sold", CreatedAtMs = 1004L },
+                new MarketListing { Id = "pot_p1", ItemId = "pot_heal", Category = "potions", UnitPriceSob = 100, Quantity = 1, RemainingQty = 1, Status = "active", CreatedAtMs = 2000L },
+                new MarketListing { Id = "pot_p2", ItemId = "pot_heal", Category = "potions", UnitPriceSob = 100, Quantity = 1, RemainingQty = 1, Status = "active", CreatedAtMs = 2001L },
+                new MarketListing { Id = "pot_good", ItemId = "pot_heal", Category = "potions", UnitPriceSob = 90, Quantity = 1, RemainingQty = 1, Status = "active", CreatedAtMs = 2002L }
+            };
+            List<MarketListing> hotDeals = GlobalMarketRules.FilterAndSort(dealPool, new MarketFilterQuery
+            {
+                HotDealsOnly = true,
+                Sort = MarketSortMode.PriceAsc
+            });
+            CollectionAssert.AreEqual(new[] { "ore_hot" }, IdsOf(hotDeals));
+
+            // 3) FilterAndSort limit clamping (Limit = 500 -> capped at MaxPageSize = 100; <= 0 -> DefaultPageSize = 50).
+            var many = new List<MarketListing>(120);
+            for (int i = 0; i < 120; i++)
+            {
+                many.Add(new MarketListing
+                {
+                    Id = "pg_" + i.ToString("D3", CultureInfo.InvariantCulture),
+                    ItemId = "ore_iron",
+                    Category = "minerals",
+                    UnitPriceSob = 100 + i,
+                    Quantity = 1,
+                    RemainingQty = 1,
+                    Status = "active",
+                    CreatedAtMs = 1000L + i
+                });
+            }
+
+            Assert.AreEqual(100, GlobalMarketRules.FilterAndSort(many, new MarketFilterQuery { Limit = 500 }).Count);
+            Assert.AreEqual(50, GlobalMarketRules.FilterAndSort(many, new MarketFilterQuery { Limit = 0 }).Count);
+            Assert.AreEqual(50, GlobalMarketRules.FilterAndSort(many, new MarketFilterQuery { Limit = -5 }).Count);
+            Assert.AreEqual(40, GlobalMarketRules.FilterAndSort(many, new MarketFilterQuery { Offset = 80, Limit = 500 }).Count);
+
+            // 4) BuildCompactItemMetaJson on null, zero-stat item, and NaN/Infinity floats.
+            Assert.AreEqual("{}", GlobalMarketRules.BuildCompactItemMetaJson(null));
+            Assert.AreEqual("{}", GlobalMarketRules.BuildCompactItemMetaJson(new ItemDefinition
+            {
+                Id = "zero_stat",
+                RarityTier = (EquipmentRarityTier)0,
+                RequiredLevel = 0,
+                Weight = 0f
+            }));
+            Assert.AreEqual("{}", GlobalMarketRules.BuildCompactItemMetaJson(new ItemDefinition
+            {
+                Id = "bad_floats",
+                RarityTier = (EquipmentRarityTier)0,
+                RequiredLevel = 0,
+                Weight = float.NaN,
+                BonusCritChance = float.PositiveInfinity,
+                BonusHitChance = float.NegativeInfinity,
+                ShipShieldBonus = float.NaN,
+                ShipWarpSpeedBonus = float.PositiveInfinity
+            }));
+
+            // 5) Real catalog items: w1m_t2_sabre_foton and eq_t2_hv_colosso.
+            string weaponJson = GlobalMarketRules.BuildCompactItemMetaJson(RequireItem("w1m_t2_sabre_foton"));
+            Assert.LessOrEqual(weaponJson.Length, GlobalMarketRules.MaxMetaJsonLength);
+            StringAssert.StartsWith("{", weaponJson);
+            StringAssert.EndsWith("}", weaponJson);
+            StringAssert.Contains("\"slot\":\"Weapon\"", weaponJson);
+            StringAssert.Contains("\"atk\":", weaponJson);
+            Assert.IsEmpty(FindForbiddenUnicodeInText(weaponJson, "weaponMetaJson"));
+            AssertValidJsonObjectSyntax(weaponJson, "w1m_t2_sabre_foton");
+
+            string armorJson = GlobalMarketRules.BuildCompactItemMetaJson(RequireItem("eq_t2_hv_colosso"));
+            Assert.LessOrEqual(armorJson.Length, GlobalMarketRules.MaxMetaJsonLength);
+            StringAssert.StartsWith("{", armorJson);
+            StringAssert.EndsWith("}", armorJson);
+            StringAssert.Contains("\"slot\":\"Armor\"", armorJson);
+            StringAssert.Contains("\"def\":", armorJson);
+            Assert.IsEmpty(FindForbiddenUnicodeInText(armorJson, "armorMetaJson"));
+            AssertValidJsonObjectSyntax(armorJson, "eq_t2_hv_colosso");
+
+            // 6) String escaping and oversized-field safety.
+            string escapedJson = GlobalMarketRules.BuildCompactItemMetaJson(new ItemDefinition
+            {
+                Id = "esc_test",
+                ArmorSetId = "a\"b\\c\nd\re\tf\bg\fh\u0001"
+            });
+            Assert.LessOrEqual(escapedJson.Length, GlobalMarketRules.MaxMetaJsonLength);
+            StringAssert.Contains("a\\\"b\\\\c\\nd\\re\\tf\\bg\\fh\\u0001", escapedJson);
+            for (int i = 0; i < escapedJson.Length; i++)
+                Assert.GreaterOrEqual(escapedJson[i], (char)0x20, "Raw control character leaked in BuildCompactItemMetaJson.");
+            AssertValidJsonObjectSyntax(escapedJson, "esc_test");
+
+            string oversizedWithStat = GlobalMarketRules.BuildCompactItemMetaJson(new ItemDefinition
+            {
+                Id = "oversized_with_stat",
+                BonusAtk = 15,
+                ArmorSetId = new string('x', 3000)
+            });
+            Assert.LessOrEqual(oversizedWithStat.Length, GlobalMarketRules.MaxMetaJsonLength);
+            StringAssert.Contains("\"atk\":15", oversizedWithStat);
+            StringAssert.DoesNotContain("\"set\":", oversizedWithStat);
+            AssertValidJsonObjectSyntax(oversizedWithStat, "oversized_with_stat");
+
+            string oversizedOnly = GlobalMarketRules.BuildCompactItemMetaJson(new ItemDefinition
+            {
+                Id = "oversized_only",
+                RarityTier = (EquipmentRarityTier)0,
+                RequiredLevel = 0,
+                Weight = 0f,
+                ArmorSetId = new string('x', 3000)
+            });
+            Assert.AreEqual("{}", oversizedOnly);
+
+            // 7) Starter seeds still default MetaJson to "{}".
+            List<MarketListing> starter = GlobalMarketRules.CreateDefaultStarterListings(1767170000000L);
+            for (int i = 0; i < starter.Count; i++)
+                Assert.AreEqual("{}", starter[i].MetaJson, "Starter seed MetaJson must remain '{}': " + starter[i].Id);
+        }
+
+        private static void AssertValidJsonObjectSyntax(string json, string label)
+        {
+            Assert.IsTrue(json.Length >= 2 && json[0] == '{' && json[json.Length - 1] == '}',
+                label + ": MetaJson must be a JSON object.");
+            bool inStr = false;
+            int braceDepth = 0;
+            for (int i = 0; i < json.Length; i++)
+            {
+                char ch = json[i];
+                if (inStr)
+                {
+                    if (ch == '\\')
+                    {
+                        Assert.Less(i + 1, json.Length, label + ": trailing backslash in JSON string.");
+                        i++;
+                        continue;
+                    }
+
+                    if (ch == '"')
+                        inStr = false;
+                    continue;
+                }
+
+                if (ch == '"') inStr = true;
+                else if (ch == '{') braceDepth++;
+                else if (ch == '}')
+                {
+                    braceDepth--;
+                    Assert.GreaterOrEqual(braceDepth, 0, label + ": unmatched '}' in JSON.");
+                }
+            }
+
+            Assert.IsFalse(inStr, label + ": unterminated JSON string.");
+            Assert.AreEqual(0, braceDepth, label + ": unbalanced JSON braces.");
+        }
+
+        [Test]
         public void GlobalMarketRules_CreateDefaultStarterListings_MatchesCatalogAndServerSeed()
         {
             const long nowMs = 1767170000000L;
@@ -1096,7 +1260,8 @@ namespace PlanetDiscover.Tests.EditMode
                     || def.EquipSlot == EquipmentSlot.Backpack
                     || def.IsHistorical
                     || def.IsStoryBound
-                    || HistoricalItemRules.IsProtected(def))
+                    || HistoricalItemRules.IsProtected(def)
+                    || string.Equals(def.Id, "eq_escudo_do_destino", StringComparison.OrdinalIgnoreCase))
                 {
                     string blockedReason;
                     Assert.IsFalse(GlobalMarketRules.CanListOnMarket(def, out blockedReason),
@@ -1141,8 +1306,15 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            Assert.GreaterOrEqual(listableCount, 1987,
-                "Expected at least 1,987 listable Equipment items after EnsureAllSkillNecklacesLoaded().");
+            string blockedShieldReason;
+            ItemDefinition destinyShield = ItemCatalog.Get("eq_escudo_do_destino");
+            Assert.IsNotNull(destinyShield, "Expected eq_escudo_do_destino in ItemCatalog.");
+            Assert.IsFalse(GlobalMarketRules.CanListOnMarket(destinyShield, out blockedShieldReason),
+                "eq_escudo_do_destino must be blocked from listing on the Global Market.");
+            Assert.AreEqual("market.err.historical_or_pet", blockedShieldReason);
+
+            Assert.GreaterOrEqual(listableCount, 1986,
+                "Expected at least 1,986 listable Equipment items after EnsureAllSkillNecklacesLoaded().");
             Assert.Greater(skillNecklaceCount, 0, "Expected lazy neck_* skill necklaces registered and swept.");
             Assert.Greater(bossUniqueEquipCount, 0, "Expected BossUnique equipment items registered and swept.");
 
@@ -1319,7 +1491,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void GlobalMarketLocalization_AllKeysAllSevenLanguages_ValidPlaceholdersAndZeroForbiddenUnicode()
         {
-            Assert.GreaterOrEqual(GlobalMarketLocalization.KeyCount, 254, "Expected at least 254 localization keys (193 base+equipment + 61 V2 gamification/UX).");
+            Assert.GreaterOrEqual(GlobalMarketLocalization.KeyCount, 276, "Expected at least 276 localization keys (193 base+equipment + 61 V2 gamification/UX + 22 Block 2).");
             IReadOnlyCollection<string> keys = GlobalMarketLocalization.AllKeys;
             Assert.AreEqual(GlobalMarketLocalization.KeyCount, keys.Count);
 
@@ -1381,6 +1553,24 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 Assert.IsTrue(keySet.Contains(requiredV2Keys[i]),
                     "GlobalMarketLocalization missing required V2 key: " + requiredV2Keys[i]);
+            }
+
+            string[] requiredBlock2Keys =
+            {
+                "market.err.invalid_category", "market.err.invalid_slot", "market.err.invalid_account",
+                "market.err.invalid_payload", "market.err.invalid_quality", "market.err.mail_not_found",
+                "market.err.too_large", "market.err.invalid_json", "market.err.invalid_id",
+                "market.err.not_found", "market.err.invalid_action", "market.err.invalid_mission",
+                "market.err.mission_not_completed",
+                "market.page.prev", "market.page.next", "market.page.indicator_fmt",
+                "market.page.range_fmt", "market.quickbuy.qty_10",
+                "market.mail.note_expired", "market.mail.note_cancelled",
+                "market.mail.note_sold_fee_fmt", "market.mail.note_sold_exempt"
+            };
+            for (int i = 0; i < requiredBlock2Keys.Length; i++)
+            {
+                Assert.IsTrue(keySet.Contains(requiredBlock2Keys[i]),
+                    "GlobalMarketLocalization missing required Block 2 key: " + requiredBlock2Keys[i]);
             }
 
             foreach (MerchantRankTier tier in Enum.GetValues(typeof(MerchantRankTier)))
@@ -1534,6 +1724,15 @@ namespace PlanetDiscover.Tests.EditMode
                 StringAssert.Contains("12%", GlobalMarketLocalization.FormatLang(lang, "market.ui.price_pos_fmt", "", "", "12%"));
                 StringAssert.Contains("5", GlobalMarketLocalization.FormatLang(lang, "market.ui.expires_in_days_fmt", "", "", 5));
                 StringAssert.Contains("7", GlobalMarketLocalization.FormatLang(lang, "market.ui.expires_in_hours_fmt", "", "", 7));
+
+                string pageInd = GlobalMarketLocalization.FormatLang(lang, "market.page.indicator_fmt", "", "", 2, 5);
+                StringAssert.Contains("2", pageInd);
+                StringAssert.Contains("5", pageInd);
+                string pageRange = GlobalMarketLocalization.FormatLang(lang, "market.page.range_fmt", "", "", 1, 50, 128);
+                StringAssert.Contains("1", pageRange);
+                StringAssert.Contains("50", pageRange);
+                StringAssert.Contains("128", pageRange);
+                StringAssert.Contains("25", GlobalMarketLocalization.FormatLang(lang, "market.mail.note_sold_fee_fmt", "", "", 25));
             }
 
             // Every market.err.* literal referenced in GlobalMarketModels.cs must exist in the catalog.
@@ -1731,13 +1930,25 @@ namespace PlanetDiscover.Tests.EditMode
                 ".gm-mission-claim-btn",
                 ".gm-missions-note",
                 ".gm-toast-row",
-                ".gm-toast-icon"
+                ".gm-toast-icon",
+                // Block 2 pagination, browse column header, and mail status pill
+                ".gm-pagination-bar",
+                ".gm-page-btn",
+                ".gm-page-range",
+                ".gm-page-indicator",
+                ".gm-browse-col-head",
+                ".gm-mail-status-pill"
             };
             for (int i = 0; i < requiredSelectors.Length; i++)
             {
                 StringAssert.Contains(requiredSelectors[i], ussNoComments,
                     "GlobalMarketModal.uss missing core selector: " + requiredSelectors[i]);
             }
+
+            Assert.IsTrue(Regex.IsMatch(ussNoComments, @"\.gm-qty-input\s*>\s*\.unity-integer-field__input\b"),
+                "GlobalMarketModal.uss must style .gm-qty-input > .unity-integer-field__input.");
+            Assert.IsTrue(Regex.IsMatch(ussNoComments, @"\.gm-sell-input\s*>\s*\.unity-integer-field__input\b"),
+                "GlobalMarketModal.uss must style .gm-sell-input > .unity-integer-field__input.");
 
             // Every resource("Textures/UI/Market/...") target in USS must exist as a PNG on disk.
             string resourcesRoot = Path.Combine(assetsRoot, "Resources");
@@ -2315,6 +2526,186 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void GlobalMarketGamification_WatermarksPreventRecountAndApplyServerSnapshot()
+        {
+            const long day0Ms = 1767139200000L; // 2025-12-31T00:00:00Z
+            const long msPerDay = 86400000L;
+            long baseTs = day0Ms - msPerDay;
+
+            // Direct whitespace/null ID rejection.
+            var blankCheck = new MerchantProgressState();
+            string[] badIds = { null, "", "   " };
+            for (int i = 0; i < badIds.Length; i++)
+            {
+                GlobalMarketGamification.RecordListingCreated(blankCheck, badIds[i], MarketCategory.Potions, day0Ms);
+                GlobalMarketGamification.RecordPurchase(blankCheck, badIds[i], MarketCategory.Potions, 100L, MarketDealSignal.HotDeal, day0Ms);
+                GlobalMarketGamification.RecordSale(blankCheck, badIds[i], MarketCategory.Potions, 100L, day0Ms);
+            }
+
+            Assert.AreEqual(0, blankCheck.TotalListingsCreated);
+            Assert.AreEqual(0, blankCheck.TotalPurchases);
+            Assert.AreEqual(0, blankCheck.TotalSales);
+            Assert.AreEqual(0L, blankCheck.TotalVolumeSob);
+            Assert.AreEqual(0, blankCheck.CountedListingIds.Count);
+            Assert.AreEqual(0, blankCheck.CountedSaleIds.Count);
+
+            // Build 150 listings and 150 sales supplied in reverse chronological order plus whitespace IDs.
+            var listings = new List<MarketListing>();
+            var sales = new List<MarketSaleRecord>();
+            for (int i = 149; i >= 0; i--)
+            {
+                string suffix = i.ToString("D3", CultureInfo.InvariantCulture);
+                long ts = baseTs + i * 1000L;
+                listings.Add(new MarketListing
+                {
+                    Id = "wl_" + suffix,
+                    SellerAccountId = "acct_me",
+                    Category = "potions",
+                    CreatedAtMs = ts
+                });
+
+                bool isBuyer = (i % 2) == 0;
+                sales.Add(new MarketSaleRecord
+                {
+                    Id = "ws_" + suffix,
+                    BuyerAccountId = isBuyer ? "acct_me" : "acct_other",
+                    SellerAccountId = isBuyer ? "acct_other" : "acct_me",
+                    Category = "minerals",
+                    UnitPriceSob = 10,
+                    Quantity = 1,
+                    TotalSob = 10L,
+                    SoldAtMs = ts
+                });
+            }
+
+            listings.Add(new MarketListing { Id = "", SellerAccountId = "acct_me", Category = "potions", CreatedAtMs = baseTs + 200000L });
+            listings.Add(new MarketListing { Id = "   ", SellerAccountId = "acct_me", Category = "potions", CreatedAtMs = baseTs + 201000L });
+            sales.Add(new MarketSaleRecord { Id = "", BuyerAccountId = "acct_me", SellerAccountId = "acct_other", TotalSob = 500L, SoldAtMs = baseTs + 200000L });
+            sales.Add(new MarketSaleRecord { Id = "   ", BuyerAccountId = "acct_other", SellerAccountId = "acct_me", TotalSob = 500L, SoldAtMs = baseTs + 201000L });
+
+            var state = new MerchantProgressState();
+            GlobalMarketGamification.SyncFromHistory(state, listings, sales, "acct_me", day0Ms);
+
+            long expectedWatermark = baseTs + 149L * 1000L;
+            Assert.AreEqual(150, state.TotalListingsCreated);
+            Assert.AreEqual(75, state.TotalPurchases);
+            Assert.AreEqual(75, state.TotalSales);
+            Assert.AreEqual(1500L, state.TotalVolumeSob);
+            Assert.AreEqual(GlobalMarketGamification.MaxTrackedHistoryIds, state.CountedListingIds.Count);
+            Assert.AreEqual(GlobalMarketGamification.MaxTrackedHistoryIds, state.CountedSaleIds.Count);
+            // Reverse input sorted chronologically leaves newest 120 (030..149) and evicts oldest 30 (000..029).
+            Assert.IsFalse(state.CountedListingIds.Contains("wl_000"));
+            Assert.IsTrue(state.CountedListingIds.Contains("wl_030"));
+            Assert.IsTrue(state.CountedListingIds.Contains("wl_149"));
+            Assert.IsFalse(state.CountedSaleIds.Contains("ws_000"));
+            Assert.IsTrue(state.CountedSaleIds.Contains("ws_030"));
+            Assert.IsTrue(state.CountedSaleIds.Contains("ws_149"));
+            Assert.AreEqual(expectedWatermark, state.LastCountedListingAtMs);
+            Assert.AreEqual(expectedWatermark, state.LastCountedSaleAtMs);
+
+            // Re-syncing identical history must NOT double count evicted older rows (000..029).
+            GlobalMarketGamification.SyncFromHistory(state, listings, sales, "acct_me", day0Ms);
+            Assert.AreEqual(150, state.TotalListingsCreated);
+            Assert.AreEqual(75, state.TotalPurchases);
+            Assert.AreEqual(75, state.TotalSales);
+            Assert.AreEqual(1500L, state.TotalVolumeSob);
+            Assert.AreEqual(expectedWatermark, state.LastCountedListingAtMs);
+            Assert.AreEqual(expectedWatermark, state.LastCountedSaleAtMs);
+
+            // A brand-new event past the watermark is counted once and advances the watermark.
+            long newerTs = baseTs + 150L * 1000L;
+            listings.Add(new MarketListing { Id = "wl_150", SellerAccountId = "acct_me", Category = "equipment", CreatedAtMs = newerTs });
+            sales.Add(new MarketSaleRecord { Id = "ws_150", BuyerAccountId = "acct_me", SellerAccountId = "acct_other", Category = "equipment", TotalSob = 10L, SoldAtMs = newerTs });
+            GlobalMarketGamification.SyncFromHistory(state, listings, sales, "acct_me", day0Ms);
+            Assert.AreEqual(151, state.TotalListingsCreated);
+            Assert.AreEqual(76, state.TotalPurchases);
+            Assert.AreEqual(75, state.TotalSales);
+            Assert.AreEqual(1510L, state.TotalVolumeSob);
+            Assert.AreEqual(newerTs, state.LastCountedListingAtMs);
+            Assert.AreEqual(newerTs, state.LastCountedSaleAtMs);
+
+            // ApplyServerSnapshot null safety.
+            GlobalMarketGamification.ApplyServerSnapshot(null, state, day0Ms);
+            GlobalMarketGamification.ApplyServerSnapshot(state, null, day0Ms);
+
+            // ApplyServerSnapshot keeps higher local watermarks, clones lists (no aliasing), sets ServerSynced=true.
+            var target = new MerchantProgressState
+            {
+                LastCountedSaleAtMs = day0Ms + 5000L,
+                LastCountedListingAtMs = day0Ms + 6000L,
+                CountedSaleIds = new List<string> { "local_sale_1" },
+                CountedListingIds = new List<string> { "local_list_1" }
+            };
+            var snapshot = new MerchantProgressState
+            {
+                TotalListingsCreated = 9,
+                TotalPurchases = 4,
+                TotalSales = 7,
+                TotalVolumeSob = 4200L,
+                TotalDealsSniped = 2,
+                BonusMissionXp = 250,
+                StreakDays = 3,
+                LastTradeDayKeyUtc = GlobalMarketGamification.GetUtcDayKey(day0Ms),
+                DailyDayKeyUtc = GlobalMarketGamification.GetUtcDayKey(day0Ms),
+                DailyMissionIds = new List<string> { "list_2", "buy_1", "sell_1" },
+                DailyMissionProgress = new List<int> { 2, 1, 0 },
+                DailyMissionClaimed = new List<bool> { true, false, false },
+                UnlockedBadges = new List<string> { "badge_market_list_2" },
+                CountedSaleIds = new List<string> { "srv_sale_1" },
+                CountedListingIds = new List<string> { "srv_list_1" },
+                LastCountedSaleAtMs = day0Ms + 1000L,
+                LastCountedListingAtMs = day0Ms + 2000L,
+                ServerSynced = false,
+                ServerUpdatedAtMs = day0Ms + 9000L
+            };
+
+            GlobalMarketGamification.ApplyServerSnapshot(target, snapshot, day0Ms);
+            Assert.IsTrue(target.ServerSynced);
+            Assert.AreEqual(day0Ms + 9000L, target.ServerUpdatedAtMs);
+            Assert.AreEqual(9, target.TotalListingsCreated);
+            Assert.AreEqual(4, target.TotalPurchases);
+            Assert.AreEqual(7, target.TotalSales);
+            Assert.AreEqual(4200L, target.TotalVolumeSob);
+            Assert.AreEqual(2, target.TotalDealsSniped);
+            Assert.AreEqual(250, target.BonusMissionXp);
+            Assert.AreEqual(3, target.StreakDays);
+            Assert.AreEqual(day0Ms + 5000L, target.LastCountedSaleAtMs);
+            Assert.AreEqual(day0Ms + 6000L, target.LastCountedListingAtMs);
+            CollectionAssert.AreEqual(new[] { "srv_sale_1" }, target.CountedSaleIds);
+            CollectionAssert.AreEqual(new[] { "srv_list_1" }, target.CountedListingIds);
+
+            // Mutating snapshot lists must not alias into target.
+            snapshot.DailyMissionIds.Add("extra");
+            snapshot.DailyMissionProgress[0] = 99;
+            snapshot.DailyMissionClaimed[1] = true;
+            snapshot.UnlockedBadges.Add("mutated_badge");
+            snapshot.CountedSaleIds.Add("mutated_sale");
+            snapshot.CountedListingIds.Add("mutated_list");
+            Assert.AreEqual(3, target.DailyMissionIds.Count);
+            Assert.AreEqual(2, target.DailyMissionProgress[0]);
+            Assert.IsFalse(target.DailyMissionClaimed[1]);
+            CollectionAssert.AreEqual(new[] { "badge_market_list_2" }, target.UnlockedBadges);
+            CollectionAssert.AreEqual(new[] { "srv_sale_1" }, target.CountedSaleIds);
+            CollectionAssert.AreEqual(new[] { "srv_list_1" }, target.CountedListingIds);
+
+            // Higher snapshot watermarks win via Math.Max, empty snapshot IDs preserve target IDs,
+            // and empty daily missions trigger EnsureDailyMissions.
+            var emptyDailySnapshot = new MerchantProgressState
+            {
+                LastCountedSaleAtMs = day0Ms + 15000L,
+                LastCountedListingAtMs = day0Ms + 16000L,
+                ServerUpdatedAtMs = day0Ms + 17000L
+            };
+            GlobalMarketGamification.ApplyServerSnapshot(target, emptyDailySnapshot, day0Ms);
+            Assert.AreEqual(day0Ms + 15000L, target.LastCountedSaleAtMs);
+            Assert.AreEqual(day0Ms + 16000L, target.LastCountedListingAtMs);
+            CollectionAssert.AreEqual(new[] { "srv_sale_1" }, target.CountedSaleIds);
+            CollectionAssert.AreEqual(new[] { "srv_list_1" }, target.CountedListingIds);
+            Assert.AreEqual(GlobalMarketGamification.DailyMissionCount, target.DailyMissionIds.Count);
+            Assert.AreEqual(GlobalMarketGamification.GetUtcDayKey(day0Ms), target.DailyDayKeyUtc);
+        }
+
+        [Test]
         public void GlobalMarketWiring_EnumDeferredScriptsEntryPointsAndServer()
         {
             string assetsRoot = ResolveGameAssetsRoot();
@@ -2456,7 +2847,20 @@ namespace PlanetDiscover.Tests.EditMode
                 "gm-missions-card",
                 "gm-featured-card",
                 "gm-rank-card",
-                "gm-shell-frame"
+                "gm-shell-frame",
+                "BuyPageSize",
+                "HasMorePages",
+                "gm-pagination-bar",
+                "gm-page-btn",
+                "gm-browse-col-head",
+                "GetCategoryCount",
+                "TotalActiveCount",
+                "GlobalHotDealsCount",
+                "GlobalFeaturedListing",
+                "gm-card-frame-overlay",
+                "market.sell.qty_1",
+                "market.sell.price_minus_10",
+                "market.quickbuy.qty_10"
             };
             for (int i = 0; i < requiredWirings.Length; i++)
             {
