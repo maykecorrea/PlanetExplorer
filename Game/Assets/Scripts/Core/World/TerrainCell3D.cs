@@ -8,7 +8,8 @@ namespace PlanetDiscover.Core.World
         Oceanic = 1,
         Volcanic = 2,
         Crystalline = 3,
-        Arid = 4
+        Arid = 4,
+        Glacial = 5
     }
 
     public enum GroundType

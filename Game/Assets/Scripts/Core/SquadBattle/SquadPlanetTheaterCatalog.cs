@@ -229,6 +229,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 case PlanetBiome.Oceanic: return SquadBiomeHazardKind.IonicTide;
                 case PlanetBiome.Arid: return SquadBiomeHazardKind.MagmaPulse;
                 case PlanetBiome.Crystalline: return SquadBiomeHazardKind.AetherFissure;
+                case PlanetBiome.Glacial: return SquadBiomeHazardKind.CryoStorm;
                 default: return SquadBiomeHazardKind.None;
             }
         }
@@ -244,6 +245,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 case PlanetBiome.Volcanic: return SquadTheaterLayoutKind.CaldeiraVulcanica;
                 case PlanetBiome.Crystalline: return SquadTheaterLayoutKind.LabirintoPrismas;
                 case PlanetBiome.Arid: return SquadTheaterLayoutKind.CanyonDunas;
+                case PlanetBiome.Glacial: return SquadTheaterLayoutKind.ArquipelagoAbissal;
                 default: return SquadTheaterLayoutKind.FendaDeAurora;
             }
         }
@@ -329,6 +331,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     return new[] { "creep_trilobita", "creep_calice", "creep_nozero_sentinela", "creep_farol" };
                 case PlanetBiome.Arid:
                     return new[] { "creep_guaxinim", "creep_miragem_peao", "creep_miragem_tripode", "creep_goblin" };
+                case PlanetBiome.Glacial:
+                    return new[] { "creep_nevoa_boia", "creep_eclipse_estalagmite", "creep_nevoa_vela", "creep_nevoa_quilha" };
                 default:
                     return new[] { "creep_sapo", "creep_trilobita", "creep_guaxinim", "creep_pangolim" };
             }
@@ -356,7 +360,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 HazardIntervalSeconds = hazard == SquadBiomeHazardKind.None ? 0f : Math.Max(16f, 26f - d * 2f),
                 HazardRadius = 8.0f + d * 0.5f,
                 HazardDamage = 55 + d * 20,
-                Palette = GetPaletteForLayout(layout),
+                Palette = biome == PlanetBiome.Glacial
+                    ? Pal(0.34f, 0.56f, 0.72f, 0.64f, 0.82f, 0.94f, 0.44f, 0.66f, 0.82f, 0.92f, 0.98f, 1.00f, 0.28f, 0.40f, 0.54f, 0.50f, 0.96f, 1.00f)
+                    : GetPaletteForLayout(layout),
                 CreepPool = GetDefaultCreepPoolForBiome(biome, d),
                 BossCreepId = d >= 3 ? "creep_dragao" : "creep_wyvern",
                 StartMinerals = 650 + (d >= 3 ? 80 : 0),

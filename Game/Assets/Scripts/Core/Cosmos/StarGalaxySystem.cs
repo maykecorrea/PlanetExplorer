@@ -559,6 +559,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             SecretPlanetSceneCatalog.ObsidianOrbPlanetId,
             SecretPlanetSceneCatalog.NebulaDraconisPlanetId,
+            SecretPlanetSceneCatalog.TalassaGeladaPlanetId,
             SecretPlanetSceneCatalog.EtherForgePlanetId,
             SecretPlanetSceneCatalog.ThroneOfStarsPlanetId,
         };
@@ -635,6 +636,31 @@ namespace PlanetDiscover.Core.Cosmos
                 };
                 return true;
             }
+            if (string.Equals(clean, SecretPlanetSceneCatalog.TalassaGeladaPlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                node = new PlanetNode
+                {
+                    PlanetId = SecretPlanetSceneCatalog.TalassaGeladaPlanetId,
+                    Name = "Tálassa Gelada",
+                    Biome = PlanetBiome.Glacial,
+                    ControllingFaction = FactionId.AquaGuild,
+                    SurfaceSeed = galaxySeed + 1801,
+                    StarX = 26f, StarY = -7f, StarZ = 8f,
+                    DangerLevel = 3,
+                    RequiredMinLevel = 48,
+                    RequiredWarpTier = 2,
+                    RequiredShieldTier = 1,
+                    PlanetaryTimezoneOffsetHours = -7f,
+                    Rarity = PlanetRarity.Rare,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals, PlanetResourceType.OrganicMatter },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 3),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "res_minerals", "res_organic" },
+                    HighDemandItemIds = new List<string> { "drop_magma", "res_metals" }
+                };
+                return true;
+            }
             if (string.Equals(clean, SecretPlanetSceneCatalog.EtherForgePlanetId, StringComparison.OrdinalIgnoreCase))
             {
                 node = new PlanetNode
@@ -700,7 +726,6 @@ namespace PlanetDiscover.Core.Cosmos
             "cosmos_planet_13",
             "cosmos_planet_15",
             "cosmos_planet_16",
-            "cosmos_planet_18",
             "cosmos_planet_20",
             "cosmos_planet_21",
             "cosmos_planet_22",
@@ -716,7 +741,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         /// <summary>
         /// Catálogo somente-leitura dos 2 waypoints orbitais de história (<c>planet_mar_nevoa</c>,
-        /// <c>planet_porto_livre</c>) e dos 11 mundos extras não-secretos do Cosmos conquistáveis/colonizáveis,
+        /// <c>planet_porto_livre</c>) e dos 10 mundos extras não-secretos do Cosmos conquistáveis/colonizáveis,
         /// mantido fora de <see cref="Planets"/> para preservar <c>Planets.Count == 11</c> em campanhas novas.
         /// </summary>
         public IReadOnlyList<PlanetNode> ExtraConquestAndWaypointPlanets
@@ -799,7 +824,7 @@ namespace PlanetDiscover.Core.Cosmos
                     SurplusItemIds = new List<string> { "pot_supreme_anu", "pot_phoenix_serum" },
                     HighDemandItemIds = new List<string> { "ore_crystal", "ore_meteor" }
                 },
-                // 11 Mundos extras não-secretos do Cosmos (paridade 1:1 com SquadPlanetTheaterCatalog e Server/planet_conquest.mjs)
+                // 10 Mundos extras não-secretos do Cosmos (paridade 1:1 com SquadPlanetTheaterCatalog e Server/planet_conquest.mjs)
                 new PlanetNode
                 {
                     PlanetId = "cosmos_planet_12",
@@ -883,27 +908,6 @@ namespace PlanetDiscover.Core.Cosmos
                     OrbitalDefenseCleared = true,
                     SurplusItemIds = new List<string> { "ore_crystal", "res_minerals" },
                     HighDemandItemIds = new List<string> { "crop_moonwheat", "res_organic" }
-                },
-                new PlanetNode
-                {
-                    PlanetId = "cosmos_planet_18",
-                    Name = "Tálassa Gelada",
-                    Biome = PlanetBiome.Oceanic,
-                    ControllingFaction = FactionId.AquaGuild,
-                    SurfaceSeed = seed + 1801,
-                    StarX = 26f, StarY = -7f, StarZ = 8f,
-                    DangerLevel = 3,
-                    RequiredMinLevel = 48,
-                    RequiredWarpTier = 2,
-                    RequiredShieldTier = 1,
-                    PlanetaryTimezoneOffsetHours = -7f,
-                    Rarity = PlanetRarity.Rare,
-                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals, PlanetResourceType.OrganicMatter },
-                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 3),
-                    IsColonized = false,
-                    OrbitalDefenseCleared = true,
-                    SurplusItemIds = new List<string> { "res_minerals", "res_organic" },
-                    HighDemandItemIds = new List<string> { "drop_magma", "res_metals" }
                 },
                 new PlanetNode
                 {
@@ -1077,7 +1081,7 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
-        /// Resolve um planeta em <see cref="Planets"/>, nos 5 planetas secretos dedicados ou em
+        /// Resolve um planeta em <see cref="Planets"/>, nos 6 planetas secretos dedicados ou em
         /// <see cref="ExtraConquestAndWaypointPlanets"/> (preservando <c>Planets.Count == 11</c> em saves novos).
         /// </summary>
         public PlanetNode GetAnyPlanet(string planetId)
@@ -1098,7 +1102,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         /// <summary>
         /// Resolve um planeta tanto na lista ativa (<see cref="Planets"/> — preservando Count==11 em saves novos)
-        /// quanto entre os 5 planetas secretos dedicados e <see cref="ExtraConquestAndWaypointPlanets"/>.
+        /// quanto entre os 6 planetas secretos dedicados e <see cref="ExtraConquestAndWaypointPlanets"/>.
         /// </summary>
         public PlanetNode GetPlanetOrSecret(string planetId) => GetAnyPlanet(planetId);
 
@@ -1115,7 +1119,7 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
-        /// Registra de forma idempotente um dos 11 mundos extras não-secretos do Cosmos na lista ativa
+        /// Registra de forma idempotente um dos 10 mundos extras não-secretos do Cosmos na lista ativa
         /// <see cref="Planets"/> ao iniciar conquista RTS ou reentrar na colônia (limpo em <see cref="ResetShipAndOrbitForNewCampaign"/>).
         /// </summary>
         public PlanetNode EnsureExtraConquestPlanetRegistered(string planetId)

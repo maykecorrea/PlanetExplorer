@@ -7,12 +7,17 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.SquadBattle;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.UI.PlanetaryConquest;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation
@@ -399,11 +404,142 @@ namespace PlanetDiscover.Presentation
         }
 
         // =========================================================================
-        // SANTUÁRIO DO ÉTER — INTERIOR JOGÁVEL (ENCONTRO DO GUARDIÃO + ALTAR [F] -> arconte_eter)
+        // ROTEAMENTO CANÔNICO & INTERIOR JOGÁVEL DE PLANETAS SECRETOS (Santuário do Éter + Tálassa Gelada)
         // =========================================================================
+        public const string TalassaGeladaPlanetId = "cosmos_planet_18";
+        public const string TalassaGeladaSceneName = "Scene_Secret_TalassaGelada";
+        public const string TalassaGeladaLoadingMapId = "secret_talassa_gelada";
+
         private static readonly Vector3 SecretSanctuaryOriginOffset = new Vector3(0f, 4600f, 0f);
         private const string SanctuaryModalOwnerKey = "SecretPlanetSanctuary";
         private const string SanctuaryCursorKey = "secret-planet-sanctuary";
+        private const float SanctuaryDefeatRecoveryInvulnSec = 3.0f;
+        private const float SanctuaryGuardianAttackIntervalSec = 4.2f;
+        private const float SanctuaryGuardianTelegraphDurationSec = 1.6f;
+
+        private const string GlacialIceAlbedoPath = "Textures/PBR/ground_ice";
+        private const string GlacialIceNormalPath = "Textures/PBR/ground_ice_normal";
+        private const string GlacialSnowAlbedoPath = "Textures/PBR/ground_snow";
+        private const string GlacialSnowNormalPath = "Textures/PBR/ground_snow_normal";
+        private const string GlacialEmissivePath = "Textures/Planets/Cosmos/planet_cosmos_18_emissive";
+
+        private const string GlacialPlatformModelPath = "Models/EnvironmentKit/Phase8/ice_frozen_temple_ruin";
+        private const string GlacialAltarModelPath = "Models/EnvironmentKit/Phase8/ice_aurora_obelisk_beacon";
+        private const string GlacialGuardianModelPath = "Models/Monsters/monster_crystal_wyvern";
+        private const string GlacialSpirePillarModelPath = "Models/EnvironmentKit/Phase8/ice_crystal_spire_cluster";
+        private const string GlacialArchPillarModelPath = "Models/EnvironmentKit/Phase8/ice_glacier_arch_cavern";
+
+        public static bool IsTalassaGeladaPlanetId(string planetId)
+        {
+            return !string.IsNullOrWhiteSpace(planetId)
+                && string.Equals(planetId.Trim(), TalassaGeladaPlanetId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string ResolveSecretPlanetSceneName(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId))
+                return string.Empty;
+            string clean = planetId.Trim();
+            if (SecretPlanetSceneCatalog.TryGetByPlanetId(clean, out var spec)
+                && spec != null
+                && !string.IsNullOrWhiteSpace(spec.SceneName))
+                return spec.SceneName;
+            if (IsTalassaGeladaPlanetId(clean))
+                return TalassaGeladaSceneName;
+            return string.Empty;
+        }
+
+        public static string ResolveSecretPlanetLoadingMapId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId))
+                return string.Empty;
+            string clean = planetId.Trim();
+            if (SecretPlanetSceneCatalog.TryGetByPlanetId(clean, out var spec)
+                && spec != null
+                && !string.IsNullOrWhiteSpace(spec.LoadingMapId))
+                return spec.LoadingMapId;
+            if (IsTalassaGeladaPlanetId(clean))
+                return TalassaGeladaLoadingMapId;
+            return string.Empty;
+        }
+
+        public static PlanetBiome ResolveSecretPlanetBiome(
+            string planetId,
+            PlanetNode galaxyNode = null,
+            SecretPlanetSceneSpec spec = null)
+        {
+            if (IsTalassaGeladaPlanetId(planetId))
+                return PlanetBiome.Glacial;
+            if (spec != null)
+            {
+                if (spec.Atmosphere == SecretPlanetAtmosphereKind.GlacialSanctum)
+                    return PlanetBiome.Glacial;
+                return spec.Biome;
+            }
+            if (galaxyNode != null)
+                return galaxyNode.Biome;
+            return PlanetBiome.Temperate;
+        }
+
+        private static bool SupportsSecretPlanetConquest(string planetId, SecretPlanetSceneSpec spec)
+        {
+            if (TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(planetId))
+                return false;
+            if (spec != null)
+                return spec.SupportsPlanetaryConquestRts;
+            return IsTalassaGeladaPlanetId(planetId);
+        }
+
+        public bool TryRouteToSecretPlanet(string planetId, bool bypassConquestBriefing = false)
+        {
+            if (string.IsNullOrWhiteSpace(planetId))
+                return false;
+
+            string clean = planetId.Trim();
+            bool isAether = TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(clean);
+            if (isAether)
+            {
+                bool secretUnlocked = (_session != null && _session.SecretPlanetAetherUnlocked) || DevModeController.IsDevModeEnabled;
+                if (!secretUnlocked)
+                {
+                    int pieces = _session != null ? _session.CosmicMapMinigamePiecesCollected : 0;
+                    OnToastMessage?.Invoke(TLocal(
+                        $"Santuário do Éter selado! Reúna 5/5 pedaços do Mapa Cósmico em Baús do Tesouro (atual: {pieces}/5).",
+                        $"Aether Sanctuary sealed! Gather 5/5 Cosmic Map pieces from Treasure Chests (current: {pieces}/5)."));
+                    return false;
+                }
+            }
+
+            SecretPlanetSceneCatalog.TryGetByPlanetId(clean, out var spec);
+            string sceneName = ResolveSecretPlanetSceneName(clean);
+            string loadingMapId = ResolveSecretPlanetLoadingMapId(clean);
+            if (string.IsNullOrEmpty(sceneName))
+                return false;
+
+            bool supportsConquest = SupportsSecretPlanetConquest(clean, spec);
+            bool isAlreadyConquered = _session?.PlanetConquest?.IsPlanetConquered(clean) ?? false;
+            if (supportsConquest && !bypassConquestBriefing && !isAlreadyConquered && !DevModeController.IsDevModeEnabled)
+                return OpenSecretPlanetConquestBriefing(clean);
+
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(sceneName))
+            {
+                if (_session != null)
+                {
+                    _session.CurrentSaveSceneName = sceneName;
+                    _session.CurrentSaveLocationLabel = spec != null && !string.IsNullOrWhiteSpace(spec.LocationLabelPt)
+                        ? spec.LocationLabelPt
+                        : (IsTalassaGeladaPlanetId(clean) ? "Tálassa Gelada - Mundo Glacial Secreto" : sceneName);
+                    KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                }
+
+                if (!MapTransitionLoadingController.TransitionToScene(sceneName, loadingMapId, _session))
+                    SceneManager.LoadScene(sceneName, LoadSceneMode.Single);
+                return true;
+            }
+
+            OpenSecretPlanetSanctuary(clean);
+            return true;
+        }
 
         public bool IsInsideSecretPlanetSanctuary { get; private set; }
         public bool SecretSanctuaryGuardianDefeated { get; private set; }
@@ -412,11 +548,16 @@ namespace PlanetDiscover.Presentation
         public int SecretSanctuaryHeroResonance { get; private set; }
         public int SecretSanctuaryHeroMaxResonance { get; private set; }
         public int SecretSanctuaryVisualGuardFailureCount { get; private set; }
+        public float SecretSanctuaryRecoveryInvulnTimer => _sanctuaryRecoveryInvulnTimer;
+        public string ActiveSecretSanctuaryPlanetId => _activeSanctuaryPlanetId;
+        public PlanetBiome ActiveSecretSanctuaryBiome => _activeSanctuaryBiome;
         public GameObject SecretSanctuaryRoot => _secretSanctuaryRoot;
         public GameObject SecretSanctuaryAltarObject => _secretSanctuaryAltarGo;
         public GameObject SecretSanctuaryGuardianObject => _secretSanctuaryGuardianGo;
         public Material SecretSanctuaryInteriorTerrainMaterial => _sanctuaryInteriorTerrainMaterial;
 
+        private string _activeSanctuaryPlanetId = SecretPlanetBiomeRegistry.SecretPlanetId;
+        private PlanetBiome _activeSanctuaryBiome = PlanetBiome.Temperate;
         private GameObject _secretSanctuaryRoot;
         private GameObject _secretSanctuaryAltarGo;
         private GameObject _secretSanctuaryGuardianGo;
@@ -430,6 +571,7 @@ namespace PlanetDiscover.Presentation
         private PanelSettings _sanctuaryPanelSettings;
         private VisualElement _sanctuaryDocRoot;
         private VisualElement _sanctuaryOverlayRoot;
+        private VisualElement _sanctuaryCard;
         private Label _sanctuaryPhaseBadge;
         private Label _sanctuaryTitleLabel;
         private Label _sanctuaryGuardianHpLabel;
@@ -441,7 +583,9 @@ namespace PlanetDiscover.Presentation
         private Button _sanctuaryBurstBtn;
         private Button _sanctuaryGuardBtn;
         private Button _sanctuaryAttuneBtn;
+        private Button _sanctuaryConquestBtn;
         private Button _sanctuaryReturnBtn;
+        private PlanetaryConquestBriefingModalView _sanctuaryBriefingModal;
 
         private float _sanctuaryClock;
         private float _sanctuaryStrikeCd;
@@ -451,15 +595,91 @@ namespace PlanetDiscover.Presentation
         private float _sanctuaryGuardianAttackTimer;
         private float _sanctuaryGuardianTelegraphTimer;
         private float _sanctuaryGuardianHitFlashTimer;
+        private float _sanctuaryRecoveryInvulnTimer;
+        private Vector3 _sanctuaryGuardianBaseScale = Vector3.one;
+        private float _sanctuaryGuardianBaseY = 1.60f;
         private int _sanctuaryGuardianAtk;
         private int _sanctuaryEnemyLevel;
         private bool _sanctuaryRewardsGranted;
+        private bool _sanctuaryBriefingOpen;
+        private bool _sanctuaryConquestLaunched;
         private const string GuardianTelegraphStatusPt = "O Guardião está carregando um Pulso de Éter! Use [Q] Égide ou [E] Ressonância!";
         private const string GuardianTelegraphStatusEn = "Guardian charging an Aether Pulse! Use [Q] Aegis or [E] Resonance Burst!";
+        private const string GlacialTelegraphStatusPt = "O Guardião Glacial está carregando uma Tempestade Criogênica! Use [Q] Égide ou [E] Ressonância!";
+        private const string GlacialTelegraphStatusEn = "Glacial Guardian charging a Cryo Storm! Use [Q] Aegis or [E] Resonance Burst!";
         private string _sanctuaryStatusLinePt = "";
         private string _sanctuaryStatusLineEn = "";
 
+        private string ResolveActiveSanctuaryPlanetId()
+        {
+            return string.IsNullOrWhiteSpace(_activeSanctuaryPlanetId)
+                ? SecretPlanetBiomeRegistry.SecretPlanetId
+                : _activeSanctuaryPlanetId.Trim();
+        }
+
+        private bool IsActiveSanctuaryGlacial()
+        {
+            return _activeSanctuaryBiome == PlanetBiome.Glacial || IsTalassaGeladaPlanetId(_activeSanctuaryPlanetId);
+        }
+
+        private bool IsActiveSanctuaryAether()
+        {
+            return TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(ResolveActiveSanctuaryPlanetId()) && !IsActiveSanctuaryGlacial();
+        }
+
+        private string ResolveActiveGuardianName(GameLanguage lang, SecretPlanetSceneSpec spec)
+        {
+            if (IsActiveSanctuaryGlacial())
+            {
+                string ptName = spec != null && !string.IsNullOrWhiteSpace(spec.GuardianNamePt)
+                    ? spec.GuardianNamePt
+                    : "Sentinela Glacial de Tálassa";
+                string enName = spec != null && !string.IsNullOrWhiteSpace(spec.GuardianNameEn)
+                    ? spec.GuardianNameEn
+                    : "Talassa Glacial Sentinel";
+                return PickSanctuary7(lang, ptName, ptName, enName,
+                    "Sentinelle Glaciaire de Talassa",
+                    "Eiswächter von Talassa",
+                    "塔拉萨冰川哨兵",
+                    "حارس تالاسا الجليدي");
+            }
+            if (spec != null && !IsActiveSanctuaryAether()
+                && (!string.IsNullOrWhiteSpace(spec.GuardianNamePt) || !string.IsNullOrWhiteSpace(spec.GuardianNameEn)))
+            {
+                string ptName = !string.IsNullOrWhiteSpace(spec.GuardianNamePt) ? spec.GuardianNamePt : spec.GuardianNameEn;
+                string enName = !string.IsNullOrWhiteSpace(spec.GuardianNameEn) ? spec.GuardianNameEn : spec.GuardianNamePt;
+                return LocalizationCatalog.T(ptName, enName, lang);
+            }
+            return PickSanctuary7(lang,
+                "Sentinela Guardião do Éter",
+                "Sentinela Guardião do Éter",
+                "Aether Guardian Sentinel",
+                "Sentinelle Gardienne de l'Éther",
+                "Äther-Wächter-Sentinel",
+                "以太守护哨兵",
+                "حارس الأثير");
+        }
+
+        private void ResolveActiveSanctuaryTelegraphText(out string pt, out string en)
+        {
+            if (IsActiveSanctuaryGlacial())
+            {
+                pt = GlacialTelegraphStatusPt;
+                en = GlacialTelegraphStatusEn;
+            }
+            else
+            {
+                pt = GuardianTelegraphStatusPt;
+                en = GuardianTelegraphStatusEn;
+            }
+        }
+
         public void OpenSecretPlanetSanctuary()
+        {
+            OpenSecretPlanetSanctuary(SecretPlanetBiomeRegistry.SecretPlanetId);
+        }
+
+        public void OpenSecretPlanetSanctuary(string planetId)
         {
             if (IsInsideMockPlanet)
                 ExitMockPlanetInterior();
@@ -469,38 +689,87 @@ namespace PlanetDiscover.Presentation
             StopMissileLockAudioAndReset();
             ApplyJetFlightCursorLock(false);
 
+            string resolvedId = string.IsNullOrWhiteSpace(planetId)
+                ? SecretPlanetBiomeRegistry.SecretPlanetId
+                : planetId.Trim();
+            SecretPlanetSceneCatalog.TryGetByPlanetId(resolvedId, out var spec);
+            PlanetNode galaxyNode = _session?.Galaxy?.GetPlanetOrSecret(resolvedId);
+
+            _activeSanctuaryPlanetId = resolvedId;
+            _activeSanctuaryBiome = ResolveSecretPlanetBiome(resolvedId, galaxyNode, spec);
+            bool isGlacial = IsActiveSanctuaryGlacial();
+            bool isAether = IsActiveSanctuaryAether();
+
             IsInsideSecretPlanetSanctuary = true;
             _sanctuaryClock = 0f;
             _sanctuaryStrikeCd = 0f;
             _sanctuaryBurstCd = 0f;
             _sanctuaryGuardCd = 0f;
             _sanctuaryGuardBuffTimer = 0f;
-            _sanctuaryGuardianAttackTimer = 3.8f;
+            _sanctuaryGuardianAttackTimer = SanctuaryGuardianAttackIntervalSec;
             _sanctuaryGuardianTelegraphTimer = 0f;
             _sanctuaryGuardianHitFlashTimer = 0f;
+            _sanctuaryRecoveryInvulnTimer = 0f;
             _sanctuaryRewardsGranted = false;
+            _sanctuaryBriefingOpen = false;
+            _sanctuaryConquestLaunched = false;
 
             int heroLevel = ResolveMainHeroLevel();
-            _sanctuaryEnemyLevel = Mathf.Clamp(Mathf.Max(12, heroLevel + 2), 1, 105);
+            int recLevel = (!isAether && spec != null)
+                ? Mathf.Max(12, spec.GuardianRecommendedLevel)
+                : (isGlacial ? 28 : 12);
+            _sanctuaryEnemyLevel = Mathf.Clamp(Mathf.Max(recLevel, heroLevel + 2), 1, 105);
             var guardianSnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(_sanctuaryEnemyLevel, MonsterCombatRank.UniqueBoss);
-            bool guardianAlreadyDefeated = _session != null
-                && _session.IsSecretPlanetGuardianDefeated(SecretPlanetBiomeRegistry.SecretPlanetId);
 
-            SecretSanctuaryGuardianMaxHp = Mathf.Max(220, guardianSnap.MaxHp);
-            SecretSanctuaryGuardianDefeated = guardianAlreadyDefeated;
-            SecretSanctuaryGuardianHp = guardianAlreadyDefeated ? 0 : SecretSanctuaryGuardianMaxHp;
-            _sanctuaryGuardianAtk = Mathf.Max(14, guardianSnap.Atk);
-            _sanctuaryRewardsGranted = guardianAlreadyDefeated;
+            bool relicAlreadyClaimed = _session != null && _session.HasClaimedSecretPlanetRelic(resolvedId);
+            bool guardianAlreadyDefeated = _session != null && _session.IsSecretPlanetGuardianDefeated(resolvedId);
+            bool effectiveDefeated = guardianAlreadyDefeated || relicAlreadyClaimed;
+
+            int minBaseHp = (!isAether && spec != null)
+                ? Mathf.RoundToInt(spec.GuardianMaxHpBase * ProgressionBalanceCurve.MonsterHpScaleMultiplier)
+                : (isGlacial ? Mathf.RoundToInt(880 * ProgressionBalanceCurve.MonsterHpScaleMultiplier) : 220);
+            int minBaseAtk = (!isAether && spec != null)
+                ? Mathf.Max(14, spec.GuardianAtkBase)
+                : (isGlacial ? 37 : 14);
+
+            SecretSanctuaryGuardianMaxHp = Mathf.Max(minBaseHp, guardianSnap.MaxHp);
+            SecretSanctuaryGuardianDefeated = effectiveDefeated;
+            SecretSanctuaryGuardianHp = effectiveDefeated ? 0 : SecretSanctuaryGuardianMaxHp;
+            _sanctuaryGuardianAtk = Mathf.Max(minBaseAtk, guardianSnap.Atk);
+            _sanctuaryRewardsGranted = effectiveDefeated;
 
             SecretSanctuaryHeroMaxResonance = Mathf.Max(180, 140 + heroLevel * 12);
             SecretSanctuaryHeroResonance = SecretSanctuaryHeroMaxResonance;
 
-            _sanctuaryStatusLinePt = guardianAlreadyDefeated
-                ? "Santuário do Éter pacificado. O Altar do Arconte do Éter está pronto para sintonização [F]."
-                : "O Guardião do Éter protege o Altar! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide para vencê-lo.";
-            _sanctuaryStatusLineEn = guardianAlreadyDefeated
-                ? "Aether Sanctuary pacified. The Aether Archon Altar is ready for attunement [F]."
-                : "The Aether Guardian protects the Altar! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard to prevail.";
+            if (isGlacial)
+            {
+                _sanctuaryStatusLinePt = effectiveDefeated
+                    ? "Tálassa Gelada pacificada. O Obelisco da Aurora está pronto para sintonização [F] ou Conquista RTS."
+                    : "O Sentinela Glacial protege o Obelisco da Aurora! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide.";
+                _sanctuaryStatusLineEn = effectiveDefeated
+                    ? "Talassa Gelada pacified. The Aurora Obelisk is ready for attunement [F] or RTS Conquest."
+                    : "The Glacial Sentinel guards the Aurora Obelisk! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard.";
+            }
+            else if (!isAether && spec != null)
+            {
+                string gPt = !string.IsNullOrWhiteSpace(spec.GuardianNamePt) ? spec.GuardianNamePt : spec.DisplayNamePt;
+                string gEn = !string.IsNullOrWhiteSpace(spec.GuardianNameEn) ? spec.GuardianNameEn : spec.DisplayNameEn;
+                _sanctuaryStatusLinePt = effectiveDefeated
+                    ? $"{spec.DisplayNamePt} pacificado. O altar está pronto para sintonização [F]."
+                    : $"{gPt} protege o altar! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide.";
+                _sanctuaryStatusLineEn = effectiveDefeated
+                    ? $"{spec.DisplayNameEn} pacified. The altar is ready for attunement [F]."
+                    : $"{gEn} guards the altar! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard.";
+            }
+            else
+            {
+                _sanctuaryStatusLinePt = effectiveDefeated
+                    ? "Santuário do Éter pacificado. O Altar do Arconte do Éter está pronto para sintonização [F]."
+                    : "O Guardião do Éter protege o Altar! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide para vencê-lo.";
+                _sanctuaryStatusLineEn = effectiveDefeated
+                    ? "Aether Sanctuary pacified. The Aether Archon Altar is ready for attunement [F]."
+                    : "The Aether Guardian protects the Altar! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard to prevail.";
+            }
 
             if (_worldRoot != null)
                 _worldRoot.gameObject.SetActive(false);
@@ -522,15 +791,23 @@ namespace PlanetDiscover.Presentation
                 _flightCamera.fieldOfView = 58f;
             }
 
-            OnToastMessage?.Invoke(TLocal(
-                "Bem-vindo ao Santuário do Éter (Planeta Secreto)!",
-                "Welcome to Aether Sanctuary (Secret Planet)!"));
+            OnToastMessage?.Invoke(isGlacial
+                ? TLocal("Bem-vindo a Tálassa Gelada (Mundo Glacial Secreto)!", "Welcome to Talassa Gelada (Secret Glacial World)!")
+                : (!isAether && spec != null
+                    ? TLocal($"Bem-vindo a {spec.DisplayNamePt} (Planeta Secreto)!", $"Welcome to {spec.DisplayNameEn} (Secret Planet)!")
+                    : TLocal("Bem-vindo ao Santuário do Éter (Planeta Secreto)!", "Welcome to Aether Sanctuary (Secret Planet)!")));
         }
 
         public void ExitSecretPlanetSanctuary()
         {
             if (!IsInsideSecretPlanetSanctuary) return;
             IsInsideSecretPlanetSanctuary = false;
+            _sanctuaryBriefingOpen = false;
+            _sanctuaryConquestLaunched = false;
+            _sanctuaryRecoveryInvulnTimer = 0f;
+
+            if (_sanctuaryBriefingModal != null && _sanctuaryBriefingModal.IsOpen)
+                _sanctuaryBriefingModal.Close();
 
             DestroySecretSanctuaryScene();
 
@@ -545,142 +822,362 @@ namespace PlanetDiscover.Presentation
 
             SnapCameraBehindShip();
             RefreshConquestRings();
-            OnToastMessage?.Invoke(TLocal(
-                "Retornou à órbita do Santuário do Éter no Espaço 3D.",
-                "Returned to Aether Sanctuary orbit in 3D Space."));
+            OnToastMessage?.Invoke(IsActiveSanctuaryGlacial()
+                ? TLocal("Retornou à órbita de Tálassa Gelada no Espaço 3D.", "Returned to Talassa Gelada orbit in 3D Space.")
+                : TLocal("Retornou à órbita do Santuário do Éter no Espaço 3D.", "Returned to Aether Sanctuary orbit in 3D Space."));
+        }
+
+        public bool OpenSecretPlanetConquestBriefing(string planetId = null)
+        {
+            string targetId = string.IsNullOrWhiteSpace(planetId)
+                ? ResolveActiveSanctuaryPlanetId()
+                : planetId.Trim();
+            SecretPlanetSceneCatalog.TryGetByPlanetId(targetId, out var spec);
+            if (!SupportsSecretPlanetConquest(targetId, spec))
+            {
+                OnToastMessage?.Invoke(TLocal(
+                    "Este santuário secreto não possui teatro de Conquista RTS.",
+                    "This secret sanctuary is not a planetary RTS conquest theater."));
+                return false;
+            }
+            if (_sanctuaryConquestLaunched || SquadBattleLauncher.IsActive)
+                return false;
+
+            PlanetNode planetNode = _session?.Galaxy?.GetPlanetOrSecret(targetId);
+            if (planetNode == null)
+            {
+                string fallbackName = spec != null && !string.IsNullOrWhiteSpace(spec.DisplayNamePt)
+                    ? TLocal(spec.DisplayNamePt, !string.IsNullOrWhiteSpace(spec.DisplayNameEn) ? spec.DisplayNameEn : spec.DisplayNamePt)
+                    : (IsTalassaGeladaPlanetId(targetId) ? "Tálassa Gelada" : targetId);
+                planetNode = new PlanetNode
+                {
+                    PlanetId = targetId,
+                    Name = fallbackName,
+                    Biome = ResolveSecretPlanetBiome(targetId, null, spec),
+                    DangerLevel = spec != null ? Mathf.Max(1, spec.PlanetTier) : (IsTalassaGeladaPlanetId(targetId) ? 3 : 2),
+                    RequiredMinLevel = IsTalassaGeladaPlanetId(targetId) ? 48 : (spec != null ? Mathf.Max(1, spec.GuardianRecommendedLevel) : 12),
+                    Rarity = PlanetRarity.Rare,
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true
+                };
+            }
+
+            _sanctuaryBriefingModal = PlanetaryConquestBriefingModalView.GetOrCreate(transform);
+            _sanctuaryBriefingOpen = true;
+            _sanctuaryBriefingModal.Show(
+                _session,
+                planetNode,
+                onLaunch: (pid, chosenDifficulty) =>
+                {
+                    _sanctuaryBriefingOpen = false;
+                    LaunchSecretPlanetConquestFromBriefing(pid, spec, planetNode, chosenDifficulty);
+                },
+                onClose: () =>
+                {
+                    _sanctuaryBriefingOpen = false;
+                });
+            return true;
+        }
+
+        private void LaunchSecretPlanetConquestFromBriefing(
+            string planetId,
+            SecretPlanetSceneSpec spec,
+            PlanetNode planetNode,
+            SquadAiDifficulty chosenDifficulty)
+        {
+            if (_sanctuaryConquestLaunched || SquadBattleLauncher.IsActive)
+                return;
+
+            string resolvedPid = string.IsNullOrWhiteSpace(planetId) ? ResolveActiveSanctuaryPlanetId() : planetId.Trim();
+            int tier = planetNode != null ? Mathf.Max(1, planetNode.DangerLevel) : (spec != null ? Mathf.Max(1, spec.PlanetTier) : 3);
+            string displayName = planetNode != null && !string.IsNullOrWhiteSpace(planetNode.Name)
+                ? planetNode.Name
+                : (spec != null ? TLocal(spec.DisplayNamePt, spec.DisplayNameEn) : resolvedPid);
+
+            if (Application.isPlaying)
+                _session?.SaveActiveCampaignDirect();
+
+            _sanctuaryConquestLaunched = true;
+            bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
+                _session,
+                resolvedPid,
+                displayName,
+                tier,
+                chosenDifficulty,
+                onComplete: victory =>
+                {
+                    _sanctuaryConquestLaunched = false;
+                    _session?.NotifyStateChanged();
+                    RefreshConquestRings();
+                    RefreshSecretSanctuaryOverlayUi();
+                    OnToastMessage?.Invoke(victory
+                        ? TLocal($"VITÓRIA! Planeta Secreto Conquistado: {displayName}", $"VICTORY! Secret Planet Conquered: {displayName}")
+                        : TLocal($"Retornou da Conquista Planetária de {displayName}.", $"Returned from planetary conquest of {displayName}."));
+                },
+                onRefreshAfterConquest: _ =>
+                {
+                    RefreshConquestRings();
+                    RefreshSecretSanctuaryOverlayUi();
+                },
+                onSaveGame: () =>
+                {
+                    if (Application.isPlaying)
+                        _session?.SaveActiveCampaignDirect();
+                },
+                onShowToast: (msg, _, __) => OnToastMessage?.Invoke(msg));
+
+            if (!launched || !SquadBattleLauncher.IsActive)
+                _sanctuaryConquestLaunched = false;
         }
 
         private void BuildSecretPlanetSanctuaryScene()
         {
             DestroySecretSanctuaryScene();
 
+            string activePlanetId = ResolveActiveSanctuaryPlanetId();
+            SecretPlanetSceneCatalog.TryGetByPlanetId(activePlanetId, out var spec);
+            bool isGlacial = IsActiveSanctuaryGlacial();
+            bool isAether = IsActiveSanctuaryAether();
+
             _secretSanctuaryRoot = new GameObject("SecretPlanetSanctuary_InteriorRoot");
             _secretSanctuaryRoot.transform.SetParent(transform, false);
             _secretSanctuaryRoot.transform.position = SecretSanctuaryOriginOffset;
-
-            // =========================================================================
-            // REGRA EXTERIOR = INTERIOR (7/7 TEXTURAS COMPARTILHADAS DE SecretPlanet/)
-            // =========================================================================
-            // 1..5: crust_albedo, crust_normal, crust_mask, plasma_core, flow_energy (_UseWorldSpaceTriplanar = 1)
-            Material interiorTerrainMat = SecretPlanetMaterialFactory.CreateInteriorTerrainMaterial(_litTemplate);
-            if (interiorTerrainMat != null && interiorTerrainMat.HasProperty("_SunWorldPos"))
-            {
-                Vector3 sunPos = SecretSanctuaryOriginOffset + new Vector3(40f, 65f, 35f);
-                interiorTerrainMat.SetVector("_SunWorldPos", new Vector4(sunPos.x, sunPos.y, sunPos.z, 1f));
-            }
-            _sanctuaryInteriorTerrainMaterial = interiorTerrainMat;
-            if (interiorTerrainMat != null)
-                _sanctuaryRuntimeMaterials.Add(interiorTerrainMat);
-
-            var crustAlbedo = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.CrustAlbedoPath);
-            var crustNormal = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.CrustNormalPath);
-            var plasmaCore = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.PlasmaCorePath);
-            var flowEnergy = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.FlowEnergyPath);
-            var orbitalRingTex = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.OrbitalRingPath);
 
             Shader litShader = (_litTemplate != null ? _litTemplate.shader : null)
                 ?? Shader.Find("Universal Render Pipeline/Lit")
                 ?? Shader.Find("Standard");
 
-            Material aetherGoldMat = interiorTerrainMat;
-            Material plasmaCoreMat = interiorTerrainMat;
-            Material orbitalSealMat = interiorTerrainMat;
+            Material interiorTerrainMat;
+            Material aetherGoldMat;
+            Material plasmaCoreMat;
+            Material orbitalSealMat;
 
-            if (litShader != null || _litTemplate != null)
+            if (isGlacial)
             {
-                aetherGoldMat = litShader != null
-                    ? new Material(litShader) { name = "Mat_Sanctum_AetherGold_Shared" }
-                    : new Material(_litTemplate) { name = "Mat_Sanctum_AetherGold_Shared" };
-                if (crustAlbedo != null) { aetherGoldMat.SetTexture("_BaseMap", crustAlbedo); aetherGoldMat.mainTexture = crustAlbedo; }
-                if (crustNormal != null) { aetherGoldMat.EnableKeyword("_NORMALMAP"); aetherGoldMat.SetTexture("_BumpMap", crustNormal); aetherGoldMat.SetFloat("_BumpScale", 0.9f); }
-                aetherGoldMat.SetColor("_BaseColor", new Color(0.98f, 0.80f, 0.36f, 1f));
-                aetherGoldMat.SetFloat("_Metallic", 0.88f);
-                aetherGoldMat.SetFloat("_Smoothness", 0.72f);
-                _sanctuaryRuntimeMaterials.Add(aetherGoldMat);
+                // =========================================================================
+                // APRESENTAÇÃO GLACIAL CANÔNICA (Tálassa Gelada / cosmos_planet_18 / PlanetBiome.Glacial)
+                // =========================================================================
+                var iceAlbedo = Resources.Load<Texture2D>(GlacialIceAlbedoPath);
+                var iceNormal = Resources.Load<Texture2D>(GlacialIceNormalPath);
+                var snowAlbedo = Resources.Load<Texture2D>(GlacialSnowAlbedoPath);
+                var snowNormal = Resources.Load<Texture2D>(GlacialSnowNormalPath);
+                var glacialEmissive = Resources.Load<Texture2D>(GlacialEmissivePath);
+                var orbitalRingTex = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.OrbitalRingPath);
 
-                plasmaCoreMat = litShader != null
-                    ? new Material(litShader) { name = "Mat_Sanctum_PlasmaCore_Shared" }
-                    : new Material(_litTemplate) { name = "Mat_Sanctum_PlasmaCore_Shared" };
-                if (plasmaCore != null) { plasmaCoreMat.SetTexture("_BaseMap", plasmaCore); plasmaCoreMat.mainTexture = plasmaCore; }
-                if (flowEnergy != null)
-                {
-                    plasmaCoreMat.EnableKeyword("_EMISSION");
-                    plasmaCoreMat.SetTexture("_EmissionMap", flowEnergy);
-                    plasmaCoreMat.SetColor("_EmissionColor", new Color(1.45f, 0.62f, 1.85f, 1f));
-                }
-                plasmaCoreMat.SetColor("_BaseColor", new Color(0.92f, 0.42f, 1.00f, 1f));
-                plasmaCoreMat.SetFloat("_Smoothness", 0.82f);
-                _sanctuaryRuntimeMaterials.Add(plasmaCoreMat);
+                interiorTerrainMat = CreateSanctumPbrMaterial(
+                    litShader,
+                    "Mat_Sanctum_GlacialIce",
+                    iceAlbedo,
+                    iceNormal,
+                    null,
+                    new Color(0.74f, 0.94f, 1.00f, 1f),
+                    metallic: 0.14f,
+                    smoothness: 0.78f,
+                    bumpScale: 1.15f);
+                if (interiorTerrainMat != null)
+                    _sanctuaryRuntimeMaterials.Add(interiorTerrainMat);
 
-                orbitalSealMat = litShader != null
-                    ? new Material(litShader) { name = "Mat_Sanctum_OrbitalSeal_Shared" }
-                    : new Material(_litTemplate) { name = "Mat_Sanctum_OrbitalSeal_Shared" };
-                if (orbitalRingTex != null)
+                aetherGoldMat = CreateSanctumPbrMaterial(
+                    litShader,
+                    "Mat_Sanctum_GlacialSnow",
+                    snowAlbedo ?? iceAlbedo,
+                    snowNormal ?? iceNormal,
+                    null,
+                    new Color(0.88f, 0.97f, 1.00f, 1f),
+                    metallic: 0.06f,
+                    smoothness: 0.62f,
+                    bumpScale: 0.90f);
+                if (aetherGoldMat != null)
+                    _sanctuaryRuntimeMaterials.Add(aetherGoldMat);
+
+                plasmaCoreMat = CreateSanctumPbrMaterial(
+                    litShader,
+                    "Mat_Sanctum_GlacialAuroraCore",
+                    glacialEmissive ?? iceAlbedo,
+                    iceNormal,
+                    glacialEmissive,
+                    new Color(0.32f, 0.96f, 1.00f, 1f),
+                    metallic: 0.18f,
+                    smoothness: 0.88f,
+                    bumpScale: 0.85f,
+                    emissionColor: new Color(0.24f, 0.92f, 1.15f, 1f));
+                if (plasmaCoreMat != null)
+                    _sanctuaryRuntimeMaterials.Add(plasmaCoreMat);
+
+                orbitalSealMat = CreateSanctumPbrMaterial(
+                    litShader,
+                    "Mat_Sanctum_GlacialSeal",
+                    orbitalRingTex ?? iceAlbedo,
+                    null,
+                    orbitalRingTex,
+                    new Color(0.68f, 0.98f, 1.00f, 1f),
+                    metallic: 0.22f,
+                    smoothness: 0.82f,
+                    bumpScale: 0f,
+                    emissionColor: new Color(0.36f, 0.96f, 1.20f, 1f));
+                if (orbitalSealMat != null)
+                    _sanctuaryRuntimeMaterials.Add(orbitalSealMat);
+            }
+            else
+            {
+                // =========================================================================
+                // REGRA EXTERIOR = INTERIOR (7/7 TEXTURAS COMPARTILHADAS DE SecretPlanet/)
+                // =========================================================================
+                // 1..5: crust_albedo, crust_normal, crust_mask, plasma_core, flow_energy (_UseWorldSpaceTriplanar = 1)
+                interiorTerrainMat = SecretPlanetMaterialFactory.CreateInteriorTerrainMaterial(_litTemplate);
+                if (interiorTerrainMat != null && interiorTerrainMat.HasProperty("_SunWorldPos"))
                 {
-                    orbitalSealMat.SetTexture("_BaseMap", orbitalRingTex);
-                    orbitalSealMat.mainTexture = orbitalRingTex;
-                    orbitalSealMat.EnableKeyword("_EMISSION");
-                    orbitalSealMat.SetTexture("_EmissionMap", orbitalRingTex);
-                    orbitalSealMat.SetColor("_EmissionColor", new Color(1.40f, 1.06f, 0.42f, 1f));
+                    Vector3 sunPos = SecretSanctuaryOriginOffset + new Vector3(40f, 65f, 35f);
+                    interiorTerrainMat.SetVector("_SunWorldPos", new Vector4(sunPos.x, sunPos.y, sunPos.z, 1f));
                 }
-                orbitalSealMat.SetColor("_BaseColor", new Color(1.00f, 0.88f, 0.56f, 1f));
-                orbitalSealMat.SetFloat("_Smoothness", 0.78f);
-                _sanctuaryRuntimeMaterials.Add(orbitalSealMat);
+                if (interiorTerrainMat != null)
+                    _sanctuaryRuntimeMaterials.Add(interiorTerrainMat);
+
+                var crustAlbedo = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.CrustAlbedoPath);
+                var crustNormal = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.CrustNormalPath);
+                var plasmaCore = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.PlasmaCorePath);
+                var flowEnergy = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.FlowEnergyPath);
+                var orbitalRingTex = Resources.Load<Texture2D>(SecretPlanetBiomeRegistry.OrbitalRingPath);
+
+                aetherGoldMat = interiorTerrainMat;
+                plasmaCoreMat = interiorTerrainMat;
+                orbitalSealMat = interiorTerrainMat;
+
+                if (litShader != null || _litTemplate != null)
+                {
+                    Color accent = (!isAether && spec != null)
+                        ? new Color(spec.AccentColor.R, spec.AccentColor.G, spec.AccentColor.B, 1f)
+                        : new Color(0.92f, 0.42f, 1.00f, 1f);
+                    Color secondaryAccent = (!isAether && spec != null)
+                        ? new Color(spec.SecondaryAccentColor.R, spec.SecondaryAccentColor.G, spec.SecondaryAccentColor.B, 1f)
+                        : new Color(0.98f, 0.80f, 0.36f, 1f);
+
+                    aetherGoldMat = CreateSanctumPbrMaterial(
+                        litShader,
+                        "Mat_Sanctum_AetherGold_Shared",
+                        crustAlbedo,
+                        crustNormal,
+                        null,
+                        secondaryAccent,
+                        metallic: 0.88f,
+                        smoothness: 0.72f,
+                        bumpScale: 0.9f);
+                    if (aetherGoldMat != null)
+                        _sanctuaryRuntimeMaterials.Add(aetherGoldMat);
+
+                    plasmaCoreMat = CreateSanctumPbrMaterial(
+                        litShader,
+                        "Mat_Sanctum_PlasmaCore_Shared",
+                        plasmaCore,
+                        null,
+                        flowEnergy,
+                        accent,
+                        metallic: 0.12f,
+                        smoothness: 0.82f,
+                        bumpScale: 0f,
+                        emissionColor: new Color(accent.r * 1.45f, accent.g * 1.45f, accent.b * 1.45f, 1f));
+                    if (plasmaCoreMat != null)
+                        _sanctuaryRuntimeMaterials.Add(plasmaCoreMat);
+
+                    orbitalSealMat = CreateSanctumPbrMaterial(
+                        litShader,
+                        "Mat_Sanctum_OrbitalSeal_Shared",
+                        orbitalRingTex,
+                        null,
+                        orbitalRingTex,
+                        new Color(1.00f, 0.88f, 0.56f, 1f),
+                        metallic: 0.25f,
+                        smoothness: 0.78f,
+                        bumpScale: 0f,
+                        emissionColor: new Color(1.40f, 1.06f, 0.42f, 1f));
+                    if (orbitalSealMat != null)
+                        _sanctuaryRuntimeMaterials.Add(orbitalSealMat);
+                }
             }
 
-            // 1. Plataforma Santuário (16.0 × 1.8 × 16.0m < 24m)
+            _sanctuaryInteriorTerrainMaterial = interiorTerrainMat;
+
+            // 1. Plataforma Santuário (< 24m)
+            string platformPath = isGlacial ? GlacialPlatformModelPath : "Models/SpaceProps/space_sanctum_platform";
             var platform = InstantiateSpacePropOrSmoothFallback(
-                "Models/SpaceProps/space_sanctum_platform",
+                platformPath,
                 "SecretSanctum_PlatformDais",
                 _secretSanctuaryRoot.transform,
-                fitTargetRadius: 0f);
+                fitTargetRadius: 0f,
+                secondaryResourcePath: "Models/SpaceProps/space_sanctum_platform");
             platform.transform.localPosition = Vector3.zero;
+            if (isGlacial)
+                FitAndGroundSanctumProp(platform, targetRadius: 7.5f, targetGroundY: 0f);
             BindSanctumSharedMaterials(platform, interiorTerrainMat, aetherGoldMat, plasmaCoreMat, orbitalSealMat);
 
-            // 2. Altar do Arconte do Éter [F] (2.6 × 3.2 × 2.6m < 24m) — IWorldInteractable!
+            // 2. Altar [F] (< 24m) — IWorldInteractable!
+            string altarPath = isGlacial
+                ? (spec != null && !string.IsNullOrWhiteSpace(spec.AltarModelPath) ? spec.AltarModelPath : GlacialAltarModelPath)
+                : (!isAether && spec != null && !string.IsNullOrWhiteSpace(spec.AltarModelPath) ? spec.AltarModelPath : "Models/SpaceProps/space_sanctum_altar");
             _secretSanctuaryAltarGo = InstantiateSpacePropOrSmoothFallback(
-                "Models/SpaceProps/space_sanctum_altar",
+                altarPath,
                 "SecretSanctum_AltarInteractable",
                 _secretSanctuaryRoot.transform,
-                fitTargetRadius: 0f);
+                fitTargetRadius: 0f,
+                secondaryResourcePath: "Models/SpaceProps/space_sanctum_altar");
             _secretSanctuaryAltarGo.transform.localPosition = new Vector3(0f, 1.25f, 0f);
+            if (!isAether)
+                FitAndGroundSanctumProp(_secretSanctuaryAltarGo, targetRadius: 1.6f, targetGroundY: 1.25f);
             BindSanctumSharedMaterials(_secretSanctuaryAltarGo, interiorTerrainMat, aetherGoldMat, plasmaCoreMat, orbitalSealMat);
             var altarInteractable = _secretSanctuaryAltarGo.AddComponent<SecretSanctumInteractable>();
-            altarInteractable.InteractableId = "secret_sanctum_altar";
+            altarInteractable.InteractableId = isGlacial ? "secret_talassa_altar" : "secret_sanctum_altar";
             altarInteractable.SearchRadiusMeters = 2.6f;
 
-            // 3. Sentinela Guardião do Éter (3.2 × 4.8 × 2.6m < 24m) — IWorldInteractable!
+            // 3. Sentinela Guardião (< 24m) — IWorldInteractable!
+            string guardianPath = isGlacial
+                ? (spec != null && !string.IsNullOrWhiteSpace(spec.GuardianModelPath) ? spec.GuardianModelPath : GlacialGuardianModelPath)
+                : (!isAether && spec != null && !string.IsNullOrWhiteSpace(spec.GuardianModelPath) ? spec.GuardianModelPath : "Models/SpaceProps/space_sanctum_guardian");
             _secretSanctuaryGuardianGo = InstantiateSpacePropOrSmoothFallback(
-                "Models/SpaceProps/space_sanctum_guardian",
+                guardianPath,
                 "SecretSanctum_GuardianSentinel",
                 _secretSanctuaryRoot.transform,
-                fitTargetRadius: 0f);
+                fitTargetRadius: 0f,
+                secondaryResourcePath: "Models/SpaceProps/space_sanctum_guardian");
             _secretSanctuaryGuardianGo.transform.localPosition = new Vector3(0f, 1.25f, 3.8f);
             _secretSanctuaryGuardianGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            if (!isAether)
+                FitAndGroundSanctumProp(_secretSanctuaryGuardianGo, targetRadius: 2.2f, targetGroundY: 1.25f);
+            _sanctuaryGuardianBaseScale = _secretSanctuaryGuardianGo.transform.localScale;
+            _sanctuaryGuardianBaseY = isAether ? 1.60f : (_secretSanctuaryGuardianGo.transform.localPosition.y + 0.35f);
             BindSanctumSharedMaterials(_secretSanctuaryGuardianGo, interiorTerrainMat, aetherGoldMat, plasmaCoreMat, orbitalSealMat);
             var guardianInteractable = _secretSanctuaryGuardianGo.AddComponent<SecretSanctumInteractable>();
-            guardianInteractable.InteractableId = "secret_sanctum_guardian";
+            guardianInteractable.InteractableId = isGlacial ? "secret_talassa_guardian" : "secret_sanctum_guardian";
             guardianInteractable.SearchRadiusMeters = 3.0f;
             if (SecretSanctuaryGuardianDefeated)
-                _secretSanctuaryGuardianGo.transform.localScale = Vector3.one * 0.72f;
+                _secretSanctuaryGuardianGo.transform.localScale = _sanctuaryGuardianBaseScale * 0.72f;
 
-            // 4. 6 Pilares Obeliscos de Éter em torno do Santuário (R = 10.5m, 2.4 × 9.6 × 2.4m < 24m)
+            // 4. 6 Pilares em torno do Santuário (R = 10.5m, < 24m)
             const int pillarCount = 6;
             for (int p = 0; p < pillarCount; p++)
             {
                 float ang = (p / (float)pillarCount) * Mathf.PI * 2f + Mathf.PI / 6f;
+                string pillarPath = isGlacial
+                    ? ((p % 2 == 0) ? GlacialSpirePillarModelPath : GlacialArchPillarModelPath)
+                    : "Models/SpaceProps/space_sanctum_crystal_pillar";
                 var pillar = InstantiateSpacePropOrSmoothFallback(
-                    "Models/SpaceProps/space_sanctum_crystal_pillar",
+                    pillarPath,
                     $"SecretSanctum_CrystalPillar_{p + 1:00}",
                     _secretSanctuaryRoot.transform,
-                    fitTargetRadius: 0f);
+                    fitTargetRadius: 0f,
+                    secondaryResourcePath: "Models/SpaceProps/space_sanctum_crystal_pillar");
                 pillar.transform.localPosition = new Vector3(Mathf.Cos(ang) * 10.5f, 0f, Mathf.Sin(ang) * 10.5f);
                 pillar.transform.localRotation = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg + 90f, 0f);
+                if (isGlacial)
+                    FitAndGroundSanctumProp(pillar, targetRadius: 2.8f, targetGroundY: 0f);
                 BindSanctumSharedMaterials(pillar, interiorTerrainMat, aetherGoldMat, plasmaCoreMat, orbitalSealMat);
             }
 
             // 5. Textura compartilhada #7 (secret_planet_orbital_ring): Selo Rúnico Gigante no piso sob o Altar
             Material additiveSealMat = SecretPlanetMaterialFactory.CreateOrbitalRingMaterial(1.85f);
+            if (isGlacial)
+                ApplySanctumRibbonTint(additiveSealMat, new Color(0.36f, 0.96f, 1.00f, 0.92f));
+            else if (!isAether && spec != null)
+                ApplySanctumRibbonTint(additiveSealMat, new Color(spec.AccentColor.R, spec.AccentColor.G, spec.AccentColor.B, 0.90f));
             _sanctuaryRuntimeMaterials.Add(additiveSealMat);
             var sealGo = CreateMeshVisualObject(
                 "SecretSanctum_ArchonRunicSeal",
@@ -703,6 +1200,14 @@ namespace PlanetDiscover.Presentation
                 Material auroraMat = SecretPlanetMaterialFactory.CreatePlasmaRibbonMaterial(
                     scrollSpeedU: a == 0 ? 0.14f : -0.11f,
                     intensity: a == 0 ? 1.95f : 1.45f);
+                if (isGlacial)
+                    ApplySanctumRibbonTint(auroraMat, a == 0
+                        ? new Color(0.30f, 0.96f, 1.00f, 0.92f)
+                        : new Color(0.62f, 0.92f, 1.00f, 0.86f));
+                else if (!isAether && spec != null)
+                    ApplySanctumRibbonTint(auroraMat, a == 0
+                        ? new Color(spec.AccentColor.R, spec.AccentColor.G, spec.AccentColor.B, 0.92f)
+                        : new Color(spec.SecondaryAccentColor.R, spec.SecondaryAccentColor.G, spec.SecondaryAccentColor.B, 0.86f));
                 _sanctuaryRuntimeMaterials.Add(auroraMat);
 
                 var auroraGo = CreateMeshVisualObject($"SecretSanctum_SkyAurora_{a + 1}", _secretSanctuaryRoot.transform, auroraMesh, auroraMat);
@@ -711,14 +1216,16 @@ namespace PlanetDiscover.Presentation
                 _secretSanctuaryAuroras.Add(auroraGo.transform);
             }
 
-            // 7. Iluminação dramática cósmica violeta-ouro do Santuário
+            // 7. Iluminação dramática do Santuário (glacial ciano-gelo para Tálassa Gelada; violeta-ouro para Éter)
             var keyLightGo = new GameObject("SecretSanctum_KeyLight");
             keyLightGo.transform.SetParent(_secretSanctuaryRoot.transform, false);
             keyLightGo.transform.localRotation = Quaternion.Euler(46f, -32f, 0f);
             var keyLight = keyLightGo.AddComponent<Light>();
             keyLight.type = LightType.Directional;
-            keyLight.color = new Color(0.96f, 0.86f, 1.00f);
-            keyLight.intensity = 1.65f;
+            keyLight.color = isGlacial
+                ? new Color(0.76f, 0.94f, 1.00f)
+                : (!isAether && spec != null ? new Color(spec.SunColor.R, spec.SunColor.G, spec.SunColor.B) : new Color(0.96f, 0.86f, 1.00f));
+            keyLight.intensity = isGlacial ? 1.75f : 1.65f;
             keyLight.shadows = LightShadows.None;
 
             var altarGlowGo = new GameObject("SecretSanctum_AltarPointLight");
@@ -726,8 +1233,10 @@ namespace PlanetDiscover.Presentation
             altarGlowGo.transform.localPosition = new Vector3(0f, 4.2f, 0f);
             var altarLight = altarGlowGo.AddComponent<Light>();
             altarLight.type = LightType.Point;
-            altarLight.color = new Color(0.84f, 0.42f, 1.00f);
-            altarLight.intensity = 5.5f;
+            altarLight.color = isGlacial
+                ? new Color(0.24f, 0.96f, 1.00f)
+                : (!isAether && spec != null ? new Color(spec.AccentColor.R, spec.AccentColor.G, spec.AccentColor.B) : new Color(0.84f, 0.42f, 1.00f));
+            altarLight.intensity = isGlacial ? 5.8f : 5.5f;
             altarLight.range = 24f;
             altarLight.shadows = LightShadows.None;
 
@@ -735,6 +1244,89 @@ namespace PlanetDiscover.Presentation
             SecretSanctuaryVisualGuardFailureCount = InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "SecretPlanetSanctuary");
             InteractableVisualGuard.VerifyRuntime(_secretSanctuaryAltarGo, "SecretSanctumAltar");
             InteractableVisualGuard.VerifyRuntime(_secretSanctuaryGuardianGo, "SecretSanctumGuardian");
+        }
+
+        private Material CreateSanctumPbrMaterial(
+            Shader litShader,
+            string matName,
+            Texture2D albedo,
+            Texture2D normalMap,
+            Texture2D emissiveMap,
+            Color baseColor,
+            float metallic,
+            float smoothness,
+            float bumpScale,
+            Color? emissionColor = null)
+        {
+            Material mat = litShader != null
+                ? new Material(litShader) { name = matName }
+                : (_litTemplate != null ? new Material(_litTemplate) { name = matName } : null);
+            if (mat == null) return null;
+
+            if (albedo != null)
+            {
+                mat.SetTexture("_BaseMap", albedo);
+                mat.mainTexture = albedo;
+            }
+            if (normalMap != null && bumpScale > 0.001f)
+            {
+                mat.EnableKeyword("_NORMALMAP");
+                mat.SetTexture("_BumpMap", normalMap);
+                mat.SetFloat("_BumpScale", bumpScale);
+            }
+            if (emissiveMap != null || emissionColor.HasValue)
+            {
+                mat.EnableKeyword("_EMISSION");
+                if (emissiveMap != null)
+                    mat.SetTexture("_EmissionMap", emissiveMap);
+                mat.SetColor("_EmissionColor", emissionColor ?? baseColor);
+            }
+            mat.SetColor("_BaseColor", baseColor);
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Smoothness", smoothness);
+            return mat;
+        }
+
+        private static void ApplySanctumRibbonTint(Material mat, Color tint)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_TintColor"))
+                mat.SetColor("_TintColor", tint);
+            mat.color = tint;
+        }
+
+        private static void FitAndGroundSanctumProp(GameObject root, float targetRadius, float targetGroundY)
+        {
+            if (root == null) return;
+            bool hasBounds = false;
+            Bounds localBounds = default;
+            Matrix4x4 worldToLocal = root.transform.worldToLocalMatrix;
+
+            var meshFilters = root.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                var mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                EncapsulateMeshBounds(ref hasBounds, ref localBounds, mf.sharedMesh.bounds, worldToLocal * mf.transform.localToWorldMatrix);
+            }
+
+            var skinned = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null || smr.sharedMesh == null) continue;
+                EncapsulateMeshBounds(ref hasBounds, ref localBounds, smr.sharedMesh.bounds, worldToLocal * smr.transform.localToWorldMatrix);
+            }
+
+            if (!hasBounds) return;
+            float maxExtent = Mathf.Max(localBounds.extents.x, Mathf.Max(localBounds.extents.y, localBounds.extents.z));
+            if (maxExtent <= 0.0001f) return;
+
+            float scale = Mathf.Max(0.05f, targetRadius / maxExtent);
+            root.transform.localScale = Vector3.one * scale;
+            Vector3 p = root.transform.localPosition;
+            p.y = targetGroundY - (localBounds.min.y * scale);
+            root.transform.localPosition = p;
         }
 
         private static void BindSanctumSharedMaterials(
@@ -797,6 +1389,12 @@ namespace PlanetDiscover.Presentation
         private void ClearSecretPlanetResources()
         {
             IsInsideSecretPlanetSanctuary = false;
+            _sanctuaryBriefingOpen = false;
+            _sanctuaryConquestLaunched = false;
+            _sanctuaryRecoveryInvulnTimer = 0f;
+            if (_sanctuaryBriefingModal != null && _sanctuaryBriefingModal.IsOpen)
+                _sanctuaryBriefingModal.Close();
+            _sanctuaryBriefingModal = null;
             DestroySecretPlanetExteriorVisual();
             DestroySecretSanctuaryScene();
 
@@ -816,6 +1414,8 @@ namespace PlanetDiscover.Presentation
                 _sanctuaryPanelSettings = null;
             }
             _sanctuaryOverlayRoot = null;
+            _sanctuaryCard = null;
+            _sanctuaryConquestBtn = null;
             UIInputBlocker.SetSoftMenuOpen(SanctuaryModalOwnerKey, false);
             GameCursorTheme.SetUiPointerRequired(SanctuaryCursorKey, false);
         }
@@ -824,9 +1424,17 @@ namespace PlanetDiscover.Presentation
         // FASE 1 (GUARDIÃO DO ÉTER) & FASE 2 (ALTAR [F] -> UNLOCK arconte_eter)
         // =========================================================================
 
+        private bool IsSanctuaryPausedByModal()
+        {
+            return _sanctuaryBriefingOpen
+                || _sanctuaryConquestLaunched
+                || SquadBattleLauncher.IsActive
+                || UIInputBlocker.IsModalOpenFor(PlanetaryConquestBriefingModalView.InputOwner);
+        }
+
         public bool PerformSanctuaryStrike()
         {
-            if (!IsInsideSecretPlanetSanctuary || SecretSanctuaryGuardianDefeated || _sanctuaryStrikeCd > 0f)
+            if (!IsInsideSecretPlanetSanctuary || IsSanctuaryPausedByModal() || SecretSanctuaryGuardianDefeated || _sanctuaryStrikeCd > 0f)
                 return false;
 
             _sanctuaryStrikeCd = 0.85f;
@@ -837,7 +1445,7 @@ namespace PlanetDiscover.Presentation
 
         public bool PerformSanctuaryResonanceBurst()
         {
-            if (!IsInsideSecretPlanetSanctuary || SecretSanctuaryGuardianDefeated || _sanctuaryBurstCd > 0f)
+            if (!IsInsideSecretPlanetSanctuary || IsSanctuaryPausedByModal() || SecretSanctuaryGuardianDefeated || _sanctuaryBurstCd > 0f)
                 return false;
 
             _sanctuaryBurstCd = 3.8f;
@@ -846,7 +1454,7 @@ namespace PlanetDiscover.Presentation
             if (interrupted)
             {
                 _sanctuaryGuardianTelegraphTimer = 0f;
-                _sanctuaryGuardianAttackTimer = 4.2f;
+                _sanctuaryGuardianAttackTimer = SanctuaryGuardianAttackIntervalSec;
             }
             ApplyDamageToSanctuaryGuardian(dmg, isResonanceBurst: true, interruptedTelegraph: interrupted);
             return true;
@@ -854,7 +1462,7 @@ namespace PlanetDiscover.Presentation
 
         public bool PerformSanctuaryAegisGuard()
         {
-            if (!IsInsideSecretPlanetSanctuary || SecretSanctuaryGuardianDefeated || _sanctuaryGuardCd > 0f)
+            if (!IsInsideSecretPlanetSanctuary || IsSanctuaryPausedByModal() || SecretSanctuaryGuardianDefeated || _sanctuaryGuardCd > 0f)
                 return false;
 
             _sanctuaryGuardCd = 3.4f;
@@ -893,28 +1501,42 @@ namespace PlanetDiscover.Presentation
 
         public bool TryAttuneSanctumAltar()
         {
-            if (!IsInsideSecretPlanetSanctuary)
+            if (!IsInsideSecretPlanetSanctuary || IsSanctuaryPausedByModal())
                 return false;
+
+            string planetId = ResolveActiveSanctuaryPlanetId();
+            SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec);
+            bool isGlacial = IsActiveSanctuaryGlacial();
+            bool isAether = IsActiveSanctuaryAether();
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            string guardianName = ResolveActiveGuardianName(lang, spec);
 
             if (!SecretSanctuaryGuardianDefeated)
             {
-                _sanctuaryStatusLinePt = "O Guardião do Éter bloqueia o Altar! Derrote-o primeiro.";
-                _sanctuaryStatusLineEn = "The Aether Guardian seals the Altar! Defeat the Guardian first.";
+                _sanctuaryStatusLinePt = isGlacial
+                    ? $"{guardianName} bloqueia o Obelisco da Aurora! Derrote-o primeiro."
+                    : "O Guardião do Éter bloqueia o Altar! Derrote-o primeiro.";
+                _sanctuaryStatusLineEn = isGlacial
+                    ? $"{guardianName} seals the Aurora Obelisk! Defeat the Sentinel first."
+                    : "The Aether Guardian seals the Altar! Defeat the Guardian first.";
                 OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
                 RefreshSecretSanctuaryOverlayUi();
                 return false;
             }
 
-            string planetId = SecretPlanetBiomeRegistry.SecretPlanetId;
+            string unlocksClassId = spec != null
+                ? (spec.UnlocksArcanaClassId ?? string.Empty)
+                : (isAether ? SpecialCosmicMageClassSystem.ClassId : string.Empty);
+
             bool newlyUnlockedClass = false;
             bool newlyClaimedRelic = false;
-            int rewardSob = 2500;
-            int rewardDust = 180;
-            int rewardMetals = 120;
-            int rewardMinerals = 240;
-            int rewardOrganic = 80;
+            int rewardSob = isGlacial ? 3600 : 2500;
+            int rewardDust = isGlacial ? 190 : 180;
+            int rewardMetals = isGlacial ? 200 : 120;
+            int rewardMinerals = isGlacial ? 340 : 240;
+            int rewardOrganic = isGlacial ? 200 : 80;
 
-            if (SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec) && spec != null)
+            if (spec != null)
             {
                 rewardSob = spec.RewardSovereigns;
                 rewardDust = spec.RewardCrystalDust;
@@ -925,24 +1547,32 @@ namespace PlanetDiscover.Presentation
 
             if (_session != null)
             {
-                if (_session.SideQuests != null)
-                    newlyUnlockedClass = _session.SideQuests.UnlockClass(SpecialCosmicMageClassSystem.ClassId);
-
-                var arcanaDef = AetherChroniclesCatalog.GetClass(SpecialCosmicMageClassSystem.ClassId)
-                    ?? SpecialCosmicMageClassSystem.BuildClassDefinition();
-                JobType mappedJob = arcanaDef != null ? arcanaDef.MappedCoreJob : JobType.VoidChronomancer;
-
-                var allRoster = _session.GetAllRosterUnits();
-                if (allRoster != null)
+                if (!string.IsNullOrEmpty(unlocksClassId))
                 {
-                    for (int i = 0; i < allRoster.Count; i++)
+                    if (_session.SideQuests != null)
+                        newlyUnlockedClass = _session.SideQuests.UnlockClass(unlocksClassId);
+
+                    var arcanaDef = AetherChroniclesCatalog.GetClass(unlocksClassId)
+                        ?? (string.Equals(unlocksClassId, SpecialCosmicMageClassSystem.ClassId, StringComparison.OrdinalIgnoreCase)
+                            ? SpecialCosmicMageClassSystem.BuildClassDefinition()
+                            : null);
+                    if (arcanaDef != null)
                     {
-                        var hero = allRoster[i];
-                        if (hero != null && hero.StudiedUnlockedJobs != null && !hero.StudiedUnlockedJobs.Contains(mappedJob))
-                            hero.StudiedUnlockedJobs.Add(mappedJob);
+                        JobType mappedJob = arcanaDef.MappedCoreJob;
+                        var allRoster = _session.GetAllRosterUnits();
+                        if (allRoster != null)
+                        {
+                            for (int i = 0; i < allRoster.Count; i++)
+                            {
+                                var hero = allRoster[i];
+                                if (hero != null && hero.StudiedUnlockedJobs != null && !hero.StudiedUnlockedJobs.Contains(mappedJob))
+                                    hero.StudiedUnlockedJobs.Add(mappedJob);
+                            }
+                        }
                     }
                 }
 
+                // Checagem de relíquia independente de IsClassUnlocked (evita exploit de skip/loot e bloqueio indevido)
                 if (!_session.HasClaimedSecretPlanetRelic(planetId))
                 {
                     newlyClaimedRelic = _session.MarkSecretPlanetRelicClaimed(planetId);
@@ -973,24 +1603,63 @@ namespace PlanetDiscover.Presentation
                 ? $" Relic Reward: +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic."
                 : "";
 
-            _sanctuaryStatusLinePt = newlyGranted
-                ? $"CLASSE SECRETA DESBLOQUEADA: {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível na aba Profissões.{relicSuffixPt}"
-                : $"Altar Sintonizado! A classe secreta {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) já está desbloqueada para o seu grupo.";
-            _sanctuaryStatusLineEn = newlyGranted
-                ? $"SECRET CLASS UNLOCKED: {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Available in the Professions tab.{relicSuffixEn}"
-                : $"Altar Attuned! The secret class {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) is unlocked for your party.";
+            if (!string.IsNullOrEmpty(unlocksClassId))
+            {
+                _sanctuaryStatusLinePt = newlyGranted
+                    ? $"CLASSE SECRETA DESBLOQUEADA: {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível na aba Profissões.{relicSuffixPt}"
+                    : $"Altar Sintonizado! A classe secreta {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) já está desbloqueada para o seu grupo.";
+                _sanctuaryStatusLineEn = newlyGranted
+                    ? $"SECRET CLASS UNLOCKED: {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Available in the Professions tab.{relicSuffixEn}"
+                    : $"Altar Attuned! The secret class {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) is unlocked for your party.";
+            }
+            else if (isGlacial)
+            {
+                _sanctuaryStatusLinePt = newlyClaimedRelic
+                    ? $"Obelisco da Aurora de Tálassa Gelada sintonizado!{relicSuffixPt}"
+                    : "Obelisco da Aurora sintonizado! Relíquia glacial já reivindicada.";
+                _sanctuaryStatusLineEn = newlyClaimedRelic
+                    ? $"Talassa Gelada Aurora Obelisk attuned!{relicSuffixEn}"
+                    : "Aurora Obelisk attuned! Glacial relic already claimed.";
+            }
+            else
+            {
+                string titlePt = spec != null && !string.IsNullOrWhiteSpace(spec.AltarTitlePt) ? spec.AltarTitlePt : "Altar Secreto";
+                string titleEn = spec != null && !string.IsNullOrWhiteSpace(spec.AltarTitleEn) ? spec.AltarTitleEn : "Secret Altar";
+                _sanctuaryStatusLinePt = newlyClaimedRelic
+                    ? $"{titlePt} sintonizado!{relicSuffixPt}"
+                    : $"{titlePt} sintonizado! Relíquia já reivindicada.";
+                _sanctuaryStatusLineEn = newlyClaimedRelic
+                    ? $"{titleEn} attuned!{relicSuffixEn}"
+                    : $"{titleEn} attuned! Relic already claimed.";
+            }
 
-            GameLanguage lang = GameSettingsManager.CurrentLanguage;
-            string toastMsg = newlyClaimedRelic
-                ? PickSanctuary7(lang,
+            string toastMsg;
+            if (newlyClaimedRelic && !string.IsNullOrEmpty(unlocksClassId))
+            {
+                toastMsg = PickSanctuary7(lang,
                     $"Relíquia do Santuário obtida! {SpecialCosmicMageClassSystem.ClassDisplayNamePt} · +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
                     $"Relíquia do Santuário obtida! {SpecialCosmicMageClassSystem.ClassDisplayNamePt} · +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
                     $"Sanctuary Relic claimed! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic",
                     $"Relique du Sanctuaire obtenue ! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Poussière · +{rewardMetals} Métaux · +{rewardMinerals} Minéraux · +{rewardOrganic} Organique",
                     $"Heiligtum-Relikt erhalten! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Staub · +{rewardMetals} Metalle · +{rewardMinerals} Mineralien · +{rewardOrganic} Organisch",
                     $"圣殿遗物已领取！{SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} 粉尘 · +{rewardMetals} 金属 · +{rewardMinerals} 矿物 · +{rewardOrganic} 有机质",
-                    $"تم استلام أثر الملاذ! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} غبار · +{rewardMetals} معادن · +{rewardMinerals} خامات · +{rewardOrganic} مواد عضوية")
-                : TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn);
+                    $"تم استلام أثر الملاذ! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} غبار · +{rewardMetals} معادن · +{rewardMinerals} خامات · +{rewardOrganic} مواد عضوية");
+            }
+            else if (newlyClaimedRelic && isGlacial)
+            {
+                toastMsg = PickSanctuary7(lang,
+                    $"Relíquia Glacial de Tálassa obtida! +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
+                    $"Relíquia Glacial de Tálassa obtida! +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
+                    $"Talassa Glacial Relic claimed! +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic",
+                    $"Relique Glaciaire de Talassa obtenue ! +{rewardSob:N0} SOB · +{rewardDust} Poussière · +{rewardMetals} Métaux · +{rewardMinerals} Minéraux · +{rewardOrganic} Organique",
+                    $"Eisrelikt von Talassa erhalten! +{rewardSob:N0} SOB · +{rewardDust} Staub · +{rewardMetals} Metalle · +{rewardMinerals} Mineralien · +{rewardOrganic} Organisch",
+                    $"塔拉萨冰川遗物已领取！+{rewardSob:N0} SOB · +{rewardDust} 粉尘 · +{rewardMetals} 金属 · +{rewardMinerals} 矿物 · +{rewardOrganic} 有机质",
+                    $"تم استلام أثر تالاسا الجليدي! +{rewardSob:N0} SOB · +{rewardDust} غبار · +{rewardMetals} معادن · +{rewardMinerals} خامات · +{rewardOrganic} مواد عضوية");
+            }
+            else
+            {
+                toastMsg = TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn);
+            }
 
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 1.0f);
             OnToastMessage?.Invoke(toastMsg);
@@ -1009,6 +1678,11 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyDamageToSanctuaryGuardian(int damage, bool isResonanceBurst, bool interruptedTelegraph = false)
         {
+            string planetId = ResolveActiveSanctuaryPlanetId();
+            SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec);
+            bool isGlacial = IsActiveSanctuaryGlacial();
+            bool isAether = IsActiveSanctuaryAether();
+
             SecretSanctuaryGuardianHp = Mathf.Max(0, SecretSanctuaryGuardianHp - Mathf.Max(1, damage));
             _sanctuaryGuardianHitFlashTimer = 0.24f;
             GameAudioManager.Instance?.PlaySfx(isResonanceBurst ? GameSfxKind.SkillchainBurst : GameSfxKind.SwordSlash, 0.9f);
@@ -1016,17 +1690,32 @@ namespace PlanetDiscover.Presentation
             if (SecretSanctuaryGuardianHp <= 0)
             {
                 SecretSanctuaryGuardianDefeated = true;
-                bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(SecretPlanetBiomeRegistry.SecretPlanetId);
+                bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(planetId);
                 if (firstDefeat)
                 {
                     GrantSanctuaryGuardianRewards();
                     _session?.SaveActiveCampaignDirect();
                 }
                 if (_secretSanctuaryGuardianGo != null)
-                    _secretSanctuaryGuardianGo.transform.localScale = Vector3.one * 0.72f;
+                    _secretSanctuaryGuardianGo.transform.localScale = _sanctuaryGuardianBaseScale * 0.72f;
 
-                _sanctuaryStatusLinePt = "Guardião do Éter derrotado! Pressione [F] para sintonizar o Altar e desbloquear Arconte do Éter!";
-                _sanctuaryStatusLineEn = "Aether Guardian defeated! Press [F] to attune the Altar and unlock Aether Archon!";
+                if (isGlacial)
+                {
+                    _sanctuaryStatusLinePt = "Sentinela Glacial derrotado! Pressione [F] para sintonizar o Obelisco da Aurora!";
+                    _sanctuaryStatusLineEn = "Glacial Sentinel defeated! Press [F] to attune the Aurora Obelisk!";
+                }
+                else if (!isAether && spec != null)
+                {
+                    string gPt = !string.IsNullOrWhiteSpace(spec.GuardianNamePt) ? spec.GuardianNamePt : spec.DisplayNamePt;
+                    string gEn = !string.IsNullOrWhiteSpace(spec.GuardianNameEn) ? spec.GuardianNameEn : spec.DisplayNameEn;
+                    _sanctuaryStatusLinePt = $"{gPt} derrotado! Pressione [F] para sintonizar o altar!";
+                    _sanctuaryStatusLineEn = $"{gEn} defeated! Press [F] to attune the altar!";
+                }
+                else
+                {
+                    _sanctuaryStatusLinePt = "Guardião do Éter derrotado! Pressione [F] para sintonizar o Altar e desbloquear Arconte do Éter!";
+                    _sanctuaryStatusLineEn = "Aether Guardian defeated! Press [F] to attune the Altar and unlock Aether Archon!";
+                }
                 OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
             }
             else if (interruptedTelegraph)
@@ -1038,10 +1727,14 @@ namespace PlanetDiscover.Presentation
             {
                 _sanctuaryStatusLinePt = isResonanceBurst
                     ? $"Ressonância Cósmica atingiu o Guardião por {damage} de dano!"
-                    : $"Golpe de Éter atingiu o Guardião por {damage} de dano!";
+                    : (isGlacial
+                        ? $"Golpe de Éter atingiu o Sentinela Glacial por {damage} de dano!"
+                        : $"Golpe de Éter atingiu o Guardião por {damage} de dano!");
                 _sanctuaryStatusLineEn = isResonanceBurst
                     ? $"Cosmic Resonance struck the Guardian for {damage} damage!"
-                    : $"Aether Strike hit the Guardian for {damage} damage!";
+                    : (isGlacial
+                        ? $"Aether Strike hit the Glacial Sentinel for {damage} damage!"
+                        : $"Aether Strike hit the Guardian for {damage} damage!");
             }
 
             RefreshSecretSanctuaryOverlayUi();
@@ -1052,10 +1745,19 @@ namespace PlanetDiscover.Presentation
             if (_sanctuaryRewardsGranted || _session == null) return;
             _sanctuaryRewardsGranted = true;
 
+            string planetId = ResolveActiveSanctuaryPlanetId();
+            SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec);
             var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(_sanctuaryEnemyLevel, MonsterCombatRank.UniqueBoss);
+
+            // Fórmula unificada com SecretPlanetSceneRuntimeController (#1781/#1787)
+            int goldReward = spec != null ? Mathf.Max(spec.RewardSovereigns / 2, snap.SovereignsReward) : snap.SovereignsReward;
+            int dustReward = spec != null ? Mathf.Max(spec.RewardCrystalDust / 2, snap.CrystalDustReward) : snap.CrystalDustReward;
+            int xpReward = spec != null ? Mathf.Max(spec.RewardXp, snap.XpReward) : snap.XpReward;
+            int jpReward = spec != null ? Mathf.Max(spec.RewardJobPoints, snap.JobPointsReward) : snap.JobPointsReward;
+
             if (_session.Inventory != null)
-                _session.Inventory.Gold += snap.SovereignsReward;
-            _session.CrystalDust += snap.CrystalDustReward;
+                _session.Inventory.Gold += goldReward;
+            _session.CrystalDust += dustReward;
 
             if (_session.PlayerSquad != null)
             {
@@ -1063,23 +1765,19 @@ namespace PlanetDiscover.Presentation
                 {
                     var u = _session.PlayerSquad[i];
                     if (u != null && u.IsAlive)
-                        ExperienceSystem.AwardExperience(u, snap.XpReward, snap.JobPointsReward, null);
+                        ExperienceSystem.AwardExperience(u, xpReward, jpReward, null);
                 }
             }
 
             GameLanguage lang = GameSettingsManager.CurrentLanguage;
-            string guardianName = PickSanctuary7(lang,
-                "Sentinela Guardião do Éter",
-                "Sentinela Guardião do Éter",
-                "Aether Guardian Sentinel",
-                "Sentinelle Gardienne de l'Éther",
-                "Äther-Wächter-Sentinel",
-                "以太守护哨兵",
-                "حارس الأثير");
+            string guardianName = ResolveActiveGuardianName(lang, spec);
+            string guardianSpeciesId = IsActiveSanctuaryAether()
+                ? "secret_sanctum_guardian"
+                : (IsActiveSanctuaryGlacial() ? "secret_talassa_guardian" : $"secret_guardian_{planetId}");
             GrantAndAnnounceSpaceLoot(
                 SpaceLootSourceKind.SanctuaryGuardian,
-                "secret_sanctum_guardian",
-                SecretPlanetBiomeRegistry.SecretPlanetId,
+                guardianSpeciesId,
+                planetId,
                 _sanctuaryEnemyLevel,
                 isElite: true,
                 isBoss: true,
@@ -1088,14 +1786,43 @@ namespace PlanetDiscover.Presentation
             _session.NotifyStateChanged();
         }
 
+        private void HandleSanctuaryHeroDefeatReset()
+        {
+            SecretSanctuaryGuardianHp = SecretSanctuaryGuardianMaxHp;
+            SecretSanctuaryHeroResonance = SecretSanctuaryHeroMaxResonance;
+            _sanctuaryStrikeCd = 0f;
+            _sanctuaryBurstCd = 0f;
+            _sanctuaryGuardCd = 0f;
+            _sanctuaryGuardBuffTimer = 0f;
+            _sanctuaryGuardianTelegraphTimer = 0f;
+            _sanctuaryGuardianHitFlashTimer = 0f;
+            _sanctuaryGuardianAttackTimer = SanctuaryGuardianAttackIntervalSec;
+            _sanctuaryRecoveryInvulnTimer = SanctuaryDefeatRecoveryInvulnSec;
+
+            if (_secretSanctuaryGuardianGo != null)
+            {
+                _secretSanctuaryGuardianGo.transform.localPosition = new Vector3(0f, _sanctuaryGuardianBaseY, 3.8f);
+                _secretSanctuaryGuardianGo.transform.localScale = _sanctuaryGuardianBaseScale;
+            }
+
+            _sanctuaryStatusLinePt = $"Ressonância esgotada! O Guardião recuperou-se; invulnerabilidade de recuperação ativa por {SanctuaryDefeatRecoveryInvulnSec:0}s.";
+            _sanctuaryStatusLineEn = $"Resonance depleted! Guardian recovered; recovery invulnerability active for {SanctuaryDefeatRecoveryInvulnSec:0}s.";
+            OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
+            GameAudioManager.Instance?.PlaySfx(GameSfxKind.TimeLoopRewind, 0.85f);
+        }
+
         private void TickSecretPlanetSanctuary(float dt)
         {
+            if (IsSanctuaryPausedByModal())
+                return;
+
             _sanctuaryClock += dt;
             if (_sanctuaryStrikeCd > 0f) _sanctuaryStrikeCd = Mathf.Max(0f, _sanctuaryStrikeCd - dt);
             if (_sanctuaryBurstCd > 0f) _sanctuaryBurstCd = Mathf.Max(0f, _sanctuaryBurstCd - dt);
             if (_sanctuaryGuardCd > 0f) _sanctuaryGuardCd = Mathf.Max(0f, _sanctuaryGuardCd - dt);
             if (_sanctuaryGuardBuffTimer > 0f) _sanctuaryGuardBuffTimer = Mathf.Max(0f, _sanctuaryGuardBuffTimer - dt);
             if (_sanctuaryGuardianHitFlashTimer > 0f) _sanctuaryGuardianHitFlashTimer = Mathf.Max(0f, _sanctuaryGuardianHitFlashTimer - dt);
+            if (_sanctuaryRecoveryInvulnTimer > 0f) _sanctuaryRecoveryInvulnTimer = Mathf.Max(0f, _sanctuaryRecoveryInvulnTimer - dt);
 
             // Animação dos elementos 3D do Santuário (selo rúnico, auroras e Guardião)
             if (_secretSanctuarySealTransform != null)
@@ -1115,23 +1842,25 @@ namespace PlanetDiscover.Presentation
                     float lunge = _sanctuaryGuardianTelegraphTimer > 0f ? Mathf.Sin(_sanctuaryClock * 18f) * 0.35f : 0f;
                     _secretSanctuaryGuardianGo.transform.localPosition = new Vector3(
                         Mathf.Sin(orbitAng) * 3.6f,
-                        1.60f + Mathf.Sin(_sanctuaryClock * 2.4f) * 0.24f,
+                        _sanctuaryGuardianBaseY + Mathf.Sin(_sanctuaryClock * 2.4f) * 0.24f,
                         Mathf.Cos(orbitAng) * 3.6f + lunge);
                     _secretSanctuaryGuardianGo.transform.LookAt(SecretSanctuaryOriginOffset + new Vector3(0f, 2.2f, -6f));
 
                     float hitScale = _sanctuaryGuardianHitFlashTimer > 0f ? 1.09f : 1.0f;
-                    _secretSanctuaryGuardianGo.transform.localScale = Vector3.one * hitScale;
+                    _secretSanctuaryGuardianGo.transform.localScale = _sanctuaryGuardianBaseScale * hitScale;
 
-                    // Ciclo de telegráfico e ataque do Guardião
-                    if (InvulnerabilityGuard.IsInvulnerable)
+                    ResolveActiveSanctuaryTelegraphText(out string telePt, out string teleEn);
+
+                    // Ciclo de telegráfico e ataque do Guardião (respeita invulnerabilidade global + janela de 3s pós-derrota)
+                    if (InvulnerabilityGuard.IsInvulnerable || _sanctuaryRecoveryInvulnTimer > 0f)
                     {
                         if (_sanctuaryGuardianTelegraphTimer > 0f)
                         {
                             _sanctuaryGuardianTelegraphTimer = 0f;
-                            _sanctuaryGuardianAttackTimer = 4.2f;
-                            if (_sanctuaryStatusLinePt == GuardianTelegraphStatusPt)
+                            _sanctuaryGuardianAttackTimer = SanctuaryGuardianAttackIntervalSec;
+                            if (_sanctuaryStatusLinePt == GuardianTelegraphStatusPt || _sanctuaryStatusLinePt == GlacialTelegraphStatusPt)
                                 _sanctuaryStatusLinePt = "";
-                            if (_sanctuaryStatusLineEn == GuardianTelegraphStatusEn)
+                            if (_sanctuaryStatusLineEn == GuardianTelegraphStatusEn || _sanctuaryStatusLineEn == GlacialTelegraphStatusEn)
                                 _sanctuaryStatusLineEn = "";
                         }
                     }
@@ -1145,22 +1874,17 @@ namespace PlanetDiscover.Presentation
                             SecretSanctuaryHeroResonance = Mathf.Max(0, SecretSanctuaryHeroResonance - dmg);
                             if (SecretSanctuaryHeroResonance <= 0)
                             {
-                                // Recuperação automática de integridade no Santuário (recomeça duelo sem travar)
-                                SecretSanctuaryHeroResonance = SecretSanctuaryHeroMaxResonance;
-                                SecretSanctuaryGuardianHp = SecretSanctuaryGuardianMaxHp;
-                                _sanctuaryStatusLinePt = "Ressonância quebrada! O Altar restaurou sua integridade para uma nova tentativa.";
-                                _sanctuaryStatusLineEn = "Resonance shattered! The Altar restored your integrity for another attempt.";
+                                HandleSanctuaryHeroDefeatReset();
+                                RefreshSecretSanctuaryOverlayUi();
+                                return;
                             }
-                            else
-                            {
-                                _sanctuaryStatusLinePt = _sanctuaryGuardBuffTimer > 0f
-                                    ? $"Égide absorveu o Pulso do Guardião! (-{dmg} Ressonância)"
-                                    : $"Pulso do Guardião atingiu sua Ressonância! (-{dmg})";
-                                _sanctuaryStatusLineEn = _sanctuaryGuardBuffTimer > 0f
-                                    ? $"Aegis absorbed the Guardian's Pulse! (-{dmg} Resonance)"
-                                    : $"Guardian Pulse struck your Resonance! (-{dmg})";
-                            }
-                            _sanctuaryGuardianAttackTimer = 4.2f;
+                            _sanctuaryStatusLinePt = _sanctuaryGuardBuffTimer > 0f
+                                ? $"Égide absorveu o Pulso do Guardião! (-{dmg} Ressonância)"
+                                : $"Pulso do Guardião atingiu sua Ressonância! (-{dmg})";
+                            _sanctuaryStatusLineEn = _sanctuaryGuardBuffTimer > 0f
+                                ? $"Aegis absorbed the Guardian's Pulse! (-{dmg} Resonance)"
+                                : $"Guardian Pulse struck your Resonance! (-{dmg})";
+                            _sanctuaryGuardianAttackTimer = SanctuaryGuardianAttackIntervalSec;
                         }
                     }
                     else
@@ -1168,9 +1892,9 @@ namespace PlanetDiscover.Presentation
                         _sanctuaryGuardianAttackTimer -= dt;
                         if (_sanctuaryGuardianAttackTimer <= 0f)
                         {
-                            _sanctuaryGuardianTelegraphTimer = 1.6f;
-                            _sanctuaryStatusLinePt = GuardianTelegraphStatusPt;
-                            _sanctuaryStatusLineEn = GuardianTelegraphStatusEn;
+                            _sanctuaryGuardianTelegraphTimer = SanctuaryGuardianTelegraphDurationSec;
+                            _sanctuaryStatusLinePt = telePt;
+                            _sanctuaryStatusLineEn = teleEn;
                         }
                     }
                 }
@@ -1283,6 +2007,7 @@ namespace PlanetDiscover.Presentation
             card.style.borderBottomLeftRadius = 12;
             card.style.borderBottomRightRadius = 12;
             CosmicSkin.Attach(card, CosmicSurface.Panel, CosmicTheme.Magenta);
+            _sanctuaryCard = card;
             _sanctuaryOverlayRoot.Add(card);
 
             _sanctuaryPhaseBadge = new Label();
@@ -1346,12 +2071,14 @@ namespace PlanetDiscover.Presentation
             _sanctuaryBurstBtn = CreateSanctuaryButton(() => PerformSanctuaryResonanceBurst(), new Color(0.46f, 0.14f, 0.56f, 0.96f));
             _sanctuaryGuardBtn = CreateSanctuaryButton(() => PerformSanctuaryAegisGuard(), new Color(0.10f, 0.34f, 0.48f, 0.96f));
             _sanctuaryAttuneBtn = CreateSanctuaryButton(() => TryAttuneSanctumAltar(), new Color(0.68f, 0.48f, 0.10f, 0.96f));
+            _sanctuaryConquestBtn = CreateSanctuaryButton(() => OpenSecretPlanetConquestBriefing(ResolveActiveSanctuaryPlanetId()), new Color(0.14f, 0.38f, 0.56f, 0.96f));
             _sanctuaryReturnBtn = CreateSanctuaryButton(ExitSecretPlanetSanctuary, new Color(0.14f, 0.22f, 0.38f, 0.96f));
 
             btnRow.Add(_sanctuaryStrikeBtn);
             btnRow.Add(_sanctuaryBurstBtn);
             btnRow.Add(_sanctuaryGuardBtn);
             btnRow.Add(_sanctuaryAttuneBtn);
+            btnRow.Add(_sanctuaryConquestBtn);
             btnRow.Add(_sanctuaryReturnBtn);
 
             _sanctuaryOverlayRoot.style.display = DisplayStyle.None;
@@ -1362,21 +2089,68 @@ namespace PlanetDiscover.Presentation
         {
             if (_sanctuaryOverlayRoot == null) return;
 
-            bool classUnlocked = _session?.SideQuests != null
-                && _session.SideQuests.IsClassUnlocked(SpecialCosmicMageClassSystem.ClassId);
+            string planetId = ResolveActiveSanctuaryPlanetId();
+            SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec);
+            bool isGlacial = IsActiveSanctuaryGlacial();
+            bool isAether = IsActiveSanctuaryAether();
+            bool supportsConquest = SupportsSecretPlanetConquest(planetId, spec);
+            bool relicClaimed = _session != null && _session.HasClaimedSecretPlanetRelic(planetId);
+            bool isConquered = _session?.PlanetConquest?.IsPlanetConquered(planetId) ?? false;
 
-            _sanctuaryPhaseBadge.text = SecretSanctuaryGuardianDefeated
-                ? TLocal("FASE 2 · ALTAR DO ARCONTE DO ÉTER DESPERTO", "PHASE 2 · AETHER ARCHON ALTAR AWAKENED")
-                : TLocal($"FASE 1 · PROVAÇÃO DO GUARDIÃO DO ÉTER (Nv. {_sanctuaryEnemyLevel})", $"PHASE 1 · AETHER GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel})");
+            string unlocksClassId = spec != null
+                ? (spec.UnlocksArcanaClassId ?? string.Empty)
+                : (isAether ? SpecialCosmicMageClassSystem.ClassId : string.Empty);
+            bool classUnlocked = !string.IsNullOrEmpty(unlocksClassId)
+                && _session?.SideQuests != null
+                && _session.SideQuests.IsClassUnlocked(unlocksClassId);
 
-            _sanctuaryTitleLabel.text = TLocal("SANTUÁRIO DO ÉTER — PLANETA SECRETO", "AETHER SANCTUARY — SECRET PLANET");
+            if (_sanctuaryCard != null)
+            {
+                Color primaryBorder = isGlacial ? new Color(0.28f, 0.88f, 1.00f, 1f) : CosmicTheme.Magenta;
+                Color sideBorder = isGlacial ? new Color(0.76f, 0.96f, 1.00f, 1f) : CosmicTheme.Gold;
+                _sanctuaryCard.style.borderTopColor = primaryBorder;
+                _sanctuaryCard.style.borderBottomColor = primaryBorder;
+                _sanctuaryCard.style.borderLeftColor = sideBorder;
+                _sanctuaryCard.style.borderRightColor = sideBorder;
+                _sanctuaryCard.style.backgroundColor = isGlacial
+                    ? new Color(0.03f, 0.08f, 0.14f, 0.94f)
+                    : new Color(0.04f, 0.03f, 0.11f, 0.94f);
+            }
+            if (_sanctuaryGuardianHpLabel != null)
+                _sanctuaryGuardianHpLabel.style.color = isGlacial ? new Color(0.56f, 0.94f, 1.00f, 1f) : CosmicTheme.Magenta;
+            if (_sanctuaryGuardianHpFill != null)
+                _sanctuaryGuardianHpFill.style.backgroundColor = isGlacial ? new Color(0.24f, 0.92f, 1.00f, 1f) : CosmicTheme.Magenta;
+
+            if (isGlacial)
+            {
+                _sanctuaryPhaseBadge.text = SecretSanctuaryGuardianDefeated
+                    ? TLocal("FASE 2 · OBELISCO DA AURORA DESPERTO (GLACIAL)", "PHASE 2 · AURORA OBELISK AWAKENED (GLACIAL)")
+                    : TLocal($"FASE 1 · SENTINELA GLACIAL (Nv. {_sanctuaryEnemyLevel})", $"PHASE 1 · GLACIAL SENTINEL (Lv. {_sanctuaryEnemyLevel})");
+                _sanctuaryTitleLabel.text = TLocal("TÁLASSA GELADA — MUNDO GLACIAL SECRETO", "TALASSA GELADA — SECRET GLACIAL WORLD");
+            }
+            else if (!isAether && spec != null)
+            {
+                _sanctuaryPhaseBadge.text = SecretSanctuaryGuardianDefeated
+                    ? TLocal("FASE 2 · ALTAR SECRETO DESPERTO", "PHASE 2 · SECRET ALTAR AWAKENED")
+                    : TLocal($"FASE 1 · PROVAÇÃO DO GUARDIÃO (Nv. {_sanctuaryEnemyLevel})", $"PHASE 1 · GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel})");
+                _sanctuaryTitleLabel.text = TLocal($"{spec.DisplayNamePt.ToUpperInvariant()} — PLANETA SECRETO", $"{spec.DisplayNameEn.ToUpperInvariant()} — SECRET PLANET");
+            }
+            else
+            {
+                _sanctuaryPhaseBadge.text = SecretSanctuaryGuardianDefeated
+                    ? TLocal("FASE 2 · ALTAR DO ARCONTE DO ÉTER DESPERTO", "PHASE 2 · AETHER ARCHON ALTAR AWAKENED")
+                    : TLocal($"FASE 1 · PROVAÇÃO DO GUARDIÃO DO ÉTER (Nv. {_sanctuaryEnemyLevel})", $"PHASE 1 · AETHER GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel})");
+                _sanctuaryTitleLabel.text = TLocal("SANTUÁRIO DO ÉTER — PLANETA SECRETO", "AETHER SANCTUARY — SECRET PLANET");
+            }
 
             float gPct = SecretSanctuaryGuardianMaxHp > 0 ? Mathf.Clamp01(SecretSanctuaryGuardianHp / (float)SecretSanctuaryGuardianMaxHp) * 100f : 0f;
             float hPct = SecretSanctuaryHeroMaxResonance > 0 ? Mathf.Clamp01(SecretSanctuaryHeroResonance / (float)SecretSanctuaryHeroMaxResonance) * 100f : 0f;
 
+            string gLabelPt = isGlacial ? "SENTINELA GLACIAL" : (!isAether && spec != null && !string.IsNullOrWhiteSpace(spec.GuardianNamePt) ? spec.GuardianNamePt.ToUpperInvariant() : "GUARDIÃO DO ÉTER");
+            string gLabelEn = isGlacial ? "GLACIAL SENTINEL" : (!isAether && spec != null && !string.IsNullOrWhiteSpace(spec.GuardianNameEn) ? spec.GuardianNameEn.ToUpperInvariant() : "AETHER GUARDIAN");
             _sanctuaryGuardianHpLabel.text = TLocal(
-                $"GUARDIÃO DO ÉTER: {SecretSanctuaryGuardianHp}/{SecretSanctuaryGuardianMaxHp}",
-                $"AETHER GUARDIAN: {SecretSanctuaryGuardianHp}/{SecretSanctuaryGuardianMaxHp}");
+                $"{gLabelPt}: {SecretSanctuaryGuardianHp}/{SecretSanctuaryGuardianMaxHp}",
+                $"{gLabelEn}: {SecretSanctuaryGuardianHp}/{SecretSanctuaryGuardianMaxHp}");
             _sanctuaryGuardianHpFill.style.width = Length.Percent(gPct);
 
             _sanctuaryHeroResonanceLabel.text = TLocal(
@@ -1401,10 +2175,34 @@ namespace PlanetDiscover.Presentation
                 : TLocal("[Q] ÉGIDE DE ÉTER", "[Q] AETHER AEGIS");
             _sanctuaryGuardBtn.SetEnabled(!SecretSanctuaryGuardianDefeated && _sanctuaryGuardCd <= 0.01f);
 
-            _sanctuaryAttuneBtn.text = classUnlocked
-                ? TLocal("[OK] [F] ARCONTE DO ÉTER DESBLOQUEADO", "[OK] [F] AETHER ARCHON UNLOCKED")
-                : TLocal("[F] SINTONIZAR ALTAR (ARCONTE DO ÉTER)", "[F] ATTUNE ALTAR (AETHER ARCHON)");
+            if (!string.IsNullOrEmpty(unlocksClassId))
+            {
+                _sanctuaryAttuneBtn.text = classUnlocked
+                    ? TLocal("[OK] [F] ARCONTE DO ÉTER DESBLOQUEADO", "[OK] [F] AETHER ARCHON UNLOCKED")
+                    : TLocal("[F] SINTONIZAR ALTAR (ARCONTE DO ÉTER)", "[F] ATTUNE ALTAR (AETHER ARCHON)");
+            }
+            else if (isGlacial)
+            {
+                _sanctuaryAttuneBtn.text = relicClaimed
+                    ? TLocal("[OK] [F] RELÍQUIA GLACIAL OBTIDA", "[OK] [F] GLACIAL RELIC CLAIMED")
+                    : TLocal("[F] SINTONIZAR OBELISCO GLACIAL", "[F] ATTUNE GLACIAL OBELISK");
+            }
+            else
+            {
+                _sanctuaryAttuneBtn.text = relicClaimed
+                    ? TLocal("[OK] [F] RELÍQUIA OBTIDA", "[OK] [F] RELIC CLAIMED")
+                    : TLocal("[F] SINTONIZAR ALTAR SECRETO", "[F] ATTUNE SECRET ALTAR");
+            }
             _sanctuaryAttuneBtn.SetEnabled(SecretSanctuaryGuardianDefeated);
+
+            if (_sanctuaryConquestBtn != null)
+            {
+                _sanctuaryConquestBtn.style.display = supportsConquest ? DisplayStyle.Flex : DisplayStyle.None;
+                _sanctuaryConquestBtn.text = isConquered
+                    ? TLocal("CONQUISTADO / REVANCHE RTS", "CONQUERED / RTS REMATCH")
+                    : TLocal("CONQUISTA RTS (BRIEFING)", "RTS CONQUEST (BRIEFING)");
+                _sanctuaryConquestBtn.SetEnabled(supportsConquest && !_sanctuaryConquestLaunched && !SquadBattleLauncher.IsActive);
+            }
 
             _sanctuaryReturnBtn.text = TLocal("[ESC] VOLTAR AO ESPAÇO", "[ESC] RETURN TO SPACE");
         }

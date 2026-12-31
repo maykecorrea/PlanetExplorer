@@ -236,6 +236,8 @@ namespace PlanetDiscover.Tests.EditMode
                 var session = new GameSession(9402);
                 Assert.IsTrue(session.ConfigureNewGameHero("Kael", false).Ok, "ConfigureNewGameHero deve suceder.");
                 Assert.IsTrue(session.LandOnTerraNovaFromOrbit().Ok, "LandOnTerraNovaFromOrbit deve suceder.");
+                Assert.IsTrue(session.PlanetConquest.MarkGroundConquestBattleWon(session.ActivePlanet, out _), "Vitoria na Batalha de Conquista deve liberar o pouso.");
+                Assert.IsTrue(session.CompleteMothershipLandingConquest(9, -2).Ok, "Conquista/fundacao da base Terra Nova deve suceder.");
 
                 var ctrl = host.AddComponent<BaseBuildModeController>();
                 ctrl.Initialize(session, null, null, null);

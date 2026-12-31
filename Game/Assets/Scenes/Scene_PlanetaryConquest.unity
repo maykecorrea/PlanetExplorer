@@ -288,7 +288,7 @@ MonoBehaviour:
   AutoInitializeOnStart: 1
   DefaultIsPlanetaryConquest: 1
   DefaultPlanetId: planet_terra_verde
-  DefaultPlanetName: Terra Verde
+  DefaultPlanetName: Terra Nova
   DefaultPlanetTier: 1
   DefaultDifficulty: 1
   DefaultHeroName: Comandante ANU

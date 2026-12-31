@@ -16,6 +16,7 @@ using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Loading;
 using PlanetDiscover.Presentation.SquadBattle;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.UI.PlanetaryConquest;
 using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -171,6 +172,7 @@ namespace PlanetDiscover.Presentation
         private SaveSlotsModalPanel _saveSlotsPanel;
         private CheckpointBannerUI _checkpointBanner;
         private MotherShipQuantumAndCommsModal _shipInfoModal;
+        private PlanetaryConquestBriefingModalView _conquestBriefingModal;
 
         // HUD minimalista + Modais nativos da Nave (Mapa Estelar, Elevador & Diálogo da Tripulação)
         private Canvas _hudCanvas;
@@ -215,6 +217,9 @@ namespace PlanetDiscover.Presentation
         public bool IsElevatorModalOpen => _elevatorModal != null && _elevatorModal.IsOpen;
         public bool IsKitchenModalOpen => _kitchenModal != null && _kitchenModal.IsOpen;
         public bool IsShipInfoModalOpen => _shipInfoModal != null && _shipInfoModal.IsOpen;
+        public bool IsConquestBriefingModalOpen =>
+            (_conquestBriefingModal != null && _conquestBriefingModal.IsOpen)
+            || UIInputBlocker.IsModalOpenFor(PlanetaryConquestBriefingModalView.InputOwner);
         public DreamReturnTicket LastCaptainCabinDreamTicket { get; private set; }
         public bool LastSleepEnteredDreamWorld { get; private set; }
         public bool LastCabinRestCompletedDirect { get; private set; }
@@ -229,6 +234,7 @@ namespace PlanetDiscover.Presentation
             (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
             (_starMapOverlay != null && _starMapOverlay.activeSelf) ||
             IsShipInfoModalOpen ||
+            IsConquestBriefingModalOpen ||
             (_elevatorModal != null && _elevatorModal.IsOpen) ||
             (_kitchenModal != null && _kitchenModal.IsOpen) ||
             (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
@@ -865,6 +871,7 @@ namespace PlanetDiscover.Presentation
             TickMotherShipCosmicTimeAndSurvival(Time.deltaTime);
 
             if (!IsShipInfoModalOpen
+                && !IsConquestBriefingModalOpen
                 && (_starMapOverlay == null || !_starMapOverlay.activeSelf)
                 && !IsElevatorModalOpen
                 && !IsKitchenModalOpen)
@@ -894,6 +901,12 @@ namespace PlanetDiscover.Presentation
             bool anyModal = IsAnyModalOpen;
             UIInputBlocker.SetModalOpen(ModalGateOwner, anyModal);
             GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, anyModal);
+
+            if (IsConquestBriefingModalOpen)
+            {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
+                return;
+            }
 
             // Fechamento dos overlays nativos da Nave via ESC / Botão B
             if (_starMapOverlay != null && _starMapOverlay.activeSelf)
@@ -946,13 +959,12 @@ namespace PlanetDiscover.Presentation
             if (IsShipInfoModalOpen)
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
-                _shipInfoModal?.Tick(Time.unscaledDeltaTime);
                 if (DesktopInputRouter.WasCloseModalPressed())
                 {
                     _shipInfoModal?.TryRequestClose();
                     UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
                 }
-                else if (_shipInfoModal != null && !_shipInfoModal.IsTutorialActive)
+                else if (_shipInfoModal != null && !_shipInfoModal.IsTutorialActive && !_shipInfoModal.IsUpgradeModalOpen)
                 {
                     if (DesktopInputRouter.WasDigitPressed(1))
                     {
@@ -965,6 +977,10 @@ namespace PlanetDiscover.Presentation
                     else if (DesktopInputRouter.WasDigitPressed(3))
                     {
                         _shipInfoModal.SelectTab(ReactorConsoleTab.Upgrades);
+                    }
+                    else if (DesktopInputRouter.WasDigitPressed(4))
+                    {
+                        _shipInfoModal.SelectTab(ReactorConsoleTab.Comms);
                     }
                 }
                 return;
@@ -1013,6 +1029,8 @@ namespace PlanetDiscover.Presentation
                 cycleMinimap: null,
                 tryCloseLegacy: () =>
                 {
+                    if (IsConquestBriefingModalOpen)
+                        return true;
                     if (IsKitchenModalOpen)
                     {
                         if (!Item3DFullInspectorModal.IsOpenOrClosedThisFrame || Item3DFullInspectorModal.IsAnyOpen)
@@ -2136,6 +2154,43 @@ namespace PlanetDiscover.Presentation
                 $"Núcleo Quântico ESTÁVEL · Combustível {ship.Fuel}/{ship.MaxFuel} · Warp Tier {warpTier} · Escudo Tier {shieldTier} · {planetName}");
         }
 
+        public void OpenShipCommsModal()
+        {
+            if (_session == null) return;
+            ClearClickMoveTarget();
+            CloseElevatorModal();
+            CloseKitchenCookingModal();
+            if (_starMapOverlay != null)
+                _starMapOverlay.SetActive(false);
+
+            string commanderName = (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0
+                && _session.PlayerSquad[0] != null && !string.IsNullOrWhiteSpace(_session.PlayerSquad[0].Name))
+                ? _session.PlayerSquad[0].Name
+                : (_session.MainStory != null ? _session.MainStory.GetBearerShortName() : "Comandante");
+
+            EnsureUiHostAndModals();
+            if (_shipInfoModal != null && _uiTheme != null && _uiTheme.Root != null)
+            {
+                Texture2D portrait = CharacterPortraitView.LoadForDialogueSpeaker(null, commanderName, fallbackToHero: true);
+                _shipInfoModal.OpenCommsConsole(
+                    session: _session,
+                    portraitTex: portrait,
+                    commanderName: commanderName,
+                    onToast: ShowToast,
+                    onStateMutated: () => _questTrackerCard?.Refresh(_session));
+                ClearToastVisual();
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, true);
+                return;
+            }
+
+            ShowToast(ConquestLocalization.T(
+                "mothership.comms_unavailable",
+                "Console de Comunicações indisponível no momento.",
+                "Comms Console is currently unavailable."));
+        }
+
         private void TickMotherShipCosmicTimeAndSurvival(float dt)
         {
             if (_session == null || _survivalRewindPending) return;
@@ -2162,6 +2217,7 @@ namespace PlanetDiscover.Presentation
             CloseElevatorModal();
             CloseShipInfoModal();
             CloseKitchenCookingModal();
+            if (_conquestBriefingModal != null && _conquestBriefingModal.IsOpen) _conquestBriefingModal.Close();
             if (_dwarfModal != null) _dwarfModal.Close();
             if (_saveSlotsPanel != null) _saveSlotsPanel.Close();
             if (_starMapOverlay != null) _starMapOverlay.SetActive(false);
@@ -2618,6 +2674,16 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            try
+            {
+                if (!_session.SaveActiveCampaignDirect())
+                    Debug.LogWarning("[MotherShip] SaveActiveCampaignDirect retornou falso antes de abrir Fortaleza Arconde.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MotherShip] Falha ao salvar sessao antes de abrir Fortaleza Arconde: " + ex.Message);
+            }
+
             _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
             if (_starMapOverlay != null)
@@ -2635,11 +2701,62 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private PlanetNode ResolveOrCreateBriefingPlanetNode(string planetId, string planetName, int fallbackTier)
+        {
+            var node = _session?.Galaxy?.GetPlanetOrSecret(planetId);
+            if (node != null) return node;
+            return new PlanetNode
+            {
+                PlanetId = planetId,
+                Name = !string.IsNullOrWhiteSpace(planetName) ? planetName : planetId,
+                DangerLevel = Math.Max(1, fallbackTier)
+            };
+        }
+
+        private void OpenConquestBriefingFromMotherShip(PlanetNode planet, Func<string, SquadAiDifficulty, bool> onLaunch)
+        {
+            if (_session == null || planet == null) return;
+            bool restoreStarMap = _starMapOverlay != null && _starMapOverlay.activeSelf;
+            if (restoreStarMap)
+                _starMapOverlay.SetActive(false);
+
+            bool launchedFromBriefing = false;
+            _conquestBriefingModal = PlanetaryConquestBriefingModalView.GetOrCreate(transform);
+            _conquestBriefingModal.Show(
+                _session,
+                planet,
+                onLaunch: (chosenPid, chosenDifficulty) =>
+                {
+                    if (this == null || _session == null) return;
+                    bool launched = onLaunch != null && onLaunch(chosenPid, chosenDifficulty);
+                    launchedFromBriefing = launched;
+                    if (launched)
+                    {
+                        if (_starMapOverlay != null)
+                            _starMapOverlay.SetActive(false);
+                    }
+                    else if (restoreStarMap && _starMapOverlay != null)
+                    {
+                        _starMapOverlay.SetActive(true);
+                    }
+                },
+                onClose: () =>
+                {
+                    if (this == null) return;
+                    if (!launchedFromBriefing && restoreStarMap && _starMapOverlay != null)
+                        _starMapOverlay.SetActive(true);
+                    bool anyModal = IsAnyModalOpen;
+                    UIInputBlocker.SetModalOpen(ModalGateOwner, anyModal);
+                    GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, anyModal);
+                });
+
+            UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+            GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, true);
+        }
+
         private void LaunchPlanetaryConquestFromMotherShip(string planetId, string planetName)
         {
             if (_session == null || string.IsNullOrWhiteSpace(planetId)) return;
-            _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
-            KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
             if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(planetId))
                 _session.Galaxy?.EnsureExtraConquestPlanetRegistered(planetId);
@@ -2663,60 +2780,65 @@ namespace PlanetDiscover.Presentation
                     ? targetNode.Name
                     : (!string.IsNullOrWhiteSpace(planetName) ? planetName : planetId);
                 int tier = targetNode != null ? Math.Max(1, targetNode.DangerLevel) : 1;
+                var briefingNode = targetNode ?? ResolveOrCreateBriefingPlanetNode(planetId, resolvedName, tier);
 
-                ShowToast(isUnderSiege
-                    ? ConquestLocalization.Format(
-                        "conquest.launching_siege_defense",
-                        "Iniciando defesa contra cerco em {0}...",
-                        "Launching siege defense on {0}...",
-                        resolvedName)
-                    : ConquestLocalization.Format(
-                        "conquest.launching_rts",
-                        "Iniciando Conquista Planetária RTS em {0}...",
-                        "Launching Planetary Conquest RTS on {0}...",
-                        resolvedName));
+                OpenConquestBriefingFromMotherShip(briefingNode, (chosenPid, chosenDifficulty) =>
+                {
+                    string launchPlanetId = !string.IsNullOrWhiteSpace(chosenPid) ? chosenPid : planetId;
+                    _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                    KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
-                bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
-                    _session,
-                    planetId,
-                    resolvedName,
-                    tier,
-                    SquadAiDifficulty.Normal,
-                    onComplete: won =>
-                    {
-                        if (this == null || _session == null) return;
-                        _session.RestoreIsInsideMotherShip(true);
-                        KharDunSceneRuntimeController.SharedPhase1Session = _session;
-                        if (won)
+                    ShowToast(isUnderSiege
+                        ? ConquestLocalization.Format(
+                            "conquest.launching_siege_defense",
+                            "Iniciando defesa contra cerco em {0}...",
+                            "Launching siege defense on {0}...",
+                            resolvedName)
+                        : ConquestLocalization.Format(
+                            "conquest.launching_rts",
+                            "Iniciando Conquista Planetária RTS em {0}...",
+                            "Launching Planetary Conquest RTS on {0}...",
+                            resolvedName));
+
+                    return SquadBattleLauncher.LaunchPlanetaryConquest(
+                        _session,
+                        launchPlanetId,
+                        resolvedName,
+                        tier,
+                        chosenDifficulty,
+                        onComplete: won =>
                         {
-                            ShowToast(isUnderSiege
-                                ? ConquestLocalization.Format(
-                                    "conquest.siege_defended",
-                                    "Cerco repelido em {0}! Tributos restaurados.",
-                                    "Siege repelled on {0}! Tributes restored.",
-                                    resolvedName)
-                                : ConquestLocalization.Format(
-                                    "conquest.victory_return_ship",
-                                    "Vitória em {0}! Retornando à Nave-Mãe.",
-                                    "Victory on {0}! Returning to the MotherShip.",
+                            if (this == null || _session == null) return;
+                            _session.RestoreIsInsideMotherShip(true);
+                            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                            if (won)
+                            {
+                                ShowToast(isUnderSiege
+                                    ? ConquestLocalization.Format(
+                                        "conquest.siege_defended",
+                                        "Cerco repelido em {0}! Tributos restaurados.",
+                                        "Siege repelled on {0}! Tributes restored.",
+                                        resolvedName)
+                                    : ConquestLocalization.Format(
+                                        "conquest.victory_return_ship",
+                                        "Vitória em {0}! Retornando à Nave-Mãe.",
+                                        "Victory on {0}! Returning to the MotherShip.",
+                                        resolvedName));
+                            }
+                            else
+                            {
+                                ShowToast(ConquestLocalization.Format(
+                                    "conquest.not_completed_retry",
+                                    "Batalha em {0} não concluída. Reorganize sua frota e tente novamente.",
+                                    "Battle on {0} not completed. Regroup your fleet and try again.",
                                     resolvedName));
-                        }
-                        else
-                        {
-                            ShowToast(ConquestLocalization.Format(
-                                "conquest.not_completed_retry",
-                                "Batalha em {0} não concluída. Reorganize sua frota e tente novamente.",
-                                "Battle on {0} not completed. Regroup your fleet and try again.",
-                                resolvedName));
-                        }
-                    },
-                    onRefreshAfterConquest: _ => { },
-                    onSaveGame: () => _session?.SaveActiveCampaignDirect(),
-                    onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); },
-                    allowAutoFoundBase: false);
-
-                if (launched && _starMapOverlay != null)
-                    _starMapOverlay.SetActive(false);
+                            }
+                        },
+                        onRefreshAfterConquest: _ => { },
+                        onSaveGame: () => _session?.SaveActiveCampaignDirect(),
+                        onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); },
+                        allowAutoFoundBase: false);
+                });
                 return;
             }
 
@@ -2734,75 +2856,80 @@ namespace PlanetDiscover.Presentation
 
                 if (mustLaunchConquestFirst)
                 {
-                    if (_starMapOverlay != null)
-                        _starMapOverlay.SetActive(false);
-
                     string tnName = !string.IsNullOrWhiteSpace(terraNovaNode?.Name)
                         ? terraNovaNode.Name
                         : (!string.IsNullOrWhiteSpace(planetName) ? planetName : "Terra Nova");
                     int tnTier = terraNovaNode != null ? Math.Max(1, terraNovaNode.DangerLevel) : 1;
+                    var briefingNode = terraNovaNode ?? ResolveOrCreateBriefingPlanetNode(terraNovaId, tnName, tnTier);
 
-                    ShowToast(ConquestLocalization.Format(
-                        "conquest.launching_rts",
-                        "Iniciando Conquista Planetária RTS em {0}...",
-                        "Launching Planetary Conquest RTS on {0}...",
-                        tnName));
-                    bool tnLaunched = SquadBattleLauncher.LaunchPlanetaryConquest(
-                        _session,
-                        terraNovaId,
-                        tnName,
-                        tnTier,
-                        SquadAiDifficulty.Normal,
-                        onComplete: won =>
-                        {
-                            if (this == null || _session == null) return;
-                            KharDunSceneRuntimeController.SharedPhase1Session = _session;
-                            var postRec = _session.PlanetConquest?.GetRecord(terraNovaId);
-                            if (won && postRec != null && postRec.IsConquered)
+                    OpenConquestBriefingFromMotherShip(briefingNode, (chosenPid, chosenDifficulty) =>
+                    {
+                        _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                        KharDunSceneRuntimeController.SharedPhase1Session = _session;
+
+                        ShowToast(ConquestLocalization.Format(
+                            "conquest.launching_rts",
+                            "Iniciando Conquista Planetária RTS em {0}...",
+                            "Launching Planetary Conquest RTS on {0}...",
+                            tnName));
+                        return SquadBattleLauncher.LaunchPlanetaryConquest(
+                            _session,
+                            terraNovaId,
+                            tnName,
+                            tnTier,
+                            chosenDifficulty,
+                            onComplete: won =>
                             {
-                                _session.RestoreIsInsideMotherShip(false);
-                                _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
-                                _session.CurrentMode = GameModeState.FarmAndExplore;
-                                if (_session.Galaxy?.Ship != null)
-                                    _session.Galaxy.Ship.CurrentPlanetId = terraNovaId;
-                                GameBootstrapController.PendingCrossScenePlanetResume = true;
-                                GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = false;
-                                GameBootstrapController.PendingCrossSceneOrbitalCombatLaunch = false;
-                                GameBootstrapController.PendingCrossSceneConquestPlanetId = null;
-                                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                                if (this == null || _session == null) return;
+                                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                                var postRec = _session.PlanetConquest?.GetRecord(terraNovaId);
+                                if (won && postRec != null && postRec.IsConquered)
                                 {
-                                    if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", terraNovaId, _session))
-                                        UnityEngine.SceneManagement.SceneManager.LoadScene("PlanetDiscover", UnityEngine.SceneManagement.LoadSceneMode.Single);
+                                    _session.RestoreIsInsideMotherShip(false);
+                                    _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                                    _session.CurrentMode = GameModeState.FarmAndExplore;
+                                    if (_session.Galaxy?.Ship != null)
+                                        _session.Galaxy.Ship.CurrentPlanetId = terraNovaId;
+                                    GameBootstrapController.PendingCrossScenePlanetResume = true;
+                                    GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = false;
+                                    GameBootstrapController.PendingCrossSceneOrbitalCombatLaunch = false;
+                                    GameBootstrapController.PendingCrossSceneConquestPlanetId = null;
+                                    if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                                    {
+                                        if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", terraNovaId, _session))
+                                            UnityEngine.SceneManagement.SceneManager.LoadScene("PlanetDiscover", UnityEngine.SceneManagement.LoadSceneMode.Single);
+                                    }
                                 }
-                            }
-                            else if (won)
-                            {
-                                _session.RestoreIsInsideMotherShip(true);
-                                ShowToast(ConquestLocalization.Format(
-                                    "conquest.victory_return_ship",
-                                    "Vitória em {0}! Retornando à Nave-Mãe.",
-                                    "Victory on {0}! Returning to the MotherShip.",
-                                    tnName));
-                            }
-                            else
-                            {
-                                _session.RestoreIsInsideMotherShip(true);
-                                ShowToast(ConquestLocalization.Format(
-                                    "conquest.not_completed_retry",
-                                    "Conquista de {0} não concluída. Reorganize sua frota e tente novamente.",
-                                    "Conquest of {0} not completed. Regroup your fleet and try again.",
-                                    tnName));
-                            }
-                        },
-                        onRefreshAfterConquest: _ => { },
-                        onSaveGame: () => _session?.SaveActiveCampaignDirect(),
-                        onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); });
-                    if (!tnLaunched && _starMapOverlay != null)
-                        _starMapOverlay.SetActive(true);
+                                else if (won)
+                                {
+                                    _session.RestoreIsInsideMotherShip(true);
+                                    ShowToast(ConquestLocalization.Format(
+                                        "conquest.victory_return_ship",
+                                        "Vitória em {0}! Retornando à Nave-Mãe.",
+                                        "Victory on {0}! Returning to the MotherShip.",
+                                        tnName));
+                                }
+                                else
+                                {
+                                    _session.RestoreIsInsideMotherShip(true);
+                                    ShowToast(ConquestLocalization.Format(
+                                        "conquest.not_completed_retry",
+                                        "Conquista de {0} não concluída. Reorganize sua frota e tente novamente.",
+                                        "Conquest of {0} not completed. Regroup your fleet and try again.",
+                                        tnName));
+                                }
+                            },
+                            onRefreshAfterConquest: _ => { },
+                            onSaveGame: () => _session?.SaveActiveCampaignDirect(),
+                            onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); });
+                    });
                     return;
                 }
             }
 
+            _session.RestoreIsInsideMotherShip(false);
+            _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
             _session.CurrentMode = GameModeState.FarmAndExplore;
             if (_session.Galaxy?.Ship != null)
                 _session.Galaxy.Ship.CurrentPlanetId = planetId;
@@ -2952,12 +3079,12 @@ namespace PlanetDiscover.Presentation
             heroSub.fontStyle = FontStyle.Normal;
             heroSub.raycastTarget = false;
 
-            // Botão principal de decolagem (mesmo nome LaunchSpaceBtn) + atalho Fortaleza Arconde
+            // Botão principal de decolagem (mesmo nome LaunchSpaceBtn) + atalhos Fortaleza Arconde e Comunicações
             var btnGo = new GameObject("LaunchSpaceBtn");
             btnGo.transform.SetParent(_starMapListRoot, false);
             var btnRt = btnGo.AddComponent<RectTransform>();
-            btnRt.anchoredPosition = new Vector2(-124f, -118f);
-            btnRt.sizeDelta = new Vector2(584f, 46f);
+            btnRt.anchoredPosition = new Vector2(-199f, -118f);
+            btnRt.sizeDelta = new Vector2(434f, 46f);
             var btnImg = btnGo.AddComponent<Image>();
             btnImg.color = Color.white;
             var launchBtn = btnGo.AddComponent<Button>();
@@ -2968,7 +3095,10 @@ namespace PlanetDiscover.Presentation
                 ? $"SAIR DA NAVE -> {pendingActDef.CodeLabel} CÓSMICO"
                 : "DECOLAR — VOO ESPACIAL";
             var btnLbl = CreateText(btnGo.transform, "Lbl", btnLabel,
-                font, 15, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(544f, 36f));
+                font, 15, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(394f, 36f));
+            btnLbl.resizeTextForBestFit = true;
+            btnLbl.resizeTextMinSize = 10;
+            btnLbl.resizeTextMaxSize = 15;
             btnLbl.raycastTarget = false;
             var btnLblGlow = btnLbl.gameObject.AddComponent<Shadow>();
             btnLblGlow.effectColor = new Color(0.00f, 0.10f, 0.22f, 0.95f);
@@ -2984,11 +3114,27 @@ namespace PlanetDiscover.Presentation
                 archonLabel,
                 new Color(0.36f, 0.16f, 0.18f, 0.96f),
                 CosmicOrnateStyle.Button,
-                new Vector2(298f, -118f),
-                new Vector2(236f, 46f),
+                new Vector2(132f, -118f),
+                new Vector2(204f, 46f),
                 font,
                 12,
                 OpenArchonFortressFromMotherShip);
+
+            string commsLabel = ConquestLocalization.T(
+                "mothership.comms_btn",
+                "Comunicações",
+                "Comms").ToUpperInvariant();
+            CreateCompactStarMapButton(
+                _starMapListRoot,
+                "BtnShipComms",
+                commsLabel,
+                new Color(0.16f, 0.18f, 0.20f, 0.96f),
+                CosmicOrnateStyle.Button,
+                new Vector2(331f, -118f),
+                new Vector2(170f, 46f),
+                font,
+                12,
+                OpenShipCommsModal);
 
             // Faixa de Bônus de Império Galáctico + Alerta de Cerco Arconde
             var conquestMgr = _session.PlanetConquest;

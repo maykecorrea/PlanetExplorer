@@ -69,6 +69,9 @@ EditorBuildSettings:
     path: Assets/Scenes/Scene_Secret_NebulaDraconis.unity
     guid: 04013abadaee4a9791ea746f962caa7f
   - enabled: 1
+    path: Assets/Scenes/Scene_Secret_TalassaGelada.unity
+    guid: c06d8acbf9ab426ea66e1b19334a8d39
+  - enabled: 1
     path: Assets/Scenes/Scene_Secret_ForjaEter.unity
     guid: ba579be7efcf42b5a0938baf073d1526
   - enabled: 1
