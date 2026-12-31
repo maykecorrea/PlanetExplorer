@@ -190,6 +190,53 @@ namespace PlanetDiscover.Core.SquadBattle
             "tec_entropy_dance", "tec_siphon_dance", "ter_cryo_bloom", "ter_tectonic",
             "van_bastion_taunt", "van_titan_slam", "vaz_buraco_negro", "vaz_chuva_meteoros",
             "vaz_colapso_apocalipse",
+            // +137 ícones PNG 256x256 RGBA (Conquista RTS), agrupados por prefixo:
+            // anu_* (34)
+            "anu_af_nanite", "anu_af_stasis", "anu_ark_cannon", "anu_ark_resonance",
+            "anu_bas_shred", "anu_bas_taunt", "anu_car_launch", "anu_car_shield",
+            "anu_flak_barrage", "anu_flak_shred", "anu_grv_pull", "anu_grv_reveal",
+            "anu_hrp_ensnare", "anu_hrp_lance", "anu_kdz_emp_detonate", "anu_kdz_emp_stun",
+            "anu_mc_breaker", "anu_mc_storm", "anu_prb_reveal", "anu_prb_slow",
+            "anu_prg_dispel", "anu_prg_slow", "anu_rg_lance", "anu_rg_overcharge",
+            "anu_ser_lance", "anu_ser_shield", "anu_si_burst", "anu_si_overdrive",
+            "anu_spk_burn", "anu_spk_detonate", "anu_stl_blink", "anu_stl_silence",
+            "anu_zg_grav", "anu_zg_spear",
+            // arc_* (45)
+            "arc_aco_frenzy", "arc_aco_rend", "arc_bom_shell", "arc_bom_siege",
+            "arc_car_launch", "arc_car_reveal", "arc_cer_cleave", "arc_cer_taunt",
+            "arc_eye_reveal", "arc_eye_slow", "arc_flak_shred", "arc_flak_volley",
+            "arc_hrp_pull", "arc_hrp_shred", "arc_ll_chain", "arc_ll_emp",
+            "arc_mrk_lock", "arc_mrk_shred", "arc_scg_detonate", "arc_scg_shred",
+            "arc_sd_artillery", "arc_sd_barrage", "arc_sl_shock", "arc_sl_vortex",
+            "arc_snp_lock", "arc_snp_rail", "arc_sph_burn", "arc_sph_heal",
+            "arc_sph_slow", "arc_stk_blink", "arc_stk_silence", "arc_tmp_burn",
+            "arc_tmp_shield", "arc_vol_detonate", "arc_vol_shred", "arc_vs_blink",
+            "arc_vs_slash", "arc_war_mend", "arc_war_purge", "arc_we_omega",
+            "arc_we_spears", "arc_web_ensnare", "arc_web_poison", "arc_wrt_burn",
+            "arc_wrt_strike",
+            // cl_* (6)
+            "cl_fl_burst", "cl_fl_dash", "cl_t2_nanite", "cl_t2_torp",
+            "cl_v1_blink", "cl_v1_burst",
+            // crab_* (4)
+            "crab_pincer_slam", "crab_pincer_stun", "crab_seismic_slam", "crab_shell_guard",
+            // crp_* (6)
+            "crp_cdrg_nova", "crp_esc_shred", "crp_farol_rev", "crp_hidra_psn",
+            "crp_hier_sil", "crp_pang_slow",
+            // gen_* (1)
+            "gen_mon_drg_breath",
+            // mon_* (37)
+            "mon_bee_sonic", "mon_bee_sting", "mon_drg_breath", "mon_drg_melt",
+            "mon_ehk_blade", "mon_ehk_pillars", "mon_eye_beam", "mon_eye_petrify",
+            "mon_flam_lance", "mon_flam_ray", "mon_frog_leap", "mon_frog_whip",
+            "mon_inq_eclipse", "mon_kargos_hammer", "mon_kargos_quake", "mon_kargos_steel",
+            "mon_obs_claws", "mon_obs_erupt", "mon_pal_exec", "mon_pal_slash",
+            "mon_rac_emp", "mon_rac_kick", "mon_reaper_collapse", "mon_scorp_laser",
+            "mon_scorp_whip", "mon_shr_nova", "mon_shr_regen", "mon_slag_dash",
+            "mon_slag_spit", "mon_tit_aegis", "mon_tit_nova", "mon_vb_horn",
+            "mon_vb_rift", "mon_vyr_acid", "mon_vyr_pollen", "mon_wyv_breath",
+            "mon_wyv_dive",
+            // mw_* (4)
+            "mw_spear_crystal_burst", "mw_spear_crystal_burst_heavy", "mw_spear_prism_thrust", "mw_spear_prism_thrust_heavy",
         };
 
         internal static string ResolveCatalogAbilityIconKey(string id, SquadAbilityKind kind)
