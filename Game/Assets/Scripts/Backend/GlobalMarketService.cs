@@ -21,6 +21,7 @@ namespace PlanetDiscover.Backend
     public sealed class GlobalMarketService
     {
         public const string ScopedLocalStatePrefsPrefix = "PD_GlobalMarket_AccountState_v1_";
+        private const string ScopedMerchantStatePrefsPrefix = "PD_GlobalMarket_MerchantState_v1_";
         private const string LocalListingPrefix = "local_mkt_";
         private const string LocalSoloSellerId = "local_solo";
         private const string NpcArchiveBuyerId = "npc_archive_buyer";
@@ -70,6 +71,10 @@ namespace PlanetDiscover.Backend
         private long _localNextSaleSeq = 1;
         private long _localNextMailSeq = 1;
 
+        private MerchantProgressState _merchantState = new MerchantProgressState();
+        private bool _merchantStateLoaded;
+        private bool _merchantStateLoadedFromPrefs;
+
         private string _activeAccountContextKey = string.Empty;
         private bool _accountContextInitialized;
         private bool _inContextSwitch;
@@ -91,6 +96,7 @@ namespace PlanetDiscover.Backend
             _api = api ?? new GlobalMarketApiClient(null, new UnityWebRequestVpsTransport(), ResolveTokenRaw);
             _activeAccountContextKey = ResolveAmbientAccountKey();
             _accountContextInitialized = true;
+            LoadMerchantState();
         }
 
         public bool IsOnlineMode { get; private set; }
@@ -104,11 +110,40 @@ namespace PlanetDiscover.Backend
         public string ActiveAccountContextKey => ResolveEffectiveAccountKey();
         public string ActiveScopedPrefsKey => BuildScopedLocalStatePrefsKey(ResolveEffectiveAccountKey());
 
+        public MerchantProgressState MerchantProgress
+        {
+            get
+            {
+                EnsureAccountContextCurrent();
+                return EnsureMerchantStateInstance(NowUnixMs());
+            }
+        }
+
+        public MerchantProfile MerchantProfile => GlobalMarketGamification.ComputeProfile(MerchantProgress);
+        public List<MarketDailyMissionSnapshot> DailyMissions => GlobalMarketGamification.GetDailyMissions(MerchantProgress, NowUnixMs());
+
+        public int PendingMissionClaimCount
+        {
+            get
+            {
+                List<MarketDailyMissionSnapshot> missions = DailyMissions;
+                int count = 0;
+                for (int i = 0; i < missions.Count; i++)
+                {
+                    MarketDailyMissionSnapshot m = missions[i];
+                    if (m != null && m.Completed && !m.Claimed)
+                        count++;
+                }
+                return count;
+            }
+        }
+
         /// <summary>Habilita persistencia real em <c>PlayerPrefs</c> tambem em testes EditMode.</summary>
         public bool PersistLocalStateInEditModeForTests { get; set; }
         private bool ShouldUsePlayerPrefs => Application.isPlaying || PersistLocalStateInEditModeForTests;
 
         public event Action OnMarketUpdated;
+        public event Action OnMerchantProgressChanged;
         public event Action<string, bool> OnStatusToast;
 
         /// <summary>
@@ -131,6 +166,8 @@ namespace PlanetDiscover.Backend
                 IsOnlineMode = false;
                 EnsureLocalFallbackInitialized();
                 SyncPublicViewsFromLocal();
+                if (SyncMerchantFromHistory())
+                    OnMerchantProgressChanged?.Invoke();
             }
         }
 
@@ -167,6 +204,17 @@ namespace PlanetDiscover.Backend
         /// <summary>Constroi a chave de <c>PlayerPrefs</c> escopada por conta usando hash FNV-1a 32-bit.</summary>
         public static string BuildScopedLocalStatePrefsKey(string rawAccountKey)
         {
+            return BuildScopedPrefsKey(ScopedLocalStatePrefsPrefix, rawAccountKey);
+        }
+
+        /// <summary>Constroi a chave irma de <c>PlayerPrefs</c> para progresso de mercador usando FNV-1a 32-bit.</summary>
+        public static string BuildScopedMerchantStatePrefsKey(string accountContextKey)
+        {
+            return BuildScopedPrefsKey(ScopedMerchantStatePrefsPrefix, accountContextKey);
+        }
+
+        private static string BuildScopedPrefsKey(string prefix, string rawAccountKey)
+        {
             string norm = NormalizeAccountContextKey(rawAccountKey);
             if (string.IsNullOrEmpty(norm))
                 return string.Empty;
@@ -192,7 +240,7 @@ namespace PlanetDiscover.Backend
                 hash *= 16777619u;
             }
 
-            return $"{ScopedLocalStatePrefsPrefix}{cleanSlug}_{hash:x8}";
+            return $"{prefix}{cleanSlug}_{hash:x8}";
         }
 
         public static void ClearLocalStateForAccount(string accountKey)
@@ -200,6 +248,107 @@ namespace PlanetDiscover.Backend
             string key = BuildScopedLocalStatePrefsKey(accountKey);
             if (!string.IsNullOrEmpty(key))
                 PlayerPrefs.DeleteKey(key);
+
+            string merchantKey = BuildScopedMerchantStatePrefsKey(accountKey);
+            if (!string.IsNullOrEmpty(merchantKey))
+                PlayerPrefs.DeleteKey(merchantKey);
+
+            if (_instance != null)
+            {
+                string norm = NormalizeAccountContextKey(accountKey);
+                if (string.Equals(_instance.ResolveEffectiveAccountKey(), norm, StringComparison.Ordinal))
+                {
+                    _instance._merchantState = new MerchantProgressState();
+                    GlobalMarketGamification.EnsureDailyMissions(_instance._merchantState, NowUnixMs());
+                    _instance._merchantStateLoaded = true;
+                    _instance._merchantStateLoadedFromPrefs = _instance.ShouldUsePlayerPrefs && !string.IsNullOrEmpty(merchantKey);
+                }
+            }
+        }
+
+        // =========================================================================
+        // GAMIFICACAO COSMETICA (REPUTACAO, OFERTAS E MISSOES DIARIAS)
+        // =========================================================================
+
+        public bool ClaimDailyMission(string missionId)
+        {
+            EnsureAccountContextCurrent();
+            if (string.IsNullOrWhiteSpace(missionId))
+                return false;
+
+            long nowMs = NowUnixMs();
+            MerchantProgressState state = EnsureMerchantStateInstance(nowMs);
+            string normalizedId = missionId.Trim();
+            int rewardXp = 0;
+            List<MarketDailyMissionSnapshot> snapshots = GlobalMarketGamification.GetDailyMissions(state, nowMs);
+            for (int i = 0; i < snapshots.Count; i++)
+            {
+                if (snapshots[i] != null && string.Equals(snapshots[i].Id, normalizedId, StringComparison.Ordinal))
+                {
+                    rewardXp = snapshots[i].RewardXp;
+                    break;
+                }
+            }
+
+            if (!GlobalMarketGamification.TryClaimDailyMission(state, normalizedId, nowMs))
+                return false;
+
+            SaveMerchantState();
+            OnMerchantProgressChanged?.Invoke();
+            OnMarketUpdated?.Invoke();
+            EmitToast(string.Format(GlobalMarketLocalization.T("market.mission.claimed_toast"), rewardXp), false);
+            return true;
+        }
+
+        public MarketDealEvaluation EvaluateListingDeal(MarketListing listing, IReadOnlyList<MarketListing> peerListings = null)
+        {
+            return GlobalMarketGamification.EvaluateDeal(
+                listing,
+                null,
+                peerListings ?? _listings,
+                ResolveCatalogSuggestedUnitPrice);
+        }
+
+        public FeaturedListingResult SelectFeaturedListing(IReadOnlyList<MarketListing> activeListings = null)
+        {
+            IReadOnlyList<MarketListing> pool = activeListings ?? _listings;
+            return GlobalMarketGamification.SelectFeaturedListing(
+                pool,
+                CurrentAccountId,
+                l => EvaluateListingDeal(l, pool));
+        }
+
+        public int CountHotDeals(IReadOnlyList<MarketListing> activeListings = null)
+        {
+            IReadOnlyList<MarketListing> pool = activeListings ?? _listings;
+            if (pool == null || pool.Count == 0)
+                return 0;
+
+            int count = 0;
+            for (int i = 0; i < pool.Count; i++)
+            {
+                MarketListing listing = pool[i];
+                if (listing == null || !listing.IsActive || listing.UnitPriceSob <= 0)
+                    continue;
+
+                MarketDealEvaluation deal = EvaluateListingDeal(listing, pool);
+                if (deal != null && deal.Signal == MarketDealSignal.HotDeal)
+                    count++;
+            }
+
+            return count;
+        }
+
+        private static int ResolveCatalogSuggestedUnitPrice(MarketListing listing)
+        {
+            if (listing == null || string.IsNullOrWhiteSpace(listing.ItemId))
+                return 0;
+
+            ItemDefinition def = ItemCatalog.Get(listing.ItemId);
+            if (def == null || def.BasePrice <= 0)
+                return 0;
+
+            return GlobalMarketRules.ComputeSuggestedUnitPrice(def, listing.QualityEnum, null);
         }
 
         // =========================================================================
@@ -226,6 +375,8 @@ namespace PlanetDiscover.Backend
                 EnsureLocalFallbackInitialized();
                 ExpireStaleLocalListings();
                 SyncPublicViewsFromLocal();
+                if (SyncMerchantFromHistory())
+                    OnMerchantProgressChanged?.Invoke();
                 OnMarketUpdated?.Invoke();
                 done?.Invoke(true);
                 return;
@@ -260,6 +411,8 @@ namespace PlanetDiscover.Backend
                     EnsureLocalFallbackInitialized();
                     ExpireStaleLocalListings();
                     SyncPublicViewsFromLocal();
+                    if (SyncMerchantFromHistory())
+                        OnMerchantProgressChanged?.Invoke();
                     OnMarketUpdated?.Invoke();
                     done?.Invoke(true);
                     return;
@@ -282,6 +435,8 @@ namespace PlanetDiscover.Backend
                 EnsureLocalFallbackInitialized();
                 ExpireStaleLocalListings();
                 SyncPublicViewsFromLocal();
+                if (SyncMerchantFromHistory())
+                    OnMerchantProgressChanged?.Invoke();
                 OnMarketUpdated?.Invoke();
                 done?.Invoke(true);
                 return;
@@ -307,6 +462,8 @@ namespace PlanetDiscover.Backend
                     EnsureLocalFallbackInitialized();
                     ExpireStaleLocalListings();
                     SyncPublicViewsFromLocal();
+                    if (SyncMerchantFromHistory())
+                        OnMerchantProgressChanged?.Invoke();
                     OnMarketUpdated?.Invoke();
                     done?.Invoke(true);
                     return;
@@ -451,7 +608,9 @@ namespace PlanetDiscover.Backend
 
             _session.NotifyStateChanged();
 
-            string category = GlobalMarketRules.ToServerCategory(GlobalMarketRules.ClassifyItem(def));
+            MarketCategory defCat = GlobalMarketRules.ClassifyItem(def);
+            string category = GlobalMarketRules.ToServerCategory(defCat);
+            string requestAccountKey = ResolveEffectiveAccountKey();
             string itemName = !string.IsNullOrWhiteSpace(def.Name) ? def.Name : def.Id;
             string sellerName = ResolveHeroName();
             string equipSlot = def.EquipSlot != EquipmentSlot.None ? def.EquipSlot.ToString() : string.Empty;
@@ -496,6 +655,7 @@ namespace PlanetDiscover.Backend
                     rarityTier,
                     requiredLevel,
                     metaJson,
+                    out string createdListingId,
                     out string localErr))
                 {
                     RollbackRemovedItem();
@@ -504,12 +664,20 @@ namespace PlanetDiscover.Backend
                     return;
                 }
 
+                GlobalMarketGamification.RecordListingCreated(
+                    EnsureMerchantStateInstance(NowUnixMs()),
+                    createdListingId,
+                    defCat,
+                    NowUnixMs());
+                SaveMerchantState();
+
                 string msg = GlobalMarketLocalization.Format(
                     "market.msg.listed",
                     "Anunciado: {0} x{1:N0} por {2:N0} SOB cada.",
                     "Listed {0} x{1:N0} for {2:N0} SOB each.",
                     itemName, quantity, unitPriceSob);
                 EmitToast(msg, false);
+                OnMerchantProgressChanged?.Invoke();
                 OnMarketUpdated?.Invoke();
                 done?.Invoke(true, string.Empty);
                 return;
@@ -532,11 +700,33 @@ namespace PlanetDiscover.Backend
                     if (res.Ok && res.Body != null && res.Body.ok && res.Body.listing != null)
                     {
                         IsOnlineMode = true;
+                        string createdListingId = !string.IsNullOrWhiteSpace(res.Body.listing.id)
+                            ? res.Body.listing.id.Trim()
+                            : string.Empty;
+                        bool recorded = false;
+                        if (!string.IsNullOrEmpty(createdListingId) &&
+                            string.Equals(requestAccountKey, ResolveEffectiveAccountKey(), StringComparison.Ordinal))
+                        {
+                            long nowMs = NowUnixMs();
+                            GlobalMarketGamification.RecordListingCreated(
+                                EnsureMerchantStateInstance(nowMs),
+                                createdListingId,
+                                defCat,
+                                nowMs);
+                            SaveMerchantState();
+                            recorded = true;
+                        }
+
                         string msg = GlobalMarketLocalization.Format(
                             "market.msg.listed",
                             "Anunciado: {0} x{1:N0} por {2:N0} SOB cada.",
                             "Listed {0} x{1:N0} for {2:N0} SOB each.",
                             itemName, quantity, unitPriceSob);
+                        if (recorded)
+                        {
+                            OnMerchantProgressChanged?.Invoke();
+                            OnMarketUpdated?.Invoke();
+                        }
                         EmitToast(msg, false);
                         RefreshMyMarket();
                         RefreshListings();
@@ -561,6 +751,7 @@ namespace PlanetDiscover.Backend
                             rarityTier,
                             requiredLevel,
                             metaJson,
+                            out string createdListingId,
                             out string localErr))
                         {
                             RollbackRemovedItem();
@@ -569,12 +760,20 @@ namespace PlanetDiscover.Backend
                             return;
                         }
 
+                        GlobalMarketGamification.RecordListingCreated(
+                            EnsureMerchantStateInstance(NowUnixMs()),
+                            createdListingId,
+                            defCat,
+                            NowUnixMs());
+                        SaveMerchantState();
+
                         string msg = GlobalMarketLocalization.Format(
                             "market.msg.listed",
                             "Anunciado: {0} x{1:N0} por {2:N0} SOB cada.",
                             "Listed {0} x{1:N0} for {2:N0} SOB each.",
                             itemName, quantity, unitPriceSob);
                         EmitToast(msg, false);
+                        OnMerchantProgressChanged?.Invoke();
                         OnMarketUpdated?.Invoke();
                         done?.Invoke(true, string.Empty);
                         return;
@@ -634,10 +833,15 @@ namespace PlanetDiscover.Backend
                 return;
             }
 
+            // Evaluate deal before the listing mutates or leaves _listings.
+            MarketDealEvaluation deal = EvaluateListingDeal(listing, _listings);
+            MarketDealSignal dealSignal = deal != null ? deal.Signal : MarketDealSignal.None;
+            string requestAccountKey = ResolveEffectiveAccountKey();
+
             string token = ResolveTokenRaw();
             if (string.IsNullOrEmpty(token) || (IsLocalListingId(listing.Id) && !IsOnlineMode))
             {
-                BuyListingLocalFallback(listing.Id, quantity, done);
+                BuyListingLocalFallback(listing.Id, quantity, dealSignal, done);
                 return;
             }
 
@@ -695,6 +899,34 @@ namespace PlanetDiscover.Backend
 
                         _session.NotifyStateChanged();
 
+                        string saleId = !string.IsNullOrWhiteSpace(sale?.id) ? sale.id.Trim() : string.Empty;
+                        bool recorded = false;
+                        if (!string.IsNullOrEmpty(saleId) &&
+                            string.Equals(requestAccountKey, ResolveEffectiveAccountKey(), StringComparison.Ordinal))
+                        {
+                            MarketCategory saleCategory = !string.IsNullOrWhiteSpace(sale?.category)
+                                ? GlobalMarketRules.ParseServerCategory(sale.category)
+                                : (res.Body.listing != null && !string.IsNullOrWhiteSpace(res.Body.listing.category)
+                                    ? GlobalMarketRules.ParseServerCategory(res.Body.listing.category)
+                                    : listing.CategoryEnum);
+                            long nowMs = NowUnixMs();
+                            GlobalMarketGamification.RecordPurchase(
+                                EnsureMerchantStateInstance(nowMs),
+                                saleId,
+                                saleCategory,
+                                confirmedTotal,
+                                dealSignal,
+                                nowMs);
+                            SaveMerchantState();
+                            recorded = true;
+                        }
+
+                        if (recorded)
+                        {
+                            OnMerchantProgressChanged?.Invoke();
+                            OnMarketUpdated?.Invoke();
+                        }
+
                         string msg = deliveredToOverflow
                             ? GlobalMarketLocalization.Format(
                                 "market.msg.bought_overflow",
@@ -719,7 +951,7 @@ namespace PlanetDiscover.Backend
                     if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
                     {
                         IsOnlineMode = false;
-                        BuyListingLocalFallback(listing.Id, quantity, done);
+                        BuyListingLocalFallback(listing.Id, quantity, dealSignal, done);
                         return;
                     }
 
@@ -945,6 +1177,7 @@ namespace PlanetDiscover.Backend
                         _localNextMailSeq = Math.Max(1L, snap.NextMailSeq);
                         if (TopUpMissingEquipmentStarterState())
                             SaveLocalFallback();
+                        SyncMerchantFromHistory();
                         return;
                     }
                 }
@@ -1047,6 +1280,7 @@ namespace PlanetDiscover.Backend
             _localNextListingSeq = 1;
             _localNextSaleSeq = 1;
             _localNextMailSeq = 1;
+            SyncMerchantFromHistory();
         }
 
         private void AddStarterSale(
@@ -1187,19 +1421,22 @@ namespace PlanetDiscover.Backend
             int rarityTier,
             int requiredLevel,
             string metaJson,
+            out string createdListingId,
             out string errorMessage)
         {
             if (CountLocalActiveListingsForCurrentAccount() >= GlobalMarketRules.MaxActiveListingsPerAccount)
             {
+                createdListingId = string.Empty;
                 errorMessage = GlobalMarketLocalization.T("market.err.listing_limit", "Limite de anúncios ativos atingido (máx. 30).", "Active listing limit reached (max 30).");
                 return false;
             }
 
             long nowMs = NowUnixMs();
             string sellerId = ResolveLocalActorAccountId();
+            createdListingId = NextLocalListingId();
             _localListings.Add(new MarketListing
             {
-                Id = NextLocalListingId(),
+                Id = createdListingId,
                 SellerAccountId = sellerId,
                 SellerName = sellerName,
                 ItemId = itemId,
@@ -1225,7 +1462,7 @@ namespace PlanetDiscover.Backend
             return true;
         }
 
-        private void BuyListingLocalFallback(string listingId, int quantity, Action<bool, string> done)
+        private void BuyListingLocalFallback(string listingId, int quantity, MarketDealSignal dealSignal, Action<bool, string> done)
         {
             EnsureLocalFallbackInitialized();
             ExpireStaleLocalListings();
@@ -1277,9 +1514,10 @@ namespace PlanetDiscover.Backend
             _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - (int)Math.Min(int.MaxValue, totalSob));
 
             string buyerId = ResolveLocalActorAccountId();
+            string saleId = NextLocalSaleId();
             _localSales.Add(new MarketSaleRecord
             {
-                Id = NextLocalSaleId(),
+                Id = saleId,
                 ListingId = target.Id,
                 ItemId = target.ItemId,
                 ItemName = target.ItemName,
@@ -1329,6 +1567,16 @@ namespace PlanetDiscover.Backend
             DeliverItemToSession(target.ItemId, quantity, target.QualityEnum, out bool sentToOverflow);
             _session.NotifyStateChanged();
 
+            // Record purchase with pre-evaluated dealSignal before SyncPublicViewsFromLocal/SyncFromHistory.
+            GlobalMarketGamification.RecordPurchase(
+                EnsureMerchantStateInstance(nowMs),
+                saleId,
+                target.CategoryEnum,
+                totalSob,
+                dealSignal,
+                nowMs);
+            SaveMerchantState();
+
             SaveLocalFallback();
             SyncPublicViewsFromLocal();
 
@@ -1345,6 +1593,7 @@ namespace PlanetDiscover.Backend
                     "Purchased {0} x{1:N0} for {2:N0} SOB.",
                     itemName, quantity, totalSob);
             EmitToast(msg, false);
+            OnMerchantProgressChanged?.Invoke();
             OnMarketUpdated?.Invoke();
             done?.Invoke(true, string.Empty);
         }
@@ -1629,6 +1878,8 @@ namespace PlanetDiscover.Backend
             }
 
             PendingClaimCount = body.pendingClaimCount > 0 ? body.pendingClaimCount : countedPending;
+            if (SyncMerchantFromHistory())
+                OnMerchantProgressChanged?.Invoke();
         }
 
         // =========================================================================
@@ -1812,6 +2063,22 @@ namespace PlanetDiscover.Backend
             return false;
         }
 
+        private string CurrentAccountId
+        {
+            get
+            {
+                if (_customAccountIdProvider == null &&
+                    IsOnlineMode &&
+                    VpsAccountBackend.ActiveBackend != null &&
+                    !string.IsNullOrWhiteSpace(VpsAccountBackend.ActiveBackend.ActiveRemoteAccountId))
+                {
+                    return VpsAccountBackend.ActiveBackend.ActiveRemoteAccountId.Trim();
+                }
+
+                return ResolveLocalActorAccountId();
+            }
+        }
+
         private string ResolveLocalActorAccountId()
         {
             string key = ResolveEffectiveAccountKey();
@@ -1864,11 +2131,21 @@ namespace PlanetDiscover.Backend
             {
                 _accountContextInitialized = true;
                 _activeAccountContextKey = ambient;
+                LoadMerchantState();
                 return;
             }
 
             if (!string.Equals(ambient, _activeAccountContextKey, StringComparison.Ordinal))
+            {
                 ResetForAccountContext(ambient);
+                return;
+            }
+
+            if (!_merchantStateLoaded ||
+                (ShouldUsePlayerPrefs && !_merchantStateLoadedFromPrefs && !string.IsNullOrEmpty(BuildScopedMerchantStatePrefsKey(ambient))))
+            {
+                LoadMerchantState();
+            }
         }
 
         private void ResetForAccountContext(string normalizedAccountKey)
@@ -1895,10 +2172,13 @@ namespace PlanetDiscover.Backend
                 _localNextSaleSeq = 1;
                 _localNextMailSeq = 1;
 
+                LoadMerchantState();
+
                 if (string.IsNullOrEmpty(ResolveTokenRaw()))
                 {
                     EnsureLocalFallbackInitialized();
                     SyncPublicViewsFromLocal();
+                    SyncMerchantFromHistory();
                 }
             }
             finally
@@ -1906,7 +2186,124 @@ namespace PlanetDiscover.Backend
                 _inContextSwitch = false;
             }
 
+            OnMerchantProgressChanged?.Invoke();
             OnMarketUpdated?.Invoke();
+        }
+
+        private MerchantProgressState EnsureMerchantStateInstance(long nowMs)
+        {
+            if (_merchantState == null)
+                _merchantState = new MerchantProgressState();
+            _merchantState.EnsureNormalized();
+            GlobalMarketGamification.EnsureDailyMissions(_merchantState, nowMs);
+            return _merchantState;
+        }
+
+        private void LoadMerchantState()
+        {
+            _merchantState = new MerchantProgressState();
+            _merchantStateLoaded = true;
+            _merchantStateLoadedFromPrefs = false;
+
+            if (ShouldUsePlayerPrefs)
+            {
+                string effectiveAccount = ResolveEffectiveAccountKey();
+                string scopedKey = BuildScopedMerchantStatePrefsKey(effectiveAccount);
+                if (!string.IsNullOrEmpty(scopedKey))
+                {
+                    _merchantStateLoadedFromPrefs = true;
+                    string raw = PlayerPrefs.GetString(scopedKey, string.Empty);
+                    if (!string.IsNullOrEmpty(raw))
+                    {
+                        try
+                        {
+                            MerchantProgressState loaded = JsonUtility.FromJson<MerchantProgressState>(raw);
+                            if (loaded != null)
+                                _merchantState = loaded;
+                        }
+                        catch
+                        {
+                            _merchantState = new MerchantProgressState();
+                        }
+                    }
+                }
+            }
+
+            EnsureMerchantStateInstance(NowUnixMs());
+        }
+
+        private void SaveMerchantState()
+        {
+            if (_merchantState == null)
+                return;
+
+            _merchantState.EnsureNormalized();
+            if (!ShouldUsePlayerPrefs)
+                return;
+
+            string effectiveAccount = ResolveEffectiveAccountKey();
+            string scopedKey = BuildScopedMerchantStatePrefsKey(effectiveAccount);
+            if (string.IsNullOrEmpty(scopedKey))
+                return;
+
+            try
+            {
+                PlayerPrefs.SetString(scopedKey, JsonUtility.ToJson(_merchantState));
+                PlayerPrefs.Save();
+                _merchantStateLoadedFromPrefs = true;
+            }
+            catch
+            {
+                // Ignora falhas de persistencia em ambientes restritos.
+            }
+        }
+
+        private bool SyncMerchantFromHistory()
+        {
+            long nowMs = NowUnixMs();
+            MerchantProgressState state = EnsureMerchantStateInstance(nowMs);
+            int listingsBefore = state.TotalListingsCreated;
+            int purchasesBefore = state.TotalPurchases;
+            int salesBefore = state.TotalSales;
+            long volumeBefore = state.TotalVolumeSob;
+            int dealsBefore = state.TotalDealsSniped;
+            int streakBefore = state.StreakDays;
+            string lastTradeBefore = state.LastTradeDayKeyUtc ?? string.Empty;
+            int countedListingsBefore = state.CountedListingIds != null ? state.CountedListingIds.Count : 0;
+            int countedSalesBefore = state.CountedSaleIds != null ? state.CountedSaleIds.Count : 0;
+            string dayBefore = state.DailyDayKeyUtc ?? string.Empty;
+            int dailySumBefore = SumDailyProgress(state);
+
+            GlobalMarketGamification.SyncFromHistory(state, _myListings, _recentSales, CurrentAccountId, nowMs);
+
+            bool changed =
+                listingsBefore != state.TotalListingsCreated ||
+                purchasesBefore != state.TotalPurchases ||
+                salesBefore != state.TotalSales ||
+                volumeBefore != state.TotalVolumeSob ||
+                dealsBefore != state.TotalDealsSniped ||
+                streakBefore != state.StreakDays ||
+                !string.Equals(lastTradeBefore, state.LastTradeDayKeyUtc ?? string.Empty, StringComparison.Ordinal) ||
+                countedListingsBefore != (state.CountedListingIds != null ? state.CountedListingIds.Count : 0) ||
+                countedSalesBefore != (state.CountedSaleIds != null ? state.CountedSaleIds.Count : 0) ||
+                !string.Equals(dayBefore, state.DailyDayKeyUtc ?? string.Empty, StringComparison.Ordinal) ||
+                dailySumBefore != SumDailyProgress(state);
+
+            if (changed)
+                SaveMerchantState();
+
+            return changed;
+        }
+
+        private static int SumDailyProgress(MerchantProgressState state)
+        {
+            if (state?.DailyMissionProgress == null)
+                return 0;
+
+            int total = 0;
+            for (int i = 0; i < state.DailyMissionProgress.Count; i++)
+                total += state.DailyMissionProgress[i];
+            return total;
         }
 
         private string ResolveHeroName()

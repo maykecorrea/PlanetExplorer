@@ -33,18 +33,32 @@ namespace PlanetDiscover.Presentation.UI
         private const string IconSearch = "Textures/UI/Market/icon_market_search";
         private const string IconMailbox = "Textures/UI/Market/icon_market_mailbox";
         private const string IconSellTag = "Textures/UI/Market/icon_market_tag";
-        private const string IconCoin = "Textures/UI/panels/icon_sovereign_coin_3d";
+        private const string IconCoin = "Textures/UI/Market/icon_market_sovereign_coin";
+        private const string IconMissionMedal = "Textures/UI/Market/icon_market_mission_medal";
+        private const string IconDealFlame = "Textures/UI/Market/emblem_market_deal_flame";
+        private const string IconSort = "Textures/UI/Market/icon_market_sort";
+        private const string IconDealGood = "Textures/UI/Market/icon_market_deal_good";
+        private const string IconTrendUp = "Textures/UI/Market/icon_market_trend_up";
+        private const string IconTrendDown = "Textures/UI/Market/icon_market_trend_down";
+        private const string IconClock = "Textures/UI/Market/icon_market_clock";
+        private const string IconCheck = "Textures/UI/Market/icon_market_check";
         private const string IconRefresh = "Textures/UI/AureaNexo/icon_aurea_refresh";
         private const string IconClose = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_close";
         private const string IconBuyTab = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_buy";
-        private const string IconCatPotions = "Textures/UI/Shop/shop_icon_buy_potion";
-        private const string IconCatMinerals = "Textures/UI/panels/icon_resource_mineral";
-        private const string IconCatGems = "Textures/UI/panels/icon_crystal_dust";
-        private const string IconCatEquipment = "Textures/UI/Tabs/tab_equipment_icon";
-        private const string IconCatFood = "Textures/UI/Items/food_travel_ration";
-        private const string IconCatMaterials = "Textures/UI/Shop/shop_icon_sell_pouch";
-        private const string IconCatBlueprints = "Textures/UI/AureaNexo/icon_aurea_exchange";
-        private const string IconCatOther = "Textures/UI/Tabs/tab_inventory_icon";
+        private const string IconCatAll = "Textures/UI/Market/icon_market_cat_all";
+        private const string IconCatPotions = "Textures/UI/Market/icon_market_cat_potions";
+        private const string IconCatMinerals = "Textures/UI/Market/icon_market_cat_minerals";
+        private const string IconCatGems = "Textures/UI/Market/icon_market_cat_gems";
+        private const string IconCatEquipment = "Textures/UI/Market/icon_market_cat_equipment";
+        private const string IconCatFood = "Textures/UI/Market/icon_market_cat_food";
+        private const string IconCatMaterials = "Textures/UI/Market/icon_market_cat_materials";
+        private const string IconCatBlueprints = "Textures/UI/Market/icon_market_cat_blueprints";
+        private const string IconCatOther = "Textures/UI/Market/icon_market_cat_other";
+        private const string IconSlotWeapons = "Textures/UI/Market/icon_market_slot_weapons";
+        private const string IconSlotShields = "Textures/UI/Market/icon_market_slot_shields";
+        private const string IconSlotArmor = "Textures/UI/Market/icon_market_slot_armor";
+        private const string IconSlotAccessories = "Textures/UI/Market/icon_market_slot_accessories";
+        private const string IconSlotJewelry = "Textures/UI/Market/icon_market_slot_jewelry";
         private const string IconFallbackItem = "Textures/UI/Mocks/item_mock_white";
 
         private const float ToastDurationSeconds = 3.5f;
@@ -198,11 +212,20 @@ namespace PlanetDiscover.Presentation.UI
         private Label _titleLabel;
         private Label _subtitleLabel;
         private Label _statusPillLabel;
+        private Button _headerRankCard;
+        private VisualElement _headerRankEmblem;
+        private Label _headerRankTitleLabel;
+        private Label _headerRankStreakPill;
+        private VisualElement _headerXpFill;
+        private Label _headerXpLabel;
+        private Button _missionBtn;
+        private Label _missionBtnLabel;
+        private Label _missionBtnBadgeLabel;
         private Label _balanceValueLabel;
         private Button _refreshBtn;
         private Button _closeBtn;
 
-        // Tabs
+        // Tabs & Right KPI Ticker
         private Button _tabBuyBtn;
         private Label _tabBuyLabel;
         private Button _tabSellBtn;
@@ -210,6 +233,11 @@ namespace PlanetDiscover.Presentation.UI
         private Button _tabMineBtn;
         private Label _tabMineLabel;
         private Label _tabMineBadgeLabel;
+        private Label _kpiActiveLabel;
+        private Button _kpiHotDealsBtn;
+        private Label _kpiHotDealsLabel;
+        private Button _kpiClaimsBtn;
+        private Label _kpiClaimsLabel;
 
         // Views
         private VisualElement _buyView;
@@ -217,21 +245,38 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _mineView;
 
         // Buy Tab
+        private Label _buyCatRailTitleLabel;
         private readonly Dictionary<MarketCategory, Button> _buyCatButtons = new Dictionary<MarketCategory, Button>(9);
         private readonly Dictionary<MarketCategory, Label> _buyCatLabels = new Dictionary<MarketCategory, Label>(9);
+        private readonly Dictionary<MarketCategory, Label> _buyCatCounts = new Dictionary<MarketCategory, Label>(9);
+        private Button _buyHotToggleBtn;
+        private Label _buyHotToggleLabel;
+        private VisualElement _featuredCard;
+        private VisualElement _featuredHalo;
+        private VisualElement _featuredIcon;
+        private Label _featuredEyebrowLabel;
+        private VisualElement _featuredDealBadgeHost;
+        private Label _featuredTitleLabel;
+        private VisualElement _featuredMetaRow;
+        private Label _featuredPriceLabel;
+        private Button _featuredInspectBtn;
+        private Button _featuredBuyBtn;
         private VisualElement _buySlotBar;
         private readonly Dictionary<MarketEquipSlotFilter, Button> _buySlotButtons = new Dictionary<MarketEquipSlotFilter, Button>(6);
+        private readonly Dictionary<MarketEquipSlotFilter, Label> _buySlotLabels = new Dictionary<MarketEquipSlotFilter, Label>(6);
         private TextField _buySearchField;
         private Label _buySearchPlaceholder;
         private Button _buySearchClearBtn;
         private Label _buyActiveCountLabel;
         private Button _buySortBtn;
+        private Label _buySortLabel;
         private ScrollView _buyListScroll;
 
         // Equipment Inspector Popover (2D / 3D + Live Comparison)
         private VisualElement _inspectBackdrop;
         private Label _inspectTitleLabel;
         private VisualElement _inspectVisualFrame;
+        private VisualElement _inspectPedestalHalo;
         private VisualElement _inspectVisual2d;
         private VisualElement _inspect3dHost;
         private VisualElement _inspectModeRow;
@@ -284,12 +329,15 @@ namespace PlanetDiscover.Presentation.UI
         private Label _sellSearchPlaceholder;
         private Button _sellSearchClearBtn;
         private readonly Dictionary<MarketCategory, Button> _sellCatChips = new Dictionary<MarketCategory, Button>(9);
+        private readonly Dictionary<MarketCategory, Label> _sellCatChipLabels = new Dictionary<MarketCategory, Label>(9);
         private ScrollView _sellBagScroll;
 
         private Label _sellFormTitleLabel;
         private VisualElement _sellEmptyBox;
         private Label _sellEmptyTextLabel;
+        private Label _sellEmptyHintLabel;
         private VisualElement _sellFormBody;
+        private VisualElement _sellPreviewHalo;
         private VisualElement _sellPreviewIconWrap;
         private VisualElement _sellPreviewIcon;
         private Label _sellPreviewNameLabel;
@@ -309,6 +357,10 @@ namespace PlanetDiscover.Presentation.UI
         private Label _sellMinValueLabel;
         private Label _sellSalesCountLabel;
         private Button _sellUseSuggestedBtn;
+        private VisualElement _sellPriceMeterBox;
+        private VisualElement _sellPriceMeterIcon;
+        private Label _sellPriceMeterLabel;
+        private VisualElement _sellPriceMeterFill;
         private Label _sellQtyLabel;
         private IntegerField _sellQtyField;
         private Button _sellQtyHalfBtn;
@@ -325,18 +377,43 @@ namespace PlanetDiscover.Presentation.UI
         private Label _sellExpiryNoteLabel;
 
         // My Listings & Mailbox Tab
+        private Label _mineKpiVolumeVal;
+        private Label _mineKpiVolumeLbl;
+        private Label _mineKpiSalesVal;
+        private Label _mineKpiSalesLbl;
+        private Label _mineKpiActiveVal;
+        private Label _mineKpiActiveLbl;
+        private VisualElement _mineKpiRankIcon;
+        private Label _mineKpiRankVal;
+        private Label _mineKpiRankLbl;
         private Label _mineListingsTitleLabel;
         private Label _mineSlotsLabel;
         private ScrollView _mineListingsScroll;
         private Label _mineMailboxTitleLabel;
         private Label _minePendingLabel;
         private Button _mineClaimAllBtn;
+        private Label _mineClaimAllLabel;
         private ScrollView _mineMailboxScroll;
         private Label _mineSalesTitleLabel;
         private ScrollView _mineSalesScroll;
 
+        // Missions & Rank Popover
+        private VisualElement _missionsBackdrop;
+        private Label _missionsTitleLabel;
+        private VisualElement _missionsHeroEmblem;
+        private Label _missionsHeroRankLabel;
+        private Label _missionsHeroStreakPill;
+        private Label _missionsHeroSubLabel;
+        private VisualElement _missionsHeroXpFill;
+        private Label _missionsHeroXpLabel;
+        private Label _missionsTrackTitleLabel;
+        private VisualElement _missionsRankTrackRow;
+        private ScrollView _missionsListScroll;
+        private Label _missionsNoteLabel;
+
         // Toast
         private VisualElement _toastRoot;
+        private VisualElement _toastIcon;
         private Label _toastLabel;
         private float _toastTimer;
 
@@ -353,6 +430,8 @@ namespace PlanetDiscover.Presentation.UI
         private MarketCategory _buyCategory = MarketCategory.All;
         private MarketEquipSlotFilter _buySlotFilter = MarketEquipSlotFilter.All;
         private MarketSortMode _buySort = MarketSortMode.PriceAsc;
+        private bool _hotDealsOnly;
+        private MarketListing _featuredListing;
         private string _buySearchText = string.Empty;
         private bool _buySearchPending;
         private float _buySearchDebounceTimer;
@@ -367,6 +446,7 @@ namespace PlanetDiscover.Presentation.UI
         private MarketListing _quickBuyListing;
         private int _quickBuyQty = 1;
         private bool _suppressQuickBuyFieldEvent;
+        private bool _missionsOpen;
 
         private MarketCategory _sellCategory = MarketCategory.All;
         private string _sellSearchText = string.Empty;
@@ -384,6 +464,7 @@ namespace PlanetDiscover.Presentation.UI
         private int _lastBalance = int.MinValue;
         private bool _lastOnlineMode;
         private int _lastPendingCount = -1;
+        private int _lastMissionPendingCount = -1;
         private bool _sellBagDirty;
 
         public void Initialize(UIThemeAndPanelManager themeManager, GameSession session = null)
@@ -446,6 +527,7 @@ namespace PlanetDiscover.Presentation.UI
             _activeTab = ClampTab(initialTab);
             CloseInspectorPopover();
             CloseQuickBuyPopover();
+            CloseMissionsPopover();
 
             _localOpenState = true;
             _themeManager?.OpenExclusive(ExclusivePanelId.GlobalMarket);
@@ -467,6 +549,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             CloseInspectorPopover();
             CloseQuickBuyPopover();
+            CloseMissionsPopover();
             ClearAllInputFocus();
             _localOpenState = false;
 
@@ -490,6 +573,7 @@ namespace PlanetDiscover.Presentation.UI
                 _localOpenState = false;
                 CloseInspectorPopover();
                 CloseQuickBuyPopover();
+                CloseMissionsPopover();
                 ClearAllInputFocus();
             }
             _wasOpenLastFrame = open;
@@ -509,6 +593,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_quickBuyListing != null)
                     CloseQuickBuyPopover();
+                else if (_missionsOpen)
+                    CloseMissionsPopover();
                 else if (_inspectDef != null)
                     CloseInspectorPopover();
                 else
@@ -540,7 +626,8 @@ namespace PlanetDiscover.Presentation.UI
             int balance = GetCurrentSobBalance();
             bool online = Service != null && Service.IsOnlineMode;
             int pending = Service != null ? Math.Max(0, Service.PendingClaimCount) : 0;
-            if (balance != _lastBalance || online != _lastOnlineMode || pending != _lastPendingCount)
+            int pendingMissions = Service != null ? Math.Max(0, Service.PendingMissionClaimCount) : 0;
+            if (balance != _lastBalance || online != _lastOnlineMode || pending != _lastPendingCount || pendingMissions != _lastMissionPendingCount)
             {
                 UpdateHeaderState();
                 if (_quickBuyListing != null)
@@ -564,6 +651,8 @@ namespace PlanetDiscover.Presentation.UI
             _localOpenState = false;
             _wasOpenLastFrame = false;
             CloseInspectorPopover();
+            CloseQuickBuyPopover();
+            CloseMissionsPopover();
             ClearAllInputFocus();
             OpenInstances.Remove(this);
             IsAnyOpen = OpenInstances.Count > 0;
@@ -572,6 +661,8 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             CloseInspectorPopover();
+            CloseQuickBuyPopover();
+            CloseMissionsPopover();
             DetachSession();
             DetachService();
             ClearAllInputFocus();
@@ -593,6 +684,7 @@ namespace PlanetDiscover.Presentation.UI
             DetachService();
             _subscribedService = Service;
             _subscribedService.OnMarketUpdated += HandleMarketUpdated;
+            _subscribedService.OnMerchantProgressChanged += HandleMerchantProgressChanged;
             _subscribedService.OnStatusToast += HandleServiceToast;
         }
 
@@ -602,8 +694,24 @@ namespace PlanetDiscover.Presentation.UI
                 return;
 
             _subscribedService.OnMarketUpdated -= HandleMarketUpdated;
+            _subscribedService.OnMerchantProgressChanged -= HandleMerchantProgressChanged;
             _subscribedService.OnStatusToast -= HandleServiceToast;
             _subscribedService = null;
+        }
+
+        private void HandleMerchantProgressChanged()
+        {
+            if (!_isInitialized)
+                return;
+
+            UpdateMerchantHeaderState();
+            if (!IsPanelCurrentlyOpen())
+                return;
+
+            if (_activeTab == TabMine)
+                UpdateMineKpiStrip();
+            if (_missionsOpen)
+                RenderMissionsDrawer();
         }
 
         private void AttachSession(GameSession session)
@@ -653,6 +761,9 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (_activeTab == TabMine)
                 RenderMyMarketTab();
+
+            if (_missionsOpen)
+                RenderMissionsDrawer();
 
             if (_inspectListing != null)
             {
@@ -730,12 +841,28 @@ namespace PlanetDiscover.Presentation.UI
             _shell.AddToClassList("gm-shell");
             _root.Add(_shell);
 
-            BuildHeader(_shell);
-            BuildTabBar(_shell);
+            var shellBgArt = new VisualElement { name = "GlobalMarketShellBgArt", pickingMode = PickingMode.Ignore };
+            shellBgArt.AddToClassList("gm-shell-bg-art");
+            _shell.Add(shellBgArt);
+
+            var shellBgScrim = new VisualElement { name = "GlobalMarketShellBgScrim", pickingMode = PickingMode.Ignore };
+            shellBgScrim.AddToClassList("gm-shell-bg-scrim");
+            _shell.Add(shellBgScrim);
+
+            var shellFrame = new VisualElement { name = "GlobalMarketShellFrame", pickingMode = PickingMode.Ignore };
+            shellFrame.AddToClassList("gm-shell-frame");
+            _shell.Add(shellFrame);
+
+            var shellContent = new VisualElement { name = "GlobalMarketShellContent" };
+            shellContent.AddToClassList("gm-shell-content");
+            _shell.Add(shellContent);
+
+            BuildHeader(shellContent);
+            BuildTabBar(shellContent);
 
             var body = new VisualElement { name = "GlobalMarketBody" };
             body.AddToClassList("gm-body");
-            _shell.Add(body);
+            shellContent.Add(body);
 
             BuildBuyView(body);
             BuildSellView(body);
@@ -743,6 +870,7 @@ namespace PlanetDiscover.Presentation.UI
 
             BuildInspectorPopover(_shell);
             BuildQuickBuyPopover(_shell);
+            BuildMissionsPopover(_shell);
             BuildToastBanner(_shell);
         }
 
@@ -776,6 +904,63 @@ namespace PlanetDiscover.Presentation.UI
             var right = new VisualElement { name = "GlobalMarketHeaderRight" };
             right.AddToClassList("gm-header-right");
             header.Add(right);
+
+            // Clickable Merchant Rank XP card opening Missions drawer
+            _headerRankCard = new Button(OpenMissionsPopover)
+            {
+                name = "GlobalMarketRankCard",
+                text = string.Empty
+            };
+            _headerRankCard.AddToClassList("gm-rank-card");
+            _headerRankCard.AddToClassList(StyledGuardClass);
+            right.Add(_headerRankCard);
+
+            _headerRankEmblem = new VisualElement { name = "GlobalMarketRankEmblem", pickingMode = PickingMode.Ignore };
+            _headerRankEmblem.AddToClassList("gm-rank-emblem");
+            SetBackgroundIcon(_headerRankEmblem, GlobalMarketGamification.GetRankAssetPath(MerchantRankTier.Bronze));
+            _headerRankCard.Add(_headerRankEmblem);
+
+            var rankInfo = new VisualElement { pickingMode = PickingMode.Ignore };
+            rankInfo.AddToClassList("gm-rank-info");
+            _headerRankCard.Add(rankInfo);
+
+            var rankTop = new VisualElement { pickingMode = PickingMode.Ignore };
+            rankTop.AddToClassList("gm-rank-top-row");
+            rankInfo.Add(rankTop);
+
+            _headerRankTitleLabel = CreateGuardedLabel(string.Empty, "gm-rank-title", "GlobalMarketRankTitle");
+            _headerRankTitleLabel.pickingMode = PickingMode.Ignore;
+            rankTop.Add(_headerRankTitleLabel);
+
+            _headerRankStreakPill = CreateGuardedLabel(string.Empty, "gm-rank-streak-pill", "GlobalMarketRankStreak");
+            _headerRankStreakPill.pickingMode = PickingMode.Ignore;
+            _headerRankStreakPill.style.display = DisplayStyle.None;
+            rankTop.Add(_headerRankStreakPill);
+
+            var xpTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+            xpTrack.AddToClassList("gm-xp-track");
+            _headerXpFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _headerXpFill.AddToClassList("gm-xp-fill");
+            xpTrack.Add(_headerXpFill);
+            rankInfo.Add(xpTrack);
+
+            _headerXpLabel = CreateGuardedLabel("0 / 150 XP", "gm-xp-label", "GlobalMarketRankXp");
+            _headerXpLabel.pickingMode = PickingMode.Ignore;
+            rankInfo.Add(_headerXpLabel);
+
+            // Missions button with pending claim badge
+            _missionBtn = CreateIconLabelButton(
+                "GlobalMarketMissionBtn",
+                "gm-mission-btn",
+                "gm-btn-icon",
+                IconMissionMedal,
+                out _missionBtnLabel,
+                OpenMissionsPopover);
+            _missionBtnBadgeLabel = CreateGuardedLabel("0", "gm-mission-btn-badge", "GlobalMarketMissionBadge");
+            _missionBtnBadgeLabel.pickingMode = PickingMode.Ignore;
+            _missionBtnBadgeLabel.style.display = DisplayStyle.None;
+            _missionBtn.Add(_missionBtnBadgeLabel);
+            right.Add(_missionBtn);
 
             var balanceChip = new VisualElement { name = "GlobalMarketBalanceChip" };
             balanceChip.AddToClassList("gm-balance-chip");
@@ -817,6 +1002,45 @@ namespace PlanetDiscover.Presentation.UI
             _tabMineBadgeLabel.style.display = DisplayStyle.None;
             _tabMineBtn.Add(_tabMineBadgeLabel);
             bar.Add(_tabMineBtn);
+
+            // Right KPI ticker pills
+            var kpiRow = new VisualElement { name = "GlobalMarketTabRightKpi" };
+            kpiRow.AddToClassList("gm-tab-right-kpi");
+            bar.Add(kpiRow);
+
+            var activePill = new VisualElement { name = "GlobalMarketKpiActivePill", pickingMode = PickingMode.Ignore };
+            activePill.AddToClassList("gm-kpi-pill");
+            var activeIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+            activeIcon.AddToClassList("gm-kpi-pill-icon");
+            SetBackgroundIcon(activeIcon, IconCatAll);
+            activePill.Add(activeIcon);
+            _kpiActiveLabel = CreateGuardedLabel("0", "gm-kpi-pill-text", "GlobalMarketKpiActiveText");
+            _kpiActiveLabel.pickingMode = PickingMode.Ignore;
+            activePill.Add(_kpiActiveLabel);
+            kpiRow.Add(activePill);
+
+            _kpiHotDealsBtn = CreateIconLabelButton(
+                "GlobalMarketKpiHotPill",
+                "gm-kpi-pill",
+                "gm-kpi-pill-icon",
+                IconDealFlame,
+                out _kpiHotDealsLabel,
+                () => ToggleHotDealsFilter(forceEnable: false));
+            _kpiHotDealsBtn.AddToClassList("gm-kpi-pill--hot");
+            _kpiHotDealsLabel.AddToClassList("gm-kpi-pill-text");
+            kpiRow.Add(_kpiHotDealsBtn);
+
+            _kpiClaimsBtn = CreateIconLabelButton(
+                "GlobalMarketKpiClaimsPill",
+                "gm-kpi-pill",
+                "gm-kpi-pill-icon",
+                IconMailbox,
+                out _kpiClaimsLabel,
+                () => SwitchTab(TabMine));
+            _kpiClaimsBtn.AddToClassList("gm-kpi-pill--claim");
+            _kpiClaimsLabel.AddToClassList("gm-kpi-pill-text");
+            _kpiClaimsBtn.style.display = DisplayStyle.None;
+            kpiRow.Add(_kpiClaimsBtn);
         }
 
         private Button CreateTabButton(string name, string iconPath, out Label labelOut, Action onClick)
@@ -866,8 +1090,12 @@ namespace PlanetDiscover.Presentation.UI
             rail.AddToClassList("gm-cat-rail");
             _buyView.Add(rail);
 
+            _buyCatRailTitleLabel = CreateGuardedLabel(string.Empty, "gm-cat-rail-title", "GlobalMarketCatRailTitle");
+            rail.Add(_buyCatRailTitleLabel);
+
             _buyCatButtons.Clear();
             _buyCatLabels.Clear();
+            _buyCatCounts.Clear();
             for (int i = 0; i < AllCategories.Length; i++)
             {
                 MarketCategory cat = AllCategories[i];
@@ -888,15 +1116,124 @@ namespace PlanetDiscover.Presentation.UI
                 lbl.pickingMode = PickingMode.Ignore;
                 btn.Add(lbl);
 
+                Label countLbl = CreateGuardedLabel("0", "gm-cat-count", btn.name + "Count");
+                countLbl.pickingMode = PickingMode.Ignore;
+                btn.Add(countLbl);
+
                 _buyCatButtons[cat] = btn;
                 _buyCatLabels[cat] = lbl;
+                _buyCatCounts[cat] = countLbl;
                 rail.Add(btn);
             }
+
+            var railSpacer = new VisualElement { pickingMode = PickingMode.Ignore };
+            railSpacer.style.flexGrow = 1f;
+            railSpacer.style.minHeight = 6f;
+            rail.Add(railSpacer);
+
+            _buyHotToggleBtn = CreateIconLabelButton(
+                "GlobalMarketHotToggleBtn",
+                "gm-hot-toggle-btn",
+                "gm-btn-icon",
+                IconDealFlame,
+                out _buyHotToggleLabel,
+                () => ToggleHotDealsFilter(forceEnable: false));
+            rail.Add(_buyHotToggleBtn);
 
             // Main column
             var mainCol = new VisualElement { name = "GlobalMarketMainCol" };
             mainCol.AddToClassList("gm-main-col");
             _buyView.Add(mainCol);
+
+            // Featured Spotlight Banner
+            _featuredCard = new VisualElement { name = "GlobalMarketFeaturedCard" };
+            _featuredCard.AddToClassList("gm-featured-card");
+            _featuredCard.style.display = DisplayStyle.None;
+            mainCol.Add(_featuredCard);
+
+            var featBg = new VisualElement { pickingMode = PickingMode.Ignore };
+            featBg.AddToClassList("gm-featured-bg");
+            _featuredCard.Add(featBg);
+
+            var featScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            featScrim.AddToClassList("gm-featured-scrim");
+            _featuredCard.Add(featScrim);
+
+            var featFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            featFrame.AddToClassList("gm-featured-frame");
+            _featuredCard.Add(featFrame);
+
+            var featContent = new VisualElement { name = "GlobalMarketFeaturedContent" };
+            featContent.AddToClassList("gm-featured-content");
+            _featuredCard.Add(featContent);
+
+            var featVisual = new VisualElement { pickingMode = PickingMode.Ignore };
+            featVisual.AddToClassList("gm-featured-visual");
+            _featuredHalo = new VisualElement { name = "GlobalMarketFeaturedHalo", pickingMode = PickingMode.Ignore };
+            _featuredHalo.AddToClassList("gm-featured-halo");
+            featVisual.Add(_featuredHalo);
+            _featuredIcon = new VisualElement { name = "GlobalMarketFeaturedIcon", pickingMode = PickingMode.Ignore };
+            _featuredIcon.AddToClassList("gm-featured-icon");
+            featVisual.Add(_featuredIcon);
+            featContent.Add(featVisual);
+
+            var featInfo = new VisualElement { pickingMode = PickingMode.Ignore };
+            featInfo.AddToClassList("gm-featured-info");
+            featContent.Add(featInfo);
+
+            var eyebrowRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            eyebrowRow.AddToClassList("gm-featured-eyebrow-row");
+            var eyebrowIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+            eyebrowIcon.AddToClassList("gm-featured-eyebrow-icon");
+            SetBackgroundIcon(eyebrowIcon, IconDealFlame);
+            eyebrowRow.Add(eyebrowIcon);
+            _featuredEyebrowLabel = CreateGuardedLabel(string.Empty, "gm-featured-eyebrow", "GlobalMarketFeaturedEyebrow");
+            _featuredEyebrowLabel.pickingMode = PickingMode.Ignore;
+            eyebrowRow.Add(_featuredEyebrowLabel);
+            _featuredDealBadgeHost = new VisualElement { name = "GlobalMarketFeaturedDealHost", pickingMode = PickingMode.Ignore };
+            _featuredDealBadgeHost.style.flexDirection = FlexDirection.Row;
+            _featuredDealBadgeHost.style.alignItems = Align.Center;
+            eyebrowRow.Add(_featuredDealBadgeHost);
+            featInfo.Add(eyebrowRow);
+
+            _featuredTitleLabel = CreateGuardedLabel(string.Empty, "gm-featured-title", "GlobalMarketFeaturedTitle");
+            _featuredTitleLabel.pickingMode = PickingMode.Ignore;
+            featInfo.Add(_featuredTitleLabel);
+
+            _featuredMetaRow = new VisualElement { name = "GlobalMarketFeaturedMeta", pickingMode = PickingMode.Ignore };
+            _featuredMetaRow.AddToClassList("gm-featured-meta");
+            featInfo.Add(_featuredMetaRow);
+
+            var featActions = new VisualElement { name = "GlobalMarketFeaturedActions" };
+            featActions.AddToClassList("gm-featured-actions");
+            featContent.Add(featActions);
+
+            var featPriceRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            featPriceRow.AddToClassList("gm-featured-price-row");
+            var featCoin = new VisualElement { pickingMode = PickingMode.Ignore };
+            featCoin.AddToClassList("gm-price-coin-icon");
+            SetBackgroundIcon(featCoin, IconCoin);
+            featPriceRow.Add(featCoin);
+            _featuredPriceLabel = CreateGuardedLabel(string.Empty, "gm-featured-price", "GlobalMarketFeaturedPrice");
+            _featuredPriceLabel.pickingMode = PickingMode.Ignore;
+            featPriceRow.Add(_featuredPriceLabel);
+            featActions.Add(featPriceRow);
+
+            var featBtnRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            featBtnRow.AddToClassList("gm-featured-btn-row");
+            _featuredInspectBtn = CreateGuardedButton(string.Empty, "gm-inspect-btn", "GlobalMarketFeaturedInspectBtn", () =>
+            {
+                if (_featuredListing != null)
+                    OpenInspectorForListing(_featuredListing);
+            });
+            _featuredBuyBtn = CreateGuardedButton(string.Empty, "gm-btn-primary", "GlobalMarketFeaturedBuyBtn", () =>
+            {
+                if (_featuredListing != null && !IsOwnListing(_featuredListing))
+                    OpenQuickBuyPopover(_featuredListing);
+            });
+            featBtnRow.Add(_featuredInspectBtn);
+            featBtnRow.Add(_featuredBuyBtn);
+            featActions.Add(featBtnRow);
 
             var toolbar = new VisualElement { name = "GlobalMarketToolbar" };
             toolbar.AddToClassList("gm-toolbar");
@@ -933,7 +1270,7 @@ namespace PlanetDiscover.Presentation.UI
             _buyActiveCountLabel.style.color = ColorMuted;
             toolbar.Add(_buyActiveCountLabel);
 
-            _buySortBtn = CreateGuardedButton(string.Empty, "gm-sort-btn", "GlobalMarketSortBtn", CycleBuySort);
+            _buySortBtn = CreateIconLabelButton("GlobalMarketSortBtn", "gm-sort-btn", "gm-btn-icon", IconSort, out _buySortLabel, CycleBuySort);
             toolbar.Add(_buySortBtn);
 
             _buySlotBar = new VisualElement { name = "GlobalMarketSlotBar" };
@@ -942,15 +1279,19 @@ namespace PlanetDiscover.Presentation.UI
             mainCol.Add(_buySlotBar);
 
             _buySlotButtons.Clear();
+            _buySlotLabels.Clear();
             for (int i = 0; i < AllSlotFilters.Length; i++)
             {
                 MarketEquipSlotFilter slotFilter = AllSlotFilters[i];
-                Button slotBtn = CreateGuardedButton(
-                    string.Empty,
-                    "gm-slot-btn",
+                Button slotBtn = CreateIconLabelButton(
                     "GlobalMarketSlotBtn_" + GlobalMarketRules.ToServerSlotFilter(slotFilter),
+                    "gm-slot-btn",
+                    "gm-slot-btn-icon",
+                    ResolveSlotFilterIcon(slotFilter),
+                    out Label slotLbl,
                     () => SelectBuySlotFilter(slotFilter));
                 _buySlotButtons[slotFilter] = slotBtn;
+                _buySlotLabels[slotFilter] = slotLbl;
                 _buySlotBar.Add(slotBtn);
             }
 
@@ -1012,15 +1353,19 @@ namespace PlanetDiscover.Presentation.UI
             bagCol.Add(chipRow);
 
             _sellCatChips.Clear();
+            _sellCatChipLabels.Clear();
             for (int i = 0; i < AllCategories.Length; i++)
             {
                 MarketCategory cat = AllCategories[i];
-                Button chip = CreateGuardedButton(
-                    string.Empty,
-                    "gm-sell-chip",
+                Button chip = CreateIconLabelButton(
                     "GlobalMarketSellChip_" + GlobalMarketRules.ToServerCategory(cat),
+                    "gm-sell-chip",
+                    "gm-chip-icon",
+                    ResolveCategoryIcon(cat),
+                    out Label chipLbl,
                     () => SelectSellCategory(cat));
                 _sellCatChips[cat] = chip;
+                _sellCatChipLabels[cat] = chipLbl;
                 chipRow.Add(chip);
             }
 
@@ -1043,8 +1388,13 @@ namespace PlanetDiscover.Presentation.UI
 
             _sellEmptyBox = new VisualElement { name = "GlobalMarketSellEmptyBox" };
             _sellEmptyBox.AddToClassList("gm-empty-box");
+            var sellEmptyArt = new VisualElement { pickingMode = PickingMode.Ignore };
+            sellEmptyArt.AddToClassList("gm-empty-art");
+            _sellEmptyBox.Add(sellEmptyArt);
             _sellEmptyTextLabel = CreateGuardedLabel(string.Empty, "gm-empty-text", "GlobalMarketSellEmptyText");
             _sellEmptyBox.Add(_sellEmptyTextLabel);
+            _sellEmptyHintLabel = CreateGuardedLabel(string.Empty, "gm-empty-hint", "GlobalMarketSellEmptyHint");
+            _sellEmptyBox.Add(_sellEmptyHintLabel);
             formCol.Add(_sellEmptyBox);
 
             var formScroll = new ScrollView(ScrollViewMode.Vertical) { name = "GlobalMarketSellFormScroll" };
@@ -1063,6 +1413,10 @@ namespace PlanetDiscover.Presentation.UI
             var preview = new VisualElement { name = "GlobalMarketSellPreview" };
             preview.AddToClassList("gm-sell-preview");
             _sellFormBody.Add(preview);
+
+            _sellPreviewHalo = new VisualElement { name = "GlobalMarketSellPreviewHalo", pickingMode = PickingMode.Ignore };
+            _sellPreviewHalo.AddToClassList("gm-sell-preview-halo");
+            preview.Add(_sellPreviewHalo);
 
             _sellPreviewIconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             _sellPreviewIconWrap.AddToClassList("gm-listing-icon-wrap");
@@ -1158,6 +1512,39 @@ namespace PlanetDiscover.Presentation.UI
             _sellSalesCountLabel.style.color = ColorSubtle;
             statsRight.Add(_sellSalesCountLabel);
 
+            // Live competitive price meter
+            _sellPriceMeterBox = new VisualElement { name = "GlobalMarketSellPriceMeter", pickingMode = PickingMode.Ignore };
+            _sellPriceMeterBox.AddToClassList("gm-price-meter");
+            _sellPriceMeterBox.style.display = DisplayStyle.None;
+            _sellFormBody.Add(_sellPriceMeterBox);
+
+            var meterHead = new VisualElement { pickingMode = PickingMode.Ignore };
+            meterHead.AddToClassList("gm-price-meter-header");
+            _sellPriceMeterBox.Add(meterHead);
+
+            var meterLeft = new VisualElement { pickingMode = PickingMode.Ignore };
+            meterLeft.style.flexDirection = FlexDirection.Row;
+            meterLeft.style.alignItems = Align.Center;
+            meterLeft.style.flexShrink = 1f;
+            meterLeft.style.minWidth = 0f;
+            meterHead.Add(meterLeft);
+
+            _sellPriceMeterIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+            _sellPriceMeterIcon.AddToClassList("gm-deal-badge-icon");
+            SetBackgroundIcon(_sellPriceMeterIcon, IconTrendDown);
+            meterLeft.Add(_sellPriceMeterIcon);
+
+            _sellPriceMeterLabel = CreateGuardedLabel(string.Empty, "gm-price-meter-label", "GlobalMarketSellPriceMeterLabel");
+            _sellPriceMeterLabel.pickingMode = PickingMode.Ignore;
+            meterLeft.Add(_sellPriceMeterLabel);
+
+            var meterTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+            meterTrack.AddToClassList("gm-price-meter-track");
+            _sellPriceMeterFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _sellPriceMeterFill.AddToClassList("gm-price-meter-fill");
+            meterTrack.Add(_sellPriceMeterFill);
+            _sellPriceMeterBox.Add(meterTrack);
+
             // Quantity
             _sellQtyLabel = CreateGuardedLabel(string.Empty, "gm-sell-field-label", "GlobalMarketSellQtyLabel");
             _sellFormBody.Add(_sellQtyLabel);
@@ -1235,7 +1622,7 @@ namespace PlanetDiscover.Presentation.UI
 
             receipt.Add(CreateReceiptRow("GlobalMarketSellGross", false, out _sellReceiptGrossTitleLabel, out _sellReceiptGrossValueLabel));
             receipt.Add(CreateReceiptRow("GlobalMarketSellTax", false, out _sellReceiptTaxTitleLabel, out _sellReceiptTaxValueLabel));
-            receipt.Add(CreateReceiptRow("GlobalMarketSellNet", true, out _sellReceiptNetTitleLabel, out _sellReceiptNetValueLabel));
+            receipt.Add(CreateReceiptRow("GlobalMarketSellNet", true, out _sellReceiptNetTitleLabel, out _sellReceiptNetValueLabel, showTotalCoin: true));
 
             _sellSubmitBtn = CreateGuardedButton(string.Empty, "gm-btn-primary", "GlobalMarketSellSubmitBtn", HandleSubmitListing);
             _sellSubmitBtn.style.width = Length.Percent(100f);
@@ -1252,14 +1639,34 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildMineView(VisualElement body)
         {
             _mineView = new VisualElement { name = "GlobalMarketMineView" };
-            _mineView.AddToClassList("gm-mine-layout");
+            _mineView.style.flexDirection = FlexDirection.Column;
+            _mineView.style.alignItems = Align.Stretch;
+            _mineView.style.flexGrow = 1f;
+            _mineView.style.flexShrink = 1f;
+            _mineView.style.minWidth = 0f;
+            _mineView.style.minHeight = 0f;
+            _mineView.style.width = Length.Percent(100f);
             _mineView.style.display = DisplayStyle.None;
             body.Add(_mineView);
+
+            // Top KPI strip (Volume, Sales, Active, Rank/Streak)
+            var kpiStrip = new VisualElement { name = "GlobalMarketMineKpiStrip" };
+            kpiStrip.AddToClassList("gm-mine-kpi-strip");
+            _mineView.Add(kpiStrip);
+
+            kpiStrip.Add(CreateMineKpiCard("GlobalMarketKpiVolume", IconCoin, out _, out _mineKpiVolumeVal, out _mineKpiVolumeLbl));
+            kpiStrip.Add(CreateMineKpiCard("GlobalMarketKpiSales", IconTrendUp, out _, out _mineKpiSalesVal, out _mineKpiSalesLbl));
+            kpiStrip.Add(CreateMineKpiCard("GlobalMarketKpiActive", IconCatAll, out _, out _mineKpiActiveVal, out _mineKpiActiveLbl));
+            kpiStrip.Add(CreateMineKpiCard("GlobalMarketKpiRank", GlobalMarketGamification.GetRankAssetPath(MerchantRankTier.Bronze), out _mineKpiRankIcon, out _mineKpiRankVal, out _mineKpiRankLbl));
+
+            var mineCols = new VisualElement { name = "GlobalMarketMineCols" };
+            mineCols.AddToClassList("gm-mine-layout");
+            _mineView.Add(mineCols);
 
             // Left column: Active listings
             var leftCol = new VisualElement { name = "GlobalMarketMineListingsCol" };
             leftCol.AddToClassList("gm-mine-col");
-            _mineView.Add(leftCol);
+            mineCols.Add(leftCol);
 
             var leftHeader = new VisualElement { name = "GlobalMarketMineListingsHeader" };
             leftHeader.AddToClassList("gm-section-header");
@@ -1278,7 +1685,7 @@ namespace PlanetDiscover.Presentation.UI
             // Right column: Mailbox (top) + Recent Sales (bottom)
             var rightCol = new VisualElement { name = "GlobalMarketMineRightCol" };
             rightCol.AddToClassList("gm-mine-col");
-            _mineView.Add(rightCol);
+            mineCols.Add(rightCol);
 
             var mailWrap = new VisualElement { name = "GlobalMarketMailboxSection" };
             mailWrap.style.flexDirection = FlexDirection.Column;
@@ -1306,7 +1713,7 @@ namespace PlanetDiscover.Presentation.UI
             mailTitleGroup.Add(_mineMailboxTitleLabel);
             mailTitleGroup.Add(_minePendingLabel);
 
-            _mineClaimAllBtn = CreateGuardedButton(string.Empty, "gm-claim-all-btn", "GlobalMarketClaimAllBtn", HandleClaimAllMailbox);
+            _mineClaimAllBtn = CreateIconLabelButton("GlobalMarketClaimAllBtn", "gm-claim-all-btn", "gm-btn-icon", IconCheck, out _mineClaimAllLabel, HandleClaimAllMailbox);
             mailHeader.Add(_mineClaimAllBtn);
 
             _mineMailboxScroll = new ScrollView(ScrollViewMode.Vertical) { name = "GlobalMarketMailboxScroll" };
@@ -1344,6 +1751,30 @@ namespace PlanetDiscover.Presentation.UI
             salesWrap.Add(_mineSalesScroll);
         }
 
+        private VisualElement CreateMineKpiCard(string name, string iconPath, out VisualElement iconOut, out Label valOut, out Label lblOut)
+        {
+            var card = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            card.AddToClassList("gm-mine-kpi-card");
+
+            iconOut = new VisualElement { name = name + "Icon", pickingMode = PickingMode.Ignore };
+            iconOut.AddToClassList("gm-mine-kpi-icon");
+            SetBackgroundIcon(iconOut, iconPath);
+            card.Add(iconOut);
+
+            var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            textCol.AddToClassList("gm-mine-kpi-text");
+            card.Add(textCol);
+
+            valOut = CreateGuardedLabel("0", "gm-mine-kpi-value", name + "Val");
+            valOut.pickingMode = PickingMode.Ignore;
+            lblOut = CreateGuardedLabel(string.Empty, "gm-mine-kpi-label", name + "Lbl");
+            lblOut.pickingMode = PickingMode.Ignore;
+            textCol.Add(valOut);
+            textCol.Add(lblOut);
+
+            return card;
+        }
+
         private void BuildInspectorPopover(VisualElement parent)
         {
             _inspectBackdrop = new VisualElement { name = "GlobalMarketInspectBackdrop" };
@@ -1359,6 +1790,10 @@ namespace PlanetDiscover.Presentation.UI
             var card = new VisualElement { name = "GlobalMarketInspectCard" };
             card.AddToClassList("gm-inspect-card");
             _inspectBackdrop.Add(card);
+
+            var inspectFrame = new VisualElement { name = "GlobalMarketInspectFrame", pickingMode = PickingMode.Ignore };
+            inspectFrame.AddToClassList("gm-inspect-frame-overlay");
+            card.Add(inspectFrame);
 
             var head = new VisualElement { name = "GlobalMarketInspectHead" };
             head.AddToClassList("gm-quickbuy-head");
@@ -1381,6 +1816,10 @@ namespace PlanetDiscover.Presentation.UI
             _inspectVisualFrame = new VisualElement { name = "GlobalMarketInspectVisualFrame" };
             _inspectVisualFrame.AddToClassList("gm-inspect-visual-frame");
             left.Add(_inspectVisualFrame);
+
+            _inspectPedestalHalo = new VisualElement { name = "GlobalMarketInspectPedestalHalo", pickingMode = PickingMode.Ignore };
+            _inspectPedestalHalo.AddToClassList("gm-inspect-pedestal-halo");
+            _inspectVisualFrame.Add(_inspectPedestalHalo);
 
             _inspectVisual2d = new VisualElement { name = "GlobalMarketInspectVisual2D", pickingMode = PickingMode.Ignore };
             _inspectVisual2d.AddToClassList("gm-inspect-visual-2d");
@@ -1504,6 +1943,10 @@ namespace PlanetDiscover.Presentation.UI
             card.AddToClassList("gm-quickbuy-card");
             _quickBuyBackdrop.Add(card);
 
+            var qbFrame = new VisualElement { name = "GlobalMarketQuickBuyFrame", pickingMode = PickingMode.Ignore };
+            qbFrame.AddToClassList("gm-quickbuy-frame-overlay");
+            card.Add(qbFrame);
+
             var head = new VisualElement { name = "GlobalMarketQuickBuyHead" };
             head.AddToClassList("gm-quickbuy-head");
             card.Add(head);
@@ -1592,7 +2035,7 @@ namespace PlanetDiscover.Presentation.UI
             _quickBuyFeeNoteLabel.style.marginBottom = 4f;
             receipt.Add(_quickBuyFeeNoteLabel);
 
-            receipt.Add(CreateReceiptRow("GlobalMarketQbTotal", true, out _quickBuyTotalTitleLabel, out _quickBuyTotalValueLabel));
+            receipt.Add(CreateReceiptRow("GlobalMarketQbTotal", true, out _quickBuyTotalTitleLabel, out _quickBuyTotalValueLabel, showTotalCoin: true));
 
             var afterRow = CreateReceiptRow("GlobalMarketQbAfter", false, out _quickBuyAfterTitleLabel, out _quickBuyAfterValueLabel);
             afterRow.style.marginTop = 6f;
@@ -1620,11 +2063,292 @@ namespace PlanetDiscover.Presentation.UI
             actionRow.Add(_quickBuyConfirmBtn);
         }
 
+        private void BuildMissionsPopover(VisualElement parent)
+        {
+            _missionsBackdrop = new VisualElement { name = "GlobalMarketMissionsBackdrop" };
+            _missionsBackdrop.AddToClassList("gm-missions-backdrop");
+            _missionsBackdrop.style.display = DisplayStyle.None;
+            _missionsBackdrop.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.target == _missionsBackdrop)
+                    CloseMissionsPopover();
+            });
+            parent.Add(_missionsBackdrop);
+
+            var card = new VisualElement { name = "GlobalMarketMissionsCard" };
+            card.AddToClassList("gm-missions-card");
+            _missionsBackdrop.Add(card);
+
+            var frame = new VisualElement { name = "GlobalMarketMissionsFrame", pickingMode = PickingMode.Ignore };
+            frame.AddToClassList("gm-missions-frame");
+            card.Add(frame);
+
+            var content = new VisualElement { name = "GlobalMarketMissionsContent" };
+            content.AddToClassList("gm-missions-content");
+            card.Add(content);
+
+            var head = new VisualElement { name = "GlobalMarketMissionsHead" };
+            head.AddToClassList("gm-quickbuy-head");
+            content.Add(head);
+
+            _missionsTitleLabel = CreateGuardedLabel(string.Empty, "gm-quickbuy-title", "GlobalMarketMissionsTitle");
+            Button closeBtn = CreateIconButton("GlobalMarketMissionsClose", "gm-close-btn", IconClose, 14f, CloseMissionsPopover);
+            head.Add(_missionsTitleLabel);
+            head.Add(closeBtn);
+
+            // Hero rank card
+            var hero = new VisualElement { name = "GlobalMarketMissionsHero" };
+            hero.AddToClassList("gm-missions-hero");
+            content.Add(hero);
+
+            _missionsHeroEmblem = new VisualElement { name = "GlobalMarketMissionsHeroEmblem", pickingMode = PickingMode.Ignore };
+            _missionsHeroEmblem.AddToClassList("gm-missions-hero-emblem");
+            hero.Add(_missionsHeroEmblem);
+
+            var heroInfo = new VisualElement { name = "GlobalMarketMissionsHeroInfo", pickingMode = PickingMode.Ignore };
+            heroInfo.AddToClassList("gm-missions-hero-info");
+            hero.Add(heroInfo);
+
+            var heroTopRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            heroTopRow.AddToClassList("gm-rank-top-row");
+            _missionsHeroRankLabel = CreateGuardedLabel(string.Empty, "gm-missions-hero-title", "GlobalMarketMissionsHeroRank");
+            _missionsHeroStreakPill = CreateGuardedLabel(string.Empty, "gm-rank-streak-pill", "GlobalMarketMissionsHeroStreak");
+            _missionsHeroStreakPill.style.display = DisplayStyle.None;
+            heroTopRow.Add(_missionsHeroRankLabel);
+            heroTopRow.Add(_missionsHeroStreakPill);
+            heroInfo.Add(heroTopRow);
+
+            _missionsHeroSubLabel = CreateGuardedLabel(string.Empty, "gm-missions-hero-sub", "GlobalMarketMissionsHeroSub");
+            heroInfo.Add(_missionsHeroSubLabel);
+
+            var xpRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            xpRow.AddToClassList("gm-missions-xp-row");
+            var xpTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+            xpTrack.AddToClassList("gm-xp-track");
+            xpTrack.style.flexGrow = 1f;
+            xpTrack.style.flexShrink = 1f;
+            _missionsHeroXpFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _missionsHeroXpFill.AddToClassList("gm-xp-fill");
+            xpTrack.Add(_missionsHeroXpFill);
+            xpRow.Add(xpTrack);
+
+            _missionsHeroXpLabel = CreateGuardedLabel(string.Empty, "gm-xp-label", "GlobalMarketMissionsHeroXp");
+            _missionsHeroXpLabel.style.marginTop = 0f;
+            _missionsHeroXpLabel.style.marginLeft = 10f;
+            _missionsHeroXpLabel.style.flexShrink = 0f;
+            xpRow.Add(_missionsHeroXpLabel);
+            heroInfo.Add(xpRow);
+
+            // 5-Tier Rank progression track
+            _missionsTrackTitleLabel = CreateGuardedLabel(string.Empty, "gm-sell-field-label", "GlobalMarketMissionsTrackTitle");
+            _missionsTrackTitleLabel.style.marginTop = 0f;
+            _missionsTrackTitleLabel.style.marginBottom = 5f;
+            content.Add(_missionsTrackTitleLabel);
+
+            _missionsRankTrackRow = new VisualElement { name = "GlobalMarketRankTrackRow" };
+            _missionsRankTrackRow.AddToClassList("gm-rank-track-row");
+            content.Add(_missionsRankTrackRow);
+
+            // Daily missions list
+            _missionsListScroll = new ScrollView(ScrollViewMode.Vertical) { name = "GlobalMarketMissionsList" };
+            _missionsListScroll.AddToClassList("gm-missions-list");
+            _missionsListScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            content.Add(_missionsListScroll);
+
+            // Note footer
+            _missionsNoteLabel = CreateGuardedLabel(string.Empty, "gm-missions-note", "GlobalMarketMissionsNote");
+            content.Add(_missionsNoteLabel);
+        }
+
+        private void OpenMissionsPopover()
+        {
+            if (_missionsBackdrop == null)
+                return;
+
+            CloseInspectorPopover();
+            CloseQuickBuyPopover();
+            _missionsOpen = true;
+            RenderMissionsDrawer();
+            _missionsBackdrop.style.display = DisplayStyle.Flex;
+            _missionsBackdrop.BringToFront();
+        }
+
+        private void CloseMissionsPopover()
+        {
+            _missionsOpen = false;
+            if (_missionsBackdrop != null)
+                _missionsBackdrop.style.display = DisplayStyle.None;
+        }
+
+        private void RenderMissionsDrawer()
+        {
+            if (Service == null || _missionsListScroll == null || _missionsRankTrackRow == null)
+                return;
+
+            GameLanguage lang = ResolveLanguage();
+            MerchantProfile profile = Service.MerchantProfile;
+
+            if (profile != null)
+            {
+                if (_missionsHeroEmblem != null)
+                    SetBackgroundIcon(_missionsHeroEmblem, GlobalMarketGamification.GetRankAssetPath(profile.Tier));
+                if (_missionsHeroRankLabel != null)
+                    _missionsHeroRankLabel.text = GlobalMarketLocalization.RankLabel(lang, profile.Tier).ToUpperInvariant();
+                if (_missionsHeroStreakPill != null)
+                {
+                    bool hasStreak = profile.StreakDays > 0;
+                    _missionsHeroStreakPill.style.display = hasStreak ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (hasStreak)
+                        _missionsHeroStreakPill.text = GlobalMarketLocalization.FormatLang(lang, "market.rank.streak_fmt", "{0}d seq.", "{0}d streak", profile.StreakDays);
+                }
+                if (_missionsHeroXpFill != null)
+                    _missionsHeroXpFill.style.width = Length.Percent(Mathf.Clamp01(profile.Progress01) * 100f);
+                if (_missionsHeroXpLabel != null)
+                {
+                    _missionsHeroXpLabel.text = profile.IsMaxTier
+                        ? GlobalMarketLocalization.FormatLang(lang, "market.rank.xp_max_fmt", "{0} XP MAX", "{0} XP MAX", profile.Xp)
+                        : GlobalMarketLocalization.FormatLang(lang, "market.rank.xp_fmt", "{0} / {1} XP", "{0} / {1} XP", profile.Xp, profile.NextTierXp);
+                }
+            }
+
+            // Rank track stops (Bronze -> Sovereign)
+            _missionsRankTrackRow.Clear();
+            MerchantRankTier currentTier = profile != null ? profile.Tier : MerchantRankTier.Bronze;
+            for (int t = 0; t <= (int)MerchantRankTier.Sovereign; t++)
+            {
+                var tier = (MerchantRankTier)t;
+                var stop = new VisualElement { name = "GmRankStop_" + tier, pickingMode = PickingMode.Ignore };
+                stop.AddToClassList("gm-rank-stop");
+                if (t <= (int)currentTier)
+                    stop.AddToClassList("gm-rank-stop--reached");
+                if (tier == currentTier)
+                    stop.AddToClassList("gm-rank-stop--current");
+
+                var emblem = new VisualElement { pickingMode = PickingMode.Ignore };
+                emblem.AddToClassList("gm-rank-stop-icon");
+                SetBackgroundIcon(emblem, GlobalMarketGamification.GetRankAssetPath(tier));
+                stop.Add(emblem);
+
+                Label lbl = CreateGuardedLabel(GlobalMarketLocalization.RankLabel(lang, tier), "gm-rank-stop-label", stop.name + "_Lbl");
+                lbl.pickingMode = PickingMode.Ignore;
+                stop.Add(lbl);
+
+                _missionsRankTrackRow.Add(stop);
+            }
+
+            // 3 Daily Missions
+            _missionsListScroll.Clear();
+            List<MarketDailyMissionSnapshot> missions = Service.DailyMissions;
+            if (missions == null || missions.Count == 0)
+            {
+                _missionsListScroll.Add(CreateEmptyBox(
+                    GlobalMarketLocalization.Get(lang, "market.mission.in_progress", "Em andamento", "In progress")));
+                return;
+            }
+
+            for (int i = 0; i < missions.Count; i++)
+            {
+                MarketDailyMissionSnapshot m = missions[i];
+                if (m == null)
+                    continue;
+
+                var row = new VisualElement { name = "GmMission_" + m.Id };
+                row.AddToClassList("gm-mission-row");
+                if (m.Claimed)
+                    row.AddToClassList("gm-mission-row--claimed");
+                else if (m.Completed)
+                    row.AddToClassList("gm-mission-row--done");
+
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.AddToClassList("gm-mission-icon");
+                SetBackgroundIcon(icon, m.Claimed ? IconCheck : IconMissionMedal);
+                row.Add(icon);
+
+                var mBody = new VisualElement { pickingMode = PickingMode.Ignore };
+                mBody.AddToClassList("gm-mission-body");
+                row.Add(mBody);
+
+                Label titleLbl = CreateGuardedLabel(
+                    GlobalMarketLocalization.Get(lang, m.TitleKey, m.Id, m.Id),
+                    "gm-mission-title",
+                    row.name + "_Title");
+                titleLbl.pickingMode = PickingMode.Ignore;
+                mBody.Add(titleLbl);
+
+                Label descLbl = CreateGuardedLabel(
+                    GlobalMarketLocalization.Get(lang, m.DescKey, string.Empty, string.Empty),
+                    "gm-mission-desc",
+                    row.name + "_Desc");
+                descLbl.pickingMode = PickingMode.Ignore;
+                mBody.Add(descLbl);
+
+                var barTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+                barTrack.AddToClassList("gm-mission-bar-track");
+                var barFill = new VisualElement { pickingMode = PickingMode.Ignore };
+                barFill.AddToClassList("gm-mission-bar-fill");
+                barFill.style.width = Length.Percent(Mathf.Clamp01(m.Progress01) * 100f);
+                barTrack.Add(barFill);
+                mBody.Add(barTrack);
+
+                var metaRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                metaRow.AddToClassList("gm-mission-meta-row");
+                string progText = GlobalMarketLocalization.FormatLang(lang, "market.mission.progress_fmt", "{0} / {1}", "{0} / {1}", m.Progress, m.Target);
+                Label progLbl = CreateGuardedLabel(progText, "gm-subtitle", row.name + "_Prog");
+                progLbl.style.marginTop = 0f;
+                progLbl.style.fontSize = 10f;
+                progLbl.pickingMode = PickingMode.Ignore;
+                metaRow.Add(progLbl);
+                mBody.Add(metaRow);
+
+                var rewardCol = new VisualElement();
+                rewardCol.AddToClassList("gm-mission-reward-col");
+                row.Add(rewardCol);
+
+                string xpText = GlobalMarketLocalization.FormatLang(lang, "market.mission.reward_xp_fmt", "+{0} XP", "+{0} XP", m.RewardXp);
+                Label xpPill = CreateGuardedLabel(xpText, "gm-mission-xp-pill", row.name + "_Xp");
+                xpPill.pickingMode = PickingMode.Ignore;
+                rewardCol.Add(xpPill);
+
+                string missionId = m.Id;
+                string btnLabel = m.Claimed
+                    ? GlobalMarketLocalization.Get(lang, "market.mission.claimed", "Concluida", "Completed").ToUpperInvariant()
+                    : (m.Completed
+                        ? GlobalMarketLocalization.Get(lang, "market.mission.claim", "Resgatar XP", "Claim XP").ToUpperInvariant()
+                        : GlobalMarketLocalization.Get(lang, "market.mission.in_progress", "Em andamento", "In progress").ToUpperInvariant());
+
+                Button claimBtn = CreateGuardedButton(
+                    btnLabel,
+                    "gm-mission-claim-btn",
+                    row.name + "_ClaimBtn",
+                    () =>
+                    {
+                        if (Service != null && Service.ClaimDailyMission(missionId))
+                        {
+                            UpdateMerchantHeaderState();
+                            RenderMissionsDrawer();
+                        }
+                    });
+                claimBtn.SetEnabled(m.Completed && !m.Claimed);
+                rewardCol.Add(claimBtn);
+
+                _missionsListScroll.Add(row);
+            }
+        }
+
         private void BuildToastBanner(VisualElement parent)
         {
             _toastRoot = new VisualElement { name = "GlobalMarketToast", pickingMode = PickingMode.Ignore };
             _toastRoot.AddToClassList("gm-toast");
             _toastRoot.style.display = DisplayStyle.None;
+
+            var row = new VisualElement { name = "GlobalMarketToastRow", pickingMode = PickingMode.Ignore };
+            row.AddToClassList("gm-toast-row");
+            _toastRoot.Add(row);
+
+            _toastIcon = new VisualElement { name = "GlobalMarketToastIcon", pickingMode = PickingMode.Ignore };
+            _toastIcon.AddToClassList("gm-toast-icon");
+            SetBackgroundIcon(_toastIcon, IconCheck);
+            row.Add(_toastIcon);
 
             _toastLabel = CreateGuardedLabel(string.Empty, "gm-subtitle", "GlobalMarketToastLabel");
             _toastLabel.pickingMode = PickingMode.Ignore;
@@ -1633,7 +2357,7 @@ namespace PlanetDiscover.Presentation.UI
             _toastLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _toastLabel.style.fontSize = 12f;
             _toastLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _toastRoot.Add(_toastLabel);
+            row.Add(_toastLabel);
 
             parent.Add(_toastRoot);
         }
@@ -1650,6 +2374,7 @@ namespace PlanetDiscover.Presentation.UI
 
             CloseInspectorPopover();
             CloseQuickBuyPopover();
+            CloseMissionsPopover();
             _activeTab = next;
             UpdateTabVisuals();
             RenderActiveTab();
@@ -1685,8 +2410,11 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdateTabVisuals()
         {
             SetClassEnabled(_tabBuyBtn, "gm-tab-btn--active", _activeTab == TabBuy);
+            SetClassEnabled(_tabBuyBtn, "gm-tab-btn--plate", _activeTab == TabBuy);
             SetClassEnabled(_tabSellBtn, "gm-tab-btn--active", _activeTab == TabSell);
+            SetClassEnabled(_tabSellBtn, "gm-tab-btn--plate", _activeTab == TabSell);
             SetClassEnabled(_tabMineBtn, "gm-tab-btn--active", _activeTab == TabMine);
+            SetClassEnabled(_tabMineBtn, "gm-tab-btn--plate", _activeTab == TabMine);
         }
 
         private void UpdateHeaderState()
@@ -1723,7 +2451,77 @@ namespace PlanetDiscover.Presentation.UI
                 _tabMineBadgeLabel.style.display = pending > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
+            UpdateMerchantHeaderState();
+            UpdateTabKpiTicker(Service != null ? Service.Listings : null);
             UpdateSellSlotsLabel();
+        }
+
+        private void UpdateMerchantHeaderState()
+        {
+            if (Service == null)
+                return;
+
+            GameLanguage lang = ResolveLanguage();
+            MerchantProfile profile = Service.MerchantProfile;
+            int pendingClaims = Math.Max(0, Service.PendingMissionClaimCount);
+            _lastMissionPendingCount = pendingClaims;
+
+            if (profile != null)
+            {
+                if (_headerRankEmblem != null)
+                    SetBackgroundIcon(_headerRankEmblem, GlobalMarketGamification.GetRankAssetPath(profile.Tier));
+                if (_headerRankTitleLabel != null)
+                    _headerRankTitleLabel.text = GlobalMarketLocalization.RankLabel(lang, profile.Tier);
+                if (_headerRankStreakPill != null)
+                {
+                    bool hasStreak = profile.StreakDays > 0;
+                    _headerRankStreakPill.style.display = hasStreak ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (hasStreak)
+                        _headerRankStreakPill.text = GlobalMarketLocalization.FormatLang(lang, "market.rank.streak_fmt", "{0}d seq.", "{0}d streak", profile.StreakDays);
+                }
+                if (_headerXpFill != null)
+                    _headerXpFill.style.width = Length.Percent(Mathf.Clamp01(profile.Progress01) * 100f);
+                if (_headerXpLabel != null)
+                {
+                    _headerXpLabel.text = profile.IsMaxTier
+                        ? GlobalMarketLocalization.FormatLang(lang, "market.rank.xp_max_fmt", "{0} XP MAX", "{0} XP MAX", profile.Xp)
+                        : GlobalMarketLocalization.FormatLang(lang, "market.rank.xp_fmt", "{0} / {1} XP", "{0} / {1} XP", profile.Xp, profile.NextTierXp);
+                }
+            }
+
+            if (_missionBtnBadgeLabel != null)
+            {
+                _missionBtnBadgeLabel.style.display = pendingClaims > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                _missionBtnBadgeLabel.text = pendingClaims.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        private void UpdateTabKpiTicker(IReadOnlyList<MarketListing> source)
+        {
+            GameLanguage lang = ResolveLanguage();
+            int activeListings = 0;
+            if (source != null)
+            {
+                for (int i = 0; i < source.Count; i++)
+                {
+                    if (source[i] != null && source[i].IsActive)
+                        activeListings++;
+                }
+            }
+
+            int hotDeals = Service != null ? Service.CountHotDeals(source) : 0;
+            int pending = Service != null ? Math.Max(0, Service.PendingClaimCount) : 0;
+
+            if (_kpiActiveLabel != null)
+                _kpiActiveLabel.text = activeListings.ToString("N0", CultureInfo.InvariantCulture) + " " + GlobalMarketLocalization.Get(lang, "market.kpi.active", "ATIVOS", "ACTIVE").ToUpperInvariant();
+
+            if (_kpiHotDealsLabel != null)
+                _kpiHotDealsLabel.text = hotDeals.ToString("N0", CultureInfo.InvariantCulture) + " " + GlobalMarketLocalization.Get(lang, "market.kpi.deals", "OFERTAS", "HOT DEALS").ToUpperInvariant();
+
+            if (_kpiClaimsBtn != null)
+                _kpiClaimsBtn.style.display = pending > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_kpiClaimsLabel != null)
+                _kpiClaimsLabel.text = pending.ToString("N0", CultureInfo.InvariantCulture) + " " + GlobalMarketLocalization.Get(lang, "market.kpi.claims", "RESGATES", "CLAIMS").ToUpperInvariant();
         }
 
         private void UpdateSellSlotsLabel()
@@ -1772,6 +2570,38 @@ namespace PlanetDiscover.Presentation.UI
             RequestBuyListingsRefresh();
         }
 
+        private void ToggleHotDealsFilter(bool forceEnable = false)
+        {
+            if (_activeTab != TabBuy)
+            {
+                _hotDealsOnly = true;
+                SwitchTab(TabBuy);
+                UpdateBuyCategoryVisuals();
+                RenderBuyListings();
+                return;
+            }
+
+            _hotDealsOnly = forceEnable ? true : !_hotDealsOnly;
+            UpdateBuyCategoryVisuals();
+            RenderBuyListings();
+        }
+
+        private void ClearBuyFilters()
+        {
+            _buyCategory = MarketCategory.All;
+            _buySlotFilter = MarketEquipSlotFilter.All;
+            _hotDealsOnly = false;
+            _buySearchText = string.Empty;
+            _buySearchPending = false;
+            if (_buySearchField != null)
+                _buySearchField.SetValueWithoutNotify(string.Empty);
+            UpdateSearchOverlay(_buySearchPlaceholder, _buySearchClearBtn, _buySearchText);
+            UpdateBuyCategoryVisuals();
+            UpdateBuySlotFilterVisuals();
+            RenderBuyListings();
+            RequestBuyListingsRefresh();
+        }
+
         private void CycleBuySort()
         {
             switch (_buySort)
@@ -1797,6 +2627,8 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var kv in _buyCatButtons)
                 SetClassEnabled(kv.Value, "gm-cat-btn--active", kv.Key == _buyCategory);
 
+            SetClassEnabled(_buyHotToggleBtn, "gm-hot-toggle-btn--active", _hotDealsOnly);
+
             if (_buySlotBar != null)
                 _buySlotBar.style.display = _buyCategory == MarketCategory.Equipment ? DisplayStyle.Flex : DisplayStyle.None;
         }
@@ -1809,9 +2641,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private void UpdateBuySortButtonVisual()
         {
-            if (_buySortBtn == null)
+            if (_buySortLabel == null)
                 return;
-            _buySortBtn.text = GlobalMarketLocalization.GetSortLabel(_buySort, ResolveLanguage());
+            _buySortLabel.text = GlobalMarketLocalization.GetSortLabel(_buySort, ResolveLanguage());
             SetClassEnabled(_buySortBtn, "gm-sort-btn--active", true);
         }
 
@@ -1853,6 +2685,12 @@ namespace PlanetDiscover.Presentation.UI
             _buyListScroll.Clear();
 
             IReadOnlyList<MarketListing> source = Service != null ? Service.Listings : null;
+            GameLanguage lang = ResolveLanguage();
+
+            UpdateBuyCategoryCounts(source);
+            UpdateTabKpiTicker(source);
+            RenderFeaturedBanner(source, lang);
+
             MarketEquipSlotFilter activeSlot = _buyCategory == MarketCategory.Equipment
                 ? _buySlotFilter
                 : MarketEquipSlotFilter.All;
@@ -1868,9 +2706,22 @@ namespace PlanetDiscover.Presentation.UI
             };
             List<MarketListing> filtered = GlobalMarketRules.FilterAndSort(source, query);
 
+            if (_hotDealsOnly && Service != null && filtered.Count > 0)
+            {
+                var hotOnly = new List<MarketListing>(filtered.Count);
+                for (int i = 0; i < filtered.Count; i++)
+                {
+                    MarketDealEvaluation eval = Service.EvaluateListingDeal(filtered[i], source);
+                    if (eval != null && eval.Signal == MarketDealSignal.HotDeal)
+                        hotOnly.Add(filtered[i]);
+                }
+                filtered = hotOnly;
+            }
+
             if (_buyActiveCountLabel != null)
             {
-                _buyActiveCountLabel.text = GlobalMarketLocalization.Format(
+                _buyActiveCountLabel.text = GlobalMarketLocalization.FormatLang(
+                    lang,
                     "market.browse.active_count_fmt",
                     "{0:N0} anuncios ativos",
                     "{0:N0} active listings",
@@ -1881,28 +2732,206 @@ namespace PlanetDiscover.Presentation.UI
             {
                 bool hasFilter = _buyCategory != MarketCategory.All
                                  || activeSlot != MarketEquipSlotFilter.All
+                                 || _hotDealsOnly
                                  || !string.IsNullOrWhiteSpace(_buySearchText);
                 string emptyMsg = hasFilter
-                    ? GlobalMarketLocalization.T("market.empty.listings_filtered", "Nenhum anuncio corresponde ao filtro.", "No listings match this filter.")
-                    : GlobalMarketLocalization.T("market.empty.listings", "Nenhum anuncio ativo no momento.", "No active listings right now.");
-                _buyListScroll.Add(CreateEmptyBox(emptyMsg));
+                    ? GlobalMarketLocalization.Get(lang, "market.empty.listings_filtered", "Nenhum anuncio corresponde ao filtro.", "No listings match this filter.")
+                    : GlobalMarketLocalization.Get(lang, "market.empty.listings", "Nenhum anuncio ativo no momento.", "No active listings right now.");
+                string emptyHint = GlobalMarketLocalization.Get(lang, "market.empty.hint_browse", "Tente limpar a busca ou trocar de categoria.", "Try clearing search or switching categories.");
+                string ctaLabel = hasFilter
+                    ? GlobalMarketLocalization.Get(lang, "market.ui.clear_filters", "Limpar Filtros", "Clear Filters").ToUpperInvariant()
+                    : null;
+                Action ctaAction = hasFilter ? (Action)ClearBuyFilters : null;
+                _buyListScroll.Add(CreateEmptyBox(emptyMsg, emptyHint, ctaLabel, ctaAction));
                 return;
             }
 
-            GameLanguage lang = ResolveLanguage();
             for (int i = 0; i < filtered.Count; i++)
-                _buyListScroll.Add(CreateBuyListingRow(filtered[i], lang));
+            {
+                MarketListing listing = filtered[i];
+                MarketDealEvaluation deal = Service != null ? Service.EvaluateListingDeal(listing, source) : null;
+                _buyListScroll.Add(CreateBuyListingRow(listing, deal, lang));
+            }
         }
 
-        private VisualElement CreateBuyListingRow(MarketListing listing, GameLanguage lang)
+        private void UpdateBuyCategoryCounts(IReadOnlyList<MarketListing> source)
         {
-            var row = new VisualElement { name = "GmListing_" + listing.Id };
-            row.AddToClassList("gm-listing-row");
+            if (_buyCatCounts.Count == 0)
+                return;
+
+            var totals = new Dictionary<MarketCategory, int>(9);
+            for (int i = 0; i < AllCategories.Length; i++)
+                totals[AllCategories[i]] = 0;
+
+            if (source != null)
+            {
+                for (int i = 0; i < source.Count; i++)
+                {
+                    MarketListing listing = source[i];
+                    if (listing == null || !listing.IsActive)
+                        continue;
+
+                    totals[MarketCategory.All] = totals[MarketCategory.All] + 1;
+                    MarketCategory cat = ResolveListingCategory(listing);
+                    if (totals.ContainsKey(cat))
+                        totals[cat] = totals[cat] + 1;
+                }
+            }
+
+            foreach (var kv in _buyCatCounts)
+            {
+                int c = totals.TryGetValue(kv.Key, out int val) ? val : 0;
+                if (kv.Value != null)
+                    kv.Value.text = c.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        private void RenderFeaturedBanner(IReadOnlyList<MarketListing> source, GameLanguage lang)
+        {
+            if (_featuredCard == null)
+                return;
+
+            bool showContext = _hotDealsOnly || (string.IsNullOrWhiteSpace(_buySearchText) && _buyCategory == MarketCategory.All);
+            FeaturedListingResult featured = (showContext && Service != null) ? Service.SelectFeaturedListing(source) : null;
+            if (featured == null || featured.Listing == null || !featured.Listing.IsActive)
+            {
+                _featuredListing = null;
+                _featuredCard.style.display = DisplayStyle.None;
+                return;
+            }
+
+            MarketListing listing = featured.Listing;
+            MarketDealEvaluation deal = featured.Deal;
+            _featuredListing = listing;
+            _featuredCard.style.display = DisplayStyle.Flex;
 
             ItemDefinition def = ItemCatalog.Get(listing.ItemId);
             bool isEquipment = IsEquipmentItem(def) || !string.IsNullOrEmpty(listing.EquipSlot);
             ItemQuality quality = listing.QualityEnum;
             string qMod = GetQualityModifier(quality);
+
+            if (_featuredHalo != null)
+            {
+                Color haloTint = isEquipment
+                    ? ResolveRarityAccentColor(ResolveEquipmentRarity(def, listing.RarityTier))
+                    : ResolveQualityAccentColor(quality);
+                _featuredHalo.style.unityBackgroundImageTintColor = haloTint;
+            }
+
+            if (_featuredIcon != null)
+                SetBackgroundIcon(_featuredIcon, ResolveItemIconPath(listing.ItemId));
+
+            if (_featuredEyebrowLabel != null)
+                _featuredEyebrowLabel.text = GlobalMarketLocalization.Get(lang, "market.featured.title", "OFERTA EM DESTAQUE", "SPOTLIGHT OFFER").ToUpperInvariant();
+
+            if (_featuredDealBadgeHost != null)
+            {
+                _featuredDealBadgeHost.Clear();
+                if (deal != null && deal.Signal != MarketDealSignal.None)
+                {
+                    VisualElement badge = CreateDealBadge(deal, lang, includeSignalLabel: true, "GmFeaturedDealBadge");
+                    if (badge != null)
+                    {
+                        badge.style.marginLeft = 8f;
+                        badge.style.marginRight = 0f;
+                        _featuredDealBadgeHost.Add(badge);
+                    }
+                }
+            }
+
+            if (_featuredTitleLabel != null)
+            {
+                _featuredTitleLabel.text = ResolveListingItemName(listing);
+                ApplyQualityNameClass(_featuredTitleLabel, qMod);
+            }
+
+            if (_featuredMetaRow != null)
+            {
+                _featuredMetaRow.Clear();
+
+                Label qChip = CreateGuardedLabel(GlobalMarketLocalization.GetQualityLabel(quality, lang), "gm-quality-chip", "GmFeaturedQuality");
+                qChip.AddToClassList("gm-quality-chip--" + qMod);
+                qChip.pickingMode = PickingMode.Ignore;
+                _featuredMetaRow.Add(qChip);
+
+                string sellerFmt = GlobalMarketLocalization.FormatLang(
+                    lang,
+                    "market.browse.seller_fmt",
+                    "Vendedor: {0}",
+                    "Seller: {0}",
+                    ResolveSellerDisplayName(listing, lang));
+                Label sellerLbl = CreateGuardedLabel(sellerFmt, "gm-subtitle", "GmFeaturedSeller");
+                sellerLbl.style.marginTop = 0f;
+                sellerLbl.style.marginRight = 6f;
+                sellerLbl.pickingMode = PickingMode.Ignore;
+                _featuredMetaRow.Add(sellerLbl);
+
+                if (isEquipment)
+                {
+                    EquipmentRarityTier rarity = ResolveEquipmentRarity(def, listing.RarityTier);
+                    _featuredMetaRow.Add(CreateRarityChip(rarity, lang, "GmFeaturedRarity"));
+
+                    int reqLv = def != null && def.RequiredLevel > 0 ? def.RequiredLevel : listing.RequiredLevel;
+                    if (reqLv > 0)
+                        _featuredMetaRow.Add(CreateEquipMetaChip(FormatLevelLabel(lang, reqLv), "GmFeaturedLevel"));
+
+                    EquipmentSlot slot = ResolveEquipmentSlot(def, listing.EquipSlot);
+                    if (slot != EquipmentSlot.None)
+                        _featuredMetaRow.Add(CreateEquipMetaChip(ResolveSlotLabel(lang, slot), "GmFeaturedSlot"));
+                }
+
+                if (deal != null && deal.ReferencePriceSob > 0)
+                {
+                    string avgText = GlobalMarketLocalization.FormatLang(
+                        lang,
+                        "market.featured.avg_fmt",
+                        "Media {0} SOB",
+                        "Avg {0} SOB",
+                        deal.ReferencePriceSob);
+                    Label avgLbl = CreateGuardedLabel(avgText, "gm-featured-avg", "GmFeaturedAvg");
+                    avgLbl.pickingMode = PickingMode.Ignore;
+                    _featuredMetaRow.Add(avgLbl);
+                }
+            }
+
+            if (_featuredPriceLabel != null)
+                _featuredPriceLabel.text = FormatSob(listing.UnitPriceSob);
+
+            if (_featuredInspectBtn != null)
+            {
+                bool canInspect = isEquipment && def != null;
+                _featuredInspectBtn.style.display = canInspect ? DisplayStyle.Flex : DisplayStyle.None;
+                _featuredInspectBtn.text = ResolveShortInspectButtonText(lang);
+            }
+
+            if (_featuredBuyBtn != null)
+            {
+                bool own = IsOwnListing(listing);
+                _featuredBuyBtn.text = own
+                    ? GlobalMarketLocalization.Get(lang, "market.browse.own_tag", "Seu", "Yours").ToUpperInvariant()
+                    : GlobalMarketLocalization.Get(lang, "market.browse.btn_buy", "Comprar", "Buy").ToUpperInvariant();
+                _featuredBuyBtn.SetEnabled(!own && listing.IsActive);
+            }
+        }
+
+        private VisualElement CreateBuyListingRow(MarketListing listing, MarketDealEvaluation deal, GameLanguage lang)
+        {
+            var row = new VisualElement { name = "GmListing_" + listing.Id };
+            row.AddToClassList("gm-listing-row");
+            if (deal != null && deal.Signal == MarketDealSignal.HotDeal)
+                row.AddToClassList("gm-listing-row--hot");
+
+            ItemDefinition def = ItemCatalog.Get(listing.ItemId);
+            bool isEquipment = IsEquipmentItem(def) || !string.IsNullOrEmpty(listing.EquipSlot);
+            ItemQuality quality = listing.QualityEnum;
+            string qMod = GetQualityModifier(quality);
+
+            var stripe = new VisualElement { pickingMode = PickingMode.Ignore };
+            stripe.AddToClassList("gm-rarity-stripe");
+            stripe.style.backgroundColor = isEquipment
+                ? ResolveRarityAccentColor(ResolveEquipmentRarity(def, listing.RarityTier))
+                : ResolveQualityAccentColor(quality);
+            row.Add(stripe);
 
             var iconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             iconWrap.AddToClassList("gm-listing-icon-wrap");
@@ -1933,6 +2962,15 @@ namespace PlanetDiscover.Presentation.UI
             qChip.AddToClassList("gm-quality-chip--" + qMod);
             qChip.pickingMode = PickingMode.Ignore;
             meta.Add(qChip);
+
+            if (deal != null && (deal.Signal == MarketDealSignal.HotDeal
+                || deal.Signal == MarketDealSignal.GoodPrice
+                || deal.Signal == MarketDealSignal.Above))
+            {
+                VisualElement dealBadge = CreateDealBadge(deal, lang, includeSignalLabel: false, row.name + "_Deal");
+                if (dealBadge != null)
+                    meta.Add(dealBadge);
+            }
 
             string sellerDisplay = ResolveSellerDisplayName(listing, lang);
             string sellerFmt = GlobalMarketLocalization.FormatLang(
@@ -1987,6 +3025,13 @@ namespace PlanetDiscover.Presentation.UI
             priceCol.AddToClassList("gm-listing-price-col");
             row.Add(priceCol);
 
+            var unitRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            unitRow.AddToClassList("gm-price-row");
+            var unitCoin = new VisualElement { pickingMode = PickingMode.Ignore };
+            unitCoin.AddToClassList("gm-price-coin-icon");
+            SetBackgroundIcon(unitCoin, IconCoin);
+            unitRow.Add(unitCoin);
+
             string unitText = GlobalMarketLocalization.FormatLang(
                 lang,
                 "market.browse.unit_fmt",
@@ -1995,7 +3040,8 @@ namespace PlanetDiscover.Presentation.UI
                 listing.UnitPriceSob);
             Label unitLbl = CreateGuardedLabel(unitText, "gm-listing-unit", row.name + "_Unit");
             unitLbl.pickingMode = PickingMode.Ignore;
-            priceCol.Add(unitLbl);
+            unitRow.Add(unitLbl);
+            priceCol.Add(unitRow);
 
             string totalText = GlobalMarketLocalization.FormatLang(
                 lang,
@@ -2077,6 +3123,8 @@ namespace PlanetDiscover.Presentation.UI
             _inspect3dMode = false;
 
             SetBackgroundIcon(_inspectVisual2d, def.GetThumbnailResourcePath());
+            if (_inspectPedestalHalo != null)
+                _inspectPedestalHalo.style.unityBackgroundImageTintColor = ResolveRarityAccentColor(def.RarityTier);
             if (_inspectModeRow != null)
                 _inspectModeRow.style.display = _inspect3dEligible ? DisplayStyle.Flex : DisplayStyle.None;
 
@@ -2147,6 +3195,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ApplyInspectorViewModeVisuals()
         {
+            if (_inspectPedestalHalo != null)
+                _inspectPedestalHalo.style.display = _inspect3dMode ? DisplayStyle.None : DisplayStyle.Flex;
             if (_inspectVisual2d != null)
                 _inspectVisual2d.style.display = _inspect3dMode ? DisplayStyle.None : DisplayStyle.Flex;
             if (_inspect3dHost != null)
@@ -2744,7 +3794,12 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdateSellCategoryChipVisuals()
         {
             foreach (var kv in _sellCatChips)
-                SetClassEnabled(kv.Value, "gm-sell-chip--active", kv.Key == _sellCategory);
+            {
+                bool active = kv.Key == _sellCategory;
+                SetClassEnabled(kv.Value, "gm-sell-chip--active", active);
+                if (_sellCatChipLabels.TryGetValue(kv.Key, out Label lbl) && lbl != null)
+                    lbl.style.color = active ? ColorGold : ColorMuted;
+            }
         }
 
         private void RefreshSellBag()
@@ -2883,10 +3938,15 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_sellableFiltered.Count == 0)
             {
-                _sellBagScroll.Add(CreateEmptyBox(GlobalMarketLocalization.T(
-                    "market.empty.bag_sellable",
-                    "Nenhum item negociavel na sua mochila.",
-                    "No tradable items in your inventory.")));
+                _sellBagScroll.Add(CreateEmptyBox(
+                    GlobalMarketLocalization.T(
+                        "market.empty.bag_sellable",
+                        "Nenhum item negociavel na sua mochila.",
+                        "No tradable items in your inventory."),
+                    GlobalMarketLocalization.T(
+                        "market.empty.hint_sell",
+                        "Selecione um item da mochila a esquerda para precificar e anunciar.",
+                        "Select an item from your bag on the left to price and list it.")));
                 return;
             }
 
@@ -3061,6 +4121,14 @@ namespace PlanetDiscover.Presentation.UI
             _sellPreviewIconWrap.RemoveFromClassList("gm-listing-icon-wrap--cosmic");
             _sellPreviewIconWrap.AddToClassList("gm-listing-icon-wrap--" + qMod);
             SetBackgroundIcon(_sellPreviewIcon, entry.Definition.GetThumbnailResourcePath());
+
+            if (_sellPreviewHalo != null)
+            {
+                Color haloTint = IsEquipmentItem(entry.Definition)
+                    ? ResolveRarityAccentColor(entry.Definition.RarityTier)
+                    : ResolveQualityAccentColor(entry.Quality);
+                _sellPreviewHalo.style.unityBackgroundImageTintColor = haloTint;
+            }
 
             _sellPreviewNameLabel.text = entry.Definition.Name;
             ApplyQualityNameClass(_sellPreviewNameLabel, qMod);
@@ -3254,6 +4322,79 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_sellSubmitBtn != null)
                 _sellSubmitBtn.SetEnabled(!busy && hasSlots && validQty && validPrice);
+
+            UpdateSellPriceMeter();
+        }
+
+        private void UpdateSellPriceMeter()
+        {
+            if (_sellPriceMeterBox == null || _sellPriceMeterFill == null || _sellPriceMeterLabel == null)
+                return;
+
+            if (_selectedSellEntry == null)
+            {
+                _sellPriceMeterBox.style.display = DisplayStyle.None;
+                return;
+            }
+
+            int refPrice = 0;
+            if (_selectedSellStats != null && _selectedSellStats.AvgPrice > 0)
+                refPrice = _selectedSellStats.AvgPrice;
+            else if (_selectedSellStats != null && _selectedSellStats.ActiveLowest > 0)
+                refPrice = _selectedSellStats.ActiveLowest;
+            else
+                refPrice = GlobalMarketRules.ComputeSuggestedUnitPrice(_selectedSellEntry.Definition, _selectedSellEntry.Quality, _selectedSellStats);
+
+            if (refPrice <= 0)
+            {
+                _sellPriceMeterBox.style.display = DisplayStyle.None;
+                return;
+            }
+
+            _sellPriceMeterBox.style.display = DisplayStyle.Flex;
+            GameLanguage lang = ResolveLanguage();
+            MarketDealEvaluation deal = GlobalMarketGamification.EvaluateDeal(_sellUnitPrice, refPrice);
+            MarketDealSignal signal = deal != null ? deal.Signal : MarketDealSignal.Fair;
+            string dealWord = GlobalMarketLocalization.DealLabel(lang, signal);
+            if (string.IsNullOrEmpty(dealWord))
+                dealWord = GlobalMarketLocalization.DealLabel(lang, MarketDealSignal.Fair);
+
+            int discountPct = deal != null ? deal.DiscountPercent : 0;
+            string posDetail = discountPct > 0
+                ? dealWord + " (" + GlobalMarketLocalization.FormatLang(lang, "market.deal.discount_fmt", "-{0}%", "-{0}%", discountPct) + ")"
+                : (discountPct < 0
+                    ? dealWord + " (" + GlobalMarketLocalization.FormatLang(lang, "market.deal.markup_fmt", "+{0}%", "+{0}%", -discountPct) + ")"
+                    : dealWord);
+
+            _sellPriceMeterLabel.text = GlobalMarketLocalization.FormatLang(
+                lang,
+                "market.ui.price_pos_fmt",
+                "Seu preco vs mercado: {0}",
+                "Your price vs market: {0}",
+                posDetail);
+            _sellPriceMeterLabel.style.color = ResolveDealTextColor(signal);
+
+            if (_sellPriceMeterIcon != null)
+            {
+                string iconPath = discountPct > 0 ? IconTrendDown : (discountPct < 0 ? IconTrendUp : IconDealGood);
+                SetBackgroundIcon(_sellPriceMeterIcon, iconPath);
+            }
+
+            _sellPriceMeterFill.RemoveFromClassList("gm-price-meter-fill--hot");
+            _sellPriceMeterFill.RemoveFromClassList("gm-price-meter-fill--good");
+            _sellPriceMeterFill.RemoveFromClassList("gm-price-meter-fill--fair");
+            _sellPriceMeterFill.RemoveFromClassList("gm-price-meter-fill--above");
+
+            string fillMod = signal == MarketDealSignal.HotDeal
+                ? "hot"
+                : (signal == MarketDealSignal.GoodPrice
+                    ? "good"
+                    : (signal == MarketDealSignal.Above ? "above" : "fair"));
+            _sellPriceMeterFill.AddToClassList("gm-price-meter-fill--" + fillMod);
+
+            float ratio = Mathf.Clamp((float)(_sellUnitPrice / (double)Math.Max(1, refPrice)), 0.1f, 2.0f);
+            float fillPct = Mathf.Clamp((ratio - 0.1f) / 1.9f * 100f, 8f, 100f);
+            _sellPriceMeterFill.style.width = Length.Percent(fillPct);
         }
 
         private void HandleSubmitListing()
@@ -3286,9 +4427,42 @@ namespace PlanetDiscover.Presentation.UI
         private void RenderMyMarketTab()
         {
             UpdateSellSlotsLabel();
+            UpdateMineKpiStrip();
             RenderMyListingsSection();
             RenderMailboxSection();
             RenderRecentSalesSection();
+        }
+
+        private void UpdateMineKpiStrip()
+        {
+            if (Service == null)
+                return;
+
+            GameLanguage lang = ResolveLanguage();
+            MerchantProgressState progress = Service.MerchantProgress;
+            MerchantProfile profile = Service.MerchantProfile;
+            int activeCount = CountMyActiveListings();
+
+            if (_mineKpiVolumeVal != null)
+                _mineKpiVolumeVal.text = FormatSob(profile != null ? profile.TotalVolumeSob : 0L);
+            if (_mineKpiSalesVal != null)
+                _mineKpiSalesVal.text = (progress != null ? Math.Max(0, progress.TotalSales) : 0).ToString("N0", CultureInfo.InvariantCulture);
+            if (_mineKpiActiveVal != null)
+                _mineKpiActiveVal.text = activeCount.ToString(CultureInfo.InvariantCulture) + "/" + GlobalMarketRules.MaxActiveListingsPerAccount.ToString(CultureInfo.InvariantCulture);
+
+            if (profile != null)
+            {
+                if (_mineKpiRankIcon != null)
+                    SetBackgroundIcon(_mineKpiRankIcon, GlobalMarketGamification.GetRankAssetPath(profile.Tier));
+                if (_mineKpiRankVal != null)
+                    _mineKpiRankVal.text = GlobalMarketLocalization.RankLabel(lang, profile.Tier);
+                if (_mineKpiRankLbl != null)
+                {
+                    _mineKpiRankLbl.text = profile.StreakDays > 0
+                        ? GlobalMarketLocalization.FormatLang(lang, "market.rank.streak_fmt", "{0}d seq.", "{0}d streak", profile.StreakDays).ToUpperInvariant()
+                        : GlobalMarketLocalization.Get(lang, "market.rank.label", "PATENTE", "MERCHANT RANK").ToUpperInvariant();
+                }
+            }
         }
 
         private void RenderMyListingsSection()
@@ -3376,6 +4550,51 @@ namespace PlanetDiscover.Presentation.UI
             remLbl.pickingMode = PickingMode.Ignore;
             meta.Add(remLbl);
 
+            if (listing.ExpiresAtMs > 0L)
+            {
+                long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                long remainingMs = Math.Max(0L, listing.ExpiresAtMs - nowMs);
+                float ratio = Mathf.Clamp01((float)(remainingMs / (double)GlobalMarketRules.DefaultExpiryMs));
+
+                var expiryRow = new VisualElement { name = row.name + "_Expiry", pickingMode = PickingMode.Ignore };
+                expiryRow.AddToClassList("gm-expiry-row");
+
+                var clockIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+                clockIcon.AddToClassList("gm-expiry-icon");
+                SetBackgroundIcon(clockIcon, IconClock);
+                expiryRow.Add(clockIcon);
+
+                var track = new VisualElement { pickingMode = PickingMode.Ignore };
+                track.AddToClassList("gm-expiry-track");
+                var fill = new VisualElement { pickingMode = PickingMode.Ignore };
+                fill.AddToClassList("gm-expiry-fill");
+                fill.style.width = Length.Percent(ratio * 100f);
+                if (ratio < 0.15f)
+                    fill.style.backgroundColor = ColorErr;
+                else if (ratio < 0.35f)
+                    fill.style.backgroundColor = new Color(0.910f, 0.608f, 0.208f, 1f);
+                track.Add(fill);
+                expiryRow.Add(track);
+
+                string expText;
+                if (remainingMs >= 86400000L)
+                {
+                    int days = Math.Max(1, (int)(remainingMs / 86400000L));
+                    expText = GlobalMarketLocalization.FormatLang(lang, "market.ui.expires_in_days_fmt", "{0}d rest.", "{0}d left", days);
+                }
+                else
+                {
+                    int hours = Math.Max(1, (int)Math.Ceiling(remainingMs / 3600000d));
+                    expText = GlobalMarketLocalization.FormatLang(lang, "market.ui.expires_in_hours_fmt", "{0}h rest.", "{0}h left", hours);
+                }
+
+                Label expLbl = CreateGuardedLabel(expText, "gm-expiry-label", row.name + "_ExpiryLbl");
+                expLbl.pickingMode = PickingMode.Ignore;
+                expiryRow.Add(expLbl);
+
+                info.Add(expiryRow);
+            }
+
             string listingId = listing.Id;
             Button cancelBtn = CreateGuardedButton(
                 GlobalMarketLocalization.Get(lang, "market.mine.cancel", "Cancelar", "Cancel").ToUpperInvariant(),
@@ -3442,11 +4661,17 @@ namespace PlanetDiscover.Presentation.UI
 
             if (unclaimedCount == 0)
             {
-                _mineMailboxScroll.Add(CreateEmptyBox(GlobalMarketLocalization.Get(
-                    lang,
-                    "market.empty.mailbox",
-                    "Seu correio do mercado esta vazio.",
-                    "Your market mailbox is empty.")));
+                _mineMailboxScroll.Add(CreateEmptyBox(
+                    GlobalMarketLocalization.Get(
+                        lang,
+                        "market.empty.mailbox",
+                        "Seu correio do mercado esta vazio.",
+                        "Your market mailbox is empty."),
+                    GlobalMarketLocalization.Get(
+                        lang,
+                        "market.empty.hint_mail",
+                        "Ganhos de vendas e devolucoes chegam aqui com seguranca.",
+                        "Proceeds from sales and expired returns arrive here safely.")));
             }
         }
 
@@ -3570,6 +4795,11 @@ namespace PlanetDiscover.Presentation.UI
                 left.style.marginRight = 8f;
                 row.Add(left);
 
+                var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
+                thumb.AddToClassList("gm-sales-thumb");
+                SetBackgroundIcon(thumb, ResolveItemIconPath(sale.ItemId));
+                left.Add(thumb);
+
                 string tag = isSeller
                     ? GlobalMarketLocalization.Get(lang, "market.mine.sold_label", "Vendeu", "Sold")
                     : GlobalMarketLocalization.Get(lang, "market.mine.bought_label", "Comprou", "Bought");
@@ -3615,8 +4845,16 @@ namespace PlanetDiscover.Presentation.UI
             if (_toastRoot == null || _toastLabel == null)
                 return;
 
-            _toastLabel.text = message ?? string.Empty;
+            string safeMsg = message ?? string.Empty;
+            _toastLabel.text = safeMsg;
             _toastLabel.style.color = isError ? ColorErr : ColorOk;
+            if (_toastIcon != null)
+            {
+                string iconPath = isError
+                    ? IconClose
+                    : (safeMsg.IndexOf("XP", StringComparison.OrdinalIgnoreCase) >= 0 ? IconDealFlame : IconCheck);
+                SetBackgroundIcon(_toastIcon, iconPath);
+            }
             SetClassEnabled(_toastRoot, "gm-toast--ok", !isError);
             SetClassEnabled(_toastRoot, "gm-toast--err", isError);
             _toastRoot.style.display = DisplayStyle.Flex;
@@ -3644,6 +4882,8 @@ namespace PlanetDiscover.Presentation.UI
                 _titleLabel.text = GlobalMarketLocalization.Get(lang, "market.title", "Mercado Global", "Global Market").ToUpperInvariant();
             if (_subtitleLabel != null)
                 _subtitleLabel.text = GlobalMarketLocalization.Get(lang, "market.subtitle", "Bolsa Interestelar - Taxa 5%", "Interstellar Exchange - 5% Fee");
+            if (_missionBtnLabel != null)
+                _missionBtnLabel.text = GlobalMarketLocalization.Get(lang, "market.mission.btn", "Missoes", "Missions").ToUpperInvariant();
 
             if (_tabBuyLabel != null)
                 _tabBuyLabel.text = GlobalMarketLocalization.Get(lang, "market.tab.buy", "Comprar", "Buy").ToUpperInvariant();
@@ -3652,21 +4892,26 @@ namespace PlanetDiscover.Presentation.UI
             if (_tabMineLabel != null)
                 _tabMineLabel.text = GlobalMarketLocalization.Get(lang, "market.tab.mine", "Meus Anuncios", "My Listings").ToUpperInvariant();
 
+            if (_buyCatRailTitleLabel != null)
+                _buyCatRailTitleLabel.text = GlobalMarketLocalization.Get(lang, "market.ui.categories", "CATEGORIAS", "CATEGORIES").ToUpperInvariant();
+            if (_buyHotToggleLabel != null)
+                _buyHotToggleLabel.text = GlobalMarketLocalization.Get(lang, "market.deal.filter_hot", "Ofertas", "Hot Deals").ToUpperInvariant();
+
             for (int i = 0; i < AllCategories.Length; i++)
             {
                 MarketCategory cat = AllCategories[i];
                 string catLabel = GlobalMarketLocalization.GetCategoryLabel(cat, lang);
                 if (_buyCatLabels.TryGetValue(cat, out Label bLbl) && bLbl != null)
                     bLbl.text = catLabel;
-                if (_sellCatChips.TryGetValue(cat, out Button sBtn) && sBtn != null)
-                    sBtn.text = catLabel;
+                if (_sellCatChipLabels.TryGetValue(cat, out Label sLbl) && sLbl != null)
+                    sLbl.text = catLabel;
             }
 
             for (int i = 0; i < AllSlotFilters.Length; i++)
             {
                 MarketEquipSlotFilter slotFilter = AllSlotFilters[i];
-                if (_buySlotButtons.TryGetValue(slotFilter, out Button slotBtn) && slotBtn != null)
-                    slotBtn.text = GlobalMarketLocalization.SlotFilterLabel(lang, slotFilter);
+                if (_buySlotLabels.TryGetValue(slotFilter, out Label slotLbl) && slotLbl != null)
+                    slotLbl.text = GlobalMarketLocalization.SlotFilterLabel(lang, slotFilter);
             }
 
             string searchPlaceholder = GlobalMarketLocalization.Get(lang, "market.search.placeholder", "Buscar item ou vendedor...", "Search item or seller...");
@@ -3714,6 +4959,8 @@ namespace PlanetDiscover.Presentation.UI
                 _sellFormTitleLabel.text = GlobalMarketLocalization.Get(lang, "market.sell.form_title", "Criar Anuncio", "Create Listing").ToUpperInvariant();
             if (_sellEmptyTextLabel != null)
                 _sellEmptyTextLabel.text = GlobalMarketLocalization.Get(lang, "market.empty.select_item", "Selecione um item da mochila para anunciar.", "Select an item from your bag to create a listing.");
+            if (_sellEmptyHintLabel != null)
+                _sellEmptyHintLabel.text = GlobalMarketLocalization.Get(lang, "market.empty.hint_sell", "Selecione um item da mochila para precificar e anunciar.", "Select an item from your bag on the left to price and list it.");
             if (_sellDualNoteLabel != null)
                 _sellDualNoteLabel.text = GlobalMarketLocalization.Get(lang, "market.sell.dual_resource_note", "Sincronizado com as reservas da Mina da Base.", "Synced with Base Mine reserves.");
             if (_sellAvgTitleLabel != null)
@@ -3746,12 +4993,35 @@ namespace PlanetDiscover.Presentation.UI
                 _mineListingsTitleLabel.text = GlobalMarketLocalization.Get(lang, "market.mine.listings_title", "Anuncios Ativos", "Active Listings").ToUpperInvariant();
             if (_mineMailboxTitleLabel != null)
                 _mineMailboxTitleLabel.text = GlobalMarketLocalization.Get(lang, "market.mine.mailbox_title", "Correio do Mercado", "Market Mailbox").ToUpperInvariant();
-            if (_mineClaimAllBtn != null)
-                _mineClaimAllBtn.text = GlobalMarketLocalization.Get(lang, "market.mine.claim_all", "Resgatar Tudo", "Claim All").ToUpperInvariant();
+            if (_mineClaimAllLabel != null)
+                _mineClaimAllLabel.text = GlobalMarketLocalization.Get(lang, "market.mine.claim_all", "Resgatar Tudo", "Claim All").ToUpperInvariant();
             if (_mineSalesTitleLabel != null)
                 _mineSalesTitleLabel.text = GlobalMarketLocalization.Get(lang, "market.mine.sales_title", "Vendas Recentes", "Recent Sales").ToUpperInvariant();
 
+            if (_mineKpiVolumeLbl != null)
+                _mineKpiVolumeLbl.text = GlobalMarketLocalization.Get(lang, "market.kpi.volume", "VOLUME", "VOLUME").ToUpperInvariant();
+            if (_mineKpiSalesLbl != null)
+                _mineKpiSalesLbl.text = GlobalMarketLocalization.Get(lang, "market.kpi.sales", "VENDAS", "SALES").ToUpperInvariant();
+            if (_mineKpiActiveLbl != null)
+                _mineKpiActiveLbl.text = GlobalMarketLocalization.Get(lang, "market.kpi.active", "ATIVOS", "ACTIVE").ToUpperInvariant();
+
+            // Missions drawer static headers
+            if (_missionsTitleLabel != null)
+                _missionsTitleLabel.text = GlobalMarketLocalization.Get(lang, "market.mission.title", "DESAFIOS DIARIOS", "DAILY TRADING CHALLENGES").ToUpperInvariant();
+            if (_missionsHeroSubLabel != null)
+                _missionsHeroSubLabel.text = GlobalMarketLocalization.Get(lang, "market.mission.subtitle", "Ganhe XP de mercador e insignias", "Earn merchant XP and prestige badges (cosmetic only)");
+            if (_missionsTrackTitleLabel != null)
+                _missionsTrackTitleLabel.text = GlobalMarketLocalization.Get(lang, "market.mission.track_label", "EVOLUCAO DE PATENTE", "RANK PROGRESSION").ToUpperInvariant();
+            if (_missionsNoteLabel != null)
+            {
+                string resetNote = GlobalMarketLocalization.Get(lang, "market.mission.reset_note", "Renova diariamente as 00:00 UTC", "Resets daily at 00:00 UTC");
+                string cosmeticNote = GlobalMarketLocalization.Get(lang, "market.mission.cosmetic_note", "A taxa segue em 5%.", "Market fee stays 5%.");
+                _missionsNoteLabel.text = resetNote + "  " + cosmeticNote;
+            }
+
             UpdateHeaderState();
+            if (_missionsOpen)
+                RenderMissionsDrawer();
         }
 
         // --------------------------------------------------------------------
@@ -3887,7 +5157,7 @@ namespace PlanetDiscover.Presentation.UI
             return col;
         }
 
-        private VisualElement CreateReceiptRow(string namePrefix, bool isTotal, out Label titleOut, out Label valueOut)
+        private VisualElement CreateReceiptRow(string namePrefix, bool isTotal, out Label titleOut, out Label valueOut, bool showTotalCoin = false)
         {
             var row = new VisualElement { name = namePrefix + "Row" };
             row.AddToClassList(isTotal ? "gm-receipt-total" : "gm-receipt-line");
@@ -3910,17 +5180,214 @@ namespace PlanetDiscover.Presentation.UI
                 valueOut.style.fontSize = 13.5f;
 
             row.Add(titleOut);
-            row.Add(valueOut);
+            if (showTotalCoin)
+            {
+                var valWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+                valWrap.AddToClassList("gm-price-row");
+                var coinIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+                coinIcon.AddToClassList("gm-price-coin-icon");
+                SetBackgroundIcon(coinIcon, IconCoin);
+                valWrap.Add(coinIcon);
+                valWrap.Add(valueOut);
+                row.Add(valWrap);
+            }
+            else
+            {
+                row.Add(valueOut);
+            }
             return row;
         }
 
-        private VisualElement CreateEmptyBox(string message)
+        private VisualElement CreateEmptyBox(string title, string hint = null, string ctaLabel = null, Action onCta = null)
         {
             var box = new VisualElement();
             box.AddToClassList("gm-empty-box");
-            Label lbl = CreateGuardedLabel(message, "gm-empty-text", "GmEmptyLabel");
+
+            var art = new VisualElement { pickingMode = PickingMode.Ignore };
+            art.AddToClassList("gm-empty-art");
+            box.Add(art);
+
+            Label lbl = CreateGuardedLabel(title, "gm-empty-text", "GmEmptyLabel");
             box.Add(lbl);
+
+            if (!string.IsNullOrWhiteSpace(hint))
+            {
+                Label hintLbl = CreateGuardedLabel(hint, "gm-empty-hint", "GmEmptyHint");
+                box.Add(hintLbl);
+            }
+
+            if (!string.IsNullOrWhiteSpace(ctaLabel) && onCta != null)
+            {
+                Button ctaBtn = CreateGuardedButton(ctaLabel, "gm-empty-cta", "GmEmptyCta", onCta);
+                box.Add(ctaBtn);
+            }
+
             return box;
+        }
+
+        private Button CreateIconLabelButton(
+            string name,
+            string className,
+            string iconClass,
+            string iconPath,
+            out Label labelOut,
+            Action onClick,
+            out VisualElement iconOut)
+        {
+            var btn = new Button(onClick)
+            {
+                name = name,
+                text = string.Empty
+            };
+            btn.AddToClassList(className);
+            btn.AddToClassList(StyledGuardClass);
+
+            iconOut = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconOut.AddToClassList(iconClass);
+            SetBackgroundIcon(iconOut, iconPath);
+            btn.Add(iconOut);
+
+            labelOut = new Label(string.Empty)
+            {
+                name = name + "Label",
+                pickingMode = PickingMode.Ignore
+            };
+            labelOut.AddToClassList(StyledGuardClass);
+            btn.Add(labelOut);
+
+            return btn;
+        }
+
+        private Button CreateIconLabelButton(
+            string name,
+            string className,
+            string iconClass,
+            string iconPath,
+            out Label labelOut,
+            Action onClick)
+        {
+            return CreateIconLabelButton(name, className, iconClass, iconPath, out labelOut, onClick, out _);
+        }
+
+        private VisualElement CreateDealBadge(MarketDealEvaluation deal, GameLanguage lang, bool includeSignalLabel, string elementName)
+        {
+            if (deal == null || deal.Signal == MarketDealSignal.None)
+                return null;
+
+            string mod;
+            string iconPath;
+            string badgeText;
+            if (deal.Signal == MarketDealSignal.HotDeal)
+            {
+                mod = "hot";
+                iconPath = IconDealFlame;
+                string pctText = deal.DiscountPercent > 0
+                    ? GlobalMarketLocalization.FormatLang(lang, "market.deal.discount_fmt", "-{0}%", "-{0}%", deal.DiscountPercent)
+                    : string.Empty;
+                badgeText = includeSignalLabel
+                    ? (string.IsNullOrEmpty(pctText) ? GlobalMarketLocalization.DealLabel(lang, deal.Signal) : GlobalMarketLocalization.DealLabel(lang, deal.Signal) + " " + pctText)
+                    : (string.IsNullOrEmpty(pctText) ? GlobalMarketLocalization.DealLabel(lang, deal.Signal) : pctText);
+            }
+            else if (deal.Signal == MarketDealSignal.GoodPrice)
+            {
+                mod = "good";
+                iconPath = IconDealGood;
+                string pctText = deal.DiscountPercent > 0
+                    ? GlobalMarketLocalization.FormatLang(lang, "market.deal.discount_fmt", "-{0}%", "-{0}%", deal.DiscountPercent)
+                    : string.Empty;
+                badgeText = includeSignalLabel
+                    ? (string.IsNullOrEmpty(pctText) ? GlobalMarketLocalization.DealLabel(lang, deal.Signal) : GlobalMarketLocalization.DealLabel(lang, deal.Signal) + " " + pctText)
+                    : (string.IsNullOrEmpty(pctText) ? GlobalMarketLocalization.DealLabel(lang, deal.Signal) : pctText);
+            }
+            else if (deal.Signal == MarketDealSignal.Above)
+            {
+                mod = "above";
+                iconPath = IconTrendUp;
+                int markup = deal.DiscountPercent < 0 ? -deal.DiscountPercent : 0;
+                string pctText = markup > 0
+                    ? GlobalMarketLocalization.FormatLang(lang, "market.deal.markup_fmt", "+{0}%", "+{0}%", markup)
+                    : string.Empty;
+                badgeText = includeSignalLabel
+                    ? (string.IsNullOrEmpty(pctText) ? GlobalMarketLocalization.DealLabel(lang, deal.Signal) : GlobalMarketLocalization.DealLabel(lang, deal.Signal) + " " + pctText)
+                    : (string.IsNullOrEmpty(pctText) ? GlobalMarketLocalization.DealLabel(lang, deal.Signal) : pctText);
+            }
+            else
+            {
+                mod = "fair";
+                iconPath = IconDealGood;
+                badgeText = GlobalMarketLocalization.DealLabel(lang, deal.Signal);
+            }
+
+            var badge = new VisualElement { name = elementName, pickingMode = PickingMode.Ignore };
+            badge.AddToClassList("gm-deal-badge");
+            badge.AddToClassList("gm-deal-badge--" + mod);
+
+            var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+            icon.AddToClassList("gm-deal-badge-icon");
+            SetBackgroundIcon(icon, iconPath);
+            badge.Add(icon);
+
+            var lbl = new Label(badgeText ?? string.Empty)
+            {
+                name = elementName + "_Text",
+                pickingMode = PickingMode.Ignore
+            };
+            lbl.AddToClassList(StyledGuardClass);
+            lbl.style.color = ResolveDealTextColor(deal.Signal);
+            lbl.style.fontSize = 9f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            badge.Add(lbl);
+
+            return badge;
+        }
+
+        private static Color ResolveDealTextColor(MarketDealSignal signal)
+        {
+            switch (signal)
+            {
+                case MarketDealSignal.HotDeal: return new Color(0.961f, 0.706f, 0.329f, 1f);
+                case MarketDealSignal.GoodPrice: return new Color(0.424f, 0.816f, 0.576f, 1f);
+                case MarketDealSignal.Above: return new Color(0.910f, 0.439f, 0.439f, 1f);
+                default: return new Color(0.847f, 0.706f, 0.424f, 1f);
+            }
+        }
+
+        private static Color ResolveQualityAccentColor(ItemQuality quality)
+        {
+            switch (quality)
+            {
+                case ItemQuality.Silver: return new Color(0.784f, 0.769f, 0.737f, 1f);
+                case ItemQuality.Gold: return new Color(0.910f, 0.722f, 0.290f, 1f);
+                case ItemQuality.Cosmic: return new Color(0.722f, 0.471f, 0.878f, 1f);
+                default: return new Color(0.541f, 0.518f, 0.471f, 1f);
+            }
+        }
+
+        private static MarketCategory ResolveListingCategory(MarketListing listing)
+        {
+            if (listing == null)
+                return MarketCategory.Other;
+            if (!string.IsNullOrWhiteSpace(listing.Category))
+            {
+                MarketCategory parsed = GlobalMarketRules.ParseServerCategory(listing.Category);
+                if (parsed != MarketCategory.All)
+                    return parsed;
+            }
+            ItemDefinition def = ItemCatalog.Get(listing.ItemId);
+            return def != null ? GlobalMarketRules.ClassifyItem(def) : MarketCategory.Other;
+        }
+
+        private static string ResolveSlotFilterIcon(MarketEquipSlotFilter slotFilter)
+        {
+            switch (slotFilter)
+            {
+                case MarketEquipSlotFilter.Weapons: return IconSlotWeapons;
+                case MarketEquipSlotFilter.Shields: return IconSlotShields;
+                case MarketEquipSlotFilter.Armor: return IconSlotArmor;
+                case MarketEquipSlotFilter.Accessories: return IconSlotAccessories;
+                case MarketEquipSlotFilter.Jewelry: return IconSlotJewelry;
+                default: return IconCatEquipment;
+            }
         }
 
         private Button CreateIconButton(string name, string className, string iconPath, float iconSize, Action onClick)
@@ -4012,7 +5479,7 @@ namespace PlanetDiscover.Presentation.UI
                 case MarketCategory.Materials: return IconCatMaterials;
                 case MarketCategory.Blueprints: return IconCatBlueprints;
                 case MarketCategory.Other: return IconCatOther;
-                default: return IconStall;
+                default: return IconCatAll;
             }
         }
 
