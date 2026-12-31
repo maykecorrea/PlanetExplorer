@@ -4,6 +4,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Localization;
+using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -790,6 +791,18 @@ namespace PlanetDiscover.Presentation.UI
             SetGemOverlayStatus(msg, !r.Success);
             if (r.Success)
             {
+                if (r.Code == GemSocketResultCode.Removed)
+                {
+                    GameAudioManager.PlaySfxResourceGlobal("Audio/SFX/mystic_general/gen_ui_gem_unsocket", 0.85f);
+                }
+                else
+                {
+                    GameAudioManager.PlaySfxResourceGlobal(
+                        DestinyCrystalGems.IsDestinySocketIndex(r.SocketIndex)
+                            ? "Audio/SFX/mystic_general/gen_ui_gem_destiny_socket"
+                            : "Audio/SFX/mystic_general/gen_ui_gem_socket",
+                        0.90f);
+                }
                 _heroStage?.RefreshEquippedLoadout(_unit);
                 TriggerPedestalEnergyPulse(_gemOverlaySlot);
                 if (_gemOverlayGemId != null && _inventory != null && _inventory.GetCount(_gemOverlayGemId) <= 0)

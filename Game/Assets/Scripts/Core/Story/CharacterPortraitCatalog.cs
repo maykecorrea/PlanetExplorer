@@ -546,6 +546,7 @@ namespace PlanetDiscover.Core.Story
                 { "arvore_ancestral", "portrait_boss_gigante_arvore" },
                 { "boss_arvore", "portrait_boss_gigante_arvore" },
                 { "boss_arovre", "portrait_boss_gigante_arvore" },
+                { "boss_arvore_ancestral", "portrait_boss_gigante_arvore" },
                 { "ancestral_tree", "portrait_boss_gigante_arvore" },
                 { "giant_tree", "portrait_boss_gigante_arvore" },
                 { "portrait_boss_gigante_arvore", "portrait_boss_gigante_arvore" },
@@ -574,6 +575,7 @@ namespace PlanetDiscover.Core.Story
                 { "boss_glob", "portrait_boss_glob_king" },
                 { "glob_king", "portrait_boss_glob_king" },
                 { "rei_glob", "portrait_boss_glob_king" },
+                { "boss_rei_glob", "portrait_boss_glob_king" },
                 { "portrait_boss_glob_king", "portrait_boss_glob_king" },
 
                 { "serpente", "portrait_boss_serpente_cosmica" },
@@ -607,7 +609,12 @@ namespace PlanetDiscover.Core.Story
 
                 { "colosso_subterraneo", "portrait_boss_colosso_subterraneo" },
                 { "boss_colosso_subterraneo", "portrait_boss_colosso_subterraneo" },
-                { "portrait_boss_colosso_subterraneo", "portrait_boss_colosso_subterraneo" }
+                { "portrait_boss_colosso_subterraneo", "portrait_boss_colosso_subterraneo" },
+
+                // Monstros / Soldados (Bestiary dedicado)
+                { "khardun_lava_wolf", "Textures/UI/Bestiary/khardun_lava_wolf" },
+                { "soldado_lanceiro", "Textures/UI/Bestiary/soldado_lanceiro" },
+                { "soldado_mago", "Textures/UI/Bestiary/soldado_mago" }
             };
         }
     }

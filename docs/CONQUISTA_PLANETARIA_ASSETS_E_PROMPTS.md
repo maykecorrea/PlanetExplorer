@@ -99,36 +99,36 @@ A Base ANU (quadrante Sudoeste) hoje conta com **24 FBXs dedicados já presentes
 | 23 | **Placa de Pavimento / Piso Arconde** | `archon_ground_slab_tile.fbx` | `3D game asset render, isometric 3/4 view, square modular gothic Archon base floor slab, chamfered dark obsidian stone tiles framed in black steel with subtle glowing crimson geometric circuit lines at edges, isolated flat floor tile, neutral dark studio background, AAA game art, no text` |
 | 24 | **Drone Coletor Arconde** (Operário dedicado — **PRESENTE em `Units/void_drone.fbx`**) | `archon_harvester_drone.fbx` *(nome real no repo: `Units/void_drone.fbx`)* | `3D game asset render, isometric 3/4 view, hovering Archon Harvester Drone worker unit, sleek gothic black-obsidian insectoid chassis with three curved crimson laser mining claws underneath and a glowing violet-red thruster ring, compact RTS worker unit, isolated object, neutral dark studio background, AAA game art, no text` |
 
-### C. Auditoria Exata de FBXs Primários Faltantes (24 Modelos) + Variantes de Evolução (`_t3` / `_t5`)
+### C. Auditoria Exata de FBXs Primários (23/24 Concluídos, 1 Pendente) + Variantes de Evolução (`_t3` / `_t5`)
 
-Verificação direta em `Game/Assets/Resources/Models/` contra todos os `ModelPath` registrados em [`ArchonBaseRuntimeController.cs`](../Game/Assets/Scripts/Presentation/ArchonBase/ArchonBaseRuntimeController.cs), [`SquadConquestCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadConquestCatalog.cs) e [`SquadExpandedRosterCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadExpandedRosterCatalog.cs). **Todos os 24 possuem fallback 3D real ou fallback de estação válido no jogo** (zero invisíveis):
+Verificação direta em `Game/Assets/Resources/Models/` contra todos os `ModelPath` registrados em [`ArchonBaseRuntimeController.cs`](../Game/Assets/Scripts/Presentation/ArchonBase/ArchonBaseRuntimeController.cs), [`SquadConquestCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadConquestCatalog.cs) e [`SquadExpandedRosterCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadExpandedRosterCatalog.cs). **23/24 FBXs primários já estão presentes em disco com `.meta` e GUID único** (apenas `archon_war_table.fbx` segue pendente, com fallback de estação/procedural válido):
 
-| Grupo | Qtd. | Caminho Primário Faltante (`.fbx`) | Fallback 3D Real Ativo | Origem no Código |
+| Grupo | Qtd. | Caminho Primário (`.fbx`) | Status / Fallback 3D Histórico | Origem no Código |
 |---|---|---|---|---|
-| **Mesa de Guerra da Base Arconde** | 1 | `Models/ArchonBase/archon_war_table.fbx` | Fallback/estação em `ArchonBaseRuntimeController.cs` (ex.: `int_cartographer_war_table` / mesa procedural) | `ArchonBaseRuntimeController.cs:178` |
-| **Generais Arconde** | 6 | `Models/ArchonBase/Generals/gen_archon_vorath.fbx` | `Models/Monsters/monster_abyssal_paladin.fbx` | `SquadConquestCatalog.cs:1018` |
-| | | `Models/ArchonBase/Generals/gen_archon_nyxara.fbx` | `Models/Characters/Classes/Class_17_TecelaNeon.fbx` | `SquadConquestCatalog.cs:1030` |
-| | | `Models/ArchonBase/Generals/gen_archon_kralox.fbx` | `Models/Monsters/monster_iron_general.fbx` | `SquadConquestCatalog.cs:1042` |
-| | | `Models/ArchonBase/Generals/gen_archon_zephyra.fbx` | `Models/Monsters/monster_rift_reaper.fbx` | `SquadConquestCatalog.cs:1054` |
-| | | `Models/ArchonBase/Generals/gen_archon_morthael.fbx` | `Models/Monsters/monster_shadow_inquisitor.fbx` | `SquadConquestCatalog.cs:1066` |
-| | | `Models/ArchonBase/Generals/gen_archon_malakor_avatar.fbx` | `Models/Monsters/monster_eclipse_hollow_knight.fbx` | `SquadConquestCatalog.cs:1078` |
-| **Tropas & Naves Exclusivas Arconde** | 10 | `Models/ArchonBase/Units/arc_inf_acolyte.fbx` (Flagelador Carmesim) | `Models/KharDun/khardun_scout_weak.fbx` | `SquadExpandedRosterCatalog.cs:206` |
-| | | `Models/ArchonBase/Units/arc_inf_marksman.fbx` (Atirador de Fenda) | `Models/Characters/Classes/Class_16_AtiradorFotons.fbx` | `SquadExpandedRosterCatalog.cs:229` |
-| | | `Models/ArchonBase/Units/arc_inf_stalker.fbx` (Ceifador do Eclipse) | `Models/Characters/Classes/Class_12_Saqueador.fbx` | `SquadExpandedRosterCatalog.cs:252` |
-| | | `Models/ArchonBase/Units/arc_inf_warlock.fbx` (Cantor Entrópico) | `Models/Characters/Classes/Class_17_TecelaNeon.fbx` | `SquadExpandedRosterCatalog.cs:275` |
-| | | `Models/ArchonBase/Units/arc_inf_bombardier.fbx` (Morteiro de Obsidiana) | `Models/Characters/Classes/Class_07_LancadorOrbital.fbx` | `SquadExpandedRosterCatalog.cs:297` |
-| | | `Models/ArchonBase/Units/arc_inf_templar.fbx` (Vanguarda Astral Arconde) | `Models/Characters/Classes/Class_09_Psionico.fbx` | `SquadExpandedRosterCatalog.cs:320` |
-| | | `Models/ArchonBase/Units/archon_aa_orbital_flak.fbx` (Bateria Flak Abissal) | `Models/ArchonBase/Props/archon_defense_turret.fbx` | `SquadExpandedRosterCatalog.cs:1440` |
-| | | `Models/ArchonBase/Units/archon_cosmic_wraith_fighter.fbx` (Espectro Orbital) | `Models/Ships/Enemies/enemy_void_interceptor.fbx` | `SquadExpandedRosterCatalog.cs:1492` |
-| | | `Models/ArchonBase/Units/archon_cosmic_harpoon_corvette.fbx` (Corveta Arpão) | `Models/Ships/Enemies/enemy_archon_cruiser.fbx` | `SquadExpandedRosterCatalog.cs:1543` |
-| | | `Models/ArchonBase/Units/archon_air_siphon_frigate.fbx` (Fragata Sifão) | `Models/Ships/Enemies/enemy_space_heavy.fbx` | `SquadExpandedRosterCatalog.cs:1595` |
-| **Unidades Base Void** *(exceto `void_drone.fbx`, já presente)* | 5 | `Models/ArchonBase/Units/void_saqueador.fbx` | `Models/Characters/Classes/Class_12_Saqueador.fbx` | `SquadConquestCatalog.cs:1356` |
-| | | `Models/ArchonBase/Units/void_espectro.fbx` | `Models/Characters/Classes/Class_18_EspectroFase.fbx` | `SquadConquestCatalog.cs:1356` |
-| | | `Models/ArchonBase/Units/void_tecela.fbx` | `Models/Characters/Classes/Class_17_TecelaNeon.fbx` | `SquadConquestCatalog.cs:1356` |
-| | | `Models/ArchonBase/Units/void_arcanista.fbx` | `Models/Characters/Classes/Class_15_ArcanistaPlasma.fbx` | `SquadConquestCatalog.cs:1356` |
-| | | `Models/ArchonBase/Units/void_holografico.fbx` | `Models/Characters/Classes/Class_20_Holografico.fbx` | `SquadConquestCatalog.cs:1356` |
-| **Unidades Táticas ANU** | 2 | `Models/SquadBattle/Units/anu_det_probe.fbx` (Sonda Detectora ANU) | `Models/Props/collector_concept_02_hover_drone.fbx` | `SquadExpandedRosterCatalog.cs:509` |
-| | | `Models/SquadBattle/Units/anu_inf_stealth.fbx` (Espectro Infiltrador ANU) | `Models/Characters/Classes/Class_18_EspectroFase.fbx` | `SquadExpandedRosterCatalog.cs:573` |
+| **Mesa de Guerra da Base Arconde** | 1 | `Models/ArchonBase/archon_war_table.fbx` | **Pendente** — Fallback/estação em `ArchonBaseRuntimeController.cs` (ex.: `int_cartographer_war_table` / mesa procedural) | `ArchonBaseRuntimeController.cs:178` |
+| **Generais Arconde** | 6 | [x] `Models/ArchonBase/Generals/gen_archon_vorath.fbx` | **Concluído** *(fallback: `Models/Monsters/monster_abyssal_paladin.fbx`)* | `SquadConquestCatalog.cs:1018` |
+| | | [x] `Models/ArchonBase/Generals/gen_archon_nyxara.fbx` | **Concluído** *(fallback: `Models/Characters/Classes/Class_17_TecelaNeon.fbx`)* | `SquadConquestCatalog.cs:1030` |
+| | | [x] `Models/ArchonBase/Generals/gen_archon_kralox.fbx` | **Concluído** *(fallback: `Models/Monsters/monster_iron_general.fbx`)* | `SquadConquestCatalog.cs:1042` |
+| | | [x] `Models/ArchonBase/Generals/gen_archon_zephyra.fbx` | **Concluído** *(fallback: `Models/Monsters/monster_rift_reaper.fbx`)* | `SquadConquestCatalog.cs:1054` |
+| | | [x] `Models/ArchonBase/Generals/gen_archon_morthael.fbx` | **Concluído** *(fallback: `Models/Monsters/monster_shadow_inquisitor.fbx`)* | `SquadConquestCatalog.cs:1066` |
+| | | [x] `Models/ArchonBase/Generals/gen_archon_malakor_avatar.fbx` | **Concluído** *(fallback: `Models/Monsters/monster_eclipse_hollow_knight.fbx`)* | `SquadConquestCatalog.cs:1078` |
+| **Tropas & Naves Exclusivas Arconde** | 10 | [x] `Models/ArchonBase/Units/arc_inf_acolyte.fbx` (Flagelador Carmesim) | **Concluído** *(fallback: `Models/KharDun/khardun_scout_weak.fbx`)* | `SquadExpandedRosterCatalog.cs:206` |
+| | | [x] `Models/ArchonBase/Units/arc_inf_marksman.fbx` (Atirador de Fenda) | **Concluído** *(fallback: `Models/Characters/Classes/Class_16_AtiradorFotons.fbx`)* | `SquadExpandedRosterCatalog.cs:229` |
+| | | [x] `Models/ArchonBase/Units/arc_inf_stalker.fbx` (Ceifador do Eclipse) | **Concluído** *(fallback: `Models/Characters/Classes/Class_12_Saqueador.fbx`)* | `SquadExpandedRosterCatalog.cs:252` |
+| | | [x] `Models/ArchonBase/Units/arc_inf_warlock.fbx` (Cantor Entrópico) | **Concluído** *(fallback: `Models/Characters/Classes/Class_17_TecelaNeon.fbx`)* | `SquadExpandedRosterCatalog.cs:275` |
+| | | [x] `Models/ArchonBase/Units/arc_inf_bombardier.fbx` (Morteiro de Obsidiana) | **Concluído** *(fallback: `Models/Characters/Classes/Class_07_LancadorOrbital.fbx`)* | `SquadExpandedRosterCatalog.cs:297` |
+| | | [x] `Models/ArchonBase/Units/arc_inf_templar.fbx` (Vanguarda Astral Arconde) | **Concluído** *(fallback: `Models/Characters/Classes/Class_09_Psionico.fbx`)* | `SquadExpandedRosterCatalog.cs:320` |
+| | | [x] `Models/ArchonBase/Units/archon_aa_orbital_flak.fbx` (Bateria Flak Abissal) | **Concluído** *(fallback: `Models/ArchonBase/Props/archon_defense_turret.fbx`)* | `SquadExpandedRosterCatalog.cs:1440` |
+| | | [x] `Models/ArchonBase/Units/archon_cosmic_wraith_fighter.fbx` (Espectro Orbital) | **Concluído** *(fallback: `Models/Ships/Enemies/enemy_void_interceptor.fbx`)* | `SquadExpandedRosterCatalog.cs:1492` |
+| | | [x] `Models/ArchonBase/Units/archon_cosmic_harpoon_corvette.fbx` (Corveta Arpão) | **Concluído** *(fallback: `Models/Ships/Enemies/enemy_archon_cruiser.fbx`)* | `SquadExpandedRosterCatalog.cs:1543` |
+| | | [x] `Models/ArchonBase/Units/archon_air_siphon_frigate.fbx` (Fragata Sifão) | **Concluído** *(fallback: `Models/Ships/Enemies/enemy_space_heavy.fbx`)* | `SquadExpandedRosterCatalog.cs:1595` |
+| **Unidades Base Void** *(além de `void_drone.fbx`)* | 5 | [x] `Models/ArchonBase/Units/void_saqueador.fbx` | **Concluído** *(fallback: `Models/Characters/Classes/Class_12_Saqueador.fbx`)* | `SquadConquestCatalog.cs:1356` |
+| | | [x] `Models/ArchonBase/Units/void_espectro.fbx` | **Concluído** *(fallback: `Models/Characters/Classes/Class_18_EspectroFase.fbx`)* | `SquadConquestCatalog.cs:1356` |
+| | | [x] `Models/ArchonBase/Units/void_tecela.fbx` | **Concluído** *(fallback: `Models/Characters/Classes/Class_17_TecelaNeon.fbx`)* | `SquadConquestCatalog.cs:1356` |
+| | | [x] `Models/ArchonBase/Units/void_arcanista.fbx` | **Concluído** *(fallback: `Models/Characters/Classes/Class_15_ArcanistaPlasma.fbx`)* | `SquadConquestCatalog.cs:1356` |
+| | | [x] `Models/ArchonBase/Units/void_holografico.fbx` | **Concluído** *(fallback: `Models/Characters/Classes/Class_20_Holografico.fbx`)* | `SquadConquestCatalog.cs:1356` |
+| **Unidades Táticas ANU** | 2 | [x] `Models/SquadBattle/Units/anu_det_probe.fbx` (Sonda Detectora ANU) | **Concluído** *(fallback: `Models/Props/collector_concept_02_hover_drone.fbx`)* | `SquadExpandedRosterCatalog.cs:509` |
+| | | [x] `Models/SquadBattle/Units/anu_inf_stealth.fbx` (Espectro Infiltrador ANU) | **Concluído** *(fallback: `Models/Characters/Classes/Class_18_EspectroFase.fbx`)* | `SquadExpandedRosterCatalog.cs:573` |
 
 > **Variantes Opcionais de Evolução por Tier (`_t3` / `_t5`):** o runtime já suporta troca automática via [`SquadVisualKit.TryResolveBuildingTierModelPath`](../Game/Assets/Scripts/Presentation/SquadBattle/SquadVisualKit.cs) (`level >= 5` busca `<baseModelPath>_t5.fbx` e depois `_t3.fbx`; `level >= 3` busca `<baseModelPath>_t3.fbx`; sem eles, mantém o modelo base). Hoje há **0 arquivos `_t3.fbx` / `_t5.fbx` de construção** presentes em `Models/SquadBattle/Base/` e `Models/ArchonBase/` (os prompts #10 e #11 da Seção 2.B servem como ponto de partida para `archon_crimson_spire_tower_t3.fbx` e `_t5.fbx`, extensível a qualquer cidadela, quartel, hangar, santuário ou torre).
 
@@ -136,7 +136,7 @@ Verificação direta em `Game/Assets/Resources/Models/` contra todos os `ModelPa
 
 ## Seção 3 — Os 6 Generais Especiais do Império Arconde (Heróis da Força Contrária)
 
-Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conquista Planetária (planetas Tier 1–2 têm 1 General comandante; planetas Tier 3–5 recebem 2 Generais em rotas diferentes!) e **já têm seus retratos 2D AAA criados** em `Game/Assets/Resources/Textures/UI/PlanetaryConquest/Generals/<id>.png` (**todos os 6 convertidos de `textureType: 0` para Sprite `textureType: 8` na Wave 4**) e 4 habilidades reais ligadas no código. Enquanto os 6 `.fbx` dedicados não chegam, cada general renderiza seu fallback 3D real listado na **Seção 2.C**.
+Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conquista Planetária (planetas Tier 1–2 têm 1 General comandante; planetas Tier 3–5 recebem 2 Generais em rotas diferentes!) e **já têm seus retratos 2D AAA criados** em `Game/Assets/Resources/Textures/UI/PlanetaryConquest/Generals/<id>.png` (**todos os 6 convertidos de `textureType: 0` para Sprite `textureType: 8` na Wave 4**), **6/6 modelos 3D `.fbx` dedicados presentes** em `Game/Assets/Resources/Models/ArchonBase/Generals/<id>.fbx` e 4 habilidades reais ligadas no código (os fallbacks da **Seção 2.C** permanecem como segurança).
 
 > **Pasta 3D Plug-and-Play:** `Game/Assets/Resources/Models/ArchonBase/Generals/<id>.fbx`
 
@@ -200,12 +200,12 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
 
 ### 4.1 — Os 49 Monstros Oficiais do Bestiário (`MonsterBestiaryCodex.cs`)
 - **49/49 JÁ possuem Arte 2D** em `Game/Assets/Resources/Textures/UI/Bestiary/<id>.jpg|.png`.
-- **29/49 JÁ possuem Modelo 3D `.fbx`** funcionando no jogo.
-- **20/49 FALTAM o Modelo 3D `.fbx`** (todos os 20 já têm 2D + concept `_3d_ref.jpg`, e na **Seção 5.1** estão os prompts de Turnaround 3D Frente/Lateral/Traseira para cada um!).
+- **49/49 JÁ possuem Modelo 3D `.fbx`** em disco (**29 base + 5 em pastas de fase + 15 novos em `Models/Monsters/` = 20/20 concluídos**!).
+- Os prompts originais de Turnaround 3D (Frente/Lateral/Traseira) seguem preservados na **Seção 5.1** para regeração.
 
 | # | Species ID | Nome (PT-BR) | Planeta / Fase | Boss? | 2D? | Ref 3D? | 3D (.fbx)? | Caminho 3D Atual / Ação |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `slime_sprout` | Slime Broto | Terra Nova | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #1) |
+| 1 | `slime_sprout` | Slime Broto | Terra Nova | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/slime_sprout.fbx` |
 | 2 | `mecha_raccoon_scrapper` | Guaxinim-Sucateiro Mecânico | Terra Nova | Não | Sim | Não | Sim | `Models/Monsters/monster_mecha_raccoon.fbx` |
 | 3 | `mecha_bee_sentinel` | Vespa-Drone Sentinela | Terra Nova | Não | Sim | Não | Sim | `Models/Monsters/monster_mecha_bee.fbx` |
 | 4 | `shroom_warden_alpha` | Guardião Micélio Alfa | Terra Nova | Sim | Sim | Não | Sim | `Models/Monsters/monster_shroom_warden.fbx` |
@@ -216,58 +216,58 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
 | 9 | `khardun_scarab_general` | Escaravelho-Caranguejo General | Khar-Dûn (Cap.1) | Mini-Boss | Sim | Não | Sim | `Models/KharDun/monster_escaravelho_general.fbx` |
 | 10 | `khardun_lava_crab` | Caranguejo de Lava | Khar-Dûn (Cap.1) | Não | Sim | Não | Sim | `Models/KharDun/monster_devorador_crosta.fbx` |
 | 11 | `khardun_crust_devourer` | Colosso Caranguejo Cósmico | Khar-Dûn (Cap.1) | Sim | Sim | Sim | Sim | `Models/KharDun/boss_colosso_caranguejo_cosmico.fbx` |
-| 12 | `tide_weaver` | Tecelão das Marés | Vael-Mora / Oceania | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #2) |
+| 12 | `tide_weaver` | Tecelão das Marés | Vael-Mora / Oceania | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/tide_weaver.fbx` |
 | 13 | `mecha_frog_marsh` | Anfíbio-Meca do Pântano | Vael-Mora / Oceania | Não | Sim | Não | Sim | `Models/Monsters/monster_mecha_frog.fbx` |
 | 14 | `mecha_flamingo_prism` | Flamingo-Prisma Vítreo | Vael-Mora / Oceania | Não | Sim | Não | Sim | `Models/Monsters/monster_mecha_flamingo.fbx` |
-| 15 | `vaelmora_glass_hydra` | Leviatã de Vidro de Vael-Mora | Vael-Mora / Oceania | Sim | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #3) |
+| 15 | `vaelmora_glass_hydra` | Leviatã de Vidro de Vael-Mora | Vael-Mora / Oceania | Sim | Sim | Sim | **Sim** | [x] `Models/Monsters/vaelmora_glass_hydra.fbx` |
 | 16 | `vaelmora_aracnideoosseo` | Aracnídeo Ósseo | Vael-Mora / Oceania | Não | Sim | Não | Sim | `Models/VaelMora/Mobs/mob_aracnideo_osseo.fbx` |
 | 17 | `vaelmora_aracnideovenenocaverna` | Matriarca Abissal | Vael-Mora / Oceania | Elite | Sim | Não | Sim | `Models/VaelMora/Mobs/mob_aracnideo_veneno.fbx` |
 | 18 | `ferrum_slag_hound` | Cão de Escória Industrial | Ferrum-IX | Não | Sim | Sim | Sim | `Models/Monsters/monster_slag_hound.fbx` |
-| 19 | `ferrum_smog_drone` | Drone de Fumaça Ácida | Ferrum-IX | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #4) |
-| 20 | `ferrum_rail_trooper` | Soldado Balístico da Ordem | Ferrum-IX | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #5) |
+| 19 | `ferrum_smog_drone` | Drone de Fumaça Ácida | Ferrum-IX | Não | Sim | Sim | **Sim** | [x] `Models/FerrumIX/Monsters/monster_ferrum_smog_drone.fbx` *(pasta de fase)* |
+| 20 | `ferrum_rail_trooper` | Soldado Balístico da Ordem | Ferrum-IX | Não | Sim | Sim | **Sim** | [x] `Models/FerrumIX/Monsters/monster_ferrum_rail_trooper.fbx` *(pasta de fase)* |
 | 21 | `ferrum_iron_general` | General Blindado Kargos | Ferrum-IX | Sim | Sim | Não | Sim | `Models/Monsters/monster_iron_general.fbx` |
-| 22 | `crystal_crab` | Caranguejo-Cristal | Aetherion / Nó-Zero | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #6) |
-| 23 | `nozero_loop_wraith` | Espectro de Loop Quântico | Aetherion / Nó-Zero | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #7) |
+| 22 | `crystal_crab` | Caranguejo-Cristal | Aetherion / Nó-Zero | Não | Sim | Sim | **Sim** | [x] `Models/NoZero/Monsters/monster_nozero_crystal_crab.fbx` *(pasta de fase)* |
+| 23 | `nozero_loop_wraith` | Espectro de Loop Quântico | Aetherion / Nó-Zero | Não | Sim | Sim | **Sim** | [x] `Models/NoZero/Monsters/monster_nozero_loop_wraith.fbx` *(pasta de fase)* |
 | 24 | `monster_abyssal_paladin` | Paladino Abissal Alado | Aetherion / Nó-Zero | Não | Sim | Não | Sim | `Models/Monsters/monster_abyssal_paladin.fbx` |
-| 25 | `nozero_prism_architect` | Sentinela Prismática de Nó-Zero | Aetherion / Nó-Zero | Sim | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #8) |
-| 26 | `magma_stalker` | Predador Magma | Pyros IV | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #9) |
+| 25 | `nozero_prism_architect` | Sentinela Prismática de Nó-Zero | Aetherion / Nó-Zero | Sim | Sim | Sim | **Sim** | [x] `Models/Monsters/nozero_prism_architect.fbx` |
+| 26 | `magma_stalker` | Predador Magma | Pyros IV | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/magma_stalker.fbx` |
 | 27 | `pyros_obsidian_hound` | Cérbero de Obsidiana | Pyros IV | Não | Sim | Sim | Sim | `Models/Monsters/monster_obsidian_hound.fbx` |
-| 28 | `pyros_ember_seraph` | Serafim das Brasas | Pyros IV | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #10) |
+| 28 | `pyros_ember_seraph` | Serafim das Brasas | Pyros IV | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/pyros_ember_seraph.fbx` |
 | 29 | `monster_mechanical_dragon` | Hidra Mecânica de ANU | Pyros IV | Sim | Sim | Não | Sim | `Models/Monsters/monster_mechanical_dragon.fbx` |
 | 30 | `void_beetle` | Besouro do Vazio | Kharak Duna | Não | Sim | Sim | Sim | `Models/Monsters/monster_void_beetle.fbx` |
 | 31 | `dune_photon_scorpion` | Escorpião-Fóton das Dunas | Kharak Duna | Não | Sim | Não | Sim | `Models/Monsters/monster_photon_scorpion.fbx` |
 | 32 | `monster_abyssal_eye` | Olho Abissal Flutuante | Kharak Duna | Não | Sim | Não | Sim | `Models/Monsters/monster_abyssal_eye.fbx` |
-| 33 | `mirage_oracle_sphinx` | Esfinge de Vidro da Miragem | Kharak Duna | Sim | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #11) |
+| 33 | `mirage_oracle_sphinx` | Esfinge de Vidro da Miragem | Kharak Duna | Sim | Sim | Sim | **Sim** | [x] `Models/Monsters/mirage_oracle_sphinx.fbx` |
 | 34 | `vyr_carnivore_bloom` | Planta Carnívora de Vyr | Selva de Vyr | Não | Sim | Não | Sim | `Models/Monsters/monster_carnivore_plant.fbx` |
 | 35 | `vyr_venom_stalker` | Predador de Esporos Ácidos | Selva de Vyr | Não | Sim | Sim | Sim | `Models/Monsters/monster_venom_stalker.fbx` |
 | 36 | `vyr_crystal_wyvern` | Serpe-Cristal de Vyr | Selva de Vyr | Não | Sim | Não | Sim | `Models/Monsters/monster_crystal_wyvern.fbx` |
-| 37 | `vyr_bio_sovereign` | Soberana Bioluminescente de Vyr | Selva de Vyr | Sim | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #12) |
-| 38 | `rift_corsair_raider` | Corsário da Fenda Dimensional | Fenda dos Destroços | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #13) |
-| 39 | `rift_chrono_golem` | Colosso de Destroços Estelares | Fenda dos Destroços | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #14) |
+| 37 | `vyr_bio_sovereign` | Soberana Bioluminescente de Vyr | Selva de Vyr | Sim | Sim | Sim | **Sim** | [x] `Models/SelvaVyr/Bosses/boss_vyr_bio_sovereign.fbx` *(pasta de fase)* |
+| 38 | `rift_corsair_raider` | Corsário da Fenda Dimensional | Fenda dos Destroços | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/rift_corsair_raider.fbx` |
+| 39 | `rift_chrono_golem` | Colosso de Destroços Estelares | Fenda dos Destroços | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/rift_chrono_golem.fbx` |
 | 40 | `rift_dimensional_reaper` | Ceifador da Ampulheta Partida | Fenda dos Destroços | Não | Sim | Sim | Sim | `Models/Monsters/monster_rift_reaper.fbx` |
-| 41 | `rift_void_dreadnought` | Leviatã-Casco da Fenda | Fenda dos Destroços | Sim | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #15) |
+| 41 | `rift_void_dreadnought` | Leviatã-Casco da Fenda | Fenda dos Destroços | Sim | Sim | Sim | **Sim** | [x] `Models/Monsters/rift_void_dreadnought.fbx` |
 | 42 | `eclipse_hollow_knight` | Cavaleiro Oco do Eclipse | Santuário do Eclipse | Não | Sim | Não | Sim | `Models/Monsters/monster_eclipse_hollow_knight.fbx` |
 | 43 | `eclipse_shadow_inquisitor` | Inquisidor do Véu Sombrio | Santuário do Eclipse | Não | Sim | Sim | Sim | `Models/Monsters/monster_shadow_inquisitor.fbx` |
-| 44 | `eclipse_twin_seraph` | Anomalia Gêmea do Eclipse | Santuário do Eclipse | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #16) |
-| 45 | `eclipse_umbral_warden` | Guardião Umbral do Santuário | Santuário do Eclipse | Sim | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #17) |
-| 46 | `anu_omega_sentinel` | Sentinela Ômega de Névoa | Coração de ANU | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #18) |
+| 44 | `eclipse_twin_seraph` | Anomalia Gêmea do Eclipse | Santuário do Eclipse | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/eclipse_twin_seraph.fbx` |
+| 45 | `eclipse_umbral_warden` | Guardião Umbral do Santuário | Santuário do Eclipse | Sim | Sim | Sim | **Sim** | [x] `Models/Monsters/eclipse_umbral_warden.fbx` |
+| 46 | `anu_omega_sentinel` | Sentinela Ômega de Névoa | Coração de ANU | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/anu_omega_sentinel.fbx` |
 | 47 | `anu_fractured_titan` | Titã Fraturado de ANU | Coração de ANU | Não | Sim | Sim | Sim | `Models/Monsters/monster_anu_titan.fbx` |
-| 48 | `anu_twilight_herald` | Arauto da Ordem Crepuscular | Coração de ANU | Não | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #19) |
-| 49 | `malakor_sovereign_eclipse` | Malakor — Soberano do Éter Partido | Coração de ANU | Final Boss | Sim | Sim | **NÃO** | **Criar 3D** (Prompt 5.1 #20) |
+| 48 | `anu_twilight_herald` | Arauto da Ordem Crepuscular | Coração de ANU | Não | Sim | Sim | **Sim** | [x] `Models/Monsters/anu_twilight_herald.fbx` |
+| 49 | `malakor_sovereign_eclipse` | Malakor — Soberano do Éter Partido | Coração de ANU | Final Boss | Sim | Sim | **Sim** | [x] `Models/Monsters/malakor_sovereign_eclipse.fbx` |
 
 ### 4.2 — Monstros, Bosses de Fase & Especiais FORA do Bestiário (28 Entidades)
 
 | # | ID | Nome | Fase / Origem | Tem 2D? | Tem 3D? | Ação Necessária |
 |---|---|---|---|---|---|---|
-| 50 | `khardun_lava_wolf` | Lobo de Lava da Crosta | Khar-Dûn (Cap.1) | **NÃO** | Sim (`monster_besta_crosta.fbx`) | **Criar 2D** (Prompt 5.2 #1) |
-| 51 | `boss_colosso_subterraneo` | Colosso Subterrâneo | Khar-Dûn (Caverna) | **NÃO** | Sim (`boss_colosso_subterraneo.fbx`) | **Criar 2D** (Prompt 5.2 #2) |
-| 52 | `boss_guardiao_cristal` | Guardião de Cristal (Boss) | Vael-Mora (Cap.2) | **NÃO** | Sim (`boss_guardiao_cristal.fbx`) | **Criar 2D** (Prompt 5.2 #3) |
-| 53 | `boss_arvore_ancestral` | Gigante Árvore Ancestral | Vael-Mora (Cap.2) | **NÃO** | Sim (`boss_arvore_ancestral.fbx`) | **Criar 2D** (Prompt 5.2 #4) |
-| 54 | `boss_serpente_cosmica` | Serpente Cósmica (3 Cabeças) | Vael-Mora (Cap.2) | **NÃO** | Sim (`boss_serpente_cosmica.fbx`) | **Criar 2D** (Prompt 5.2 #5) |
-| 55 | `boss_rei_glob` | Rei Glob (Slime Cósmico) | Vael-Mora (Cap.2) | **NÃO** | Sim (`boss_rei_glob.fbx`) | **Criar 2D** (Prompt 5.2 #6) |
-| 56 | `soldado_lanceiro` | Soldado Lanceiro (Invocação) | Vael-Mora (Cap.2) | **NÃO** | Sim (`soldado_lanceiro.fbx`) | **Criar 2D** (Prompt 5.2 #7) |
-| 57 | `soldado_mago` | Soldado Mago (Invocação) | Vael-Mora (Cap.2) | **NÃO** | Sim (`soldado_mago.fbx`) | **Criar 2D** (Prompt 5.2 #8) |
-| 58 | `mob_slime_acido_comum` | Slime Ácido Comum | Vael-Mora (Cap.2) | **NÃO** | **NÃO** (Procedural) | **Criar 2D + 3D** (Prompt 5.2 #9) |
+| 50 | `khardun_lava_wolf` | Lobo de Lava da Crosta | Khar-Dûn (Cap.1) | [x] **Sim** (`Textures/UI/Bestiary/khardun_lava_wolf.png`) | Sim (`Models/KharDun/monster_besta_crosta.fbx`) | **Concluído** *(alias em `CharacterPortraitCatalog.cs`)* |
+| 51 | `boss_colosso_subterraneo` | Colosso Subterrâneo | Khar-Dûn (Caverna) | [x] **Sim** (`Textures/UI/Portraits/portrait_boss_colosso_subterraneo.png`) | Sim (`Models/KharDun/boss_colosso_subterraneo.fbx`) | **Concluído** *(alias `boss_colosso_subterraneo`)* |
+| 52 | `boss_guardiao_cristal` | Guardião de Cristal (Boss) | Vael-Mora (Cap.2) | [x] **Sim** (`Textures/UI/Portraits/portrait_boss_guardiao_cristal.jpg`) | Sim (`Models/VaelMora/boss_guardiao_cristal.fbx`) | **Concluído** *(alias `guardiao_cristal`)* |
+| 53 | `boss_arvore_ancestral` | Gigante Árvore Ancestral | Vael-Mora (Cap.2) | [x] **Sim** (`Textures/UI/Portraits/portrait_boss_gigante_arvore.jpg`) | Sim (`Models/VaelMora/Bosses/boss_arvore_ancestral.fbx`) | **Concluído** *(alias `boss_arvore_ancestral` em `CharacterPortraitCatalog.cs`)* |
+| 54 | `boss_serpente_cosmica` | Serpente Cósmica (3 Cabeças) | Vael-Mora (Cap.2) | [x] **Sim** (`Textures/UI/Portraits/portrait_boss_serpente_cosmica.jpg`) | Sim (`Models/VaelMora/Bosses/boss_serpente_cosmica.fbx`) | **Concluído** *(alias `serpente_cosmica`)* |
+| 55 | `boss_rei_glob` | Rei Glob (Slime Cósmico) | Vael-Mora (Cap.2) | [x] **Sim** (`Textures/UI/Portraits/portrait_boss_glob_king.jpg`) | Sim (`Models/VaelMora/Bosses/boss_rei_glob.fbx`) | **Concluído** *(alias `boss_rei_glob` em `CharacterPortraitCatalog.cs`)* |
+| 56 | `soldado_lanceiro` | Soldado Lanceiro (Invocação) | Vael-Mora (Cap.2) | [x] **Sim** (`Textures/UI/Bestiary/soldado_lanceiro.png`) | Sim (`Models/VaelMora/Bosses/soldado_lanceiro.fbx`) | **Concluído** *(alias em `CharacterPortraitCatalog.cs`)* |
+| 57 | `soldado_mago` | Soldado Mago (Invocação) | Vael-Mora (Cap.2) | [x] **Sim** (`Textures/UI/Bestiary/soldado_mago.png`) | Sim (`Models/VaelMora/Bosses/soldado_mago.fbx`) | **Concluído** *(alias em `CharacterPortraitCatalog.cs`)* |
+| 58 | `mob_slime_acido_comum` | Slime Ácido Comum | Vael-Mora (Cap.2) | **NÃO** | **Prefab** (`Models/VaelMora/mob_slime_acido_comum.prefab`; `VaelMoraMobArtSetup.cs` mapeia p/ `vm_mob_slime_rapido.prefab`, sem `.fbx` dedicado) | **Criar 2D** *(opcional: `.fbx` dedicado)* |
 | 59 | `mob_slime_espinho_cristal` | Slime Espinho de Cristal | Vael-Mora (Cap.2) | **NÃO** | **NÃO** (Procedural) | **Criar 2D + 3D** (Prompt 5.2 #10) |
 | 60 | `mob_slime_divisor_meduso` | Slime Divisor Meduso | Vael-Mora (Cap.2) | **NÃO** | **NÃO** (Procedural) | **Criar 2D + 3D** (Prompt 5.2 #11) |
 | 61 | `mob_slime_bruto` | Slime Bruto | Vael-Mora (Cap.2) | **NÃO** | **NÃO** (Procedural) | **Criar 2D + 3D** (Prompt 5.2 #12) |
@@ -278,8 +278,8 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
 | 66 | `mob_arvore_tronco_escudo` | Tronco-Escudo | Vael-Mora (Clareira) | **NÃO** | **NÃO** (Usa árvore) | **Criar 2D + 3D** (Prompt 5.2 #17) |
 | 67 | `mob_arvore_flor_esporo` | Flor-Esporo / Tecelã de Raiz | Vael-Mora (Clareira) | **NÃO** | **NÃO** (Usa flor) | **Criar 2D + 3D** (Prompt 5.2 #18) |
 | 68 | `mob_drone_ordem_crepuscular` | Drone da Ordem Crepuscular | Vael-Mora (Bosque) | **NÃO** | **NÃO** (Usa drone) | **Criar 2D + 3D** (Prompt 5.2 #19) |
-| 69 | `dream_nightmare` | Pesadelo Onírico | Cap.0 / Sonho | **NÃO** | **NÃO** (Procedural) | **Criar 2D + 3D** (Prompt 5.2 #20) |
-| 70 | `arconte_eter` | Arconte do Éter (Classe Secreta) | Classe Única | **NÃO** (Usa skill) | **NÃO** (Usa Núcleo Prim.) | **Criar 2D + 3D** (Prompt 5.2 #21) |
+| 69 | `dream_nightmare` | Pesadelo Onírico | Cap.0 / Sonho | **NÃO** | **Sim (Boss FBX)** (`DreamAssets/dream_nightmare_boss.fbx`, ref. `DreamNightmare.cs:19`) | **Criar 2D** *(sem `dream_nightmare.fbx` separado; usa `dream_nightmare_boss.fbx`)* |
+| 70 | `arconte_eter` | Arconte do Éter (Classe Secreta) | Classe Única | **NÃO** (Usa skill) | **Mapeado** (`Models/Characters/Classes/Class_21_NucleoPrimordial.fbx` em `SquadConquestCatalog.cs:551` e `SplitCharacterModalPanel.Professions.cs:532`) | **Opcional: Criar 2D + `.fbx` exclusivo** *(já funcional via `Class_21_NucleoPrimordial.fbx`)* |
 | 71 | `enemy_space_fighter` | Caça Espacial Hostil | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #1 p/ regeração) |
 | 72 | `enemy_space_heavy` | Bombardeiro Pesado Hostil | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #2 p/ regeração) |
 | 73 | `enemy_space_sniper` | Sniper Orbital Hostil | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #3 p/ regeração) |
@@ -292,9 +292,9 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
 
 ## Seção 5 — Prompts Prontos (2D + Turnaround 3D Frente / Lateral / Traseira)
 
-### 5.1 — Prompts de Turnaround 3D (Frente / Lateral / Traseira) para os 20 Monstros do Bestiário SEM 3D
+### 5.1 — Prompts de Turnaround 3D (Frente / Lateral / Traseira) para os 20 Monstros do Bestiário *(20/20 `.fbx` Concluídos)*
 
-> Todos estes 20 monstros **já têm arte 2D pronta** no Bestiário; use os prompts abaixo para gerar a folha de 3 vistas (`Front / Side / Back`) e produzir o `.fbx` em `Game/Assets/Resources/Models/Monsters/<species_id>.fbx`.
+> Todos estes 20 monstros **já têm arte 2D pronta** no Bestiário e **20/20 `.fbx` presentes em disco**: **15** em `Game/Assets/Resources/Models/Monsters/<species_id>.fbx` e **5** em pastas de fase (`Models/FerrumIX/Monsters/monster_ferrum_{smog_drone,rail_trooper}.fbx`, `Models/NoZero/Monsters/monster_nozero_{crystal_crab,loop_wraith}.fbx` e `Models/SelvaVyr/Bosses/boss_vyr_bio_sovereign.fbx`). Os prompts abaixo são preservados para regeração.
 
 1. **`slime_sprout` — Slime Broto (Terra Nova)**
    - **3D Turnaround:** `3D creature turnaround model sheet, orthographic front view, side view, and back view, translucent emerald-green bioluminescent slime creature with two luminous golden-leaf botanical sprouts growing from its rounded dome head, glowing cyan mineral core visible inside jelly body, cute-yet-alien sci-fi RPG monster, clean silhouette for 3D modeling, flat neutral gray background, even studio lighting, no text`
@@ -341,28 +341,28 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
 
 ### 5.2 — Prompts 2D + Turnaround 3D (Frente / Lateral / Traseira) para Monstros & Bosses FORA do Bestiário
 
-#### A. Já têm 3D `.fbx`, FALTAM apenas Arte 2D (Retrato/Card do Bestiário & UI)
+#### A. Já têm 3D `.fbx` e **8/8 Arte 2D Concluída** *(3 novas em `Textures/UI/Bestiary/` + 5 existentes em `Textures/UI/Portraits/`)*
 
-1. **`khardun_lava_wolf` — Lobo de Lava da Crosta** *(3D existe: `monster_besta_crosta.fbx`)*
+1. [x] **`khardun_lava_wolf` — Lobo de Lava da Crosta** *(3D: `Models/KharDun/monster_besta_crosta.fbx` · 2D: `Textures/UI/Bestiary/khardun_lava_wolf.png`)*
    - **Prompt 2D:** `AAA sci-fi dark fantasy monster bestiary portrait card, ferocious volcanic Lava Wolf hound of Khar-Dun, cracked black obsidian hide glowing with molten orange magma fissures, sharp basalt fangs, burning amber eyes, volcanic cavern embers background, dramatic rim lighting, square composition, no text`
-2. **`boss_colosso_subterraneo` — Colosso Subterrâneo** *(3D existe: `boss_colosso_subterraneo.fbx`)*
+2. [x] **`boss_colosso_subterraneo` — Colosso Subterrâneo** *(3D: `Models/KharDun/boss_colosso_subterraneo.fbx` · 2D: `Textures/UI/Portraits/portrait_boss_colosso_subterraneo.png`)*
    - **Prompt 2D:** `AAA sci-fi fantasy boss portrait card, colossal Subterranean Stone-Crystal Colossus golem of Khar-Dun caverns, towering jagged dark basalt torso embedded with glowing cyan-gold crystal clusters, glowing furnace core in chest, epic underground lighting, no text`
-3. **`boss_guardiao_cristal` — Guardião de Cristal (Boss Vael-Mora)** *(3D existe: `boss_guardiao_cristal.fbx`)*
+3. [x] **`boss_guardiao_cristal` — Guardião de Cristal (Boss Vael-Mora)** *(3D: `Models/VaelMora/boss_guardiao_cristal.fbx` · 2D: `Textures/UI/Portraits/portrait_boss_guardiao_cristal.jpg`)*
    - **Prompt 2D:** `AAA sci-fi fantasy boss portrait card, towering Vael-Mora Crystal Guardian giant knight made of faceted translucent sapphire-cyan crystal and ancient corroded bronze armor, glowing prism core chest, mystical glass forest aura, no text`
-4. **`boss_arvore_ancestral` — Gigante Árvore Ancestral (Boss Vael-Mora)** *(3D existe: `boss_arvore_ancestral.fbx`)*
+4. [x] **`boss_arvore_ancestral` — Gigante Árvore Ancestral (Boss Vael-Mora)** *(3D: `Models/VaelMora/Bosses/boss_arvore_ancestral.fbx` · 2D: `Textures/UI/Portraits/portrait_boss_gigante_arvore.jpg`, alias `boss_arvore_ancestral`)*
    - **Prompt 2D:** `AAA sci-fi fantasy boss portrait card, colossal Ancestral Glass-Tree Giant boss of Vael-Mora, gnarled obsidian-bark treant intertwined with glowing emerald bioluminescent roots and translucent crystal branches, ancient glowing amber eyes in trunk, misty alien forest atmosphere, no text`
-5. **`boss_serpente_cosmica` — Serpente Cósmica das 3 Eras (Boss Vael-Mora)** *(3D existe: `boss_serpente_cosmica.fbx`)*
+5. [x] **`boss_serpente_cosmica` — Serpente Cósmica das 3 Eras (Boss Vael-Mora)** *(3D: `Models/VaelMora/Bosses/boss_serpente_cosmica.fbx` · 2D: `Textures/UI/Portraits/portrait_boss_serpente_cosmica.jpg`)*
    - **Prompt 2D:** `AAA sci-fi fantasy boss portrait card, mythic three-headed Cosmic Serpent of Past Present and Future, armored iridescent obsidian-gold celestial scales, three distinct glowing serpent heads radiating cyan, gold and violet temporal energy, subterranean temple ruins background, no text`
-6. **`boss_rei_glob` — Rei Glob, Slime Cósmico (Boss Vael-Mora)** *(3D existe: `boss_rei_glob.fbx`)*
+6. [x] **`boss_rei_glob` — Rei Glob, Slime Cósmico (Boss Vael-Mora)** *(3D: `Models/VaelMora/Bosses/boss_rei_glob.fbx` · 2D: `Textures/UI/Portraits/portrait_boss_glob_king.jpg`, alias `boss_rei_glob`)*
    - **Prompt 2D:** `AAA sci-fi fantasy boss portrait card, colossal King Glob Cosmic Slime monarch, massive shimmering translucent nebula-violet and acid-emerald gelatinous body wearing a floating fractured golden crown, swirling galaxy stars and floating crystal shards suspended inside jelly body, dramatic glowing rim light, no text`
-7. **`soldado_lanceiro` — Soldado Lanceiro Astral** *(3D existe: `soldado_lanceiro.fbx`)*
+7. [x] **`soldado_lanceiro` — Soldado Lanceiro Astral** *(3D: `Models/VaelMora/Bosses/soldado_lanceiro.fbx` · 2D: `Textures/UI/Bestiary/soldado_lanceiro.png`)*
    - **Prompt 2D:** `AAA sci-fi fantasy portrait card, ancient Vael-Mora Spectral Lancer construct soldier, weathered silver-teal temple armor with glowing aqua crystal spear, luminous visor helmet, sunken temple atmosphere, no text`
-8. **`soldado_mago` — Soldado Mago Astral** *(3D existe: `soldado_mago.fbx`)*
+8. [x] **`soldado_mago` — Soldado Mago Astral** *(3D: `Models/VaelMora/Bosses/soldado_mago.fbx` · 2D: `Textures/UI/Bestiary/soldado_mago.png`)*
    - **Prompt 2D:** `AAA sci-fi fantasy portrait card, ancient Vael-Mora Spectral Mage construct, hooded dark sapphire and gold runes mantle, floating crystal grimoire halo, glowing cyan arcane eyes, sunken temple mist, no text`
 
-#### B. FALTAM AMBOS (2D + 3D) — Prompt 2D + Prompt Turnaround 3D (Frente / Lateral / Traseira)
+#### B. FALTAM AMBOS (2D + 3D) *(exceto #9 com prefab, #20 com `dream_nightmare_boss.fbx` e #21 mapeado p/ `Class_21_NucleoPrimordial.fbx`)* — Prompt 2D + Prompt Turnaround 3D (Frente / Lateral / Traseira)
 
-9. **`mob_slime_acido_comum` — Slime Ácido Comum (Vael-Mora)**
+9. **`mob_slime_acido_comum` — Slime Ácido Comum (Vael-Mora)** *(3D atual: prefab `Models/VaelMora/mob_slime_acido_comum.prefab`; sem `.fbx` dedicado — `VaelMoraMobArtSetup.cs` mapeia p/ `vm_mob_slime_rapido.prefab`)*
    - **Prompt 2D:** `AAA sci-fi fantasy bestiary card portrait, bubbling neon acid-green alien slime creature with translucent toxic jelly body, glowing yellow core bubbles, corrosive steam on ancient stone, dramatic lighting, no text`
    - **Prompt 3D Turnaround:** `3D creature turnaround model sheet, orthographic front view, side view, and back view, alien translucent acid-green jelly slime blob with smooth bulbous dome, visible floating dark-emerald core sphere inside, subtle drip lobes around flat base, clean organic shape for 3D modeling, flat neutral gray background, even studio lighting, no text`
 
@@ -406,11 +406,11 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
     - **Prompt 2D:** `AAA sci-fi fantasy enemy card portrait, sleek Twilight Order patrol reconnaissance drone, angular matte-indigo and brushed-gold diamond chassis, glowing violet scanner optic lens, twin floating golden wing-blades, misty forest lighting, no text`
     - **Prompt 3D Turnaround:** `3D enemy turnaround model sheet, orthographic front view, side view, and back view, hovering Twilight Order sci-fi reconnaissance drone, symmetrical faceted dark-indigo and antique-gold diamond chassis, glowing purple central optic eye, twin floating golden stabilizer blades on flanks, clean hard-surface sci-fi geometry for 3D modeling, flat neutral gray background, even studio lighting, no text`
 
-20. **`dream_nightmare` — Pesadelo Onírico (Prólogo / Sonho)**
+20. **`dream_nightmare` — Pesadelo Onírico (Prólogo / Sonho)** *(3D existente como Boss FBX: `DreamAssets/dream_nightmare_boss.fbx`, ref. `DreamNightmare.cs:19`)*
     - **Prompt 2D:** `AAA dark cosmic fantasy boss portrait card, ethereal Dream Nightmare shadow entity, towering silhouette of fractured midnight void smoke and cracked obsidian mask with three weeping violet-white star eyes, tattered astral cloak ribbons, surreal dreamscape aura, no text`
     - **Prompt 3D Turnaround:** `3D character turnaround model sheet, orthographic front view, side view, and back view, neutral hovering A-pose, Dream Nightmare cosmic shadow phantom, elongated dark-obsidian skeletal torso draped in sculpted tattered midnight cloak strips, smooth fractured dark-porcelain mask with three glowing violet-white star eyes, clawed spectral hands, clean silhouette for 3D modeling and rigging, flat neutral gray background, even studio lighting, no text`
 
-21. **`arconte_eter` — Arconte do Éter (Classe Única Secreta — Time ANU)**
+21. **`arconte_eter` — Arconte do Éter (Classe Única Secreta — Time ANU)** *(3D mapeado p/ `Models/Characters/Classes/Class_21_NucleoPrimordial.fbx` em `SquadConquestCatalog.cs:551` e `SplitCharacterModalPanel.Professions.cs:532`; sem `.fbx` exclusivo)*
     - **Prompt 2D:** `AAA cosmic RPG hero card portrait, Archon of the Aether secret cosmic sage, transcendent humanoid mage in pristine white-obsidian and radiant gold Sumerian-sci-fi robes, floating dual light-and-darkness celestial astrolabe rings behind head, luminous cyan-gold eyes, holding orbiting twin orbs of light and dark matter, epic astral sanctuary background, no text`
     - **Prompt 3D Turnaround:** `3D character turnaround model sheet, orthographic front view, side view, and back view, standing neutral A-pose, Archon of the Aether secret cosmic mage hero, ornate white-obsidian and gold Sumerian-futuristic armored robes, floating double-ring golden celestial halo behind shoulders, sleek mystical masked hood with glowing cyan-gold eyes, symmetrical layered mantle, clean silhouette for 3D modeling and rigging, flat neutral gray background, even studio lighting, no text`
 
