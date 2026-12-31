@@ -328,7 +328,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private static void EnforceCursorUnlocked()
         {
-            if (Cursor.lockState != CursorLockMode.None)
+            if (UnityEngine.Cursor.lockState != CursorLockMode.None)
             {
                 GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
                 GameCursorTheme.ForceUnlockAndShow(CursorOwnerId);
@@ -338,7 +338,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             bool overlayDrawing = CelestialManaCursorOverlay.Instance != null
                 && CelestialManaCursorOverlay.Instance.IsShown
                 && CelestialManaCursorOverlay.Instance.IsHidingOsCursor;
-            if (!overlayDrawing && !Cursor.visible)
+            if (!overlayDrawing && !UnityEngine.Cursor.visible)
             {
                 GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
                 GameCursorTheme.ForceUnlockAndShow(CursorOwnerId);
