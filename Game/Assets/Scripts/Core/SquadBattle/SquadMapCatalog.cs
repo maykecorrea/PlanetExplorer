@@ -36,6 +36,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public const string AuroraRiftId = "fenda_de_aurora";
         public const int StartMinerals = 350;
         public const int StartMetals = 100;
+        public const int StartOrganic = 250;
         public const int StartWorkers = 5;
 
         public static SquadMapLayout AuroraRiftLayout()
@@ -65,12 +66,12 @@ namespace PlanetDiscover.Core.SquadBattle
             g.BlockRect(0, 0, m.WidthTiles - 1, 0); g.BlockRect(0, m.HeightTiles - 1, m.WidthTiles - 1, m.HeightTiles - 1);
             g.BlockRect(0, 0, 0, m.HeightTiles - 1); g.BlockRect(m.WidthTiles - 1, 0, m.WidthTiles - 1, m.HeightTiles - 1);
 
-            // Cordilheiras (espelhadas) que formam as rotas: lateral esquerda, centro e lateral direita.
+            // Cordilheiras (espelhadas) que formam as rotas com folga >= 4m em Top/Mid/Bot.
             var ridge = new List<Vec2[]>
             {
-                new[] { new Vec2(18f, 118f), new Vec2(46f, 100f) },
+                new[] { new Vec2(35f, 118f), new Vec2(44f, 104f) },
                 new[] { new Vec2(64f, 50f), new Vec2(70f, 40f) },
-                new[] { new Vec2(96f, 22f), new Vec2(108f, 40f) },
+                new[] { new Vec2(98f, 38f), new Vec2(108f, 44f) },
             };
             foreach (var seg in ridge)
             {
@@ -101,8 +102,10 @@ namespace PlanetDiscover.Core.SquadBattle
 
             sim.Player(SquadFaction.Expedition).Minerals = StartMinerals;
             sim.Player(SquadFaction.Expedition).Metals = StartMetals;
+            sim.Player(SquadFaction.Expedition).Organic = StartOrganic;
             sim.Player(SquadFaction.Void).Minerals = StartMinerals;
             sim.Player(SquadFaction.Void).Metals = StartMetals;
+            sim.Player(SquadFaction.Void).Organic = StartOrganic;
 
             BuildBase(sim, m, SquadFaction.Expedition, m.ExpeditionStart, false);
             BuildBase(sim, m, SquadFaction.Void, m.VoidStart, true);
@@ -117,11 +120,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, n + new Vec2(8f, -3f)), 900);
             }
 
-            // Acampamentos de criaturas (XP de campeão) — espelhados (>18m de folga entre todos os pares).
-            AddCampPair(sim, m, "Charco dos Sapos", new Vec2(56f, 34f), "creep_sapo", "creep_sapo", "creep_sapo");
-            AddCampPair(sim, m, "Ferro-Velho Selvagem", new Vec2(36f, 78f), "creep_guaxinim", "creep_guaxinim", "creep_sapo");
-            AddCampPair(sim, m, "Ferro-Velho do Leste", new Vec2(78f, 36f), "creep_guaxinim", "creep_guaxinim", "creep_sapo");
-            AddCampPair(sim, m, "Toca de Obsidiana", new Vec2(56f, 94f), "creep_cao", "creep_cao", "creep_espreitador");
+            // Acampamentos de criaturas (XP de campeão) — espelhados (>18m entre pares, >9m das rotas, >10m dos arcos naturais).
+            AddCampPair(sim, m, "Charco dos Sapos", new Vec2(56f, 42f), "creep_sapo", "creep_sapo", "creep_sapo");
+            AddCampPair(sim, m, "Ferro-Velho Selvagem", new Vec2(44f, 80f), "creep_guaxinim", "creep_guaxinim", "creep_sapo");
+            AddCampPair(sim, m, "Ferro-Velho do Leste", new Vec2(80f, 44f), "creep_guaxinim", "creep_guaxinim", "creep_sapo");
+            AddCampPair(sim, m, "Toca de Obsidiana", new Vec2(56f, 98f), "creep_cao", "creep_cao", "creep_espreitador");
             AddCampPair(sim, m, "Ninho das Serpes", new Vec2(118f, 52f), "creep_wyvern", "creep_espreitador");
             sim.AddCreepCamp("Trono do Dragão Ancestral", new Vec2(m.WorldSize * 0.5f, m.WorldSize * 0.5f), "creep_dragao");
 
@@ -310,17 +313,17 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 anu.Minerals = 780;
                 anu.Metals = 380;
-                anu.Organic = 160;
+                anu.Organic = StartOrganic;
             }
             else
             {
                 anu.Minerals = spec != null ? spec.StartMinerals : 650;
                 anu.Metals = spec != null ? spec.StartMetals : 320;
-                anu.Organic = spec != null ? spec.StartOrganic : 120;
+                anu.Organic = spec != null ? Math.Max(StartOrganic, spec.StartOrganic) : StartOrganic;
             }
             archon.Minerals = (int)Math.Round((550 + tier * 90) * aiMult);
             archon.Metals = (int)Math.Round((260 + tier * 60) * aiMult);
-            archon.Organic = (int)Math.Round(100 * aiMult);
+            archon.Organic = (int)Math.Round(StartOrganic * aiMult);
 
             // Planetas de tier mais alto começam com fortificações Arconde mais robustas
             if (tier >= 4)
@@ -385,19 +388,20 @@ namespace PlanetDiscover.Core.SquadBattle
             if (spawnedArchonHeroes == 0 && voidHero != null)
                 sim.SpawnHero(voidHero, m.VoidStart - new Vec2(12f, 10f));
 
-            // Pequena vanguarda inicial de cada lado
+            // Pequena vanguarda inicial simétrica (3v3: 2 tropas terrestres + 1 monstro de cada lado)
             sim.SpawnUnit("anu_cls_sucateiro", SquadFaction.Expedition, m.ExpeditionStart + new Vec2(15f, 15f));
             sim.SpawnUnit("anu_cls_bio_alquimista", SquadFaction.Expedition, m.ExpeditionStart + new Vec2(13f, 17f));
+            sim.SpawnUnit("anu_mon_mecha_raccoon_scrapper", SquadFaction.Expedition, m.ExpeditionStart + new Vec2(17f, 13f));
             sim.SpawnUnit(SquadCatalog.VoidMelee, SquadFaction.Void, m.VoidStart - new Vec2(15f, 15f));
             sim.SpawnUnit(SquadCatalog.VoidRanged, SquadFaction.Void, m.VoidStart - new Vec2(13f, 17f));
             sim.SpawnUnit("arc_mon_khardun_scout_weak", SquadFaction.Void, m.VoidStart - new Vec2(17f, 13f));
 
-            // Ondas automáticas LoL configuradas e ativas (buffer justo de 14s para Arconde)
+            // Ondas automáticas LoL configuradas e ativas (início sincronizado em 14s para ambos os lados)
             SquadLaneWaveSystem.ConfigureDefaultLineups(anu);
             SquadLaneWaveSystem.ConfigureDefaultLineups(archon);
             anu.WaveConfig.AutoWavesEnabled = true;
             anu.WaveConfig.WaveIntervalSeconds = 26f;
-            anu.WaveConfig.WaveTimer = startWithoutPlayerMain ? 14f : 6f;
+            anu.WaveConfig.WaveTimer = 14f;
             archon.WaveConfig.AutoWavesEnabled = true;
             archon.WaveConfig.WaveIntervalSeconds = Math.Max(15f, (28f - tier * 1.5f) / Math.Max(0.9f, aiMult));
             archon.WaveConfig.WaveTimer = 14f;
@@ -509,11 +513,12 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private static Vec2[] GetTheaterCampCoords()
         {
+            // Folga >= 15.9m dos arcos minerais naturais (incl. CaldeiraVulcanica), >= 12.6m das rotas e >= 8.9m de rochas/muralhas.
             return new[]
             {
-                new Vec2(62f, 40f),
-                new Vec2(42f, 94f),
-                new Vec2(94f, 42f),
+                new Vec2(66f, 46f),
+                new Vec2(40f, 118f),
+                new Vec2(118f, 40f),
             };
         }
 
@@ -606,8 +611,12 @@ namespace PlanetDiscover.Core.SquadBattle
                 AddRidge(sim, m, seg[0], seg[1]);
                 AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
             }
-            m.Decor.Add(new SquadDecor { Kind = "ruin", Pos = new Vec2(ws * 0.32f, ws * 0.72f), Scale = 2.1f, YawDeg = 45f });
-            m.Decor.Add(new SquadDecor { Kind = "ruin", Pos = Mirror(m, new Vec2(ws * 0.32f, ws * 0.72f)), Scale = 2.1f, YawDeg = 225f });
+            var ruinPos = new Vec2(ws * 0.32f, ws * 0.72f);
+            var mirrorRuinPos = Mirror(m, ruinPos);
+            sim.Grid.BlockCircle(ruinPos, 1.8f);
+            m.Decor.Add(new SquadDecor { Kind = "ruin", Pos = ruinPos, Scale = 2.1f, YawDeg = 45f });
+            sim.Grid.BlockCircle(mirrorRuinPos, 1.8f);
+            m.Decor.Add(new SquadDecor { Kind = "ruin", Pos = mirrorRuinPos, Scale = 2.1f, YawDeg = 225f });
             return new Vec2(ws * 0.28f, ws * 0.68f);
         }
 
@@ -645,7 +654,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 AddRidge(sim, m, seg[0], seg[1]);
                 AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
             }
-            var obelisks = new[] { new Vec2(c - 18f, c - 18f), new Vec2(c - 32f, c + 32f) };
+            // Obeliscos em flancos simétricos fora da rota Mid (folga >= 6.29m com raio de bloqueio 2.2m).
+            var obelisks = new[] { new Vec2(c - 26f, c - 14f), new Vec2(c - 32f, c + 32f) };
             foreach (var o in obelisks)
             {
                 sim.Grid.BlockCircle(o, 2.2f);
@@ -710,8 +720,10 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             if (layoutKind == SquadTheaterLayoutKind.CidadelaEclipse)
             {
-                m.Decor.Add(new SquadDecor { Kind = "gate", Pos = new Vec2(ws * 0.5f - 18f, ws * 0.5f - 18f), Scale = 1.15f, YawDeg = 45f });
-                m.Decor.Add(new SquadDecor { Kind = "gate", Pos = Mirror(m, new Vec2(ws * 0.5f - 18f, ws * 0.5f - 18f)), Scale = 1.15f, YawDeg = 225f });
+                // Portões decorativos nos flancos opostos aos obeliscos (sem bloqueio e fora do eixo central Mid).
+                var gatePos = new Vec2(ws * 0.5f - 14f, ws * 0.5f - 26f);
+                m.Decor.Add(new SquadDecor { Kind = "gate", Pos = gatePos, Scale = 1.15f, YawDeg = 45f });
+                m.Decor.Add(new SquadDecor { Kind = "gate", Pos = Mirror(m, gatePos), Scale = 1.15f, YawDeg = 225f });
             }
         }
 
@@ -766,7 +778,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
             if (startWithoutPlayerMain)
             {
-                // 4 coletores iniciais em terreno aberto (fora do footprint 4x4 da futura Cidadela e sem sobrepor recursos)
+                // 4 coletores iniciais em terreno aberto (fora do footprint 4x4 da futura Cidadela e sem sobrepor recursos).
+                // Sem auto-coleta antes de existir um dropoff (ExpMain) para evitar que travem com carga cheia longe da base.
                 var starterCollectors = new[]
                 {
                     SquadCatalog.ExpWorker,
@@ -776,11 +789,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 };
                 for (int i = 0; i < starterCollectors.Length; i++)
                 {
-                    var w = sim.SpawnUnit(starterCollectors[i], SquadFaction.Expedition, basePos + new Vec2(6f, -2f + i * 2f));
-                    if (w == null) continue;
-                    var rType = i == 2 ? PlanetResourceType.OrganicMatter : (i == 3 ? PlanetResourceType.Metals : PlanetResourceType.Minerals);
-                    var node = sim.NearestResource(w.Pos, rType, 45f) ?? sim.NearestResource(w.Pos, PlanetResourceType.Minerals, 50f);
-                    if (node != null) sim.IssueOrder(w, SquadOrder.Gather(node.Id));
+                    sim.SpawnUnit(starterCollectors[i], SquadFaction.Expedition, basePos + new Vec2(6f, -2f + i * 2f));
                 }
             }
             else

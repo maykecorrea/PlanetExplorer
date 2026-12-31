@@ -376,8 +376,14 @@ namespace PlanetDiscover.Tests.EditMode
                 SquadBiomeHazardKind.MagmaPulse,
                 SquadBiomeHazardKind.IonicTide,
                 SquadBiomeHazardKind.SporeStorm,
-                SquadBiomeHazardKind.AetherFissure
+                SquadBiomeHazardKind.AetherFissure,
+                SquadBiomeHazardKind.CryoStorm
             };
+
+            var talassa = SquadPlanetTheaterCatalog.GetForPlanetId("cosmos_planet_18");
+            Assert.IsNotNull(talassa);
+            Assert.AreEqual(SquadBiomeHazardKind.CryoStorm, talassa.HazardKind,
+                "cosmos_planet_18 (Talassa Gelada) deve usar SquadBiomeHazardKind.CryoStorm.");
 
             foreach (var kind in kinds)
             {
@@ -409,6 +415,11 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.Greater(unit.StunTimer, 0f, $"{kind}: deve aplicar atordoamento");
                 if (kind == SquadBiomeHazardKind.SporeStorm)
                     Assert.Less(unit.Mana, mpBefore, $"{kind}: deve drenar mana");
+                if (kind == SquadBiomeHazardKind.CryoStorm)
+                {
+                    Assert.Greater(unit.SlowTimer, 0f, $"{kind}: deve aplicar lentidao");
+                    Assert.Greater(unit.SlowFactor, 0f, $"{kind}: deve definir fator de lentidao");
+                }
             }
 
             // BuildMatchReport()

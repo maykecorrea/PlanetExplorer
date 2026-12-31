@@ -39,11 +39,35 @@ namespace PlanetDiscover.Core.SquadBattle
     /// <summary>Rotas estilo LoL ligando a Base ANU à Base Arconde.</summary>
     public enum SquadLaneId { All = 0, Top = 1, Mid = 2, Bot = 3 }
     /// <summary>Módulos estruturais evoluíveis (Nv.1→Nv.5) de cada base na Conquista Planetária.</summary>
-    public enum SquadStructureBranch { None = 0, Citadel = 1, Tower = 2, GroundBarracks = 3, MonsterDen = 4, ShipHangar = 5, MineRefinery = 6, GeneralAltar = 7 }
+    public enum SquadStructureBranch
+    {
+        None = 0,
+        Citadel = 1,
+        Tower = 2,
+        GroundBarracks = 3,
+        MonsterDen = 4,
+        ShipHangar = 5,
+        MineRefinery = 6,
+        GeneralAltar = 7,
+        Forge = 8,
+        SupplyPylon = 9,
+        Sanctum = 10
+    }
     /// <summary>Tipos de ataque e armadura ao estilo Warcraft 3 (tabela em <see cref="SquadCombatRules"/>).</summary>
     public enum SquadAttackType { Normal, Pierce, Siege, Magic, Chaos, Hero, Spell }
     public enum SquadArmorType { Light, Medium, Heavy, Fortified, Hero, Unarmored, Divine }
-    public enum SquadUpgradeEffect { MeleeDamage, RangedDamage, UnitArmor, WorkerCarry, CasterPower }
+    public enum SquadUpgradeEffect
+    {
+        MeleeDamage = 0,
+        RangedDamage = 1,
+        UnitArmor = 2,
+        WorkerCarry = 3,
+        CasterPower = 4,
+        AirShipDamage = 5,
+        MonsterDamage = 6,
+        SiegeDamage = 7,
+        ShieldCapacity = 8
+    }
     public enum SquadAbilityKind
     {
         Damage, AreaDamage, Heal, Rally, Stun,
@@ -80,6 +104,7 @@ namespace PlanetDiscover.Core.SquadBattle
         Cloaked = 1 << 10,
         MagicImmune = 1 << 11,
         Suicide = 1 << 12,
+        /// <summary>Tag tática reservada para transporte aéreo (atualmente usada em rótulos/filtros de UI; embarque e desembarque ainda não estão implementados na simulação).</summary>
         AirTransport = 1 << 13,
         Hover = 1 << 14,
     }
@@ -111,6 +136,8 @@ namespace PlanetDiscover.Core.SquadBattle
         public int Supply = 1;
         public int CostMinerals;
         public int CostMetals;
+        /// <summary>Custo em biomassa orgânica (padrão 0; unidades mecânicas, naves e estruturas permanecem em 0).</summary>
+        public int CostOrganic;
         public float TrainSeconds = 15f;
         public string RequiresBuilding;
         public int RequiredStructureLevel = 1;
@@ -120,6 +147,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public string IconKey;
         public string PortraitPath;
         public string SourceClassOrSpeciesId;
+        /// <summary>Metadado que identifica Classes Únicas (<c>anu_uniq_*</c>) no catálogo da Conquista Planetária; distinto das 22 classes base e sem limite automático de treinamento na simulação.</summary>
         public bool IsUniqueHeroClass;
         public bool IsFlying;
         public float FlightAltitude;
@@ -186,6 +214,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsMain;
         public bool IsDropoff;
         public bool RevivesHeroes;
+        /// <summary>Indica se a estrutura gera ondas automáticas de rota (respeitado por <see cref="SquadLaneWaveSystem"/>; deve permanecer false em Santuários, Forjas, Pilares de Suprimento e Altares).</summary>
         public bool SpawnsAutoWaves;
         public bool CanAttackAir = true;
         public SquadAltitudeLayer TargetLayers = SquadAltitudeLayer.None;
@@ -198,6 +227,10 @@ namespace PlanetDiscover.Core.SquadBattle
         public float AttackSplashRadius;
         public SquadAttackType AttackType = SquadAttackType.Pierce;
         public float SightRange = 11f;
+        /// <summary>Indica se a estrutura revela unidades furtivas (<see cref="SquadUnitTags.Cloaked"/>) dentro de <see cref="DetectionRadius"/> (padrão false).</summary>
+        public bool IsDetector;
+        /// <summary>Raio de detecção de unidades furtivas quando <see cref="IsDetector"/> é verdadeiro (padrão 0f).</summary>
+        public float DetectionRadius;
         public string ModelPath;
         public string FallbackModelPath;
         public float ModelHeight = 6f;
@@ -261,7 +294,9 @@ namespace PlanetDiscover.Core.SquadBattle
         public float Range;
         public float Radius;
         public int Power;
+        /// <summary>Campo legado mantido por compatibilidade; prefira <see cref="DurationSeconds"/> em novos catálogos e leia via <see cref="GetDurationSeconds"/>.</summary>
         public float Duration;
+        /// <summary>Duração oficial da habilidade em segundos. Novos chamadores devem preencher este campo (e ler via <see cref="GetDurationSeconds"/>).</summary>
         public float DurationSeconds;
         public float EffectValue;
         public int RequiredHeroLevel = 1;
@@ -277,6 +312,8 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsAura;
         public SquadUnitTags BonusVsTags = SquadUnitTags.None;
         public SquadSuicideEffectFlags SuicideEffects = SquadSuicideEffectFlags.None;
+        /// <summary>Retorna <see cref="DurationSeconds"/> quando maior que zero; caso contrário recua para o campo legado <see cref="Duration"/>.</summary>
+        public float GetDurationSeconds() => DurationSeconds > 0f ? DurationSeconds : Duration;
         public bool NeedsTarget =>
             Kind == SquadAbilityKind.Damage || Kind == SquadAbilityKind.Stun
             || Kind == SquadAbilityKind.Slow || Kind == SquadAbilityKind.ArmorShred

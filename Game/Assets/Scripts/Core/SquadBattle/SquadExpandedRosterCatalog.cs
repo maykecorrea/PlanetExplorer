@@ -14,7 +14,11 @@ namespace PlanetDiscover.Core.SquadBattle
     /// - 8 tropas Lote D de combate vertical em 3 camadas (Ground -> Air -> Cosmic) + distribuicao vertical de naves/voadores/sm_*
     /// - Enriquecimento sistematico de Tags SC2, bonus vs tags, Detector, Cloaked, SpellResistanceFactor e prioridades de Autocast
     ///   para todo o elenco existente (coletores, 22 classes Arcanas, 13 unicas, monstros, naves e 6 generais Arconde).
-    /// Todos os caminhos ModelPath/FallbackModelPath foram verificados em disco dentro de Game/Assets/Resources/.
+    /// 12 caminhos primarios ModelPath aguardam drop-in externo (todos respaldados por FallbackModelPath existente em disco):
+    ///   Models/SquadBattle/Units/{anu_det_probe,anu_inf_stealth} e
+    ///   Models/ArchonBase/Units/{arc_inf_acolyte,arc_inf_marksman,arc_inf_stalker,arc_inf_warlock,arc_inf_bombardier,
+    ///     arc_inf_templar,archon_aa_orbital_flak,archon_cosmic_wraith_fighter,archon_cosmic_harpoon_corvette,archon_air_siphon_frigate}.
+    /// Todos os demais caminhos ModelPath e todos os FallbackModelPath foram verificados em disco em Game/Assets/Resources/.
     /// </summary>
     public static class SquadExpandedRosterCatalog
     {
@@ -196,19 +200,19 @@ namespace PlanetDiscover.Core.SquadBattle
                 DescriptionPt = "T1 Arconde - Infantaria fanatica de enxame. Sacrifica vida com Frenesi para acelerar ataques.",
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Melee, Branch = SquadTroopBranch.GroundClass, Hotkey = "A",
                 MaxHp = 280, MaxMana = 60, HpRegen = 0.6f, ManaRegen = 2.0f, Armor = 1, ArmorType = SquadArmorType.Light,
-                Damage = 13, DamageSpread = 2, AttackType = SquadAttackType.Normal, AttackRange = 1.6f, AttackCooldown = 1.05f,
-                MoveSpeed = 5.0f, SightRange = 11f, Radius = 0.52f, Supply = 1, CostMinerals = 65, CostMetals = 0, TrainSeconds = 11f,
+                Damage = 11, DamageSpread = 2, AttackType = SquadAttackType.Normal, AttackRange = 1.6f, AttackCooldown = 1.15f,
+                MoveSpeed = 5.0f, SightRange = 11f, Radius = 0.52f, Supply = 1, CostMinerals = 85, CostMetals = 0, CostOrganic = 15, TrainSeconds = 13f,
                 RequiredStructureLevel = 1,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_acolyte",
                 FallbackModelPath = "Models/KharDun/khardun_scout_weak",
                 ModelHeight = 1.75f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_inf_acolyte",
                 PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_inf_acolyte", Level = 1, XpValue = 20, BountyMinerals = 8,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.LightTag,
-                BonusDamageAmount = 4, BonusVsTags = SquadUnitTags.LightTag,
+                BonusDamageAmount = 3, BonusVsTags = SquadUnitTags.LightTag,
                 PreferredTargetTags = SquadUnitTags.LightTag | SquadUnitTags.Biological,
                 UnitAbilities = new[]
                 {
-                    MakeAb("arc_aco_frenzy", "Frenesi Carmesim", SquadAbilityKind.Stimpack, 0, 12f, 0f, mana: 0, duration: 6f, effectValue: 0.40f, hpThreshold: 0.55f, priority: 3),
+                    MakeAb("arc_aco_frenzy", "Frenesi Carmesim", SquadAbilityKind.Stimpack, 0, 12f, 0f, mana: 0, duration: 6f, effectValue: 0.32f, hpThreshold: 0.55f, priority: 3),
                     MakeAb("arc_aco_rend", "Lamina Sanguinea", SquadAbilityKind.PoisonDoT, 18, 9f, 2.5f, mana: 15, duration: 5f, effectValue: 8f, priority: 1)
                 }
             });
@@ -220,7 +224,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Ranged, Branch = SquadTroopBranch.GroundClass, Hotkey = "D",
                 MaxHp = 330, MaxMana = 90, HpRegen = 0.6f, ManaRegen = 2.6f, Armor = 1, ArmorType = SquadArmorType.Medium,
                 Damage = 23, DamageSpread = 4, AttackType = SquadAttackType.Pierce, AttackRange = 10.5f, AttackCooldown = 1.45f,
-                MoveSpeed = 4.5f, SightRange = 13f, Radius = 0.55f, Supply = 2, CostMinerals = 135, CostMetals = 40, TrainSeconds = 18f,
+                MoveSpeed = 4.5f, SightRange = 13f, Radius = 0.55f, Supply = 2, CostMinerals = 135, CostMetals = 40, CostOrganic = 25, TrainSeconds = 18f,
                 RequiredStructureLevel = 2,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_marksman",
                 FallbackModelPath = "Models/Characters/Classes/Class_16_AtiradorFotons",
@@ -243,7 +247,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Elite, Branch = SquadTroopBranch.GroundClass, Hotkey = "E",
                 MaxHp = 430, MaxMana = 130, HpRegen = 0.8f, ManaRegen = 3.2f, Armor = 2, ArmorType = SquadArmorType.Light,
                 Damage = 31, DamageSpread = 5, AttackType = SquadAttackType.Pierce, AttackRange = 1.8f, AttackCooldown = 1.0f,
-                MoveSpeed = 5.4f, SightRange = 12f, Radius = 0.56f, Supply = 3, CostMinerals = 190, CostMetals = 85, TrainSeconds = 24f,
+                MoveSpeed = 5.4f, SightRange = 12f, Radius = 0.56f, Supply = 3, CostMinerals = 190, CostMetals = 85, CostOrganic = 40, TrainSeconds = 24f,
                 RequiredStructureLevel = 3, StartsCloaked = true,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_stalker",
                 FallbackModelPath = "Models/Characters/Classes/Class_12_Saqueador",
@@ -266,7 +270,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Caster, Branch = SquadTroopBranch.GroundClass, Hotkey = "W",
                 MaxHp = 330, MaxMana = 220, HpRegen = 0.6f, ManaRegen = 4.0f, Armor = 1, ArmorType = SquadArmorType.Unarmored,
                 Damage = 13, DamageSpread = 2, AttackType = SquadAttackType.Magic, AttackRange = 7.5f, AttackCooldown = 1.6f,
-                MoveSpeed = 4.3f, SightRange = 12f, Radius = 0.55f, Supply = 2, CostMinerals = 140, CostMetals = 65, TrainSeconds = 21f,
+                MoveSpeed = 4.3f, SightRange = 12f, Radius = 0.55f, Supply = 2, CostMinerals = 140, CostMetals = 65, CostOrganic = 30, TrainSeconds = 21f,
                 RequiredStructureLevel = 2, HealPower = 26, HealCooldown = 2.6f, HealManaCost = 9,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_warlock",
                 FallbackModelPath = "Models/Characters/Classes/Class_17_TecelaNeon",
@@ -311,7 +315,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Elite, Branch = SquadTroopBranch.GroundClass, Hotkey = "V",
                 MaxHp = 780, MaxMana = 210, HpRegen = 1.0f, ManaRegen = 3.8f, Armor = 5, ArmorType = SquadArmorType.Heavy,
                 Damage = 38, DamageSpread = 5, AttackType = SquadAttackType.Magic, AttackRange = 3.2f, AttackCooldown = 1.25f,
-                MoveSpeed = 4.6f, SightRange = 12.5f, Radius = 0.65f, Supply = 4, CostMinerals = 260, CostMetals = 135, TrainSeconds = 30f,
+                MoveSpeed = 4.6f, SightRange = 12.5f, Radius = 0.65f, Supply = 4, CostMinerals = 260, CostMetals = 135, CostOrganic = 55, TrainSeconds = 30f,
                 RequiredStructureLevel = 4, SpellResistanceFactor = 0.85f,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_templar",
                 FallbackModelPath = "Models/Characters/Classes/Class_09_Psionico",
@@ -334,7 +338,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Melee, Branch = SquadTroopBranch.Monster, Hotkey = "Z",
                 MaxHp = 190, MaxMana = 0, HpRegen = 0.8f, Armor = 0, ArmorType = SquadArmorType.Light,
                 Damage = 18, DamageSpread = 4, AttackType = SquadAttackType.Siege, AttackRange = 1.5f, AttackCooldown = 1.2f,
-                MoveSpeed = 5.6f, SightRange = 11f, Radius = 0.55f, Supply = 1, CostMinerals = 75, CostMetals = 25, TrainSeconds = 10f,
+                MoveSpeed = 5.6f, SightRange = 11f, Radius = 0.55f, Supply = 1, CostMinerals = 75, CostMetals = 25, CostOrganic = 20, TrainSeconds = 10f,
                 RequiredStructureLevel = 2, CanTargetAir = false, CanTargetGround = true,
                 ModelPath = "Models/PlanetaryMonsters/pm_helio_semente_carnivora",
                 ModelHeight = 1.45f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_helio_semente_carnivora",
@@ -357,7 +361,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Caster, Branch = SquadTroopBranch.Monster, Hotkey = "Y",
                 MaxHp = 310, MaxMana = 180, HpRegen = 0.8f, ManaRegen = 3.5f, Armor = 1, ArmorType = SquadArmorType.Light,
                 Damage = 14, DamageSpread = 2, AttackType = SquadAttackType.Magic, AttackRange = 8.0f, AttackCooldown = 1.55f,
-                MoveSpeed = 5.3f, SightRange = 15f, Radius = 0.65f, Supply = 2, CostMinerals = 120, CostMetals = 55, TrainSeconds = 17f,
+                MoveSpeed = 5.3f, SightRange = 15f, Radius = 0.65f, Supply = 2, CostMinerals = 120, CostMetals = 55, CostOrganic = 25, TrainSeconds = 17f,
                 RequiredStructureLevel = 2, IsFlying = true, FlightAltitude = 5.0f, IsDetector = true, DetectionRadius = 15f,
                 ModelPath = "Models/KharDun/monster_olho_cosmico",
                 ModelHeight = 1.9f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_det_eye",
@@ -373,16 +377,16 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(new SquadUnitDef
             {
                 Id = "arc_aa_webber", NamePt = "Aracno Tecedor Anti-Ar",
-                DescriptionPt = "T3 Arconde - Predador que prende aeronaves na teia (Ensnare), derrubando-as para combate terrestre.",
+                DescriptionPt = "T2 Arconde - Predador que prende aeronaves na teia (Ensnare), derrubando-as para combate terrestre.",
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Ranged, Branch = SquadTroopBranch.Monster, Hotkey = "N",
-                MaxHp = 520, MaxMana = 140, HpRegen = 0.9f, ManaRegen = 3.0f, Armor = 3, ArmorType = SquadArmorType.Medium,
-                Damage = 26, DamageSpread = 4, AttackType = SquadAttackType.Pierce, AttackRange = 9.0f, AttackCooldown = 1.4f,
-                MoveSpeed = 4.6f, SightRange = 13f, Radius = 0.72f, Supply = 2, CostMinerals = 155, CostMetals = 65, TrainSeconds = 20f,
-                RequiredStructureLevel = 3, CanTargetAir = true, CanTargetGround = true,
+                MaxHp = 460, MaxMana = 130, HpRegen = 0.8f, ManaRegen = 3.0f, Armor = 2, ArmorType = SquadArmorType.Medium,
+                Damage = 24, DamageSpread = 4, AttackType = SquadAttackType.Pierce, AttackRange = 9.0f, AttackCooldown = 1.4f,
+                MoveSpeed = 4.6f, SightRange = 13f, Radius = 0.72f, Supply = 2, CostMinerals = 135, CostMetals = 45, CostOrganic = 20, TrainSeconds = 19f,
+                RequiredStructureLevel = 2, CanTargetAir = true, CanTargetGround = true,
                 ModelPath = "Models/PlanetaryMonsters/pm_aracno_osseo",
                 ModelHeight = 1.9f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_aracno_osseo",
                 PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_aracno_osseo",
-                SourceClassOrSpeciesId = "pm_aracno_osseo", Level = 3, XpValue = 55, BountyMinerals = 24,
+                SourceClassOrSpeciesId = "pm_aracno_osseo", Level = 2, XpValue = 45, BountyMinerals = 20,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.ArmoredTag,
                 BonusDamageAmount = 12, BonusVsTags = SquadUnitTags.LightTag,
                 UnitAbilities = new[]
@@ -399,7 +403,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Melee, Branch = SquadTroopBranch.Monster, Hotkey = "G",
                 MaxHp = 180, MaxMana = 0, HpRegen = 0.8f, Armor = 0, ArmorType = SquadArmorType.Light,
                 Damage = 24, DamageSpread = 4, AttackType = SquadAttackType.Pierce, AttackRange = 1.6f, AttackCooldown = 1.1f,
-                MoveSpeed = 6.9f, SightRange = 13f, Radius = 0.56f, Supply = 1, CostMinerals = 85, CostMetals = 40, TrainSeconds = 11f,
+                MoveSpeed = 6.9f, SightRange = 13f, Radius = 0.56f, Supply = 1, CostMinerals = 85, CostMetals = 40, CostOrganic = 25, TrainSeconds = 11f,
                 RequiredStructureLevel = 3, IsFlying = true, FlightAltitude = 5.4f, CanTargetAir = true, CanTargetGround = false,
                 ModelPath = "Models/PlanetaryMonsters/pm_esfinge_mariposa",
                 ModelHeight = 1.6f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_esfinge_mariposa",
@@ -423,7 +427,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 1520, MaxMana = 160, HpRegen = 1.5f, ManaRegen = 3.2f, Armor = 6, ArmorType = SquadArmorType.Heavy,
                 Damage = 52, DamageSpread = 6, AttackType = SquadAttackType.Chaos, AttackRange = 2.4f, AttackCooldown = 1.35f,
                 SplashRadius = 2.2f, MoveSpeed = 4.6f, SightRange = 13f, Radius = 0.95f, Supply = 5,
-                CostMinerals = 320, CostMetals = 165, TrainSeconds = 34f, RequiredStructureLevel = 4, SpellResistanceFactor = 0.80f,
+                CostMinerals = 320, CostMetals = 165, CostOrganic = 75, TrainSeconds = 34f, RequiredStructureLevel = 4, SpellResistanceFactor = 0.80f,
                 ModelPath = "Models/StrategicMiniBosses/mb_cerbero_ossario",
                 ModelHeight = 2.95f, IconKey = "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cerbero_ossario",
                 PortraitPath = "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cerbero_ossario",
@@ -502,7 +506,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Damage = 9, DamageSpread = 2, AttackType = SquadAttackType.Magic, AttackRange = 7.5f, AttackCooldown = 1.6f,
                 MoveSpeed = 5.8f, SightRange = 15.5f, Radius = 0.52f, Supply = 1, CostMinerals = 95, CostMetals = 40, TrainSeconds = 15f,
                 RequiredStructureLevel = 2, IsFlying = true, FlightAltitude = 4.6f, IsDetector = true, DetectionRadius = 15f, StartsCloaked = true,
-                ModelPath = "Models/ArchonBase/Units/anu_det_probe",
+                ModelPath = "Models/SquadBattle/Units/anu_det_probe",
                 FallbackModelPath = "Models/Props/collector_concept_02_hover_drone",
                 ModelHeight = 1.3f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_det_probe",
                 PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_det_probe", Level = 2, XpValue = 32, BountyMinerals = 14,
@@ -564,9 +568,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Expedition, Role = SquadUnitRole.Elite, Branch = SquadTroopBranch.GroundClass, Hotkey = "F",
                 MaxHp = 450, MaxMana = 140, HpRegen = 0.9f, ManaRegen = 3.2f, Armor = 2, ArmorType = SquadArmorType.Light,
                 Damage = 32, DamageSpread = 4, AttackType = SquadAttackType.Pierce, AttackRange = 1.9f, AttackCooldown = 1.05f,
-                MoveSpeed = 5.4f, SightRange = 12.5f, Radius = 0.56f, Supply = 3, CostMinerals = 195, CostMetals = 85, TrainSeconds = 24f,
+                MoveSpeed = 5.4f, SightRange = 12.5f, Radius = 0.56f, Supply = 3, CostMinerals = 195, CostMetals = 85, CostOrganic = 40, TrainSeconds = 24f,
                 RequiredStructureLevel = 3, StartsCloaked = true,
-                ModelPath = "Models/ArchonBase/Units/anu_inf_stealth",
+                ModelPath = "Models/SquadBattle/Units/anu_inf_stealth",
                 FallbackModelPath = "Models/Characters/Classes/Class_18_EspectroFase",
                 ModelHeight = 1.88f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_inf_stealth",
                 PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_inf_stealth", Level = 3, XpValue = 62, BountyMinerals = 26,
@@ -609,7 +613,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Expedition, Role = SquadUnitRole.Caster, Branch = SquadTroopBranch.Monster, Hotkey = "U",
                 MaxHp = 540, MaxMana = 220, HpRegen = 1.0f, ManaRegen = 4.0f, Armor = 2, ArmorType = SquadArmorType.Light,
                 Damage = 22, DamageSpread = 4, AttackType = SquadAttackType.Magic, AttackRange = 8.5f, AttackCooldown = 1.5f,
-                MoveSpeed = 4.4f, SightRange = 13f, Radius = 0.72f, Supply = 3, CostMinerals = 175, CostMetals = 85, TrainSeconds = 22f,
+                MoveSpeed = 4.4f, SightRange = 13f, Radius = 0.72f, Supply = 3, CostMinerals = 175, CostMetals = 85, CostOrganic = 40, TrainSeconds = 22f,
                 RequiredStructureLevel = 3,
                 ModelPath = "Models/PlanetaryMonsters/pm_polipo_acustico",
                 ModelHeight = 2.0f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_polipo_acustico",
@@ -631,7 +635,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 1580, MaxMana = 150, HpRegen = 1.5f, ManaRegen = 3.0f, Armor = 6, ArmorType = SquadArmorType.Heavy,
                 Damage = 50, DamageSpread = 6, AttackType = SquadAttackType.Chaos, AttackRange = 2.3f, AttackCooldown = 1.35f,
                 SplashRadius = 2.0f, MoveSpeed = 4.6f, SightRange = 13f, Radius = 0.95f, Supply = 5,
-                CostMinerals = 315, CostMetals = 160, TrainSeconds = 34f, RequiredStructureLevel = 4, SpellResistanceFactor = 0.80f,
+                CostMinerals = 315, CostMetals = 160, CostOrganic = 75, TrainSeconds = 34f, RequiredStructureLevel = 4, SpellResistanceFactor = 0.80f,
                 ModelPath = "Models/StrategicMiniBosses/mb_cao_basalto_magma",
                 ModelHeight = 2.85f, IconKey = "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cao_basalto_magma",
                 PortraitPath = "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cao_basalto_magma",
@@ -872,6 +876,17 @@ namespace PlanetDiscover.Core.SquadBattle
             Set(SquadCatalog.VoidElite, SquadUnitTags.Biological | SquadUnitTags.ArmoredTag | SquadUnitTags.Psionic, 8, SquadUnitTags.ArmoredTag, spellRes: 0.90f);
         }
 
+        private static void SyncAbilityDuration(SquadAbilityDef ab)
+        {
+            if (ab == null) return;
+            if (ab.Duration > 0f && ab.DurationSeconds <= 0f)
+                ab.DurationSeconds = ab.Duration;
+            else if (ab.DurationSeconds > 0f && ab.Duration <= 0f)
+                ab.Duration = ab.DurationSeconds;
+            else if (ab.Duration > 0f && Math.Abs(ab.DurationSeconds - ab.Duration) > 0.0001f)
+                ab.DurationSeconds = ab.Duration;
+        }
+
         private static void EnrichAbilities(SquadUnitDef u, int aoeMinEnemies = 2, bool keepFirstAoeAtOne = false)
         {
             if (u?.UnitAbilities == null) return;
@@ -880,8 +895,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 var ab = u.UnitAbilities[i];
                 if (ab == null) continue;
                 ab.AutocastEnabled = true;
-                if (ab.Duration > 0f && ab.DurationSeconds <= 0f)
-                    ab.DurationSeconds = ab.Duration;
+                SyncAbilityDuration(ab);
 
                 switch (ab.Kind)
                 {
@@ -1267,7 +1281,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     var ab = g.HeroDef.Abilities[a];
                     if (ab == null) continue;
                     ab.AutocastEnabled = true;
-                    if (ab.Duration > 0f && ab.DurationSeconds <= 0f) ab.DurationSeconds = ab.Duration;
+                    SyncAbilityDuration(ab);
                     if (ab.Kind == SquadAbilityKind.AreaDamage)
                         ab.AutocastMinEnemies = ab.IsUltimate ? 3 : 2;
                     else if (ab.Kind == SquadAbilityKind.Heal)
@@ -1398,7 +1412,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 CanTargetGround = false, CanTargetAir = true,
                 TargetLayers = SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/Characters/Classes/Class_07_LancadorOrbital",
-                FallbackModelPath = "Models/Characters/Classes/Class_07_LancadorOrbital",
+                FallbackModelPath = "Models/Characters/Classes/Class_16_AtiradorFotons",
                 ModelHeight = 1.95f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_aa_orbital_flak",
                 PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_aa_orbital_flak", Level = 3, XpValue = 68, BountyMinerals = 28,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag,
@@ -1450,7 +1464,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 CanTargetGround = true, CanTargetAir = true,
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/Ships/ship_interceptor_upg",
-                FallbackModelPath = "Models/Ships/ship_interceptor_upg",
+                FallbackModelPath = "Models/Ships/Armada/ship_anu_solar_interceptor",
                 ModelHeight = 2.2f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_cosmic_seraph_fighter",
                 PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_cosmic_seraph_fighter", Level = 3, XpValue = 85, BountyMinerals = 38,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag,
@@ -1502,7 +1516,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 CanTargetGround = true, CanTargetAir = true, IsDetector = true, DetectionRadius = 15f,
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/Ships/Armada/ship_anu_astrolabe_frigate",
-                FallbackModelPath = "Models/Ships/Armada/ship_anu_astrolabe_frigate",
+                FallbackModelPath = "Models/Ships/ship_artillery_upg",
                 ModelHeight = 2.8f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_cosmic_grav_corvette",
                 PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_cosmic_grav_corvette", Level = 3, XpValue = 95, BountyMinerals = 44,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag | SquadUnitTags.Detector,
@@ -1552,7 +1566,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 CanTargetGround = false, CanTargetAir = true,
                 TargetLayers = SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/Ships/ship_interceptor_t1",
-                FallbackModelPath = "Models/Ships/ship_interceptor_t1",
+                FallbackModelPath = "Models/Ships/ship_bomber_t1",
                 ModelHeight = 1.4f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_air_kamikaze_dart",
                 PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_air_kamikaze_dart", Level = 2, XpValue = 36, BountyMinerals = 16,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.LightTag | SquadUnitTags.Suicide,
@@ -1565,7 +1579,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
             });
 
-            // 8. archon_air_siphon_frigate (Air, 6.2m, Ground|Air, Heal 120 centrado no alvo + ManaBurn + Slow)
+            // 8. archon_air_siphon_frigate (Air, 6.2m, Ground|Air, Heal 100 centrado no alvo + ManaBurn + Slow)
             Add(new SquadUnitDef
             {
                 Id = "archon_air_siphon_frigate", NamePt = "Fragata Sifao Arconde",
@@ -1573,11 +1587,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Void, Role = SquadUnitRole.Caster, Branch = SquadTroopBranch.AirShip, Hotkey = "F",
                 MaxHp = 610, MaxMana = 220, HpRegen = 1.1f, ManaRegen = 3.8f, Armor = 4, ArmorType = SquadArmorType.Light,
                 Damage = 22, DamageSpread = 4, AttackType = SquadAttackType.Magic, AttackRange = 9.5f, AttackCooldown = 1.5f,
-                MoveSpeed = 5.6f, SightRange = 13.5f, Radius = 1.0f, Supply = 3, CostMinerals = 195, CostMetals = 100, TrainSeconds = 22f,
+                MoveSpeed = 5.6f, SightRange = 13.5f, Radius = 1.0f, Supply = 3, CostMinerals = 210, CostMetals = 105, TrainSeconds = 24f,
                 RequiredStructureLevel = 2, IsFlying = true, AltitudeLayer = SquadAltitudeLayer.Air, FlightAltitude = 6.2f,
                 CanTargetGround = true, CanTargetAir = true,
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air,
-                HealPower = 36, HealCooldown = 2.8f, HealManaCost = 10,
+                HealPower = 28, HealCooldown = 2.8f, HealManaCost = 10,
                 ModelPath = "Models/ArchonBase/Units/archon_air_siphon_frigate",
                 FallbackModelPath = "Models/Ships/Enemies/enemy_space_heavy",
                 ModelHeight = 2.35f, IconKey = "Textures/UI/PlanetaryConquest/Units/archon_air_siphon_frigate",
@@ -1585,9 +1599,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.Psionic | SquadUnitTags.LightTag,
                 UnitAbilities = new[]
                 {
-                    MakeAb("arc_sph_heal", "Sifao Restaurador", SquadAbilityKind.Heal, 120, 8.5f, 9.0f, radius: 6.0f, mana: 28, hpThreshold: 0.68f, manaReserve: 12f, priority: 3),
-                    MakeAb("arc_sph_burn", "Dreno de Mana", SquadAbilityKind.ManaBurn, 75, 9f, 9.5f, mana: 22, effectValue: 75f, priority: 3, targetTags: SquadUnitTags.Psionic),
-                    MakeAb("arc_sph_slow", "Campo Entropico", SquadAbilityKind.Slow, 24, 10f, 9.5f, mana: 20, duration: 4.0f, effectValue: 0.35f, priority: 2)
+                    MakeAb("arc_sph_heal", "Sifao Restaurador", SquadAbilityKind.Heal, 100, 10.0f, 9.0f, radius: 6.0f, mana: 32, hpThreshold: 0.68f, manaReserve: 12f, priority: 3),
+                    MakeAb("arc_sph_burn", "Dreno de Mana", SquadAbilityKind.ManaBurn, 60, 10.5f, 9.5f, mana: 26, effectValue: 60f, priority: 3, targetTags: SquadUnitTags.Psionic),
+                    MakeAb("arc_sph_slow", "Campo Entropico", SquadAbilityKind.Slow, 20, 11.0f, 9.5f, mana: 24, duration: 3.5f, effectValue: 0.30f, priority: 2)
                 }
             });
         }
@@ -1701,7 +1715,6 @@ namespace PlanetDiscover.Core.SquadBattle
 
             // Alianca ANU
             AppendTrains(SquadCatalog.ExpBarracks, "anu_inf_stealth", "anu_aa_orbital_flak");
-            AppendTrains(SquadCatalog.ExpSanctum, "anu_det_probe");
             AppendTrains(SquadConquestCatalog.ExpMonsterDen, "anu_aa_harpy", "anu_sw_spark", "anu_mon_purge", "anu_mon_mb_basalto");
             AppendTrains(SquadConquestCatalog.ExpShipHangar, "anu_det_probe", "anu_ship_carrier", "anu_air_kamikaze_dart", "anu_cosmic_seraph_fighter", "anu_cosmic_grav_corvette");
 

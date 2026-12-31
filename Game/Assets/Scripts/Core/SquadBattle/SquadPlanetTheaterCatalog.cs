@@ -24,7 +24,8 @@ namespace PlanetDiscover.Core.SquadBattle
         MagmaPulse = 1,
         IonicTide = 2,
         SporeStorm = 3,
-        AetherFissure = 4
+        AetherFissure = 4,
+        CryoStorm = 5
     }
 
     /// <summary>Cor RGB normalizada (0..1) em C# puro, sem depender de UnityEngine.</summary>
@@ -83,6 +84,11 @@ namespace PlanetDiscover.Core.SquadBattle
         public string[] RelayNamesPt = { "Relé Tático Alfa", "Relé Tático Beta" };
         public string DescriptionPt = "";
         public string DescriptionEn = "";
+        /// <summary>
+        /// Indica se este teatro aceita partidas RTS de Conquista Planetária.
+        /// Falso apenas para santuários secretos somente-leitura (ex.: <c>planet_secret_aether</c>).
+        /// </summary>
+        public bool SupportsRts = true;
 
         public bool IsEndgame => DangerLevel >= 4 && Rarity == PlanetRarity.Legendary;
 
@@ -110,7 +116,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
     /// <summary>
     /// Catálogo oficial dos teatros de guerra RTS para todos os 10 planetas conquistáveis de <see cref="StarGalaxySystem"/>
-    /// (excluindo <c>planet_khardun</c>), os 15 mundos Cosmos Extra e fallback automático por bioma/perigo/raridade.
+    /// (excluindo <c>planet_khardun</c>), os 15 mundos Cosmos Extra, metadados somente-leitura do santuário secreto
+    /// (<c>planet_secret_aether</c>, <c>SupportsRts = false</c>) e fallback automático por bioma/perigo/raridade.
     /// </summary>
     public static class SquadPlanetTheaterCatalog
     {
@@ -619,6 +626,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Biome = PlanetBiome.Arid,
                 DangerLevel = 4,
                 Rarity = PlanetRarity.Legendary,
+                // Santuário do Eclipse (Cidadela sob eclipse perpétuo): fissuras de éter/vazio refletem o rito astral da fortaleza, mantendo Arid != SporeStorm.
                 HazardKind = SquadBiomeHazardKind.AetherFissure,
                 HazardIntervalSeconds = 17f,
                 HazardRadius = 9.8f,
@@ -670,6 +678,11 @@ namespace PlanetDiscover.Core.SquadBattle
             });
         }
 
+        /// <summary>
+        /// Registra <c>planet_secret_aether</c> apenas como metadados somente-leitura de preview/santuário
+        /// (paleta, lore, relés e chefe de referência). Não torna o planeta conquistável:
+        /// <see cref="IsConquerablePlanetId"/> e <see cref="SecretPlanetSceneSpec.SupportsPlanetaryConquestRts"/> permanecem <c>false</c>.
+        /// </summary>
         private static void RegisterSecretTheater()
         {
             Register(new SquadPlanetTheaterSpec
@@ -701,8 +714,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 ArchonAiMultiplier = 1.48f,
                 DefendingGeneralIds = new[] { "gen_archon_malakor_avatar", "gen_archon_zephyra" },
                 RelayNamesPt = new[] { "Relé Etéreo Leste", "Relé Etéreo Oeste" },
-                DescriptionPt = "Santuário oculto além do Mapa Cósmico com prismas ancestrais e tempestades de éter.",
-                DescriptionEn = "Hidden sanctuary beyond the Cosmic Map with ancient prisms and aether storms."
+                DescriptionPt = "Santuário oculto além do Mapa Cósmico com prismas ancestrais e tempestades de éter (apenas preview/santuário; fora da Conquista RTS).",
+                DescriptionEn = "Hidden sanctuary beyond the Cosmic Map with ancient prisms and aether storms (read-only preview/sanctuary; excluded from RTS Conquest).",
+                SupportsRts = false
             });
         }
 
@@ -795,23 +809,23 @@ namespace PlanetDiscover.Core.SquadBattle
                     820, 460, 175, 1.46f),
 
                 ("cosmos_planet_18", "Tálassa Gelada", PlanetBiome.Oceanic, 3, PlanetRarity.Rare,
-                    SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide,
+                    SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.CryoStorm,
                     new[] { "creep_nevoa_boia", "creep_eclipse_estalagmite", "creep_nevoa_vela", "creep_nevoa_quilha" },
                     "creep_cosmo_leviata", new[] { "gen_archon_nyxara", "gen_archon_zephyra" },
                     new[] { "Relé do Glaciar Boreal", "Relé da Plataforma Tálassa" },
-                    Pal(0.14f,0.29f,0.38f, 0.24f,0.46f,0.56f, 0.16f,0.30f,0.42f, 0.86f,0.96f,1.00f, 0.30f,0.40f,0.48f, 0.44f,0.94f,1.00f),
-                    "Mares glaciais quebrados por icebergs condutores que amplificam Marés Iônicas ao redor de um Leviatã Cósmico.",
-                    "Glacial seas fractured by conductive icebergs that amplify Ionic Tides around a Cosmic Leviathan.",
+                    Pal(0.34f,0.56f,0.72f, 0.64f,0.82f,0.94f, 0.44f,0.66f,0.82f, 0.92f,0.98f,1.00f, 0.28f,0.40f,0.54f, 0.50f,0.96f,1.00f),
+                    "Mares congelados e plataformas de gelo varridas por Tempestades Criogênicas que retardam tropas ao redor de um Leviatã Cósmico.",
+                    "Frozen seas and ice shelves swept by Cryo Storms that chill and slow troops around a Cosmic Leviathan.",
                     715, 360, 160, 1.25f),
 
                 ("cosmos_planet_19", "Forja de Éter", PlanetBiome.Volcanic, 3, PlanetRarity.Rare,
-                    SquadTheaterLayoutKind.CaldeiraVulcanica, SquadBiomeHazardKind.AetherFissure,
+                    SquadTheaterLayoutKind.CaldeiraVulcanica, SquadBiomeHazardKind.MagmaPulse,
                     new[] { "creep_ferrum_tardigrado", "creep_khardun_juggernaut", "creep_nozero_sentinela", "creep_goblin" },
                     "creep_dragao_3cab", new[] { "gen_archon_kralox", "gen_archon_vorath" },
                     new[] { "Relé do Cadinho Sul", "Relé da Turbina Etérea" },
                     Pal(0.22f,0.16f,0.22f, 0.40f,0.22f,0.18f, 0.19f,0.13f,0.24f, 1.00f,0.80f,0.54f, 0.26f,0.22f,0.28f, 0.28f,0.88f,1.00f),
-                    "Terraço secreto de fundição estelar onde lava fervente encontra condutores de éter guardados por um Dragão Tricéfalo.",
-                    "Secret star-smelting terrace where molten iron collides with aether conduits guarded by a three-headed dragon.",
+                    "Terraço secreto de fundição estelar onde Pulsos de Magma irrompem entre condutores de éter guardados por um Dragão Tricéfalo.",
+                    "Secret star-smelting terrace where Magma Pulses erupt among aether conduits guarded by a three-headed dragon.",
                     735, 420, 135, 1.28f),
 
                 ("cosmos_planet_20", "Santuário de Jade", PlanetBiome.Temperate, 2, PlanetRarity.Rare,
@@ -835,13 +849,13 @@ namespace PlanetDiscover.Core.SquadBattle
                     670, 365, 120, 1.10f),
 
                 ("cosmos_planet_22", "Aurelia Nova", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,
-                    SquadTheaterLayoutKind.LabirintoPrismas, SquadBiomeHazardKind.IonicTide,
+                    SquadTheaterLayoutKind.LabirintoPrismas, SquadBiomeHazardKind.AetherFissure,
                     new[] { "creep_nozero_anemona", "creep_nozero_sentinela", "creep_nozero_orbe", "creep_sm_bird" },
                     "creep_sm_sakura_drake", new[] { "gen_archon_zephyra", "gen_archon_morthael" },
                     new[] { "Relé do Coro Aurélio", "Relé da Agulha Solar" },
                     Pal(0.24f,0.22f,0.34f, 0.38f,0.30f,0.44f, 0.22f,0.19f,0.32f, 1.00f,0.92f,0.74f, 0.36f,0.32f,0.42f, 1.00f,0.78f,0.36f),
-                    "Cidadela de quartzo dourado banhada por tempestades iônicas orbitais e sobrevoada pelo Draco de Pétalas Estelares.",
-                    "Golden quartz citadel bathed in orbital ionic storms and patrolled by the Starlight Petal Drake.",
+                    "Cidadela de quartzo dourado rasgada por Fissuras de Éter orbitais e sobrevoada pelo Draco de Pétalas Estelares.",
+                    "Golden quartz citadel riven by orbital Aether Fissures and patrolled by the Starlight Petal Drake.",
                     725, 375, 145, 1.27f),
 
                 ("cosmos_planet_23", "Bastião de Quartzo", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,

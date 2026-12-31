@@ -12,6 +12,8 @@ namespace PlanetDiscover.Core.SquadBattle
         public const int MaxSelection = 24;
         public readonly List<int> Selected = new List<int>();
         private readonly List<int>[] _groups = new List<int>[10];
+        private readonly List<int> _ownedScratch = new List<int>();
+        private readonly List<int> _prevScratch = new List<int>();
         public readonly SquadFaction Owner;
         public int Version { get; private set; }
 
@@ -25,49 +27,190 @@ namespace PlanetDiscover.Core.SquadBattle
         private static int Clamp(int i) => Math.Max(0, Math.Min(9, i));
         private void Changed() => Version++;
 
+        private void SnapshotSelected()
+        {
+            _prevScratch.Clear();
+            _prevScratch.AddRange(Selected);
+        }
+
+        private bool SelectedDiffersFromSnapshot()
+        {
+            if (_prevScratch.Count != Selected.Count) return true;
+            for (int i = 0; i < Selected.Count; i++)
+            {
+                if (_prevScratch[i] != Selected[i]) return true;
+            }
+            return false;
+        }
+
+        private void SortSelected(SquadBattleSim sim)
+        {
+            if (Selected.Count <= 1) return;
+            Selected.Sort((a, b) => CompareEntities(sim.GetAlive(a), sim.GetAlive(b)));
+        }
+
+        private static int CompareEntities(SquadEntity a, SquadEntity b)
+        {
+            if (ReferenceEquals(a, b)) return 0;
+            if (a == null) return 1;
+            if (b == null) return -1;
+            int cmp = SortKey(a).CompareTo(SortKey(b));
+            if (cmp != 0) return cmp;
+            cmp = string.CompareOrdinal(a.DefId ?? "", b.DefId ?? "");
+            if (cmp != 0) return cmp;
+            return a.Id.CompareTo(b.Id);
+        }
+
+        private bool IsValidGroupMember(SquadBattleSim sim, int id)
+        {
+            if (id == 0) return false;
+            if (sim == null) return true;
+            var e = sim.Get(id);
+            return e != null && e.Faction == Owner && !e.IsResource && (e.Alive || e.IsHero);
+        }
+
+        private void RemoveInvalidFromSelected(SquadBattleSim sim)
+        {
+            Selected.RemoveAll(id =>
+            {
+                var e = sim.GetAlive(id);
+                return e == null || e.Faction != Owner || e.IsResource;
+            });
+        }
+
+        private void GetOwnedSelectionKinds(SquadBattleSim sim, out bool hasUnits, out bool hasBuildings)
+        {
+            hasUnits = false;
+            hasBuildings = false;
+            for (int i = 0; i < Selected.Count; i++)
+            {
+                var e = sim.GetAlive(Selected[i]);
+                if (e == null || e.Faction != Owner || e.IsResource) continue;
+                if (e.IsUnitLike) hasUnits = true;
+                else if (e.IsBuilding) hasBuildings = true;
+                if (hasUnits && hasBuildings) return;
+            }
+        }
+
         public void Clear() { if (Selected.Count > 0) { Selected.Clear(); Changed(); } }
 
-        public void SetSingle(int id) { Selected.Clear(); if (id != 0) Selected.Add(id); Changed(); }
+        public void SetSingle(int id)
+        {
+            if (id == 0)
+            {
+                Clear();
+                return;
+            }
+            if (Selected.Count == 1 && Selected[0] == id) return;
+            Selected.Clear();
+            Selected.Add(id);
+            Changed();
+        }
 
         public void Toggle(SquadBattleSim sim, int id)
         {
-            var e = sim.GetAlive(id);
-            if (e == null) return;
+            if (sim == null) return;
             if (Selected.Contains(id)) { Selected.Remove(id); Changed(); return; }
-            // Só soma unidades próprias numa seleção de unidades próprias
-            if (e.Faction != Owner || Selected.Count >= MaxSelection) { SetSingle(id); return; }
-            if (Selected.Count > 0) { var first = sim.GetAlive(Selected[0]); if (first != null && first.Faction != Owner) Selected.Clear(); }
-            Selected.Add(id); Changed();
+            var e = sim.GetAlive(id);
+            if (e == null || !sim.IsVisibleTo(Owner, e)) return;
+            if (e.Faction != Owner || e.IsResource)
+            {
+                if (!HasOwnedSelection(sim)) SetSingle(id);
+                return;
+            }
+            if (!e.IsUnitLike && !e.IsBuilding) return;
+
+            SnapshotSelected();
+            RemoveInvalidFromSelected(sim);
+            GetOwnedSelectionKinds(sim, out bool hasOwnUnits, out bool hasOwnBuildings);
+            if (e.IsUnitLike)
+            {
+                if (hasOwnBuildings) Selected.RemoveAll(sid => { var se = sim.GetAlive(sid); return se != null && se.IsBuilding; });
+            }
+            else if (hasOwnUnits)
+            {
+                // Nao mistura construcoes numa selecao de unidades proprias (prioridade igual a ApplyBox).
+                Selected.Clear();
+                Selected.AddRange(_prevScratch);
+                return;
+            }
+
+            if (Selected.Count >= MaxSelection)
+            {
+                Selected.Clear();
+                Selected.AddRange(_prevScratch);
+                return;
+            }
+            if (!Selected.Contains(id)) Selected.Add(id);
+            SortSelected(sim);
+            if (SelectedDiffersFromSnapshot()) Changed();
         }
 
         /// <summary>Aplica uma caixa de seleção: prioriza unidades próprias; depois construções próprias; senão um único alvo.</summary>
         public void ApplyBox(SquadBattleSim sim, IList<int> candidates, bool additive)
         {
+            if (sim == null) return;
+            SnapshotSelected();
+
             var ownUnits = new List<SquadEntity>();
             var ownBuildings = new List<SquadEntity>();
             SquadEntity other = null;
-            foreach (var id in candidates)
+            if (candidates != null)
             {
-                var e = sim.GetAlive(id);
-                if (e == null || e.IsResource) continue;
-                if (e.Faction == Owner) { if (e.IsUnitLike) ownUnits.Add(e); else if (e.IsBuilding) ownBuildings.Add(e); }
-                else if (other == null && sim.IsVisibleTo(Owner, e)) other = e;
+                foreach (var id in candidates)
+                {
+                    var e = sim.GetAlive(id);
+                    if (e == null || e.IsResource) continue;
+                    if (e.Faction == Owner)
+                    {
+                        if (e.IsUnitLike) ownUnits.Add(e);
+                        else if (e.IsBuilding) ownBuildings.Add(e);
+                    }
+                    else if (other == null && sim.IsVisibleTo(Owner, e)) other = e;
+                }
             }
+
             var pick = ownUnits.Count > 0 ? ownUnits : ownBuildings.Count > 0 ? ownBuildings : null;
-            if (!additive) Selected.Clear();
-            else if (Selected.Count > 0 && pick != null) { var first = sim.GetAlive(Selected[0]); if (first == null || first.Faction != Owner) Selected.Clear(); }
+            if (!additive)
+            {
+                Selected.Clear();
+            }
+            else if (pick != null)
+            {
+                RemoveInvalidFromSelected(sim);
+                GetOwnedSelectionKinds(sim, out bool hasOwnUnits, out bool hasOwnBuildings);
+                if (ownUnits.Count > 0)
+                {
+                    if (hasOwnBuildings) Selected.RemoveAll(sid => { var se = sim.GetAlive(sid); return se != null && se.IsBuilding; });
+                }
+                else if (hasOwnUnits)
+                {
+                    pick = null;
+                }
+            }
+
             if (pick != null)
             {
                 // Campeões primeiro (como no WC3), depois por papel
-                pick.Sort((a, b) => SortKey(a).CompareTo(SortKey(b)));
-                foreach (var e in pick) { if (Selected.Count >= MaxSelection) break; if (!Selected.Contains(e.Id)) Selected.Add(e.Id); }
+                pick.Sort(CompareEntities);
+                foreach (var e in pick)
+                {
+                    if (Selected.Count >= MaxSelection) break;
+                    if (!Selected.Contains(e.Id)) Selected.Add(e.Id);
+                }
+                SortSelected(sim);
             }
-            else if (other != null && !additive) Selected.Add(other.Id);
-            Changed();
+            else if (other != null && !additive)
+            {
+                Selected.Add(other.Id);
+            }
+
+            if (SelectedDiffersFromSnapshot()) Changed();
         }
 
         public static int SortKey(SquadEntity e)
         {
+            if (e == null) return int.MaxValue;
             if (e.IsHero) return 0;
             if (e.IsBuilding) return 1000;
             if (e.Unit == null) return 900;
@@ -92,45 +235,117 @@ namespace PlanetDiscover.Core.SquadBattle
         public static string SubgroupKeyOf(SquadEntity e)
         {
             if (e == null) return "";
-            if (e.IsHero) return "hero";
-            if (e.IsBuilding) return "b:" + e.DefId;
+            if (e.IsHero) return "hero:" + (e.DefId ?? "");
+            if (e.IsBuilding) return "b:" + (e.DefId ?? "");
             bool isDetector = e.Unit != null && (e.Unit.IsDetector || (e.Tags & SquadUnitTags.Detector) != 0);
-            bool isCloaked = e.IsCurrentlyCloaked;
-            return e.DefId + "|" + e.EffectiveAltitudeLayer + (isDetector ? "|D" : "") + (isCloaked ? "|C" : "");
+            return (e.DefId ?? "") + "|" + e.EffectiveAltitudeLayer + (isDetector ? "|D" : "");
         }
 
         /// <summary>Duplo clique / Ctrl+clique: todos os visíveis (na tela) do mesmo tipo.</summary>
         public void SelectSameType(SquadBattleSim sim, int id, IList<int> onScreen, bool additive)
         {
+            if (sim == null) return;
             var e = sim.GetAlive(id);
-            if (e == null) return;
-            if (e.Faction != Owner) { SetSingle(id); return; }
-            if (!additive) Selected.Clear();
-            foreach (var cid in onScreen)
+            if (e == null || !sim.IsVisibleTo(Owner, e)) return;
+            if (e.Faction != Owner || e.IsResource)
             {
-                var c = sim.GetAlive(cid);
-                if (c == null || c.Faction != Owner || c.DefId != e.DefId) continue;
-                if (Selected.Count >= MaxSelection) break;
-                if (!Selected.Contains(cid)) Selected.Add(cid);
+                if (!additive || !HasOwnedSelection(sim)) SetSingle(id);
+                return;
             }
-            if (!Selected.Contains(id) && Selected.Count < MaxSelection) Selected.Insert(0, id);
+            if (!e.IsUnitLike && !e.IsBuilding) return;
+
+            SnapshotSelected();
+            if (!additive)
+            {
+                Selected.Clear();
+            }
+            else
+            {
+                RemoveInvalidFromSelected(sim);
+                GetOwnedSelectionKinds(sim, out bool hasOwnUnits, out bool hasOwnBuildings);
+                if (e.IsUnitLike)
+                {
+                    if (hasOwnBuildings) Selected.RemoveAll(sid => { var se = sim.GetAlive(sid); return se != null && se.IsBuilding; });
+                }
+                else if (hasOwnUnits)
+                {
+                    Selected.Clear();
+                    Selected.AddRange(_prevScratch);
+                    return;
+                }
+            }
+
+            if (!Selected.Contains(id) && Selected.Count < MaxSelection) Selected.Add(id);
+
+            if (onScreen != null && Selected.Count < MaxSelection)
+            {
+                var matches = new List<SquadEntity>();
+                for (int i = 0; i < onScreen.Count; i++)
+                {
+                    int cid = onScreen[i];
+                    if (cid == id || Selected.Contains(cid)) continue;
+                    var c = sim.GetAlive(cid);
+                    if (c == null || c.Faction != Owner || c.IsResource || c.Kind != e.Kind || c.DefId != e.DefId) continue;
+                    if (!matches.Contains(c)) matches.Add(c);
+                }
+                matches.Sort(CompareEntities);
+                for (int i = 0; i < matches.Count && Selected.Count < MaxSelection; i++)
+                {
+                    int cid = matches[i].Id;
+                    if (!Selected.Contains(cid)) Selected.Add(cid);
+                }
+            }
+
+            SortSelected(sim);
+            if (SelectedDiffersFromSnapshot()) Changed();
+        }
+
+        /// <summary>Grava o grupo de controle (passe <paramref name="sim"/> para filtrar posse/estado e evitar IDs inimigos ou mortos).</summary>
+        public void AssignGroup(int index, SquadBattleSim sim = null)
+        {
+            var g = _groups[Clamp(index)];
+            g.Clear();
+            // Quando sim == null (chamadores legados sem contexto), OwnedOnly so pode descartar id == 0; RecallGroup/Prune sempre filtram posse com sim.
+            var owned = OwnedOnly(Selected, sim);
+            for (int i = 0; i < owned.Count && g.Count < MaxSelection; i++)
+            {
+                int id = owned[i];
+                if (!g.Contains(id)) g.Add(id);
+            }
             Changed();
         }
 
-        public void AssignGroup(int index, SquadBattleSim sim = null) { var g = _groups[Clamp(index)]; g.Clear(); g.AddRange(OwnedOnly(Selected, sim)); Changed(); }
-        public void AddToGroup(int index, SquadBattleSim sim = null) { var g = _groups[Clamp(index)]; foreach (var id in OwnedOnly(Selected, sim)) if (!g.Contains(id)) g.Add(id); Changed(); }
+        /// <summary>Adiciona a selecao atual ao grupo de controle, respeitando o limite <see cref="MaxSelection"/>.</summary>
+        public void AddToGroup(int index, SquadBattleSim sim = null)
+        {
+            var g = _groups[Clamp(index)];
+            bool modified = false;
+            if (sim != null)
+            {
+                int removed = g.RemoveAll(id => !IsValidGroupMember(sim, id));
+                if (removed > 0) modified = true;
+            }
+            if (g.Count > MaxSelection)
+            {
+                g.RemoveRange(MaxSelection, g.Count - MaxSelection);
+                modified = true;
+            }
+            var owned = OwnedOnly(Selected, sim);
+            for (int i = 0; i < owned.Count && g.Count < MaxSelection; i++)
+            {
+                int id = owned[i];
+                if (!g.Contains(id)) { g.Add(id); modified = true; }
+            }
+            if (modified) Changed();
+        }
 
-        private readonly List<int> _ownedScratch = new List<int>();
         private List<int> OwnedOnly(List<int> ids, SquadBattleSim sim)
         {
             _ownedScratch.Clear();
-            foreach (var id in ids)
+            for (int i = 0; i < ids.Count; i++)
             {
-                if (sim != null)
-                {
-                    var e = sim.Get(id);
-                    if (e == null || e.Faction != Owner) continue;
-                }
+                int id = ids[i];
+                if (!IsValidGroupMember(sim, id)) continue;
                 _ownedScratch.Add(id);
             }
             return _ownedScratch;
@@ -138,49 +353,69 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public bool RecallGroup(SquadBattleSim sim, int index)
         {
+            if (sim == null) return false;
             var g = _groups[Clamp(index)];
-            g.RemoveAll(id =>
-            {
-                var e = sim.Get(id);
-                return e == null || e.Faction != Owner || (!e.Alive && !e.IsHero);
-            });
+            g.RemoveAll(id => !IsValidGroupMember(sim, id));
+            if (g.Count > MaxSelection) g.RemoveRange(MaxSelection, g.Count - MaxSelection);
             if (g.Count == 0) return false;
+
+            SnapshotSelected();
             Selected.Clear();
-            foreach (var id in g) { var e = sim.Get(id); if (e != null && e.Alive && e.Faction == Owner) Selected.Add(id); }
-            Changed();
+            for (int i = 0; i < g.Count && Selected.Count < MaxSelection; i++)
+            {
+                int id = g[i];
+                var e = sim.GetAlive(id);
+                if (e != null && e.Faction == Owner && !e.IsResource && !Selected.Contains(id)) Selected.Add(id);
+            }
+            SortSelected(sim);
+            if (SelectedDiffersFromSnapshot()) Changed();
             return Selected.Count > 0;
         }
 
-        /// <summary>Remove mortos/esgotados (campeões mortos saem da seleção mas permanecem nos grupos para quando reviverem).</summary>
+        /// <summary>Remove mortos/esgotados e inimigos ocultos na névoa (campeões mortos saem da seleção mas permanecem nos grupos para quando reviverem).</summary>
         public void Prune(SquadBattleSim sim)
         {
+            if (sim == null) return;
             int before = Selected.Count;
-            Selected.RemoveAll(id => sim.GetAlive(id) == null);
-            if (Selected.Count > 0)
+            Selected.RemoveAll(id =>
             {
-                var first = sim.GetAlive(Selected[0]);
-                if (first != null && first.Faction != Owner && !sim.IsVisibleTo(Owner, first)) Selected.Clear();
+                var e = sim.GetAlive(id);
+                return e == null || (e.Faction != Owner && !sim.IsVisibleTo(Owner, e));
+            });
+            for (int i = 0; i < 10; i++)
+            {
+                var g = _groups[i];
+                g.RemoveAll(id => !IsValidGroupMember(sim, id));
+                if (g.Count > MaxSelection) g.RemoveRange(MaxSelection, g.Count - MaxSelection);
             }
-            for (int i = 0; i < 10; i++) _groups[i].RemoveAll(id => { var e = sim.Get(id); return e == null || e.Faction != Owner || (!e.Alive && !e.IsHero); });
             if (before != Selected.Count) Changed();
         }
 
         public bool HasOwnedSelection(SquadBattleSim sim)
         {
-            foreach (var id in Selected) { var e = sim.GetAlive(id); if (e != null && e.Faction == Owner) return true; }
+            if (sim == null) return false;
+            foreach (var id in Selected) { var e = sim.GetAlive(id); if (e != null && e.Faction == Owner && !e.IsResource) return true; }
             return false;
         }
 
-        /// <summary>Entidade ativa do cartão de comando (Tab alterna subgrupos considerando altitude, detector e camuflagem).</summary>
+        /// <summary>Entidade ativa do cartão de comando (Tab alterna subgrupos considerando herói, altitude e detector).</summary>
         public SquadEntity Primary(SquadBattleSim sim, int subgroupIndex = 0)
         {
-            var keys = SubgroupKeys(sim);
-            if (keys.Count == 0) return null;
-            string key = keys[((subgroupIndex % keys.Count) + keys.Count) % keys.Count];
-            foreach (var id in Selected)
+            if (sim == null) return null;
+            var ents = new List<SquadEntity>();
+            foreach (var id in Selected) { var e = sim.GetAlive(id); if (e != null) ents.Add(e); }
+            if (ents.Count == 0) return null;
+            ents.Sort(CompareEntities);
+            var keys = new List<string>();
+            for (int i = 0; i < ents.Count; i++)
             {
-                var e = sim.GetAlive(id);
-                if (e != null && (SubgroupKeyOf(e) == key || e.RoleKey == key)) return e;
+                string k = SubgroupKeyOf(ents[i]);
+                if (!keys.Contains(k)) keys.Add(k);
+            }
+            string key = keys[((subgroupIndex % keys.Count) + keys.Count) % keys.Count];
+            for (int i = 0; i < ents.Count; i++)
+            {
+                if (SubgroupKeyOf(ents[i]) == key) return ents[i];
             }
             return null;
         }
@@ -188,9 +423,10 @@ namespace PlanetDiscover.Core.SquadBattle
         public List<string> SubgroupKeys(SquadBattleSim sim)
         {
             var list = new List<string>();
+            if (sim == null) return list;
             var ents = new List<SquadEntity>();
             foreach (var id in Selected) { var e = sim.GetAlive(id); if (e != null) ents.Add(e); }
-            ents.Sort((a, b) => SortKey(a).CompareTo(SortKey(b)));
+            ents.Sort(CompareEntities);
             foreach (var e in ents)
             {
                 string key = SubgroupKeyOf(e);
@@ -202,11 +438,15 @@ namespace PlanetDiscover.Core.SquadBattle
         public List<int> IdsWithRole(SquadBattleSim sim, string roleKey)
         {
             var list = new List<int>();
+            if (sim == null || string.IsNullOrEmpty(roleKey)) return list;
+            var ents = new List<SquadEntity>();
             foreach (var id in Selected)
             {
                 var e = sim.GetAlive(id);
-                if (e != null && e.Faction == Owner && (SubgroupKeyOf(e) == roleKey || e.RoleKey == roleKey)) list.Add(id);
+                if (e != null && e.Faction == Owner && !e.IsResource && (SubgroupKeyOf(e) == roleKey || e.RoleKey == roleKey)) ents.Add(e);
             }
+            ents.Sort(CompareEntities);
+            for (int i = 0; i < ents.Count; i++) list.Add(ents[i].Id);
             return list;
         }
     }
@@ -216,26 +456,40 @@ namespace PlanetDiscover.Core.SquadBattle
     {
         public static SquadOrderType Issue(SquadBattleSim sim, IList<int> selected, SquadFaction owner, Vec2 point, int clickedId, bool queue)
         {
+            if (sim == null || selected == null) return SquadOrderType.None;
             var clicked = sim.GetAlive(clickedId);
             if (clicked != null && !clicked.IsResource && clicked.Faction != owner && !sim.IsVisibleTo(owner, clicked)) clicked = null;
             var own = new List<int>();
-            foreach (var id in selected) { var e = sim.GetAlive(id); if (e != null && e.Faction == owner) own.Add(id); }
+            foreach (var id in selected)
+            {
+                var e = sim.GetAlive(id);
+                if (e != null && e.Faction == owner && !own.Contains(id)) own.Add(id);
+            }
             if (own.Count == 0) return SquadOrderType.None;
 
-            SquadOrderType result = SquadOrderType.Move;
+            bool isEnemy = clicked != null && !clicked.IsResource && SquadBattleSim.AreEnemies(owner, clicked.Faction);
+            bool isAllyFollowTarget = clicked != null && !clicked.IsResource && clicked.IsUnitLike && !SquadBattleSim.AreEnemies(owner, clicked.Faction);
+
+            SquadOrderType result = SquadOrderType.None;
+            int buildingsRallied = 0;
             var movers = new List<int>();
             foreach (var id in own)
             {
                 var e = sim.Get(id);
+                if (e == null) continue;
                 if (e.IsBuilding)
                 {
-                    sim.SetRally(e, clicked != null ? clicked.Pos : point, clicked?.Id ?? 0);
+                    sim.SetRally(e, clicked != null ? clicked.Pos : point, clicked != null ? clicked.Id : 0);
+                    buildingsRallied++;
                     continue;
                 }
                 if (clicked != null && clicked.IsResource && e.IsWorker) { sim.IssueOrder(e, SquadOrder.Gather(clicked.Id), queue); result = SquadOrderType.Gather; continue; }
-                if (clicked != null && clicked.IsBuilding && clicked.Faction == owner && e.IsWorker && e.Carry > 0 && clicked.Building.IsDropoff) { sim.IssueOrder(e, SquadOrder.Return(), queue); result = SquadOrderType.ReturnCargo; continue; }
-                if (clicked != null && clicked.IsBuilding && clicked.Faction == owner && e.IsWorker && (!clicked.Building.IsDropoff || e.Carry == 0) && clicked.Building != null && (clicked.UnderConstruction || clicked.Hp < clicked.MaxHp - 0.01f)) { sim.IssueOrder(e, SquadOrder.Repair(clicked.Id), queue); result = SquadOrderType.Repair; continue; }
-                if (clicked != null && !clicked.IsResource && SquadBattleSim.AreEnemies(owner, clicked.Faction))
+                if (clicked != null && clicked.IsBuilding && clicked.Building != null && clicked.Faction == owner && e.IsWorker)
+                {
+                    if (e.Carry > 0 && clicked.Building.IsDropoff) { sim.IssueOrder(e, SquadOrder.Return(), queue); result = SquadOrderType.ReturnCargo; continue; }
+                    if ((!clicked.Building.IsDropoff || e.Carry == 0) && (clicked.UnderConstruction || clicked.Hp < clicked.MaxHp - 0.01f)) { sim.IssueOrder(e, SquadOrder.Repair(clicked.Id), queue); result = SquadOrderType.Repair; continue; }
+                }
+                if (isEnemy)
                 {
                     if (sim.CanHitDomain(e, clicked))
                     {
@@ -243,18 +497,27 @@ namespace PlanetDiscover.Core.SquadBattle
                         result = SquadOrderType.Attack;
                         continue;
                     }
-                    // Nao emite Attack contra alvo em camada inacessivel (ex.: Cosmic para tropa terrestre)
+                    // Nao emite Attack contra alvo em camada inacessivel (ex.: Cosmic para tropa terrestre); preserva TargetId para perseguicao.
                     movers.Add(id);
                     continue;
                 }
+                // Nao emite ordem de seguir a si mesmo ao clicar com o botao direito na propria unidade.
+                if (isAllyFollowTarget && id == clicked.Id) continue;
                 movers.Add(id);
             }
             if (movers.Count > 0)
             {
-                Vec2 moveTarget = (clicked != null && !clicked.IsResource && SquadBattleSim.AreEnemies(owner, clicked.Faction))
-                    ? clicked.Pos
-                    : point;
-                sim.IssueGroupOrder(movers, SquadOrder.Move(moveTarget), queue);
+                // SquadOrderType permanece estavel (sem valor Follow em SquadEntity.cs); emite Move mantendo TargetId para seguir aliado ou perseguir alvo movel na simulacao.
+                SquadOrder moveOrder = isEnemy || isAllyFollowTarget
+                    ? new SquadOrder { Type = SquadOrderType.Move, Point = clicked.Pos, TargetId = clicked.Id }
+                    : SquadOrder.Move(point);
+                sim.IssueGroupOrder(movers, moveOrder, queue);
+                if (result == SquadOrderType.None) result = SquadOrderType.Move;
+            }
+            if (result == SquadOrderType.None && buildingsRallied > 0)
+            {
+                // SquadOrderType nao possui entrada Rally; retorna None para indicar que nenhuma unidade recebeu ordem (apenas rally foi definido).
+                return SquadOrderType.None;
             }
             return result;
         }

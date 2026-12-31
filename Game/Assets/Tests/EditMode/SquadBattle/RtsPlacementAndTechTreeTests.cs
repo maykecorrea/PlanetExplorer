@@ -71,6 +71,17 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(SquadPlacementFailReason.BlockedByEnemyUnit, occEnemy.OverallReason);
             Assert.IsTrue(occEnemy.Tiles.Any(t => t.Reason == SquadPlacementFailReason.BlockedByEnemyUnit));
 
+            // BlockedByNeutralCreep (and enemy overrides neutral on same tile)
+            var neutral = sim.SpawnUnit("creep_sapo", SquadFaction.Neutral, sim.Grid.TileCenter(28, 10));
+            var occNeutral = SquadPlacementRules.Evaluate(sim, SquadFaction.Expedition, SquadCatalog.ExpSupply, neutral.Pos);
+            Assert.AreEqual(SquadPlacementFailReason.BlockedByNeutralCreep, occNeutral.OverallReason);
+            Assert.IsTrue(occNeutral.Tiles.Any(t => t.Tx == 28 && t.Tz == 10 && t.Reason == SquadPlacementFailReason.BlockedByNeutralCreep));
+            Assert.AreEqual("Bloqueado por criatura neutra.", SquadPlacementRules.FailReasonTextPt(SquadPlacementFailReason.BlockedByNeutralCreep));
+
+            var enemyOnNeutral = sim.SpawnUnit(SquadCatalog.VoidMelee, SquadFaction.Void, neutral.Pos);
+            var occOverlap = SquadPlacementRules.Evaluate(sim, SquadFaction.Expedition, SquadCatalog.ExpSupply, enemyOnNeutral.Pos);
+            Assert.AreEqual(SquadPlacementFailReason.BlockedByEnemyUnit, occOverlap.OverallReason);
+
             // MissingRequirement (Forge requires Barracks)
             var missReq = SquadPlacementRules.Evaluate(sim, SquadFaction.Expedition, SquadCatalog.ExpForge, new Vec2(50f, 50f));
             Assert.AreEqual(SquadPlacementFailReason.MissingRequirement, missReq.OverallReason);
@@ -173,12 +184,31 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(refEval.ResourceLinks.Contains(c1.Pos));
             Assert.IsTrue(refEval.ResourceLinks.Contains(m1.Pos));
 
+            // Citadel attack ring is gated by IsPlanetaryConquestMode
             var mainEval = SquadPlacementRules.Evaluate(sim, SquadFaction.Expedition, SquadCatalog.ExpMain, new Vec2(20f, 20f));
             Assert.AreEqual(SquadPlacementRules.MainBaseAuraRadius, mainEval.AuraOrGatherRadius, 1e-3f);
             Assert.AreEqual(2, mainEval.ResourceLinks.Count);
+            Assert.AreEqual(0f, mainEval.AttackRange, 1e-3f);
+            Assert.AreEqual(0f, mainEval.SplashRadius, 1e-3f);
 
+            sim.IsPlanetaryConquestMode = true;
+            var mainConquestEval = SquadPlacementRules.Evaluate(sim, SquadFaction.Expedition, SquadCatalog.ExpMain, new Vec2(20f, 20f));
+            Assert.Greater(mainConquestEval.AttackRange, 0f);
+            Assert.AreEqual(SquadCatalog.Building(SquadCatalog.ExpMain).AttackRange, mainConquestEval.AttackRange, 1e-3f);
+            Assert.AreEqual(SquadPlacementRules.MainBaseAuraRadius, mainConquestEval.AuraOrGatherRadius, 1e-3f);
+            Assert.AreEqual(2, mainConquestEval.ResourceLinks.Count);
+            sim.IsPlanetaryConquestMode = false;
+
+            // Sanctum has 15m heal aura preview without resource links
+            var sanctumEval = SquadPlacementRules.Evaluate(sim, SquadFaction.Expedition, SquadCatalog.ExpSanctum, new Vec2(20f, 20f));
+            Assert.AreEqual(15f, sanctumEval.AuraOrGatherRadius, 1e-3f);
+            Assert.AreEqual(SquadPlacementRules.MainBaseAuraRadius, sanctumEval.AuraOrGatherRadius, 1e-3f);
+            Assert.AreEqual(0, sanctumEval.ResourceLinks.Count);
+            Assert.AreEqual(0f, sanctumEval.AttackRange, 1e-3f);
+
+            // Supply silo no longer previews a dead aura
             var siloEval = SquadPlacementRules.Evaluate(sim, SquadFaction.Expedition, SquadCatalog.ExpSupply, new Vec2(50f, 50f));
-            Assert.Greater(siloEval.AuraOrGatherRadius, 0f);
+            Assert.AreEqual(0f, siloEval.AuraOrGatherRadius, 1e-3f);
         }
 
         [Test]
@@ -302,6 +332,7 @@ namespace PlanetDiscover.Tests
             var p = sim.Player(SquadFaction.Expedition);
             p.Minerals = 3000;
             p.Metals = 1500;
+            p.Organic = 500;
 
             var main = sim.PlaceBuilding(SquadCatalog.ExpMain, SquadFaction.Expedition, new Vec2(20f, 20f), true);
             var rax = sim.PlaceBuilding(SquadCatalog.ExpBarracks, SquadFaction.Expedition, new Vec2(36f, 20f), true);

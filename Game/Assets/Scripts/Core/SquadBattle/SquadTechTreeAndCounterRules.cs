@@ -21,6 +21,9 @@ namespace PlanetDiscover.Core.SquadBattle
         public SquadUnitTags Tags = SquadUnitTags.None;
         public string SummaryPt = "";
         public int UnlockedUnitCount;
+        public int CostMinerals;
+        public int CostMetals;
+        public float ResearchSeconds;
     }
 
     public sealed class SquadGlobalQueueItem
@@ -38,10 +41,15 @@ namespace PlanetDiscover.Core.SquadBattle
     public sealed class SquadEconomySnapshot
     {
         public int ActiveMiners;
+        public int ActiveOrganicMiners;
         public int IdleWorkers;
         public int MineralsPerMin;
         public int MetalsPerMin;
         public int OrganicPerMin;
+        public int OrganicStored;
+        public int OrganicLivingTroopCount;
+        public int OrganicLivingTroopCost;
+        public int OrganicQueuedCost;
         public int TotalArmyUnits;
         public int HeroCount;
         public int SupplyUsed;
@@ -81,19 +89,19 @@ namespace PlanetDiscover.Core.SquadBattle
             switch (atk)
             {
                 case SquadAttackType.Normal:
-                    return "Forte vs Médio (150%) | Fraco vs Fortificado (70%) e Divino (5%)";
+                    return "Forte vs Médio (150%) | 100% vs Leve/Pesado/Herói/Sem Armadura | Fraco vs Fortificado (70%) e Divino (5%) | BonusVsTags aplicado antes da matriz";
                 case SquadAttackType.Pierce:
-                    return "Forte vs Leve (200%) e Sem Armadura (150%) | Fraco vs Fortificado (35%) e Divino (5%)";
+                    return "Forte vs Leve (200%) e Sem Armadura (150%) | Reduzido vs Pesado (90%), Médio (75%), Herói (50%), Fortificado (35%) e Divino (5%) | BonusVsTags antes da matriz";
                 case SquadAttackType.Siege:
-                    return "Forte vs Fortificado (150%) e Sem Armadura (150%) | Fraco vs Médio (50%) e Divino (5%)";
+                    return "Forte vs Fortificado (150%) e Sem Armadura (150%) | 100% vs Leve/Pesado | Fraco vs Médio (50%), Herói (50%) e Divino (5%) | BonusVsTags antes da matriz";
                 case SquadAttackType.Magic:
-                    return "Forte vs Pesado (200%) e Leve (125%) | Fraco vs Fortificado (35%), Divino (5%) e Imune a Magia (0%)";
+                    return "Forte vs Pesado (200%) e Leve (125%) | 100% vs Sem Armadura | Reduzido vs Médio (75%), Herói (50%), Fortificado (35%), Divino (5%) e Imune a Magia (0%) | BonusVsTags antes da matriz";
                 case SquadAttackType.Chaos:
-                    return "Dano total (100%) contra todas as armaduras (inclusive Divino e Fortificado)";
+                    return "Dano total (100%) contra todas as armaduras (inclusive Divino e Fortificado) e ignora Imunidade Mágica | BonusVsTags antes da matriz";
                 case SquadAttackType.Hero:
-                    return "Dano total (100%) contra tropas | 50% vs Fortificado | 5% vs Divino";
+                    return "Dano total (100%) vs Leve/Médio/Pesado/Herói/Sem Armadura | 50% vs Fortificado | 5% vs Divino | BonusVsTags antes da matriz";
                 case SquadAttackType.Spell:
-                    return "Dano de habilidade (100% vs Leve/Médio/Pesado) | 70% vs Herói | 60% vs Fortificado | 5% vs Divino (reduzido por Resist. Mágica)";
+                    return "Dano de habilidade: 100% vs Leve/Médio/Pesado/Sem Armadura | 70% vs Herói | 60% vs Fortificado | 5% vs Divino | 0% vs Imune a Magia (escalado por SpellResistanceFactor e BonusVsTags)";
                 default:
                     return "Dano padrão (100%)";
             }
@@ -104,19 +112,19 @@ namespace PlanetDiscover.Core.SquadBattle
             switch (arm)
             {
                 case SquadArmorType.Light:
-                    return "Vulnerável a Perfurante (200%) e Mágico (125%)";
+                    return "Vulnerável a Perfurante (200%) e Mágico (125%) | 100% dos demais tipos | Afetado por BonusVsTags e SpellResistanceFactor";
                 case SquadArmorType.Medium:
-                    return "Resiste a Cerco (50%), Perfurante (75%) e Mágico (75%) | Fraco vs Normal (150%)";
+                    return "Resiste a Cerco (50%), Perfurante (75%) e Mágico (75%) | Fraco vs Normal (150%) | Afetado por BonusVsTags e SpellResistanceFactor";
                 case SquadArmorType.Heavy:
-                    return "Resiste a Perfurante (90%) | Vulnerável a Mágico (200%)";
+                    return "Resiste a Perfurante (90%) | Vulnerável a Mágico (200%) | 100% dos demais tipos | Afetado por BonusVsTags e SpellResistanceFactor";
                 case SquadArmorType.Fortified:
-                    return "Resiste a Perfurante/Mágico (35%), Spell (60%), Herói (50%) e Normal (70%) | Fraco vs Cerco (150%)";
+                    return "Resiste a Perfurante/Mágico (35%), Herói (50%), Spell (60%) e Normal (70%) | Fraco vs Cerco (150%) | Afetado por BonusVsTags e SpellResistanceFactor";
                 case SquadArmorType.Hero:
-                    return "Resiste a Perfurante, Cerco e Mágico (50%) e Spell (70%)";
+                    return "Resiste a Perfurante, Cerco e Mágico (50%) e Spell (70%) | 100% vs Normal/Herói/Caos | Afetado por BonusVsTags e SpellResistanceFactor";
                 case SquadArmorType.Unarmored:
-                    return "Vulnerável a Perfurante (150%) e Cerco (150%)";
+                    return "Vulnerável a Perfurante (150%) e Cerco (150%) | 100% vs Normal/Mágico/Herói/Spell/Caos | Afetado por BonusVsTags e SpellResistanceFactor";
                 case SquadArmorType.Divine:
-                    return "Armadura Divina: recebe apenas 5% de dano de todos os tipos exceto Caos (100%)";
+                    return "Armadura Divina: recebe apenas 5% de dano de todos os tipos exceto Caos (100%) | BonusVsTags e SpellResistanceFactor ainda se aplicam (Imune a Magia bloqueia Magic/Spell: 0%)";
                 default:
                     return "Proteção padrão";
             }
@@ -129,6 +137,12 @@ namespace PlanetDiscover.Core.SquadBattle
 
             var player = sim.Player(f);
             string[] menu = SquadCatalog.BuildMenuOf(f);
+            int citadelLv = player.GetStructureLevel(SquadStructureBranch.Citadel);
+            string citadelId = SquadCatalog.MainOf(f);
+            string citadelName = SquadCatalog.Building(citadelId)?.NamePt ?? "Cidadela";
+            string towerId = SquadCatalog.TowerOf(f);
+            string hangarId = f == SquadFaction.Void ? SquadConquestCatalog.VoidShipyard : SquadConquestCatalog.ExpShipHangar;
+            string monsterDenId = f == SquadFaction.Void ? SquadConquestCatalog.VoidMonsterPit : SquadConquestCatalog.ExpMonsterDen;
 
             for (int i = 0; i < menu.Length; i++)
             {
@@ -147,9 +161,11 @@ namespace PlanetDiscover.Core.SquadBattle
                     }
                 }
 
-                bool hasBranch = def.StructureBranch != SquadStructureBranch.None;
-                int level = hasBranch ? player.GetStructureLevel(def.StructureBranch) : (completed ? 1 : 0);
-                int maxLevel = hasBranch ? Math.Max(1, def.MaxUpgradeLevel) : 1;
+                var effectiveBranch = ResolveEffectiveBranch(def);
+                bool hasBranch = effectiveBranch != SquadStructureBranch.None;
+                int level = hasBranch ? player.GetStructureLevel(effectiveBranch) : (completed ? 1 : 0);
+                int maxLevel = hasBranch ? Math.Max(SquadStructureUpgradeRules.MaxLevel, def.MaxUpgradeLevel) : Math.Max(1, def.MaxUpgradeLevel);
+                if (!hasBranch) maxLevel = 1;
                 string reqName = string.IsNullOrEmpty(def.RequiresBuilding)
                     ? "Nenhum"
                     : (SquadCatalog.Building(def.RequiresBuilding)?.NamePt ?? def.RequiresBuilding);
@@ -166,11 +182,19 @@ namespace PlanetDiscover.Core.SquadBattle
                         var u = SquadCatalog.Unit(def.Trains[t]);
                         if (u == null) continue;
                         bool hasReqBuilding = sim.HasCompleted(f, u.RequiresBuilding);
-                        var reqBranch = u.Role == SquadUnitRole.Worker ? SquadStructureBranch.MineRefinery : def.StructureBranch;
+                        var reqBranch = ResolveUnitRequirementBranch(u, def, effectiveBranch);
                         int reqLv = SquadStructureUpgradeRules.RequiredBuildingLevelForUnit(u);
                         bool meetsBranchLevel = reqLv <= 1 || reqBranch == SquadStructureBranch.None
                             || SquadStructureUpgradeRules.CanTrainUnitAtLevel(u, player.GetStructureLevel(reqBranch));
-                        if (hasReqBuilding && meetsBranchLevel) unlockedTroops++;
+                        bool matchesBranchBuilding = true;
+                        if (u.Branch == SquadTroopBranch.AirShip && effectiveBranch != SquadStructureBranch.ShipHangar)
+                            matchesBranchBuilding = sim.HasCompleted(f, hangarId);
+                        else if (u.Branch == SquadTroopBranch.Monster && effectiveBranch != SquadStructureBranch.MonsterDen)
+                            matchesBranchBuilding = sim.HasCompleted(f, monsterDenId);
+                        else if (u.Branch == SquadTroopBranch.General && effectiveBranch != SquadStructureBranch.GeneralAltar)
+                            matchesBranchBuilding = sim.HasCompleted(f, SquadCatalog.VoidForge);
+
+                        if (hasReqBuilding && meetsBranchLevel && matchesBranchBuilding) unlockedTroops++;
                         if (u.ResolveAltitudeLayer() == SquadAltitudeLayer.Cosmic) cosmicCount++;
                         if (u.IsDetector || (u.Tags & SquadUnitTags.Detector) != 0) detectorCount++;
                         if (u.UnitAbilities != null)
@@ -186,14 +210,18 @@ namespace PlanetDiscover.Core.SquadBattle
                 var summaryParts = new List<string>();
                 if (def.Trains != null && def.Trains.Length > 0)
                     summaryParts.Add($"{unlockedTroops}/{def.Trains.Length} tropas");
-                if (def.StructureBranch == SquadStructureBranch.Tower)
+                if (def.Researches != null && def.Researches.Length > 0)
+                    summaryParts.Add($"{def.Researches.Length} pesquisas");
+                if (effectiveBranch == SquadStructureBranch.SupplyPylon && def.SupplyProvided > 0)
+                    summaryParts.Add($"+{def.SupplyProvided} supr. base");
+                if (effectiveBranch == SquadStructureBranch.Tower)
                     summaryParts.Add(level >= SquadStructureUpgradeRules.TowerAntiCosmicLevel
                         ? "Anti-Cósmica ATIVA (Nv.4+)"
                         : $"Nv.{SquadStructureUpgradeRules.TowerAntiCosmicLevel} libera Anti-Cósmica");
-                if (def.StructureBranch == SquadStructureBranch.ShipHangar)
-                    summaryParts.Add(level >= 3
-                        ? "Orbital/Cósmica ATIVA (Nv.3+)"
-                        : "Nv.3 libera naves Cósmicas");
+                if (effectiveBranch == SquadStructureBranch.ShipHangar)
+                    summaryParts.Add(level >= SquadStructureUpgradeRules.CosmicShipRequiredStructureLevel
+                        ? $"Orbital/Cósmica ATIVA (Nv.{SquadStructureUpgradeRules.CosmicShipRequiredStructureLevel}+)"
+                        : $"Nv.{SquadStructureUpgradeRules.CosmicShipRequiredStructureLevel} libera naves Cósmicas");
                 if (cosmicCount > 0) summaryParts.Add($"{cosmicCount} Cósm.");
                 if (detectorCount > 0) summaryParts.Add($"{detectorCount} Detector");
                 if (gravPullCount > 0) summaryParts.Add($"{gravPullCount} GravityPull");
@@ -202,7 +230,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     Id = def.Id,
                     NamePt = def.NamePt,
-                    BranchNamePt = hasBranch ? SquadStructureUpgradeRules.BranchNamePt(def.StructureBranch, f) : "Infraestrutura",
+                    BranchNamePt = hasBranch ? SquadStructureUpgradeRules.BranchNamePt(effectiveBranch, f) : "Infraestrutura",
                     IconKey = def.IconKey,
                     RequiresTextPt = reqName,
                     Tier = ResolveBuildingTier(def),
@@ -214,49 +242,91 @@ namespace PlanetDiscover.Core.SquadBattle
                     TargetLayers = def.ResolveDefaultTargetLayers(Math.Max(1, level)),
                     Tags = combinedTags,
                     SummaryPt = string.Join(" | ", summaryParts),
-                    UnlockedUnitCount = unlockedTroops
+                    UnlockedUnitCount = unlockedTroops,
+                    CostMinerals = def.CostMinerals,
+                    CostMetals = def.CostMetals,
+                    ResearchSeconds = def.BuildSeconds
                 });
             }
 
-            // Marcos taticos de camada vertical (Torre Nv.4+ anti-Cosmic e Hangar/Doca Nv.3+ Cosmic)
+            // Marcos taticos de camada vertical e apice T5 (com pre-requisito real de nivel da Cidadela)
             int towerLv = player.GetStructureLevel(SquadStructureBranch.Tower);
-            string towerId = SquadCatalog.TowerOf(f);
+            int towerReqCitadel = Math.Max(1, SquadStructureUpgradeRules.TowerAntiCosmicLevel - 1);
+            bool towerMilestoneDone = towerLv >= SquadStructureUpgradeRules.TowerAntiCosmicLevel;
+            var towerNextSpec = towerMilestoneDone ? null : SquadStructureUpgradeRules.GetUpgradeSpec(player, SquadStructureBranch.Tower);
+            string towerName = SquadCatalog.Building(towerId)?.NamePt ?? "Torre";
+            string towerCostNote = towerNextSpec != null ? $" | Próx. upgrade: {towerNextSpec.CostMinerals}C/{towerNextSpec.CostMetals}M" : "";
             nodes.Add(new SquadTechNodeInfo
             {
                 Id = f == SquadFaction.Void ? "milestone_void_tower_cosmic" : "milestone_anu_tower_cosmic",
-                NamePt = "Defesa Anti-Cósmica (Torre Nv.4+)",
+                NamePt = $"Defesa Anti-Cósmica (Torre Nv.{SquadStructureUpgradeRules.TowerAntiCosmicLevel}+)",
                 BranchNamePt = "Camada Orbital",
                 IconKey = SquadCatalog.Building(towerId)?.IconKey ?? "",
-                RequiresTextPt = $"{SquadCatalog.Building(towerId)?.NamePt ?? "Torre"} Nv.{SquadStructureUpgradeRules.TowerAntiCosmicLevel}",
+                RequiresTextPt = $"{towerName} Nv.{SquadStructureUpgradeRules.TowerAntiCosmicLevel} ({citadelName} Nv.{towerReqCitadel})",
                 Tier = 4,
                 Level = towerLv,
                 MaxLevel = SquadStructureUpgradeRules.MaxLevel,
-                IsUnlocked = sim.HasCompleted(f, towerId),
+                IsUnlocked = sim.HasCompleted(f, towerId) && citadelLv >= towerReqCitadel,
                 IsBuilding = false,
-                IsCompleted = towerLv >= SquadStructureUpgradeRules.TowerAntiCosmicLevel,
+                IsCompleted = towerMilestoneDone,
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 Tags = SquadUnitTags.Structure | SquadUnitTags.Detector,
-                SummaryPt = "Permite que torres atinjam naves Cósmicas em altitude 12–16.5m"
+                SummaryPt = $"Permite que torres atinjam naves Cósmicas em altitude 12-16.5m{towerCostNote}",
+                CostMinerals = towerNextSpec != null ? towerNextSpec.CostMinerals : 0,
+                CostMetals = towerNextSpec != null ? towerNextSpec.CostMetals : 0
             });
 
             int shipLv = player.GetStructureLevel(SquadStructureBranch.ShipHangar);
-            string hangarId = f == SquadFaction.Void ? SquadConquestCatalog.VoidShipyard : SquadConquestCatalog.ExpShipHangar;
+            int hangarReqLv = SquadStructureUpgradeRules.CosmicShipRequiredStructureLevel;
+            int hangarReqCitadel = Math.Max(1, hangarReqLv - 1);
+            bool hangarMilestoneDone = shipLv >= hangarReqLv;
+            var hangarNextSpec = hangarMilestoneDone ? null : SquadStructureUpgradeRules.GetUpgradeSpec(player, SquadStructureBranch.ShipHangar);
+            string hangarName = SquadCatalog.Building(hangarId)?.NamePt ?? "Hangar";
+            string hangarCostNote = hangarNextSpec != null ? $" | Próx. upgrade: {hangarNextSpec.CostMinerals}C/{hangarNextSpec.CostMetals}M" : "";
             nodes.Add(new SquadTechNodeInfo
             {
                 Id = f == SquadFaction.Void ? "milestone_void_hangar_cosmic" : "milestone_anu_hangar_cosmic",
-                NamePt = "Esquadra Orbital / Cósmica (Nv.3+)",
+                NamePt = $"Esquadra Orbital / Cósmica (Nv.{hangarReqLv}+)",
                 BranchNamePt = "Camada Orbital",
                 IconKey = SquadCatalog.Building(hangarId)?.IconKey ?? "",
-                RequiresTextPt = $"{SquadCatalog.Building(hangarId)?.NamePt ?? "Hangar"} Nv.3",
+                RequiresTextPt = $"{hangarName} Nv.{hangarReqLv} ({citadelName} Nv.{hangarReqCitadel})",
                 Tier = 3,
                 Level = shipLv,
                 MaxLevel = SquadStructureUpgradeRules.MaxLevel,
-                IsUnlocked = sim.HasCompleted(f, hangarId),
+                IsUnlocked = sim.HasCompleted(f, hangarId) && citadelLv >= hangarReqCitadel,
                 IsBuilding = false,
-                IsCompleted = shipLv >= 3,
+                IsCompleted = hangarMilestoneDone,
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 Tags = SquadUnitTags.Mechanical,
-                SummaryPt = "Libera caças Cósmicos e corvetas com GravityPull (derrubam unidades Cósmicas para Ar)"
+                SummaryPt = $"Libera caças Cósmicos e corvetas com GravityPull (derrubam unidades Cósmicas para Ar){hangarCostNote}",
+                CostMinerals = hangarNextSpec != null ? hangarNextSpec.CostMinerals : 0,
+                CostMetals = hangarNextSpec != null ? hangarNextSpec.CostMetals : 0
+            });
+
+            int apexReqCitadel = Math.Max(1, SquadStructureUpgradeRules.MaxLevel - 1);
+            bool apexDone = shipLv >= SquadStructureUpgradeRules.MaxLevel;
+            var apexNextSpec = apexDone ? null : SquadStructureUpgradeRules.GetUpgradeSpec(player, SquadStructureBranch.ShipHangar);
+            string apexCostNote = apexNextSpec != null ? $" | Próx. upgrade: {apexNextSpec.CostMinerals}C/{apexNextSpec.CostMetals}M" : "";
+            nodes.Add(new SquadTechNodeInfo
+            {
+                Id = f == SquadFaction.Void ? "milestone_void_apex_t5" : "milestone_anu_apex_t5",
+                NamePt = f == SquadFaction.Void
+                    ? $"Armada Suprema Nv.{SquadStructureUpgradeRules.MaxLevel} (Devorador de Mundos)"
+                    : $"Fortaleza Suprema Nv.{SquadStructureUpgradeRules.MaxLevel} (Arca Planetária)",
+                BranchNamePt = "Ápice Tecnológico",
+                IconKey = SquadCatalog.Building(hangarId)?.IconKey ?? "",
+                RequiresTextPt = $"{hangarName} Nv.{SquadStructureUpgradeRules.MaxLevel} ({citadelName} Nv.{apexReqCitadel})",
+                Tier = 5,
+                Level = shipLv,
+                MaxLevel = SquadStructureUpgradeRules.MaxLevel,
+                IsUnlocked = sim.HasCompleted(f, hangarId) && citadelLv >= apexReqCitadel,
+                IsBuilding = false,
+                IsCompleted = apexDone,
+                TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
+                Tags = SquadUnitTags.Mechanical | SquadUnitTags.Massive,
+                SummaryPt = $"Desbloqueia o ápice naval Tier 5 da facção ({hangarName} Nv.{SquadStructureUpgradeRules.MaxLevel}){apexCostNote}",
+                CostMinerals = apexNextSpec != null ? apexNextSpec.CostMinerals : 0,
+                CostMetals = apexNextSpec != null ? apexNextSpec.CostMetals : 0
             });
 
             var researchBuildingByUpgrade = new Dictionary<string, SquadBuildingDef>(StringComparer.Ordinal);
@@ -289,22 +359,43 @@ namespace PlanetDiscover.Core.SquadBattle
                 bool isCasterTech = up.Effect == SquadUpgradeEffect.CasterPower;
                 string reqBuildingId = reqDef != null ? reqDef.Id : forgeId;
                 string reqBuildingName = reqDef != null ? reqDef.NamePt : forgeName;
+                int reqTier = reqDef != null ? ResolveBuildingTier(reqDef) : 2;
+                int upgradeTier = Math.Max(1, Math.Min(5, reqTier + 1));
                 int lv = player.UpgradeLevel(up.Id);
+                int maxLv = Math.Max(1, up.MaxLevel);
+                bool completedUp = lv >= maxLv;
+                int nextLv = Math.Min(maxLv, lv + 1);
+                int costMin = completedUp ? 0 : up.CostMineralsAt(nextLv);
+                int costMet = completedUp ? 0 : up.CostMetalsAt(nextLv);
+                float researchSec = completedUp ? 0f : up.ResearchSeconds;
+                string costSummary = completedUp
+                    ? "Nível máximo"
+                    : $"Nv.{nextLv}: {costMin}C/{costMet}M ({researchSec:0}s)";
+                string summary = string.IsNullOrEmpty(up.DescriptionPt)
+                    ? costSummary
+                    : $"{up.DescriptionPt} | {costSummary}";
+                var reqBranch = reqDef != null ? ResolveEffectiveBranch(reqDef) : SquadStructureBranch.None;
+                string branchName = reqBranch != SquadStructureBranch.None
+                    ? SquadStructureUpgradeRules.BranchNamePt(reqBranch, f)
+                    : (isCasterTech ? "Santuário Arcano" : "Pesquisa Militar");
 
                 nodes.Add(new SquadTechNodeInfo
                 {
                     Id = up.Id,
                     NamePt = up.NamePt,
-                    BranchNamePt = isCasterTech ? "Santuário Arcano" : "Pesquisa Militar",
+                    BranchNamePt = branchName,
                     IconKey = up.IconKey,
                     RequiresTextPt = reqBuildingName,
-                    Tier = isCasterTech ? 5 : 4,
+                    Tier = upgradeTier,
                     Level = lv,
-                    MaxLevel = Math.Max(1, up.MaxLevel),
+                    MaxLevel = maxLv,
                     IsUnlocked = sim.HasCompleted(f, reqBuildingId),
                     IsBuilding = player.ResearchInProgress.Contains(up.Id),
-                    IsCompleted = lv >= up.MaxLevel,
-                    SummaryPt = up.DescriptionPt ?? ""
+                    IsCompleted = completedUp,
+                    SummaryPt = summary,
+                    CostMinerals = costMin,
+                    CostMetals = costMet,
+                    ResearchSeconds = researchSec
                 });
             }
 
@@ -402,6 +493,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
             snap.SupplyUsed = supplyUsed;
             snap.SupplyCap = p.SupplyCap;
+            snap.OrganicStored = p.Organic;
             snap.UpkeepEnabled = sim.UpkeepEnabled;
             snap.UpkeepMultiplier = upkeepMult;
             snap.UpkeepBandIndex = UpkeepBandIndexFor(supplyUsed, sim.UpkeepEnabled);
@@ -410,12 +502,32 @@ namespace PlanetDiscover.Core.SquadBattle
             for (int i = 0; i < sim.Entities.Count; i++)
             {
                 var e = sim.Entities[i];
-                if (!e.Alive || e.Faction != f || !e.IsUnitLike) continue;
+                if (!e.Alive || e.Faction != f) continue;
+
+                if (e.IsBuilding)
+                {
+                    for (int q = 0; q < e.Production.Count; q++)
+                    {
+                        var pItem = e.Production[q];
+                        if (pItem.IsUpgrade) continue;
+                        var qUnit = SquadCatalog.Unit(pItem.Id);
+                        if (qUnit != null && qUnit.CostOrganic > 0)
+                            snap.OrganicQueuedCost += qUnit.CostOrganic;
+                    }
+                    continue;
+                }
+
+                if (!e.IsUnitLike) continue;
 
                 if (e.IsHero) snap.HeroCount++;
                 if (!e.IsWorker)
                 {
                     snap.TotalArmyUnits++;
+                    if (e.Unit != null && e.Unit.CostOrganic > 0)
+                    {
+                        snap.OrganicLivingTroopCount++;
+                        snap.OrganicLivingTroopCost += e.Unit.CostOrganic;
+                    }
                     continue;
                 }
 
@@ -444,7 +556,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     float ratePerMin = (cap * incomeMult / cycleSec) * 60f;
 
                     if (resType == PlanetResourceType.Metals) metPerMin += ratePerMin;
-                    else if (resType == PlanetResourceType.OrganicMatter) orgPerMin += ratePerMin;
+                    else if (resType == PlanetResourceType.OrganicMatter) { snap.ActiveOrganicMiners++; orgPerMin += ratePerMin; }
                     else if (resType == PlanetResourceType.Minerals) minPerMin += ratePerMin;
                 }
                 else if (e.Order.Type == SquadOrderType.None || e.Order.Type == SquadOrderType.Stop || e.Order.Type == SquadOrderType.Hold)
@@ -456,7 +568,8 @@ namespace PlanetDiscover.Core.SquadBattle
             int relays = sim.CountRelaysOwnedBy(f);
             if (relays > 0)
             {
-                float relayMult = sim.GetPassiveIncomeBonusMultiplier(f);
+                // Matches SquadBattleSim.Tick.cs:1911 (GetPassiveIncomeBonusMultiplier * IncomeMultiplier * upkeep)
+                float relayMult = incomeMult;
                 minPerMin += relays * 4.0f * relayMult * 60f;
                 metPerMin += relays * 1.5f * relayMult * 60f;
             }
@@ -471,7 +584,13 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             if (sim == null || f == SquadFaction.Neutral) return;
             var cfg = sim.Player(f).WaveConfig;
+            bool wasHeroEscort = cfg.Preset == SquadWavePreset.HeroEscort;
             cfg.Preset = preset;
+            if (preset == SquadWavePreset.HeroEscort)
+                cfg.FocusLane = SquadLaneId.Mid;
+            else if (wasHeroEscort)
+                cfg.FocusLane = SquadLaneId.All;
+
             cfg.GroundLineup.Clear();
             cfg.MonsterLineup.Clear();
             cfg.ShipLineup.Clear();
@@ -483,15 +602,15 @@ namespace PlanetDiscover.Core.SquadBattle
                     cfg.WaveIntervalSeconds = 18f;
                     if (isVoid)
                     {
-                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidMelee, SquadCatalog.VoidRanged, "arc_inf_stalker");
-                        AddIfValid(cfg.MonsterLineup, "arc_mon_khardun_scout_weak", "arc_mon_ferrum_slag_hound");
-                        AddIfValid(cfg.ShipLineup, "arc_ship_ship_archon_void_scythe", "archon_air_siphon_frigate");
+                        AddIfValid(cfg.GroundLineup, f, SquadTroopBranch.GroundClass, SquadCatalog.VoidMelee, SquadCatalog.VoidRanged, "arc_inf_stalker");
+                        AddIfValid(cfg.MonsterLineup, f, SquadTroopBranch.Monster, "arc_mon_khardun_scout_weak", "arc_mon_ferrum_slag_hound");
+                        AddIfValid(cfg.ShipLineup, f, SquadTroopBranch.AirShip, "arc_ship_ship_archon_void_scythe", "archon_air_siphon_frigate");
                     }
                     else
                     {
-                        AddIfValid(cfg.GroundLineup, "anu_cls_sucateiro", "anu_cls_saqueador", "anu_inf_stealth", "anu_cls_cibermonge");
-                        AddIfValid(cfg.MonsterLineup, "anu_mon_mecha_raccoon_scrapper", "anu_sw_spark");
-                        AddIfValid(cfg.ShipLineup, "anu_ship_ship_vyper_t1", "anu_air_kamikaze_dart", "anu_ship_ship_falcon_light");
+                        AddIfValid(cfg.GroundLineup, f, SquadTroopBranch.GroundClass, "anu_cls_sucateiro", "anu_cls_saqueador", "anu_inf_stealth", "anu_cls_cibermonge");
+                        AddIfValid(cfg.MonsterLineup, f, SquadTroopBranch.Monster, "anu_mon_mecha_raccoon_scrapper", "anu_sw_spark");
+                        AddIfValid(cfg.ShipLineup, f, SquadTroopBranch.AirShip, "anu_ship_ship_vyper_t1", "anu_air_kamikaze_dart", "anu_ship_ship_falcon_light");
                     }
                     break;
 
@@ -499,15 +618,15 @@ namespace PlanetDiscover.Core.SquadBattle
                     cfg.WaveIntervalSeconds = 30f;
                     if (isVoid)
                     {
-                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidSiege, "arc_inf_bombardier", "archon_aa_orbital_flak", SquadCatalog.VoidMelee);
-                        AddIfValid(cfg.MonsterLineup, "arc_mon_khardun_lava_crab", "arc_mon_void_beetle", "arc_mon_khardun_crust_devourer");
-                        AddIfValid(cfg.ShipLineup, "arc_ship_ship_archon_siege_dreadnought", "archon_cosmic_harpoon_corvette", "arc_ship_ship_archon_world_eater");
+                        AddIfValid(cfg.GroundLineup, f, SquadTroopBranch.GroundClass, SquadCatalog.VoidSiege, "arc_inf_bombardier", "archon_aa_orbital_flak", SquadCatalog.VoidMelee);
+                        AddIfValid(cfg.MonsterLineup, f, SquadTroopBranch.Monster, "arc_mon_khardun_lava_crab", "arc_mon_void_beetle", "arc_mon_khardun_crust_devourer");
+                        AddIfValid(cfg.ShipLineup, f, SquadTroopBranch.AirShip, "arc_ship_ship_archon_siege_dreadnought", "archon_cosmic_harpoon_corvette", "arc_ship_ship_archon_world_eater");
                     }
                     else
                     {
-                        AddIfValid(cfg.GroundLineup, "anu_cls_vanguarda", "anu_cls_lancador_orbital", "anu_aa_orbital_flak", "anu_cls_arcanista_plasma");
-                        AddIfValid(cfg.MonsterLineup, "anu_mon_shroom_warden_alpha", "anu_mon_monster_mechanical_dragon", "anu_aa_harpy");
-                        AddIfValid(cfg.ShipLineup, "anu_ship_ship_titan_mk2", "anu_cosmic_grav_corvette", "anu_ship_ship_anu_missile_cruiser", "anu_ship_ship_anu_ark_planetary");
+                        AddIfValid(cfg.GroundLineup, f, SquadTroopBranch.GroundClass, "anu_cls_vanguarda", "anu_cls_lancador_orbital", "anu_aa_orbital_flak", "anu_cls_arcanista_plasma");
+                        AddIfValid(cfg.MonsterLineup, f, SquadTroopBranch.Monster, "anu_mon_shroom_warden_alpha", "anu_mon_monster_mechanical_dragon", "anu_aa_harpy");
+                        AddIfValid(cfg.ShipLineup, f, SquadTroopBranch.AirShip, "anu_ship_ship_titan_mk2", "anu_cosmic_grav_corvette", "anu_ship_ship_anu_missile_cruiser", "anu_ship_ship_anu_ark_planetary");
                     }
                     break;
 
@@ -515,32 +634,31 @@ namespace PlanetDiscover.Core.SquadBattle
                     cfg.WaveIntervalSeconds = 24f;
                     if (isVoid)
                     {
-                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidRanged, "archon_aa_orbital_flak");
-                        AddIfValid(cfg.MonsterLineup, "arc_mon_monster_abyssal_eye", "arc_mon_monster_abyssal_paladin");
-                        AddIfValid(cfg.ShipLineup, "arc_ship_ship_archon_void_scythe", "archon_cosmic_wraith_fighter", "archon_cosmic_harpoon_corvette", "archon_air_siphon_frigate", "arc_ship_ship_archon_singularity_leviathan");
+                        AddIfValid(cfg.GroundLineup, f, SquadTroopBranch.GroundClass, SquadCatalog.VoidRanged, "archon_aa_orbital_flak");
+                        AddIfValid(cfg.MonsterLineup, f, SquadTroopBranch.Monster, "arc_mon_monster_abyssal_eye", "arc_mon_monster_abyssal_paladin");
+                        AddIfValid(cfg.ShipLineup, f, SquadTroopBranch.AirShip, "arc_ship_ship_archon_void_scythe", "archon_cosmic_wraith_fighter", "archon_cosmic_harpoon_corvette", "archon_air_siphon_frigate", "arc_ship_ship_archon_singularity_leviathan");
                     }
                     else
                     {
-                        AddIfValid(cfg.GroundLineup, "anu_cls_atirador_fotons", "anu_aa_orbital_flak", "anu_cls_bio_alquimista");
-                        AddIfValid(cfg.MonsterLineup, "anu_aa_harpy", "anu_mon_vyr_crystal_wyvern");
-                        AddIfValid(cfg.ShipLineup, "anu_ship_ship_falcon_light", "anu_cosmic_seraph_fighter", "anu_cosmic_grav_corvette", "anu_air_kamikaze_dart", "anu_ship_ship_anu_railgun_destroyer");
+                        AddIfValid(cfg.GroundLineup, f, SquadTroopBranch.GroundClass, "anu_cls_atirador_fotons", "anu_aa_orbital_flak", "anu_cls_bio_alquimista");
+                        AddIfValid(cfg.MonsterLineup, f, SquadTroopBranch.Monster, "anu_aa_harpy", "anu_mon_vyr_crystal_wyvern");
+                        AddIfValid(cfg.ShipLineup, f, SquadTroopBranch.AirShip, "anu_ship_ship_falcon_light", "anu_cosmic_seraph_fighter", "anu_cosmic_grav_corvette", "anu_air_kamikaze_dart", "anu_ship_ship_anu_railgun_destroyer");
                     }
                     break;
 
                 case SquadWavePreset.HeroEscort:
                     cfg.WaveIntervalSeconds = 25f;
-                    cfg.FocusLane = SquadLaneId.Mid;
                     if (isVoid)
                     {
-                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidCaster, "arc_inf_templar", SquadCatalog.VoidElite, SquadCatalog.VoidMelee);
-                        AddIfValid(cfg.MonsterLineup, "arc_mon_khardun_scout_strong", "arc_mon_pyros_obsidian_hound");
-                        AddIfValid(cfg.ShipLineup, "arc_ship_ship_archon_lightning_lance", "archon_cosmic_harpoon_corvette");
+                        AddIfValid(cfg.GroundLineup, f, SquadTroopBranch.GroundClass, SquadCatalog.VoidCaster, "arc_inf_templar", SquadCatalog.VoidElite, SquadCatalog.VoidMelee);
+                        AddIfValid(cfg.MonsterLineup, f, SquadTroopBranch.Monster, "arc_mon_khardun_scout_strong", "arc_mon_pyros_obsidian_hound");
+                        AddIfValid(cfg.ShipLineup, f, SquadTroopBranch.AirShip, "arc_ship_ship_archon_lightning_lance", "archon_cosmic_harpoon_corvette");
                     }
                     else
                     {
-                        AddIfValid(cfg.GroundLineup, "anu_cls_vanguarda", "anu_cls_luminar", "anu_cls_emissario", "anu_cls_sintetizador");
-                        AddIfValid(cfg.MonsterLineup, "anu_mon_shroom_warden_alpha", "anu_mon_vyr_carnivore_bloom");
-                        AddIfValid(cfg.ShipLineup, "anu_ship_ship_anu_astrolabe_frigate", "anu_cosmic_grav_corvette");
+                        AddIfValid(cfg.GroundLineup, f, SquadTroopBranch.GroundClass, "anu_cls_vanguarda", "anu_cls_luminar", "anu_cls_emissario", "anu_cls_sintetizador");
+                        AddIfValid(cfg.MonsterLineup, f, SquadTroopBranch.Monster, "anu_mon_shroom_warden_alpha", "anu_mon_vyr_carnivore_bloom");
+                        AddIfValid(cfg.ShipLineup, f, SquadTroopBranch.AirShip, "anu_ship_ship_anu_astrolabe_frigate", "anu_cosmic_grav_corvette");
                     }
                     break;
 
@@ -563,21 +681,67 @@ namespace PlanetDiscover.Core.SquadBattle
             }
         }
 
+        private static SquadStructureBranch ResolveEffectiveBranch(SquadBuildingDef def)
+        {
+            if (def == null) return SquadStructureBranch.None;
+            if (def.Id == SquadCatalog.ExpForge) return SquadStructureBranch.Forge;
+            if (def.Id == SquadCatalog.VoidForge) return SquadStructureBranch.GeneralAltar;
+            if (def.Id == SquadCatalog.ExpSupply || def.Id == SquadCatalog.VoidSupply) return SquadStructureBranch.SupplyPylon;
+            if (def.Id == SquadCatalog.ExpSanctum || def.Id == SquadCatalog.VoidSanctum) return SquadStructureBranch.Sanctum;
+            return def.StructureBranch;
+        }
+
+        private static SquadStructureBranch ResolveUnitRequirementBranch(
+            SquadUnitDef u,
+            SquadBuildingDef trainerDef,
+            SquadStructureBranch effectiveTrainerBranch)
+        {
+            if (u == null) return effectiveTrainerBranch;
+            if (u.Role == SquadUnitRole.Worker) return SquadStructureBranch.MineRefinery;
+            if (u.Branch == SquadTroopBranch.AirShip) return SquadStructureBranch.ShipHangar;
+            if (u.Branch == SquadTroopBranch.Monster) return SquadStructureBranch.MonsterDen;
+            if (u.Branch == SquadTroopBranch.General) return SquadStructureBranch.GeneralAltar;
+            if (effectiveTrainerBranch != SquadStructureBranch.None) return effectiveTrainerBranch;
+            if (!string.IsNullOrEmpty(u.RequiresBuilding))
+            {
+                var reqDef = SquadCatalog.Building(u.RequiresBuilding);
+                if (reqDef != null) return ResolveEffectiveBranch(reqDef);
+            }
+            return trainerDef != null ? trainerDef.StructureBranch : SquadStructureBranch.None;
+        }
+
         private static int ResolveBuildingTier(SquadBuildingDef def)
         {
-            if (def.IsMain || def.SupplyProvided >= 8 || def.StructureBranch == SquadStructureBranch.GroundBarracks || def.StructureBranch == SquadStructureBranch.MineRefinery)
+            if (def == null) return 1;
+            var branch = ResolveEffectiveBranch(def);
+            if (def.IsMain || branch == SquadStructureBranch.Citadel
+                || branch == SquadStructureBranch.SupplyPylon || def.SupplyProvided >= 8
+                || branch == SquadStructureBranch.GroundBarracks
+                || branch == SquadStructureBranch.MineRefinery)
                 return 1;
-            if (def.StructureBranch == SquadStructureBranch.Tower || def.StructureBranch == SquadStructureBranch.MonsterDen ||
-                def.Id == SquadCatalog.ExpForge || def.Id == SquadCatalog.VoidForge)
+            if (branch == SquadStructureBranch.Tower
+                || branch == SquadStructureBranch.MonsterDen
+                || branch == SquadStructureBranch.Forge
+                || branch == SquadStructureBranch.GeneralAltar)
                 return 2;
+            if (branch == SquadStructureBranch.ShipHangar
+                || branch == SquadStructureBranch.Sanctum)
+                return 3;
             return 3;
         }
 
-        private static void AddIfValid(List<string> list, params string[] ids)
+        private static void AddIfValid(List<string> list, SquadFaction faction, SquadTroopBranch expectedBranch, params string[] ids)
         {
             for (int i = 0; i < ids.Length; i++)
-                if (SquadCatalog.Unit(ids[i]) != null)
+            {
+                var u = SquadCatalog.Unit(ids[i]);
+                if (u == null) continue;
+                if (u.Faction != faction) continue;
+                if (u.Role == SquadUnitRole.Worker) continue;
+                if (u.Branch != expectedBranch) continue;
+                if (!list.Contains(ids[i]))
                     list.Add(ids[i]);
+            }
         }
     }
 }
