@@ -51,6 +51,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private SquadRtsAudioRouter _audio;
         private bool _audioMuted;
+        private readonly Dictionary<int, float> _knownShieldHp = new Dictionary<int, float>();
         private bool _edgePanEnabled = true;
         private float _camSpeedMultiplier = 1f;
 
@@ -420,6 +421,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _buildMenu = false;
             _subgroup = 0;
             _lastSelectionVersion = -1;
+            _knownShieldHp.Clear();
             _lastAlertPos = null;
             _panelTimer = 0f;
             _fogTimer = 0f;
@@ -744,11 +746,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             if (_mode != Mode.None)
             {
+                if (_mode == Mode.Place) _audio?.PlayBuildCancel();
+                else _audio?.PlayUiClick();
                 CancelMode();
                 return true;
             }
             if (_buildMenu)
             {
+                _audio?.PlayBuildCancel();
                 _buildMenu = false;
                 _panelTimer = 0f;
                 return true;
@@ -1035,6 +1040,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _selEntsScratch.Clear();
             _selQueueScratch.Clear();
             _frameEventsOverride.Clear();
+            _knownShieldHp.Clear();
             if (_floatingRoot != null)
             {
                 SquadVisualKit.SafeDestroy(_floatingRoot.gameObject);
@@ -2859,15 +2865,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 1.4f), 0.9f);
                     }
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
-                    if (ev.Faction == Human) _audio?.PlayStructureUpgraded();
-                    else _audio?.PlayWarningHorn();
+                    _audio?.PlayRelayCaptured(ev.Faction == Human);
                     _lastAlertPos = at;
                     break;
                 }
                 case SquadTacticalEventType.RelayNeutralized:
                 {
                     Color col = new Color(1f, 0.84f, 0.30f);
-                    if (seen) SpawnRing(at, col, Mathf.Max(5f, ev.Radius), 0.75f);
+                    if (seen)
+                    {
+                        SpawnRing(at, col, Mathf.Max(5f, ev.Radius), 0.75f);
+                        _audio?.PlayRelayNeutralized();
+                    }
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
                     break;
                 }
@@ -2881,7 +2890,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         SpawnVerticalBeam(at + Vector3.up * 26f, at, col, 1.15f, SquadBattleSim.OrbitalStrikeTelegraphSeconds);
                     }
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
-                    if (ev.Faction != Human) _audio?.PlayWarningHorn();
+                    _audio?.PlayOrbitalTelegraph(ev.Faction == Human);
                     _lastAlertPos = at;
                     _hud?.PushAlert(ev.Faction == Human
                         ? ConquestLocalization.T("tactical.orbital_locked", "[ORBITAL] Feixe travado! Impacto em 1.8s.", "[ORBITAL] Beam locked! Impact in 1.8s.")
@@ -2897,7 +2906,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         SpawnVerticalBeam(at + Vector3.up * 34f, at, Color.Lerp(col, Color.white, 0.45f), 2.8f, 0.85f);
                         SpawnRing(at, col, Mathf.Max(10f, ev.Radius * 2.4f), 1.0f);
                         SpawnBurst(at + Vector3.up * 2.5f, col, Mathf.Max(8f, ev.Radius * 1.4f), 0.95f);
-                        _audio?.PlayExplosionAt(at, true);
+                        _audio?.PlayOrbitalImpactAt(at);
                         _cam?.TriggerShake(0.65f, 0.45f);
                     }
                     break;
@@ -2908,7 +2917,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     {
                         Color hc = HazardColor(ev.HazardKind);
                         _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), hc);
-                        _audio?.PlayWarningHorn();
+                        _audio?.PlayBiomeHazardAlert();
                         _hud?.PushAlert(BiomeHazardTelegraphMessage(ev.HazardKind), hc);
                     }
                     break;
@@ -2950,6 +2959,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 v.SetSelected(ActiveSelection.Selected.Contains(e.Id));
                 v.Sync(e, viewDt, false);
+                if (e.ShieldHp > 0.01f) _knownShieldHp[e.Id] = e.ShieldHp;
+                else if (_knownShieldHp.Count > 0) _knownShieldHp.Remove(e.Id);
             }
             if (!matchPaused)
             {
@@ -2994,13 +3005,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         // ── Eventos → efeitos ────────────────────────────────────────
 
+        private bool IsArchonGeneral(SquadEntity e)
+        {
+            return e != null
+                && e.IsHero
+                && e.Faction != Human
+                && (e.Unit == null || e.Unit.Branch == SquadTroopBranch.General || e.Faction == SquadFaction.Void);
+        }
+
         private void HandleEvent(SquadEvent ev)
         {
             switch (ev.Type)
             {
                 case SquadEventType.Spawned:
-                    EnsureView(Sim.Get(ev.SourceId));
+                {
+                    var spawned = Sim.Get(ev.SourceId);
+                    EnsureView(spawned);
+                    if (IsArchonGeneral(spawned)) _audio?.PlayGeneralSpawn();
                     break;
+                }
                 case SquadEventType.Died:
                 {
                     var e = Sim.Get(ev.SourceId);
@@ -3010,25 +3033,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     bool seenDeath = ev.Faction == Human
                         || (tileSeen && (e == null || Sim.IsVisibleTo(Human, e)));
                     Vector3 deathPos = _views.TryGetValue(ev.SourceId, out var dv) && dv != null ? dv.CenterPosition : ToWorld(ev.Point) + Vector3.up * 1.5f;
+                    if (wasCancelledBuild && ev.Faction == Human) _audio?.PlayBuildCancel();
                     if (seenDeath && !wasResource && !wasCancelledBuild && dv != null)
                     {
                         if (dv.Kind == SquadEntityKind.Building)
                         {
                             SpawnBurst(deathPos, new Color(1f, 0.55f, 0.2f), 6f, 0.9f);
-                            _audio?.PlayExplosionAt(deathPos, true);
+                            _audio?.PlayBuildingExplosionAt(deathPos);
                             bool isCitadel = e != null && e.IsPrimaryCitadel;
                             _cam?.TriggerShake(isCitadel ? 0.95f : 0.35f, isCitadel ? 0.70f : 0.25f);
                         }
                         else if (dv.FlightAltitude > 2f)
                         {
                             SpawnBurst(deathPos, new Color(1f, 0.62f, 0.26f), 4.2f, 0.65f);
-                            _audio?.PlayExplosionAt(deathPos, true);
+                            _audio?.PlayAirExplosionAt(deathPos);
                         }
                         else
                         {
                             bool largeOrMech = e != null && e.Unit != null && ((e.Unit.Tags & (SquadUnitTags.Mechanical | SquadUnitTags.Massive)) != 0 || e.Unit.Level >= 4);
                             SpawnBurst(deathPos, new Color(0.95f, 0.42f, 0.30f), largeOrMech ? 2.4f : 1.5f, 0.36f);
-                            _audio?.PlayUnitDeathAt(deathPos, largeOrMech);
+                            if (IsArchonGeneral(e)) _audio?.PlayGeneralDeathAt(deathPos);
+                            else _audio?.PlayUnitDeathAt(deathPos, largeOrMech);
                         }
                         bool bountyEligible = ev.Faction != Human
                             && e != null
@@ -3043,11 +3068,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             SpawnFloatingPopup(deathPos + Vector3.up * 0.8f, FormatSignedInt(e.Unit.BountyMinerals, true), new Color(1f, 0.86f, 0.30f), 1.05f, 0.14f);
                         }
                     }
+                    if (_knownShieldHp.Count > 0) _knownShieldHp.Remove(ev.SourceId);
                     RemoveView(ev.SourceId, !wasResource && !wasCancelledBuild);
                     if (wasCancelledBuild) MarkQueuedBuildMarkersDirty();
                     if (e != null && e.IsHero && e.Faction == Human)
                     {
-                        _audio?.PlayWarningHorn();
+                        _audio?.PlayHeroFell();
                         _hud.PushAlert(ConquestLocalization.Format("evt.hero_fell",
                             "{0} caiu! Renasce no Bastião em {1} s.",
                             "{0} fell! Revives at Base in {1} s.",
@@ -3062,7 +3088,28 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     bool seenHit = victim != null
                         ? (victim.Faction == Human || (hitTileSeen && Sim.IsVisibleTo(Human, victim)))
                         : hitTileSeen;
-                    if (victim != null && _views.TryGetValue(victim.Id, out var hv) && hv != null)
+                    SquadEntityView hv = null;
+                    bool hasHitView = victim != null && _views.TryGetValue(victim.Id, out hv) && hv != null;
+                    Vector3 hitPos = hasHitView ? hv.CenterPosition : ToWorld(ev.Point);
+                    if (victim != null && _knownShieldHp.TryGetValue(victim.Id, out float prevShield) && prevShield > 0.01f)
+                    {
+                        if (victim.ShieldHp <= 0.01f)
+                        {
+                            _knownShieldHp.Remove(victim.Id);
+                            if (seenHit) _audio?.PlayShieldBreakAt(hitPos);
+                        }
+                        else if (victim.ShieldHp < prevShield - 0.01f)
+                        {
+                            _knownShieldHp[victim.Id] = victim.ShieldHp;
+                            if (seenHit) _audio?.PlayShieldHitAt(hitPos);
+                        }
+                    }
+                    if (victim != null && victim.Faction == Human && victim.Alive && victim.Hp01 > 0f
+                        && ((victim.IsPrimaryCitadel && victim.Hp01 <= 0.35f) || (victim.IsHero && victim.Hp01 <= 0.25f)))
+                    {
+                        _audio?.PlayLowHpAlert();
+                    }
+                    if (hasHitView)
                     {
                         var attacker = ev.SourceId != 0 ? (Sim.GetAlive(ev.SourceId) ?? Sim.Get(ev.SourceId)) : null;
                         hv.TriggerHitReaction(victim.IsDefendingStance, attacker != null ? (Vector3?)ToWorld(attacker.Pos) : null);
@@ -3084,6 +3131,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     if (ev.Faction == Human && ev.Amount > 0)
                     {
+                        _audio?.PlayResourceDeposit();
                         Color rc = string.Equals(ev.Text, "Metals", StringComparison.OrdinalIgnoreCase)
                             ? new Color(0.76f, 0.86f, 1.0f)
                             : (string.Equals(ev.Text, "Organic", StringComparison.OrdinalIgnoreCase) || string.Equals(ev.Text, "OrganicMatter", StringComparison.OrdinalIgnoreCase)
@@ -3107,6 +3155,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     bool heavy = (src.Unit != null && src.Unit.SplashRadius > 0f) || (src.IsBuilding && SquadStructureUpgradeRules.TowerSplashRadius(src.StructureLevel) > 0f);
                     if (ev.Amount == 1) SpawnProjectile(from, to, col, heavy);
                     else SpawnBurst(to, col, 0.9f, 0.18f);
+                    var atkTarget = ev.TargetId != 0 ? (Sim.GetAlive(ev.TargetId) ?? Sim.Get(ev.TargetId)) : null;
+                    _audio?.PlayWeaponFireAt(SquadRtsAudioRouter.ResolveWeaponSfxKind(src, atkTarget), from);
                     break;
                 }
                 case SquadEventType.Cast:
@@ -3136,14 +3186,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (ev.Amount < 0)
                     {
                         SpawnAbilityKindVfx(src, ev.AbilityKind, 3.0f, srcPos, srcCenter, atGround, targetCenter);
-                        _audio?.PlayAbilityCastAt(ev.AbilityKind, targetCenter);
+                        if (IsArchonGeneral(src) && ev.AbilityKind != SquadAbilityKind.SuicideDetonate)
+                            _audio?.PlayGeneralAbilityAt(targetCenter);
+                        else
+                            _audio?.PlayAbilityCastAt(ev.AbilityKind, targetCenter);
+                        if (ev.AbilityKind == SquadAbilityKind.Shield && ev.TargetId != 0)
+                        {
+                            var st = Sim.GetAlive(ev.TargetId);
+                            if (st != null && st.ShieldHp > 0.01f) _knownShieldHp[st.Id] = st.ShieldHp;
+                        }
                         break;
                     }
                     SquadAbilityDef a = Sim.GetAbilityAtSlot(src, ev.Amount);
                     SquadAbilityKind kind = a != null ? a.Kind : ev.AbilityKind;
                     float radius = a != null ? a.Radius : 2.8f;
                     SpawnAbilityKindVfx(src, kind, radius, srcPos, srcCenter, atGround, targetCenter);
-                    _audio?.PlayAbilityCastAt(kind, targetCenter);
+                    if (IsArchonGeneral(src) && kind != SquadAbilityKind.SuicideDetonate)
+                        _audio?.PlayGeneralAbilityAt(targetCenter);
+                    else
+                        _audio?.PlayAbilityCastAt(kind, targetCenter);
+                    if (kind == SquadAbilityKind.Shield && ev.TargetId != 0)
+                    {
+                        var st = Sim.GetAlive(ev.TargetId);
+                        if (st != null && st.ShieldHp > 0.01f) _knownShieldHp[st.Id] = st.ShieldHp;
+                    }
                     if (kind == SquadAbilityKind.Heal && a != null && a.Power > 0)
                         SpawnFloatingPopup(targetCenter + Vector3.up * 1.2f, FormatSignedInt(a.Power, true), new Color(0.36f, 1.0f, 0.56f), 0.90f, 0.13f);
                     if (a != null && src.IsHero && src.Faction == Human) _hud.PushAlert(src.NamePt + ": " + a.NamePt, new Color(0.85f, 0.9f, 1f));
@@ -3174,7 +3240,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     break;
                 case SquadEventType.WaveSpawned:
-                    if (ev.Faction == Human) _hud.PushAlert("" + ev.Text, new Color(0.55f, 0.96f, 1f));
+                    if (ev.Faction == Human)
+                    {
+                        _audio?.PlayWaveSpawned();
+                        _hud.PushAlert("" + ev.Text, new Color(0.55f, 0.96f, 1f));
+                    }
                     break;
                 case SquadEventType.BuildingPlaced:
                     if (ev.Faction == Human) { _audio?.PlayBuildPlaced(); MarkQueuedBuildMarkersDirty(); }
@@ -3206,7 +3276,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadEventType.UnderAttack:
                     if (ev.Faction == Human)
                     {
-                        _audio?.PlayWarningHorn();
+                        _audio?.PlayUnderAttack();
                         _hud.PushAlert(ev.Text + "  " + ConquestLocalization.T("evt.space_jump", "(Espaço para ir até lá)", "(Space to jump)"), new Color(1f, 0.4f, 0.4f));
                         _fog.Ping(new Vector2(ev.Point.X, ev.Point.Z), new Color(1f, 0.25f, 0.25f));
                         _lastAlertPos = ToWorld(ev.Point);
@@ -3814,7 +3884,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             _panelTimer -= dt;
-            bool refreshPanels = _panelTimer <= 0f || _lastSelectionVersion != ActiveSelection.Version;
+            bool selectionChanged = _lastSelectionVersion != ActiveSelection.Version;
+            bool hadPriorSelection = _lastSelectionVersion >= 0;
+            bool refreshPanels = _panelTimer <= 0f || selectionChanged;
             if (refreshPanels)
             {
                 var armyList = SquadTechTreeAndCounterRules.GetAllCombatUnitIds(Sim, Human);
@@ -3876,6 +3948,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 _panelTimer = 0.12f;
                 _lastSelectionVersion = ActiveSelection.Version;
+                if (selectionChanged && hadPriorSelection && !_ended && ActiveSelection.Selected.Count > 0)
+                {
+                    var selPrim = ActiveSelection.Primary(Sim, _subgroup);
+                    if (selPrim != null)
+                    {
+                        if (selPrim.IsBuilding) _audio?.PlaySelectBuilding();
+                        else if (!selPrim.IsResource) _audio?.PlaySelectUnit();
+                    }
+                }
                 RefreshSelectionPanel();
                 _hud.SetCommands(BuildCommands());
                 RefreshHeroCards();
@@ -4180,7 +4261,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             bool isDraw = Sim.IsDraw || Sim.Winner == SquadFaction.Neutral;
             if (isDraw) victory = false;
-            if (victory) _audio?.PlayVictory();
+            if (isDraw) _audio?.PlayDraw();
+            else if (victory) _audio?.PlayVictory();
             else _audio?.PlayDefeat();
 
             var p = Sim.Player(Human);

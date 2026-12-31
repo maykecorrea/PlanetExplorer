@@ -52,18 +52,37 @@ namespace PlanetDiscover.Editor
                 return;
             }
 
+            if (normalized.Contains("Resources/Audio/SFX/conquest/"))
+            {
+                var conquestImporter = (AudioImporter)assetImporter;
+                // Preserve existing per-clip forceToMono so mono combat/weapon clips stay mono and stereo UI/order clips stay stereo.
+                conquestImporter.loadInBackground = false;
+                var cqDefault = conquestImporter.defaultSampleSettings;
+                if (cqDefault.loadType == AudioClipLoadType.Streaming)
+                    cqDefault.loadType = AudioClipLoadType.CompressedInMemory;
+                cqDefault.compressionFormat = AudioCompressionFormat.Vorbis;
+                cqDefault.quality = 0.75f;
+                cqDefault.preloadAudioData = true;
+                conquestImporter.defaultSampleSettings = cqDefault;
+                return;
+            }
+
             if (normalized.Contains("Resources/Audio/SFX/monsters_")
                 || normalized.Contains("Resources/Audio/SFX/mystic_general/")
+                || normalized.Contains("Resources/Audio/SFX/Mounts/")
                 || normalized.Contains("Resources/Audio/VaelMora/"))
             {
                 var sfxImporter = (AudioImporter)assetImporter;
+                bool isMountSfx = normalized.Contains("Resources/Audio/SFX/Mounts/");
                 bool keepStereo = normalized.Contains("monsters_sm/")
                     || normalized.Contains("monsters_secret/")
-                    || normalized.Contains("mystic_general/");
+                    || normalized.Contains("mystic_general/")
+                    || isMountSfx;
                 sfxImporter.forceToMono = !keepStereo;
                 sfxImporter.loadInBackground = false;
                 var sfxDefault = sfxImporter.defaultSampleSettings;
-                sfxDefault.loadType = AudioClipLoadType.CompressedInMemory;
+                if (!isMountSfx || sfxDefault.loadType == AudioClipLoadType.Streaming)
+                    sfxDefault.loadType = AudioClipLoadType.CompressedInMemory;
                 sfxDefault.compressionFormat = AudioCompressionFormat.Vorbis;
                 sfxDefault.quality = 0.75f;
                 sfxDefault.preloadAudioData = true;

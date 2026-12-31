@@ -510,7 +510,10 @@ namespace PlanetDiscover.Presentation
                 onOpenSettings: () => ExclusiveUI?.SettingsModal?.Open(returnToMainMenu: false),
                 uiTheme: ExclusiveUI?.ThemeManager);
             if (_spaceFlightWorld != null)
+            {
                 _spaceFlightWorld.OnAct1CutsceneStateChanged += HandleAct1CutsceneStateChanged;
+                _spaceFlightWorld.OnFrontierSurfaceStateChanged += HandleFrontierSurfaceStateChanged;
+            }
 
             Session.ConfigureSaveRepository(SaveRepo);
             Session.SetLanguage(GameSettingsManager.CurrentLanguage);
@@ -2320,7 +2323,8 @@ namespace PlanetDiscover.Presentation
                     Session.ActivePlanet?.PlanetId,
                     deferStoryActUntilLaunchVideoFinished: isSpaceFlight && IsSpaceFlightLaunchVideoPendingOrPlaying);
             bool act1CutscenePlaying = _spaceFlightWorld != null && _spaceFlightWorld.IsAct1CutscenePlaying;
-            _spaceFlightHud?.SetVisible(isSpaceFlight && !IsSpaceFlightLaunchVideoPendingOrPlaying && !act1CutscenePlaying);
+            bool inFrontierSurface = _spaceFlightWorld != null && _spaceFlightWorld.IsInsideFrontierPlanetSurface;
+            _spaceFlightHud?.SetVisible(isSpaceFlight && !IsSpaceFlightLaunchVideoPendingOrPlaying && !act1CutscenePlaying && !inFrontierSurface);
             if (!isSpaceFlight && IsMothershipEquipmentModalOpen)
                 CloseMothershipEquipmentModal();
             if (isSpaceFlight || isOrbital)
@@ -3318,7 +3322,10 @@ namespace PlanetDiscover.Presentation
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= HandleModalUnitEquipmentChanged;
             MapTransitionLoadingController.OnBeforeFadeOut -= HandleLoadingBeforeFadeOut;
             if (_spaceFlightWorld != null)
+            {
                 _spaceFlightWorld.OnAct1CutsceneStateChanged -= HandleAct1CutsceneStateChanged;
+                _spaceFlightWorld.OnFrontierSurfaceStateChanged -= HandleFrontierSurfaceStateChanged;
+            }
             UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
             InvulnerabilityGuard.ClearSceneScopedOwners();
             if (_surfaceHotbarCaster != null)
@@ -5569,7 +5576,16 @@ namespace PlanetDiscover.Presentation
         {
             if (Session == null || _spaceFlightHud == null) return;
             bool isSpaceFlight = Session.CurrentMode == GameModeState.SpaceFlight3D;
-            _spaceFlightHud.SetVisible(isSpaceFlight && !IsSpaceFlightLaunchVideoPendingOrPlaying && !playing);
+            bool inFrontierSurface = _spaceFlightWorld != null && _spaceFlightWorld.IsInsideFrontierPlanetSurface;
+            _spaceFlightHud.SetVisible(isSpaceFlight && !IsSpaceFlightLaunchVideoPendingOrPlaying && !playing && !inFrontierSurface);
+        }
+
+        private void HandleFrontierSurfaceStateChanged(bool active)
+        {
+            if (Session == null || _spaceFlightHud == null) return;
+            bool isSpaceFlight = Session.CurrentMode == GameModeState.SpaceFlight3D;
+            bool act1CutscenePlaying = _spaceFlightWorld != null && _spaceFlightWorld.IsAct1CutscenePlaying;
+            _spaceFlightHud.SetVisible(isSpaceFlight && !IsSpaceFlightLaunchVideoPendingOrPlaying && !act1CutscenePlaying && !active);
         }
 
         private void FinishSpaceFlightLaunchVideo()
