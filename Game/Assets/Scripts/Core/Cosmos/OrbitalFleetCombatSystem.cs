@@ -618,6 +618,37 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
+            // Pré-valida alvo e habilidade ANTES de descontar Energia Quântica,
+            // disparar Sifão Quântico ou iniciar cooldowns.
+            OrbitalCombatShipActor solarTarget = null;
+            switch (skill)
+            {
+                case OrbitalFlagshipSkillId.SolarCannonAnu:
+                    solarTarget = ResolveManualOrPriorityEnemy();
+                    if (solarTarget == null)
+                    {
+                        reason = "Nenhum alvo inimigo vivo para o Canhão Solar!";
+                        return false;
+                    }
+                    break;
+
+                case OrbitalFlagshipSkillId.QuantumShieldDome:
+                case OrbitalFlagshipSkillId.EngineOverdrive:
+                    break;
+
+                case OrbitalFlagshipSkillId.EmpGravityPulse:
+                    if (!IsPhaseMirrorCloudActive && !Actors.Exists(a => !a.IsPlayerFleet && a.IsAlive))
+                    {
+                        reason = "Nenhum alvo inimigo vivo para o Pulso PEM!";
+                        return false;
+                    }
+                    break;
+
+                default:
+                    reason = "Habilidade desconhecida.";
+                    return false;
+            }
+
             QuantumEnergy = Math.Max(0f, QuantumEnergy - cost);
 
             // EVENTO DINÂMICO: SIFÃO QUÂNTICO (PARASITA ORBITAL)
@@ -640,7 +671,7 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 case OrbitalFlagshipSkillId.SolarCannonAnu:
                     Skill1SolarCannonCd = 7.0f;
-                    return ExecuteSolarCannonSkill(flagship, out reason);
+                    return ExecuteSolarCannonSkill(flagship, solarTarget, out reason);
 
                 case OrbitalFlagshipSkillId.QuantumShieldDome:
                     Skill2ShieldDomeCd = 11.0f;
@@ -660,9 +691,10 @@ namespace PlanetDiscover.Core.Cosmos
             }
         }
 
-        private bool ExecuteSolarCannonSkill(OrbitalCombatShipActor flagship, out string reason)
+        private bool ExecuteSolarCannonSkill(OrbitalCombatShipActor flagship, OrbitalCombatShipActor target, out string reason)
         {
-            var target = ResolveManualOrPriorityEnemy();
+            if (target == null || !target.IsAlive)
+                target = ResolveManualOrPriorityEnemy();
             if (target == null)
             {
                 reason = "Nenhum alvo inimigo vivo para o Canhão Solar!";
@@ -969,6 +1001,13 @@ namespace PlanetDiscover.Core.Cosmos
             });
 
             // 2. Posiciona esquadrão configurado pelo Marechal à esquerda (-X), preservando HP SOBREVIVENTE & Veterania!
+            int playerSquadCount = 0;
+            foreach (var ship in marshalShips)
+            {
+                if (ship == null || ship.IsDestroyed || !ship.AssignedToMarshalFleet) continue;
+                playerSquadCount++;
+            }
+
             int pIdx = 0;
             _initialPlayerVanguardCount = 0;
             foreach (var ship in marshalShips)
@@ -977,7 +1016,7 @@ namespace PlanetDiscover.Core.Cosmos
                 float vetMult = ship.VeterancyEfficiencyMultiplier;
                 if (ship.Role == CombatShipRole.InfantryFighter) _initialPlayerVanguardCount++;
 
-                float laneZ = (pIdx - 1) * 3.2f;
+                float laneZ = (pIdx - (playerSquadCount - 1) * 0.5f) * 3.2f;
                 float xBase = ship.Role == CombatShipRole.InfantryFighter ? -5.5f :
                               ship.Role == CombatShipRole.TankBomber ? -8.0f : -11.0f;
                 int shipMaxHp = ship.MaxHp;
@@ -1163,6 +1202,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             // Diretor de Órbita (Eventos dinâmicos com telegrafia obrigatória de 3,5s)
             StepOrbitEventDirector(scaledDt);
+            if (Phase == OrbitalBattlePhase.Finished) return;
 
             // Atualiza buffs/debuffs, carga especial e combate de cada nave
             foreach (var actor in Actors)
@@ -1231,6 +1271,9 @@ namespace PlanetDiscover.Core.Cosmos
                         actor.PosY = (float)Math.Sin(ElapsedSeconds * 2.1f + actor.PosZ) * 0.65f;
                         actor.PosZ += strafe * speedMult * (float)Math.Cos(ElapsedSeconds * 1.3f) * scaledDt;
                     }
+
+                    actor.PosX = Math.Max(-15.5f, Math.Min(15.5f, actor.PosX));
+                    actor.PosZ = Math.Max(-14.5f, Math.Min(14.5f, actor.PosZ));
                 }
 
                 float fireRateMult = (actor.OverdriveTimer > 0f ? 1.28f : 1.0f) * (actor.PemDebuffTimer > 0f ? 0.65f : 1.0f);
@@ -1243,10 +1286,88 @@ namespace PlanetDiscover.Core.Cosmos
                     float fireInterval = Math.Max(0.55f, 2.6f - actor.Speed * 0.08f);
                     actor.AttackCooldown = fireInterval;
                     ExecuteAutonomousShot(actor, target);
+                    if (Phase == OrbitalBattlePhase.Finished) return;
                 }
             }
 
+            ApplyOrbitalSeparationAndBounds(scaledDt);
             CheckEndCondition();
+        }
+
+        private void ApplyOrbitalSeparationAndBounds(float scaledDt)
+        {
+            const float maxX = 15.5f;
+            const float maxZ = 14.5f;
+            const float minSeparation = 2.0f;
+            float sepFactor = Math.Min(0.5f, scaledDt * 4.0f);
+
+            for (int i = 0; i < Actors.Count; i++)
+            {
+                var a = Actors[i];
+                if (!a.IsAlive || a.IsFlagship || a.IsOrbitalBoss || a.IsQuantumSiphon) continue;
+                a.PosX = Math.Max(-maxX, Math.Min(maxX, a.PosX));
+                a.PosZ = Math.Max(-maxZ, Math.Min(maxZ, a.PosZ));
+            }
+
+            for (int i = 0; i < Actors.Count; i++)
+            {
+                var a = Actors[i];
+                if (!a.IsAlive) continue;
+                bool aMovable = !a.IsFlagship && !a.IsOrbitalBoss && !a.IsQuantumSiphon;
+
+                for (int j = i + 1; j < Actors.Count; j++)
+                {
+                    var b = Actors[j];
+                    if (!b.IsAlive) continue;
+                    bool bMovable = !b.IsFlagship && !b.IsOrbitalBoss && !b.IsQuantumSiphon;
+                    if (!aMovable && !bMovable) continue;
+
+                    float sx = a.PosX - b.PosX;
+                    float sz = a.PosZ - b.PosZ;
+                    float sDistSq = sx * sx + sz * sz;
+                    if (sDistSq >= minSeparation * minSeparation) continue;
+
+                    float sDist = (float)Math.Sqrt(sDistSq);
+                    float push = (minSeparation - sDist) * sepFactor;
+                    float nx, nz;
+                    if (sDist > 0.001f)
+                    {
+                        nx = sx / sDist;
+                        nz = sz / sDist;
+                    }
+                    else
+                    {
+                        nx = 0f;
+                        nz = (a.PosZ >= 0f) ? -1f : 1f;
+                    }
+
+                    if (aMovable && bMovable)
+                    {
+                        a.PosX += nx * push;
+                        a.PosZ += nz * push;
+                        b.PosX -= nx * push;
+                        b.PosZ -= nz * push;
+                    }
+                    else if (aMovable)
+                    {
+                        a.PosX += nx * push * 2f;
+                        a.PosZ += nz * push * 2f;
+                    }
+                    else
+                    {
+                        b.PosX -= nx * push * 2f;
+                        b.PosZ -= nz * push * 2f;
+                    }
+                }
+            }
+
+            for (int i = 0; i < Actors.Count; i++)
+            {
+                var a = Actors[i];
+                if (!a.IsAlive || a.IsFlagship || a.IsOrbitalBoss || a.IsQuantumSiphon) continue;
+                a.PosX = Math.Max(-maxX, Math.Min(maxX, a.PosX));
+                a.PosZ = Math.Max(-maxZ, Math.Min(maxZ, a.PosZ));
+            }
         }
 
         private void StepOrbitEventDirector(float dt)
@@ -1340,11 +1461,35 @@ namespace PlanetDiscover.Core.Cosmos
                 // Onda solar drena escudos de ambos os lados — quem está sob [2] Domo de Escudo atravessa INTACTO!
                 foreach (var a in Actors)
                 {
+                    if (Phase == OrbitalBattlePhase.Finished) return;
                     if (!a.IsAlive) continue;
                     if (a.ShieldDomeTimer > 0f) continue; // Protegido pelo [2] Domo de Escudo!
                     if (a.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable) continue;
                     a.CurrentShield = 0;
-                    ApplyDamageToActor(a, 18, isEnergyDamage: true, bypassShield: true, out _);
+                    ApplyDamageToActor(a, 18, isEnergyDamage: true, bypassShield: true, out bool destroyed);
+                    if (destroyed)
+                    {
+                        if (a.IsPlayerFleet && !a.IsFlagship)
+                        {
+                            PlayerShipsLost++;
+                            BattleLogs.Add($"[PERDA PERMANENTE] {a.Name} foi DESTRUÍDA pela Onda Solar de Pyros IV!");
+                        }
+                        else if (!a.IsPlayerFleet)
+                        {
+                            OnEnemyActorDestroyed(a, triangleAdvantage: false);
+                        }
+                    }
+                    RecentShotEvents.Add(new OrbitalShotEvent
+                    {
+                        AttackerActorId = "env_pyros_solar_eruption",
+                        TargetActorId = a.ActorId,
+                        VfxKind = OrbitalVfxKind.HeavyBomb,
+                        Damage = 18,
+                        Hit = true,
+                        IsEmpWave = true,
+                        TargetDestroyed = destroyed
+                    });
+                    if (Phase == OrbitalBattlePhase.Finished) return;
                 }
                 BattleLogs.Add("[PYROS IV] Onda Solar zerou todos os escudos desprotegidos! Puna o inimigo agora com [1] Canhão Solar!");
             }
@@ -1437,17 +1582,10 @@ namespace PlanetDiscover.Core.Cosmos
             var skill = EnsureActiveEnemySkill(actor);
             if (skill == null) return;
 
-            float chargeRate;
-            if (actor.IsOrbitalBoss)
-            {
-                chargeRate = actor.PemDebuffTimer > 0f ? 0.04f : 0.11f;
-            }
-            else
-            {
-                float baseInterval = Math.Max(6.5f, skill.CooldownSec);
-                float baseRate = 1.0f / baseInterval;
-                chargeRate = actor.PemDebuffTimer > 0f ? baseRate * 0.36f : baseRate;
-            }
+            float minInterval = actor.IsOrbitalBoss ? 5.0f : 6.5f;
+            float baseInterval = Math.Max(minInterval, skill.CooldownSec);
+            float baseRate = 1.0f / baseInterval;
+            float chargeRate = actor.PemDebuffTimer > 0f ? baseRate * 0.36f : baseRate;
 
             actor.SpecialChargeProgress = Math.Min(1f, actor.SpecialChargeProgress + chargeRate * scaledDt);
             if (actor.SpecialChargeProgress < 1f) return;
@@ -1590,14 +1728,33 @@ namespace PlanetDiscover.Core.Cosmos
             }
             else
             {
+                bool isSafePocket = skill != null && skill.VfxPattern == EnemyShipVfxPattern.SafePocketRing;
+                bool isClockRay = skill != null && skill.VfxPattern == EnemyShipVfxPattern.ClockRay360;
+                float pocketX = 0f, pocketZ = 0f, innerSafeRadius = 0f, outerBlastRadius = 0f;
+                if (isSafePocket)
+                    ResolveSafePocketGeometry(boss, skill, out pocketX, out pocketZ, out innerSafeRadius, out outerBlastRadius);
+
                 var targets = new List<OrbitalCombatShipActor>();
                 foreach (var ally in Actors)
                 {
                     if (ally.IsPlayerFleet && ally.IsAlive) targets.Add(ally);
                 }
+                int dodgedCount = 0;
                 foreach (var ally in targets)
                 {
                     if (Phase == OrbitalBattlePhase.Finished) break;
+                    if (isSafePocket && !IsHitBySafePocketRing(ally, pocketX, pocketZ, innerSafeRadius, outerBlastRadius))
+                    {
+                        dodgedCount++;
+                        RecordDodgedEnemySkillEvent(boss, ally, skill, vfx);
+                        continue;
+                    }
+                    if (isClockRay && !IsHitByClockRay360(boss, ally, skill))
+                    {
+                        dodgedCount++;
+                        RecordDodgedEnemySkillEvent(boss, ally, skill, vfx);
+                        continue;
+                    }
                     if (skill != null)
                     {
                         ApplyEnemySkillStrike(boss, ally, skill, perTargetDmg, vfx, turretMult, isBossSpecial: true);
@@ -1627,6 +1784,8 @@ namespace PlanetDiscover.Core.Cosmos
                         });
                     }
                 }
+                if (dodgedCount > 0)
+                    BattleLogs.Add($"[ESQUIVA ORBITAL] {dodgedCount} nave(s) desviou/desviaram da zona perigosa ({skill.DisplayNamePt})!");
             }
 
             string skillName = skill != null ? skill.DisplayNamePt : "Salva Especial Orbital";
@@ -1739,14 +1898,127 @@ namespace PlanetDiscover.Core.Cosmos
                 return;
             }
 
-            // SafePocketRing / ClockRay360 fallback for regular units
+            // SafePocketRing / ClockRay360 com checagem geométrica real de zona segura
+            bool regSafePocket = skill.VfxPattern == EnemyShipVfxPattern.SafePocketRing;
+            bool regClockRay = skill.VfxPattern == EnemyShipVfxPattern.ClockRay360;
+            float regPocketX = 0f, regPocketZ = 0f, regInnerSafe = 0f, regOuterBlast = 0f;
+            if (regSafePocket)
+                ResolveSafePocketGeometry(caster, skill, out regPocketX, out regPocketZ, out regInnerSafe, out regOuterBlast);
+
+            int regDodged = 0;
             foreach (var ally in GetNearestAlivePlayerShips(caster, 0))
             {
                 if (Phase == OrbitalBattlePhase.Finished) break;
+                if (regSafePocket && !IsHitBySafePocketRing(ally, regPocketX, regPocketZ, regInnerSafe, regOuterBlast))
+                {
+                    regDodged++;
+                    RecordDodgedEnemySkillEvent(caster, ally, skill, vfx);
+                    continue;
+                }
+                if (regClockRay && !IsHitByClockRay360(caster, ally, skill))
+                {
+                    regDodged++;
+                    RecordDodgedEnemySkillEvent(caster, ally, skill, vfx);
+                    continue;
+                }
                 int dmg = Math.Max(8, (int)Math.Round(scaledPower * 0.65f - ally.DefensePower * 0.35f));
                 ApplyEnemySkillStrike(caster, ally, skill, dmg, vfx, 1.0f, isBossSpecial: false);
             }
+            if (regDodged > 0)
+                BattleLogs.Add($"[ESQUIVA ORBITAL] {regDodged} nave(s) desviou/desviaram da zona perigosa ({skill.DisplayNamePt})!");
             BattleLogs.Add($"[HOSTIL] {caster.Name} disparou {skill.DisplayNamePt}!");
+        }
+
+        private void ResolveSafePocketGeometry(
+            OrbitalCombatShipActor caster,
+            EnemyShipSkillDef skill,
+            out float centerX,
+            out float centerZ,
+            out float innerSafeRadius,
+            out float outerBlastRadius)
+        {
+            outerBlastRadius = (skill != null && skill.RadiusMeters > 0f)
+                ? Math.Max(10f, Math.Min(30f, skill.RadiusMeters * 0.11f))
+                : 20f;
+            innerSafeRadius = Math.Max(2.8f, outerBlastRadius * 0.22f);
+
+            var anchor = PickTargetFor(caster);
+            if (anchor != null)
+            {
+                centerX = anchor.PosX;
+                centerZ = anchor.PosZ;
+            }
+            else
+            {
+                centerX = -7.5f;
+                centerZ = 0f;
+            }
+        }
+
+        private static bool IsHitBySafePocketRing(
+            OrbitalCombatShipActor ally,
+            float centerX,
+            float centerZ,
+            float innerSafeRadius,
+            float outerBlastRadius)
+        {
+            if (ally == null) return false;
+            float dx = ally.PosX - centerX;
+            float dz = ally.PosZ - centerZ;
+            float distSq = dx * dx + dz * dz;
+            return distSq > innerSafeRadius * innerSafeRadius && distSq <= outerBlastRadius * outerBlastRadius;
+        }
+
+        private bool IsHitByClockRay360(
+            OrbitalCombatShipActor caster,
+            OrbitalCombatShipActor ally,
+            EnemyShipSkillDef skill)
+        {
+            if (caster == null || ally == null) return false;
+            float dx = ally.PosX - caster.PosX;
+            float dz = ally.PosZ - caster.PosZ;
+            float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+            float maxRange = (skill != null && skill.RadiusMeters > 0f)
+                ? Math.Max(14f, Math.Min(34f, skill.RadiusMeters * 0.12f))
+                : 28f;
+            if (dist > maxRange) return false;
+            if (dist <= 1.2f) return true;
+
+            int rayCount = caster.IsOrbitalBoss ? 6 : 4;
+            double halfWidthRad = caster.IsOrbitalBoss ? 0.24 : 0.28;
+            double baseAngle = caster.SpecialSkillCycleIndex * 0.7853981633974483 + ElapsedSeconds * 0.65;
+            double shipAngle = Math.Atan2(dx, dz); // Mesma convenção angular de VFX_EnemyTelegraphSDF
+            double step = (Math.PI * 2.0) / rayCount;
+            double twoPi = Math.PI * 2.0;
+
+            for (int r = 0; r < rayCount; r++)
+            {
+                double rayAngle = baseAngle + r * step;
+                double diff = Math.IEEERemainder(shipAngle - rayAngle, twoPi);
+                if (Math.Abs(diff) <= halfWidthRad)
+                    return true;
+            }
+            return false;
+        }
+
+        private void RecordDodgedEnemySkillEvent(
+            OrbitalCombatShipActor caster,
+            OrbitalCombatShipActor ally,
+            EnemyShipSkillDef skill,
+            OrbitalVfxKind vfxKind)
+        {
+            RecentShotEvents.Add(new OrbitalShotEvent
+            {
+                AttackerActorId = caster.ActorId,
+                TargetActorId = ally.ActorId,
+                VfxKind = vfxKind,
+                Damage = 0,
+                Hit = false,
+                TargetDestroyed = false,
+                IsSpecialSkill = true,
+                SkillId = skill != null ? skill.SkillId : null,
+                SkillVfxPattern = skill != null ? skill.VfxPattern : EnemyShipVfxPattern.SafePocketRing
+            });
         }
 
         /// <summary>
@@ -2040,7 +2312,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             if (Phase == OrbitalBattlePhase.Finished) return;
 
-            bool anyPlayerSquadAlive = Actors.Exists(a => a.IsPlayerFleet && !a.IsFlagship && a.IsAlive);
+            bool anyPlayerAlive = Actors.Exists(a => a.IsPlayerFleet && a.IsAlive);
             bool anyEnemyAlive = Actors.Exists(a => !a.IsPlayerFleet && !a.IsQuantumSiphon && a.IsAlive);
 
             if (!anyEnemyAlive)
@@ -2049,11 +2321,11 @@ namespace PlanetDiscover.Core.Cosmos
                 PlayerVictory = true;
                 BattleLogs.Add($"VITÓRIA CÓSMICA em {TargetPlanetName}! Órbita limpa ({EnemiesDestroyed}/{TotalEnemyShips} inimigas abatidas). Desembarque de conquista liberado!");
             }
-            else if (!anyPlayerSquadAlive)
+            else if (!anyPlayerAlive)
             {
                 Phase = OrbitalBattlePhase.Finished;
                 PlayerVictory = false;
-                BattleLogs.Add($"DERROTA ORBITAL em {TargetPlanetName}! Todas as esquadras foram perdidas — Nave-Mãe recuou da órbita.");
+                BattleLogs.Add($"DERROTA ORBITAL em {TargetPlanetName}! Todas as esquadras e a Nave-Mãe foram perdidas.");
             }
         }
     }

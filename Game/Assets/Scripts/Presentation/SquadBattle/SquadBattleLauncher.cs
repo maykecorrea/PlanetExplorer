@@ -731,11 +731,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     else
                     {
+                        string resolvedId = !string.IsNullOrWhiteSpace(conquestPlanet)
+                            ? conquestPlanet.Trim()
+                            : (activeSession.ActivePlanet != null ? activeSession.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId);
+
                         if (applyRewards)
                         {
-                            string resolvedId = !string.IsNullOrWhiteSpace(conquestPlanet)
-                                ? conquestPlanet.Trim()
-                                : (activeSession.ActivePlanet != null ? activeSession.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId);
                             bool wasAlreadyConquered = false;
                             bool wasAlreadyWon = false;
                             if (activeSession.PlanetConquest != null && !string.IsNullOrEmpty(resolvedId))
@@ -746,7 +747,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             }
 
                             var completeRes = activeSession.CompletePlanetaryConquestBattle(
-                                conquestPlanet,
+                                resolvedId,
                                 victory: victory,
                                 bonusMetals: metals,
                                 bonusMinerals: minerals,
@@ -810,7 +811,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                                 }
                             }
 
-                            if (victory && completeRes.Ok && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(conquestPlanet))
+                            if (victory && completeRes.Ok && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(resolvedId))
                                 activeSession.MarkTerraNovaRtsTutorialCompleted();
 
                             // Encadeia FoundColony com fila de retry offline quando a fundação local concluiu com sucesso.
@@ -833,7 +834,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                                 pendingLandingZ = foundedRec != null ? foundedRec.LandingTileZ : 0;
                             }
 
-                            bool reportDispatched = TrySyncBattleReportWithBackend(activeSession, conquestPlanet, victory, report, activeBattleId, cb: reportRes =>
+                            bool reportDispatched = TrySyncBattleReportWithBackend(activeSession, resolvedId, victory, report, activeBattleId, cb: reportRes =>
                             {
                                 if (!shouldSyncFoundColony) return;
                                 if (reportRes == null || !reportRes.Ok)
@@ -853,9 +854,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
                         // B2: Em Desistência ou Derrota, reverte GroundConquestBattle -> ReadyForMothershipLanding se a órbita já estava livre,
                         // garantindo que GroundBattleWon permaneça false (sem vitória real, [L] nunca ignora a Batalha de Conquista).
-                        if (!victory && activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet))
+                        if (!victory && activeSession.PlanetConquest != null && !string.IsNullOrEmpty(resolvedId))
                         {
-                            var rec = activeSession.PlanetConquest.GetRecord(conquestPlanet);
+                            var rec = activeSession.PlanetConquest.GetRecord(resolvedId);
                             if (rec != null
                                 && !rec.IsConquered
                                 && rec.Stage == PlanetDiscover.Core.Cosmos.PlanetConquestStage.GroundConquestBattle
@@ -1024,7 +1025,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 string baseUrl = !string.IsNullOrWhiteSpace(vps.ActiveApiBaseUrl)
                     ? vps.ActiveApiBaseUrl
                     : BackendEndpointConfig.ResolveApiBaseUrl();
-                client = new PlanetConquestApiClient(baseUrl);
+                client = GetOrCreateQueueClient(baseUrl, accountId);
                 return true;
             }
             catch (System.Exception ex)
@@ -1077,6 +1078,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return string.Empty;
         }
 
+        private static string _lastQueueAccountId;
+        private static PlanetConquestApiClient _offlineQueueClient;
+
+        private static PlanetConquestApiClient GetOrCreateQueueClient(string baseUrl, string accountId)
+        {
+            string cleanAccount = (accountId ?? string.Empty).Trim();
+            string cleanBaseUrl = (baseUrl ?? string.Empty).Trim().TrimEnd('/');
+            if (!string.IsNullOrEmpty(_lastQueueAccountId)
+                && !string.IsNullOrEmpty(cleanAccount)
+                && !string.Equals(_lastQueueAccountId, cleanAccount, System.StringComparison.OrdinalIgnoreCase))
+            {
+                // Limpa apenas a fila em memória para não vazar entre contas; a fila persistida fica particionada por accountId
+                // (alinhado com GameSession.ResetConquestPendingQueueForAccountSwitch).
+                _offlineQueueClient?.ClearPendingOps();
+                _offlineQueueClient = null;
+            }
+            if (!string.IsNullOrEmpty(cleanAccount))
+                _lastQueueAccountId = cleanAccount;
+            if (_offlineQueueClient == null
+                || !string.Equals(_offlineQueueClient.BaseUrl, cleanBaseUrl, System.StringComparison.OrdinalIgnoreCase))
+            {
+                _offlineQueueClient = new PlanetConquestApiClient(baseUrl);
+            }
+            return _offlineQueueClient;
+        }
+
         private static PlanetConquestApiClient CreateOfflineQueueClient(GameSession session, out string accountId)
         {
             accountId = ResolveFallbackAccountId(session);
@@ -1084,8 +1111,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string baseUrl = VpsAccountBackend.ActiveBackend != null && !string.IsNullOrWhiteSpace(VpsAccountBackend.ActiveBackend.ActiveApiBaseUrl)
                 ? VpsAccountBackend.ActiveBackend.ActiveApiBaseUrl
                 : BackendEndpointConfig.ResolveApiBaseUrl();
-            var client = new PlanetConquestApiClient(baseUrl);
-            client.LoadPendingOpsFromPlayerPrefs(accountId, merge: false);
+            var client = GetOrCreateQueueClient(baseUrl, accountId);
             return client;
         }
 
@@ -1096,6 +1122,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var client = CreateOfflineQueueClient(session, out string accountId);
                 if (client == null || string.IsNullOrWhiteSpace(accountId)) return;
+                client.LoadAndMergePendingOpsFromPlayerPrefs(accountId);
                 if (client.EnqueuePendingOp(op))
                     client.SavePendingOpsToPlayerPrefs(accountId);
             }
@@ -1261,11 +1288,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 };
                 client.StartBattle(token, body, blocking: false, cb: res =>
                 {
+                    if (launchGen != _launchGeneration) return;
                     if (res != null && res.Ok && !string.IsNullOrWhiteSpace(res.Body?.battleId))
                     {
                         string serverBattleId = res.Body.battleId.Trim();
                         PersistPendingBattleNonce(planetId, serverBattleId);
-                        if (launchGen == _launchGeneration && _active)
+                        if (_active)
                             _activeBattleId = serverBattleId;
                     }
                     else
@@ -1336,17 +1364,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
             try
             {
                 if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return false;
-                client.LoadPendingOpsFromPlayerPrefs(accountId, merge: false);
+                client.LoadAndMergePendingOpsFromPlayerPrefs(accountId);
                 if (client.PendingOpCount <= 0)
                 {
                     cb?.Invoke(new ConquestPendingFlushResult());
                     return true;
                 }
-                client.FlushPendingOps(token, accountId, maxItems: 16, nowUtcMs: null, blocking: false, onDone: result =>
-                {
-                    client.SavePendingOpsToPlayerPrefs(accountId);
-                    cb?.Invoke(result);
-                });
+                client.FlushPendingOps(
+                    token,
+                    accountId,
+                    maxItems: 16,
+                    nowUtcMs: null,
+                    blocking: false,
+                    onDone: result => cb?.Invoke(result),
+                    onStateSynced: stateRes =>
+                    {
+                        if (string.Equals(_lastQueueAccountId, accountId, System.StringComparison.OrdinalIgnoreCase))
+                            ApplyServerStateIfPresent(session, stateRes?.state);
+                    });
                 return true;
             }
             catch (System.Exception ex)
@@ -1537,14 +1572,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     });
                 }
 
-                client.LoadPendingOpsFromPlayerPrefs(accountId, merge: false);
+                client.LoadAndMergePendingOpsFromPlayerPrefs(accountId);
                 if (client.PendingOpCount > 0)
                 {
-                    client.FlushPendingOps(token, accountId, maxItems: 16, nowUtcMs: null, blocking: false, onDone: _ =>
-                    {
-                        client.SavePendingOpsToPlayerPrefs(accountId);
-                        FetchState();
-                    });
+                    client.FlushPendingOps(
+                        token,
+                        accountId,
+                        maxItems: 16,
+                        nowUtcMs: null,
+                        blocking: false,
+                        onDone: _ =>
+                        {
+                            if (string.Equals(_lastQueueAccountId, accountId, System.StringComparison.OrdinalIgnoreCase))
+                                FetchState();
+                        },
+                        onStateSynced: stateRes =>
+                        {
+                            if (string.Equals(_lastQueueAccountId, accountId, System.StringComparison.OrdinalIgnoreCase))
+                                ApplyServerStateIfPresent(session, stateRes?.state);
+                        });
                 }
                 else
                 {

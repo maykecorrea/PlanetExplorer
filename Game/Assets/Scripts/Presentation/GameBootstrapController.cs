@@ -164,6 +164,8 @@ namespace PlanetDiscover.Presentation
 
         private float _moveCooldown;
         private float _clockUiTimer;
+        private float _siegeEvaluationTimer;
+        private const float SiegeEvaluationIntervalSeconds = 60f;
         private bool _dirtyVisual = true;
         private float _lastRawInputX;
         private float _lastRawInputZ;
@@ -601,6 +603,7 @@ namespace PlanetDiscover.Presentation
                         _surfaceRenderer?.SetWorldVisible(false);
                         _conquestHud?.SetVisible(false);
                         PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.TryRefreshConquestStateFromBackend(Session);
+                        Session.EvaluatePeriodicColonySieges();
                         if (skipSpaceFlightLaunchVideo)
                         {
                             _pendingSpaceFlightLaunchVideo = false;
@@ -651,6 +654,7 @@ namespace PlanetDiscover.Presentation
                             _surfaceRenderer?.SetWorldVisible(true);
                             _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
                             _conquestHud?.SetVisible(Session.CurrentMode == GameModeState.FarmAndExplore && !Session.IsInChapter01KharDun);
+                            Session.EvaluatePeriodicColonySieges();
                             if (Session.ConsumePendingRestoreExactSavedPose())
                             {
                                 string activePid = Session.ActivePlanet?.PlanetId ?? "planet_terra_verde";
@@ -1072,6 +1076,17 @@ namespace PlanetDiscover.Presentation
                 _hud.RefreshAll();
             }
 
+            _siegeEvaluationTimer += Time.deltaTime;
+            if (_siegeEvaluationTimer >= SiegeEvaluationIntervalSeconds)
+            {
+                _siegeEvaluationTimer = 0f;
+                if (Session.EvaluatePeriodicColonySieges() > 0)
+                {
+                    _conquestHud?.RefreshNow(force: true);
+                    _hud?.RefreshAll();
+                }
+            }
+
             bool eclipse = Session.Events.CurrentEvent?.EventType == SpecialEventType.SolarEclipse;
             bool inDarkCavern = Session.IsInChapter01KharDun && Session.Chapter01 != null &&
                                 Session.Chapter01.CurrentMap == PlanetDiscover.Core.Story.Chapter01MapId.Map2_KharDunCavern;
@@ -1297,7 +1312,7 @@ namespace PlanetDiscover.Presentation
             else if (Session.CurrentMode == GameModeState.OrbitalCombat && Session.ActiveOrbitalBattle != null)
             {
                 HandleCosmicCombatTacticalInput();
-                var targetPlanet = Session.Galaxy.GetPlanet(Session.ActiveOrbitalBattle.TargetPlanetId);
+                var targetPlanet = ResolvePlanetAndRegisterIfExtra(Session.ActiveOrbitalBattle.TargetPlanetId);
                 _orbitalRenderer.BuildOrSync(Session.ActiveOrbitalBattle, targetPlanet);
                 _orbitalRenderer.UpdateTacticalCamera(Time.unscaledDeltaTime);
                 _cosmicCombatHud?.RefreshNow();
@@ -1489,7 +1504,15 @@ namespace PlanetDiscover.Presentation
                     && Session.ActivePlanet != null
                     && !Session.IsActivePlanetConquered)
                 {
-                    OpenPlanetaryConquestBriefing(Session.ActivePlanet.PlanetId);
+                    if (CanOpenPlanetaryConquestBriefing(Session.ActivePlanet, out string cBlockReason))
+                    {
+                        OpenPlanetaryConquestBriefing(Session.ActivePlanet.PlanetId);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(cBlockReason))
+                    {
+                        ExclusiveUI?.Feedback?.ShowToast(cBlockReason, CombatFeedbackStyle.NormalDamage);
+                        Session.Log("[Conquista] " + cBlockReason);
+                    }
                 }
             }
             else if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat)
@@ -2317,7 +2340,7 @@ namespace PlanetDiscover.Presentation
             }
             if (isOrbital && Session.ActiveOrbitalBattle != null)
             {
-                var targetPlanet = Session.Galaxy.GetPlanet(Session.ActiveOrbitalBattle.TargetPlanetId);
+                var targetPlanet = ResolvePlanetAndRegisterIfExtra(Session.ActiveOrbitalBattle.TargetPlanetId);
                 _orbitalRenderer.BuildOrSync(Session.ActiveOrbitalBattle, targetPlanet);
             }
             else
@@ -2989,6 +3012,115 @@ namespace PlanetDiscover.Presentation
             _hud.RefreshAll();
         }
 
+        private PlanetNode ResolvePlanetAndRegisterIfExtra(string planetId)
+        {
+            if (Session?.Galaxy == null || string.IsNullOrWhiteSpace(planetId)) return null;
+            string cleanId = planetId.Trim();
+            if (StarGalaxySystem.IsSecretCampaignPlanetId(cleanId))
+                Session.Galaxy.EnsureSecretCampaignPlanetRegistered(cleanId);
+            if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(cleanId))
+                Session.Galaxy.EnsureExtraConquestPlanetRegistered(cleanId);
+            var node = Session.Galaxy.GetPlanetOrSecret(cleanId);
+            if (node != null && !string.IsNullOrWhiteSpace(node.PlanetId))
+            {
+                if (StarGalaxySystem.IsSecretCampaignPlanetId(node.PlanetId))
+                    node = Session.Galaxy.EnsureSecretCampaignPlanetRegistered(node.PlanetId) ?? node;
+                if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(node.PlanetId))
+                    node = Session.Galaxy.EnsureExtraConquestPlanetRegistered(node.PlanetId) ?? node;
+            }
+            return node;
+        }
+
+        private int GetPrimaryHeroLevelForConquest()
+        {
+            if (Session?.PlayerSquad == null || Session.PlayerSquad.Count == 0) return 1;
+            int lv = 1;
+            for (int i = 0; i < Session.PlayerSquad.Count; i++)
+            {
+                var u = Session.PlayerSquad[i];
+                if (u != null && u.Level > lv) lv = u.Level;
+            }
+            return lv;
+        }
+
+        private bool CanOpenPlanetaryConquestBriefing(PlanetNode planet, out string blockReason)
+        {
+            blockReason = null;
+            if (planet == null || string.IsNullOrWhiteSpace(planet.PlanetId))
+            {
+                blockReason = ConquestLocalization.T(
+                    "conquest.invalid_planet",
+                    "Planeta inválido para operação de conquista.",
+                    "Invalid planet for conquest operation.");
+                return false;
+            }
+
+            string pid = planet.PlanetId.Trim();
+            if (string.Equals(pid, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)
+                || TerraNovaOrbitalEntryRules.IsKharDunPlanetId(pid))
+            {
+                blockReason = ConquestLocalization.T(
+                    "conquest.khardun_blocked",
+                    "Khar-Dûn é o planeta de origem e não suporta conquista planetária.",
+                    "Khar-Dûn is the origin planet and does not support planetary conquest.");
+                return false;
+            }
+
+            if (SecretPlanetSceneCatalog.TryGetByPlanetId(pid, out var secretSpec)
+                && !secretSpec.SupportsPlanetaryConquestRts)
+            {
+                blockReason = ConquestLocalization.Format(
+                    "conquest.secret_non_rts",
+                    "{0} é um santuário secreto e não suporta conquista planetária RTS.",
+                    "{0} is a secret sanctuary and does not support RTS planetary conquest.",
+                    planet.Name);
+                return false;
+            }
+
+            var rec = Session?.PlanetConquest?.GetRecord(pid);
+            if (rec != null && rec.IsConquered)
+            {
+                blockReason = ConquestLocalization.Format(
+                    "conquest.already_conquered",
+                    "{0} já foi conquistado.",
+                    "{0} is already conquered.",
+                    planet.Name);
+                return false;
+            }
+
+            bool devOverride = DevModeController.IsDevModeEnabled;
+            int heroLevel = GetPrimaryHeroLevelForConquest();
+            if (!devOverride && heroLevel < planet.RequiredMinLevel)
+            {
+                blockReason = ConquestLocalization.Format(
+                    "conquest.level_required",
+                    "BLOQUEADO POR NÍVEL: {0} exige Herói Nível {1} (atual: Nv. {2}).",
+                    "LEVEL LOCKED: {0} requires Hero Level {1} (current: Lv. {2}).",
+                    planet.Name,
+                    planet.RequiredMinLevel,
+                    heroLevel);
+                return false;
+            }
+
+            bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(pid);
+            bool orbitCleared = isTerraNova
+                ? (rec != null && rec.OrbitCleared && rec.Stage != PlanetConquestStage.OrbitalContested)
+                : (rec != null
+                    ? (rec.OrbitCleared && rec.Stage != PlanetConquestStage.OrbitalContested)
+                    : (planet.OrbitalDefenseCleared || !planet.IsColonized));
+            if (!devOverride && !orbitCleared)
+            {
+                blockReason = ConquestLocalization.Format(
+                    "conquest.orbital_blocked",
+                    "Órbita de {0} sob patrulha hostil! Destrua a frota orbital antes de iniciar a conquista.",
+                    "{0}'s orbit is under hostile patrol! Clear the orbital fleet before starting conquest.",
+                    planet.Name);
+                return false;
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// Abre o Modal AAA da Sala de Guerra de Conquista Planetária (Modo StarCraft + LoL + Warcraft)
         /// para o planeta selecionado e dispara a batalha RTS (Base ANU vs Base Arconde).
@@ -2999,21 +3131,53 @@ namespace PlanetDiscover.Presentation
             string targetId = string.IsNullOrWhiteSpace(planetId)
                 ? (Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
                 : planetId;
-            if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(targetId))
-                Session.Galaxy.EnsureExtraConquestPlanetRegistered(targetId);
-            var planet = Session.Galaxy.GetPlanetOrSecret(targetId) ?? Session.ActivePlanet;
-            if (planet == null) return;
+            var planet = ResolvePlanetAndRegisterIfExtra(targetId) ?? Session.ActivePlanet;
+            if (!CanOpenPlanetaryConquestBriefing(planet, out string blockReason))
+            {
+                if (!string.IsNullOrWhiteSpace(blockReason))
+                {
+                    ExclusiveUI?.Feedback?.ShowToast(blockReason, CombatFeedbackStyle.NormalDamage);
+                    Session.Log("[Conquista] " + blockReason);
+                }
+                return;
+            }
 
             var modal = PlanetDiscover.Presentation.UI.PlanetaryConquest.PlanetaryConquestBriefingModalView.GetOrCreate(transform);
             modal.Show(Session, planet, (pid, diff) =>
             {
-                if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(pid))
-                    Session.Galaxy.EnsureExtraConquestPlanetRegistered(pid);
-                var p = Session.Galaxy.GetPlanetOrSecret(pid) ?? planet;
+                var p = ResolvePlanetAndRegisterIfExtra(pid) ?? planet;
+                if (!CanOpenPlanetaryConquestBriefing(p, out string launchBlockReason))
+                {
+                    if (!string.IsNullOrWhiteSpace(launchBlockReason))
+                    {
+                        ExclusiveUI?.Feedback?.ShowToast(launchBlockReason, CombatFeedbackStyle.NormalDamage);
+                        Session?.Log("[Conquista] " + launchBlockReason);
+                    }
+                    return;
+                }
+                string resolvedPid = p != null && !string.IsNullOrWhiteSpace(p.PlanetId) ? p.PlanetId : pid;
                 int tier = p != null ? Mathf.Max(1, p.DangerLevel) : 1;
                 string pName = p != null ? p.Name : ConquestLocalization.T("conquest.hostile_planet", "Planeta Hostil", "Hostile Planet");
                 SyncHeroMountRig(false);
-                PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.LaunchPlanetaryConquest(pid, pName, tier, diff);
+                PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.LaunchPlanetaryConquest(
+                    Session,
+                    resolvedPid,
+                    pName,
+                    tier,
+                    diff,
+                    onComplete: won =>
+                    {
+                        if (this == null) return;
+                        _dirtyVisual = true;
+                        if (Session != null && _surfaceRenderer?.MothershipController != null)
+                        {
+                            bool activeConquered = Session.IsActivePlanetConquered
+                                || (won && Session.ActivePlanet != null && string.Equals(Session.ActivePlanet.PlanetId, resolvedPid, StringComparison.OrdinalIgnoreCase));
+                            _surfaceRenderer.MothershipController.ConfigureConquestMode(activeConquered);
+                        }
+                        _conquestHud?.RefreshNow(force: true);
+                        _hud?.RefreshAll();
+                    });
             });
         }
 
@@ -3533,6 +3697,7 @@ namespace PlanetDiscover.Presentation
         {
             if (account == null || Session == null) return;
 
+            string prevId = Session.ActiveAccountId;
             PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
             InvulnerabilityGuard.ResetAll();
             Session.ResetCampaignIdentityForNewGame();
@@ -3540,11 +3705,26 @@ namespace PlanetDiscover.Presentation
             SaveRepo = userRepo ?? new LocalJsonSaveRepository();
             Session.ConfigureSaveRepository(SaveRepo);
             Session.ActiveAccountId = account.AccountId;
+            Session.ResetConquestPendingQueueForAccountSwitch(prevId, account.AccountId);
             PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(account.AccountId);
             if (Session.PvPProfile != null)
             {
                 Session.PvPProfile.PlayerId = account.AccountId;
                 Session.PvPProfile.DisplayName = account.Username;
+            }
+            try
+            {
+                Session.FlushPendingConquestOpsAndRefresh(synced =>
+                {
+                    if (!synced || this == null) return;
+                    _dirtyVisual = true;
+                    _hud?.RefreshAll();
+                    _conquestHud?.RefreshNow(force: true);
+                });
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[GameBootstrapController] Falha ao sincronizar fila de conquista no login: " + ex.Message);
             }
 
             bool hasSave = Session.HasAnySavedGame();
@@ -5221,7 +5401,6 @@ namespace PlanetDiscover.Presentation
                         "Nenhum cerco ativo no momento.",
                         "No active siege at the moment."),
                     CombatFeedbackStyle.NormalDamage);
-                OpenPlanetaryConquestBriefing(Session.ActivePlanet?.PlanetId);
                 return;
             }
 
@@ -5431,6 +5610,7 @@ namespace PlanetDiscover.Presentation
             }
 
             PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.TryRefreshConquestStateFromBackend(Session);
+            Session.EvaluatePeriodicColonySieges();
 
             if (alreadyInSpace)
             {
@@ -5780,6 +5960,7 @@ namespace PlanetDiscover.Presentation
                     // Timeline oficial (144.txt): 1º pouso em Terra Nova -> Conquista RTS + Tutorial -> Vitória -> Colonização (FarmAndExplore).
                     bool launchCallReturned = false;
                     bool completedSynchronouslyWithVictory = false;
+                    bool completedSynchronouslyWithDefeat = false;
                     SyncHeroMountRig(false);
                     PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.LaunchPlanetaryConquest(
                         Session,
@@ -5791,8 +5972,10 @@ namespace PlanetDiscover.Presentation
                         {
                             if (!launchCallReturned)
                             {
-                                if (!won) return;
-                                completedSynchronouslyWithVictory = true;
+                                if (won)
+                                    completedSynchronouslyWithVictory = true;
+                                else
+                                    completedSynchronouslyWithDefeat = true;
                             }
                             if (Session != null && !Session.IsActivePlanetConquered)
                             {
@@ -5825,12 +6008,14 @@ namespace PlanetDiscover.Presentation
                         });
                     launchCallReturned = true;
 
-                    if (!PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.IsActive && !completedSynchronouslyWithVictory)
+                    if (!PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.IsActive
+                        && !completedSynchronouslyWithVictory
+                        && !completedSynchronouslyWithDefeat)
                         RestoreSpaceFlightAfterFailedLaunch();
                     return;
                 }
             }
-            var rec = isTerraNova ? null : Session.PlanetConquest?.GetOrCreateRecord(Session.Galaxy?.GetPlanet(planetId));
+            var rec = isTerraNova ? null : Session.PlanetConquest?.GetOrCreateRecord(ResolvePlanetAndRegisterIfExtra(planetId));
             if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested && !DevModeController.IsDevModeEnabled)
             {
                 var combatRes = Session.StartOrbitalCombatFromSpace(planetId);
@@ -5871,7 +6056,7 @@ namespace PlanetDiscover.Presentation
             ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
             if (Application.isPlaying && Session != null)
             {
-                var landedPlanet = Session.ActivePlanet ?? Session.Galaxy?.GetPlanet(planetId);
+                var landedPlanet = Session.ActivePlanet ?? ResolvePlanetAndRegisterIfExtra(planetId);
                 string keyId = !string.IsNullOrWhiteSpace(landedPlanet?.PlanetId)
                     ? landedPlanet.PlanetId
                     : (!string.IsNullOrWhiteSpace(planetId) ? planetId : "terra_nova");

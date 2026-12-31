@@ -52,6 +52,10 @@ test('Story progression: replay de Ato Cosmico paga 0 e nao altera saldo server'
   try {
     const store = createStoryProgressionStore(db);
     const accountId = 'acc_story_qa_1';
+    db.prepare(`
+      INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
+      VALUES (?, 'story_qa_1', 'story_qa_1', 'Story QA 1', 'hash', '2026-12-31T00:00:00.000Z', '2026-12-31T00:00:00.000Z')
+    `).run(accountId);
     const actId = 'cosmic_act_01_orion_ambush';
 
     const first = store.completeCosmicAct(accountId, { actId, enemyShipsDestroyed: 10 });
@@ -315,7 +319,7 @@ test('Planet Conquest: clear-orbit valida heroLevel, report-battle exige nivel/o
       planetId: 'planet_terra_verde',
       wallet: { sovereigns: -10, metals: 100, minerals: 100, organic: 100 },
     });
-    assert.equal(badWallet.status, 422);
+    assert.equal(badWallet.status, 400);
     assert.equal(badWallet.body.code, 'invalid_wallet');
 
     // Paridade 1:1 de recompensas de cerco com PlanetConquestSystem.cs

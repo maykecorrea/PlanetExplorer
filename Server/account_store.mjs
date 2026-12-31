@@ -503,8 +503,14 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
         'account_habitat_discoveries',
         'account_lore_shrines',
       ];
+      const conquestAuxTables = [
+        'conquest_battle_sessions',
+        'conquest_defeat_cooldowns',
+        'conquest_wallet_ledger',
+      ];
+      const tablesToPurge = [...campaignTables, ...conquestAuxTables];
       const tx = db.transaction(() => {
-        for (const tbl of campaignTables) {
+        for (const tbl of tablesToPurge) {
           const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
           if (exists) {
             db.prepare(`DELETE FROM ${tbl} WHERE account_id = ?`).run(accountId);
@@ -513,7 +519,16 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
         q.delAcc.run(accountId); // sessões, saves, password_resets e checkpoint_history caem por ON DELETE CASCADE
       });
       tx();
-      return { status: 200, body: { ok: true, deleted: true, purgedCampaignTables: campaignTables.length } };
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          deleted: true,
+          purgedCampaignTables: campaignTables.length,
+          purgedAuxTables: conquestAuxTables.length,
+          purgedTotalTables: tablesToPurge.length,
+        },
+      };
     },
 
     listSaves(auth, { campaignId } = {}) {

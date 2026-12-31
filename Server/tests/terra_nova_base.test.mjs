@@ -10,6 +10,7 @@ import {
   EXPANDED_BASE_BUILDING_CATALOG,
   EXPANDED_BUILD_ZONE,
   HEADQUARTERS_ID,
+  MAX_BRIDGE_CHAIN_TILES,
   canAffordCost,
   computeDemolishRefund,
   evaluateBaseAction,
@@ -555,6 +556,382 @@ test('HTTP /api/base/{catalog,validate,simulate}: catálogo expandido, validaç�
     });
     assert.equal(poor.status, 422);
     assert.equal(poor.body.code, 'CannotAfford');
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+  }
+});
+
+test('Wave 0 terra_nova_base: anu_bridge água/BFS (8 ok, 9 rejeitado, flutuante, auto-âncora), LimitReached, InvalidOrigin, tiles ruins, action e colonyFounded', () => {
+  assert.equal(MAX_BRIDGE_CHAIN_TILES, 8);
+  const bridgeDef = getBuildingDef('anu_bridge');
+  assert.equal(bridgeDef.canPlaceOnWater, true);
+  for (const b of EXPANDED_BASE_BUILDING_CATALOG) {
+    if (b.id !== 'anu_bridge') {
+      assert.ok(!b.canPlaceOnWater, `${b.id} não deve permitir água`);
+    }
+  }
+
+  // HQ fora da água (z=-7..-6) e da fazenda (z=-5..5); água cobre x=6..24, z=-4..6
+  const hqDry = [{ buildingId: HEADQUARTERS_ID, originX: 9, originZ: -7, rotationQuarterTurns: 0 }];
+  const waterStrip = [];
+  for (let x = 6; x <= 24; x++) {
+    for (let z = -4; z <= 6; z++) {
+      waterStrip.push({ x, z });
+    }
+  }
+  const wallet = { sovereigns: 5000, metals: 500, minerals: 500, organic: 0 };
+
+  // Prédio comum não pode ficar sobre água
+  const nonBridgeOnWater = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_defense_turret',
+    originX: 6,
+    originZ: 0,
+    buildings: hqDry,
+    waterTiles: waterStrip,
+    wallet,
+  });
+  assert.equal(nonBridgeOnWater.ok, false);
+  assert.equal(nonBridgeOnWater.code, 'BlockedGround');
+
+  // Ponte tocando terra seca (x=5, z=0) -> OK
+  const anchoredBridge = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_bridge',
+    originX: 6,
+    originZ: 0,
+    rotationQuarterTurns: 0,
+    buildings: hqDry,
+    waterTiles: waterStrip,
+    wallet,
+  });
+  assert.equal(anchoredBridge.ok, true, anchoredBridge.message);
+
+  // Ponte flutuante isolada no meio da água -> BlockedGround
+  const floatingBridge = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_bridge',
+    originX: 12,
+    originZ: 0,
+    rotationQuarterTurns: 0,
+    buildings: hqDry,
+    waterTiles: waterStrip,
+    wallet,
+  });
+  assert.equal(floatingBridge.ok, false);
+  assert.equal(floatingBridge.code, 'BlockedGround');
+
+  // Cadeia BFS: b1=[6..8], b2=[9..11], b3=[12..14] em z=0
+  const chainBuildings = [
+    ...hqDry,
+    { buildingId: 'anu_bridge', originX: 6, originZ: 0, rotationQuarterTurns: 0 },
+    { buildingId: 'anu_bridge', originX: 9, originZ: 0, rotationQuarterTurns: 0 },
+    { buildingId: 'anu_bridge', originX: 12, originZ: 0, rotationQuarterTurns: 0 },
+  ];
+
+  // Rotacionada 1x3 em (13, 1): 8 tiles de ponte até terra seca (x=5, z=0) -> OK
+  const chain8Ok = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_bridge',
+    originX: 13,
+    originZ: 1,
+    rotationQuarterTurns: 1,
+    buildings: chainBuildings,
+    waterTiles: waterStrip,
+    wallet,
+  });
+  assert.equal(chain8Ok.ok, true, chain8Ok.message);
+
+  // Rotacionada 1x3 em (14, 1): 9 tiles de ponte até terra seca -> BlockedGround
+  const chain9Blocked = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_bridge',
+    originX: 14,
+    originZ: 1,
+    rotationQuarterTurns: 1,
+    buildings: chainBuildings,
+    waterTiles: waterStrip,
+    wallet,
+  });
+  assert.equal(chain9Blocked.ok, false);
+  assert.equal(chain9Blocked.code, 'BlockedGround');
+
+  // Mover uma ponte não pode usar a própria pegada antiga como âncora
+  const selfAnchorMove = evaluateBaseAction({
+    action: 'move',
+    buildingId: 'anu_bridge',
+    sourceOriginX: 6,
+    sourceOriginZ: 0,
+    originX: 12,
+    originZ: 2,
+    rotationQuarterTurns: 0,
+    buildings: [
+      ...hqDry,
+      { buildingId: 'anu_bridge', originX: 6, originZ: 0, rotationQuarterTurns: 0 },
+    ],
+    waterTiles: waterStrip,
+    wallet,
+  });
+  assert.equal(selfAnchorMove.ok, false);
+  assert.equal(selfAnchorMove.code, 'BlockedGround');
+
+  // Tile de água também presente em blockedTiles ou farmZone não conta como água nem como âncora de terra
+  const blockedWaterAnchor = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_bridge',
+    originX: 6,
+    originZ: 0,
+    buildings: hqDry,
+    waterTiles: waterStrip,
+    blockedTiles: [{ x: 5, z: 0 }],
+    wallet,
+  });
+  assert.equal(blockedWaterAnchor.ok, false);
+  assert.equal(blockedWaterAnchor.code, 'BlockedGround');
+
+  // LimitReached: maxCount > 1 exibe contagem (2/2), maxCount == 1 mantém mensagem singular
+  const shrine1 = simulateBaseAction({
+    action: 'place',
+    buildingId: 'anu_astral_shrine',
+    originX: 9,
+    originZ: -10,
+    buildings: hqDry,
+    wallet,
+  });
+  assert.equal(shrine1.ok, true, shrine1.message);
+  const shrine2 = simulateBaseAction({
+    action: 'place',
+    buildingId: 'anu_astral_shrine',
+    originX: 12,
+    originZ: -10,
+    buildings: shrine1.buildings,
+    wallet: shrine1.wallet,
+  });
+  assert.equal(shrine2.ok, true, shrine2.message);
+  const shrine3 = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_astral_shrine',
+    originX: 15,
+    originZ: -10,
+    buildings: shrine2.buildings,
+    wallet: shrine2.wallet,
+  });
+  assert.equal(shrine3.ok, false);
+  assert.equal(shrine3.code, 'LimitReached');
+  assert.equal(shrine3.message, 'Limite atingido para Santuário Astral (2/2).');
+
+  const barracks1 = simulateBaseAction({
+    action: 'place',
+    buildingId: 'barracks_factory',
+    originX: 9,
+    originZ: -10,
+    buildings: hqDry,
+    wallet,
+  });
+  assert.equal(barracks1.ok, true, barracks1.message);
+  const barracks2 = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'barracks_factory',
+    originX: 12,
+    originZ: -10,
+    buildings: barracks1.buildings,
+    wallet: barracks1.wallet,
+  });
+  assert.equal(barracks2.ok, false);
+  assert.equal(barracks2.code, 'LimitReached');
+  assert.equal(barracks2.message, 'Quartel já foi construído nesta base.');
+
+  // originX / originZ não-finitos ou inválidos -> InvalidOrigin em place e move (undefined usa default 0 na assinatura)
+  for (const badCoord of [NaN, Infinity, -Infinity, null, true, '', '   ', {}]) {
+    const badPlace = evaluateBaseAction({
+      action: 'place',
+      buildingId: 'anu_defense_turret',
+      originX: badCoord,
+      originZ: 0,
+      buildings: HQ_STATE(),
+      wallet: RICH_WALLET(),
+    });
+    assert.equal(badPlace.ok, false, `place originX=${String(badCoord)}`);
+    assert.equal(badPlace.code, 'InvalidOrigin', `place originX=${String(badCoord)}`);
+
+    const badMove = evaluateBaseAction({
+      action: 'move',
+      buildingId: 'barracks_factory',
+      originX: 9,
+      originZ: badCoord,
+      buildings: barracks1.buildings,
+      wallet: barracks1.wallet,
+    });
+    assert.equal(badMove.ok, false, `move originZ=${String(badCoord)}`);
+    assert.equal(badMove.code, 'InvalidOrigin', `move originZ=${String(badCoord)}`);
+  }
+
+  // blockedTiles / waterTiles com null, undefined, tipos ruins e não-finitos não lançam TypeError
+  const dirtyBlocked = evaluateBaseAction({
+    action: 'place',
+    buildingId: 'anu_defense_turret',
+    originX: 13,
+    originZ: -2,
+    buildings: HQ_STATE(),
+    blockedTiles: [null, undefined, 42, 'bad', { x: NaN, z: 0 }, { x: 1, z: Infinity }, { x: 13, z: -2 }],
+    waterTiles: [null, undefined, 'x', { x: null, z: -2 }],
+    wallet: RICH_WALLET(),
+  });
+  assert.equal(dirtyBlocked.ok, false);
+  assert.equal(dirtyBlocked.code, 'BlockedGround');
+
+  // action case-insensitive com espaços e rejeição de ações desconhecidas
+  const placeUpper = simulateBaseAction({
+    action: '  PLACE  ',
+    buildingId: 'anu_defense_turret',
+    originX: 13,
+    originZ: -2,
+    buildings: HQ_STATE(),
+    wallet: RICH_WALLET(),
+  });
+  assert.equal(placeUpper.ok, true, placeUpper.message);
+
+  const moveMixed = simulateBaseAction({
+    action: ' Move ',
+    buildingId: 'anu_defense_turret',
+    sourceOriginX: 13,
+    sourceOriginZ: -2,
+    originX: 14,
+    originZ: -2,
+    buildings: placeUpper.buildings,
+    wallet: placeUpper.wallet,
+  });
+  assert.equal(moveMixed.ok, true, moveMixed.message);
+
+  const demolishUpper = simulateBaseAction({
+    action: 'DEMOLISH',
+    buildingId: 'anu_defense_turret',
+    sourceOriginX: 14,
+    sourceOriginZ: -2,
+    buildings: moveMixed.buildings,
+    wallet: moveMixed.wallet,
+  });
+  assert.equal(demolishUpper.ok, true, demolishUpper.message);
+
+  for (const invalidAct of ['destroy', 'teleport', 'upgrade']) {
+    const r = evaluateBaseAction({
+      action: invalidAct,
+      buildingId: 'anu_defense_turret',
+      originX: 13,
+      originZ: -2,
+      buildings: HQ_STATE(),
+      wallet: RICH_WALLET(),
+    });
+    assert.equal(r.ok, false, invalidAct);
+    assert.equal(r.code, 'InvalidAction', invalidAct);
+  }
+
+  // colonyFounded: false / 'false' em move e demolish -> ColonyNotFounded (antes de HeadquartersProtected/NotBuilt)
+  for (const flag of [false, 'false']) {
+    const moveUnfounded = evaluateBaseAction({
+      action: 'move',
+      buildingId: HEADQUARTERS_ID,
+      originX: 9,
+      originZ: -2,
+      colonyFounded: flag,
+      buildings: HQ_STATE(),
+      wallet: RICH_WALLET(),
+    });
+    assert.equal(moveUnfounded.ok, false, `move flag=${String(flag)}`);
+    assert.equal(moveUnfounded.code, 'ColonyNotFounded', `move flag=${String(flag)}`);
+
+    const demUnfounded = evaluateBaseAction({
+      action: 'demolish',
+      buildingId: HEADQUARTERS_ID,
+      colonyFounded: flag,
+      buildings: HQ_STATE(),
+      wallet: RICH_WALLET(),
+    });
+    assert.equal(demUnfounded.ok, false, `demolish flag=${String(flag)}`);
+    assert.equal(demUnfounded.code, 'ColonyNotFounded', `demolish flag=${String(flag)}`);
+  }
+
+  // Colocar QG continua permitido quando colonyFounded: false
+  const placeHqUnfounded = evaluateBaseAction({
+    action: 'place',
+    buildingId: HEADQUARTERS_ID,
+    originX: 9,
+    originZ: -2,
+    colonyFounded: false,
+    buildings: [],
+    wallet: RICH_WALLET(),
+  });
+  assert.equal(placeHqUnfounded.ok, true, placeHqUnfounded.message);
+});
+
+test('Wave 0 HTTP /api/base/*: canPlaceOnWater no catálogo, 405+Allow, 404 not_found e 429 rate_limited', async () => {
+  let limitBlock = false;
+  const baseLimiter = {
+    hit: () => (limitBlock ? { allowed: false, retryAfterSec: 9 } : { allowed: true }),
+  };
+  const app = createMatchApp(createPvPServerState(), async () => {}, { baseLimiter });
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${app.address().port}`;
+  const req = async (method, urlPath, body = null) => {
+    const headers = { Accept: 'application/json' };
+    if (body !== null) headers['Content-Type'] = 'application/json';
+    const res = await fetch(baseUrl + urlPath, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json(), headers: res.headers };
+  };
+
+  try {
+    const cat = await req('GET', '/api/base/catalog');
+    assert.equal(cat.status, 200);
+    const bridge = cat.body.buildings.find((b) => b.id === 'anu_bridge');
+    assert.ok(bridge);
+    assert.equal(bridge.canPlaceOnWater, true);
+
+    // 405 + Allow em métodos errados
+    const catPost = await req('POST', '/api/base/catalog', {});
+    assert.equal(catPost.status, 405);
+    assert.equal(catPost.body.code, 'method_not_allowed');
+    assert.equal(catPost.headers.get('allow'), 'GET');
+
+    const valGet = await req('GET', '/api/base/validate');
+    assert.equal(valGet.status, 405);
+    assert.equal(valGet.body.code, 'method_not_allowed');
+    assert.equal(valGet.headers.get('allow'), 'POST');
+
+    const simGet = await req('GET', '/api/base/simulate');
+    assert.equal(simGet.status, 405);
+    assert.equal(simGet.body.code, 'method_not_allowed');
+    assert.equal(simGet.headers.get('allow'), 'POST');
+
+    // 404 not_found em subrota desconhecida
+    const unknown = await req('GET', '/api/base/does-not-exist');
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.body.code, 'not_found');
+
+    // Validação com tiles ruins e InvalidOrigin retorna 422 (nunca 500)
+    const badOrigin = await req('POST', '/api/base/validate', {
+      action: 'place',
+      buildingId: 'anu_defense_turret',
+      originX: null,
+      originZ: 0,
+      buildings: HQ_STATE(),
+      blockedTiles: [null, 'oops'],
+      waterTiles: [null, { x: 'bad', z: 1 }],
+      wallet: RICH_WALLET(),
+    });
+    assert.equal(badOrigin.status, 422);
+    assert.equal(badOrigin.body.code, 'InvalidOrigin');
+
+    // 429 rate_limited + Retry-After + retryAfterSec
+    limitBlock = true;
+    const rl = await req('GET', '/api/base/catalog');
+    assert.equal(rl.status, 429);
+    assert.equal(rl.body.code, 'rate_limited');
+    assert.equal(rl.body.retryAfterSec, 9);
+    assert.equal(rl.headers.get('retry-after'), '9');
   } finally {
     await new Promise((resolve) => app.close(resolve));
   }

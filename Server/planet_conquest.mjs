@@ -16,6 +16,7 @@ export const MIN_BATTLE_DURATION_SECONDS = 5;
 export const MIN_DEFEAT_REWARD_SECONDS = 15;
 export const DEFEAT_REWARD_COOLDOWN_MS = 30 * 1000;
 export const BATTLE_NONCE_TTL_MS = 2 * 60 * 60 * 1000;
+export const MAX_PENDING_BATTLES_PER_ACCOUNT = 10;
 const MAX_PENDING_BATTLES = 5000;
 export const OPEN_WORLD_HALF_TILES = 312; // 625 * 1.60m = 1000m (espelha PlanetSurfaceGenerator.OpenWorldHalfTiles)
 export const REPEAT_WIN_REWARD_MULTIPLIER = 0.20;
@@ -26,7 +27,8 @@ export const REPEAT_WIN_REWARD_CAP = Object.freeze({
   organic: 10,
   crystalDust: 25,
 });
-export const SIEGE_COOLDOWN_MS = 10 * 60 * 1000;
+export const SIEGE_COOLDOWN_MS = 1_800_000; // 30m (espelha PlanetConquestSystem.DefaultSiegeCooldownSeconds = 1800)
+export const MAX_DEFENSE_SIEGE_MITIGATION = 0.60; // espelha PlanetConquestSystem.MaxDefenseSiegeMitigation
 export const MAX_HERO_LEVEL_GRACE = 5;
 export const CHAPTER_01_ORIGIN_PLANET_ID = 'planet_khardun';
 export const RECOMMENDED_FIRST_BASE_PLANET_ID = 'planet_terra_verde';
@@ -206,7 +208,7 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
     biome: 'Volcanic',
     rarity: 'Rare',
     dangerLevel: 3,
-    requiredMinLevel: 24,
+    requiredMinLevel: 45,
     availableResources: Object.freeze(['metals', 'minerals']),
     defaultOrbitCleared: true,
     isRecommendedFirstBase: false,
@@ -220,7 +222,7 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
     biome: 'Volcanic',
     rarity: 'Legendary',
     dangerLevel: 4,
-    requiredMinLevel: 38,
+    requiredMinLevel: 68,
     availableResources: Object.freeze(['metals', 'minerals', 'organic']),
     defaultOrbitCleared: true,
     isRecommendedFirstBase: false,
@@ -234,7 +236,7 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
     biome: 'Volcanic',
     rarity: 'Rare',
     dangerLevel: 3,
-    requiredMinLevel: 30,
+    requiredMinLevel: 72,
     availableResources: Object.freeze(['metals', 'minerals']),
     defaultOrbitCleared: true,
     isRecommendedFirstBase: false,
@@ -248,7 +250,7 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
     biome: 'Crystalline',
     rarity: 'Legendary',
     dangerLevel: 4,
-    requiredMinLevel: 46,
+    requiredMinLevel: 88,
     availableResources: Object.freeze(['metals', 'organic', 'minerals']),
     defaultOrbitCleared: true,
     isRecommendedFirstBase: false,
@@ -508,12 +510,34 @@ export function computeBattleRewards(planet, won, stats = {}) {
   };
 }
 
+export function roundHalfToEven(value) {
+  if (!Number.isFinite(value)) return 0;
+  const floor = Math.floor(value);
+  const diff = value - floor;
+  const eps = 1e-12;
+  if (Math.abs(diff - 0.5) <= eps) {
+    return (Math.abs(floor) % 2 === 0) ? floor : floor + 1;
+  }
+  return Math.round(value);
+}
+
+export function evaluateSiegeTributeMultiplier(underSiege, fortificationMitigation = 0) {
+  if (!underSiege) return 1;
+  const raw = Number(fortificationMitigation);
+  const clampedMitigation = Number.isFinite(raw)
+    ? Math.max(0, Math.min(MAX_DEFENSE_SIEGE_MITIGATION, raw))
+    : 0;
+  const basePenalty = 1 - SIEGE_TRIBUTE_MULTIPLIER;
+  const effectivePenalty = basePenalty * (1 - clampedMitigation);
+  return Math.max(SIEGE_TRIBUTE_MULTIPLIER, Math.min(1, 1 - effectivePenalty));
+}
+
 export function computeSiegeVictoryRewards(planet, colonyLevel, siegeStrength = 1) {
   const lv = Math.max(1, Math.min(MAX_COLONY_LEVEL, Math.floor(Number(colonyLevel) || 1)));
   const r = getRarityMultiplier(planet?.rarity);
   const d = Math.max(1, Math.floor(Number(planet?.dangerLevel) || 1));
   const str = Math.max(1, Math.min(5, Math.floor(Number(siegeStrength) || 1)));
-  // Espelha PlanetConquestSystem.cs:758-776 (1 + (r-1)*0.35 + (d-1)*0.15) com escala por siegeStrength (str=1 => 1.0x)
+  // Espelha PlanetConquestSystem.cs (1 + (r-1)*0.35 + (d-1)*0.15) * (1 + (str-1)*0.10) com banker's rounding (Math.Round C#)
   const scale = (1 + (r - 1) * 0.35 + (d - 1) * 0.15) * (1 + (str - 1) * 0.10);
   const baseSov = 260 + lv * 140;
   const baseDust = 35 + lv * 20;
@@ -521,11 +545,11 @@ export function computeSiegeVictoryRewards(planet, colonyLevel, siegeStrength = 
   const baseMin = 6 + lv * 4;
   const baseOrg = 4 + lv * 3;
   return {
-    sovereigns: Math.max(baseSov, Math.round(baseSov * scale)),
-    crystalDust: Math.max(baseDust, Math.round(baseDust * scale)),
-    metals: Math.max(baseMet, Math.round(baseMet * scale)),
-    minerals: Math.max(baseMin, Math.round(baseMin * scale)),
-    organic: Math.max(baseOrg, Math.round(baseOrg * scale)),
+    sovereigns: Math.max(baseSov, roundHalfToEven(baseSov * scale)),
+    crystalDust: Math.max(baseDust, roundHalfToEven(baseDust * scale)),
+    metals: Math.max(baseMet, roundHalfToEven(baseMet * scale)),
+    minerals: Math.max(baseMin, roundHalfToEven(baseMin * scale)),
+    organic: Math.max(baseOrg, roundHalfToEven(baseOrg * scale)),
   };
 }
 
@@ -681,6 +705,26 @@ function zeroBattleRewards() {
   return { sovereigns: 0, metals: 0, minerals: 0, organic: 0, crystalDust: 0 };
 }
 
+function validateClientWallet(w) {
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return { ok: false };
+  const isValidNum = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  if (!isValidNum(w.sovereigns) || !isValidNum(w.metals) || !isValidNum(w.minerals)) {
+    return { ok: false };
+  }
+  if (w.organic !== undefined && !isValidNum(w.organic)) {
+    return { ok: false };
+  }
+  return {
+    ok: true,
+    value: {
+      sovereigns: w.sovereigns,
+      metals: w.metals,
+      minerals: w.minerals,
+      organic: w.organic !== undefined ? w.organic : 0,
+    },
+  };
+}
+
 export function ensurePlanetConquestSchema(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS player_planet_conquests (
@@ -736,15 +780,25 @@ export function ensurePlanetConquestSchema(db) {
       updated_at TEXT NOT NULL,
       PRIMARY KEY (account_id, planet_id)
     );
+
+    CREATE TABLE IF NOT EXISTS conquest_wallet_ledger (
+      account_id TEXT PRIMARY KEY,
+      sovereigns INTEGER NOT NULL DEFAULT 0,
+      metals INTEGER NOT NULL DEFAULT 0,
+      minerals INTEGER NOT NULL DEFAULT 0,
+      organic INTEGER NOT NULL DEFAULT 0,
+      updated_at_iso TEXT NOT NULL,
+      FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+    );
   `);
 }
 
 function computeCycleCaps(perCycle, galacticMult = 1) {
   const safeGalacticMult = Number.isFinite(galacticMult) && galacticMult > 0 ? galacticMult : 1;
-  const baseSov = perCycle.sovereigns > 0 ? Math.max(1, Math.round(perCycle.sovereigns * safeGalacticMult)) : 0;
-  const baseMet = perCycle.metals > 0 ? Math.max(1, Math.round(perCycle.metals * safeGalacticMult)) : 0;
-  const baseMin = perCycle.minerals > 0 ? Math.max(1, Math.round(perCycle.minerals * safeGalacticMult)) : 0;
-  const baseOrg = perCycle.organic > 0 ? Math.max(1, Math.round(perCycle.organic * safeGalacticMult)) : 0;
+  const baseSov = perCycle.sovereigns > 0 ? Math.max(1, roundHalfToEven(perCycle.sovereigns * safeGalacticMult)) : 0;
+  const baseMet = perCycle.metals > 0 ? Math.max(1, roundHalfToEven(perCycle.metals * safeGalacticMult)) : 0;
+  const baseMin = perCycle.minerals > 0 ? Math.max(1, roundHalfToEven(perCycle.minerals * safeGalacticMult)) : 0;
+  const baseOrg = perCycle.organic > 0 ? Math.max(1, roundHalfToEven(perCycle.organic * safeGalacticMult)) : 0;
   return {
     sovereigns: baseSov * MAX_ACCUMULATED_CYCLES,
     metals: Math.max(20, baseMet * MAX_ACCUMULATED_CYCLES),
@@ -753,11 +807,12 @@ function computeCycleCaps(perCycle, galacticMult = 1) {
   };
 }
 
-function computeScaledCycleYield(planet, colonyLevel, galacticMult = 1, underSiege = false) {
+function computeScaledCycleYield(planet, colonyLevel, galacticMult = 1, underSiege = false, fortificationMitigation = 0) {
   const perCycle = computeCycleYield(planet, colonyLevel);
   const safeGalacticMult = Number.isFinite(galacticMult) && galacticMult > 0 ? galacticMult : 1;
-  const mult = safeGalacticMult * (underSiege ? SIEGE_TRIBUTE_MULTIPLIER : 1);
-  const scaleCycle = (val) => (val > 0 ? Math.max(1, Math.round(val * mult)) : 0);
+  const siegeMult = evaluateSiegeTributeMultiplier(underSiege, fortificationMitigation);
+  const mult = safeGalacticMult * siegeMult;
+  const scaleCycle = (val) => (val > 0 ? Math.max(1, roundHalfToEven(val * mult)) : 0);
   return {
     perCycle,
     sovereigns: scaleCycle(perCycle.sovereigns),
@@ -768,14 +823,17 @@ function computeScaledCycleYield(planet, colonyLevel, galacticMult = 1, underSie
   };
 }
 
-function computeTotalAccumulatedAndPending(row, planet, nowMs, galacticMult = 1) {
+function computeSiegeWindowSettlement(row, planet, settleEndMs, galacticMult = 1, fortificationMitigation = 0) {
   const baseAccSov = Math.max(0, Number(row?.accumulated_sovereigns) || 0);
   const baseAccMet = Math.max(0, Number(row?.accumulated_metals) || 0);
   const baseAccMin = Math.max(0, Number(row?.accumulated_minerals) || 0);
   const baseAccOrg = Math.max(0, Number(row?.accumulated_organic) || 0);
-  const scaled = computeScaledCycleYield(planet, row?.colony_level, galacticMult, row?.siege_active === 1);
-  const caps = scaled.caps;
-  if (!row || row.stage !== CONQUEST_STAGE.Conquered || !row.production_last_collected_ms) {
+  const fullScaled = computeScaledCycleYield(planet, row?.colony_level, galacticMult, false);
+  const siegeScaled = computeScaledCycleYield(planet, row?.colony_level, galacticMult, true, fortificationMitigation);
+  const caps = fullScaled.caps;
+  const cycleMs = PRODUCTION_CYCLE_SECONDS * 1000;
+  const t0 = Number(row?.production_last_collected_ms) || 0;
+  if (!row || row.stage !== CONQUEST_STAGE.Conquered || t0 <= 0) {
     return {
       sovereigns: 0,
       metals: 0,
@@ -785,14 +843,18 @@ function computeTotalAccumulatedAndPending(row, planet, nowMs, galacticMult = 1)
       totalMetals: Math.min(caps.metals, baseAccMet),
       totalMinerals: Math.min(caps.minerals, baseAccMin),
       totalOrganic: Math.min(caps.organic, baseAccOrg),
+      nextLastCollectedMs: t0 > 0 ? t0 : settleEndMs,
       cycles: 0,
+      cyclesSettled: 0,
+      preCycles: 0,
+      siegeCycles: 0,
       capped: false,
       caps,
     };
   }
-  const elapsedMs = Math.max(0, nowMs - row.production_last_collected_ms);
-  const rawCycles = Math.floor(elapsedMs / (PRODUCTION_CYCLE_SECONDS * 1000));
-  if (rawCycles <= 0) {
+  const effectiveEndMs = Math.max(t0, settleEndMs);
+  const rawTotalCycles = Math.floor((effectiveEndMs - t0) / cycleMs);
+  if (rawTotalCycles <= 0) {
     return {
       sovereigns: 0,
       metals: 0,
@@ -802,26 +864,41 @@ function computeTotalAccumulatedAndPending(row, planet, nowMs, galacticMult = 1)
       totalMetals: Math.min(caps.metals, baseAccMet),
       totalMinerals: Math.min(caps.minerals, baseAccMin),
       totalOrganic: Math.min(caps.organic, baseAccOrg),
+      nextLastCollectedMs: t0,
       cycles: 0,
+      cyclesSettled: 0,
+      preCycles: 0,
+      siegeCycles: 0,
       capped: false,
       caps,
     };
   }
-  const capped = rawCycles > MAX_ACCUMULATED_CYCLES;
-  const cycles = Math.min(MAX_ACCUMULATED_CYCLES, rawCycles);
-  const pendSov = scaled.sovereigns * cycles;
-  const pendMet = scaled.metals * cycles;
-  const pendMin = scaled.minerals * cycles;
-  const pendOrg = scaled.organic * cycles;
-  const totalSov = Math.min(caps.sovereigns, baseAccSov + pendSov);
-  const totalMet = Math.min(caps.metals, baseAccMet + pendMet);
-  const totalMin = Math.min(caps.minerals, baseAccMin + pendMin);
-  const totalOrg = Math.min(caps.organic, baseAccOrg + pendOrg);
-  const hitCap = capped
-    || (baseAccSov + pendSov > caps.sovereigns)
-    || (baseAccMet + pendMet > caps.metals)
-    || (baseAccMin + pendMin > caps.minerals)
-    || (baseAccOrg + pendOrg > caps.organic);
+  const hasSiegeWindow = row.siege_active === 1 || Boolean(row.siege_started_at_iso);
+  let preCycles = rawTotalCycles;
+  let siegeCyclesRaw = 0;
+  if (hasSiegeWindow) {
+    const startMs = row.siege_started_at_iso ? Date.parse(row.siege_started_at_iso) : NaN;
+    preCycles = Number.isFinite(startMs) && startMs > t0
+      ? Math.min(rawTotalCycles, Math.floor((startMs - t0) / cycleMs))
+      : 0;
+    siegeCyclesRaw = Math.max(0, rawTotalCycles - preCycles);
+  }
+  const effPre = Math.min(MAX_ACCUMULATED_CYCLES, preCycles);
+  const effSiege = Math.min(MAX_ACCUMULATED_CYCLES - effPre, siegeCyclesRaw);
+  const addSov = fullScaled.sovereigns * effPre + siegeScaled.sovereigns * effSiege;
+  const addMet = fullScaled.metals * effPre + siegeScaled.metals * effSiege;
+  const addMin = fullScaled.minerals * effPre + siegeScaled.minerals * effSiege;
+  const addOrg = fullScaled.organic * effPre + siegeScaled.organic * effSiege;
+  const totalSov = Math.min(caps.sovereigns, baseAccSov + addSov);
+  const totalMet = Math.min(caps.metals, baseAccMet + addMet);
+  const totalMin = Math.min(caps.minerals, baseAccMin + addMin);
+  const totalOrg = Math.min(caps.organic, baseAccOrg + addOrg);
+  const hitCap = rawTotalCycles > MAX_ACCUMULATED_CYCLES
+    || (baseAccSov + addSov > caps.sovereigns)
+    || (baseAccMet + addMet > caps.metals)
+    || (baseAccMin + addMin > caps.minerals)
+    || (baseAccOrg + addOrg > caps.organic);
+  const cycles = Math.min(MAX_ACCUMULATED_CYCLES, rawTotalCycles);
   return {
     sovereigns: Math.max(0, totalSov - baseAccSov),
     metals: Math.max(0, totalMet - baseAccMet),
@@ -831,61 +908,13 @@ function computeTotalAccumulatedAndPending(row, planet, nowMs, galacticMult = 1)
     totalMetals: totalMet,
     totalMinerals: totalMin,
     totalOrganic: totalOrg,
+    nextLastCollectedMs: hitCap ? effectiveEndMs : (t0 + rawTotalCycles * cycleMs),
     cycles,
+    cyclesSettled: rawTotalCycles,
+    preCycles: effPre,
+    siegeCycles: effSiege,
     capped: hitCap,
     caps,
-  };
-}
-
-function computeSiegeWindowSettlement(row, planet, settleEndMs, galacticMult = 1) {
-  const baseAccSov = Math.max(0, Number(row?.accumulated_sovereigns) || 0);
-  const baseAccMet = Math.max(0, Number(row?.accumulated_metals) || 0);
-  const baseAccMin = Math.max(0, Number(row?.accumulated_minerals) || 0);
-  const baseAccOrg = Math.max(0, Number(row?.accumulated_organic) || 0);
-  const fullScaled = computeScaledCycleYield(planet, row?.colony_level, galacticMult, false);
-  const siegeScaled = computeScaledCycleYield(planet, row?.colony_level, galacticMult, true);
-  const caps = fullScaled.caps;
-  const cycleMs = PRODUCTION_CYCLE_SECONDS * 1000;
-  const t0 = Number(row?.production_last_collected_ms) || 0;
-  if (!row || row.stage !== CONQUEST_STAGE.Conquered || t0 <= 0) {
-    return {
-      totalSovereigns: Math.min(caps.sovereigns, baseAccSov),
-      totalMetals: Math.min(caps.metals, baseAccMet),
-      totalMinerals: Math.min(caps.minerals, baseAccMin),
-      totalOrganic: Math.min(caps.organic, baseAccOrg),
-      nextLastCollectedMs: t0 > 0 ? t0 : settleEndMs,
-      cyclesSettled: 0,
-    };
-  }
-  const effectiveEndMs = Math.max(t0, settleEndMs);
-  const rawTotalCycles = Math.floor((effectiveEndMs - t0) / cycleMs);
-  if (rawTotalCycles <= 0) {
-    return {
-      totalSovereigns: Math.min(caps.sovereigns, baseAccSov),
-      totalMetals: Math.min(caps.metals, baseAccMet),
-      totalMinerals: Math.min(caps.minerals, baseAccMin),
-      totalOrganic: Math.min(caps.organic, baseAccOrg),
-      nextLastCollectedMs: t0,
-      cyclesSettled: 0,
-    };
-  }
-  const startMs = row.siege_started_at_iso ? Date.parse(row.siege_started_at_iso) : NaN;
-  const preCycles = Number.isFinite(startMs) && startMs > t0
-    ? Math.min(rawTotalCycles, Math.floor((startMs - t0) / cycleMs))
-    : 0;
-  const effPre = Math.min(MAX_ACCUMULATED_CYCLES, preCycles);
-  const effSiege = Math.min(MAX_ACCUMULATED_CYCLES - effPre, Math.max(0, rawTotalCycles - preCycles));
-  const addSov = fullScaled.sovereigns * effPre + siegeScaled.sovereigns * effSiege;
-  const addMet = fullScaled.metals * effPre + siegeScaled.metals * effSiege;
-  const addMin = fullScaled.minerals * effPre + siegeScaled.minerals * effSiege;
-  const addOrg = fullScaled.organic * effPre + siegeScaled.organic * effSiege;
-  return {
-    totalSovereigns: Math.min(caps.sovereigns, baseAccSov + addSov),
-    totalMetals: Math.min(caps.metals, baseAccMet + addMet),
-    totalMinerals: Math.min(caps.minerals, baseAccMin + addMin),
-    totalOrganic: Math.min(caps.organic, baseAccOrg + addOrg),
-    nextLastCollectedMs: t0 + rawTotalCycles * cycleMs,
-    cyclesSettled: rawTotalCycles,
   };
 }
 
@@ -893,7 +922,7 @@ function serializeRecord(row, nowMs, galacticMult = 1) {
   const planet = getConquestPlanetDef(row.planet_id);
   const isConquered = row.stage === CONQUEST_STAGE.Conquered;
   const preview = isConquered
-    ? computeTotalAccumulatedAndPending(row, planet, nowMs, galacticMult)
+    ? computeSiegeWindowSettlement(row, planet, nowMs, galacticMult)
     : { totalSovereigns: 0, totalMetals: 0, totalMinerals: 0, totalOrganic: 0, cycles: 0 };
   const lastCollectedAt = row.production_last_collected_ms ? new Date(row.production_last_collected_ms).toISOString() : '';
   const siegeLastResolved = row.siege_last_resolved_at_iso || '';
@@ -954,16 +983,55 @@ export function createPlanetConquestStore(db, options = {}) {
     ? Math.floor(Number(options.siegeCooldownMs))
     : SIEGE_COOLDOWN_MS;
 
-  function prunePendingBattles(nowMs) {
+  function prunePendingBattles(nowMs, targetAccountId = null, reserveSlots = 0) {
     db.prepare('DELETE FROM conquest_battle_sessions WHERE expires_at_ms < ?').run(nowMs);
+    const perAccLimit = Math.max(0, MAX_PENDING_BATTLES_PER_ACCOUNT - Math.max(0, reserveSlots));
+    if (targetAccountId) {
+      const accCnt = db.prepare(
+        'SELECT COUNT(*) AS cnt FROM conquest_battle_sessions WHERE account_id = ? AND used = 0',
+      ).get(targetAccountId)?.cnt || 0;
+      const accOverflow = accCnt - perAccLimit;
+      if (accOverflow > 0) {
+        db.prepare(`
+          DELETE FROM conquest_battle_sessions
+          WHERE battle_id IN (
+            SELECT battle_id FROM conquest_battle_sessions
+            WHERE account_id = ? AND used = 0
+            ORDER BY started_at_ms ASC, rowid ASC
+            LIMIT ?
+          )
+        `).run(targetAccountId, accOverflow);
+      }
+    } else {
+      const overCapAccounts = db.prepare(`
+        SELECT account_id, COUNT(*) AS cnt
+        FROM conquest_battle_sessions
+        WHERE used = 0
+        GROUP BY account_id
+        HAVING cnt > ?
+      `).all(MAX_PENDING_BATTLES_PER_ACCOUNT);
+      for (const acc of overCapAccounts) {
+        const accOverflow = acc.cnt - MAX_PENDING_BATTLES_PER_ACCOUNT;
+        db.prepare(`
+          DELETE FROM conquest_battle_sessions
+          WHERE battle_id IN (
+            SELECT battle_id FROM conquest_battle_sessions
+            WHERE account_id = ? AND used = 0
+            ORDER BY started_at_ms ASC, rowid ASC
+            LIMIT ?
+          )
+        `).run(acc.account_id, accOverflow);
+      }
+    }
     const cntRow = db.prepare('SELECT COUNT(*) AS cnt FROM conquest_battle_sessions').get();
-    const overflow = (cntRow?.cnt || 0) - MAX_PENDING_BATTLES;
+    const globalLimit = Math.max(0, MAX_PENDING_BATTLES - Math.max(0, reserveSlots));
+    const overflow = (cntRow?.cnt || 0) - globalLimit;
     if (overflow > 0) {
       db.prepare(`
         DELETE FROM conquest_battle_sessions
         WHERE battle_id IN (
           SELECT battle_id FROM conquest_battle_sessions
-          ORDER BY started_at_ms ASC
+          ORDER BY started_at_ms ASC, rowid ASC
           LIMIT ?
         )
       `).run(overflow);
@@ -979,6 +1047,9 @@ export function createPlanetConquestStore(db, options = {}) {
   function clearAccountState(accountId) {
     db.prepare('DELETE FROM conquest_battle_sessions WHERE account_id = ?').run(accountId);
     db.prepare('DELETE FROM conquest_defeat_cooldowns WHERE account_id = ?').run(accountId);
+    if (tableExists('conquest_wallet_ledger')) {
+      db.prepare('DELETE FROM conquest_wallet_ledger WHERE account_id = ?').run(accountId);
+    }
   }
 
   function backfillZeroProductionTimestamps(accountId, nowMs) {
@@ -1136,7 +1207,7 @@ export function createPlanetConquestStore(db, options = {}) {
       });
 
     return {
-      firstBasePlanetId: firstBaseRow ? firstBaseRow.planetId || firstBaseRow.planet_id : '',
+      firstBasePlanetId: firstBaseRow ? firstBaseRow.planet_id : '',
       totalConquered: conqueredRows.length,
       galacticBonuses,
       records,
@@ -1189,7 +1260,7 @@ export function createPlanetConquestStore(db, options = {}) {
     const requested = Number.isFinite(parsed) && parsed > 0 ? Math.max(1, Math.min(120, Math.floor(parsed))) : 1;
     const verified = readVerifiedAccountHeroLevel(accountId);
     if (verified !== null) {
-      return Math.min(requested, Math.max(1, Math.min(120, verified + MAX_HERO_LEVEL_GRACE)));
+      return Math.min(requested, Math.max(1, Math.min(120, verified)));
     }
     return requested;
   }
@@ -1261,10 +1332,16 @@ export function createPlanetConquestStore(db, options = {}) {
       const rawPlanetId = isObj ? planetIdOrBody.planetId : planetIdOrBody;
       const def = getConquestPlanetDef(rawPlanetId);
       if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado.' } };
-      if (def.isOrigin) {
+      if (def.isOrigin || def.planetId === CHAPTER_01_ORIGIN_PLANET_ID) {
         return {
           status: 422,
           body: { ok: false, code: 'origin_planet_locked', error: 'Khar-Dûn é o planeta de origem e não usa limpeza orbital.' },
+        };
+      }
+      if (def.supportsRts === false) {
+        return {
+          status: 422,
+          body: { ok: false, code: 'rts_not_supported', error: `${def.name} não suporta batalha RTS nem conquista planetária.` },
         };
       }
       const rawHeroLevel = isObj && planetIdOrBody.heroLevel !== undefined && planetIdOrBody.heroLevel !== null
@@ -1283,7 +1360,9 @@ export function createPlanetConquestStore(db, options = {}) {
         };
       }
       const row = getOrCreateRow(accountId, def.planetId);
-      const nextStage = row.stage === CONQUEST_STAGE.Conquered ? CONQUEST_STAGE.Conquered : CONQUEST_STAGE.ReadyForMothershipLanding;
+      const nextStage = (row.stage === CONQUEST_STAGE.Conquered || row.stage === CONQUEST_STAGE.GroundConquestBattle)
+        ? row.stage
+        : CONQUEST_STAGE.ReadyForMothershipLanding;
       const nowMs = now();
       db.prepare(`
         UPDATE player_planet_conquests
@@ -1368,7 +1447,7 @@ export function createPlanetConquestStore(db, options = {}) {
         }
       }
 
-      prunePendingBattles(startedAtMs);
+      prunePendingBattles(startedAtMs, accountId, 1);
       const battleId = `btl_${crypto.randomBytes(12).toString('hex')}`;
       const expiresAtMs = startedAtMs + BATTLE_NONCE_TTL_MS;
       const startedAtIso = new Date(startedAtMs).toISOString();
@@ -1465,7 +1544,7 @@ export function createPlanetConquestStore(db, options = {}) {
         }
       }
 
-      const won = Boolean(body.won);
+      const won = body.won === true;
       const creepsKilled = Math.max(0, Math.min(500, Math.floor(Number(body.creepsKilled) || 0)));
       const generalsDefeated = Math.max(0, Math.min(10, Math.floor(Number(body.generalsDefeated) || 0)));
       const durationSeconds = battleSession
@@ -1488,7 +1567,7 @@ export function createPlanetConquestStore(db, options = {}) {
       }
 
       const wasAlreadyConquered = row.stage === CONQUEST_STAGE.Conquered;
-      const isRepeatWin = won && wasAlreadyConquered;
+      const isRepeatWin = won && row.ground_battle_won === 1;
       let defeatRewardSuppressed = false;
       let rewards;
 
@@ -1577,8 +1656,14 @@ export function createPlanetConquestStore(db, options = {}) {
     const tx = db.transaction(() => {
       const def = getConquestPlanetDef(body.planetId);
       if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado no catálogo.' } };
-      if (def.isOrigin) {
+      if (def.isOrigin || def.planetId === CHAPTER_01_ORIGIN_PLANET_ID) {
         return { status: 422, body: { ok: false, code: 'origin_planet_locked', error: 'Khar-Dûn não pode ser colonizado como Base Planetária.' } };
+      }
+      if (def.supportsRts === false) {
+        return {
+          status: 422,
+          body: { ok: false, code: 'rts_not_supported', error: `${def.name} não suporta batalha RTS nem fundação de colônia planetária.` },
+        };
       }
 
       const row = getOrCreateRow(accountId, def.planetId);
@@ -1630,8 +1715,26 @@ export function createPlanetConquestStore(db, options = {}) {
         };
       }
 
-      const ready = row.stage === CONQUEST_STAGE.ReadyForMothershipLanding
-        || (row.stage === CONQUEST_STAGE.GroundConquestBattle && row.ground_battle_won === 1);
+      const hasExplicitHeroLevel = body.heroLevel !== undefined && body.heroLevel !== null;
+      const verifiedHeroLevel = readVerifiedAccountHeroLevel(accountId);
+      const heroLevel = hasExplicitHeroLevel
+        ? resolveEffectiveHeroLevel(accountId, body.heroLevel)
+        : (verifiedHeroLevel !== null ? Math.max(1, Math.min(120, verifiedHeroLevel)) : 1);
+      if (heroLevel < def.requiredMinLevel) {
+        return {
+          status: 403,
+          body: {
+            ok: false,
+            code: 'level_required',
+            error: `${def.name} exige Herói Nível ${def.requiredMinLevel} (atual: Nv. ${heroLevel}).`,
+            requiredMinLevel: def.requiredMinLevel,
+          },
+        };
+      }
+
+      const ready = row.orbit_cleared === 1
+        && row.ground_battle_won === 1
+        && (row.stage === CONQUEST_STAGE.ReadyForMothershipLanding || row.stage === CONQUEST_STAGE.GroundConquestBattle);
       if (!ready) {
         return {
           status: 409,
@@ -1709,58 +1812,127 @@ export function createPlanetConquestStore(db, options = {}) {
       }
 
       const cost = computeColonyUpgradeCost(initialRow.colony_level);
-      if (!body.wallet || typeof body.wallet !== 'object' || Array.isArray(body.wallet)) {
-        return {
-          status: 422,
-          body: {
-            ok: false,
-            code: 'wallet_required',
-            error: 'Informe body.wallet com os saldos atuais para validar o upgrade da colônia.',
-            cost,
-          },
-        };
+      const ledgerRow = db.prepare('SELECT * FROM conquest_wallet_ledger WHERE account_id = ?').get(accountId);
+      const hasClientWallet = body.wallet !== undefined && body.wallet !== null;
+      let parsedClientWallet = null;
+      if (hasClientWallet) {
+        parsedClientWallet = validateClientWallet(body.wallet);
+        if (!parsedClientWallet.ok) {
+          return {
+            status: 400,
+            body: {
+              ok: false,
+              code: 'invalid_wallet',
+              error: 'Valores inválidos em body.wallet.',
+              cost,
+            },
+          };
+        }
       }
-      const w = body.wallet;
-      const wSov = Number(w.sovereigns);
-      const wMet = Number(w.metals);
-      const wMin = Number(w.minerals);
-      const walletValid =
-        Number.isFinite(wSov) && wSov >= 0 &&
-        Number.isFinite(wMet) && wMet >= 0 &&
-        Number.isFinite(wMin) && wMin >= 0;
-      if (!walletValid) {
-        return {
-          status: 422,
-          body: {
-            ok: false,
-            code: 'invalid_wallet',
-            error: 'Valores inválidos em body.wallet.',
-            cost,
-          },
-        };
-      }
-      if (wSov < cost.sovereigns || wMet < cost.metals || wMin < cost.minerals) {
-        return {
-          status: 422,
-          body: {
-            ok: false,
-            code: 'cannot_afford',
-            error: `Recursos insuficientes para evoluir colônia para Nv. ${initialRow.colony_level + 1}.`,
-            cost,
-          },
-        };
+
+      if (ledgerRow) {
+        if (
+          ledgerRow.sovereigns < cost.sovereigns
+          || ledgerRow.metals < cost.metals
+          || ledgerRow.minerals < cost.minerals
+          || ledgerRow.organic < cost.organic
+        ) {
+          return {
+            status: 422,
+            body: {
+              ok: false,
+              code: 'cannot_afford',
+              error: `Recursos insuficientes para evoluir colônia para Nv. ${initialRow.colony_level + 1}.`,
+              cost,
+            },
+          };
+        }
+      } else {
+        if (!hasClientWallet) {
+          return {
+            status: 422,
+            body: {
+              ok: false,
+              code: 'wallet_required',
+              error: 'Informe body.wallet com os saldos atuais para validar o upgrade da colônia.',
+              cost,
+            },
+          };
+        }
+        const w = parsedClientWallet.value;
+        if (
+          w.sovereigns < cost.sovereigns
+          || w.metals < cost.metals
+          || w.minerals < cost.minerals
+          || w.organic < cost.organic
+        ) {
+          return {
+            status: 422,
+            body: {
+              ok: false,
+              code: 'cannot_afford',
+              error: `Recursos insuficientes para evoluir colônia para Nv. ${initialRow.colony_level + 1}.`,
+              cost,
+            },
+          };
+        }
       }
 
       const nowMs = now();
-      // Liquida ciclos sob cerco em 0.5x ANTES de limpar cercos expirados (sem apagão retroativo da penalidade!)
+      const iso = new Date(nowMs).toISOString();
+      // Liquida ciclos sob cerco em 0.5x (preservando ciclos pré-cerco em 1.0x) ANTES de limpar cercos expirados
       clearExpiredSieges(accountId, nowMs);
       const row = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+      let newWallet = null;
+      if (ledgerRow) {
+        const deductInfo = db.prepare(`
+          UPDATE conquest_wallet_ledger
+          SET sovereigns = sovereigns - ?,
+              metals = metals - ?,
+              minerals = minerals - ?,
+              organic = organic - ?,
+              updated_at_iso = ?
+          WHERE account_id = ?
+            AND sovereigns >= ?
+            AND metals >= ?
+            AND minerals >= ?
+            AND organic >= ?
+        `).run(
+          cost.sovereigns,
+          cost.metals,
+          cost.minerals,
+          cost.organic,
+          iso,
+          accountId,
+          cost.sovereigns,
+          cost.metals,
+          cost.minerals,
+          cost.organic,
+        );
+        if (deductInfo.changes !== 1) {
+          return {
+            status: 422,
+            body: {
+              ok: false,
+              code: 'cannot_afford',
+              error: `Recursos insuficientes para evoluir colônia para Nv. ${row.colony_level + 1}.`,
+              cost,
+            },
+          };
+        }
+        const updatedLedger = db.prepare('SELECT sovereigns, metals, minerals, organic FROM conquest_wallet_ledger WHERE account_id = ?').get(accountId);
+        newWallet = {
+          sovereigns: updatedLedger.sovereigns,
+          metals: updatedLedger.metals,
+          minerals: updatedLedger.minerals,
+          organic: updatedLedger.organic,
+        };
+      }
+
       const nextLevel = row.colony_level + 1;
       const galacticMult = getAccountGalacticMult(accountId);
-      const settled = computeTotalAccumulatedAndPending(row, def, nowMs, galacticMult);
-      const nextCollectedMs = settled.cycles > 0
-        ? (settled.capped ? nowMs : row.production_last_collected_ms + settled.cycles * PRODUCTION_CYCLE_SECONDS * 1000)
-        : row.production_last_collected_ms;
+      const settled = computeSiegeWindowSettlement(row, def, nowMs, galacticMult);
+      const nextCollectedMs = settled.cycles > 0 ? settled.nextLastCollectedMs : row.production_last_collected_ms;
 
       db.prepare(`
         UPDATE player_planet_conquests
@@ -1779,7 +1951,7 @@ export function createPlanetConquestStore(db, options = {}) {
         settled.totalMinerals,
         settled.totalOrganic,
         nextCollectedMs,
-        new Date(nowMs).toISOString(),
+        iso,
         accountId,
         def.planetId,
       );
@@ -1793,6 +1965,7 @@ export function createPlanetConquestStore(db, options = {}) {
           planetId: def.planetId,
           colonyLevel: nextLevel,
           cost,
+          ...(newWallet ? { newWallet } : {}),
           hasNextUpgradeCost,
           nextUpgradeCost: hasNextUpgradeCost ? computeColonyUpgradeCost(nextLevel) : null,
           record: serializeRecord(updatedRow, nowMs, galacticMult),
@@ -1805,7 +1978,17 @@ export function createPlanetConquestStore(db, options = {}) {
 
   function collectTributes(accountId, body = {}) {
     const tx = db.transaction(() => {
-      const targetPlanetId = body.planetId ? String(body.planetId).trim().toLowerCase() : null;
+      const rawPlanetId = body.planetId;
+      let targetPlanetId = null;
+      if (rawPlanetId !== undefined && rawPlanetId !== null) {
+        if (typeof rawPlanetId !== 'string' || rawPlanetId.trim() === '') {
+          return {
+            status: 400,
+            body: { ok: false, code: 'invalid_planet_id', error: 'planetId inválido.' },
+          };
+        }
+        targetPlanetId = rawPlanetId.trim().toLowerCase();
+      }
       if (targetPlanetId && !getConquestPlanetDef(targetPlanetId)) {
         return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado no catálogo.' } };
       }
@@ -1840,7 +2023,7 @@ export function createPlanetConquestStore(db, options = {}) {
 
       for (const row of rows) {
         const def = getConquestPlanetDef(row.planet_id);
-        const total = computeTotalAccumulatedAndPending(row, def, nowMs, galacticMult);
+        const total = computeSiegeWindowSettlement(row, def, nowMs, galacticMult);
         const sov = total.totalSovereigns;
         const met = total.totalMetals;
         const min = total.totalMinerals;
@@ -1848,9 +2031,7 @@ export function createPlanetConquestStore(db, options = {}) {
         const hasAny = sov > 0 || met > 0 || min > 0 || org > 0;
         if (!hasAny) continue;
 
-        const nextLastMs = total.cycles > 0
-          ? (total.capped ? nowMs : row.production_last_collected_ms + total.cycles * PRODUCTION_CYCLE_SECONDS * 1000)
-          : row.production_last_collected_ms;
+        const nextLastMs = total.cycles > 0 ? total.nextLastCollectedMs : row.production_last_collected_ms;
 
         updateStmt.run(nextLastMs, iso, accountId, row.planet_id);
         collected.planetsCollected++;
@@ -1979,7 +2160,7 @@ export function createPlanetConquestStore(db, options = {}) {
         return { status: 409, body: { ok: false, code: 'colony_not_founded', error: 'Colônia não encontrada para resolver cerco.' } };
       }
 
-      const won = Boolean(body.won);
+      const won = body.won === true;
       const galacticMult = getAccountGalacticMult(accountId);
       const zeroSiegeRewards = zeroBattleRewards();
 
@@ -2112,6 +2293,22 @@ export function createPlanetConquestStore(db, options = {}) {
     return tx();
   }
 
+  function resetAccount(accountId) {
+    const tx = db.transaction(() => {
+      const nowMs = now();
+      db.prepare('DELETE FROM player_planet_conquests WHERE account_id = ?').run(accountId);
+      clearAccountState(accountId);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          state: hydrateState(accountId, nowMs),
+        },
+      };
+    });
+    return tx();
+  }
+
   return {
     getState,
     clearOrbit,
@@ -2123,6 +2320,7 @@ export function createPlanetConquestStore(db, options = {}) {
     collectTributes,
     triggerSiege,
     resolveSiege,
+    resetAccount,
     sweepExpiredSieges,
     clearAccountState,
     prunePendingBattles,
@@ -2140,6 +2338,7 @@ const CONQUEST_ROUTE_METHODS = Object.freeze({
   '/api/conquest/collect-tributes': Object.freeze(['POST']),
   '/api/conquest/trigger-siege': Object.freeze(['POST']),
   '/api/conquest/resolve-siege': Object.freeze(['POST']),
+  '/api/conquest/reset': Object.freeze(['POST']),
 });
 
 export function createPlanetConquestHttpHandler(accountStore, conquestStore, options = {}) {
@@ -2148,15 +2347,30 @@ export function createPlanetConquestHttpHandler(accountStore, conquestStore, opt
   return async function handlePlanetConquestHttp(req, res, pathname, url) {
     if (pathname !== '/api/conquest' && !pathname.startsWith('/api/conquest/')) return false;
 
+    const isTriggerSiege = pathname === '/api/conquest/trigger-siege' && req.method === 'POST';
+    const devEnabled = process.env.PD_ENABLE_DEV_ROUTES === '1';
+    const expectedKey = String(options.internalKey || process.env.PD_INTERNAL_API_KEY || process.env.PD_INTERNAL_KEY || process.env.INTERNAL_API_KEY || '');
+    const providedKey = typeof req.headers['x-internal-key'] === 'string' ? req.headers['x-internal-key'] : '';
+    const keyValid = expectedKey.length > 0 && timingSafeEqualsStr(providedKey, expectedKey);
+    const internalAuthorized = isTriggerSiege && (devEnabled || keyValid);
+
     const mAuth = /^Bearer\s+([A-Za-z0-9_\-]{20,200})$/.exec(req.headers.authorization || '');
     const auth = mAuth ? accountStore.authenticate(mAuth[1]) : null;
-    if (!auth) {
+    if (!auth && !internalAuthorized) {
       sendJson(res, 401, { ok: false, code: 'unauthorized', error: 'Autenticação Bearer obrigatória.' });
       return true;
     }
-    const rl = limiter.hit(`conquest:${auth.account.id}`, 120, 10_000);
+
+    const rlKey = auth ? `conquest:${auth.account.id}` : `conquest:internal:${req.socket?.remoteAddress || 'local'}`;
+    const rl = limiter.hit(rlKey, 120, 10_000);
     if (!rl.allowed) {
-      sendJson(res, 429, { ok: false, code: 'rate_limited', error: 'Muitas requisições de conquista. Aguarde.' });
+      const retryAfterSec = Math.max(1, Math.ceil(Number(rl.retryAfterSec) || 1));
+      sendJson(
+        res,
+        429,
+        { ok: false, code: 'rate_limited', retryAfterSec, error: 'Muitas requisições de conquista. Aguarde.' },
+        { 'Retry-After': String(retryAfterSec) },
+      );
       return true;
     }
 
@@ -2176,8 +2390,8 @@ export function createPlanetConquestHttpHandler(accountStore, conquestStore, opt
     }
 
     try {
-      const accountId = auth.account.id;
       if (req.method === 'GET' && pathname === '/api/conquest/state') {
+        const accountId = auth.account.id;
         const requestedAccountId = url?.searchParams?.get('accountId');
         if (requestedAccountId && requestedAccountId !== accountId) {
           sendJson(res, 403, { ok: false, code: 'account_mismatch', error: 'accountId não corresponde à sessão autenticada.' });
@@ -2187,23 +2401,31 @@ export function createPlanetConquestHttpHandler(accountStore, conquestStore, opt
         return true;
       }
 
-      if (pathname === '/api/conquest/trigger-siege') {
-        const devEnabled = process.env.PD_ENABLE_DEV_ROUTES === '1';
-        const expectedKey = String(options.internalKey || process.env.PD_INTERNAL_KEY || process.env.INTERNAL_API_KEY || '');
-        const providedKey = typeof req.headers['x-internal-key'] === 'string' ? req.headers['x-internal-key'] : '';
-        const keyValid = expectedKey.length > 0 && timingSafeEqualsStr(providedKey, expectedKey);
-        if (!devEnabled && !keyValid) {
-          sendJson(res, 403, {
-            ok: false,
-            code: 'forbidden_internal_route',
-            error: 'Rota interna de cerco restrita ao servidor/admin.',
-          });
-          return true;
-        }
+      if (pathname === '/api/conquest/trigger-siege' && !internalAuthorized) {
+        sendJson(res, 403, {
+          ok: false,
+          code: 'forbidden_internal_route',
+          error: 'Rota interna de cerco restrita ao servidor/admin.',
+        });
+        return true;
       }
 
       const body = await readJsonBody(req);
-      if (body.accountId && String(body.accountId) !== accountId) {
+      let accountId = auth ? auth.account.id : '';
+
+      if (pathname === '/api/conquest/trigger-siege' && internalAuthorized) {
+        const queryAccountId = url?.searchParams?.get('accountId')?.trim() || '';
+        const bodyAccountId = body.accountId !== undefined && body.accountId !== null ? String(body.accountId).trim() : '';
+        if (queryAccountId && bodyAccountId && queryAccountId !== bodyAccountId) {
+          sendJson(res, 400, { ok: false, code: 'account_mismatch', error: 'accountId na query diverge do corpo.' });
+          return true;
+        }
+        accountId = bodyAccountId || queryAccountId || accountId;
+        if (!accountId) {
+          sendJson(res, 400, { ok: false, code: 'account_id_required', error: 'Informe body.accountId ou query accountId para acionar cerco interno.' });
+          return true;
+        }
+      } else if (body.accountId && String(body.accountId) !== accountId) {
         sendJson(res, 403, { ok: false, code: 'account_mismatch', error: 'accountId não corresponde à sessão autenticada.' });
         return true;
       }
@@ -2227,10 +2449,20 @@ export function createPlanetConquestHttpHandler(accountStore, conquestStore, opt
         out = conquestStore.triggerSiege(accountId, body.planetId, body.strength, body.durationSeconds);
       } else if (pathname === '/api/conquest/resolve-siege') {
         out = conquestStore.resolveSiege(accountId, body);
+      } else if (pathname === '/api/conquest/reset') {
+        out = conquestStore.resetAccount(accountId);
       }
 
       if (out) {
-        sendJson(res, out.status, out.body);
+        const extraHeaders = {};
+        if (out.status === 429) {
+          const retryAfterSec = Math.max(1, Math.ceil(Number(out.body?.retryAfterSec) || 1));
+          extraHeaders['Retry-After'] = String(retryAfterSec);
+          if (out.body && typeof out.body === 'object' && out.body.retryAfterSec === undefined) {
+            out.body.retryAfterSec = retryAfterSec;
+          }
+        }
+        sendJson(res, out.status, out.body, extraHeaders);
         return true;
       }
       sendJson(res, 404, { ok: false, code: 'not_found', error: 'Rota de conquista não encontrada.' });

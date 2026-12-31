@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using System.Threading;
@@ -13,6 +14,8 @@ namespace PlanetDiscover.Backend
         public string Url;
         public string BearerToken;
         public string JsonBody;
+        /// <summary>Headers HTTP customizados opcionais (ex.: Idempotency-Key, x-internal-key).</summary>
+        public Dictionary<string, string> Headers;
     }
 
     public sealed class VpsHttpResponse
@@ -46,17 +49,62 @@ namespace PlanetDiscover.Backend
         private static UnityWebRequest Build(VpsHttpRequest request, int timeoutSeconds)
         {
             var req = new UnityWebRequest(request.Url, request.Method ?? "GET");
+            bool hasContentType = false;
             if (request.JsonBody != null)
             {
                 req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(request.JsonBody));
                 req.SetRequestHeader("Content-Type", "application/json");
+                hasContentType = true;
             }
             req.downloadHandler = new DownloadHandlerBuffer();
             req.SetRequestHeader("Accept", "application/json");
+            bool hasAuthorization = false;
             if (!string.IsNullOrEmpty(request.BearerToken))
+            {
                 req.SetRequestHeader("Authorization", "Bearer " + request.BearerToken);
+                hasAuthorization = true;
+            }
+            ApplyCustomHeaders(req, request, hasAuthorization, hasContentType);
             req.timeout = Math.Max(1, timeoutSeconds);
             return req;
+        }
+
+        private static void ApplyCustomHeaders(UnityWebRequest req, VpsHttpRequest request, bool hasAuthorization, bool hasContentType)
+        {
+            if (request.Headers == null)
+                return;
+
+            foreach (var kv in request.Headers)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key) || string.IsNullOrWhiteSpace(kv.Value))
+                    continue;
+
+                string key = kv.Key.Trim();
+                string value = kv.Value.Trim();
+
+                if (key.IndexOf('\r') >= 0 || key.IndexOf('\n') >= 0 || key.IndexOf('\0') >= 0 || key.IndexOf(':') >= 0)
+                    continue;
+                if (value.IndexOf('\r') >= 0 || value.IndexOf('\n') >= 0 || value.IndexOf('\0') >= 0)
+                    continue;
+
+                // Nao sobrescreve headers gerenciados pelos campos dedicados ou pelo transporte.
+                if (hasAuthorization && string.Equals(key, "Authorization", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (hasContentType && string.Equals(key, "Content-Type", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (string.Equals(key, "Host", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(key, "Content-Length", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                try
+                {
+                    req.SetRequestHeader(key, value);
+                }
+                catch (ArgumentException ex)
+                {
+                    UnityEngine.Debug.LogWarning($"[VPS] Header HTTP invalido ignorado ('{key}'): {ex.Message}");
+                }
+            }
         }
 
         private static string SafeEndpointPath(string url)

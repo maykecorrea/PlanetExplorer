@@ -6,6 +6,7 @@
 
 export const HEADQUARTERS_ID = 'base_hub';
 export const DEMOLISH_REFUND_RATIO = 0.5;
+export const MAX_BRIDGE_CHAIN_TILES = 8;
 
 export const DEFAULT_BUILD_ZONE = Object.freeze({
   minX: -15,
@@ -114,7 +115,7 @@ export const EXPANDED_BASE_BUILDING_CATALOG = Object.freeze([
   Object.freeze({ id: 'anu_defense_turret', namePt: 'Torreta de Defesa ANU', nameEn: 'ANU Defense Turret', width: 1, depth: 1, cost: Object.freeze({ sovereigns: 220, metals: 8, minerals: 6, organic: 0 }), maxCount: 8, revealRadiusTiles: 8, isHeadquarters: false }),
   Object.freeze({ id: 'anu_wall_straight', namePt: 'Muralha ANU', nameEn: 'ANU Wall Segment', width: 2, depth: 1, cost: Object.freeze({ sovereigns: 90, metals: 4, minerals: 2, organic: 0 }), maxCount: 24, revealRadiusTiles: 4, isHeadquarters: false }),
   Object.freeze({ id: 'anu_gatehouse', namePt: 'Portão Fortificado ANU', nameEn: 'ANU Gatehouse', width: 3, depth: 1, cost: Object.freeze({ sovereigns: 260, metals: 10, minerals: 6, organic: 0 }), maxCount: 4, revealRadiusTiles: 6, isHeadquarters: false }),
-  Object.freeze({ id: 'anu_bridge', namePt: 'Ponte Modular ANU', nameEn: 'ANU Modular Bridge', width: 3, depth: 1, cost: Object.freeze({ sovereigns: 140, metals: 6, minerals: 4, organic: 0 }), maxCount: 8, revealRadiusTiles: 4, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_bridge', namePt: 'Ponte Modular ANU', nameEn: 'ANU Modular Bridge', width: 3, depth: 1, cost: Object.freeze({ sovereigns: 140, metals: 6, minerals: 4, organic: 0 }), maxCount: 8, revealRadiusTiles: 4, isHeadquarters: false, canPlaceOnWater: true }),
   Object.freeze({ id: 'anu_relay_beacon', namePt: 'Sinalizador Relé ANU', nameEn: 'ANU Relay Beacon', width: 1, depth: 1, cost: Object.freeze({ sovereigns: 280, metals: 6, minerals: 10, organic: 0 }), maxCount: 4, revealRadiusTiles: 12, isHeadquarters: false }),
   Object.freeze({ id: 'anu_spire_tower', namePt: 'Torre Espiral Orbital', nameEn: 'Orbital Spire Tower', width: 2, depth: 2, cost: Object.freeze({ sovereigns: 480, metals: 14, minerals: 12, organic: 0 }), maxCount: 4, revealRadiusTiles: 10, isHeadquarters: false }),
   Object.freeze({ id: 'anu_astral_shrine', namePt: 'Santuário Astral', nameEn: 'Astral Shrine', width: 2, depth: 2, cost: Object.freeze({ sovereigns: 420, metals: 8, minerals: 10, organic: 0 }), maxCount: 2, revealRadiusTiles: 8, isHeadquarters: false }),
@@ -176,15 +177,99 @@ function isInFarmZone(farmZone, x, z) {
   return x >= farmZone.minX && x <= farmZone.maxX && z >= farmZone.minZ && z <= farmZone.maxZ;
 }
 
+function parseFiniteInt(value) {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === 'boolean' ||
+    typeof value === 'symbol' ||
+    typeof value === 'object'
+  ) {
+    return null;
+  }
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  return Math.trunc(n);
+}
+
+function parseTileSet(list) {
+  const set = new Set();
+  if (!Array.isArray(list)) return set;
+  for (const t of list) {
+    if (!t || typeof t !== 'object') continue;
+    const tx = parseFiniteInt(t.x);
+    const tz = parseFiniteInt(t.z);
+    if (tx === null || tz === null) continue;
+    set.add(tileKey(tx, tz));
+  }
+  return set;
+}
+
+function hasLandAnchorForBridge(originX, originZ, width, depth, activeBuildings, isGroundBuildable) {
+  const bridgeTiles = new Set();
+  for (const b of activeBuildings) {
+    const bDef = getBuildingDef(b.buildingId);
+    if (!bDef || !bDef.canPlaceOnWater) continue;
+    for (let dz = 0; dz < b.depth; dz++) {
+      for (let dx = 0; dx < b.width; dx++) {
+        bridgeTiles.add(tileKey(b.originX + dx, b.originZ + dz));
+      }
+    }
+  }
+
+  const visited = new Set();
+  const queue = [];
+  for (let dz = 0; dz < depth; dz++) {
+    for (let dx = 0; dx < width; dx++) {
+      const tx = originX + dx;
+      const tz = originZ + dz;
+      if (isGroundBuildable(tx, tz)) return true;
+      const k = tileKey(tx, tz);
+      if (!visited.has(k)) {
+        visited.add(k);
+        queue.push({ x: tx, z: tz, dist: 0 });
+      }
+    }
+  }
+
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    for (const [dx, dz] of dirs) {
+      const nx = cur.x + dx;
+      const nz = cur.z + dz;
+      if (isGroundBuildable(nx, nz)) return true;
+      if (cur.dist >= MAX_BRIDGE_CHAIN_TILES) continue;
+      const nk = tileKey(nx, nz);
+      if (!visited.has(nk) && bridgeTiles.has(nk)) {
+        visited.add(nk);
+        queue.push({ x: nx, z: nz, dist: cur.dist + 1 });
+      }
+    }
+  }
+  return false;
+}
+
 function normalizePlacedBuilding(raw) {
-  const def = getBuildingDef(raw?.buildingId);
+  if (!raw || typeof raw !== 'object') return null;
+  const def = getBuildingDef(raw.buildingId);
   if (!def) return null;
+  const ox = parseFiniteInt(raw.originX ?? 0);
+  const oz = parseFiniteInt(raw.originZ ?? 0);
+  if (ox === null || oz === null) return null;
   const rot = normalizeRotation(raw.rotationQuarterTurns);
   const { width, depth } = getRotatedSize(def, rot);
   return {
     buildingId: def.id,
-    originX: Math.trunc(Number(raw.originX) || 0),
-    originZ: Math.trunc(Number(raw.originZ) || 0),
+    originX: ox,
+    originZ: oz,
     width,
     depth,
     rotationQuarterTurns: rot,
@@ -210,15 +295,12 @@ function parseSourceOrigin(sourceOriginX, sourceOriginZ) {
   const hasZ = sourceOriginZ !== undefined && sourceOriginZ !== null;
   if (!hasX && !hasZ) return { ok: true, hasSourceOrigin: false, x: 0, z: 0 };
   if (hasX !== hasZ) return { ok: false, code: 'InvalidSourceOrigin', message: 'Informe sourceOriginX e sourceOriginZ juntos.' };
-  if (typeof sourceOriginX === 'boolean' || typeof sourceOriginZ === 'boolean') {
-    return { ok: false, code: 'InvalidSourceOrigin', message: 'sourceOriginX/sourceOriginZ inválidos.' };
-  }
-  const nx = Number(sourceOriginX);
-  const nz = Number(sourceOriginZ);
-  if (!Number.isFinite(nx) || !Number.isFinite(nz)) {
+  const nx = parseFiniteInt(sourceOriginX);
+  const nz = parseFiniteInt(sourceOriginZ);
+  if (nx === null || nz === null) {
     return { ok: false, code: 'InvalidSourceOrigin', message: 'sourceOriginX/sourceOriginZ devem ser números finitos.' };
   }
-  return { ok: true, hasSourceOrigin: true, x: Math.trunc(nx), z: Math.trunc(nz) };
+  return { ok: true, hasSourceOrigin: true, x: nx, z: nz };
 }
 
 export function evaluateBaseAction({
@@ -232,21 +314,28 @@ export function evaluateBaseAction({
   colonyFounded = true,
   buildings = [],
   blockedTiles = [],
+  waterTiles = [],
   wallet = null,
   zone = EXPANDED_BUILD_ZONE,
   farmZone = TERRA_NOVA_FARM_ZONE,
 }) {
+  const normalizedAction = String(action ?? 'place').trim().toLowerCase() || 'place';
+  if (normalizedAction !== 'place' && normalizedAction !== 'move' && normalizedAction !== 'demolish') {
+    return { ok: false, code: 'InvalidAction', message: 'Ação de base desconhecida.' };
+  }
+
   const def = getBuildingDef(buildingId);
   if (!def) {
     return { ok: false, code: 'UnknownBuilding', message: 'Prédio desconhecido.' };
   }
 
+  const isColonyFounded = colonyFounded === true;
   const normalizedBuildings = (Array.isArray(buildings) ? buildings : [])
     .map(normalizePlacedBuilding)
     .filter(Boolean);
 
-  if (action === 'demolish') {
-    if (!colonyFounded) {
+  if (normalizedAction === 'demolish') {
+    if (!isColonyFounded) {
       return { ok: false, code: 'ColonyNotFounded', message: 'Nenhuma colônia ativa neste planeta.' };
     }
     if (def.isHeadquarters) {
@@ -286,21 +375,34 @@ export function evaluateBaseAction({
     };
   }
 
-  const isMove = action === 'move';
-  let targetIndex = -1;
-  let targetBuilding = null;
+  const isMove = normalizedAction === 'move';
+  if (isMove && !isColonyFounded) {
+    return { ok: false, code: 'ColonyNotFounded', message: 'Nenhuma colônia ativa neste planeta.' };
+  }
+  if (isMove && def.isHeadquarters) {
+    return {
+      ok: false,
+      code: 'HeadquartersProtected',
+      message: 'O Quartel General é fixo no ponto de pouso da Nave-Mãe.',
+    };
+  }
+  let src = null;
   if (isMove) {
-    if (def.isHeadquarters) {
-      return {
-        ok: false,
-        code: 'HeadquartersProtected',
-        message: 'O Quartel General é fixo no ponto de pouso da Nave-Mãe.',
-      };
-    }
-    const src = parseSourceOrigin(sourceOriginX, sourceOriginZ);
+    src = parseSourceOrigin(sourceOriginX, sourceOriginZ);
     if (!src.ok) {
       return { ok: false, code: src.code, message: src.message };
     }
+  }
+
+  const ox = parseFiniteInt(originX);
+  const oz = parseFiniteInt(originZ);
+  if (ox === null || oz === null) {
+    return { ok: false, code: 'InvalidOrigin', message: 'originX/originZ devem ser números finitos.' };
+  }
+
+  let targetIndex = -1;
+  let targetBuilding = null;
+  if (isMove) {
     targetIndex = normalizedBuildings.findIndex(
       (b) => b.buildingId === def.id && (!src.hasSourceOrigin || (b.originX === src.x && b.originZ === src.z))
     );
@@ -328,15 +430,36 @@ export function evaluateBaseAction({
       }
     }
   }
-  const blocked = new Set(
-    (Array.isArray(blockedTiles) ? blockedTiles : []).map((t) => tileKey(Math.trunc(t.x), Math.trunc(t.z)))
-  );
+  const blocked = parseTileSet(blockedTiles);
+  const water = parseTileSet(waterTiles);
+  const isWaterGround = (x, z) => {
+    const k = tileKey(x, z);
+    return isInZone(zone, x, z) && !isInFarmZone(farmZone, x, z) && !blocked.has(k) && water.has(k);
+  };
+  const isGroundBuildable = (x, z) => {
+    const k = tileKey(x, z);
+    return isInZone(zone, x, z) && !isInFarmZone(farmZone, x, z) && !blocked.has(k) && !water.has(k);
+  };
+  const canTileHostBuilding = (x, z) =>
+    isGroundBuildable(x, z) || (Boolean(def.canPlaceOnWater) && isWaterGround(x, z));
 
-  const ox = Math.trunc(Number(originX) || 0);
-  const oz = Math.trunc(Number(originZ) || 0);
   const { width, depth, rotationQuarterTurns: rot } = getRotatedSize(def, rotationQuarterTurns);
   const hasHq = activeBuildings.some((b) => b.buildingId === HEADQUARTERS_ID);
   const countOf = activeBuildings.filter((b) => b.buildingId === def.id).length;
+
+  let touchesWater = false;
+  for (let dz = 0; dz < depth && !touchesWater; dz++) {
+    for (let dx = 0; dx < width; dx++) {
+      if (isWaterGround(ox + dx, oz + dz)) {
+        touchesWater = true;
+        break;
+      }
+    }
+  }
+  const bridgeWaterAnchored =
+    !touchesWater ||
+    !def.canPlaceOnWater ||
+    hasLandAnchorForBridge(ox, oz, width, depth, activeBuildings, isGroundBuildable);
 
   const tiles = [];
   let tileFailure = null;
@@ -346,7 +469,8 @@ export function evaluateBaseAction({
       const tz = oz + dz;
       let f = null;
       if (!isInZone(zone, tx, tz)) f = 'OutOfZone';
-      else if (isInFarmZone(farmZone, tx, tz) || blocked.has(tileKey(tx, tz))) f = 'BlockedGround';
+      else if (!canTileHostBuilding(tx, tz)) f = 'BlockedGround';
+      else if (def.canPlaceOnWater && !bridgeWaterAnchored && isWaterGround(tx, tz)) f = 'BlockedGround';
       else if (occupied.has(tileKey(tx, tz))) f = 'Overlap';
       else if (!def.isHeadquarters && !isTileRevealed(activeBuildings, tx, tz)) f = 'NotRevealed';
 
@@ -356,7 +480,7 @@ export function evaluateBaseAction({
   }
 
   let failure = 'None';
-  if (!def.isHeadquarters && !colonyFounded) failure = 'ColonyNotFounded';
+  if (!def.isHeadquarters && !isColonyFounded) failure = 'ColonyNotFounded';
   else if (!def.isHeadquarters && !hasHq) failure = 'HeadquartersMissing';
   else if (!isMove && countOf >= Math.max(1, def.maxCount)) failure = 'LimitReached';
   else if (tileFailure) failure = tileFailure;
@@ -364,16 +488,20 @@ export function evaluateBaseAction({
     failure = 'CannotAfford';
   }
 
-  // Paridade com BasePlacementRules.cs:513-532:
+  // Paridade com BasePlacementRules.cs:632-655:
   // se falhou apenas por NotRevealed porque o próprio prédio estava revelando a borda ao girar/mover no local,
   // valida se todos os tiles do destino eram construíveis e já estavam revelados na grade original (antes da remoção).
   if (isMove && failure === 'NotRevealed') {
-    let allRevealedBefore = true;
+    const waterOk =
+      !touchesWater ||
+      !def.canPlaceOnWater ||
+      hasLandAnchorForBridge(ox, oz, width, depth, activeBuildings, isGroundBuildable);
+    let allRevealedBefore = waterOk;
     for (const t of tiles) {
+      if (!allRevealedBefore) break;
       if (
         !isInZone(zone, t.x, t.z) ||
-        isInFarmZone(farmZone, t.x, t.z) ||
-        blocked.has(tileKey(t.x, t.z)) ||
+        !canTileHostBuilding(t.x, t.z) ||
         occupied.has(tileKey(t.x, t.z)) ||
         !isTileRevealed(normalizedBuildings, t.x, t.z)
       ) {
@@ -393,7 +521,9 @@ export function evaluateBaseAction({
       : `${def.namePt}: posição livre. Clique para construir.`,
     ColonyNotFounded: 'Pouse a Nave-Mãe e funde a colônia antes de construir.',
     HeadquartersMissing: 'A base precisa do Quartel General para construir.',
-    LimitReached: `${def.namePt} já foi construído nesta base.`,
+    LimitReached: def.maxCount > 1
+      ? `Limite atingido para ${def.namePt} (${def.maxCount}/${def.maxCount}).`
+      : `${def.namePt} já foi construído nesta base.`,
     OutOfZone: 'Fora da área construível da base.',
     NotRevealed: 'Terreno não revelado: construa perto do QG ou de outro prédio.',
     BlockedGround: 'Chão impróprio (água, fazenda, plantação ou recurso).',
@@ -417,7 +547,7 @@ export function evaluateBaseAction({
 }
 
 export function simulateBaseAction(input) {
-  const action = String(input?.action || 'place').trim().toLowerCase();
+  const action = String(input?.action ?? 'place').trim().toLowerCase() || 'place';
   const evalRes = evaluateBaseAction({ ...input, action });
   const buildings = (Array.isArray(input?.buildings) ? input.buildings : [])
     .map(normalizePlacedBuilding)
