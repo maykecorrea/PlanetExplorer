@@ -352,7 +352,10 @@ namespace PlanetDiscover.Presentation
         private GameBootstrapController _ctrl;
         private Font _font;
 
+        private const string IconCloseResourcePath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
+
         private GameObject _hudCanvasObj;
+        private GameObject _compactHudRoot;
         private GameObject _orbitalPanel;
         private GameObject _drawerPanel;
         private Transform _drawerContent;
@@ -395,12 +398,21 @@ namespace PlanetDiscover.Presentation
             UguiEventSystemBootstrap.Ensure();
         }
 
+        private void SyncCompactHudVisibility(bool gameplayVisible, bool isOrbital)
+        {
+            bool showCompact = gameplayVisible && !isOrbital;
+            if (_compactHudRoot != null && _compactHudRoot.activeSelf != showCompact)
+                _compactHudRoot.SetActive(showCompact);
+            if (CompactHud != null && CompactHud.enabled != showCompact)
+                CompactHud.enabled = showCompact;
+        }
+
         public void SetGameplayHudVisible(bool visible)
         {
             if (_hudCanvasObj != null && _hudCanvasObj.activeSelf != visible)
                 _hudCanvasObj.SetActive(visible);
-            if (CompactHud != null)
-                CompactHud.enabled = visible;
+            bool isOrbital = _ctrl?.Session != null && _ctrl.Session.CurrentMode == GameModeState.OrbitalCombat;
+            SyncCompactHudVisibility(visible, isOrbital);
             if (!visible)
             {
                 _worldPrompt.Tick(null, Vector3.zero, null, false, 1f);
@@ -425,6 +437,7 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             if (!IsGameplayHudVisible || _ctrl == null || _ctrl.Session == null) return;
+            SyncCompactHudVisibility(true, _ctrl.Session.CurrentMode == GameModeState.OrbitalCombat);
             RefreshPartyHud(force: false);
             UpdateWorldInteractPrompt(Time.unscaledDeltaTime);
         }
@@ -448,12 +461,18 @@ namespace PlanetDiscover.Presentation
             var session = _ctrl != null ? _ctrl.Session : null;
 
             // 1) HUD Unificado Padrão AAA (idêntico a Khar-Dûn, Vael-Mora e Mundo dos Sonhos):
-            //    Topo-esquerdo: Cartão do Herói (Retrato + Nome + Nível + Relógio Cósmico + Recursos + Fome/Sede + Buffs)
-            //    Rodapé-esquerdo: Barra Cósmica de EXP
-            //    Rodapé-central: Barras Líquidas de HP/MP + 8 Skills da Classe + Menu de Atalhos
+            //    Encapsulado em CompactHudLayer para ocultar limpo durante Combate Orbital.
+            _compactHudRoot = new GameObject("CompactHudLayer", typeof(RectTransform));
+            _compactHudRoot.transform.SetParent(canvasGo.transform, false);
+            var compactRt = (RectTransform)_compactHudRoot.transform;
+            compactRt.anchorMin = Vector2.zero;
+            compactRt.anchorMax = Vector2.one;
+            compactRt.offsetMin = Vector2.zero;
+            compactRt.offsetMax = Vector2.zero;
+
             CompactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                          ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
-            CompactHud.Initialize(canvasGo.transform, session, _font, showSkillSlots: true);
+            CompactHud.Initialize(_compactHudRoot.transform, session, _font, showSkillSlots: true);
 
             // 2) Barra de Alvo / Boss no topo central (ativa apenas durante combate)
             TargetHeaderHud = gameObject.GetComponent<CombatTargetHeaderHud>()
@@ -591,7 +610,9 @@ namespace PlanetDiscover.Presentation
             string heroPortraitId = s.HeroPortraitId;
             string heroName = !string.IsNullOrWhiteSpace(s.Journey?.HeroName)
                 ? s.Journey.HeroName.Trim()
-                : (!string.IsNullOrWhiteSpace(squad[0].Name) ? squad[0].Name.Trim() : LocalizationCatalog.T("Portador", "Bearer", GameSettingsManager.CurrentLanguage));
+                : (squad[0] != null && !string.IsNullOrWhiteSpace(squad[0].Name)
+                    ? squad[0].Name.Trim()
+                    : LocalizationCatalog.T("Portador", "Bearer", GameSettingsManager.CurrentLanguage));
 
             int start = includeLeader ? 0 : 1;
             for (int i = start; i < squad.Count; i++)
@@ -785,14 +806,36 @@ namespace PlanetDiscover.Presentation
             _drawerTitle.resizeTextMinSize = 14;
             _drawerTitle.resizeTextMaxSize = 24;
 
-            var closeBtn = CreateButton(header.transform, "✕", new Color(0.52f, 0.16f, 0.18f, 0.95f), () => ToggleTab(HudTab.None),
+            var closeTex = Resources.Load<Texture2D>(IconCloseResourcePath);
+            var closeBtn = CreateButton(header.transform, closeTex != null ? "" : "X", new Color(0.52f, 0.16f, 0.18f, 0.95f), () => ToggleTab(HudTab.None),
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-52f, -20f), new Vector2(-12f, 20f));
+            closeBtn.gameObject.name = "Btn_Close";
             var cb = closeBtn.colors;
             cb.highlightedColor = new Color(1f, 0.55f, 0.55f);
             cb.pressedColor = new Color(0.7f, 0.25f, 0.25f);
             closeBtn.colors = cb;
             var closeLbl = closeBtn.GetComponentInChildren<Text>();
-            if (closeLbl != null) { closeLbl.fontSize = 20; closeLbl.fontStyle = FontStyle.Bold; }
+            if (closeLbl != null)
+            {
+                closeLbl.fontSize = 18;
+                closeLbl.fontStyle = FontStyle.Bold;
+                if (closeTex != null) closeLbl.enabled = false;
+            }
+            if (closeTex != null)
+            {
+                var iconGo = new GameObject("CloseIcon", typeof(RectTransform), typeof(RawImage));
+                iconGo.transform.SetParent(closeBtn.transform, false);
+                var iconRt = (RectTransform)iconGo.transform;
+                iconRt.anchorMin = new Vector2(0.5f, 0.5f);
+                iconRt.anchorMax = new Vector2(0.5f, 0.5f);
+                iconRt.pivot = new Vector2(0.5f, 0.5f);
+                iconRt.anchoredPosition = Vector2.zero;
+                iconRt.sizeDelta = new Vector2(20f, 20f);
+                var iconImg = iconGo.GetComponent<RawImage>();
+                iconImg.texture = closeTex;
+                iconImg.color = Color.white;
+                iconImg.raycastTarget = false;
+            }
 
             var scrollGo = new GameObject("ScrollArea", typeof(RectTransform), typeof(RectMask2D), typeof(ScrollRect));
             scrollGo.transform.SetParent(_drawerPanel.transform, false);
@@ -903,7 +946,9 @@ namespace PlanetDiscover.Presentation
             if (_ctrl == null || _ctrl.Session == null) return;
             var s = _ctrl.Session;
 
-            if (CompactHud != null)
+            bool isOrbital = s.CurrentMode == GameModeState.OrbitalCombat;
+            SyncCompactHudVisibility(IsGameplayHudVisible, isOrbital);
+            if (CompactHud != null && IsGameplayHudVisible && !isOrbital)
                 CompactHud.Refresh(s);
             if (UnifiedMinimap != null)
                 UnifiedMinimap.Rebake(force: false);
@@ -916,7 +961,7 @@ namespace PlanetDiscover.Presentation
             bool isBattleMode = s.CurrentMode == GameModeState.TacticalCombat || s.CurrentMode == GameModeState.PvPArena;
             bool isFreeArena = s.CurrentMode == GameModeState.FreeRoamArenaCombat && s.ArenaCombat != null;
             if (_orbitalSkipDevBtn != null) _orbitalSkipDevBtn.SetActive(DevModeController.IsDevModeEnabled);
-            if (_orbitalPanel != null) _orbitalPanel.SetActive(s.CurrentMode == GameModeState.OrbitalCombat);
+            if (_orbitalPanel != null) _orbitalPanel.SetActive(isOrbital);
             RefreshInteractPrompt();
 
             if (isFreeArena && TargetHeaderHud != null)
@@ -932,7 +977,7 @@ namespace PlanetDiscover.Presentation
                 TargetHeaderHud.Hide();
             }
 
-            if (s.CurrentMode == GameModeState.OrbitalCombat && s.ActiveOrbitalBattle != null && _orbitalDetailText != null)
+            if (isOrbital && s.ActiveOrbitalBattle != null && _orbitalDetailText != null)
             {
                 var ob = s.ActiveOrbitalBattle;
                 int pAlive = ob.Actors.FindAll(a => a.IsPlayerFleet && a.IsAlive).Count;
@@ -954,7 +999,8 @@ namespace PlanetDiscover.Presentation
             if (_drawerContent == null) return;
             foreach (Transform c in _drawerContent) Destroy(c.gameObject);
 
-            var s = _ctrl.Session;
+            var s = _ctrl != null ? _ctrl.Session : null;
+            if (s == null) return;
             switch (_openTab)
             {
                 case HudTab.InventoryCraft:
@@ -962,16 +1008,21 @@ namespace PlanetDiscover.Presentation
                     s.Inventory.MigratePetsFromBag();
                     s.Inventory.MigrateFarmItemsFromBag();
                     s.Inventory.MigrateHistoricalItemsFromBag();
-                    var activeHero = s.PlayerSquad.Find(x => x.UnitId == _ctrl.SelectedJobsUnitId) ?? s.PlayerSquad[0];
+                    var activeHero = s.PlayerSquad.Find(x => x != null && x.UnitId == _ctrl.SelectedJobsUnitId)
+                                     ?? s.PlayerSquad.Find(x => x != null);
+                    if (activeHero == null) break;
                     int regularBagStackCount = CountRegularBagStacks(s.Inventory);
                     _drawerTitle.text = $"Inventário ({regularBagStackCount}/{s.Inventory.MaxSlots}) & Equipamentos";
-                    AddDrawerLabel($"Mochila Médica Nv.{s.MedicalBackpack.Tier} [{s.MedicalBackpack.UsedCount}/{s.MedicalBackpack.Capacity} itens de cura] · Alvo: {activeHero.Name}");
-                    foreach (var mb in s.MedicalBackpack.StoredItems)
+                    if (s.MedicalBackpack != null)
                     {
-                        var mbDef = ResolveCatalogItem(mb.ItemId);
-                        string mid = mb.ItemId;
-                        CreateButton(_drawerContent, $"Usar da Mochila: {mbDef?.Name ?? mid} (×{mb.Quantity}) em {activeHero.Name}",
-                            new Color(0.18f, 0.44f, 0.30f), () => _ctrl.UseMedicalItemOnUnit(activeHero.UnitId, mid));
+                        AddDrawerLabel($"Mochila Médica Nv.{s.MedicalBackpack.Tier} [{s.MedicalBackpack.UsedCount}/{s.MedicalBackpack.Capacity} itens de cura] · Alvo: {activeHero.Name}");
+                        foreach (var mb in s.MedicalBackpack.StoredItems)
+                        {
+                            var mbDef = ResolveCatalogItem(mb.ItemId);
+                            string mid = mb.ItemId;
+                            CreateButton(_drawerContent, $"Usar da Mochila: {mbDef?.Name ?? mid} (×{mb.Quantity}) em {activeHero.Name}",
+                                new Color(0.18f, 0.44f, 0.30f), () => _ctrl.UseMedicalItemOnUnit(activeHero.UnitId, mid));
+                        }
                     }
 
                     AddDrawerLabel("─── Itens no Inventário ───");
@@ -1001,10 +1052,13 @@ namespace PlanetDiscover.Presentation
                         {
                             CreateButton(_drawerContent, $"  Beber Poção Buff ({activeHero.Name}): {def.Name}",
                                 new Color(0.28f, 0.22f, 0.56f), () => _ctrl.DrinkBuffPotionOnUnit(activeHero.UnitId, sid));
-                            CreateButton(_drawerContent, $"  Guardar 1x na Mochila ({s.MedicalBackpack.UsedCount}/{s.MedicalBackpack.Capacity})",
-                                new Color(0.18f, 0.42f, 0.36f), () => _ctrl.StoreMedicalItem(sid, 1));
+                            if (s.MedicalBackpack != null)
+                            {
+                                CreateButton(_drawerContent, $"  Guardar 1x na Mochila ({s.MedicalBackpack.UsedCount}/{s.MedicalBackpack.Capacity})",
+                                    new Color(0.18f, 0.42f, 0.36f), () => _ctrl.StoreMedicalItem(sid, 1));
+                            }
                         }
-                        else if (def != null && def.IsMedicalSupply)
+                        else if (def != null && def.IsMedicalSupply && s.MedicalBackpack != null)
                         {
                             CreateButton(_drawerContent, $"  Guardar 1x na Mochila ({s.MedicalBackpack.UsedCount}/{s.MedicalBackpack.Capacity})",
                                 new Color(0.18f, 0.42f, 0.36f), () => _ctrl.StoreMedicalItem(sid, 1));
@@ -1061,17 +1115,25 @@ namespace PlanetDiscover.Presentation
 
                 case HudTab.JobsAndExp:
                     _drawerTitle.text = "Árvore de Classes · Jobs, EXP & JP";
+                    if (s.PlayerSquad == null || s.PlayerSquad.Count == 0)
+                    {
+                        AddDrawerLabel("Nenhum integrante disponível no esquadrão.");
+                        break;
+                    }
                     foreach (var u in s.PlayerSquad)
                     {
+                        if (u == null) continue;
                         string uid = u.UnitId;
                         bool sel = uid == _ctrl.SelectedJobsUnitId;
                         CreateButton(_drawerContent,
-                            $"{(sel ? "▶ " : "")}{u.Name} · Nv.{u.Level} · {JobCatalog.Get(u.ActiveJob).Name}",
+                            $"{(sel ? "> " : "")}{u.Name} · Nv.{u.Level} · {JobCatalog.Get(u.ActiveJob).Name}",
                             sel ? new Color(0.24f, 0.44f, 0.62f) : new Color(0.18f, 0.22f, 0.30f),
                             () => _ctrl.SelectJobsUnit(uid));
                     }
 
-                    var unit = s.PlayerSquad.Find(x => x.UnitId == _ctrl.SelectedJobsUnitId) ?? s.PlayerSquad[0];
+                    var unit = s.PlayerSquad.Find(x => x != null && x.UnitId == _ctrl.SelectedJobsUnitId)
+                               ?? s.PlayerSquad.Find(x => x != null);
+                    if (unit == null) break;
                     string passiveName = string.IsNullOrEmpty(unit.EquippedPassiveId)
                         ? "Nenhuma"
                         : (JobCatalog.GetSkill(unit.EquippedPassiveId)?.Name ?? unit.EquippedPassiveId);
@@ -1099,7 +1161,7 @@ namespace PlanetDiscover.Presentation
                     {
                         AddDrawerLabel("─── Buffs de Poções Ativos ───");
                         foreach (var pb in unit.ActivePotionBuffs)
-                            AddDrawerLabel($"  ◆ {pb.Name} [{PotionBuffSystem.FormatLiveCountdown(pb.RemainingSeconds)}] → {pb.BuildCompactSummary()}");
+                            AddDrawerLabel($"  - {pb.Name} [{PotionBuffSystem.FormatLiveCountdown(pb.RemainingSeconds)}] -> {pb.BuildCompactSummary()}");
                     }
 
                     if (unit.ActiveFoodBuffs != null && unit.ActiveFoodBuffs.Count > 0)
@@ -1119,7 +1181,7 @@ namespace PlanetDiscover.Presentation
                             () => _ctrl.SwitchUnitArcanaClass(unit.UnitId, cId));
                     }
 
-                    AddDrawerLabel("─── Árvore de Classes (Tier 1 → Tier 4) ───");
+                    AddDrawerLabel("─── Árvore de Classes (Tier 1 -> Tier 4) ───");
                     foreach (JobType jt in Enum.GetValues(typeof(JobType)))
                     {
                         var jDef = JobCatalog.Get(jt);
@@ -1178,9 +1240,27 @@ namespace PlanetDiscover.Presentation
                 case HudTab.BaseUpgrades:
                     _drawerTitle.text = "Mina Planetária, Base & Nave";
                     var activePlanet = s.ActivePlanet;
-                    var mine = s.ResourceMine.GetOrCreateMine(activePlanet.PlanetId);
-                    var workers = s.ResourceMine.GetWorkersOnPlanet(activePlanet.PlanetId);
+                    if (activePlanet == null)
+                    {
+                        AddDrawerLabel("Nenhum planeta ativo selecionado.");
+                        break;
+                    }
+                    if (s.ResourceMine == null)
+                    {
+                        AddDrawerLabel("Sistema de mina planetária indisponível.");
+                        break;
+                    }
+                    bool planetConquered = s.IsActivePlanetConquered;
+                    bool canManageColony = planetConquered || DevModeController.IsDevModeEnabled;
+                    string activePlanetId = activePlanet.PlanetId;
+                    var mine = s.ResourceMine.GetOrCreateMine(activePlanetId);
+                    var workers = s.ResourceMine.GetWorkersOnPlanet(activePlanetId);
                     int maxWorkers = s.ResourceMine.GetMaxWorkersForMine(mine.MineLevel);
+
+                    if (!canManageColony)
+                    {
+                        AddDrawerLabel($"[BLOQUEADO] Conquiste {activePlanet.Name} via Conquista Planetária antes de gerenciar a mina e evoluir a base.");
+                    }
 
                     AddDrawerLabel($"═══ Mina de {activePlanet.Name} (Nv.{mine.MineLevel}/5) ═══");
                     AddDrawerLabel($"Raridade: {ResourceMineSystem.GetRarityDisplayName(activePlanet.Rarity)} · Monstros Defendendo: {ResourceMineSystem.GetDefenderMonsterCount(activePlanet.Rarity, activePlanet.DangerLevel)}");
@@ -1192,14 +1272,40 @@ namespace PlanetDiscover.Presentation
                     var (bioSob, bioMet, bioOrg, bioMin) = s.ResourceMine.GetRecruitCost(MinerKind.Being);
                     var (upgSob, upgMet, _, upgMin) = s.ResourceMine.GetUpgradeMineCost(mine.MineLevel);
 
-                    CreateButton(_drawerContent, $"Contratar Robô Coletor Warcraft ({robSob:N0} SOB · {robMet}M/{robMin}Min) — Rover/Drone",
-                        new Color(0.20f, 0.42f, 0.54f), () => _ctrl.RecruitMiner(MinerKind.Robot));
-                    CreateButton(_drawerContent, $"Contratar Golem Bio-Minerador ({bioSob:N0} SOB · {bioOrg}O/{bioMin}Min) — Orgânico/Min",
-                        new Color(0.20f, 0.48f, 0.32f), () => _ctrl.RecruitMiner(MinerKind.Being));
-                    CreateButton(_drawerContent, mine.MineLevel >= 5
-                        ? $"Mina de {activePlanet.Name} no Nível Máximo [Nv.5/5]"
-                        : $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] -> {upgSob:N0} SOB + {upgMet}M/{upgMin}Min",
-                        new Color(0.44f, 0.34f, 0.18f), () => _ctrl.UpgradePlanetMine());
+                    bool workersFull = workers.Count >= maxWorkers;
+                    bool recruitDisabled = !canManageColony || workersFull;
+
+                    var robBtn = CreateButton(_drawerContent,
+                        !canManageColony
+                            ? $"Contratar Robô Coletor [Conquiste {activePlanet.Name}]"
+                            : workersFull
+                                ? $"Contratar Robô Coletor [Limite {workers.Count}/{maxWorkers}]"
+                                : $"Contratar Robô Coletor Warcraft ({robSob:N0} SOB · {robMet}M/{robMin}Min) — Rover/Drone",
+                        recruitDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.20f, 0.42f, 0.54f),
+                        recruitDisabled ? (Action)null : () => _ctrl.RecruitMiner(MinerKind.Robot));
+                    if (recruitDisabled) SetButtonDisabledStyle(robBtn);
+
+                    var bioBtn = CreateButton(_drawerContent,
+                        !canManageColony
+                            ? $"Contratar Golem Bio-Minerador [Conquiste {activePlanet.Name}]"
+                            : workersFull
+                                ? $"Contratar Golem Bio-Minerador [Limite {workers.Count}/{maxWorkers}]"
+                                : $"Contratar Golem Bio-Minerador ({bioSob:N0} SOB · {bioOrg}O/{bioMin}Min) — Orgânico/Min",
+                        recruitDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.20f, 0.48f, 0.32f),
+                        recruitDisabled ? (Action)null : () => _ctrl.RecruitMiner(MinerKind.Being));
+                    if (recruitDisabled) SetButtonDisabledStyle(bioBtn);
+
+                    bool mineMaxed = mine.MineLevel >= 5;
+                    bool mineBtnDisabled = mineMaxed || !canManageColony;
+                    var mineBtn = CreateButton(_drawerContent,
+                        mineMaxed
+                            ? $"Mina de {activePlanet.Name} no Nível Máximo [Nv.{mine.MineLevel}/5]"
+                            : !canManageColony
+                                ? $"Evoluir Mina de {activePlanet.Name} [Conquiste o planeta primeiro]"
+                                : $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] -> {upgSob:N0} SOB + {upgMet}M/{upgMin}Min",
+                        mineBtnDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.44f, 0.34f, 0.18f),
+                        mineBtnDisabled ? (Action)null : () => _ctrl.UpgradePlanetMine());
+                    if (mineBtnDisabled) SetButtonDisabledStyle(mineBtn);
                     CreateButton(_drawerContent, "Minerar Manualmente na Mina Agora (-2 Energia)",
                         new Color(0.36f, 0.28f, 0.46f), () => _ctrl.MineDirectlyNow());
 
@@ -1209,8 +1315,24 @@ namespace PlanetDiscover.Presentation
                     }
 
                     AddDrawerLabel("--- Guerra de Conquista & Módulos da Base ---");
-                    CreateButton(_drawerContent, "Conquista Planetária (Modo StarCraft: Base ANU vs Base Arconde)",
-                        new Color(0.56f, 0.22f, 0.18f), () => _ctrl.OpenPlanetaryConquestBriefing(activePlanet.PlanetId));
+                    bool isOriginPlanet = string.Equals(activePlanetId, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)
+                                          || TerraNovaOrbitalEntryRules.IsKharDunPlanetId(activePlanetId);
+                    bool isNonRtsSecret = SecretPlanetSceneCatalog.TryGetByPlanetId(activePlanetId, out var secSpec)
+                                          && !secSpec.SupportsPlanetaryConquestRts;
+                    bool conquestDisabled = planetConquered || isOriginPlanet || isNonRtsSecret;
+                    string conquestLabel = planetConquered
+                        ? $"Conquista Concluída — {activePlanet.Name} é sua colônia!"
+                        : (isOriginPlanet || isNonRtsSecret)
+                            ? $"Conquista Planetária indisponível em {activePlanet.Name}"
+                            : "Conquista Planetária (Modo StarCraft: Base ANU vs Base Arconde)";
+                    var conquestBtn = CreateButton(_drawerContent, conquestLabel,
+                        conquestDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.56f, 0.22f, 0.18f),
+                        conquestDisabled ? (Action)null : () =>
+                        {
+                            ToggleTab(HudTab.None);
+                            _ctrl.OpenPlanetaryConquestBriefing(activePlanetId);
+                        });
+                    if (conquestDisabled) SetButtonDisabledStyle(conquestBtn);
                     CreateButton(_drawerContent, "Cozinha da Base (Cozinhar Alimentos & Banquetes Especiais)",
                         new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
                     CreateButton(_drawerContent, "Administração da Nave (Gerenciar Itens & Skills)",
@@ -1218,19 +1340,38 @@ namespace PlanetDiscover.Presentation
                     AddDrawerLabel(BuildFarmStockpileSummaryLabel(s.Inventory, includeBarnSupplies: false));
                     CreateButton(_drawerContent, "Abrir Inventário Exclusivo da Fazenda",
                         new Color(0.16f, 0.46f, 0.30f), OpenExclusiveFarmInventoryFromHud);
-                    foreach (var kv in BaseUpgradeManager.Catalog)
+                    if (s.Upgrades != null)
                     {
-                        var mod = kv.Key;
-                        var def = kv.Value;
-                        int lv = s.Upgrades.GetLevel(mod);
-                        var (gold, met, _, min) = s.Upgrades.GetNextUpgradeCost(mod);
-                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{min}Min",
-                            new Color(0.24f, 0.34f, 0.44f), () => _ctrl.UpgradeBase(mod));
+                        foreach (var kv in BaseUpgradeManager.Catalog)
+                        {
+                            var mod = kv.Key;
+                            var def = kv.Value;
+                            int lv = s.Upgrades.GetLevel(mod);
+                            bool maxed = def.MaxLevel > 0 && lv >= def.MaxLevel;
+                            var (gold, met, org, min) = s.Upgrades.GetNextUpgradeCost(mod);
+                            bool upgDisabled = maxed || !canManageColony;
+                            string upgLabel = maxed
+                                ? $"{def.Name} [Nv.{lv}/{def.MaxLevel} — MÁXIMO]"
+                                : !canManageColony
+                                    ? $"{def.Name} [Nv.{lv}/{def.MaxLevel}] (Conquiste o planeta)"
+                                    : org > 0
+                                        ? $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{org}O/{min}Min"
+                                        : $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{min}Min";
+                            var upgBtn = CreateButton(_drawerContent, upgLabel,
+                                upgDisabled ? new Color(0.24f, 0.26f, 0.30f, 0.78f) : new Color(0.24f, 0.34f, 0.44f),
+                                upgDisabled ? (Action)null : () => _ctrl.UpgradeBase(mod));
+                            if (upgDisabled) SetButtonDisabledStyle(upgBtn);
+                        }
                     }
                     break;
 
                 case HudTab.TradeAndDiplomacy:
                     var planet = s.ActivePlanet;
+                    if (planet == null)
+                    {
+                        AddDrawerLabel("Nenhum planeta ativo selecionado.");
+                        break;
+                    }
                     bool discount = s.Events.IsNomadMerchantActive;
                     var standing = s.Trade.GetStanding(planet.ControllingFaction);
                     string facLabel = TradeDiplomacyEngine.GetFactionDisplayName(planet.ControllingFaction);
@@ -1293,14 +1434,16 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case HudTab.StoryCampaign:
+                    int dailyTotalHeader = s.DailyMissions?.TodayMissions != null ? s.DailyMissions.TodayMissions.Count : 0;
+                    int dailyClaimedHeader = s.DailyMissions != null ? s.DailyMissions.ClaimedCountToday : 0;
                     _drawerTitle.text = $"Crônicas & Missões  ·  ✦ Pó de Estrela: {s.CrystalDust}";
-                    CreateButton(_drawerContent, $"{(_missionSubTab == 0 ? "▶ " : "")}1. História Principal (Crônicas de ANU)",
+                    CreateButton(_drawerContent, $"{(_missionSubTab == 0 ? "> " : "")}1. História Principal (Crônicas de ANU)",
                         _missionSubTab == 0 ? new Color(0.56f, 0.38f, 0.14f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 0; RefreshAll(); });
-                    CreateButton(_drawerContent, $"{(_missionSubTab == 1 ? "▶ " : "")}2. Secundárias & Classes ({s.SideQuests.UnlockedArcanaClassIds.Count}/22)",
+                    CreateButton(_drawerContent, $"{(_missionSubTab == 1 ? "> " : "")}2. Secundárias & Classes ({s.SideQuests.UnlockedArcanaClassIds.Count}/22)",
                         _missionSubTab == 1 ? new Color(0.22f, 0.44f, 0.56f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 1; RefreshAll(); });
-                    CreateButton(_drawerContent, $"{(_missionSubTab == 2 ? "▶ " : "")}3. Diárias · Pó de Estrela ({s.DailyMissions.ClaimedCountToday}/{s.DailyMissions.TodayMissions.Count})",
+                    CreateButton(_drawerContent, $"{(_missionSubTab == 2 ? "> " : "")}3. Diárias · Pó de Estrela ({dailyClaimedHeader}/{dailyTotalHeader})",
                         _missionSubTab == 2 ? new Color(0.36f, 0.22f, 0.54f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 2; RefreshAll(); });
 
@@ -1361,17 +1504,17 @@ namespace PlanetDiscover.Presentation
                                 AddDrawerLabel($"Postura Atual: {ms.SelectedChapterStance} · Horda Vencida: {(ms.ChapterHordeCleared ? "SIM" : "NÃO")}");
 
                                 CreateButton(_drawerContent,
-                                    (ms.SelectedChapterStance == ChapterConsequenceStance.ShortcutAtCost ? "▶ " : "") + spec.ShortcutOptionLabel,
+                                    (ms.SelectedChapterStance == ChapterConsequenceStance.ShortcutAtCost ? "> " : "") + spec.ShortcutOptionLabel,
                                     ms.SelectedChapterStance == ChapterConsequenceStance.ShortcutAtCost ? new Color(0.56f, 0.24f, 0.16f) : new Color(0.36f, 0.20f, 0.18f),
                                     () => _ctrl.SelectMainStoryStance(ChapterConsequenceStance.ShortcutAtCost));
 
                                 CreateButton(_drawerContent,
-                                    (ms.SelectedChapterStance == ChapterConsequenceStance.CompassionBrutalHorde ? "▶ " : "") + spec.CompassionOptionLabel,
+                                    (ms.SelectedChapterStance == ChapterConsequenceStance.CompassionBrutalHorde ? "> " : "") + spec.CompassionOptionLabel,
                                     ms.SelectedChapterStance == ChapterConsequenceStance.CompassionBrutalHorde ? new Color(0.66f, 0.16f, 0.22f) : new Color(0.42f, 0.16f, 0.24f),
                                     () => _ctrl.SelectMainStoryStance(ChapterConsequenceStance.CompassionBrutalHorde));
 
                                 CreateButton(_drawerContent,
-                                    (ms.SelectedChapterStance == ChapterConsequenceStance.AwakenedThirdWay ? "▶ " : "") + spec.ThirdWayOptionLabel,
+                                    (ms.SelectedChapterStance == ChapterConsequenceStance.AwakenedThirdWay ? "> " : "") + spec.ThirdWayOptionLabel,
                                     ms.SelectedChapterStance == ChapterConsequenceStance.AwakenedThirdWay ? new Color(0.18f, 0.48f, 0.56f) : new Color(0.18f, 0.32f, 0.40f),
                                     () => _ctrl.SelectMainStoryStance(ChapterConsequenceStance.AwakenedThirdWay));
 
@@ -1394,11 +1537,11 @@ namespace PlanetDiscover.Presentation
                             {
                                 AddDrawerLabel("─── Sacrifício Soberano (Troca Cosmética de [Portador]) ───");
                                 CreateButton(_drawerContent,
-                                    (!ms.PlayAsAngelicaSolisBearer ? "▶ " : "") + $"Manter {ms.ProtagonistCustomName} como [Portador] (Angelica transfere a Chama)",
+                                    (!ms.PlayAsAngelicaSolisBearer ? "> " : "") + $"Manter {ms.ProtagonistCustomName} como [Portador] (Angelica transfere a Chama)",
                                     !ms.PlayAsAngelicaSolisBearer ? new Color(0.24f, 0.46f, 0.34f) : new Color(0.22f, 0.30f, 0.36f),
                                     () => _ctrl.ChooseChapter2BearerIdentity(false));
                                 CreateButton(_drawerContent,
-                                    (ms.PlayAsAngelicaSolisBearer ? "▶ " : "") + "Assumir Angelica Solis como [Portador] (Mesmo inventário & história linear)",
+                                    (ms.PlayAsAngelicaSolisBearer ? "> " : "") + "Assumir Angelica Solis como [Portador] (Mesmo inventário & história linear)",
                                     ms.PlayAsAngelicaSolisBearer ? new Color(0.56f, 0.42f, 0.16f) : new Color(0.32f, 0.28f, 0.20f),
                                     () => _ctrl.ChooseChapter2BearerIdentity(true));
                             }
@@ -1435,7 +1578,7 @@ namespace PlanetDiscover.Presentation
                         {
                             AddDrawerLabel($"─── Memorial de Pedra de ANU ({ms.FallenAnchorMemorial.Count} Cicatrizes) ───");
                             foreach (var fallen in ms.FallenAnchorMemorial)
-                                AddDrawerLabel($"  † {fallen.AnchorNpcName}: {fallen.NoteOrEpitaph}");
+                                AddDrawerLabel($"  - {fallen.AnchorNpcName}: {fallen.NoteOrEpitaph}");
                         }
 
                         if (ms.UnlockedLifeLessons.Count > 0)
@@ -1487,31 +1630,37 @@ namespace PlanetDiscover.Presentation
                         AddDrawerLabel($"═══ Missões Diárias — Dia {s.Clock.Day} ═══");
                         AddDrawerLabel($"Pó de Estrela: {s.CrystalDust} · Sequência: {s.DailyMissions.DailyStreakDays} dia(s) (Bônus +{Mathf.RoundToInt((s.DailyMissions.StreakCrystalDustMultiplier - 1f) * 100f)}%)");
 
-                        foreach (var dm in s.DailyMissions.TodayMissions)
+                        var todayMissions = s.DailyMissions.TodayMissions;
+                        int totalDailyMissions = todayMissions != null ? todayMissions.Count : 0;
+                        if (todayMissions != null)
                         {
-                            string tId = dm.TemplateId;
-                            string statusTag = dm.Claimed ? "[RESGATADA]" : (dm.IsReadyToClaim ? "[PRONTA!]" : $"[{dm.CurrentCount}/{dm.TargetCount}]");
-                            AddDrawerLabel($"• {dm.Title} {statusTag} — {dm.Description}");
-                            AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó de Estrela · +{dm.RewardGold:N0} SOB · +{dm.RewardJp} JP");
-                            if (dm.IsReadyToClaim)
+                            foreach (var dm in todayMissions)
                             {
-                                CreateButton(_drawerContent, $"  ★ Resgatar {dm.Title} (+{dm.RewardCrystalDust} Pó de Estrela)",
-                                    new Color(0.36f, 0.22f, 0.58f), () => _ctrl.ClaimDailyMission(tId));
+                                string tId = dm.TemplateId;
+                                string statusTag = dm.Claimed ? "[RESGATADA]" : (dm.IsReadyToClaim ? "[PRONTA!]" : $"[{dm.CurrentCount}/{dm.TargetCount}]");
+                                AddDrawerLabel($"• {dm.Title} {statusTag} — {dm.Description}");
+                                AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó de Estrela · +{dm.RewardGold:N0} SOB · +{dm.RewardJp} JP");
+                                if (dm.IsReadyToClaim)
+                                {
+                                    CreateButton(_drawerContent, $"  ★ Resgatar {dm.Title} (+{dm.RewardCrystalDust} Pó de Estrela)",
+                                        new Color(0.36f, 0.22f, 0.58f), () => _ctrl.ClaimDailyMission(tId));
+                                }
                             }
                         }
 
                         if (s.DailyMissions.FullCompletionChestClaimed)
                         {
-                            AddDrawerLabel("★ Baú Cósmico Diário 5/5 já resgatado hoje! Volte amanhã para renovar.");
+                            AddDrawerLabel($"★ Baú Cósmico Diário {totalDailyMissions}/{totalDailyMissions} já resgatado hoje! Volte amanhã para renovar.");
                         }
                         else if (s.DailyMissions.IsFullChestReady)
                         {
-                            CreateButton(_drawerContent, "★ ABRIR BAÚ CÓSMICO DIÁRIO 5/5 (+150 Pó de Estrela + 500 SOB + Elixir Supremo!)",
+                            CreateButton(_drawerContent,
+                                $"★ ABRIR BAÚ CÓSMICO DIÁRIO {totalDailyMissions}/{totalDailyMissions} (+{DailyMissionSystem.DailyChestBaseCrystalDust} Pó de Estrela + {DailyMissionSystem.DailyChestBaseGold} SOB + Elixir Supremo!)",
                                 new Color(0.58f, 0.42f, 0.12f), () => _ctrl.ClaimDailyCompletionChest());
                         }
                         else
                         {
-                            AddDrawerLabel($"Baú Cósmico Diário: resgate todas as 5 diárias ({s.DailyMissions.ClaimedCountToday}/{s.DailyMissions.TodayMissions.Count}).");
+                            AddDrawerLabel($"Baú Cósmico Diário: resgate todas as {totalDailyMissions} diárias ({s.DailyMissions.ClaimedCountToday}/{totalDailyMissions}).");
                         }
                     }
                     break;
@@ -2069,6 +2218,16 @@ namespace PlanetDiscover.Presentation
             lbl.resizeTextMinSize = 11;
             lbl.resizeTextMaxSize = 15;
             return btn;
+        }
+
+        private static void SetButtonDisabledStyle(Button btn)
+        {
+            if (btn == null) return;
+            btn.interactable = false;
+            var img = btn.GetComponent<Image>();
+            if (img != null) img.color = new Color(0.24f, 0.26f, 0.30f, 0.78f);
+            var lbl = btn.GetComponentInChildren<Text>();
+            if (lbl != null) lbl.color = new Color(0.65f, 0.69f, 0.75f, 0.90f);
         }
     }
 }
