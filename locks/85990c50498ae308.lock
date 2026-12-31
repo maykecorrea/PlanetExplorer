@@ -1,6 +1,0 @@
-path=Game/Assets/Scripts/Presentation/HeroAnimationController.Mount.cs
-agent=pollux
-task=corrigir-erros-dos-builds-windows-no-ci
-branch=agent/pollux/corrigir-erros-dos-builds-windows-no-ci
-since=2026-12-31T15:43:00Z
-expires=1798760580
