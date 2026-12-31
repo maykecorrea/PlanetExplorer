@@ -233,7 +233,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(CosmicThemeApplier.ShouldApply(ExclusivePanelId.SplitCharacterModal));
             Assert.IsFalse(CosmicThemeApplier.ShouldApply(ExclusivePanelId.BestiaryCodex));
             Assert.IsFalse(CosmicThemeApplier.ShouldApply(ExclusivePanelId.Login));
-            Assert.IsFalse(CosmicThemeApplier.ShouldApply(ExclusivePanelId.Settings));
+            Assert.IsTrue(CosmicThemeApplier.ShouldApply(ExclusivePanelId.Settings));
             Assert.IsTrue(CosmicThemeApplier.ShouldApply(ExclusivePanelId.DwarfMerchantAndBlacksmith));
             Assert.IsTrue(CosmicThemeApplier.ShouldApply(ExclusivePanelId.TreasureChestLootModal));
 

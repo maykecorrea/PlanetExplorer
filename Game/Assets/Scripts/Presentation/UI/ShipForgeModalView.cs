@@ -57,6 +57,54 @@ namespace PlanetDiscover.Presentation.UI
         public const string MetalsIconPath = "Textures/UI/Items/res_metals";
         public const string MineralsIconPath = "Textures/UI/Items/res_minerals";
         public const string SovereignsIconPath = CosmicTheme.IconSovereignCoin3D;
+        public const string StarOrnamentIconPath = "Textures/UI/Common/icon_ui_star_ornament";
+
+        private static void ApplyStarButtonIcon(
+            Button btn, string labelText, Color textColor, float fontSize, float letterSpacing,
+            float iconSize = 13f, float gap = 5f, bool wrapText = false, bool strongShadow = false)
+        {
+            CosmicUi.SetButtonIconAndText(btn, StarOrnamentIconPath, labelText, iconSize, gap);
+            var lbl = btn.Q<Label>("pd_btn_png_label");
+            if (lbl == null) return;
+            lbl.style.color = textColor;
+            lbl.style.fontSize = fontSize;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.letterSpacing = letterSpacing;
+            if (wrapText)
+            {
+                lbl.style.whiteSpace = WhiteSpace.Normal;
+                lbl.style.flexShrink = 1;
+            }
+            if (strongShadow)
+            {
+                lbl.style.textShadow = new TextShadow { offset = new Vector2(0f, 2f), blurRadius = 5f, color = new Color(18f / 255f, 6f / 255f, 0f, 0.98f) };
+            }
+        }
+
+        private static void AttachLeadingBadgeStar(Label lbl, float iconSize = 10f, float leftPx = 7f, float topPx = 4f)
+        {
+            var icon = CosmicUi.CreateInlineImageIcon(StarOrnamentIconPath, iconSize, "sf_badge_star_icon");
+            if (icon == null) return;
+            lbl.style.paddingLeft = leftPx + iconSize + 5f;
+            icon.style.position = Position.Absolute;
+            icon.style.left = leftPx;
+            icon.style.top = topPx;
+            lbl.Add(icon);
+        }
+
+        private static VisualElement WrapKickerWithStarOrnaments(Label kicker, float iconSize = 13f)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.justifyContent = Justify.Center;
+            var lead = CosmicUi.CreateInlineImageIcon(StarOrnamentIconPath, iconSize, "sf_kicker_star_left");
+            if (lead != null) { lead.style.marginRight = 6f; row.Add(lead); }
+            row.Add(kicker);
+            var trail = CosmicUi.CreateInlineImageIcon(StarOrnamentIconPath, iconSize, "sf_kicker_star_right");
+            if (trail != null) { trail.style.marginLeft = 6f; row.Add(trail); }
+            return row;
+        }
 
         private enum ForgeTabFilter
         {
@@ -1581,14 +1629,14 @@ namespace PlanetDiscover.Presentation.UI
                 if (pending > 0)
                 {
                     _bpProgressLbl.text = LocalizationCatalog.T(
-                        $"PROJETOS: {unlocked}/{total}  ·  ✦ {pending} NOVO(S) NA BOLSA!",
-                        $"BLUEPRINTS: {unlocked}/{total}  ·  ✦ {pending} NEW IN BAG!");
+                        $"PROJETOS: {unlocked}/{total}  ·  {pending} NOVO(S) NA BOLSA!",
+                        $"BLUEPRINTS: {unlocked}/{total}  ·  {pending} NEW IN BAG!");
                 }
                 else
                 {
                     _bpProgressLbl.text = LocalizationCatalog.T(
-                        $"PROJETOS: {unlocked}/{total}  ·  ✦ {craftable} PRONTO(S)",
-                        $"BLUEPRINTS: {unlocked}/{total}  ·  ✦ {craftable} READY");
+                        $"PROJETOS: {unlocked}/{total}  ·  {craftable} PRONTO(S)",
+                        $"BLUEPRINTS: {unlocked}/{total}  ·  {craftable} READY");
                 }
             }
         }
@@ -1679,8 +1727,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_tabsHost == null) return;
             _tabsHost.Clear();
 
-            AddTab(ForgeTabFilter.All, LocalizationCatalog.T("✦ TODOS (13)", "✦ ALL (13)"), false);
-            AddTab(ForgeTabFilter.Weapons, LocalizationCatalog.T("✦ ARMAS (4)", "✦ WEAPONS (4)"), false);
+            AddTab(ForgeTabFilter.All, LocalizationCatalog.T("TODOS (13)", "ALL (13)"), false, useStarIcon: true);
+            AddTab(ForgeTabFilter.Weapons, LocalizationCatalog.T("ARMAS (4)", "WEAPONS (4)"), false, useStarIcon: true);
             AddTab(ForgeTabFilter.ForceField, LocalizationCatalog.T("◆ ESCUDOS (3)", "◆ SHIELDS (3)"), false);
             AddTab(ForgeTabFilter.WarpDrive, LocalizationCatalog.T("▸ DOBRA (3)", "▸ WARP (3)"), false);
             AddTab(ForgeTabFilter.RegenAi, LocalizationCatalog.T("+ IA REGEN (3)", "+ REGEN AI (3)"), false);
@@ -1692,8 +1740,9 @@ namespace PlanetDiscover.Presentation.UI
             AddTab(ForgeTabFilter.Blueprints, bpTabLbl, true);
         }
 
-        private void AddTab(ForgeTabFilter tab, string text, bool isBlueprintTab)
+        private void AddTab(ForgeTabFilter tab, string text, bool isBlueprintTab, bool useStarIcon = false)
         {
+            bool isActive = _activeTab == tab;
             var btn = new Button(() =>
             {
                 _activeTab = tab;
@@ -1707,7 +1756,12 @@ namespace PlanetDiscover.Presentation.UI
             };
             btn.AddToClassList("sf-tab-btn");
             if (isBlueprintTab) btn.AddToClassList("sf-tab-btn--bp");
-            if (_activeTab == tab) btn.AddToClassList("sf-tab-btn--active");
+            if (isActive) btn.AddToClassList("sf-tab-btn--active");
+            if (useStarIcon)
+            {
+                Color tabCol = isActive ? new Color(1f, 246f / 255f, 210f / 255f) : new Color(168f / 255f, 190f / 255f, 218f / 255f);
+                ApplyStarButtonIcon(btn, text, tabCol, 11.5f, 0.7f, iconSize: 12f, gap: 5f);
+            }
             _tabsHost.Add(btn);
         }
 
@@ -1824,8 +1878,9 @@ namespace PlanetDiscover.Presentation.UI
                 Label statusLbl;
                 if (canDecode)
                 {
-                    statusLbl = new Label(LocalizationCatalog.T($"✦ DECODIFICAR ({bpCount})", $"✦ DECODE ({bpCount})"));
+                    statusLbl = new Label(LocalizationCatalog.T($"DECODIFICAR ({bpCount})", $"DECODE ({bpCount})"));
                     statusLbl.AddToClassList("sf-status-decode");
+                    AttachLeadingBadgeStar(statusLbl, 10f, 7f, 4f);
                 }
                 else if (!unlocked)
                 {
@@ -1834,8 +1889,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (hasMats)
                 {
-                    statusLbl = new Label(LocalizationCatalog.T("✦ FORJAR", "✦ READY"));
+                    statusLbl = new Label(LocalizationCatalog.T("FORJAR", "READY"));
                     statusLbl.AddToClassList("sf-status-ok");
+                    AttachLeadingBadgeStar(statusLbl, 10f, 7f, 4f);
                 }
                 else
                 {
@@ -2345,9 +2401,10 @@ namespace PlanetDiscover.Presentation.UI
             confirmBtn = new Button(() => TriggerHammerStrikeAndExecute(confirmBtn, () => ExecuteConfirmedForge(capturedForgeId)))
             {
                 name = "ShipForgeConfirmExecuteBtn",
-                text = LocalizationCatalog.T("✦ CONFIRMAR FORJA", "✦ CONFIRM FORGE")
+                text = string.Empty
             };
             confirmBtn.AddToClassList("sf-primary-cta");
+            ApplyStarButtonIcon(confirmBtn, LocalizationCatalog.T("CONFIRMAR FORJA", "CONFIRM FORGE"), new Color(1f, 250f / 255f, 236f / 255f), 13.5f, 0.7f, iconSize: 14f, gap: 6f, wrapText: true, strongShadow: true);
             confirmBtn.AddToClassList("sf-sub-primary-cta");
             confirmBtn.style.backgroundImage = new StyleBackground(LoadTex(CraftBtnResourcePath));
 
@@ -2404,8 +2461,8 @@ namespace PlanetDiscover.Presentation.UI
             bool isEn = IsEnglish();
             string rarityTitle = GetRarityLabel(recipe.Rarity, isEn);
             var kicker = new Label(LocalizationCatalog.T(
-                $"✦ FUNDIÇÃO {rarityTitle} CONCLUÍDA ✦",
-                $"✦ {rarityTitle} FORGING COMPLETE ✦"));
+                $"FUNDIÇÃO {rarityTitle} CONCLUÍDA",
+                $"{rarityTitle} FORGING COMPLETE"));
             kicker.AddToClassList("sf-sub-kicker");
             kicker.AddToClassList("sf-sub-kicker--gold");
 
@@ -2489,7 +2546,7 @@ namespace PlanetDiscover.Presentation.UI
             middle.Add(heroRow);
             middle.Add(desc);
 
-            _subModalContent.Add(kicker);
+            _subModalContent.Add(WrapKickerWithStarOrnaments(kicker));
             _subModalContent.Add(title);
             _subModalContent.Add(middle);
             _subModalContent.Add(btnRow);
@@ -2613,9 +2670,10 @@ namespace PlanetDiscover.Presentation.UI
             })
             {
                 name = "ShipForgeDecodeConfirmBtn",
-                text = LocalizationCatalog.T("✦ DECODIFICAR & DESBLOQUEAR", "✦ DECODE & UNLOCK")
+                text = string.Empty
             };
             decodeBtn.AddToClassList("sf-primary-cta");
+            ApplyStarButtonIcon(decodeBtn, LocalizationCatalog.T("DECODIFICAR & DESBLOQUEAR", "DECODE & UNLOCK"), new Color(1f, 250f / 255f, 236f / 255f), 13.5f, 0.7f, iconSize: 14f, gap: 6f, wrapText: true, strongShadow: true);
             decodeBtn.AddToClassList("sf-sub-primary-cta");
             decodeBtn.AddToClassList("sf-primary-cta--cyan");
             decodeBtn.style.backgroundImage = new StyleBackground(LoadTex(UnlockBtnResourcePath));
@@ -2822,7 +2880,7 @@ namespace PlanetDiscover.Presentation.UI
             string cleanBpName = (bpDef != null ? bpDef.Name : cleanModName).Replace(" [Nave]", "");
 
             var kicker = new Label(success
-                ? LocalizationCatalog.T("✦ DECODIFICAÇÃO CONCLUÍDA COM SUCESSO ✦", "✦ DECRYPTION COMPLETED SUCCESSFULLY ✦")
+                ? LocalizationCatalog.T("DECODIFICAÇÃO CONCLUÍDA COM SUCESSO", "DECRYPTION COMPLETED SUCCESSFULLY")
                 : LocalizationCatalog.T("FALHA NA DECODIFICAÇÃO DO BLUEPRINT", "BLUEPRINT DECRYPTION FAILED"));
             kicker.AddToClassList("sf-sub-kicker");
             kicker.AddToClassList(success ? "sf-sub-kicker--success" : "sf-sub-kicker--error");
@@ -2965,9 +3023,10 @@ namespace PlanetDiscover.Presentation.UI
                     var forgeNowBtn = new Button(() => OpenForgeConfirmModal(forgeId))
                     {
                         name = "ShipForgeDecodeResultForgeNowBtn",
-                        text = LocalizationCatalog.T("✦ FORJAR MÓDULO AGORA", "✦ FORGE MODULE NOW")
+                        text = string.Empty
                     };
                     forgeNowBtn.AddToClassList("sf-primary-cta");
+                    ApplyStarButtonIcon(forgeNowBtn, LocalizationCatalog.T("FORJAR MÓDULO AGORA", "FORGE MODULE NOW"), new Color(1f, 250f / 255f, 236f / 255f), 13.5f, 0.7f, iconSize: 14f, gap: 6f, wrapText: true, strongShadow: true);
                     forgeNowBtn.AddToClassList("sf-sub-primary-cta");
                     forgeNowBtn.style.backgroundImage = new StyleBackground(LoadTex(CraftBtnResourcePath));
                     btnRow.Add(WrapCtaWithLiveFx(forgeNowBtn, CtaFxMode.MoltenForge, isSubModal: true));
@@ -2985,9 +3044,10 @@ namespace PlanetDiscover.Presentation.UI
                     var closeBtn = new Button(CloseSubModal)
                     {
                         name = "ShipForgeDecodeResultCloseBtn",
-                        text = LocalizationCatalog.T("✦ CONTINUAR NA FORJA", "✦ CONTINUE FORGING")
+                        text = string.Empty
                     };
                     closeBtn.AddToClassList("sf-primary-cta");
+                    ApplyStarButtonIcon(closeBtn, LocalizationCatalog.T("CONTINUAR NA FORJA", "CONTINUE FORGING"), new Color(1f, 250f / 255f, 236f / 255f), 13.5f, 0.7f, iconSize: 14f, gap: 6f, wrapText: true, strongShadow: true);
                     closeBtn.AddToClassList("sf-sub-primary-cta");
                     closeBtn.AddToClassList("sf-primary-cta--cyan");
                     closeBtn.style.backgroundImage = new StyleBackground(LoadTex(UnlockBtnResourcePath));
@@ -3038,7 +3098,7 @@ namespace PlanetDiscover.Presentation.UI
             split.Add(stage);
             split.Add(infoCol);
 
-            _subModalContent.Add(kicker);
+            _subModalContent.Add(success ? WrapKickerWithStarOrnaments(kicker) : (VisualElement)kicker);
             _subModalContent.Add(title);
             _subModalContent.Add(split);
             _subModalContent.Add(btnRow);
@@ -3122,9 +3182,10 @@ namespace PlanetDiscover.Presentation.UI
                         OpenBlueprintUnlockModal(capturedId);
                     })
                     {
-                        text = LocalizationCatalog.T($"✦ DECODIFICAR (×{inBag})", $"✦ DECODE (×{inBag})")
+                        text = string.Empty
                     };
                     decNowBtn.AddToClassList("sf-mini-btn");
+                    ApplyStarButtonIcon(decNowBtn, LocalizationCatalog.T($"DECODIFICAR (×{inBag})", $"DECODE (×{inBag})"), new Color(224f / 255f, 252f / 255f, 1f), 11f, 0.5f, iconSize: 12f, gap: 5f);
                     row.Add(decNowBtn);
                 }
                 else
@@ -3220,9 +3281,10 @@ namespace PlanetDiscover.Presentation.UI
             }))
             {
                 name = "ShipForgeSmeltConfirmBtn",
-                text = LocalizationCatalog.T("✦ CONFIRMAR FUNDIÇÃO", "✦ CONFIRM SMELT")
+                text = string.Empty
             };
             smeltBtn.AddToClassList("sf-primary-cta");
+            ApplyStarButtonIcon(smeltBtn, LocalizationCatalog.T("CONFIRMAR FUNDIÇÃO", "CONFIRM SMELT"), new Color(1f, 250f / 255f, 236f / 255f), 13.5f, 0.7f, iconSize: 14f, gap: 6f, wrapText: true, strongShadow: true);
             smeltBtn.AddToClassList("sf-sub-primary-cta");
             smeltBtn.style.backgroundImage = new StyleBackground(LoadTex(CraftBtnResourcePath));
 
