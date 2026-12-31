@@ -51,6 +51,10 @@ namespace PlanetDiscover.Core.Market
         public List<string> CountedSaleIds = new List<string>();
         public List<string> CountedListingIds = new List<string>();
         public List<string> UnlockedBadges = new List<string>();
+        public long LastCountedSaleAtMs;
+        public long LastCountedListingAtMs;
+        public bool ServerSynced;
+        public long ServerUpdatedAtMs;
 
         public void EnsureNormalized()
         {
@@ -61,6 +65,9 @@ namespace PlanetDiscover.Core.Market
             if (TotalDealsSniped < 0) TotalDealsSniped = 0;
             if (BonusMissionXp < 0) BonusMissionXp = 0;
             if (StreakDays < 0) StreakDays = 0;
+            if (LastCountedSaleAtMs < 0L) LastCountedSaleAtMs = 0L;
+            if (LastCountedListingAtMs < 0L) LastCountedListingAtMs = 0L;
+            if (ServerUpdatedAtMs < 0L) ServerUpdatedAtMs = 0L;
 
             if (DailyDayKeyUtc == null) DailyDayKeyUtc = string.Empty;
             if (LastTradeDayKeyUtc == null) LastTradeDayKeyUtc = string.Empty;
@@ -961,12 +968,26 @@ namespace PlanetDiscover.Core.Market
             EnsureDailyMissions(state, nowMs);
             string todayKey = GetUtcDayKey(nowMs);
 
-            if (myListings != null)
+            if (myListings != null && myListings.Count > 0)
             {
+                var orderedListings = new List<MarketListing>(myListings.Count);
                 for (int i = 0; i < myListings.Count; i++)
                 {
-                    MarketListing listing = myListings[i];
-                    if (listing == null || string.IsNullOrWhiteSpace(listing.Id))
+                    if (myListings[i] != null)
+                        orderedListings.Add(myListings[i]);
+                }
+
+                orderedListings.Sort((a, b) =>
+                {
+                    int cmp = a.CreatedAtMs.CompareTo(b.CreatedAtMs);
+                    if (cmp != 0) return cmp;
+                    return string.Compare(a.Id ?? string.Empty, b.Id ?? string.Empty, StringComparison.Ordinal);
+                });
+
+                for (int i = 0; i < orderedListings.Count; i++)
+                {
+                    MarketListing listing = orderedListings[i];
+                    if (string.IsNullOrWhiteSpace(listing.Id))
                         continue;
 
                     if (!string.IsNullOrWhiteSpace(currentAccountId)
@@ -974,9 +995,16 @@ namespace PlanetDiscover.Core.Market
                         && !string.Equals(listing.SellerAccountId, currentAccountId, StringComparison.OrdinalIgnoreCase))
                         continue;
 
+                    // Events strictly older than the watermark were already counted even if evicted past MaxTrackedHistoryIds.
+                    if (listing.CreatedAtMs > 0L && listing.CreatedAtMs < state.LastCountedListingAtMs)
+                        continue;
+
                     bool isToday = listing.CreatedAtMs > 0L
                         && string.Equals(GetUtcDayKey(listing.CreatedAtMs), todayKey, StringComparison.Ordinal);
                     RecordListingCreatedInternal(state, listing.Id, listing.CategoryEnum, nowMs, advanceDaily: isToday);
+
+                    if (listing.CreatedAtMs > state.LastCountedListingAtMs)
+                        state.LastCountedListingAtMs = listing.CreatedAtMs;
                 }
             }
 
@@ -1010,6 +1038,10 @@ namespace PlanetDiscover.Core.Market
                     if (!isBuyer && !isSeller)
                         continue;
 
+                    // Events strictly older than the watermark were already counted even if evicted past MaxTrackedHistoryIds.
+                    if (sale.SoldAtMs > 0L && sale.SoldAtMs < state.LastCountedSaleAtMs)
+                        continue;
+
                     long saleTotal = sale.TotalSob > 0L
                         ? sale.TotalSob
                         : GlobalMarketRules.ComputeTotalSob(sale.UnitPriceSob, sale.Quantity);
@@ -1040,8 +1072,55 @@ namespace PlanetDiscover.Core.Market
                             nowMs,
                             advanceDaily: isToday);
                     }
+
+                    if (sale.SoldAtMs > state.LastCountedSaleAtMs)
+                        state.LastCountedSaleAtMs = sale.SoldAtMs;
                 }
             }
+        }
+
+        /// <summary>
+        /// Applies an authoritative server merchant progress snapshot onto target without list aliasing.
+        /// Keeps local watermarks monotonic and trims tracked IDs to MaxTrackedHistoryIds.
+        /// </summary>
+        public static void ApplyServerSnapshot(MerchantProgressState target, MerchantProgressState snapshot, long nowMs)
+        {
+            if (target == null || snapshot == null)
+                return;
+
+            snapshot.EnsureNormalized();
+            target.EnsureNormalized();
+
+            target.TotalListingsCreated = snapshot.TotalListingsCreated;
+            target.TotalPurchases = snapshot.TotalPurchases;
+            target.TotalSales = snapshot.TotalSales;
+            target.TotalVolumeSob = snapshot.TotalVolumeSob;
+            target.TotalDealsSniped = snapshot.TotalDealsSniped;
+            target.BonusMissionXp = snapshot.BonusMissionXp;
+            target.StreakDays = snapshot.StreakDays;
+            target.LastTradeDayKeyUtc = snapshot.LastTradeDayKeyUtc ?? string.Empty;
+            target.DailyDayKeyUtc = snapshot.DailyDayKeyUtc ?? string.Empty;
+
+            target.DailyMissionIds = new List<string>(snapshot.DailyMissionIds);
+            target.DailyMissionProgress = new List<int>(snapshot.DailyMissionProgress);
+            target.DailyMissionClaimed = new List<bool>(snapshot.DailyMissionClaimed);
+            target.UnlockedBadges = new List<string>(snapshot.UnlockedBadges);
+
+            target.LastCountedSaleAtMs = Math.Max(target.LastCountedSaleAtMs, snapshot.LastCountedSaleAtMs);
+            target.LastCountedListingAtMs = Math.Max(target.LastCountedListingAtMs, snapshot.LastCountedListingAtMs);
+
+            if (snapshot.CountedSaleIds != null && snapshot.CountedSaleIds.Count > 0)
+                target.CountedSaleIds = new List<string>(snapshot.CountedSaleIds);
+            if (snapshot.CountedListingIds != null && snapshot.CountedListingIds.Count > 0)
+                target.CountedListingIds = new List<string>(snapshot.CountedListingIds);
+
+            target.ServerSynced = true;
+            target.ServerUpdatedAtMs = snapshot.ServerUpdatedAtMs;
+
+            if (nowMs > 0L || string.IsNullOrEmpty(target.DailyDayKeyUtc) || target.DailyMissionIds.Count != DailyMissionCount)
+                EnsureDailyMissions(target, nowMs);
+
+            target.EnsureNormalized();
         }
 
         private static void AdvanceDailyProgress(MerchantProgressState state, string kind, int delta)
@@ -1080,7 +1159,7 @@ namespace PlanetDiscover.Core.Market
         private static bool TryTrackId(List<string> trackedIds, string rawId)
         {
             if (string.IsNullOrWhiteSpace(rawId))
-                return true;
+                return false;
 
             string id = rawId.Trim();
             if (ContainsId(trackedIds, id))

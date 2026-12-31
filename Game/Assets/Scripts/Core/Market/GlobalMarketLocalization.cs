@@ -297,7 +297,7 @@ namespace PlanetDiscover.Core.Market
 
         private static Dictionary<string, string[]> BuildTable()
         {
-            var d = new Dictionary<string, string[]>(260, StringComparer.Ordinal);
+            var d = new Dictionary<string, string[]>(300, StringComparer.Ordinal);
 
             // Titulo, cabecalho, ponto de entrada e redirecionamento
             Add(d, "market.title",
@@ -427,6 +427,8 @@ namespace PlanetDiscover.Core.Market
                 "Quantity", "Quantidade", "Quantidade", "数量", "Quantité", "Menge", "الكمية");
             Add(d, "market.quickbuy.qty_1",
                 "1", "1", "1", "1", "1", "1", "1");
+            Add(d, "market.quickbuy.qty_10",
+                "10", "10", "10", "10", "10", "10", "10");
             Add(d, "market.quickbuy.qty_half",
                 "50%", "50%", "50%", "一半", "50%", "50%", "50%");
             Add(d, "market.quickbuy.qty_max",
@@ -535,6 +537,14 @@ namespace PlanetDiscover.Core.Market
                 "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB");
             Add(d, "market.mail.item_fmt",
                 "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}");
+            Add(d, "market.mail.note_expired",
+                "Listing expired - item returned.", "Anúncio expirado - item devolvido.", "Anúncio expirado - item devolvido.", "上架已过期 - 物品已退回。", "Annonce expirée - objet retourné.", "Angebot abgelaufen - Gegenstand zurückgegeben.", "انتهت صلاحية الإعلان - تم إرجاع العنصر.");
+            Add(d, "market.mail.note_cancelled",
+                "Listing cancelled - item returned.", "Anúncio cancelado - item devolvido.", "Anúncio cancelado - item devolvido.", "上架已取消 - 物品已退回。", "Annonce annulée - objet retourné.", "Angebot storniert - Gegenstand zurückgegeben.", "تم إلغاء الإعلان - تم إرجاع العنصر.");
+            Add(d, "market.mail.note_sold_fee_fmt",
+                "Sale complete (5% fee: {0} SOB).", "Venda concluída (taxa 5%: {0} SOB).", "Venda concluída (taxa 5%: {0} SOB).", "出售完成（5% 手续费：{0} SOB）。", "Vente terminée (taxe 5% : {0} SOB).", "Verkauf abgeschlossen (5% Gebühr: {0} SOB).", "اكتمل البيع (رسوم 5%: {0} SOB).");
+            Add(d, "market.mail.note_sold_exempt",
+                "Sale complete (fee exempt).", "Venda concluída (isento de taxa).", "Venda concluída (isento de taxa).", "出售完成（免手续费）。", "Vente terminée (exonéré de taxe).", "Verkauf abgeschlossen (gebührenfrei).", "اكتمل البيع (معفى من الرسوم).");
 
             // Erros (market.err.*)
             Add(d, "market.err.invalid_item",
@@ -575,6 +585,32 @@ namespace PlanetDiscover.Core.Market
                 "Bag is full. Item kept in market mailbox.", "Mochila cheia. Item mantido no correio do mercado.", "Mochila cheia. Item mantido no correio do mercado.", "背包已满，物品已保留在市场邮箱。", "Sac plein. Objet conservé dans la messagerie.", "Tasche voll. Item bleibt im Marktpostfach.", "الحقيبة ممتلئة. تم حفظ العنصر في بريد السوق.");
             Add(d, "market.err.generic",
                 "Operation failed.", "Não foi possível concluir a operação.", "Não foi possível concluir a operação.", "操作失败。", "L'opération a échoué.", "Vorgang fehlgeschlagen.", "تعذر إتمام العملية.");
+            Add(d, "market.err.invalid_category",
+                "Invalid market category.", "Categoria de mercado inválida.", "Categoria de mercado inválida.", "无效的市场分类。", "Catégorie de marché invalide.", "Ungültige Marktkategorie.", "فئة سوق غير صالحة.");
+            Add(d, "market.err.invalid_slot",
+                "Invalid equipment slot filter.", "Filtro de slot de equipamento inválido.", "Filtro de slot de equipamento inválido.", "无效的装备栏位筛选。", "Filtre d'emplacement d'équipement invalide.", "Ungültiger Ausrüstungsplatz-Filter.", "مرشح خانة معدات غير صالح.");
+            Add(d, "market.err.invalid_account",
+                "Invalid account.", "Conta inválida.", "Conta inválida.", "无效账号。", "Compte invalide.", "Ungültiges Konto.", "حساب غير صالح.");
+            Add(d, "market.err.invalid_payload",
+                "Invalid listing data.", "Dados do anúncio inválidos.", "Dados do anúncio inválidos.", "上架数据无效。", "Données de l'annonce invalides.", "Ungültige Angebotsdaten.", "بيانات الإعلان غير صالحة.");
+            Add(d, "market.err.invalid_quality",
+                "Invalid item quality.", "Qualidade de item inválida.", "Qualidade de item inválida.", "物品品质无效。", "Qualité d'objet invalide.", "Ungültige Gegenstandsqualität.", "جودة العنصر غير صالحة.");
+            Add(d, "market.err.mail_not_found",
+                "Mailbox entry not found.", "Correspondência não encontrada.", "Correspondência não encontrada.", "未找到该邮件记录。", "Élément de messagerie introuvable.", "Postfach-Eintrag nicht gefunden.", "لم يتم العثور على رسالة البريد.");
+            Add(d, "market.err.too_large",
+                "Request payload is too large.", "Dados enviados excedem o limite permitido.", "Os dados enviados excedem o limite permitido.", "请求数据过大。", "La requête est trop volumineuse.", "Anfrage ist zu groß.", "حجم الطلب كبير جدا.");
+            Add(d, "market.err.invalid_json",
+                "Malformed request data.", "Formato de dados inválido.", "Formato de dados inválido.", "请求数据格式错误。", "Format de données invalide.", "Ungültiges Datenformat.", "تنسيق البيانات غير صالح.");
+            Add(d, "market.err.invalid_id",
+                "Invalid identifier.", "Identificador inválido.", "Identificador inválido.", "无效的标识符。", "Identifiant invalide.", "Ungültige Kennung.", "معرف غير صالح.");
+            Add(d, "market.err.not_found",
+                "Market route not found.", "Recurso do mercado não encontrado.", "Recurso do mercado não encontrado.", "未找到该市场接口。", "Ressource du marché introuvable.", "Marktressource nicht gefunden.", "لم يتم العثور على مورد السوق.");
+            Add(d, "market.err.invalid_action",
+                "Invalid market action.", "Ação de mercado inválida.", "Ação de mercado inválida.", "无效的市场操作。", "Action de marché invalide.", "Ungültige Marktaktion.", "إجراء سوق غير صالح.");
+            Add(d, "market.err.invalid_mission",
+                "Invalid market mission.", "Missão do mercado inválida.", "Missão do mercado inválida.", "无效的市场任务。", "Mission du marché invalide.", "Ungültige Marktmission.", "مهمة سوق غير صالحة.");
+            Add(d, "market.err.mission_not_completed",
+                "Mission is not completed yet.", "Esta missão ainda não foi concluída.", "Esta missão ainda não foi concluída.", "该任务尚未完成。", "Cette mission n'est pas encore terminée.", "Diese Mission ist noch nicht abgeschlossen.", "هذه المهمة لم تكتمل بعد.");
 
             // Mensagens / Toasts (market.msg.*)
             Add(d, "market.msg.listed",
@@ -856,6 +892,16 @@ namespace PlanetDiscover.Core.Market
                 "Select an item from your bag on the left to price and list it.", "Selecione um item da mochila à esquerda para precificar e anunciar.", "Selecione um item do inventário à esquerda para definir preço e anunciar.", "从左侧背包中选择物品以设定价格并上架。", "Sélectionnez un objet du sac à gauche pour fixer son prix et le mettre en vente.", "Wähle links einen Gegenstand aus deiner Tasche, um ihn zu bepreisen und einzustellen.", "اختر عنصرا من حقيبتك على اليسار لتسعيره وعرضه للبيع.");
             Add(d, "market.empty.hint_mail",
                 "Proceeds from sales and expired returns arrive here safely.", "Ganhos de vendas e devoluções chegam aqui com segurança.", "Receitas de vendas e devoluções chegam aqui em segurança.", "出售收益与过期退回物品都会安全送达此处。", "Les gains de ventes et les retours expirés arrivent ici en toute sécurité.", "Verkaufserlöse und abgelaufene Rückgaben landen sicher hier.", "تصل عائدات المبيعات والمرتجعات المنتهية إلى هنا بأمان.");
+
+            // Paginacao (4)
+            Add(d, "market.page.prev",
+                "Prev", "Anterior", "Anterior", "上一页", "Préc.", "Zurück", "السابق");
+            Add(d, "market.page.next",
+                "Next", "Próxima", "Próxima", "下一页", "Suiv.", "Weiter", "التالي");
+            Add(d, "market.page.indicator_fmt",
+                "Page {0} / {1}", "Página {0} / {1}", "Página {0} / {1}", "第 {0} / {1} 页", "Page {0} / {1}", "Seite {0} / {1}", "صفحة {0} / {1}");
+            Add(d, "market.page.range_fmt",
+                "{0}-{1} of {2}", "{0}-{1} de {2}", "{0}-{1} de {2}", "第 {0}-{1} 项，共 {2} 项", "{0}-{1} sur {2}", "{0}-{1} von {2}", "{0}-{1} من {2}");
 
             return d;
         }

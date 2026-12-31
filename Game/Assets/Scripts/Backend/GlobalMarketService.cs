@@ -62,6 +62,9 @@ namespace PlanetDiscover.Backend
         private readonly List<MarketListing> _myListings = new List<MarketListing>(32);
         private readonly List<MarketMailboxItem> _mailbox = new List<MarketMailboxItem>(32);
         private readonly List<MarketSaleRecord> _recentSales = new List<MarketSaleRecord>(40);
+        private readonly List<MarketCategoryCount> _categoryCounts = new List<MarketCategoryCount>(10);
+        private readonly List<MarketItemAvgPrice> _itemAvgPrices = new List<MarketItemAvgPrice>(64);
+        private readonly Dictionary<string, int> _itemAvgPriceMap = new Dictionary<string, int>(64, StringComparer.OrdinalIgnoreCase);
 
         private readonly List<MarketListing> _localListings = new List<MarketListing>(64);
         private readonly List<MarketMailboxItem> _localMailbox = new List<MarketMailboxItem>(32);
@@ -100,15 +103,55 @@ namespace PlanetDiscover.Backend
         }
 
         public bool IsOnlineMode { get; private set; }
+        public bool IsPublicReadOnline { get; private set; }
         public bool IsBusy => _inFlightCount > 0;
         public IReadOnlyList<MarketListing> Listings => _listings;
         public IReadOnlyList<MarketListing> MyListings => _myListings;
         public IReadOnlyList<MarketMailboxItem> Mailbox => _mailbox;
         public IReadOnlyList<MarketSaleRecord> RecentSales => _recentSales;
+        public IReadOnlyList<MarketCategoryCount> CategoryCounts => _categoryCounts;
+        public IReadOnlyList<MarketItemAvgPrice> ItemAvgPrices => _itemAvgPrices;
+        public int TotalMatchingCount { get; private set; }
+        public int TotalActiveCount { get; private set; }
+        public bool HasMorePages { get; private set; }
+        public int GlobalHotDealsCount { get; private set; }
+        public MarketListing GlobalFeaturedListing { get; private set; }
+        public int GlobalFeaturedAvgPrice { get; private set; }
         public int PendingClaimCount { get; private set; }
-        public MarketFilterQuery ActiveFilter { get; private set; } = new MarketFilterQuery();
+        public MarketFilterQuery ActiveFilter { get; private set; } = new MarketFilterQuery { Limit = GlobalMarketRules.DefaultPageSize };
         public string ActiveAccountContextKey => ResolveEffectiveAccountKey();
         public string ActiveScopedPrefsKey => BuildScopedLocalStatePrefsKey(ResolveEffectiveAccountKey());
+
+        public int GetCategoryCount(MarketCategory category)
+        {
+            if (category == MarketCategory.All)
+                return TotalActiveCount;
+
+            string key = GlobalMarketRules.ToServerCategory(category);
+            for (int i = 0; i < _categoryCounts.Count; i++)
+            {
+                MarketCategoryCount entry = _categoryCounts[i];
+                if (entry != null && string.Equals(entry.Category, key, StringComparison.OrdinalIgnoreCase))
+                    return Math.Max(0, entry.Count);
+            }
+
+            return 0;
+        }
+
+        public int GetItemAvgPrice(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId))
+                return 0;
+
+            string key = itemId.Trim();
+            if (_itemAvgPriceMap.TryGetValue(key, out int cached) && cached > 0)
+                return cached;
+
+            if (!IsPublicReadOnline)
+                return ComputeLocalSalesAvgPrice(key);
+
+            return 0;
+        }
 
         public MerchantProgressState MerchantProgress
         {
@@ -164,6 +207,7 @@ namespace PlanetDiscover.Backend
             if (string.IsNullOrEmpty(ResolveTokenRaw()))
             {
                 IsOnlineMode = false;
+                IsPublicReadOnline = false;
                 EnsureLocalFallbackInitialized();
                 SyncPublicViewsFromLocal();
                 if (SyncMerchantFromHistory())
@@ -276,9 +320,64 @@ namespace PlanetDiscover.Backend
             if (string.IsNullOrWhiteSpace(missionId))
                 return false;
 
-            long nowMs = NowUnixMs();
-            MerchantProgressState state = EnsureMerchantStateInstance(nowMs);
             string normalizedId = missionId.Trim();
+            string token = ResolveTokenRaw();
+            if (IsOnlineMode && !string.IsNullOrEmpty(token) && _api != null && !string.IsNullOrEmpty(ResolveApiBaseUrl()))
+            {
+                string requestAccountKey = ResolveEffectiveAccountKey();
+                BeginRequest();
+                _api.ClaimDailyMission(normalizedId, _blockingForTests, res =>
+                {
+                    EndRequest();
+
+                    if (!string.Equals(requestAccountKey, ResolveEffectiveAccountKey(), StringComparison.Ordinal))
+                        return;
+
+                    if (res.Ok && res.Body != null && res.Body.ok)
+                    {
+                        IsOnlineMode = true;
+                        long nowMs = NowUnixMs();
+                        int rewardXp = Math.Max(0, res.Body.rewardXp);
+                        if (HasMerchantProgressData(res.Body.merchantProgress))
+                        {
+                            GlobalMarketGamification.ApplyServerSnapshot(
+                                EnsureMerchantStateInstance(nowMs),
+                                res.Body.merchantProgress.ToModel(),
+                                nowMs);
+                            SaveMerchantState();
+                        }
+                        else
+                        {
+                            RefreshMyMarket();
+                        }
+
+                        OnMerchantProgressChanged?.Invoke();
+                        OnMarketUpdated?.Invoke();
+                        EmitToast(string.Format(GlobalMarketLocalization.T("market.mission.claimed_toast"), rewardXp), false);
+                        return;
+                    }
+
+                    if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                    {
+                        if (res.Status == 0 || res.Status >= 500)
+                            IsOnlineMode = false;
+                        TryClaimDailyMissionLocal(normalizedId, NowUnixMs());
+                        return;
+                    }
+
+                    string err = MapServerError(res.Status, res.Body?.code, null, !string.IsNullOrWhiteSpace(res.Body?.error) ? res.Body.error : res.Body?.message);
+                    EmitToast(err, true);
+                }, token);
+
+                return true;
+            }
+
+            return TryClaimDailyMissionLocal(normalizedId, NowUnixMs());
+        }
+
+        private bool TryClaimDailyMissionLocal(string normalizedId, long nowMs)
+        {
+            MerchantProgressState state = EnsureMerchantStateInstance(nowMs);
             int rewardXp = 0;
             List<MarketDailyMissionSnapshot> snapshots = GlobalMarketGamification.GetDailyMissions(state, nowMs);
             for (int i = 0; i < snapshots.Count; i++)
@@ -302,9 +401,17 @@ namespace PlanetDiscover.Backend
 
         public MarketDealEvaluation EvaluateListingDeal(MarketListing listing, IReadOnlyList<MarketListing> peerListings = null)
         {
+            MarketItemPriceStats stats = null;
+            if (listing != null && !string.IsNullOrWhiteSpace(listing.ItemId))
+            {
+                int avg = GetItemAvgPrice(listing.ItemId);
+                if (avg > 0)
+                    stats = new MarketItemPriceStats { ItemId = listing.ItemId, AvgPrice = avg };
+            }
+
             return GlobalMarketGamification.EvaluateDeal(
                 listing,
-                null,
+                stats,
                 peerListings ?? _listings,
                 ResolveCatalogSuggestedUnitPrice);
         }
@@ -362,16 +469,17 @@ namespace PlanetDiscover.Backend
             if (query != null)
                 ActiveFilter = CloneFilter(query);
             else if (ActiveFilter == null)
-                ActiveFilter = new MarketFilterQuery();
+                ActiveFilter = CloneFilter(null);
 
             MarketFilterQuery effectiveQuery = CloneFilter(ActiveFilter);
             string token = ResolveTokenRaw();
+            bool hasToken = !string.IsNullOrEmpty(token);
+            bool canTryHttp = _api != null && !string.IsNullOrEmpty(ResolveApiBaseUrl());
 
-            // A listagem publica no servidor tambem funciona sem token quando online; se nao ha token,
-            // respeitamos o modo local imediato para nao travar jogadores offline.
-            if (string.IsNullOrEmpty(token))
+            if (!canTryHttp)
             {
                 IsOnlineMode = false;
+                IsPublicReadOnline = false;
                 EnsureLocalFallbackInitialized();
                 ExpireStaleLocalListings();
                 SyncPublicViewsFromLocal();
@@ -389,7 +497,10 @@ namespace PlanetDiscover.Backend
 
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
-                    IsOnlineMode = true;
+                    IsPublicReadOnline = true;
+                    if (hasToken)
+                        IsOnlineMode = true;
+
                     _listings.Clear();
                     if (res.Body.listings != null)
                     {
@@ -400,6 +511,49 @@ namespace PlanetDiscover.Backend
                         }
                     }
 
+                    int total = Math.Max(0, res.Body.total);
+                    if (total == 0 && _listings.Count > 0)
+                        total = effectiveQuery.Offset + _listings.Count;
+                    TotalMatchingCount = total;
+                    TotalActiveCount = res.Body.totalActive > 0 || res.Body.activeCount == 0
+                        ? Math.Max(0, res.Body.totalActive)
+                        : Math.Max(0, res.Body.activeCount);
+                    HasMorePages = res.Body.hasMore || (effectiveQuery.Offset + _listings.Count < TotalMatchingCount);
+
+                    _categoryCounts.Clear();
+                    if (res.Body.categoryCounts != null)
+                    {
+                        for (int i = 0; i < res.Body.categoryCounts.Count; i++)
+                        {
+                            MarketCategoryCountDto dto = res.Body.categoryCounts[i];
+                            if (dto != null && !string.IsNullOrWhiteSpace(dto.category))
+                                _categoryCounts.Add(dto.ToModel());
+                        }
+                    }
+
+                    _itemAvgPrices.Clear();
+                    _itemAvgPriceMap.Clear();
+                    if (res.Body.itemAvgPrices != null)
+                    {
+                        for (int i = 0; i < res.Body.itemAvgPrices.Count; i++)
+                        {
+                            MarketItemAvgPriceDto dto = res.Body.itemAvgPrices[i];
+                            if (dto == null || string.IsNullOrWhiteSpace(dto.itemId))
+                                continue;
+                            MarketItemAvgPrice model = dto.ToModel();
+                            _itemAvgPrices.Add(model);
+                            if (model.AvgPrice > 0)
+                                _itemAvgPriceMap[model.ItemId] = model.AvgPrice;
+                        }
+                    }
+
+                    GlobalHotDealsCount = Math.Max(0, res.Body.hotDealsCount);
+                    bool hasFeatured = res.Body.featured != null
+                        && !string.IsNullOrWhiteSpace(res.Body.featured.id)
+                        && !string.IsNullOrWhiteSpace(res.Body.featured.itemId);
+                    GlobalFeaturedListing = hasFeatured ? res.Body.featured.ToModel() : null;
+                    GlobalFeaturedAvgPrice = hasFeatured ? Math.Max(0, res.Body.featuredAvgPrice) : 0;
+
                     OnMarketUpdated?.Invoke();
                     done?.Invoke(true);
                     return;
@@ -408,6 +562,7 @@ namespace PlanetDiscover.Backend
                 if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
                 {
                     IsOnlineMode = false;
+                    IsPublicReadOnline = false;
                     EnsureLocalFallbackInitialized();
                     ExpireStaleLocalListings();
                     SyncPublicViewsFromLocal();
@@ -421,7 +576,7 @@ namespace PlanetDiscover.Backend
                 string err = MapServerError(res.Status, res.Body?.code, null, res.Body?.error);
                 EmitToast(err, true);
                 done?.Invoke(false);
-            }, token);
+            }, hasToken ? token : string.Empty);
         }
 
         public void RefreshMyMarket(Action<bool> done = null)
@@ -434,7 +589,10 @@ namespace PlanetDiscover.Backend
                 IsOnlineMode = false;
                 EnsureLocalFallbackInitialized();
                 ExpireStaleLocalListings();
-                SyncPublicViewsFromLocal();
+                if (IsPublicReadOnline)
+                    SyncPrivateAccountViewsFromLocal();
+                else
+                    SyncPublicViewsFromLocal();
                 if (SyncMerchantFromHistory())
                     OnMerchantProgressChanged?.Invoke();
                 OnMarketUpdated?.Invoke();
@@ -459,6 +617,7 @@ namespace PlanetDiscover.Backend
                 if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
                 {
                     IsOnlineMode = false;
+                    IsPublicReadOnline = false;
                     EnsureLocalFallbackInitialized();
                     ExpireStaleLocalListings();
                     SyncPublicViewsFromLocal();
@@ -487,8 +646,12 @@ namespace PlanetDiscover.Backend
             }
 
             string token = ResolveTokenRaw();
-            if (string.IsNullOrEmpty(token))
+            bool hasToken = !string.IsNullOrEmpty(token);
+            bool canTryHttp = _api != null && !string.IsNullOrEmpty(ResolveApiBaseUrl());
+            if (!canTryHttp)
             {
+                IsOnlineMode = false;
+                IsPublicReadOnline = false;
                 EnsureLocalFallbackInitialized();
                 ExpireStaleLocalListings();
                 done?.Invoke(ComputeLocalItemStats(trimmed));
@@ -502,7 +665,9 @@ namespace PlanetDiscover.Backend
 
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
-                    IsOnlineMode = true;
+                    IsPublicReadOnline = true;
+                    if (hasToken)
+                        IsOnlineMode = true;
                     done?.Invoke(res.Body.ToModel());
                     return;
                 }
@@ -510,6 +675,7 @@ namespace PlanetDiscover.Backend
                 if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
                 {
                     IsOnlineMode = false;
+                    IsPublicReadOnline = false;
                     EnsureLocalFallbackInitialized();
                     ExpireStaleLocalListings();
                     done?.Invoke(ComputeLocalItemStats(trimmed));
@@ -517,7 +683,7 @@ namespace PlanetDiscover.Backend
                 }
 
                 done?.Invoke(new MarketItemPriceStats { ItemId = trimmed });
-            }, token);
+            }, hasToken ? token : string.Empty);
         }
 
         // =========================================================================
@@ -618,7 +784,7 @@ namespace PlanetDiscover.Backend
                 ? Math.Max(0, (int)def.RarityTier)
                 : 0;
             int requiredLevel = Math.Max(0, def.RequiredLevel);
-            string metaJson = "{}";
+            string metaJson = GlobalMarketRules.BuildCompactItemMetaJson(def);
 
             void RollbackRemovedItem()
             {
@@ -1394,7 +1560,7 @@ namespace PlanetDiscover.Backend
                         Quality = l.Quality,
                         Quantity = l.RemainingQty,
                         SobAmount = 0,
-                        Note = "Anúncio expirado — item devolvido.",
+                        Note = GlobalMarketLocalization.T("market.mail.note_expired"),
                         CreatedAtMs = nowMs,
                         ClaimedAtMs = 0L,
                         EquipSlot = l.EquipSlot ?? string.Empty,
@@ -1553,8 +1719,12 @@ namespace PlanetDiscover.Backend
                     Quantity = quantity,
                     SobAmount = netSob,
                     Note = feeSob > 0
-                        ? $"Venda concluída (taxa de 5%: {feeSob} SOB descontados)."
-                        : "Venda concluída (isento de taxa).",
+                        ? GlobalMarketLocalization.Format(
+                            "market.mail.note_sold_fee_fmt",
+                            "Venda concluida (taxa 5%: {0} SOB).",
+                            "Sale complete (5% fee: {0} SOB).",
+                            feeSob)
+                        : GlobalMarketLocalization.T("market.mail.note_sold_exempt"),
                     CreatedAtMs = nowMs,
                     ClaimedAtMs = 0L,
                     EquipSlot = target.EquipSlot ?? string.Empty,
@@ -1640,7 +1810,7 @@ namespace PlanetDiscover.Backend
                     Quality = target.Quality,
                     Quantity = target.RemainingQty,
                     SobAmount = 0,
-                    Note = "Anúncio cancelado — item devolvido.",
+                    Note = GlobalMarketLocalization.T("market.mail.note_cancelled"),
                     CreatedAtMs = nowMs,
                     ClaimedAtMs = 0L,
                     EquipSlot = target.EquipSlot ?? string.Empty,
@@ -1793,10 +1963,93 @@ namespace PlanetDiscover.Backend
 
         private void SyncPublicViewsFromLocal()
         {
-            _listings.Clear();
-            var filtered = GlobalMarketRules.FilterAndSort(_localListings, ActiveFilter ?? new MarketFilterQuery());
-            _listings.AddRange(filtered);
+            SyncPublicBrowseViewsFromLocal();
+            SyncPrivateAccountViewsFromLocal();
+        }
 
+        private void SyncPublicBrowseViewsFromLocal()
+        {
+            var avgAccum = new Dictionary<string, PriceAccum>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _localSales.Count; i++)
+            {
+                MarketSaleRecord s = _localSales[i];
+                if (s == null || string.IsNullOrWhiteSpace(s.ItemId) || s.UnitPriceSob <= 0)
+                    continue;
+
+                string key = s.ItemId.Trim().ToLowerInvariant();
+                if (!avgAccum.TryGetValue(key, out PriceAccum acc))
+                    acc = new PriceAccum();
+                acc.Sum += s.UnitPriceSob;
+                acc.Count++;
+                avgAccum[key] = acc;
+            }
+
+            _itemAvgPrices.Clear();
+            _itemAvgPriceMap.Clear();
+            foreach (var kv in avgAccum)
+            {
+                int avg = (int)Math.Max(
+                    1L,
+                    Math.Min(
+                        GlobalMarketRules.MaxUnitPriceSob,
+                        (long)Math.Round((double)kv.Value.Sum / kv.Value.Count, MidpointRounding.AwayFromZero)));
+                _itemAvgPrices.Add(new MarketItemAvgPrice
+                {
+                    ItemId = kv.Key,
+                    AvgPrice = avg,
+                    SalesCount = kv.Value.Count
+                });
+                _itemAvgPriceMap[kv.Key] = avg;
+            }
+            _itemAvgPrices.Sort((a, b) => string.Compare(a.ItemId, b.ItemId, StringComparison.Ordinal));
+
+            var activePool = new List<MarketListing>(_localListings.Count);
+            var catCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _localListings.Count; i++)
+            {
+                MarketListing l = _localListings[i];
+                if (l == null || !l.IsActive)
+                    continue;
+
+                activePool.Add(l);
+                string catKey = GlobalMarketRules.ToServerCategory(l.CategoryEnum);
+                catCounts.TryGetValue(catKey, out int prev);
+                catCounts[catKey] = prev + 1;
+            }
+
+            TotalActiveCount = activePool.Count;
+            _categoryCounts.Clear();
+            _categoryCounts.Add(new MarketCategoryCount { Category = "all", Count = TotalActiveCount });
+            for (int i = 0; i < NonAllCategories.Length; i++)
+            {
+                string catKey = GlobalMarketRules.ToServerCategory(NonAllCategories[i]);
+                catCounts.TryGetValue(catKey, out int cnt);
+                _categoryCounts.Add(new MarketCategoryCount { Category = catKey, Count = cnt });
+            }
+
+            GlobalHotDealsCount = CountHotDeals(activePool);
+            FeaturedListingResult featured = SelectFeaturedListing(activePool);
+            if (featured != null && featured.Listing != null)
+            {
+                GlobalFeaturedListing = featured.Listing;
+                GlobalFeaturedAvgPrice = GetItemAvgPrice(featured.Listing.ItemId);
+            }
+            else
+            {
+                GlobalFeaturedListing = null;
+                GlobalFeaturedAvgPrice = 0;
+            }
+
+            MarketFilterQuery effectiveFilter = CloneFilter(ActiveFilter);
+            _listings.Clear();
+            List<MarketListing> page = FilterLocalListings(_localListings, activePool, effectiveFilter, out int totalMatching);
+            _listings.AddRange(page);
+            TotalMatchingCount = totalMatching;
+            HasMorePages = effectiveFilter.Offset + _listings.Count < TotalMatchingCount;
+        }
+
+        private void SyncPrivateAccountViewsFromLocal()
+        {
             _myListings.Clear();
             for (int i = 0; i < _localListings.Count; i++)
             {
@@ -1842,6 +2095,197 @@ namespace PlanetDiscover.Backend
             _recentSales.Sort((a, b) => b.SoldAtMs.CompareTo(a.SoldAtMs));
         }
 
+        private struct PriceAccum
+        {
+            public long Sum;
+            public int Count;
+        }
+
+        private static readonly MarketCategory[] NonAllCategories =
+        {
+            MarketCategory.Equipment,
+            MarketCategory.Potions,
+            MarketCategory.Minerals,
+            MarketCategory.Gems,
+            MarketCategory.Food,
+            MarketCategory.Materials,
+            MarketCategory.Blueprints,
+            MarketCategory.Other
+        };
+
+        private int ComputeLocalSalesAvgPrice(string itemId)
+        {
+            long sum = 0L;
+            int count = 0;
+            for (int i = 0; i < _localSales.Count; i++)
+            {
+                MarketSaleRecord s = _localSales[i];
+                if (s == null || s.UnitPriceSob <= 0 || !string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                sum += s.UnitPriceSob;
+                count++;
+            }
+
+            if (count <= 0)
+                return 0;
+
+            return (int)Math.Max(
+                1L,
+                Math.Min(
+                    GlobalMarketRules.MaxUnitPriceSob,
+                    (long)Math.Round((double)sum / count, MidpointRounding.AwayFromZero)));
+        }
+
+        private List<MarketListing> FilterLocalListings(
+            List<MarketListing> source,
+            List<MarketListing> activePool,
+            MarketFilterQuery q,
+            out int totalMatching)
+        {
+            var matched = new List<MarketListing>();
+            if (source == null || source.Count == 0)
+            {
+                totalMatching = 0;
+                return matched;
+            }
+
+            string term = string.IsNullOrWhiteSpace(q.Search) ? string.Empty : q.Search.Trim();
+            for (int i = 0; i < source.Count; i++)
+            {
+                MarketListing listing = source[i];
+                if (listing == null)
+                    continue;
+
+                if (!q.IncludeInactive && !listing.IsActive)
+                    continue;
+
+                if (q.Category != MarketCategory.All)
+                {
+                    MarketCategory cat = string.IsNullOrWhiteSpace(listing.Category)
+                        ? GlobalMarketRules.ClassifyItem(ItemCatalog.Get(listing.ItemId))
+                        : listing.CategoryEnum;
+                    if (cat != q.Category)
+                        continue;
+                }
+
+                if (q.Category == MarketCategory.Equipment && q.SlotFilter != MarketEquipSlotFilter.All)
+                {
+                    string slotName = listing.EquipSlot;
+                    if (string.IsNullOrWhiteSpace(slotName))
+                    {
+                        ItemDefinition def = ItemCatalog.Get(listing.ItemId);
+                        if (def != null && def.EquipSlot != EquipmentSlot.None)
+                            slotName = def.EquipSlot.ToString();
+                    }
+
+                    if (!GlobalMarketRules.MatchesEquipSlotFilter(slotName, q.SlotFilter))
+                        continue;
+                }
+
+                if (term.Length > 0 && !MatchesLocalSearch(listing, term))
+                    continue;
+
+                if (q.HotDealsOnly)
+                {
+                    MarketDealEvaluation deal = EvaluateListingDeal(listing, activePool);
+                    if (deal == null || deal.Signal != MarketDealSignal.HotDeal)
+                        continue;
+                }
+
+                matched.Add(listing);
+            }
+
+            MarketSortMode sortMode = q.Sort;
+            matched.Sort((a, b) => CompareLocalListings(a, b, sortMode));
+            totalMatching = matched.Count;
+
+            int offset = Math.Max(0, q.Offset);
+            if (offset >= matched.Count)
+                return new List<MarketListing>();
+
+            int limit = q.Limit > 0 ? Math.Min(q.Limit, GlobalMarketRules.MaxPageSize) : GlobalMarketRules.DefaultPageSize;
+            int count = Math.Min(limit, matched.Count - offset);
+            if (offset == 0 && count >= matched.Count)
+                return matched;
+
+            return matched.GetRange(offset, count);
+        }
+
+        private static bool MatchesLocalSearch(MarketListing listing, string term)
+        {
+            if (ContainsOrdinalIgnoreCase(listing.ItemName, term)) return true;
+            if (ContainsOrdinalIgnoreCase(listing.ItemId, term)) return true;
+            if (ContainsOrdinalIgnoreCase(listing.SellerName, term)) return true;
+
+            ItemDefinition def = ItemCatalog.Get(listing.ItemId);
+            return def != null && ContainsOrdinalIgnoreCase(def.Name, term);
+        }
+
+        private static bool ContainsOrdinalIgnoreCase(string text, string value)
+        {
+            return !string.IsNullOrEmpty(text)
+                && text.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static int CompareLocalListings(MarketListing a, MarketListing b, MarketSortMode sortMode)
+        {
+            int cmp;
+            switch (sortMode)
+            {
+                case MarketSortMode.PriceDesc:
+                    cmp = b.UnitPriceSob.CompareTo(a.UnitPriceSob);
+                    if (cmp != 0) return cmp;
+                    cmp = b.CreatedAtMs.CompareTo(a.CreatedAtMs);
+                    if (cmp != 0) return cmp;
+                    break;
+                case MarketSortMode.Newest:
+                    cmp = b.CreatedAtMs.CompareTo(a.CreatedAtMs);
+                    if (cmp != 0) return cmp;
+                    cmp = a.UnitPriceSob.CompareTo(b.UnitPriceSob);
+                    if (cmp != 0) return cmp;
+                    break;
+                default:
+                    cmp = a.UnitPriceSob.CompareTo(b.UnitPriceSob);
+                    if (cmp != 0) return cmp;
+                    cmp = b.CreatedAtMs.CompareTo(a.CreatedAtMs);
+                    if (cmp != 0) return cmp;
+                    break;
+            }
+
+            return string.Compare(a.Id ?? string.Empty, b.Id ?? string.Empty, StringComparison.Ordinal);
+        }
+
+        private static bool HasMerchantProgressData(MarketMerchantProgressDto dto)
+        {
+            if (dto == null)
+                return false;
+
+            return dto.serverUpdatedAtMs > 0L
+                || !string.IsNullOrWhiteSpace(dto.dailyDayKeyUtc)
+                || (dto.dailyMissionIds != null && dto.dailyMissionIds.Count > 0)
+                || dto.totalListingsCreated > 0
+                || dto.totalPurchases > 0
+                || dto.totalSales > 0
+                || dto.totalVolumeSob > 0L
+                || dto.totalDealsSniped > 0
+                || dto.bonusMissionXp > 0;
+        }
+
+        private string ResolveApiBaseUrl()
+        {
+            if (_api != null && !string.IsNullOrWhiteSpace(_api.BaseUrl))
+                return _api.BaseUrl.Trim().TrimEnd('/');
+
+            if (VpsAccountBackend.ActiveBackend != null &&
+                !string.IsNullOrWhiteSpace(VpsAccountBackend.ActiveBackend.ActiveApiBaseUrl))
+            {
+                return VpsAccountBackend.ActiveBackend.ActiveApiBaseUrl.Trim().TrimEnd('/');
+            }
+
+            string resolved = BackendEndpointConfig.ResolveApiBaseUrl();
+            return string.IsNullOrWhiteSpace(resolved) ? string.Empty : resolved.Trim().TrimEnd('/');
+        }
+
         private void ApplyMyMarketDto(MarketMyResponseDto body)
         {
             _myListings.Clear();
@@ -1878,6 +2322,19 @@ namespace PlanetDiscover.Backend
             }
 
             PendingClaimCount = body.pendingClaimCount > 0 ? body.pendingClaimCount : countedPending;
+
+            if (HasMerchantProgressData(body.merchantProgress))
+            {
+                long nowMs = NowUnixMs();
+                GlobalMarketGamification.ApplyServerSnapshot(
+                    EnsureMerchantStateInstance(nowMs),
+                    body.merchantProgress.ToModel(),
+                    nowMs);
+                SaveMerchantState();
+                OnMerchantProgressChanged?.Invoke();
+                return;
+            }
+
             if (SyncMerchantFromHistory())
                 OnMerchantProgressChanged?.Invoke();
         }
@@ -2159,12 +2616,22 @@ namespace PlanetDiscover.Backend
                 _activeAccountContextKey = normalizedAccountKey ?? string.Empty;
                 _localSeeded = false;
                 IsOnlineMode = false;
+                IsPublicReadOnline = false;
                 PendingClaimCount = 0;
+                TotalMatchingCount = 0;
+                TotalActiveCount = 0;
+                HasMorePages = false;
+                GlobalHotDealsCount = 0;
+                GlobalFeaturedListing = null;
+                GlobalFeaturedAvgPrice = 0;
 
                 _listings.Clear();
                 _myListings.Clear();
                 _mailbox.Clear();
                 _recentSales.Clear();
+                _categoryCounts.Clear();
+                _itemAvgPrices.Clear();
+                _itemAvgPriceMap.Clear();
                 _localListings.Clear();
                 _localMailbox.Clear();
                 _localSales.Clear();
@@ -2262,6 +2729,9 @@ namespace PlanetDiscover.Backend
         {
             long nowMs = NowUnixMs();
             MerchantProgressState state = EnsureMerchantStateInstance(nowMs);
+            if (state.ServerSynced)
+                return false;
+
             int listingsBefore = state.TotalListingsCreated;
             int purchasesBefore = state.TotalPurchases;
             int salesBefore = state.TotalSales;
@@ -2273,6 +2743,10 @@ namespace PlanetDiscover.Backend
             int countedSalesBefore = state.CountedSaleIds != null ? state.CountedSaleIds.Count : 0;
             string dayBefore = state.DailyDayKeyUtc ?? string.Empty;
             int dailySumBefore = SumDailyProgress(state);
+            long lastSaleAtBefore = state.LastCountedSaleAtMs;
+            long lastListingAtBefore = state.LastCountedListingAtMs;
+            bool serverSyncedBefore = state.ServerSynced;
+            long serverUpdatedBefore = state.ServerUpdatedAtMs;
 
             GlobalMarketGamification.SyncFromHistory(state, _myListings, _recentSales, CurrentAccountId, nowMs);
 
@@ -2287,7 +2761,11 @@ namespace PlanetDiscover.Backend
                 countedListingsBefore != (state.CountedListingIds != null ? state.CountedListingIds.Count : 0) ||
                 countedSalesBefore != (state.CountedSaleIds != null ? state.CountedSaleIds.Count : 0) ||
                 !string.Equals(dayBefore, state.DailyDayKeyUtc ?? string.Empty, StringComparison.Ordinal) ||
-                dailySumBefore != SumDailyProgress(state);
+                dailySumBefore != SumDailyProgress(state) ||
+                lastSaleAtBefore != state.LastCountedSaleAtMs ||
+                lastListingAtBefore != state.LastCountedListingAtMs ||
+                serverSyncedBefore != state.ServerSynced ||
+                serverUpdatedBefore != state.ServerUpdatedAtMs;
 
             if (changed)
                 SaveMerchantState();
@@ -2343,7 +2821,15 @@ namespace PlanetDiscover.Backend
         private static MarketFilterQuery CloneFilter(MarketFilterQuery source)
         {
             if (source == null)
-                return new MarketFilterQuery();
+            {
+                return new MarketFilterQuery
+                {
+                    Limit = GlobalMarketRules.DefaultPageSize
+                };
+            }
+
+            int rawLimit = source.Limit > 0 ? source.Limit : GlobalMarketRules.DefaultPageSize;
+            int clampedLimit = Math.Max(1, Math.Min(GlobalMarketRules.MaxPageSize, rawLimit));
 
             return new MarketFilterQuery
             {
@@ -2351,9 +2837,10 @@ namespace PlanetDiscover.Backend
                 SlotFilter = source.SlotFilter,
                 Search = source.Search ?? string.Empty,
                 Sort = source.Sort,
-                Limit = source.Limit > 0 ? source.Limit : 100,
+                Limit = clampedLimit,
                 Offset = Math.Max(0, source.Offset),
-                IncludeInactive = source.IncludeInactive
+                IncludeInactive = source.IncludeInactive,
+                HotDealsOnly = source.HotDealsOnly
             };
         }
 
@@ -2420,6 +2907,32 @@ namespace PlanetDiscover.Backend
                         return GlobalMarketLocalization.T("market.err.auth_required");
                     case "rate_limited":
                         return GlobalMarketLocalization.T("market.err.rate_limited");
+                    case "invalid_category":
+                        return GlobalMarketLocalization.T("market.err.invalid_category");
+                    case "invalid_slot":
+                        return GlobalMarketLocalization.T("market.err.invalid_slot");
+                    case "invalid_account":
+                        return GlobalMarketLocalization.T("market.err.invalid_account");
+                    case "invalid_payload":
+                        return GlobalMarketLocalization.T("market.err.invalid_payload");
+                    case "invalid_quality":
+                        return GlobalMarketLocalization.T("market.err.invalid_quality");
+                    case "mail_not_found":
+                        return GlobalMarketLocalization.T("market.err.mail_not_found");
+                    case "too_large":
+                        return GlobalMarketLocalization.T("market.err.too_large");
+                    case "invalid_json":
+                        return GlobalMarketLocalization.T("market.err.invalid_json");
+                    case "invalid_id":
+                        return GlobalMarketLocalization.T("market.err.invalid_id");
+                    case "not_found":
+                        return GlobalMarketLocalization.T("market.err.not_found");
+                    case "invalid_action":
+                        return GlobalMarketLocalization.T("market.err.invalid_action");
+                    case "invalid_mission":
+                        return GlobalMarketLocalization.T("market.err.invalid_mission");
+                    case "mission_not_completed":
+                        return GlobalMarketLocalization.T("market.err.mission_not_completed");
                 }
             }
 

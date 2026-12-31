@@ -700,3 +700,26 @@ CREATE TABLE IF NOT EXISTS market_mailbox (
 
 CREATE INDEX IF NOT EXISTS idx_market_mailbox_account_claimed ON market_mailbox(account_id, claimed_at);
 
+CREATE TABLE IF NOT EXISTS market_merchant_progress (
+    account_id                  TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    total_listings_created      INTEGER NOT NULL DEFAULT 0 CHECK (total_listings_created >= 0),
+    total_purchases             INTEGER NOT NULL DEFAULT 0 CHECK (total_purchases >= 0),
+    total_sales                 INTEGER NOT NULL DEFAULT 0 CHECK (total_sales >= 0),
+    total_volume_sob            INTEGER NOT NULL DEFAULT 0 CHECK (total_volume_sob >= 0),
+    total_deals_sniped          INTEGER NOT NULL DEFAULT 0 CHECK (total_deals_sniped >= 0),
+    bonus_mission_xp            INTEGER NOT NULL DEFAULT 0 CHECK (bonus_mission_xp >= 0),
+    streak_days                 INTEGER NOT NULL DEFAULT 0 CHECK (streak_days >= 0),
+    last_trade_day_utc          TEXT NOT NULL DEFAULT '',
+    daily_day_utc               TEXT NOT NULL DEFAULT '',
+    daily_missions_json         TEXT NOT NULL DEFAULT '[]',
+    unlocked_badges_json        TEXT NOT NULL DEFAULT '[]',
+    updated_at                  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS market_merchant_counted_events (
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    event_kind                  TEXT NOT NULL CHECK (event_kind IN ('listing', 'purchase', 'sale', 'mission_claim')),
+    event_id                    TEXT NOT NULL,
+    created_at                  INTEGER NOT NULL,
+    PRIMARY KEY (account_id, event_kind, event_id)
+);
