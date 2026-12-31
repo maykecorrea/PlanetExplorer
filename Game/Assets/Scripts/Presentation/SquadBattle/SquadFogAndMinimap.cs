@@ -17,6 +17,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public float FogHeight { get; private set; } = DefaultFogHeight;
         public float ExploredAlpha { get; set; } = 0.46f;
         public float UnexploredAlpha { get; set; } = 0.88f;
+        /// <summary>Quando true, omite o desenho do frustum na textura do minimapa (ex.: quando o HUD desenha overlay vetorial a 60 FPS).</summary>
+        public bool ExternalFrustumOverlayActive { get; set; }
+        /// <summary>Quando true, omite os farois de rele na textura do minimapa (ex.: quando o HUD desenha icones de rele dedicados).</summary>
+        public bool SkipTextureRelays;
 
         /// <summary>Hook disparado ao solicitar ping manual (ex.: Alt+Clique no minimapa) para tocar SFX.</summary>
         public Action<Vector2> OnManualPingSfx;
@@ -27,6 +31,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const float DefaultVeilHeight = DefaultFogHeight + DefaultVeilOffset;
         private const float MinimapMinInterval = 0.055f; // ~18 FPS fluid minimap refresh
         private const float ManualPingCooldown = 0.25f;
+        private const int MaxActivePings = 16;
 
         private readonly SquadBattleSim _sim;
         private readonly SquadFaction _viewer;
@@ -42,12 +47,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly Color32[] _miniPx;
         private readonly int _miniW, _miniH;
         private readonly Vector3[] _frustumBuf = new Vector3[4];
+        private readonly Vector2[] _frustumNormBuf = new Vector2[4];
         private readonly List<int> _resIdx = new List<int>(64);
         private readonly List<int> _bldIdx = new List<int>(32);
         private readonly List<int> _gndIdx = new List<int>(64);
         private readonly List<int> _airIdx = new List<int>(32);
         private readonly List<int> _cosIdx = new List<int>(16);
         private readonly List<int> _heroIdx = new List<int>(8);
+        private SquadRtsCamera _lastCamera;
         private GameObject _quad;
         private Material _fogMat;
         private GameObject _veilQuad;
@@ -57,6 +64,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly HashSet<int> _exploredResources = new HashSet<int>();
         private bool _fogDirty = true;
         private bool _minimapDirty = true;
+        private bool _lastSkipTextureRelays;
+        private bool _lastExternalFrustumOverlay;
+        private bool _hasCameraYawOverride;
+        private float _cameraYawOverrideDegrees;
         private int _fogVersion;
         private int _lastMiniFogVersion = -1;
         private float _lastMiniUpdateTime = float.NegativeInfinity;
@@ -83,7 +94,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static readonly Color32 SelectionColor = new Color32(255, 255, 255, 255);
         private static readonly Color32 HeroCoreColor = new Color32(255, 244, 196, 255);
 
-        public SquadFogAndMinimap(SquadBattleSim sim, SquadFaction viewer, Texture2D groundTexture, Transform parent, int miniSize = 168)
+        public SquadFogAndMinimap(SquadBattleSim sim, SquadFaction viewer, Texture2D groundTexture, Transform parent, int miniSize = 256)
         {
             _sim = sim; _viewer = viewer;
             _w = Mathf.Max(1, sim.Grid.Width);
@@ -170,6 +181,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void Dispose()
         {
             IsDragging = false;
+            _lastCamera = null;
             if (_veilQuad != null)
             {
                 SquadVisualKit.SafeDestroy(_veilQuad);
@@ -266,6 +278,57 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void MarkMinimapDirty() { _minimapDirty = true; }
 
+        /// <summary>Define o Yaw da camera (em graus) para posicionar o indicador cardinal 'N' relativo a orientacao da camera.</summary>
+        public void SetCameraYawDegrees(float yaw)
+        {
+            if (float.IsNaN(yaw) || float.IsInfinity(yaw)) return;
+            if (!_hasCameraYawOverride || Mathf.Abs(_cameraYawOverrideDegrees - yaw) > 0.25f)
+            {
+                _hasCameraYawOverride = true;
+                _cameraYawOverrideDegrees = yaw;
+                _minimapDirty = true;
+            }
+        }
+
+        /// <summary>
+        /// Retorna os 4 cantos normalizados ([0..1]) do frustum no chao usando a ultima camera passada em UpdateMinimap.
+        /// O array retornado e um buffer interno reutilizado de 4 elementos; leia os valores imediatamente sem armazenar a referencia.
+        /// </summary>
+        public bool TryGetFrustumNormalizedCorners(out Vector2[] corners)
+        {
+            if (TryGetFrustumNormalizedCorners(_lastCamera, _frustumNormBuf))
+            {
+                corners = _frustumNormBuf;
+                return true;
+            }
+            corners = null;
+            return false;
+        }
+
+        /// <summary>Preenche um array de 4 elementos fornecido pelo chamador com os cantos normalizados ([0..1]) do frustum da ultima camera.</summary>
+        public bool TryGetFrustumNormalizedCorners(Vector2[] outCorners)
+        {
+            return TryGetFrustumNormalizedCorners(_lastCamera, outCorners);
+        }
+
+        /// <summary>Preenche um array de 4 elementos fornecido pelo chamador com os cantos normalizados ([0..1]) do frustum da camera informada.</summary>
+        public bool TryGetFrustumNormalizedCorners(SquadRtsCamera cam, Vector2[] outCorners)
+        {
+            if (cam == null || outCorners == null || outCorners.Length < 4)
+                return false;
+            cam.GetGroundFrustum(_frustumBuf);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 pt = _frustumBuf[i];
+                float u = pt.x * _invWorldW;
+                float v = pt.z * _invWorldH;
+                if (float.IsNaN(u) || float.IsInfinity(u) || float.IsNaN(v) || float.IsInfinity(v))
+                    return false;
+                outCorners[i] = new Vector2(Mathf.Clamp01(u), Mathf.Clamp01(v));
+            }
+            return true;
+        }
+
         /// <summary>Transição suave (inexplorado suave com véu superior, explorado translúcido, visível 0%) em Alpha8 com fallback RGBA32 e dirty-check.</summary>
         public void UpdateFog(float dt)
         {
@@ -323,13 +386,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        public void TriggerPing(Vec2 world, Color color) => Ping(new Vector2(world.X, world.Z), color, invokeSfx: false);
+
         public void Ping(Vector2 worldXZ) => Ping(worldXZ, new Color(1f, 0.27f, 0.27f, 1f), false);
 
         public void Ping(Vector2 worldXZ, Color color) => Ping(worldXZ, color, false);
 
         public void Ping(Vector2 worldXZ, Color color, bool invokeSfx)
         {
+            if (float.IsNaN(worldXZ.x) || float.IsInfinity(worldXZ.x) || float.IsNaN(worldXZ.y) || float.IsInfinity(worldXZ.y))
+                return;
             color.a = 1f;
+            if (_pings.Count >= MaxActivePings)
+                _pings.RemoveAt(0);
             _pings.Add((worldXZ, Time.unscaledTime, (Color32)color));
             _minimapDirty = true;
             if (invokeSfx)
@@ -409,7 +478,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                 }
 
-                if (_sim.Relays != null)
+                if (!SkipTextureRelays && _sim.Relays != null)
                 {
                     int relayCount = _sim.Relays.Count;
                     h = h * 31 + relayCount;
@@ -445,7 +514,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (hasPulse && pulseReveal)
                     h = h * 31 + 1;
 
-                if (cam != null)
+                h = h * 31 + (SkipTextureRelays ? 1 : 0);
+                h = h * 31 + (ExternalFrustumOverlayActive ? 1 : 0);
+                h = h * 31 + (_hasCameraYawOverride ? 1 : 0);
+                if (_hasCameraYawOverride)
+                    h = h * 31 + Mathf.RoundToInt(_cameraYawOverrideDegrees * 2f);
+
+                if (cam != null && !ExternalFrustumOverlayActive)
                 {
                     h = h * 31 + Mathf.RoundToInt(cam.Focus.x * 2f);
                     h = h * 31 + Mathf.RoundToInt(cam.Focus.z * 2f);
@@ -470,11 +545,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void UpdateMinimap(SquadRtsCamera cam, ICollection<int> selected)
         {
+            _lastCamera = cam;
             if (MinimapTexture == null) return;
             float now = Time.unscaledTime;
             bool pulseReveal = Mathf.Sin(now * 8f) > 0f;
             int stateHash = ComputeMinimapStateHash(cam, selected, pulseReveal, now);
-            bool urgentChange = _minimapDirty || _fogVersion != _lastMiniFogVersion;
+            bool urgentChange = _minimapDirty
+                || _fogVersion != _lastMiniFogVersion
+                || SkipTextureRelays != _lastSkipTextureRelays
+                || ExternalFrustumOverlayActive != _lastExternalFrustumOverlay;
             if (!urgentChange)
             {
                 bool elapsedValid = now >= _lastMiniUpdateTime;
@@ -487,6 +566,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _lastMiniFogVersion = _fogVersion;
             _lastMiniStateHash = stateHash;
             _lastMiniUpdateTime = now;
+            _lastSkipTextureRelays = SkipTextureRelays;
+            _lastExternalFrustumOverlay = ExternalFrustumOverlayActive;
 
             var raw = _sim.Fog.Raw(_viewer);
             bool hasRawFog = raw != null && raw.Length >= _w * _h;
@@ -660,7 +741,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             // Pass 5: Reles taticos (losango-farol com borda escura, arco de captura e pulso de disputa)
-            if (_sim.Relays != null)
+            if (!SkipTextureRelays && _sim.Relays != null)
             {
                 for (int i = 0; i < _sim.Relays.Count; i++)
                 {
@@ -716,7 +797,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 float age = now - _pings[i].t;
                 if (age > 3f) { _pings.RemoveAt(i); continue; }
                 float phase = age % 1f;
-                int rad = Mathf.Max(1, Mathf.RoundToInt(3f + phase * 10f));
+                int rad = Mathf.Max(1, Mathf.RoundToInt(4f + phase * 12f));
                 int cx = Mathf.RoundToInt(WorldToMiniX(_pings[i].pos.x));
                 int cy = Mathf.RoundToInt(WorldToMiniY(_pings[i].pos.y));
                 Color32 pCol = _pings[i].col;
@@ -725,8 +806,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     DrawCircleOutlineBlend(cx, cy, rad - 1, pCol, 0.35f * (1f - phase * 0.5f));
             }
 
-            // Pass 11: Retangulo do frustum da camera
-            if (cam != null)
+            // Pass 11: Retangulo do frustum da camera (omitido quando o HUD desenha overlay vetorial a 60 FPS)
+            if (cam != null && !ExternalFrustumOverlayActive)
             {
                 cam.GetGroundFrustum(_frustumBuf);
                 for (int i = 0; i < 4; i++)
@@ -1001,12 +1082,53 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void DrawNorthCompassLabel(int w, int h)
         {
             if (w < 20 || h < 20) return;
-            int left = w / 2 - 2;
-            int top = h - 3;
+
+            int left;
+            int top;
+            if (_hasCameraYawOverride)
+            {
+                // Forward da camera em XZ e (sin(yaw), cos(yaw)); Norte (+Z) relativo a camera e (-sin(yaw), cos(yaw)).
+                float yawRad = _cameraYawOverrideDegrees * Mathf.Deg2Rad;
+                float dirX = -Mathf.Sin(yawRad);
+                float dirY = Mathf.Cos(yawRad);
+                float maxComp = Mathf.Max(Mathf.Abs(dirX), Mathf.Abs(dirY));
+                float sx = maxComp > 1e-4f ? dirX / maxComp : 0f;
+                float sy = maxComp > 1e-4f ? dirY / maxComp : 1f;
+
+                float centerX = (w - 1) * 0.5f;
+                float centerY = (h - 1) * 0.5f;
+                float halfSpanX = Mathf.Max(0f, (w - 10) * 0.5f);
+                float halfSpanY = Mathf.Max(0f, (h - 12) * 0.5f);
+                int cx = Mathf.RoundToInt(centerX + sx * halfSpanX);
+                int cy = Mathf.RoundToInt(centerY + sy * halfSpanY);
+                left = Mathf.Clamp(cx - 2, 2, w - 7);
+                top = Mathf.Clamp(cy + 3, 8, h - 3);
+            }
+            else
+            {
+                left = w / 2 - 2;
+                top = h - 3;
+            }
+
             var bg = new Color32(6, 8, 14, 255);
             for (int py = top + 1; py >= top - 7; py--)
                 for (int px = left - 1; px <= left + 5; px++)
                     BlendMini(px, py, bg, 0.78f);
+
+            if (_hasCameraYawOverride)
+            {
+                var rim = new Color32(214, 178, 92, 255);
+                for (int px = left - 1; px <= left + 5; px++)
+                {
+                    BlendMini(px, top + 1, rim, 0.55f);
+                    BlendMini(px, top - 7, rim, 0.55f);
+                }
+                for (int py = top; py >= top - 6; py--)
+                {
+                    BlendMini(left - 1, py, rim, 0.55f);
+                    BlendMini(left + 5, py, rim, 0.55f);
+                }
+            }
 
             var fg = new Color32(255, 224, 138, 255);
             for (int row = 0; row < 7; row++)

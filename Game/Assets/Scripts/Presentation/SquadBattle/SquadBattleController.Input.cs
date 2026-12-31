@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.SquadBattle
 {
@@ -36,6 +37,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Vector2 _gamepadCursorOffset;
         private Vector2 _lastMousePos;
         private bool _hasLastMousePos;
+        private float _timeSinceMouseInput;
         private int _gamepadCommandIndex = -1;
         private int _lastGamepadSelVersion = -1;
         private float _lastGpSelectTime;
@@ -43,6 +45,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private int _gamepadHeroCycle;
         private GameObject _gamepadReticleGo;
         private Material _gamepadReticleMat;
+        private RectTransform _gamepadHudReticleRt;
+        private RawImage _gamepadHudReticleImg;
+        private Image _gamepadHudReticleDotImg;
+        private SquadHud _cachedSelBoxHud;
+        private Image _selBoxImg;
+        private Outline _selBoxOutline;
+        private Color _selBoxBaseFill = new Color(0.3f, 1f, 0.5f, 0.12f);
+        private Color _selBoxBaseOutline = new Color(0.4f, 1f, 0.6f, 0.9f);
+        private bool _hasSelBoxBaseColors;
+
+        private static readonly Color MarqueeShiftFillColor = new Color(0.35f, 0.85f, 1f, 0.18f);
+        private static readonly Color MarqueeShiftOutlineColor = new Color(0.48f, 0.95f, 1f, 0.96f);
+        private static readonly Color PingCyanColor = new Color(0.35f, 0.88f, 1f, 1f);
+
+        internal bool IsEdgePanSuppressed => _dragging || (_fog != null && _fog.IsDragging);
 
         public bool IsAttackMoveModeActive => _mode == Mode.Target && _targetKind == TargetKind.AttackMove;
         public bool IsOrbitalStrikeModeActive => _mode == Mode.Target && _targetKind == TargetKind.OrbitalStrike;
@@ -223,6 +240,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static bool Ctrl => Keyboard.current != null && Keyboard.current.ctrlKey.isPressed;
         private static bool KeyDown(Key k) => Keyboard.current != null && Keyboard.current[k].wasPressedThisFrame;
 
+        private static void EnsureModalCursorVisible()
+        {
+            if (Cursor.lockState != CursorLockMode.None)
+                Cursor.lockState = CursorLockMode.None;
+            if (!Cursor.visible)
+                Cursor.visible = true;
+        }
+
         private void TickInput(float dt)
         {
             if (_ended || Sim == null)
@@ -231,6 +256,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _placeId = null;
                 _buildMenu = false;
                 _shiftBuildWorkerId = 0;
+                EnsureModalCursorVisible();
                 HideTransientInputVisuals();
                 return;
             }
@@ -245,6 +271,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _hud?.SetSelectionBox(false, Vector2.zero, Vector2.zero);
                 SetTargetReticleVisible(false);
                 SetGamepadCursorVisible(false);
+                EnsureModalCursorVisible();
                 UpdateGhost(null);
                 return;
             }
@@ -263,26 +290,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _gamepadCommandIndex = -1;
             }
 
-            bool mouseDragActive = hasMouse && (_dragging || (_fog != null && _fog.IsDragging));
+            bool middleDragActive = hasMouse && mouse.middleButton.isPressed;
+            bool mouseDragActive = hasMouse && (_dragging || (_fog != null && _fog.IsDragging) || middleDragActive);
             bool mouseUsedThisFrame = false;
             if (hasMouse)
             {
                 Vector2 curMp = mouse.position.ReadValue();
-                bool mouseClicked = mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame;
+                bool mouseClicked = mouse.leftButton.wasPressedThisFrame
+                    || mouse.rightButton.wasPressedThisFrame
+                    || mouse.middleButton.wasPressedThisFrame;
+                bool mouseScrolled = mouse.scroll.ReadValue().sqrMagnitude > 0.01f;
                 if (!_hasLastMousePos)
                 {
                     _lastMousePos = curMp;
                     _hasLastMousePos = true;
-                    if (mouseClicked || mouseDragActive)
-                    {
-                        _gamepadCursorActive = false;
+                    if (mouseClicked || mouseScrolled || mouseDragActive)
                         mouseUsedThisFrame = true;
-                    }
                 }
-                else if ((curMp - _lastMousePos).sqrMagnitude > 4f || mouseClicked || mouseDragActive)
+                else if ((curMp - _lastMousePos).sqrMagnitude > 4f || mouseClicked || mouseScrolled || mouseDragActive)
                 {
                     _lastMousePos = curMp;
-                    _gamepadCursorActive = false;
                     mouseUsedThisFrame = true;
                 }
             }
@@ -297,23 +324,40 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     _fog.EndDrag();
             }
 
+            if (mouseUsedThisFrame)
+            {
+                _timeSinceMouseInput = 0f;
+                _gamepadCursorActive = false;
+            }
+            else
+            {
+                _timeSinceMouseInput += Mathf.Max(0f, Time.unscaledDeltaTime);
+            }
+
+            float gpStickMag = 0f;
+            bool gpStickPastDeadzone = false;
             if (hasGp)
             {
                 if (!mouseUsedThisFrame && !mouseDragActive)
                 {
                     Vector2 dpad = gp.dpad.ReadValue();
+                    Vector2 leftStick = gp.leftStick.ReadValue();
+                    Vector2 rightStick = gp.rightStick.ReadValue();
+                    gpStickMag = Mathf.Max(leftStick.magnitude, rightStick.magnitude);
                     if (dpad.sqrMagnitude > 0.02f)
                     {
-                        _gamepadCursorActive = true;
+                        gpStickPastDeadzone = true;
+                        gpStickMag = Mathf.Max(gpStickMag, dpad.magnitude);
                         float cursorSpeed = Mathf.Max(220f, Screen.height * 0.55f);
                         _gamepadCursorOffset += dpad * cursorSpeed * Mathf.Max(0f, dt);
                         ClampGamepadCursorOffset();
                     }
-                    if (gp.leftStick.ReadValue().sqrMagnitude > 0.16f)
-                        _gamepadCursorActive = true;
+                    if (gpStickMag > RtsCursorStateRules.GamepadStickRadialDeadzone)
+                        gpStickPastDeadzone = true;
                     if (gp.rightStickButton.wasPressedThisFrame)
                     {
-                        _gamepadCursorActive = true;
+                        gpStickPastDeadzone = true;
+                        gpStickMag = Mathf.Max(gpStickMag, 1f);
                         _gamepadCursorOffset = Vector2.zero;
                     }
                 }
@@ -337,13 +381,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 SetGamepadCursorVisible(false);
                 if (_conquestModal != null && (_conquestModal.IsOpen || _conquestModalWasOpen))
                 {
+                    EnsureModalCursorVisible();
                     if (_conquestModal.IsOpen) _conquestModal.Close();
                     _conquestModalWasOpen = false;
                     return;
                 }
-                if (_hud != null && _hud.ModalOpen) { _hud.HideModal(); return; }
+                if (_hud != null && _hud.ModalOpen)
+                {
+                    EnsureModalCursorVisible();
+                    _hud.HideModal();
+                    return;
+                }
                 if (_mode != Mode.None) { CancelMode(); return; }
                 if (_buildMenu) { _buildMenu = false; _panelTimer = 0f; return; }
+                EnsureModalCursorVisible();
                 OpenPauseMenu();
                 return;
             }
@@ -353,21 +404,45 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     if (_conquestModal != null && (_conquestModal.IsOpen || _conquestModalWasOpen))
                     {
+                        EnsureModalCursorVisible();
                         if (_conquestModal.IsOpen) _conquestModal.Close();
                         _conquestModalWasOpen = false;
                         return;
                     }
-                    if (_hud != null && _hud.ModalOpen) { _hud.HideModal(); return; }
+                    if (_hud != null && _hud.ModalOpen)
+                    {
+                        EnsureModalCursorVisible();
+                        _hud.HideModal();
+                        return;
+                    }
                 }
                 _dragging = false;
                 _fog?.EndDrag();
                 _hud?.SetSelectionBox(false, Vector2.zero, Vector2.zero);
                 SetTargetReticleVisible(false);
                 SetGamepadCursorVisible(false);
+                EnsureModalCursorVisible();
                 UpdateGhost(null);
                 return;
             }
-            if (hasKb && KeyDown(Key.F11)) { ShowHelp(); return; }
+            if (hasKb && KeyDown(Key.F11))
+            {
+                SetGamepadCursorVisible(false);
+                EnsureModalCursorVisible();
+                ShowHelp();
+                return;
+            }
+
+            var devState = RtsCursorStateRules.ResolveDeviceAndVisibility(
+                mouseMovedOrClickedOrScrolled: mouseUsedThisFrame,
+                gamepadStickMovedPastDeadzone: gpStickPastDeadzone,
+                stickMagnitude: gpStickMag,
+                timeSinceMouseInputSeconds: _timeSinceMouseInput,
+                isAnyModalOpen: false,
+                currentUsingGamepad: hasGp && _gamepadCursorActive);
+            _gamepadCursorActive = hasGp && devState.UseGamepadVirtualCursor;
+            if (Cursor.visible != devState.HardwareCursorVisible)
+                Cursor.visible = devState.HardwareCursorVisible;
 
             bool useGamepadPointer = hasGp && !mouseDragActive && (_gamepadCursorActive || !hasMouse);
             Vector2 gpScreenPos = GetGamepadScreenPos();
@@ -383,7 +458,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             bool showWorldCursor = !overHud || (overMini && _mode == Mode.Target);
             UpdateGhost(groundOk && showWorldCursor ? ground : (Vector3?)null);
-            UpdateGamepadReticle(useGamepadPointer && _mode == Mode.None && groundOk && !overHud, ground);
+            UpdateGamepadReticle(useGamepadPointer && _mode == Mode.None && groundOk, useGamepadPointer, ground, gpScreenPos, overHud || overMini);
 
             // -- Mouse (left click / drag / box select / right click on ground, units, relays & minimap) --
             if (hasMouse && !useGamepadPointer)
@@ -396,13 +471,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     else if (overMini && altKeyHeld)
                     {
-                        if (_fog != null && _fog.TryManualPing(new Vector2(miniWorld.x, miniWorld.z), true))
-                            _lastAlertPos = miniWorld;
+                        EmitManualPing(miniWorld);
                     }
                     else if (overMini)
                     {
                         if (_fog != null && _hud != null) _fog.BeginDragIfInside(_hud.MinimapRect, mp, null);
                         _cam?.JumpTo(miniWorld);
+                    }
+                    else if (altKeyHeld && !overHud && groundOk)
+                    {
+                        EmitManualPing(ground);
                     }
                     else if (!overHud) { _dragging = true; _dragStart = mp; }
                 }
@@ -418,7 +496,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (_dragging)
                 {
                     bool big = (mp - _dragStart).sqrMagnitude > 64f;
+                    bool shiftHeld = Shift;
                     _hud?.SetSelectionBox(big, _dragStart, mp);
+                    ApplySelectionBoxTint(big, shiftHeld);
                     if (mouse.leftButton.wasReleasedThisFrame)
                     {
                         _dragging = false;
@@ -604,27 +684,131 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_gamepadReticleGo != null && _gamepadReticleGo.activeSelf != visible)
                 _gamepadReticleGo.SetActive(visible);
+            if (_gamepadHudReticleRt != null && _gamepadHudReticleRt.gameObject.activeSelf != visible)
+                _gamepadHudReticleRt.gameObject.SetActive(visible);
         }
 
-        private void UpdateGamepadReticle(bool show, Vector3 ground)
+        private void EnsureGamepadHudReticle()
         {
-            if (!show || _ended || Sim == null || _world == null)
+            if (_hud == null || _hud.Root == null) return;
+            if (_gamepadHudReticleRt != null)
+            {
+                if (_gamepadHudReticleRt.transform.parent != _hud.Root)
+                    _gamepadHudReticleRt.SetParent(_hud.Root, false);
+                return;
+            }
+            var go = new GameObject("GamepadHudReticle", typeof(RectTransform), typeof(RawImage));
+            go.transform.SetParent(_hud.Root, false);
+            _gamepadHudReticleRt = (RectTransform)go.transform;
+            _gamepadHudReticleRt.anchorMin = new Vector2(0.5f, 0.5f);
+            _gamepadHudReticleRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _gamepadHudReticleRt.pivot = new Vector2(0.5f, 0.5f);
+            _gamepadHudReticleRt.sizeDelta = new Vector2(28f, 28f);
+            _gamepadHudReticleImg = go.GetComponent<RawImage>();
+            _gamepadHudReticleImg.texture = SquadVisualKit.RingTexture;
+            _gamepadHudReticleImg.color = new Color(0.36f, 0.96f, 1f, 0.92f);
+            _gamepadHudReticleImg.raycastTarget = false;
+
+            var dotGo = new GameObject("CenterDot", typeof(RectTransform), typeof(Image));
+            dotGo.transform.SetParent(_gamepadHudReticleRt, false);
+            var dotRt = (RectTransform)dotGo.transform;
+            dotRt.anchorMin = new Vector2(0.5f, 0.5f);
+            dotRt.anchorMax = new Vector2(0.5f, 0.5f);
+            dotRt.pivot = new Vector2(0.5f, 0.5f);
+            dotRt.sizeDelta = new Vector2(5f, 5f);
+            _gamepadHudReticleDotImg = dotGo.GetComponent<Image>();
+            _gamepadHudReticleDotImg.color = new Color(1f, 0.86f, 0.42f, 0.96f);
+            _gamepadHudReticleDotImg.raycastTarget = false;
+            go.SetActive(false);
+        }
+
+        private void UpdateGamepadReticle(bool showWorld, bool showHud, Vector3 ground, Vector2 gpScreenPos, bool overUi)
+        {
+            if (_ended || Sim == null)
             {
                 SetGamepadCursorVisible(false);
                 return;
             }
-            if (_gamepadReticleMat == null)
-                _gamepadReticleMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.36f, 0.96f, 1f, 0.85f), SquadVisualKit.RingTexture, true, 18);
-            if (_gamepadReticleGo == null)
-            {
-                _gamepadReticleGo = SquadVisualKit.GroundQuad("GamepadCursorReticle", _world, 2.2f, _gamepadReticleMat, 0.088f);
-                SetLayerRecursive(_gamepadReticleGo, WorldLayer);
-            }
             float pulse = 1f + 0.08f * Mathf.Sin(Time.unscaledTime * 6f);
-            float diam = 2.2f * pulse;
-            _gamepadReticleGo.SetActive(true);
-            _gamepadReticleGo.transform.position = new Vector3(ground.x, 0.088f, ground.z);
-            _gamepadReticleGo.transform.localScale = new Vector3(diam, diam, 1f);
+
+            if (showWorld && _world != null)
+            {
+                if (_gamepadReticleMat == null)
+                    _gamepadReticleMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.36f, 0.96f, 1f, 0.85f), SquadVisualKit.RingTexture, true, 18);
+                if (_gamepadReticleGo == null)
+                {
+                    _gamepadReticleGo = SquadVisualKit.GroundQuad("GamepadCursorReticle", _world, 2.2f, _gamepadReticleMat, 0.42f);
+                    SetLayerRecursive(_gamepadReticleGo, WorldLayer);
+                }
+                float diam = 2.2f * pulse;
+                if (!_gamepadReticleGo.activeSelf) _gamepadReticleGo.SetActive(true);
+                _gamepadReticleGo.transform.position = new Vector3(ground.x, 0.42f, ground.z);
+                _gamepadReticleGo.transform.localScale = new Vector3(diam, diam, 1f);
+            }
+            else if (_gamepadReticleGo != null && _gamepadReticleGo.activeSelf)
+            {
+                _gamepadReticleGo.SetActive(false);
+            }
+
+            if (showHud)
+            {
+                EnsureGamepadHudReticle();
+                if (_gamepadHudReticleRt != null && _hud != null && _hud.Root != null)
+                {
+                    if (!_gamepadHudReticleRt.gameObject.activeSelf)
+                        _gamepadHudReticleRt.gameObject.SetActive(true);
+                    _gamepadHudReticleRt.SetAsLastSibling();
+                    if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_hud.Root, gpScreenPos, null, out Vector2 localPt))
+                        _gamepadHudReticleRt.anchoredPosition = localPt;
+                    float hudSize = (overUi ? 28f : 22f) * pulse;
+                    _gamepadHudReticleRt.sizeDelta = new Vector2(hudSize, hudSize);
+                    if (_gamepadHudReticleImg != null)
+                        _gamepadHudReticleImg.color = new Color(0.36f, 0.96f, 1f, overUi ? 0.95f : 0.62f);
+                    if (_gamepadHudReticleDotImg != null)
+                        _gamepadHudReticleDotImg.color = new Color(1f, 0.86f, 0.42f, overUi ? 0.98f : 0.85f);
+                }
+            }
+            else if (_gamepadHudReticleRt != null && _gamepadHudReticleRt.gameObject.activeSelf)
+            {
+                _gamepadHudReticleRt.gameObject.SetActive(false);
+            }
+        }
+
+        private void ApplySelectionBoxTint(bool visible, bool shiftHeld)
+        {
+            if (_hud == null || _hud.Root == null) return;
+            if (_cachedSelBoxHud != _hud || _selBoxImg == null)
+            {
+                _cachedSelBoxHud = _hud;
+                _selBoxImg = null;
+                _selBoxOutline = null;
+                _hasSelBoxBaseColors = false;
+                var boxTr = _hud.Root.Find("SelectionBox");
+                if (boxTr != null)
+                {
+                    _selBoxImg = boxTr.GetComponent<Image>();
+                    _selBoxOutline = boxTr.GetComponent<Outline>();
+                    if (_selBoxImg != null) _selBoxBaseFill = _selBoxImg.color;
+                    if (_selBoxOutline != null) _selBoxBaseOutline = _selBoxOutline.effectColor;
+                    _hasSelBoxBaseColors = _selBoxImg != null;
+                }
+            }
+            if (!visible || !_hasSelBoxBaseColors) return;
+            if (_selBoxImg != null)
+                _selBoxImg.color = shiftHeld ? MarqueeShiftFillColor : _selBoxBaseFill;
+            if (_selBoxOutline != null)
+                _selBoxOutline.effectColor = shiftHeld ? MarqueeShiftOutlineColor : _selBoxBaseOutline;
+        }
+
+        private void EmitManualPing(Vector3 worldPos)
+        {
+            if (_fog == null) return;
+            if (_fog.TryManualPing(new Vector2(worldPos.x, worldPos.z), true))
+            {
+                SpawnOrderMarker(worldPos, PingCyanColor);
+                SpawnRing(worldPos, PingCyanColor, 4.4f, 0.72f);
+                _lastAlertPos = worldPos;
+            }
         }
 
         private void DestroyGamepadReticle()
@@ -633,6 +817,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 SquadVisualKit.SafeDestroy(_gamepadReticleGo);
                 _gamepadReticleGo = null;
+            }
+            if (_gamepadHudReticleRt != null)
+            {
+                SquadVisualKit.SafeDestroy(_gamepadHudReticleRt.gameObject);
+                _gamepadHudReticleRt = null;
+                _gamepadHudReticleImg = null;
+                _gamepadHudReticleDotImg = null;
             }
             if (_gamepadReticleMat != null)
             {
@@ -875,7 +1066,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             if (targetRelay != null)
                 ground = ToWorld(targetRelay.Pos);
-            SmartCommand(ground, entityId, targetRelay);
+            SmartCommand(ground, entityId, targetRelay, emitMinimapPing: overMini);
         }
 
         private int CountCombatTroops(IList<int> entityIds)
@@ -920,22 +1111,35 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private bool MinimapPoint(Vector2 screen, out Vector3 world)
         {
             world = Vector3.zero;
+            if (_hud == null || _hud.MinimapRect == null) return false;
             if (_fog != null)
                 return _fog.TryGetWorldPointFromMinimap(_hud.MinimapRect, screen, out world, null, clampWhenDragging: false);
             var rt = _hud.MinimapRect;
-            if (rt == null || !RectTransformUtility.RectangleContainsScreenPoint(rt, screen, null)) return false;
+            if (!RectTransformUtility.RectangleContainsScreenPoint(rt, screen, null)) return false;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, screen, null, out Vector2 local);
             var r = rt.rect;
+            if (r.width <= 0.001f || r.height <= 0.001f) return false;
             float u = Mathf.Clamp01((local.x - r.xMin) / r.width), v = Mathf.Clamp01((local.y - r.yMin) / r.height);
-            float size = ActiveMap.WorldSize;
+            float size = ActiveMap != null ? ActiveMap.WorldSize : 0f;
+            if (size <= 0.01f) return false;
             world = new Vector3(u * size, 0f, v * size);
             return true;
         }
 
         // ── Seleção ──
 
+        internal int PickHoverCandidate(Vector2 screen)
+        {
+            if (_ended || Sim == null || _cam == null || _cam.Cam == null || AnyModalOpen || IsExternalModalOpen())
+                return 0;
+            if (_hud != null && _hud.IsPointerOverHud(screen))
+                return 0;
+            return PickEntity(screen);
+        }
+
         private int PickEntity(Vector2 screen)
         {
+            if (Sim == null || _cam == null || _cam.Cam == null) return 0;
             int best = 0; float bestD = float.MaxValue;
             foreach (var kv in _views)
             {
@@ -986,12 +1190,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void BoxSelect(Vector2 a, Vector2 b)
         {
+            if (Sim == null || _cam == null || _cam.Cam == null) return;
             var min = Vector2.Min(a, b); var max = Vector2.Max(a, b);
             var cands = new List<int>();
             foreach (var kv in _views)
             {
                 var v = kv.Value;
-                if (v == null || v.IsDying) continue;
+                if (v == null || v.IsDying || !v.gameObject.activeInHierarchy) continue;
                 var e = Sim.GetAlive(kv.Key);
                 if (e == null || !Sim.IsVisibleTo(Human, e)) continue;
                 var sp = _cam.Cam.WorldToScreenPoint(v.CenterPosition);
@@ -1153,35 +1358,77 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return ConquestLocalization.T("hud.armor", "Armadura", "Armor") + ": " + ArmorTypePt(t);
         }
 
-        private void SmartCommand(Vector3 ground, int clickedId, SquadControlRelay targetRelay = null)
+        private static readonly Color OrderColorAttack = new Color(1f, 0.26f, 0.30f);      // crimson
+        private static readonly Color OrderColorMove = new Color(0.30f, 0.98f, 0.52f);       // emerald
+        private static readonly Color OrderColorGather = new Color(1f, 0.86f, 0.28f);        // gold
+        private static readonly Color OrderColorReturnCargo = new Color(1f, 0.58f, 0.16f);   // amber
+        private static readonly Color OrderColorRepair = new Color(0.36f, 0.94f, 0.86f);     // cyan-gold primary
+        private static readonly Color OrderColorRepairGold = new Color(1f, 0.84f, 0.30f);    // cyan-gold accent
+        private static readonly Color OrderColorRally = new Color(0.32f, 0.88f, 1f);         // cyan
+
+        private static Color ResolveRightClickFeedbackColor(SquadOrderType type, bool isRally)
+        {
+            if (isRally) return OrderColorRally;
+            switch (type)
+            {
+                case SquadOrderType.Attack:
+                case SquadOrderType.AttackMove:
+                    return OrderColorAttack;
+                case SquadOrderType.Gather:
+                    return OrderColorGather;
+                case SquadOrderType.ReturnCargo:
+                    return OrderColorReturnCargo;
+                case SquadOrderType.Repair:
+                    return OrderColorRepair;
+                case SquadOrderType.Move:
+                default:
+                    return OrderColorMove;
+            }
+        }
+
+        private void SmartCommand(Vector3 ground, int clickedId, SquadControlRelay targetRelay = null, bool emitMinimapPing = false)
         {
             var owned = OwnedSelection(false);
             if (owned.Count == 0) return;
+            bool hasOwnedBuilding = false;
+            for (int i = 0; i < owned.Count; i++)
+            {
+                var oe = Sim.GetAlive(owned[i]);
+                if (oe != null && oe.IsBuilding) { hasOwnedBuilding = true; break; }
+            }
             var point = new Vec2(ground.x, ground.z);
             var type = SquadSmartCommand.Issue(Sim, owned, Human, point, clickedId, Shift);
-            _audio?.PlayOrderAck(ToOrderSfxKind(type));
+            bool isRally = type == SquadOrderType.None && hasOwnedBuilding;
+            if (type == SquadOrderType.None && !isRally)
+            {
+                _panelTimer = 0f;
+                return;
+            }
+            _audio?.PlayOrderAck(isRally ? SquadOrderSfxKind.Rally : ToOrderSfxKind(type));
             if (type == SquadOrderType.Attack || type == SquadOrderType.AttackMove)
             {
                 if (Sim.TerraNovaTutorial?.Step == TerraNovaTutorialStep.Step4_CommandAttack)
                     Sim.TerraNovaTutorial.NotifyAttackCommandIssued(CountCombatTroops(owned));
             }
             var clicked = clickedId != 0 ? Sim.GetAlive(clickedId) : null;
-            Color c = type == SquadOrderType.Attack
-                ? new Color(1f, 0.3f, 0.3f)
-                : type == SquadOrderType.Gather
-                    ? SquadVisualKit.CrystalColor
-                    : (targetRelay != null ? new Color(1f, 0.84f, 0.32f) : new Color(0.4f, 1f, 0.5f));
+            Color c = ResolveRightClickFeedbackColor(type, isRally);
             Vector3 markerPos = clicked != null ? ToWorld(clicked.Pos) : (targetRelay != null ? ToWorld(targetRelay.Pos) : ground);
             SpawnOrderMarker(markerPos, c);
+            if (type == SquadOrderType.Repair)
+                SpawnRing(markerPos + Vector3.up * 0.04f, OrderColorRepairGold, 2.0f, 0.42f);
+            if (isRally)
+                UpdateRallyBeam();
+            if (emitMinimapPing && _fog != null)
+                _fog.Ping(new Vector2(markerPos.x, markerPos.z), c, invokeSfx: false);
             if (targetRelay != null)
             {
                 SpawnRing(markerPos, c, 4.2f, 0.4f);
                 if (type == SquadOrderType.Move)
                     _hud?.SetCenterHint(ConquestLocalization.Format("ctrl.move_relay", "Avançando para {0}.", "Moving to {0}.", targetRelay.NamePt));
-                else if (type == SquadOrderType.None)
+                else if (isRally)
                     _hud?.SetCenterHint(ConquestLocalization.Format("ctrl.rally_relay", "Ponto de encontro em {0}.", "Rally point at {0}.", targetRelay.NamePt));
             }
-            if (clicked != null && _views.TryGetValue(clicked.Id, out var cv) && type == SquadOrderType.Attack)
+            if (clicked != null && _views.TryGetValue(clicked.Id, out var cv) && cv != null && type == SquadOrderType.Attack)
             {
                 SpawnRing(cv.transform.position, c, cv.PickRadius * 2.4f, 0.35f);
                 if (cv.FlightAltitude > 1.5f) SpawnBurst(cv.CenterPosition, c, cv.PickRadius * 1.6f, 0.28f);
@@ -1249,7 +1496,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (!eval.CanPlace)
                 {
                     _audio?.PlayError();
-                    _hud?.SetCenterHint(SquadPlacementRules.FailReasonTextPt(eval.OverallReason));
+                    _hud?.SetCenterHint(LocalizedPlacementFailReason(eval.OverallReason));
                     return;
                 }
                 var r = Sim.OrderBuild(worker, _placeId, eval.SnappedCenter, Shift);
@@ -1290,7 +1537,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case TargetKind.Move:
                     Sim.IssueGroupOrder(units, SquadOrder.Move(point), Shift);
                     _audio?.PlayOrderAck(SquadOrderSfxKind.Move);
-                    SpawnOrderMarker(ground, new Color(0.4f, 1f, 0.5f));
+                    SpawnOrderMarker(ground, OrderColorMove);
                     break;
                 case TargetKind.Patrol:
                     Sim.IssueGroupOrder(units, SquadOrder.Patrol(point), Shift);
@@ -1301,13 +1548,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var atkTarget = clickedId != 0 ? Sim.GetAlive(clickedId) : null;
                     if (atkTarget != null && SquadBattleSim.AreEnemies(Human, atkTarget.Faction))
+                    {
                         Sim.IssueGroupOrder(units, SquadOrder.Attack(clickedId), Shift);
+                        Vector3 atkPos = ToWorld(atkTarget.Pos);
+                        SpawnOrderMarker(atkPos, OrderColorAttack);
+                        if (_views.TryGetValue(atkTarget.Id, out var av) && av != null)
+                        {
+                            SpawnRing(av.transform.position, OrderColorAttack, av.PickRadius * 2.4f, 0.35f);
+                            if (av.FlightAltitude > 1.5f) SpawnBurst(av.CenterPosition, OrderColorAttack, av.PickRadius * 1.6f, 0.28f);
+                        }
+                    }
                     else
+                    {
                         Sim.IssueGroupOrder(units, SquadOrder.AttackMove(point), Shift);
+                        SpawnOrderMarker(ground, OrderColorAttack);
+                    }
                     if (Sim.TerraNovaTutorial?.Step == TerraNovaTutorialStep.Step4_CommandAttack)
                         Sim.TerraNovaTutorial.NotifyAttackCommandIssued(CountCombatTroops(units));
                     _audio?.PlayOrderAck(SquadOrderSfxKind.Attack);
-                    SpawnOrderMarker(ground, new Color(1f, 0.3f, 0.3f));
                     break;
                 }
                 case TargetKind.Gather:
@@ -1337,7 +1595,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     Sim.IssueGroupOrder(ws, SquadOrder.Gather(node.Id), Shift);
                     _audio?.PlayOrderAck(SquadOrderSfxKind.Gather);
-                    SpawnOrderMarker(ToWorld(node.Pos), SquadVisualKit.CrystalColor);
+                    SpawnOrderMarker(ToWorld(node.Pos), OrderColorGather);
                     break;
                 }
                 case TargetKind.Repair:
@@ -1373,13 +1631,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         return;
                     }
                     _audio?.PlayOrderAck(SquadOrderSfxKind.Repair);
-                    SpawnOrderMarker(ToWorld(bldg.Pos), new Color(0.28f, 0.96f, 0.72f));
+                    Vector3 repPos = ToWorld(bldg.Pos);
+                    SpawnOrderMarker(repPos, OrderColorRepair);
+                    SpawnRing(repPos + Vector3.up * 0.04f, OrderColorRepairGold, 2.0f, 0.42f);
                     break;
                 }
                 case TargetKind.Rally:
                     foreach (var id in OwnedSelection(false)) { var b = Sim.Get(id); if (b != null && b.IsBuilding) Sim.SetRally(b, point, clickedId); }
                     _audio?.PlayOrderAck(SquadOrderSfxKind.Rally);
-                    SpawnOrderMarker(ground, SquadVisualKit.ExpeditionAccent);
+                    SpawnOrderMarker(ground, OrderColorRally);
                     UpdateRallyBeam();
                     break;
                 case TargetKind.Cast:

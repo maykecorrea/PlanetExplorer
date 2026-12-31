@@ -3326,6 +3326,8 @@ namespace PlanetDiscover.Presentation
                 _spaceFlightWorld.OnAct1CutsceneStateChanged -= HandleAct1CutsceneStateChanged;
                 _spaceFlightWorld.OnFrontierSurfaceStateChanged -= HandleFrontierSurfaceStateChanged;
             }
+            if (_baseBuildMode != null)
+                _baseBuildMode.OnOpenStateChanged -= HandleBaseBuildModeOpenStateChanged;
             UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
             InvulnerabilityGuard.ClearSceneScopedOwners();
             if (_surfaceHotbarCaster != null)
@@ -5271,23 +5273,59 @@ namespace PlanetDiscover.Presentation
                         _hud?.RefreshAll();
                         _conquestHud?.RefreshNow(force: true);
                     });
+                _baseBuildMode.OnOpenStateChanged -= HandleBaseBuildModeOpenStateChanged;
+                _baseBuildMode.OnOpenStateChanged += HandleBaseBuildModeOpenStateChanged;
             }
-            if (!Session.IsActivePlanetConquered)
+            if (Session == null || !Session.IsActivePlanetConquered)
             {
                 ExclusiveUI?.Feedback?.ShowToast("Pouse a Nave-Mãe e funde a colônia antes de construir.", CombatFeedbackStyle.NormalDamage);
                 return;
             }
             ClearSurfaceClickMove();
             _baseBuildMode.Open();
+            if (IsBaseBuildModeOpen)
+                _conquestHud?.SetVisible(false);
         }
 
         public void ToggleBaseBuildMode()
         {
-            if (IsBaseBuildModeOpen) _baseBuildMode.Close();
-            else OpenBaseBuildMode();
+            if (IsBaseBuildModeOpen)
+            {
+                _baseBuildCloseNotified = false;
+                _baseBuildMode.Close();
+                if (!_baseBuildCloseNotified && !IsBaseBuildModeOpen)
+                    HandleBaseBuildModeOpenStateChanged(false);
+            }
+            else
+            {
+                OpenBaseBuildMode();
+            }
+        }
+
+        private void HandleBaseBuildModeOpenStateChanged(bool isOpen)
+        {
+            if (isOpen)
+            {
+                _conquestHud?.SetVisible(false);
+                return;
+            }
+            _baseBuildCloseNotified = true;
+            if (this == null || !isActiveAndEnabled || Session == null)
+                return;
+            if (SuppressWorldRefreshDuringManualSlotLoad || _surfaceRenderer == null || _orbitalRenderer == null || _hud == null)
+            {
+                bool showConquestHud = Session.CurrentMode == GameModeState.FarmAndExplore
+                                    && !Session.IsInChapter01KharDun
+                                    && !IsAnyOverlayOrBuildMenuOpen
+                                    && !MenuOpenState.BigMapOpen;
+                _conquestHud?.SetVisible(showConquestHud);
+                return;
+            }
+            RefreshVisualsNow();
         }
 
         private BaseBuildModeController _baseBuildMode;
+        private bool _baseBuildCloseNotified;
         public bool IsBaseBuildModeOpen => _baseBuildMode != null && _baseBuildMode.IsOpen;
 
         private static bool IsNonColonizableSecretOrOriginPlanet(string planetId)

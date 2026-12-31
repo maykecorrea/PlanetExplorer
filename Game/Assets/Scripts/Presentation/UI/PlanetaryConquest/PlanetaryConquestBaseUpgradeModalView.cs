@@ -35,6 +35,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
     public sealed class PlanetaryConquestBaseUpgradeModalView : MonoBehaviour
     {
         public const string InputOwner = "planetary-conquest-base-upgrade";
+        public const string CursorOwnerId = "pc_base_upgrade_modal";
         public const string StylesheetPath = "UI/PlanetaryConquestModals";
         public const string IconsBasePath = "Textures/UI/PlanetaryConquest/Icons/";
 
@@ -46,6 +47,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         public const string IconUpgrade = IconsBasePath + "icon_pc_upgrade";
         public const string IconCheck = IconsBasePath + "icon_pc_check";
         public const string IconClose = IconsBasePath + "icon_pc_close";
+        public const string IconCloseX = "Textures/UI/ConquestHud/Icons/icon_pc_close_x";
+        public const string IconSearch = "Textures/UI/Market/icon_market_search";
         public const string IconStar = IconsBasePath + "icon_pc_star";
         public const string IconBuild = IconsBasePath + "icon_pc_build";
         public const string IconCancel = IconsBasePath + "icon_pc_cancel";
@@ -115,8 +118,22 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             catch (FormatException) { return pattern; }
         }
 
+        private sealed class QueueChipEntry
+        {
+            public Button Btn;
+            public Label TextLbl;
+            public VisualElement FillBar;
+            public int BuildingId;
+            public int QueueIndex;
+            public string ItemId;
+            public string LastItemDisplayName;
+            public string LastTooltip;
+            public int LastPct = -1;
+        }
+
+        private static PanelSettings s_sharedPanelSettings;
+
         private UIDocument _document;
-        private PanelSettings _fallbackPanelSettings;
         private VisualElement _root;
         private SquadBattleSim _sim;
         private SquadFaction _human = SquadFaction.Expedition;
@@ -128,18 +145,40 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private bool _searchFocused;
         private string _feedbackBanner = "";
         private bool _feedbackIsWarning;
+        private bool _feedbackIsError;
+        private float _feedbackTimer;
         private bool _isOpen;
+        private bool _currentUseArchonTheme;
         private float _refreshTimer;
         private string _lastStructQueueSignature = "";
         private string _lastStructuralOnlySignature = "";
+        private SquadStructureBranch _pendingFocusBranch = SquadStructureBranch.None;
+        private string _pendingFocusBuildId = "";
 
         // Referencias ao vivo para evitar perda de foco/scroll/hover
         private Label _liveCrystalLbl, _liveMetalLbl, _liveOrganicLbl, _liveSupplyLbl, _liveUpkeepLbl, _liveWaveLbl;
         private VisualElement _liveUpkeepRow, _liveUpkeepIcon;
         private ScrollView _liveQueueScroll;
         private VisualElement _liveQueueList;
+        private Label _queueEmptyLabel;
         private VisualElement _liveGridContainer;
         private ScrollView _mainScroll;
+        private VisualElement _liveToast;
+        private VisualElement _liveToastIcon;
+        private Label _liveToastLabel;
+        private Label _liveSearchCountLbl;
+        private Button _liveSearchClearBtn;
+
+        private readonly Dictionary<(int BuildingId, int QueueIndex), QueueChipEntry> _queueChipMap =
+            new Dictionary<(int BuildingId, int QueueIndex), QueueChipEntry>();
+        private readonly List<(int BuildingId, int QueueIndex)> _staleQueueKeys =
+            new List<(int BuildingId, int QueueIndex)>();
+        private readonly HashSet<(int BuildingId, int QueueIndex)> _activeQueueKeys =
+            new HashSet<(int BuildingId, int QueueIndex)>();
+        private readonly Dictionary<SquadStructureBranch, VisualElement> _upgradeCardsByBranch =
+            new Dictionary<SquadStructureBranch, VisualElement>();
+        private readonly Dictionary<string, VisualElement> _quickBuildCardsById =
+            new Dictionary<string, VisualElement>(StringComparer.OrdinalIgnoreCase);
 
         // Botoes rastreados para atualizar SetEnabled/tooltip ao vivo quando recursos sobem (sem reconstruir a UI)
         private readonly List<(Button btn, SquadStructureBranch branch, bool isMax)> _liveUpgradeBtns =
@@ -172,6 +211,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             _searchFocused = false;
             _feedbackBanner = "";
             _feedbackIsWarning = false;
+            _feedbackIsError = false;
+            _feedbackTimer = 0f;
+            _pendingFocusBranch = SquadStructureBranch.None;
+            _pendingFocusBuildId = "";
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
+            GameCursorTheme.ForceUnlockAndShow(CursorOwnerId);
             EnsureDocument();
             RebuildUi();
             _root.style.display = DisplayStyle.Flex;
@@ -182,37 +227,85 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         public void Close()
         {
-            if (!_isOpen) return;
+            if (!_isOpen)
+            {
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
+                return;
+            }
             _isOpen = false;
             _searchFocused = false;
+            _feedbackTimer = 0f;
+            _feedbackBanner = "";
+            _pendingFocusBranch = SquadStructureBranch.None;
+            _pendingFocusBuildId = "";
             if (_root != null)
             {
                 _root.style.display = DisplayStyle.None;
                 UIInputBlocker.UnregisterPanelRoot(_root);
             }
             UIInputBlocker.CloseModal(InputOwner);
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
+        }
+
+        private void OnDisable()
+        {
+            if (_isOpen)
+            {
+                _isOpen = false;
+                _searchFocused = false;
+                _feedbackTimer = 0f;
+                _feedbackBanner = "";
+                _pendingFocusBranch = SquadStructureBranch.None;
+                _pendingFocusBuildId = "";
+                if (_root != null)
+                {
+                    _root.style.display = DisplayStyle.None;
+                    UIInputBlocker.UnregisterPanelRoot(_root);
+                }
+                UIInputBlocker.CloseModal(InputOwner);
+            }
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
         }
 
         private void OnDestroy()
         {
+            _queueChipMap.Clear();
+            _upgradeCardsByBranch.Clear();
+            _quickBuildCardsById.Clear();
+            _liveUpgradeBtns.Clear();
+            _liveTrainBtns.Clear();
+            _liveBuildBtns.Clear();
             if (_isOpen)
+            {
+                _isOpen = false;
                 UIInputBlocker.CloseModal(InputOwner);
+            }
             if (_root != null)
                 UIInputBlocker.UnregisterPanelRoot(_root);
-            if (_fallbackPanelSettings != null)
-            {
-                Destroy(_fallbackPanelSettings);
-                _fallbackPanelSettings = null;
-            }
+            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
         }
 
         private void Update()
         {
-            if (!_isOpen || _sim == null) return;
+            if (!_isOpen) return;
+            EnforceCursorUnlocked();
+            if (_sim == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 Close();
                 return;
+            }
+            if (_feedbackTimer > 0f)
+            {
+                _feedbackTimer -= Time.unscaledDeltaTime;
+                if (_feedbackTimer <= 0f)
+                {
+                    _feedbackTimer = 0f;
+                    _feedbackBanner = "";
+                    _feedbackIsWarning = false;
+                    _feedbackIsError = false;
+                    UpdateFeedbackToastUi();
+                }
             }
             _refreshTimer -= Time.unscaledDeltaTime;
             if (_refreshTimer <= 0f)
@@ -233,21 +326,38 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             }
         }
 
+        private static void EnforceCursorUnlocked()
+        {
+            if (Cursor.lockState != CursorLockMode.None)
+            {
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
+                GameCursorTheme.ForceUnlockAndShow(CursorOwnerId);
+                return;
+            }
+
+            bool overlayDrawing = CelestialManaCursorOverlay.Instance != null
+                && CelestialManaCursorOverlay.Instance.IsShown
+                && CelestialManaCursorOverlay.Instance.IsHidingOsCursor;
+            if (!overlayDrawing && !Cursor.visible)
+            {
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
+                GameCursorTheme.ForceUnlockAndShow(CursorOwnerId);
+            }
+        }
+
         private string ComputeStructuralOnlySignature()
         {
             if (_sim == null) return "";
             var p = _sim.Player(_human);
             int completeBuildings = 0;
             int totalBuildings = 0;
-            int totalQueue = 0;
             foreach (var e in _sim.Entities)
             {
                 if (!e.Alive || e.Faction != _human || !e.IsBuilding) continue;
                 totalBuildings++;
                 if (e.IsCompleteBuilding) completeBuildings++;
-                totalQueue += e.Production.Count;
             }
-            return $"{_human}|{_activeTab}|{ActiveLang}|{p.GetStructureLevel(SquadStructureBranch.Citadel)}|{p.GetStructureLevel(SquadStructureBranch.Tower)}|{p.GetStructureLevel(SquadStructureBranch.GroundBarracks)}|{p.GetStructureLevel(SquadStructureBranch.MonsterDen)}|{p.GetStructureLevel(SquadStructureBranch.ShipHangar)}|{p.GetStructureLevel(SquadStructureBranch.MineRefinery)}|{p.GetStructureLevel(SquadStructureBranch.GeneralAltar)}|{p.GetStructureLevel(SquadStructureBranch.Forge)}|{p.GetStructureLevel(SquadStructureBranch.SupplyPylon)}|{p.GetStructureLevel(SquadStructureBranch.Sanctum)}|{completeBuildings}/{totalBuildings}|{totalQueue}|{(int)p.WaveConfig.FocusLane}|{(int)p.WaveConfig.Preset}";
+            return $"{_human}|{_activeTab}|{ActiveLang}|{p.GetStructureLevel(SquadStructureBranch.Citadel)}|{p.GetStructureLevel(SquadStructureBranch.Tower)}|{p.GetStructureLevel(SquadStructureBranch.GroundBarracks)}|{p.GetStructureLevel(SquadStructureBranch.MonsterDen)}|{p.GetStructureLevel(SquadStructureBranch.ShipHangar)}|{p.GetStructureLevel(SquadStructureBranch.MineRefinery)}|{p.GetStructureLevel(SquadStructureBranch.GeneralAltar)}|{p.GetStructureLevel(SquadStructureBranch.Forge)}|{p.GetStructureLevel(SquadStructureBranch.SupplyPylon)}|{p.GetStructureLevel(SquadStructureBranch.Sanctum)}|{completeBuildings}/{totalBuildings}|{(int)p.WaveConfig.FocusLane}|{(int)p.WaveConfig.Preset}";
         }
 
         private string ComputeStructureAndQueueSignature()
@@ -285,15 +395,19 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var ps = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
             if (ps == null)
             {
-                ps = ScriptableObject.CreateInstance<PanelSettings>();
-                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
-                if (defaultTheme != null)
-                    ps.themeStyleSheet = defaultTheme;
-                ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-                ps.referenceResolution = new Vector2Int(1920, 1080);
-                ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-                ps.match = 0.5f;
-                _fallbackPanelSettings = ps;
+                if (s_sharedPanelSettings == null)
+                {
+                    s_sharedPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+                    s_sharedPanelSettings.name = "PCBaseUpgradeFallbackPanelSettings";
+                    var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                    if (defaultTheme != null)
+                        s_sharedPanelSettings.themeStyleSheet = defaultTheme;
+                    s_sharedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                    s_sharedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
+                    s_sharedPanelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+                    s_sharedPanelSettings.match = 0.5f;
+                }
+                ps = s_sharedPanelSettings;
             }
             _document.panelSettings = ps;
             _document.sortingOrder = 430;
@@ -408,6 +522,15 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             _liveUpgradeBtns.Clear();
             _liveTrainBtns.Clear();
             _liveBuildBtns.Clear();
+            _queueChipMap.Clear();
+            _queueEmptyLabel = null;
+            _upgradeCardsByBranch.Clear();
+            _quickBuildCardsById.Clear();
+            _liveSearchCountLbl = null;
+            _liveSearchClearBtn = null;
+            _liveToast = null;
+            _liveToastIcon = null;
+            _liveToastLabel = null;
             _root.Clear();
             SquadConquestCatalog.EnsureInitialized();
 
@@ -422,18 +545,22 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             backdrop.pickingMode = PickingMode.Ignore;
             overlay.Add(backdrop);
 
+            bool viewingEnemyIntel = _activeTab == ConquestCommandModalTab.ArchonIntel;
+            bool useArchonFrame = IsVoidPlayer ? !viewingEnemyIntel : viewingEnemyIntel;
+            _currentUseArchonTheme = useArchonFrame;
+
             var shell = new VisualElement();
             shell.AddToClassList("pc-modal-shell");
+            if (useArchonFrame)
+                shell.AddToClassList("pc-modal-shell--archon");
             overlay.Add(shell);
 
             var frame = new VisualElement();
-            bool viewingEnemyIntel = _activeTab == ConquestCommandModalTab.ArchonIntel;
-            bool useArchonFrame = IsVoidPlayer ? !viewingEnemyIntel : viewingEnemyIntel;
             frame.AddToClassList(useArchonFrame ? "pc-modal-frame-archon" : "pc-modal-frame-anu");
             frame.pickingMode = PickingMode.Ignore;
             shell.Add(frame);
 
-            // Header + Resources (100% PNG icons incl. Organic & Upkeep)
+            // Header + Resources (non-wrapping header with closeBtn pinned top-right outside resStrip)
             var header = new VisualElement();
             header.AddToClassList("pc-header-bar");
             shell.Add(header);
@@ -479,7 +606,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 "pc-res-pill-row--metal", "pc-res-pill-text--metal");
             _liveOrganicLbl = AddResPillWithIcon(resStrip, IconOrganic,
                 $"{Loc("res.organic", "Orgânico", "Organic")}: {p.Organic}",
-                "pc-res-pill-row--supply", "pc-res-pill-text--supply");
+                "pc-res-pill--organic", "pc-res-pill-text--organic");
             _liveSupplyLbl = AddResPillWithIcon(resStrip, IconSupply,
                 $"{Loc("res.supply", "Sup.", "Supply")}: {p.SupplyUsed}/{p.SupplyCap}",
                 "pc-res-pill-row--supply", "pc-res-pill-text--supply");
@@ -496,14 +623,15 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     "Wave #{0} in {1}s",
                     p.WaveConfig.WavesDispatched + 1,
                     Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer))),
-                "pc-res-pill-row--wave", null);
+                "pc-res-pill--wave", "pc-res-pill-text--wave");
 
             var closeBtn = new Button(Close);
-            closeBtn.AddToClassList("pc-close-btn");
-            var closeIcon = CosmicUi.CreateInlineImageIcon(IconClose, 22f, "pc_close_icon");
+            closeBtn.AddToClassList("pc-header-close");
+            closeBtn.tooltip = Loc("cmd.close", "Fechar (Esc)", "Close (Esc)");
+            var closeIcon = CosmicUi.CreateInlineImageIcon(IconCloseX, 18f, "pc_close_icon");
             if (closeIcon != null) closeBtn.Add(closeIcon);
             else closeBtn.text = "X";
-            resStrip.Add(closeBtn);
+            header.Add(closeBtn);
 
             // 6 Navigation Tabs + Lane Focus Bar
             var tabsRow = new VisualElement();
@@ -552,17 +680,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             AddLaneBtn(laneGroup, Loc("pc.lane_mid", "MEIO", "MID"), SquadLaneId.Mid);
             AddLaneBtn(laneGroup, Loc("pc.lane_bot", "BAIXO", "BOT"), SquadLaneId.Bot);
 
-            if (!string.IsNullOrEmpty(_feedbackBanner))
-            {
-                var fb = new VisualElement();
-                fb.AddToClassList("pc-status-banner");
-                AddPngIcon(fb, _feedbackIsWarning ? IconWarning : IconCheck, 16f);
-                var fbLbl = new Label(_feedbackBanner);
-                fbLbl.AddToClassList(_feedbackIsWarning ? "pc-feedback-text--warn" : "pc-feedback-text");
-                fb.Add(fbLbl);
-                shell.Add(fb);
-            }
-
             _mainScroll = new ScrollView(ScrollViewMode.Vertical);
             _mainScroll.AddToClassList("pc-scroll");
             shell.Add(_mainScroll);
@@ -589,13 +706,32 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     break;
             }
 
-            if (savedScrollY > 0.1f)
+            if (_activeTab == ConquestCommandModalTab.BaseUpgrades
+                && _pendingFocusBranch != SquadStructureBranch.None
+                && _upgradeCardsByBranch.TryGetValue(_pendingFocusBranch, out var focusUpgradeCard))
+            {
+                var scrollRef = _mainScroll;
+                var cardRef = focusUpgradeCard;
+                _pendingFocusBranch = SquadStructureBranch.None;
+                scrollRef.schedule.Execute(() => { scrollRef.ScrollTo(cardRef); });
+            }
+            else if (_activeTab == ConquestCommandModalTab.TechTreeAndBases
+                && !string.IsNullOrEmpty(_pendingFocusBuildId)
+                && _quickBuildCardsById.TryGetValue(_pendingFocusBuildId, out var focusBuildCard))
+            {
+                var scrollRef = _mainScroll;
+                var cardRef = focusBuildCard;
+                _pendingFocusBuildId = "";
+                scrollRef.schedule.Execute(() => { scrollRef.ScrollTo(cardRef); });
+            }
+            else if (savedScrollY > 0.1f)
             {
                 var scrollRef = _mainScroll;
                 scrollRef.schedule.Execute(() => { scrollRef.scrollOffset = new Vector2(0f, savedScrollY); });
             }
 
             BuildGlobalQueueStrip(shell);
+            BuildFeedbackToast(shell);
         }
 
         // ── Roster Collectors (ANU & Arconde/Void completos) ─────────────────
@@ -704,10 +840,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private void BuildBaseUpgradesTab(VisualElement parent, SquadPlayerState p)
         {
-            var grid = new VisualElement();
-            grid.AddToClassList("pc-grid-2");
-            parent.Add(grid);
-
             bool isVoid = IsVoidPlayer;
             var branches = new (SquadStructureBranch br, string buildingId, string summary)[]
             {
@@ -779,8 +911,20 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             string lvShort = Loc("hud.level_fmt", "Nv.{0}", "Lv.{0}");
 
+            // Hero card for Citadel (full width) followed by balanced 4x2 grid for remaining 8 branches
+            var grid = new VisualElement();
+            grid.AddToClassList("pc-grid-2");
+
+            bool gridInserted = false;
             foreach (var item in branches)
             {
+                bool isCitadelHero = item.br == SquadStructureBranch.Citadel;
+                if (!isCitadelHero && !gridInserted)
+                {
+                    parent.Add(grid);
+                    gridInserted = true;
+                }
+
                 int lv = p.GetStructureLevel(item.br);
                 bool max = lv >= SquadStructureUpgradeRules.MaxLevel;
                 var upSpec = SquadStructureUpgradeRules.GetUpgradeSpec(p, item.br, _human);
@@ -793,10 +937,23 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
                 var card = new VisualElement();
                 card.AddToClassList("pc-card");
-                card.AddToClassList("pc-card--upgrade");
+                card.AddToClassList(isCitadelHero ? "pc-card--hero-full" : "pc-card--upgrade");
                 if (isVoid) card.AddToClassList("pc-card--troop-archon");
+                if (_pendingFocusBranch == item.br)
+                {
+                    var goldFocus = new Color(0.96f, 0.82f, 0.42f, 1f);
+                    card.style.borderTopColor = goldFocus;
+                    card.style.borderRightColor = goldFocus;
+                    card.style.borderBottomColor = goldFocus;
+                    card.style.borderLeftColor = goldFocus;
+                    card.style.borderTopWidth = 2f;
+                    card.style.borderRightWidth = 2f;
+                    card.style.borderBottomWidth = 2f;
+                    card.style.borderLeftWidth = 2f;
+                }
                 AddCardSlotFrame(card, isVoid);
-                grid.Add(card);
+                _upgradeCardsByBranch[item.br] = card;
+                (isCitadelHero ? parent : grid).Add(card);
 
                 var tw = new VisualElement();
                 tw.AddToClassList("pc-card-thumb-wrap");
@@ -874,7 +1031,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 string btnIcon = max ? IconStar : IconUpgrade;
                 string btnText = max
                     ? Loc("err.max_level", "NÍVEL MÁXIMO ATINGIDO", "MAX LEVEL REACHED").ToUpperInvariant()
-                    : LocFmt("pc.upgrade_btn_fmt", "EVOLUIR Nv.{0} -> Nv.{1}", "UPGRADE Lv.{0} to Lv.{1}", lv, lv + 1);
+                    : LocFmt("pc.upgrade_btn_fmt", "EVOLUIR Nv.{0} > Nv.{1}", "UPGRADE Lv.{0} > Lv.{1}", lv, lv + 1)
+                        .Replace(" -> ", " > ");
                 var btn = new Button(() =>
                 {
                     var res = _sim.TryUpgradeStructure(_human, branchLocal);
@@ -916,6 +1074,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     actions.Add(buildBtn);
                 }
             }
+            if (!gridInserted)
+                parent.Add(grid);
         }
 
         private static string FormatBranchStats(SquadStructureBranch br, int lv, SquadFaction faction = SquadFaction.Expedition)
@@ -1047,23 +1207,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             AddFilterBtn(filterRow, Loc("pc.filter_tactical", "TÁTICAS/AA", "TACTICAL/AA"), "TACTICAL");
             AddFilterBtn(filterRow, Loc("pc.filter_unlocked", "DESBLOQUEADAS", "UNLOCKED"), "UNLOCKED");
 
-            var searchWrap = new VisualElement();
-            searchWrap.AddToClassList("pc-search-wrap");
-            var searchLbl = new Label(Loc("pc.search_label", "BUSCAR:", "SEARCH:"));
-            searchLbl.AddToClassList("pc-search-label");
-            searchWrap.Add(searchLbl);
-            var searchField = new TextField { value = _classSearchQuery };
-            searchField.AddToClassList("pc-search-field");
-            searchField.RegisterCallback<FocusInEvent>(_ => _searchFocused = true);
-            searchField.RegisterCallback<FocusOutEvent>(_ => _searchFocused = false);
-            searchField.RegisterValueChangedCallback(evt =>
+            BuildSearchBar(toolbar, _classSearchQuery, fullList.Count, fullList.Count, val =>
             {
-                _classSearchQuery = evt.newValue ?? "";
+                _classSearchQuery = val;
                 if (_liveGridContainer != null)
                     PopulateGroundClassesGrid(_liveGridContainer, _sim.Player(_human), fullList);
             });
-            searchWrap.Add(searchField);
-            toolbar.Add(searchWrap);
 
             _liveGridContainer = new VisualElement();
             _liveGridContainer.AddToClassList("pc-grid-3");
@@ -1103,6 +1252,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 BuildTroopCard(grid, u, spawner, spawnerBranch, branchLv, p.WaveConfig.GroundLineup, isArchon: isVoid);
                 shown++;
             }
+
+            UpdateSearchBarMeta(shown, fullList.Count, _classSearchQuery);
 
             if (shown == 0)
             {
@@ -1475,7 +1626,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     queued, unitName), false);
             else
                 SetFeedback(FormatCommandResult(lastErr, _human), true);
-            RebuildUi();
+            RefreshLiveChromeOnly();
         }
 
         // ── ABA 4: TECH TREE TIER 1->5, BASES, PRESETS & ECONOMIA/MIN ────────
@@ -1606,8 +1757,19 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             {
                 var col = new VisualElement();
                 col.AddToClassList("pc-tech-col");
+                if (isVoid)
+                {
+                    var archonColBg = new Color(16f / 255f, 8f / 255f, 11f / 255f, 0.92f);
+                    var archonColBorder = new Color(214f / 255f, 72f / 255f, 112f / 255f, 0.36f);
+                    col.style.backgroundColor = archonColBg;
+                    col.style.borderTopColor = archonColBorder;
+                    col.style.borderRightColor = archonColBorder;
+                    col.style.borderBottomColor = archonColBorder;
+                    col.style.borderLeftColor = archonColBorder;
+                }
                 var ch = new Label(LocFmt("hud.tier_fmt", "TIER {0}", "TIER {0}", tier).ToUpperInvariant());
                 ch.AddToClassList("pc-tech-col-header");
+                if (isVoid) ch.style.color = new Color(1f, 0.68f, 0.78f, 1f);
                 col.Add(ch);
 
                 int countInTier = 0;
@@ -1625,18 +1787,55 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                             : "pc-tech-node--locked";
                         card.AddToClassList(stateClass);
 
+                        string stIcon = node.IsCompleted ? IconCheck : node.IsBuilding ? IconBuild : node.IsUnlocked ? IconUpgrade : IconWarning;
+                        string thumbPath = ResolveTechNodeThumbnailPath(node, stIcon);
+
+                        var row = new VisualElement();
+                        row.AddToClassList("pc-tech-node-row");
+                        var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
+                        thumb.AddToClassList("pc-tech-thumb");
+                        var thumbTex = !string.IsNullOrEmpty(thumbPath) ? Resources.Load<Texture2D>(thumbPath) : null;
+                        if (thumbTex != null) thumb.style.backgroundImage = new StyleBackground(thumbTex);
+                        row.Add(thumb);
+
+                        var rowBody = new VisualElement { pickingMode = PickingMode.Ignore };
+                        rowBody.style.flexGrow = 1f;
+                        rowBody.style.flexShrink = 1f;
+                        rowBody.style.minWidth = 0f;
+
                         var top = new VisualElement();
                         top.AddToClassList("pc-tech-node-top");
                         var nm = new Label(LocPt(node.NamePt));
                         nm.AddToClassList("pc-tech-node-name");
                         top.Add(nm);
-                        string stIcon = node.IsCompleted ? IconCheck : node.IsBuilding ? IconBuild : node.IsUnlocked ? IconUpgrade : IconWarning;
                         AddPngIcon(top, stIcon, 14f);
-                        card.Add(top);
+                        rowBody.Add(top);
 
                         var meta = new Label($"{LocPt(node.BranchNamePt)} | {LocFmt("hud.level_fmt", "Nv.{0}", "Lv.{0}", node.Level)}/{node.MaxLevel}");
                         meta.AddToClassList("pc-tech-node-meta");
-                        card.Add(meta);
+                        rowBody.Add(meta);
+                        row.Add(rowBody);
+                        card.Add(row);
+
+                        // Mini progress bar
+                        var progTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+                        progTrack.AddToClassList("pc-tech-progress-track");
+                        var progFill = new VisualElement { pickingMode = PickingMode.Ignore };
+                        progFill.AddToClassList("pc-tech-progress-fill");
+                        float prog01 = node.IsCompleted
+                            ? 1f
+                            : (node.MaxLevel > 0 ? Mathf.Clamp01((float)node.Level / node.MaxLevel) : 0f);
+                        if (node.IsBuilding && prog01 < 0.35f) prog01 = 0.35f;
+                        progFill.style.width = Length.Percent(prog01 * 100f);
+                        progFill.style.backgroundColor = node.IsCompleted
+                            ? new Color(0.32f, 0.72f, 0.48f, 1f)
+                            : node.IsBuilding
+                                ? new Color(0.94f, 0.81f, 0.53f, 1f)
+                                : isVoid
+                                    ? new Color(0.94f, 0.45f, 0.60f, 1f)
+                                    : new Color(0.35f, 0.86f, 0.97f, 1f);
+                        progTrack.Add(progFill);
+                        card.Add(progTrack);
 
                         string localizedSummary = !string.IsNullOrEmpty(node.SummaryPt) ? LocPt(node.SummaryPt) : "";
                         if (!string.IsNullOrEmpty(localizedSummary))
@@ -1672,7 +1871,11 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                                 "Unidades liberadas: {0}",
                                 "Unlocked units: {0}",
                                 node.UnlockedUnitCount);
+                        tip += "\n" + Loc("pc.tech_click_focus", "Clique para focar a estrutura.", "Click to focus structure.");
                         card.tooltip = tip;
+
+                        var capturedNode = node;
+                        card.RegisterCallback<ClickEvent>(_ => HandleTechNodeClick(capturedNode));
                         col.Add(card);
                     }
                 }
@@ -1683,6 +1886,34 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     col.Add(empty);
                 }
                 board.Add(col);
+
+                // Tier 1 -> 5 visual connector bar between adjacent tier columns
+                if (tier < 5)
+                {
+                    bool nextCompleted = false;
+                    bool nextBuilding = false;
+                    bool nextUnlocked = false;
+                    if (nodes != null)
+                    {
+                        for (int n = 0; n < nodes.Count; n++)
+                        {
+                            var cand = nodes[n];
+                            if (cand == null || cand.Tier != tier + 1) continue;
+                            if (cand.IsCompleted) nextCompleted = true;
+                            else if (cand.IsBuilding) nextBuilding = true;
+                            else if (cand.IsUnlocked) nextUnlocked = true;
+                        }
+                    }
+                    var connector = new VisualElement { pickingMode = PickingMode.Ignore };
+                    connector.AddToClassList("pc-tech-connector");
+                    connector.style.width = 10f;
+                    connector.style.flexShrink = 0f;
+                    if (nextCompleted) connector.AddToClassList("pc-tech-connector--completed");
+                    else if (nextBuilding) connector.AddToClassList("pc-tech-connector--building");
+                    else if (isVoid && nextUnlocked) connector.AddToClassList("pc-tech-connector--archon");
+                    else if (nextUnlocked) connector.AddToClassList("pc-tech-connector--unlocked");
+                    board.Add(connector);
+                }
             }
 
             var buildHead = new Label(Loc("pc.head_quick_build",
@@ -1704,16 +1935,50 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 var card = new VisualElement();
                 card.AddToClassList("pc-build-card");
                 if (isVoid) card.AddToClassList("pc-card--troop-archon");
+                if (!string.IsNullOrEmpty(_pendingFocusBuildId) && string.Equals(_pendingFocusBuildId, def.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    var goldFocus = new Color(0.96f, 0.82f, 0.42f, 1f);
+                    card.style.borderTopColor = goldFocus;
+                    card.style.borderRightColor = goldFocus;
+                    card.style.borderBottomColor = goldFocus;
+                    card.style.borderLeftColor = goldFocus;
+                    card.style.borderTopWidth = 2f;
+                    card.style.borderRightWidth = 2f;
+                    card.style.borderBottomWidth = 2f;
+                    card.style.borderLeftWidth = 2f;
+                }
                 AddCardSlotFrame(card, isVoid);
+                _quickBuildCardsById[def.Id] = card;
 
+                var topRow = new VisualElement();
+                topRow.AddToClassList("pc-row-top");
+                var tw = new VisualElement();
+                tw.AddToClassList("pc-build-thumb-wrap");
+                if (isVoid) tw.AddToClassList("pc-card-thumb-wrap--archon");
+                var thumbImg = new VisualElement();
+                thumbImg.AddToClassList("pc-build-thumb");
+                string modThumbPath = !string.IsNullOrEmpty(def.ThumbnailPath)
+                    ? def.ThumbnailPath
+                    : (!string.IsNullOrEmpty(def.IconKey) ? def.IconKey : SquadStructureUpgradeRules.ThumbnailFor(def.StructureBranch, _human));
+                var modTex = !string.IsNullOrEmpty(modThumbPath) ? Resources.Load<Texture2D>(modThumbPath) : null;
+                if (modTex == null)
+                    modTex = Resources.Load<Texture2D>(SquadStructureUpgradeRules.ThumbnailFor(def.StructureBranch, _human));
+                if (modTex != null) thumbImg.style.backgroundImage = new StyleBackground(modTex);
+                tw.Add(thumbImg);
+                topRow.Add(tw);
+
+                var textCol = new VisualElement();
+                textCol.AddToClassList("pc-card-body");
                 var nm = new Label(LocPt(def.NamePt));
                 nm.AddToClassList("pc-card-title");
                 if (isVoid) nm.AddToClassList("pc-card-title--archon");
-                card.Add(nm);
+                textCol.Add(nm);
 
                 var desc = new Label(LocPt(def.DescriptionPt));
                 desc.AddToClassList("pc-card-desc");
-                card.Add(desc);
+                textCol.Add(desc);
+                topRow.Add(textCol);
+                card.Add(topRow);
 
                 var costRow = new VisualElement();
                 costRow.AddToClassList("pc-cost-row");
@@ -1745,6 +2010,90 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 card.Add(bNow);
 
                 buildGrid.Add(card);
+            }
+        }
+
+        private string ResolveTechNodeThumbnailPath(SquadTechNodeInfo node, string fallbackIcon)
+        {
+            if (node == null) return fallbackIcon;
+            if (!string.IsNullOrEmpty(node.IconKey) && node.IconKey.StartsWith("Textures/", StringComparison.Ordinal))
+                return node.IconKey;
+            var bDef = SquadCatalog.Building(node.Id);
+            if (bDef != null)
+            {
+                if (!string.IsNullOrEmpty(bDef.ThumbnailPath)) return bDef.ThumbnailPath;
+                return SquadStructureUpgradeRules.ThumbnailFor(bDef.StructureBranch, _human);
+            }
+            if (!string.IsNullOrEmpty(node.Id))
+            {
+                if (node.Id.Contains("tower_cosmic"))
+                    return SquadStructureUpgradeRules.ThumbnailFor(SquadStructureBranch.Tower, _human);
+                if (node.Id.Contains("hangar_cosmic") || node.Id.Contains("apex_t5"))
+                    return SquadStructureUpgradeRules.ThumbnailFor(SquadStructureBranch.ShipHangar, _human);
+            }
+            var upDef = SquadCatalog.Upgrade(node.Id);
+            if (upDef != null && !string.IsNullOrEmpty(upDef.IconKey) && upDef.IconKey.StartsWith("Textures/", StringComparison.Ordinal))
+                return upDef.IconKey;
+            return fallbackIcon;
+        }
+
+        private void HandleTechNodeClick(SquadTechNodeInfo node)
+        {
+            if (node == null) return;
+            string nodeName = LocPt(node.NamePt);
+
+            var bDef = SquadCatalog.Building(node.Id);
+            if (bDef != null)
+            {
+                if (node.IsCompleted && bDef.StructureBranch != SquadStructureBranch.None)
+                {
+                    _pendingFocusBranch = bDef.StructureBranch;
+                    _activeTab = ConquestCommandModalTab.BaseUpgrades;
+                    _searchFocused = false;
+                    SetFeedback(LocFmt("pc.tech_focused_fmt", "Focado: {0}", "Focused: {0}", nodeName), false);
+                    RebuildUi();
+                    return;
+                }
+                if (_quickBuildCardsById.TryGetValue(bDef.Id, out var qbCard) && _mainScroll != null)
+                {
+                    var goldFocus = new Color(0.96f, 0.82f, 0.42f, 1f);
+                    qbCard.style.borderTopColor = goldFocus;
+                    qbCard.style.borderRightColor = goldFocus;
+                    qbCard.style.borderBottomColor = goldFocus;
+                    qbCard.style.borderLeftColor = goldFocus;
+                    qbCard.style.borderTopWidth = 2f;
+                    qbCard.style.borderRightWidth = 2f;
+                    qbCard.style.borderBottomWidth = 2f;
+                    qbCard.style.borderLeftWidth = 2f;
+                    var scrollRef = _mainScroll;
+                    scrollRef.schedule.Execute(() => { scrollRef.ScrollTo(qbCard); });
+                    SetFeedback(LocFmt("pc.tech_focused_fmt", "Focado: {0}", "Focused: {0}", nodeName), false);
+                    return;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(node.Id))
+            {
+                SquadStructureBranch targetBranch = SquadStructureBranch.None;
+                if (node.Id.Contains("tower_cosmic"))
+                    targetBranch = SquadStructureBranch.Tower;
+                else if (node.Id.Contains("hangar_cosmic") || node.Id.Contains("apex_t5"))
+                    targetBranch = SquadStructureBranch.ShipHangar;
+                else if (SquadCatalog.Upgrade(node.Id) != null)
+                {
+                    var upDef = SquadCatalog.Upgrade(node.Id);
+                    targetBranch = upDef.Effect == SquadUpgradeEffect.CasterPower
+                        ? SquadStructureBranch.Sanctum
+                        : (IsVoidPlayer ? SquadStructureBranch.GeneralAltar : SquadStructureBranch.Forge);
+                }
+                if (targetBranch != SquadStructureBranch.None)
+                {
+                    _pendingFocusBranch = targetBranch;
+                    _activeTab = ConquestCommandModalTab.BaseUpgrades;
+                    _searchFocused = false;
+                    SetFeedback(LocFmt("pc.tech_focused_fmt", "Focado: {0}", "Focused: {0}", nodeName), false);
+                    RebuildUi();
+                }
             }
         }
 
@@ -1839,6 +2188,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
                 var tw = new VisualElement();
                 tw.AddToClassList("pc-card-thumb-wrap");
+                tw.AddToClassList("pc-card-thumb-wrap--general");
                 tw.AddToClassList("pc-card-thumb-wrap--archon");
                 var img = new VisualElement();
                 img.AddToClassList("pc-card-thumb");
@@ -2053,23 +2403,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             AddCreepFilterBtn(filterRow, Loc("pc.creep_red", "VERMELHO (Nv.6-7)", "RED (Lv.6-7)"), "RED");
             AddCreepFilterBtn(filterRow, Loc("pc.creep_boss", "BOSS (Nv.8+)", "BOSS (Lv.8+)"), "BOSS");
 
-            var searchWrap = new VisualElement();
-            searchWrap.AddToClassList("pc-search-wrap");
-            var searchLbl = new Label(Loc("pc.search_label", "BUSCAR:", "SEARCH:"));
-            searchLbl.AddToClassList("pc-search-label");
-            searchWrap.Add(searchLbl);
-            var searchField = new TextField { value = _bestiarySearchQuery };
-            searchField.AddToClassList("pc-search-field");
-            searchField.RegisterCallback<FocusInEvent>(_ => _searchFocused = true);
-            searchField.RegisterCallback<FocusOutEvent>(_ => _searchFocused = false);
-            searchField.RegisterValueChangedCallback(evt =>
+            BuildSearchBar(toolbar, _bestiarySearchQuery, allCreeps.Count, allCreeps.Count, val =>
             {
-                _bestiarySearchQuery = evt.newValue ?? "";
+                _bestiarySearchQuery = val;
                 if (_liveGridContainer != null)
                     PopulateBestiaryGrid(_liveGridContainer, allCreeps);
             });
-            searchWrap.Add(searchField);
-            toolbar.Add(searchWrap);
 
             _liveGridContainer = new VisualElement();
             _liveGridContainer.AddToClassList("pc-grid-3");
@@ -2107,6 +2446,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     creepTierClass: cardCls, creepTierBadgeText: badgeTxt, creepTierBadgeClass: badgeCls);
                 shown++;
             }
+
+            UpdateSearchBarMeta(shown, allCreeps.Count, _bestiarySearchQuery);
 
             if (shown == 0)
             {
@@ -2183,71 +2524,160 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private void PopulateGlobalQueueChips(VisualElement container)
         {
-            float savedQueueScrollY = _liveQueueScroll != null ? _liveQueueScroll.scrollOffset.y : 0f;
-            container.Clear();
+            if (container == null || _sim == null) return;
             var items = SquadTechTreeAndCounterRules.BuildGlobalProductionQueue(_sim, _human);
             if (items == null || items.Count == 0)
             {
-                var empty = new Label(IsVoidPlayer
+                if (_queueChipMap.Count > 0)
+                {
+                    foreach (var kv in _queueChipMap)
+                        kv.Value?.Btn?.RemoveFromHierarchy();
+                    _queueChipMap.Clear();
+                }
+
+                string emptyText = IsVoidPlayer
                     ? Loc("pc.global_queue_empty_void",
                         "Nenhum item em produção nas estruturas Arconde.",
                         "No items in Archon production queues.")
                     : Loc("pc.global_queue_empty",
                         "Nenhum item em produção nas estruturas ANU.",
-                        "No items in ANU production queues."));
-                empty.AddToClassList("pc-global-queue-empty");
-                container.Add(empty);
+                        "No items in ANU production queues.");
+                if (_queueEmptyLabel == null)
+                {
+                    _queueEmptyLabel = new Label(emptyText);
+                    _queueEmptyLabel.AddToClassList("pc-global-queue-empty");
+                    container.Add(_queueEmptyLabel);
+                }
+                else
+                {
+                    if (_queueEmptyLabel.parent != container)
+                        container.Add(_queueEmptyLabel);
+                    if (!string.Equals(_queueEmptyLabel.text, emptyText, StringComparison.Ordinal))
+                        _queueEmptyLabel.text = emptyText;
+                }
                 return;
             }
 
+            if (_queueEmptyLabel != null)
+            {
+                _queueEmptyLabel.RemoveFromHierarchy();
+                _queueEmptyLabel = null;
+            }
+
+            _activeQueueKeys.Clear();
             for (int i = 0; i < items.Count; i++)
             {
                 var item = items[i];
-                int bid = item.BuildingId;
-                int qIdx = item.QueueIndex;
+                var key = (item.BuildingId, item.QueueIndex);
+                _activeQueueKeys.Add(key);
+
                 string itemDisplayName = LocPt(item.ItemNamePt);
                 string buildingDisplayName = LocPt(item.BuildingNamePt);
-                int pct = Mathf.RoundToInt(Mathf.Clamp01(item.Progress01) * 100f);
+                float clamped01 = Mathf.Clamp01(item.Progress01);
+                int pct = Mathf.RoundToInt(clamped01 * 100f);
+                string chipText = $"{itemDisplayName} ({pct}%)";
+                string chipTip = string.IsNullOrEmpty(buildingDisplayName)
+                    ? chipText
+                    : $"{buildingDisplayName} - {chipText}";
 
-                var chip = new Button(() =>
+                if (!_queueChipMap.TryGetValue(key, out var entry) || entry.Btn == null)
                 {
-                    var b = _sim.GetAlive(bid);
-                    if (b != null && b.IsBuilding && b.Faction == _human)
+                    int capturedBid = item.BuildingId;
+                    int capturedQIdx = item.QueueIndex;
+                    QueueChipEntry createdEntry = null;
+                    var chip = new Button(() =>
                     {
-                        _sim.CancelProduction(b, qIdx);
-                        SetFeedback(LocFmt("pc.queue_cancelled",
-                            "Cancelado: {0} (reembolso 100%).",
-                            "Cancelled: {0} (100% refund).",
-                            itemDisplayName), false);
-                        RebuildUi();
+                        var b = _sim != null ? _sim.GetAlive(capturedBid) : null;
+                        if (b != null && b.IsBuilding && b.Faction == _human
+                            && b.Production != null && capturedQIdx >= 0 && capturedQIdx < b.Production.Count)
+                        {
+                            string cancelledName = createdEntry != null && !string.IsNullOrEmpty(createdEntry.LastItemDisplayName)
+                                ? createdEntry.LastItemDisplayName
+                                : itemDisplayName;
+                            _sim.CancelProduction(b, capturedQIdx);
+                            SetFeedback(LocFmt("pc.queue_cancelled",
+                                "Cancelado: {0} (reembolso 100%).",
+                                "Cancelled: {0} (100% refund).",
+                                cancelledName), false);
+                            RefreshLiveChromeOnly();
+                        }
+                    });
+                    chip.AddToClassList("pc-queue-chip");
+                    chip.style.flexShrink = 0f;
+                    chip.style.marginBottom = 4f;
+                    chip.tooltip = chipTip;
+
+                    var lbl = new Label(chipText);
+                    lbl.AddToClassList("pc-queue-chip-text");
+                    lbl.pickingMode = PickingMode.Ignore;
+                    chip.Add(lbl);
+
+                    var bar = new VisualElement { pickingMode = PickingMode.Ignore };
+                    bar.AddToClassList("pc-queue-chip-bar");
+                    var fill = new VisualElement { pickingMode = PickingMode.Ignore };
+                    fill.AddToClassList("pc-queue-chip-fill");
+                    fill.style.width = Length.Percent(clamped01 * 100f);
+                    bar.Add(fill);
+                    chip.Add(bar);
+
+                    createdEntry = new QueueChipEntry
+                    {
+                        Btn = chip,
+                        TextLbl = lbl,
+                        FillBar = fill,
+                        BuildingId = capturedBid,
+                        QueueIndex = capturedQIdx,
+                        ItemId = item.ItemId,
+                        LastItemDisplayName = itemDisplayName,
+                        LastTooltip = chipTip,
+                        LastPct = pct
+                    };
+                    entry = createdEntry;
+                    _queueChipMap[key] = entry;
+                }
+                else
+                {
+                    bool nameChanged = !string.Equals(entry.LastItemDisplayName, itemDisplayName, StringComparison.Ordinal);
+                    bool itemChanged = !string.Equals(entry.ItemId, item.ItemId, StringComparison.Ordinal);
+                    if (entry.LastPct != pct || nameChanged || itemChanged)
+                    {
+                        entry.ItemId = item.ItemId;
+                        entry.LastItemDisplayName = itemDisplayName;
+                        entry.LastPct = pct;
+                        entry.TextLbl.text = chipText;
+                        entry.FillBar.style.width = Length.Percent(clamped01 * 100f);
                     }
-                });
-                chip.AddToClassList("pc-queue-chip");
-                chip.style.flexShrink = 0f;
-                chip.style.marginBottom = 4f;
-                chip.tooltip = string.IsNullOrEmpty(buildingDisplayName)
-                    ? $"{itemDisplayName} ({pct}%)"
-                    : $"{buildingDisplayName} - {itemDisplayName} ({pct}%)";
-                var lbl = new Label($"{itemDisplayName} ({pct}%)");
-                lbl.AddToClassList("pc-queue-chip-text");
-                lbl.pickingMode = PickingMode.Ignore;
-                chip.Add(lbl);
+                    if (!string.Equals(entry.LastTooltip, chipTip, StringComparison.Ordinal))
+                    {
+                        entry.LastTooltip = chipTip;
+                        entry.Btn.tooltip = chipTip;
+                    }
+                }
 
-                var bar = new VisualElement { pickingMode = PickingMode.Ignore };
-                bar.AddToClassList("pc-queue-chip-bar");
-                var fill = new VisualElement { pickingMode = PickingMode.Ignore };
-                fill.AddToClassList("pc-queue-chip-fill");
-                fill.style.width = Length.Percent(Mathf.Clamp01(item.Progress01) * 100f);
-                bar.Add(fill);
-                chip.Add(bar);
-
-                container.Add(chip);
+                if (entry.Btn.parent != container)
+                {
+                    int insertAt = Mathf.Min(i, container.childCount);
+                    container.Insert(insertAt, entry.Btn);
+                }
+                else if (container.IndexOf(entry.Btn) != i)
+                {
+                    int insertAt = Mathf.Min(i, container.childCount - 1);
+                    container.Insert(insertAt, entry.Btn);
+                }
             }
 
-            if (savedQueueScrollY > 0.1f && _liveQueueScroll != null)
+            _staleQueueKeys.Clear();
+            foreach (var kv in _queueChipMap)
             {
-                var scrollRef = _liveQueueScroll;
-                scrollRef.schedule.Execute(() => { scrollRef.scrollOffset = new Vector2(0f, savedQueueScrollY); });
+                if (!_activeQueueKeys.Contains(kv.Key))
+                    _staleQueueKeys.Add(kv.Key);
+            }
+            for (int i = 0; i < _staleQueueKeys.Count; i++)
+            {
+                var staleKey = _staleQueueKeys[i];
+                if (_queueChipMap.TryGetValue(staleKey, out var staleEntry))
+                    staleEntry?.Btn?.RemoveFromHierarchy();
+                _queueChipMap.Remove(staleKey);
             }
         }
 
@@ -2368,10 +2798,113 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         // ── Helpers Gerais ───────────────────────────────────────────────────
 
-        private void SetFeedback(string msg, bool isWarning)
+        private void SetFeedback(string msg, bool isWarning, bool isError = false)
         {
             _feedbackBanner = msg ?? "";
             _feedbackIsWarning = isWarning;
+            _feedbackIsError = isError;
+            _feedbackTimer = string.IsNullOrEmpty(_feedbackBanner) ? 0f : 4.0f;
+            UpdateFeedbackToastUi();
+        }
+
+        private void BuildFeedbackToast(VisualElement shell)
+        {
+            var toast = new VisualElement { pickingMode = PickingMode.Ignore };
+            toast.AddToClassList("pc-feedback-toast");
+            var icon = CosmicUi.CreateInlineImageIcon(_feedbackIsWarning || _feedbackIsError ? IconWarning : IconCheck, 16f, "pc_toast_icon");
+            if (icon != null)
+            {
+                icon.pickingMode = PickingMode.Ignore;
+                toast.Add(icon);
+            }
+            var lbl = new Label(_feedbackBanner ?? "") { pickingMode = PickingMode.Ignore };
+            lbl.AddToClassList("pc-feedback-text");
+            toast.Add(lbl);
+            shell.Add(toast);
+
+            _liveToast = toast;
+            _liveToastIcon = icon;
+            _liveToastLabel = lbl;
+            UpdateFeedbackToastUi();
+        }
+
+        private void UpdateFeedbackToastUi()
+        {
+            if (_liveToast == null) return;
+            bool visible = !string.IsNullOrEmpty(_feedbackBanner);
+            _liveToast.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!visible) return;
+
+            _liveToast.EnableInClassList("pc-feedback-toast--error", _feedbackIsError);
+            _liveToast.EnableInClassList("pc-feedback-toast--warn", !_feedbackIsError && _feedbackIsWarning);
+            _liveToast.EnableInClassList("pc-feedback-toast--success", !_feedbackIsError && !_feedbackIsWarning);
+            _liveToast.EnableInClassList("pc-feedback-toast--archon", _currentUseArchonTheme && !_feedbackIsError && !_feedbackIsWarning);
+
+            if (_liveToastIcon != null)
+            {
+                string iconPath = _feedbackIsWarning || _feedbackIsError ? IconWarning : IconCheck;
+                var tex = Resources.Load<Texture2D>(iconPath);
+                if (tex != null) _liveToastIcon.style.backgroundImage = new StyleBackground(tex);
+            }
+            if (_liveToastLabel != null)
+            {
+                _liveToastLabel.text = _feedbackBanner;
+                _liveToastLabel.EnableInClassList("pc-feedback-text--warn", _feedbackIsWarning || _feedbackIsError);
+            }
+        }
+
+        private void BuildSearchBar(VisualElement toolbar, string initialQuery, int shownCount, int totalCount, Action<string> onChanged)
+        {
+            var searchWrap = new VisualElement();
+            searchWrap.AddToClassList("pc-search-wrap");
+
+            var searchIcon = CosmicUi.CreateInlineImageIcon(IconSearch, 15f, "pc_search_icon");
+            if (searchIcon != null)
+            {
+                searchIcon.AddToClassList("pc-search-icon");
+                searchIcon.pickingMode = PickingMode.Ignore;
+                searchWrap.Add(searchIcon);
+            }
+
+            var searchField = new TextField { value = initialQuery ?? "" };
+            searchField.AddToClassList("pc-search-field");
+            searchField.textEdition.placeholder = Loc("hud.search_placeholder", "Buscar...", "Search...");
+            searchField.RegisterCallback<FocusInEvent>(_ => _searchFocused = true);
+            searchField.RegisterCallback<FocusOutEvent>(_ => _searchFocused = false);
+            searchField.RegisterValueChangedCallback(evt =>
+            {
+                onChanged?.Invoke(evt.newValue ?? "");
+            });
+            searchWrap.Add(searchField);
+
+            var clearBtn = new Button(() =>
+            {
+                searchField.value = "";
+            });
+            clearBtn.AddToClassList("pc-search-clear");
+            clearBtn.tooltip = Loc("cmd.clear", "Limpar", "Clear");
+            var clearIcon = CosmicUi.CreateInlineImageIcon(IconCloseX, 12f, "pc_search_clear_icon");
+            if (clearIcon != null) clearBtn.Add(clearIcon);
+            else clearBtn.text = "X";
+            searchWrap.Add(clearBtn);
+
+            var countLbl = new Label(LocFmt("hud.search_count_fmt", "{0} / {1}", "{0} / {1}", shownCount, totalCount));
+            countLbl.AddToClassList("pc-search-count");
+            searchWrap.Add(countLbl);
+
+            _liveSearchCountLbl = countLbl;
+            _liveSearchClearBtn = clearBtn;
+            UpdateSearchBarMeta(shownCount, totalCount, initialQuery);
+
+            toolbar.Add(searchWrap);
+        }
+
+        private void UpdateSearchBarMeta(int shownCount, int totalCount, string query)
+        {
+            if (_liveSearchCountLbl != null)
+                _liveSearchCountLbl.text = LocFmt("hud.search_count_fmt", "{0} / {1}", "{0} / {1}", shownCount, totalCount);
+            if (_liveSearchClearBtn != null)
+                _liveSearchClearBtn.style.display = string.IsNullOrEmpty(query) ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
         private SquadEntity FindPlayerBuilding(SquadStructureBranch branch, string unitId = null)
