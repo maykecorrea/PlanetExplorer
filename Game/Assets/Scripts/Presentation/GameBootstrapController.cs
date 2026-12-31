@@ -179,14 +179,32 @@ namespace PlanetDiscover.Presentation
         private int _lootCollectedFrame = -1;
         private HeroMountRigController _heroMountRig;
         private GameObject _heroMountRigHost;
+        private string _pendingTestMountId;
+        private bool _pendingTestMountFlight;
+
+        private GameObject ResolveActiveMountHostObject()
+        {
+            if (_surfaceRenderer == null) return null;
+            if (_surfaceRenderer.LiveHeroObject != null)
+                return _surfaceRenderer.LiveHeroObject;
+            if (Session != null
+                && Session.IsWhiteboxSandboxArena
+                && Session.CurrentMode == GameModeState.FreeRoamArenaCombat
+                && !string.IsNullOrEmpty(Session.ArenaLeaderUnitId))
+            {
+                return _surfaceRenderer.GetArenaCombatantObject(Session.ArenaLeaderUnitId);
+            }
+            return null;
+        }
 
         private bool IsSurfaceMountAllowedNow()
         {
             if (Session == null) return false;
             if (ShouldSuppressPlanetaryWorldAndHud()) return false;
-            if (Session.CurrentMode != GameModeState.FarmAndExplore) return false;
+            if (Session.CurrentMode != GameModeState.FarmAndExplore && !Session.IsWhiteboxSandboxArena) return false;
             if (Session.IsInsideMotherShip) return false;
-            if (Session.IsInChapter01KharDun && Session.Chapter01 != null
+            if (!Session.IsWhiteboxSandboxArena
+                && Session.IsInChapter01KharDun && Session.Chapter01 != null
                 && Session.Chapter01.CurrentMap == Chapter01MapId.Map2_KharDunCavern)
                 return false;
             if (PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.IsActive) return false;
@@ -201,7 +219,7 @@ namespace PlanetDiscover.Presentation
 
         private void SyncHeroMountRig(bool allowMount)
         {
-            GameObject heroGo = _surfaceRenderer != null ? _surfaceRenderer.LiveHeroObject : null;
+            GameObject heroGo = ResolveActiveMountHostObject();
             if (!allowMount || Session == null || heroGo == null)
             {
                 if (_heroMountRig != null)
@@ -913,6 +931,8 @@ namespace PlanetDiscover.Presentation
             _pendingSpaceFlightLaunchVideo = false;
             _spaceFlightLaunchVideoInProgress = false;
             _openStarMapAfterSpaceFlightVideo = false;
+            _pendingTestMountId = null;
+            _pendingTestMountFlight = false;
             PendingCrossScenePlanetResume = false;
             PendingCrossSceneSpaceFlightLaunch = false;
             PendingCrossSceneOrbitalCombatLaunch = false;
@@ -947,6 +967,7 @@ namespace PlanetDiscover.Presentation
                 if (activePanel == ExclusivePanelId.LanguageSelection ||
                     activePanel == ExclusivePanelId.Login ||
                     activePanel == ExclusivePanelId.MainMenu ||
+                    activePanel == ExclusivePanelId.MountShowcase ||
                     activePanel == ExclusivePanelId.HeroCreation ||
                     activePanel == ExclusivePanelId.PrologueIntro ||
                     (activePanel == ExclusivePanelId.Settings &&
@@ -1036,6 +1057,7 @@ namespace PlanetDiscover.Presentation
             _conquestHud?.SetVisible(showConquestHudNow);
 
             SyncHeroMountRig(IsSurfaceMountAllowedNow());
+            TryApplyPendingTestMount();
             HandleKeyboardShortcuts();
             HandleHeroMovement(Time.deltaTime);
             TickTerraNovaCheckpointProximityAutoSave();
@@ -1153,6 +1175,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (ExclusiveUI?.ThemeManager != null &&
                     (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
+                     ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MountShowcase ||
                      ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation))
                 {
                     targetTrack = GameBgmTrack.MainMenu;
@@ -1779,7 +1802,8 @@ namespace PlanetDiscover.Presentation
         {
             if (Session.CurrentMode != GameModeState.FarmAndExplore || (Session.IsInChapter01KharDun && Session.Chapter01.HasActiveDialogue))
             {
-                SyncHeroMountRig(false);
+                if (!Session.IsWhiteboxSandboxArena)
+                    SyncHeroMountRig(false);
                 _heroMoveVelocity = Vector3.zero;
                 _lastActualWorldVelocity = Vector3.zero;
                 ClearSurfaceClickMove();
@@ -3448,6 +3472,57 @@ namespace PlanetDiscover.Presentation
                 ExclusiveUI.MapLoading.TransitionToMap(Session, "arena_whitebox_combat", enterArena);
             else
                 enterArena();
+        }
+
+        public void EnterMountTestArena(string mountId, bool startInFlight)
+        {
+            if (Session == null) return;
+            Session.EnsureStarterMountsOwned();
+            string targetId = string.IsNullOrWhiteSpace(mountId)
+                ? (Session.Inventory != null ? Session.Inventory.EquippedMountId : null)
+                : mountId.Trim();
+            if (!string.IsNullOrWhiteSpace(targetId))
+                Session.EquipMount(targetId);
+
+            _pendingTestMountId = Session.EquippedMountId;
+            _pendingTestMountFlight = startInFlight;
+            EnterWhiteboxCombatTestArena();
+            if (ExclusiveUI?.MapLoading == null)
+                TryApplyPendingTestMount();
+        }
+
+        private void TryApplyPendingTestMount()
+        {
+            if (string.IsNullOrEmpty(_pendingTestMountId) || Session == null) return;
+            if (!Session.IsWhiteboxSandboxArena) return;
+            if (!IsSurfaceMountAllowedNow()) return;
+
+            GameObject hostGo = ResolveActiveMountHostObject();
+            if (hostGo == null) return;
+            if (_heroMountRig == null || _heroMountRigHost != hostGo)
+                SyncHeroMountRig(true);
+            if (_heroMountRig == null) return;
+
+            string mountId = _pendingTestMountId;
+            bool startInFlight = _pendingTestMountFlight;
+            _pendingTestMountId = null;
+            _pendingTestMountFlight = false;
+
+            Session.EnsureStarterMountsOwned();
+            if (!string.IsNullOrWhiteSpace(mountId))
+                Session.EquipMount(mountId);
+
+            string activeSceneName = SceneManager.GetActiveScene().name;
+            string mountScene = !string.IsNullOrWhiteSpace(activeSceneName) && MountCatalog.IsMountAllowedInScene(activeSceneName)
+                ? activeSceneName
+                : "PlanetDiscover";
+
+            if (Session.SetMounted(true, mountScene))
+            {
+                bool isFlight = Session.ActiveMountMode == MountTravelMode.Flight;
+                if (startInFlight != isFlight)
+                    Session.ToggleMountTravelMode();
+            }
         }
 
         /// <summary>

@@ -30,6 +30,8 @@ namespace PlanetDiscover.Presentation.UI
         public SettingsModalPanel SettingsModal { get; private set; }
         public CheckpointBannerUI CheckpointBanner { get; private set; }
         public Hero3DInspectionStage HeroStage3D { get; private set; }
+        public MountShowcase3DStage MountStage3D { get; private set; }
+        public MountShowcasePanel MountShowcase { get; private set; }
         public CombatFloatingFeedbackController Feedback { get; private set; }
         public VoiceLineService VoiceService { get; private set; }
         public RealTimeTacticalCombatEngine FFXIEngine { get; private set; }
@@ -58,6 +60,12 @@ namespace PlanetDiscover.Presentation.UI
 
             HeroStage3D = gameObject.AddComponent<Hero3DInspectionStage>();
             HeroStage3D.EnsureBuilt();
+
+            MountStage3D = gameObject.AddComponent<MountShowcase3DStage>();
+            MountStage3D.Initialize();
+
+            MountShowcase = gameObject.AddComponent<MountShowcasePanel>();
+            MountShowcase.Initialize(ThemeManager, MountStage3D, _bootstrap?.Session);
 
             CosmicPlatform3D = gameObject.AddComponent<CosmicWorld3DPlatformController>();
             CosmicPlatform3D.Initialize(null, Feedback);
@@ -547,6 +555,7 @@ namespace PlanetDiscover.Presentation.UI
             LoginAndMenu.OnAccountAuthenticated += (account, userRepo) =>
             {
                 _bootstrap?.OnUserAccountAuthenticated(account, userRepo);
+                MountShowcase?.SetSession(_bootstrap?.Session);
             };
             LoginAndMenu.OnLoginConfirmed += (playerId, displayName, onlineMode) =>
             {
@@ -555,6 +564,7 @@ namespace PlanetDiscover.Presentation.UI
                     _bootstrap.Session.ActiveAccountId = playerId;
                     PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(playerId);
                     LoginAndMenu.RefreshContinueButtonAvailability(_bootstrap.Session.HasAnySavedGame());
+                    MountShowcase?.SetSession(_bootstrap.Session);
                 }
             };
             LoginAndMenu.OnLogoutRequested += () =>
@@ -564,6 +574,7 @@ namespace PlanetDiscover.Presentation.UI
                     _bootstrap.Session.ResetCampaignIdentityForNewGame();
                     _bootstrap.Session.ActiveAccountId = PlanetDiscover.Presentation.Input.InputBindingMap.DefaultAccountId;
                 }
+                MountShowcase?.SetSession(_bootstrap?.Session);
                 KharDunSceneRuntimeController.SharedPhase1Session = null;
             };
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
@@ -580,6 +591,20 @@ namespace PlanetDiscover.Presentation.UI
                 else
                     _bootstrap?.OpenSettingsFromMenu();
             };
+            LoginAndMenu.OnOpenMountShowcaseClicked += () =>
+            {
+                MountShowcase?.SetSession(_bootstrap?.Session);
+                MountShowcase?.OpenShowcase(_bootstrap?.Session?.Inventory?.EquippedMountId);
+            };
+            if (MountShowcase != null)
+            {
+                MountShowcase.OnCloseRequested += () => ThemeManager?.OpenExclusive(ExclusivePanelId.MainMenu);
+                MountShowcase.OnTestInFieldRequested += (mountId, flight) =>
+                {
+                    ThemeManager?.CloseAll();
+                    _bootstrap?.EnterMountTestArena(mountId, flight);
+                };
+            }
             LoginAndMenu.OnEnterWhiteboxTestArenaClicked += () =>
             {
                 ThemeManager.CloseAll();
@@ -613,6 +638,9 @@ namespace PlanetDiscover.Presentation.UI
                || id == ExclusivePanelId.SplitCharacterModal
                || id == ExclusivePanelId.HeroCreation;
 
+        public static bool PanelUsesMountShowcaseStage(ExclusivePanelId id)
+            => id == ExclusivePanelId.MountShowcase;
+
         private void Update()
         {
             if (FFXIEngine != null && (ThemeManager.ActivePanel == ExclusivePanelId.FFXICombatHUD || ThemeManager.ActivePanel == ExclusivePanelId.CombatAdmin))
@@ -629,12 +657,16 @@ namespace PlanetDiscover.Presentation.UI
             bool showHeroStage = PanelUsesHeroStage(ThemeManager.ActivePanel);
             HeroStage3D?.SetStageVisible(showHeroStage);
 
+            bool showMountStage = PanelUsesMountShowcaseStage(ThemeManager.ActivePanel);
+            MountStage3D?.SetStageVisible(showMountStage);
+
             if (_quickDockWrapper != null && ThemeManager != null)
             {
                 bool hideDock = !DevModeController.IsDevModeEnabled ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.LanguageSelection ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.Login ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
+                                ThemeManager.ActivePanel == ExclusivePanelId.MountShowcase ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.Settings ||

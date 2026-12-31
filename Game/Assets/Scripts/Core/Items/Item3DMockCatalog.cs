@@ -144,7 +144,7 @@ namespace PlanetDiscover.Core.Items
                 return Item3DMockShape.ArmorLegs;
             if (id.StartsWith("bot_", StringComparison.Ordinal))
                 return Item3DMockShape.ArmorBoots;
-            if (id.StartsWith("ane_", StringComparison.Ordinal) || id.StartsWith("ring_", StringComparison.Ordinal))
+            if (id.StartsWith("anl_", StringComparison.Ordinal) || id.StartsWith("ane_", StringComparison.Ordinal) || id.StartsWith("ring_", StringComparison.Ordinal))
                 return Item3DMockShape.JewelryRing;
             if (id.StartsWith("col_", StringComparison.Ordinal) || id.StartsWith("neck_", StringComparison.Ordinal))
                 return Item3DMockShape.JewelryNecklace;

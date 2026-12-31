@@ -1,0 +1,1241 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Mounts;
+using PlanetDiscover.Presentation.Mounts;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Isolated offscreen 3D studio stage for the Main Menu Mount Showcase screen:
+    /// - Transparent 1600x900 ARGB32 RenderTexture with MSAA 4->2->1 fallback for compositing over pure obsidian UI.
+    /// - Matte obsidian cylindrical pedestal with thin champagne-gold rim ring beneath the mount.
+    /// - Shadowless 4-point stage lighting (warm Key, cool-neutral Rim tinted softly by PrimaryColor,
+    ///   subtle Fill, and bottom Bounce light driven alongside MountVfxController).
+    /// - Uniform bounding-box fitting so compact speeders and huge dragons frame cleanly in GroundHover and Flight.
+    /// - Smooth 0.55s vertical float transition with camera auto-frame adjustment and orbit/zoom/auto-spin controls.
+    /// </summary>
+    public sealed class MountShowcase3DStage : MonoBehaviour
+    {
+        private static readonly Vector3 StageOrigin = new Vector3(1720f, -640f, 1720f);
+        public const int StageTextureWidth = 1600;
+        public const int StageTextureHeight = 900;
+
+        private const float CameraFov = 34f;
+        private const float CameraNear = 0.1f;
+        private const float CameraFar = 45f;
+        private const float MinCamDistance = 3.20f;
+        private const float MaxCamDistance = 12.20f;
+        private const float DefaultCamDistance = 7.20f;
+        private const float DefaultYawDegrees = -34f;
+        private const float DefaultPitchDegrees = 13f;
+        private const float MinPitchDegrees = -18f;
+        private const float MaxPitchDegrees = 60f;
+        private const float AutoSpinDegPerSec = 13.0f;
+        private const float ManualPauseSeconds = 3.2f;
+
+        private const float MaxMountExtentMeters = 4.40f;
+        private const float GroundHoverY = 0.15f;
+        private const float FlightHoverY = 0.95f;
+        private const float FlightTransitionSeconds = 0.55f;
+
+        private const float PedestalBottomY = -0.18f;
+        private const float PedestalTopRadius = 2.02f;
+        private const float PedestalSkirtRadius = 2.18f;
+        private const float PedestalRimMajorRadius = 1.97f;
+        private const float PedestalRimMinorRadius = 0.017f;
+        private const float PedestalAccentMajorRadius = 1.54f;
+        private const float PedestalAccentMinorRadius = 0.009f;
+
+        private const float KeyLightIntensity = 2.15f;
+        private const float RimLightIntensity = 1.55f;
+        private const float FillLightIntensity = 0.85f;
+        private const float BounceLightBaseIntensity = 0.85f;
+        private const float BounceLightRange = 6.50f;
+        private const float StudioReflectionIntensity = 0.72f;
+
+        private static readonly HashSet<string> MissingModelWarnings =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private GameObject _stageRoot;
+        private Camera _stageCam;
+        private Transform _mountRoot;
+        private GameObject _modelInstance;
+        private MountVfxController _vfxController;
+        private RenderTexture _renderTex;
+
+        private Light _keyLight;
+        private Light _rimLight;
+        private Light _fillLight;
+        private Light _pedestalGlowLight;
+        private Material _innerAccentMat;
+
+        private readonly List<Light> _suppressedSceneLights = new List<Light>(8);
+        private readonly List<Material> _stageMaterials = new List<Material>(6);
+        private readonly List<Mesh> _stageMeshes = new List<Mesh>(6);
+
+        private bool _stageLightsActive;
+        private bool _savedFogEnabled;
+        private AmbientMode _savedAmbientMode;
+        private Color _savedAmbientSky;
+        private Color _savedAmbientEquator;
+        private Color _savedAmbientGround;
+        private float _savedAmbientIntensity;
+        private Material _savedSkybox;
+        private DefaultReflectionMode _savedReflMode;
+        private Texture _savedReflTex;
+        private float _savedReflIntensity;
+        private bool _stageVisible;
+
+        private string _currentMountId = string.Empty;
+        private MountDefinition _activeDef;
+        private MountVfxProfile _activeProfile;
+        private Color _activePrimaryColor = new Color(0.83f, 0.69f, 0.22f, 1f);
+
+        private Animation _legacyAnim;
+        private string _legacyIdleClip = string.Empty;
+        private string _legacyMoveClip = string.Empty;
+        private string _legacyFlyClip = string.Empty;
+        private string _activeLegacyClipName = string.Empty;
+
+        private float _fittedBoundsHeight = 1.85f;
+        private float _fittedBoundsRadius = 1.55f;
+        private float _groundBaseCamDistance = DefaultCamDistance;
+        private float _flightExtraCamDistance = 0.85f;
+
+        private bool _flightMode;
+        private float _flightBlend;
+        private float _previewSpeedNorm;
+        private bool _autoSpinEnabled = true;
+        private float _manualPauseTimer;
+
+        private float _yawDegrees = DefaultYawDegrees;
+        private float _targetYawDegrees = DefaultYawDegrees;
+        private float _pitchDegrees = DefaultPitchDegrees;
+        private float _targetPitchDegrees = DefaultPitchDegrees;
+        private float _camDistance = DefaultCamDistance;
+        private float _targetCamDistance = DefaultCamDistance;
+
+        public Texture OutputTexture => _renderTex;
+        public bool IsAutoSpinning => _autoSpinEnabled;
+        public bool IsFlightPreview => _flightMode;
+        public float PreviewSpeedNormalized => _previewSpeedNorm;
+        public string CurrentMountId => _currentMountId;
+
+        public void Initialize()
+        {
+            EnsureRenderTexture();
+            if (_stageRoot != null)
+            {
+                return;
+            }
+
+            BuildStudioRig();
+        }
+
+        public void SetStageVisible(bool visible)
+        {
+            _stageVisible = visible;
+            if (visible)
+            {
+                Initialize();
+            }
+
+            if (_stageRoot != null)
+            {
+                _stageRoot.SetActive(visible);
+            }
+
+            if (_stageCam != null)
+            {
+                _stageCam.enabled = visible;
+            }
+
+            if (visible)
+            {
+                ApplyMountTransform(Application.isPlaying ? Time.unscaledTime : 0f);
+                ApplyCameraTransform();
+                PushVfxState(0f);
+                RenderSingleFrame();
+            }
+        }
+
+        public void SelectMount(string mountId, bool flightMode, float previewSpeedNorm)
+        {
+            Initialize();
+
+            MountDefinition def = MountCatalog.GetOrDefault(mountId);
+            MountVfxProfile profile = MountVfxProfileCatalog.GetForMount(def.Id);
+            bool mountChanged = !string.Equals(_currentMountId, def.Id, StringComparison.OrdinalIgnoreCase);
+
+            _activeDef = def;
+            _activeProfile = profile;
+            _flightMode = flightMode;
+            _previewSpeedNorm = Mathf.Clamp01(previewSpeedNorm);
+            _activePrimaryColor = new Color(profile.PrimaryColor.R, profile.PrimaryColor.G, profile.PrimaryColor.B, 1f);
+
+            if (mountChanged)
+            {
+                _currentMountId = def.Id;
+                _flightBlend = flightMode ? 1f : 0f;
+                LoadMountModel(def, profile);
+                RecomputeAutoFrameDistances();
+                _targetCamDistance = _groundBaseCamDistance;
+                _camDistance = _targetCamDistance;
+            }
+            else if (!Application.isPlaying)
+            {
+                _flightBlend = flightMode ? 1f : 0f;
+            }
+
+            UpdateStageAccentVisuals();
+            UpdateLegacyAnimation();
+            ApplyMountTransform(Application.isPlaying ? Time.unscaledTime : 0f);
+            ApplyCameraTransform();
+            PushVfxState(0f);
+
+            if (_stageVisible)
+            {
+                RenderSingleFrame();
+            }
+        }
+
+        public void SetTravelMode(bool flightMode)
+        {
+            Initialize();
+            _flightMode = flightMode;
+
+            if (!Application.isPlaying)
+            {
+                _flightBlend = flightMode ? 1f : 0f;
+                ApplyMountTransform(0f);
+                ApplyCameraTransform();
+            }
+
+            UpdateLegacyAnimation();
+            PushVfxState(0f);
+
+            if (!Application.isPlaying && _stageVisible)
+            {
+                RenderSingleFrame();
+            }
+        }
+
+        public void SetPreviewSpeed(float speed01)
+        {
+            Initialize();
+            _previewSpeedNorm = Mathf.Clamp01(speed01);
+            UpdateLegacyAnimation();
+            PushVfxState(0f);
+
+            if (!Application.isPlaying && _stageVisible)
+            {
+                RenderSingleFrame();
+            }
+        }
+
+        public void ToggleAutoSpin()
+        {
+            _autoSpinEnabled = !_autoSpinEnabled;
+            _manualPauseTimer = 0f;
+        }
+
+        public void AddOrbitDelta(float dx, float dy)
+        {
+            _targetYawDegrees += dx * 0.44f;
+            _yawDegrees = _targetYawDegrees;
+            _targetPitchDegrees = Mathf.Clamp(_targetPitchDegrees - dy * 0.30f, MinPitchDegrees, MaxPitchDegrees);
+            _pitchDegrees = _targetPitchDegrees;
+            _manualPauseTimer = ManualPauseSeconds;
+
+            ApplyMountTransform(Application.isPlaying ? Time.unscaledTime : 0f);
+            ApplyCameraTransform();
+
+            if (!Application.isPlaying && _stageVisible)
+            {
+                RenderSingleFrame();
+            }
+        }
+
+        public void AddZoomDelta(float scrollDeltaY)
+        {
+            if (Mathf.Approximately(scrollDeltaY, 0f))
+            {
+                return;
+            }
+
+            float clampedDelta = Mathf.Clamp(scrollDeltaY, -6f, 6f);
+            _targetCamDistance = Mathf.Clamp(_targetCamDistance + clampedDelta * 0.24f, MinCamDistance, MaxCamDistance);
+
+            if (!Application.isPlaying)
+            {
+                _camDistance = _targetCamDistance;
+                ApplyCameraTransform();
+                if (_stageVisible)
+                {
+                    RenderSingleFrame();
+                }
+            }
+        }
+
+        public void ResetCamera()
+        {
+            _targetYawDegrees = DefaultYawDegrees;
+            _targetPitchDegrees = DefaultPitchDegrees;
+            _targetCamDistance = _groundBaseCamDistance;
+            _autoSpinEnabled = true;
+            _manualPauseTimer = 0f;
+
+            if (!Application.isPlaying)
+            {
+                _yawDegrees = _targetYawDegrees;
+                _pitchDegrees = _targetPitchDegrees;
+                _camDistance = _targetCamDistance;
+                ApplyMountTransform(0f);
+                ApplyCameraTransform();
+                if (_stageVisible)
+                {
+                    RenderSingleFrame();
+                }
+            }
+        }
+
+        public void RenderSingleFrame()
+        {
+            if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                return;
+            }
+
+            bool wasEnabled = _stageCam.enabled;
+            bool ownedLights = BeginStageLights();
+            _stageCam.enabled = true;
+            try
+            {
+                _stageCam.Render();
+            }
+            finally
+            {
+                _stageCam.enabled = wasEnabled;
+                if (ownedLights)
+                {
+                    EndStageLights();
+                }
+            }
+        }
+
+        private void Update()
+        {
+            if (!_stageVisible || _stageRoot == null)
+            {
+                return;
+            }
+
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+
+            if (_manualPauseTimer > 0f)
+            {
+                _manualPauseTimer = Mathf.Max(0f, _manualPauseTimer - dt);
+            }
+            else if (_autoSpinEnabled)
+            {
+                _targetYawDegrees += AutoSpinDegPerSec * dt;
+            }
+
+            float lerpRate = Mathf.Clamp01(dt * 8.5f);
+            _yawDegrees = Mathf.Lerp(_yawDegrees, _targetYawDegrees, lerpRate);
+            _pitchDegrees = Mathf.Lerp(_pitchDegrees, _targetPitchDegrees, lerpRate);
+            _camDistance = Mathf.Lerp(_camDistance, _targetCamDistance, lerpRate);
+
+            float targetFlight = _flightMode ? 1f : 0f;
+            float flightStep = FlightTransitionSeconds > 0.01f ? dt / FlightTransitionSeconds : 1f;
+            _flightBlend = Mathf.MoveTowards(_flightBlend, targetFlight, flightStep);
+
+            ApplyMountTransform(Time.unscaledTime);
+            ApplyCameraTransform();
+            PushVfxState(dt);
+        }
+
+        private void PushVfxState(float dt)
+        {
+            if (_vfxController == null)
+            {
+                return;
+            }
+
+            bool windSimulated = _previewSpeedNorm > 0.08f;
+            MountTravelMode mode = _flightMode ? MountTravelMode.Flight : MountTravelMode.GroundHover;
+            _vfxController.SetShowcaseWindSimulated(windSimulated);
+            _vfxController.SetState(true, mode, _flightBlend, _previewSpeedNorm, dt);
+        }
+
+        private void ApplyMountTransform(float unscaledTime)
+        {
+            if (_mountRoot == null)
+            {
+                return;
+            }
+
+            float eased = Mathf.SmoothStep(0f, 1f, _flightBlend);
+            float baseY = Mathf.Lerp(GroundHoverY, FlightHoverY, eased);
+            float idleBreath = _previewSpeedNorm <= 0.08f ? Mathf.Sin(unscaledTime * 1.4f) * 0.02f : 0f;
+
+            _mountRoot.localPosition = new Vector3(0f, baseY + idleBreath, 0f);
+            _mountRoot.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
+        }
+
+        private void ApplyCameraTransform()
+        {
+            if (_stageCam == null || _stageRoot == null)
+            {
+                return;
+            }
+
+            float eased = Mathf.SmoothStep(0f, 1f, _flightBlend);
+            float effectiveDist = Mathf.Clamp(_camDistance + eased * _flightExtraCamDistance, MinCamDistance, MaxCamDistance);
+            float groundLookY = Mathf.Max(0.70f, (PedestalBottomY + GroundHoverY + _fittedBoundsHeight) * 0.50f);
+            float flightLookY = Mathf.Max(1.05f, (PedestalBottomY + FlightHoverY + _fittedBoundsHeight) * 0.50f);
+            float lookY = Mathf.Lerp(groundLookY, flightLookY, eased);
+
+            float pitchRad = _pitchDegrees * Mathf.Deg2Rad;
+            float camY = lookY + Mathf.Sin(pitchRad) * effectiveDist;
+            float camZ = Mathf.Cos(pitchRad) * effectiveDist;
+
+            _stageCam.transform.localPosition = new Vector3(0f, camY, camZ);
+            _stageCam.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, lookY, 0f), Vector3.up);
+        }
+
+        private void RecomputeAutoFrameDistances()
+        {
+            float halfFovRad = CameraFov * 0.5f * Mathf.Deg2Rad;
+            float tanHalfVFov = Mathf.Tan(halfFovRad);
+            float aspect = StageTextureWidth / (float)StageTextureHeight;
+            float tanHalfHFov = tanHalfVFov * aspect;
+
+            float groundSpan = (GroundHoverY + _fittedBoundsHeight) - PedestalBottomY;
+            float flightSpan = (FlightHoverY + _fittedBoundsHeight) - PedestalBottomY;
+
+            float distGroundH = (groundSpan * 0.5f * 1.28f) / tanHalfVFov;
+            float distFlightH = (flightSpan * 0.5f * 1.28f) / tanHalfVFov;
+            float distWidth = (_fittedBoundsRadius * 1.38f) / tanHalfHFov;
+
+            _groundBaseCamDistance = Mathf.Clamp(Mathf.Max(distGroundH, distWidth), 5.80f, 10.40f);
+            float flightTarget = Mathf.Clamp(Mathf.Max(distFlightH, distWidth), 6.50f, MaxCamDistance);
+            _flightExtraCamDistance = Mathf.Clamp(Mathf.Max(0.75f, flightTarget - _groundBaseCamDistance), 0.75f, 1.80f);
+        }
+
+        private void EnsureRenderTexture()
+        {
+            if (_renderTex != null)
+            {
+                return;
+            }
+
+            int msaa = 1;
+            var d4 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
+            {
+                msaaSamples = 4
+            };
+            if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d4) == 4)
+            {
+                msaa = 4;
+            }
+            else
+            {
+                var d2 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
+                {
+                    msaaSamples = 2
+                };
+                if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d2) == 2)
+                {
+                    msaa = 2;
+                }
+            }
+
+            var desc = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
+            {
+                msaaSamples = msaa,
+                useMipMap = false,
+                autoGenerateMips = false
+            };
+
+            _renderTex = new RenderTexture(desc)
+            {
+                name = "MountShowcase3D_RT",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            _renderTex.Create();
+        }
+
+        private void BuildStudioRig()
+        {
+            _stageRoot = new GameObject("MountShowcase3DStageRoot");
+            _stageRoot.transform.position = StageOrigin;
+
+            BuildPedestal();
+
+            var mountRootGo = new GameObject("MountShowcaseRootPivot");
+            mountRootGo.transform.SetParent(_stageRoot.transform, false);
+            mountRootGo.transform.localPosition = new Vector3(0f, GroundHoverY, 0f);
+            _mountRoot = mountRootGo.transform;
+
+            _vfxController = mountRootGo.AddComponent<MountVfxController>();
+
+            // 4-point shadowless studio lighting rig (Key, Rim, Fill, and bottom Bounce attached to mount root).
+            _keyLight = AddStageLight(_stageRoot.transform, "MountKeyLight", new Vector3(3.8f, 5.4f, 4.6f), new Color(1.00f, 0.94f, 0.86f), KeyLightIntensity, 28f);
+            _rimLight = AddStageLight(_stageRoot.transform, "MountRimLight", new Vector3(-4.4f, 2.8f, -3.8f), ResolveSoftRimColor(), RimLightIntensity, 28f);
+            _fillLight = AddStageLight(_stageRoot.transform, "MountFillLight", new Vector3(4.2f, 1.8f, -2.4f), new Color(0.88f, 0.84f, 0.78f), FillLightIntensity, 24f);
+            _pedestalGlowLight = AddStageLight(_mountRoot, "MountPedestalGlowLight", new Vector3(0.0f, 0.22f, 0.0f), ResolveBounceColor(), BounceLightBaseIntensity, BounceLightRange);
+
+            var camGo = new GameObject("MountShowcase3DStageCamera");
+            camGo.transform.SetParent(_stageRoot.transform, false);
+            _stageCam = camGo.AddComponent<Camera>();
+            _stageCam.clearFlags = CameraClearFlags.SolidColor;
+            _stageCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            _stageCam.fieldOfView = CameraFov;
+            _stageCam.nearClipPlane = CameraNear;
+            _stageCam.farClipPlane = CameraFar;
+            _stageCam.targetTexture = _renderTex;
+            _stageCam.allowHDR = false;
+            _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
+
+            var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderShadows = false;
+            _stageCam.enabled = false;
+
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+
+            ApplyMountTransform(0f);
+            ApplyCameraTransform();
+            _stageRoot.SetActive(false);
+        }
+
+        private void BuildPedestal()
+        {
+            var pedestalRoot = new GameObject("MountObsidianPedestal");
+            pedestalRoot.transform.SetParent(_stageRoot.transform, false);
+
+            // Low beveled matte obsidian cylindrical plinth (top face at local Y = 0.0m).
+            Vector2[] profile =
+            {
+                new Vector2(0.0f, PedestalBottomY),
+                new Vector2(PedestalSkirtRadius, PedestalBottomY),
+                new Vector2(PedestalSkirtRadius, -0.115f),
+                new Vector2(PedestalTopRadius, -0.105f),
+                new Vector2(PedestalTopRadius, -0.024f),
+                new Vector2(PedestalTopRadius - 0.055f, 0.0f),
+                new Vector2(0.0f, 0.0f)
+            };
+
+            Mesh plinthMesh = BuildLatheMesh("ObsidianPedestalMesh", profile, 64);
+            _stageMeshes.Add(plinthMesh);
+
+            Material obsidianMat = CreateLitMaterial(
+                "ObsidianPedestalMat",
+                new Color(0.05f, 0.05f, 0.05f, 1f),
+                metallic: 0.35f,
+                smoothness: 0.34f,
+                emissionColor: Color.black);
+            _stageMaterials.Add(obsidianMat);
+            CreateStageMeshObject("PlinthBody", pedestalRoot.transform, plinthMesh, obsidianMat);
+
+            // Thin champagne-gold rim ring along the upper bevel edge.
+            Mesh goldRimMesh = BuildTorusMesh("ObsidianPedestalGoldRimMesh", PedestalRimMajorRadius, PedestalRimMinorRadius, 64, 12);
+            _stageMeshes.Add(goldRimMesh);
+
+            Material goldMat = CreateLitMaterial(
+                "ObsidianPedestalGoldRimMat",
+                new Color(0.831f, 0.686f, 0.216f, 1f),
+                metallic: 0.86f,
+                smoothness: 0.72f,
+                emissionColor: new Color(0.24f, 0.19f, 0.05f, 1f));
+            _stageMaterials.Add(goldMat);
+            var goldRimGo = CreateStageMeshObject("ChampagneGoldRim", pedestalRoot.transform, goldRimMesh, goldMat);
+            goldRimGo.transform.localPosition = new Vector3(0f, -0.006f, 0f);
+
+            // Subtle inner accent ring tinted softly by the active mount's PrimaryColor.
+            Mesh innerAccentMesh = BuildTorusMesh("ObsidianPedestalAccentMesh", PedestalAccentMajorRadius, PedestalAccentMinorRadius, 64, 8);
+            _stageMeshes.Add(innerAccentMesh);
+
+            _innerAccentMat = CreateLitMaterial(
+                "ObsidianPedestalAccentMat",
+                new Color(0.18f, 0.18f, 0.18f, 1f),
+                metallic: 0.55f,
+                smoothness: 0.62f,
+                emissionColor: _activePrimaryColor * 0.32f);
+            _stageMaterials.Add(_innerAccentMat);
+            var innerRingGo = CreateStageMeshObject("InnerAccentRing", pedestalRoot.transform, innerAccentMesh, _innerAccentMat);
+            innerRingGo.transform.localPosition = new Vector3(0f, 0.002f, 0f);
+        }
+
+        private static GameObject CreateStageMeshObject(string objName, Transform parent, Mesh mesh, Material mat)
+        {
+            var go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return go;
+        }
+
+        private static Material CreateLitMaterial(string matName, Color albedo, float metallic, float smoothness, Color emissionColor)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard")
+                ?? Shader.Find("Universal Render Pipeline/Unlit");
+
+            var mat = new Material(shader)
+            {
+                name = matName
+            };
+
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", albedo);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", albedo);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", smoothness);
+
+            if (emissionColor.maxColorComponent > 0.001f && mat.HasProperty("_EmissionColor"))
+            {
+                mat.SetColor("_EmissionColor", emissionColor);
+                mat.EnableKeyword("_EMISSION");
+            }
+
+            return mat;
+        }
+
+        private static Mesh BuildLatheMesh(string meshName, Vector2[] profile, int radialSegments)
+        {
+            int segs = Mathf.Max(12, radialSegments);
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+
+            // Build each profile ring segment with dedicated flat/bevel face normals so edges stay crisp.
+            for (int p = 0; p < profile.Length - 1; p++)
+            {
+                Vector2 a = profile[p];
+                Vector2 b = profile[p + 1];
+                Vector2 edge = b - a;
+                if (edge.sqrMagnitude < 1e-8f)
+                {
+                    continue;
+                }
+
+                // Outward normal for clockwise bottom->outer->top profile in (radius, y).
+                Vector2 normal2D = new Vector2(edge.y, -edge.x).normalized;
+                int baseIndex = vertices.Count;
+
+                for (int i = 0; i <= segs; i++)
+                {
+                    float u = i / (float)segs;
+                    float angle = u * Mathf.PI * 2f;
+                    float cos = Mathf.Cos(angle);
+                    float sin = Mathf.Sin(angle);
+
+                    Vector3 n = new Vector3(cos * normal2D.x, normal2D.y, sin * normal2D.x).normalized;
+
+                    vertices.Add(new Vector3(cos * a.x, a.y, sin * a.x));
+                    normals.Add(n);
+                    uvs.Add(new Vector2(u, p / (float)(profile.Length - 1)));
+
+                    vertices.Add(new Vector3(cos * b.x, b.y, sin * b.x));
+                    normals.Add(n);
+                    uvs.Add(new Vector2(u, (p + 1) / (float)(profile.Length - 1)));
+                }
+
+                for (int i = 0; i < segs; i++)
+                {
+                    int i0 = baseIndex + i * 2;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + 2;
+                    int i3 = i0 + 3;
+
+                    triangles.Add(i0);
+                    triangles.Add(i1);
+                    triangles.Add(i2);
+
+                    triangles.Add(i1);
+                    triangles.Add(i3);
+                    triangles.Add(i2);
+                }
+            }
+
+            var mesh = new Mesh
+            {
+                name = meshName
+            };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildTorusMesh(string meshName, float majorRadius, float minorRadius, int majorSegments, int minorSegments)
+        {
+            int maj = Mathf.Max(16, majorSegments);
+            int min = Mathf.Max(6, minorSegments);
+            int vertCount = (maj + 1) * (min + 1);
+
+            var vertices = new Vector3[vertCount];
+            var normals = new Vector3[vertCount];
+            var uvs = new Vector2[vertCount];
+            var triangles = new int[maj * min * 6];
+
+            int v = 0;
+            for (int i = 0; i <= maj; i++)
+            {
+                float u = i / (float)maj;
+                float phi = u * Mathf.PI * 2f;
+                float cosPhi = Mathf.Cos(phi);
+                float sinPhi = Mathf.Sin(phi);
+                Vector3 center = new Vector3(cosPhi * majorRadius, 0f, sinPhi * majorRadius);
+
+                for (int j = 0; j <= min; j++)
+                {
+                    float w = j / (float)min;
+                    float theta = w * Mathf.PI * 2f;
+                    float cosTheta = Mathf.Cos(theta);
+                    float sinTheta = Mathf.Sin(theta);
+
+                    Vector3 n = new Vector3(cosPhi * cosTheta, sinTheta, sinPhi * cosTheta);
+                    vertices[v] = center + n * minorRadius;
+                    normals[v] = n;
+                    uvs[v] = new Vector2(u, w);
+                    v++;
+                }
+            }
+
+            int t = 0;
+            int stride = min + 1;
+            for (int i = 0; i < maj; i++)
+            {
+                for (int j = 0; j < min; j++)
+                {
+                    int i0 = i * stride + j;
+                    int i1 = i0 + 1;
+                    int i2 = (i + 1) * stride + j;
+                    int i3 = i2 + 1;
+
+                    triangles[t++] = i0;
+                    triangles[t++] = i1;
+                    triangles[t++] = i2;
+
+                    triangles[t++] = i1;
+                    triangles[t++] = i3;
+                    triangles[t++] = i2;
+                }
+            }
+
+            var mesh = new Mesh
+            {
+                name = meshName,
+                vertices = vertices,
+                normals = normals,
+                uv = uvs,
+                triangles = triangles
+            };
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Light AddStageLight(Transform parent, string lightName, Vector3 localPos, Color col, float intensity, float range)
+        {
+            var go = new GameObject(lightName);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = col;
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
+            return l;
+        }
+
+        private Color ResolveSoftRimColor()
+        {
+            return Color.Lerp(new Color(0.76f, 0.80f, 0.86f, 1f), _activePrimaryColor, 0.38f);
+        }
+
+        private Color ResolveBounceColor()
+        {
+            return Color.Lerp(new Color(0.24f, 0.24f, 0.26f, 1f), _activePrimaryColor, 0.78f);
+        }
+
+        private void UpdateStageAccentVisuals()
+        {
+            if (_rimLight != null)
+            {
+                _rimLight.color = ResolveSoftRimColor();
+                _rimLight.intensity = RimLightIntensity;
+            }
+
+            if (_pedestalGlowLight != null)
+            {
+                _pedestalGlowLight.color = ResolveBounceColor();
+                _pedestalGlowLight.intensity = BounceLightBaseIntensity;
+            }
+
+            if (_innerAccentMat != null)
+            {
+                Color baseCol = Color.Lerp(new Color(0.14f, 0.14f, 0.14f, 1f), _activePrimaryColor, 0.55f);
+                Color emCol = _activePrimaryColor * 0.35f;
+                if (_innerAccentMat.HasProperty("_BaseColor")) _innerAccentMat.SetColor("_BaseColor", baseCol);
+                if (_innerAccentMat.HasProperty("_Color")) _innerAccentMat.SetColor("_Color", baseCol);
+                if (_innerAccentMat.HasProperty("_EmissionColor"))
+                {
+                    _innerAccentMat.SetColor("_EmissionColor", emCol);
+                    _innerAccentMat.EnableKeyword("_EMISSION");
+                }
+            }
+        }
+
+        private void LoadMountModel(MountDefinition def, MountVfxProfile profile)
+        {
+            ClearMountModel();
+
+            if (_mountRoot == null || def == null)
+            {
+                return;
+            }
+
+            bool usedFallback = false;
+            GameObject prefab = !string.IsNullOrEmpty(def.ModelResourcePath)
+                ? Resources.Load<GameObject>(def.ModelResourcePath)
+                : null;
+
+            if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelResourcePath))
+            {
+                prefab = Resources.Load<GameObject>(def.FallbackModelResourcePath);
+                usedFallback = prefab != null;
+            }
+
+            if (prefab != null)
+            {
+                _modelInstance = Instantiate(prefab, _mountRoot, false);
+                _modelInstance.name = "MountShowcaseModelVisual";
+                _modelInstance.transform.localPosition = Vector3.zero;
+                _modelInstance.transform.localRotation = Quaternion.identity;
+
+                float baseScale = usedFallback && def.FallbackModelScale > 0.01f ? def.FallbackModelScale : 1f;
+                _modelInstance.transform.localScale = Vector3.one * baseScale;
+
+                StripPhysicsComponents(_modelInstance);
+                DisableShadowsRecursively(_modelInstance);
+                FitAndCenterModel(_modelInstance, _mountRoot);
+                CacheLegacyAnimations(_modelInstance);
+            }
+            else if (MissingModelWarnings.Add(def.Id))
+            {
+                Debug.LogWarning("[MountShowcase3DStage] No model prefab found for mount '" + def.Id
+                    + "' (tried '" + def.ModelResourcePath + "' and '" + def.FallbackModelResourcePath + "').");
+            }
+
+            if (_vfxController != null)
+            {
+                Transform modelTr = _modelInstance != null ? _modelInstance.transform : null;
+                _vfxController.Configure(def, profile, _mountRoot, modelTr, _pedestalGlowLight);
+            }
+        }
+
+        private void FitAndCenterModel(GameObject modelGo, Transform pivot)
+        {
+            _fittedBoundsHeight = 1.85f;
+            _fittedBoundsRadius = 1.55f;
+
+            if (!TryMeasureBoundsInPivotSpace(modelGo, pivot, out Bounds bounds))
+            {
+                return;
+            }
+
+            float maxExtent = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
+            if (maxExtent > MaxMountExtentMeters && maxExtent > 0.001f)
+            {
+                float factor = MaxMountExtentMeters / maxExtent;
+                modelGo.transform.localScale *= factor;
+                if (!TryMeasureBoundsInPivotSpace(modelGo, pivot, out bounds))
+                {
+                    return;
+                }
+            }
+
+            // Center horizontally (X/Z) over the pedestal and rest the lowest point at pivot local Y = 0.
+            Vector3 offset = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
+            modelGo.transform.localPosition += offset;
+
+            _fittedBoundsHeight = Mathf.Clamp(bounds.size.y, 0.80f, MaxMountExtentMeters);
+            _fittedBoundsRadius = Mathf.Clamp(Mathf.Max(bounds.size.x, bounds.size.z) * 0.5f, 0.85f, MaxMountExtentMeters * 0.55f);
+        }
+
+        private static bool TryMeasureBoundsInPivotSpace(GameObject modelGo, Transform pivot, out Bounds result)
+        {
+            result = default;
+            if (modelGo == null || pivot == null)
+            {
+                return false;
+            }
+
+            Matrix4x4 pivotInv = pivot.worldToLocalMatrix;
+            bool hasBounds = false;
+            Vector3 min = Vector3.zero;
+            Vector3 max = Vector3.zero;
+
+            MeshFilter[] meshFilters = modelGo.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                MeshFilter mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Renderer mr = mf.GetComponent<Renderer>();
+                if (mr == null || !mr.enabled) continue;
+                AccumulateBounds(pivotInv * mf.transform.localToWorldMatrix, mf.sharedMesh.bounds, ref hasBounds, ref min, ref max);
+            }
+
+            SkinnedMeshRenderer[] skinned = modelGo.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                SkinnedMeshRenderer smr = skinned[i];
+                if (smr == null || !smr.enabled || smr.sharedMesh == null) continue;
+                AccumulateBounds(pivotInv * smr.transform.localToWorldMatrix, smr.localBounds, ref hasBounds, ref min, ref max);
+            }
+
+            if (!hasBounds)
+            {
+                return false;
+            }
+
+            result = new Bounds((min + max) * 0.5f, max - min);
+            return true;
+        }
+
+        private static void AccumulateBounds(Matrix4x4 toPivot, Bounds bounds, ref bool hasBounds, ref Vector3 min, ref Vector3 max)
+        {
+            Vector3 c = bounds.center;
+            Vector3 e = bounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 p = toPivot.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                        if (!hasBounds)
+                        {
+                            min = p;
+                            max = p;
+                            hasBounds = true;
+                        }
+                        else
+                        {
+                            min = Vector3.Min(min, p);
+                            max = Vector3.Max(max, p);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void StripPhysicsComponents(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (colliders[i] == null) continue;
+                DestroySmart(colliders[i]);
+            }
+
+            Rigidbody[] bodies = root.GetComponentsInChildren<Rigidbody>(true);
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                if (bodies[i] == null) continue;
+                DestroySmart(bodies[i]);
+            }
+        }
+
+        private static void DisableShadowsRecursively(GameObject root)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null) continue;
+                renderers[i].shadowCastingMode = ShadowCastingMode.Off;
+                renderers[i].receiveShadows = false;
+            }
+        }
+
+        private void CacheLegacyAnimations(GameObject modelGo)
+        {
+            _legacyAnim = modelGo.GetComponentInChildren<Animation>(true);
+            _legacyIdleClip = string.Empty;
+            _legacyMoveClip = string.Empty;
+            _legacyFlyClip = string.Empty;
+            _activeLegacyClipName = string.Empty;
+
+            if (_legacyAnim == null)
+            {
+                return;
+            }
+
+            foreach (AnimationState state in _legacyAnim)
+            {
+                if (state == null || state.clip == null || string.IsNullOrEmpty(state.name)) continue;
+                string lower = state.name.ToLowerInvariant();
+                state.wrapMode = WrapMode.Loop;
+                if (string.IsNullOrEmpty(_legacyFlyClip) && (lower.Contains("fly") || lower.Contains("glide") || lower.Contains("wing")))
+                {
+                    _legacyFlyClip = state.name;
+                }
+                else if (string.IsNullOrEmpty(_legacyMoveClip) && (lower.Contains("walk") || lower.Contains("run") || lower.Contains("move") || lower.Contains("trot")))
+                {
+                    _legacyMoveClip = state.name;
+                }
+                else if (string.IsNullOrEmpty(_legacyIdleClip) && (lower.Contains("idle") || lower.Contains("stand") || lower.Contains("hover")))
+                {
+                    _legacyIdleClip = state.name;
+                }
+            }
+
+            if (string.IsNullOrEmpty(_legacyIdleClip) && _legacyAnim.clip != null)
+            {
+                _legacyIdleClip = _legacyAnim.clip.name;
+            }
+        }
+
+        private void UpdateLegacyAnimation()
+        {
+            if (_legacyAnim == null)
+            {
+                return;
+            }
+
+            bool moving = _previewSpeedNorm > 0.08f;
+            string desired = string.Empty;
+            if (_flightMode && !string.IsNullOrEmpty(_legacyFlyClip))
+            {
+                desired = _legacyFlyClip;
+            }
+            else if (moving && !string.IsNullOrEmpty(_legacyMoveClip))
+            {
+                desired = _legacyMoveClip;
+            }
+            else if (!string.IsNullOrEmpty(_legacyIdleClip))
+            {
+                desired = _legacyIdleClip;
+            }
+
+            if (string.IsNullOrEmpty(desired))
+            {
+                return;
+            }
+
+            AnimationState state = _legacyAnim[desired];
+            if (state != null)
+            {
+                state.speed = moving ? Mathf.Lerp(0.9f, 1.35f, _previewSpeedNorm) : 1f;
+            }
+
+            if (string.Equals(_activeLegacyClipName, desired, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _activeLegacyClipName = desired;
+            _legacyAnim.CrossFade(desired, 0.2f);
+        }
+
+        private bool BeginStageLights()
+        {
+            if (_stageLightsActive)
+            {
+                return false;
+            }
+
+            _stageLightsActive = true;
+            _savedFogEnabled = RenderSettings.fog;
+            _savedAmbientMode = RenderSettings.ambientMode;
+            _savedAmbientSky = RenderSettings.ambientSkyColor;
+            _savedAmbientEquator = RenderSettings.ambientEquatorColor;
+            _savedAmbientGround = RenderSettings.ambientGroundColor;
+            _savedAmbientIntensity = RenderSettings.ambientIntensity;
+            _savedSkybox = RenderSettings.skybox;
+            _savedReflMode = RenderSettings.defaultReflectionMode;
+            _savedReflTex = RenderSettings.customReflectionTexture;
+            _savedReflIntensity = RenderSettings.reflectionIntensity;
+
+            RenderSettings.fog = false;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.18f, 0.175f, 0.165f);
+            RenderSettings.ambientEquatorColor = new Color(0.10f, 0.098f, 0.095f);
+            RenderSettings.ambientGroundColor = new Color(0.04f, 0.038f, 0.036f);
+            RenderSettings.ambientIntensity = 1.0f;
+            RenderSettings.skybox = null;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = Vfx.HangarShipStudioEnvironment.GetOrCreateHangarStudioCubemap();
+            RenderSettings.reflectionIntensity = StudioReflectionIntensity;
+            _suppressedSceneLights.Clear();
+
+            var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < sceneLights.Length; i++)
+            {
+                Light l = sceneLights[i];
+                if (l == null || !l.enabled) continue;
+                if (_stageRoot != null && l.transform.IsChildOf(_stageRoot.transform)) continue;
+                l.enabled = false;
+                _suppressedSceneLights.Add(l);
+            }
+
+            return true;
+        }
+
+        private void EndStageLights()
+        {
+            if (!_stageLightsActive)
+            {
+                return;
+            }
+
+            _stageLightsActive = false;
+            RenderSettings.fog = _savedFogEnabled;
+            RenderSettings.ambientMode = _savedAmbientMode;
+            RenderSettings.ambientSkyColor = _savedAmbientSky;
+            RenderSettings.ambientEquatorColor = _savedAmbientEquator;
+            RenderSettings.ambientGroundColor = _savedAmbientGround;
+            RenderSettings.ambientIntensity = _savedAmbientIntensity;
+            RenderSettings.skybox = _savedSkybox;
+            RenderSettings.defaultReflectionMode = _savedReflMode;
+            RenderSettings.customReflectionTexture = _savedReflTex;
+            RenderSettings.reflectionIntensity = _savedReflIntensity;
+
+            for (int i = 0; i < _suppressedSceneLights.Count; i++)
+            {
+                if (_suppressedSceneLights[i] != null)
+                {
+                    _suppressedSceneLights[i].enabled = true;
+                }
+            }
+
+            _suppressedSceneLights.Clear();
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == _stageCam)
+            {
+                BeginStageLights();
+            }
+        }
+
+        private void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == _stageCam)
+            {
+                EndStageLights();
+            }
+        }
+
+        private void ClearMountModel()
+        {
+            if (_vfxController != null)
+            {
+                _vfxController.Clear();
+            }
+
+            _legacyAnim = null;
+            _legacyIdleClip = string.Empty;
+            _legacyMoveClip = string.Empty;
+            _legacyFlyClip = string.Empty;
+            _activeLegacyClipName = string.Empty;
+
+            if (_modelInstance != null)
+            {
+                DestroySmart(_modelInstance);
+                _modelInstance = null;
+            }
+        }
+
+        private void OnDisable()
+        {
+            EndStageLights();
+        }
+
+        private void OnDestroy()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            EndStageLights();
+            ClearMountModel();
+
+            for (int i = 0; i < _stageMaterials.Count; i++)
+            {
+                if (_stageMaterials[i] != null)
+                {
+                    DestroySmart(_stageMaterials[i]);
+                }
+            }
+            _stageMaterials.Clear();
+            _innerAccentMat = null;
+
+            for (int i = 0; i < _stageMeshes.Count; i++)
+            {
+                if (_stageMeshes[i] != null)
+                {
+                    DestroySmart(_stageMeshes[i]);
+                }
+            }
+            _stageMeshes.Clear();
+
+            if (_stageRoot != null)
+            {
+                DestroySmart(_stageRoot);
+                _stageRoot = null;
+            }
+
+            if (_renderTex != null)
+            {
+                _renderTex.Release();
+                DestroySmart(_renderTex);
+                _renderTex = null;
+            }
+        }
+
+        private static void DestroySmart(UnityEngine.Object obj)
+        {
+            if (obj == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                Destroy(obj);
+            }
+            else
+            {
+                DestroyImmediate(obj);
+            }
+        }
+    }
+}

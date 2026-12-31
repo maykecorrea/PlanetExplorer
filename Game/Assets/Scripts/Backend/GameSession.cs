@@ -415,6 +415,7 @@ namespace PlanetDiscover.Backend
 
             Events = new SpecialEventsEngine();
             Inventory = new InventorySystem();
+            EnsureStarterMountsOwned();
             CrystalDust = 50;
             Stamina = 100;
             MaxStamina = 100;
@@ -719,11 +720,36 @@ namespace PlanetDiscover.Backend
             return true;
         }
 
+        private string TryResolveActiveSceneName()
+        {
+            try
+            {
+                if (UnityEngine.Application.isPlaying)
+                {
+                    var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                    if (activeScene.IsValid() && !string.IsNullOrWhiteSpace(activeScene.name))
+                        return activeScene.name;
+                }
+            }
+            catch
+            {
+                // Ignora quando chamado fora de runtime Unity (testes unitários puros/headless).
+            }
+
+            return string.IsNullOrWhiteSpace(CurrentSaveSceneName) ? null : CurrentSaveSceneName;
+        }
+
         /// <summary>Mounts or dismounts the hero, rejecting mount activation in disallowed scenes.</summary>
         public bool SetMounted(bool mounted, string sceneName = null)
         {
-            if (mounted && !string.IsNullOrEmpty(sceneName) && !MountCatalog.IsMountAllowedInScene(sceneName))
-                return false;
+            if (mounted)
+            {
+                string effectiveScene = string.IsNullOrWhiteSpace(sceneName)
+                    ? TryResolveActiveSceneName()
+                    : sceneName;
+                if (!string.IsNullOrWhiteSpace(effectiveScene) && !MountCatalog.IsMountAllowedInScene(effectiveScene))
+                    return false;
+            }
 
             EnsureStarterMountsOwned();
             IsMounted = mounted;
@@ -5721,7 +5747,7 @@ namespace PlanetDiscover.Backend
         /// Inicia ou retoma a operação de conquista de um planeta saindo da Ponte da Nave-Mãe.
         /// Não altera nem dispara o sistema de combate espacial — se o planeta ainda está em
         /// <see cref="PlanetConquestStage.OrbitalContested"/>, aguarda o hook <see cref="ClearOrbitalConquestHook"/>
-        /// do futuro módulo de Combate Cósmico (exceto sob <paramref name="devOverride"/>).
+        /// disparado pelo Combate Cósmico ao limpar a órbita (exceto sob <paramref name="devOverride"/>).
         /// </summary>
         public ActionResult StartPlanetConquestFromMotherShip(string planetId, bool devOverride = false)
         {
@@ -5792,7 +5818,7 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Hook oficial para o futuro Sistema de Combate Cósmico chamar ao vencer a batalha orbital.
+        /// Hook oficial chamado pelo Combate Cósmico (ex.: <c>SpaceFlightWorld3DController</c>) ao vencer a batalha orbital.
         /// Avança o planeta de OrbitalContested -> ReadyForMothershipLanding (órbita limpa: pouso liberado).
         /// </summary>
         public ActionResult ClearOrbitalConquestHook(string planetId)

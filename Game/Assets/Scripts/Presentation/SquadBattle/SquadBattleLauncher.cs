@@ -181,14 +181,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
         /// <summary>
         /// Sai com segurança do RTS (restaurando UIInputBlocker, Time.timeScale, cursor, DontDestroyOnLoad e áudio),
         /// salva a sessão ativa antes da transição e carrega a cena dedicada da Fortaleza Imperial Arconde (<c>Scene_ArchonBase</c>).
-        /// Retorna false (sem interromper o RTS) se <c>Scene_ArchonBase</c> não estiver carregável no BuildSettings.
+        /// Retorna false (sem interromper o RTS) se <c>Scene_ArchonBase</c> falhar ao carregar (verifique o BuildSettings apenas se ela estiver ausente).
         /// </summary>
         public static bool LaunchArchonBase()
         {
             string sceneName = PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName;
             if (!Application.CanStreamedLevelBeLoaded(sceneName))
             {
-                Debug.LogWarning($"[SquadBattle] Cena '{sceneName}' ausente do BuildSettings.");
+                Debug.LogWarning($"[SquadBattle] Falha ao carregar a cena '{sceneName}'. Verifique o BuildSettings apenas se ela estiver ausente.");
                 return false;
             }
 

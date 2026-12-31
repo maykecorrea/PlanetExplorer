@@ -1728,8 +1728,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 return;
             }
             SetFeedback(Loc("conquest.archon_scene_missing",
-                "Cena Scene_ArchonBase ainda não registrada no BuildSettings.",
-                "Scene_ArchonBase is not registered in BuildSettings."), true);
+                "Falha ao carregar a cena Scene_ArchonBase. Verifique o BuildSettings apenas se ela estiver ausente.",
+                "Failed to load Scene_ArchonBase. Check BuildSettings only if the scene is missing."), true);
             RebuildUi();
         }
 
