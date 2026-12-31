@@ -6,6 +6,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Localization;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Party;
 
 namespace PlanetDiscover.Presentation.UI
@@ -920,6 +921,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (ok && !string.IsNullOrEmpty(upgradedId))
             {
+                GameAudioManager.PlaySfxResourceGlobal("Audio/SFX/mystic_general/gen_ui_gem_fuse_success", 0.92f);
                 _selectedGemId = upgradedId;
                 _gemAltarShowCodex = false;
                 _sanctuaryPreviewTier = Mathf.Clamp(tier + 1, 1, GemSocketCatalog.TierCount);
@@ -948,6 +950,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (outcome == GemFusionOutcome.Failed)
             {
+                GameAudioManager.PlaySfxResourceGlobal("Audio/SFX/mystic_general/gen_ui_gem_fuse_fail", 0.85f);
                 _sanctuaryFusionState = SanctuaryFusionState.FailFracture;
                 _sanctuaryFusionTimer = 0f;
                 _manometerVelocity -= 180f;
@@ -1422,6 +1425,7 @@ namespace PlanetDiscover.Presentation.UI
                                     bool ok = GemSocketManager.UnsocketGem(unit, capSlot, capSock, inv, out string msg);
                                     if (ok)
                                     {
+                                        GameAudioManager.PlaySfxResourceGlobal("Audio/SFX/mystic_general/gen_ui_gem_unsocket", 0.85f);
                                         GemWorkbenchAccess.RecordMutation(GemVenue);
                                         _session?.NotifyStateChanged();
                                         _session?.TryAutoPersistActiveCampaignSlot();
@@ -1437,6 +1441,11 @@ namespace PlanetDiscover.Presentation.UI
                                     bool ok = GemSocketManager.SocketGem(unit, capSlot, capSock, _selectedGemId, inv, out string msg);
                                     if (ok)
                                     {
+                                        GameAudioManager.PlaySfxResourceGlobal(
+                                            DestinyCrystalGems.IsDestinySocketIndex(capSock)
+                                                ? "Audio/SFX/mystic_general/gen_ui_gem_destiny_socket"
+                                                : "Audio/SFX/mystic_general/gen_ui_gem_socket",
+                                            0.90f);
                                         GemWorkbenchAccess.RecordMutation(GemVenue);
                                         _session?.NotifyStateChanged();
                                         _session?.TryAutoPersistActiveCampaignSlot();

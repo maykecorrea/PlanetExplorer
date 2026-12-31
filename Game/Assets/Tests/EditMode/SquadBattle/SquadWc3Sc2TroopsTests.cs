@@ -980,17 +980,9 @@ namespace PlanetDiscover.Tests
             bool ExistsInResources(string relPath) => ExistsNonEmptyModelInResources(resourcesRoot, relPath);
 
             // Allowlists EXATAS (zero isencao generica por prefixo Models/ArchonBase/):
-            // 5 unidades + 0 generais = 5 + 1 interagivel (archon_war_table) = 6 FBXs primarios ausentes,
-            // TODOS com FallbackModelPath real (>0 bytes) em disco.
-            var pendingDropInUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                // 5 drop-ins pendentes Arconde base em SquadConquestCatalog.SetArchonBaseUnitPath (void_drone ja existe em disco)
-                "Models/ArchonBase/Units/void_saqueador",
-                "Models/ArchonBase/Units/void_espectro",
-                "Models/ArchonBase/Units/void_tecela",
-                "Models/ArchonBase/Units/void_arcanista",
-                "Models/ArchonBase/Units/void_holografico",
-            };
+            // 0 unidades + 0 generais = 0 + 1 interagivel (archon_war_table) = 1 FBX primario ausente,
+            // com FallbackModelPath real (>0 bytes) em disco.
+            var pendingDropInUnitModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var pendingDropInGeneralModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1000,7 +992,7 @@ namespace PlanetDiscover.Tests
                 "Models/ArchonBase/archon_war_table",
             };
 
-            Assert.AreEqual(5, pendingDropInUnitModels.Count, "Allowlist de unidades pendentes deve conter exatamente 5 paths.");
+            Assert.AreEqual(0, pendingDropInUnitModels.Count, "Allowlist de unidades pendentes deve conter exatamente 0 paths (todas as unidades Void base presentes em disco).");
             Assert.AreEqual(0, pendingDropInGeneralModels.Count, "Allowlist de generais pendentes deve conter exatamente 0 paths (6/6 presentes em disco).");
             Assert.AreEqual(1, pendingDropInInteractableModels.Count, "Allowlist de interagiveis pendentes deve conter exatamente 1 path.");
 
@@ -1116,13 +1108,13 @@ namespace PlanetDiscover.Tests
             AssertExactPathSetMatch("pendingDropInGeneralModels", pendingDropInGeneralModels, observedMissingGeneralModels);
             AssertExactPathSetMatch("pendingDropInInteractableModels", pendingDropInInteractableModels, observedMissingInteractableModels);
             Assert.AreEqual(
-                5,
+                0,
                 observedMissingUnitModels.Count + observedMissingGeneralModels.Count,
-                "Total de unidades + generais com FBX primario pendente deve ser exatamente 5.");
+                "Total de unidades + generais com FBX primario pendente deve ser exatamente 0.");
             Assert.AreEqual(
-                6,
+                1,
                 observedMissingUnitModels.Count + observedMissingGeneralModels.Count + observedMissingInteractableModels.Count,
-                "Total de FBXs primarios ausentes (5 unidades Void base + archon_war_table) deve ser exatamente 6.");
+                "Total de FBXs primarios ausentes (apenas archon_war_table) deve ser exatamente 1.");
 
             // Valida presenca fisica dos novos FBXs AAA instalados por @drive-assets (#695)
             string[] driveRequiredModels =

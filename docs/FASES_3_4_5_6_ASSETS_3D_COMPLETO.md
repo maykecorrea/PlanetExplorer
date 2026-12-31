@@ -704,115 +704,115 @@ Siga este padrão em **100% dos `.fbx`** exportados para evitar bugs de escala, 
 > **Por que fazer primeiro:** estes `37` modelos + `1` trilha eliminam 100% dos monstros/chefes sem visual próprio, dão identidade única aos 4 marcos monumentais, aos 4 portões `[F]`, aos 4 NPCs de Dilema Moral e às peças/torres/flores dos enigmas.
 
 #### Fase 3 · Ferrum-IX (`8` P0)
-- [ ] `Models/FerrumIX/Bosses/boss_ferrum_siege_walker.fbx` *(Mini-Boss Lv. 32)*
-- [ ] `Models/FerrumIX/Monsters/monster_ferrum_rail_trooper.fbx` *(Mob 5×)*
-- [ ] `Models/FerrumIX/Monsters/monster_ferrum_smog_drone.fbx` *(Mob 4×)*
-- [ ] `Models/FerrumIX/Architecture/arch_ferrum_foundry_tower.fbx` *(4×)*
-- [ ] `Models/FerrumIX/Architecture/arch_ferrum_refinery_citadel.fbx` *(1×)*
-- [ ] `Models/FerrumIX/Architecture/arch_ferrum_refinery_blast_gate.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/FerrumIX/NPCs/npc_ferrum_dra_neda.fbx` *(NPC Dilema `[F] < 24 m`)*
-- [ ] `Models/FerrumIX/NPCs/npc_ferrum_operario.fbx` *(NPC 3×)*
+- [x] `Models/FerrumIX/Bosses/boss_ferrum_siege_walker.fbx` *(Mini-Boss Lv. 32)*
+- [x] `Models/FerrumIX/Monsters/monster_ferrum_rail_trooper.fbx` *(Mob 5×)*
+- [x] `Models/FerrumIX/Monsters/monster_ferrum_smog_drone.fbx` *(Mob 4×)*
+- [x] `Models/FerrumIX/Architecture/arch_ferrum_foundry_tower.fbx` *(4×)*
+- [x] `Models/FerrumIX/Architecture/arch_ferrum_refinery_citadel.fbx` *(1×)*
+- [x] `Models/FerrumIX/Architecture/arch_ferrum_refinery_blast_gate.fbx` *(`[F] < 24 m`)*
+- [x] `Models/FerrumIX/NPCs/npc_ferrum_dra_neda.fbx` *(NPC Dilema `[F] < 24 m`)*
+- [x] `Models/FerrumIX/NPCs/npc_ferrum_operario.fbx` *(NPC 3×)*
 
 #### Fase 4 · Nó-Zero (`11` P0)
-- [ ] `Models/NoZero/Bosses/boss_nozero_sentinel_of_yesterday.fbx` *(Boss Final Lv. 44)*
-- [ ] `Models/NoZero/Monsters/monster_nozero_crystal_crab.fbx` *(Mob 8×)*
-- [ ] `Models/NoZero/Monsters/monster_nozero_loop_wraith.fbx` *(Mob 8×)*
-- [ ] `Models/NoZero/Architecture/spire_nozero_metronome_citadel.fbx` *(1×)*
-- [ ] `Models/NoZero/Architecture/monument_nozero_clock_11_00.fbx` *(1×)*
-- [ ] `Models/NoZero/Architecture/gate_nozero_metronome_phase.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/NoZero/Architecture/obelisk_nozero_chrono_pylon.fbx` *(6×)*
-- [ ] `Models/NoZero/NPCs/npc_nozero_solenne_violinist.fbx` *(NPC Dilema `[F] < 24 m`)*
-- [ ] `Models/NoZero/Tech/tower_nozero_freq_low.fbx` *(Enigma `[F] < 24 m`)*
-- [ ] `Models/NoZero/Tech/tower_nozero_freq_mid.fbx` *(Enigma `[F] < 24 m`)*
-- [ ] `Models/NoZero/Tech/tower_nozero_freq_high.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Models/NoZero/Bosses/boss_nozero_sentinel_of_yesterday.fbx` *(Boss Final Lv. 44)*
+- [x] `Models/NoZero/Monsters/monster_nozero_crystal_crab.fbx` *(Mob 8×)*
+- [x] `Models/NoZero/Monsters/monster_nozero_loop_wraith.fbx` *(Mob 8×)*
+- [x] `Models/NoZero/Architecture/spire_nozero_metronome_citadel.fbx` *(1×)*
+- [x] `Models/NoZero/Architecture/monument_nozero_clock_11_00.fbx` *(1×)*
+- [x] `Models/NoZero/Architecture/gate_nozero_metronome_phase.fbx` *(`[F] < 24 m`)*
+- [x] `Models/NoZero/Architecture/obelisk_nozero_chrono_pylon.fbx` *(6×)*
+- [x] `Models/NoZero/NPCs/npc_nozero_solenne_violinist.fbx` *(NPC Dilema `[F] < 24 m`)*
+- [x] `Models/NoZero/Tech/tower_nozero_freq_low.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Models/NoZero/Tech/tower_nozero_freq_mid.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Models/NoZero/Tech/tower_nozero_freq_high.fbx` *(Enigma `[F] < 24 m`)*
 
 #### Fase 5 · Miragem de Vidro (`9` P0)
-- [ ] `Models/MiragemDeVidro/Bosses/boss_miragem_psychic_parasite.fbx` *(Boss Final Lv. 68)*
-- [ ] `Models/MiragemDeVidro/Bosses/boss_miragem_oracle_sphinx.fbx` *(Mini-Boss Lv. 65)*
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_oracle_cathedral.fbx` *(1×)*
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_blindspot_seal.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_mirror_spire.fbx` *(4×)*
-- [ ] `Models/MiragemDeVidro/NPCs/npc_miragem_novico_elien.fbx` *(NPC Dilema `[F] < 24 m`)*
-- [ ] `Models/MiragemDeVidro/Puzzle/puzzle_miragem_chess_rook.fbx` *(Enigma `[F] < 24 m`)*
-- [ ] `Models/MiragemDeVidro/Puzzle/puzzle_miragem_chess_bishop.fbx` *(Enigma `[F] < 24 m`)*
-- [ ] `Models/MiragemDeVidro/Puzzle/puzzle_miragem_chess_king.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Models/MiragemDeVidro/Bosses/boss_miragem_psychic_parasite.fbx` *(Boss Final Lv. 68)*
+- [x] `Models/MiragemDeVidro/Bosses/boss_miragem_oracle_sphinx.fbx` *(Mini-Boss Lv. 65)*
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_oracle_cathedral.fbx` *(1×)*
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_blindspot_seal.fbx` *(`[F] < 24 m`)*
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_mirror_spire.fbx` *(4×)*
+- [x] `Models/MiragemDeVidro/NPCs/npc_miragem_novico_elien.fbx` *(NPC Dilema `[F] < 24 m`)*
+- [x] `Models/MiragemDeVidro/Puzzle/puzzle_miragem_chess_rook.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Models/MiragemDeVidro/Puzzle/puzzle_miragem_chess_bishop.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Models/MiragemDeVidro/Puzzle/puzzle_miragem_chess_king.fbx` *(Enigma `[F] < 24 m`)*
 
 #### Fase 6 · Selva Venenosa de Vyr (`9` P0 3D + `1` BGM P0)
-- [ ] `Models/SelvaVyr/Bosses/boss_vyr_corrupted_alchemist.fbx` *(Boss Final Lv. 78)*
-- [ ] `Models/SelvaVyr/Bosses/boss_vyr_bio_sovereign.fbx` *(Mini-Boss Lv. 75)*
-- [ ] `Models/SelvaVyr/Architecture/arch_vyr_mother_canopy_trunk.fbx` *(1×)*
-- [ ] `Models/SelvaVyr/Architecture/arch_vyr_dredge_spore_gate.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/SelvaVyr/Architecture/arch_vyr_alchemical_dredge_crane.fbx` *(2×)*
-- [ ] `Models/SelvaVyr/NPCs/npc_vyr_cria_albina.fbx` *(NPC Dilema `[F] < 24 m`)*
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_mother_flower_alpha.fbx` *(Enigma `[F] < 24 m`)*
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_mother_flower_beta.fbx` *(Enigma `[F] < 24 m`)*
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_mother_flower_gamma.fbx` *(Enigma `[F] < 24 m`)*
-- [ ] `Audio/BGM/bgm_selva_vyr.ogg` *(Trilha sonora exclusiva da Fase 6)*
+- [x] `Models/SelvaVyr/Bosses/boss_vyr_corrupted_alchemist.fbx` *(Boss Final Lv. 78)*
+- [x] `Models/SelvaVyr/Bosses/boss_vyr_bio_sovereign.fbx` *(Mini-Boss Lv. 75)*
+- [x] `Models/SelvaVyr/Architecture/arch_vyr_mother_canopy_trunk.fbx` *(1×)*
+- [x] `Models/SelvaVyr/Architecture/arch_vyr_dredge_spore_gate.fbx` *(`[F] < 24 m`)*
+- [x] `Models/SelvaVyr/Architecture/arch_vyr_alchemical_dredge_crane.fbx` *(2×)*
+- [x] `Models/SelvaVyr/NPCs/npc_vyr_cria_albina.fbx` *(NPC Dilema `[F] < 24 m`)*
+- [x] `Models/SelvaVyr/Flora/flora_vyr_mother_flower_alpha.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Models/SelvaVyr/Flora/flora_vyr_mother_flower_beta.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Models/SelvaVyr/Flora/flora_vyr_mother_flower_gamma.fbx` *(Enigma `[F] < 24 m`)*
+- [x] `Audio/BGM/bgm_selva_vyr.ogg` *(Trilha sonora exclusiva da Fase 6)*
 
 ---
 
 ### 6.3 LOTE P1 — Identidade Visual Completa das 16 Zonas (`53` Modelos 3D)
 
 #### Fase 3 · Ferrum-IX (`10` P1: `4` Estruturas + `6` Outros)
-- [ ] `Models/FerrumIX/Architecture/arch_ferrum_civic_dome.fbx`
-- [ ] `Models/FerrumIX/Architecture/arch_ferrum_riveted_bridge_arch.fbx`
-- [ ] `Models/FerrumIX/Architecture/arch_ferrum_acid_pipe_wall.fbx`
-- [ ] `Models/FerrumIX/Architecture/arch_ferrum_worker_shelter.fbx`
-- [ ] `Models/FerrumIX/Interactives/mach_ferrum_manometer_console.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/FerrumIX/Interactives/station_ferrum_medical_pod.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/FerrumIX/Interactives/beacon_ferrum_orbital_extraction.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/FerrumIX/Interactives/checkpoint_ferrum_monolith.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/FerrumIX/Machinery/mach_ferrum_gantry_crane.fbx`
-- [ ] `Models/FerrumIX/Machinery/mach_ferrum_slag_crucible.fbx`
+- [x] `Models/FerrumIX/Architecture/arch_ferrum_civic_dome.fbx`
+- [x] `Models/FerrumIX/Architecture/arch_ferrum_riveted_bridge_arch.fbx`
+- [x] `Models/FerrumIX/Architecture/arch_ferrum_acid_pipe_wall.fbx`
+- [x] `Models/FerrumIX/Architecture/arch_ferrum_worker_shelter.fbx`
+- [x] `Models/FerrumIX/Interactives/mach_ferrum_manometer_console.fbx` *(`[F] < 24 m`)*
+- [x] `Models/FerrumIX/Interactives/station_ferrum_medical_pod.fbx` *(`[F] < 24 m`)*
+- [x] `Models/FerrumIX/Interactives/beacon_ferrum_orbital_extraction.fbx` *(`[F] < 24 m`)*
+- [x] `Models/FerrumIX/Interactives/checkpoint_ferrum_monolith.fbx` *(`[F] < 24 m`)*
+- [x] `Models/FerrumIX/Machinery/mach_ferrum_gantry_crane.fbx`
+- [x] `Models/FerrumIX/Machinery/mach_ferrum_slag_crucible.fbx`
 
 #### Fase 4 · Nó-Zero (`16` P1: `7` Estruturas + `9` Outros)
-- [ ] `Models/NoZero/Architecture/rotunda_nozero_mirror_hall.fbx`
-- [ ] `Models/NoZero/Architecture/bastion_nozero_server_cathedral.fbx`
-- [ ] `Models/NoZero/Architecture/tower_nozero_obsidian_needle.fbx`
-- [ ] `Models/NoZero/Architecture/arch_nozero_bridge_span.fbx`
-- [ ] `Models/NoZero/Architecture/mirror_nozero_prism_pillar.fbx`
-- [ ] `Models/NoZero/Architecture/arch_nozero_reflection_portal.fbx`
-- [ ] `Models/NoZero/Architecture/arch_nozero_pendulum_niche.fbx`
-- [ ] `Models/NoZero/NPCs/npc_nozero_loop_citizen_a.fbx`
-- [ ] `Models/NoZero/NPCs/npc_nozero_loop_citizen_b.fbx`
-- [ ] `Models/NoZero/Tech/station_nozero_harmonic_heal.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/NoZero/Tech/beacon_nozero_extraction_pad.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/NoZero/Props/checkpoint_nozero_monolith.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/NoZero/Tech/core_nozero_temporal_gyro.fbx`
-- [ ] `Models/NoZero/Tech/server_nozero_quantum_rack.fbx`
-- [ ] `Models/NoZero/Tech/rack_nozero_memory_cell.fbx`
-- [ ] `Models/NoZero/Props/prop_nozero_floating_shard_obelisk.fbx`
+- [x] `Models/NoZero/Architecture/rotunda_nozero_mirror_hall.fbx`
+- [x] `Models/NoZero/Architecture/bastion_nozero_server_cathedral.fbx`
+- [x] `Models/NoZero/Architecture/tower_nozero_obsidian_needle.fbx`
+- [x] `Models/NoZero/Architecture/arch_nozero_bridge_span.fbx`
+- [x] `Models/NoZero/Architecture/mirror_nozero_prism_pillar.fbx`
+- [x] `Models/NoZero/Architecture/arch_nozero_reflection_portal.fbx`
+- [x] `Models/NoZero/Architecture/arch_nozero_pendulum_niche.fbx`
+- [x] `Models/NoZero/NPCs/npc_nozero_loop_citizen_a.fbx`
+- [x] `Models/NoZero/NPCs/npc_nozero_loop_citizen_b.fbx`
+- [x] `Models/NoZero/Tech/station_nozero_harmonic_heal.fbx` *(`[F] < 24 m`)*
+- [x] `Models/NoZero/Tech/beacon_nozero_extraction_pad.fbx` *(`[F] < 24 m`)*
+- [x] `Models/NoZero/Props/checkpoint_nozero_monolith.fbx` *(`[F] < 24 m`)*
+- [x] `Models/NoZero/Tech/core_nozero_temporal_gyro.fbx`
+- [x] `Models/NoZero/Tech/server_nozero_quantum_rack.fbx`
+- [x] `Models/NoZero/Tech/rack_nozero_memory_cell.fbx`
+- [x] `Models/NoZero/Props/prop_nozero_floating_shard_obelisk.fbx`
 
 #### Fase 5 · Miragem de Vidro (`13` P1: `7` Estruturas + `6` Outros)
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_glass_rotunda.fbx`
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_crypt_dome.fbx`
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_white_crypt_hall.fbx`
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_chain_portal.fbx`
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_prism_arch.fbx`
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_labyrinth_arch.fbx`
-- [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_marble_pillar.fbx`
-- [ ] `Models/MiragemDeVidro/NPCs/npc_miragem_monk_novice.fbx`
-- [ ] `Models/MiragemDeVidro/Props/prop_miragem_silence_fountain.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/MiragemDeVidro/Props/beacon_miragem_orbital_extraction.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/MiragemDeVidro/Props/checkpoint_miragem_monolith.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk.fbx`
-- [ ] `Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard.fbx`
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_glass_rotunda.fbx`
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_crypt_dome.fbx`
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_white_crypt_hall.fbx`
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_chain_portal.fbx`
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_prism_arch.fbx`
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_labyrinth_arch.fbx`
+- [x] `Models/MiragemDeVidro/Architecture/arch_miragem_marble_pillar.fbx`
+- [x] `Models/MiragemDeVidro/NPCs/npc_miragem_monk_novice.fbx`
+- [x] `Models/MiragemDeVidro/Props/prop_miragem_silence_fountain.fbx` *(`[F] < 24 m`)*
+- [x] `Models/MiragemDeVidro/Props/beacon_miragem_orbital_extraction.fbx` *(`[F] < 24 m`)*
+- [x] `Models/MiragemDeVidro/Props/checkpoint_miragem_monolith.fbx` *(`[F] < 24 m`)*
+- [x] `Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk.fbx`
+- [x] `Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard.fbx`
 
 #### Fase 6 · Selva Venenosa de Vyr (`14` P1: `4` Estruturas + `10` Outros)
-- [ ] `Models/SelvaVyr/Architecture/arch_vyr_root_arch.fbx`
-- [ ] `Models/SelvaVyr/Architecture/arch_vyr_nursery_stained_arch.fbx`
-- [ ] `Models/SelvaVyr/Architecture/arch_vyr_sanctuary_arch.fbx`
-- [ ] `Models/SelvaVyr/Architecture/arch_vyr_alchemical_pipeline.fbx`
-- [ ] `Models/SelvaVyr/Props/prop_vyr_nectar_fountain.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/SelvaVyr/Props/prop_vyr_extraction_beacon.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/SelvaVyr/Props/prop_vyr_checkpoint_monolith.fbx` *(`[F] < 24 m`)*
-- [ ] `Models/SelvaVyr/Props/prop_vyr_chemical_vat.fbx`
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01.fbx`
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_canopy_tree_02.fbx`
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_glass_canopy_a.fbx`
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_glass_canopy_b.fbx`
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_01.fbx`
-- [ ] `Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_02.fbx`
+- [x] `Models/SelvaVyr/Architecture/arch_vyr_root_arch.fbx`
+- [x] `Models/SelvaVyr/Architecture/arch_vyr_nursery_stained_arch.fbx`
+- [x] `Models/SelvaVyr/Architecture/arch_vyr_sanctuary_arch.fbx`
+- [x] `Models/SelvaVyr/Architecture/arch_vyr_alchemical_pipeline.fbx`
+- [x] `Models/SelvaVyr/Props/prop_vyr_nectar_fountain.fbx` *(`[F] < 24 m`)*
+- [x] `Models/SelvaVyr/Props/prop_vyr_extraction_beacon.fbx` *(`[F] < 24 m`)*
+- [x] `Models/SelvaVyr/Props/prop_vyr_checkpoint_monolith.fbx` *(`[F] < 24 m`)*
+- [x] `Models/SelvaVyr/Props/prop_vyr_chemical_vat.fbx`
+- [x] `Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01.fbx`
+- [x] `Models/SelvaVyr/Flora/flora_vyr_canopy_tree_02.fbx`
+- [x] `Models/SelvaVyr/Flora/flora_vyr_glass_canopy_a.fbx`
+- [x] `Models/SelvaVyr/Flora/flora_vyr_glass_canopy_b.fbx`
+- [x] `Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_01.fbx`
+- [x] `Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_02.fbx`
 
 ---
 
@@ -820,69 +820,69 @@ Siga este padrão em **100% dos `.fbx`** exportados para evitar bugs de escala, 
 
 #### A. Polimento Exclusivo do Cenário (`38` Modelos 3D)
 - **Fase 3 · Ferrum-IX (`6`):**
-  - [ ] `Models/FerrumIX/Machinery/mach_ferrum_welding_arm.fbx`
-  - [ ] `Models/FerrumIX/Interactives/chest_ferrum_supply.fbx` *(`[F] < 24 m`)*
-  - [ ] `Models/FerrumIX/Interactives/super_chest_ferrum_vault.fbx` *(`[F] < 24 m`)*
-  - [ ] `Models/FerrumIX/Props/prop_ferrum_ballistic_crate.fbx`
-  - [ ] `Models/FerrumIX/Props/prop_ferrum_sulfur_tank.fbx`
-  - [ ] `Models/FerrumIX/Props/prop_ferrum_slag_cliff.fbx`
+  - [x] `Models/FerrumIX/Machinery/mach_ferrum_welding_arm.fbx`
+  - [x] `Models/FerrumIX/Interactives/chest_ferrum_supply.fbx` *(`[F] < 24 m`)*
+  - [x] `Models/FerrumIX/Interactives/super_chest_ferrum_vault.fbx` *(`[F] < 24 m`)*
+  - [x] `Models/FerrumIX/Props/prop_ferrum_ballistic_crate.fbx`
+  - [x] `Models/FerrumIX/Props/prop_ferrum_sulfur_tank.fbx`
+  - [x] `Models/FerrumIX/Props/prop_ferrum_slag_cliff.fbx`
 - **Fase 4 · Nó-Zero (`13`):**
-  - [ ] `Models/NoZero/Architecture/arch_nozero_mirror_frame.fbx`
-  - [ ] `Models/NoZero/Architecture/pedestal_nozero_prism_ring.fbx`
-  - [ ] `Models/NoZero/Tech/scanner_nozero_chronos_relay.fbx`
-  - [ ] `Models/NoZero/Tech/arm_nozero_fiber_loom.fbx`
-  - [ ] `Models/NoZero/Props/chest_nozero_quantum_cache.fbx` *(`[F] < 24 m`)*
-  - [ ] `Models/NoZero/Props/super_chest_nozero_metronome_vault.fbx` *(`[F] < 24 m`)*
-  - [ ] `Models/NoZero/Props/prop_nozero_glass_sculpture_a.fbx`
-  - [ ] `Models/NoZero/Props/prop_nozero_glass_sculpture_b.fbx`
-  - [ ] `Models/NoZero/Props/prop_nozero_chrono_fountain.fbx`
-  - [ ] `Models/NoZero/Props/prop_nozero_sentinel_statue.fbx`
-  - [ ] `Models/NoZero/Props/prop_nozero_neon_lantern.fbx`
-  - [ ] `Models/NoZero/Props/prop_nozero_quantum_node.fbx`
-  - [ ] `Models/NoZero/Props/vehicle_nozero_frozen_shuttle.fbx`
+  - [x] `Models/NoZero/Architecture/arch_nozero_mirror_frame.fbx`
+  - [x] `Models/NoZero/Architecture/pedestal_nozero_prism_ring.fbx`
+  - [x] `Models/NoZero/Tech/scanner_nozero_chronos_relay.fbx`
+  - [x] `Models/NoZero/Tech/arm_nozero_fiber_loom.fbx`
+  - [x] `Models/NoZero/Props/chest_nozero_quantum_cache.fbx` *(`[F] < 24 m`)*
+  - [x] `Models/NoZero/Props/super_chest_nozero_metronome_vault.fbx` *(`[F] < 24 m`)*
+  - [x] `Models/NoZero/Props/prop_nozero_glass_sculpture_a.fbx`
+  - [x] `Models/NoZero/Props/prop_nozero_glass_sculpture_b.fbx`
+  - [x] `Models/NoZero/Props/prop_nozero_chrono_fountain.fbx`
+  - [x] `Models/NoZero/Props/prop_nozero_sentinel_statue.fbx`
+  - [x] `Models/NoZero/Props/prop_nozero_neon_lantern.fbx`
+  - [x] `Models/NoZero/Props/prop_nozero_quantum_node.fbx`
+  - [x] `Models/NoZero/Props/vehicle_nozero_frozen_shuttle.fbx`
 - **Fase 5 · Miragem de Vidro (`9`):**
-  - [ ] `Models/MiragemDeVidro/Architecture/arch_miragem_oracle_niche.fbx`
-  - [ ] `Models/MiragemDeVidro/Props/chest_miragem_reliquary.fbx` *(`[F] < 24 m`)*
-  - [ ] `Models/MiragemDeVidro/Props/super_chest_miragem_oracle_vault.fbx` *(`[F] < 24 m`)*
-  - [ ] `Models/MiragemDeVidro/Props/prop_miragem_celestial_armillary.fbx`
-  - [ ] `Models/MiragemDeVidro/Props/prop_miragem_oracle_lectern.fbx`
-  - [ ] `Models/MiragemDeVidro/Props/prop_miragem_oracle_statue.fbx`
-  - [ ] `Models/MiragemDeVidro/Props/prop_miragem_prism_lamp.fbx`
-  - [ ] `Models/MiragemDeVidro/Props/prop_miragem_glass_tree.fbx`
-  - [ ] `Models/MiragemDeVidro/Props/prop_miragem_marble_bench.fbx`
+  - [x] `Models/MiragemDeVidro/Architecture/arch_miragem_oracle_niche.fbx`
+  - [x] `Models/MiragemDeVidro/Props/chest_miragem_reliquary.fbx` *(`[F] < 24 m`)*
+  - [x] `Models/MiragemDeVidro/Props/super_chest_miragem_oracle_vault.fbx` *(`[F] < 24 m`)*
+  - [x] `Models/MiragemDeVidro/Props/prop_miragem_celestial_armillary.fbx`
+  - [x] `Models/MiragemDeVidro/Props/prop_miragem_oracle_lectern.fbx`
+  - [x] `Models/MiragemDeVidro/Props/prop_miragem_oracle_statue.fbx`
+  - [x] `Models/MiragemDeVidro/Props/prop_miragem_prism_lamp.fbx`
+  - [x] `Models/MiragemDeVidro/Props/prop_miragem_glass_tree.fbx`
+  - [x] `Models/MiragemDeVidro/Props/prop_miragem_marble_bench.fbx`
 - **Fase 6 · Selva Venenosa de Vyr (`10`):**
-  - [ ] `Models/SelvaVyr/Flora/flora_vyr_scorched_root_tree.fbx`
-  - [ ] `Models/SelvaVyr/Flora/flora_vyr_venom_orchid_01.fbx`
-  - [ ] `Models/SelvaVyr/Flora/flora_vyr_venom_orchid_02.fbx`
-  - [ ] `Models/SelvaVyr/Flora/flora_vyr_spore_bed.fbx`
-  - [ ] `Models/SelvaVyr/Props/prop_vyr_spore_chest.fbx` *(`[F] < 24 m`)*
-  - [ ] `Models/SelvaVyr/Props/prop_vyr_dredge_super_chest.fbx` *(`[F] < 24 m`)*
-  - [ ] `Models/SelvaVyr/Props/prop_vyr_incendiary_canister.fbx`
-  - [ ] `Models/SelvaVyr/Props/prop_vyr_nursery_nest_planter.fbx`
-  - [ ] `Models/SelvaVyr/Props/prop_vyr_crystal_root_node.fbx`
-  - [ ] `Models/SelvaVyr/Props/prop_vyr_ravine_cliff.fbx`
+  - [x] `Models/SelvaVyr/Flora/flora_vyr_scorched_root_tree.fbx`
+  - [x] `Models/SelvaVyr/Flora/flora_vyr_venom_orchid_01.fbx`
+  - [x] `Models/SelvaVyr/Flora/flora_vyr_venom_orchid_02.fbx`
+  - [x] `Models/SelvaVyr/Flora/flora_vyr_spore_bed.fbx`
+  - [x] `Models/SelvaVyr/Props/prop_vyr_spore_chest.fbx` *(`[F] < 24 m`)*
+  - [x] `Models/SelvaVyr/Props/prop_vyr_dredge_super_chest.fbx` *(`[F] < 24 m`)*
+  - [x] `Models/SelvaVyr/Props/prop_vyr_incendiary_canister.fbx`
+  - [x] `Models/SelvaVyr/Props/prop_vyr_nursery_nest_planter.fbx`
+  - [x] `Models/SelvaVyr/Props/prop_vyr_crystal_root_node.fbx`
+  - [x] `Models/SelvaVyr/Props/prop_vyr_ravine_cliff.fbx`
 
 #### B. Variantes Opcionais de Fase (`15` Modelos 3D — já possuem `.fbx` base oficial pronto no projeto!)
 - **Variantes de Monstros & Mini-Boss (`7`):**
-  - [ ] `Models/NoZero/Bosses/miniboss_nozero_abyssal_paladin.fbx` *(base pronta: `monster_abyssal_paladin.fbx`)*
-  - [ ] `Models/MiragemDeVidro/Monsters/monster_miragem_void_beetle.fbx` *(base pronta: `monster_void_beetle.fbx`)*
-  - [ ] `Models/MiragemDeVidro/Monsters/monster_miragem_photon_scorpion.fbx` *(base pronta: `monster_photon_scorpion.fbx`)*
-  - [ ] `Models/MiragemDeVidro/Monsters/monster_miragem_abyssal_eye.fbx` *(base pronta: `monster_abyssal_eye.fbx`)*
-  - [ ] `Models/SelvaVyr/Monsters/monster_vyr_carnivore_bloom.fbx` *(base pronta: `monster_carnivore_plant.fbx`)*
-  - [ ] `Models/SelvaVyr/Monsters/monster_vyr_venom_stalker.fbx` *(base pronta: `monster_venom_stalker.fbx`)*
-  - [ ] `Models/SelvaVyr/Monsters/monster_vyr_crystal_wyvern.fbx` *(base pronta: `monster_crystal_wyvern.fbx`)*
+  - [x] `Models/NoZero/Bosses/miniboss_nozero_abyssal_paladin.fbx` *(base pronta: `monster_abyssal_paladin.fbx`)*
+  - [x] `Models/MiragemDeVidro/Monsters/monster_miragem_void_beetle.fbx` *(base pronta: `monster_void_beetle.fbx`)*
+  - [x] `Models/MiragemDeVidro/Monsters/monster_miragem_photon_scorpion.fbx` *(base pronta: `monster_photon_scorpion.fbx`)*
+  - [x] `Models/MiragemDeVidro/Monsters/monster_miragem_abyssal_eye.fbx` *(base pronta: `monster_abyssal_eye.fbx`)*
+  - [x] `Models/SelvaVyr/Monsters/monster_vyr_carnivore_bloom.fbx` *(base pronta: `monster_carnivore_plant.fbx`)*
+  - [x] `Models/SelvaVyr/Monsters/monster_vyr_venom_stalker.fbx` *(base pronta: `monster_venom_stalker.fbx`)*
+  - [x] `Models/SelvaVyr/Monsters/monster_vyr_crystal_wyvern.fbx` *(base pronta: `monster_crystal_wyvern.fbx`)*
 - **Variantes de Heróis Lendários & Altares de Cristal (`8` · todos `[F] < 24 m`):**
-  - [ ] `Models/FerrumIX/NPCs/npc_ferrum_dante_ferros.fbx` *(base pronta: `Legendary_03_DanteFerros.fbx`)*
-  - [ ] `Models/FerrumIX/Crystals/cristal_destino_03.fbx` *(base pronta: `cristal_destino_03.fbx`)*
-  - [ ] `Models/NoZero/NPCs/npc_nozero_rhea_voss.fbx` *(base pronta: `Legendary_06_RheaVoss.fbx`)*
-  - [ ] `Models/NoZero/Props/altar_nozero_crystal_04.fbx` *(base pronta: `cristal_destino_04.fbx`)*
-  - [ ] `Models/MiragemDeVidro/NPCs/npc_miragem_lucien_vey.fbx` *(base pronta: `Legendary_04_LucienVey.fbx`)*
-  - [ ] `Models/MiragemDeVidro/Puzzle/altar_miragem_future_crystal.fbx` *(base pronta: `cristal_destino_05.fbx`)*
-  - [ ] `Models/SelvaVyr/NPCs/npc_vyr_nyra_astria.fbx` *(base pronta: `Legendary_05_NyraAstria.fbx`)*
-  - [ ] `Models/SelvaVyr/Props/prop_vyr_life_crystal_altar.fbx` *(base pronta: `cristal_destino_06.fbx`)*
+  - [x] `Models/FerrumIX/NPCs/npc_ferrum_dante_ferros.fbx` *(base pronta: `Legendary_03_DanteFerros.fbx`)*
+  - [x] `Models/FerrumIX/Crystals/cristal_destino_03.fbx` *(base pronta: `cristal_destino_03.fbx`)*
+  - [x] `Models/NoZero/NPCs/npc_nozero_rhea_voss.fbx` *(base pronta: `Legendary_06_RheaVoss.fbx`)*
+  - [x] `Models/NoZero/Props/altar_nozero_crystal_04.fbx` *(base pronta: `cristal_destino_04.fbx`)*
+  - [x] `Models/MiragemDeVidro/NPCs/npc_miragem_lucien_vey.fbx` *(base pronta: `Legendary_04_LucienVey.fbx`)*
+  - [x] `Models/MiragemDeVidro/Puzzle/altar_miragem_future_crystal.fbx` *(base pronta: `cristal_destino_05.fbx`)*
+  - [x] `Models/SelvaVyr/NPCs/npc_vyr_nyra_astria.fbx` *(base pronta: `Legendary_05_NyraAstria.fbx`)*
+  - [x] `Models/SelvaVyr/Props/prop_vyr_life_crystal_altar.fbx` *(base pronta: `cristal_destino_06.fbx`)*
 
 #### C. Bônus Opcional — 4 Equipamentos Únicos de Chefe (`BossUniqueItemRules.cs`)
-- [ ] `Models/Weapons/boss_escudo_fornalha_kargos.fbx` *(atual: `Models/Weapons/esc_t3_egide_obsidiana.fbx`)*
-- [ ] `Models/Equipment/boss_diadema_prisma_nozero.fbx` *(atual: `Models/Equipment/elm_t3_diadema_astral.fbx`)*
-- [ ] `Models/Equipment/boss_coroa_oraculo_miragem.fbx` *(atual: `Models/Equipment/elm_t4_coroa_estelar.fbx`)*
-- [ ] `Models/Equipment/boss_manoplas_soberana_vyr.fbx` *(atual: `Models/Equipment/luv_t5_luvas_arquiteto.fbx`)*
+- [x] `Models/Weapons/boss_escudo_fornalha_kargos.fbx` *(ativo em `BossUniqueItemRules.cs`; fallback anterior: `Models/Weapons/esc_t3_egide_obsidiana.fbx`)*
+- [x] `Models/Equipment/boss_diadema_prisma_nozero.fbx` *(ativo em `BossUniqueItemRules.cs`; fallback anterior: `Models/Equipment/elm_t3_diadema_astral.fbx`)*
+- [x] `Models/Equipment/boss_coroa_oraculo_miragem.fbx` *(ativo em `BossUniqueItemRules.cs`; fallback anterior: `Models/Equipment/elm_t4_coroa_estelar.fbx`)*
+- [x] `Models/Equipment/boss_manoplas_soberana_vyr.fbx` *(ativo em `BossUniqueItemRules.cs`; fallback anterior: `Models/Equipment/luv_t5_luvas_arquiteto.fbx`)*

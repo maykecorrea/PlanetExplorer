@@ -5,6 +5,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Party;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -6571,6 +6572,7 @@ namespace PlanetDiscover.Presentation.UI
                             bool ok = GemSocketManager.UnsocketGem(unit, capSlot, capSock, inv, out string msg);
                             if (ok)
                             {
+                                GameAudioManager.PlaySfxResourceGlobal("Audio/SFX/mystic_general/gen_ui_gem_unsocket", 0.85f);
                                 GemWorkbenchAccess.RecordMutation(GemVenue);
                                 _session?.TryAutoPersistActiveCampaignSlot();
                                 _session?.NotifyStateChanged();
@@ -6586,6 +6588,11 @@ namespace PlanetDiscover.Presentation.UI
                             bool ok = GemSocketManager.SocketGem(unit, capSlot, capSock, _selectedGemId, inv, out string msg);
                             if (ok)
                             {
+                                GameAudioManager.PlaySfxResourceGlobal(
+                                    DestinyCrystalGems.IsDestinySocketIndex(capSock)
+                                        ? "Audio/SFX/mystic_general/gen_ui_gem_destiny_socket"
+                                        : "Audio/SFX/mystic_general/gen_ui_gem_socket",
+                                    0.90f);
                                 GemWorkbenchAccess.RecordMutation(GemVenue);
                                 _session?.TryAutoPersistActiveCampaignSlot();
                                 _session?.NotifyStateChanged();
@@ -6844,6 +6851,11 @@ namespace PlanetDiscover.Presentation.UI
                         bool ok = GemSocketManager.SocketGem(unit, capSlot, capIdx, capGem, inv, out string msg);
                         if (ok)
                         {
+                            GameAudioManager.PlaySfxResourceGlobal(
+                                DestinyCrystalGems.IsDestinySocketIndex(capIdx)
+                                    ? "Audio/SFX/mystic_general/gen_ui_gem_destiny_socket"
+                                    : "Audio/SFX/mystic_general/gen_ui_gem_socket",
+                                0.90f);
                             GemWorkbenchAccess.RecordMutation(GemVenue);
                             _session?.TryAutoPersistActiveCampaignSlot();
                             _session?.NotifyStateChanged();
@@ -7392,6 +7404,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (ok && !string.IsNullOrEmpty(upgradedId))
             {
+                GameAudioManager.PlaySfxResourceGlobal("Audio/SFX/mystic_general/gen_ui_gem_fuse_success", 0.92f);
                 _selectedGemId = upgradedId;
                 _gemAltarShowCodex = false;
                 var upDef = ItemCatalog.Get(upgradedId);
@@ -7406,6 +7419,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (outcome == GemFusionOutcome.Failed)
             {
+                GameAudioManager.PlaySfxResourceGlobal("Audio/SFX/mystic_general/gen_ui_gem_fuse_fail", 0.85f);
                 TriggerForgeNextGenVfx(
                     ForgeNextGenFxKind.GemFusionFail,
                     0.68f,

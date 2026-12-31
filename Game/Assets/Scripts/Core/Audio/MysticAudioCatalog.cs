@@ -90,6 +90,7 @@ namespace PlanetDiscover.Core.Audio
             "ui_hover_soft", "ui_click_crystal", "ui_tab_silk", "ui_modal_open", "ui_modal_close",
             "ui_confirm_chime", "ui_error_soft", "ui_coin_shimmer", "ui_equip_seal", "ui_skill_ready",
             "ui_quest_complete", "ui_save_seal", "ui_decode_success",
+            "ui_gem_socket", "ui_gem_unsocket", "ui_gem_destiny_socket", "ui_gem_fuse_success", "ui_gem_fuse_fail",
             "world_loot_drop", "world_item_pickup", "world_chest_open", "world_chest_super",
             "world_checkpoint_bloom", "world_portal_enter", "world_rest_lullaby", "world_forge_chime",
             "level_up_celestial", "heal_dew_choir", "shield_aether_bloom", "buff_astral_shimmer",

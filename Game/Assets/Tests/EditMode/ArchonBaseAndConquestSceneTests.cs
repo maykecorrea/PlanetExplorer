@@ -432,13 +432,36 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(16, deliveredPr76ArchonPaths.Count,
                 "Esperados exatamente 16 FBXs adicionais (6 Generals + 10 Units expandidas) sob Models/ArchonBase/.");
 
-            // Garante que todos os 42 FBXs fisicos atuais sob Resources/Models/ArchonBase/ (26 em AllFiftyDriveFbxPaths + 6 Generals + 10 Units) sao validos e rastreados.
+            // Garante que as 5 unidades base Void entregues existem em disco (>0 bytes + .fbx.meta GUID valido) e batem com o catalogo.
+            string[] deliveredVoidBaseUnitIds =
+            {
+                "void_saqueador",
+                "void_espectro",
+                "void_tecela",
+                "void_arcanista",
+                "void_holografico"
+            };
+            var deliveredVoidBaseUnitPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < deliveredVoidBaseUnitIds.Length; i++)
+            {
+                string unitId = deliveredVoidBaseUnitIds[i];
+                string rel = "Models/ArchonBase/Units/" + unitId;
+                var catUnit = SquadCatalog.Unit(unitId);
+                Assert.IsNotNull(catUnit, $"Unidade base Void ausente em SquadCatalog: {unitId}");
+                Assert.AreEqual(rel, catUnit.ModelPath, $"ModelPath divergente em SquadCatalog para unidade base Void {unitId}");
+                AssertResourceAssetWithMetaGuid(assetsRoot, rel, $"ArchonVoidBaseUnit[{unitId}]", ".fbx");
+                Assert.IsTrue(deliveredVoidBaseUnitPaths.Add(rel), $"Caminho duplicado em deliveredVoidBaseUnitIds: {rel}");
+            }
+            Assert.AreEqual(5, deliveredVoidBaseUnitPaths.Count,
+                "Esperados exatamente 5 FBXs de unidades base Void sob Models/ArchonBase/Units/.");
+
+            // Garante que todos os 47 FBXs fisicos atuais sob Resources/Models/ArchonBase/ (26 em AllFiftyDriveFbxPaths + 6 Generals + 10 Units expandidas + 5 Units base Void) sao validos e rastreados.
             string archonModelsRoot = Path.Combine(assetsRoot, "Resources", "Models", "ArchonBase");
             string resourcesRoot = Path.Combine(assetsRoot, "Resources");
             Assert.IsTrue(Directory.Exists(archonModelsRoot), $"Pasta ausente: {archonModelsRoot}");
             string[] diskFbxs = Directory.GetFiles(archonModelsRoot, "*.fbx", SearchOption.AllDirectories);
-            Assert.GreaterOrEqual(diskFbxs.Length, 42,
-                $"Esperados >=42 FBXs fisicos em Models/ArchonBase/ (26 rastreados em AllFiftyDriveFbxPaths + 6 Generals + 10 Units), encontrados {diskFbxs.Length}.");
+            Assert.GreaterOrEqual(diskFbxs.Length, 47,
+                $"Esperados >=47 FBXs fisicos em Models/ArchonBase/ (26 rastreados em AllFiftyDriveFbxPaths + 6 Generals + 10 Units expandidas + 5 Units base Void), encontrados {diskFbxs.Length}.");
             for (int i = 0; i < diskFbxs.Length; i++)
             {
                 string fbx = diskFbxs[i];
@@ -447,7 +470,7 @@ namespace PlanetDiscover.Tests.EditMode
                 string rel = fbx.Substring(resourcesRoot.TrimEnd('/', '\\').Length + 1).Replace('\\', '/');
                 if (rel.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
                     rel = rel.Substring(0, rel.Length - 4);
-                Assert.IsTrue(uniquePaths.Contains(rel) || deliveredPr76ArchonPaths.Contains(rel),
+                Assert.IsTrue(uniquePaths.Contains(rel) || deliveredPr76ArchonPaths.Contains(rel) || deliveredVoidBaseUnitPaths.Contains(rel),
                     $"FBX fisico em Models/ArchonBase/ nao rastreado em AllFiftyDriveFbxPaths nem no conjunto oficial Generals/Units: {rel}");
             }
         }
