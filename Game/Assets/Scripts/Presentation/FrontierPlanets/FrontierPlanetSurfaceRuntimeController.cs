@@ -42,8 +42,8 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
     }
 
     /// <summary>
-    /// Playable in-place 3D planetary surface/outpost runtime controller for all 12 frontier planets
-    /// (<c>planet_vulcan</c> + 11 <c>ExtraCosmosConquestPlanetIds</c>) without requiring extra
+    /// Playable in-place 3D planetary surface/outpost runtime controller for all 11 frontier planets
+    /// (<c>planet_vulcan</c> + 10 <c>ExtraCosmosConquestPlanetIds</c>) without requiring extra
     /// <c>.unity</c> scenes or <c>EditorBuildSettings.asset</c> changes.
     /// Snapshots and restores every active camera, directional light, skybox, fog, and ambient setting
     /// so returning to space flight leaves the orbital view identical.

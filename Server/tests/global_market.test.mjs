@@ -2470,6 +2470,26 @@ test('auctions: bidding, own_auction, bid_too_low, outbid refund, soft-close +12
     assert.equal(bid1.body.softCloseExtended, false);
     assert.equal(bid1.body.auction.endsAt, originalEndsAt);
 
+    // Self-outbid rejected while already highest bidder.
+    const selfOutbid = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/bid`, bidder1.token, {
+      amountSob: 300,
+    });
+    assert.equal(selfOutbid.status, 400);
+    assert.equal(selfOutbid.body.code, 'already_highest_bidder');
+
+    // Bid equal to or exceeding buyoutPriceSob is rejected with bid_exceeds_buyout.
+    const bidAtBuyout = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/bid`, bidder2.token, {
+      amountSob: 1000,
+    });
+    assert.equal(bidAtBuyout.status, 400);
+    assert.equal(bidAtBuyout.body.code, 'bid_exceeds_buyout');
+
+    const bidAboveBuyout = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/bid`, bidder2.token, {
+      amountSob: 1200,
+    });
+    assert.equal(bidAboveBuyout.status, 400);
+    assert.equal(bidAboveBuyout.body.code, 'bid_exceeds_buyout');
+
     // Cancel rejected once bid_count > 0.
     const cancelWithBids = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${auctionId}/cancel`, seller.token);
     assert.equal(cancelWithBids.status, 409);
@@ -2631,6 +2651,38 @@ test('auctions: buyout (5% fee, proceeds, overflow, previous bidder refund, sale
     assert.equal(boSale.quantity, 2);
     assert.equal(boSale.seller_account_id, seller.accountId);
     assert.equal(boSale.buyer_account_id, buyer.accountId);
+
+    const boBids = srv.db.prepare(
+      'SELECT bidder_account_id, amount_sob, refunded_at FROM market_auction_bids WHERE auction_id = ? ORDER BY amount_sob ASC',
+    ).all(buyoutId);
+    assert.equal(boBids.length, 2);
+    assert.equal(boBids[0].bidder_account_id, bidder.accountId);
+    assert.equal(boBids[0].amount_sob, 400);
+    assert.ok(Number.isFinite(boBids[0].refunded_at) && boBids[0].refunded_at > 0);
+    assert.equal(boBids[1].bidder_account_id, buyer.accountId);
+    assert.equal(boBids[1].amount_sob, 1000);
+    assert.equal(boBids[1].refunded_at, null);
+
+    // Buyout rejected with 409 buyout_unavailable if current_bid_sob has reached buyout_price_sob.
+    const boBlockedAuc = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
+      itemId: 'ore_iron',
+      itemName: 'Minério de Ferro',
+      category: 'minerals',
+      quantity: 2,
+      startingBidSob: 100,
+      minIncrementSob: 10,
+      buyoutPriceSob: 500,
+      durationHours: 2,
+    });
+    assert.equal(boBlockedAuc.status, 201);
+    srv.db.prepare('UPDATE market_auctions SET current_bid_sob = ? WHERE id = ?').run(500, boBlockedAuc.body.auction.id);
+    const unavailableBuyout = await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${boBlockedAuc.body.auction.id}/buyout`, buyer.token);
+    assert.equal(unavailableBuyout.status, 409);
+    assert.equal(unavailableBuyout.body.code, 'buyout_unavailable');
+    assert.equal(
+      (await reqJson(srv.baseUrl, 'POST', `/api/market/auctions/${boBlockedAuc.body.auction.id}/cancel`, seller.token)).status,
+      200,
+    );
 
     // Lazy expireStaleAuctions: one auction with bid (settled), one without bids (expired -> item_return).
     const expWithBid = await reqJson(srv.baseUrl, 'POST', '/api/market/auctions', seller.token, {
@@ -2919,6 +2971,10 @@ test('wishlist: upsert/list/matches lowest active price, cap 50, upsert at cap, 
     assert.equal(badItem.status, 400);
     assert.equal(badItem.body.code, 'invalid_item_id');
 
+    const protectedItem = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, { itemId: 'eq_escudo_do_destino' });
+    assert.equal(protectedItem.status, 422);
+    assert.equal(protectedItem.body.code, 'item_protected');
+
     const badPrice = await reqJson(srv.baseUrl, 'POST', '/api/market/wishlist', watcher.token, {
       itemId: 'ore_iron',
       targetMaxPriceSob: -5,
@@ -3185,6 +3241,50 @@ test('notifications & SSE: wishlist_match, listing_sold, sinceId polling, read i
     const s4Open = await buyerStream4.opened;
     assert.equal(s4Open.status, 429);
     assert.equal(s4Open.body.code, 'too_many_streams');
+  } finally {
+    await Promise.all(openStreams.map((s) => s.close()));
+    await srv.close();
+  }
+});
+
+test('createListing rejects total price overflowing MAX_INT32 with 400 invalid_price', async () => {
+  const srv = await startTestServer({ seedStarter: false, limiter: UNLIMITED_LIMITER });
+  try {
+    const seller = await registerPlayer(srv.baseUrl, 'OverflowSeller', 'ovf_s@planetdiscover.test');
+    const res = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'ore_iron',
+      itemName: 'Minério de Ferro',
+      category: 'minerals',
+      quantity: 1000,
+      unitPriceSob: 3_000_000,
+    });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.code, 'invalid_price');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('SSE /api/market/stream enforces 20 connections per 60s rate limit', async () => {
+  const srv = await startTestServer({ seedStarter: false });
+  const openStreams = [];
+  try {
+    const listener = await registerPlayer(srv.baseUrl, 'StreamRlUser', 'sse_rl@planetdiscover.test');
+    for (let i = 0; i < 20; i++) {
+      const s = openSseClient(srv.baseUrl, '/api/market/stream', { token: listener.token });
+      openStreams.push(s);
+      const opened = await s.opened;
+      assert.equal(opened.status, 200, `stream #${i + 1} expected 200`);
+      await s.connected;
+      await s.close();
+      srv.marketStore.close();
+    }
+    const blocked = openSseClient(srv.baseUrl, '/api/market/stream', { token: listener.token });
+    openStreams.push(blocked);
+    const blockedOpen = await blocked.opened;
+    assert.equal(blockedOpen.status, 429);
+    assert.equal(blockedOpen.body.code, 'rate_limited');
+    assert.ok(blockedOpen.headers['retry-after']);
   } finally {
     await Promise.all(openStreams.map((s) => s.close()));
     await srv.close();

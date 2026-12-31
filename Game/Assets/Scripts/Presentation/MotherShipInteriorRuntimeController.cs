@@ -3362,7 +3362,7 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                // 11 mundos extras não-secretos do Cosmos (consulta read-only via GetPlanetOrSecret / GetRecord para não alterar Galaxy.Planets)
+                // 10 mundos extras não-secretos do Cosmos (consulta read-only via GetPlanetOrSecret / GetRecord para não alterar Galaxy.Planets)
                 for (int i = 0; i < StarGalaxySystem.ExtraCosmosConquestPlanetIds.Length; i++)
                 {
                     string extraId = StarGalaxySystem.ExtraCosmosConquestPlanetIds[i];
