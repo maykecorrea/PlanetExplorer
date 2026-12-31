@@ -23,6 +23,7 @@ import { createStoryProgressionHttpHandler, createStoryProgressionStore } from '
 import { createPlanetConquestHttpHandler, createPlanetConquestStore } from './planet_conquest.mjs';
 import { createSpaceMissionsHttpHandler, createSpaceMissionsStore } from './space_missions.mjs';
 import { createGlobalMarketHttpHandler, createGlobalMarketStore } from './global_market.mjs';
+import { attachPvPWebSocketServer } from './pvp_websocket.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
@@ -90,6 +91,97 @@ function getClientIp(req, trustProxy = false) {
 
 function isSafeObjectKey(key) {
   return typeof key === 'string' && key.trim().length > 0 && key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+}
+
+export async function applyPvPMatchAction(state, persistFn, matchId, body, authInfo = null) {
+  if (!isSafeObjectKey(matchId)) {
+    return { ok: false, status: 400, code: 'invalid_match_id', error: 'matchId inválido.' };
+  }
+  const match = Object.prototype.hasOwnProperty.call(state.matches, matchId) ? state.matches[matchId] : null;
+  if (!match) {
+    return { ok: false, status: 404, code: 'match_not_found', error: 'Partida não encontrada' };
+  }
+  if (match.status !== 'active') {
+    return { ok: false, status: 400, code: 'match_not_active', error: 'Partida não está ativa' };
+  }
+
+  const safeBody = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const { playerId, actionType, unitId, skillId, targetX, targetZ, declaredWinnerId } = safeBody;
+  if (!isSafeObjectKey(playerId)) {
+    return { ok: false, status: 400, code: 'missing_player_id', error: 'playerId obrigatório' };
+  }
+  if (authInfo?.account?.id && String(playerId) !== authInfo.account.id) {
+    return { ok: false, status: 403, code: 'account_mismatch', error: 'playerId não corresponde à sessão autenticada.' };
+  }
+  const isParticipant = match.player1?.playerId === playerId || match.player2?.playerId === playerId;
+  if (!isParticipant) {
+    return { ok: false, status: 403, code: 'not_participant', error: 'Jogador não participa desta partida' };
+  }
+  if (!VALID_PVP_ACTIONS.has(actionType)) {
+    return { ok: false, status: 400, code: 'invalid_action', error: 'actionType inválido.' };
+  }
+  if (actionType === 'finish' && declaredWinnerId) {
+    const validWinner = declaredWinnerId === match.player1?.playerId || declaredWinnerId === match.player2?.playerId;
+    if (!validWinner) {
+      return { ok: false, status: 400, code: 'invalid_winner', error: 'declaredWinnerId deve ser um participante da partida.' };
+    }
+  }
+
+  const seq = match.actions.length + 1;
+  const actionRecord = {
+    seq,
+    playerId,
+    actionType, // 'move' | 'skill' | 'wait' | 'finish'
+    unitId: typeof unitId === 'string' ? unitId : '',
+    skillId: typeof skillId === 'string' ? skillId : '',
+    targetX: Number.isFinite(Number(targetX)) ? Number(targetX) : 0,
+    targetZ: Number.isFinite(Number(targetZ)) ? Number(targetZ) : 0,
+    timestamp: Date.now(),
+  };
+  match.actions.push(actionRecord);
+
+  let eloDelta = null;
+  if (actionType === 'finish' && declaredWinnerId) {
+    match.status = 'finished';
+    match.winnerId = declaredWinnerId;
+    const p1 = ensureProfile(state, match.player1.playerId);
+    const p2 = ensureProfile(state, match.player2.playerId);
+    const p1Prev = p1.elo;
+    const p2Prev = p2.elo;
+    const p1Won = declaredWinnerId === p1.playerId ? 1 : 0;
+    const eloRes = computeEloUpdate(p1.elo, p2.elo, p1Won);
+    p1.elo = eloRes.newRatingA;
+    p2.elo = eloRes.newRatingB;
+    if (p1Won) { p1.wins++; p2.losses++; }
+    else { p2.wins++; p1.losses++; }
+    const player1Delta = p1.elo - p1Prev;
+    const player2Delta = p2.elo - p2Prev;
+    eloDelta = {
+      player1Id: p1.playerId,
+      player1Delta,
+      player1Elo: p1.elo,
+      player2Id: p2.playerId,
+      player2Delta,
+      player2Elo: p2.elo,
+      winnerDelta: p1Won ? player1Delta : player2Delta,
+      loserDelta: p1Won ? player2Delta : player1Delta,
+    };
+  }
+
+  if (typeof persistFn === 'function') {
+    await persistFn();
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    seq,
+    event: actionRecord,
+    match,
+    matchStatus: match.status,
+    winnerId: match.winnerId,
+    eloDelta,
+  };
 }
 
 export function createMatchApp(state, persistFn = async () => {}, options = {}) {
@@ -167,7 +259,7 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
     return { allowed: true, auth };
   }
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
         ...CORS_HEADERS,
@@ -580,57 +672,28 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       if (req.method === 'POST' && pathname.endsWith('/action') && pathname.startsWith('/api/pvp/match/')) {
         const authCheck = options.accountStore ? authorizeLegacyRoute(req, res, null) : { allowed: true, auth: null };
         if (!authCheck.allowed) return;
-        const matchId = decodeURIComponent(pathname.replace('/api/pvp/match/', '').replace('/action', ''));
-        const match = Object.prototype.hasOwnProperty.call(state.matches, matchId) ? state.matches[matchId] : null;
-        if (!match) return sendJson(res, 404, { ok: false, error: 'Partida não encontrada' });
-        if (match.status !== 'active') return sendJson(res, 400, { ok: false, error: 'Partida não está ativa' });
+        const matchId = decodeURIComponent(pathname.replace('/api/pvp/match/', '').replace(/\/action$/, ''));
+        const existingMatch = Object.prototype.hasOwnProperty.call(state.matches, matchId) ? state.matches[matchId] : null;
+        if (!existingMatch) return sendJson(res, 404, { ok: false, error: 'Partida não encontrada' });
+        if (existingMatch.status !== 'active') return sendJson(res, 400, { ok: false, error: 'Partida não está ativa' });
 
         const body = await readBody(req);
-        const { playerId, actionType, unitId, skillId, targetX, targetZ, declaredWinnerId } = body;
-        if (!isSafeObjectKey(playerId)) return sendJson(res, 400, { ok: false, error: 'playerId obrigatório' });
-        if (authCheck.auth && String(playerId) !== authCheck.auth.account.id) {
-          return sendJson(res, 403, { ok: false, code: 'account_mismatch', error: 'playerId não corresponde à sessão autenticada.' });
-        }
-        const isParticipant = match.player1?.playerId === playerId || match.player2?.playerId === playerId;
-        if (!isParticipant) return sendJson(res, 403, { ok: false, error: 'Jogador não participa desta partida' });
-        if (!VALID_PVP_ACTIONS.has(actionType)) {
-          return sendJson(res, 400, { ok: false, code: 'invalid_action', error: 'actionType inválido.' });
-        }
-        if (actionType === 'finish' && declaredWinnerId) {
-          const validWinner = declaredWinnerId === match.player1?.playerId || declaredWinnerId === match.player2?.playerId;
-          if (!validWinner) {
-            return sendJson(res, 400, { ok: false, code: 'invalid_winner', error: 'declaredWinnerId deve ser um participante da partida.' });
+        const result = await applyPvPMatchAction(state, persistFn, matchId, body, authCheck.auth);
+        if (!result.ok) {
+          const errPayload = { ok: false, error: result.error };
+          if (result.code === 'account_mismatch' || result.code === 'invalid_action' || result.code === 'invalid_winner') {
+            errPayload.code = result.code;
           }
+          return sendJson(res, result.status, errPayload);
         }
 
-        const seq = match.actions.length + 1;
-        const actionRecord = {
-          seq,
-          playerId,
-          actionType, // 'move' | 'skill' | 'wait' | 'finish'
-          unitId: unitId || '',
-          skillId: skillId || '',
-          targetX: Number(targetX || 0),
-          targetZ: Number(targetZ || 0),
-          timestamp: Date.now(),
-        };
-        match.actions.push(actionRecord);
-
-        if (actionType === 'finish' && declaredWinnerId) {
-          match.status = 'finished';
-          match.winnerId = declaredWinnerId;
-          const p1 = ensureProfile(state, match.player1.playerId);
-          const p2 = ensureProfile(state, match.player2.playerId);
-          const p1Won = declaredWinnerId === p1.playerId ? 1 : 0;
-          const eloRes = computeEloUpdate(p1.elo, p2.elo, p1Won);
-          p1.elo = eloRes.newRatingA;
-          p2.elo = eloRes.newRatingB;
-          if (p1Won) { p1.wins++; p2.losses++; }
-          else { p2.wins++; p1.losses++; }
-        }
-
-        await persistFn();
-        return sendJson(res, 200, { ok: true, seq, matchStatus: match.status, winnerId: match.winnerId });
+        pvpWs.broadcastMatchUpdate(matchId, result);
+        return sendJson(res, 200, {
+          ok: true,
+          seq: result.seq,
+          matchStatus: result.matchStatus,
+          winnerId: result.winnerId,
+        });
       }
 
       // Cloud Save da História / Fazenda / Classes
@@ -693,6 +756,22 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       });
     }
   });
+
+  const pvpWs = attachPvPWebSocketServer(server, {
+    state,
+    persistFn,
+    accountStore: options.accountStore || null,
+    applyMatchAction: applyPvPMatchAction,
+    path: options.pvpWsPath || '/ws/pvp',
+    heartbeatMs: options.pvpWsHeartbeatMs,
+    maxPayloadBytes: options.pvpWsMaxPayloadBytes,
+    maxConnectionsPerKey: options.pvpWsMaxConnectionsPerKey,
+    trustProxy,
+  });
+  server.pvpWs = pvpWs;
+  server.on('close', () => pvpWs.close());
+
+  return server;
 }
 
 async function writeFileAtomic(filePath, content, encoding = 'utf8') {
