@@ -1,0 +1,6 @@
+path=GUIA_DA_BIBLIOTECA.md
+agent=mira
+task=fix-ci-visual-guard-pvp-ws-market
+branch=agent/mira/fix-ci-visual-guard-pvp-ws-market
+since=2026-12-31T21:12:25Z
+expires=1798780345
