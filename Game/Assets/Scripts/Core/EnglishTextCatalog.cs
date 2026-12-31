@@ -2318,6 +2318,57 @@ namespace PlanetDiscover.Core
             new RegexRule(@"(?<=\s·\s+)Bênção(?=$|\s+·)", "Blessing"),
             new RegexRule(@"(?<=\s·\s+)Empurra(?=$|\s+·)", "Knockback"),
             new RegexRule(@"(?<=\s·\s+)Área(?=$|\s+·)", "Area"),
+
+            // Pets Companheiros & Passivas de Combate (fallback para strings embrulhadas ou parciais com tags inline)
+            new RegexRule(@"Companheiro guardião leal: anda atrás do herói 24h e concede bônus passivos de Ataque, Defesa, HP e Crítico(\.?)", "Loyal guardian companion: follows the hero at all times and grants passive bonuses to Attack, Defense, HP and Critical$1"),
+            new RegexRule(@"Companheiro místico ágil: anda atrás do herói 24h e concede bônus passivos de Magia, Mana, Velocidade e Crítico(\.?)", "Agile mystic companion: follows the hero at all times and grants passive bonuses to Magic, Mana, Speed and Critical$1"),
+            new RegexRule(@"Companheiro robótico blindado com farol noturno: concede bônus passivos de Defesa, HP, Acerto e Alcance(\.?)", "Armored robotic companion with a night beacon: grants passive bonuses to Defense, HP, Accuracy and Range$1"),
+            new RegexRule(@"Drone aéreo companheiro que paira atrás do herói 24h: concede bônus passivos de Ataque, Magia, Velocidade, Alcance e Acerto(\.?)", "Companion aerial drone that hovers behind the hero at all times: grants passive bonuses to Attack, Magic, Speed, Range and Accuracy$1"),
+            new RegexRule(@"Companheiro cósmico que segue o herói 24h no mapa\.", "Cosmic companion that follows the hero across the map at all times."),
+            new RegexRule(@"Companheiro cósmico que segue o herói 24h no mapa(?=$|\s|[,;!\)\uE000])", "Cosmic companion that follows the hero across the map at all times"),
+            new RegexRule(@"(?<![\p{L}\d_])Passiva Única(?=$|\s|[:.\[\uE000])", "Unique Passive"),
+            new RegexRule(@"(?<![\p{L}\d_])Passiva(?=$|\s|[:.\[\uE000])", "Passive"),
+            new RegexRule(@"(?<![\p{L}\d_])Mira Balística(?!\s+Inferior\b)(?![\p{L}\d_])", "Ballistic Sight"),
+            new RegexRule(@"Inicia com Shield/Protect(?![\p{L}\d_])", "Starts with Shield/Protect"),
+            new RegexRule(@"Inicia com Shield e Shell(?![\p{L}\d_])", "Starts with Shield and Shell"),
+            new RegexRule(@"Inicia com Shield(?![\p{L}\d_])", "Starts with Shield"),
+            new RegexRule(@"Inicia com Protect(?![\p{L}\d_])", "Starts with Protect"),
+            new RegexRule(@"Inicia com Haste(?![\p{L}\d_])", "Starts with Haste"),
+            new RegexRule(@"Inicia com Reraise(?![\p{L}\d_])", "Starts with Reraise"),
+            new RegexRule(@"(?<![\p{L}\d_])Inicia com(?=$|\s|\uE000)", "Starts with"),
+            new RegexRule(@"imune a Knockback/Petrify(?![\p{L}\d_])", "immune to Knockback/Petrify"),
+            new RegexRule(@"imune a Slow/Stop(?![\p{L}\d_])", "immune to Slow/Stop"),
+            new RegexRule(@"imune a Knockback(?![\p{L}\d_])", "immune to Knockback"),
+            new RegexRule(@"imune Knockback(?![\p{L}\d_])", "immune to Knockback"),
+            new RegexRule(@"(?<![\p{L}\d_])imune a(?=$|\s|\uE000)", "immune to"),
+            new RegexRule(@"(?<![\p{L}\d_])imune(?=$|\s|\uE000)", "immune to"),
+            new RegexRule(@"Executar\s*\(<\s*50%\s*HP\)", "Execute (<50% HP)"),
+            new RegexRule(@"(?<![\p{L}\d_])Executar(?![\p{L}\d_])", "Execute"),
+            new RegexRule(@"Dano Físico recebido(?![\p{L}\d_])", "Physical Damage taken"),
+            new RegexRule(@"todo Dano recebido(?![\p{L}\d_])", "all Damage taken"),
+            new RegexRule(@"(?<![\p{L}\d_])todo Dano(?![\p{L}\d_])", "all Damage"),
+            new RegexRule(@"Dano Fís/Mág(?![\p{L}\d_])", "Phys/Magic Damage"),
+            new RegexRule(@"Dano de Fogo(?![\p{L}\d_])", "Fire Damage"),
+            new RegexRule(@"Dano Crítico(?![\p{L}\d_])", "Critical Damage"),
+            new RegexRule(@"Dano Flanco/Costas(?![\p{L}\d_])", "Flank/Back Damage"),
+            new RegexRule(@"Dano Flanco(?![\p{L}\d_])", "Flank Damage"),
+            new RegexRule(@"Vel\. Movimento(?![\p{L}\d_])", "Move Speed"),
+            new RegexRule(@"Perfuração DEF/MDEF(?![\p{L}\d_])", "DEF/MDEF Penetration"),
+            new RegexRule(@"Perfuração MDEF(?![\p{L}\d_])", "MDEF Penetration"),
+            new RegexRule(@"Perfuração DEF(?![\p{L}\d_])", "DEF Penetration"),
+            new RegexRule(@"Eficiência de Cura(?![\p{L}\d_])", "Healing Efficiency"),
+            new RegexRule(@"Taxa de Drop(?![\p{L}\d_])", "Drop Rate"),
+            new RegexRule(@"Cura e Regeneração em Combate(?![\p{L}\d_])", "Healing and Combat Regeneration"),
+            new RegexRule(@"(\+\d+(?:[.,]\d+)?%)\s*Drop(?!\s+Rate\b)(?=$|\s|[,;.\uE000])", "$1 Drop Rate"),
+            new RegexRule(@"(\+\d+(?:[.,]\d+)?%)\s*Cura(?=$|\s|[,;.\uE000])", "$1 Healing"),
+            new RegexRule(@"(\+\d+(?:[.,]\d+)?%)\s*Ouro(?=$|\s|[,;.\uE000])", "$1 SOB"),
+            new RegexRule(@"Reflexão corpo a corpo(?![\p{L}\d_])", "Melee Reflect"),
+            new RegexRule(@"Reflexão Geral(?![\p{L}\d_])", "All-Damage Reflect"),
+            new RegexRule(@"Recarga \(CDR\)(?![\p{L}\d_])", "Cooldown Reduction (CDR)"),
+            new RegexRule(@"Eco Duplo(?![\p{L}\d_])", "Double Echo"),
+            new RegexRule(@"custo de MP(?![\p{L}\d_])", "MP cost"),
+            new RegexRule(@"(?<![\p{L}\d_])recebido(?![\p{L}\d_])", "taken"),
+            new RegexRule(@"(?<![\p{L}\d_])recebida(?![\p{L}\d_])", "taken"),
         };
 
         // =====================================================================
@@ -2352,6 +2403,99 @@ namespace PlanetDiscover.Core
             ("Chave de História", "Story Key"),
             ("Item histórico", "Historical Relic"),
             ("Pet Companheiro", "Companion Pet"),
+            ("Companheiro cósmico que segue o herói 24h no mapa", "Cosmic companion that follows the hero across the map at all times"),
+            ("que segue o herói", "that follows the hero"),
+            ("Companheiro cósmico", "Cosmic companion"),
+            ("Dano Físico recebido", "Physical Damage taken"),
+            ("todo Dano recebido", "all Damage taken"),
+            ("Dano Flanco/Costas", "Flank/Back Damage"),
+            ("Dano Crítico", "Critical Damage"),
+            ("Dano de Fogo", "Fire Damage"),
+            ("Dano Fís/Mág", "Phys/Magic Damage"),
+            ("Dano Flanco", "Flank Damage"),
+            ("Executar (<50% HP)", "Execute (<50% HP)"),
+            ("Perfuração DEF/MDEF", "DEF/MDEF Penetration"),
+            ("Perfuração MDEF", "MDEF Penetration"),
+            ("Perfuração DEF", "DEF Penetration"),
+            ("Eficiência de Cura", "Healing Efficiency"),
+            ("Reflexão corpo a corpo", "Melee Reflect"),
+            ("Reflexão Geral", "All-Damage Reflect"),
+            ("Recarga (CDR)", "Cooldown Reduction (CDR)"),
+            ("Vel. Movimento", "Move Speed"),
+            ("Taxa de Drop", "Drop Rate"),
+            ("Eco Duplo", "Double Echo"),
+            ("custo de MP", "MP cost"),
+            ("Res. Debuff", "Debuff Res."),
+            ("Passiva Única", "Unique Passive"),
+            ("Soberania da Borboleta", "Butterfly Sovereignty"),
+            ("Interceptação Estelar", "Stellar Intercept"),
+            ("Sentinela da Cidadela", "Citadel Sentinel"),
+            ("Renascimento Cronal", "Chronal Rebirth"),
+            ("Visão do Astrolábio", "Astrolabe Vision"),
+            ("Fortaleza Ambulante", "Walking Fortress"),
+            ("Jato Hidrodinâmico", "Hydrodynamic Jet"),
+            ("Égide do Arquiteto", "Architect's Aegis"),
+            ("Pólen Revigorante", "Invigorating Pollen"),
+            ("Engrenagem Astral", "Astral Gearwork"),
+            ("Badalada Oracular", "Oracular Chime"),
+            ("Semente da Gênese", "Genesis Seed"),
+            ("Bússola Blindada", "Armored Compass"),
+            ("Pó Fosforescente", "Phosphor Dust"),
+            ("Ampola Alquímica", "Alchemical Vial"),
+            ("Aegis Cristalino", "Crystalline Aegis"),
+            ("Chama Mensageira", "Messenger Flame"),
+            ("Rastro de Cometa", "Comet Trail"),
+            ("Artilharia Ômega", "Omega Artillery"),
+            ("Engrenagem Crono", "Chrono Clockwork"),
+            ("Enigma de Sílica", "Silica Enigma"),
+            ("Florescência Hidra", "Hydra Bloom"),
+            ("Dupla Polaridade", "Dual Polarity"),
+            ("Muralha de Basalto", "Basalt Bulwark"),
+            ("Corrente de Aurora", "Aurora Current"),
+            ("Escudo de Esquadra", "Squadron Shield"),
+            ("Néctar da Alvorada", "Nectar of Dawn"),
+            ("Centelha de Brasa", "Ember Spark"),
+            ("Ferrão Prismático", "Prismatic Sting"),
+            ("Garras do Eclipse", "Eclipse Claws"),
+            ("Rumo das Estrelas", "Starward Course"),
+            ("Asa de Varredura", "Sweep Wing"),
+            ("Ceifa do Eclipse", "Eclipse Reap"),
+            ("Impulso Orbital", "Orbital Impulse"),
+            ("Salto de Sucata", "Scrap Leap"),
+            ("Couraça Oxidada", "Oxidized Carapace"),
+            ("Escama de Cobre", "Copper Scale"),
+            ("Casco de Recife", "Reef Shell"),
+            ("Descarga Rápida", "Quick Discharge"),
+            ("Ferrão de Âmbar", "Amber Sting"),
+            ("Incenso Sagrado", "Sacred Incense"),
+            ("Sangue de Fenda", "Rift Blood"),
+            ("Colosso de Ônix", "Onyx Colossus"),
+            ("Maré do Leviatã", "Leviathan Tide"),
+            ("Fúria da Armada", "Armada Fury"),
+            ("Farejo Estelar", "Stellar Scent"),
+            ("Véu de Neblina", "Mist Veil"),
+            ("Garra de Latão", "Brass Talon"),
+            ("Asas de Plasma", "Plasma Wings"),
+            ("Sopro Draconis", "Draconis Breath"),
+            ("Salto Singular", "Singularity Leap"),
+            ("Guardião Fiel", "Faithful Guardian"),
+            ("Pulso Binário", "Binary Pulse"),
+            ("Radar Inicial", "Starter Radar"),
+            ("Carga Dourada", "Gilded Cargo"),
+            ("Lâmina Vítrea", "Vitreous Blade"),
+            ("Espiral Sacra", "Sacred Spiral"),
+            ("Lótus Imortal", "Immortal Lotus"),
+            ("Pinça Salina", "Saline Pincer"),
+            ("Miragem Ágil", "Agile Mirage"),
+            ("Gota Serena", "Serene Drop"),
+            ("Voo Táquion", "Tachyon Flight"),
+            ("Chama-Guia", "Guiding Flame"),
+            ("Companheiro", "Companion"),
+            ("Executar", "Execute"),
+            ("Passiva", "Passive"),
+            ("recebido", "taken"),
+            ("recebida", "taken"),
+            ("segue", "follows"),
             ("0,0 kg · 0 espaços", "0.0 kg · 0 slots"),
             ("0.0 kg · 0 espaços", "0.0 kg · 0 slots"),
             ("0 kg · 0 espaços", "0 kg · 0 slots"),
@@ -2932,37 +3076,51 @@ namespace PlanetDiscover.Core
             return TranslateSingleLine(text);
         }
 
+        private static readonly Regex RichTextTagRx = new Regex(
+            @"<\s*/?[A-Za-z][^>]*>",
+            RegexOptions.Compiled);
+
+        private static readonly Regex ConjunctionAndBetweenTermsRx = new Regex(
+            @"(?<=[\w%\)\.\uE001])\s+e\s+(?=[+\-\(\w\uE000])",
+            RegexOptions.Compiled);
+
+        private static readonly Regex ConjunctionAndAfterTagRx = new Regex(
+            @"(?<=\uE001)e\s+(?=[+\-\(\w\uE000])",
+            RegexOptions.Compiled);
+
+        private static readonly Regex ConjunctionAndBeforeTagRx = new Regex(
+            @"(?<=[\w%\)\.\uE001])\s+e(?=\uE000)",
+            RegexOptions.Compiled);
+
         private static string TranslateSingleLine(string line)
         {
             if (string.IsNullOrWhiteSpace(line))
                 return line;
 
-            if (Exact.TryGetValue(line, out string exactLine))
-                return exactLine;
-            if (TryTranslateCatalogName(line, out string catalogLine))
-                return catalogLine;
-            if (TryTranslateItemFlavor(line, out string flavorLine))
-                return flavorLine;
+            int firstLt = line.IndexOf('<');
+            bool hasRichTextTags = firstLt >= 0
+                && line.IndexOf('>', firstLt + 1) > firstLt
+                && RichTextTagRx.IsMatch(line);
+
+            if (TryTranslateDirectLine(line, allowItemFlavor: !hasRichTextTags, out string directLine))
+                return directLine;
 
             string trimmed = line.Trim();
-            if (trimmed.Length != line.Length && Exact.TryGetValue(trimmed, out string exactTrim))
-                return line.Replace(trimmed, exactTrim);
-            if (trimmed.Length != line.Length && TryTranslateCatalogName(trimmed, out string catalogTrim))
-                return line.Replace(trimmed, catalogTrim);
-            if (trimmed.Length != line.Length && TryTranslateItemFlavor(trimmed, out string flavorTrim))
-                return line.Replace(trimmed, flavorTrim);
+            if (trimmed.Length != line.Length &&
+                TryTranslateDirectLine(trimmed, allowItemFlavor: !hasRichTextTags, out string directTrim))
+                return ReplaceTrimmedSegment(line, trimmed, directTrim);
 
             // Se a linha já parece 100% numérica/código/chave curta sem letras PT, pula rápido
             if (!LooksPotentiallyPortuguese(line))
                 return line;
 
-            // Protege tags rich-text (<color=#...>, </color>, <b>, </b>, etc.)
+            // Protege tags rich-text (<color=#...>, </color>, <b>, </b>, etc.) sem capturar comparações (<50% HP)
             List<string> tags = null;
             string work = line;
-            if (work.IndexOf('<') >= 0 && work.IndexOf('>') > work.IndexOf('<'))
+            if (hasRichTextTags)
             {
                 tags = new List<string>();
-                work = Regex.Replace(work, @"<[^>]+>", m =>
+                work = RichTextTagRx.Replace(work, m =>
                 {
                     int idx = tags.Count;
                     tags.Add(m.Value);
@@ -2970,6 +3128,143 @@ namespace PlanetDiscover.Core
                 });
             }
 
+            if (tags != null && tags.Count > 0 &&
+                TryUnwrapOuterTagTokens(work, out string outerLead, out string innerRaw, out string outerTrail))
+            {
+                if (TryTranslateDirectLine(innerRaw, allowItemFlavor: true, out string directInner))
+                {
+                    work = outerLead + directInner + outerTrail;
+                }
+                else
+                {
+                    string innerTrim = innerRaw.Trim();
+                    if (innerTrim.Length != innerRaw.Length &&
+                        TryTranslateDirectLine(innerTrim, allowItemFlavor: true, out string directInnerTrim))
+                    {
+                        work = outerLead + ReplaceTrimmedSegment(innerRaw, innerTrim, directInnerTrim) + outerTrail;
+                    }
+                    else if (innerTrim.Length > 0)
+                    {
+                        string pipelineTarget = innerRaw.StartsWith("  Equipar em ", StringComparison.Ordinal)
+                            ? TranslateFallbackPipeline(innerRaw)
+                            : ReplaceTrimmedSegment(innerRaw, innerTrim, TranslateFallbackPipeline(innerTrim));
+                        work = outerLead + pipelineTarget + outerTrail;
+                    }
+                    else
+                    {
+                        work = TranslateFallbackPipeline(work);
+                    }
+                }
+            }
+            else
+            {
+                work = TranslateFallbackPipeline(work);
+            }
+
+            // Restaura tags rich-text
+            if (tags != null && tags.Count > 0)
+            {
+                for (int i = 0; i < tags.Count; i++)
+                    work = work.Replace("\uE000" + i + "\uE001", tags[i]);
+            }
+
+            return work;
+        }
+
+        private static bool TryTranslateDirectLine(string line, bool allowItemFlavor, out string translated)
+        {
+            if (Exact.TryGetValue(line, out translated))
+                return true;
+            string crystalHit = PlanetDiscover.Core.Items.DestinyCrystalGems.TryTranslateToEnglish(line);
+            if (crystalHit != null)
+            {
+                translated = crystalHit;
+                return true;
+            }
+            if (TryTranslateCatalogName(line, out translated))
+                return true;
+            if (allowItemFlavor && TryTranslateItemFlavor(line, out translated))
+                return true;
+            return false;
+        }
+
+        private static string ReplaceTrimmedSegment(string raw, string trimmed, string replacement)
+        {
+            if (trimmed.Length == raw.Length)
+                return replacement;
+            int lead = raw.IndexOf(trimmed, StringComparison.Ordinal);
+            if (lead < 0)
+                return replacement;
+            string prefix = lead > 0 ? raw.Substring(0, lead) : string.Empty;
+            int afterIdx = lead + trimmed.Length;
+            string suffix = afterIdx < raw.Length ? raw.Substring(afterIdx) : string.Empty;
+            return prefix + replacement + suffix;
+        }
+
+        private static bool TryUnwrapOuterTagTokens(string work, out string outerLead, out string innerRaw, out string outerTrail)
+        {
+            outerLead = null;
+            innerRaw = null;
+            outerTrail = null;
+            if (string.IsNullOrEmpty(work))
+                return false;
+
+            int len = work.Length;
+            int start = 0;
+            bool sawLeadTag = false;
+            while (start < len)
+            {
+                int scan = start;
+                while (scan < len && char.IsWhiteSpace(work[scan]))
+                    scan++;
+                if (scan < len && work[scan] == '\uE000')
+                {
+                    int close = work.IndexOf('\uE001', scan + 1);
+                    if (close > scan + 1)
+                    {
+                        start = close + 1;
+                        sawLeadTag = true;
+                        continue;
+                    }
+                }
+                break;
+            }
+
+            int end = len;
+            bool sawTrailTag = false;
+            while (end > start)
+            {
+                int scan = end;
+                while (scan > start && char.IsWhiteSpace(work[scan - 1]))
+                    scan--;
+                if (scan > start && work[scan - 1] == '\uE001')
+                {
+                    int open = work.LastIndexOf('\uE000', scan - 2);
+                    if (open >= start && open < scan - 2)
+                    {
+                        end = open;
+                        sawTrailTag = true;
+                        continue;
+                    }
+                }
+                break;
+            }
+
+            if ((!sawLeadTag && !sawTrailTag) || start >= end)
+                return false;
+
+            string candidate = work.Substring(start, end - start);
+            if (candidate.IndexOf('\uE000') >= 0 || candidate.IndexOf('\uE001') >= 0)
+                return false;
+
+            outerLead = work.Substring(0, start);
+            innerRaw = candidate;
+            outerTrail = work.Substring(end);
+            return true;
+        }
+
+        private static string TranslateFallbackPipeline(string work)
+        {
             // 2. Regras parametrizadas (Regex)
             for (int i = 0; i < Templates.Length; i++)
             {
@@ -2984,11 +3279,14 @@ namespace PlanetDiscover.Core
             // Se ainda restam termos PT após as regras parametrizadas, aplica o glossário preservando caixa
             work = ApplyGlossary(work);
 
-            // Restaura tags rich-text
-            if (tags != null && tags.Count > 0)
+            // Conjunção PT "e" remanescente entre termos/valores/tags (case-sensitive)
+            if (work.IndexOf('e') >= 0)
             {
-                for (int i = 0; i < tags.Count; i++)
-                    work = work.Replace("\uE000" + i + "\uE001", tags[i]);
+                work = ConjunctionAndBetweenTermsRx.Replace(work, " and ");
+                if (work.IndexOf('\uE001') >= 0)
+                    work = ConjunctionAndAfterTagRx.Replace(work, "and ");
+                if (work.IndexOf('\uE000') >= 0)
+                    work = ConjunctionAndBeforeTagRx.Replace(work, " and");
             }
 
             return work;

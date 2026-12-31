@@ -182,7 +182,7 @@ namespace PlanetDiscover.Core
             if (work.IndexOf('<') >= 0 && work.IndexOf('>') > work.IndexOf('<'))
             {
                 tags = new List<string>();
-                work = Regex.Replace(work, @"<[^>]+>", m =>
+                work = Regex.Replace(work, @"<\s*/?[A-Za-z][^>]*>", m =>
                 {
                     int idx = tags.Count;
                     tags.Add(m.Value);

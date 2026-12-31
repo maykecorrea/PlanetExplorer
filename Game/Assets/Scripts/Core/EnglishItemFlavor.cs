@@ -44,6 +44,22 @@ namespace PlanetDiscover.Core
             @"^Gema Opala T(\d+): harmonia cósmica engastável\. (.+) Crít, (.+) Res\. Elem\.$",
             RegexOptions.Compiled);
 
+        private static readonly Regex PetExpandedDescRx = new Regex(
+            @"^Companheiro cósmico que segue o herói 24h no mapa\.\s*Passiva\s+(?:\[([^\]]+)\]|([^:]+)):\s*(.+)$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex PetPassiveLineRx = new Regex(
+            @"^Passiva\s+(?:\[([^\]]+)\]|([^:]+))(?::\s*(.+))?$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex PetUniquePassiveLineRx = new Regex(
+            @"^([✦★]\s*)?Passiva Única:\s*(.+)$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex PetColonPairRx = new Regex(
+            @"^([^:]+):\s*(.+)$",
+            RegexOptions.Compiled);
+
         private static readonly Dictionary<string, string> ItemFlavorExact =
             new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -705,6 +721,267 @@ namespace PlanetDiscover.Core
             ["Néctar real soberano (empilha com banquetes!): +12 ATQ, +10 MAG, +8 DEF, +3 VEL e +55 HP Máx por 20 min, +25% CT, purifica todos os debuffs, +100 Sede, +35 Fome, +60 HP e Escudo (-55% sede por 16h)."] = "Sovereign royal nectar (stacks with feasts!): +12 ATK, +10 MAG, +8 DEF, +3 SPD and +55 Max HP for 20 min, +25% CT, clears all debuffs, +100 Thirst, +35 Hunger, +60 HP and Shield (-55% thirst for 16h).",
             ["Receita tradicional dos anões de Koor: +9 ATQ, +6 DEF e +25 HP Máx por 10 min. Restaura +75 Sede, +15 Fome, +24 HP e Escudo (-30% sede por 8h)."] = "Traditional recipe from the dwarves of Koor: +9 ATK, +6 DEF and +25 Max HP for 10 min. Refills +75 Thirst, +15 Hunger, +24 HP and Shield (-30% thirst for 8h).",
             ["Suco cristalino revigorante: +7 MAG e +15 MP Máx por 10 min. Restaura +82 Sede, +16 Fome, +22 HP e Escudo (-30% sede por 7h)."] = "Refreshing crystalline juice: +7 MAG and +15 Max MP for 10 min. Refills +82 Thirst, +16 Hunger, +22 HP and Shield (-30% thirst for 7h).",
+            // Pets Companheiros & Passivas Únicas (4 Iniciais + 60 T1..T6)
+            ["Companheiro cósmico que segue o herói 24h no mapa."] = "Cosmic companion that follows the hero across the map at all times.",
+            ["Companheiro cósmico que segue o herói 24h no mapa"] = "Cosmic companion that follows the hero across the map at all times",
+            ["Passiva Única"] = "Unique Passive",
+            ["PASSIVA ÚNICA"] = "UNIQUE PASSIVE",
+            // Nomes das 64 passivas de Pet
+            ["Guardião Fiel"] = "Faithful Guardian",
+            ["Farejo Estelar"] = "Stellar Scent",
+            ["Bússola Blindada"] = "Armored Compass",
+            ["Impulso Orbital"] = "Orbital Impulse",
+            ["Pulso Binário"] = "Binary Pulse",
+            ["Véu de Neblina"] = "Mist Veil",
+            ["Centelha de Brasa"] = "Ember Spark",
+            ["Pólen Revigorante"] = "Invigorating Pollen",
+            ["Chama-Guia"] = "Guiding Flame",
+            ["Salto de Sucata"] = "Scrap Leap",
+            ["Gota Serena"] = "Serene Drop",
+            ["Pinça Salina"] = "Saline Pincer",
+            ["Radar Inicial"] = "Starter Radar",
+            ["Couraça Oxidada"] = "Oxidized Carapace",
+            ["Asa de Varredura"] = "Sweep Wing",
+            ["Pó Fosforescente"] = "Phosphor Dust",
+            ["Carga Dourada"] = "Gilded Cargo",
+            ["Escama de Cobre"] = "Copper Scale",
+            ["Ampola Alquímica"] = "Alchemical Vial",
+            ["Casco de Recife"] = "Reef Shell",
+            ["Miragem Ágil"] = "Agile Mirage",
+            ["Descarga Rápida"] = "Quick Discharge",
+            ["Mira Balística"] = "Ballistic Sight",
+            ["Ferrão Prismático"] = "Prismatic Sting",
+            ["Interceptação Estelar"] = "Stellar Intercept",
+            ["Ferrão de Âmbar"] = "Amber Sting",
+            ["Muralha de Basalto"] = "Basalt Bulwark",
+            ["Garra de Latão"] = "Brass Talon",
+            ["Jato Hidrodinâmico"] = "Hydrodynamic Jet",
+            ["Lâmina Vítrea"] = "Vitreous Blade",
+            ["Engrenagem Astral"] = "Astral Gearwork",
+            ["Badalada Oracular"] = "Oracular Chime",
+            ["Aegis Cristalino"] = "Crystalline Aegis",
+            ["Incenso Sagrado"] = "Sacred Incense",
+            ["Semente da Gênese"] = "Genesis Seed",
+            ["Sentinela da Cidadela"] = "Citadel Sentinel",
+            ["Corrente de Aurora"] = "Aurora Current",
+            ["Voo Táquion"] = "Tachyon Flight",
+            ["Chama Mensageira"] = "Messenger Flame",
+            ["Escudo de Esquadra"] = "Squadron Shield",
+            ["Garras do Eclipse"] = "Eclipse Claws",
+            ["Espiral Sacra"] = "Sacred Spiral",
+            ["Sangue de Fenda"] = "Rift Blood",
+            ["Rumo das Estrelas"] = "Starward Course",
+            ["Colosso de Ônix"] = "Onyx Colossus",
+            ["Néctar da Alvorada"] = "Nectar of Dawn",
+            ["Rastro de Cometa"] = "Comet Trail",
+            ["Maré do Leviatã"] = "Leviathan Tide",
+            ["Artilharia Ômega"] = "Omega Artillery",
+            ["Engrenagem Crono"] = "Chrono Clockwork",
+            ["Enigma de Sílica"] = "Silica Enigma",
+            ["Florescência Hidra"] = "Hydra Bloom",
+            ["Ceifa do Eclipse"] = "Eclipse Reap",
+            ["Asas de Plasma"] = "Plasma Wings",
+            ["Soberania da Borboleta"] = "Butterfly Sovereignty",
+            ["Égide do Arquiteto"] = "Architect's Aegis",
+            ["Renascimento Cronal"] = "Chronal Rebirth",
+            ["Dupla Polaridade"] = "Dual Polarity",
+            ["Sopro Draconis"] = "Draconis Breath",
+            ["Lótus Imortal"] = "Immortal Lotus",
+            ["Visão do Astrolábio"] = "Astrolabe Vision",
+            ["Salto Singular"] = "Singularity Leap",
+            ["Fortaleza Ambulante"] = "Walking Fortress",
+            ["Fúria da Armada"] = "Armada Fury",
+            // Descrições numéricas das 64 passivas de Pet
+            ["+3% Dano Físico e -2% Dano Físico recebido."] = "+3% Physical Damage and -2% Physical Damage taken.",
+            ["+3% Dano Mágico e -3% custo de MP."] = "+3% Magic Damage and -3% MP cost.",
+            ["+4% Res. Elemental e +3% Res. Debuff."] = "+4% Elemental Res. and +3% Debuff Res.",
+            ["+3% Velocidade de Ataque e +3% Dano Crítico."] = "+3% Attack Speed and +3% Critical Damage.",
+            ["+3% Vel. Ataque e +2% Perfuração DEF."] = "+3% Attack Speed and +2% DEF Penetration.",
+            ["+4% Res. Elemental e +2% Cura."] = "+4% Elemental Res. and +2% Healing.",
+            ["+5% Dano de Fogo."] = "+5% Fire Damage.",
+            ["+4% Eficiência de Cura e +3% XP."] = "+4% Healing Efficiency and +3% XP.",
+            ["+4% Ouro e +2% Dano de Fogo."] = "+4% SOB and +2% Fire Damage.",
+            ["+4% Vel. Movimento e +3% Drop."] = "+4% Move Speed and +3% Drop Rate.",
+            ["+3% Cura e -3% custo de MP."] = "+3% Healing and -3% MP cost.",
+            ["+3% Dano Físico e +3% Reflexão corpo a corpo."] = "+3% Physical Damage and +3% Melee Reflect.",
+            ["+4% XP e +2% Recarga (CDR)."] = "+4% XP and +2% Cooldown Reduction (CDR).",
+            ["-4% Dano Físico recebido."] = "-4% Physical Damage taken.",
+            ["+5% Vel. Ataque e +4% Vel. Movimento."] = "+5% Attack Speed and +4% Move Speed.",
+            ["+6% Dano Mágico e +4% Perfuração MDEF."] = "+6% Magic Damage and +4% MDEF Penetration.",
+            ["+8% Ouro e +6% Taxa de Drop."] = "+8% SOB and +6% Drop Rate.",
+            ["-6% Dano Físico recebido e +5% Reflexão corpo a corpo."] = "-6% Physical Damage taken and +5% Melee Reflect.",
+            ["+7% Cura e +4% Res. Debuff."] = "+7% Healing and +4% Debuff Res.",
+            ["-5% todo Dano recebido e +5% Res. Elemental."] = "-5% all Damage taken and +5% Elemental Res.",
+            ["+8% Dano Flanco/Costas e +4% Dano Crítico."] = "+8% Flank/Back Damage and +4% Critical Damage.",
+            ["+5% Vel. Ataque e +4% Recarga (CDR)."] = "+5% Attack Speed and +4% Cooldown Reduction (CDR).",
+            ["+6% Dano Físico e +5% Perfuração DEF."] = "+6% Physical Damage and +5% DEF Penetration.",
+            ["+7% Dano Crítico e +4% Executar (<50% HP)."] = "+7% Critical Damage and +4% Execute (<50% HP).",
+            ["+9% Dano Físico e +6% Vel. Ataque."] = "+9% Physical Damage and +6% Attack Speed.",
+            ["+10% Dano Crítico e +8% Perfuração DEF."] = "+10% Critical Damage and +8% DEF Penetration.",
+            ["Inicia com Shield, -8% Dano Físico e imune a Knockback."] = "Starts with Shield, -8% Physical Damage taken, and immune to Knockback.",
+            ["+8% Dano Físico e +8% Dano Flanco/Costas."] = "+8% Physical Damage and +8% Flank/Back Damage.",
+            ["+8% Vel. Movimento e +6% Recarga (CDR)."] = "+8% Move Speed and +6% Cooldown Reduction (CDR).",
+            ["+10% Executar (<50% HP) e +6% Dano Crítico."] = "+10% Execute (<50% HP) and +6% Critical Damage.",
+            ["+8% Ouro, +10% XP e +5% Drop."] = "+8% SOB, +10% XP and +5% Drop Rate.",
+            ["+10% Dano Mágico e -8% custo de MP."] = "+10% Magic Damage and -8% MP cost.",
+            ["+10% Res. Elemental e +8% Reflexão corpo a corpo."] = "+10% Elemental Res. and +8% Melee Reflect.",
+            ["+12% Cura e +8% Res. Debuff."] = "+12% Healing and +8% Debuff Res.",
+            ["+16% Cura e +10% Res. Debuff."] = "+16% Healing and +10% Debuff Res.",
+            ["Inicia com Protect, -10% Dano Físico e +8% Dano de Fogo."] = "Starts with Protect, -10% Physical Damage taken, and +8% Fire Damage.",
+            ["+12% Dano Mágico e +8% Recarga (CDR)."] = "+12% Magic Damage and +8% Cooldown Reduction (CDR).",
+            ["+10% Vel. Ataque, +10% Vel. Movimento e +8% Dano Flanco."] = "+10% Attack Speed, +10% Move Speed and +8% Flank Damage.",
+            ["+12% Dano de Fogo, +12% XP e +10% Ouro."] = "+12% Fire Damage, +12% XP and +10% SOB.",
+            ["Inicia com Shield e Shell, -9% todo Dano recebido."] = "Starts with Shield and Shell, -9% all Damage taken.",
+            ["+14% Dano Crítico e +14% Executar (<50% HP)."] = "+14% Critical Damage and +14% Execute (<50% HP).",
+            ["+14% Res. Elemental e -12% custo de MP."] = "+14% Elemental Res. and -12% MP cost.",
+            ["+14% Dano de Fogo e +12% Perfuração DEF."] = "+14% Fire Damage and +12% DEF Penetration.",
+            ["+12% Perfuração MDEF, +10% Drop e +6% Eco Duplo."] = "+12% MDEF Penetration, +10% Drop Rate and +6% Double Echo.",
+            ["Inicia com Shield/Protect, -14% Dano Físico e imune a Knockback."] = "Starts with Shield/Protect, -14% Physical Damage taken, and immune to Knockback.",
+            ["+22% Cura, +14% Res. Debuff e -12% custo de MP."] = "+22% Healing, +14% Debuff Res. and -12% MP cost.",
+            ["+16% Dano Físico, +12% Vel. Ataque e +12% Vel. Movimento."] = "+16% Physical Damage, +12% Attack Speed and +12% Move Speed.",
+            ["+16% Dano Mágico, +16% Perfuração MDEF e +14% Res. Elemental."] = "+16% Magic Damage, +16% MDEF Penetration and +14% Elemental Res.",
+            ["+15% Dano Físico, +15% Perfuração DEF e +8% Eco Duplo."] = "+15% Physical Damage, +15% DEF Penetration and +8% Double Echo.",
+            ["Inicia com Haste, +12% Recarga (CDR) e imune a Slow/Stop."] = "Starts with Haste, +12% Cooldown Reduction (CDR), and immune to Slow/Stop.",
+            ["+16% Ouro, +16% XP, +14% Drop e +10% Res. Debuff."] = "+16% SOB, +16% XP, +14% Drop Rate and +10% Debuff Res.",
+            ["+18% Cura, +10% Reflexão Geral e +12% Res. Elemental."] = "+18% Healing, +10% All-Damage Reflect and +12% Elemental Res.",
+            ["+20% Dano Crítico, +18% Executar (<50% HP) e +12% Dano Flanco."] = "+20% Critical Damage, +18% Execute (<50% HP) and +12% Flank Damage.",
+            ["+18% Dano Mágico, +14% Dano de Fogo e +12% Dano Crítico."] = "+18% Magic Damage, +14% Fire Damage and +12% Critical Damage.",
+            ["Haste, +18% Dano Fís/Mág, +14% Recarga (CDR) e imune a Slow/Stop."] = "Haste, +18% Phys/Magic Damage, +14% Cooldown Reduction (CDR), and immune to Slow/Stop.",
+            ["Shield/Protect/Shell, -16% todo Dano e imune a Knockback/Petrify."] = "Shield/Protect/Shell, -16% all Damage taken, and immune to Knockback/Petrify.",
+            ["Inicia com Reraise, +18% Dano de Fogo e +12% Recarga (CDR)."] = "Starts with Reraise, +18% Fire Damage and +12% Cooldown Reduction (CDR).",
+            ["+14% Eco Duplo, +16% Dano Físico e +16% Dano Mágico."] = "+14% Double Echo, +16% Physical Damage and +16% Magic Damage.",
+            ["+22% Dano Mágico, +20% Perfuração DEF/MDEF e +16% Dano de Fogo."] = "+22% Magic Damage, +20% DEF/MDEF Penetration and +16% Fire Damage.",
+            ["Inicia com Reraise, +28% Cura, -18% custo de MP e +18% Res. Debuff."] = "Starts with Reraise, +28% Healing, -18% MP cost and +18% Debuff Res.",
+            ["+22% Ouro, +22% XP, +20% Drop e +12% Recarga (CDR)."] = "+22% SOB, +22% XP, +20% Drop Rate and +12% Cooldown Reduction (CDR).",
+            ["+26% Dano Crítico, +22% Executar (<50% HP) e +16% Vel. Ataque."] = "+26% Critical Damage, +22% Execute (<50% HP) and +16% Attack Speed.",
+            ["-18% todo Dano, +15% Reflexão Geral, +20% Res. Elemental e imune Knockback."] = "-18% all Damage taken, +15% All-Damage Reflect, +20% Elemental Res., and immune to Knockback.",
+            ["+22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "+22% Physical Damage, +18% Attack Speed, +18% Move Speed and +10% Double Echo.",
+            // SpecialEffect completo de todos os 64 Pets ("NamePt: DescriptionPt")
+            ["Guardião Fiel: +3% Dano Físico e -2% Dano Físico recebido."] = "Faithful Guardian: +3% Physical Damage and -2% Physical Damage taken.",
+            ["Farejo Estelar: +3% Dano Mágico e -3% custo de MP."] = "Stellar Scent: +3% Magic Damage and -3% MP cost.",
+            ["Bússola Blindada: +4% Res. Elemental e +3% Res. Debuff."] = "Armored Compass: +4% Elemental Res. and +3% Debuff Res.",
+            ["Impulso Orbital: +3% Velocidade de Ataque e +3% Dano Crítico."] = "Orbital Impulse: +3% Attack Speed and +3% Critical Damage.",
+            ["Pulso Binário: +3% Vel. Ataque e +2% Perfuração DEF."] = "Binary Pulse: +3% Attack Speed and +2% DEF Penetration.",
+            ["Véu de Neblina: +4% Res. Elemental e +2% Cura."] = "Mist Veil: +4% Elemental Res. and +2% Healing.",
+            ["Centelha de Brasa: +5% Dano de Fogo."] = "Ember Spark: +5% Fire Damage.",
+            ["Pólen Revigorante: +4% Eficiência de Cura e +3% XP."] = "Invigorating Pollen: +4% Healing Efficiency and +3% XP.",
+            ["Chama-Guia: +4% Ouro e +2% Dano de Fogo."] = "Guiding Flame: +4% SOB and +2% Fire Damage.",
+            ["Salto de Sucata: +4% Vel. Movimento e +3% Drop."] = "Scrap Leap: +4% Move Speed and +3% Drop Rate.",
+            ["Gota Serena: +3% Cura e -3% custo de MP."] = "Serene Drop: +3% Healing and -3% MP cost.",
+            ["Pinça Salina: +3% Dano Físico e +3% Reflexão corpo a corpo."] = "Saline Pincer: +3% Physical Damage and +3% Melee Reflect.",
+            ["Radar Inicial: +4% XP e +2% Recarga (CDR)."] = "Starter Radar: +4% XP and +2% Cooldown Reduction (CDR).",
+            ["Couraça Oxidada: -4% Dano Físico recebido."] = "Oxidized Carapace: -4% Physical Damage taken.",
+            ["Asa de Varredura: +5% Vel. Ataque e +4% Vel. Movimento."] = "Sweep Wing: +5% Attack Speed and +4% Move Speed.",
+            ["Pó Fosforescente: +6% Dano Mágico e +4% Perfuração MDEF."] = "Phosphor Dust: +6% Magic Damage and +4% MDEF Penetration.",
+            ["Carga Dourada: +8% Ouro e +6% Taxa de Drop."] = "Gilded Cargo: +8% SOB and +6% Drop Rate.",
+            ["Escama de Cobre: -6% Dano Físico recebido e +5% Reflexão corpo a corpo."] = "Copper Scale: -6% Physical Damage taken and +5% Melee Reflect.",
+            ["Ampola Alquímica: +7% Cura e +4% Res. Debuff."] = "Alchemical Vial: +7% Healing and +4% Debuff Res.",
+            ["Casco de Recife: -5% todo Dano recebido e +5% Res. Elemental."] = "Reef Shell: -5% all Damage taken and +5% Elemental Res.",
+            ["Miragem Ágil: +8% Dano Flanco/Costas e +4% Dano Crítico."] = "Agile Mirage: +8% Flank/Back Damage and +4% Critical Damage.",
+            ["Descarga Rápida: +5% Vel. Ataque e +4% Recarga (CDR)."] = "Quick Discharge: +5% Attack Speed and +4% Cooldown Reduction (CDR).",
+            ["Mira Balística: +6% Dano Físico e +5% Perfuração DEF."] = "Ballistic Sight: +6% Physical Damage and +5% DEF Penetration.",
+            ["Ferrão Prismático: +7% Dano Crítico e +4% Executar (<50% HP)."] = "Prismatic Sting: +7% Critical Damage and +4% Execute (<50% HP).",
+            ["Interceptação Estelar: +9% Dano Físico e +6% Vel. Ataque."] = "Stellar Intercept: +9% Physical Damage and +6% Attack Speed.",
+            ["Ferrão de Âmbar: +10% Dano Crítico e +8% Perfuração DEF."] = "Amber Sting: +10% Critical Damage and +8% DEF Penetration.",
+            ["Muralha de Basalto: Inicia com Shield, -8% Dano Físico e imune a Knockback."] = "Basalt Bulwark: Starts with Shield, -8% Physical Damage taken, and immune to Knockback.",
+            ["Garra de Latão: +8% Dano Físico e +8% Dano Flanco/Costas."] = "Brass Talon: +8% Physical Damage and +8% Flank/Back Damage.",
+            ["Jato Hidrodinâmico: +8% Vel. Movimento e +6% Recarga (CDR)."] = "Hydrodynamic Jet: +8% Move Speed and +6% Cooldown Reduction (CDR).",
+            ["Lâmina Vítrea: +10% Executar (<50% HP) e +6% Dano Crítico."] = "Vitreous Blade: +10% Execute (<50% HP) and +6% Critical Damage.",
+            ["Engrenagem Astral: +8% Ouro, +10% XP e +5% Drop."] = "Astral Gearwork: +8% SOB, +10% XP and +5% Drop Rate.",
+            ["Badalada Oracular: +10% Dano Mágico e -8% custo de MP."] = "Oracular Chime: +10% Magic Damage and -8% MP cost.",
+            ["Aegis Cristalino: +10% Res. Elemental e +8% Reflexão corpo a corpo."] = "Crystalline Aegis: +10% Elemental Res. and +8% Melee Reflect.",
+            ["Incenso Sagrado: +12% Cura e +8% Res. Debuff."] = "Sacred Incense: +12% Healing and +8% Debuff Res.",
+            ["Semente da Gênese: +16% Cura e +10% Res. Debuff."] = "Genesis Seed: +16% Healing and +10% Debuff Res.",
+            ["Sentinela da Cidadela: Inicia com Protect, -10% Dano Físico e +8% Dano de Fogo."] = "Citadel Sentinel: Starts with Protect, -10% Physical Damage taken, and +8% Fire Damage.",
+            ["Corrente de Aurora: +12% Dano Mágico e +8% Recarga (CDR)."] = "Aurora Current: +12% Magic Damage and +8% Cooldown Reduction (CDR).",
+            ["Voo Táquion: +10% Vel. Ataque, +10% Vel. Movimento e +8% Dano Flanco."] = "Tachyon Flight: +10% Attack Speed, +10% Move Speed and +8% Flank Damage.",
+            ["Chama Mensageira: +12% Dano de Fogo, +12% XP e +10% Ouro."] = "Messenger Flame: +12% Fire Damage, +12% XP and +10% SOB.",
+            ["Escudo de Esquadra: Inicia com Shield e Shell, -9% todo Dano recebido."] = "Squadron Shield: Starts with Shield and Shell, -9% all Damage taken.",
+            ["Garras do Eclipse: +14% Dano Crítico e +14% Executar (<50% HP)."] = "Eclipse Claws: +14% Critical Damage and +14% Execute (<50% HP).",
+            ["Espiral Sacra: +14% Res. Elemental e -12% custo de MP."] = "Sacred Spiral: +14% Elemental Res. and -12% MP cost.",
+            ["Sangue de Fenda: +14% Dano de Fogo e +12% Perfuração DEF."] = "Rift Blood: +14% Fire Damage and +12% DEF Penetration.",
+            ["Rumo das Estrelas: +12% Perfuração MDEF, +10% Drop e +6% Eco Duplo."] = "Starward Course: +12% MDEF Penetration, +10% Drop Rate and +6% Double Echo.",
+            ["Colosso de Ônix: Inicia com Shield/Protect, -14% Dano Físico e imune a Knockback."] = "Onyx Colossus: Starts with Shield/Protect, -14% Physical Damage taken, and immune to Knockback.",
+            ["Néctar da Alvorada: +22% Cura, +14% Res. Debuff e -12% custo de MP."] = "Nectar of Dawn: +22% Healing, +14% Debuff Res. and -12% MP cost.",
+            ["Rastro de Cometa: +16% Dano Físico, +12% Vel. Ataque e +12% Vel. Movimento."] = "Comet Trail: +16% Physical Damage, +12% Attack Speed and +12% Move Speed.",
+            ["Maré do Leviatã: +16% Dano Mágico, +16% Perfuração MDEF e +14% Res. Elemental."] = "Leviathan Tide: +16% Magic Damage, +16% MDEF Penetration and +14% Elemental Res.",
+            ["Artilharia Ômega: +15% Dano Físico, +15% Perfuração DEF e +8% Eco Duplo."] = "Omega Artillery: +15% Physical Damage, +15% DEF Penetration and +8% Double Echo.",
+            ["Engrenagem Crono: Inicia com Haste, +12% Recarga (CDR) e imune a Slow/Stop."] = "Chrono Clockwork: Starts with Haste, +12% Cooldown Reduction (CDR), and immune to Slow/Stop.",
+            ["Enigma de Sílica: +16% Ouro, +16% XP, +14% Drop e +10% Res. Debuff."] = "Silica Enigma: +16% SOB, +16% XP, +14% Drop Rate and +10% Debuff Res.",
+            ["Florescência Hidra: +18% Cura, +10% Reflexão Geral e +12% Res. Elemental."] = "Hydra Bloom: +18% Healing, +10% All-Damage Reflect and +12% Elemental Res.",
+            ["Ceifa do Eclipse: +20% Dano Crítico, +18% Executar (<50% HP) e +12% Dano Flanco."] = "Eclipse Reap: +20% Critical Damage, +18% Execute (<50% HP) and +12% Flank Damage.",
+            ["Asas de Plasma: +18% Dano Mágico, +14% Dano de Fogo e +12% Dano Crítico."] = "Plasma Wings: +18% Magic Damage, +14% Fire Damage and +12% Critical Damage.",
+            ["Soberania da Borboleta: Haste, +18% Dano Fís/Mág, +14% Recarga (CDR) e imune a Slow/Stop."] = "Butterfly Sovereignty: Haste, +18% Phys/Magic Damage, +14% Cooldown Reduction (CDR), and immune to Slow/Stop.",
+            ["Égide do Arquiteto: Shield/Protect/Shell, -16% todo Dano e imune a Knockback/Petrify."] = "Architect's Aegis: Shield/Protect/Shell, -16% all Damage taken, and immune to Knockback/Petrify.",
+            ["Renascimento Cronal: Inicia com Reraise, +18% Dano de Fogo e +12% Recarga (CDR)."] = "Chronal Rebirth: Starts with Reraise, +18% Fire Damage and +12% Cooldown Reduction (CDR).",
+            ["Dupla Polaridade: +14% Eco Duplo, +16% Dano Físico e +16% Dano Mágico."] = "Dual Polarity: +14% Double Echo, +16% Physical Damage and +16% Magic Damage.",
+            ["Sopro Draconis: +22% Dano Mágico, +20% Perfuração DEF/MDEF e +16% Dano de Fogo."] = "Draconis Breath: +22% Magic Damage, +20% DEF/MDEF Penetration and +16% Fire Damage.",
+            ["Lótus Imortal: Inicia com Reraise, +28% Cura, -18% custo de MP e +18% Res. Debuff."] = "Immortal Lotus: Starts with Reraise, +28% Healing, -18% MP cost and +18% Debuff Res.",
+            ["Visão do Astrolábio: +22% Ouro, +22% XP, +20% Drop e +12% Recarga (CDR)."] = "Astrolabe Vision: +22% SOB, +22% XP, +20% Drop Rate and +12% Cooldown Reduction (CDR).",
+            ["Salto Singular: +26% Dano Crítico, +22% Executar (<50% HP) e +16% Vel. Ataque."] = "Singularity Leap: +26% Critical Damage, +22% Execute (<50% HP) and +16% Attack Speed.",
+            ["Fortaleza Ambulante: -18% todo Dano, +15% Reflexão Geral, +20% Res. Elemental e imune Knockback."] = "Walking Fortress: -18% all Damage taken, +15% All-Damage Reflect, +20% Elemental Res., and immune to Knockback.",
+            ["Fúria da Armada: +22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "Armada Fury: +22% Physical Damage, +18% Attack Speed, +18% Move Speed and +10% Double Echo.",
+            // Descrições completas dos 60 Pets Expandidos (ExpandedPetCatalog.cs)
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Pulso Binário]: +3% Vel. Ataque e +2% Perfuração DEF."] = "Cosmic companion that follows the hero across the map at all times. Passive [Binary Pulse]: +3% Attack Speed and +2% DEF Penetration.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Véu de Neblina]: +4% Res. Elemental e +2% Cura."] = "Cosmic companion that follows the hero across the map at all times. Passive [Mist Veil]: +4% Elemental Res. and +2% Healing.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Centelha de Brasa]: +5% Dano de Fogo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Ember Spark]: +5% Fire Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Pólen Revigorante]: +4% Eficiência de Cura e +3% XP."] = "Cosmic companion that follows the hero across the map at all times. Passive [Invigorating Pollen]: +4% Healing Efficiency and +3% XP.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Chama-Guia]: +4% Ouro e +2% Dano de Fogo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Guiding Flame]: +4% SOB and +2% Fire Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Salto de Sucata]: +4% Vel. Movimento e +3% Drop."] = "Cosmic companion that follows the hero across the map at all times. Passive [Scrap Leap]: +4% Move Speed and +3% Drop Rate.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Gota Serena]: +3% Cura e -3% custo de MP."] = "Cosmic companion that follows the hero across the map at all times. Passive [Serene Drop]: +3% Healing and -3% MP cost.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Pinça Salina]: +3% Dano Físico e +3% Reflexão corpo a corpo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Saline Pincer]: +3% Physical Damage and +3% Melee Reflect.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Radar Inicial]: +4% XP e +2% Recarga (CDR)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Starter Radar]: +4% XP and +2% Cooldown Reduction (CDR).",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Couraça Oxidada]: -4% Dano Físico recebido."] = "Cosmic companion that follows the hero across the map at all times. Passive [Oxidized Carapace]: -4% Physical Damage taken.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Asa de Varredura]: +5% Vel. Ataque e +4% Vel. Movimento."] = "Cosmic companion that follows the hero across the map at all times. Passive [Sweep Wing]: +5% Attack Speed and +4% Move Speed.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Pó Fosforescente]: +6% Dano Mágico e +4% Perfuração MDEF."] = "Cosmic companion that follows the hero across the map at all times. Passive [Phosphor Dust]: +6% Magic Damage and +4% MDEF Penetration.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Carga Dourada]: +8% Ouro e +6% Taxa de Drop."] = "Cosmic companion that follows the hero across the map at all times. Passive [Gilded Cargo]: +8% SOB and +6% Drop Rate.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Escama de Cobre]: -6% Dano Físico recebido e +5% Reflexão corpo a corpo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Copper Scale]: -6% Physical Damage taken and +5% Melee Reflect.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Ampola Alquímica]: +7% Cura e +4% Res. Debuff."] = "Cosmic companion that follows the hero across the map at all times. Passive [Alchemical Vial]: +7% Healing and +4% Debuff Res.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Casco de Recife]: -5% todo Dano recebido e +5% Res. Elemental."] = "Cosmic companion that follows the hero across the map at all times. Passive [Reef Shell]: -5% all Damage taken and +5% Elemental Res.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Miragem Ágil]: +8% Dano Flanco/Costas e +4% Dano Crítico."] = "Cosmic companion that follows the hero across the map at all times. Passive [Agile Mirage]: +8% Flank/Back Damage and +4% Critical Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Descarga Rápida]: +5% Vel. Ataque e +4% Recarga (CDR)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Quick Discharge]: +5% Attack Speed and +4% Cooldown Reduction (CDR).",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Mira Balística]: +6% Dano Físico e +5% Perfuração DEF."] = "Cosmic companion that follows the hero across the map at all times. Passive [Ballistic Sight]: +6% Physical Damage and +5% DEF Penetration.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Ferrão Prismático]: +7% Dano Crítico e +4% Executar (<50% HP)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Prismatic Sting]: +7% Critical Damage and +4% Execute (<50% HP).",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Interceptação Estelar]: +9% Dano Físico e +6% Vel. Ataque."] = "Cosmic companion that follows the hero across the map at all times. Passive [Stellar Intercept]: +9% Physical Damage and +6% Attack Speed.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Ferrão de Âmbar]: +10% Dano Crítico e +8% Perfuração DEF."] = "Cosmic companion that follows the hero across the map at all times. Passive [Amber Sting]: +10% Critical Damage and +8% DEF Penetration.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Muralha de Basalto]: Inicia com Shield, -8% Dano Físico e imune a Knockback."] = "Cosmic companion that follows the hero across the map at all times. Passive [Basalt Bulwark]: Starts with Shield, -8% Physical Damage taken, and immune to Knockback.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Garra de Latão]: +8% Dano Físico e +8% Dano Flanco/Costas."] = "Cosmic companion that follows the hero across the map at all times. Passive [Brass Talon]: +8% Physical Damage and +8% Flank/Back Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Jato Hidrodinâmico]: +8% Vel. Movimento e +6% Recarga (CDR)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Hydrodynamic Jet]: +8% Move Speed and +6% Cooldown Reduction (CDR).",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Lâmina Vítrea]: +10% Executar (<50% HP) e +6% Dano Crítico."] = "Cosmic companion that follows the hero across the map at all times. Passive [Vitreous Blade]: +10% Execute (<50% HP) and +6% Critical Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Engrenagem Astral]: +8% Ouro, +10% XP e +5% Drop."] = "Cosmic companion that follows the hero across the map at all times. Passive [Astral Gearwork]: +8% SOB, +10% XP and +5% Drop Rate.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Badalada Oracular]: +10% Dano Mágico e -8% custo de MP."] = "Cosmic companion that follows the hero across the map at all times. Passive [Oracular Chime]: +10% Magic Damage and -8% MP cost.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Aegis Cristalino]: +10% Res. Elemental e +8% Reflexão corpo a corpo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Crystalline Aegis]: +10% Elemental Res. and +8% Melee Reflect.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Incenso Sagrado]: +12% Cura e +8% Res. Debuff."] = "Cosmic companion that follows the hero across the map at all times. Passive [Sacred Incense]: +12% Healing and +8% Debuff Res.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Semente da Gênese]: +16% Cura e +10% Res. Debuff."] = "Cosmic companion that follows the hero across the map at all times. Passive [Genesis Seed]: +16% Healing and +10% Debuff Res.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Sentinela da Cidadela]: Inicia com Protect, -10% Dano Físico e +8% Dano de Fogo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Citadel Sentinel]: Starts with Protect, -10% Physical Damage taken, and +8% Fire Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Corrente de Aurora]: +12% Dano Mágico e +8% Recarga (CDR)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Aurora Current]: +12% Magic Damage and +8% Cooldown Reduction (CDR).",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Voo Táquion]: +10% Vel. Ataque, +10% Vel. Movimento e +8% Dano Flanco."] = "Cosmic companion that follows the hero across the map at all times. Passive [Tachyon Flight]: +10% Attack Speed, +10% Move Speed and +8% Flank Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Chama Mensageira]: +12% Dano de Fogo, +12% XP e +10% Ouro."] = "Cosmic companion that follows the hero across the map at all times. Passive [Messenger Flame]: +12% Fire Damage, +12% XP and +10% SOB.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Escudo de Esquadra]: Inicia com Shield e Shell, -9% todo Dano recebido."] = "Cosmic companion that follows the hero across the map at all times. Passive [Squadron Shield]: Starts with Shield and Shell, -9% all Damage taken.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Garras do Eclipse]: +14% Dano Crítico e +14% Executar (<50% HP)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Eclipse Claws]: +14% Critical Damage and +14% Execute (<50% HP).",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Espiral Sacra]: +14% Res. Elemental e -12% custo de MP."] = "Cosmic companion that follows the hero across the map at all times. Passive [Sacred Spiral]: +14% Elemental Res. and -12% MP cost.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Sangue de Fenda]: +14% Dano de Fogo e +12% Perfuração DEF."] = "Cosmic companion that follows the hero across the map at all times. Passive [Rift Blood]: +14% Fire Damage and +12% DEF Penetration.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Rumo das Estrelas]: +12% Perfuração MDEF, +10% Drop e +6% Eco Duplo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Starward Course]: +12% MDEF Penetration, +10% Drop Rate and +6% Double Echo.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Colosso de Ônix]: Inicia com Shield/Protect, -14% Dano Físico e imune a Knockback."] = "Cosmic companion that follows the hero across the map at all times. Passive [Onyx Colossus]: Starts with Shield/Protect, -14% Physical Damage taken, and immune to Knockback.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Néctar da Alvorada]: +22% Cura, +14% Res. Debuff e -12% custo de MP."] = "Cosmic companion that follows the hero across the map at all times. Passive [Nectar of Dawn]: +22% Healing, +14% Debuff Res. and -12% MP cost.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Rastro de Cometa]: +16% Dano Físico, +12% Vel. Ataque e +12% Vel. Movimento."] = "Cosmic companion that follows the hero across the map at all times. Passive [Comet Trail]: +16% Physical Damage, +12% Attack Speed and +12% Move Speed.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Maré do Leviatã]: +16% Dano Mágico, +16% Perfuração MDEF e +14% Res. Elemental."] = "Cosmic companion that follows the hero across the map at all times. Passive [Leviathan Tide]: +16% Magic Damage, +16% MDEF Penetration and +14% Elemental Res.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Artilharia Ômega]: +15% Dano Físico, +15% Perfuração DEF e +8% Eco Duplo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Omega Artillery]: +15% Physical Damage, +15% DEF Penetration and +8% Double Echo.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Engrenagem Crono]: Inicia com Haste, +12% Recarga (CDR) e imune a Slow/Stop."] = "Cosmic companion that follows the hero across the map at all times. Passive [Chrono Clockwork]: Starts with Haste, +12% Cooldown Reduction (CDR), and immune to Slow/Stop.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Enigma de Sílica]: +16% Ouro, +16% XP, +14% Drop e +10% Res. Debuff."] = "Cosmic companion that follows the hero across the map at all times. Passive [Silica Enigma]: +16% SOB, +16% XP, +14% Drop Rate and +10% Debuff Res.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Florescência Hidra]: +18% Cura, +10% Reflexão Geral e +12% Res. Elemental."] = "Cosmic companion that follows the hero across the map at all times. Passive [Hydra Bloom]: +18% Healing, +10% All-Damage Reflect and +12% Elemental Res.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Ceifa do Eclipse]: +20% Dano Crítico, +18% Executar (<50% HP) e +12% Dano Flanco."] = "Cosmic companion that follows the hero across the map at all times. Passive [Eclipse Reap]: +20% Critical Damage, +18% Execute (<50% HP) and +12% Flank Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Asas de Plasma]: +18% Dano Mágico, +14% Dano de Fogo e +12% Dano Crítico."] = "Cosmic companion that follows the hero across the map at all times. Passive [Plasma Wings]: +18% Magic Damage, +14% Fire Damage and +12% Critical Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Soberania da Borboleta]: Haste, +18% Dano Fís/Mág, +14% Recarga (CDR) e imune a Slow/Stop."] = "Cosmic companion that follows the hero across the map at all times. Passive [Butterfly Sovereignty]: Haste, +18% Phys/Magic Damage, +14% Cooldown Reduction (CDR), and immune to Slow/Stop.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Égide do Arquiteto]: Shield/Protect/Shell, -16% todo Dano e imune a Knockback/Petrify."] = "Cosmic companion that follows the hero across the map at all times. Passive [Architect's Aegis]: Shield/Protect/Shell, -16% all Damage taken, and immune to Knockback/Petrify.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Renascimento Cronal]: Inicia com Reraise, +18% Dano de Fogo e +12% Recarga (CDR)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Chronal Rebirth]: Starts with Reraise, +18% Fire Damage and +12% Cooldown Reduction (CDR).",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Dupla Polaridade]: +14% Eco Duplo, +16% Dano Físico e +16% Dano Mágico."] = "Cosmic companion that follows the hero across the map at all times. Passive [Dual Polarity]: +14% Double Echo, +16% Physical Damage and +16% Magic Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Sopro Draconis]: +22% Dano Mágico, +20% Perfuração DEF/MDEF e +16% Dano de Fogo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Draconis Breath]: +22% Magic Damage, +20% DEF/MDEF Penetration and +16% Fire Damage.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Lótus Imortal]: Inicia com Reraise, +28% Cura, -18% custo de MP e +18% Res. Debuff."] = "Cosmic companion that follows the hero across the map at all times. Passive [Immortal Lotus]: Starts with Reraise, +28% Healing, -18% MP cost and +18% Debuff Res.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Visão do Astrolábio]: +22% Ouro, +22% XP, +20% Drop e +12% Recarga (CDR)."] = "Cosmic companion that follows the hero across the map at all times. Passive [Astrolabe Vision]: +22% SOB, +22% XP, +20% Drop Rate and +12% Cooldown Reduction (CDR).",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Salto Singular]: +26% Dano Crítico, +22% Executar (<50% HP) e +16% Vel. Ataque."] = "Cosmic companion that follows the hero across the map at all times. Passive [Singularity Leap]: +26% Critical Damage, +22% Execute (<50% HP) and +16% Attack Speed.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Fortaleza Ambulante]: -18% todo Dano, +15% Reflexão Geral, +20% Res. Elemental e imune Knockback."] = "Cosmic companion that follows the hero across the map at all times. Passive [Walking Fortress]: -18% all Damage taken, +15% All-Damage Reflect, +20% Elemental Res., and immune to Knockback.",
+            ["Companheiro cósmico que segue o herói 24h no mapa. Passiva [Fúria da Armada]: +22% Dano Físico, +18% Vel. Ataque, +18% Vel. Movimento e +10% Eco Duplo."] = "Cosmic companion that follows the hero across the map at all times. Passive [Armada Fury]: +22% Physical Damage, +18% Attack Speed, +18% Move Speed and +10% Double Echo.",
         };
 
         /// <summary>Traduz descrição / efeito / chrome de item quando a linha inteira é conhecida ou segue um padrão parametrizado.</summary>
@@ -824,6 +1101,86 @@ namespace PlanetDiscover.Core
                 return true;
             }
 
+            var petDesc = PetExpandedDescRx.Match(line);
+            if (petDesc.Success)
+            {
+                bool bracketed = petDesc.Groups[1].Success;
+                string rawName = bracketed ? petDesc.Groups[1].Value.Trim() : petDesc.Groups[2].Value.Trim();
+                string rawPassiveDesc = petDesc.Groups[3].Value.Trim();
+                string nameEn = TryTranslateKnownFragmentAllowTrimDot(rawName, out string nEn) ? nEn : rawName;
+                string descEn = TryTranslateKnownFragmentAllowTrimDot(rawPassiveDesc, out string dEn) ? dEn : rawPassiveDesc;
+                translated = "Cosmic companion that follows the hero across the map at all times. Passive "
+                    + (bracketed ? "[" + nameEn + "]" : nameEn) + ": " + descEn;
+                return true;
+            }
+
+            var petPass = PetPassiveLineRx.Match(line);
+            if (petPass.Success)
+            {
+                bool bracketed = petPass.Groups[1].Success;
+                string rawName = bracketed ? petPass.Groups[1].Value.Trim() : petPass.Groups[2].Value.Trim();
+                if (TryTranslateKnownFragmentAllowTrimDot(rawName, out string nameEn))
+                {
+                    if (petPass.Groups[3].Success)
+                    {
+                        string rawPassiveDesc = petPass.Groups[3].Value.Trim();
+                        string descEn = TryTranslateKnownFragmentAllowTrimDot(rawPassiveDesc, out string dEn) ? dEn : rawPassiveDesc;
+                        translated = "Passive " + (bracketed ? "[" + nameEn + "]" : nameEn) + ": " + descEn;
+                    }
+                    else
+                    {
+                        translated = "Passive " + (bracketed ? "[" + nameEn + "]" : nameEn);
+                    }
+                    return true;
+                }
+            }
+
+            var uniqPass = PetUniquePassiveLineRx.Match(line);
+            if (uniqPass.Success)
+            {
+                string prefix = uniqPass.Groups[1].Success ? uniqPass.Groups[1].Value : "";
+                string body = uniqPass.Groups[2].Value.Trim();
+                if (TryTranslateKnownFragmentAllowTrimDot(body, out string bodyEn))
+                {
+                    translated = prefix + "Unique Passive: " + bodyEn;
+                    return true;
+                }
+                int colonIdx = body.IndexOf(':');
+                if (colonIdx > 0)
+                {
+                    string left = body.Substring(0, colonIdx).Trim();
+                    string right = body.Substring(colonIdx + 1).Trim();
+                    if (TryTranslateKnownFragmentAllowTrimDot(left, out string leftEn))
+                    {
+                        string rightEn = TryTranslateKnownFragmentAllowTrimDot(right, out string rEn) ? rEn : right;
+                        translated = prefix + "Unique Passive: " + leftEn + ": " + rightEn;
+                        return true;
+                    }
+                }
+            }
+
+            var colonPair = PetColonPairRx.Match(line);
+            if (colonPair.Success)
+            {
+                string left = colonPair.Groups[1].Value.Trim();
+                string right = colonPair.Groups[2].Value.Trim();
+                if (TryTranslateKnownFragmentAllowTrimDot(left, out string leftEn) &&
+                    TryTranslateKnownFragmentAllowTrimDot(right, out string rightEn))
+                {
+                    translated = leftEn + ": " + rightEn;
+                    return true;
+                }
+            }
+
+            if (!line.EndsWith(".", StringComparison.Ordinal) &&
+                ItemFlavorExact.TryGetValue(line + ".", out string withDot))
+            {
+                translated = withDot.EndsWith(".", StringComparison.Ordinal)
+                    ? withDot.Substring(0, withDot.Length - 1)
+                    : withDot;
+                return true;
+            }
+
             if (TryTranslateArmorSetSummary(line, out translated))
                 return true;
 
@@ -851,6 +1208,47 @@ namespace PlanetDiscover.Core
                 _armorSetSummaryPtToEn = map;
             }
             return _armorSetSummaryPtToEn.TryGetValue(fragment, out translated);
+        }
+
+        private static bool TryTranslateKnownFragmentAllowTrimDot(string fragment, out string translated)
+        {
+            if (string.IsNullOrEmpty(fragment))
+            {
+                translated = fragment;
+                return false;
+            }
+            string direct = TranslateKnownFragment(fragment);
+            if (!string.Equals(direct, fragment, StringComparison.Ordinal))
+            {
+                translated = direct;
+                return true;
+            }
+            if (!fragment.EndsWith(".", StringComparison.Ordinal))
+            {
+                string plusDot = fragment + ".";
+                string withDot = TranslateKnownFragment(plusDot);
+                if (!string.Equals(withDot, plusDot, StringComparison.Ordinal))
+                {
+                    translated = withDot.EndsWith(".", StringComparison.Ordinal)
+                        ? withDot.Substring(0, withDot.Length - 1)
+                        : withDot;
+                    return true;
+                }
+            }
+            else
+            {
+                string noDot = fragment.TrimEnd('.');
+                string withoutDot = TranslateKnownFragment(noDot);
+                if (!string.Equals(withoutDot, noDot, StringComparison.Ordinal))
+                {
+                    translated = withoutDot.EndsWith(".", StringComparison.Ordinal)
+                        ? withoutDot
+                        : withoutDot + ".";
+                    return true;
+                }
+            }
+            translated = fragment;
+            return false;
         }
 
         private static string TranslateKnownFragment(string fragment)

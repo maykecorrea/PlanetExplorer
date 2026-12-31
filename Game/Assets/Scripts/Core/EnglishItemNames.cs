@@ -742,9 +742,158 @@ namespace PlanetDiscover.Core
             ["Calças Blindadas da Vanguarda"] = "Vanguard Armored Legguards",
             ["Calças do Falcão Quântico"] = "Quantum Falcon Legguards",
             ["Lança Solar de Solis [2 Mãos · 3D · Única]"] = "Solar Lance of Solis [2H · 3D · Unique]",
+            // Pets Companheiros Expandidos (60 T1..T6)
+            // Tier 1 · Normal
+            ["Besouro Bit (Pet)"] = "Bit Beetle (Pet)",
+            ["Boia de Neblina (Pet)"] = "Mist Buoy (Pet)",
+            ["Casulo de Brasa (Pet)"] = "Ember Cocoon (Pet)",
+            ["Coruja de Pólen (Pet)"] = "Pollen Owl (Pet)",
+            ["Gecko Lanterna (Pet)"] = "Lantern Gecko (Pet)",
+            ["Lebre de Sucata (Pet)"] = "Scrap Hare (Pet)",
+            ["Mola de Orvalho (Pet)"] = "Dew Spring (Pet)",
+            ["Siri Salino (Pet)"] = "Saline Crab (Pet)",
+            ["Sonda Bússola (Pet)"] = "Compass Probe (Pet)",
+            ["Tatu de Ferrugem (Pet)"] = "Rust Armadillo (Pet)",
+            // Tier 2 · Raro
+            ["Drone Gaivota (Pet)"] = "Seagull Drone (Pet)",
+            ["Mariposa Fósforo (Pet)"] = "Phosphor Moth (Pet)",
+            ["Mula-Cofre (Pet)"] = "Vault Mule (Pet)",
+            ["Pangolim de Cobre (Pet)"] = "Copper Pangolin (Pet)",
+            ["Polvo Ampola (Pet)"] = "Vial Octopus (Pet)",
+            ["Quelônio de Coral (Pet)"] = "Coral Turtle (Pet)",
+            ["Raposa Espelho (Pet)"] = "Mirror Fox (Pet)",
+            ["Rato Volt (Pet)"] = "Volt Rat (Pet)",
+            ["Rover Balista (Pet)"] = "Ballista Rover (Pet)",
+            ["Vespa Prisma (Pet)"] = "Prism Wasp (Pet)",
+            // Tier 3 · Épico
+            ["Caça Valquíria (Pet)"] = "Valkyrie Fighter (Pet)",
+            ["Escorpião de Âmbar (Pet)"] = "Amber Scorpion (Pet)",
+            ["Golem de Basalto (Pet)"] = "Basalt Golem (Pet)",
+            ["Grifo de Latão (Pet)"] = "Brass Griffin (Pet)",
+            ["Lontra Turbina (Pet)"] = "Turbine Otter (Pet)",
+            ["Louva-a-Deus de Vidro (Pet)"] = "Glass Mantis (Pet)",
+            ["Operária Astrolábio (Pet)"] = "Astrolabe Worker (Pet)",
+            ["Sino Oráculo (Pet)"] = "Oracle Bell (Pet)",
+            ["Tatu Geodo (Pet)"] = "Geode Armadillo (Pet)",
+            ["Turíbulo Vivo (Pet)"] = "Living Censer (Pet)",
+            // Tier 4 · Lendário
+            ["Broto da Gênese (Pet)"] = "Genesis Sprout (Pet)",
+            ["Cão da Cidadela (Pet)"] = "Citadel Hound (Pet)",
+            ["Enguia de Aurora (Pet)"] = "Aurora Eel (Pet)",
+            ["Falcão Táquion (Pet)"] = "Tachyon Falcon (Pet)",
+            ["Fênix Postal (Pet)"] = "Courier Phoenix (Pet)",
+            ["Fragata Aegis (Pet)"] = "Aegis Frigate (Pet)",
+            ["Lince da Penumbra (Pet)"] = "Penumbra Lynx (Pet)",
+            ["Nautilus Catedral (Pet)"] = "Cathedral Nautilus (Pet)",
+            ["Salamandra da Fenda (Pet)"] = "Rift Salamander (Pet)",
+            ["Sextante Miragem (Pet)"] = "Mirage Sextant (Pet)",
+            // Tier 5 · Ultra Lendário
+            ["Baleote de Ônix (Pet)"] = "Onyx Whale Calf (Pet)",
+            ["Cálice da Alvorada (Pet)"] = "Chalice of Dawn (Pet)",
+            ["Cometa Caçador (Pet)"] = "Hunter Comet (Pet)",
+            ["Cria do Leviatã (Pet)"] = "Leviathan Hatchling (Pet)",
+            ["Dreadnought Ômega (Pet)"] = "Omega Dreadnought (Pet)",
+            ["Escolopendra Crono (Pet)"] = "Chrono Centipede (Pet)",
+            ["Esfinge de Sílica (Pet)"] = "Silica Sphinx (Pet)",
+            ["Hidra Lótus (Pet)"] = "Lotus Hydra (Pet)",
+            ["Mantis do Eclipse (Pet)"] = "Eclipse Mantis (Pet)",
+            ["Serafim de Plasma (Pet)"] = "Plasma Seraph (Pet)",
+            // Tier 6 · Único
+            ["Borboleta Soberana de ANU (Pet)"] = "Sovereign Butterfly of ANU (Pet)",
+            ["Égide do Arquiteto (Pet)"] = "Architect's Aegis (Pet)",
+            ["Fênix Relógio Astral (Pet)"] = "Astral Clockwork Phoenix (Pet)",
+            ["Gêmeos da Polaridade (Pet)"] = "Twins of Polarity (Pet)",
+            ["Herdeiro de Draconis (Pet)"] = "Heir of Draconis (Pet)",
+            ["Lótus Eterno (Pet)"] = "Eternal Lotus (Pet)",
+            ["Olho do Astrolábio (Pet)"] = "Eye of the Astrolabe (Pet)",
+            ["Pantera Singular (Pet)"] = "Singularity Panther (Pet)",
+            ["Quelônio Cidadela (Pet)"] = "Citadel Tortoise (Pet)",
+            ["Valquíria da Armada (Pet)"] = "Armada Valkyrie (Pet)",
         };
 
-        /// <summary>Traduz um nome de item/habilidade do catálogo, inclusive colares de skill.</summary>
+        /// <summary>
+        /// Nomes dos 64 pets sem o sufixo " (Pet)" (incluindo os rótulos curtos do Roster).
+        /// Mantido separado de ItemExact para nunca interceptar nomes compostos como "Turíbulo Vivo da Aurora".
+        /// </summary>
+        private static readonly Dictionary<string, string> BarePetExact =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // 4 Iniciais (+ rótulos curtos de PetCompanionController.Roster)
+            ["Pastor Alemão Tático"] = "Tactical German Shepherd",
+            ["Pastor Alemão"] = "German Shepherd",
+            ["Pug Espacial"] = "Space Pug",
+            ["Round Rover Explorador"] = "Explorer Round Rover",
+            ["Nave-Abelha Orbital"] = "Orbital Bee-Ship",
+            ["Nave-Abelha"] = "Bee-Ship",
+            // Tier 1 · Normal
+            ["Besouro Bit"] = "Bit Beetle",
+            ["Boia de Neblina"] = "Mist Buoy",
+            ["Casulo de Brasa"] = "Ember Cocoon",
+            ["Coruja de Pólen"] = "Pollen Owl",
+            ["Gecko Lanterna"] = "Lantern Gecko",
+            ["Lebre de Sucata"] = "Scrap Hare",
+            ["Mola de Orvalho"] = "Dew Spring",
+            ["Siri Salino"] = "Saline Crab",
+            ["Sonda Bússola"] = "Compass Probe",
+            ["Tatu de Ferrugem"] = "Rust Armadillo",
+            // Tier 2 · Raro
+            ["Drone Gaivota"] = "Seagull Drone",
+            ["Mariposa Fósforo"] = "Phosphor Moth",
+            ["Mula-Cofre"] = "Vault Mule",
+            ["Pangolim de Cobre"] = "Copper Pangolin",
+            ["Polvo Ampola"] = "Vial Octopus",
+            ["Quelônio de Coral"] = "Coral Turtle",
+            ["Raposa Espelho"] = "Mirror Fox",
+            ["Rato Volt"] = "Volt Rat",
+            ["Rover Balista"] = "Ballista Rover",
+            ["Vespa Prisma"] = "Prism Wasp",
+            // Tier 3 · Épico
+            ["Caça Valquíria"] = "Valkyrie Fighter",
+            ["Escorpião de Âmbar"] = "Amber Scorpion",
+            ["Golem de Basalto"] = "Basalt Golem",
+            ["Grifo de Latão"] = "Brass Griffin",
+            ["Lontra Turbina"] = "Turbine Otter",
+            ["Louva-a-Deus de Vidro"] = "Glass Mantis",
+            ["Operária Astrolábio"] = "Astrolabe Worker",
+            ["Sino Oráculo"] = "Oracle Bell",
+            ["Tatu Geodo"] = "Geode Armadillo",
+            ["Turíbulo Vivo"] = "Living Censer",
+            // Tier 4 · Lendário
+            ["Broto da Gênese"] = "Genesis Sprout",
+            ["Cão da Cidadela"] = "Citadel Hound",
+            ["Enguia de Aurora"] = "Aurora Eel",
+            ["Falcão Táquion"] = "Tachyon Falcon",
+            ["Fênix Postal"] = "Courier Phoenix",
+            ["Fragata Aegis"] = "Aegis Frigate",
+            ["Lince da Penumbra"] = "Penumbra Lynx",
+            ["Nautilus Catedral"] = "Cathedral Nautilus",
+            ["Salamandra da Fenda"] = "Rift Salamander",
+            ["Sextante Miragem"] = "Mirage Sextant",
+            // Tier 5 · Ultra Lendário
+            ["Baleote de Ônix"] = "Onyx Whale Calf",
+            ["Cálice da Alvorada"] = "Chalice of Dawn",
+            ["Cometa Caçador"] = "Hunter Comet",
+            ["Cria do Leviatã"] = "Leviathan Hatchling",
+            ["Dreadnought Ômega"] = "Omega Dreadnought",
+            ["Escolopendra Crono"] = "Chrono Centipede",
+            ["Esfinge de Sílica"] = "Silica Sphinx",
+            ["Hidra Lótus"] = "Lotus Hydra",
+            ["Mantis do Eclipse"] = "Eclipse Mantis",
+            ["Serafim de Plasma"] = "Plasma Seraph",
+            // Tier 6 · Único
+            ["Borboleta Soberana de ANU"] = "Sovereign Butterfly of ANU",
+            ["Égide do Arquiteto"] = "Architect's Aegis",
+            ["Fênix Relógio Astral"] = "Astral Clockwork Phoenix",
+            ["Gêmeos da Polaridade"] = "Twins of Polarity",
+            ["Herdeiro de Draconis"] = "Heir of Draconis",
+            ["Lótus Eterno"] = "Eternal Lotus",
+            ["Olho do Astrolábio"] = "Eye of the Astrolabe",
+            ["Pantera Singular"] = "Singularity Panther",
+            ["Quelônio Cidadela"] = "Citadel Tortoise",
+            ["Valquíria da Armada"] = "Armada Valkyrie",
+        };
+
+        /// <summary>Traduz um nome de item/habilidade do catálogo, inclusive colares de skill e nomes de pets sem sufixo.</summary>
         private static bool TryTranslateCatalogName(string line, out string translated)
         {
             if (string.IsNullOrEmpty(line))
@@ -753,6 +902,8 @@ namespace PlanetDiscover.Core
                 return false;
             }
             if (ItemExact.TryGetValue(line, out translated))
+                return true;
+            if (BarePetExact.TryGetValue(line, out translated))
                 return true;
             var m = SkillNecklaceNameRx.Match(line);
             if (!m.Success)
@@ -771,6 +922,7 @@ namespace PlanetDiscover.Core
         }
 
         private static string[] _itemExactKeysLongest;
+        private static string[] _barePetKeysLongest;
 
         /// <summary>
         /// Substitui nomes de item conhecidos no meio de rótulos compostos
@@ -780,26 +932,59 @@ namespace PlanetDiscover.Core
         /// </summary>
         private static string ApplyItemExact(string input)
         {
-            if (string.IsNullOrEmpty(input) || ItemExact.Count == 0) return input;
+            if (string.IsNullOrEmpty(input)) return input;
 
-            if (_itemExactKeysLongest == null)
+            if (_itemExactKeysLongest == null && ItemExact.Count > 0)
             {
                 var keys = new string[ItemExact.Count];
                 ItemExact.Keys.CopyTo(keys, 0);
                 System.Array.Sort(keys, (a, b) => b.Length.CompareTo(a.Length));
                 _itemExactKeysLongest = keys;
             }
+            if (_barePetKeysLongest == null && BarePetExact.Count > 0)
+            {
+                var keys = new string[BarePetExact.Count];
+                BarePetExact.Keys.CopyTo(keys, 0);
+                System.Array.Sort(keys, (a, b) => b.Length.CompareTo(a.Length));
+                _barePetKeysLongest = keys;
+            }
+
+            string current = ReplaceLongestExactKeys(input, ItemExact, _itemExactKeysLongest, skipPortuguesePrepositionFollowup: false);
+            current = ReplaceLongestExactKeys(current, BarePetExact, _barePetKeysLongest, skipPortuguesePrepositionFollowup: true);
+
+            // Colares de habilidade restantes (padrão dinâmico)
+            current = SkillNecklaceNameRx.Replace(current, m =>
+            {
+                string skillPt = m.Groups[1].Value;
+                string skillEn = ItemExact.TryGetValue(skillPt, out string se) ? se
+                    : (Exact.TryGetValue(skillPt, out string se2) ? se2 : skillPt);
+                string tierPt = m.Groups[3].Value;
+                string tierEn = ItemExact.TryGetValue(tierPt, out string te) ? te
+                    : (Exact.TryGetValue(tierPt, out string te2) ? te2 : tierPt);
+                return "Necklace of " + skillEn + " [T" + m.Groups[2].Value + " · " + tierEn + "]";
+            });
+            return current;
+        }
+
+        private static string ReplaceLongestExactKeys(
+            string input,
+            Dictionary<string, string> map,
+            string[] sortedKeys,
+            bool skipPortuguesePrepositionFollowup)
+        {
+            if (string.IsNullOrEmpty(input) || map == null || map.Count == 0 || sortedKeys == null)
+                return input;
 
             string current = input;
-            for (int k = 0; k < _itemExactKeysLongest.Length; k++)
+            for (int k = 0; k < sortedKeys.Length; k++)
             {
-                string pt = _itemExactKeysLongest[k];
+                string pt = sortedKeys[k];
                 if (pt.Length < 3) continue; // evita "ATQ"-like curtos; nomes de item são frases
                 if (current.IndexOf(pt, System.StringComparison.Ordinal) < 0 &&
                     current.IndexOf(pt, System.StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
-                string en = ItemExact[pt];
+                string en = map[pt];
                 int searchFrom = 0;
                 var sb = new System.Text.StringBuilder(current.Length + 8);
                 bool changed = false;
@@ -814,6 +999,9 @@ namespace PlanetDiscover.Core
                     bool leftOk = idx == 0 || !IsWordChar(current[idx - 1]);
                     int endIdx = idx + pt.Length;
                     bool rightOk = endIdx >= current.Length || !IsWordChar(current[endIdx]);
+                    if (leftOk && rightOk && skipPortuguesePrepositionFollowup && HasPortugueseGenitiveFollowup(current, endIdx))
+                        rightOk = false;
+
                     if (leftOk && rightOk)
                     {
                         sb.Append(current, searchFrom, idx - searchFrom);
@@ -830,20 +1018,23 @@ namespace PlanetDiscover.Core
                 }
                 if (changed) current = sb.ToString();
             }
-
-            // Colares de habilidade restantes (padrão dinâmico)
-            current = SkillNecklaceNameRx.Replace(current, m =>
-            {
-                string skillPt = m.Groups[1].Value;
-                string skillEn = ItemExact.TryGetValue(skillPt, out string se) ? se
-                    : (Exact.TryGetValue(skillPt, out string se2) ? se2 : skillPt);
-                string tierPt = m.Groups[3].Value;
-                string tierEn = ItemExact.TryGetValue(tierPt, out string te) ? te
-                    : (Exact.TryGetValue(tierPt, out string te2) ? te2 : tierPt);
-                return "Necklace of " + skillEn + " [T" + m.Groups[2].Value + " · " + tierEn + "]";
-            });
             return current;
         }
 
+        private static bool HasPortugueseGenitiveFollowup(string text, int indexAfterMatch)
+        {
+            if (indexAfterMatch >= text.Length) return false;
+            string[] genitives = { " da ", " de ", " do ", " das ", " dos " };
+            for (int i = 0; i < genitives.Length; i++)
+            {
+                string g = genitives[i];
+                if (indexAfterMatch + g.Length <= text.Length &&
+                    string.Compare(text, indexAfterMatch, g, 0, g.Length, System.StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 }
