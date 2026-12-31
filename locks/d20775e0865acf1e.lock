@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Core/Combat/BossPositionalUltimateRules.cs
+agent=mira
+task=import-criaturas-alien-e-novos-boss
+branch=agent/mira/import-criaturas-alien-e-novos-boss
+since=2026-12-31T22:38:41Z
+expires=1798785521
