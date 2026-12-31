@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat.FFXI;
+using PlanetDiscover.Core.Market;
 using PlanetDiscover.Core.Security;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
@@ -32,6 +33,7 @@ namespace PlanetDiscover.Presentation.UI
         public Hero3DInspectionStage HeroStage3D { get; private set; }
         public MountShowcase3DStage MountStage3D { get; private set; }
         public MountShowcasePanel MountShowcase { get; private set; }
+        public GlobalMarketPanel GlobalMarket { get; private set; }
         public CombatFloatingFeedbackController Feedback { get; private set; }
         public VoiceLineService VoiceService { get; private set; }
         public RealTimeTacticalCombatEngine FFXIEngine { get; private set; }
@@ -66,6 +68,9 @@ namespace PlanetDiscover.Presentation.UI
 
             MountShowcase = gameObject.AddComponent<MountShowcasePanel>();
             MountShowcase.Initialize(ThemeManager, MountStage3D, _bootstrap?.Session);
+
+            GlobalMarket = gameObject.AddComponent<GlobalMarketPanel>();
+            GlobalMarket.Initialize(ThemeManager, _bootstrap?.Session);
 
             CosmicPlatform3D = gameObject.AddComponent<CosmicWorld3DPlatformController>();
             CosmicPlatform3D.Initialize(null, Feedback);
@@ -207,6 +212,7 @@ namespace PlanetDiscover.Presentation.UI
             // Painéis de Produto Limpo (Apenas telas modernas padronizadas AAA — telas legadas duplicadas movidas p/ DEV!)
             AddDockButton(dock, "FICHA / INV 10x8 / SKILLS", ExclusivePanelId.SplitCharacterModal);
             AddDockButton(dock, "BESTIÁRIO", ExclusivePanelId.BestiaryCodex);
+            AddDockButton(dock, "MERCADO", ExclusivePanelId.GlobalMarket);
             AddDockButton(dock, "ANÃO: LOJA & FERREIRO", ExclusivePanelId.DwarfMerchantAndBlacksmith);
             AddDockButton(dock, "MAPA ESTELAR", ExclusivePanelId.StarMapTrade);
             AddDockButton(dock, "HANGAR", ExclusivePanelId.HangarFleet);
@@ -527,6 +533,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (id == ExclusivePanelId.EquipmentAndGearSwap)
                     HeroStage3D?.RenderSingleFrame();
+                if (id == ExclusivePanelId.GlobalMarket)
+                    GlobalMarket?.SetSession(_bootstrap?.Session);
                 ThemeManager.ToggleExclusive(id);
                 CombatPanels?.RefreshLiveCombatData();
             }) { text = label };
@@ -556,6 +564,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _bootstrap?.OnUserAccountAuthenticated(account, userRepo);
                 MountShowcase?.SetSession(_bootstrap?.Session);
+                GlobalMarket?.SetSession(_bootstrap?.Session);
             };
             LoginAndMenu.OnLoginConfirmed += (playerId, displayName, onlineMode) =>
             {
@@ -565,6 +574,7 @@ namespace PlanetDiscover.Presentation.UI
                     PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(playerId);
                     LoginAndMenu.RefreshContinueButtonAvailability(_bootstrap.Session.HasAnySavedGame());
                     MountShowcase?.SetSession(_bootstrap.Session);
+                    GlobalMarket?.SetSession(_bootstrap.Session);
                 }
             };
             LoginAndMenu.OnLogoutRequested += () =>
@@ -575,6 +585,7 @@ namespace PlanetDiscover.Presentation.UI
                     _bootstrap.Session.ActiveAccountId = PlanetDiscover.Presentation.Input.InputBindingMap.DefaultAccountId;
                 }
                 MountShowcase?.SetSession(_bootstrap?.Session);
+                GlobalMarket?.SetSession(_bootstrap?.Session);
                 KharDunSceneRuntimeController.SharedPhase1Session = null;
             };
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
@@ -604,6 +615,14 @@ namespace PlanetDiscover.Presentation.UI
                     ThemeManager?.CloseAll();
                     _bootstrap?.EnterMountTestArena(mountId, flight);
                 };
+            }
+            if (GlobalMarket != null)
+            {
+                GlobalMarket.OnCloseRequested += () => ThemeManager?.CloseAll();
+            }
+            if (SplitCharacterModal != null)
+            {
+                SplitCharacterModal.OnOpenGlobalMarketClicked += () => OpenGlobalMarket(MarketCategory.All, 0);
             }
             LoginAndMenu.OnEnterWhiteboxTestArenaClicked += () =>
             {
@@ -702,6 +721,13 @@ namespace PlanetDiscover.Presentation.UI
                 BestiaryCodex?.BindDiscoveryState(_bootstrap?.Session?.Bestiary);
                 ThemeManager.OpenExclusive(ExclusivePanelId.BestiaryCodex);
             }
+        }
+
+        public void OpenGlobalMarket(MarketCategory initialCategory = MarketCategory.All, int initialTab = 0)
+        {
+            if (GlobalMarket == null) return;
+            GlobalMarket.SetSession(_bootstrap?.Session);
+            GlobalMarket.OpenMarket(initialCategory, initialTab);
         }
 
         private void HandleBestiaryMonsterDiscovered(string speciesId, string monsterName)

@@ -1,0 +1,653 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Items;
+
+namespace PlanetDiscover.Core.Market
+{
+    /// <summary>
+    /// Categorias oficiais de navegacao e filtragem do Mercado Global.
+    /// </summary>
+    public enum MarketCategory
+    {
+        All = 0,
+        Equipment = 1,
+        Potions = 2,
+        Minerals = 3,
+        Gems = 4,
+        Food = 5,
+        Materials = 6,
+        Blueprints = 7,
+        Other = 8
+    }
+
+    /// <summary>
+    /// Modos de ordenacao dos anuncios ativos no Mercado Global.
+    /// </summary>
+    public enum MarketSortMode
+    {
+        PriceAsc = 0,
+        PriceDesc = 1,
+        Newest = 2
+    }
+
+    /// <summary>
+    /// Ciclo de vida de um anuncio no Mercado Global.
+    /// </summary>
+    public enum MarketListingStatus
+    {
+        Active = 0,
+        Sold = 1,
+        Cancelled = 2,
+        Expired = 3
+    }
+
+    /// <summary>
+    /// Tipos de entrega pendente no correio do Mercado Global.
+    /// </summary>
+    public enum MarketMailboxKind
+    {
+        Proceeds = 0,
+        ItemReturn = 1,
+        PurchaseOverflow = 2
+    }
+
+    /// <summary>
+    /// DTO puro de um anuncio do Mercado Global (compativel com JsonUtility).
+    /// </summary>
+    [Serializable]
+    public sealed class MarketListing
+    {
+        public string Id = "";
+        public string SellerAccountId = "";
+        public string SellerName = "";
+        public string ItemId = "";
+        public string ItemName = "";
+        public string Category = "other";
+        public int Quality;
+        public int Quantity;
+        public int RemainingQty;
+        public int UnitPriceSob;
+        public string Status = "active";
+        public long ExpiresAtMs;
+        public long CreatedAtMs;
+        public long UpdatedAtMs;
+
+        public bool IsActive =>
+            string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase) && RemainingQty > 0;
+
+        public bool IsNpcListing =>
+            string.Equals(SellerAccountId, GlobalMarketRules.NpcSellerId, StringComparison.OrdinalIgnoreCase);
+
+        public MarketCategory CategoryEnum => GlobalMarketRules.ParseServerCategory(Category, fallbackOther: true);
+
+        public MarketListingStatus StatusEnum => GlobalMarketRules.ParseServerStatus(Status);
+
+        public ItemQuality QualityEnum => GlobalMarketRules.ClampQuality(Quality);
+
+        public long TotalPriceSob => GlobalMarketRules.ComputeTotalSob(UnitPriceSob, RemainingQty);
+    }
+
+    /// <summary>
+    /// Registro historico de uma venda concluida no Mercado Global.
+    /// </summary>
+    [Serializable]
+    public sealed class MarketSaleRecord
+    {
+        public string Id = "";
+        public string ListingId = "";
+        public string ItemId = "";
+        public string ItemName = "";
+        public string Category = "other";
+        public int Quality;
+        public int Quantity;
+        public int UnitPriceSob;
+        public long TotalSob;
+        public int FeeSob;
+        public string SellerAccountId = "";
+        public string SellerName = "";
+        public string BuyerAccountId = "";
+        public string BuyerName = "";
+        public long SoldAtMs;
+
+        public MarketCategory CategoryEnum => GlobalMarketRules.ParseServerCategory(Category, fallbackOther: true);
+
+        public ItemQuality QualityEnum => GlobalMarketRules.ClampQuality(Quality);
+    }
+
+    /// <summary>
+    /// Item ou pagamento em Soberanos (SOB) aguardando resgate no correio do mercado.
+    /// </summary>
+    [Serializable]
+    public sealed class MarketMailboxItem
+    {
+        public string Id = "";
+        public string AccountId = "";
+        public string Kind = "proceeds";
+        public string ListingId = "";
+        public string ItemId = "";
+        public string ItemName = "";
+        public string Category = "other";
+        public int Quality;
+        public int Quantity;
+        public int SobAmount;
+        public string Note = "";
+        public long CreatedAtMs;
+        public long ClaimedAtMs;
+
+        public bool IsClaimed => ClaimedAtMs > 0;
+
+        public MarketMailboxKind KindEnum => GlobalMarketRules.ParseMailboxKind(Kind);
+
+        public ItemQuality QualityEnum => GlobalMarketRules.ClampQuality(Quality);
+    }
+
+    /// <summary>
+    /// Estatisticas recentes de preco de um item especifico no Mercado Global.
+    /// </summary>
+    [Serializable]
+    public sealed class MarketItemPriceStats
+    {
+        public string ItemId = "";
+        public int AvgPrice;
+        public int MinPrice;
+        public int MaxPrice;
+        public int ActiveLowest;
+        public int RecentSalesCount;
+        public List<MarketSaleRecord> RecentSales = new List<MarketSaleRecord>();
+    }
+
+    /// <summary>
+    /// Consulta de filtro, busca e ordenacao para listagens do Mercado Global.
+    /// </summary>
+    [Serializable]
+    public sealed class MarketFilterQuery
+    {
+        public MarketCategory Category = MarketCategory.All;
+        public string Search = "";
+        public MarketSortMode Sort = MarketSortMode.PriceAsc;
+        public int Limit = 100;
+        public int Offset;
+        public bool IncludeInactive;
+    }
+
+    /// <summary>
+    /// Regras puras (zero UnityEngine/Backend) do Mercado Global entre jogadores.
+    /// </summary>
+    public static class GlobalMarketRules
+    {
+        public const float TaxRate = 0.05f;
+        public const int MaxActiveListingsPerAccount = 30;
+        public const int MaxQuantityPerListing = 9999;
+        public const int MaxUnitPriceSob = 99999999;
+        public const long DefaultExpiryMs = 7L * 24L * 60L * 60L * 1000L;
+        public const string NpcSellerId = "npc_global_exchange";
+        public const string NpcSellerName = "Consórcio Áurea";
+
+        private static readonly HashSet<string> DualStorageResourceIds =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "res_metals",
+                "res_organic",
+                "res_minerals"
+            };
+
+        private static readonly HashSet<string> BlockedBackpackIds =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "eq_backpack_t1",
+                "eq_backpack_t2",
+                "eq_backpack_t3"
+            };
+
+        private struct StarterSeedSpec
+        {
+            public readonly string SeedId;
+            public readonly string ItemId;
+            public readonly string FallbackName;
+            public readonly int Quality;
+            public readonly int Quantity;
+            public readonly int UnitPriceSob;
+
+            public StarterSeedSpec(string seedId, string itemId, string fallbackName, int quality, int quantity, int unitPriceSob)
+            {
+                SeedId = seedId;
+                ItemId = itemId;
+                FallbackName = fallbackName;
+                Quality = quality;
+                Quantity = quantity;
+                UnitPriceSob = unitPriceSob;
+            }
+        }
+
+        private static readonly StarterSeedSpec[] StarterSeeds =
+        {
+            new StarterSeedSpec("mkt_seed_01", "pot_heal", "Poção de Vida Inicial (T1)", 0, 25, 38),
+            new StarterSeedSpec("mkt_seed_02", "pot_mana", "Poção de Mana Inicial (T1)", 0, 20, 48),
+            new StarterSeedSpec("mkt_seed_03", "pot_heal_t2", "Poção de Vida Refinada (T2)", 1, 12, 105),
+            new StarterSeedSpec("mkt_seed_04", "ore_iron", "Minério de Ferro", 0, 40, 36),
+            new StarterSeedSpec("mkt_seed_05", "ore_crystal", "Cristal Aether", 1, 18, 102),
+            new StarterSeedSpec("mkt_seed_06", "ore_meteor", "Fragmento Meteórico", 2, 8, 195),
+            new StarterSeedSpec("mkt_seed_07", "res_metals", "Metais", 0, 50, 52),
+            new StarterSeedSpec("mkt_seed_08", "res_minerals", "Minerais", 0, 45, 64),
+            new StarterSeedSpec("mkt_seed_09", "res_organic", "Matéria Orgânica", 0, 50, 46),
+            new StarterSeedSpec("mkt_seed_10", "item_warp_fuel", "Célula de Dobra", 0, 16, 68),
+            new StarterSeedSpec("mkt_seed_11", "food_travel_ration", "Ração de Viagem Comum", 0, 30, 24),
+            new StarterSeedSpec("mkt_seed_12", "gem_rubi_t1", "Gema Rubi Bruta (T1)", 0, 6, 135),
+            new StarterSeedSpec("mkt_seed_13", "gem_safira_t1", "Gema Safira Bruta (T1)", 0, 6, 130),
+            new StarterSeedSpec("mkt_seed_14", "gem_diamante_t1", "Gema Diamante Bruta (T1)", 0, 5, 140)
+        };
+
+        /// <summary>
+        /// Calcula a taxa de 5% do Mercado Global, cobrando 0 SOB abaixo de 20 SOB e minimo de 1 SOB a partir de 20 SOB.
+        /// </summary>
+        public static int ComputeFeeSob(long totalSob)
+        {
+            if (totalSob < 20L)
+                return 0;
+
+            long fee = Math.Max(1L, (long)Math.Floor(totalSob * 0.05d));
+            return fee > int.MaxValue ? int.MaxValue : (int)fee;
+        }
+
+        /// <summary>
+        /// Multiplica preco unitario por quantidade sem overflow de inteiro de 32 bits.
+        /// </summary>
+        public static long ComputeTotalSob(int unitPriceSob, int quantity)
+        {
+            if (unitPriceSob <= 0 || quantity <= 0)
+                return 0L;
+
+            long price = unitPriceSob;
+            long qty = quantity;
+            if (price > long.MaxValue / qty)
+                return long.MaxValue;
+
+            return price * qty;
+        }
+
+        /// <summary>
+        /// Calcula o valor liquido recebido pelo vendedor apos a taxa de 5%.
+        /// </summary>
+        public static int ComputeNetProceedsSob(long totalSob)
+        {
+            if (totalSob <= 0L)
+                return 0;
+
+            long net = Math.Max(0L, totalSob - ComputeFeeSob(totalSob));
+            return net > int.MaxValue ? int.MaxValue : (int)net;
+        }
+
+        /// <summary>
+        /// Classifica um item na categoria canonica do Mercado Global.
+        /// </summary>
+        public static MarketCategory ClassifyItem(ItemDefinition def)
+        {
+            if (def == null)
+                return MarketCategory.Other;
+
+            string id = def.Id ?? string.Empty;
+
+            if (IsDualStorageResourceId(id) || id.StartsWith("ore_", StringComparison.OrdinalIgnoreCase))
+                return MarketCategory.Minerals;
+
+            if (GemSocketManager.IsGem(id) || GemSocketRules.IsSocketableId(id))
+                return MarketCategory.Gems;
+
+            if (id.StartsWith("bp_ship_", StringComparison.OrdinalIgnoreCase)
+                || def.Category == ItemCategory.ShipPart
+                || InventorySystem.IsShipFuelItem(id))
+                return MarketCategory.Blueprints;
+
+            switch (def.Category)
+            {
+                case ItemCategory.Equipment:
+                    return MarketCategory.Equipment;
+                case ItemCategory.Consumable:
+                    return MarketCategory.Potions;
+                case ItemCategory.Food:
+                    return MarketCategory.Food;
+                case ItemCategory.Ore:
+                    if (id.StartsWith("frag_", StringComparison.OrdinalIgnoreCase)
+                        || id.StartsWith("relic_", StringComparison.OrdinalIgnoreCase))
+                        return MarketCategory.Other;
+                    return MarketCategory.Minerals;
+                case ItemCategory.MonsterDrop:
+                case ItemCategory.Seed:
+                case ItemCategory.Crop:
+                case ItemCategory.AnimalProduct:
+                    return MarketCategory.Materials;
+                default:
+                    return MarketCategory.Other;
+            }
+        }
+
+        public static string ToServerCategory(MarketCategory cat)
+        {
+            switch (cat)
+            {
+                case MarketCategory.All: return "all";
+                case MarketCategory.Equipment: return "equipment";
+                case MarketCategory.Potions: return "potions";
+                case MarketCategory.Minerals: return "minerals";
+                case MarketCategory.Gems: return "gems";
+                case MarketCategory.Food: return "food";
+                case MarketCategory.Materials: return "materials";
+                case MarketCategory.Blueprints: return "blueprints";
+                case MarketCategory.Other: return "other";
+                default: return "other";
+            }
+        }
+
+        public static MarketCategory ParseServerCategory(string raw)
+        {
+            return ParseServerCategory(raw, fallbackOther: false);
+        }
+
+        internal static MarketCategory ParseServerCategory(string raw, bool fallbackOther)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return fallbackOther ? MarketCategory.Other : MarketCategory.All;
+
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "all": return MarketCategory.All;
+                case "equipment": return MarketCategory.Equipment;
+                case "potions": return MarketCategory.Potions;
+                case "minerals": return MarketCategory.Minerals;
+                case "gems": return MarketCategory.Gems;
+                case "food": return MarketCategory.Food;
+                case "materials": return MarketCategory.Materials;
+                case "blueprints": return MarketCategory.Blueprints;
+                case "other": return MarketCategory.Other;
+                default: return MarketCategory.Other;
+            }
+        }
+
+        public static string ToServerSort(MarketSortMode sort)
+        {
+            switch (sort)
+            {
+                case MarketSortMode.PriceDesc: return "price_desc";
+                case MarketSortMode.Newest: return "newest";
+                default: return "price_asc";
+            }
+        }
+
+        public static MarketSortMode ParseServerSort(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return MarketSortMode.PriceAsc;
+
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "price_desc": return MarketSortMode.PriceDesc;
+                case "newest": return MarketSortMode.Newest;
+                default: return MarketSortMode.PriceAsc;
+            }
+        }
+
+        public static string ToServerStatus(MarketListingStatus status)
+        {
+            switch (status)
+            {
+                case MarketListingStatus.Sold: return "sold";
+                case MarketListingStatus.Cancelled: return "cancelled";
+                case MarketListingStatus.Expired: return "expired";
+                default: return "active";
+            }
+        }
+
+        public static MarketListingStatus ParseServerStatus(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return MarketListingStatus.Active;
+
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "sold": return MarketListingStatus.Sold;
+                case "cancelled": return MarketListingStatus.Cancelled;
+                case "expired": return MarketListingStatus.Expired;
+                default: return MarketListingStatus.Active;
+            }
+        }
+
+        public static string ToServerMailboxKind(MarketMailboxKind kind)
+        {
+            switch (kind)
+            {
+                case MarketMailboxKind.ItemReturn: return "item_return";
+                case MarketMailboxKind.PurchaseOverflow: return "purchase_overflow";
+                default: return "proceeds";
+            }
+        }
+
+        public static MarketMailboxKind ParseMailboxKind(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return MarketMailboxKind.Proceeds;
+
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "item_return": return MarketMailboxKind.ItemReturn;
+                case "purchase_overflow": return MarketMailboxKind.PurchaseOverflow;
+                default: return MarketMailboxKind.Proceeds;
+            }
+        }
+
+        public static ItemQuality ClampQuality(int quality)
+        {
+            if (quality <= (int)ItemQuality.Normal) return ItemQuality.Normal;
+            if (quality >= (int)ItemQuality.Cosmic) return ItemQuality.Cosmic;
+            return (ItemQuality)quality;
+        }
+
+        /// <summary>
+        /// Verifica se um item pode ser anunciado no Mercado Global entre jogadores.
+        /// Bloqueia itens invalidos, historicos/story-bound, pets e mochilas (eq_backpack_t1..t3).
+        /// Permite todos os demais itens, inclusive drops exclusivos de Chefes (BossUnique).
+        /// </summary>
+        public static bool CanListOnMarket(ItemDefinition def, out string reasonKey)
+        {
+            if (def == null || string.IsNullOrWhiteSpace(def.Id))
+            {
+                reasonKey = "market.err.invalid_item";
+                return false;
+            }
+
+            if (def.IsHistorical || def.IsStoryBound || HistoricalItemRules.IsProtected(def))
+            {
+                reasonKey = "market.err.historical_or_pet";
+                return false;
+            }
+
+            if (def.EquipSlot == EquipmentSlot.Backpack || BlockedBackpackIds.Contains(def.Id))
+            {
+                reasonKey = "market.err.backpack_bound";
+                return false;
+            }
+
+            reasonKey = string.Empty;
+            return true;
+        }
+
+        public static bool CanListOnMarket(string itemId, out string reasonKey)
+        {
+            if (string.IsNullOrWhiteSpace(itemId))
+            {
+                reasonKey = "market.err.invalid_item";
+                return false;
+            }
+
+            return CanListOnMarket(ItemCatalog.Get(itemId), out reasonKey);
+        }
+
+        /// <summary>
+        /// Recursos com armazenamento duplo (ResourceMineSystem + pilha no Inventario).
+        /// </summary>
+        public static bool IsDualStorageResourceId(string itemId)
+        {
+            return !string.IsNullOrEmpty(itemId) && DualStorageResourceIds.Contains(itemId);
+        }
+
+        /// <summary>
+        /// Sugere preco unitario preferindo media historica, depois menor anuncio ativo, e por fim BasePrice x qualidade.
+        /// </summary>
+        public static int ComputeSuggestedUnitPrice(ItemDefinition def, ItemQuality quality, MarketItemPriceStats stats = null)
+        {
+            if (stats != null)
+            {
+                if (stats.AvgPrice > 0)
+                    return Math.Min(MaxUnitPriceSob, stats.AvgPrice);
+                if (stats.ActiveLowest > 0)
+                    return Math.Min(MaxUnitPriceSob, stats.ActiveLowest);
+            }
+
+            if (def == null)
+                return 1;
+
+            int basePrice = Math.Max(1, def.BasePrice);
+            long computed = Math.Max(1L, (long)Math.Round(basePrice * (double)ItemCatalog.QualityPriceMultiplier(quality)));
+            return computed > MaxUnitPriceSob ? MaxUnitPriceSob : (int)computed;
+        }
+
+        /// <summary>
+        /// Aplica filtro de categoria, busca textual, ordenacao e paginacao sobre uma sequencia de anuncios.
+        /// </summary>
+        public static List<MarketListing> FilterAndSort(IEnumerable<MarketListing> source, MarketFilterQuery query)
+        {
+            var result = new List<MarketListing>();
+            if (source == null)
+                return result;
+
+            var q = query ?? new MarketFilterQuery();
+            string term = string.IsNullOrWhiteSpace(q.Search) ? string.Empty : q.Search.Trim();
+
+            foreach (var listing in source)
+            {
+                if (listing == null)
+                    continue;
+
+                if (!q.IncludeInactive && !listing.IsActive)
+                    continue;
+
+                if (q.Category != MarketCategory.All)
+                {
+                    MarketCategory cat = string.IsNullOrWhiteSpace(listing.Category)
+                        ? ClassifyItem(ItemCatalog.Get(listing.ItemId))
+                        : listing.CategoryEnum;
+                    if (cat != q.Category)
+                        continue;
+                }
+
+                if (term.Length > 0 && !MatchesSearch(listing, term))
+                    continue;
+
+                result.Add(listing);
+            }
+
+            MarketSortMode sortMode = q.Sort;
+            result.Sort((a, b) => CompareListings(a, b, sortMode));
+
+            int offset = Math.Max(0, q.Offset);
+            if (offset >= result.Count)
+                return new List<MarketListing>();
+
+            int limit = q.Limit;
+            if (offset == 0 && (limit <= 0 || limit >= result.Count))
+                return result;
+
+            int count = limit <= 0 ? result.Count - offset : Math.Min(limit, result.Count - offset);
+            return result.GetRange(offset, count);
+        }
+
+        private static bool MatchesSearch(MarketListing listing, string term)
+        {
+            if (ContainsOrdinalIgnoreCase(listing.ItemName, term)) return true;
+            if (ContainsOrdinalIgnoreCase(listing.ItemId, term)) return true;
+            if (ContainsOrdinalIgnoreCase(listing.SellerName, term)) return true;
+
+            var def = ItemCatalog.Get(listing.ItemId);
+            if (def != null && ContainsOrdinalIgnoreCase(def.Name, term))
+                return true;
+
+            return false;
+        }
+
+        private static bool ContainsOrdinalIgnoreCase(string text, string value)
+        {
+            return !string.IsNullOrEmpty(text)
+                && text.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static int CompareListings(MarketListing a, MarketListing b, MarketSortMode sortMode)
+        {
+            int cmp;
+            switch (sortMode)
+            {
+                case MarketSortMode.PriceDesc:
+                    cmp = b.UnitPriceSob.CompareTo(a.UnitPriceSob);
+                    if (cmp != 0) return cmp;
+                    cmp = b.CreatedAtMs.CompareTo(a.CreatedAtMs);
+                    if (cmp != 0) return cmp;
+                    break;
+                case MarketSortMode.Newest:
+                    cmp = b.CreatedAtMs.CompareTo(a.CreatedAtMs);
+                    if (cmp != 0) return cmp;
+                    cmp = a.UnitPriceSob.CompareTo(b.UnitPriceSob);
+                    if (cmp != 0) return cmp;
+                    break;
+                default:
+                    cmp = a.UnitPriceSob.CompareTo(b.UnitPriceSob);
+                    if (cmp != 0) return cmp;
+                    cmp = b.CreatedAtMs.CompareTo(a.CreatedAtMs);
+                    if (cmp != 0) return cmp;
+                    break;
+            }
+
+            return string.Compare(a.Id ?? string.Empty, b.Id ?? string.Empty, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Cria os 14 anuncios iniciais do Consorcio Aurea usando exclusivamente IDs reais do ItemCatalog.
+        /// Espelha a semente inicial de Server/global_market.mjs para o modo local/offline.
+        /// </summary>
+        public static List<MarketListing> CreateDefaultStarterListings(long nowMs)
+        {
+            long baseNow = nowMs > 0 ? nowMs : 1700000000000L;
+            var list = new List<MarketListing>(StarterSeeds.Length);
+
+            for (int i = 0; i < StarterSeeds.Length; i++)
+            {
+                StarterSeedSpec spec = StarterSeeds[i];
+                ItemDefinition def = ItemCatalog.Get(spec.ItemId);
+                string itemName = def != null && !string.IsNullOrWhiteSpace(def.Name)
+                    ? def.Name
+                    : spec.FallbackName;
+                MarketCategory category = def != null
+                    ? ClassifyItem(def)
+                    : MarketCategory.Other;
+                long createdAt = baseNow - (StarterSeeds.Length - i) * 60L * 1000L;
+
+                list.Add(new MarketListing
+                {
+                    Id = spec.SeedId,
+                    SellerAccountId = NpcSellerId,
+                    SellerName = NpcSellerName,
+                    ItemId = def != null ? def.Id : spec.ItemId,
+                    ItemName = itemName,
+                    Category = ToServerCategory(category),
+                    Quality = spec.Quality,
+                    Quantity = spec.Quantity,
+                    RemainingQty = spec.Quantity,
+                    UnitPriceSob = spec.UnitPriceSob,
+                    Status = "active",
+                    ExpiresAtMs = baseNow + DefaultExpiryMs * 4L,
+                    CreatedAtMs = createdAt,
+                    UpdatedAtMs = createdAt
+                });
+            }
+
+            return list;
+        }
+    }
+}

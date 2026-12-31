@@ -1,0 +1,506 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Items;
+
+namespace PlanetDiscover.Core.Market
+{
+    /// <summary>
+    /// Catalogo puro de localizacao (7 idiomas oficiais: EN, BR, PT, CH, FR, AL, AR)
+    /// para o Mercado Global entre jogadores.
+    /// Zero dependencias de UnityEngine/UnityEditor e zero emojis/glifos Unicode proibidos.
+    /// </summary>
+    public static class GlobalMarketLocalization
+    {
+        private const int LangCount = 7;
+
+        private static readonly Dictionary<string, string[]> Table = BuildTable();
+        private static readonly IReadOnlyCollection<string> CachedKeys = BuildSortedKeys(Table);
+
+        /// <summary>Total de chaves registradas no catalogo do Mercado Global.</summary>
+        public static int KeyCount => Table.Count;
+
+        /// <summary>Colecao somente leitura e ordenada de todas as chaves registradas.</summary>
+        public static IReadOnlyCollection<string> AllKeys => CachedKeys;
+
+        /// <summary>
+        /// Obtem a traducao de <paramref name="key"/> para <paramref name="lang"/>.
+        /// Nunca retorna nulo ou string vazia.
+        /// </summary>
+        public static string Get(GameLanguage lang, string key, string fallbackPt = null, string fallbackEn = null)
+        {
+            bool preferPt = lang == GameLanguage.BR || lang == GameLanguage.PT;
+
+            if (string.IsNullOrEmpty(key))
+                return PickNonEmptyFallback(preferPt, fallbackPt, fallbackEn, "?");
+
+            if (Table.TryGetValue(key, out string[] row) && row != null && row.Length == LangCount)
+            {
+                int idx = ToIndex(lang);
+                string direct = row[idx];
+                if (!string.IsNullOrEmpty(direct))
+                    return direct;
+
+                if (preferPt)
+                {
+                    if (!string.IsNullOrEmpty(row[1])) return row[1];
+                    if (!string.IsNullOrEmpty(row[0])) return row[0];
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(row[0])) return row[0];
+                    if (!string.IsNullOrEmpty(row[1])) return row[1];
+                }
+            }
+
+            return PickNonEmptyFallback(preferPt, fallbackPt, fallbackEn, key);
+        }
+
+        /// <summary>Obtem a traducao usando <see cref="LocalizationCatalog.ActiveLanguage"/>.</summary>
+        public static string T(string key, string fallbackPt = null, string fallbackEn = null)
+        {
+            return Get(LocalizationCatalog.ActiveLanguage, key, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Formata a traducao usando <see cref="LocalizationCatalog.ActiveLanguage"/> de forma segura.</summary>
+        public static string Format(string key, string fallbackPt, string fallbackEn, params object[] args)
+        {
+            return FormatLang(LocalizationCatalog.ActiveLanguage, key, fallbackPt, fallbackEn, args);
+        }
+
+        /// <summary>Formata a traducao para <paramref name="lang"/> protegendo contra excecoes de formato.</summary>
+        public static string FormatLang(GameLanguage lang, string key, string fallbackPt, string fallbackEn, params object[] args)
+        {
+            string pattern = Get(lang, key, fallbackPt, fallbackEn);
+            if (args == null || args.Length == 0)
+                return pattern;
+
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, pattern, args);
+            }
+            catch (FormatException)
+            {
+                return pattern;
+            }
+        }
+
+        public static string CategoryLabel(MarketCategory category)
+        {
+            return GetCategoryLabel(category, LocalizationCatalog.ActiveLanguage);
+        }
+
+        public static string GetCategoryLabel(MarketCategory category, GameLanguage lang)
+        {
+            return Get(lang, "market.cat." + GlobalMarketRules.ToServerCategory(category));
+        }
+
+        public static string SortLabel(MarketSortMode sort)
+        {
+            return GetSortLabel(sort, LocalizationCatalog.ActiveLanguage);
+        }
+
+        public static string GetSortLabel(MarketSortMode sort, GameLanguage lang)
+        {
+            return Get(lang, "market.sort." + GlobalMarketRules.ToServerSort(sort));
+        }
+
+        public static string QualityLabel(ItemQuality quality)
+        {
+            return GetQualityLabel(quality, LocalizationCatalog.ActiveLanguage);
+        }
+
+        public static string GetQualityLabel(ItemQuality quality, GameLanguage lang)
+        {
+            switch (quality)
+            {
+                case ItemQuality.Silver: return Get(lang, "market.quality.silver");
+                case ItemQuality.Gold: return Get(lang, "market.quality.gold");
+                case ItemQuality.Cosmic: return Get(lang, "market.quality.cosmic");
+                default: return Get(lang, "market.quality.normal");
+            }
+        }
+
+        public static string MailboxKindLabel(MarketMailboxKind kind)
+        {
+            return GetMailboxKindLabel(kind, LocalizationCatalog.ActiveLanguage);
+        }
+
+        public static string GetMailboxKindLabel(MarketMailboxKind kind, GameLanguage lang)
+        {
+            return Get(lang, "market.mail.kind." + GlobalMarketRules.ToServerMailboxKind(kind));
+        }
+
+        public static string StatusLabel(MarketListingStatus status)
+        {
+            return GetStatusLabel(status, LocalizationCatalog.ActiveLanguage);
+        }
+
+        public static string GetStatusLabel(MarketListingStatus status, GameLanguage lang)
+        {
+            return Get(lang, "market.listing.status." + GlobalMarketRules.ToServerStatus(status));
+        }
+
+        private static int ToIndex(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return 0;
+                case GameLanguage.BR: return 1;
+                case GameLanguage.PT: return 2;
+                case GameLanguage.CH: return 3;
+                case GameLanguage.FR: return 4;
+                case GameLanguage.AL: return 5;
+                case GameLanguage.AR: return 6;
+                default: return 1;
+            }
+        }
+
+        private static string PickNonEmptyFallback(bool preferPt, string fallbackPt, string fallbackEn, string lastResort)
+        {
+            if (preferPt)
+            {
+                if (!string.IsNullOrEmpty(fallbackPt)) return fallbackPt;
+                if (!string.IsNullOrEmpty(fallbackEn)) return fallbackEn;
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(fallbackEn)) return fallbackEn;
+                if (!string.IsNullOrEmpty(fallbackPt)) return fallbackPt;
+            }
+            return string.IsNullOrEmpty(lastResort) ? "?" : lastResort;
+        }
+
+        private static IReadOnlyCollection<string> BuildSortedKeys(Dictionary<string, string[]> table)
+        {
+            var keys = new string[table.Count];
+            table.Keys.CopyTo(keys, 0);
+            Array.Sort(keys, StringComparer.Ordinal);
+            return new ReadOnlyCollection<string>(keys);
+        }
+
+        private static void Add(
+            Dictionary<string, string[]> d,
+            string key,
+            string en,
+            string br,
+            string pt,
+            string ch,
+            string fr,
+            string al,
+            string ar)
+        {
+            d[key] = new string[LangCount] { en, br, pt, ch, fr, al, ar };
+        }
+
+        private static Dictionary<string, string[]> BuildTable()
+        {
+            var d = new Dictionary<string, string[]>(140, StringComparer.Ordinal);
+
+            // Titulo, cabecalho, ponto de entrada e redirecionamento
+            Add(d, "market.title",
+                "Global Market", "Mercado Global", "Mercado Global", "全球市场", "Marché Mondial", "Globaler Markt", "السوق العالمية");
+            Add(d, "market.subtitle",
+                "Interstellar Exchange · 5% Fee", "Bolsa Interestelar · Taxa 5%", "Bolsa Interestelar · Taxa 5%", "星际交易所 · 5% 手续费", "Bourse Interstellaire · Taxe 5%", "Interstellare Börse · 5% Gebühr", "بورصة بين النجوم · رسوم 5%");
+            Add(d, "market.btn.open",
+                "Global Market", "Mercado Global", "Mercado Global", "全球市场", "Marché Mondial", "Globaler Markt", "السوق العالمية");
+            Add(d, "market.btn.close",
+                "Close", "Fechar", "Fechar", "关闭", "Fermer", "Schließen", "إغلاق");
+            Add(d, "market.btn.refresh",
+                "Refresh", "Atualizar", "Atualizar", "刷新", "Actualiser", "Aktualisieren", "تحديث");
+            Add(d, "market.redirect.notice",
+                "Trading moved to the Global Market.", "As negociações agora acontecem no Mercado Global.", "As negociações agora ocorrem no Mercado Global.", "交易已迁移至全球市场。", "Les échanges se font désormais au Marché Mondial.", "Der Handel findet nun im Globalen Markt statt.", "تم نقل التداول إلى السوق العالمية.");
+            Add(d, "market.status.online",
+                "ONLINE", "ONLINE", "ONLINE", "在线", "EN LIGNE", "ONLINE", "متصل");
+            Add(d, "market.status.local",
+                "LOCAL", "LOCAL", "LOCAL", "本地", "LOCAL", "LOKAL", "محلي");
+            Add(d, "market.balance.fmt",
+                "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB");
+            Add(d, "market.seller.npc",
+                "Aurea Consortium", "Consórcio Áurea", "Consórcio Áurea", "奥蕾亚商联", "Consortium Aurea", "Aurea-Konsortium", "اتحاد أوريا");
+
+            // Abas principais
+            Add(d, "market.tab.buy",
+                "Buy", "Comprar", "Comprar", "购买", "Acheter", "Kaufen", "شراء");
+            Add(d, "market.tab.sell",
+                "Sell", "Vender", "Vender", "出售", "Vendre", "Verkaufen", "بيع");
+            Add(d, "market.tab.mine",
+                "My Listings", "Meus Anúncios", "Os Meus Anúncios", "我的上架", "Mes Annonces", "Meine Angebote", "إعلاناتي");
+
+            // Categorias (9)
+            Add(d, "market.cat.all",
+                "All", "Todos", "Todos", "全部", "Tout", "Alle", "الكل");
+            Add(d, "market.cat.equipment",
+                "Equipment", "Equipamentos", "Equipamento", "装备", "Équipement", "Ausrüstung", "معدات");
+            Add(d, "market.cat.potions",
+                "Potions", "Poções", "Poções", "药水", "Potions", "Tränke", "جرعات");
+            Add(d, "market.cat.minerals",
+                "Minerals", "Minérios", "Minérios", "矿物", "Minerais", "Erze", "معادن");
+            Add(d, "market.cat.gems",
+                "Gems", "Gemas", "Gemas", "宝石", "Gemmes", "Edelsteine", "أحجار كريمة");
+            Add(d, "market.cat.food",
+                "Food", "Comida", "Comida", "食物", "Nourriture", "Nahrung", "طعام");
+            Add(d, "market.cat.materials",
+                "Materials", "Materiais", "Materiais", "材料", "Matériaux", "Materialien", "مواد");
+            Add(d, "market.cat.blueprints",
+                "Blueprints", "Blueprints", "Projetos", "蓝图", "Plans", "Baupläne", "مخططات");
+            Add(d, "market.cat.other",
+                "Other", "Outros", "Outros", "其他", "Autres", "Sonstiges", "أخرى");
+
+            // Ordenacoes (3)
+            Add(d, "market.sort.price_asc",
+                "Lowest Price", "Menor Preço", "Menor Preço", "最低价", "Prix croissant", "Niedrigster Preis", "الأقل سعرا");
+            Add(d, "market.sort.price_desc",
+                "Highest Price", "Maior Preço", "Maior Preço", "最高价", "Prix décroissant", "Höchster Preis", "الأعلى سعرا");
+            Add(d, "market.sort.newest",
+                "Newest", "Mais Recentes", "Mais Recentes", "最新上架", "Plus récents", "Neueste", "الأحدث");
+
+            // Qualidades (4)
+            Add(d, "market.quality.normal",
+                "Normal", "Normal", "Normal", "普通", "Normal", "Normal", "عادي");
+            Add(d, "market.quality.silver",
+                "Silver", "Prata", "Prata", "白银", "Argent", "Silber", "فضي");
+            Add(d, "market.quality.gold",
+                "Gold", "Ouro", "Ouro", "黄金", "Or", "Gold", "ذهبي");
+            Add(d, "market.quality.cosmic",
+                "Cosmic", "Cósmico", "Cósmico", "星穹", "Cosmique", "Kosmisch", "كوني");
+
+            // Status de anuncio (4)
+            Add(d, "market.listing.status.active",
+                "Active", "Ativo", "Ativo", "在售", "Actif", "Aktiv", "نشط");
+            Add(d, "market.listing.status.sold",
+                "Sold", "Vendido", "Vendido", "已售", "Vendu", "Verkauft", "مباع");
+            Add(d, "market.listing.status.cancelled",
+                "Cancelled", "Cancelado", "Cancelado", "已取消", "Annulé", "Storniert", "ملغى");
+            Add(d, "market.listing.status.expired",
+                "Expired", "Expirado", "Expirado", "已过期", "Expiré", "Abgelaufen", "منتهي");
+
+            // Busca, tabela e estados vazios
+            Add(d, "market.search.placeholder",
+                "Search item or seller...", "Buscar item ou vendedor...", "Procurar item ou vendedor...", "搜索物品或卖家...", "Rechercher un objet ou vendeur...", "Gegenstand oder Verkäufer suchen...", "ابحث عن عنصر أو بائع...");
+            Add(d, "market.search.clear",
+                "Clear", "Limpar", "Limpar", "清除", "Effacer", "Leeren", "مسح");
+            Add(d, "market.browse.col_item",
+                "Item", "Item", "Item", "物品", "Objet", "Gegenstand", "العنصر");
+            Add(d, "market.browse.col_qty",
+                "Qty", "Qtd", "Qtd", "数量", "Qté", "Menge", "الكمية");
+            Add(d, "market.browse.col_unit",
+                "Unit", "Unit.", "Unit.", "单价", "Unit.", "Stück", "الوحدة");
+            Add(d, "market.browse.col_total",
+                "Total", "Total", "Total", "总价", "Total", "Gesamt", "الإجمالي");
+            Add(d, "market.browse.btn_buy",
+                "Buy", "Comprar", "Comprar", "购买", "Acheter", "Kaufen", "شراء");
+            Add(d, "market.browse.seller_fmt",
+                "Seller: {0}", "Vendedor: {0}", "Vendedor: {0}", "卖家：{0}", "Vendeur : {0}", "Verkäufer: {0}", "البائع: {0}");
+            Add(d, "market.browse.stock_fmt",
+                "x{0:N0}", "x{0:N0}", "x{0:N0}", "x{0:N0}", "x{0:N0}", "x{0:N0}", "x{0:N0}");
+            Add(d, "market.browse.unit_fmt",
+                "{0:N0} SOB/u", "{0:N0} SOB/u", "{0:N0} SOB/u", "{0:N0} SOB/个", "{0:N0} SOB/u", "{0:N0} SOB/Stk", "{0:N0} SOB/وحدة");
+            Add(d, "market.browse.total_fmt",
+                "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB", "{0:N0} SOB");
+            Add(d, "market.browse.active_count_fmt",
+                "{0:N0} active listings", "{0:N0} anúncios ativos", "{0:N0} anúncios ativos", "{0:N0} 条在售", "{0:N0} annonces actives", "{0:N0} aktive Angebote", "{0:N0} إعلان نشط");
+            Add(d, "market.browse.own_tag",
+                "Yours", "Seu", "Seu", "我的", "Votre", "Eigen", "لك");
+
+            Add(d, "market.empty.listings",
+                "No active listings right now.", "Nenhum anúncio ativo no momento.", "Sem anúncios ativos de momento.", "当前暂无在售商品。", "Aucune annonce active pour le moment.", "Derzeit keine aktiven Angebote.", "لا توجد إعلانات نشطة حاليا.");
+            Add(d, "market.empty.listings_filtered",
+                "No listings match this filter.", "Nenhum anúncio corresponde ao filtro.", "Nenhum anúncio corresponde ao filtro.", "没有符合筛选条件的商品。", "Aucune annonce ne correspond au filtre.", "Keine Angebote für diesen Filter.", "لا توجد إعلانات تطابق هذا المرشح.");
+            Add(d, "market.empty.bag_sellable",
+                "No tradable items in your inventory.", "Nenhum item negociável na sua mochila.", "Sem itens negociáveis no inventário.", "背包中没有可交易的物品。", "Aucun objet échangeable dans l'inventaire.", "Keine handelbaren Gegenstände im Inventar.", "لا توجد عناصر قابلة للتداول في حقيبتك.");
+            Add(d, "market.empty.my_listings",
+                "You have no active listings.", "Você não possui anúncios ativos.", "Não tem anúncios ativos.", "您还没有上架任何商品。", "Vous n'avez aucune annonce active.", "Du hast keine aktiven Angebote.", "ليس لديك إعلانات نشطة.");
+            Add(d, "market.empty.mailbox",
+                "Your market mailbox is empty.", "Seu correio do mercado está vazio.", "O seu correio do mercado está vazio.", "您的市场邮箱为空。", "Votre messagerie du marché est vide.", "Dein Marktpostfach ist leer.", "بريد السوق فارغ.");
+            Add(d, "market.empty.sales",
+                "No recent sales recorded yet.", "Nenhuma venda recente registrada.", "Ainda sem vendas recentes.", "暂无近期成交记录。", "Aucune vente récente enregistrée.", "Noch keine kürzlichen Verkäufe.", "لا توجد مبيعات حديثة بعد.");
+            Add(d, "market.empty.select_item",
+                "Select an item from your bag to create a listing.", "Selecione um item da mochila para anunciar.", "Selecione um item da mochila para anunciar.", "请从背包中选择要上架的物品。", "Sélectionnez un objet du sac à mettre en vente.", "Wähle einen Gegenstand aus deiner Tasche.", "اختر عنصرا من حقيبتك لعرضه للبيع.");
+
+            // Quick-buy popover
+            Add(d, "market.quickbuy.title",
+                "Quick Purchase", "Compra Rápida", "Compra Rápida", "快速购买", "Achat Rapide", "Schnellkauf", "شراء سريع");
+            Add(d, "market.quickbuy.quantity",
+                "Quantity", "Quantidade", "Quantidade", "数量", "Quantité", "Menge", "الكمية");
+            Add(d, "market.quickbuy.qty_1",
+                "1", "1", "1", "1", "1", "1", "1");
+            Add(d, "market.quickbuy.qty_half",
+                "50%", "50%", "50%", "一半", "50%", "50%", "50%");
+            Add(d, "market.quickbuy.qty_max",
+                "Max", "Máx", "Máx", "最大", "Max", "Max", "أقصى");
+            Add(d, "market.quickbuy.unit_price",
+                "Unit Price", "Preço Unitário", "Preço Unitário", "单价", "Prix Unitaire", "Stückpreis", "سعر الوحدة");
+            Add(d, "market.quickbuy.subtotal",
+                "Subtotal", "Subtotal", "Subtotal", "小计", "Sous-total", "Zwischensumme", "المجموع الفرعي");
+            Add(d, "market.quickbuy.fee_note",
+                "Fee paid by seller (5%)", "Taxa paga pelo vendedor (5%)", "Taxa paga pelo vendedor (5%)", "5% 手续费由卖家承担", "Taxe payée par le vendeur (5%)", "Gebühr trägt der Verkäufer (5%)", "يتحمل البائع الرسوم (5%)");
+            Add(d, "market.quickbuy.total",
+                "Total Due", "Total a Pagar", "Total a Pagar", "应付总额", "Total à Payer", "Gesamtbetrag", "المبلغ المستحق");
+            Add(d, "market.quickbuy.balance_after",
+                "Balance After", "Saldo Restante", "Saldo Restante", "购买后余额", "Solde Restant", "Restguthaben", "الرصيد المتبقي");
+            Add(d, "market.quickbuy.overflow_note",
+                "If your bag is full, items go to the market mailbox.", "Se a mochila estiver cheia, o item vai para o correio do mercado.", "Se a mochila estiver cheia, o item vai para o correio do mercado.", "若背包已满，物品将送入市场邮箱。", "Si le sac est plein, l'objet part dans la messagerie du marché.", "Ist die Tasche voll, geht der Gegenstand ins Marktpostfach.", "إذا امتلأت الحقيبة فسيصل العنصر إلى بريد السوق.");
+            Add(d, "market.quickbuy.confirm",
+                "Confirm Buy", "Confirmar Compra", "Confirmar Compra", "确认购买", "Confirmer", "Kauf bestätigen", "تأكيد الشراء");
+            Add(d, "market.quickbuy.cancel",
+                "Cancel", "Cancelar", "Cancelar", "取消", "Annuler", "Abbrechen", "إلغاء");
+
+            // Compositor de venda (Sell)
+            Add(d, "market.sell.bag_title",
+                "Tradable Items", "Itens Negociáveis", "Itens Negociáveis", "可交易物品", "Objets Échangeables", "Handelbare Items", "عناصر قابلة للتداول");
+            Add(d, "market.sell.form_title",
+                "Create Listing", "Criar Anúncio", "Criar Anúncio", "创建上架", "Créer une Annonce", "Angebot erstellen", "إنشاء إعلان");
+            Add(d, "market.sell.available_fmt",
+                "Owned: {0:N0}", "Disponível: {0:N0}", "Disponível: {0:N0}", "持有：{0:N0}", "Disponible : {0:N0}", "Verfügbar: {0:N0}", "المتاح: {0:N0}");
+            Add(d, "market.sell.avg_price",
+                "Avg Price", "Preço Médio", "Preço Médio", "均价", "Prix Moyen", "Durchschnitt", "متوسط السعر");
+            Add(d, "market.sell.min_active",
+                "Lowest Active", "Menor Ativo", "Menor Ativo", "当前最低", "Plus Bas Actif", "Tiefstangebot", "أقل عرض نشط");
+            Add(d, "market.sell.recent_sales_fmt",
+                "{0:N0} sales", "{0:N0} vendas", "{0:N0} vendas", "{0:N0} 笔成交", "{0:N0} ventes", "{0:N0} Verkäufe", "{0:N0} مبيعات");
+            Add(d, "market.sell.no_stats",
+                "No market history yet", "Sem histórico de vendas ainda", "Ainda sem histórico de vendas", "暂无历史成交", "Aucun historique pour l'instant", "Noch keine Verkaufsdaten", "لا يوجد سجل مبيعات بعد");
+            Add(d, "market.sell.use_suggested",
+                "Use Suggested", "Usar Sugerido", "Usar Sugerido", "使用建议价", "Prix Suggéré", "Vorschlag nutzen", "استخدام السعر المقترح");
+            Add(d, "market.sell.quantity",
+                "Quantity", "Quantidade", "Quantidade", "数量", "Quantité", "Menge", "الكمية");
+            Add(d, "market.sell.qty_1",
+                "1", "1", "1", "1", "1", "1", "1");
+            Add(d, "market.sell.qty_half",
+                "50%", "50%", "50%", "一半", "50%", "50%", "50%");
+            Add(d, "market.sell.qty_max",
+                "Max", "Máx", "Máx", "最大", "Max", "Max", "أقصى");
+            Add(d, "market.sell.unit_price",
+                "Unit Price (SOB)", "Preço Unitário (SOB)", "Preço Unitário (SOB)", "单价 (SOB)", "Prix Unitaire (SOB)", "Stückpreis (SOB)", "سعر الوحدة (SOB)");
+            Add(d, "market.sell.price_minus_10",
+                "-10%", "-10%", "-10%", "-10%", "-10%", "-10%", "-10%");
+            Add(d, "market.sell.price_minus_1",
+                "-1", "-1", "-1", "-1", "-1", "-1", "-1");
+            Add(d, "market.sell.price_plus_1",
+                "+1", "+1", "+1", "+1", "+1", "+1", "+1");
+            Add(d, "market.sell.price_plus_10",
+                "+10%", "+10%", "+10%", "+10%", "+10%", "+10%", "+10%");
+            Add(d, "market.sell.subtotal",
+                "Gross Subtotal", "Subtotal Bruto", "Subtotal Bruto", "总销售额", "Sous-total Brut", "Bruttosumme", "الإجمالي قبل الرسوم");
+            Add(d, "market.sell.tax_fmt",
+                "Market Fee ({0:0}%)", "Taxa do Mercado ({0:0}%)", "Taxa do Mercado ({0:0}%)", "市场手续费 ({0:0}%)", "Taxe du Marché ({0:0}%)", "Marktgebühr ({0:0}%)", "رسوم السوق ({0:0}%)");
+            Add(d, "market.sell.net",
+                "Net Proceeds", "Você Recebe", "Recebe Líquido", "实际到手", "Gain Net", "Nettoerlös", "صافي العائد");
+            Add(d, "market.sell.active_slots_fmt",
+                "Slots: {0}/{1}", "Vagas: {0}/{1}", "Vagas: {0}/{1}", "栏位：{0}/{1}", "Emplacements : {0}/{1}", "Plätze: {0}/{1}", "الفتحات: {0}/{1}");
+            Add(d, "market.sell.btn_list",
+                "List on Market", "Anunciar no Mercado", "Anunciar no Mercado", "上架出售", "Mettre en Vente", "Einstellen", "عرض في السوق");
+            Add(d, "market.sell.dual_resource_note",
+                "Synced with Base Mine reserves.", "Sincronizado com as reservas da Mina da Base.", "Sincronizado com as reservas da Mina da Base.", "与基地矿场储备同步扣除。", "Synchronisé avec les réserves de la Mine.", "Mit den Minenvorräten synchronisiert.", "متزامن مع مخزون منجم القاعدة.");
+            Add(d, "market.sell.protected_badge",
+                "Bound", "Vinculado", "Vinculado", "已绑定", "Lié", "Gebunden", "مقيد");
+            Add(d, "market.sell.expiry_note",
+                "Listings stay active for 7 days.", "Anúncios permanecem ativos por 7 dias.", "Anúncios ficam ativos por 7 dias.", "上架有效期为 7 天。", "Les annonces restent actives 7 jours.", "Angebote bleiben 7 Tage aktiv.", "تبقى الإعلانات نشطة لمدة 7 أيام.");
+
+            // Meus anuncios, correio e vendas recentes
+            Add(d, "market.mine.listings_title",
+                "Active Listings", "Anúncios Ativos", "Anúncios Ativos", "在售列表", "Annonces Actives", "Aktive Angebote", "الإعلانات النشطة");
+            Add(d, "market.mine.mailbox_title",
+                "Market Mailbox", "Correio do Mercado", "Correio do Mercado", "市场邮箱", "Messagerie du Marché", "Marktpostfach", "بريد السوق");
+            Add(d, "market.mine.sales_title",
+                "Recent Sales", "Vendas Recentes", "Vendas Recentes", "近期成交", "Ventes Récentes", "Letzte Verkäufe", "المبيعات الأخيرة");
+            Add(d, "market.mine.cancel",
+                "Cancel", "Cancelar", "Cancelar", "下架", "Annuler", "Abbrechen", "إلغاء");
+            Add(d, "market.mine.claim",
+                "Claim", "Resgatar", "Resgatar", "领取", "Récupérer", "Abholen", "استلام");
+            Add(d, "market.mine.claim_all",
+                "Claim All", "Resgatar Tudo", "Resgatar Tudo", "全部领取", "Tout Récupérer", "Alles abholen", "استلام الكل");
+            Add(d, "market.mine.claimed",
+                "Claimed", "Resgatado", "Resgatado", "已领取", "Récupéré", "Abgeholt", "تم الاستلام");
+            Add(d, "market.mine.pending_fmt",
+                "{0:N0} pending", "{0:N0} pendentes", "{0:N0} pendentes", "{0:N0} 待领取", "{0:N0} en attente", "{0:N0} offen", "{0:N0} معلق");
+            Add(d, "market.mine.remaining_fmt",
+                "{0:N0} / {1:N0} left", "{0:N0} / {1:N0} rest.", "{0:N0} / {1:N0} rest.", "剩余 {0:N0} / {1:N0}", "{0:N0} / {1:N0} rest.", "{0:N0} / {1:N0} übrig", "متبقي {0:N0} / {1:N0}");
+            Add(d, "market.mine.sold_label",
+                "Sold", "Vendeu", "Vendeu", "售出", "Vendu", "Verkauft", "تم البيع");
+            Add(d, "market.mine.bought_label",
+                "Bought", "Comprou", "Comprou", "购入", "Acheté", "Gekauft", "تم الشراء");
+
+            // Tipos de correio
+            Add(d, "market.mail.kind.proceeds",
+                "Sale Proceeds", "Lucro da Venda", "Lucro da Venda", "出售收益", "Produit de Vente", "Verkaufserlös", "عائد البيع");
+            Add(d, "market.mail.kind.item_return",
+                "Returned Item", "Item Devolvido", "Item Devolvido", "退回物品", "Objet Retourné", "Rückgabe", "عنصر مسترجع");
+            Add(d, "market.mail.kind.purchase_overflow",
+                "Purchased Item", "Compra Entregue", "Compra Entregue", "购买物品", "Achat Livré", "Gekauftes Item", "عنصر مشترى");
+            Add(d, "market.mail.proceeds_fmt",
+                "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB", "+{0:N0} SOB");
+            Add(d, "market.mail.item_fmt",
+                "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}", "{0} x{1:N0}");
+
+            // Erros (market.err.*)
+            Add(d, "market.err.invalid_item",
+                "Invalid item.", "Item inválido.", "Item inválido.", "无效物品。", "Objet invalide.", "Ungültiger Gegenstand.", "عنصر غير صالح.");
+            Add(d, "market.err.historical_or_pet",
+                "Historical items and Pets cannot be traded on the market.", "Itens históricos e Pets não podem ser negociados no mercado.", "Itens históricos e Pets não podem ser negociados no mercado.", "历史物品与宠物无法在市场交易。", "Les objets historiques et familiers ne sont pas échangeables.", "Historische Items und Haustiere sind nicht handelbar.", "لا يمكن تداول العناصر التاريخية أو المرافقين في السوق.");
+            Add(d, "market.err.backpack_bound",
+                "Medical backpacks are bound and cannot be listed.", "Mochilas médicas são vinculadas e não podem ser anunciadas.", "Mochilas médicas são vinculadas e não podem ser anunciadas.", "医疗背包已绑定，无法上架。", "Les sacs médicaux sont liés et ne peuvent être mis en vente.", "Medizinische Rucksäcke sind gebunden.", "الحقائب الطبية مقيدة ولا يمكن عرضها.");
+            Add(d, "market.err.insufficient_item",
+                "You do not have enough of this item.", "Quantidade insuficiente deste item.", "Quantidade insuficiente deste item.", "物品数量不足。", "Quantité d'objet insuffisante.", "Nicht genügend Gegenstände vorhanden.", "ليس لديك كمية كافية من هذا العنصر.");
+            Add(d, "market.err.insufficient_sob",
+                "Not enough Sovereigns (SOB).", "Soberanos (SOB) insuficientes.", "Soberanos (SOB) insuficientes.", "主权币 (SOB) 不足。", "Souverains (SOB) insuffisants.", "Nicht genug Souveräne (SOB).", "عملات السيادة (SOB) غير كافية.");
+            Add(d, "market.err.invalid_quantity",
+                "Enter a valid quantity (1 to 9999).", "Informe uma quantidade válida (1 a 9999).", "Indique uma quantidade válida (1 a 9999).", "请输入有效数量 (1 至 9999)。", "Entrez une quantité valide (1 à 9999).", "Gültige Menge eingeben (1 bis 9999).", "أدخل كمية صالحة (1 إلى 9999).");
+            Add(d, "market.err.invalid_price",
+                "Enter a valid unit price in SOB.", "Informe um preço unitário válido em SOB.", "Indique um preço unitário válido em SOB.", "请输入有效的 SOB 单价。", "Entrez un prix unitaire valide en SOB.", "Gültigen Stückpreis in SOB eingeben.", "أدخل سعر وحدة صالحا بعملة SOB.");
+            Add(d, "market.err.listing_limit",
+                "Active listing limit reached (max 30).", "Limite de anúncios ativos atingido (máx. 30).", "Limite de anúncios ativos atingido (máx. 30).", "已达在售上限（最多 30 条）。", "Limite d'annonces actives atteinte (max. 30).", "Angebotslimit erreicht (max. 30).", "تم بلوغ حد الإعلانات النشطة (30 كحد أقصى).");
+            Add(d, "market.err.listing_not_found",
+                "Listing not found.", "Anúncio não encontrado.", "Anúncio não encontrado.", "未找到该上架。", "Annonce introuvable.", "Angebot nicht gefunden.", "لم يتم العثور على الإعلان.");
+            Add(d, "market.err.listing_not_active",
+                "This listing is no longer active.", "Este anúncio não está mais ativo.", "Este anúncio já não está ativo.", "该上架已失效。", "Cette annonce n'est plus active.", "Dieses Angebot ist nicht mehr aktiv.", "هذا الإعلان لم يعد نشطا.");
+            Add(d, "market.err.cannot_buy_own",
+                "You cannot buy your own listing.", "Você não pode comprar o próprio anúncio.", "Não pode comprar o seu próprio anúncio.", "不能购买自己上架的商品。", "Vous ne pouvez pas acheter votre propre annonce.", "Du kannst dein eigenes Angebot nicht kaufen.", "لا يمكنك شراء إعلانك الخاص.");
+            Add(d, "market.err.insufficient_quantity",
+                "Not enough stock remaining in this listing.", "Estoque restante insuficiente neste anúncio.", "Stock restante insuficiente neste anúncio.", "该上架剩余数量不足。", "Stock restant insuffisant pour cette annonce.", "Nicht genügend Bestand im Angebot.", "الكمية المتبقية غير كافية في هذا الإعلان.");
+            Add(d, "market.err.not_owner",
+                "You do not own this listing.", "Você não é o dono deste anúncio.", "Não é o proprietário deste anúncio.", "您不是该上架的所有者。", "Vous n'êtes pas propriétaire de cette annonce.", "Dieses Angebot gehört dir nicht.", "أنت لست مالك هذا الإعلان.");
+            Add(d, "market.err.already_claimed",
+                "This mail entry was already claimed.", "Este item do correio já foi resgatado.", "Este item do correio já foi resgatado.", "该邮件奖励已被领取。", "Cet élément a déjà été récupéré.", "Dieser Postfach-Eintrag wurde bereits abgeholt.", "تم استلام هذا العنصر مسبقا.");
+            Add(d, "market.err.auth_required",
+                "Sign in to trade online.", "Faça login para negociar online.", "Inicie sessão para negociar online.", "请登录后进行在线交易。", "Connectez-vous pour échanger en ligne.", "Melde dich für Online-Handel an.", "سجل الدخول للتداول عبر الإنترنت.");
+            Add(d, "market.err.rate_limited",
+                "Too many requests. Wait a moment.", "Muitas ações seguidas. Aguarde um instante.", "Demasiadas ações seguidas. Aguarde um momento.", "操作过于频繁，请稍候再试。", "Trop de requêtes. Patientez un instant.", "Zu viele Anfragen. Kurz warten.", "طلبات كثيرة جدا. انتظر لحظة.");
+            Add(d, "market.err.network",
+                "Market server unavailable. Showing local mode.", "Servidor do mercado indisponível. Exibindo modo local.", "Servidor do mercado indisponível. A mostrar modo local.", "市场服务器不可用，已切换至本地模式。", "Serveur du marché indisponible. Mode local actif.", "Marktserver nicht erreichbar. Lokalmodus aktiv.", "خادم السوق غير متاح. تم تفعيل الوضع المحلي.");
+            Add(d, "market.err.bag_full_mailbox",
+                "Bag is full. Item kept in market mailbox.", "Mochila cheia. Item mantido no correio do mercado.", "Mochila cheia. Item mantido no correio do mercado.", "背包已满，物品已保留在市场邮箱。", "Sac plein. Objet conservé dans la messagerie.", "Tasche voll. Item bleibt im Marktpostfach.", "الحقيبة ممتلئة. تم حفظ العنصر في بريد السوق.");
+            Add(d, "market.err.generic",
+                "Operation failed.", "Não foi possível concluir a operação.", "Não foi possível concluir a operação.", "操作失败。", "L'opération a échoué.", "Vorgang fehlgeschlagen.", "تعذر إتمام العملية.");
+
+            // Mensagens / Toasts (market.msg.*)
+            Add(d, "market.msg.listed",
+                "Listed {0} x{1:N0} for {2:N0} SOB each.", "Anunciado: {0} x{1:N0} por {2:N0} SOB cada.", "Anunciado: {0} x{1:N0} por {2:N0} SOB cada.", "已上架 {0} x{1:N0}，单价 {2:N0} SOB。", "En vente : {0} x{1:N0} à {2:N0} SOB l'unité.", "Eingestellt: {0} x{1:N0} für je {2:N0} SOB.", "تم عرض {0} x{1:N0} بسعر {2:N0} SOB لكل وحدة.");
+            Add(d, "market.msg.bought",
+                "Purchased {0} x{1:N0} for {2:N0} SOB.", "Comprou {0} x{1:N0} por {2:N0} SOB.", "Comprou {0} x{1:N0} por {2:N0} SOB.", "已购买 {0} x{1:N0}，花费 {2:N0} SOB。", "Acheté : {0} x{1:N0} pour {2:N0} SOB.", "Gekauft: {0} x{1:N0} für {2:N0} SOB.", "تم شراء {0} x{1:N0} مقابل {2:N0} SOB.");
+            Add(d, "market.msg.bought_overflow",
+                "Purchased {0} x{1:N0}. Delivered to market mailbox.", "Comprou {0} x{1:N0}. Enviado ao correio do mercado.", "Comprou {0} x{1:N0}. Enviado para o correio do mercado.", "已购买 {0} x{1:N0}，已送达市场邮箱。", "Acheté : {0} x{1:N0}. Livré dans la messagerie.", "Gekauft: {0} x{1:N0}. Ins Marktpostfach geliefert.", "تم شراء {0} x{1:N0} وإرساله لبريد السوق.");
+            Add(d, "market.msg.cancelled",
+                "Listing cancelled. Item sent to mailbox.", "Anúncio cancelado. Item enviado ao correio.", "Anúncio cancelado. Item enviado para o correio.", "已下架，物品已退回市场邮箱。", "Annonce annulée. Objet envoyé à la messagerie.", "Angebot storniert. Item ins Postfach gesendet.", "تم إلغاء الإعلان وإرسال العنصر للبريد.");
+            Add(d, "market.msg.claimed_sob",
+                "Claimed +{0:N0} SOB.", "Resgatado: +{0:N0} SOB.", "Resgatado: +{0:N0} SOB.", "已领取 +{0:N0} SOB。", "Récupéré : +{0:N0} SOB.", "Abgeholt: +{0:N0} SOB.", "تم استلام +{0:N0} SOB.");
+            Add(d, "market.msg.claimed_item",
+                "Claimed {0} x{1:N0}.", "Resgatado: {0} x{1:N0}.", "Resgatado: {0} x{1:N0}.", "已领取 {0} x{1:N0}。", "Récupéré : {0} x{1:N0}.", "Abgeholt: {0} x{1:N0}.", "تم استلام {0} x{1:N0}.");
+            Add(d, "market.msg.claimed_all",
+                "Claimed {0:N0} mailbox entries.", "Resgatados {0:N0} itens do correio.", "Resgatados {0:N0} itens do correio.", "已领取 {0:N0} 项邮件内容。", "{0:N0} éléments de messagerie récupérés.", "{0:N0} Postfach-Einträge abgeholt.", "تم استلام {0:N0} عناصر من البريد.");
+            Add(d, "market.msg.refreshed",
+                "Market refreshed.", "Mercado atualizado.", "Mercado atualizado.", "市场已刷新。", "Marché actualisé.", "Markt aktualisiert.", "تم تحديث السوق.");
+            Add(d, "market.msg.offline_mode",
+                "Running in local simulated market mode.", "Operando em modo de mercado local simulado.", "A operar em modo de mercado local simulado.", "当前为本地模拟市场模式。", "Mode marché local simulé actif.", "Lokaler Markt-Simulationsmodus aktiv.", "يعمل السوق في الوضع المحلي المحاكى.");
+            Add(d, "market.msg.redirected_from_exchange",
+                "Redirected from legacy exchange to Global Market.", "Redirecionado da bolsa antiga para o Mercado Global.", "Redirecionado da bolsa antiga para o Mercado Global.", "已从旧交易所跳转至全球市场。", "Redirigé de l'ancienne bourse vers le Marché Mondial.", "Von der alten Börse zum Globalen Markt weitergeleitet.", "تم التحويل من البورصة القديمة إلى السوق العالمية.");
+            Add(d, "market.msg.nothing_to_claim",
+                "Nothing to claim in mailbox.", "Nada para resgatar no correio.", "Nada para resgatar no correio.", "邮箱中暂无可领取内容。", "Rien à récupérer dans la messagerie.", "Nichts im Postfach abzuholen.", "لا يوجد ما يمكن استلامه في البريد.");
+
+            return d;
+        }
+    }
+}

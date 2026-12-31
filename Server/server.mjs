@@ -22,6 +22,7 @@ import { createGroundDropsHttpHandler, createGroundDropsStore } from './world_gr
 import { createStoryProgressionHttpHandler, createStoryProgressionStore } from './story_progression.mjs';
 import { createPlanetConquestHttpHandler, createPlanetConquestStore } from './planet_conquest.mjs';
 import { createSpaceMissionsHttpHandler, createSpaceMissionsStore } from './space_missions.mjs';
+import { createGlobalMarketHttpHandler, createGlobalMarketStore } from './global_market.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
@@ -81,6 +82,7 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
   const storyProgressionHandler = options.storyProgressionHandler || null;
   const planetConquestHandler = options.planetConquestHandler || null;
   const spaceMissionsHandler = options.spaceMissionsHandler || null;
+  const globalMarketHandler = options.globalMarketHandler || null;
   function sendJson(res, statusCode, payload) {
     res.writeHead(statusCode, {
       'Content-Type': 'application/json; charset=utf-8',
@@ -207,6 +209,11 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
 
       if (spaceMissionsHandler && pathname.startsWith('/api/space')) {
         const handled = await spaceMissionsHandler(req, res, pathname, url);
+        if (handled) return;
+      }
+
+      if (globalMarketHandler && (pathname === '/api/market' || pathname.startsWith('/api/market/'))) {
+        const handled = await globalMarketHandler(req, res, pathname, url);
         if (handled) return;
       }
 
@@ -722,6 +729,9 @@ async function startStandalone() {
   const planetConquestHandler = createPlanetConquestHttpHandler(accountStore, planetConquestStore);
   const storyProgressionStore = createStoryProgressionStore(accountsDb, { spaceMissionsStore, planetConquestStore });
   const storyProgressionHandler = createStoryProgressionHttpHandler(accountStore, storyProgressionStore, { trustProxy });
+  const gemRules = getDefaultGemRules();
+  const globalMarketStore = createGlobalMarketStore(accountsDb, { gemRules });
+  const globalMarketHandler = createGlobalMarketHttpHandler(accountStore, globalMarketStore, { trustProxy });
 
   const server = createMatchApp(state, persist, {
     accountHandler,
@@ -732,6 +742,7 @@ async function startStandalone() {
     storyProgressionHandler,
     planetConquestHandler,
     spaceMissionsHandler,
+    globalMarketHandler,
     accountStore,
   });
   const host = process.env.HOST || '0.0.0.0';
