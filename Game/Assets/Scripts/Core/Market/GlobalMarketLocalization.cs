@@ -199,6 +199,50 @@ namespace PlanetDiscover.Core.Market
             }
         }
 
+        public static string RankLabel(MerchantRankTier tier)
+        {
+            return GetRankLabel(tier, LocalizationCatalog.ActiveLanguage);
+        }
+
+        public static string RankLabel(GameLanguage lang, MerchantRankTier tier)
+        {
+            return GetRankLabel(tier, lang);
+        }
+
+        public static string GetRankLabel(MerchantRankTier tier, GameLanguage lang)
+        {
+            switch (tier)
+            {
+                case MerchantRankTier.Silver: return Get(lang, "market.rank.silver");
+                case MerchantRankTier.Gold: return Get(lang, "market.rank.gold");
+                case MerchantRankTier.Platinum: return Get(lang, "market.rank.platinum");
+                case MerchantRankTier.Sovereign: return Get(lang, "market.rank.sovereign");
+                default: return Get(lang, "market.rank.bronze");
+            }
+        }
+
+        public static string DealLabel(MarketDealSignal signal)
+        {
+            return GetDealLabel(signal, LocalizationCatalog.ActiveLanguage);
+        }
+
+        public static string DealLabel(GameLanguage lang, MarketDealSignal signal)
+        {
+            return GetDealLabel(signal, lang);
+        }
+
+        public static string GetDealLabel(MarketDealSignal signal, GameLanguage lang)
+        {
+            switch (signal)
+            {
+                case MarketDealSignal.HotDeal: return Get(lang, "market.deal.hot");
+                case MarketDealSignal.GoodPrice: return Get(lang, "market.deal.good");
+                case MarketDealSignal.Fair: return Get(lang, "market.deal.fair");
+                case MarketDealSignal.Above: return Get(lang, "market.deal.above");
+                default: return string.Empty;
+            }
+        }
+
         private static int ToIndex(GameLanguage lang)
         {
             switch (lang)
@@ -253,7 +297,7 @@ namespace PlanetDiscover.Core.Market
 
         private static Dictionary<string, string[]> BuildTable()
         {
-            var d = new Dictionary<string, string[]>(200, StringComparer.Ordinal);
+            var d = new Dictionary<string, string[]>(260, StringComparer.Ordinal);
 
             // Titulo, cabecalho, ponto de entrada e redirecionamento
             Add(d, "market.title",
@@ -677,6 +721,141 @@ namespace PlanetDiscover.Core.Market
                 "CRIT", "CRIT", "CRIT", "暴击", "CRIT", "KRIT", "حرج");
             Add(d, "market.stat.hit",
                 "HIT", "HIT", "HIT", "命中", "PRÉ", "TRF", "دقة");
+
+            // Patentes de mercador (9)
+            Add(d, "market.rank.label",
+                "MERCHANT RANK", "PATENTE DE MERCADOR", "PATENTE DE MERCADOR", "商人等级", "RANG DE MARCHAND", "HÄNDLERRANG", "رتبة التاجر");
+            Add(d, "market.rank.xp_fmt",
+                "{0} / {1} XP", "{0} / {1} XP", "{0} / {1} XP", "{0} / {1} XP", "{0} / {1} XP", "{0} / {1} XP", "{0} / {1} XP");
+            Add(d, "market.rank.xp_max_fmt",
+                "{0} XP MAX", "{0} XP MÁX", "{0} XP MÁX", "{0} XP 满级", "{0} XP MAX", "{0} XP MAX", "{0} XP أقصى");
+            Add(d, "market.rank.streak_fmt",
+                "{0}d streak", "{0}d seq.", "{0}d seguidos", "连续 {0} 天", "{0}j consécutifs", "{0}T-Serie", "سلسلة {0} يوم");
+            Add(d, "market.rank.bronze",
+                "Bronze Trader", "Mercador Bronze", "Mercador Bronze", "青铜商贩", "Marchand de Bronze", "Bronzehändler", "تاجر برونزي");
+            Add(d, "market.rank.silver",
+                "Silver Broker", "Corretor Prata", "Corretor Prata", "白银经纪", "Courtier d'Argent", "Silbermakler", "وسيط فضي");
+            Add(d, "market.rank.gold",
+                "Golden Guild", "Guilda de Ouro", "Guilda de Ouro", "黄金商会", "Guilde d'Or", "Goldgilde", "نقابة الذهب");
+            Add(d, "market.rank.platinum",
+                "Platinum Archon", "Arconte Platina", "Arconte Platina", "铂金执政官", "Archonte de Platine", "Platin-Archon", "أركون بلاتيني");
+            Add(d, "market.rank.sovereign",
+                "Sovereign Merchant", "Mercador Soberano", "Mercador Soberano", "主权巨商", "Marchand Souverain", "Souveräner Händler", "التاجر السيادي");
+
+            // Sinais de oferta (7)
+            Add(d, "market.deal.hot",
+                "HOT DEAL", "OFERTA QUENTE", "OFERTA QUENTE", "超值热卖", "OFFRE EN OR", "TOP-ANGEBOT", "صفقة ساخنة");
+            Add(d, "market.deal.good",
+                "GOOD PRICE", "BOM PREÇO", "BOM PREÇO", "实惠价格", "BON PRIX", "GUTER PREIS", "سعر جيد");
+            Add(d, "market.deal.fair",
+                "FAIR PRICE", "PREÇO JUSTO", "PREÇO JUSTO", "公道价格", "PRIX JUSTE", "FAIRER PREIS", "سعر عادل");
+            Add(d, "market.deal.above",
+                "ABOVE AVG", "ACIMA DA MÉDIA", "ACIMA DA MÉDIA", "高于均价", "AU-DESSUS MOY.", "ÜBER SCHNITT", "فوق المتوسط");
+            Add(d, "market.deal.discount_fmt",
+                "-{0}%", "-{0}%", "-{0}%", "-{0}%", "-{0}%", "-{0}%", "-{0}%");
+            Add(d, "market.deal.markup_fmt",
+                "+{0}%", "+{0}%", "+{0}%", "+{0}%", "+{0}%", "+{0}%", "+{0}%");
+            Add(d, "market.deal.filter_hot",
+                "Hot Deals", "Ofertas", "Ofertas", "超值特惠", "Bons Plans", "Angebote", "العروض");
+
+            // Oferta em destaque (3)
+            Add(d, "market.featured.title",
+                "SPOTLIGHT OFFER", "OFERTA EM DESTAQUE", "OFERTA EM DESTAQUE", "精选推荐", "OFFRE VEDETTE", "HIGHLIGHT-ANGEBOT", "عرض مميز");
+            Add(d, "market.featured.badge",
+                "FEATURED", "DESTAQUE", "DESTAQUE", "精选", "À LA UNE", "HIGHLIGHT", "مميز");
+            Add(d, "market.featured.avg_fmt",
+                "Avg {0} SOB", "Média {0} SOB", "Média {0} SOB", "均价 {0} SOB", "Moy. {0} SOB", "Schnitt {0} SOB", "متوسط {0} SOB");
+
+            // Missoes diarias do mercado (12 + 16 = 28)
+            Add(d, "market.mission.btn",
+                "Missions", "Missões", "Missões", "任务", "Missions", "Missionen", "المهام");
+            Add(d, "market.mission.title",
+                "DAILY TRADING CHALLENGES", "DESAFIOS DIÁRIOS DO MERCADO", "DESAFIOS DIÁRIOS DO MERCADO", "每日交易挑战", "DÉFIS QUOTIDIENS DU MARCHÉ", "TÄGLICHE HANDELSAUFGABEN", "تحديات التداول اليومية");
+            Add(d, "market.mission.subtitle",
+                "Earn merchant XP and prestige badges (cosmetic only)", "Ganhe XP de mercador e insígnias de prestígio (cosmético)", "Ganhe XP de mercador e insígnias de prestígio (cosmético)", "赢取商人经验与声望徽章（仅限外观荣誉）", "Gagnez de l'XP de marchand et des insignes de prestige (cosmétique)", "Verdiene Händler-XP und Prestige-Abzeichen (nur kosmetisch)", "اكسب خبرة التاجر وشارات الهيبة (تجميلي فقط)");
+            Add(d, "market.mission.reward_xp_fmt",
+                "+{0} XP", "+{0} XP", "+{0} XP", "+{0} XP", "+{0} XP", "+{0} XP", "+{0} XP");
+            Add(d, "market.mission.claim",
+                "Claim XP", "Resgatar XP", "Resgatar XP", "领取 XP", "Récupérer XP", "XP abholen", "استلام XP");
+            Add(d, "market.mission.claimed",
+                "Completed", "Concluída", "Concluída", "已完成", "Terminée", "Abgeschlossen", "مكتملة");
+            Add(d, "market.mission.in_progress",
+                "In progress", "Em andamento", "Em curso", "进行中", "En cours", "In Arbeit", "قيد التنفيذ");
+            Add(d, "market.mission.progress_fmt",
+                "{0} / {1}", "{0} / {1}", "{0} / {1}", "{0} / {1}", "{0} / {1}", "{0} / {1}", "{0} / {1}");
+            Add(d, "market.mission.reset_note",
+                "Resets daily at 00:00 UTC", "Renova diariamente às 00:00 UTC", "Renova diariamente às 00:00 UTC", "每日 00:00 UTC 重置", "Réinitialisation chaque jour à 00:00 UTC", "Täglicher Reset um 00:00 UTC", "يتجدد يوميا الساعة 00:00 UTC");
+            Add(d, "market.mission.claimed_toast",
+                "Mission completed! +{0} Merchant XP", "Missão concluída! +{0} XP de Mercador", "Missão concluída! +{0} XP de Mercador", "任务完成！+{0} 商人经验", "Mission terminée ! +{0} XP de Marchand", "Mission abgeschlossen! +{0} Händler-XP", "اكتملت المهمة! +{0} خبرة تاجر");
+            Add(d, "market.mission.track_label",
+                "RANK PROGRESSION", "EVOLUÇÃO DE PATENTE", "EVOLUÇÃO DE PATENTE", "等级晋升进度", "PROGRESSION DE RANG", "RANGFORTSCHRITT", "تقدم الرتبة");
+            Add(d, "market.mission.cosmetic_note",
+                "Prestige ranks celebrate your trading mastery. Market fee stays 5%.", "Patentes celebram seu domínio no comércio. A taxa segue em 5%.", "As patentes celebram o seu domínio no comércio. A taxa mantém-se em 5%.", "声望等级仅代表您的交易成就，市场手续费保持 5%。", "Les rangs célèbrent votre maîtrise du commerce. La taxe reste à 5%.", "Ränge würdigen dein Handelsgeschick. Die Marktgebühr bleibt bei 5%.", "تحتفي الرتب بإتقانك للتجارة. تبقى رسوم السوق 5%.");
+
+            Add(d, "market.mission.list_2.title",
+                "Open the Stall", "Abrir a Banca", "Abrir a Banca", "开张上架", "Ouvrir l'Étal", "Stand eröffnen", "فتح المنصة");
+            Add(d, "market.mission.list_2.desc",
+                "List 2 items on the Global Market.", "Anuncie 2 itens no Mercado Global.", "Anuncie 2 itens no Mercado Global.", "在全球市场上架 2 件物品。", "Mettez 2 objets en vente au Marché Mondial.", "Stelle 2 Gegenstände im Globalen Markt ein.", "اعرض عنصرين في السوق العالمية.");
+            Add(d, "market.mission.buy_1.title",
+                "Smart Acquisition", "Aquisição Inteligente", "Aquisição Inteligente", "精准采购", "Acquisition Avisée", "Kluger Einkauf", "اقتناء ذكي");
+            Add(d, "market.mission.buy_1.desc",
+                "Buy 1 item from any listing.", "Compre 1 item em qualquer anúncio.", "Compre 1 item de qualquer anúncio.", "从任意在售商品中购买 1 件物品。", "Achetez 1 objet parmi les annonces.", "Kaufe 1 Gegenstand aus einem Angebot.", "اشتر عنصرا واحدا من أي إعلان.");
+            Add(d, "market.mission.buy_deal.title",
+                "Bargain Hunter", "Caçador de Ofertas", "Caçador de Ofertas", "捡漏达人", "Chasseur de Bonnes Affaires", "Schnäppchenjäger", "صائد الصفقات");
+            Add(d, "market.mission.buy_deal.desc",
+                "Buy 1 Good Price or Hot Deal listing.", "Compre 1 anúncio de Bom Preço ou Oferta Quente.", "Compre 1 anúncio de Bom Preço ou Oferta Quente.", "购买 1 件实惠价格或超值热卖商品。", "Achetez 1 annonce Bon Prix ou Offre en Or.", "Kaufe 1 Angebot mit Gutem Preis oder Top-Angebot.", "اشتر إعلانا بسعر جيد أو صفقة ساخنة.");
+            Add(d, "market.mission.sell_1.title",
+                "First Closing", "Venda Fechada", "Venda Concluída", "成交一单", "Vente Conclue", "Erster Abschluss", "إتمام بيع");
+            Add(d, "market.mission.sell_1.desc",
+                "Complete 1 sale to another player.", "Conclua 1 venda para outro jogador.", "Conclua 1 venda a outro jogador.", "向其他玩家完成 1 笔出售。", "Finalisez 1 vente auprès d'un autre joueur.", "Schließe 1 Verkauf an einen anderen Spieler ab.", "أتمم عملية بيع واحدة للاعب آخر.");
+            Add(d, "market.mission.equip_trade.title",
+                "Arms & Relics", "Armas e Relíquias", "Armas e Relíquias", "装备贸易", "Armes et Reliques", "Waffen & Relikte", "أسلحة وآثار");
+            Add(d, "market.mission.equip_trade.desc",
+                "List or buy 1 piece of equipment.", "Anuncie ou compre 1 equipamento.", "Anuncie ou compre 1 equipamento.", "上架或购买 1 件装备。", "Mettez en vente ou achetez 1 équipement.", "Stelle 1 Ausrüstungsstück ein oder kaufe es.", "اعرض أو اشتر قطعة معدات واحدة.");
+            Add(d, "market.mission.volume_500.title",
+                "Heavy Ledger", "Livro Movimentado", "Registo Movimentado", "大额流水", "Grand Volume", "Hoher Umsatz", "سجل نشط");
+            Add(d, "market.mission.volume_500.desc",
+                "Trade 500 SOB in total volume.", "Movimente 500 SOB em trocas.", "Movimente 500 SOB em negociações.", "累计交易额达到 500 SOB。", "Atteignez 500 SOB de volume d'échange.", "Erreiche 500 SOB Handelsvolumen.", "تداول بإجمالي 500 SOB.");
+            Add(d, "market.mission.list_3.title",
+                "Stock the Showcase", "Abastecer a Vitrine", "Abastecer a Montra", "充实货架", "Garnir la Vitrine", "Auslage füllen", "ملء الواجهة");
+            Add(d, "market.mission.list_3.desc",
+                "List 3 items on the Global Market.", "Anuncie 3 itens no Mercado Global.", "Anuncie 3 itens no Mercado Global.", "在全球市场上架 3 件物品。", "Mettez 3 objets en vente au Marché Mondial.", "Stelle 3 Gegenstände im Globalen Markt ein.", "اعرض 3 عناصر في السوق العالمية.");
+            Add(d, "market.mission.trade_2.title",
+                "Active Broker", "Corretor Ativo", "Corretor Ativo", "活跃经纪", "Courtier Actif", "Aktiver Makler", "وسيط نشط");
+            Add(d, "market.mission.trade_2.desc",
+                "Complete 2 purchases or sales.", "Conclua 2 compras ou vendas.", "Conclua 2 compras ou vendas.", "完成 2 笔购买或出售。", "Finalisez 2 achats ou ventes.", "Schließe 2 Käufe oder Verkäufe ab.", "أتمم عمليتي شراء أو بيع.");
+
+            // KPIs, UI e dicas de estado vazio (14)
+            Add(d, "market.kpi.volume",
+                "VOLUME", "VOLUME", "VOLUME", "交易额", "VOLUME", "UMSATZ", "الحجم");
+            Add(d, "market.kpi.sales",
+                "SALES", "VENDAS", "VENDAS", "售出", "VENTES", "VERKÄUFE", "المبيعات");
+            Add(d, "market.kpi.purchases",
+                "PURCHASES", "COMPRAS", "COMPRAS", "购入", "ACHATS", "KÄUFE", "المشتريات");
+            Add(d, "market.kpi.deals",
+                "HOT DEALS", "OFERTAS", "OFERTAS", "热卖", "BONS PLANS", "ANGEBOTE", "العروض");
+            Add(d, "market.kpi.claims",
+                "CLAIMS", "RESGATES", "RESGATES", "待领", "RETRAITS", "ABHOLEN", "للاستلام");
+            Add(d, "market.kpi.active",
+                "ACTIVE", "ATIVOS", "ATIVOS", "在售", "ACTIFS", "AKTIV", "النشطة");
+
+            Add(d, "market.ui.categories",
+                "CATEGORIES", "CATEGORIAS", "CATEGORIAS", "分类", "CATÉGORIES", "KATEGORIEN", "الفئات");
+            Add(d, "market.ui.clear_filters",
+                "Clear Filters", "Limpar Filtros", "Limpar Filtros", "清除筛选", "Effacer les filtres", "Filter leeren", "مسح المرشحات");
+            Add(d, "market.ui.price_pos_fmt",
+                "Your price vs market: {0}", "Seu preço vs mercado: {0}", "O seu preço vs mercado: {0}", "您的定价对比市场：{0}", "Votre prix vs marché : {0}", "Dein Preis vs. Markt: {0}", "سعرك مقابل السوق: {0}");
+            Add(d, "market.ui.expires_in_days_fmt",
+                "{0}d left", "{0}d rest.", "{0}d rest.", "剩余 {0} 天", "{0}j rest.", "{0}T übrig", "متبقي {0} يوم");
+            Add(d, "market.ui.expires_in_hours_fmt",
+                "{0}h left", "{0}h rest.", "{0}h rest.", "剩余 {0} 小时", "{0}h rest.", "{0}h übrig", "متبقي {0} ساعة");
+
+            Add(d, "market.empty.hint_browse",
+                "Try clearing search or switching categories.", "Tente limpar a busca ou trocar de categoria.", "Tente limpar a pesquisa ou mudar de categoria.", "请尝试清除搜索条件或切换其他分类。", "Essayez d'effacer la recherche ou de changer de catégorie.", "Leere die Suche oder wähle eine andere Kategorie.", "حاول مسح البحث أو تبديل الفئة.");
+            Add(d, "market.empty.hint_sell",
+                "Select an item from your bag on the left to price and list it.", "Selecione um item da mochila à esquerda para precificar e anunciar.", "Selecione um item do inventário à esquerda para definir preço e anunciar.", "从左侧背包中选择物品以设定价格并上架。", "Sélectionnez un objet du sac à gauche pour fixer son prix et le mettre en vente.", "Wähle links einen Gegenstand aus deiner Tasche, um ihn zu bepreisen und einzustellen.", "اختر عنصرا من حقيبتك على اليسار لتسعيره وعرضه للبيع.");
+            Add(d, "market.empty.hint_mail",
+                "Proceeds from sales and expired returns arrive here safely.", "Ganhos de vendas e devoluções chegam aqui com segurança.", "Receitas de vendas e devoluções chegam aqui em segurança.", "出售收益与过期退回物品都会安全送达此处。", "Les gains de ventes et les retours expirés arrivent ici en toute sécurité.", "Verkaufserlöse und abgelaufene Rückgaben landen sicher hier.", "تصل عائدات المبيعات والمرتجعات المنتهية إلى هنا بأمان.");
 
             return d;
         }

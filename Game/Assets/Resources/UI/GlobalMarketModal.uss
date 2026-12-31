@@ -1,22 +1,22 @@
 /* ============================================================================
- * PLANET DISCOVER - GLOBAL MARKET MODAL (OBSIDIAN AAA PURE-BLACK)
+ * PLANET DISCOVER - GLOBAL MARKET MODAL (OBSIDIAN & CHAMPAGNE GOLD AAA)
  * Dedicated stylesheet for GlobalMarketPanel.cs (Cross-Server Auction/Market).
  * Responsive across 1280x720 and 1920x1080 using pure Unity UI Toolkit USS.
  *
  * Scope: strictly isolated under .gm-overlay (zero global bleed).
  *
- * Palette (pure obsidian neutrals, zero blue cast on dark surfaces):
- *   Obsidian surfaces : #050505, #080808, #0D0D0D, #121212, #171717, #1E1E1E, #282828
- *   Tinted dark wells : #18150C, #1F1B0F (gold), #121612 (emerald), #161216 (cosmic), #1E1110 (danger)
- *   Champagne gold    : #D4AF37, #E5C564, #A88928
- *   Typography        : #F0EBE1 (ivory), #A6A29A (muted), #8A8A8A (subtle)
- *   Rarity accents    : #8A8A8A (normal), #C8C8C8 (silver), #E5B842 (gold), #B878E0 (cosmic)
- *   Semantic accents  : #52B87A (emerald/ok), #D9584A (crimson/danger)
+ * Palette (neutral/warm obsidian, zero blue cast on dark surfaces):
+ *   Obsidian surfaces : #050505, #080807, #0B0A08, #0C0B09, #12100C, #12100E, #181511, #191510
+ *   Hairlines & wells : #221D16, #2B241B, #382F22
+ *   Champagne gold    : #D8B46C, #F0CF86, #B38E43, #7D612F
+ *   Warm amber        : #E89B35, #F5B454, well #1E140A
+ *   Emerald semantic  : #52B87A, #6CD093, well #131812
+ *   Crimson semantic  : #D45555, #E87070, well #1E1110
+ *   Typography        : #F4EFE4 (ivory), #CFC5B2 (parchment), #A89F8F (muted), #827A6C (subtle)
+ *   Rarity accents    : #8A8478 (normal), #C8C4BC (silver), #E8B84A (gold), #B878E0 (cosmic)
  *
- * Rules: valid Unity UI Toolkit USS only (no gap, grid, box-shadow,
- * backdrop-filter, linear/radial-gradient, calc, outline, transform,
- * line-height, text-transform, or :first-child/:last-child).
  * Pure ASCII (zero emojis or forbidden Unicode glyphs).
+ * Valid Unity UI Toolkit USS only.
  * ============================================================================ */
 
 /* ----------------------------------------------------------------------------
@@ -30,7 +30,7 @@
     border-radius: 0;
     background-image: none;
     background-color: transparent;
-    color: #F0EBE1;
+    color: #F4EFE4;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
     text-shadow: 0 0 0 rgba(0, 0, 0, 0);
@@ -43,7 +43,7 @@
     border-radius: 0;
     background-image: none;
     background-color: transparent;
-    color: #F0EBE1;
+    color: #F4EFE4;
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-text-align: middle-center;
@@ -58,7 +58,7 @@
     padding: 0;
     border-width: 0;
     background-color: transparent;
-    color: #F0EBE1;
+    color: #F4EFE4;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
 }
@@ -69,7 +69,7 @@
 }
 
 /* ----------------------------------------------------------------------------
- * FULLSCREEN OVERLAY & RESPONSIVE MODAL SHELL (1280x720 & 1920x1080)
+ * FULLSCREEN OVERLAY & 9-SLICE LUXURY SHELL (1280x720 & 1920x1080)
  * ---------------------------------------------------------------------------- */
 
 .gm-overlay {
@@ -82,12 +82,12 @@
     height: 100%;
     align-items: center;
     justify-content: center;
-    padding-left: 20px;
-    padding-right: 20px;
-    padding-top: 14px;
-    padding-bottom: 14px;
-    background-color: rgba(5, 5, 5, 0.90);
-    color: #F0EBE1;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    background-color: rgba(5, 5, 4, 0.90);
+    color: #F4EFE4;
     overflow: hidden;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
@@ -95,37 +95,107 @@
 
 .gm-overlay .gm-shell {
     position: relative;
-    width: 94%;
-    max-width: 1520px;
+    width: 95%;
+    max-width: 1560px;
     min-width: 0;
-    height: 90%;
-    max-height: 880px;
+    height: 92%;
+    max-height: 900px;
     min-height: 0;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
     flex-shrink: 1;
-    background-color: #080808;
-    border-radius: 10px;
+    background-color: #080807;
+    border-radius: 12px;
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(212, 175, 55, 0.50);
-    border-bottom-color: rgba(212, 175, 55, 0.34);
-    border-left-color: rgba(212, 175, 55, 0.24);
-    border-right-color: rgba(212, 175, 55, 0.24);
+    border-top-color: rgba(240, 207, 134, 0.42);
+    border-bottom-color: rgba(179, 142, 67, 0.30);
+    border-left-color: rgba(216, 180, 108, 0.24);
+    border-right-color: rgba(216, 180, 108, 0.24);
     overflow: hidden;
     opacity: 1;
     scale: 1 1;
     translate: 0 0;
     transition-property: opacity, scale, translate;
-    transition-duration: 0.18s, 0.18s, 0.18s;
+    transition-duration: 0.20s, 0.20s, 0.20s;
     transition-timing-function: ease-out, ease-out, ease-out;
 }
 
+.gm-overlay .gm-shell-bg-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/bg_market_grand_bazaar");
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.56;
+}
+
+.gm-overlay .gm-shell-bg-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(8, 7, 5, 0.62);
+}
+
+.gm-overlay .gm-shell-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_shell_9s");
+    -unity-slice-left: 196;
+    -unity-slice-right: 196;
+    -unity-slice-top: 216;
+    -unity-slice-bottom: 216;
+    -unity-slice-scale: 0.24;
+}
+
+.gm-overlay .gm-shell-content {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 15px;
+    padding-bottom: 15px;
+    overflow: hidden;
+    background-color: transparent;
+}
+
+.gm-overlay .gm-card-frame-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_card_9s");
+    -unity-slice-left: 116;
+    -unity-slice-right: 116;
+    -unity-slice-top: 116;
+    -unity-slice-bottom: 116;
+    -unity-slice-scale: 0.16;
+}
+
 /* ----------------------------------------------------------------------------
- * HEADER BAR
+ * HEADER BAR & GAMIFICATION (RANK CARD + MISSIONS BUTTON)
  * ---------------------------------------------------------------------------- */
 
 .gm-overlay .gm-header {
@@ -134,18 +204,18 @@
     justify-content: space-between;
     flex-shrink: 0;
     width: 100%;
-    height: 64px;
-    min-height: 58px;
+    height: 68px;
+    min-height: 62px;
     padding-left: 18px;
     padding-right: 18px;
     padding-top: 8px;
     padding-bottom: 8px;
-    background-color: #050505;
+    background-color: rgba(5, 5, 4, 0.88);
     border-top-width: 0;
     border-left-width: 0;
     border-right-width: 0;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(212, 175, 55, 0.32);
+    border-bottom-color: rgba(216, 180, 108, 0.34);
 }
 
 .gm-overlay .gm-header-left {
@@ -159,17 +229,17 @@
 }
 
 .gm-overlay .gm-title-icon {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    min-height: 34px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
     flex-shrink: 0;
     margin-right: 12px;
     padding: 4px;
-    border-radius: 7px;
-    background-color: #121212;
+    border-radius: 8px;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.42);
+    border-color: rgba(216, 180, 108, 0.48);
     -unity-background-scale-mode: scale-to-fit;
 }
 
@@ -179,28 +249,28 @@
     justify-content: center;
     flex-shrink: 1;
     min-width: 0;
-    margin-right: 14px;
+    margin-right: 12px;
 }
 
 .gm-overlay .gm-title,
 .gm-overlay Label.gm-title {
     font-size: 20px;
-    letter-spacing: 2.0px;
+    letter-spacing: 2.2px;
     -unity-font-style: bold;
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    color: #E5C564;
+    color: #F0CF86;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.90);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
 }
 
 .gm-overlay .gm-subtitle,
 .gm-overlay Label.gm-subtitle {
     font-size: 11px;
     letter-spacing: 0.6px;
-    color: #A6A29A;
+    color: #A89F8F;
     margin-top: 2px;
     white-space: nowrap;
     overflow: hidden;
@@ -219,10 +289,10 @@
     padding-top: 2px;
     padding-bottom: 2px;
     border-radius: 999px;
-    background-color: #121212;
+    background-color: #12100E;
     border-width: 1px;
-    border-color: #282828;
-    color: #A6A29A;
+    border-color: #2E271E;
+    color: #A89F8F;
     font-size: 10px;
     letter-spacing: 0.9px;
     -unity-font-style: bold;
@@ -232,16 +302,16 @@
 
 .gm-overlay .gm-status-pill--online,
 .gm-overlay Label.gm-status-pill--online {
-    background-color: #121612;
-    border-color: #52B87A;
-    color: #52B87A;
+    background-color: #131812;
+    border-color: rgba(82, 184, 122, 0.72);
+    color: #6CD093;
 }
 
 .gm-overlay .gm-status-pill--local,
 .gm-overlay Label.gm-status-pill--local {
-    background-color: #18150C;
-    border-color: #A88928;
-    color: #E5B842;
+    background-color: #1B150B;
+    border-color: #B38E43;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-header-right {
@@ -251,26 +321,227 @@
     flex-shrink: 0;
 }
 
+/* Merchant Rank XP card (clickable to open Missions & Rank popover) */
+
+.gm-overlay .gm-rank-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    min-width: 176px;
+    max-width: 224px;
+    height: 44px;
+    padding-left: 8px;
+    padding-right: 10px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    margin-right: 10px;
+    border-radius: 8px;
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.36);
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-rank-card:hover {
+    background-color: #191510;
+    border-color: #F0CF86;
+    translate: 0 -1px;
+}
+
+.gm-overlay .gm-rank-emblem {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-rank-info {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.gm-overlay .gm-rank-top-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 3px;
+}
+
+.gm-overlay .gm-rank-title,
+.gm-overlay Label.gm-rank-title {
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 6px;
+    font-size: 10.5px;
+    letter-spacing: 0.7px;
+    -unity-font-style: bold;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    color: #F0CF86;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gm-overlay .gm-rank-streak-pill,
+.gm-overlay Label.gm-rank-streak-pill {
+    flex-shrink: 0;
+    height: 16px;
+    padding-left: 5px;
+    padding-right: 5px;
+    border-radius: 999px;
+    background-color: #1E140A;
+    border-width: 1px;
+    border-color: rgba(232, 155, 53, 0.56);
+    color: #F5B454;
+    font-size: 9px;
+    letter-spacing: 0.3px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-xp-track {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: #2B241B;
+    overflow: hidden;
+}
+
+.gm-overlay .gm-xp-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #D8B46C;
+    transition-property: width;
+    transition-duration: 0.24s;
+    transition-timing-function: ease-out;
+}
+
+.gm-overlay .gm-xp-label,
+.gm-overlay Label.gm-xp-label {
+    margin-top: 2px;
+    font-size: 9px;
+    letter-spacing: 0.35px;
+    color: #A89F8F;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gm-overlay .gm-mission-btn,
+.gm-overlay Button.gm-mission-btn {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 36px;
+    padding-left: 11px;
+    padding-right: 12px;
+    margin-right: 10px;
+    border-radius: 8px;
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.40);
+    color: #F0CF86;
+    font-size: 10.5px;
+    letter-spacing: 0.9px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-mission-btn:hover,
+.gm-overlay Button.gm-mission-btn:hover {
+    background-color: #1C170F;
+    border-color: #F0CF86;
+    color: #F4EFE4;
+    translate: 0 -1px;
+}
+
+.gm-overlay .gm-mission-btn:active,
+.gm-overlay Button.gm-mission-btn:active {
+    background-color: #0C0B09;
+    border-color: #B38E43;
+    color: #F0CF86;
+    translate: 0 0;
+}
+
+.gm-overlay .gm-mission-btn Label,
+.gm-overlay Button.gm-mission-btn Label,
+.gm-overlay Button.gm-mission-btn .unity-text-element {
+    color: #F0CF86;
+    font-size: 10.5px;
+    letter-spacing: 0.9px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.gm-overlay .gm-mission-btn:hover Label,
+.gm-overlay Button.gm-mission-btn:hover Label,
+.gm-overlay Button.gm-mission-btn:hover .unity-text-element {
+    color: #F4EFE4;
+}
+
+.gm-overlay .gm-mission-btn-badge,
+.gm-overlay Label.gm-mission-btn-badge {
+    position: absolute;
+    right: -5px;
+    top: -5px;
+    min-width: 18px;
+    height: 18px;
+    padding-left: 4px;
+    padding-right: 4px;
+    border-radius: 999px;
+    background-color: #E89B35;
+    border-width: 1px;
+    border-color: #F0CF86;
+    color: #080807;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
 .gm-overlay .gm-balance-chip {
     flex-direction: row;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    height: 34px;
+    height: 36px;
     padding-left: 10px;
     padding-right: 14px;
-    margin-right: 10px;
+    margin-right: 8px;
     border-radius: 999px;
-    background-color: #121212;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.48);
+    border-color: rgba(216, 180, 108, 0.56);
 }
 
 .gm-overlay .gm-balance-icon {
-    width: 18px;
-    height: 18px;
-    min-width: 18px;
-    min-height: 18px;
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
     flex-shrink: 0;
     margin-right: 7px;
     -unity-background-scale-mode: scale-to-fit;
@@ -281,26 +552,26 @@
     font-size: 13px;
     letter-spacing: 0.7px;
     -unity-font-style: bold;
-    color: #E5C564;
+    color: #F0CF86;
     white-space: nowrap;
     -unity-text-align: middle-right;
 }
 
 .gm-overlay .gm-icon-btn,
 .gm-overlay Button.gm-icon-btn {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    min-height: 34px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     margin-right: 8px;
-    border-radius: 7px;
-    background-color: #121212;
+    border-radius: 8px;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #2B241B;
+    color: #F4EFE4;
     font-size: 13px;
     -unity-font-style: bold;
     transition-property: background-color, border-color, color, translate;
@@ -310,35 +581,35 @@
 
 .gm-overlay .gm-icon-btn:hover,
 .gm-overlay Button.gm-icon-btn:hover {
-    background-color: #1E1E1E;
-    border-color: #D4AF37;
-    color: #E5C564;
+    background-color: #191510;
+    border-color: #D8B46C;
+    color: #F0CF86;
     translate: 0 -1px;
 }
 
 .gm-overlay .gm-icon-btn:active,
 .gm-overlay Button.gm-icon-btn:active {
-    background-color: #0D0D0D;
-    border-color: #A88928;
-    color: #E5C564;
+    background-color: #0C0B09;
+    border-color: #B38E43;
+    color: #F0CF86;
     translate: 0 0;
 }
 
 .gm-overlay .gm-close-btn,
 .gm-overlay Button.gm-close-btn {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    min-height: 34px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     margin: 0;
-    border-radius: 7px;
-    background-color: #121212;
+    border-radius: 8px;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #2B241B;
+    color: #F4EFE4;
     font-size: 14px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
@@ -350,23 +621,23 @@
 .gm-overlay .gm-close-btn:hover,
 .gm-overlay Button.gm-close-btn:hover {
     background-color: #1E1110;
-    border-color: #D9584A;
-    color: #D9584A;
+    border-color: #D45555;
+    color: #E87070;
     translate: 0 -1px;
 }
 
 .gm-overlay .gm-close-btn:active,
 .gm-overlay Button.gm-close-btn:active {
-    background-color: #121212;
-    border-color: #D9584A;
-    color: #F0EBE1;
+    background-color: #12100C;
+    border-color: #D45555;
+    color: #F4EFE4;
     translate: 0 0;
 }
 
 .gm-overlay .gm-close-btn Label,
 .gm-overlay Button.gm-close-btn Label,
 .gm-overlay Button.gm-close-btn .unity-text-element {
-    color: #F0EBE1;
+    color: #F4EFE4;
     font-size: 14px;
     -unity-font-style: bold;
     margin: 0;
@@ -376,29 +647,29 @@
 .gm-overlay .gm-close-btn:hover Label,
 .gm-overlay Button.gm-close-btn:hover Label,
 .gm-overlay Button.gm-close-btn:hover .unity-text-element {
-    color: #D9584A;
+    color: #E87070;
 }
 
 /* ----------------------------------------------------------------------------
- * PRIMARY TAB BAR (COMPRAR / VENDER / MEUS ANUNCIOS)
+ * PRIMARY TAB BAR (COMPRAR / VENDER / MEUS ANUNCIOS) & RIGHT KPI TICKER
  * ---------------------------------------------------------------------------- */
 
 .gm-overlay .gm-tab-bar {
     flex-direction: row;
-    align-items: stretch;
+    align-items: center;
     justify-content: flex-start;
     flex-shrink: 0;
     width: 100%;
-    height: 44px;
-    min-height: 42px;
+    height: 48px;
+    min-height: 44px;
     padding-left: 18px;
     padding-right: 18px;
-    background-color: #080808;
+    background-color: rgba(11, 10, 8, 0.86);
     border-top-width: 0;
     border-left-width: 0;
     border-right-width: 0;
     border-bottom-width: 1px;
-    border-bottom-color: #1E1E1E;
+    border-bottom-color: rgba(216, 180, 108, 0.22);
 }
 
 .gm-overlay .gm-tab-btn,
@@ -407,7 +678,7 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    height: 100%;
+    height: 38px;
     padding-left: 18px;
     padding-right: 18px;
     margin-right: 6px;
@@ -417,44 +688,82 @@
     border-right-width: 0;
     border-bottom-width: 2px;
     border-bottom-color: transparent;
-    border-radius: 0;
-    color: #A6A29A;
+    border-radius: 6px;
+    color: #A89F8F;
     font-size: 12px;
-    letter-spacing: 1.2px;
+    letter-spacing: 1.25px;
     -unity-font-style: bold;
     white-space: nowrap;
-    transition-property: background-color, border-color, color;
-    transition-duration: 0.14s, 0.14s, 0.14s;
-    transition-timing-function: ease-out, ease-out, ease-out;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
 }
 
 .gm-overlay .gm-tab-btn:hover,
 .gm-overlay Button.gm-tab-btn:hover {
-    background-color: #121212;
-    border-bottom-color: rgba(168, 137, 40, 0.65);
-    color: #F0EBE1;
+    background-color: #16130E;
+    border-bottom-color: rgba(216, 180, 108, 0.62);
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-tab-btn--active,
 .gm-overlay Button.gm-tab-btn--active {
-    background-color: #18150C;
-    border-bottom-color: #D4AF37;
-    color: #E5C564;
+    background-color: #191510;
+    border-bottom-color: #D8B46C;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-tab-btn--active:hover,
 .gm-overlay Button.gm-tab-btn--active:hover {
-    background-color: #1F1B0F;
-    border-bottom-color: #E5C564;
-    color: #E5C564;
+    background-color: #221D15;
+    border-bottom-color: #F0CF86;
+    color: #F0CF86;
+}
+
+.gm-overlay .gm-tab-btn--plate,
+.gm-overlay Button.gm-tab-btn--plate {
+    height: 40px;
+    padding-left: 22px;
+    padding-right: 22px;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_tab_active_9s");
+    -unity-slice-left: 72;
+    -unity-slice-right: 72;
+    -unity-slice-top: 44;
+    -unity-slice-bottom: 44;
+    -unity-slice-scale: 0.28;
+    border-top-width: 0;
+    border-left-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 0;
+    border-bottom-color: transparent;
+    border-radius: 0;
+    color: #F0CF86;
+}
+
+.gm-overlay .gm-tab-btn--plate:hover,
+.gm-overlay Button.gm-tab-btn--plate:hover {
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_tab_active_9s");
+    border-bottom-color: transparent;
+    color: #FFF0C8;
+    translate: 0 -1px;
+}
+
+.gm-overlay .gm-tab-btn--plate:active,
+.gm-overlay Button.gm-tab-btn--plate:active {
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_tab_active_9s");
+    color: #F0CF86;
+    translate: 0 0;
 }
 
 .gm-overlay .gm-tab-btn Label,
 .gm-overlay Button.gm-tab-btn Label,
 .gm-overlay Button.gm-tab-btn .unity-text-element {
-    color: #A6A29A;
+    color: #A89F8F;
     font-size: 12px;
-    letter-spacing: 1.2px;
+    letter-spacing: 1.25px;
     -unity-font-style: bold;
     margin: 0;
     padding: 0;
@@ -463,13 +772,22 @@
 .gm-overlay .gm-tab-btn:hover Label,
 .gm-overlay Button.gm-tab-btn:hover Label,
 .gm-overlay Button.gm-tab-btn:hover .unity-text-element {
-    color: #F0EBE1;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-tab-btn--active Label,
 .gm-overlay Button.gm-tab-btn--active Label,
-.gm-overlay Button.gm-tab-btn--active .unity-text-element {
-    color: #E5C564;
+.gm-overlay Button.gm-tab-btn--active .unity-text-element,
+.gm-overlay .gm-tab-btn--plate Label,
+.gm-overlay Button.gm-tab-btn--plate Label,
+.gm-overlay Button.gm-tab-btn--plate .unity-text-element {
+    color: #F0CF86;
+}
+
+.gm-overlay .gm-tab-btn--plate:hover Label,
+.gm-overlay Button.gm-tab-btn--plate:hover Label,
+.gm-overlay Button.gm-tab-btn--plate:hover .unity-text-element {
+    color: #FFF0C8;
 }
 
 .gm-overlay .gm-tab-badge,
@@ -480,14 +798,95 @@
     padding-left: 5px;
     padding-right: 5px;
     border-radius: 999px;
-    background-color: #D4AF37;
+    background-color: #D8B46C;
     border-width: 0;
-    color: #080808;
+    color: #080807;
     font-size: 10px;
     letter-spacing: 0.2px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     white-space: nowrap;
+}
+
+.gm-overlay .gm-tab-right-kpi {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+.gm-overlay .gm-kpi-pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 28px;
+    padding-left: 10px;
+    padding-right: 11px;
+    margin-left: 8px;
+    border-radius: 999px;
+    background-color: #12100E;
+    border-width: 1px;
+    border-color: #2B241B;
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.13s, 0.13s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-kpi-pill:hover {
+    background-color: #191510;
+    border-color: #D8B46C;
+    translate: 0 -1px;
+}
+
+.gm-overlay .gm-kpi-pill--hot {
+    background-color: #1E140A;
+    border-color: rgba(232, 155, 53, 0.62);
+}
+
+.gm-overlay .gm-kpi-pill--hot:hover {
+    background-color: #2A1B0C;
+    border-color: #F5B454;
+}
+
+.gm-overlay .gm-kpi-pill--claim {
+    background-color: #131812;
+    border-color: rgba(82, 184, 122, 0.62);
+}
+
+.gm-overlay .gm-kpi-pill--claim:hover {
+    background-color: #192418;
+    border-color: #52B87A;
+}
+
+.gm-overlay .gm-kpi-pill-icon {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    min-height: 14px;
+    flex-shrink: 0;
+    margin-right: 6px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-kpi-pill-text,
+.gm-overlay Label.gm-kpi-pill-text {
+    font-size: 10.5px;
+    letter-spacing: 0.5px;
+    -unity-font-style: bold;
+    color: #CFC5B2;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-kpi-pill--hot .gm-kpi-pill-text,
+.gm-overlay .gm-kpi-pill--hot Label.gm-kpi-pill-text {
+    color: #F5B454;
+}
+
+.gm-overlay .gm-kpi-pill--claim .gm-kpi-pill-text,
+.gm-overlay .gm-kpi-pill--claim Label.gm-kpi-pill-text {
+    color: #6CD093;
 }
 
 /* ----------------------------------------------------------------------------
@@ -503,7 +902,7 @@
     min-width: 0;
     min-height: 0;
     width: 100%;
-    background-color: #080808;
+    background-color: rgba(8, 7, 5, 0.52);
     overflow: hidden;
 }
 
@@ -512,20 +911,98 @@
     align-items: stretch;
     justify-content: flex-start;
     flex-shrink: 0;
-    width: 176px;
-    min-width: 148px;
-    max-width: 196px;
-    padding-left: 8px;
-    padding-right: 8px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    background-color: #0D0D0D;
+    width: 192px;
+    min-width: 162px;
+    max-width: 212px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    background-color: rgba(12, 11, 9, 0.88);
     border-top-width: 0;
     border-bottom-width: 0;
     border-left-width: 0;
     border-right-width: 1px;
-    border-right-color: #1E1E1E;
+    border-right-color: rgba(216, 180, 108, 0.18);
     overflow: hidden;
+}
+
+.gm-overlay .gm-cat-rail-title,
+.gm-overlay Label.gm-cat-rail-title {
+    margin-left: 6px;
+    margin-right: 6px;
+    margin-bottom: 8px;
+    padding-bottom: 5px;
+    border-bottom-width: 1px;
+    border-bottom-color: #241F17;
+    font-size: 9.5px;
+    letter-spacing: 1.5px;
+    -unity-font-style: bold;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    color: #B38E43;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-hot-toggle-btn,
+.gm-overlay Button.gm-hot-toggle-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    height: 34px;
+    min-height: 32px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-bottom: 8px;
+    border-radius: 7px;
+    background-color: #15110B;
+    border-width: 1px;
+    border-color: rgba(232, 155, 53, 0.34);
+    color: #CFC5B2;
+    font-size: 11px;
+    letter-spacing: 0.65px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.13s, 0.13s, 0.13s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-hot-toggle-btn:hover,
+.gm-overlay Button.gm-hot-toggle-btn:hover {
+    background-color: #21160B;
+    border-color: #E89B35;
+    color: #F5B454;
+}
+
+.gm-overlay .gm-hot-toggle-btn--active,
+.gm-overlay Button.gm-hot-toggle-btn--active {
+    background-color: #291A0B;
+    border-color: #F5B454;
+    color: #F5B454;
+}
+
+.gm-overlay .gm-hot-toggle-btn Label,
+.gm-overlay Button.gm-hot-toggle-btn Label,
+.gm-overlay Button.gm-hot-toggle-btn .unity-text-element {
+    color: #CFC5B2;
+    font-size: 11px;
+    letter-spacing: 0.65px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.gm-overlay .gm-hot-toggle-btn:hover Label,
+.gm-overlay Button.gm-hot-toggle-btn:hover Label,
+.gm-overlay Button.gm-hot-toggle-btn:hover .unity-text-element,
+.gm-overlay .gm-hot-toggle-btn--active Label,
+.gm-overlay Button.gm-hot-toggle-btn--active Label,
+.gm-overlay Button.gm-hot-toggle-btn--active .unity-text-element {
+    color: #F5B454;
 }
 
 .gm-overlay .gm-cat-btn,
@@ -538,7 +1015,7 @@
     height: 36px;
     min-height: 34px;
     padding-left: 10px;
-    padding-right: 10px;
+    padding-right: 8px;
     margin-bottom: 4px;
     border-radius: 6px;
     background-color: transparent;
@@ -550,7 +1027,7 @@
     border-right-color: transparent;
     border-bottom-color: transparent;
     border-left-color: transparent;
-    color: #A6A29A;
+    color: #A89F8F;
     font-size: 11.5px;
     letter-spacing: 0.4px;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
@@ -565,30 +1042,30 @@
 
 .gm-overlay .gm-cat-btn:hover,
 .gm-overlay Button.gm-cat-btn:hover {
-    background-color: #171717;
-    border-top-color: #282828;
-    border-right-color: #282828;
-    border-bottom-color: #282828;
-    border-left-color: rgba(168, 137, 40, 0.65);
-    color: #F0EBE1;
+    background-color: #181511;
+    border-top-color: #2B241B;
+    border-right-color: #2B241B;
+    border-bottom-color: #2B241B;
+    border-left-color: rgba(216, 180, 108, 0.62);
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-cat-btn--active,
 .gm-overlay Button.gm-cat-btn--active {
-    background-color: #18150C;
-    border-top-color: rgba(212, 175, 55, 0.34);
-    border-right-color: rgba(212, 175, 55, 0.24);
-    border-bottom-color: rgba(212, 175, 55, 0.34);
-    border-left-color: #D4AF37;
-    color: #E5C564;
+    background-color: #1A150E;
+    border-top-color: rgba(216, 180, 108, 0.36);
+    border-right-color: rgba(216, 180, 108, 0.24);
+    border-bottom-color: rgba(216, 180, 108, 0.36);
+    border-left-color: #D8B46C;
+    color: #F0CF86;
     -unity-font-style: bold;
 }
 
 .gm-overlay .gm-cat-btn--active:hover,
 .gm-overlay Button.gm-cat-btn--active:hover {
-    background-color: #1F1B0F;
-    border-left-color: #E5C564;
-    color: #F0EBE1;
+    background-color: #221B11;
+    border-left-color: #F0CF86;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-cat-icon {
@@ -599,7 +1076,7 @@
     flex-shrink: 0;
     margin-right: 9px;
     -unity-background-scale-mode: scale-to-fit;
-    opacity: 0.88;
+    opacity: 0.90;
 }
 
 .gm-overlay .gm-cat-label,
@@ -609,7 +1086,7 @@
     min-width: 0;
     font-size: 11.5px;
     letter-spacing: 0.3px;
-    color: #A6A29A;
+    color: #A89F8F;
     -unity-text-align: middle-left;
     white-space: nowrap;
     overflow: hidden;
@@ -618,17 +1095,43 @@
 
 .gm-overlay .gm-cat-btn:hover .gm-cat-label,
 .gm-overlay .gm-cat-btn:hover Label.gm-cat-label {
-    color: #F0EBE1;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-cat-btn--active .gm-cat-label,
 .gm-overlay .gm-cat-btn--active Label.gm-cat-label {
-    color: #E5C564;
+    color: #F0CF86;
     -unity-font-style: bold;
 }
 
+.gm-overlay .gm-cat-count,
+.gm-overlay Label.gm-cat-count {
+    flex-shrink: 0;
+    min-width: 22px;
+    height: 18px;
+    margin-left: 6px;
+    padding-left: 5px;
+    padding-right: 5px;
+    border-radius: 999px;
+    background-color: #0B0A08;
+    border-width: 1px;
+    border-color: #2B241B;
+    color: #827A6C;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-cat-btn--active .gm-cat-count,
+.gm-overlay .gm-cat-btn--active Label.gm-cat-count {
+    background-color: #281F12;
+    border-color: rgba(216, 180, 108, 0.46);
+    color: #F0CF86;
+}
+
 /* ----------------------------------------------------------------------------
- * MAIN BROWSE COLUMN (COMPRAR)
+ * MAIN BROWSE COLUMN (COMPRAR) & FEATURED SPOTLIGHT BANNER
  * ---------------------------------------------------------------------------- */
 
 .gm-overlay .gm-main-col {
@@ -640,11 +1143,223 @@
     min-width: 0;
     min-height: 0;
     padding-left: 14px;
-    padding-right: 14px;
+    padding-right: 16px;
     padding-top: 12px;
     padding-bottom: 12px;
-    background-color: #080808;
+    background-color: rgba(8, 7, 5, 0.56);
     overflow: hidden;
+}
+
+.gm-overlay .gm-featured-card {
+    position: relative;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    min-height: 112px;
+    max-height: 132px;
+    margin-bottom: 10px;
+    border-radius: 9px;
+    background-color: #0C0B09;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.46);
+    overflow: hidden;
+}
+
+.gm-overlay .gm-featured-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/bg_market_featured_banner");
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.90;
+}
+
+.gm-overlay .gm-featured-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(10, 8, 5, 0.56);
+}
+
+.gm-overlay .gm-featured-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_card_9s");
+    -unity-slice-left: 116;
+    -unity-slice-right: 116;
+    -unity-slice-top: 116;
+    -unity-slice-bottom: 116;
+    -unity-slice-scale: 0.16;
+}
+
+.gm-overlay .gm-featured-content {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-grow: 1;
+    flex-shrink: 1;
+    width: 100%;
+    min-width: 0;
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    background-color: transparent;
+}
+
+.gm-overlay .gm-featured-visual {
+    position: relative;
+    width: 82px;
+    height: 82px;
+    min-width: 72px;
+    min-height: 72px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    margin-right: 16px;
+    border-radius: 10px;
+    background-color: rgba(8, 7, 5, 0.62);
+    border-width: 1px;
+    border-color: rgba(240, 207, 134, 0.42);
+    overflow: hidden;
+}
+
+.gm-overlay .gm-featured-halo {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/halo_market_showcase_pedestal");
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.88;
+}
+
+.gm-overlay .gm-featured-icon {
+    position: relative;
+    width: 58px;
+    height: 58px;
+    min-width: 48px;
+    min-height: 48px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-featured-info {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 16px;
+}
+
+.gm-overlay .gm-featured-eyebrow-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    margin-bottom: 4px;
+}
+
+.gm-overlay .gm-featured-eyebrow-icon {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    min-height: 14px;
+    flex-shrink: 0;
+    margin-right: 6px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-featured-eyebrow,
+.gm-overlay Label.gm-featured-eyebrow {
+    font-size: 9.5px;
+    letter-spacing: 1.4px;
+    -unity-font-style: bold;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    color: #F5B454;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-featured-title,
+.gm-overlay Label.gm-featured-title {
+    font-size: 17px;
+    letter-spacing: 0.7px;
+    -unity-font-style: bold;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    color: #F4EFE4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+}
+
+.gm-overlay .gm-featured-meta {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    margin-top: 4px;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+.gm-overlay .gm-featured-avg,
+.gm-overlay Label.gm-featured-avg {
+    margin-left: 8px;
+    font-size: 11px;
+    color: #CFC5B2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gm-overlay .gm-featured-actions {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.gm-overlay .gm-featured-price-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+}
+
+.gm-overlay .gm-featured-price,
+.gm-overlay Label.gm-featured-price {
+    font-size: 18px;
+    letter-spacing: 0.6px;
+    -unity-font-style: bold;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    color: #F0CF86;
+    white-space: nowrap;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+}
+
+.gm-overlay .gm-featured-btn-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
 }
 
 .gm-overlay .gm-toolbar {
@@ -666,26 +1381,26 @@
     flex-shrink: 1;
     min-width: 180px;
     height: 36px;
-    padding-left: 10px;
-    padding-right: 10px;
+    padding-left: 11px;
+    padding-right: 11px;
     margin-right: 10px;
     border-radius: 7px;
-    background-color: #121212;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #282828;
+    border-color: #2B241B;
     transition-property: border-color, background-color;
     transition-duration: 0.14s, 0.14s;
     transition-timing-function: ease-out, ease-out;
 }
 
 .gm-overlay .gm-search-wrap:hover {
-    background-color: #171717;
-    border-color: rgba(168, 137, 40, 0.55);
+    background-color: #181511;
+    border-color: rgba(216, 180, 108, 0.56);
 }
 
 .gm-overlay .gm-search-wrap:focus {
-    background-color: #171717;
-    border-color: #D4AF37;
+    background-color: #181511;
+    border-color: #F0CF86;
 }
 
 .gm-overlay .gm-search-icon {
@@ -696,7 +1411,7 @@
     flex-shrink: 0;
     margin-right: 8px;
     -unity-background-scale-mode: scale-to-fit;
-    opacity: 0.85;
+    opacity: 0.88;
 }
 
 .gm-overlay .gm-search-input {
@@ -708,10 +1423,10 @@
     padding: 0;
     background-color: transparent;
     border-width: 0;
-    color: #F0EBE1;
+    color: #F4EFE4;
     font-size: 12.5px;
-    --unity-cursor-color: #E5C564;
-    --unity-selection-color: rgba(212, 175, 55, 0.30);
+    --unity-cursor-color: #F0CF86;
+    --unity-selection-color: rgba(216, 180, 108, 0.30);
 }
 
 .gm-overlay .gm-search-input > .unity-base-text-field__input,
@@ -724,7 +1439,7 @@
     padding-right: 2px;
     padding-top: 2px;
     padding-bottom: 2px;
-    color: #F0EBE1;
+    color: #F4EFE4;
     font-size: 12.5px;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
@@ -732,17 +1447,20 @@
 
 .gm-overlay .gm-sort-btn,
 .gm-overlay Button.gm-sort-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
     height: 34px;
     min-height: 32px;
     padding-left: 12px;
     padding-right: 12px;
     margin-left: 6px;
-    border-radius: 6px;
-    background-color: #121212;
+    border-radius: 7px;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #282828;
-    color: #A6A29A;
+    border-color: #2B241B;
+    color: #A89F8F;
     font-size: 10.5px;
     letter-spacing: 0.8px;
     -unity-font-style: bold;
@@ -754,22 +1472,22 @@
 
 .gm-overlay .gm-sort-btn:hover,
 .gm-overlay Button.gm-sort-btn:hover {
-    background-color: #171717;
-    border-color: rgba(168, 137, 40, 0.65);
-    color: #F0EBE1;
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.62);
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-sort-btn--active,
 .gm-overlay Button.gm-sort-btn--active {
-    background-color: #18150C;
-    border-color: #D4AF37;
-    color: #E5C564;
+    background-color: #1B150D;
+    border-color: #D8B46C;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-sort-btn Label,
 .gm-overlay Button.gm-sort-btn Label,
 .gm-overlay Button.gm-sort-btn .unity-text-element {
-    color: #A6A29A;
+    color: #A89F8F;
     font-size: 10.5px;
     letter-spacing: 0.8px;
     -unity-font-style: bold;
@@ -780,16 +1498,16 @@
 .gm-overlay .gm-sort-btn:hover Label,
 .gm-overlay Button.gm-sort-btn:hover Label,
 .gm-overlay Button.gm-sort-btn:hover .unity-text-element {
-    color: #F0EBE1;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-sort-btn--active Label,
 .gm-overlay Button.gm-sort-btn--active Label,
 .gm-overlay Button.gm-sort-btn--active .unity-text-element {
-    color: #E5C564;
+    color: #F0CF86;
 }
 
-/* Listing scroll container & rows */
+/* Listing scroll container, rows, rarity stripe & deal badges */
 
 .gm-overlay .gm-list-scroll {
     flex-grow: 1;
@@ -801,59 +1519,81 @@
 }
 
 .gm-overlay .gm-listing-row {
+    position: relative;
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
     flex-shrink: 0;
     width: 100%;
-    min-height: 62px;
-    padding-left: 10px;
+    min-height: 64px;
+    padding-left: 14px;
     padding-right: 12px;
     padding-top: 8px;
     padding-bottom: 8px;
     margin-bottom: 6px;
-    border-radius: 7px;
-    background-color: #121212;
+    border-radius: 8px;
+    background-color: rgba(18, 16, 12, 0.92);
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
+    overflow: hidden;
     transition-property: background-color, border-color, translate;
     transition-duration: 0.13s, 0.13s, 0.12s;
     transition-timing-function: ease-out, ease-out, ease-out;
 }
 
 .gm-overlay .gm-listing-row:hover {
-    background-color: #171717;
-    border-color: rgba(212, 175, 55, 0.45);
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.50);
     translate: 0 -1px;
 }
 
+.gm-overlay .gm-listing-row--hot {
+    background-color: #17120B;
+    border-color: rgba(232, 155, 53, 0.48);
+}
+
+.gm-overlay .gm-listing-row--hot:hover {
+    background-color: #1F180E;
+    border-color: #E89B35;
+}
+
+.gm-overlay .gm-rarity-stripe {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    border-radius: 2px;
+    background-color: #8A8478;
+}
+
 .gm-overlay .gm-listing-icon-wrap {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    min-height: 44px;
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    min-height: 46px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     margin-right: 12px;
     padding: 3px;
-    border-radius: 6px;
-    background-color: #050505;
+    border-radius: 7px;
+    background-color: #080807;
     border-width: 1px;
-    border-color: #282828;
+    border-color: #2B241B;
     overflow: hidden;
 }
 
 .gm-overlay .gm-listing-icon-wrap--normal {
-    border-color: #8A8A8A;
+    border-color: #8A8478;
 }
 
 .gm-overlay .gm-listing-icon-wrap--silver {
-    border-color: #C8C8C8;
+    border-color: #C8C4BC;
 }
 
 .gm-overlay .gm-listing-icon-wrap--gold {
-    border-color: #E5B842;
+    border-color: #E8B84A;
 }
 
 .gm-overlay .gm-listing-icon-wrap--cosmic {
@@ -881,7 +1621,7 @@
     font-size: 13.5px;
     letter-spacing: 0.3px;
     -unity-font-style: bold;
-    color: #F0EBE1;
+    color: #F4EFE4;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -889,19 +1629,19 @@
 }
 
 .gm-overlay Label.gm-listing-name--normal {
-    color: #F0EBE1;
+    color: #F4EFE4;
 }
 
 .gm-overlay Label.gm-listing-name--silver {
-    color: #C8C8C8;
+    color: #CFC5B2;
 }
 
 .gm-overlay Label.gm-listing-name--gold {
-    color: #E5B842;
+    color: #F0CF86;
 }
 
 .gm-overlay Label.gm-listing-name--cosmic {
-    color: #B878E0;
+    color: #C98CF0;
 }
 
 .gm-overlay .gm-listing-meta {
@@ -911,7 +1651,7 @@
     flex-wrap: nowrap;
     margin-top: 3px;
     font-size: 11px;
-    color: #A6A29A;
+    color: #A89F8F;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -924,12 +1664,12 @@
     height: 18px;
     padding-left: 7px;
     padding-right: 7px;
-    margin-right: 8px;
+    margin-right: 7px;
     border-radius: 999px;
-    background-color: #0D0D0D;
+    background-color: #0C0B09;
     border-width: 1px;
-    border-color: #8A8A8A;
-    color: #8A8A8A;
+    border-color: #8A8478;
+    color: #A89F8F;
     font-size: 9.5px;
     letter-spacing: 0.7px;
     -unity-font-style: bold;
@@ -938,25 +1678,79 @@
 }
 
 .gm-overlay Label.gm-quality-chip--normal {
-    border-color: #8A8A8A;
-    color: #8A8A8A;
+    border-color: #8A8478;
+    color: #A89F8F;
 }
 
 .gm-overlay Label.gm-quality-chip--silver {
-    border-color: #C8C8C8;
-    color: #C8C8C8;
+    border-color: #C8C4BC;
+    color: #CFC5B2;
 }
 
 .gm-overlay Label.gm-quality-chip--gold {
-    background-color: #18150C;
-    border-color: #E5B842;
-    color: #E5B842;
+    background-color: #1B150B;
+    border-color: #E8B84A;
+    color: #F0CF86;
 }
 
 .gm-overlay Label.gm-quality-chip--cosmic {
-    background-color: #161216;
+    background-color: #171216;
     border-color: #B878E0;
-    color: #B878E0;
+    color: #C98CF0;
+}
+
+.gm-overlay .gm-deal-badge {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 18px;
+    padding-left: 6px;
+    padding-right: 7px;
+    margin-right: 6px;
+    border-radius: 999px;
+    background-color: #12100E;
+    border-width: 1px;
+    border-color: #382F22;
+    color: #A89F8F;
+    font-size: 9px;
+    letter-spacing: 0.55px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-deal-badge--hot {
+    background-color: #24160A;
+    border-color: #E89B35;
+    color: #F5B454;
+}
+
+.gm-overlay .gm-deal-badge--good {
+    background-color: #131812;
+    border-color: #52B87A;
+    color: #6CD093;
+}
+
+.gm-overlay .gm-deal-badge--fair {
+    background-color: #19150E;
+    border-color: rgba(216, 180, 108, 0.45);
+    color: #D8B46C;
+}
+
+.gm-overlay .gm-deal-badge--above {
+    background-color: #1E1110;
+    border-color: rgba(212, 85, 85, 0.62);
+    color: #E87070;
+}
+
+.gm-overlay .gm-deal-badge-icon {
+    width: 11px;
+    height: 11px;
+    min-width: 11px;
+    min-height: 11px;
+    flex-shrink: 0;
+    margin-right: 4px;
+    -unity-background-scale-mode: scale-to-fit;
 }
 
 .gm-overlay .gm-listing-qty,
@@ -968,11 +1762,11 @@
     padding-right: 8px;
     padding-top: 3px;
     padding-bottom: 3px;
-    border-radius: 5px;
-    background-color: #0D0D0D;
+    border-radius: 6px;
+    background-color: #0C0B09;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #2B241B;
+    color: #F4EFE4;
     font-size: 12px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
@@ -984,16 +1778,62 @@
     align-items: flex-end;
     justify-content: center;
     flex-shrink: 0;
-    min-width: 132px;
+    min-width: 136px;
     margin-right: 12px;
+}
+
+.gm-overlay .gm-price-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.gm-overlay .gm-price-coin-icon {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    min-height: 14px;
+    flex-shrink: 0;
+    margin-right: 5px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-btn-icon {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    min-height: 14px;
+    flex-shrink: 0;
+    margin-right: 6px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-slot-btn-icon {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    min-height: 14px;
+    flex-shrink: 0;
+    margin-right: 5px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-chip-icon {
+    width: 12px;
+    height: 12px;
+    min-width: 12px;
+    min-height: 12px;
+    flex-shrink: 0;
+    margin-right: 4px;
+    -unity-background-scale-mode: scale-to-fit;
 }
 
 .gm-overlay .gm-listing-unit,
 .gm-overlay Label.gm-listing-unit {
-    font-size: 13px;
+    font-size: 13.5px;
     letter-spacing: 0.4px;
     -unity-font-style: bold;
-    color: #E5C564;
+    color: #F0CF86;
     -unity-text-align: middle-right;
     white-space: nowrap;
 }
@@ -1001,7 +1841,7 @@
 .gm-overlay .gm-listing-total,
 .gm-overlay Label.gm-listing-total {
     font-size: 10.5px;
-    color: #A6A29A;
+    color: #A89F8F;
     margin-top: 2px;
     -unity-text-align: middle-right;
     white-space: nowrap;
@@ -1009,18 +1849,21 @@
 
 .gm-overlay .gm-buy-btn,
 .gm-overlay Button.gm-buy-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
-    min-width: 96px;
-    height: 34px;
+    min-width: 98px;
+    height: 35px;
     padding-left: 14px;
     padding-right: 14px;
-    border-radius: 6px;
-    background-color: #D4AF37;
+    border-radius: 7px;
+    background-color: #D8B46C;
     border-width: 1px;
-    border-color: #E5C564;
-    color: #080808;
+    border-color: #F0CF86;
+    color: #080807;
     font-size: 11px;
-    letter-spacing: 1.0px;
+    letter-spacing: 1.05px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     white-space: nowrap;
@@ -1031,16 +1874,16 @@
 
 .gm-overlay .gm-buy-btn:hover,
 .gm-overlay Button.gm-buy-btn:hover {
-    background-color: #E5C564;
-    border-color: #F0EBE1;
+    background-color: #F0CF86;
+    border-color: #FFF4D4;
     color: #050505;
     translate: 0 -1px;
 }
 
 .gm-overlay .gm-buy-btn:active,
 .gm-overlay Button.gm-buy-btn:active {
-    background-color: #A88928;
-    border-color: #D4AF37;
+    background-color: #B38E43;
+    border-color: #D8B46C;
     color: #050505;
     scale: 0.98 0.98;
     translate: 0 0;
@@ -1048,18 +1891,18 @@
 
 .gm-overlay .gm-buy-btn:disabled,
 .gm-overlay Button.gm-buy-btn:disabled {
-    background-color: #171717;
-    border-color: #282828;
-    color: #8A8A8A;
+    background-color: #181511;
+    border-color: #2B241B;
+    color: #827A6C;
     opacity: 0.72;
 }
 
 .gm-overlay .gm-buy-btn Label,
 .gm-overlay Button.gm-buy-btn Label,
 .gm-overlay Button.gm-buy-btn .unity-text-element {
-    color: #080808;
+    color: #080807;
     font-size: 11px;
-    letter-spacing: 1.0px;
+    letter-spacing: 1.05px;
     -unity-font-style: bold;
     margin: 0;
     padding: 0;
@@ -1068,33 +1911,100 @@
 .gm-overlay .gm-buy-btn:disabled Label,
 .gm-overlay Button.gm-buy-btn:disabled Label,
 .gm-overlay Button.gm-buy-btn:disabled .unity-text-element {
-    color: #8A8A8A;
+    color: #827A6C;
 }
+
+/* Empty State AAA */
 
 .gm-overlay .gm-empty-box {
     flex-direction: column;
     align-items: center;
     justify-content: center;
     flex-grow: 1;
-    min-height: 160px;
-    padding-left: 24px;
-    padding-right: 24px;
-    padding-top: 32px;
-    padding-bottom: 32px;
+    min-height: 180px;
+    padding-left: 26px;
+    padding-right: 26px;
+    padding-top: 28px;
+    padding-bottom: 28px;
     margin-top: 8px;
-    border-radius: 8px;
-    background-color: #0D0D0D;
+    border-radius: 9px;
+    background-color: rgba(12, 11, 9, 0.86);
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
+}
+
+.gm-overlay .gm-empty-art {
+    width: 116px;
+    height: 116px;
+    min-width: 88px;
+    min-height: 88px;
+    margin-bottom: 12px;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/illus_market_empty_vault");
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.92;
 }
 
 .gm-overlay .gm-empty-text,
 .gm-overlay Label.gm-empty-text {
-    font-size: 13px;
-    letter-spacing: 0.4px;
-    color: #A6A29A;
+    font-size: 14px;
+    letter-spacing: 0.5px;
+    -unity-font-style: bold;
+    color: #CFC5B2;
     -unity-text-align: middle-center;
     white-space: normal;
+}
+
+.gm-overlay .gm-empty-hint,
+.gm-overlay Label.gm-empty-hint {
+    margin-top: 6px;
+    max-width: 420px;
+    font-size: 11.5px;
+    letter-spacing: 0.25px;
+    color: #827A6C;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.gm-overlay .gm-empty-cta,
+.gm-overlay Button.gm-empty-cta {
+    margin-top: 14px;
+    height: 34px;
+    min-height: 32px;
+    padding-left: 18px;
+    padding-right: 18px;
+    border-radius: 7px;
+    background-color: #D8B46C;
+    border-width: 1px;
+    border-color: #F0CF86;
+    color: #080807;
+    font-size: 11px;
+    letter-spacing: 1.0px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.13s, 0.13s, 0.13s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-empty-cta:hover,
+.gm-overlay Button.gm-empty-cta:hover {
+    background-color: #F0CF86;
+    border-color: #FFF4D4;
+    color: #050505;
+    translate: 0 -1px;
+}
+
+.gm-overlay .gm-empty-cta Label,
+.gm-overlay Button.gm-empty-cta Label,
+.gm-overlay Button.gm-empty-cta .unity-text-element {
+    color: #080807;
+    font-size: 11px;
+    letter-spacing: 1.0px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
 }
 
 /* ----------------------------------------------------------------------------
@@ -1112,24 +2022,40 @@
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background-color: rgba(5, 5, 5, 0.80);
+    background-color: rgba(5, 5, 4, 0.82);
 }
 
 .gm-overlay .gm-quickbuy-card {
+    position: relative;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    width: 448px;
+    width: 462px;
     max-width: 92%;
-    padding-left: 20px;
-    padding-right: 20px;
-    padding-top: 18px;
-    padding-bottom: 18px;
+    padding-left: 22px;
+    padding-right: 22px;
+    padding-top: 20px;
+    padding-bottom: 20px;
     border-radius: 10px;
-    background-color: #0D0D0D;
+    background-color: #0C0B09;
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.56);
+    border-color: rgba(216, 180, 108, 0.56);
     overflow: hidden;
+}
+
+.gm-overlay .gm-quickbuy-frame-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_card_9s");
+    -unity-slice-left: 116;
+    -unity-slice-right: 116;
+    -unity-slice-top: 116;
+    -unity-slice-bottom: 116;
+    -unity-slice-scale: 0.16;
 }
 
 .gm-overlay .gm-quickbuy-head {
@@ -1140,17 +2066,17 @@
     padding-bottom: 12px;
     margin-bottom: 12px;
     border-bottom-width: 1px;
-    border-bottom-color: #1E1E1E;
+    border-bottom-color: #241F17;
 }
 
 .gm-overlay .gm-quickbuy-title,
 .gm-overlay Label.gm-quickbuy-title {
     font-size: 16px;
-    letter-spacing: 1.4px;
+    letter-spacing: 1.45px;
     -unity-font-style: bold;
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    color: #E5C564;
+    color: #F0CF86;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1180,10 +2106,10 @@
     margin-left: 4px;
     margin-right: 4px;
     border-radius: 6px;
-    background-color: #171717;
+    background-color: #181511;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #2B241B;
+    color: #F4EFE4;
     font-size: 12px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
@@ -1194,9 +2120,9 @@
 
 .gm-overlay .gm-qty-btn:hover,
 .gm-overlay Button.gm-qty-btn:hover {
-    background-color: #1E1E1E;
-    border-color: #D4AF37;
-    color: #E5C564;
+    background-color: #221D15;
+    border-color: #D8B46C;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-qty-input {
@@ -1207,15 +2133,15 @@
     border-radius: 6px;
     background-color: #050505;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #2B241B;
+    color: #F4EFE4;
     font-size: 13px;
-    --unity-cursor-color: #E5C564;
-    --unity-selection-color: rgba(212, 175, 55, 0.30);
+    --unity-cursor-color: #F0CF86;
+    --unity-selection-color: rgba(216, 180, 108, 0.30);
 }
 
 .gm-overlay .gm-qty-input:focus {
-    border-color: #D4AF37;
+    border-color: #D8B46C;
 }
 
 .gm-overlay .gm-qty-input > .unity-base-text-field__input,
@@ -1228,7 +2154,7 @@
     padding-right: 6px;
     padding-top: 2px;
     padding-bottom: 2px;
-    color: #F0EBE1;
+    color: #F4EFE4;
     font-size: 13px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
@@ -1245,9 +2171,9 @@
     margin-top: 4px;
     margin-bottom: 14px;
     border-radius: 7px;
-    background-color: #080808;
+    background-color: #080807;
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
 }
 
 .gm-overlay .gm-receipt-line {
@@ -1257,7 +2183,7 @@
     width: 100%;
     margin-bottom: 5px;
     font-size: 12px;
-    color: #A6A29A;
+    color: #A89F8F;
 }
 
 .gm-overlay .gm-receipt-total {
@@ -1268,23 +2194,26 @@
     margin-top: 6px;
     padding-top: 8px;
     border-top-width: 1px;
-    border-top-color: #282828;
+    border-top-color: #2B241B;
     font-size: 14px;
     -unity-font-style: bold;
-    color: #E5C564;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-btn-primary,
 .gm-overlay Button.gm-btn-primary {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     height: 38px;
     min-height: 36px;
     padding-left: 18px;
     padding-right: 18px;
     border-radius: 7px;
-    background-color: #D4AF37;
+    background-color: #D8B46C;
     border-width: 1px;
-    border-color: #E5C564;
-    color: #080808;
+    border-color: #F0CF86;
+    color: #080807;
     font-size: 12px;
     letter-spacing: 1.2px;
     -unity-font-style: bold;
@@ -1297,16 +2226,16 @@
 
 .gm-overlay .gm-btn-primary:hover,
 .gm-overlay Button.gm-btn-primary:hover {
-    background-color: #E5C564;
-    border-color: #F0EBE1;
+    background-color: #F0CF86;
+    border-color: #FFF4D4;
     color: #050505;
     translate: 0 -1px;
 }
 
 .gm-overlay .gm-btn-primary:active,
 .gm-overlay Button.gm-btn-primary:active {
-    background-color: #A88928;
-    border-color: #D4AF37;
+    background-color: #B38E43;
+    border-color: #D8B46C;
     color: #050505;
     scale: 0.985 0.985;
     translate: 0 0;
@@ -1314,16 +2243,16 @@
 
 .gm-overlay .gm-btn-primary:disabled,
 .gm-overlay Button.gm-btn-primary:disabled {
-    background-color: #171717;
-    border-color: #282828;
-    color: #8A8A8A;
+    background-color: #181511;
+    border-color: #2B241B;
+    color: #827A6C;
     opacity: 0.72;
 }
 
 .gm-overlay .gm-btn-primary Label,
 .gm-overlay Button.gm-btn-primary Label,
 .gm-overlay Button.gm-btn-primary .unity-text-element {
-    color: #080808;
+    color: #080807;
     font-size: 12px;
     letter-spacing: 1.2px;
     -unity-font-style: bold;
@@ -1334,20 +2263,23 @@
 .gm-overlay .gm-btn-primary:disabled Label,
 .gm-overlay Button.gm-btn-primary:disabled Label,
 .gm-overlay Button.gm-btn-primary:disabled .unity-text-element {
-    color: #8A8A8A;
+    color: #827A6C;
 }
 
 .gm-overlay .gm-btn-secondary,
 .gm-overlay Button.gm-btn-secondary {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     height: 36px;
     min-height: 34px;
     padding-left: 16px;
     padding-right: 16px;
     border-radius: 7px;
-    background-color: #171717;
+    background-color: #181511;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #362E22;
+    color: #F4EFE4;
     font-size: 11.5px;
     letter-spacing: 1.0px;
     -unity-font-style: bold;
@@ -1360,24 +2292,24 @@
 
 .gm-overlay .gm-btn-secondary:hover,
 .gm-overlay Button.gm-btn-secondary:hover {
-    background-color: #1E1E1E;
-    border-color: #A88928;
-    color: #E5C564;
+    background-color: #221D15;
+    border-color: #D8B46C;
+    color: #F0CF86;
     translate: 0 -1px;
 }
 
 .gm-overlay .gm-btn-secondary:active,
 .gm-overlay Button.gm-btn-secondary:active {
-    background-color: #0D0D0D;
-    border-color: #D4AF37;
-    color: #F0EBE1;
+    background-color: #0C0B09;
+    border-color: #B38E43;
+    color: #F4EFE4;
     translate: 0 0;
 }
 
 .gm-overlay .gm-btn-secondary Label,
 .gm-overlay Button.gm-btn-secondary Label,
 .gm-overlay Button.gm-btn-secondary .unity-text-element {
-    color: #F0EBE1;
+    color: #F4EFE4;
     font-size: 11.5px;
     letter-spacing: 1.0px;
     -unity-font-style: bold;
@@ -1388,11 +2320,14 @@
 .gm-overlay .gm-btn-secondary:hover Label,
 .gm-overlay Button.gm-btn-secondary:hover Label,
 .gm-overlay Button.gm-btn-secondary:hover .unity-text-element {
-    color: #E5C564;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-btn-danger,
 .gm-overlay Button.gm-btn-danger {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     height: 32px;
     min-height: 30px;
     padding-left: 12px;
@@ -1400,8 +2335,8 @@
     border-radius: 6px;
     background-color: #1E1110;
     border-width: 1px;
-    border-color: #D9584A;
-    color: #D9584A;
+    border-color: #D45555;
+    color: #E87070;
     font-size: 11px;
     letter-spacing: 0.9px;
     -unity-font-style: bold;
@@ -1414,22 +2349,22 @@
 
 .gm-overlay .gm-btn-danger:hover,
 .gm-overlay Button.gm-btn-danger:hover {
-    background-color: #D9584A;
-    border-color: #F0EBE1;
-    color: #080808;
+    background-color: #D45555;
+    border-color: #F4EFE4;
+    color: #080807;
 }
 
 .gm-overlay .gm-btn-danger:active,
 .gm-overlay Button.gm-btn-danger:active {
     background-color: #1E1110;
-    border-color: #D9584A;
-    color: #F0EBE1;
+    border-color: #D45555;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-btn-danger Label,
 .gm-overlay Button.gm-btn-danger Label,
 .gm-overlay Button.gm-btn-danger .unity-text-element {
-    color: #D9584A;
+    color: #E87070;
     font-size: 11px;
     letter-spacing: 0.9px;
     -unity-font-style: bold;
@@ -1440,11 +2375,11 @@
 .gm-overlay .gm-btn-danger:hover Label,
 .gm-overlay Button.gm-btn-danger:hover Label,
 .gm-overlay Button.gm-btn-danger:hover .unity-text-element {
-    color: #080808;
+    color: #080807;
 }
 
 /* ----------------------------------------------------------------------------
- * SELL TAB (VENDER)
+ * SELL TAB (VENDER), PREVIEW HALO & PRICE METER
  * ---------------------------------------------------------------------------- */
 
 .gm-overlay .gm-sell-layout {
@@ -1477,10 +2412,10 @@
     padding-right: 12px;
     padding-top: 12px;
     padding-bottom: 12px;
-    border-radius: 8px;
-    background-color: #0D0D0D;
+    border-radius: 9px;
+    background-color: rgba(12, 11, 9, 0.88);
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
     overflow: hidden;
 }
 
@@ -1493,39 +2428,41 @@
 }
 
 .gm-overlay .gm-bag-item-row {
+    position: relative;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
     width: 100%;
     min-height: 54px;
-    padding-left: 10px;
+    padding-left: 12px;
     padding-right: 12px;
     padding-top: 7px;
     padding-bottom: 7px;
     margin-bottom: 5px;
     border-radius: 7px;
-    background-color: #121212;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
+    overflow: hidden;
     transition-property: background-color, border-color;
     transition-duration: 0.12s, 0.12s;
     transition-timing-function: ease-out, ease-out;
 }
 
 .gm-overlay .gm-bag-item-row:hover {
-    background-color: #171717;
-    border-color: rgba(168, 137, 40, 0.55);
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.56);
 }
 
 .gm-overlay .gm-bag-item-row--selected {
-    background-color: #18150C;
-    border-color: #D4AF37;
+    background-color: #1D170E;
+    border-color: #D8B46C;
 }
 
 .gm-overlay .gm-bag-item-row--selected:hover {
-    background-color: #1F1B0F;
-    border-color: #E5C564;
+    background-color: #251E12;
+    border-color: #F0CF86;
 }
 
 .gm-overlay .gm-sell-form-col {
@@ -1542,14 +2479,15 @@
     padding-right: 16px;
     padding-top: 14px;
     padding-bottom: 14px;
-    border-radius: 8px;
-    background-color: #0D0D0D;
+    border-radius: 9px;
+    background-color: rgba(12, 11, 9, 0.90);
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.28);
+    border-color: rgba(216, 180, 108, 0.30);
     overflow: hidden;
 }
 
 .gm-overlay .gm-sell-preview {
+    position: relative;
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
@@ -1560,10 +2498,23 @@
     padding-top: 10px;
     padding-bottom: 10px;
     margin-bottom: 10px;
-    border-radius: 7px;
-    background-color: #121212;
+    border-radius: 8px;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #282828;
+    border-color: rgba(216, 180, 108, 0.28);
+    overflow: hidden;
+}
+
+.gm-overlay .gm-sell-preview-halo {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/halo_market_showcase_pedestal");
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.44;
 }
 
 .gm-overlay .gm-sell-stats-strip {
@@ -1576,13 +2527,83 @@
     padding-right: 12px;
     padding-top: 8px;
     padding-bottom: 8px;
-    margin-bottom: 12px;
-    border-radius: 6px;
-    background-color: #080808;
+    margin-bottom: 10px;
+    border-radius: 7px;
+    background-color: #080807;
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
     font-size: 11px;
-    color: #A6A29A;
+    color: #A89F8F;
+}
+
+.gm-overlay .gm-price-meter {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-radius: 7px;
+    background-color: #0C0B09;
+    border-width: 1px;
+    border-color: #241F17;
+}
+
+.gm-overlay .gm-price-meter-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 5px;
+}
+
+.gm-overlay .gm-price-meter-label,
+.gm-overlay Label.gm-price-meter-label {
+    font-size: 10.5px;
+    letter-spacing: 0.5px;
+    -unity-font-style: bold;
+    color: #CFC5B2;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-price-meter-track {
+    position: relative;
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: #2B241B;
+    overflow: hidden;
+}
+
+.gm-overlay .gm-price-meter-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #D8B46C;
+    transition-property: width, background-color;
+    transition-duration: 0.18s, 0.18s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.gm-overlay .gm-price-meter-fill--hot {
+    background-color: #E89B35;
+}
+
+.gm-overlay .gm-price-meter-fill--good {
+    background-color: #52B87A;
+}
+
+.gm-overlay .gm-price-meter-fill--fair {
+    background-color: #D8B46C;
+}
+
+.gm-overlay .gm-price-meter-fill--above {
+    background-color: #D45555;
 }
 
 .gm-overlay .gm-sell-field-label,
@@ -1590,7 +2611,7 @@
     font-size: 10.5px;
     letter-spacing: 0.9px;
     -unity-font-style: bold;
-    color: #A6A29A;
+    color: #A89F8F;
     margin-top: 6px;
     margin-bottom: 4px;
 }
@@ -1601,22 +2622,22 @@
     margin-bottom: 8px;
     padding-left: 10px;
     padding-right: 10px;
-    border-radius: 6px;
+    border-radius: 7px;
     background-color: #050505;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #2B241B;
+    color: #F4EFE4;
     font-size: 13px;
-    --unity-cursor-color: #E5C564;
-    --unity-selection-color: rgba(212, 175, 55, 0.30);
+    --unity-cursor-color: #F0CF86;
+    --unity-selection-color: rgba(216, 180, 108, 0.30);
 }
 
 .gm-overlay .gm-sell-input:hover {
-    border-color: rgba(168, 137, 40, 0.55);
+    border-color: rgba(216, 180, 108, 0.56);
 }
 
 .gm-overlay .gm-sell-input:focus {
-    border-color: #D4AF37;
+    border-color: #F0CF86;
 }
 
 .gm-overlay .gm-sell-input > .unity-base-text-field__input,
@@ -1629,7 +2650,7 @@
     padding-right: 2px;
     padding-top: 4px;
     padding-bottom: 4px;
-    color: #F0EBE1;
+    color: #F4EFE4;
     font-size: 13px;
     -unity-font-style: bold;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
@@ -1647,6 +2668,9 @@
 
 .gm-overlay .gm-sell-chip,
 .gm-overlay Button.gm-sell-chip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     height: 26px;
     min-height: 24px;
     padding-left: 10px;
@@ -1654,10 +2678,10 @@
     margin-right: 6px;
     margin-bottom: 4px;
     border-radius: 999px;
-    background-color: #171717;
+    background-color: #181511;
     border-width: 1px;
-    border-color: #282828;
-    color: #A6A29A;
+    border-color: #2B241B;
+    color: #A89F8F;
     font-size: 10.5px;
     letter-spacing: 0.5px;
     -unity-font-style: bold;
@@ -1672,21 +2696,96 @@
 
 .gm-overlay .gm-sell-chip:hover,
 .gm-overlay Button.gm-sell-chip:hover {
-    background-color: #1E1E1E;
-    border-color: #D4AF37;
-    color: #E5C564;
+    background-color: #221D15;
+    border-color: #D8B46C;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-sell-chip--active,
 .gm-overlay Button.gm-sell-chip--active {
-    background-color: #18150C;
-    border-color: #D4AF37;
-    color: #E5C564;
+    background-color: #1D170E;
+    border-color: #D8B46C;
+    color: #F0CF86;
 }
 
 /* ----------------------------------------------------------------------------
- * MY LISTINGS & MAILBOX TAB (MEUS ANUNCIOS)
+ * MY LISTINGS & MAILBOX TAB (MEUS ANUNCIOS) + KPI STRIP & EXPIRY BARS
  * ---------------------------------------------------------------------------- */
+
+.gm-overlay .gm-mine-kpi-strip {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    padding-left: 9px;
+    padding-right: 9px;
+    padding-top: 10px;
+    padding-bottom: 2px;
+}
+
+.gm-overlay .gm-mine-kpi-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    min-height: 52px;
+    margin-left: 5px;
+    margin-right: 5px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    border-radius: 8px;
+    background-color: rgba(18, 16, 12, 0.90);
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.24);
+}
+
+.gm-overlay .gm-mine-kpi-icon {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-mine-kpi-text {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.gm-overlay .gm-mine-kpi-value,
+.gm-overlay Label.gm-mine-kpi-value {
+    font-size: 14.5px;
+    letter-spacing: 0.5px;
+    -unity-font-style: bold;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    color: #F0CF86;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gm-overlay .gm-mine-kpi-label,
+.gm-overlay Label.gm-mine-kpi-label {
+    font-size: 9.5px;
+    letter-spacing: 0.85px;
+    color: #A89F8F;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
 .gm-overlay .gm-mine-layout {
     flex-direction: row;
@@ -1699,7 +2798,7 @@
     width: 100%;
     padding-left: 8px;
     padding-right: 8px;
-    padding-top: 12px;
+    padding-top: 10px;
     padding-bottom: 12px;
     overflow: hidden;
 }
@@ -1719,10 +2818,10 @@
     padding-right: 12px;
     padding-top: 12px;
     padding-bottom: 12px;
-    border-radius: 8px;
-    background-color: #0D0D0D;
+    border-radius: 9px;
+    background-color: rgba(12, 11, 9, 0.88);
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
     overflow: hidden;
 }
 
@@ -1736,17 +2835,17 @@
     padding-bottom: 8px;
     margin-bottom: 8px;
     border-bottom-width: 1px;
-    border-bottom-color: #1E1E1E;
+    border-bottom-color: rgba(216, 180, 108, 0.18);
 }
 
 .gm-overlay .gm-section-title,
 .gm-overlay Label.gm-section-title {
     font-size: 13px;
-    letter-spacing: 1.2px;
+    letter-spacing: 1.25px;
     -unity-font-style: bold;
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    color: #E5C564;
+    color: #F0CF86;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1761,69 +2860,124 @@
 }
 
 .gm-overlay .gm-mine-row {
+    position: relative;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
     width: 100%;
-    min-height: 56px;
-    padding-left: 10px;
+    min-height: 58px;
+    padding-left: 12px;
     padding-right: 10px;
     padding-top: 7px;
     padding-bottom: 7px;
     margin-bottom: 6px;
-    border-radius: 7px;
-    background-color: #121212;
+    border-radius: 8px;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
+    overflow: hidden;
     transition-property: background-color, border-color;
     transition-duration: 0.12s, 0.12s;
     transition-timing-function: ease-out, ease-out;
 }
 
 .gm-overlay .gm-mine-row:hover {
-    background-color: #171717;
-    border-color: rgba(212, 175, 55, 0.36);
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.42);
+}
+
+.gm-overlay .gm-expiry-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    margin-top: 4px;
+}
+
+.gm-overlay .gm-expiry-icon {
+    width: 12px;
+    height: 12px;
+    min-width: 12px;
+    min-height: 12px;
+    flex-shrink: 0;
+    margin-right: 5px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-expiry-track {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 44px;
+    max-width: 110px;
+    height: 5px;
+    margin-right: 6px;
+    border-radius: 999px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: #2B241B;
+    overflow: hidden;
+}
+
+.gm-overlay .gm-expiry-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #D8B46C;
+}
+
+.gm-overlay .gm-expiry-label,
+.gm-overlay Label.gm-expiry-label {
+    flex-shrink: 0;
+    font-size: 9.5px;
+    letter-spacing: 0.35px;
+    color: #A89F8F;
+    white-space: nowrap;
 }
 
 .gm-overlay .gm-mail-row {
+    position: relative;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
     width: 100%;
-    min-height: 54px;
-    padding-left: 10px;
+    min-height: 56px;
+    padding-left: 12px;
     padding-right: 10px;
     padding-top: 7px;
     padding-bottom: 7px;
     margin-bottom: 6px;
-    border-radius: 7px;
-    background-color: #121612;
+    border-radius: 8px;
+    background-color: #131812;
     border-width: 1px;
-    border-color: rgba(82, 184, 122, 0.42);
+    border-color: rgba(82, 184, 122, 0.44);
+    overflow: hidden;
     transition-property: background-color, border-color;
     transition-duration: 0.12s, 0.12s;
     transition-timing-function: ease-out, ease-out;
 }
 
 .gm-overlay .gm-mail-row:hover {
-    background-color: #171717;
+    background-color: #192218;
     border-color: #52B87A;
 }
 
 .gm-overlay .gm-claim-all-btn,
 .gm-overlay Button.gm-claim-all-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
     height: 28px;
     min-height: 26px;
     padding-left: 12px;
     padding-right: 12px;
     border-radius: 6px;
-    background-color: #121612;
+    background-color: #131812;
     border-width: 1px;
     border-color: #52B87A;
-    color: #52B87A;
+    color: #6CD093;
     font-size: 10.5px;
     letter-spacing: 0.8px;
     -unity-font-style: bold;
@@ -1837,14 +2991,14 @@
 .gm-overlay .gm-claim-all-btn:hover,
 .gm-overlay Button.gm-claim-all-btn:hover {
     background-color: #52B87A;
-    border-color: #F0EBE1;
+    border-color: #F4EFE4;
     color: #050505;
 }
 
 .gm-overlay .gm-claim-all-btn Label,
 .gm-overlay Button.gm-claim-all-btn Label,
 .gm-overlay Button.gm-claim-all-btn .unity-text-element {
-    color: #52B87A;
+    color: #6CD093;
     font-size: 10.5px;
     letter-spacing: 0.8px;
     -unity-font-style: bold;
@@ -1864,18 +3018,444 @@
     justify-content: space-between;
     flex-shrink: 0;
     width: 100%;
-    min-height: 44px;
+    min-height: 46px;
     padding-left: 10px;
     padding-right: 10px;
     padding-top: 6px;
     padding-bottom: 6px;
     margin-bottom: 5px;
-    border-radius: 6px;
-    background-color: #080808;
+    border-radius: 7px;
+    background-color: #0B0A08;
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
     font-size: 11.5px;
-    color: #A6A29A;
+    color: #CFC5B2;
+}
+
+.gm-overlay .gm-sales-thumb {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    padding: 2px;
+    border-radius: 5px;
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: #2B241B;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* ----------------------------------------------------------------------------
+ * MISSIONS & MERCHANT RANK POPOVER
+ * ---------------------------------------------------------------------------- */
+
+.gm-overlay .gm-missions-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    background-color: rgba(5, 5, 4, 0.86);
+}
+
+.gm-overlay .gm-missions-card {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    width: 740px;
+    max-width: 94%;
+    max-height: 90%;
+    min-width: 0;
+    min-height: 0;
+    border-radius: 10px;
+    background-color: #0B0A08;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.48);
+    overflow: hidden;
+}
+
+.gm-overlay .gm-missions-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_card_9s");
+    -unity-slice-left: 116;
+    -unity-slice-right: 116;
+    -unity-slice-top: 116;
+    -unity-slice-bottom: 116;
+    -unity-slice-scale: 0.16;
+}
+
+.gm-overlay .gm-missions-content {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    padding-left: 24px;
+    padding-right: 24px;
+    padding-top: 22px;
+    padding-bottom: 20px;
+    background-color: transparent;
+}
+
+.gm-overlay .gm-missions-hero {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-radius: 8px;
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.34);
+}
+
+.gm-overlay .gm-missions-hero-emblem {
+    width: 58px;
+    height: 58px;
+    min-width: 54px;
+    min-height: 54px;
+    flex-shrink: 0;
+    margin-right: 14px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-missions-hero-info {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.gm-overlay .gm-missions-hero-title,
+.gm-overlay Label.gm-missions-hero-title {
+    font-size: 16px;
+    letter-spacing: 1.2px;
+    -unity-font-style: bold;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    color: #F0CF86;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gm-overlay .gm-missions-hero-sub,
+.gm-overlay Label.gm-missions-hero-sub {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #A89F8F;
+    white-space: normal;
+}
+
+.gm-overlay .gm-missions-xp-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    margin-top: 8px;
+}
+
+.gm-overlay .gm-rank-track-row {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+    flex-shrink: 0;
+    width: 100%;
+    padding-left: 4px;
+    padding-right: 4px;
+    margin-bottom: 12px;
+}
+
+.gm-overlay .gm-rank-stop {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-left: 3px;
+    margin-right: 3px;
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    border-radius: 7px;
+    background-color: #12100E;
+    border-width: 1px;
+    border-color: #241F17;
+    opacity: 0.62;
+}
+
+.gm-overlay .gm-rank-stop--reached {
+    background-color: #18140E;
+    border-color: rgba(216, 180, 108, 0.42);
+    opacity: 0.92;
+}
+
+.gm-overlay .gm-rank-stop--current {
+    background-color: #211A10;
+    border-color: #F0CF86;
+    opacity: 1;
+}
+
+.gm-overlay .gm-rank-stop-icon {
+    width: 28px;
+    height: 28px;
+    min-width: 24px;
+    min-height: 24px;
+    margin-bottom: 4px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-rank-stop-label,
+.gm-overlay Label.gm-rank-stop-label {
+    font-size: 9.5px;
+    letter-spacing: 0.55px;
+    -unity-font-style: bold;
+    color: #A89F8F;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gm-overlay .gm-rank-stop--reached .gm-rank-stop-label,
+.gm-overlay .gm-rank-stop--reached Label.gm-rank-stop-label {
+    color: #D8B46C;
+}
+
+.gm-overlay .gm-rank-stop--current .gm-rank-stop-label,
+.gm-overlay .gm-rank-stop--current Label.gm-rank-stop-label {
+    color: #F0CF86;
+}
+
+.gm-overlay .gm-missions-list {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 120px;
+    max-height: 360px;
+    padding-right: 6px;
+}
+
+.gm-overlay .gm-mission-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    min-height: 68px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    margin-bottom: 7px;
+    border-radius: 8px;
+    background-color: #12100C;
+    border-width: 1px;
+    border-color: #241F17;
+}
+
+.gm-overlay .gm-mission-row--done {
+    background-color: #141913;
+    border-color: rgba(82, 184, 122, 0.56);
+}
+
+.gm-overlay .gm-mission-row--claimed {
+    background-color: #0E0D0B;
+    border-color: #241F17;
+    opacity: 0.70;
+}
+
+.gm-overlay .gm-mission-icon {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.gm-overlay .gm-mission-body {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 12px;
+}
+
+.gm-overlay .gm-mission-title,
+.gm-overlay Label.gm-mission-title {
+    font-size: 12.5px;
+    letter-spacing: 0.4px;
+    -unity-font-style: bold;
+    color: #F4EFE4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gm-overlay .gm-mission-desc,
+.gm-overlay Label.gm-mission-desc {
+    margin-top: 2px;
+    font-size: 10.5px;
+    color: #A89F8F;
+    white-space: normal;
+}
+
+.gm-overlay .gm-mission-bar-track {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    margin-top: 6px;
+    border-radius: 999px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: #2B241B;
+    overflow: hidden;
+}
+
+.gm-overlay .gm-mission-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #D8B46C;
+    transition-property: width;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out;
+}
+
+.gm-overlay .gm-mission-row--done .gm-mission-bar-fill {
+    background-color: #52B87A;
+}
+
+.gm-overlay .gm-mission-meta-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 3px;
+}
+
+.gm-overlay .gm-mission-reward-col {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.gm-overlay .gm-mission-xp-pill,
+.gm-overlay Label.gm-mission-xp-pill {
+    margin-bottom: 5px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 999px;
+    background-color: #1D160B;
+    border-width: 1px;
+    border-color: rgba(216, 180, 108, 0.48);
+    color: #F0CF86;
+    font-size: 9.5px;
+    letter-spacing: 0.45px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+}
+
+.gm-overlay .gm-mission-claim-btn,
+.gm-overlay Button.gm-mission-claim-btn {
+    flex-shrink: 0;
+    min-width: 92px;
+    height: 30px;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 6px;
+    background-color: #52B87A;
+    border-width: 1px;
+    border-color: #82E0A6;
+    color: #050505;
+    font-size: 10.5px;
+    letter-spacing: 0.85px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color, translate;
+    transition-duration: 0.12s, 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.gm-overlay .gm-mission-claim-btn:hover,
+.gm-overlay Button.gm-mission-claim-btn:hover {
+    background-color: #6CD093;
+    border-color: #F4EFE4;
+    color: #050505;
+    translate: 0 -1px;
+}
+
+.gm-overlay .gm-mission-claim-btn:disabled,
+.gm-overlay Button.gm-mission-claim-btn:disabled {
+    background-color: #181511;
+    border-color: #2B241B;
+    color: #827A6C;
+    opacity: 0.72;
+}
+
+.gm-overlay .gm-mission-claim-btn Label,
+.gm-overlay Button.gm-mission-claim-btn Label,
+.gm-overlay Button.gm-mission-claim-btn .unity-text-element {
+    color: #050505;
+    font-size: 10.5px;
+    letter-spacing: 0.85px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.gm-overlay .gm-mission-claim-btn:disabled Label,
+.gm-overlay Button.gm-mission-claim-btn:disabled Label,
+.gm-overlay Button.gm-mission-claim-btn:disabled .unity-text-element {
+    color: #827A6C;
+}
+
+.gm-overlay .gm-missions-note,
+.gm-overlay Label.gm-missions-note {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-top-color: #241F17;
+    font-size: 10.5px;
+    color: #827A6C;
+    -unity-text-align: middle-center;
+    white-space: normal;
 }
 
 /* ----------------------------------------------------------------------------
@@ -1884,22 +3464,22 @@
 
 .gm-overlay .gm-toast {
     position: absolute;
-    bottom: 18px;
+    bottom: 22px;
     align-self: center;
     flex-direction: row;
     align-items: center;
     justify-content: center;
     max-width: 82%;
-    min-height: 36px;
+    min-height: 38px;
     padding-left: 18px;
     padding-right: 18px;
     padding-top: 8px;
     padding-bottom: 8px;
     border-radius: 999px;
-    background-color: #171717;
+    background-color: #181511;
     border-width: 1px;
-    border-color: #D4AF37;
-    color: #F0EBE1;
+    border-color: #D8B46C;
+    color: #F4EFE4;
     font-size: 12px;
     letter-spacing: 0.4px;
     -unity-font-style: bold;
@@ -1907,16 +3487,40 @@
     white-space: normal;
 }
 
+.gm-overlay .gm-toast-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.gm-overlay .gm-toast-icon {
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    min-height: 16px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
 .gm-overlay .gm-toast--ok {
-    background-color: #121612;
+    background-color: #131812;
     border-color: #52B87A;
-    color: #52B87A;
+    color: #6CD093;
+}
+
+.gm-overlay .gm-toast--ok Label {
+    color: #6CD093;
 }
 
 .gm-overlay .gm-toast--err {
     background-color: #1E1110;
-    border-color: #D9584A;
-    color: #D9584A;
+    border-color: #D45555;
+    color: #E87070;
+}
+
+.gm-overlay .gm-toast--err Label {
+    color: #E87070;
 }
 
 /* ----------------------------------------------------------------------------
@@ -1946,7 +3550,7 @@
     width: 6px;
     left: 1px;
     border-radius: 999px;
-    background-color: #121212;
+    background-color: #12100C;
     border-width: 0;
 }
 
@@ -1954,19 +3558,19 @@
     width: 6px;
     left: 1px;
     border-radius: 999px;
-    background-color: #282828;
+    background-color: #2B241B;
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.32);
+    border-color: rgba(216, 180, 108, 0.34);
 }
 
 .gm-overlay Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
-    background-color: #383838;
-    border-color: #D4AF37;
+    background-color: #3D3326;
+    border-color: #D8B46C;
 }
 
 .gm-overlay Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
-    background-color: #A88928;
-    border-color: #E5C564;
+    background-color: #B38E43;
+    border-color: #F0CF86;
 }
 
 .gm-overlay Scroller.unity-scroller--horizontal {
@@ -1992,7 +3596,7 @@
     height: 6px;
     top: 1px;
     border-radius: 999px;
-    background-color: #121212;
+    background-color: #12100C;
     border-width: 0;
 }
 
@@ -2000,19 +3604,19 @@
     height: 6px;
     top: 1px;
     border-radius: 999px;
-    background-color: #282828;
+    background-color: #2B241B;
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.32);
+    border-color: rgba(216, 180, 108, 0.34);
 }
 
 .gm-overlay Scroller.unity-scroller--horizontal .unity-base-slider__dragger:hover {
-    background-color: #383838;
-    border-color: #D4AF37;
+    background-color: #3D3326;
+    border-color: #D8B46C;
 }
 
 .gm-overlay Scroller.unity-scroller--horizontal .unity-base-slider__dragger:active {
-    background-color: #A88928;
-    border-color: #E5C564;
+    background-color: #B38E43;
+    border-color: #F0CF86;
 }
 
 .gm-overlay Scroller .unity-scroller__low-button,
@@ -2044,7 +3648,7 @@
     border-left-width: 0;
     border-right-width: 0;
     border-bottom-width: 1px;
-    border-bottom-color: #1E1E1E;
+    border-bottom-color: #241F17;
 }
 
 .gm-overlay .gm-slot-btn,
@@ -2055,15 +3659,15 @@
     flex-shrink: 0;
     height: 28px;
     min-height: 26px;
-    padding-left: 12px;
+    padding-left: 11px;
     padding-right: 12px;
     margin-right: 6px;
     margin-bottom: 4px;
     border-radius: 999px;
-    background-color: #121212;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #282828;
-    color: #A6A29A;
+    border-color: #2B241B;
+    color: #A89F8F;
     font-size: 10.5px;
     letter-spacing: 0.6px;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
@@ -2078,36 +3682,36 @@
 
 .gm-overlay .gm-slot-btn:hover,
 .gm-overlay Button.gm-slot-btn:hover {
-    background-color: #171717;
-    border-color: rgba(168, 137, 40, 0.65);
-    color: #F0EBE1;
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.62);
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-slot-btn:active,
 .gm-overlay Button.gm-slot-btn:active {
-    background-color: #0D0D0D;
-    border-color: #A88928;
-    color: #E5C564;
+    background-color: #0C0B09;
+    border-color: #B38E43;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-slot-btn--active,
 .gm-overlay Button.gm-slot-btn--active {
-    background-color: #18150C;
-    border-color: #D4AF37;
-    color: #E5C564;
+    background-color: #1D170E;
+    border-color: #D8B46C;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-slot-btn--active:hover,
 .gm-overlay Button.gm-slot-btn--active:hover {
-    background-color: #1F1B0F;
-    border-color: #E5C564;
-    color: #E5C564;
+    background-color: #251E12;
+    border-color: #F0CF86;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-slot-btn Label,
 .gm-overlay Button.gm-slot-btn Label,
 .gm-overlay Button.gm-slot-btn .unity-text-element {
-    color: #A6A29A;
+    color: #A89F8F;
     font-size: 10.5px;
     letter-spacing: 0.6px;
     -unity-font-style: bold;
@@ -2118,13 +3722,13 @@
 .gm-overlay .gm-slot-btn:hover Label,
 .gm-overlay Button.gm-slot-btn:hover Label,
 .gm-overlay Button.gm-slot-btn:hover .unity-text-element {
-    color: #F0EBE1;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-slot-btn--active Label,
 .gm-overlay Button.gm-slot-btn--active Label,
 .gm-overlay Button.gm-slot-btn--active .unity-text-element {
-    color: #E5C564;
+    color: #F0CF86;
 }
 
 /* ----------------------------------------------------------------------------
@@ -2144,6 +3748,9 @@
 
 .gm-overlay .gm-rarity-chip,
 .gm-overlay Label.gm-rarity-chip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
     height: 18px;
     padding-left: 7px;
@@ -2151,10 +3758,10 @@
     margin-right: 6px;
     margin-bottom: 2px;
     border-radius: 999px;
-    background-color: #121212;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #8A8A8A;
-    color: #C8C8C8;
+    border-color: #8A8478;
+    color: #CFC5B2;
     font-size: 9.5px;
     letter-spacing: 0.65px;
     -unity-font-style: bold;
@@ -2164,49 +3771,49 @@
 
 .gm-overlay .gm-rarity-chip--normal,
 .gm-overlay Label.gm-rarity-chip--normal {
-    background-color: #121212;
-    border-color: #8A8A8A;
-    color: #C8C8C8;
+    background-color: #12100C;
+    border-color: #8A8478;
+    color: #CFC5B2;
 }
 
 .gm-overlay .gm-rarity-chip--rare,
 .gm-overlay Label.gm-rarity-chip--rare {
-    background-color: #121212;
+    background-color: #12100E;
     border-color: #4FC8FF;
     color: #4FC8FF;
 }
 
 .gm-overlay .gm-rarity-chip--epic,
 .gm-overlay Label.gm-rarity-chip--epic {
-    background-color: #161216;
+    background-color: #171216;
     border-color: #C27BFF;
     color: #C27BFF;
 }
 
 .gm-overlay .gm-rarity-chip--legendary,
 .gm-overlay Label.gm-rarity-chip--legendary {
-    background-color: #18150C;
+    background-color: #1A150B;
     border-color: #FFC44A;
     color: #FFC44A;
 }
 
 .gm-overlay .gm-rarity-chip--ultra,
 .gm-overlay Label.gm-rarity-chip--ultra {
-    background-color: #1D130D;
+    background-color: #1E130B;
     border-color: #FF8A3C;
     color: #FF8A3C;
 }
 
 .gm-overlay .gm-rarity-chip--unique,
 .gm-overlay Label.gm-rarity-chip--unique {
-    background-color: #1F1B0F;
+    background-color: #211B0D;
     border-color: #FFD23C;
     color: #FFD23C;
 }
 
 .gm-overlay .gm-rarity-chip--boss,
 .gm-overlay Label.gm-rarity-chip--boss {
-    background-color: #1E0E12;
+    background-color: #1F0E12;
     border-color: #F53D5C;
     color: #FFCC47;
 }
@@ -2220,10 +3827,10 @@
     margin-right: 6px;
     margin-bottom: 2px;
     border-radius: 4px;
-    background-color: #0D0D0D;
+    background-color: #0C0B09;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #2B241B;
+    color: #F4EFE4;
     font-size: 9.5px;
     letter-spacing: 0.45px;
     -unity-font-style: bold;
@@ -2240,7 +3847,7 @@
     margin-bottom: 2px;
     font-size: 10.5px;
     letter-spacing: 0.2px;
-    color: #C8C8C8;
+    color: #CFC5B2;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2255,10 +3862,10 @@
     margin-right: 6px;
     margin-bottom: 2px;
     border-radius: 999px;
-    background-color: #18150C;
+    background-color: #1B150B;
     border-width: 1px;
-    border-color: #A88928;
-    color: #E5B842;
+    border-color: #B38E43;
+    color: #F0CF86;
     font-size: 9.5px;
     letter-spacing: 0.45px;
     -unity-font-style: bold;
@@ -2268,17 +3875,20 @@
 
 .gm-overlay .gm-inspect-btn,
 .gm-overlay Button.gm-inspect-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
-    min-width: 60px;
-    height: 34px;
+    min-width: 64px;
+    height: 35px;
     padding-left: 11px;
     padding-right: 11px;
     margin-right: 8px;
-    border-radius: 6px;
-    background-color: #171717;
+    border-radius: 7px;
+    background-color: #181511;
     border-width: 1px;
-    border-color: #282828;
-    color: #F0EBE1;
+    border-color: #362E22;
+    color: #F4EFE4;
     font-size: 10.5px;
     letter-spacing: 0.9px;
     -unity-font-style: bold;
@@ -2291,32 +3901,32 @@
 
 .gm-overlay .gm-inspect-btn:hover,
 .gm-overlay Button.gm-inspect-btn:hover {
-    background-color: #18150C;
-    border-color: #D4AF37;
-    color: #E5C564;
+    background-color: #1D170E;
+    border-color: #D8B46C;
+    color: #F0CF86;
     translate: 0 -1px;
 }
 
 .gm-overlay .gm-inspect-btn:active,
 .gm-overlay Button.gm-inspect-btn:active {
-    background-color: #0D0D0D;
-    border-color: #A88928;
-    color: #E5C564;
+    background-color: #0C0B09;
+    border-color: #B38E43;
+    color: #F0CF86;
     translate: 0 0;
 }
 
 .gm-overlay .gm-inspect-btn:disabled,
 .gm-overlay Button.gm-inspect-btn:disabled {
-    background-color: #121212;
-    border-color: #1E1E1E;
-    color: #8A8A8A;
+    background-color: #12100C;
+    border-color: #241F17;
+    color: #827A6C;
     opacity: 0.68;
 }
 
 .gm-overlay .gm-inspect-btn Label,
 .gm-overlay Button.gm-inspect-btn Label,
 .gm-overlay Button.gm-inspect-btn .unity-text-element {
-    color: #F0EBE1;
+    color: #F4EFE4;
     font-size: 10.5px;
     letter-spacing: 0.9px;
     -unity-font-style: bold;
@@ -2327,13 +3937,13 @@
 .gm-overlay .gm-inspect-btn:hover Label,
 .gm-overlay Button.gm-inspect-btn:hover Label,
 .gm-overlay Button.gm-inspect-btn:hover .unity-text-element {
-    color: #E5C564;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-inspect-btn:disabled Label,
 .gm-overlay Button.gm-inspect-btn:disabled Label,
 .gm-overlay Button.gm-inspect-btn:disabled .unity-text-element {
-    color: #8A8A8A;
+    color: #827A6C;
 }
 
 /* ----------------------------------------------------------------------------
@@ -2354,33 +3964,49 @@
     padding-right: 18px;
     padding-top: 16px;
     padding-bottom: 16px;
-    background-color: rgba(5, 5, 5, 0.84);
+    background-color: rgba(5, 5, 4, 0.86);
 }
 
 .gm-overlay .gm-inspect-card {
+    position: relative;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    width: 820px;
+    width: 836px;
     max-width: 94%;
     max-height: 92%;
     min-width: 0;
     min-height: 0;
-    padding-left: 20px;
-    padding-right: 20px;
-    padding-top: 18px;
-    padding-bottom: 16px;
+    padding-left: 22px;
+    padding-right: 22px;
+    padding-top: 20px;
+    padding-bottom: 18px;
     border-radius: 10px;
-    background-color: #080808;
+    background-color: #0B0A08;
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(212, 175, 55, 0.60);
-    border-bottom-color: rgba(212, 175, 55, 0.40);
-    border-left-color: rgba(212, 175, 55, 0.34);
-    border-right-color: rgba(212, 175, 55, 0.34);
+    border-top-color: rgba(240, 207, 134, 0.56);
+    border-bottom-color: rgba(179, 142, 67, 0.36);
+    border-left-color: rgba(216, 180, 108, 0.32);
+    border-right-color: rgba(216, 180, 108, 0.32);
     overflow: hidden;
+}
+
+.gm-overlay .gm-inspect-frame-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/frame_market_card_9s");
+    -unity-slice-left: 116;
+    -unity-slice-right: 116;
+    -unity-slice-top: 116;
+    -unity-slice-bottom: 116;
+    -unity-slice-scale: 0.16;
 }
 
 .gm-overlay .gm-inspect-body {
@@ -2419,13 +4045,26 @@
     max-height: 360px;
     margin-bottom: 10px;
     border-radius: 9px;
-    background-color: #000000;
+    background-color: #050505;
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.38);
+    border-color: rgba(216, 180, 108, 0.42);
     overflow: hidden;
 }
 
+.gm-overlay .gm-inspect-pedestal-halo {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Market/halo_market_showcase_pedestal");
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.78;
+}
+
 .gm-overlay .gm-inspect-visual-2d {
+    position: relative;
     width: 100%;
     height: 100%;
     flex-grow: 1;
@@ -2446,7 +4085,7 @@
     flex-shrink: 1;
     min-width: 0;
     min-height: 0;
-    background-color: #000000;
+    background-color: #050505;
     overflow: hidden;
 }
 
@@ -2470,10 +4109,10 @@
     margin-left: 3px;
     margin-right: 3px;
     border-radius: 6px;
-    background-color: #121212;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #282828;
-    color: #A6A29A;
+    border-color: #2B241B;
+    color: #A89F8F;
     font-size: 11px;
     letter-spacing: 1.0px;
     -unity-font-style: bold;
@@ -2486,44 +4125,44 @@
 
 .gm-overlay .gm-inspect-mode-btn:hover,
 .gm-overlay Button.gm-inspect-mode-btn:hover {
-    background-color: #171717;
-    border-color: rgba(168, 137, 40, 0.65);
-    color: #F0EBE1;
+    background-color: #191510;
+    border-color: rgba(216, 180, 108, 0.62);
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-inspect-mode-btn:active,
 .gm-overlay Button.gm-inspect-mode-btn:active {
-    background-color: #0D0D0D;
-    border-color: #A88928;
-    color: #E5C564;
+    background-color: #0C0B09;
+    border-color: #B38E43;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-inspect-mode-btn:disabled,
 .gm-overlay Button.gm-inspect-mode-btn:disabled {
-    background-color: #0D0D0D;
-    border-color: #1E1E1E;
-    color: #8A8A8A;
+    background-color: #0C0B09;
+    border-color: #241F17;
+    color: #827A6C;
     opacity: 0.62;
 }
 
 .gm-overlay .gm-inspect-mode-btn--active,
 .gm-overlay Button.gm-inspect-mode-btn--active {
-    background-color: #18150C;
-    border-color: #D4AF37;
-    color: #E5C564;
+    background-color: #1D170E;
+    border-color: #D8B46C;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-inspect-mode-btn--active:hover,
 .gm-overlay Button.gm-inspect-mode-btn--active:hover {
-    background-color: #1F1B0F;
-    border-color: #E5C564;
-    color: #E5C564;
+    background-color: #251E12;
+    border-color: #F0CF86;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-inspect-mode-btn Label,
 .gm-overlay Button.gm-inspect-mode-btn Label,
 .gm-overlay Button.gm-inspect-mode-btn .unity-text-element {
-    color: #A6A29A;
+    color: #A89F8F;
     font-size: 11px;
     letter-spacing: 1.0px;
     -unity-font-style: bold;
@@ -2534,13 +4173,13 @@
 .gm-overlay .gm-inspect-mode-btn:hover Label,
 .gm-overlay Button.gm-inspect-mode-btn:hover Label,
 .gm-overlay Button.gm-inspect-mode-btn:hover .unity-text-element {
-    color: #F0EBE1;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-inspect-mode-btn--active Label,
 .gm-overlay Button.gm-inspect-mode-btn--active Label,
 .gm-overlay Button.gm-inspect-mode-btn--active .unity-text-element {
-    color: #E5C564;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-inspect-right {
@@ -2566,9 +4205,9 @@
     padding-bottom: 6px;
     margin-bottom: 10px;
     border-radius: 7px;
-    background-color: #0D0D0D;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: #1E1E1E;
+    border-color: #241F17;
 }
 
 .gm-overlay .gm-inspect-stat-line,
@@ -2581,7 +4220,7 @@
     margin-bottom: 4px;
     font-size: 12px;
     letter-spacing: 0.25px;
-    color: #F0EBE1;
+    color: #F4EFE4;
     white-space: normal;
 }
 
@@ -2597,9 +4236,9 @@
     padding-bottom: 8px;
     margin-bottom: 10px;
     border-radius: 7px;
-    background-color: #0D0D0D;
+    background-color: #12100C;
     border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.28);
+    border-color: rgba(216, 180, 108, 0.28);
 }
 
 .gm-overlay .gm-inspect-verdict,
@@ -2616,16 +4255,16 @@
     padding-bottom: 5px;
     margin-bottom: 8px;
     border-radius: 6px;
-    background-color: #121212;
+    background-color: #12100E;
     border-top-width: 1px;
     border-right-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 3px;
-    border-top-color: #282828;
-    border-right-color: #282828;
-    border-bottom-color: #282828;
-    border-left-color: #8A8A8A;
-    color: #A6A29A;
+    border-top-color: #2B241B;
+    border-right-color: #2B241B;
+    border-bottom-color: #2B241B;
+    border-left-color: #8A8478;
+    color: #A89F8F;
     font-size: 11px;
     letter-spacing: 0.65px;
     -unity-font-style: bold;
@@ -2635,44 +4274,44 @@
 
 .gm-overlay .gm-inspect-verdict--better,
 .gm-overlay Label.gm-inspect-verdict--better {
-    background-color: #121612;
-    border-top-color: rgba(82, 184, 122, 0.36);
-    border-right-color: rgba(82, 184, 122, 0.36);
-    border-bottom-color: rgba(82, 184, 122, 0.36);
+    background-color: #131812;
+    border-top-color: rgba(82, 184, 122, 0.38);
+    border-right-color: rgba(82, 184, 122, 0.38);
+    border-bottom-color: rgba(82, 184, 122, 0.38);
     border-left-color: #52B87A;
-    color: #52B87A;
+    color: #6CD093;
 }
 
 .gm-overlay .gm-inspect-verdict--better Label {
-    color: #52B87A;
+    color: #6CD093;
 }
 
 .gm-overlay .gm-inspect-verdict--worse,
 .gm-overlay Label.gm-inspect-verdict--worse {
     background-color: #1E1110;
-    border-top-color: rgba(217, 88, 74, 0.36);
-    border-right-color: rgba(217, 88, 74, 0.36);
-    border-bottom-color: rgba(217, 88, 74, 0.36);
-    border-left-color: #D9584A;
-    color: #D9584A;
+    border-top-color: rgba(212, 85, 85, 0.38);
+    border-right-color: rgba(212, 85, 85, 0.38);
+    border-bottom-color: rgba(212, 85, 85, 0.38);
+    border-left-color: #D45555;
+    color: #E87070;
 }
 
 .gm-overlay .gm-inspect-verdict--worse Label {
-    color: #D9584A;
+    color: #E87070;
 }
 
 .gm-overlay .gm-inspect-verdict--equal,
 .gm-overlay Label.gm-inspect-verdict--equal {
-    background-color: #141414;
-    border-top-color: #282828;
-    border-right-color: #282828;
-    border-bottom-color: #282828;
-    border-left-color: #A6A29A;
-    color: #F0EBE1;
+    background-color: #151310;
+    border-top-color: #2B241B;
+    border-right-color: #2B241B;
+    border-bottom-color: #2B241B;
+    border-left-color: #A89F8F;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-inspect-verdict--equal Label {
-    color: #F0EBE1;
+    color: #F4EFE4;
 }
 
 .gm-overlay .gm-inspect-passive,
@@ -2688,23 +4327,23 @@
     padding-bottom: 8px;
     margin-bottom: 10px;
     border-radius: 7px;
-    background-color: #18150C;
+    background-color: #1B150B;
     border-top-width: 1px;
     border-right-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 3px;
-    border-top-color: rgba(212, 175, 55, 0.34);
-    border-right-color: rgba(212, 175, 55, 0.28);
-    border-bottom-color: rgba(212, 175, 55, 0.34);
-    border-left-color: #D4AF37;
+    border-top-color: rgba(216, 180, 108, 0.34);
+    border-right-color: rgba(216, 180, 108, 0.28);
+    border-bottom-color: rgba(216, 180, 108, 0.34);
+    border-left-color: #D8B46C;
     font-size: 11.5px;
     letter-spacing: 0.25px;
-    color: #E5C564;
+    color: #F0CF86;
     white-space: normal;
 }
 
 .gm-overlay .gm-inspect-passive Label {
-    color: #E5C564;
+    color: #F0CF86;
 }
 
 .gm-overlay .gm-inspect-actions {
@@ -2715,5 +4354,5 @@
     width: 100%;
     padding-top: 10px;
     border-top-width: 1px;
-    border-top-color: #1E1E1E;
+    border-top-color: #241F17;
 }
