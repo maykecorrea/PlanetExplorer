@@ -146,6 +146,7 @@ namespace PlanetDiscover.Core.Items
             {
                 var p = GridPlacements[i];
                 if (p == null || p.Quantity <= 0) continue;
+                if (IsZeroSpaceCompartmentId(p.ItemId)) continue;
                 int pw = Math.Max(1, p.Width);
                 int ph = Math.Max(1, p.Height);
                 if (x >= p.GridX && x < p.GridX + pw && y >= p.GridY && y < p.GridY + ph)
@@ -169,8 +170,7 @@ namespace PlanetDiscover.Core.Items
                 {
                     var s = Stacks[i];
                     if (s == null || s.Quantity <= 0) continue;
-                    var def = ItemCatalog.Get(s.ItemId)
-                        ?? (!string.IsNullOrEmpty(s.ItemId) ? ItemCatalog.Get(s.ItemId.ToLowerInvariant()) : null);
+                    var def = ResolveCatalogItem(s.ItemId);
                     if (HistoricalItemRules.IsPet(def)) continue;
                     if (IsFarmItem(def)) continue;
                     if (HistoricalItemRules.IsHistorical(def)) continue;
@@ -191,6 +191,7 @@ namespace PlanetDiscover.Core.Items
                 {
                     var p = GridPlacements[i];
                     if (p == null || p.Quantity <= 0) continue;
+                    if (IsPetItem(p.ItemId) || IsFarmItem(p.ItemId) || IsHistoricalItem(p.ItemId)) continue;
                     cells += (long)Math.Max(1, p.Width) * Math.Max(1, p.Height);
                 }
                 return cells > int.MaxValue ? int.MaxValue : (int)cells;
@@ -206,22 +207,70 @@ namespace PlanetDiscover.Core.Items
             return BaseMaxWeight + strDelta * 2.5f + staDelta * 1.5f + packBonus + siloBonus;
         }
 
+        private static ItemDefinition ResolveCatalogItem(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            string cleanId = itemId.Trim();
+            return ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
+        }
+
+        private static string CanonicalizeCatalogItemId(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            string cleanId = itemId.Trim();
+            var def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
+            return def != null && !string.IsNullOrEmpty(def.Id) ? def.Id : cleanId;
+        }
+
+        private static bool IsZeroSpaceCompartmentId(string itemId) =>
+            IsPetItem(itemId) || IsFarmItem(itemId) || IsHistoricalItem(itemId);
+
+        private int CountBagStacksForCapacity()
+        {
+            if (Stacks == null || Stacks.Count == 0) return 0;
+            int count = 0;
+            for (int i = 0; i < Stacks.Count; i++)
+            {
+                var s = Stacks[i];
+                if (s != null && s.Quantity > 0 && !IsZeroSpaceCompartmentId(s.ItemId))
+                    count++;
+            }
+            return count;
+        }
+
         public static bool IsPetItem(string itemId)
         {
-            if (string.IsNullOrEmpty(itemId)) return false;
-            var def = ItemCatalog.Get(itemId);
+            if (string.IsNullOrWhiteSpace(itemId)) return false;
+            string cleanId = itemId.Trim();
+            var def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
             return def != null && HistoricalItemRules.IsPet(def);
         }
 
-        public int TotalOwnedPetsCount => OwnedPetIds != null ? OwnedPetIds.Count : 0;
+        public int TotalOwnedPetsCount
+        {
+            get
+            {
+                if (OwnedPetIds == null || OwnedPetIds.Count == 0) return 0;
+                int count = 0;
+                for (int i = 0; i < OwnedPetIds.Count; i++)
+                {
+                    if (IsPetItem(OwnedPetIds[i]))
+                        count++;
+                }
+                return count;
+            }
+        }
 
         public int GetOwnedPetCount(string itemId)
         {
-            if (OwnedPetIds == null || string.IsNullOrEmpty(itemId)) return 0;
+            if (OwnedPetIds == null || string.IsNullOrWhiteSpace(itemId)) return 0;
+            string cleanId = itemId.Trim();
             int count = 0;
             for (int i = 0; i < OwnedPetIds.Count; i++)
             {
-                if (string.Equals(OwnedPetIds[i], itemId, StringComparison.OrdinalIgnoreCase))
+                string owned = OwnedPetIds[i];
+                if (string.IsNullOrWhiteSpace(owned)) continue;
+                if (string.Equals(owned.Trim(), cleanId, StringComparison.OrdinalIgnoreCase))
                     count++;
             }
             return count;
@@ -235,9 +284,11 @@ namespace PlanetDiscover.Core.Items
             for (int i = 0; i < OwnedPetIds.Count; i++)
             {
                 string id = OwnedPetIds[i];
-                if (string.IsNullOrEmpty(id)) continue;
-                if (seen.Add(id))
-                    result.Add(id);
+                if (!IsPetItem(id)) continue;
+                string canonicalId = CanonicalizeCatalogItemId(id);
+                if (string.IsNullOrEmpty(canonicalId)) continue;
+                if (seen.Add(canonicalId))
+                    result.Add(canonicalId);
             }
             result.Sort(StringComparer.OrdinalIgnoreCase);
             return result;
@@ -251,11 +302,12 @@ namespace PlanetDiscover.Core.Items
 
         private int AppendPetCopies(string itemId, int quantity)
         {
-            if (quantity <= 0) return 0;
-            var def = ItemCatalog.Get(itemId);
+            if (quantity <= 0 || string.IsNullOrWhiteSpace(itemId)) return 0;
+            string cleanId = itemId.Trim();
+            var def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
             if (def == null || !HistoricalItemRules.IsPet(def)) return 0;
             if (OwnedPetIds == null) OwnedPetIds = new List<string>();
-            string canonicalId = def.Id;
+            string canonicalId = !string.IsNullOrEmpty(def.Id) ? def.Id : cleanId;
             for (int q = 0; q < quantity; q++)
                 OwnedPetIds.Add(canonicalId);
             return quantity;
@@ -303,18 +355,21 @@ namespace PlanetDiscover.Core.Items
             }
             else
             {
-                var movedPetIdsFromStacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var stackPetQtyById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 for (int i = Stacks.Count - 1; i >= 0; i--)
                 {
                     var s = Stacks[i];
                     if (s == null || !IsPetItem(s.ItemId)) continue;
-                    if (s.Quantity > 0)
+                    string canonicalId = CanonicalizeCatalogItemId(s.ItemId);
+                    if (s.Quantity > 0 && !string.IsNullOrEmpty(canonicalId))
                     {
-                        int added = AppendPetCopies(s.ItemId, s.Quantity);
+                        int added = AppendPetCopies(canonicalId, s.Quantity);
                         if (added > 0)
                         {
                             moved += added;
-                            movedPetIdsFromStacks.Add(s.ItemId);
+                            stackPetQtyById.TryGetValue(canonicalId, out int currentQty);
+                            long sumQty = (long)currentQty + added;
+                            stackPetQtyById[canonicalId] = sumQty > int.MaxValue ? int.MaxValue : (int)sumQty;
                         }
                     }
                     Stacks.RemoveAt(i);
@@ -324,8 +379,23 @@ namespace PlanetDiscover.Core.Items
                 {
                     var p = GridPlacements[i];
                     if (p == null || !IsPetItem(p.ItemId)) continue;
-                    if (p.Quantity > 0 && !movedPetIdsFromStacks.Contains(p.ItemId))
-                        moved += AppendPetCopies(p.ItemId, p.Quantity);
+                    string canonicalId = CanonicalizeCatalogItemId(p.ItemId);
+                    if (p.Quantity > 0 && !string.IsNullOrEmpty(canonicalId))
+                    {
+                        stackPetQtyById.TryGetValue(canonicalId, out int remainingFromStacks);
+                        if (remainingFromStacks > 0)
+                        {
+                            int matched = Math.Min(remainingFromStacks, p.Quantity);
+                            stackPetQtyById[canonicalId] = remainingFromStacks - matched;
+                            int orphanQty = p.Quantity - matched;
+                            if (orphanQty > 0)
+                                moved += AppendPetCopies(canonicalId, orphanQty);
+                        }
+                        else
+                        {
+                            moved += AppendPetCopies(canonicalId, p.Quantity);
+                        }
+                    }
                     GridPlacements.RemoveAt(i);
                 }
             }
@@ -361,8 +431,7 @@ namespace PlanetDiscover.Core.Items
 
         public static bool IsFarmItem(string itemId)
         {
-            if (string.IsNullOrEmpty(itemId)) return false;
-            var def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            var def = ResolveCatalogItem(itemId);
             return IsFarmItem(def);
         }
 
@@ -424,13 +493,14 @@ namespace PlanetDiscover.Core.Items
 
         public int GetFarmCount(string itemId, ItemQuality? qualityFilter = null)
         {
-            if (FarmStacks == null || FarmStacks.Count == 0 || string.IsNullOrEmpty(itemId)) return 0;
+            if (FarmStacks == null || FarmStacks.Count == 0 || string.IsNullOrWhiteSpace(itemId)) return 0;
+            string cleanId = itemId.Trim();
             long total = 0;
             for (int i = 0; i < FarmStacks.Count; i++)
             {
                 var s = FarmStacks[i];
-                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
-                if (!string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (s == null || s.Quantity <= 0 || string.IsNullOrWhiteSpace(s.ItemId)) continue;
+                if (!string.Equals(s.ItemId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                 if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
                 total += s.Quantity;
             }
@@ -490,8 +560,8 @@ namespace PlanetDiscover.Core.Items
 
         public bool AddFarmItem(string itemId, int quantity, ItemQuality quality = ItemQuality.Normal)
         {
-            if (quantity <= 0 || string.IsNullOrEmpty(itemId)) return false;
-            var def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            if (quantity <= 0) return false;
+            var def = ResolveCatalogItem(itemId);
             if (def == null || !IsFarmItem(def)) return false;
             if (FarmStacks == null) FarmStacks = new List<ItemStack>();
 
@@ -531,15 +601,16 @@ namespace PlanetDiscover.Core.Items
 
         public bool RemoveFarmItem(string itemId, int quantity, ItemQuality? exactQuality = null)
         {
-            if (quantity <= 0 || string.IsNullOrEmpty(itemId) || FarmStacks == null) return false;
-            if (GetFarmCount(itemId, exactQuality) < quantity) return false;
+            if (quantity <= 0 || string.IsNullOrWhiteSpace(itemId) || FarmStacks == null) return false;
+            string cleanId = itemId.Trim();
+            if (GetFarmCount(cleanId, exactQuality) < quantity) return false;
 
             int remaining = quantity;
             for (int i = FarmStacks.Count - 1; i >= 0 && remaining > 0; i--)
             {
                 var s = FarmStacks[i];
-                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
-                if (!string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (s == null || s.Quantity <= 0 || string.IsNullOrWhiteSpace(s.ItemId)) continue;
+                if (!string.Equals(s.ItemId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                 if (exactQuality.HasValue && s.Quality != exactQuality.Value) continue;
 
                 int take = Math.Min(remaining, s.Quantity);
@@ -639,8 +710,7 @@ namespace PlanetDiscover.Core.Items
 
         public static bool IsHistoricalItem(string itemId)
         {
-            if (string.IsNullOrEmpty(itemId)) return false;
-            var def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            var def = ResolveCatalogItem(itemId);
             return HistoricalItemRules.IsHistorical(def);
         }
 
@@ -696,13 +766,14 @@ namespace PlanetDiscover.Core.Items
 
         public int GetHistoricalCount(string itemId, ItemQuality? qualityFilter = null)
         {
-            if (HistoricalStacks == null || HistoricalStacks.Count == 0 || string.IsNullOrEmpty(itemId)) return 0;
+            if (HistoricalStacks == null || HistoricalStacks.Count == 0 || string.IsNullOrWhiteSpace(itemId)) return 0;
+            string cleanId = itemId.Trim();
             long total = 0;
             for (int i = 0; i < HistoricalStacks.Count; i++)
             {
                 var s = HistoricalStacks[i];
-                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
-                if (!string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (s == null || s.Quantity <= 0 || string.IsNullOrWhiteSpace(s.ItemId)) continue;
+                if (!string.Equals(s.ItemId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                 if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
                 total += s.Quantity;
             }
@@ -761,8 +832,8 @@ namespace PlanetDiscover.Core.Items
 
         public bool AddHistoricalItem(string itemId, int quantity, ItemQuality quality = ItemQuality.Normal)
         {
-            if (quantity <= 0 || string.IsNullOrEmpty(itemId)) return false;
-            var def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            if (quantity <= 0) return false;
+            var def = ResolveCatalogItem(itemId);
             if (def == null || !IsHistoricalItem(def)) return false;
             if (HistoricalStacks == null) HistoricalStacks = new List<ItemStack>();
 
@@ -802,15 +873,16 @@ namespace PlanetDiscover.Core.Items
 
         public bool RemoveHistoricalItem(string itemId, int quantity, ItemQuality? exactQuality = null)
         {
-            if (quantity <= 0 || string.IsNullOrEmpty(itemId) || HistoricalStacks == null) return false;
-            if (GetHistoricalCount(itemId, exactQuality) < quantity) return false;
+            if (quantity <= 0 || string.IsNullOrWhiteSpace(itemId) || HistoricalStacks == null) return false;
+            string cleanId = itemId.Trim();
+            if (GetHistoricalCount(cleanId, exactQuality) < quantity) return false;
 
             int remaining = quantity;
             for (int i = HistoricalStacks.Count - 1; i >= 0 && remaining > 0; i--)
             {
                 var s = HistoricalStacks[i];
-                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
-                if (!string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (s == null || s.Quantity <= 0 || string.IsNullOrWhiteSpace(s.ItemId)) continue;
+                if (!string.Equals(s.ItemId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                 if (exactQuality.HasValue && s.Quality != exactQuality.Value) continue;
 
                 int take = Math.Min(remaining, s.Quantity);
@@ -908,23 +980,25 @@ namespace PlanetDiscover.Core.Items
 
         public int GetCount(string itemId, ItemQuality? qualityFilter = null)
         {
-            if (string.IsNullOrEmpty(itemId)) return 0;
+            if (string.IsNullOrWhiteSpace(itemId)) return 0;
+            string cleanId = itemId.Trim();
             long total = 0;
-            if (IsPetItem(itemId) && (!qualityFilter.HasValue || qualityFilter.Value == ItemQuality.Normal))
-                total += GetOwnedPetCount(itemId);
+            if (IsPetItem(cleanId) && (!qualityFilter.HasValue || qualityFilter.Value == ItemQuality.Normal))
+                total += GetOwnedPetCount(cleanId);
 
-            if (IsFarmItem(itemId))
-                total += GetFarmCount(itemId, qualityFilter);
+            if (IsFarmItem(cleanId))
+                total += GetFarmCount(cleanId, qualityFilter);
 
-            if (IsHistoricalItem(itemId))
-                total += GetHistoricalCount(itemId, qualityFilter);
+            if (IsHistoricalItem(cleanId))
+                total += GetHistoricalCount(cleanId, qualityFilter);
 
             if (Stacks != null)
             {
                 for (int i = 0; i < Stacks.Count; i++)
                 {
                     var s = Stacks[i];
-                    if (s == null || s.Quantity <= 0 || s.ItemId != itemId) continue;
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrWhiteSpace(s.ItemId)) continue;
+                    if (!string.Equals(s.ItemId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                     if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
                     total += s.Quantity;
                 }
@@ -952,6 +1026,7 @@ namespace PlanetDiscover.Core.Items
                 var p = GridPlacements[i];
                 if (p == null || p.Quantity <= 0) continue;
                 if (!string.IsNullOrEmpty(ignorePlacementId) && p.PlacementId == ignorePlacementId) continue;
+                if (IsZeroSpaceCompartmentId(p.ItemId)) continue;
 
                 int pw = Math.Max(1, p.Width);
                 int ph = Math.Max(1, p.Height);
@@ -1438,7 +1513,7 @@ namespace PlanetDiscover.Core.Items
             if (remaining > 0)
             {
                 long stacksNeeded = (remaining + (long)maxStack - 1L) / maxStack;
-                if (!InfiniteBackpack && (long)Stacks.Count + stacksNeeded > MaxSlots)
+                if (!InfiniteBackpack && (long)CountBagStacksForCapacity() + stacksNeeded > MaxSlots)
                 {
                     reason = InventoryRejectReason.GridFull;
                     EmitCapacityExceeded(reason);
@@ -1516,20 +1591,23 @@ namespace PlanetDiscover.Core.Items
 
         public bool RemoveItem(string itemId, int quantity, ItemQuality? exactQuality = null)
         {
-            if (quantity <= 0 || string.IsNullOrEmpty(itemId))
+            if (quantity <= 0 || string.IsNullOrWhiteSpace(itemId))
                 return false;
 
+            string cleanId = itemId.Trim();
             int remaining = quantity;
-            if (IsPetItem(itemId))
+            if (IsPetItem(cleanId))
             {
-                if (GetCount(itemId, exactQuality) < quantity)
+                if (GetCount(cleanId, exactQuality) < quantity)
                     return false;
 
                 if ((!exactQuality.HasValue || exactQuality.Value == ItemQuality.Normal) && OwnedPetIds != null)
                 {
                     for (int i = OwnedPetIds.Count - 1; i >= 0 && remaining > 0; i--)
                     {
-                        if (string.Equals(OwnedPetIds[i], itemId, StringComparison.OrdinalIgnoreCase))
+                        string owned = OwnedPetIds[i];
+                        if (!string.IsNullOrWhiteSpace(owned)
+                            && string.Equals(owned.Trim(), cleanId, StringComparison.OrdinalIgnoreCase))
                         {
                             OwnedPetIds.RemoveAt(i);
                             remaining--;
@@ -1542,9 +1620,9 @@ namespace PlanetDiscover.Core.Items
 
                 EnsureGridSynchronized();
             }
-            else if (IsFarmItem(itemId))
+            else if (IsFarmItem(cleanId))
             {
-                if (GetCount(itemId, exactQuality) < quantity)
+                if (GetCount(cleanId, exactQuality) < quantity)
                     return false;
 
                 if (FarmStacks != null)
@@ -1552,8 +1630,8 @@ namespace PlanetDiscover.Core.Items
                     for (int i = FarmStacks.Count - 1; i >= 0 && remaining > 0; i--)
                     {
                         var fs = FarmStacks[i];
-                        if (fs == null || fs.Quantity <= 0 || string.IsNullOrEmpty(fs.ItemId)) continue;
-                        if (!string.Equals(fs.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (fs == null || fs.Quantity <= 0 || string.IsNullOrWhiteSpace(fs.ItemId)) continue;
+                        if (!string.Equals(fs.ItemId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                         if (exactQuality.HasValue && fs.Quality != exactQuality.Value) continue;
 
                         int take = Math.Min(remaining, fs.Quantity);
@@ -1569,9 +1647,9 @@ namespace PlanetDiscover.Core.Items
 
                 EnsureGridSynchronized();
             }
-            else if (IsHistoricalItem(itemId))
+            else if (IsHistoricalItem(cleanId))
             {
-                if (GetCount(itemId, exactQuality) < quantity)
+                if (GetCount(cleanId, exactQuality) < quantity)
                     return false;
 
                 if (HistoricalStacks != null)
@@ -1579,8 +1657,8 @@ namespace PlanetDiscover.Core.Items
                     for (int i = HistoricalStacks.Count - 1; i >= 0 && remaining > 0; i--)
                     {
                         var hs = HistoricalStacks[i];
-                        if (hs == null || hs.Quantity <= 0 || string.IsNullOrEmpty(hs.ItemId)) continue;
-                        if (!string.Equals(hs.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (hs == null || hs.Quantity <= 0 || string.IsNullOrWhiteSpace(hs.ItemId)) continue;
+                        if (!string.Equals(hs.ItemId.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                         if (exactQuality.HasValue && hs.Quality != exactQuality.Value) continue;
 
                         int take = Math.Min(remaining, hs.Quantity);
@@ -1599,30 +1677,33 @@ namespace PlanetDiscover.Core.Items
             else
             {
                 EnsureGridSynchronized();
-                if (GetCount(itemId, exactQuality) < quantity)
+                if (GetCount(cleanId, exactQuality) < quantity)
                     return false;
             }
 
             for (int i = Stacks.Count - 1; i >= 0 && remaining > 0; i--)
             {
                 var s = Stacks[i];
-                if (s.ItemId != itemId) continue;
+                if (s == null || !string.Equals(s.ItemId?.Trim(), cleanId, StringComparison.OrdinalIgnoreCase)) continue;
                 if (exactQuality.HasValue && s.Quality != exactQuality.Value) continue;
 
                 int take = Math.Min(remaining, s.Quantity);
                 s.Quantity -= take;
                 remaining -= take;
-                var p = GridPlacements[i];
-                p.Quantity = s.Quantity;
-                if (s.Quantity <= 0)
+                if (i < GridPlacements.Count)
                 {
-                    Stacks.RemoveAt(i);
-                    GridPlacements.RemoveAt(i);
+                    var p = GridPlacements[i];
+                    if (p != null)
+                        p.Quantity = s.Quantity;
+                    if (s.Quantity <= 0)
+                        GridPlacements.RemoveAt(i);
                 }
+                if (s.Quantity <= 0)
+                    Stacks.RemoveAt(i);
             }
 
             TryClaimOverflowMailbox();
-            return true;
+            return remaining <= 0;
         }
 
         public void EnsureGridSynchronized()
@@ -1652,6 +1733,7 @@ namespace PlanetDiscover.Core.Items
                         needsRebuild = true;
                         break;
                     }
+                    if (IsZeroSpaceCompartmentId(p.ItemId)) continue;
                     int w = Math.Max(1, p.Width);
                     int h = Math.Max(1, p.Height);
                     if (p.GridX < 0 || p.GridY < 0 || (long)p.GridX + w > GridColumns || (long)p.GridY + h > allowedRows)
@@ -1687,6 +1769,22 @@ namespace PlanetDiscover.Core.Items
             for (int i = 0; i < Stacks.Count; i++)
             {
                 var st = Stacks[i];
+                if (IsZeroSpaceCompartmentId(st.ItemId))
+                {
+                    kept.Add(st);
+                    GridPlacements.Add(new InventoryGridPlacement
+                    {
+                        PlacementId = Guid.NewGuid().ToString("N").Substring(0, 10),
+                        ItemId = st.ItemId,
+                        Quality = st.Quality,
+                        Quantity = st.Quantity,
+                        GridX = 0,
+                        GridY = 0,
+                        Width = 1,
+                        Height = 1
+                    });
+                    continue;
+                }
                 var def = ItemCatalog.Get(st.ItemId);
                 int w = def != null ? Math.Max(1, def.GridWidth) : 1;
                 int h = def != null ? Math.Max(1, def.GridHeight) : 1;
@@ -1844,7 +1942,7 @@ namespace PlanetDiscover.Core.Items
                 // 2) Abre novos stacks respeitando MaxSlots, MaxWeight e grade ocupada (salvo InfiniteBackpack).
                 while (remaining > 0)
                 {
-                    if (!InfiniteBackpack && Stacks.Count >= MaxSlots)
+                    if (!InfiniteBackpack && CountBagStacksForCapacity() >= MaxSlots)
                     {
                         still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
                         remaining = 0;
@@ -1949,6 +2047,7 @@ namespace PlanetDiscover.Core.Items
             {
                 var p = GridPlacements[i];
                 if (p == null || p.Quantity <= 0) continue;
+                if (IsZeroSpaceCompartmentId(p.ItemId)) continue;
                 MarkMatrix(matrix, p.GridX, p.GridY, Math.Max(1, p.Width), Math.Max(1, p.Height), true);
             }
             return matrix;

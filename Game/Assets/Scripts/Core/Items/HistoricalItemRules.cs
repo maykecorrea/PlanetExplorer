@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Localization;
 
 namespace PlanetDiscover.Core.Items
 {
@@ -46,10 +47,16 @@ namespace PlanetDiscover.Core.Items
         /// <summary>Ids históricos fixos (sem os Cristais do Destino, que vêm do DestinyCrystalCatalog).</summary>
         public static IEnumerable<string> FixedHistoricalIds => HistoricalIds;
 
-        /// <summary>Marca o item como histórico no registro do catálogo (ItemCatalog.Add) e garante peso 0.</summary>
+        /// <summary>Marca o item como histórico/pet no registro do catálogo (ItemCatalog.Add) e garante peso 0.</summary>
         public static void ApplyFlags(ItemDefinition def)
         {
-            if (def == null || string.IsNullOrEmpty(def.Id)) return;
+            if (def == null) return;
+            if (IsPet(def))
+            {
+                def.Weight = 0f;
+                def.MaxStack = 1;
+            }
+            if (string.IsNullOrEmpty(def.Id)) return;
             if (HistoricalIds.Contains(def.Id) || def.Id.StartsWith("frag_0", StringComparison.OrdinalIgnoreCase) || DestinyCrystalGems.IsDestinyCrystal(def.Id))
             {
                 def.IsStoryBound = true;
@@ -61,14 +68,21 @@ namespace PlanetDiscover.Core.Items
             }
         }
 
+        private static ItemDefinition ResolveItemDef(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            string clean = itemId.Trim();
+            return ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
+        }
+
         public static bool IsHistorical(ItemDefinition def) => def != null && def.IsStoryBound;
-        public static bool IsHistorical(string itemId) => IsHistorical(ItemCatalog.Get(itemId));
+        public static bool IsHistorical(string itemId) => IsHistorical(ResolveItemDef(itemId));
 
         public static bool IsPet(ItemDefinition def) => def != null && def.EquipSlot == EquipmentSlot.Pet;
 
         /// <summary>Histórico ou Pet: protegido contra venda, descarte e listagem em lojas.</summary>
         public static bool IsProtected(ItemDefinition def) => IsHistorical(def) || IsPet(def);
-        public static bool IsProtected(string itemId) => IsProtected(ItemCatalog.Get(itemId));
+        public static bool IsProtected(string itemId) => IsProtected(ResolveItemDef(itemId));
 
         public static bool CanSell(ItemDefinition def) => def != null && !IsProtected(def);
         public static bool CanDiscard(ItemDefinition def) => def != null && !IsProtected(def);
@@ -108,13 +122,36 @@ namespace PlanetDiscover.Core.Items
             }
         }
 
+        private static string ResolveLocalizedRefusalItemName(ItemDefinition def, GameLanguage lang)
+        {
+            if (def == null) return "?";
+            if (IsPet(def))
+            {
+                string petName = PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang);
+                return !string.IsNullOrWhiteSpace(petName) ? petName : (def.Name ?? "?");
+            }
+            if (!string.IsNullOrEmpty(def.Id) && (HistoricalIds.Contains(def.Id)
+                || def.Id.StartsWith("frag_0", StringComparison.OrdinalIgnoreCase)
+                || DestinyCrystalGems.IsDestinyCrystal(def.Id)))
+            {
+                string histName = HistoricalInventoryLocalization.GetItemName(def, lang);
+                if (!string.IsNullOrWhiteSpace(histName))
+                    return histName;
+            }
+            string raw = def.Name ?? "?";
+            if (lang == GameLanguage.BR || string.IsNullOrWhiteSpace(def.Name))
+                return raw;
+            string translated = MultiLanguageTextCatalog.Translate(raw, lang);
+            return !string.IsNullOrWhiteSpace(translated) ? translated : raw;
+        }
+
         /// <summary>Mensagem de recusa (venda) em PT/EN.</summary>
         public static string SellRefusal(ItemDefinition def, bool pt) => SellRefusal(def, pt ? GameLanguage.BR : GameLanguage.EN);
 
         /// <summary>Mensagem de recusa (venda) nos 7 idiomas oficiais.</summary>
         public static string SellRefusal(ItemDefinition def, GameLanguage lang)
         {
-            string n = def?.Name ?? "?";
+            string n = ResolveLocalizedRefusalItemName(def, lang);
             if (IsPet(def))
             {
                 switch (lang)
@@ -148,7 +185,7 @@ namespace PlanetDiscover.Core.Items
         /// <summary>Mensagem de recusa (descarte) nos 7 idiomas oficiais.</summary>
         public static string DiscardRefusal(ItemDefinition def, GameLanguage lang)
         {
-            string n = def?.Name ?? "?";
+            string n = ResolveLocalizedRefusalItemName(def, lang);
             if (IsPet(def))
             {
                 switch (lang)

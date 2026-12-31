@@ -2707,6 +2707,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             var inv = _sessionProvider?.Invoke()?.Inventory;
             UniversalShopLogic.ComputeBackpackCellUsage(inv, out int used, out int total);
+            used = ClampRegularBackpackUsedCells(inv, used, total);
             if (_backpackLabel != null)
                 ShopUi.SetText(_backpackLabel, ShopText.Backpack(used, total));
             if (_backpackBar != null)
@@ -2726,6 +2727,32 @@ namespace PlanetDiscover.Presentation.UI
                 _sellJunkBtn.SetText(junkQty > 0 ? ShopText.SellJunkCount(junkQty, estGold) : ShopText.SellJunk);
                 _sellJunkBtn.Interactive = junkQty > 0;
             }
+        }
+
+        private static int ClampRegularBackpackUsedCells(InventorySystem inv, int reportedUsed, int totalCells)
+        {
+            if (inv == null || reportedUsed <= 0) return 0;
+            if (inv.GridPlacements == null || inv.GridPlacements.Count == 0)
+                return Math.Min(reportedUsed, Math.Max(0, totalCells));
+
+            int regularUsed = 0;
+            for (int i = 0; i < inv.GridPlacements.Count; i++)
+            {
+                var p = inv.GridPlacements[i];
+                if (p == null || p.Quantity <= 0 || string.IsNullOrEmpty(p.ItemId)) continue;
+                string cleanId = p.ItemId.Trim();
+                var def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
+                if (HistoricalItemRules.IsPet(def)
+                    || InventorySystem.IsPetItem(cleanId)
+                    || InventorySystem.IsFarmItem(def)
+                    || InventorySystem.IsFarmItem(cleanId)
+                    || InventorySystem.IsHistoricalItem(def)
+                    || InventorySystem.IsHistoricalItem(cleanId))
+                    continue;
+                regularUsed += Math.Max(1, p.Width) * Math.Max(1, p.Height);
+            }
+            int clamped = Math.Min(reportedUsed, regularUsed);
+            return totalCells > 0 ? Math.Min(clamped, totalCells) : clamped;
         }
 
         public readonly struct InspectorResponsiveLayout

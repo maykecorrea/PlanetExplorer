@@ -243,7 +243,9 @@ namespace PlanetDiscover.Presentation.UI
                 var p = _inventory.GridPlacements[i];
                 if (p == null || string.IsNullOrEmpty(p.PlacementId) || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0)
                     continue;
-                if (InventorySystem.IsFarmItem(p.ItemId) || InventorySystem.IsHistoricalItem(p.ItemId))
+                if (InventorySystem.IsFarmItem(p.ItemId)
+                    || InventorySystem.IsHistoricalItem(p.ItemId)
+                    || InventorySystem.IsPetItem(p.ItemId))
                     continue;
                 if (InventorySystem.MatchesTypeFilter(p.ItemId, filter))
                     visibleIds.Add(p.PlacementId);

@@ -558,6 +558,13 @@ namespace PlanetDiscover.Core.Items
         /// Suporta empunhadura dupla na Mão Esquerda (<see cref="EquipmentSlot.Shield"/>) com 2 armas de 1 mão do mesmo tipo,
         /// mantendo compatibilidade total com Arma 1M + Escudo 1M (incluindo Pistola + Escudo) e exclusão mútua de 2 Mãos.
         /// </summary>
+        private static ItemDefinition ResolveItemDef(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            string clean = itemId.Trim();
+            return ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
+        }
+
         public static bool EquipItemInSlot(
             CombatUnitState unit,
             string itemId,
@@ -571,7 +578,8 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            var def = ItemCatalog.Get(itemId);
+            string cleanId = string.IsNullOrWhiteSpace(itemId) ? string.Empty : itemId.Trim();
+            var def = ResolveItemDef(cleanId);
             if (def == null || def.Category != ItemCategory.Equipment || def.EquipSlot == EquipmentSlot.None)
             {
                 reason = "Este item não é equipável.";
@@ -584,7 +592,8 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            if (inv == null || inv.GetCount(itemId) <= 0)
+            string resolvedItemId = !string.IsNullOrEmpty(def.Id) ? def.Id : cleanId;
+            if (inv == null || inv.GetCount(resolvedItemId) <= 0)
             {
                 reason = $"Você não possui {def.Name} no inventário.";
                 return false;
@@ -609,7 +618,7 @@ namespace PlanetDiscover.Core.Items
 
             string oldItemId = GetEquippedItemId(unit, targetSlot);
 
-            if (!inv.RemoveItem(itemId, 1))
+            if (!inv.RemoveItem(resolvedItemId, 1))
             {
                 reason = "Falha ao remover item do inventário.";
                 return false;
@@ -626,7 +635,7 @@ namespace PlanetDiscover.Core.Items
             string removedTwoHandId = null;
             if (targetSlot == EquipmentSlot.Weapon && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
             {
-                var offDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
+                var offDef = ResolveItemDef(unit.EquippedShieldOrOffhandId);
                 bool newOccupiesBoth = OccupiesBothHands(def);
                 bool offIsTwoHanded = OccupiesBothHands(offDef);
                 bool incompatibleOffhandWeapon = IsOneHandWeapon(offDef)
@@ -637,7 +646,7 @@ namespace PlanetDiscover.Core.Items
                     removedShieldId = unit.EquippedShieldOrOffhandId;
                     if (!inv.AddItem(removedShieldId, 1))
                     {
-                        inv.AddItem(itemId, 1);
+                        inv.AddItem(resolvedItemId, 1);
                         reason = $"Inventário cheio/pesado para guardar {offDef?.Name ?? "o item da mão esquerda"}.";
                         return false;
                     }
@@ -652,23 +661,26 @@ namespace PlanetDiscover.Core.Items
             }
             else if (targetSlot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
             {
-                var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                var mainDef = ResolveItemDef(unit.EquippedWeaponId);
                 bool offIsTwoHanded = OccupiesBothHands(def);
                 if (offIsTwoHanded || OccupiesBothHands(mainDef))
                 {
-                    removedTwoHandId = mainDef.Id;
+                    removedTwoHandId = mainDef != null && !string.IsNullOrEmpty(mainDef.Id)
+                        ? mainDef.Id
+                        : unit.EquippedWeaponId;
+                    string mainName = mainDef != null && !string.IsNullOrEmpty(mainDef.Name) ? mainDef.Name : removedTwoHandId;
                     if (!inv.AddItem(removedTwoHandId, 1))
                     {
-                        inv.AddItem(itemId, 1);
-                        reason = $"Inventário cheio/pesado para guardar {mainDef.Name}.";
+                        inv.AddItem(resolvedItemId, 1);
+                        reason = $"Inventário cheio/pesado para guardar {mainName}.";
                         return false;
                     }
                     unit.EquippedWeaponId = null;
                     extraUnequippedMsg = offIsTwoHanded
-                        ? $" ({mainDef.Name} guardada para empunhar Escudo de 2 Mãos)"
+                        ? $" ({mainName} guardada para empunhar Escudo de 2 Mãos)"
                         : (IsOneHandWeapon(def)
-                            ? $" ({mainDef.Name} guardada para equipar arma na Mão Esquerda)"
-                            : $" ({mainDef.Name} guardada para empunhar Escudo)");
+                            ? $" ({mainName} guardada para equipar arma na Mão Esquerda)"
+                            : $" ({mainName} guardada para empunhar Escudo)");
                 }
             }
 
@@ -690,7 +702,7 @@ namespace PlanetDiscover.Core.Items
                     inv.RemoveItem(removedTwoHandId, 1);
                     unit.EquippedWeaponId = removedTwoHandId;
                 }
-                inv.AddItem(itemId, 1);
+                inv.AddItem(resolvedItemId, 1);
                 reason = "Bolsa cheia/pesada para devolver as gemas engastadas do item trocado.";
                 return false;
             }
@@ -709,12 +721,12 @@ namespace PlanetDiscover.Core.Items
                     inv.RemoveItem(removedTwoHandId, 1);
                     unit.EquippedWeaponId = removedTwoHandId;
                 }
-                inv.AddItem(itemId, 1);
+                inv.AddItem(resolvedItemId, 1);
                 reason = "Inventário cheio/pesado para trocar equipamento.";
                 return false;
             }
 
-            SetEquippedItemId(unit, targetSlot, itemId);
+            SetEquippedItemId(unit, targetSlot, resolvedItemId);
             if (targetSlot == EquipmentSlot.Weapon) unit.WeaponManuallyUnequipped = false;
             else if (targetSlot == EquipmentSlot.Shield) unit.OffhandManuallyUnequipped = false;
             else if (targetSlot == EquipmentSlot.Ring) unit.RingManuallyUnequipped = false;
@@ -754,10 +766,11 @@ namespace PlanetDiscover.Core.Items
         public static float ScoreItemForDestiny(ItemDefinition def, AutoLevelUpDestinyMode destiny, bool prefersMagic)
         {
             if (def == null) return 0f;
+            float baseScore;
             switch (destiny)
             {
                 case AutoLevelUpDestinyMode.Aggressive:
-                    return def.BonusAtk * (prefersMagic ? 1.2f : 3.2f)
+                    baseScore = def.BonusAtk * (prefersMagic ? 1.2f : 3.2f)
                          + def.BonusMag * (prefersMagic ? 3.2f : 1.2f)
                          + def.BonusDef * 1.0f
                          + def.BonusMDef * 0.8f
@@ -769,12 +782,15 @@ namespace PlanetDiscover.Core.Items
                          + def.BonusDex * 2.0f
                          + def.BonusSta * 0.7f
                          + def.BonusCritChance * 100f * 2.8f
+                         + def.BonusHitChance * 100f * 1.6f
+                         + def.BonusRange * 6.0f
                          + def.BonusAttackSpeedPercent * 100f * 2.4f
                          + def.BonusElementalResistPercent * 100f * 0.8f
                          + def.BonusDebuffResistPercent * 100f * 0.7f
                          + def.BoostedSkillPowerBonusPercent * 100f * 2.2f;
+                    break;
                 case AutoLevelUpDestinyMode.Defensive:
-                    return def.BonusAtk * 1.0f
+                    baseScore = def.BonusAtk * 1.0f
                          + def.BonusMag * 1.0f
                          + def.BonusDef * 3.0f
                          + def.BonusMDef * 2.6f
@@ -786,12 +802,15 @@ namespace PlanetDiscover.Core.Items
                          + def.BonusDex * 0.9f
                          + def.BonusSta * 2.6f
                          + def.BonusCritChance * 100f * 0.8f
+                         + def.BonusHitChance * 100f * 0.9f
+                         + def.BonusRange * 3.0f
                          + def.BonusAttackSpeedPercent * 100f * 0.9f
                          + def.BonusElementalResistPercent * 100f * 2.4f
                          + def.BonusDebuffResistPercent * 100f * 2.2f
                          + def.BoostedSkillPowerBonusPercent * 100f * 1.2f;
+                    break;
                 default:
-                    return def.BonusAtk * 2.2f
+                    baseScore = def.BonusAtk * 2.2f
                          + def.BonusMag * 2.2f
                          + def.BonusDef * 1.8f
                          + def.BonusMDef * 1.6f
@@ -803,10 +822,130 @@ namespace PlanetDiscover.Core.Items
                          + def.BonusDex * 1.5f
                          + def.BonusSta * 1.5f
                          + def.BonusCritChance * 100f * 1.8f
+                         + def.BonusHitChance * 100f * 1.3f
+                         + def.BonusRange * 5.0f
                          + def.BonusAttackSpeedPercent * 100f * 1.8f
                          + def.BonusElementalResistPercent * 100f * 1.4f
                          + def.BonusDebuffResistPercent * 100f * 1.2f
                          + def.BoostedSkillPowerBonusPercent * 100f * 1.6f;
+                    break;
+            }
+
+            if (def.EquipSlot == EquipmentSlot.Pet && !string.IsNullOrEmpty(def.Id))
+                baseScore += ScorePetPassiveForDestiny(def.Id, destiny, prefersMagic);
+
+            return baseScore;
+        }
+
+        private static float ScorePetPassiveForDestiny(string petId, AutoLevelUpDestinyMode destiny, bool prefersMagic)
+        {
+            var p = PetPassiveEffectsSystem.GetForPet(petId);
+            if (p == null) return 0f;
+
+            switch (destiny)
+            {
+                case AutoLevelUpDestinyMode.Aggressive:
+                    return p.PhysicalDamageBonusPercent * 100f * (prefersMagic ? 1.0f : 2.6f)
+                         + p.MagicalDamageBonusPercent * 100f * (prefersMagic ? 2.6f : 1.0f)
+                         + p.CritDamageBonusPercent * 100f * 1.8f
+                         + p.BackFlankDamageBonusPercent * 100f * 1.4f
+                         + p.ExecuteBelow50HpBonusPercent * 100f * 1.5f
+                         + p.DefPenetrationPercent * 100f * (prefersMagic ? 0.8f : 2.0f)
+                         + p.MDefPenetrationPercent * 100f * (prefersMagic ? 2.0f : 0.8f)
+                         + p.FireDamageBonusPercent * 100f * 1.6f
+                         + p.BonusAttackSpeedPercent * 100f * 2.2f
+                         + p.DoubleActionEchoChance * 100f * 3.0f
+                         + p.CooldownReductionPercent * 100f * 2.0f
+                         + p.MpCostDiscountPercent * 100f * (prefersMagic ? 1.6f : 0.8f)
+                         + p.PhysicalDamageTakenReduction * 100f * 0.9f
+                         + p.AllDamageTakenReduction * 100f * 1.2f
+                         + p.AllElementalResistPercent * 100f * 0.8f
+                         + p.DebuffResistPercent * 100f * 0.7f
+                         + p.HealingBonusPercent * 100f * 0.7f
+                         + p.ReflectMeleePercent * 100f * 0.8f
+                         + p.ReflectAllPercent * 100f * 1.1f
+                         + p.PercentHpRegenPerRound * 100f * 1.0f
+                         + p.PercentMpRegenPerRound * 100f * 1.0f
+                         + p.BonusMoveSpeedPercent * 100f * 1.4f
+                         + p.BonusDropRatePercent * 100f * 0.9f
+                         + p.BonusXpPercent * 100f * 0.9f
+                         + p.BonusGoldPercent * 100f * 0.8f
+                         + (p.StartsWithHaste ? 18f : 0f)
+                         + (p.StartsWithShield ? 12f : 0f)
+                         + (p.StartsWithProtect ? 12f : 0f)
+                         + (p.StartsWithShell ? 12f : 0f)
+                         + (p.StartsWithReraise ? 14f : 0f)
+                         + (p.ImmuneKnockback ? 8f : 0f)
+                         + (p.ImmunePetrifyOrDoom ? 8f : 0f)
+                         + (p.ImmuneSlowOrStop ? 10f : 0f);
+                case AutoLevelUpDestinyMode.Defensive:
+                    return p.PhysicalDamageBonusPercent * 100f * 1.4f
+                         + p.MagicalDamageBonusPercent * 100f * 1.4f
+                         + p.CritDamageBonusPercent * 100f * 1.1f
+                         + p.BackFlankDamageBonusPercent * 100f * 1.0f
+                         + p.ExecuteBelow50HpBonusPercent * 100f * 1.0f
+                         + p.DefPenetrationPercent * 100f * 1.0f
+                         + p.MDefPenetrationPercent * 100f * 1.0f
+                         + p.FireDamageBonusPercent * 100f * 1.0f
+                         + p.BonusAttackSpeedPercent * 100f * 1.1f
+                         + p.DoubleActionEchoChance * 100f * 1.8f
+                         + p.CooldownReductionPercent * 100f * 1.4f
+                         + p.MpCostDiscountPercent * 100f * 1.1f
+                         + p.PhysicalDamageTakenReduction * 100f * 1.8f
+                         + p.AllDamageTakenReduction * 100f * 2.2f
+                         + p.AllElementalResistPercent * 100f * 1.6f
+                         + p.DebuffResistPercent * 100f * 1.5f
+                         + p.HealingBonusPercent * 100f * 1.6f
+                         + p.ReflectMeleePercent * 100f * 1.2f
+                         + p.ReflectAllPercent * 100f * 1.6f
+                         + p.PercentHpRegenPerRound * 100f * 1.8f
+                         + p.PercentMpRegenPerRound * 100f * 1.4f
+                         + p.BonusMoveSpeedPercent * 100f * 1.0f
+                         + p.BonusDropRatePercent * 100f * 0.9f
+                         + p.BonusXpPercent * 100f * 0.9f
+                         + p.BonusGoldPercent * 100f * 0.8f
+                         + (p.StartsWithHaste ? 9f : 0f)
+                         + (p.StartsWithShield ? 10f : 0f)
+                         + (p.StartsWithProtect ? 10f : 0f)
+                         + (p.StartsWithShell ? 10f : 0f)
+                         + (p.StartsWithReraise ? 14f : 0f)
+                         + (p.ImmuneKnockback ? 8f : 0f)
+                         + (p.ImmunePetrifyOrDoom ? 9f : 0f)
+                         + (p.ImmuneSlowOrStop ? 8f : 0f);
+                default:
+                    return p.PhysicalDamageBonusPercent * 100f * 1.8f
+                         + p.MagicalDamageBonusPercent * 100f * 1.8f
+                         + p.CritDamageBonusPercent * 100f * 1.2f
+                         + p.BackFlankDamageBonusPercent * 100f * 1.0f
+                         + p.ExecuteBelow50HpBonusPercent * 100f * 1.0f
+                         + p.DefPenetrationPercent * 100f * 1.4f
+                         + p.MDefPenetrationPercent * 100f * 1.4f
+                         + p.FireDamageBonusPercent * 100f * 1.1f
+                         + p.BonusAttackSpeedPercent * 100f * 1.6f
+                         + p.DoubleActionEchoChance * 100f * 2.5f
+                         + p.CooldownReductionPercent * 100f * 1.8f
+                         + p.MpCostDiscountPercent * 100f * 1.2f
+                         + p.PhysicalDamageTakenReduction * 100f * 1.6f
+                         + p.AllDamageTakenReduction * 100f * 2.2f
+                         + p.AllElementalResistPercent * 100f * 1.4f
+                         + p.DebuffResistPercent * 100f * 1.2f
+                         + p.HealingBonusPercent * 100f * 1.4f
+                         + p.ReflectMeleePercent * 100f * 1.1f
+                         + p.ReflectAllPercent * 100f * 1.6f
+                         + p.PercentHpRegenPerRound * 100f * 1.8f
+                         + p.PercentMpRegenPerRound * 100f * 1.4f
+                         + p.BonusMoveSpeedPercent * 100f * 1.3f
+                         + p.BonusDropRatePercent * 100f * 0.9f
+                         + p.BonusXpPercent * 100f * 0.9f
+                         + p.BonusGoldPercent * 100f * 0.8f
+                         + (p.StartsWithHaste ? 15f : 0f)
+                         + (p.StartsWithShield ? 16f : 0f)
+                         + (p.StartsWithProtect ? 16f : 0f)
+                         + (p.StartsWithShell ? 16f : 0f)
+                         + (p.StartsWithReraise ? 20f : 0f)
+                         + (p.ImmuneKnockback ? 11f : 0f)
+                         + (p.ImmunePetrifyOrDoom ? 12f : 0f)
+                         + (p.ImmuneSlowOrStop ? 12f : 0f);
             }
         }
 
@@ -827,7 +966,8 @@ namespace PlanetDiscover.Core.Items
 
             bool hasBagStacks = inv.Stacks != null && inv.Stacks.Count > 0;
             bool hasHistoricalStacks = inv.HistoricalStacks != null && inv.HistoricalStacks.Count > 0;
-            if (!hasBagStacks && !hasHistoricalStacks)
+            bool hasOwnedPets = inv.OwnedPetIds != null && inv.OwnedPetIds.Count > 0;
+            if (!hasBagStacks && !hasHistoricalStacks && !hasOwnedPets)
                 return 0;
 
             bool prefersMagic = unit.BaseMag > unit.BaseAtk;
@@ -839,18 +979,18 @@ namespace PlanetDiscover.Core.Items
                 // Não troca uma arma de 2 mãos por apenas um escudo/arma secundária
                 if (slot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
                 {
-                    var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                    var mainDef = ResolveItemDef(unit.EquippedWeaponId);
                     if (OccupiesBothHands(mainDef)) continue;
                 }
 
                 string curId = GetEquippedItemId(unit, slot);
-                ItemDefinition curDef = !string.IsNullOrEmpty(curId) ? ItemCatalog.Get(curId) : null;
+                ItemDefinition curDef = ResolveItemDef(curId);
                 float curScore = curDef != null ? ScoreItemForDestiny(curDef, destiny, prefersMagic) : 0f;
 
                 float offhandScoreIfTwoHandSwap = 0f;
                 if (slot == EquipmentSlot.Weapon && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
                 {
-                    var offDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
+                    var offDef = ResolveItemDef(unit.EquippedShieldOrOffhandId);
                     if (offDef != null)
                         offhandScoreIfTwoHandSwap = ScoreItemForDestiny(offDef, destiny, prefersMagic);
                 }
@@ -858,20 +998,22 @@ namespace PlanetDiscover.Core.Items
                 candidateIds.Clear();
                 CollectAutoEquipCandidates(inv.Stacks, unit, slot, curDef, curScore, offhandScoreIfTwoHandSwap, destiny, prefersMagic, candidateIds);
                 CollectAutoEquipCandidates(inv.HistoricalStacks, unit, slot, curDef, curScore, offhandScoreIfTwoHandSwap, destiny, prefersMagic, candidateIds);
+                if (slot == EquipmentSlot.Pet)
+                    CollectAutoEquipPetCandidates(inv.OwnedPetIds, unit, curDef, curScore, destiny, prefersMagic, candidateIds);
 
                 if (candidateIds.Count == 0) continue;
 
                 candidateIds.Sort((a, b) =>
                 {
-                    float sa = ScoreItemForDestiny(ItemCatalog.Get(a), destiny, prefersMagic);
-                    float sb = ScoreItemForDestiny(ItemCatalog.Get(b), destiny, prefersMagic);
+                    float sa = ScoreItemForDestiny(ResolveItemDef(a), destiny, prefersMagic);
+                    float sb = ScoreItemForDestiny(ResolveItemDef(b), destiny, prefersMagic);
                     return sb.CompareTo(sa);
                 });
 
                 for (int c = 0; c < candidateIds.Count; c++)
                 {
                     string pickId = candidateIds[c];
-                    var pickDef = ItemCatalog.Get(pickId);
+                    var pickDef = ResolveItemDef(pickId);
                     if (EquipItemInSlot(unit, pickId, slot, inv, out _))
                     {
                         equippedNames.Add(pickDef != null && !string.IsNullOrEmpty(pickDef.Name) ? pickDef.Name : pickId);
@@ -899,7 +1041,7 @@ namespace PlanetDiscover.Core.Items
             {
                 var st = stacks[i];
                 if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
-                var candDef = ItemCatalog.Get(st.ItemId);
+                var candDef = ResolveItemDef(st.ItemId);
                 if (candDef == null || candDef.Category != ItemCategory.Equipment) continue;
                 if (!CanEquipInSlot(unit, candDef, slot, out _)) continue;
 
@@ -915,18 +1057,50 @@ namespace PlanetDiscover.Core.Items
                 if (candScore <= baseline + 0.5f)
                     continue;
 
-                bool alreadyAdded = false;
-                for (int k = 0; k < candidateIds.Count; k++)
-                {
-                    if (string.Equals(candidateIds[k], st.ItemId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        alreadyAdded = true;
-                        break;
-                    }
-                }
-                if (!alreadyAdded)
-                    candidateIds.Add(st.ItemId);
+                string candId = !string.IsNullOrEmpty(candDef.Id) ? candDef.Id : st.ItemId.Trim();
+                AddDistinctCandidate(candidateIds, candId);
             }
+        }
+
+        private static void CollectAutoEquipPetCandidates(
+            IList<string> ownedPetIds,
+            CombatUnitState unit,
+            ItemDefinition curDef,
+            float curScore,
+            AutoLevelUpDestinyMode destiny,
+            bool prefersMagic,
+            List<string> candidateIds)
+        {
+            if (ownedPetIds == null || ownedPetIds.Count == 0) return;
+            for (int i = 0; i < ownedPetIds.Count; i++)
+            {
+                string rawPetId = ownedPetIds[i];
+                if (string.IsNullOrWhiteSpace(rawPetId)) continue;
+                var candDef = ResolveItemDef(rawPetId);
+                if (candDef == null || candDef.Category != ItemCategory.Equipment || !HistoricalItemRules.IsPet(candDef)) continue;
+                if (!CanEquipInSlot(unit, candDef, EquipmentSlot.Pet, out _)) continue;
+
+                if (curDef != null && string.Equals(candDef.Id, curDef.Id, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                float candScore = ScoreItemForDestiny(candDef, destiny, prefersMagic);
+                if (candScore <= 0.5f) continue;
+                if (candScore <= curScore + 0.5f) continue;
+
+                string candId = !string.IsNullOrEmpty(candDef.Id) ? candDef.Id : rawPetId.Trim();
+                AddDistinctCandidate(candidateIds, candId);
+            }
+        }
+
+        private static void AddDistinctCandidate(List<string> candidateIds, string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return;
+            for (int k = 0; k < candidateIds.Count; k++)
+            {
+                if (string.Equals(candidateIds[k], itemId, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+            candidateIds.Add(itemId);
         }
 
         public static bool UnequipSlot(CombatUnitState unit, EquipmentSlot slot, InventorySystem inv, out string reason)
@@ -970,7 +1144,7 @@ namespace PlanetDiscover.Core.Items
             int returnedGems = returnedEntries?.Count ?? 0;
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
             unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
-            var def = ItemCatalog.Get(oldItemId);
+            var def = ResolveItemDef(oldItemId);
             string gemSuffix = returnedGems > 0 ? $" (+{returnedGems} gema(s) devolvida(s) à bolsa)" : "";
             reason = $"{unit.DisplayNameWithStars} desequipou {def?.Name ?? oldItemId}{gemSuffix}.";
             EquipmentChanged?.Invoke(unit, slot);

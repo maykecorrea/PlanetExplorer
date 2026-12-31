@@ -173,6 +173,31 @@
     color: #FFFFFF;
 }
 
+.pd-inv-comp-btn--pets-active,
+.pd-inv-comp-btn--pets-active:hover,
+#inventory_compartment_bar .pd-inv-comp-btn--pets-active,
+#inventory_compartment_bar .pd-inv-comp-btn--pets-active:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn--pets-active,
+#inventory_compartment_bar Button.pd-inv-comp-btn--pets-active:hover {
+    background-color: #100F0C;
+    border-width: 1.5px;
+    border-color: rgba(242, 202, 102, 0.92);
+    border-bottom-width: 2.5px;
+    border-bottom-color: #38DEF9;
+    color: #FFE7A4;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--pets-active:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn--pets-active:hover {
+    background-color: #1A1710;
+    border-color: #FFD978;
+    border-bottom-color: #6CEEFF;
+    color: #FFFFFF;
+}
+
 #inventory_compartment_bar .pd-inv-comp-btn Label,
 #farm_inventory_root .pd-inv-comp-btn Label {
     font-size: 11.5px;
@@ -196,6 +221,14 @@
 }
 
 #inventory_compartment_bar .pd-inv-comp-btn--historical-active:hover Label {
+    color: #FFFFFF;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--pets-active Label {
+    color: #FFE7A4;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--pets-active:hover Label {
     color: #FFFFFF;
 }
 
@@ -241,6 +274,13 @@
     background-color: #0C090C;
     border-color: rgba(255, 226, 133, 0.72);
     color: #FFE285;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--pets-active .pd-inv-comp-badge,
+#inventory_compartment_bar .pd-inv-comp-btn--pets-active Label.pd-inv-comp-badge {
+    background-color: #0B0A08;
+    border-color: rgba(56, 222, 249, 0.72);
+    color: #FFE7A4;
 }
 
 /* Sub-faixa de filtros rapidos (Mochila 9 categorias | Fazenda 5 categorias) */

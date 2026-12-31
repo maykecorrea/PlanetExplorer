@@ -160,9 +160,10 @@ namespace PlanetDiscover.Presentation.UI
                     ? forcedTargetSlot
                     : candidateDef.EquipSlot;
                 string curId = EquipmentManager.GetEquippedItemId(unit, effectiveSlot);
-                if (!string.IsNullOrEmpty(curId) && !string.Equals(curId, candidateDef.Id, StringComparison.OrdinalIgnoreCase))
-                    currentDef = ItemCatalog.Get(curId);
-                else if (string.Equals(curId, candidateDef.Id, StringComparison.OrdinalIgnoreCase))
+                string trimmedCurId = curId != null ? curId.Trim() : "";
+                if (!string.IsNullOrEmpty(trimmedCurId) && !string.Equals(trimmedCurId, candidateDef.Id, StringComparison.OrdinalIgnoreCase))
+                    currentDef = ResolveEquipCatalogItem(trimmedCurId);
+                else if (string.Equals(trimmedCurId, candidateDef.Id, StringComparison.OrdinalIgnoreCase))
                     candidateDef = null;
 
                 // Considera também eventual item removido na outra mão (arma 2M, escudo 2M ou arma secundária incompatível)
@@ -170,7 +171,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (effectiveSlot == EquipmentSlot.Weapon && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
                     {
-                        var offDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
+                        var offDef = ResolveEquipCatalogItem(unit.EquippedShieldOrOffhandId);
                         bool incompatibleOff = EquipmentManager.IsOneHandWeapon(offDef)
                             && (!EquipmentManager.IsOneHandWeapon(candidateDef)
                                 || !EquipmentManager.AreDualWieldCompatible(candidateDef, offDef));
@@ -179,7 +180,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     else if (effectiveSlot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
                     {
-                        var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                        var mainDef = ResolveEquipCatalogItem(unit.EquippedWeaponId);
                         if (EquipmentManager.OccupiesBothHands(candidateDef) || EquipmentManager.OccupiesBothHands(mainDef))
                             extraRemovedDef = mainDef;
                     }
@@ -424,6 +425,203 @@ namespace PlanetDiscover.Presentation.UI
         public const float EquipRowArtSlotWidth = 84f;
         public const float EquipRowArtOverhangPct = 3f;
 
+        private static ItemDefinition ResolveEquipCatalogItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return null;
+            return ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.Trim().ToLowerInvariant());
+        }
+
+        private static string PickEquipLang(
+            GameLanguage lang,
+            string br,
+            string pt,
+            string en,
+            string fr,
+            string al,
+            string ch,
+            string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.EN: return en;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.AR: return ar;
+                default:              return br;
+            }
+        }
+
+        private static string FormatPetSlotDisplayTitle(GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                "Pet Companheiro",
+                "Pet Companheiro",
+                "Companion Pet",
+                "Compagnon familier",
+                "Begleiter-Haustier",
+                "伙伴宠物",
+                "الرفيق الأليف");
+        }
+
+        private static string FormatEmptySlotText(GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                "— vazio —",
+                "— vazio —",
+                "— empty —",
+                "— vide —",
+                "— leer —",
+                "— 空 —",
+                "— فارغ —");
+        }
+
+        private static string FormatPetEmptyWithCollectionCount(GameLanguage lang, int count)
+        {
+            return PickEquipLang(
+                lang,
+                $"— vazio —   ({count} na coleção)",
+                $"— vazio —   ({count} na coleção)",
+                $"— empty —   ({count} in collection)",
+                $"— vide —   ({count} dans la collection)",
+                $"— leer —   ({count} in der Sammlung)",
+                $"— 空 —   （收藏中 {count} 只）",
+                $"— فارغ —   ({count} في المجموعة)");
+        }
+
+        private static string FormatEquippedRowTooltip(string itemName, GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                $"{itemName} — Clique para trocar | Clique direito para desequipar",
+                $"{itemName} — Clique para trocar | Clique direito para desequipar",
+                $"{itemName} — Click to swap | Right-click to unequip",
+                $"{itemName} — Cliquer pour changer | Clic droit pour déséquiper",
+                $"{itemName} — Klicken zum Wechseln | Rechtsklick zum Ablegen",
+                $"{itemName} — 点击更换 | 右键卸下",
+                $"{itemName} — انقر للتبديل | انقر بزر الفأرة الأيمن لإلغاء التجهيز");
+        }
+
+        private static string FormatEmptyPetRowTooltip(string slotDisplayTitle, GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                $"{slotDisplayTitle} — Clique para equipar da coleção",
+                $"{slotDisplayTitle} — Clique para equipar da coleção",
+                $"{slotDisplayTitle} — Click to equip from collection",
+                $"{slotDisplayTitle} — Cliquer pour équiper depuis la collection",
+                $"{slotDisplayTitle} — Klicken, um aus der Sammlung auszurüsten",
+                $"{slotDisplayTitle} — 点击从收藏中装备",
+                $"{slotDisplayTitle} — انقر للتجهيز من المجموعة");
+        }
+
+        private static string FormatEquipHintChip(GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                "EQUIPAR ▸",
+                "EQUIPAR ▸",
+                "EQUIP ▸",
+                "ÉQUIPER ▸",
+                "AUSRÜSTEN ▸",
+                "装备 ▸",
+                "تجهيز ▸");
+        }
+
+        private static string FormatEquipDrawerPetTitle(GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                "EQUIPAR · PET COMPANHEIRO",
+                "EQUIPAR · PET COMPANHEIRO",
+                "EQUIP · COMPANION PET",
+                "ÉQUIPER · COMPAGNON FAMILIER",
+                "AUSRÜSTEN · BEGLEITER-HAUSTIER",
+                "装备 · 伙伴宠物",
+                "تجهيز · الرفيق الأليف");
+        }
+
+        private static string FormatEquippedColonPrefix(GameLanguage lang)
+        {
+            string badge = PetsTabLocalization.GetEquippedBadge(lang);
+            switch (lang)
+            {
+                case GameLanguage.FR: return badge + " : ";
+                case GameLanguage.CH: return badge + "：";
+                default:              return badge + ": ";
+            }
+        }
+
+        private static string FormatNoPetAvailableInCollection(GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                "Nenhum pet disponível na coleção.",
+                "Nenhum pet disponível na coleção.",
+                "No pets available in your collection.",
+                "Aucun familier disponible dans votre collection.",
+                "Kein Begleiter in deiner Sammlung verfügbar.",
+                "收藏中没有可装备的宠物。",
+                "لا يوجد مرافقون متاحون في مجموعتك.");
+        }
+
+        private static string FormatClickToEquipImmediately(GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                "Clique no item para equipar imediatamente:",
+                "Clique no item para equipar imediatamente:",
+                "Click an item to equip immediately:",
+                "Cliquez sur un objet pour l'équiper immédiatement :",
+                "Klicke auf einen Gegenstand, um ihn sofort auszurüsten:",
+                "点击物品以立即装备：",
+                "انقر على العنصر لتجهيزه فوراً:");
+        }
+
+        private static string FormatEquipActionWord(GameLanguage lang)
+        {
+            return PickEquipLang(
+                lang,
+                "EQUIPAR",
+                "EQUIPAR",
+                "EQUIP",
+                "ÉQUIPER",
+                "AUSRÜSTEN",
+                "装备",
+                "تجهيز");
+        }
+
+        private static string BuildEquipSlotPetShortBonusText(ItemDefinition def, GameLanguage lang)
+        {
+            if (def == null) return "";
+            if (lang == GameLanguage.BR)
+                return BuildItemShortBonusText(def);
+
+            var sb = new StringBuilder();
+            if (def.BonusAtk != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "ATQ")} +{def.BonusAtk}  ");
+            if (def.BonusMag != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "MAG")} +{def.BonusMag}  ");
+            if (def.BonusDef != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "DEF")} +{def.BonusDef}  ");
+            if (def.BonusMDef != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "DEF.M")} +{def.BonusMDef}  ");
+            if (def.BonusSpeed != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "VEL")} +{def.BonusSpeed}  ");
+            if (def.BonusMaxHp != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "HP")} +{def.BonusMaxHp}  ");
+            if (def.BonusMaxMp != 0) sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "MP")} +{def.BonusMaxMp}  ");
+            if (def.BonusAttackSpeedPercent > 0f)
+                sb.Append($"{PetsTabLocalization.GetStatShortLabel(lang, "VEL.ATQ")} {AttackSpeedRules.FormatSigned(AttackSpeedRules.PercentBonusAsAttacksPerSecond(def.BonusAttackSpeedPercent), lang)}  ");
+            if (def.BonusElementalResistPercent > 0f)
+                sb.Append($"{PickEquipLang(lang, "Res. Elem.", "Res. Elem.", "Elem. Res.", "Rés. Élém.", "Elementarres.", "元素抗性", "مقاومة العناصر")} +{(int)Math.Round(def.BonusElementalResistPercent * 100f)}%  ");
+            if (def.BonusDebuffResistPercent > 0f)
+                sb.Append($"{PickEquipLang(lang, "Res. Efeitos", "Res. Efeitos", "Debuff Res.", "Rés. Malus", "Debuff-Res.", "减益抗性", "مقاومة التأثيرات السلبية")} +{(int)Math.Round(def.BonusDebuffResistPercent * 100f)}%  ");
+            if (def.BoostedSkillPowerBonusPercent > 0f)
+                sb.Append($"{PickEquipLang(lang, "Habilidade", "Habilidade", "Skill", "Compétence", "Fähigkeit", "技能", "مهارة")} +{(int)Math.Round(def.BoostedSkillPowerBonusPercent * 100f)}%  ");
+            if (!string.IsNullOrEmpty(def.UniqueArmorAbilityName))
+                sb.Append($"✦ {MultiLanguageTextCatalog.Translate(def.UniqueArmorAbilityName, lang)}");
+            return sb.ToString().Trim();
+        }
+
         private VisualElement BuildWideEquipmentSlotRow(
             EquipmentSlot slot,
             string displayTitle,
@@ -433,8 +631,13 @@ namespace PlanetDiscover.Presentation.UI
             Texture2D texGold)
         {
             string equippedId = _unit != null ? EquipmentManager.GetEquippedItemId(_unit, slot) : "";
-            var def = !string.IsNullOrEmpty(equippedId) ? ItemCatalog.Get(equippedId) : null;
+            var def = ResolveEquipCatalogItem(equippedId);
             bool isEquipped = def != null;
+            string canonicalEquippedId = isEquipped ? def.Id : (equippedId ?? "");
+            var lang = UiLang;
+            bool markPreLocalized = lang != GameLanguage.BR;
+            bool isEquippedPet = isEquipped && HistoricalItemRules.IsPet(def);
+            bool isPetRow = slot == EquipmentSlot.Pet || isEquippedPet;
             bool isSelected = _equipSlotDrawerOpen && _selectedEquipSlot == slot;
             bool useGoldStyle = isSelected;
 
@@ -557,7 +760,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (isEquipped)
             {
-                var tex = ResolveItemIconForHolder(equippedId, _unit);
+                var tex = ResolveItemIconForHolder(canonicalEquippedId, _unit);
                 if (tex != null)
                 {
                     var img = new VisualElement { name = $"equip_slot_thumb_img_{slot}", pickingMode = PickingMode.Ignore };
@@ -578,12 +781,26 @@ namespace PlanetDiscover.Presentation.UI
             textCol.style.minWidth = 0;
 
             int equippedWpnLv = (isEquipped && BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def))
-                ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(equippedId) ?? 0)
+                ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(canonicalEquippedId) ?? 0)
                 : 0;
-            string titleText = isEquipped
-                ? (equippedWpnLv > 0 ? $"{displayTitle} — {def.Name} +{equippedWpnLv}" : $"{displayTitle} — {def.Name}")
+            string localizedDisplayTitle = isPetRow && lang != GameLanguage.BR
+                ? (slot == EquipmentSlot.Pet
+                    ? FormatPetSlotDisplayTitle(lang)
+                    : MultiLanguageTextCatalog.Translate(displayTitle, lang))
                 : displayTitle;
+            string equippedDisplayName = isEquipped
+                ? (isEquippedPet
+                    ? PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang)
+                    : def.Name)
+                : string.Empty;
+            string titleText = isEquipped
+                ? (equippedWpnLv > 0
+                    ? $"{localizedDisplayTitle} — {equippedDisplayName} +{equippedWpnLv}"
+                    : $"{localizedDisplayTitle} — {equippedDisplayName}")
+                : localizedDisplayTitle;
             var slotTitle = new Label(titleText) { pickingMode = PickingMode.Ignore };
+            if (isPetRow && markPreLocalized)
+                slotTitle.userData = PreLocalizedText.Marker;
             slotTitle.style.fontSize = 12;
             slotTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             slotTitle.style.color = isSelected
@@ -597,15 +814,29 @@ namespace PlanetDiscover.Presentation.UI
             slotTitle.style.overflow = Overflow.Hidden;
             slotTitle.style.textOverflow = TextOverflow.Ellipsis;
 
-            string detailStr = isEquipped
-                ? BuildItemShortBonusText(def)
-                : (bagMatches > 0
-                    ? (slot == EquipmentSlot.Pet
-                        ? $"— vazio —   ({bagMatches} na coleção)"
-                        : $"— vazio —   ({bagMatches} na mochila)")
-                    : "— vazio —");
+            string detailStr;
+            if (isEquipped)
+            {
+                detailStr = isEquippedPet
+                    ? BuildEquipSlotPetShortBonusText(def, lang)
+                    : BuildItemShortBonusText(def);
+            }
+            else if (bagMatches > 0)
+            {
+                detailStr = slot == EquipmentSlot.Pet
+                    ? FormatPetEmptyWithCollectionCount(lang, bagMatches)
+                    : $"— vazio —   ({bagMatches} na mochila)";
+            }
+            else
+            {
+                detailStr = slot == EquipmentSlot.Pet
+                    ? FormatEmptySlotText(lang)
+                    : "— vazio —";
+            }
 
             var slotDetail = new Label(detailStr) { pickingMode = PickingMode.Ignore };
+            if (isPetRow && markPreLocalized)
+                slotDetail.userData = PreLocalizedText.Marker;
             slotDetail.style.fontSize = 10.5f;
             slotDetail.style.color = isEquipped
                 ? (isSelected
@@ -743,7 +974,12 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (!isEquipped && bagMatches > 0)
             {
-                var equipHint = new Label("EQUIPAR ▸") { pickingMode = PickingMode.Ignore };
+                string equipHintText = slot == EquipmentSlot.Pet && lang != GameLanguage.BR
+                    ? FormatEquipHintChip(lang)
+                    : "EQUIPAR ▸";
+                var equipHint = new Label(equipHintText) { pickingMode = PickingMode.Ignore };
+                if (slot == EquipmentSlot.Pet && markPreLocalized)
+                    equipHint.userData = PreLocalizedText.Marker;
                 equipHint.style.fontSize = 10.5f;
                 equipHint.style.unityFontStyleAndWeight = FontStyle.Bold;
                 equipHint.style.color = new Color(0.45f, 0.88f, 1.00f, 0.92f);
@@ -751,11 +987,22 @@ namespace PlanetDiscover.Presentation.UI
             }
             row.Add(rightZone);
 
-            row.tooltip = isEquipped
-                ? $"{BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(def.Name, equippedWpnLv)} — Clique para trocar | Clique direito para desequipar"
-                : (slot == EquipmentSlot.Pet
-                    ? $"{displayTitle} — Clique para equipar da coleção"
-                    : $"{displayTitle} — Clique para equipar da mochila");
+            if (isPetRow)
+            {
+                row.tooltip = isEquipped
+                    ? FormatEquippedRowTooltip(
+                        BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(equippedDisplayName, equippedWpnLv),
+                        lang)
+                    : FormatEmptyPetRowTooltip(localizedDisplayTitle, lang);
+                if (markPreLocalized)
+                    row.userData = PreLocalizedText.Marker;
+            }
+            else
+            {
+                row.tooltip = isEquipped
+                    ? $"{BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(def.Name, equippedWpnLv)} — Clique para trocar | Clique direito para desequipar"
+                    : $"{displayTitle} — Clique para equipar da mochila";
+            }
 
             // Interações: hover com card AAA de comparação + clique esq. abre/fecha seleção da mochila + clique dir. desequipa rápido
             row.RegisterCallback<PointerEnterEvent>(evt =>
@@ -1024,8 +1271,17 @@ namespace PlanetDiscover.Presentation.UI
             hdr.style.alignItems = Align.Center;
             hdr.style.marginBottom = 10;
 
+            var lang = UiLang;
+            bool markPreLocalized = lang != GameLanguage.BR;
+            bool isPetDrawer = _selectedEquipSlot == EquipmentSlot.Pet;
+
             string slotName = EquipmentManager.GetSlotDisplayName(_selectedEquipSlot);
-            var title = new Label($"EQUIPAR · {slotName.ToUpperInvariant()}");
+            string drawerTitleText = isPetDrawer && lang != GameLanguage.BR
+                ? FormatEquipDrawerPetTitle(lang)
+                : $"EQUIPAR · {slotName.ToUpperInvariant()}";
+            var title = new Label(drawerTitleText);
+            if (isPetDrawer && markPreLocalized)
+                title.userData = PreLocalizedText.Marker;
             title.style.fontSize = 13;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = CosmicTheme.Cyan;
@@ -1041,8 +1297,10 @@ namespace PlanetDiscover.Presentation.UI
                 var unequipBtn = new Button(() => UnequipSlotWithOrbitalFeedback(unequipTargetSlot))
                 {
                     name = "equip_drawer_unequip_btn",
-                    text = "DESEQUIPAR"
+                    text = isPetDrawer ? PetsTabLocalization.GetUnequipButtonLabel(lang) : "DESEQUIPAR"
                 };
+                if (isPetDrawer && markPreLocalized)
+                    unequipBtn.userData = PreLocalizedText.Marker;
                 unequipBtn.style.height = 26;
                 unequipBtn.style.fontSize = 10;
                 unequipBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -1092,10 +1350,11 @@ namespace PlanetDiscover.Presentation.UI
             // Exibe item atualmente equipado no topo para comparação prática
             if (!string.IsNullOrEmpty(equippedId))
             {
-                var curDef = ItemCatalog.Get(equippedId);
+                var curDef = ResolveEquipCatalogItem(equippedId);
                 if (curDef != null)
                 {
                     bool curIsHist = curDef.IsHistorical;
+                    bool curIsPet = HistoricalItemRules.IsPet(curDef);
                     Color curHistRose = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
                     var curBox = new VisualElement();
                     curBox.style.flexDirection = FlexDirection.Row;
@@ -1108,17 +1367,34 @@ namespace PlanetDiscover.Presentation.UI
                     SetBorderColor(curBox.style, curIsHist ? curHistRose : new Color(0.94f, 0.78f, 0.36f, 0.65f));
                     SetBorderRadius(curBox.style, 6f);
 
-                    curBox.Add(BuildMiniEquipIcon(equippedId, curDef, 42f));
+                    curBox.Add(BuildMiniEquipIcon(curDef.Id, curDef, 42f));
                     var curInfo = new VisualElement();
                     curInfo.style.flexGrow = 1; curInfo.style.flexShrink = 1; curInfo.style.minWidth = 0;
                     int curEqLv = BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(curDef)
-                        ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(equippedId) ?? 0)
+                        ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(curDef.Id) ?? 0)
                         : 0;
-                    var curTag = new Label(curEqLv > 0 ? $"EQUIPADO: {curDef.Name} +{curEqLv}" : $"EQUIPADO: {curDef.Name}");
+                    string curTagText;
+                    if (curIsPet)
+                    {
+                        string curPetName = PetsTabLocalization.ResolveLocalizedPetDisplayName(curDef, lang);
+                        string eqPrefix = FormatEquippedColonPrefix(lang);
+                        curTagText = curEqLv > 0 ? $"{eqPrefix}{curPetName} +{curEqLv}" : $"{eqPrefix}{curPetName}";
+                    }
+                    else
+                    {
+                        curTagText = curEqLv > 0 ? $"EQUIPADO: {curDef.Name} +{curEqLv}" : $"EQUIPADO: {curDef.Name}";
+                    }
+                    var curTag = new Label(curTagText);
+                    if (curIsPet && markPreLocalized)
+                        curTag.userData = PreLocalizedText.Marker;
                     curTag.style.fontSize = 11.5f; curTag.style.unityFontStyleAndWeight = FontStyle.Bold;
                     curTag.style.color = curIsHist ? curHistRose : CosmicTheme.Gold;
                     curTag.style.whiteSpace = WhiteSpace.NoWrap; curTag.style.overflow = Overflow.Hidden; curTag.style.textOverflow = TextOverflow.Ellipsis;
-                    var curStats = new Label(BuildItemShortBonusText(curDef));
+                    var curStats = new Label(curIsPet
+                        ? BuildEquipSlotPetShortBonusText(curDef, lang)
+                        : BuildItemShortBonusText(curDef));
+                    if (curIsPet && markPreLocalized)
+                        curStats.userData = PreLocalizedText.Marker;
                     curStats.style.fontSize = 10; curStats.style.color = new Color(0.88f, 0.90f, 0.96f);
                     curStats.style.whiteSpace = WhiteSpace.Normal;
                     curInfo.Add(curTag); curInfo.Add(curStats);
@@ -1193,6 +1469,90 @@ namespace PlanetDiscover.Presentation.UI
                 drawer.Add(ruleHint);
             }
 
+            if (_selectedEquipSlot == EquipmentSlot.Pet)
+            {
+                var inv = _inventory ?? ResolveSession()?.Inventory;
+                inv?.MigratePetsFromBag();
+
+                var petBanner = new VisualElement { name = "equip_pet_exclusive_banner" };
+                petBanner.style.flexDirection = FlexDirection.Row;
+                petBanner.style.flexWrap = Wrap.Wrap;
+                petBanner.style.alignItems = Align.Center;
+                petBanner.style.justifyContent = Justify.SpaceBetween;
+                petBanner.style.marginBottom = 8;
+                petBanner.style.paddingTop = 7;
+                petBanner.style.paddingBottom = 7;
+                petBanner.style.paddingLeft = 9;
+                petBanner.style.paddingRight = 9;
+                petBanner.style.backgroundColor = new Color(0.035f, 0.035f, 0.035f, 0.96f);
+                SetBorderWidth(petBanner.style, 1f);
+                SetBorderColor(petBanner.style, new Color(0.949f, 0.792f, 0.400f, 0.78f));
+                SetBorderRadius(petBanner.style, 7f);
+
+                var petHintRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                petHintRow.style.flexDirection = FlexDirection.Row;
+                petHintRow.style.alignItems = Align.Center;
+                petHintRow.style.flexGrow = 1;
+                petHintRow.style.flexShrink = 1;
+                petHintRow.style.minWidth = 0;
+                petHintRow.style.marginRight = 8;
+
+                var petIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/Tabs/tab_pets_icon", 18f, "equip_pet_banner_icon");
+                if (petIcon != null)
+                {
+                    petIcon.style.marginRight = 6;
+                    petHintRow.Add(petIcon);
+                }
+
+                var petHintLbl = new Label(PetsTabLocalization.GetEquipmentSlotPetHint(lang))
+                {
+                    name = "equip_pet_slot_hint_label",
+                    pickingMode = PickingMode.Ignore
+                };
+                if (markPreLocalized) petHintLbl.userData = PreLocalizedText.Marker;
+                petHintLbl.style.fontSize = 10.5f;
+                petHintLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                petHintLbl.style.color = new Color(0.96f, 0.86f, 0.54f, 1f);
+                petHintLbl.style.whiteSpace = WhiteSpace.Normal;
+                petHintLbl.style.flexShrink = 1;
+                petHintRow.Add(petHintLbl);
+                petBanner.Add(petHintRow);
+
+                var openPetsBtn = new Button(() => SelectTab(CharacterModalTab.Pets))
+                {
+                    name = "btn_equip_open_pets_tab",
+                    text = PetsTabLocalization.GetOpenPetsTabButtonLabel(lang)
+                };
+                if (markPreLocalized) openPetsBtn.userData = PreLocalizedText.Marker;
+                openPetsBtn.style.flexShrink = 0;
+                openPetsBtn.style.height = 28;
+                openPetsBtn.style.paddingLeft = 10;
+                openPetsBtn.style.paddingRight = 10;
+                openPetsBtn.style.paddingTop = 0;
+                openPetsBtn.style.paddingBottom = 0;
+                openPetsBtn.style.fontSize = 10.5f;
+                openPetsBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                openPetsBtn.style.color = new Color(1.00f, 0.90f, 0.56f, 1f);
+                openPetsBtn.style.whiteSpace = WhiteSpace.NoWrap;
+                openPetsBtn.style.backgroundColor = new Color(0.075f, 0.068f, 0.045f, 0.96f);
+                SetBorderWidth(openPetsBtn.style, 1.2f);
+                SetBorderColor(openPetsBtn.style, new Color(0.949f, 0.792f, 0.400f, 0.88f));
+                SetBorderRadius(openPetsBtn.style, 6f);
+                openPetsBtn.RegisterCallback<PointerEnterEvent>(_ =>
+                {
+                    openPetsBtn.style.backgroundColor = new Color(0.13f, 0.11f, 0.06f, 0.98f);
+                    SetBorderColor(openPetsBtn.style, CosmicTheme.Gold);
+                });
+                openPetsBtn.RegisterCallback<PointerLeaveEvent>(_ =>
+                {
+                    openPetsBtn.style.backgroundColor = new Color(0.075f, 0.068f, 0.045f, 0.96f);
+                    SetBorderColor(openPetsBtn.style, new Color(0.949f, 0.792f, 0.400f, 0.88f));
+                });
+                petBanner.Add(openPetsBtn);
+
+                drawer.Add(petBanner);
+            }
+
             var candidates = CollectContextualEquippableItems();
             if (candidates.Count == 0)
             {
@@ -1200,10 +1560,12 @@ namespace PlanetDiscover.Presentation.UI
                     ? (!string.IsNullOrEmpty(offhandRequiredFamilyName)
                         ? $"Nenhum Escudo ou {offhandRequiredFamilyName} disponível na mochila."
                         : "Nenhum Escudo ou Arma de 1 Mão disponível na mochila.")
-                    : (_selectedEquipSlot == EquipmentSlot.Pet
-                        ? "Nenhum pet disponível na coleção."
+                    : (isPetDrawer
+                        ? FormatNoPetAvailableInCollection(lang)
                         : $"Nenhum item de {slotName} disponível na mochila.");
                 var emptyLbl = new Label(emptyText);
+                if (isPetDrawer && markPreLocalized)
+                    emptyLbl.userData = PreLocalizedText.Marker;
                 emptyLbl.style.fontSize = 12;
                 emptyLbl.style.color = CosmicTheme.TextMuted;
                 emptyLbl.style.whiteSpace = WhiteSpace.Normal;
@@ -1212,7 +1574,12 @@ namespace PlanetDiscover.Presentation.UI
                 return drawer;
             }
 
-            var subHint = new Label("Clique no item para equipar imediatamente:");
+            string subHintText = isPetDrawer && lang != GameLanguage.BR
+                ? FormatClickToEquipImmediately(lang)
+                : "Clique no item para equipar imediatamente:";
+            var subHint = new Label(subHintText);
+            if (isPetDrawer && markPreLocalized)
+                subHint.userData = PreLocalizedText.Marker;
             subHint.style.fontSize = 10.5f;
             subHint.style.color = CosmicTheme.TextMuted;
             subHint.style.marginBottom = 6;
@@ -1265,8 +1632,14 @@ namespace PlanetDiscover.Presentation.UI
                 int candLv = BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def)
                     ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(itemId) ?? 0)
                     : 0;
-                string candTitle = candLv > 0 ? $"{def.Name} +{candLv}" : def.Name;
+                bool isPetCandidate = def != null && HistoricalItemRules.IsPet(def);
+                string rawCandName = isPetCandidate
+                    ? PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang)
+                    : def.Name;
+                string candTitle = candLv > 0 ? $"{rawCandName} +{candLv}" : rawCandName;
                 var nLbl = new Label(qty > 1 ? $"{candTitle} x{qty}" : candTitle);
+                if (isPetCandidate && markPreLocalized)
+                    nLbl.userData = PreLocalizedText.Marker;
                 nLbl.style.fontSize = 12; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nLbl.style.color = isHistorical ? histRose : (isBossUnique ? bossGold : (def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : CosmicTheme.TextTitle));
                 nLbl.style.whiteSpace = WhiteSpace.Normal;   // nome completo (quebra em 2 linhas) em vez de reticências; o card tem altura automática
@@ -1303,7 +1676,11 @@ namespace PlanetDiscover.Presentation.UI
                     SetBorderRadius(bossPill.style, 4f);
                     info.Add(bossPill);
                 }
-                var sLbl = new Label(BuildItemShortBonusText(def));
+                var sLbl = new Label(isPetCandidate
+                    ? BuildEquipSlotPetShortBonusText(def, lang)
+                    : BuildItemShortBonusText(def));
+                if (isPetCandidate && markPreLocalized)
+                    sLbl.userData = PreLocalizedText.Marker;
                 sLbl.style.fontSize = 10; sLbl.style.color = new Color(0.72f, 0.88f, 0.98f);
                 sLbl.style.whiteSpace = WhiteSpace.Normal;
                 info.Add(sLbl);
@@ -1320,7 +1697,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (compType != ItemComparisonType.None)
                 {
-                    var cmpPill = BuildEquipmentDrawerComparisonPill(itemId, compType, UiLang);
+                    var cmpPill = BuildEquipmentDrawerComparisonPill(itemId, compType, lang);
                     if (cmpPill != null)
                     {
                         cmpPill.style.marginBottom = 4;
@@ -1328,7 +1705,12 @@ namespace PlanetDiscover.Presentation.UI
                     }
                 }
 
-                var eqBadge = new Label("EQUIPAR") { name = $"equip_bag_action_{itemId}", pickingMode = PickingMode.Ignore };
+                string eqBadgeText = isPetCandidate && lang != GameLanguage.BR
+                    ? FormatEquipActionWord(lang)
+                    : "EQUIPAR";
+                var eqBadge = new Label(eqBadgeText) { name = $"equip_bag_action_{itemId}", pickingMode = PickingMode.Ignore };
+                if (isPetCandidate && markPreLocalized)
+                    eqBadge.userData = PreLocalizedText.Marker;
                 eqBadge.style.fontSize = 10;
                 eqBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
                 eqBadge.style.color = isHistorical ? histRose : CosmicTheme.Cyan;
@@ -1452,15 +1834,19 @@ namespace PlanetDiscover.Presentation.UI
 
             if (slot == EquipmentSlot.Pet)
             {
+                _inventory.MigratePetsFromBag();
                 var ownedPets = _inventory.GetDistinctOwnedPetIds();
                 if (ownedPets != null)
                 {
                     for (int i = 0; i < ownedPets.Count; i++)
                     {
                         string petId = ownedPets[i];
-                        if (string.IsNullOrEmpty(petId) || !seen.Add(petId)) continue;
-                        var def = ItemCatalog.Get(petId);
-                        if (def != null && def.EquipSlot == EquipmentSlot.Pet && DoesItemMatchSlotFilter(def, slot, _unit))
+                        if (string.IsNullOrEmpty(petId)) continue;
+                        string normId = petId.Trim();
+                        var def = ItemCatalog.Get(normId) ?? ItemCatalog.Get(normId.ToLowerInvariant());
+                        if (def == null || def.EquipSlot != EquipmentSlot.Pet) continue;
+                        if (!seen.Add(def.Id)) continue;
+                        if (DoesItemMatchSlotFilter(def, slot, _unit))
                             count++;
                     }
                 }
@@ -1504,17 +1890,20 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!_equipFilterBySlot || _selectedEquipSlot == EquipmentSlot.Pet)
             {
+                _inventory.MigratePetsFromBag();
                 var ownedPets = _inventory.GetDistinctOwnedPetIds();
                 if (ownedPets != null)
                 {
                     for (int i = 0; i < ownedPets.Count; i++)
                     {
                         string petId = ownedPets[i];
-                        if (string.IsNullOrEmpty(petId) || !seen.Add(petId)) continue;
-                        var def = ItemCatalog.Get(petId);
+                        if (string.IsNullOrEmpty(petId)) continue;
+                        string normId = petId.Trim();
+                        var def = ItemCatalog.Get(normId) ?? ItemCatalog.Get(normId.ToLowerInvariant());
                         if (def == null || def.EquipSlot != EquipmentSlot.Pet) continue;
-                        if (_equipFilterBySlot && !DoesItemMatchSlotFilter(def, _selectedEquipSlot, _unit)) continue;
                         string canonicalId = def.Id;
+                        if (!seen.Add(canonicalId)) continue;
+                        if (_equipFilterBySlot && !DoesItemMatchSlotFilter(def, _selectedEquipSlot, _unit)) continue;
                         int qty = _inventory.GetCount(canonicalId);
                         if (qty > 0)
                             result.Add((canonicalId, def, qty));
@@ -1572,9 +1961,7 @@ namespace PlanetDiscover.Presentation.UI
             string activeCandidateId = !string.IsNullOrEmpty(_hoveredEquipCandidateId)
                 ? _hoveredEquipCandidateId
                 : _selectedEquipCandidateId;
-            ItemDefinition candidateDef = !string.IsNullOrEmpty(activeCandidateId)
-                ? ItemCatalog.Get(activeCandidateId)
-                : null;
+            ItemDefinition candidateDef = ResolveEquipCatalogItem(activeCandidateId);
 
             EquipmentSlot previewTargetSlot = _equipFilterBySlot ? _selectedEquipSlot : EquipmentSlot.None;
             var statLines = ComputeEquipPreviewStatLines(_unit, candidateDef, out int elemResistDelta, previewTargetSlot);
@@ -1662,7 +2049,7 @@ namespace PlanetDiscover.Presentation.UI
         private void EquipItemWithOrbitalFeedback(string itemId, EquipmentSlot targetSlot = EquipmentSlot.None)
         {
             if (_unit == null || string.IsNullOrEmpty(itemId)) return;
-            var def = ItemCatalog.Get(itemId);
+            var def = ResolveEquipCatalogItem(itemId);
             if (def == null) return;
 
             if (TryEquipItemWithStatBanner(itemId, out string msg, targetSlot))
@@ -1713,7 +2100,9 @@ namespace PlanetDiscover.Presentation.UI
                     : msg;
                 _equipDrawerErrorMessage = errMsg;
                 PotionActivationAlertModal.ShowEquipmentActionBlocked(
-                    !string.IsNullOrEmpty(currentEquippedId) ? ItemCatalog.Get(currentEquippedId) : null,
+                    !string.IsNullOrEmpty(currentEquippedId)
+                        ? (ItemCatalog.Get(currentEquippedId) ?? ItemCatalog.Get(currentEquippedId.Trim().ToLowerInvariant()))
+                        : null,
                     _unit, inv, errMsg, isUnequip: true);
                 _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                 RefreshActiveTabContent();

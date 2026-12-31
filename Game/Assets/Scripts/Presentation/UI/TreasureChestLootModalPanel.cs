@@ -672,13 +672,14 @@ namespace PlanetDiscover.Presentation.UI
                 var drop = drops[i];
                 if (drop == null) continue;
 
-                var def = ItemCatalog.Get(drop.ItemId);
-                string rawName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty);
+                var def = ResolveCatalogItem(drop.ItemId);
+                string rawName = def != null && HistoricalItemRules.IsPet(def)
+                    ? PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang)
+                    : (def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty));
+                if (string.IsNullOrWhiteSpace(rawName))
+                    rawName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty);
                 string cleanName = TreasureChestDisplayCatalog.CleanItemDisplayName(rawName, def);
-                string cleanDesc = TreasureChestDisplayCatalog.ResolveItemDescription(drop.ItemId, def, lang);
-                string cleanEffect = TreasureChestDisplayCatalog.CleanEffectLine(def?.SpecialEffect, def, lang);
-                if (!string.IsNullOrEmpty(cleanEffect) && string.Equals(cleanEffect.Trim(), cleanDesc.Trim(), StringComparison.OrdinalIgnoreCase))
-                    cleanEffect = string.Empty;
+                ResolveItemDescriptionAndEffect(drop.ItemId, def, lang, out string cleanDesc, out string cleanEffect);
 
                 bool isHistorical = def != null && def.IsHistorical;
                 bool isBoss = !isHistorical && (drop.RarityTier == EquipmentRarityTier.BossUnique || (def != null && BossUniqueItemRules.IsBossExclusive(def)));
@@ -764,6 +765,16 @@ namespace PlanetDiscover.Presentation.UI
                     SetPreLocalizedText(catPill, catText);
                     topLine.Add(catPill);
                 }
+                if (HistoricalItemRules.IsPet(def))
+                {
+                    var petZeroChip = CreateStyledLabel("ChestItemPetZeroSpace", "tc-cat-pill", ColorDustText, fixedTypo: true);
+                    petZeroChip.style.marginLeft = 5f;
+                    SetUniformBorderColor(petZeroChip, CosmicTheme.WithAlpha(ColorDustText, 0.55f));
+                    SetPreLocalizedText(petZeroChip, PetsTabLocalization.GetZeroWeightSpaceBadge(lang));
+                    if (lang != GameLanguage.BR)
+                        petZeroChip.userData = PreLocalizedText.Marker;
+                    topLine.Add(petZeroChip);
+                }
                 infoCol.Add(topLine);
 
                 if (!string.IsNullOrEmpty(cleanEffect))
@@ -807,13 +818,19 @@ namespace PlanetDiscover.Presentation.UI
             GameLanguage lang = GetActiveLanguage();
             _tooltip.Clear();
 
+            def = def ?? ResolveCatalogItem(drop.ItemId);
             bool isHistorical = def != null && def.IsHistorical;
+            bool isPet = !isHistorical && HistoricalItemRules.IsPet(def);
             bool isBoss = !isHistorical && (drop.RarityTier == EquipmentRarityTier.BossUnique || (def != null && BossUniqueItemRules.IsBossExclusive(def)));
             EquipmentRarityTier effectiveTier = isBoss ? EquipmentRarityTier.BossUnique : drop.RarityTier;
             Color rarityCol = ResolveItemRarityColor(def, effectiveTier);
             SetUniformBorderColor(_tooltip, CosmicTheme.WithAlpha(rarityCol, 0.72f));
 
-            string rawName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty);
+            string rawName = isPet
+                ? PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang)
+                : (def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty));
+            if (string.IsNullOrWhiteSpace(rawName))
+                rawName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty);
             string cleanName = TreasureChestDisplayCatalog.CleanItemDisplayName(rawName, def);
             var titleLbl = CreateStyledLabel(null, "tc-tooltip-title", Color.Lerp(rarityCol, Color.white, 0.28f), fixedTypo: true);
             SetPreLocalizedText(titleLbl, drop.Quantity > 1
@@ -844,12 +861,24 @@ namespace PlanetDiscover.Presentation.UI
                     metaParts.Add(TreasureChestModalTextCatalog.SellValueLabel(lang, TreasureChestDisplayCatalog.FormatInteger(report.SellPriceSovereigns, lang)));
                 if (isHistorical)
                     metaParts.Add(HistoricalInventoryLocalization.GetTooltipMetaWeightSpaceSuffix(lang));
+                else if (isPet)
+                    metaParts.Add(PetsTabLocalization.GetZeroWeightSpaceBadge(lang));
                 else if (report.TotalWeightKg > 0.001f)
                     metaParts.Add(TreasureChestModalTextCatalog.WeightLabel(lang, TreasureChestDisplayCatalog.FormatDecimal(report.TotalWeightKg, 2, lang)));
+            }
+            else if (isHistorical)
+            {
+                metaParts.Add(HistoricalInventoryLocalization.GetTooltipMetaWeightSpaceSuffix(lang));
+            }
+            else if (isPet)
+            {
+                metaParts.Add(PetsTabLocalization.GetZeroWeightSpaceBadge(lang));
             }
 
             var metaLbl = CreateStyledLabel(null, "tc-tooltip-meta", ColorTooltipMeta, fixedTypo: true);
             SetPreLocalizedText(metaLbl, string.Join(" · ", metaParts));
+            if (lang != GameLanguage.BR)
+                metaLbl.userData = PreLocalizedText.Marker;
             _tooltip.Add(metaLbl);
 
             if (report != null && report.IsEquippable)
@@ -857,7 +886,7 @@ namespace PlanetDiscover.Presentation.UI
                 _tooltip.Add(CreateTooltipDivider());
 
                 ItemDefinition eqDef = report.HasEquippedItem && !string.IsNullOrEmpty(report.EquippedItemId)
-                    ? ItemCatalog.Get(report.EquippedItemId)
+                    ? ResolveCatalogItem(report.EquippedItemId)
                     : null;
                 string eqDisplayName = report.HasEquippedItem
                     ? ResolveLocalizedEquippedItemName(report.EquippedName, eqDef, lang)
@@ -968,9 +997,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            string cleanDesc = TreasureChestDisplayCatalog.ResolveItemDescription(drop.ItemId, def, lang);
-            string cleanEffect = TreasureChestDisplayCatalog.CleanEffectLine(def?.SpecialEffect, def, lang);
-            if (!string.IsNullOrEmpty(cleanEffect) && !string.Equals(cleanEffect.Trim(), cleanDesc.Trim(), StringComparison.OrdinalIgnoreCase))
+            ResolveItemDescriptionAndEffect(drop.ItemId, def, lang, out string cleanDesc, out string cleanEffect);
+            if (!string.IsNullOrEmpty(cleanEffect))
             {
                 _tooltip.Add(CreateTooltipDivider());
                 var effLbl = CreateStyledLabel(null, "tc-tooltip-effect", ColorEffectText, fixedTypo: true);
@@ -1480,8 +1508,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var item = overflowItems[i];
                 if (item == null) continue;
-                var def = ItemCatalog.Get(item.ItemId);
-                string raw = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (item.ItemId ?? string.Empty);
+                var def = ResolveCatalogItem(item.ItemId);
+                string raw = def != null && HistoricalItemRules.IsPet(def)
+                    ? PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang)
+                    : (def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (item.ItemId ?? string.Empty));
+                if (string.IsNullOrWhiteSpace(raw))
+                    raw = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (item.ItemId ?? string.Empty);
                 string clean = TreasureChestDisplayCatalog.CleanItemDisplayName(raw, def);
                 if (string.IsNullOrWhiteSpace(clean)) continue;
                 if (sb.Length > 0) sb.Append(", ");
@@ -1492,6 +1524,180 @@ namespace PlanetDiscover.Presentation.UI
             return sb.ToString();
         }
 
+        internal static void ResolveItemDescriptionAndEffect(
+            string itemId,
+            ItemDefinition def,
+            GameLanguage lang,
+            out string cleanDesc,
+            out string cleanEffect)
+        {
+            cleanDesc = TreasureChestDisplayCatalog.ResolveItemDescription(itemId, def, lang);
+            cleanEffect = TreasureChestDisplayCatalog.CleanEffectLine(def?.SpecialEffect, def, lang);
+
+            if (def != null && HistoricalItemRules.IsPet(def) && lang != GameLanguage.BR)
+            {
+                if (!string.IsNullOrWhiteSpace(def.Description))
+                {
+                    string rawDesc = def.Description.Trim();
+                    string translatedDesc = MultiLanguageTextCatalog.Translate(rawDesc, lang);
+                    if (lang != GameLanguage.PT && string.Equals(translatedDesc, rawDesc, StringComparison.Ordinal))
+                    {
+                        string fallbackTranslated = MultiLanguageTextCatalog.Translate(cleanDesc, lang);
+                        if (!string.IsNullOrWhiteSpace(fallbackTranslated) && !string.Equals(fallbackTranslated, cleanDesc, StringComparison.Ordinal))
+                            translatedDesc = fallbackTranslated;
+                    }
+                    if (!string.IsNullOrWhiteSpace(translatedDesc))
+                        cleanDesc = CleanPetTextBracketsAndSpaces(translatedDesc);
+                }
+
+                PetPassiveDefinition passive = PetPassiveEffectsSystem.GetForPet(def.Id);
+                if (!string.IsNullOrWhiteSpace(cleanEffect))
+                {
+                    string localizedEffect = ResolveLocalizedPetEffectLine(def, passive, cleanEffect, lang);
+                    if (!string.IsNullOrWhiteSpace(localizedEffect))
+                        cleanEffect = localizedEffect;
+                }
+                else if (string.IsNullOrWhiteSpace(def.Description) && passive != null)
+                {
+                    string passiveLine = FormatLocalizedPetPassiveLine(def.Id, passive, lang);
+                    if (!string.IsNullOrWhiteSpace(passiveLine))
+                        cleanEffect = passiveLine;
+                }
+
+                if (!string.IsNullOrEmpty(cleanEffect) && IsPetEffectAlreadyCoveredByDescription(cleanEffect, cleanDesc))
+                    cleanEffect = string.Empty;
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(cleanEffect) && string.Equals(cleanEffect.Trim(), cleanDesc.Trim(), StringComparison.OrdinalIgnoreCase))
+                cleanEffect = string.Empty;
+        }
+
+        private static string ResolveLocalizedPetEffectLine(
+            ItemDefinition def,
+            PetPassiveDefinition passive,
+            string fallbackCleanEffect,
+            GameLanguage lang)
+        {
+            string rawEffect = def != null && !string.IsNullOrWhiteSpace(def.SpecialEffect)
+                ? def.SpecialEffect.Trim()
+                : (fallbackCleanEffect ?? string.Empty).Trim();
+
+            if (passive != null && IsEffectMatchingPassive(rawEffect, passive))
+            {
+                string formatted = FormatLocalizedPetPassiveLine(def.Id, passive, lang);
+                if (!string.IsNullOrWhiteSpace(formatted))
+                    return formatted;
+            }
+
+            if (!string.IsNullOrWhiteSpace(rawEffect))
+            {
+                string translated = MultiLanguageTextCatalog.Translate(rawEffect, lang);
+                if (lang != GameLanguage.PT && string.Equals(translated, rawEffect, StringComparison.Ordinal)
+                    && !string.IsNullOrWhiteSpace(fallbackCleanEffect))
+                {
+                    string fallbackTrim = fallbackCleanEffect.Trim();
+                    string fallbackTranslated = MultiLanguageTextCatalog.Translate(fallbackTrim, lang);
+                    if (!string.IsNullOrWhiteSpace(fallbackTranslated) && !string.Equals(fallbackTranslated, fallbackTrim, StringComparison.Ordinal))
+                        translated = fallbackTranslated;
+                }
+                if (!string.IsNullOrWhiteSpace(translated))
+                    return CleanPetTextBracketsAndSpaces(translated).TrimEnd('.', '。');
+            }
+
+            return fallbackCleanEffect;
+        }
+
+        private static bool IsEffectMatchingPassive(string rawEffect, PetPassiveDefinition passive)
+        {
+            if (passive == null || string.IsNullOrWhiteSpace(rawEffect))
+                return false;
+
+            if (!string.IsNullOrWhiteSpace(passive.NamePt)
+                && rawEffect.IndexOf(passive.NamePt.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(passive.DescriptionPt))
+            {
+                string trimmedPassiveDesc = passive.DescriptionPt.Trim().TrimEnd('.');
+                if (!string.IsNullOrWhiteSpace(trimmedPassiveDesc)
+                    && rawEffect.IndexOf(trimmedPassiveDesc, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static string FormatLocalizedPetPassiveLine(string petId, PetPassiveDefinition passive, GameLanguage lang)
+        {
+            if (passive == null) return string.Empty;
+            string pName = PetsTabLocalization.GetPassiveName(petId, lang, passive.NamePt);
+            string pDesc = PetsTabLocalization.GetPassiveDescription(petId, lang, passive.DescriptionPt);
+            string cleanName = string.IsNullOrWhiteSpace(pName) ? string.Empty : pName.Trim();
+            string cleanDesc = string.IsNullOrWhiteSpace(pDesc) ? string.Empty : pDesc.Trim();
+
+            if (string.IsNullOrEmpty(cleanName))
+                return cleanDesc;
+            if (string.IsNullOrEmpty(cleanDesc))
+                return cleanName;
+
+            if (lang == GameLanguage.FR)
+                return $"{cleanName} : {cleanDesc}";
+            if (lang == GameLanguage.CH)
+                return $"{cleanName}：{cleanDesc}";
+            return $"{cleanName}: {cleanDesc}";
+        }
+
+        private static bool IsPetEffectAlreadyCoveredByDescription(string cleanEffect, string cleanDesc)
+        {
+            if (string.IsNullOrWhiteSpace(cleanEffect) || string.IsNullOrWhiteSpace(cleanDesc))
+                return false;
+
+            string effTrim = cleanEffect.Trim();
+            string descTrim = cleanDesc.Trim();
+            if (string.Equals(effTrim, descTrim, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            string effCore = effTrim.TrimEnd('.', '。');
+            return !string.IsNullOrEmpty(effCore)
+                && descTrim.IndexOf(effCore, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string CleanPetTextBracketsAndSpaces(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return string.Empty;
+
+            string noBrackets = text.Replace("[", string.Empty).Replace("]", string.Empty);
+            var sb = new StringBuilder(noBrackets.Length);
+            bool prevSpace = false;
+            for (int i = 0; i < noBrackets.Length; i++)
+            {
+                char c = noBrackets[i];
+                if (char.IsWhiteSpace(c))
+                {
+                    if (sb.Length > 0 && !prevSpace)
+                    {
+                        sb.Append(' ');
+                        prevSpace = true;
+                    }
+                }
+                else
+                {
+                    if ((c == '.' || c == ',') && sb.Length > 0 && sb[sb.Length - 1] == ' ')
+                        sb.Length--;
+                    sb.Append(c);
+                    prevSpace = false;
+                }
+            }
+
+            return sb.ToString().Trim();
+        }
+
         internal static string ResolveLocalizedEquippedItemName(string rawEquippedName, ItemDefinition eqDef, GameLanguage lang)
         {
             if (eqDef != null && eqDef.IsHistorical)
@@ -1499,6 +1705,13 @@ namespace PlanetDiscover.Presentation.UI
                 string histName = HistoricalInventoryLocalization.GetItemName(eqDef, lang);
                 if (!string.IsNullOrWhiteSpace(histName))
                     return histName;
+            }
+
+            if (eqDef != null && HistoricalItemRules.IsPet(eqDef))
+            {
+                string petName = PetsTabLocalization.ResolveLocalizedPetDisplayName(eqDef, lang);
+                if (!string.IsNullOrWhiteSpace(petName))
+                    return TreasureChestDisplayCatalog.CleanItemDisplayName(petName, eqDef);
             }
 
             string cleanedPt = TreasureChestDisplayCatalog.CleanItemDisplayName(rawEquippedName, eqDef);
@@ -1683,6 +1896,13 @@ namespace PlanetDiscover.Presentation.UI
             if (rarity == EquipmentRarityTier.BossUnique || (def != null && BossUniqueItemRules.IsBossExclusive(def)))
                 return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
             return CosmicTheme.RarityColor(rarity);
+        }
+
+        private static ItemDefinition ResolveCatalogItem(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            string clean = itemId.Trim();
+            return ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
         }
 
         private static GameLanguage GetActiveLanguage()

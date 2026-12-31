@@ -125,19 +125,19 @@ export function createGemRules(catalog) {
   }
 
   function itemInfo(itemId) {
-    return typeof itemId === 'string' ? catalog.items.get(itemId.toLowerCase()) ?? null : null;
+    return typeof itemId === 'string' ? catalog.items.get(lc(itemId)) ?? null : null;
   }
 
-  /** Encaixes que o item pode ter (null = item desconhecido do catálogo do servidor). */
+  /** Encaixes que o item pode ter (0 para pets protegidos sem encaixes no catálogo; null = item desconhecido do catálogo do servidor). */
   function maxSockets(itemId) {
     const it = itemInfo(itemId);
-    if (!it) return null;
+    if (!it) return protectedInfo(itemId)?.reason === 'pet' ? 0 : null;
     return it.unique ? MAX_SOCKETS_PER_ITEM : it.gemSlots;
   }
 
   function unlockedSockets(itemId, heroLevel) {
     const it = itemInfo(itemId);
-    if (!it) return null;
+    if (!it) return protectedInfo(itemId)?.reason === 'pet' ? 0 : null;
     if (!it.unique) return it.gemSlots;
     const lv = Number(heroLevel) || 1;
     return unlockLevels.filter((req) => lv >= req).length;

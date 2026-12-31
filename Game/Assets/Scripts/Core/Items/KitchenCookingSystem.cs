@@ -709,6 +709,7 @@ namespace PlanetDiscover.Core.Items
             var simY = new int[count];
 
             double totalWeight = 0d;
+            var simZeroSpace = new bool[count];
             for (int i = 0; i < count; i++)
             {
                 var s = inv.Stacks[i];
@@ -717,12 +718,16 @@ namespace PlanetDiscover.Core.Items
                 simId[i] = s.ItemId;
                 simQuality[i] = s.Quality;
 
-                var def = ItemCatalog.Get(s.ItemId);
-                bool skipsWeight = def != null
+                string cleanId = string.IsNullOrWhiteSpace(s.ItemId) ? string.Empty : s.ItemId.Trim();
+                var def = !string.IsNullOrEmpty(cleanId)
+                    ? (ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant()))
+                    : null;
+                bool skipsZeroSpace = def != null
                     && (HistoricalItemRules.IsPet(def)
                         || HistoricalItemRules.IsHistorical(def)
                         || InventorySystem.IsFarmItem(def));
-                if (!skipsWeight)
+                simZeroSpace[i] = skipsZeroSpace;
+                if (!skipsZeroSpace)
                 {
                     double unitW = def != null ? Math.Max(0d, (double)def.Weight) : 0.25d;
                     totalWeight += unitW * (long)s.Quantity;
@@ -753,7 +758,8 @@ namespace PlanetDiscover.Core.Items
                 {
                     var ing = recipe.Ingredients[r];
                     if (ing == null || ing.Quantity <= 0 || string.IsNullOrEmpty(ing.ItemId)) continue;
-                    var ingDef = ItemCatalog.Get(ing.ItemId);
+                    string cleanIngId = ing.ItemId.Trim();
+                    var ingDef = ItemCatalog.Get(cleanIngId) ?? ItemCatalog.Get(cleanIngId.ToLowerInvariant());
                     bool skipsWeight = ingDef != null
                         && (HistoricalItemRules.IsPet(ingDef)
                             || HistoricalItemRules.IsHistorical(ingDef)
@@ -781,7 +787,7 @@ namespace PlanetDiscover.Core.Items
             var occupied = new bool[InventorySystem.GridColumns, rows];
             for (int i = 0; i < count; i++)
             {
-                if (simQty[i] <= 0) continue;
+                if (simQty[i] <= 0 || simZeroSpace[i]) continue;
                 liveStackCount++;
                 if (simX[i] < 0 || simY[i] < 0) continue;
                 MarkOccupiedMatrix(occupied, simX[i], simY[i], simW[i], simH[i]);

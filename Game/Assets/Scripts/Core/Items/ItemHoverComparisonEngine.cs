@@ -98,6 +98,7 @@ namespace PlanetDiscover.Core.Items
             if (candidate == null) return null;
             int qty = Math.Max(1, stackQuantity);
 
+            bool isZeroSpaceProtected = candidate.IsHistorical || HistoricalItemRules.IsPet(candidate);
             var report = new ItemHoverComparisonReport
             {
                 CandidateItemId = candidate.Id,
@@ -108,8 +109,10 @@ namespace PlanetDiscover.Core.Items
                     ? EquipmentManager.GetSlotDisplayName(candidate.EquipSlot)
                     : GetCategoryDisplayNamePtBr(candidate),
                 IsEquippable = candidate.EquipSlot != EquipmentSlot.None && candidate.EquipSlot != EquipmentSlot.Backpack,
-                TotalWeightKg = (candidate.IsHistorical || HistoricalItemRules.IsPet(candidate)) ? 0f : Math.Max(0f, candidate.Weight) * qty,
-                SellPriceSovereigns = candidate.CanSell ? Math.Max(1, (int)Math.Round(candidate.BasePrice * 0.25f)) : 0
+                TotalWeightKg = isZeroSpaceProtected ? 0f : Math.Max(0f, candidate.Weight) * qty,
+                SellPriceSovereigns = (candidate.CanSell && !isZeroSpaceProtected)
+                    ? Math.Max(1, (int)Math.Round(candidate.BasePrice * 0.25f))
+                    : 0
             };
 
             // Nota de efeito / passiva
@@ -143,8 +146,11 @@ namespace PlanetDiscover.Core.Items
             report.TargetSlotDisplayName = EquipmentManager.GetSlotDisplayName(compareSlot);
 
             string equippedId = unit != null ? EquipmentManager.GetEquippedItemId(unit, compareSlot) : null;
-            ItemDefinition equippedDef = !string.IsNullOrEmpty(equippedId) ? ItemCatalog.Get(equippedId) : null;
-            report.EquippedItemId = equippedId ?? "";
+            string cleanEquippedId = string.IsNullOrWhiteSpace(equippedId) ? string.Empty : equippedId.Trim();
+            ItemDefinition equippedDef = !string.IsNullOrEmpty(cleanEquippedId)
+                ? (ItemCatalog.Get(cleanEquippedId) ?? ItemCatalog.Get(cleanEquippedId.ToLowerInvariant()))
+                : null;
+            report.EquippedItemId = equippedDef != null ? equippedDef.Id : cleanEquippedId;
             report.HasEquippedItem = equippedDef != null;
             report.EquippedName = equippedDef != null ? equippedDef.Name : "— Vazio —";
             report.EquippedTier = equippedDef != null ? equippedDef.RarityTier : EquipmentRarityTier.Normal;
@@ -308,11 +314,12 @@ namespace PlanetDiscover.Core.Items
             for (int i = 0; i < inv.GridPlacements.Count; i++)
             {
                 var p = inv.GridPlacements[i];
-                if (p == null || p.Quantity <= 0 || string.IsNullOrEmpty(p.ItemId)) continue;
+                if (p == null || p.Quantity <= 0 || string.IsNullOrWhiteSpace(p.ItemId)) continue;
 
-                var def = ItemCatalog.Get(p.ItemId) ?? ItemCatalog.Get(p.ItemId.ToLowerInvariant());
+                string cleanId = p.ItemId.Trim();
+                var def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
                 if (def == null) continue;
-                if (InventorySystem.IsFarmItem(def) || InventorySystem.IsHistoricalItem(def)) continue;
+                if (InventorySystem.IsFarmItem(def) || InventorySystem.IsHistoricalItem(def) || HistoricalItemRules.IsPet(def)) continue;
 
                 ItemComparisonType type = ResolveInventoryComparisonType(def, unit);
                 if (type == ItemComparisonType.None) continue;

@@ -54,15 +54,25 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Color PetsNegativeRed = new Color(0.96f, 0.40f, 0.46f, 1.00f);
         private static readonly Color PetsUnequipBorder = new Color(0.86f, 0.42f, 0.44f, 0.88f);
         private static readonly Color PetsUnequipText = new Color(0.98f, 0.72f, 0.72f, 1.00f);
+        private static readonly Color PetsErrorBg = new Color(0.14f, 0.04f, 0.04f, 0.96f);
+        private static readonly Color PetsErrorText = new Color(1.00f, 0.76f, 0.76f, 1.00f);
 
         private string _selectedPetTabId;
         private int _petsTabTierFilter;
         private string _petsTabSearchQuery = "";
 
         private VisualElement _petsTabGridContainer;
+        private ScrollView _petsTabGridScrollView;
         private VisualElement _petsTabInspectorHost;
         private Label _petsTabFilterCountLabel;
         private Button[] _petsTabTierButtons;
+        private TextField _petsTabSearchField;
+        private Label _petsTabSearchPlaceholder;
+        private Button _petsTabSearchClearBtn;
+        private float _savedPetsTabGridScrollY;
+        private string _petsTabTransferError = "";
+        private string _petsTabTransferErrorPetId = "";
+        private string _petsTabLastUnitId = "";
         private float _lastPetCardClickTime = -10f;
         private string _lastPetCardClickedId = "";
 
@@ -79,6 +89,7 @@ namespace PlanetDiscover.Presentation.UI
             public bool IsEquippedOnSelectedHero;
             public int OtherOwnerCount;
             public string OtherOwnerName;
+            public CombatUnitState OtherOwnerUnit;
             public int StoredCount;
             public int TotalOwnedCount => (IsEquippedOnSelectedHero ? 1 : 0) + OtherOwnerCount + StoredCount;
         }
@@ -99,6 +110,82 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static void MarkIfPreLocalized(VisualElement element, GameLanguage lang)
+        {
+            if (element == null) return;
+            if (lang != GameLanguage.BR)
+                element.userData = PreLocalizedText.Marker;
+            else if (element.userData is PreLocalizedText)
+                element.userData = null;
+        }
+
+        private static void EnsurePetsMigratedIfNeeded(InventorySystem inv)
+        {
+            if (inv == null) return;
+            bool hasUnmigrated = false;
+
+            if (inv.Stacks != null)
+            {
+                for (int i = 0; i < inv.Stacks.Count; i++)
+                {
+                    var st = inv.Stacks[i];
+                    if (st != null && !string.IsNullOrEmpty(st.ItemId)
+                        && (InventorySystem.IsPetItem(st.ItemId) || ResolvePetDefinition(st.ItemId) != null))
+                    {
+                        hasUnmigrated = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasUnmigrated && inv.GridPlacements != null)
+            {
+                for (int i = 0; i < inv.GridPlacements.Count; i++)
+                {
+                    var pl = inv.GridPlacements[i];
+                    if (pl != null && !string.IsNullOrEmpty(pl.ItemId)
+                        && (InventorySystem.IsPetItem(pl.ItemId) || ResolvePetDefinition(pl.ItemId) != null))
+                    {
+                        hasUnmigrated = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasUnmigrated && inv.OverflowMailbox != null)
+            {
+                for (int i = 0; i < inv.OverflowMailbox.Count; i++)
+                {
+                    var ob = inv.OverflowMailbox[i];
+                    if (ob != null && !string.IsNullOrEmpty(ob.ItemId)
+                        && (InventorySystem.IsPetItem(ob.ItemId) || ResolvePetDefinition(ob.ItemId) != null))
+                    {
+                        hasUnmigrated = true;
+                        break;
+                    }
+                }
+            }
+
+            if (hasUnmigrated)
+                inv.MigratePetsFromBag();
+        }
+
+        private void SavePetsTabGridScrollPosition()
+        {
+            if (_petsTabGridScrollView != null)
+                _savedPetsTabGridScrollY = _petsTabGridScrollView.verticalScroller.value;
+        }
+
+        private void ResetPetsTabGridScrollPosition()
+        {
+            _savedPetsTabGridScrollY = 0f;
+            if (_petsTabGridScrollView != null)
+            {
+                _petsTabGridScrollView.verticalScroller.value = 0f;
+                _petsTabGridScrollView.scrollOffset = Vector2.zero;
+            }
+        }
+
         // =========================================================================
         // Contrato chamado por SplitCharacterModalPanel.cs
         // =========================================================================
@@ -108,6 +195,7 @@ namespace PlanetDiscover.Presentation.UI
             var inv = _inventory ?? ResolveSession()?.Inventory;
             if (inv != null)
             {
+                EnsurePetsMigratedIfNeeded(inv);
                 if (inv.OwnedPetIds != null)
                 {
                     for (int i = 0; i < inv.OwnedPetIds.Count; i++)
@@ -124,6 +212,28 @@ namespace PlanetDiscover.Presentation.UI
                         var st = inv.Stacks[i];
                         if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
                         string canonical = ResolveCanonicalPetId(st.ItemId);
+                        if (!string.IsNullOrEmpty(canonical))
+                            distinct.Add(canonical);
+                    }
+                }
+                if (inv.GridPlacements != null)
+                {
+                    for (int i = 0; i < inv.GridPlacements.Count; i++)
+                    {
+                        var pl = inv.GridPlacements[i];
+                        if (pl == null || pl.Quantity <= 0 || string.IsNullOrEmpty(pl.ItemId)) continue;
+                        string canonical = ResolveCanonicalPetId(pl.ItemId);
+                        if (!string.IsNullOrEmpty(canonical))
+                            distinct.Add(canonical);
+                    }
+                }
+                if (inv.OverflowMailbox != null)
+                {
+                    for (int i = 0; i < inv.OverflowMailbox.Count; i++)
+                    {
+                        var ob = inv.OverflowMailbox[i];
+                        if (ob == null || ob.Quantity <= 0 || string.IsNullOrEmpty(ob.ItemId)) continue;
+                        string canonical = ResolveCanonicalPetId(ob.ItemId);
                         if (!string.IsNullOrEmpty(canonical))
                             distinct.Add(canonical);
                     }
@@ -154,13 +264,25 @@ namespace PlanetDiscover.Presentation.UI
                 return;
 
             var lang = UiLang;
+            string tabLabel = PetsTabLocalization.GetTabLabel(lang);
+            object marker = lang != GameLanguage.BR ? PreLocalizedText.Marker : null;
+
+            btn.tooltip = tabLabel;
+            btn.userData = marker;
+
             var lbl = btn.Q<Label>("character_tab_label");
             if (lbl != null)
-                lbl.text = PetsTabLocalization.GetTabLabel(lang);
+            {
+                lbl.text = tabLabel;
+                lbl.userData = marker;
+            }
 
             var sub = btn.Q<Label>("character_tab_subtitle");
             if (sub != null)
+            {
                 sub.text = PetsTabLocalization.GetTabSubtitle(lang, ComputeTotalOwnedPetsCountForUi());
+                sub.userData = marker;
+            }
         }
 
         private void BuildPetsTabView(VisualElement body)
@@ -168,11 +290,23 @@ namespace PlanetDiscover.Presentation.UI
             if (body == null) return;
 
             var lang = UiLang;
+            string curUnitId = _unit != null ? (_unit.UnitId ?? _unit.Name ?? "") : "";
+            if (!string.Equals(_petsTabLastUnitId, curUnitId, StringComparison.Ordinal))
+            {
+                _petsTabLastUnitId = curUnitId;
+                _petsTabTransferError = "";
+                _petsTabTransferErrorPetId = "";
+            }
+
             _petsTabCardRefs.Clear();
             _petsTabTierButtons = null;
             _petsTabGridContainer = null;
+            _petsTabGridScrollView = null;
             _petsTabInspectorHost = null;
             _petsTabFilterCountLabel = null;
+            _petsTabSearchField = null;
+            _petsTabSearchPlaceholder = null;
+            _petsTabSearchClearBtn = null;
 
             CollectOwnedPetEntries();
             int totalCatalog = CountTotalCatalogPets();
@@ -192,10 +326,18 @@ namespace PlanetDiscover.Presentation.UI
             SetPadding(root.style, 14f);
             body.Add(root);
 
+            var compartmentRibbon = BuildInventoryCompartmentAndFilterRibbon(0f, out _);
+            if (compartmentRibbon != null)
+            {
+                compartmentRibbon.style.marginBottom = 8f;
+                root.Add(compartmentRibbon);
+            }
+
             root.Add(BuildPetsHeaderStrip(lang, distinctOwned, totalCatalog));
 
             if (distinctOwned == 0)
             {
+                Item3DInspectionStage.ReleaseOwnerIfExists(PetsTab3DOwnerKey);
                 root.Add(BuildPetsEmptyState(lang));
                 return;
             }
@@ -236,6 +378,7 @@ namespace PlanetDiscover.Presentation.UI
             scroll.style.flexShrink = 1;
             scroll.style.minWidth = 0;
             scroll.style.minHeight = 0;
+            _petsTabGridScrollView = scroll;
             leftCol.Add(scroll);
 
             var grid = new VisualElement { name = "pets_tab_cards_grid" };
@@ -264,6 +407,41 @@ namespace PlanetDiscover.Presentation.UI
 
             RebuildPetsCardGrid(lang);
             RebuildPetsInspector(lang);
+
+            bool scrollDetached = false;
+            scroll.RegisterCallback<DetachFromPanelEvent>(_ => scrollDetached = true);
+            float restoreScrollY = _savedPetsTabGridScrollY;
+            bool pendingRestore = restoreScrollY > 0.5f;
+            scroll.verticalScroller.valueChanged += v =>
+            {
+                if (!pendingRestore && !scrollDetached)
+                    _savedPetsTabGridScrollY = v;
+            };
+            if (pendingRestore)
+            {
+                void ApplyScrollRestore()
+                {
+                    if (!pendingRestore || scrollDetached) return;
+                    if (scroll.panel != null && scroll.contentContainer.layout.height <= 1f && scroll.layout.height <= 1f) return;
+                    pendingRestore = false;
+                    float maxScroll = Mathf.Max(0f, scroll.verticalScroller.highValue);
+                    float targetY = maxScroll > 0f ? Mathf.Min(restoreScrollY, maxScroll) : restoreScrollY;
+                    scroll.verticalScroller.value = targetY;
+                    scroll.scrollOffset = new Vector2(0f, targetY);
+                    _savedPetsTabGridScrollY = scroll.verticalScroller.value;
+                }
+                scroll.RegisterCallback<GeometryChangedEvent>(_ => ApplyScrollRestore());
+                scroll.schedule.Execute(() =>
+                {
+                    if (!pendingRestore || scrollDetached) return;
+                    pendingRestore = false;
+                    float maxScroll = Mathf.Max(0f, scroll.verticalScroller.highValue);
+                    float targetY = maxScroll > 0f ? Mathf.Min(restoreScrollY, maxScroll) : restoreScrollY;
+                    scroll.verticalScroller.value = targetY;
+                    scroll.scrollOffset = new Vector2(0f, targetY);
+                    _savedPetsTabGridScrollY = scroll.verticalScroller.value;
+                });
+            }
         }
 
         // =========================================================================
@@ -334,6 +512,7 @@ namespace PlanetDiscover.Presentation.UI
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleLbl.style.color = PetsGoldText;
             titleLbl.style.letterSpacing = 0.8f;
+            MarkIfPreLocalized(titleLbl, lang);
             titleCol.Add(titleLbl);
 
             var hintLbl = new Label(PetsTabLocalization.GetAllCatalogStatsHint(lang)) { name = "pets_tab_header_hint" };
@@ -341,6 +520,7 @@ namespace PlanetDiscover.Presentation.UI
             hintLbl.style.color = PetsTextSecondary;
             hintLbl.style.marginTop = 2f;
             hintLbl.style.whiteSpace = WhiteSpace.Normal;
+            MarkIfPreLocalized(hintLbl, lang);
             titleCol.Add(hintLbl);
             left.Add(titleCol);
 
@@ -356,6 +536,7 @@ namespace PlanetDiscover.Presentation.UI
                 PetsTabLocalization.GetOwnedSummaryBadge(lang, distinctOwned, totalCatalog),
                 PetsBorderNeutral,
                 PetsTextPrimary,
+                lang,
                 out _);
             ownedBadge.style.marginRight = 8f;
             chips.Add(ownedBadge);
@@ -365,6 +546,7 @@ namespace PlanetDiscover.Presentation.UI
                 PetsTabLocalization.GetZeroWeightSpaceBadge(lang),
                 PetsCyanAccent,
                 PetsCyanAccent,
+                lang,
                 out _);
             zeroCostBadge.style.marginRight = 8f;
             chips.Add(zeroCostBadge);
@@ -375,6 +557,7 @@ namespace PlanetDiscover.Presentation.UI
                 PetsTabLocalization.GetEquippingForLabel(lang, heroName),
                 PetsBorderGold,
                 PetsGoldText,
+                lang,
                 out _);
             chips.Add(heroBadge);
 
@@ -386,6 +569,7 @@ namespace PlanetDiscover.Presentation.UI
             string text,
             Color borderCol,
             Color textCol,
+            GameLanguage lang,
             out Label labelRef)
         {
             var pill = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
@@ -405,6 +589,7 @@ namespace PlanetDiscover.Presentation.UI
             labelRef.style.unityFontStyleAndWeight = FontStyle.Bold;
             labelRef.style.color = textCol;
             labelRef.style.whiteSpace = WhiteSpace.NoWrap;
+            MarkIfPreLocalized(labelRef, lang);
             pill.Add(labelRef);
             return pill;
         }
@@ -449,6 +634,9 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (_petsTabTierFilter == capturedTier) return;
                     _petsTabTierFilter = capturedTier;
+                    _petsTabTransferError = "";
+                    _petsTabTransferErrorPetId = "";
+                    ResetPetsTabGridScrollPosition();
                     ApplyPetsTabFilterButtonVisuals();
                     ApplyPetsTabFiltersAndEnsureSelection();
                     RebuildPetsCardGrid(UiLang);
@@ -459,13 +647,20 @@ namespace PlanetDiscover.Presentation.UI
                     text = label
                 };
                 btn.style.height = 28f;
+                btn.style.minHeight = 28f;
+                btn.style.paddingTop = 0f;
+                btn.style.paddingBottom = 0f;
                 btn.style.paddingLeft = tier == 0 ? 12f : 10f;
                 btn.style.paddingRight = tier == 0 ? 12f : 10f;
+                btn.style.marginTop = 0f;
+                btn.style.marginBottom = 0f;
                 btn.style.marginRight = 5f;
                 btn.style.fontSize = 11f;
                 btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                btn.style.unityTextAlign = TextAnchor.MiddleCenter;
                 SetBorderWidth(btn.style, 1f);
                 SetBorderRadius(btn.style, 6f);
+                MarkIfPreLocalized(btn, lang);
                 _petsTabTierButtons[tier] = btn;
                 pillsRow.Add(btn);
             }
@@ -483,6 +678,7 @@ namespace PlanetDiscover.Presentation.UI
             countLbl.style.color = PetsTextMuted;
             countLbl.style.marginRight = 10f;
             countLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            MarkIfPreLocalized(countLbl, lang);
             _petsTabFilterCountLabel = countLbl;
             rightCluster.Add(countLbl);
 
@@ -492,6 +688,7 @@ namespace PlanetDiscover.Presentation.UI
             searchWrap.style.alignItems = Align.Center;
             searchWrap.style.width = 246f;
             searchWrap.style.height = 30f;
+            searchWrap.style.overflow = Overflow.Hidden;
             searchWrap.style.backgroundColor = PetsPureBlackStage;
             SetBorderWidth(searchWrap.style, 1f);
             SetBorderColor(searchWrap.style, PetsBorderNeutral);
@@ -505,20 +702,33 @@ namespace PlanetDiscover.Presentation.UI
             searchField.style.flexGrow = 1;
             searchField.style.flexShrink = 1;
             searchField.style.minWidth = 0;
+            searchField.style.minHeight = 0f;
+            searchField.style.height = Length.Percent(100);
             searchField.style.marginLeft = 0;
             searchField.style.marginRight = 0;
             searchField.style.marginTop = 0;
             searchField.style.marginBottom = 0;
+            searchField.style.paddingLeft = 0;
+            searchField.style.paddingRight = 0;
+            searchField.style.paddingTop = 0;
+            searchField.style.paddingBottom = 0;
             searchField.style.backgroundColor = Color.clear;
             SetBorderWidth(searchField.style, 0f);
             searchField.SetValueWithoutNotify(_petsTabSearchQuery ?? "");
+            _petsTabSearchField = searchField;
 
-            var textInput = searchField.Q(className: "unity-base-text-field__input");
+            var textInput = searchField.Q(className: "unity-base-text-field__input")
+                ?? searchField.Q(className: "unity-text-field__input");
             if (textInput != null)
             {
                 textInput.style.backgroundColor = Color.clear;
                 SetBorderWidth(textInput.style, 0f);
                 SetPadding(textInput.style, 0f);
+                textInput.style.minHeight = 0f;
+                textInput.style.height = Length.Percent(100);
+                textInput.style.marginTop = 0f;
+                textInput.style.marginBottom = 0f;
+                textInput.style.unityTextAlign = TextAnchor.MiddleLeft;
                 textInput.style.color = PetsTextPrimary;
                 textInput.style.fontSize = 11.5f;
             }
@@ -539,15 +749,20 @@ namespace PlanetDiscover.Presentation.UI
             placeholder.style.color = PetsTextMuted;
             placeholder.style.overflow = Overflow.Hidden;
             placeholder.style.display = string.IsNullOrEmpty(_petsTabSearchQuery) ? DisplayStyle.Flex : DisplayStyle.None;
+            MarkIfPreLocalized(placeholder, lang);
+            _petsTabSearchPlaceholder = placeholder;
             searchWrap.Add(placeholder);
 
             Button clearBtn = null;
             clearBtn = new Button(() =>
             {
                 _petsTabSearchQuery = "";
+                _petsTabTransferError = "";
+                _petsTabTransferErrorPetId = "";
                 searchField.SetValueWithoutNotify("");
                 placeholder.style.display = DisplayStyle.Flex;
                 clearBtn.style.display = DisplayStyle.None;
+                ResetPetsTabGridScrollPosition();
                 ApplyPetsTabFiltersAndEnsureSelection();
                 RebuildPetsCardGrid(UiLang);
                 RebuildPetsInspector(UiLang);
@@ -558,17 +773,23 @@ namespace PlanetDiscover.Presentation.UI
             };
             clearBtn.style.width = 22f;
             clearBtn.style.height = 22f;
+            clearBtn.style.minHeight = 22f;
             clearBtn.style.paddingLeft = 0f;
             clearBtn.style.paddingRight = 0f;
             clearBtn.style.paddingTop = 0f;
             clearBtn.style.paddingBottom = 0f;
+            clearBtn.style.marginTop = 0f;
+            clearBtn.style.marginBottom = 0f;
             clearBtn.style.backgroundColor = PetsObsidianElevated;
             clearBtn.style.color = PetsTextSecondary;
             clearBtn.style.fontSize = 10f;
+            clearBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
             SetBorderWidth(clearBtn.style, 1f);
             SetBorderColor(clearBtn.style, PetsBorderNeutral);
             SetBorderRadius(clearBtn.style, 4f);
             clearBtn.style.display = string.IsNullOrEmpty(_petsTabSearchQuery) ? DisplayStyle.None : DisplayStyle.Flex;
+            MarkIfPreLocalized(clearBtn, lang);
+            _petsTabSearchClearBtn = clearBtn;
             searchWrap.Add(clearBtn);
 
             searchField.RegisterCallback<FocusInEvent>(_ => SetBorderColor(searchWrap.style, PetsCyanAccent));
@@ -576,15 +797,36 @@ namespace PlanetDiscover.Presentation.UI
             searchField.RegisterValueChangedCallback(evt =>
             {
                 _petsTabSearchQuery = evt.newValue ?? "";
+                _petsTabTransferError = "";
+                _petsTabTransferErrorPetId = "";
                 bool empty = string.IsNullOrEmpty(_petsTabSearchQuery);
                 placeholder.style.display = empty ? DisplayStyle.Flex : DisplayStyle.None;
                 clearBtn.style.display = empty ? DisplayStyle.None : DisplayStyle.Flex;
+                ResetPetsTabGridScrollPosition();
                 ApplyPetsTabFiltersAndEnsureSelection();
                 RebuildPetsCardGrid(UiLang);
                 RebuildPetsInspector(UiLang);
             });
 
             return bar;
+        }
+
+        private void ClearPetsTabFilters()
+        {
+            _petsTabTierFilter = 0;
+            _petsTabSearchQuery = "";
+            _petsTabTransferError = "";
+            _petsTabTransferErrorPetId = "";
+            _petsTabSearchField?.SetValueWithoutNotify("");
+            if (_petsTabSearchPlaceholder != null)
+                _petsTabSearchPlaceholder.style.display = DisplayStyle.Flex;
+            if (_petsTabSearchClearBtn != null)
+                _petsTabSearchClearBtn.style.display = DisplayStyle.None;
+            ResetPetsTabGridScrollPosition();
+            ApplyPetsTabFilterButtonVisuals();
+            ApplyPetsTabFiltersAndEnsureSelection();
+            RebuildPetsCardGrid(UiLang);
+            RebuildPetsInspector(UiLang);
         }
 
         private void ApplyPetsTabFilterButtonVisuals()
@@ -626,10 +868,12 @@ namespace PlanetDiscover.Presentation.UI
             if (_petsTabFilterCountLabel != null)
             {
                 _petsTabFilterCountLabel.text = $"{_petsTabFilteredEntries.Count} / {_petsTabAllEntries.Count}";
+                MarkIfPreLocalized(_petsTabFilterCountLabel, lang);
             }
 
             if (_petsTabFilteredEntries.Count == 0)
             {
+                bool isFilterEmpty = _petsTabAllEntries.Count > 0;
                 var emptyWrap = new VisualElement { name = "pets_tab_filter_empty" };
                 emptyWrap.style.width = Length.Percent(100);
                 emptyWrap.style.paddingTop = 44f;
@@ -639,22 +883,57 @@ namespace PlanetDiscover.Presentation.UI
                 emptyWrap.style.alignItems = Align.Center;
                 emptyWrap.style.justifyContent = Justify.Center;
 
-                var title = new Label(PetsTabLocalization.GetEmptyStateTitle(lang));
+                var title = new Label(isFilterEmpty
+                    ? PetsTabLocalization.GetFilterEmptyTitle(lang)
+                    : PetsTabLocalization.GetEmptyStateTitle(lang));
                 title.style.fontSize = 15f;
                 title.style.unityFontStyleAndWeight = FontStyle.Bold;
                 title.style.color = PetsGoldText;
                 title.style.marginBottom = 6f;
+                MarkIfPreLocalized(title, lang);
                 emptyWrap.Add(title);
 
-                var hint = new Label(PetsTabLocalization.GetEmptyStateHint(lang));
+                var hint = new Label(isFilterEmpty
+                    ? PetsTabLocalization.GetFilterEmptyHint(lang)
+                    : PetsTabLocalization.GetEmptyStateHint(lang));
                 hint.style.fontSize = 11.5f;
                 hint.style.color = PetsTextMuted;
                 hint.style.whiteSpace = WhiteSpace.Normal;
                 hint.style.unityTextAlign = TextAnchor.MiddleCenter;
                 hint.style.maxWidth = 420f;
+                MarkIfPreLocalized(hint, lang);
                 emptyWrap.Add(hint);
 
+                if (isFilterEmpty)
+                {
+                    var clearFiltersBtn = new Button(ClearPetsTabFilters)
+                    {
+                        name = "btn_pets_clear_filters",
+                        text = PetsTabLocalization.GetClearFiltersLabel(lang)
+                    };
+                    clearFiltersBtn.style.marginTop = 14f;
+                    clearFiltersBtn.style.height = 32f;
+                    clearFiltersBtn.style.minHeight = 32f;
+                    clearFiltersBtn.style.paddingTop = 0f;
+                    clearFiltersBtn.style.paddingBottom = 0f;
+                    clearFiltersBtn.style.paddingLeft = 16f;
+                    clearFiltersBtn.style.paddingRight = 16f;
+                    clearFiltersBtn.style.backgroundColor = PetsObsidianElevated;
+                    clearFiltersBtn.style.color = PetsGoldText;
+                    clearFiltersBtn.style.fontSize = 11.5f;
+                    clearFiltersBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    clearFiltersBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    SetBorderWidth(clearFiltersBtn.style, 1f);
+                    SetBorderColor(clearFiltersBtn.style, PetsBorderGold);
+                    SetBorderRadius(clearFiltersBtn.style, 6f);
+                    clearFiltersBtn.RegisterCallback<PointerEnterEvent>(_ => clearFiltersBtn.style.backgroundColor = PetsObsidianSelected);
+                    clearFiltersBtn.RegisterCallback<PointerLeaveEvent>(_ => clearFiltersBtn.style.backgroundColor = PetsObsidianElevated);
+                    MarkIfPreLocalized(clearFiltersBtn, lang);
+                    emptyWrap.Add(clearFiltersBtn);
+                }
+
                 _petsTabGridContainer.Add(emptyWrap);
+                PDDesignSystem.BoostMenuTypography(_petsTabGridContainer);
                 return;
             }
 
@@ -665,6 +944,8 @@ namespace PlanetDiscover.Presentation.UI
                 _petsTabCardRefs[entry.Def.Id] = card;
                 _petsTabGridContainer.Add(card);
             }
+
+            PDDesignSystem.BoostMenuTypography(_petsTabGridContainer);
         }
 
         private VisualElement BuildPetGridCard(PetTabEntry entry, GameLanguage lang)
@@ -711,13 +992,16 @@ namespace PlanetDiscover.Presentation.UI
             topRow.style.marginBottom = 6f;
             card.Add(topRow);
 
-            var tierPill = BuildMiniBadge($"T{entry.Tier}", rarityCol, rarityCol);
+            var tierPill = BuildMiniBadge($"T{entry.Tier}", rarityCol, rarityCol, lang);
             tierPill.name = $"pet_card_tier_{def.Id}";
+            tierPill.style.flexShrink = 0;
             topRow.Add(tierPill);
 
             var statusGroup = new VisualElement { pickingMode = PickingMode.Ignore };
             statusGroup.style.flexDirection = FlexDirection.Row;
             statusGroup.style.alignItems = Align.Center;
+            statusGroup.style.flexShrink = 1;
+            statusGroup.style.minWidth = 0;
             topRow.Add(statusGroup);
 
             if (entry.TotalOwnedCount > 1)
@@ -725,8 +1009,10 @@ namespace PlanetDiscover.Presentation.UI
                 var dupChip = BuildMiniBadge(
                     PetsTabLocalization.GetDuplicateCountLabel(lang, entry.TotalOwnedCount),
                     PetsBorderNeutral,
-                    PetsTextPrimary);
-                dupChip.style.marginRight = (entry.IsEquippedOnSelectedHero || !string.IsNullOrEmpty(entry.OtherOwnerName)) ? 3f : 0f;
+                    PetsTextPrimary,
+                    lang);
+                dupChip.style.flexShrink = 0;
+                dupChip.style.marginRight = (entry.IsEquippedOnSelectedHero || entry.OtherOwnerCount > 0 || !string.IsNullOrEmpty(entry.OtherOwnerName)) ? 3f : 0f;
                 statusGroup.Add(dupChip);
             }
 
@@ -735,18 +1021,36 @@ namespace PlanetDiscover.Presentation.UI
                 var eqChip = BuildMiniBadge(
                     "✓ " + PetsTabLocalization.GetEquippedBadge(lang),
                     PetsBorderGold,
-                    PetsGoldText);
+                    PetsGoldText,
+                    lang);
                 eqChip.name = $"pet_card_equipped_{def.Id}";
                 statusGroup.Add(eqChip);
+            }
+            else if (entry.OtherOwnerCount > 0 && entry.StoredCount > 0)
+            {
+                var spareChip = BuildMiniBadge(
+                    PetsTabLocalization.GetSpareCopyAvailableBadge(
+                        lang,
+                        entry.StoredCount,
+                        ShortenHeroNameForPetBadge(entry.OtherOwnerName, 8)),
+                    PetsPositiveGreen,
+                    PetsPositiveGreen,
+                    lang);
+                spareChip.name = $"pet_card_spare_{def.Id}";
+                spareChip.style.maxWidth = 104f;
+                spareChip.style.flexShrink = 1;
+                statusGroup.Add(spareChip);
             }
             else if (!string.IsNullOrEmpty(entry.OtherOwnerName))
             {
                 var otherChip = BuildMiniBadge(
                     PetsTabLocalization.GetEquippedOnOtherBadge(lang, ShortenHeroNameForPetBadge(entry.OtherOwnerName, 10)),
                     PetsCyanAccent,
-                    PetsCyanSoft);
+                    PetsCyanSoft,
+                    lang);
                 otherChip.name = $"pet_card_other_owner_{def.Id}";
                 otherChip.style.maxWidth = 96f;
+                otherChip.style.flexShrink = 1;
                 statusGroup.Add(otherChip);
             }
 
@@ -778,8 +1082,9 @@ namespace PlanetDiscover.Presentation.UI
                 iconWell.Add(img);
             }
 
-            // Nome do pet
-            var nameLbl = new Label(def.Name) { name = $"pet_card_name_{def.Id}", pickingMode = PickingMode.Ignore };
+            // Nome do pet localizado
+            string petDisplayName = PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang);
+            var nameLbl = new Label(petDisplayName) { name = $"pet_card_name_{def.Id}", pickingMode = PickingMode.Ignore };
             nameLbl.style.fontSize = 12f;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             nameLbl.style.color = entry.IsEquippedOnSelectedHero ? PetsGoldText : PetsTextPrimary;
@@ -787,6 +1092,7 @@ namespace PlanetDiscover.Presentation.UI
             nameLbl.style.minHeight = 31f;
             nameLbl.style.marginBottom = 5f;
             nameLbl.style.overflow = Overflow.Hidden;
+            MarkIfPreLocalized(nameLbl, lang);
             card.Add(nameLbl);
 
             // Rodapé: 0 kg + pontos de engaste de gemas (VisualElement dots — zero glifo Unicode!)
@@ -801,6 +1107,7 @@ namespace PlanetDiscover.Presentation.UI
             weightLbl.style.fontSize = 10f;
             weightLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             weightLbl.style.color = PetsCyanSoft;
+            MarkIfPreLocalized(weightLbl, lang);
             bottomRow.Add(weightLbl);
 
             if (def.GemSlots > 0)
@@ -841,6 +1148,8 @@ namespace PlanetDiscover.Presentation.UI
                         UnequipPetFromPetsTab();
                     else if (entry.StoredCount > 0)
                         EquipPetFromPetsTab(entry);
+                    else if (entry.OtherOwnerCount > 0 && entry.OtherOwnerUnit != null)
+                        TransferPetFromOtherUnit(entry);
                     else if (!string.IsNullOrEmpty(entry.OtherOwnerName))
                         _feedback?.ShowToast(PetsTabLocalization.GetEquippedOnOtherHint(UiLang, entry.OtherOwnerName), CombatFeedbackStyle.NormalDamage, 2.0f);
                 }
@@ -878,6 +1187,11 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (string.IsNullOrEmpty(petId)) return;
             string prevId = _selectedPetTabId;
+            if (!string.Equals(prevId, petId, StringComparison.OrdinalIgnoreCase))
+            {
+                _petsTabTransferError = "";
+                _petsTabTransferErrorPetId = "";
+            }
             _selectedPetTabId = petId;
 
             if (!string.IsNullOrEmpty(prevId) && _petsTabCardRefs.TryGetValue(prevId, out var prevCard) && prevCard.userData is PetTabEntry prevEntry)
@@ -900,13 +1214,20 @@ namespace PlanetDiscover.Presentation.UI
             var entry = FindSelectedPetEntry();
             if (entry == null || entry.Def == null)
             {
-                var emptyLbl = new Label(PetsTabLocalization.GetEmptyStateTitle(lang));
+                Item3DInspectionStage.ReleaseOwnerIfExists(PetsTab3DOwnerKey);
+                string emptyText = _petsTabAllEntries.Count > 0
+                    ? PetsTabLocalization.GetFilterEmptyTitle(lang)
+                    : PetsTabLocalization.GetEmptyStateTitle(lang);
+                var emptyLbl = new Label(emptyText);
                 emptyLbl.style.fontSize = 14f;
                 emptyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 emptyLbl.style.color = PetsTextMuted;
                 emptyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
                 emptyLbl.style.marginTop = 48f;
+                emptyLbl.style.whiteSpace = WhiteSpace.Normal;
+                MarkIfPreLocalized(emptyLbl, lang);
                 _petsTabInspectorHost.Add(emptyLbl);
+                PDDesignSystem.BoostMenuTypography(_petsTabInspectorHost);
                 return;
             }
 
@@ -929,12 +1250,14 @@ namespace PlanetDiscover.Presentation.UI
             scroll.Add(BuildPetInspectorStage(entry, accent, lang));
 
             // Identidade, raridade, tier, peso zero e selo protegido
-            var titleLbl = new Label(def.Name) { name = "pets_inspector_title" };
+            string petDisplayName = PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang);
+            var titleLbl = new Label(petDisplayName) { name = "pets_inspector_title" };
             titleLbl.style.fontSize = 19f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleLbl.style.color = entry.IsEquippedOnSelectedHero ? PetsGoldText : PetsTextPrimary;
             titleLbl.style.whiteSpace = WhiteSpace.Normal;
             titleLbl.style.marginTop = 10f;
+            MarkIfPreLocalized(titleLbl, lang);
             scroll.Add(titleLbl);
 
             var pillsRow = new VisualElement { name = "pets_inspector_badges" };
@@ -944,19 +1267,19 @@ namespace PlanetDiscover.Presentation.UI
             pillsRow.style.marginTop = 5f;
             scroll.Add(pillsRow);
 
-            var rarityChip = BuildMiniBadge(FormatPetRarityLocalized(def.RarityTier, lang).ToUpperInvariant(), accent, accent);
+            var rarityChip = BuildMiniBadge(FormatPetRarityLocalized(def.RarityTier, lang).ToUpperInvariant(), accent, accent, lang);
             rarityChip.style.marginRight = 6f;
             rarityChip.style.marginBottom = 3f;
             pillsRow.Add(rarityChip);
 
-            var tierChip = BuildMiniBadge($"T{entry.Tier}", PetsBorderGoldMuted, PetsGoldText);
+            var tierChip = BuildMiniBadge($"T{entry.Tier}", PetsBorderGoldMuted, PetsGoldText, lang);
             tierChip.style.marginRight = 6f;
             tierChip.style.marginBottom = 3f;
             pillsRow.Add(tierChip);
 
             if (def.RequiredLevel > 1)
             {
-                var lvChip = BuildMiniBadge($"NV. {def.RequiredLevel}", PetsBorderNeutral, PetsTextSecondary);
+                var lvChip = BuildMiniBadge(PetsTabLocalization.GetLevelShortBadge(lang, def.RequiredLevel), PetsBorderNeutral, PetsTextSecondary, lang);
                 lvChip.style.marginRight = 6f;
                 lvChip.style.marginBottom = 3f;
                 pillsRow.Add(lvChip);
@@ -967,9 +1290,23 @@ namespace PlanetDiscover.Presentation.UI
                 var dupChip = BuildMiniBadge(
                     PetsTabLocalization.GetDuplicateCountLabel(lang, entry.TotalOwnedCount),
                     PetsCyanAccent,
-                    PetsCyanSoft);
+                    PetsCyanSoft,
+                    lang);
+                dupChip.style.marginRight = (entry.OtherOwnerCount > 0 && entry.StoredCount > 0) ? 6f : 0f;
                 dupChip.style.marginBottom = 3f;
                 pillsRow.Add(dupChip);
+            }
+
+            if (entry.OtherOwnerCount > 0 && entry.StoredCount > 0)
+            {
+                var sparePill = BuildMiniBadge(
+                    PetsTabLocalization.GetSpareCopyAvailableBadge(lang, entry.StoredCount, entry.OtherOwnerName),
+                    PetsPositiveGreen,
+                    PetsPositiveGreen,
+                    lang);
+                sparePill.name = "pets_inspector_spare_badge";
+                sparePill.style.marginBottom = 3f;
+                pillsRow.Add(sparePill);
             }
 
             var metaLbl = new Label(PetsTabLocalization.GetMetaWeightSpaceLine(lang)) { name = "pets_inspector_meta" };
@@ -977,6 +1314,7 @@ namespace PlanetDiscover.Presentation.UI
             metaLbl.style.color = PetsCyanSoft;
             metaLbl.style.marginTop = 4f;
             metaLbl.style.whiteSpace = WhiteSpace.Normal;
+            MarkIfPreLocalized(metaLbl, lang);
             scroll.Add(metaLbl);
 
             var sealWrap = new VisualElement { name = "pets_inspector_protected_seal", pickingMode = PickingMode.Ignore };
@@ -996,6 +1334,7 @@ namespace PlanetDiscover.Presentation.UI
             sealLbl.style.fontSize = 10f;
             sealLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             sealLbl.style.color = PetsGoldText;
+            MarkIfPreLocalized(sealLbl, lang);
             sealWrap.Add(sealLbl);
             scroll.Add(sealWrap);
 
@@ -1010,6 +1349,8 @@ namespace PlanetDiscover.Presentation.UI
 
             // Botão de ação primário fixado na base do inspetor
             _petsTabInspectorHost.Add(BuildPetPrimaryActionFooter(entry, lang));
+
+            PDDesignSystem.BoostMenuTypography(_petsTabInspectorHost);
         }
 
         private VisualElement BuildPetInspectorStage(PetTabEntry entry, Color accent, GameLanguage lang)
@@ -1068,6 +1409,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
+                Item3DInspectionStage.ReleaseOwnerIfExists(PetsTab3DOwnerKey);
                 var tex = ResolvePetIconTexture(def.Id);
                 if (tex != null)
                 {
@@ -1085,16 +1427,36 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Selo de status no canto inferior esquerdo do palco
-            if (entry.IsEquippedOnSelectedHero || !string.IsNullOrEmpty(entry.OtherOwnerName))
+            if (entry.IsEquippedOnSelectedHero || entry.OtherOwnerCount > 0 || !string.IsNullOrEmpty(entry.OtherOwnerName))
             {
-                string statusText = entry.IsEquippedOnSelectedHero
-                    ? "✓ " + PetsTabLocalization.GetEquippedBadge(lang)
-                    : PetsTabLocalization.GetEquippedOnOtherBadge(lang, entry.OtherOwnerName);
-                Color stCol = entry.IsEquippedOnSelectedHero ? PetsBorderGold : PetsCyanAccent;
-                var stBadge = BuildMiniBadge(statusText, stCol, entry.IsEquippedOnSelectedHero ? PetsGoldText : PetsCyanSoft);
+                string statusText;
+                Color stBorder;
+                Color stText;
+                if (entry.IsEquippedOnSelectedHero)
+                {
+                    statusText = "✓ " + PetsTabLocalization.GetEquippedBadge(lang);
+                    stBorder = PetsBorderGold;
+                    stText = PetsGoldText;
+                }
+                else if (entry.OtherOwnerCount > 0 && entry.StoredCount > 0)
+                {
+                    statusText = PetsTabLocalization.GetSpareCopyAvailableBadge(lang, entry.StoredCount, entry.OtherOwnerName);
+                    stBorder = PetsPositiveGreen;
+                    stText = PetsPositiveGreen;
+                }
+                else
+                {
+                    statusText = PetsTabLocalization.GetEquippedOnOtherBadge(lang, entry.OtherOwnerName);
+                    stBorder = PetsCyanAccent;
+                    stText = PetsCyanSoft;
+                }
+
+                var stBadge = BuildMiniBadge(statusText, stBorder, stText, lang);
+                stBadge.name = "pets_inspector_stage_status_badge";
                 stBadge.style.position = Position.Absolute;
                 stBadge.style.left = 8f;
                 stBadge.style.bottom = 8f;
+                stBadge.style.maxWidth = 260f;
                 stage.Add(stBadge);
             }
 
@@ -1112,15 +1474,22 @@ namespace PlanetDiscover.Presentation.UI
                 expandBtn.style.right = 8f;
                 expandBtn.style.top = 8f;
                 expandBtn.style.height = 26f;
+                expandBtn.style.minHeight = 26f;
+                expandBtn.style.paddingTop = 0f;
+                expandBtn.style.paddingBottom = 0f;
                 expandBtn.style.paddingLeft = 10f;
                 expandBtn.style.paddingRight = 10f;
+                expandBtn.style.marginTop = 0f;
+                expandBtn.style.marginBottom = 0f;
                 expandBtn.style.backgroundColor = PetsObsidianElevated;
                 expandBtn.style.color = PetsCyanAccent;
                 expandBtn.style.fontSize = 11f;
                 expandBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                expandBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
                 SetBorderWidth(expandBtn.style, 1f);
                 SetBorderColor(expandBtn.style, PetsCyanAccent);
                 SetBorderRadius(expandBtn.style, 5f);
+                MarkIfPreLocalized(expandBtn, lang);
                 stage.Add(expandBtn);
             }
 
@@ -1156,29 +1525,32 @@ namespace PlanetDiscover.Presentation.UI
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = PetsGoldText;
             title.style.letterSpacing = 0.6f;
+            MarkIfPreLocalized(title, lang);
             hdr.Add(title);
 
             if (!viewingEquipped && equipped != null)
             {
-                var cmpLbl = new Label($"vs {TruncateShort(equipped.Name, 20)}");
+                string equippedLocName = PetsTabLocalization.ResolveLocalizedPetDisplayName(equipped, lang);
+                var cmpLbl = new Label($"vs {TruncateShort(equippedLocName, 20)}");
                 cmpLbl.style.fontSize = 10f;
                 cmpLbl.style.color = PetsTextMuted;
+                MarkIfPreLocalized(cmpLbl, lang);
                 hdr.Add(cmpLbl);
             }
 
             var eq = equipped;
             var allSpecs = new[]
             {
-                new PetStatRowSpec("ATK", candidate.BonusAtk, eq != null ? eq.BonusAtk : 0f, false),
-                new PetStatRowSpec("MAG", candidate.BonusMag, eq != null ? eq.BonusMag : 0f, false),
-                new PetStatRowSpec("DEF", candidate.BonusDef, eq != null ? eq.BonusDef : 0f, false),
-                new PetStatRowSpec("MDEF", candidate.BonusMDef, eq != null ? eq.BonusMDef : 0f, false),
-                new PetStatRowSpec("HP", candidate.BonusMaxHp, eq != null ? eq.BonusMaxHp : 0f, false),
-                new PetStatRowSpec("MP", candidate.BonusMaxMp, eq != null ? eq.BonusMaxMp : 0f, false),
-                new PetStatRowSpec("VEL", candidate.BonusSpeed, eq != null ? eq.BonusSpeed : 0f, false),
-                new PetStatRowSpec("CRÍT", candidate.BonusCritChance * 100f, eq != null ? eq.BonusCritChance * 100f : 0f, true),
-                new PetStatRowSpec("ACERTO", candidate.BonusHitChance * 100f, eq != null ? eq.BonusHitChance * 100f : 0f, true),
-                new PetStatRowSpec("ALCANCE", candidate.BonusRange, eq != null ? eq.BonusRange : 0f, false)
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "ATK"), candidate.BonusAtk, eq != null ? eq.BonusAtk : 0f, false),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "MAG"), candidate.BonusMag, eq != null ? eq.BonusMag : 0f, false),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "DEF"), candidate.BonusDef, eq != null ? eq.BonusDef : 0f, false),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "MDEF"), candidate.BonusMDef, eq != null ? eq.BonusMDef : 0f, false),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "HP"), candidate.BonusMaxHp, eq != null ? eq.BonusMaxHp : 0f, false),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "MP"), candidate.BonusMaxMp, eq != null ? eq.BonusMaxMp : 0f, false),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "VEL"), candidate.BonusSpeed, eq != null ? eq.BonusSpeed : 0f, false),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "CRIT"), candidate.BonusCritChance * 100f, eq != null ? eq.BonusCritChance * 100f : 0f, true),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "ACC"), candidate.BonusHitChance * 100f, eq != null ? eq.BonusHitChance * 100f : 0f, true),
+                new PetStatRowSpec(PetsTabLocalization.GetStatShortLabel(lang, "RANGE"), candidate.BonusRange, eq != null ? eq.BonusRange : 0f, false)
             };
 
             var grid = new VisualElement { name = "pets_inspector_stats_grid" };
@@ -1193,20 +1565,20 @@ namespace PlanetDiscover.Presentation.UI
                 var spec = allSpecs[i];
                 bool relevant = Math.Abs(spec.Value) > 0.01f || (!viewingEquipped && Math.Abs(spec.EquippedValue) > 0.01f);
                 if (!relevant) continue;
-                grid.Add(BuildPetStatCell(spec, showDelta: !viewingEquipped));
+                grid.Add(BuildPetStatCell(spec, showDelta: !viewingEquipped, lang));
                 shown++;
             }
 
             if (shown == 0)
             {
                 for (int i = 0; i < 3; i++)
-                    grid.Add(BuildPetStatCell(allSpecs[i], showDelta: false));
+                    grid.Add(BuildPetStatCell(allSpecs[i], showDelta: false, lang));
             }
 
             return section;
         }
 
-        private static VisualElement BuildPetStatCell(PetStatRowSpec spec, bool showDelta)
+        private static VisualElement BuildPetStatCell(PetStatRowSpec spec, bool showDelta, GameLanguage lang)
         {
             var cell = new VisualElement { pickingMode = PickingMode.Ignore };
             cell.style.width = Length.Percent(48.8f);
@@ -1227,6 +1599,7 @@ namespace PlanetDiscover.Presentation.UI
             lbl.style.fontSize = 10.5f;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             lbl.style.color = PetsTextSecondary;
+            MarkIfPreLocalized(lbl, lang);
             cell.Add(lbl);
 
             var vals = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1243,6 +1616,7 @@ namespace PlanetDiscover.Presentation.UI
             valLbl.style.fontSize = 11.5f;
             valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             valLbl.style.color = Math.Abs(spec.Value) > 0.01f ? PetsTextPrimary : PetsTextMuted;
+            MarkIfPreLocalized(valLbl, lang);
             vals.Add(valLbl);
 
             if (showDelta)
@@ -1258,6 +1632,7 @@ namespace PlanetDiscover.Presentation.UI
                     dLbl.style.fontSize = 10f;
                     dLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     dLbl.style.color = pos ? PetsPositiveGreen : PetsNegativeRed;
+                    MarkIfPreLocalized(dLbl, lang);
                     vals.Add(dLbl);
                 }
             }
@@ -1289,22 +1664,27 @@ namespace PlanetDiscover.Presentation.UI
             hdr.style.color = PetsGoldText;
             hdr.style.letterSpacing = 0.6f;
             hdr.style.marginBottom = 3f;
+            MarkIfPreLocalized(hdr, lang);
             card.Add(hdr);
 
             if (passive != null)
             {
-                var pName = new Label(passive.NamePt) { name = "pets_inspector_passive_name" };
+                string passiveName = PetsTabLocalization.GetPassiveName(entry.Def.Id, lang, passive.NamePt);
+                var pName = new Label(passiveName) { name = "pets_inspector_passive_name" };
                 pName.style.fontSize = 12.5f;
                 pName.style.unityFontStyleAndWeight = FontStyle.Bold;
                 pName.style.color = PetsTextPrimary;
                 pName.style.whiteSpace = WhiteSpace.Normal;
+                MarkIfPreLocalized(pName, lang);
                 card.Add(pName);
 
-                var pDesc = new Label(passive.DescriptionPt) { name = "pets_inspector_passive_desc" };
+                string passiveDesc = PetsTabLocalization.GetPassiveDescription(entry.Def.Id, lang, passive.DescriptionPt);
+                var pDesc = new Label(passiveDesc) { name = "pets_inspector_passive_desc" };
                 pDesc.style.fontSize = 11f;
                 pDesc.style.color = PetsCyanSoft;
                 pDesc.style.marginTop = 2f;
                 pDesc.style.whiteSpace = WhiteSpace.Normal;
+                MarkIfPreLocalized(pDesc, lang);
                 card.Add(pDesc);
             }
             else
@@ -1313,6 +1693,7 @@ namespace PlanetDiscover.Presentation.UI
                 noneLbl.style.fontSize = 11f;
                 noneLbl.style.color = PetsTextMuted;
                 noneLbl.style.whiteSpace = WhiteSpace.Normal;
+                MarkIfPreLocalized(noneLbl, lang);
                 card.Add(noneLbl);
             }
 
@@ -1351,6 +1732,7 @@ namespace PlanetDiscover.Presentation.UI
             title.style.color = PetsGoldText;
             title.style.letterSpacing = 0.6f;
             title.style.marginRight = 8f;
+            MarkIfPreLocalized(title, lang);
             left.Add(title);
 
             var socketViews = entry.IsEquippedOnSelectedHero && _unit != null
@@ -1377,6 +1759,7 @@ namespace PlanetDiscover.Presentation.UI
                 sumLbl.style.fontSize = 10.5f;
                 sumLbl.style.color = PetsTextSecondary;
                 sumLbl.style.marginLeft = 8f;
+                MarkIfPreLocalized(sumLbl, lang);
                 left.Add(sumLbl);
             }
             else
@@ -1384,6 +1767,7 @@ namespace PlanetDiscover.Presentation.UI
                 var noGemLbl = new Label(PetsTabLocalization.GetSlotSummaryTag(lang, 0));
                 noGemLbl.style.fontSize = 10.5f;
                 noGemLbl.style.color = PetsTextMuted;
+                MarkIfPreLocalized(noGemLbl, lang);
                 left.Add(noGemLbl);
             }
 
@@ -1395,15 +1779,22 @@ namespace PlanetDiscover.Presentation.UI
                     text = "✦ " + PetsTabLocalization.GetOpenGemSocketsButtonLabel(lang)
                 };
                 openGemsBtn.style.height = 26f;
+                openGemsBtn.style.minHeight = 26f;
+                openGemsBtn.style.paddingTop = 0f;
+                openGemsBtn.style.paddingBottom = 0f;
                 openGemsBtn.style.paddingLeft = 10f;
                 openGemsBtn.style.paddingRight = 10f;
+                openGemsBtn.style.marginTop = 0f;
+                openGemsBtn.style.marginBottom = 0f;
                 openGemsBtn.style.backgroundColor = PetsObsidianElevated;
                 openGemsBtn.style.color = PetsCyanAccent;
                 openGemsBtn.style.fontSize = 10.5f;
                 openGemsBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                openGemsBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
                 SetBorderWidth(openGemsBtn.style, 1f);
                 SetBorderColor(openGemsBtn.style, PetsCyanAccent);
                 SetBorderRadius(openGemsBtn.style, 5f);
+                MarkIfPreLocalized(openGemsBtn, lang);
                 topRow.Add(openGemsBtn);
             }
 
@@ -1418,6 +1809,36 @@ namespace PlanetDiscover.Presentation.UI
             footer.style.borderTopWidth = 1f;
             footer.style.borderTopColor = PetsBorderSubtle;
             footer.style.flexShrink = 0;
+
+            bool showError = !string.IsNullOrEmpty(_petsTabTransferError)
+                && (string.IsNullOrEmpty(_petsTabTransferErrorPetId)
+                    || string.Equals(_petsTabTransferErrorPetId, entry.Def.Id, StringComparison.OrdinalIgnoreCase));
+            if (showError)
+            {
+                var errBanner = new VisualElement { name = "pets_inspector_transfer_error_banner", pickingMode = PickingMode.Ignore };
+                errBanner.style.backgroundColor = PetsErrorBg;
+                errBanner.style.paddingLeft = 9f;
+                errBanner.style.paddingRight = 9f;
+                errBanner.style.paddingTop = 6f;
+                errBanner.style.paddingBottom = 6f;
+                errBanner.style.marginBottom = 7f;
+                SetBorderWidth(errBanner.style, 1f);
+                SetBorderColor(errBanner.style, PetsNegativeRed);
+                SetBorderRadius(errBanner.style, 5f);
+
+                var errLbl = new Label(_petsTabTransferError)
+                {
+                    name = "pets_inspector_transfer_error_label",
+                    pickingMode = PickingMode.Ignore
+                };
+                errLbl.style.fontSize = 11f;
+                errLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                errLbl.style.color = PetsErrorText;
+                errLbl.style.whiteSpace = WhiteSpace.Normal;
+                MarkIfPreLocalized(errLbl, lang);
+                errBanner.Add(errLbl);
+                footer.Add(errBanner);
+            }
 
             if (entry.IsEquippedOnSelectedHero)
             {
@@ -1437,6 +1858,7 @@ namespace PlanetDiscover.Presentation.UI
                 SetBorderRadius(unequipBtn.style, 7f);
                 unequipBtn.RegisterCallback<PointerEnterEvent>(_ => unequipBtn.style.backgroundColor = PetsObsidianSelected);
                 unequipBtn.RegisterCallback<PointerLeaveEvent>(_ => unequipBtn.style.backgroundColor = PetsObsidianElevated);
+                MarkIfPreLocalized(unequipBtn, lang);
                 footer.Add(unequipBtn);
             }
             else if (entry.StoredCount > 0)
@@ -1457,7 +1879,38 @@ namespace PlanetDiscover.Presentation.UI
                 SetBorderRadius(equipBtn.style, 7f);
                 equipBtn.RegisterCallback<PointerEnterEvent>(_ => equipBtn.style.backgroundColor = PetsGoldButtonHover);
                 equipBtn.RegisterCallback<PointerLeaveEvent>(_ => equipBtn.style.backgroundColor = PetsGoldButtonFill);
+                MarkIfPreLocalized(equipBtn, lang);
                 footer.Add(equipBtn);
+            }
+            else if (entry.OtherOwnerCount > 0 && entry.OtherOwnerUnit != null)
+            {
+                string ownerName = string.IsNullOrWhiteSpace(entry.OtherOwnerName)
+                    ? GetPetTabHeroDisplayName(entry.OtherOwnerUnit)
+                    : entry.OtherOwnerName;
+                var transferBtn = new Button(() => TransferPetFromOtherUnit(entry))
+                {
+                    name = "pets_inspector_transfer_btn",
+                    text = "★ " + PetsTabLocalization.GetTransferFromOtherButtonLabel(lang, ownerName)
+                };
+                transferBtn.style.minHeight = 42f;
+                transferBtn.style.paddingLeft = 10f;
+                transferBtn.style.paddingRight = 10f;
+                transferBtn.style.paddingTop = 6f;
+                transferBtn.style.paddingBottom = 6f;
+                transferBtn.style.backgroundColor = PetsGoldButtonFill;
+                transferBtn.style.color = PetsGoldButtonText;
+                transferBtn.style.fontSize = 12f;
+                transferBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                transferBtn.style.letterSpacing = 0.4f;
+                transferBtn.style.whiteSpace = WhiteSpace.Normal;
+                transferBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+                SetBorderWidth(transferBtn.style, 1.5f);
+                SetBorderColor(transferBtn.style, PetsGoldText);
+                SetBorderRadius(transferBtn.style, 7f);
+                transferBtn.RegisterCallback<PointerEnterEvent>(_ => transferBtn.style.backgroundColor = PetsGoldButtonHover);
+                transferBtn.RegisterCallback<PointerLeaveEvent>(_ => transferBtn.style.backgroundColor = PetsGoldButtonFill);
+                MarkIfPreLocalized(transferBtn, lang);
+                footer.Add(transferBtn);
             }
             else
             {
@@ -1477,6 +1930,7 @@ namespace PlanetDiscover.Presentation.UI
                 SetBorderWidth(lockedBtn.style, 1f);
                 SetBorderColor(lockedBtn.style, PetsBorderNeutral);
                 SetBorderRadius(lockedBtn.style, 7f);
+                MarkIfPreLocalized(lockedBtn, lang);
                 footer.Add(lockedBtn);
             }
 
@@ -1532,6 +1986,7 @@ namespace PlanetDiscover.Presentation.UI
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = PetsGoldText;
             title.style.marginBottom = 6f;
+            MarkIfPreLocalized(title, lang);
             wrap.Add(title);
 
             var hint = new Label(PetsTabLocalization.GetEmptyStateHint(lang));
@@ -1541,6 +1996,7 @@ namespace PlanetDiscover.Presentation.UI
             hint.style.unityTextAlign = TextAnchor.MiddleCenter;
             hint.style.maxWidth = 460f;
             hint.style.marginBottom = 14f;
+            MarkIfPreLocalized(hint, lang);
             wrap.Add(hint);
 
             wrap.Add(BuildPetsHeaderPill(
@@ -1548,20 +2004,55 @@ namespace PlanetDiscover.Presentation.UI
                 PetsTabLocalization.GetZeroWeightSpaceBadge(lang),
                 PetsCyanAccent,
                 PetsCyanAccent,
+                lang,
                 out _));
 
             return wrap;
         }
 
         // =========================================================================
-        // 6) Ações Equipar / Desequipar
+        // 6) Ações Equipar / Desequipar / Transferir
         // =========================================================================
+        private static readonly string[] GemOrBagFullKeywords =
+        {
+            "gema",
+            "gem",
+            "engast",
+            "mochila",
+            "bolsa",
+            "espaço",
+            "espaco",
+            "space",
+            "full",
+            "cheia",
+            "grid",
+            "peso",
+            "weight"
+        };
+
         private void EquipPetFromPetsTab(PetTabEntry entry)
         {
             if (entry == null || entry.Def == null || _unit == null) return;
             var def = entry.Def;
-            if (TryEquipItemWithStatBanner(def.Id, out string reason, EquipmentSlot.Pet))
+            var lang = UiLang;
+            var inv = _inventory ?? ResolveSession()?.Inventory;
+            _petsTabTransferError = "";
+            _petsTabTransferErrorPetId = "";
+            SavePetsTabGridScrollPosition();
+
+            bool preCheckFailed = false;
+            if (inv != null && inv.GetCount(def.Id) > 0 && !string.IsNullOrWhiteSpace(_unit.EquippedPetId))
             {
+                var unitGemIds = new List<string>();
+                CollectSocketedPetGemIds(_unit, unitGemIds);
+                if (unitGemIds.Count > 0 && !GemSocketRules.CanFitItemsInInventory(inv, unitGemIds))
+                    preCheckFailed = true;
+            }
+
+            string reason = string.Empty;
+            if (!preCheckFailed && TryEquipItemWithStatBanner(def.Id, out reason, EquipmentSlot.Pet))
+            {
+                _equipDrawerErrorMessage = "";
                 _selectedPetTabId = def.Id;
                 _heroStage?.RefreshEquippedLoadout(_unit);
                 UpdatePetsTabSubtitleIfPresent();
@@ -1569,23 +2060,238 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                string errMsg = string.IsNullOrEmpty(reason)
-                    ? LocalizationCatalog.T("Não foi possível equipar este pet.", "Could not equip this pet.")
-                    : reason;
+                bool gemBlocked = preCheckFailed || IsGemOrBagFullBlockedReason(reason);
+                string errMsg = gemBlocked
+                    ? PetsTabLocalization.GetTransferBlockedGemsFull(lang)
+                    : (string.IsNullOrEmpty(reason)
+                        ? LocalizationCatalog.T("Não foi possível equipar este pet.", "Could not equip this pet.", lang)
+                        : (lang != GameLanguage.BR ? LocalizationCatalog.TranslateText(reason, lang) : reason));
+                _petsTabTransferError = errMsg;
+                _petsTabTransferErrorPetId = def.Id;
                 PotionActivationAlertModal.ShowEquipmentActionBlocked(
-                    def, _unit, _inventory ?? ResolveSession()?.Inventory, errMsg, isUnequip: false);
+                    def, _unit, inv, errMsg, isUnequip: false);
                 _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.2f);
+                RebuildPetsInspector(lang);
             }
         }
 
         private void UnequipPetFromPetsTab()
         {
             if (_unit == null) return;
+            var lang = UiLang;
+            var inv = _inventory ?? ResolveSession()?.Inventory;
+            _petsTabTransferError = "";
+            _petsTabTransferErrorPetId = "";
+            SavePetsTabGridScrollPosition();
+
             string currentPetId = EquipmentManager.GetEquippedItemId(_unit, EquipmentSlot.Pet);
-            if (!string.IsNullOrEmpty(currentPetId))
-                _selectedPetTabId = currentPetId;
-            UnequipSlotWithOrbitalFeedback(EquipmentSlot.Pet);
-            UpdatePetsTabSubtitleIfPresent();
+            var currentDef = ResolvePetDefinition(currentPetId);
+            if (currentDef == null && !string.IsNullOrWhiteSpace(currentPetId))
+            {
+                string clean = currentPetId.Trim();
+                currentDef = ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
+            }
+            string selectedPetId = currentDef != null && !string.IsNullOrEmpty(currentDef.Id)
+                ? currentDef.Id
+                : (currentPetId ?? string.Empty);
+            if (!string.IsNullOrEmpty(selectedPetId))
+                _selectedPetTabId = selectedPetId;
+
+            if (EquipmentManager.UnequipSlot(_unit, EquipmentSlot.Pet, inv, out string reason))
+            {
+                _equipDrawerErrorMessage = "";
+                ResolveSession()?.SyncSquadWeaponMasteryBonuses();
+                _selectedEquipCandidateId = "";
+                _hoveredEquipCandidateId = "";
+                _heroStage?.RefreshEquippedLoadout(_unit);
+                NotifyUnitEquipmentChanged();
+                TriggerPedestalEnergyPulse(EquipmentSlot.Pet);
+                if (!string.IsNullOrEmpty(reason))
+                {
+                    string toastMsg = lang != GameLanguage.BR
+                        ? LocalizationCatalog.TranslateText(reason, lang)
+                        : reason;
+                    _feedback?.ShowToast(toastMsg, CombatFeedbackStyle.AchievementToast, 1.8f);
+                }
+                UpdatePetsTabSubtitleIfPresent();
+                RefreshActiveTabContent();
+            }
+            else
+            {
+                bool gemBlocked = IsGemOrBagFullBlockedReason(reason);
+                string errMsg = gemBlocked
+                    ? PetsTabLocalization.GetTransferBlockedGemsFull(lang)
+                    : (string.IsNullOrEmpty(reason)
+                        ? LocalizationCatalog.T("Não foi possível desequipar este pet.", "Could not unequip this pet.", lang)
+                        : (lang != GameLanguage.BR ? LocalizationCatalog.TranslateText(reason, lang) : reason));
+                _equipDrawerErrorMessage = errMsg;
+                _petsTabTransferError = errMsg;
+                _petsTabTransferErrorPetId = selectedPetId;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(
+                    currentDef, _unit, inv, errMsg, isUnequip: true);
+                _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
+                UpdatePetsTabSubtitleIfPresent();
+                RebuildPetsInspector(lang);
+            }
+        }
+
+        private void TransferPetFromOtherUnit(PetTabEntry entry)
+        {
+            if (entry == null || entry.Def == null || _unit == null || entry.OtherOwnerUnit == null) return;
+            var def = entry.Def;
+            var fromUnit = entry.OtherOwnerUnit;
+            if (ReferenceEquals(fromUnit, _unit)) return;
+            var inv = _inventory ?? ResolveSession()?.Inventory;
+            if (inv == null) return;
+
+            var lang = UiLang;
+            _petsTabTransferError = "";
+            _petsTabTransferErrorPetId = "";
+            SavePetsTabGridScrollPosition();
+
+            // Pré-checagem atômica ANTES de qualquer mutação: garante que TODAS as gemas
+            // engastadas tanto em fromUnit quanto em _unit cabem simultaneamente em inv
+            // (zero UnequipSlot/EquipItem e zero EquipmentChanged se a mochila não comportar).
+            var allGemIds = new List<string>();
+            CollectSocketedPetGemIds(fromUnit, allGemIds);
+            if (!string.IsNullOrWhiteSpace(_unit.EquippedPetId))
+                CollectSocketedPetGemIds(_unit, allGemIds);
+
+            if (allGemIds.Count > 0 && !GemSocketRules.CanFitItemsInInventory(inv, allGemIds))
+            {
+                string blockedMsg = PetsTabLocalization.GetTransferBlockedGemsFull(lang);
+                _petsTabTransferError = blockedMsg;
+                _petsTabTransferErrorPetId = def.Id;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, inv, blockedMsg, isUnequip: false);
+                _feedback?.ShowToast(blockedMsg, CombatFeedbackStyle.NormalDamage, 2.6f);
+                RebuildPetsInspector(lang);
+                return;
+            }
+
+            string originalFromPetId = EquipmentManager.GetEquippedItemId(fromUnit, EquipmentSlot.Pet);
+            if (string.IsNullOrWhiteSpace(originalFromPetId))
+                return;
+            int fromHpBefore = fromUnit.CurrentHp;
+            int fromMpBefore = fromUnit.CurrentMp;
+
+            if (!GemSocketRules.TryReturnAllGemsFromSlots(fromUnit, inv, new[] { EquipmentSlot.Pet }, out var returnedFromGems))
+            {
+                string blockedMsg = PetsTabLocalization.GetTransferBlockedGemsFull(lang);
+                _petsTabTransferError = blockedMsg;
+                _petsTabTransferErrorPetId = def.Id;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, inv, blockedMsg, isUnequip: false);
+                _feedback?.ShowToast(blockedMsg, CombatFeedbackStyle.NormalDamage, 2.6f);
+                RebuildPetsInspector(lang);
+                return;
+            }
+
+            if (!EquipmentManager.UnequipSlot(fromUnit, EquipmentSlot.Pet, inv, out string unequipReason))
+            {
+                GemSocketRules.RestoreReturnedGems(fromUnit, inv, returnedFromGems);
+                fromUnit.CurrentHp = Math.Min(fromHpBefore, fromUnit.MaxHp);
+                fromUnit.CurrentMp = Math.Min(fromMpBefore, fromUnit.MaxMp);
+                bool unequipGemBlocked = IsGemOrBagFullBlockedReason(unequipReason);
+                string blockedMsg = unequipGemBlocked
+                    ? PetsTabLocalization.GetTransferBlockedGemsFull(lang)
+                    : (string.IsNullOrEmpty(unequipReason)
+                        ? LocalizationCatalog.T("Não foi possível transferir este pet.", "Could not transfer this pet.", lang)
+                        : (lang != GameLanguage.BR ? LocalizationCatalog.TranslateText(unequipReason, lang) : unequipReason));
+                _petsTabTransferError = blockedMsg;
+                _petsTabTransferErrorPetId = def.Id;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, inv, blockedMsg, isUnequip: false);
+                _feedback?.ShowToast(blockedMsg, CombatFeedbackStyle.NormalDamage, 2.6f);
+                RebuildPetsInspector(lang);
+                return;
+            }
+
+            var before = EquipStatSnapshot.Capture(_unit);
+            if (EquipmentManager.EquipItem(_unit, def.Id, inv, out string equipReason))
+            {
+                _equipDrawerErrorMessage = "";
+                ResolveSession()?.SyncSquadWeaponMasteryBonuses();
+                var after = EquipStatSnapshot.Capture(_unit);
+                var deltas = EquipStatSnapshot.ComputeDeltas(before, after);
+                EquipmentEquipBannerOverlay.ShowEquipped(def, deltas);
+                TriggerPedestalEnergyPulse(EquipmentSlot.Pet);
+                _selectedPetTabId = def.Id;
+                _heroStage?.RefreshEquippedLoadout(_unit);
+                _partyFormationStage?.RefreshSlotEquipment(fromUnit);
+                NotifyUnitEquipmentChanged();
+                UpdatePetsTabSubtitleIfPresent();
+
+                string locPetName = PetsTabLocalization.ResolveLocalizedPetDisplayName(def, lang);
+                string fromName = GetPetTabHeroDisplayName(fromUnit);
+                string toName = GetPetTabHeroDisplayName(_unit);
+                _feedback?.ShowToast(
+                    PetsTabLocalization.GetTransferFromOtherSuccess(lang, locPetName, fromName, toName),
+                    CombatFeedbackStyle.AchievementToast,
+                    2.4f);
+
+                RefreshActiveTabContent();
+            }
+            else
+            {
+                if (!EquipmentManager.EquipItem(fromUnit, def.Id, inv, out _))
+                {
+                    if (string.IsNullOrEmpty(EquipmentManager.GetEquippedItemId(fromUnit, EquipmentSlot.Pet))
+                        && inv.RemoveItem(def.Id, 1))
+                    {
+                        EquipmentManager.SetEquippedItemId(
+                            fromUnit,
+                            EquipmentSlot.Pet,
+                            !string.IsNullOrEmpty(originalFromPetId) ? originalFromPetId : def.Id);
+                    }
+                }
+                GemSocketRules.RestoreReturnedGems(fromUnit, inv, returnedFromGems);
+                fromUnit.CurrentHp = Math.Min(fromHpBefore, fromUnit.MaxHp);
+                fromUnit.CurrentMp = Math.Min(fromMpBefore, fromUnit.MaxMp);
+
+                bool gemBlocked = IsGemOrBagFullBlockedReason(equipReason);
+                string blockedMsg = gemBlocked
+                    ? PetsTabLocalization.GetTransferBlockedGemsFull(lang)
+                    : (string.IsNullOrEmpty(equipReason)
+                        ? LocalizationCatalog.T("Não foi possível transferir este pet.", "Could not transfer this pet.", lang)
+                        : (lang != GameLanguage.BR ? LocalizationCatalog.TranslateText(equipReason, lang) : equipReason));
+                _petsTabTransferError = blockedMsg;
+                _petsTabTransferErrorPetId = def.Id;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, inv, blockedMsg, isUnequip: false);
+                _feedback?.ShowToast(blockedMsg, CombatFeedbackStyle.NormalDamage, 2.6f);
+                RebuildPetsInspector(lang);
+            }
+        }
+
+        private static void CollectSocketedPetGemIds(CombatUnitState unit, List<string> output)
+        {
+            if (unit?.SocketedGems == null || output == null) return;
+            for (int i = 0; i < unit.SocketedGems.Count; i++)
+            {
+                var g = unit.SocketedGems[i];
+                if (g == null || g.Slot != EquipmentSlot.Pet || string.IsNullOrWhiteSpace(g.GemItemId))
+                    continue;
+                string cleanGemId = g.GemItemId.Trim();
+                if (GemSocketRules.IsSocketableId(cleanGemId))
+                    output.Add(cleanGemId);
+            }
+        }
+
+        private static bool IsGemOrBagFullBlockedReason(string reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason)) return false;
+            for (int k = 0; k < GemOrBagFullKeywords.Length; k++)
+            {
+                string kw = GemOrBagFullKeywords[k];
+                int searchFrom = 0;
+                while (searchFrom < reason.Length)
+                {
+                    int idx = reason.IndexOf(kw, searchFrom, StringComparison.OrdinalIgnoreCase);
+                    if (idx < 0) break;
+                    bool leftBoundaryOk = idx == 0 || !char.IsLetter(reason[idx - 1]);
+                    if (leftBoundaryOk)
+                        return true;
+                    searchFrom = idx + 1;
+                }
+            }
+            return false;
         }
 
         // =========================================================================
@@ -1632,14 +2338,17 @@ namespace PlanetDiscover.Presentation.UI
                 if (def == null) continue;
                 var e = GetOrCreate(def);
                 e.OtherOwnerCount++;
+                if (e.OtherOwnerUnit == null)
+                    e.OtherOwnerUnit = u;
                 if (string.IsNullOrEmpty(e.OtherOwnerName))
                     e.OtherOwnerName = GetPetTabHeroDisplayName(u);
             }
 
-            // 3. Pets guardados em InventorySystem.OwnedPetIds (e fallback para eventuais pets ainda não migrados em Stacks)
+            // 3. Pets guardados em InventorySystem.OwnedPetIds (migra pendentes e mantém fallback seguro)
             var inv = _inventory ?? ResolveSession()?.Inventory;
             if (inv != null)
             {
+                EnsurePetsMigratedIfNeeded(inv);
                 if (inv.OwnedPetIds != null)
                 {
                     for (int i = 0; i < inv.OwnedPetIds.Count; i++)
@@ -1649,6 +2358,7 @@ namespace PlanetDiscover.Presentation.UI
                         GetOrCreate(def).StoredCount++;
                     }
                 }
+                var seenInStacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 if (inv.Stacks != null)
                 {
                     for (int i = 0; i < inv.Stacks.Count; i++)
@@ -1657,7 +2367,30 @@ namespace PlanetDiscover.Presentation.UI
                         if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
                         var def = ResolvePetDefinition(st.ItemId);
                         if (def == null) continue;
+                        seenInStacks.Add(def.Id);
                         GetOrCreate(def).StoredCount += st.Quantity;
+                    }
+                }
+                if (inv.GridPlacements != null)
+                {
+                    for (int i = 0; i < inv.GridPlacements.Count; i++)
+                    {
+                        var pl = inv.GridPlacements[i];
+                        if (pl == null || pl.Quantity <= 0 || string.IsNullOrEmpty(pl.ItemId)) continue;
+                        var def = ResolvePetDefinition(pl.ItemId);
+                        if (def == null || seenInStacks.Contains(def.Id)) continue;
+                        GetOrCreate(def).StoredCount += pl.Quantity;
+                    }
+                }
+                if (inv.OverflowMailbox != null)
+                {
+                    for (int i = 0; i < inv.OverflowMailbox.Count; i++)
+                    {
+                        var ob = inv.OverflowMailbox[i];
+                        if (ob == null || ob.Quantity <= 0 || string.IsNullOrEmpty(ob.ItemId)) continue;
+                        var def = ResolvePetDefinition(ob.ItemId);
+                        if (def == null) continue;
+                        GetOrCreate(def).StoredCount += ob.Quantity;
                     }
                 }
             }
@@ -1665,13 +2398,15 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var kv in map)
                 _petsTabAllEntries.Add(kv.Value);
 
-            _petsTabAllEntries.Sort(ComparePetEntries);
+            var lang = UiLang;
+            _petsTabAllEntries.Sort((a, b) => ComparePetEntries(a, b, lang));
         }
 
         private void ApplyPetsTabFiltersAndEnsureSelection()
         {
             _petsTabFilteredEntries.Clear();
             string normQuery = NormalizeSearchText(_petsTabSearchQuery);
+            var lang = UiLang;
 
             for (int i = 0; i < _petsTabAllEntries.Count; i++)
             {
@@ -1680,11 +2415,18 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (!string.IsNullOrEmpty(normQuery))
                 {
+                    string locPetName = PetsTabLocalization.ResolveLocalizedPetDisplayName(e.Def, lang);
+                    string locPassiveName = PetsTabLocalization.GetPassiveName(e.Def.Id, lang, e.Passive?.NamePt);
+                    string locPassiveDesc = PetsTabLocalization.GetPassiveDescription(e.Def.Id, lang, e.Passive?.DescriptionPt);
+
                     bool matched = NormalizeSearchText(e.Def.Name).Contains(normQuery)
+                        || NormalizeSearchText(locPetName).Contains(normQuery)
                         || NormalizeSearchText(e.Def.Id).Contains(normQuery)
                         || (e.Passive != null && (
                             NormalizeSearchText(e.Passive.NamePt).Contains(normQuery)
-                            || NormalizeSearchText(e.Passive.DescriptionPt).Contains(normQuery)));
+                            || NormalizeSearchText(e.Passive.DescriptionPt).Contains(normQuery)))
+                        || NormalizeSearchText(locPassiveName).Contains(normQuery)
+                        || NormalizeSearchText(locPassiveDesc).Contains(normQuery);
                     if (!matched) continue;
                 }
 
@@ -1758,7 +2500,7 @@ namespace PlanetDiscover.Presentation.UI
             return result;
         }
 
-        private static int ComparePetEntries(PetTabEntry a, PetTabEntry b)
+        private static int ComparePetEntries(PetTabEntry a, PetTabEntry b, GameLanguage lang)
         {
             if (a.IsEquippedOnSelectedHero != b.IsEquippedOnSelectedHero)
                 return a.IsEquippedOnSelectedHero ? -1 : 1;
@@ -1766,7 +2508,11 @@ namespace PlanetDiscover.Presentation.UI
             int tierCmp = b.Tier.CompareTo(a.Tier);
             if (tierCmp != 0) return tierCmp;
 
-            return string.Compare(a.Def.Name ?? a.Def.Id, b.Def.Name ?? b.Def.Id, StringComparison.OrdinalIgnoreCase);
+            string aName = PetsTabLocalization.ResolveLocalizedPetDisplayName(a.Def, lang);
+            string bName = PetsTabLocalization.ResolveLocalizedPetDisplayName(b.Def, lang);
+            if (string.IsNullOrEmpty(aName)) aName = a.Def.Name ?? a.Def.Id;
+            if (string.IsNullOrEmpty(bName)) bName = b.Def.Name ?? b.Def.Id;
+            return string.Compare(aName, bName, StringComparison.OrdinalIgnoreCase);
         }
 
         private static int CountTotalCatalogPets()
@@ -1783,7 +2529,8 @@ namespace PlanetDiscover.Presentation.UI
         private static ItemDefinition ResolvePetDefinition(string itemId)
         {
             if (string.IsNullOrWhiteSpace(itemId)) return null;
-            var def = ItemCatalog.Get(itemId.Trim());
+            string clean = itemId.Trim();
+            var def = ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
             return HistoricalItemRules.IsPet(def) ? def : null;
         }
 
@@ -1825,18 +2572,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private static string FormatPetRarityLocalized(EquipmentRarityTier tier, GameLanguage lang)
         {
-            if (LocalizationCatalog.IsPortuguese(lang))
-                return FormatRarityPtBr(tier);
-            switch (tier)
-            {
-                case EquipmentRarityTier.Rare: return "Rare";
-                case EquipmentRarityTier.Epic: return "Epic";
-                case EquipmentRarityTier.Legendary: return "Legendary";
-                case EquipmentRarityTier.UltraLegendary: return "Ultra Legendary";
-                case EquipmentRarityTier.Unique: return "Unique";
-                case EquipmentRarityTier.BossUnique: return "Boss Unique";
-                default: return "Common";
-            }
+            return PetsTabLocalization.GetRarityLabel(lang, tier.ToString());
         }
 
         private static Texture2D LoadPetsTabIconTexture()
@@ -1857,7 +2593,7 @@ namespace PlanetDiscover.Presentation.UI
             return Resources.Load<Texture2D>(PetsFallbackIconResource);
         }
 
-        private static VisualElement BuildMiniBadge(string text, Color borderCol, Color textCol)
+        private static VisualElement BuildMiniBadge(string text, Color borderCol, Color textCol, GameLanguage lang)
         {
             var pill = new VisualElement { pickingMode = PickingMode.Ignore };
             pill.style.backgroundColor = PetsObsidianPill;
@@ -1879,6 +2615,7 @@ namespace PlanetDiscover.Presentation.UI
             lbl.style.whiteSpace = WhiteSpace.NoWrap;
             lbl.style.overflow = Overflow.Hidden;
             lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            MarkIfPreLocalized(lbl, lang);
             pill.Add(lbl);
             return pill;
         }

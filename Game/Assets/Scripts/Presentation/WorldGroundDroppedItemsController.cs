@@ -308,7 +308,14 @@ namespace PlanetDiscover.Presentation
         private float _phase;
         private float _baseRingRadius = 0.42f;
 
-        public Color? PromptAccentColor => ResolvePromptAccent(RarityTier, ItemCatalog.Get(ItemId));
+        public Color? PromptAccentColor => ResolvePromptAccent(RarityTier, ResolveCatalogItem(ItemId));
+
+        private static ItemDefinition ResolveCatalogItem(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+            string clean = itemId.Trim();
+            return ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
+        }
 
         public void Configure(
             GroundDropRecord record,
@@ -320,7 +327,7 @@ namespace PlanetDiscover.Presentation
             bool skipTossAnimation = false)
         {
             Record = record != null ? record.Clone() : new GroundDropRecord();
-            ItemDefinition def = ItemCatalog.Get(Record.ItemId);
+            ItemDefinition def = ResolveCatalogItem(Record.ItemId);
             DisplayName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : Record.ItemId;
             _accentColor = ResolveRarityColor(Record.RarityTier, def);
             _phase = (seed & 0xFF) * 0.05f;
@@ -2190,8 +2197,9 @@ namespace PlanetDiscover.Presentation
         private static bool CanInventoryAcceptItemPreview(InventorySystem inv, string itemId, int quantity, out InventoryRejectReason reason)
         {
             reason = InventoryRejectReason.None;
-            if (inv == null || quantity <= 0) { reason = InventoryRejectReason.InvalidItem; return false; }
-            var def = ItemCatalog.Get(itemId);
+            if (inv == null || quantity <= 0 || string.IsNullOrWhiteSpace(itemId)) { reason = InventoryRejectReason.InvalidItem; return false; }
+            string clean = itemId.Trim();
+            var def = ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
             if (def == null) { reason = InventoryRejectReason.InvalidItem; return false; }
 
             if (HistoricalItemRules.IsHistorical(def) || HistoricalItemRules.IsPet(def) || InventorySystem.IsFarmItem(def))
@@ -2205,6 +2213,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Verifica se cabe em stack existente ou em célula livre
+            string canonicalId = !string.IsNullOrEmpty(def.Id) ? def.Id : clean;
             int remaining = quantity;
             int maxStack = Math.Max(1, def.MaxStack);
             if (inv.Stacks != null)
@@ -2212,7 +2221,7 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < inv.Stacks.Count && remaining > 0; i++)
                 {
                     var s = inv.Stacks[i];
-                    if (s != null && s.ItemId == itemId && s.Quantity < maxStack)
+                    if (s != null && string.Equals(s.ItemId?.Trim(), canonicalId, StringComparison.OrdinalIgnoreCase) && s.Quantity < maxStack)
                         remaining -= Math.Min(remaining, maxStack - s.Quantity);
                 }
             }

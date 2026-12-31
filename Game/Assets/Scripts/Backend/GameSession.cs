@@ -3793,6 +3793,27 @@ namespace PlanetDiscover.Backend
                 return false;
             }
 
+            if (departing.SocketedGems != null && departing.SocketedGems.Count > 0)
+            {
+                if (Inventory != null)
+                {
+                    GemSocketRules.TryReturnAllGemsFromSlots(departing, Inventory, GemSocketRules.SocketableSlots, out _);
+                    for (int i = 0; i < departing.SocketedGems.Count; i++)
+                    {
+                        var gemEntry = departing.SocketedGems[i];
+                        if (gemEntry == null || string.IsNullOrWhiteSpace(gemEntry.GemItemId))
+                            continue;
+                        string cleanGemId = gemEntry.GemItemId.Trim();
+                        var gemDef = ItemCatalog.Get(cleanGemId) ?? ItemCatalog.Get(cleanGemId.ToLowerInvariant());
+                        if (gemDef == null || !GemSocketRules.IsSocketableId(gemDef.Id))
+                            continue;
+                        string canonicalGemId = !string.IsNullOrEmpty(gemDef.Id) ? gemDef.Id : cleanGemId;
+                        TryAddItemOrOverflow(canonicalGemId, 1, out _, out _);
+                    }
+                }
+                departing.SocketedGems.Clear();
+            }
+
             void ReturnAndClear(ref string slot)
             {
                 string id = slot;
@@ -3801,10 +3822,13 @@ namespace PlanetDiscover.Backend
                     slot = null;
                     return;
                 }
-                if (!IsNativeBorrowedRelic(id) && Inventory != null && ItemCatalog.Get(id) != null)
+                string cleanId = id.Trim();
+                var def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
+                if (!IsNativeBorrowedRelic(cleanId) && Inventory != null && def != null)
                 {
-                    if (!Inventory.AddItem(id, 1))
-                        Log($"[Aviso] Inventário cheio ao devolver '{id}' de {departing.Name}.");
+                    string canonicalId = !string.IsNullOrEmpty(def.Id) ? def.Id : cleanId;
+                    if (!Inventory.AddItem(canonicalId, 1))
+                        Log($"[Aviso] Inventário cheio ao devolver '{canonicalId}' de {departing.Name}.");
                 }
                 slot = null;
             }
@@ -12765,7 +12789,7 @@ namespace PlanetDiscover.Backend
                         && !IsItemOwnedInSession("key_anel_dimensional"))
                         existingCanonicalAlly.EquippedRingId = "key_anel_dimensional";
                 }
-                if (string.IsNullOrEmpty(protagonist.EquippedPetId) && !HasAnyPetOwnedInSession())
+                if (!InventorySystem.IsPetItem(protagonist.EquippedPetId) && !HasAnyPetOwnedInSession())
                     protagonist.EquippedPetId = StarterPetItemId;
                 return;
             }
@@ -12790,7 +12814,7 @@ namespace PlanetDiscover.Backend
                 }
             }
 
-            if (string.IsNullOrEmpty(protagonist.EquippedPetId)
+            if (!InventorySystem.IsPetItem(protagonist.EquippedPetId)
                 && !HasAnyPetOwnedInSession())
             {
                 protagonist.EquippedPetId = StarterPetItemId;
@@ -12846,7 +12870,7 @@ namespace PlanetDiscover.Backend
             {
                 for (int i = 0; i < PlayerSquad.Count; i++)
                 {
-                    if (PlayerSquad[i] != null && !string.IsNullOrEmpty(PlayerSquad[i].EquippedPetId))
+                    if (PlayerSquad[i] != null && InventorySystem.IsPetItem(PlayerSquad[i].EquippedPetId))
                         return true;
                 }
             }
@@ -12854,28 +12878,47 @@ namespace PlanetDiscover.Backend
             {
                 for (int i = 0; i < ReserveSquad.Count; i++)
                 {
-                    if (ReserveSquad[i] != null && !string.IsNullOrEmpty(ReserveSquad[i].EquippedPetId))
+                    if (ReserveSquad[i] != null && InventorySystem.IsPetItem(ReserveSquad[i].EquippedPetId))
                         return true;
                 }
             }
-            if (Inventory != null && Inventory.OwnedPetIds != null)
+            if (Inventory != null)
             {
-                for (int i = 0; i < Inventory.OwnedPetIds.Count; i++)
+                if (Inventory.OwnedPetIds != null)
                 {
-                    var petId = Inventory.OwnedPetIds[i];
-                    if (!string.IsNullOrEmpty(petId) && InventorySystem.IsPetItem(petId))
-                        return true;
+                    for (int i = 0; i < Inventory.OwnedPetIds.Count; i++)
+                    {
+                        var petId = Inventory.OwnedPetIds[i];
+                        if (!string.IsNullOrWhiteSpace(petId) && InventorySystem.IsPetItem(petId))
+                            return true;
+                    }
                 }
-            }
-            if (Inventory != null && Inventory.Stacks != null)
-            {
-                for (int i = 0; i < Inventory.Stacks.Count; i++)
+                if (Inventory.Stacks != null)
                 {
-                    var stack = Inventory.Stacks[i];
-                    if (stack == null || stack.Quantity <= 0 || string.IsNullOrEmpty(stack.ItemId)) continue;
-                    var def = ItemCatalog.Get(stack.ItemId);
-                    if (def != null && def.EquipSlot == EquipmentSlot.Pet)
-                        return true;
+                    for (int i = 0; i < Inventory.Stacks.Count; i++)
+                    {
+                        var stack = Inventory.Stacks[i];
+                        if (stack != null && stack.Quantity > 0 && InventorySystem.IsPetItem(stack.ItemId))
+                            return true;
+                    }
+                }
+                if (Inventory.GridPlacements != null)
+                {
+                    for (int i = 0; i < Inventory.GridPlacements.Count; i++)
+                    {
+                        var placement = Inventory.GridPlacements[i];
+                        if (placement != null && placement.Quantity > 0 && InventorySystem.IsPetItem(placement.ItemId))
+                            return true;
+                    }
+                }
+                if (Inventory.OverflowMailbox != null)
+                {
+                    for (int i = 0; i < Inventory.OverflowMailbox.Count; i++)
+                    {
+                        var overflow = Inventory.OverflowMailbox[i];
+                        if (overflow != null && overflow.Quantity > 0 && InventorySystem.IsPetItem(overflow.ItemId))
+                            return true;
+                    }
                 }
             }
             return false;

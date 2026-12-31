@@ -373,6 +373,7 @@ namespace PlanetDiscover.Core.Items
                     {
                         var s = inventory.Stacks[i];
                         if (s == null || string.IsNullOrEmpty(s.ItemId) || s.Quantity <= 0) continue;
+                        if (IsZeroSpaceCompartmentItem(s.ItemId)) continue;
                         usedSlots++;
                         if (s.ItemId == row.ItemId && s.Quality == targetQuality && s.Quantity < maxStack)
                             mergeRoom += maxStack - s.Quantity;
@@ -395,6 +396,7 @@ namespace PlanetDiscover.Core.Items
                             {
                                 var p = inventory.GridPlacements[i];
                                 if (p == null || p.Quantity <= 0) continue;
+                                if (IsZeroSpaceCompartmentItem(p.ItemId)) continue;
                                 int pw = Math.Max(1, p.Width);
                                 int ph = Math.Max(1, p.Height);
                                 for (int dy = 0; dy < ph; dy++)
@@ -416,7 +418,9 @@ namespace PlanetDiscover.Core.Items
                             {
                                 var s = inventory.Stacks[i];
                                 if (s == null || string.IsNullOrEmpty(s.ItemId) || s.Quantity <= 0) continue;
-                                var sd = ItemCatalog.Get(s.ItemId);
+                                if (IsZeroSpaceCompartmentItem(s.ItemId)) continue;
+                                string cleanId = s.ItemId.Trim();
+                                var sd = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
                                 int sw = sd != null ? Math.Max(1, sd.GridWidth) : 1;
                                 int sh = sd != null ? Math.Max(1, sd.GridHeight) : 1;
                                 TryOccupyFirstOpenSlot(occupied, cols, rows, sw, sh);
@@ -440,6 +444,22 @@ namespace PlanetDiscover.Core.Items
             if (limit <= 0) return 0;
             // Estoque ilimitado já está limitado por UnlimitedBuyCap; BuyBack e estoque limitado usam a quantidade real (sem teto 99).
             return unlimited ? Math.Min(UnlimitedBuyCap, limit) : limit;
+        }
+
+        private static bool IsZeroSpaceCompartmentItem(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return false;
+            string clean = itemId.Trim();
+            var def = ItemCatalog.Get(clean) ?? ItemCatalog.Get(clean.ToLowerInvariant());
+            if (def != null)
+            {
+                return InventorySystem.IsFarmItem(def)
+                    || HistoricalItemRules.IsPet(def)
+                    || HistoricalItemRules.IsHistorical(def);
+            }
+            return InventorySystem.IsPetItem(clean)
+                || InventorySystem.IsFarmItem(clean)
+                || InventorySystem.IsHistoricalItem(clean);
         }
 
         private static bool TryOccupyFirstOpenSlot(bool[,] occupied, int cols, int rows, int w, int h)
@@ -597,6 +617,7 @@ namespace PlanetDiscover.Core.Items
             {
                 var p = inventory.GridPlacements[i];
                 if (p == null || p.Quantity <= 0) continue;
+                if (IsZeroSpaceCompartmentItem(p.ItemId)) continue;
                 usedCells += Math.Max(1, p.Width) * Math.Max(1, p.Height);
             }
             if (usedCells > totalCells) usedCells = totalCells;

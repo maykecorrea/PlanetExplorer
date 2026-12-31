@@ -381,14 +381,15 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            ItemDefinition def = ItemCatalog.Get(itemId);
+            string cleanId = itemId.Trim();
+            ItemDefinition def = ItemCatalog.Get(cleanId) ?? ItemCatalog.Get(cleanId.ToLowerInvariant());
             if (def != null && !HistoricalItemRules.CanDiscard(def))
             {
                 refusalMessage = HistoricalItemRules.DiscardRefusal(def, pt);
                 return false;
             }
 
-            if (def == null && HistoricalItemRules.IsProtected(itemId))
+            if (def == null && (HistoricalItemRules.IsProtected(cleanId) || HistoricalItemRules.IsProtected(cleanId.ToLowerInvariant())))
             {
                 refusalMessage = pt
                     ? "Este item é protegido e não pode ser descartado."
@@ -603,7 +604,7 @@ namespace PlanetDiscover.Core.Items
                     evicted++;
                 }
 
-                ItemDefinition def = ItemCatalog.Get(itemId);
+                ItemDefinition def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
                 EquipmentRarityTier rarity = request.RarityTierOverride
                     ?? (def != null ? def.RarityTier : EquipmentRarityTier.Normal);
 
