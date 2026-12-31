@@ -29,6 +29,10 @@ namespace PlanetDiscover.Backend
         public long expiresAt;
         public long createdAt;
         public long updatedAt;
+        public string equipSlot;
+        public int rarityTier;
+        public int requiredLevel;
+        public string metaJson;
 
         public MarketListing ToModel() => new MarketListing
         {
@@ -45,7 +49,11 @@ namespace PlanetDiscover.Backend
             Status = string.IsNullOrEmpty(status) ? "active" : status,
             ExpiresAtMs = expiresAt,
             CreatedAtMs = createdAt,
-            UpdatedAtMs = updatedAt
+            UpdatedAtMs = updatedAt,
+            EquipSlot = equipSlot ?? string.Empty,
+            RarityTier = Math.Max(0, rarityTier),
+            RequiredLevel = Math.Max(0, requiredLevel),
+            MetaJson = string.IsNullOrWhiteSpace(metaJson) ? "{}" : metaJson
         };
     }
 
@@ -67,6 +75,10 @@ namespace PlanetDiscover.Backend
         public string buyerAccountId;
         public string buyerName;
         public long soldAt;
+        public string equipSlot;
+        public int rarityTier;
+        public int requiredLevel;
+        public string metaJson;
 
         public MarketSaleRecord ToModel() => new MarketSaleRecord
         {
@@ -84,7 +96,11 @@ namespace PlanetDiscover.Backend
             SellerName = sellerName ?? string.Empty,
             BuyerAccountId = buyerAccountId ?? string.Empty,
             BuyerName = buyerName ?? string.Empty,
-            SoldAtMs = soldAt
+            SoldAtMs = soldAt,
+            EquipSlot = equipSlot ?? string.Empty,
+            RarityTier = Math.Max(0, rarityTier),
+            RequiredLevel = Math.Max(0, requiredLevel),
+            MetaJson = string.IsNullOrWhiteSpace(metaJson) ? "{}" : metaJson
         };
     }
 
@@ -105,6 +121,10 @@ namespace PlanetDiscover.Backend
         public long createdAt;
         public long claimedAt;
         public bool claimed;
+        public string equipSlot;
+        public int rarityTier;
+        public int requiredLevel;
+        public string metaJson;
 
         public MarketMailboxItem ToModel()
         {
@@ -126,7 +146,11 @@ namespace PlanetDiscover.Backend
                 SobAmount = Math.Max(0, sobAmount),
                 Note = note ?? string.Empty,
                 CreatedAtMs = createdAt,
-                ClaimedAtMs = effectiveClaimedAt
+                ClaimedAtMs = effectiveClaimedAt,
+                EquipSlot = equipSlot ?? string.Empty,
+                RarityTier = Math.Max(0, rarityTier),
+                RequiredLevel = Math.Max(0, requiredLevel),
+                MetaJson = string.IsNullOrWhiteSpace(metaJson) ? "{}" : metaJson
             };
         }
     }
@@ -264,6 +288,10 @@ namespace PlanetDiscover.Backend
         public int quantity;
         public int unitPriceSob;
         public string sellerName;
+        public string equipSlot;
+        public int rarityTier;
+        public int requiredLevel;
+        public string metaJson;
     }
 
     [Serializable]
@@ -372,10 +400,17 @@ namespace PlanetDiscover.Backend
             var q = query ?? new MarketFilterQuery();
             string cat = GlobalMarketRules.ToServerCategory(q.Category);
             string sort = GlobalMarketRules.ToServerSort(q.Sort);
+            string slot = GlobalMarketRules.ToServerSlotFilter(q.SlotFilter);
             int limit = Math.Max(1, Math.Min(100, q.Limit > 0 ? q.Limit : 50));
             int offset = Math.Max(0, q.Offset);
 
             string path = $"/api/market/listings?category={UnityWebRequest.EscapeURL(cat)}&sort={UnityWebRequest.EscapeURL(sort)}&limit={limit}&offset={offset}";
+            if (string.Equals(cat, "equipment", StringComparison.Ordinal) &&
+                !string.IsNullOrEmpty(slot) &&
+                !string.Equals(slot, "all", StringComparison.Ordinal))
+            {
+                path += "&slot=" + UnityWebRequest.EscapeURL(slot);
+            }
             if (!string.IsNullOrWhiteSpace(q.Search))
                 path += "&q=" + UnityWebRequest.EscapeURL(q.Search.Trim());
 
@@ -410,7 +445,11 @@ namespace PlanetDiscover.Backend
             string sellerName,
             bool blocking,
             Action<VpsResult<MarketCreateListingResponseDto>> cb,
-            string token = null)
+            string token = null,
+            string equipSlot = "",
+            int rarityTier = 0,
+            int requiredLevel = 0,
+            string metaJson = "{}")
         {
             Send(Req("POST", "/api/market/listings", token, new CreateMarketListingBody
             {
@@ -420,7 +459,11 @@ namespace PlanetDiscover.Backend
                 quality = quality,
                 quantity = quantity,
                 unitPriceSob = unitPriceSob,
-                sellerName = sellerName ?? string.Empty
+                sellerName = sellerName ?? string.Empty,
+                equipSlot = equipSlot ?? string.Empty,
+                rarityTier = Math.Max(0, rarityTier),
+                requiredLevel = Math.Max(0, requiredLevel),
+                metaJson = string.IsNullOrWhiteSpace(metaJson) ? "{}" : metaJson
             }), blocking, cb);
         }
 

@@ -21,6 +21,19 @@ namespace PlanetDiscover.Core.Market
     }
 
     /// <summary>
+    /// Sub-filtros de slot para a categoria Equipamentos no Mercado Global.
+    /// </summary>
+    public enum MarketEquipSlotFilter
+    {
+        All = 0,
+        Weapons = 1,
+        Shields = 2,
+        Armor = 3,
+        Accessories = 4,
+        Jewelry = 5
+    }
+
+    /// <summary>
     /// Modos de ordenacao dos anuncios ativos no Mercado Global.
     /// </summary>
     public enum MarketSortMode
@@ -71,6 +84,10 @@ namespace PlanetDiscover.Core.Market
         public long ExpiresAtMs;
         public long CreatedAtMs;
         public long UpdatedAtMs;
+        public string EquipSlot = "";
+        public int RarityTier;
+        public int RequiredLevel;
+        public string MetaJson = "{}";
 
         public bool IsActive =>
             string.Equals(Status, "active", StringComparison.OrdinalIgnoreCase) && RemainingQty > 0;
@@ -108,6 +125,10 @@ namespace PlanetDiscover.Core.Market
         public string BuyerAccountId = "";
         public string BuyerName = "";
         public long SoldAtMs;
+        public string EquipSlot = "";
+        public int RarityTier;
+        public int RequiredLevel;
+        public string MetaJson = "{}";
 
         public MarketCategory CategoryEnum => GlobalMarketRules.ParseServerCategory(Category, fallbackOther: true);
 
@@ -133,6 +154,10 @@ namespace PlanetDiscover.Core.Market
         public string Note = "";
         public long CreatedAtMs;
         public long ClaimedAtMs;
+        public string EquipSlot = "";
+        public int RarityTier;
+        public int RequiredLevel;
+        public string MetaJson = "{}";
 
         public bool IsClaimed => ClaimedAtMs > 0;
 
@@ -163,6 +188,7 @@ namespace PlanetDiscover.Core.Market
     public sealed class MarketFilterQuery
     {
         public MarketCategory Category = MarketCategory.All;
+        public MarketEquipSlotFilter SlotFilter = MarketEquipSlotFilter.All;
         public string Search = "";
         public MarketSortMode Sort = MarketSortMode.PriceAsc;
         public int Limit = 100;
@@ -207,8 +233,20 @@ namespace PlanetDiscover.Core.Market
             public readonly int Quality;
             public readonly int Quantity;
             public readonly int UnitPriceSob;
+            public readonly string FallbackEquipSlot;
+            public readonly int FallbackRarityTier;
+            public readonly int FallbackRequiredLevel;
 
-            public StarterSeedSpec(string seedId, string itemId, string fallbackName, int quality, int quantity, int unitPriceSob)
+            public StarterSeedSpec(
+                string seedId,
+                string itemId,
+                string fallbackName,
+                int quality,
+                int quantity,
+                int unitPriceSob,
+                string fallbackEquipSlot = "",
+                int fallbackRarityTier = 0,
+                int fallbackRequiredLevel = 0)
             {
                 SeedId = seedId;
                 ItemId = itemId;
@@ -216,6 +254,9 @@ namespace PlanetDiscover.Core.Market
                 Quality = quality;
                 Quantity = quantity;
                 UnitPriceSob = unitPriceSob;
+                FallbackEquipSlot = fallbackEquipSlot ?? string.Empty;
+                FallbackRarityTier = fallbackRarityTier;
+                FallbackRequiredLevel = fallbackRequiredLevel;
             }
         }
 
@@ -234,7 +275,19 @@ namespace PlanetDiscover.Core.Market
             new StarterSeedSpec("mkt_seed_11", "food_travel_ration", "Ração de Viagem Comum", 0, 30, 24),
             new StarterSeedSpec("mkt_seed_12", "gem_rubi_t1", "Gema Rubi Bruta (T1)", 0, 6, 135),
             new StarterSeedSpec("mkt_seed_13", "gem_safira_t1", "Gema Safira Bruta (T1)", 0, 6, 130),
-            new StarterSeedSpec("mkt_seed_14", "gem_diamante_t1", "Gema Diamante Bruta (T1)", 0, 5, 140)
+            new StarterSeedSpec("mkt_seed_14", "gem_diamante_t1", "Gema Diamante Bruta (T1)", 0, 5, 140),
+            new StarterSeedSpec("mkt_seed_15", "w1m_t1_lamina_titanio", "Lâmina Cinética de Titânio", 0, 1, 220, "Weapon", 1, 1),
+            new StarterSeedSpec("mkt_seed_16", "w1m_t2_sabre_foton", "Sabre de Fótons Safira", 1, 1, 690, "Weapon", 2, 15),
+            new StarterSeedSpec("mkt_seed_17", "w2r_t1_arco_composto", "Arco Composto Estelar", 0, 1, 210, "Weapon", 1, 1),
+            new StarterSeedSpec("mkt_seed_18", "w2r_t2_cajado_eter", "Cajado de Éter Orbital", 1, 1, 720, "Weapon", 2, 15),
+            new StarterSeedSpec("mkt_seed_19", "w1r_t1_pistola_pulso", "Pistola de Pulso Compacta", 0, 1, 205, "Weapon", 1, 1),
+            new StarterSeedSpec("mkt_seed_20", "esc_t2_escudo_safira", "Escudo Hexagonal Safira", 1, 1, 580, "Shield", 2, 15),
+            new StarterSeedSpec("mkt_seed_21", "eq_t1_md_explorador", "Traje Médio do Explorador Estelar", 0, 1, 195, "Armor", 1, 1),
+            new StarterSeedSpec("mkt_seed_22", "eq_t2_hv_colosso", "Couraça Pesada do Colosso Safira", 2, 1, 860, "Armor", 2, 15),
+            new StarterSeedSpec("mkt_seed_23", "elm_t2_md_vanguarda", "Capacete da Vanguarda", 1, 1, 440, "Headpiece", 2, 15),
+            new StarterSeedSpec("mkt_seed_24", "bot_t2_botas_cineticas", "Botas Cinéticas de Propulsão", 0, 1, 360, "Feet", 2, 15),
+            new StarterSeedSpec("mkt_seed_25", "anl_t2_anel_foco_ciano", "Anel de Foco Ciano", 1, 1, 420, "Ring", 2, 15),
+            new StarterSeedSpec("mkt_seed_26", "col_t2_colar_prisma_azul", "Colar Prisma Safira", 2, 1, 640, "Necklace", 2, 15)
         };
 
         /// <summary>
@@ -361,6 +414,112 @@ namespace PlanetDiscover.Core.Market
                 case "other": return MarketCategory.Other;
                 default: return MarketCategory.Other;
             }
+        }
+
+        public static string ToServerSlotFilter(MarketEquipSlotFilter filter)
+        {
+            switch (filter)
+            {
+                case MarketEquipSlotFilter.Weapons: return "weapons";
+                case MarketEquipSlotFilter.Shields: return "shields";
+                case MarketEquipSlotFilter.Armor: return "armor";
+                case MarketEquipSlotFilter.Accessories: return "accessories";
+                case MarketEquipSlotFilter.Jewelry: return "jewelry";
+                default: return "all";
+            }
+        }
+
+        public static MarketEquipSlotFilter ParseServerSlotFilter(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return MarketEquipSlotFilter.All;
+
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "weapons": return MarketEquipSlotFilter.Weapons;
+                case "shields": return MarketEquipSlotFilter.Shields;
+                case "armor": return MarketEquipSlotFilter.Armor;
+                case "accessories": return MarketEquipSlotFilter.Accessories;
+                case "jewelry": return MarketEquipSlotFilter.Jewelry;
+                default: return MarketEquipSlotFilter.All;
+            }
+        }
+
+        public static bool MatchesEquipSlotFilter(string equipSlotName, MarketEquipSlotFilter filter)
+        {
+            if (filter == MarketEquipSlotFilter.All)
+                return true;
+
+            if (string.IsNullOrWhiteSpace(equipSlotName))
+                return false;
+
+            string slot = equipSlotName.Trim();
+            switch (filter)
+            {
+                case MarketEquipSlotFilter.Weapons:
+                    return string.Equals(slot, "Weapon", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(slot, "HiddenWeapon", StringComparison.OrdinalIgnoreCase);
+                case MarketEquipSlotFilter.Shields:
+                    return string.Equals(slot, "Shield", StringComparison.OrdinalIgnoreCase);
+                case MarketEquipSlotFilter.Armor:
+                    return string.Equals(slot, "Armor", StringComparison.OrdinalIgnoreCase);
+                case MarketEquipSlotFilter.Accessories:
+                    return string.Equals(slot, "Headpiece", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(slot, "Gloves", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(slot, "LegShinKnee", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(slot, "Feet", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(slot, "Forearm", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(slot, "Arm", StringComparison.OrdinalIgnoreCase);
+                case MarketEquipSlotFilter.Jewelry:
+                    return string.Equals(slot, "Ring", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(slot, "Necklace", StringComparison.OrdinalIgnoreCase);
+                default:
+                    return true;
+            }
+        }
+
+        /// <summary>
+        /// Formata um resumo compacto dos bonus de equipamento em texto puro (zero emojis/glifos proibidos).
+        /// Ex.: "+18 ATK  +4% CRIT  2 Gemas"
+        /// </summary>
+        public static string FormatCompactEquipmentStats(ItemDefinition def)
+        {
+            if (def == null)
+                return string.Empty;
+
+            var parts = new List<string>(14);
+            AppendSignedStat(parts, def.BonusAtk, "ATK");
+            AppendSignedStat(parts, def.BonusMag, "MAG");
+            AppendSignedStat(parts, def.BonusDef, "DEF");
+            AppendSignedStat(parts, def.BonusMDef, "MDEF");
+            AppendSignedStat(parts, def.BonusMaxHp, "HP");
+            AppendSignedStat(parts, def.BonusMaxMp, "MP");
+            AppendSignedStat(parts, def.BonusStr, "STR");
+            AppendSignedStat(parts, def.BonusInt, "INT");
+            AppendSignedStat(parts, def.BonusDex, "DEX");
+            AppendSignedStat(parts, def.BonusSta, "STA");
+            AppendSignedStat(parts, def.BonusSpeed, "SPD");
+
+            int critPct = (int)Math.Round(def.BonusCritChance * 100f);
+            if (critPct != 0)
+                parts.Add((critPct > 0 ? "+" : string.Empty) + critPct + "% CRIT");
+
+            int hitPct = (int)Math.Round(def.BonusHitChance * 100f);
+            if (hitPct != 0)
+                parts.Add((hitPct > 0 ? "+" : string.Empty) + hitPct + "% HIT");
+
+            if (def.GemSlots > 0)
+                parts.Add(def.GemSlots == 1 ? "1 Gema" : def.GemSlots + " Gemas");
+
+            return parts.Count == 0 ? string.Empty : string.Join("  ", parts);
+        }
+
+        private static void AppendSignedStat(List<string> parts, int value, string label)
+        {
+            if (value == 0)
+                return;
+
+            parts.Add((value > 0 ? "+" : string.Empty) + value + " " + label);
         }
 
         public static string ToServerSort(MarketSortMode sort)
@@ -511,7 +670,7 @@ namespace PlanetDiscover.Core.Market
         }
 
         /// <summary>
-        /// Aplica filtro de categoria, busca textual, ordenacao e paginacao sobre uma sequencia de anuncios.
+        /// Aplica filtro de categoria, sub-filtro de slot de equipamento, busca textual, ordenacao e paginacao sobre uma sequencia de anuncios.
         /// </summary>
         public static List<MarketListing> FilterAndSort(IEnumerable<MarketListing> source, MarketFilterQuery query)
         {
@@ -536,6 +695,20 @@ namespace PlanetDiscover.Core.Market
                         ? ClassifyItem(ItemCatalog.Get(listing.ItemId))
                         : listing.CategoryEnum;
                     if (cat != q.Category)
+                        continue;
+                }
+
+                if (q.Category == MarketCategory.Equipment && q.SlotFilter != MarketEquipSlotFilter.All)
+                {
+                    string slotName = listing.EquipSlot;
+                    if (string.IsNullOrWhiteSpace(slotName))
+                    {
+                        ItemDefinition def = ItemCatalog.Get(listing.ItemId);
+                        if (def != null && def.EquipSlot != EquipmentSlot.None)
+                            slotName = def.EquipSlot.ToString();
+                    }
+
+                    if (!MatchesEquipSlotFilter(slotName, q.SlotFilter))
                         continue;
                 }
 
@@ -608,7 +781,7 @@ namespace PlanetDiscover.Core.Market
         }
 
         /// <summary>
-        /// Cria os 14 anuncios iniciais do Consorcio Aurea usando exclusivamente IDs reais do ItemCatalog.
+        /// Cria os 26 anuncios iniciais do Consorcio Aurea usando exclusivamente IDs reais do ItemCatalog.
         /// Espelha a semente inicial de Server/global_market.mjs para o modo local/offline.
         /// </summary>
         public static List<MarketListing> CreateDefaultStarterListings(long nowMs)
@@ -625,7 +798,11 @@ namespace PlanetDiscover.Core.Market
                     : spec.FallbackName;
                 MarketCategory category = def != null
                     ? ClassifyItem(def)
-                    : MarketCategory.Other;
+                    : (!string.IsNullOrEmpty(spec.FallbackEquipSlot) ? MarketCategory.Equipment : MarketCategory.Other);
+                bool isEquipment = def != null && def.Category == ItemCategory.Equipment && def.EquipSlot != EquipmentSlot.None;
+                string equipSlot = isEquipment ? def.EquipSlot.ToString() : spec.FallbackEquipSlot;
+                int rarityTier = isEquipment ? (int)def.RarityTier : spec.FallbackRarityTier;
+                int requiredLevel = isEquipment ? def.RequiredLevel : spec.FallbackRequiredLevel;
                 long createdAt = baseNow - (StarterSeeds.Length - i) * 60L * 1000L;
 
                 list.Add(new MarketListing
@@ -643,7 +820,11 @@ namespace PlanetDiscover.Core.Market
                     Status = "active",
                     ExpiresAtMs = baseNow + DefaultExpiryMs * 4L,
                     CreatedAtMs = createdAt,
-                    UpdatedAtMs = createdAt
+                    UpdatedAtMs = createdAt,
+                    EquipSlot = equipSlot,
+                    RarityTier = rarityTier,
+                    RequiredLevel = requiredLevel,
+                    MetaJson = "{}"
                 });
             }
 

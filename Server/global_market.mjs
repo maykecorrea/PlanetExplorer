@@ -20,6 +20,35 @@ export const MARKET_CATEGORIES = new Set([
   'blueprints',
   'other',
 ]);
+export const MARKET_EQUIP_SLOT_FILTERS = new Set([
+  'all',
+  'weapons',
+  'shields',
+  'armor',
+  'accessories',
+  'jewelry',
+]);
+const EQUIP_SLOT_FILTER_GROUPS = Object.freeze({
+  weapons: Object.freeze(['Weapon', 'HiddenWeapon']),
+  shields: Object.freeze(['Shield']),
+  armor: Object.freeze(['Armor']),
+  accessories: Object.freeze(['Headpiece', 'Gloves', 'LegShinKnee', 'Feet', 'Forearm', 'Arm']),
+  jewelry: Object.freeze(['Ring', 'Necklace']),
+});
+const CANONICAL_EQUIP_SLOTS = new Map([
+  ['weapon', 'Weapon'],
+  ['hiddenweapon', 'HiddenWeapon'],
+  ['shield', 'Shield'],
+  ['armor', 'Armor'],
+  ['headpiece', 'Headpiece'],
+  ['gloves', 'Gloves'],
+  ['legshinknee', 'LegShinKnee'],
+  ['feet', 'Feet'],
+  ['forearm', 'Forearm'],
+  ['arm', 'Arm'],
+  ['ring', 'Ring'],
+  ['necklace', 'Necklace'],
+]);
 export const MARKET_BLOCKED_ITEM_IDS = new Set([
   'eq_backpack_t1',
   'eq_backpack_t2',
@@ -37,6 +66,9 @@ const FALLBACK_BLOCKED_PREFIXES = ['pet_', 'frag_', 'key_', 'relic_'];
 const MAX_QUANTITY = 9999;
 const MAX_UNIT_PRICE_SOB = 99999999;
 const MAX_QUALITY = 3;
+const MAX_RARITY_TIER = 20;
+const MAX_REQUIRED_LEVEL = 999;
+const MAX_META_JSON_LEN = 2048;
 const MAX_MARKET_BODY = 32 * 1024;
 const MAX_EXPIRE_BATCH = 500;
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -56,6 +88,19 @@ const STARTER_LISTINGS = Object.freeze([
   { id: 'mkt_seed_12', itemId: 'gem_rubi_t1', itemName: 'Gema Rubi Bruta (T1)', category: 'gems', quality: 0, quantity: 6, unitPriceSob: 135 },
   { id: 'mkt_seed_13', itemId: 'gem_safira_t1', itemName: 'Gema Safira Bruta (T1)', category: 'gems', quality: 0, quantity: 6, unitPriceSob: 130 },
   { id: 'mkt_seed_14', itemId: 'gem_diamante_t1', itemName: 'Gema Diamante Bruta (T1)', category: 'gems', quality: 0, quantity: 5, unitPriceSob: 140 },
+  // 12 equipamentos ASCII verificados em SixTierEquipmentCatalog.cs / TieredGearAndJewelrySystem.cs (com PNGs reais em Textures/UI/Items/)
+  { id: 'mkt_seed_15', itemId: 'w1m_t1_lamina_titanio', itemName: 'Lâmina Cinética de Titânio', category: 'equipment', equipSlot: 'Weapon', rarityTier: 1, requiredLevel: 1, quality: 0, quantity: 1, unitPriceSob: 220 },
+  { id: 'mkt_seed_16', itemId: 'w1m_t2_sabre_foton', itemName: 'Sabre de Fótons Safira', category: 'equipment', equipSlot: 'Weapon', rarityTier: 2, requiredLevel: 15, quality: 1, quantity: 1, unitPriceSob: 690 },
+  { id: 'mkt_seed_17', itemId: 'w2r_t1_arco_composto', itemName: 'Arco Composto Estelar', category: 'equipment', equipSlot: 'Weapon', rarityTier: 1, requiredLevel: 1, quality: 0, quantity: 1, unitPriceSob: 210 },
+  { id: 'mkt_seed_18', itemId: 'w2r_t2_cajado_eter', itemName: 'Cajado de Éter Orbital', category: 'equipment', equipSlot: 'Weapon', rarityTier: 2, requiredLevel: 15, quality: 1, quantity: 1, unitPriceSob: 720 },
+  { id: 'mkt_seed_19', itemId: 'w1r_t1_pistola_pulso', itemName: 'Pistola de Pulso Compacta', category: 'equipment', equipSlot: 'Weapon', rarityTier: 1, requiredLevel: 1, quality: 0, quantity: 1, unitPriceSob: 205 },
+  { id: 'mkt_seed_20', itemId: 'esc_t2_escudo_safira', itemName: 'Escudo Hexagonal Safira', category: 'equipment', equipSlot: 'Shield', rarityTier: 2, requiredLevel: 15, quality: 1, quantity: 1, unitPriceSob: 580 },
+  { id: 'mkt_seed_21', itemId: 'eq_t1_md_explorador', itemName: 'Traje Médio do Explorador Estelar', category: 'equipment', equipSlot: 'Armor', rarityTier: 1, requiredLevel: 1, quality: 0, quantity: 1, unitPriceSob: 195 },
+  { id: 'mkt_seed_22', itemId: 'eq_t2_hv_colosso', itemName: 'Couraça Pesada do Colosso Safira', category: 'equipment', equipSlot: 'Armor', rarityTier: 2, requiredLevel: 15, quality: 2, quantity: 1, unitPriceSob: 860 },
+  { id: 'mkt_seed_23', itemId: 'elm_t2_md_vanguarda', itemName: 'Capacete da Vanguarda', category: 'equipment', equipSlot: 'Headpiece', rarityTier: 2, requiredLevel: 15, quality: 1, quantity: 1, unitPriceSob: 440 },
+  { id: 'mkt_seed_24', itemId: 'bot_t2_botas_cineticas', itemName: 'Botas Cinéticas de Propulsão', category: 'equipment', equipSlot: 'Feet', rarityTier: 2, requiredLevel: 15, quality: 0, quantity: 1, unitPriceSob: 360 },
+  { id: 'mkt_seed_25', itemId: 'anl_t2_anel_foco_ciano', itemName: 'Anel de Foco Ciano', category: 'equipment', equipSlot: 'Ring', rarityTier: 2, requiredLevel: 15, quality: 1, quantity: 1, unitPriceSob: 420 },
+  { id: 'mkt_seed_26', itemId: 'col_t2_colar_prisma_azul', itemName: 'Colar Prisma Safira', category: 'equipment', equipSlot: 'Necklace', rarityTier: 2, requiredLevel: 15, quality: 2, quantity: 1, unitPriceSob: 640 },
 ]);
 
 const STARTER_SALES = Object.freeze([
@@ -63,7 +108,19 @@ const STARTER_SALES = Object.freeze([
   { id: 'mks_seed_02', listingId: 'mkt_seed_04', itemId: 'ore_iron', itemName: 'Minério de Ferro', category: 'minerals', quality: 0, quantity: 10, unitPriceSob: 34, agoMs: 8 * 60 * 60 * 1000 },
   { id: 'mks_seed_03', listingId: 'mkt_seed_05', itemId: 'ore_crystal', itemName: 'Cristal Aether', category: 'minerals', quality: 1, quantity: 4, unitPriceSob: 98, agoMs: 5 * 60 * 60 * 1000 },
   { id: 'mks_seed_04', listingId: 'mkt_seed_12', itemId: 'gem_rubi_t1', itemName: 'Gema Rubi Bruta (T1)', category: 'gems', quality: 0, quantity: 2, unitPriceSob: 132, agoMs: 2 * 60 * 60 * 1000 },
+  { id: 'mks_seed_05', listingId: 'mkt_seed_16', itemId: 'w1m_t2_sabre_foton', itemName: 'Sabre de Fótons Safira', category: 'equipment', equipSlot: 'Weapon', rarityTier: 2, requiredLevel: 15, quality: 1, quantity: 1, unitPriceSob: 675, agoMs: 90 * 60 * 1000 },
+  { id: 'mks_seed_06', listingId: 'mkt_seed_22', itemId: 'eq_t2_hv_colosso', itemName: 'Couraça Pesada do Colosso Safira', category: 'equipment', equipSlot: 'Armor', rarityTier: 2, requiredLevel: 15, quality: 2, quantity: 1, unitPriceSob: 840, agoMs: 45 * 60 * 1000 },
 ]);
+
+export function matchesSlotFilter(equipSlot, slotFilter) {
+  const filter = String(slotFilter ?? 'all').trim().toLowerCase() || 'all';
+  if (filter === 'all') return true;
+  const group = EQUIP_SLOT_FILTER_GROUPS[filter];
+  if (!group) return false;
+  const normalizedSlot = String(equipSlot ?? '').trim().toLowerCase();
+  if (!normalizedSlot) return false;
+  return group.some((slotName) => slotName.toLowerCase() === normalizedSlot);
+}
 
 export function computeMarketFee(totalSob) {
   const amount = Math.floor(Number(totalSob) || 0);
@@ -77,6 +134,54 @@ function sanitizeText(raw, maxLen) {
     .replace(/[\x00-\x1F\x7F]/g, '')
     .trim();
   return cleaned.slice(0, maxLen);
+}
+
+function normalizeEquipSlot(raw) {
+  const cleaned = sanitizeText(raw, 32);
+  if (!cleaned) return '';
+  const lower = cleaned.toLowerCase();
+  if (lower === 'none') return '';
+  if (CANONICAL_EQUIP_SLOTS.has(lower)) return CANONICAL_EQUIP_SLOTS.get(lower);
+  return /^[A-Za-z0-9_]+$/.test(cleaned) ? cleaned : '';
+}
+
+function normalizeRarityTier(raw) {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const n = parseStrictInt(raw);
+  if (n === null) return 0;
+  return Math.max(0, Math.min(MAX_RARITY_TIER, n));
+}
+
+function normalizeRequiredLevel(raw) {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const n = parseStrictInt(raw);
+  if (n === null) return 0;
+  return Math.max(0, Math.min(MAX_REQUIRED_LEVEL, n));
+}
+
+function sanitizeMetaJson(raw) {
+  if (raw === undefined || raw === null || raw === '') return '{}';
+  let str;
+  if (typeof raw === 'string') {
+    str = raw.trim();
+  } else if (typeof raw === 'object' && !Array.isArray(raw)) {
+    try {
+      str = JSON.stringify(raw);
+    } catch {
+      return '{}';
+    }
+  } else {
+    return '{}';
+  }
+  if (!str || str.length > MAX_META_JSON_LEN) return '{}';
+  try {
+    const parsed = JSON.parse(str);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '{}';
+    const canonical = JSON.stringify(parsed);
+    return canonical.length <= MAX_META_JSON_LEN ? canonical : '{}';
+  } catch {
+    return '{}';
+  }
 }
 
 function escapeLike(str) {
@@ -111,6 +216,20 @@ function newId(prefix) {
   return `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
 }
 
+function addColumnIfMissing(db, tableName, columnName, columnDefSql) {
+  const cols = db.prepare(`PRAGMA table_info(${tableName})`).all();
+  if (!cols.some((c) => c.name === columnName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDefSql}`);
+  }
+}
+
+function ensureEquipmentColumns(db, tableName) {
+  addColumnIfMissing(db, tableName, 'equip_slot', `TEXT NOT NULL DEFAULT ''`);
+  addColumnIfMissing(db, tableName, 'rarity_tier', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(db, tableName, 'required_level', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(db, tableName, 'meta_json', `TEXT NOT NULL DEFAULT '{}'`);
+}
+
 export function ensureGlobalMarketSchema(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS market_listings (
@@ -127,7 +246,11 @@ export function ensureGlobalMarketSchema(db) {
       status TEXT NOT NULL,
       expires_at INTEGER NOT NULL,
       created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      equip_slot TEXT NOT NULL DEFAULT '',
+      rarity_tier INTEGER NOT NULL DEFAULT 0,
+      required_level INTEGER NOT NULL DEFAULT 0,
+      meta_json TEXT NOT NULL DEFAULT '{}'
     );
     CREATE INDEX IF NOT EXISTS idx_market_listings_browse ON market_listings(status, category, unit_price_sob);
     CREATE INDEX IF NOT EXISTS idx_market_listings_seller ON market_listings(seller_account_id, status);
@@ -148,7 +271,11 @@ export function ensureGlobalMarketSchema(db) {
       seller_name TEXT NOT NULL,
       buyer_account_id TEXT NOT NULL,
       buyer_name TEXT NOT NULL,
-      sold_at INTEGER NOT NULL
+      sold_at INTEGER NOT NULL,
+      equip_slot TEXT NOT NULL DEFAULT '',
+      rarity_tier INTEGER NOT NULL DEFAULT 0,
+      required_level INTEGER NOT NULL DEFAULT 0,
+      meta_json TEXT NOT NULL DEFAULT '{}'
     );
     CREATE INDEX IF NOT EXISTS idx_market_sales_item ON market_sales_history(item_id, sold_at);
     CREATE INDEX IF NOT EXISTS idx_market_sales_seller ON market_sales_history(seller_account_id, sold_at);
@@ -167,15 +294,31 @@ export function ensureGlobalMarketSchema(db) {
       sob_amount INTEGER NOT NULL DEFAULT 0,
       note TEXT NOT NULL DEFAULT '',
       created_at INTEGER NOT NULL,
-      claimed_at INTEGER
+      claimed_at INTEGER,
+      equip_slot TEXT NOT NULL DEFAULT '',
+      rarity_tier INTEGER NOT NULL DEFAULT 0,
+      required_level INTEGER NOT NULL DEFAULT 0,
+      meta_json TEXT NOT NULL DEFAULT '{}'
     );
     CREATE INDEX IF NOT EXISTS idx_market_mailbox_account ON market_mailbox(account_id, claimed_at);
+  `);
+
+  ensureEquipmentColumns(db, 'market_listings');
+  ensureEquipmentColumns(db, 'market_sales_history');
+  ensureEquipmentColumns(db, 'market_mailbox');
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_market_listings_browse_slot ON market_listings(status, category, equip_slot, unit_price_sob);
   `);
 }
 
 export function seedStarterMarketListingsIfEmpty(db, nowMs = Date.now()) {
   const existingListings = Number(db.prepare('SELECT COUNT(*) AS cnt FROM market_listings').get()?.cnt || 0);
-  if (existingListings > 0) return 0;
+  const existingEquipSeeds = existingListings > 0
+    ? Number(db.prepare(`SELECT COUNT(*) AS cnt FROM market_listings WHERE id LIKE 'mkt_seed_%' AND category = 'equipment'`).get()?.cnt || 0)
+    : 0;
+  const shouldInsertAll = existingListings === 0;
+  const shouldTopUpEquip = existingListings > 0 && existingEquipSeeds === 0;
 
   const ts = Math.floor(Number(nowMs) || Date.now());
   const npcExpiresAt = ts + MARKET_DEFAULT_EXPIRY_MS * 4;
@@ -183,43 +326,75 @@ export function seedStarterMarketListingsIfEmpty(db, nowMs = Date.now()) {
     INSERT OR IGNORE INTO market_listings (
       id, seller_account_id, seller_name, item_id, item_name, category,
       quality, quantity, remaining_qty, unit_price_sob, status,
-      expires_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+      expires_at, created_at, updated_at,
+      equip_slot, rarity_tier, required_level, meta_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)
   `);
   const insSale = db.prepare(`
     INSERT OR IGNORE INTO market_sales_history (
       id, listing_id, item_id, item_name, category, quality, quantity,
       unit_price_sob, total_sob, fee_sob, seller_account_id, seller_name,
-      buyer_account_id, buyer_name, sold_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      buyer_account_id, buyer_name, sold_at,
+      equip_slot, rarity_tier, required_level, meta_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const backfillListing = db.prepare(`
+    UPDATE market_listings
+    SET equip_slot = CASE WHEN equip_slot = '' THEN ? ELSE equip_slot END,
+        rarity_tier = CASE WHEN rarity_tier = 0 THEN ? ELSE rarity_tier END,
+        required_level = CASE WHEN required_level = 0 THEN ? ELSE required_level END
+    WHERE LOWER(item_id) = LOWER(?) AND (equip_slot = '' OR rarity_tier = 0 OR required_level = 0)
+  `);
+  const backfillSale = db.prepare(`
+    UPDATE market_sales_history
+    SET equip_slot = CASE WHEN equip_slot = '' THEN ? ELSE equip_slot END,
+        rarity_tier = CASE WHEN rarity_tier = 0 THEN ? ELSE rarity_tier END,
+        required_level = CASE WHEN required_level = 0 THEN ? ELSE required_level END
+    WHERE LOWER(item_id) = LOWER(?) AND (equip_slot = '' OR rarity_tier = 0 OR required_level = 0)
+  `);
+  const backfillMailbox = db.prepare(`
+    UPDATE market_mailbox
+    SET equip_slot = CASE WHEN equip_slot = '' THEN ? ELSE equip_slot END,
+        rarity_tier = CASE WHEN rarity_tier = 0 THEN ? ELSE rarity_tier END,
+        required_level = CASE WHEN required_level = 0 THEN ? ELSE required_level END
+    WHERE LOWER(item_id) = LOWER(?) AND (equip_slot = '' OR rarity_tier = 0 OR required_level = 0)
   `);
 
   const salesCount = Number(db.prepare('SELECT COUNT(*) AS cnt FROM market_sales_history').get()?.cnt || 0);
+  const equipSeeds = STARTER_LISTINGS.filter((s) => s.category === 'equipment');
+  const equipSales = STARTER_SALES.filter((h) => h.category === 'equipment');
+
   let inserted = 0;
   const tx = db.transaction(() => {
-    for (let i = 0; i < STARTER_LISTINGS.length; i++) {
-      const s = STARTER_LISTINGS[i];
-      const createdAt = ts - (STARTER_LISTINGS.length - i) * 60 * 1000;
-      const info = insListing.run(
-        s.id,
-        NPC_MARKET_SELLER_ID,
-        NPC_MARKET_SELLER_NAME,
-        s.itemId,
-        s.itemName,
-        s.category,
-        s.quality,
-        s.quantity,
-        s.quantity,
-        s.unitPriceSob,
-        npcExpiresAt,
-        createdAt,
-        createdAt,
-      );
-      inserted += info.changes;
-    }
+    if (shouldInsertAll || shouldTopUpEquip) {
+      const targetListings = shouldInsertAll ? STARTER_LISTINGS : equipSeeds;
+      for (let i = 0; i < targetListings.length; i++) {
+        const s = targetListings[i];
+        const createdAt = ts - (STARTER_LISTINGS.length - STARTER_LISTINGS.indexOf(s)) * 60 * 1000;
+        const info = insListing.run(
+          s.id,
+          NPC_MARKET_SELLER_ID,
+          NPC_MARKET_SELLER_NAME,
+          s.itemId,
+          s.itemName,
+          s.category,
+          s.quality,
+          s.quantity,
+          s.quantity,
+          s.unitPriceSob,
+          npcExpiresAt,
+          createdAt,
+          createdAt,
+          s.equipSlot || '',
+          Number(s.rarityTier || 0),
+          Number(s.requiredLevel || 0),
+          s.metaJson || '{}',
+        );
+        inserted += info.changes;
+      }
 
-    if (salesCount === 0) {
-      for (const h of STARTER_SALES) {
+      const targetSales = (shouldInsertAll && salesCount === 0) ? STARTER_SALES : (shouldTopUpEquip ? equipSales : []);
+      for (const h of targetSales) {
         const totalSob = h.quantity * h.unitPriceSob;
         const feeSob = computeMarketFee(totalSob);
         insSale.run(
@@ -238,7 +413,22 @@ export function seedStarterMarketListingsIfEmpty(db, nowMs = Date.now()) {
           NPC_ARCHIVE_BUYER_ID,
           NPC_ARCHIVE_BUYER_NAME,
           ts - h.agoMs,
+          h.equipSlot || '',
+          Number(h.rarityTier || 0),
+          Number(h.requiredLevel || 0),
+          h.metaJson || '{}',
         );
+      }
+    }
+
+    if (existingListings > 0) {
+      for (const s of equipSeeds) {
+        const slot = s.equipSlot || '';
+        const rarity = Number(s.rarityTier || 0);
+        const reqLv = Number(s.requiredLevel || 0);
+        backfillListing.run(slot, rarity, reqLv, s.itemId);
+        backfillSale.run(slot, rarity, reqLv, s.itemId);
+        backfillMailbox.run(slot, rarity, reqLv, s.itemId);
       }
     }
   });
@@ -267,6 +457,10 @@ function formatListing(row) {
     expiresAt: Number(row.expires_at || 0),
     createdAt: Number(row.created_at || 0),
     updatedAt: Number(row.updated_at || 0),
+    equipSlot: row.equip_slot || '',
+    rarityTier: Number(row.rarity_tier || 0),
+    requiredLevel: Number(row.required_level || 0),
+    metaJson: row.meta_json || '{}',
   };
 }
 
@@ -288,6 +482,10 @@ function formatSale(row) {
     buyerAccountId: row.buyer_account_id,
     buyerName: row.buyer_name,
     soldAt: Number(row.sold_at || 0),
+    equipSlot: row.equip_slot || '',
+    rarityTier: Number(row.rarity_tier || 0),
+    requiredLevel: Number(row.required_level || 0),
+    metaJson: row.meta_json || '{}',
   };
 }
 
@@ -309,6 +507,10 @@ function formatMailbox(row) {
     createdAt: Number(row.created_at || 0),
     claimedAt,
     claimed: claimedAt !== null,
+    equipSlot: row.equip_slot || '',
+    rarityTier: Number(row.rarity_tier || 0),
+    requiredLevel: Number(row.required_level || 0),
+    metaJson: row.meta_json || '{}',
   };
 }
 
@@ -340,8 +542,9 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       INSERT INTO market_listings (
         id, seller_account_id, seller_name, item_id, item_name, category,
         quality, quantity, remaining_qty, unit_price_sob, status,
-        expires_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+        expires_at, created_at, updated_at,
+        equip_slot, rarity_tier, required_level, meta_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)
     `),
     decrementListing: db.prepare(`
       UPDATE market_listings
@@ -359,15 +562,17 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       INSERT INTO market_sales_history (
         id, listing_id, item_id, item_name, category, quality, quantity,
         unit_price_sob, total_sob, fee_sob, seller_account_id, seller_name,
-        buyer_account_id, buyer_name, sold_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        buyer_account_id, buyer_name, sold_at,
+        equip_slot, rarity_tier, required_level, meta_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `),
     findSaleById: db.prepare('SELECT * FROM market_sales_history WHERE id = ?'),
     insertMailbox: db.prepare(`
       INSERT INTO market_mailbox (
         id, account_id, kind, listing_id, item_id, item_name, category,
-        quality, quantity, sob_amount, note, created_at, claimed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+        quality, quantity, sob_amount, note, created_at, claimed_at,
+        equip_slot, rarity_tier, required_level, meta_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
     `),
     findMailboxById: db.prepare('SELECT * FROM market_mailbox WHERE id = ?'),
     listMyListings: db.prepare(`
@@ -452,6 +657,10 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
             0,
             'Anúncio expirado — item devolvido.',
             ts,
+            row.equip_slot || '',
+            Number(row.rarity_tier || 0),
+            Number(row.required_level || 0),
+            row.meta_json || '{}',
           );
         }
       }
@@ -460,7 +669,7 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     return tx();
   }
 
-  function listListings({ category = 'all', search = '', sort = 'price_asc', limit = 50, offset = 0 } = {}) {
+  function listListings({ category = 'all', slot = 'all', search = '', sort = 'price_asc', limit = 50, offset = 0 } = {}) {
     const ts = resolveNowMs(now);
     expireStaleListings(ts);
 
@@ -469,6 +678,14 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
       return {
         status: 400,
         body: { ok: false, code: 'invalid_category', error: 'Categoria de mercado inválida.' },
+      };
+    }
+
+    const rawSlot = String(slot ?? 'all').trim().toLowerCase() || 'all';
+    if (!MARKET_EQUIP_SLOT_FILTERS.has(rawSlot)) {
+      return {
+        status: 400,
+        body: { ok: false, code: 'invalid_slot', error: 'Filtro de slot de equipamento inválido.' },
       };
     }
 
@@ -487,6 +704,14 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     if (rawCat !== 'all') {
       where.push('category = ?');
       params.push(rawCat);
+    }
+    if (rawSlot !== 'all') {
+      const slotGroup = EQUIP_SLOT_FILTER_GROUPS[rawSlot] || [];
+      if (slotGroup.length > 0) {
+        const placeholders = slotGroup.map(() => '?').join(', ');
+        where.push(`equip_slot IN (${placeholders})`);
+        params.push(...slotGroup);
+      }
     }
     if (q) {
       const like = `%${escapeLike(q)}%`;
@@ -665,6 +890,10 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
     }
 
     const itemName = sanitizeText(payload.itemName, 80) || itemId;
+    const equipSlot = normalizeEquipSlot(payload.equipSlot);
+    const rarityTier = normalizeRarityTier(payload.rarityTier);
+    const requiredLevel = normalizeRequiredLevel(payload.requiredLevel);
+    const metaJson = sanitizeMetaJson(payload.metaJson);
     const sellerName = resolveAccountName(account, payload.sellerName);
     const ts = resolveNowMs(now);
 
@@ -698,6 +927,10 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
         expiresAt,
         ts,
         ts,
+        equipSlot,
+        rarityTier,
+        requiredLevel,
+        metaJson,
       );
       const created = st.findListingById.get(id);
       return {
@@ -777,6 +1010,10 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
         buyerAccountId,
         safeBuyerName,
         ts,
+        listing.equip_slot || '',
+        Number(listing.rarity_tier || 0),
+        Number(listing.required_level || 0),
+        listing.meta_json || '{}',
       );
 
       if (listing.seller_account_id !== NPC_MARKET_SELLER_ID) {
@@ -796,6 +1033,10 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
           netSob,
           proceedsNote,
           ts,
+          listing.equip_slot || '',
+          Number(listing.rarity_tier || 0),
+          Number(listing.required_level || 0),
+          listing.meta_json || '{}',
         );
       }
 
@@ -813,6 +1054,10 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
           0,
           'Compra enviada ao Correio do Mercado.',
           ts,
+          listing.equip_slot || '',
+          Number(listing.rarity_tier || 0),
+          Number(listing.required_level || 0),
+          listing.meta_json || '{}',
         );
       }
 
@@ -879,6 +1124,10 @@ export function createGlobalMarketStore(db, { now = () => Date.now(), seedStarte
           0,
           'Anúncio cancelado — item devolvido.',
           ts,
+          listing.equip_slot || '',
+          Number(listing.rarity_tier || 0),
+          Number(listing.required_level || 0),
+          listing.meta_json || '{}',
         );
         mailRow = st.findMailboxById.get(mailId);
       }
@@ -1056,6 +1305,7 @@ export function createGlobalMarketHttpHandler(accountStore, marketStore, { trust
       if (method === 'GET' && pathname === '/api/market/listings') {
         const out = marketStore.listListings({
           category: url.searchParams.get('category') || 'all',
+          slot: url.searchParams.get('slot') || 'all',
           search: url.searchParams.get('q') ?? url.searchParams.get('search') ?? '',
           sort: url.searchParams.get('sort') || 'price_asc',
           limit: url.searchParams.get('limit') || 50,

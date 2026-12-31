@@ -8,6 +8,7 @@ import {
 import { createGemRules, loadGemCatalog } from '../gem_sockets.mjs';
 import {
   MARKET_DEFAULT_EXPIRY_MS,
+  MARKET_EQUIP_SLOT_FILTERS,
   MARKET_MAX_ACTIVE_LISTINGS_PER_ACCOUNT,
   MARKET_TAX_RATE,
   NPC_MARKET_SELLER_ID,
@@ -16,6 +17,7 @@ import {
   createGlobalMarketHttpHandler,
   createGlobalMarketStore,
   ensureGlobalMarketSchema,
+  matchesSlotFilter,
   seedStarterMarketListingsIfEmpty,
 } from '../global_market.mjs';
 import { createMatchApp, createPvPServerState } from '../server.mjs';
@@ -91,7 +93,7 @@ test('computeMarketFee boundary cases and 5% floor rounding', () => {
   assert.equal(computeMarketFee(40), 2);
 });
 
-test('schema creation and idempotent 14-listing starter seed with 4 sales rows', () => {
+test('schema creation and idempotent 26-listing starter seed with 6 sales rows', () => {
   const db = openAccountDatabase(':memory:');
   try {
     ensureGlobalMarketSchema(db);
@@ -101,6 +103,10 @@ test('schema creation and idempotent 14-listing starter seed with 4 sales rows',
     );
     for (const table of ['market_listings', 'market_sales_history', 'market_mailbox']) {
       assert.ok(tables.has(table), `missing table ${table}`);
+      const cols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+      for (const col of ['equip_slot', 'rarity_tier', 'required_level', 'meta_json']) {
+        assert.ok(cols.has(col), `missing column ${table}.${col}`);
+      }
     }
 
     const indexes = new Set(
@@ -108,6 +114,7 @@ test('schema creation and idempotent 14-listing starter seed with 4 sales rows',
     );
     for (const idx of [
       'idx_market_listings_browse',
+      'idx_market_listings_browse_slot',
       'idx_market_listings_seller',
       'idx_market_listings_item',
       'idx_market_sales_item',
@@ -120,10 +127,10 @@ test('schema creation and idempotent 14-listing starter seed with 4 sales rows',
 
     const fixedNow = 1_750_000_000_000;
     const insertedFirst = seedStarterMarketListingsIfEmpty(db, fixedNow);
-    assert.equal(insertedFirst, 14);
+    assert.equal(insertedFirst, 26);
 
-    const listings = db.prepare('SELECT * FROM market_listings').all();
-    assert.equal(listings.length, 14);
+    const listings = db.prepare('SELECT * FROM market_listings ORDER BY id ASC').all();
+    assert.equal(listings.length, 26);
     for (const row of listings) {
       assert.equal(row.seller_account_id, NPC_MARKET_SELLER_ID);
       assert.equal(row.seller_name, NPC_MARKET_SELLER_NAME);
@@ -131,20 +138,71 @@ test('schema creation and idempotent 14-listing starter seed with 4 sales rows',
       assert.equal(row.status, 'active');
       assert.equal(row.remaining_qty, row.quantity);
       assert.equal(row.expires_at, fixedNow + MARKET_DEFAULT_EXPIRY_MS * 4);
+      assert.equal(row.meta_json, '{}');
     }
 
-    const sales = db.prepare('SELECT * FROM market_sales_history').all();
-    assert.equal(sales.length, 4);
+    const equipRows = listings.filter((r) => r.category === 'equipment');
+    assert.equal(equipRows.length, 12);
+    assert.deepEqual(
+      equipRows.map((r) => r.id),
+      [
+        'mkt_seed_15',
+        'mkt_seed_16',
+        'mkt_seed_17',
+        'mkt_seed_18',
+        'mkt_seed_19',
+        'mkt_seed_20',
+        'mkt_seed_21',
+        'mkt_seed_22',
+        'mkt_seed_23',
+        'mkt_seed_24',
+        'mkt_seed_25',
+        'mkt_seed_26',
+      ],
+    );
+    const byId = new Map(equipRows.map((r) => [r.id, r]));
+    assert.equal(byId.get('mkt_seed_15').item_id, 'w1m_t1_lamina_titanio');
+    assert.equal(byId.get('mkt_seed_15').equip_slot, 'Weapon');
+    assert.equal(byId.get('mkt_seed_15').rarity_tier, 1);
+    assert.equal(byId.get('mkt_seed_15').required_level, 1);
+    assert.equal(byId.get('mkt_seed_18').item_id, 'w2r_t2_cajado_eter');
+    assert.equal(byId.get('mkt_seed_18').equip_slot, 'Weapon');
+    assert.equal(byId.get('mkt_seed_18').rarity_tier, 2);
+    assert.equal(byId.get('mkt_seed_18').required_level, 15);
+    assert.equal(byId.get('mkt_seed_20').equip_slot, 'Shield');
+    assert.equal(byId.get('mkt_seed_22').item_id, 'eq_t2_hv_colosso');
+    assert.equal(byId.get('mkt_seed_22').required_level, 15);
+    assert.equal(byId.get('mkt_seed_26').item_id, 'col_t2_colar_prisma_azul');
+    assert.equal(byId.get('mkt_seed_26').equip_slot, 'Necklace');
+
+    const sales = db.prepare('SELECT * FROM market_sales_history ORDER BY id ASC').all();
+    assert.equal(sales.length, 6);
+    assert.deepEqual(
+      sales.map((s) => s.id),
+      ['mks_seed_01', 'mks_seed_02', 'mks_seed_03', 'mks_seed_04', 'mks_seed_05', 'mks_seed_06'],
+    );
+    assert.equal(sales[4].item_id, 'w1m_t2_sabre_foton');
+    assert.equal(sales[4].equip_slot, 'Weapon');
+    assert.equal(sales[4].rarity_tier, 2);
+    assert.equal(sales[4].required_level, 15);
+    assert.equal(sales[4].unit_price_sob, 675);
+    assert.equal(sales[4].meta_json, '{}');
+    assert.equal(sales[5].item_id, 'eq_t2_hv_colosso');
+    assert.equal(sales[5].equip_slot, 'Armor');
+    assert.equal(sales[5].rarity_tier, 2);
+    assert.equal(sales[5].required_level, 15);
+    assert.equal(sales[5].unit_price_sob, 840);
+    assert.equal(sales[5].meta_json, '{}');
 
     const insertedSecond = seedStarterMarketListingsIfEmpty(db, fixedNow + 5000);
     assert.equal(insertedSecond, 0);
-    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_listings').get().cnt, 14);
-    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_sales_history').get().cnt, 4);
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_listings').get().cnt, 26);
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_sales_history').get().cnt, 6);
 
     // Calling createGlobalMarketStore again against the same DB stays idempotent.
     createGlobalMarketStore(db, { now: () => fixedNow + 9000, seedStarter: true });
-    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_listings').get().cnt, 14);
-    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_sales_history').get().cnt, 4);
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_listings').get().cnt, 26);
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_sales_history').get().cnt, 6);
   } finally {
     db.close();
   }
@@ -167,10 +225,40 @@ test('GET /api/market/listings: CORS, category filters, LIKE escaping, sort, and
     assert.equal(allRes.body.ok, true);
     assert.ok(allRes.headers.get('access-control-allow-origin'));
     assert.equal(allRes.headers.get('cache-control'), 'no-store');
-    assert.equal(allRes.body.total, 14);
-    assert.equal(allRes.body.activeCount, 14);
+    assert.equal(allRes.body.total, 26);
+    assert.equal(allRes.body.activeCount, 26);
 
     // Starter category counts.
+    const equipment = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?category=equipment');
+    assert.equal(equipment.status, 200);
+    assert.equal(equipment.body.total, 12);
+    assert.ok(equipment.body.listings.every((l) => l.category === 'equipment'));
+
+    const equipAllSlot = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?category=equipment&slot=all');
+    assert.equal(equipAllSlot.status, 200);
+    assert.equal(equipAllSlot.body.total, 12);
+
+    const slotExpectations = [
+      ['weapons', 5, ['Weapon', 'HiddenWeapon']],
+      ['shields', 1, ['Shield']],
+      ['armor', 2, ['Armor']],
+      ['accessories', 2, ['Headpiece', 'Gloves', 'LegShinKnee', 'Feet', 'Forearm', 'Arm']],
+      ['jewelry', 2, ['Ring', 'Necklace']],
+    ];
+    for (const [slotKey, expectedCount, allowedSlots] of slotExpectations) {
+      const slotRes = await reqJson(srv.baseUrl, 'GET', `/api/market/listings?category=equipment&slot=${slotKey}`);
+      assert.equal(slotRes.status, 200, `slot=${slotKey} failed`);
+      assert.equal(slotRes.body.total, expectedCount, `slot=${slotKey} count mismatch`);
+      assert.ok(
+        slotRes.body.listings.every((l) => allowedSlots.includes(l.equipSlot)),
+        `slot=${slotKey} returned unexpected equipSlot`,
+      );
+    }
+
+    const invalidSlot = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?category=equipment&slot=helmets_only');
+    assert.equal(invalidSlot.status, 400);
+    assert.equal(invalidSlot.body.code, 'invalid_slot');
+
     const potions = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?category=potions');
     assert.equal(potions.body.total, 3);
     assert.ok(potions.body.listings.every((l) => l.category === 'potions'));
@@ -277,9 +365,9 @@ test('GET /api/market/listings: CORS, category filters, LIKE escaping, sort, and
     const page2 = await reqJson(srv.baseUrl, 'GET', '/api/market/listings?category=all&sort=price_asc&limit=5&offset=5');
     assert.equal(page1.body.listings.length, 5);
     assert.equal(page2.body.listings.length, 5);
-    assert.equal(page1.body.total, 17);
-    assert.equal(page1.body.activeCount, 17);
-    assert.equal(page2.body.total, 17);
+    assert.equal(page1.body.total, 29);
+    assert.equal(page1.body.activeCount, 29);
+    assert.equal(page2.body.total, 29);
     const page1Ids = new Set(page1.body.listings.map((l) => l.id));
     assert.ok(page2.body.listings.every((l) => !page1Ids.has(l.id)));
   } finally {
@@ -843,7 +931,7 @@ test('createMatchApp routes /api/market/* through Server/server.mjs and rate lim
     // Public market listing route works end-to-end through createMatchApp.
     const listings = await reqJson(srv.baseUrl, 'GET', '/api/market/listings');
     assert.equal(listings.status, 200);
-    assert.equal(listings.body.total, 14);
+    assert.equal(listings.body.total, 26);
 
     // Unknown subroute returns 404 from market handler.
     const notFound = await reqJson(srv.baseUrl, 'GET', '/api/market/rota-desconhecida', seller.token);
@@ -874,6 +962,378 @@ test('createMatchApp routes /api/market/* through Server/server.mjs and rate lim
     const retryAfter = Number(limited.headers.get('retry-after'));
     assert.ok(Number.isFinite(retryAfter) && retryAfter >= 1, `invalid Retry-After: ${limited.headers.get('retry-after')}`);
     assert.ok(Number.isFinite(limited.body.retryAfterSec) && limited.body.retryAfterSec >= 1);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('MARKET_EQUIP_SLOT_FILTERS and matchesSlotFilter handle all canonical groups and edge cases', () => {
+  assert.deepEqual(
+    [...MARKET_EQUIP_SLOT_FILTERS],
+    ['all', 'weapons', 'shields', 'armor', 'accessories', 'jewelry'],
+  );
+
+  assert.equal(matchesSlotFilter('Weapon', 'all'), true);
+  assert.equal(matchesSlotFilter('', 'all'), true);
+  assert.equal(matchesSlotFilter('Weapon', 'weapons'), true);
+  assert.equal(matchesSlotFilter('hiddenweapon', 'WEAPONS'), true);
+  assert.equal(matchesSlotFilter('Shield', 'weapons'), false);
+  assert.equal(matchesSlotFilter('Shield', 'shields'), true);
+  assert.equal(matchesSlotFilter('Armor', 'armor'), true);
+  for (const slot of ['Headpiece', 'Gloves', 'LegShinKnee', 'Feet', 'Forearm', 'Arm']) {
+    assert.equal(matchesSlotFilter(slot, 'accessories'), true, `expected ${slot} in accessories`);
+    assert.equal(matchesSlotFilter(slot, 'armor'), false, `did not expect ${slot} in armor`);
+  }
+  assert.equal(matchesSlotFilter('Ring', 'jewelry'), true);
+  assert.equal(matchesSlotFilter('necklace', 'jewelry'), true);
+  assert.equal(matchesSlotFilter('', 'weapons'), false);
+  assert.equal(matchesSlotFilter('Weapon', 'unknown_group'), false);
+});
+
+test('additive migration from old PR #67 schema adds columns, tops up 12 equipment seeds + 2 sales, and stays idempotent', () => {
+  const db = openAccountDatabase(':memory:');
+  try {
+    const fixedNow = 1_750_000_000_000;
+    const oldExpiresAt = fixedNow + MARKET_DEFAULT_EXPIRY_MS * 4;
+
+    // Exact PR #67 schema WITHOUT equip_slot, rarity_tier, required_level, meta_json.
+    db.exec(`
+      CREATE TABLE market_listings (
+        id TEXT PRIMARY KEY,
+        seller_account_id TEXT NOT NULL,
+        seller_name TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        item_name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        quality INTEGER NOT NULL DEFAULT 0,
+        quantity INTEGER NOT NULL,
+        remaining_qty INTEGER NOT NULL,
+        unit_price_sob INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_market_listings_browse ON market_listings(status, category, unit_price_sob);
+      CREATE INDEX idx_market_listings_seller ON market_listings(seller_account_id, status);
+      CREATE INDEX idx_market_listings_item ON market_listings(item_id, status);
+
+      CREATE TABLE market_sales_history (
+        id TEXT PRIMARY KEY,
+        listing_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        item_name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        quality INTEGER NOT NULL,
+        quantity INTEGER NOT NULL,
+        unit_price_sob INTEGER NOT NULL,
+        total_sob INTEGER NOT NULL,
+        fee_sob INTEGER NOT NULL,
+        seller_account_id TEXT NOT NULL,
+        seller_name TEXT NOT NULL,
+        buyer_account_id TEXT NOT NULL,
+        buyer_name TEXT NOT NULL,
+        sold_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_market_sales_item ON market_sales_history(item_id, sold_at);
+      CREATE INDEX idx_market_sales_seller ON market_sales_history(seller_account_id, sold_at);
+      CREATE INDEX idx_market_sales_buyer ON market_sales_history(buyer_account_id, sold_at);
+
+      CREATE TABLE market_mailbox (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        listing_id TEXT NOT NULL DEFAULT '',
+        item_id TEXT NOT NULL DEFAULT '',
+        item_name TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'other',
+        quality INTEGER NOT NULL DEFAULT 0,
+        quantity INTEGER NOT NULL DEFAULT 0,
+        sob_amount INTEGER NOT NULL DEFAULT 0,
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        claimed_at INTEGER
+      );
+      CREATE INDEX idx_market_mailbox_account ON market_mailbox(account_id, claimed_at);
+    `);
+
+    const insOldListing = db.prepare(`
+      INSERT INTO market_listings (
+        id, seller_account_id, seller_name, item_id, item_name, category,
+        quality, quantity, remaining_qty, unit_price_sob, status,
+        expires_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+    `);
+    const oldListings = [
+      ['mkt_seed_01', 'pot_heal', 'Poção de Vida Inicial (T1)', 'potions', 0, 25, 38],
+      ['mkt_seed_02', 'pot_mana', 'Poção de Mana Inicial (T1)', 'potions', 0, 20, 48],
+      ['mkt_seed_03', 'pot_heal_t2', 'Poção de Vida Refinada (T2)', 'potions', 1, 12, 105],
+      ['mkt_seed_04', 'ore_iron', 'Minério de Ferro', 'minerals', 0, 40, 36],
+      ['mkt_seed_05', 'ore_crystal', 'Cristal Aether', 'minerals', 1, 18, 102],
+      ['mkt_seed_06', 'ore_meteor', 'Fragmento Meteórico', 'minerals', 2, 8, 195],
+      ['mkt_seed_07', 'res_metals', 'Metais', 'minerals', 0, 50, 52],
+      ['mkt_seed_08', 'res_minerals', 'Minerais', 'minerals', 0, 45, 64],
+      ['mkt_seed_09', 'res_organic', 'Matéria Orgânica', 'minerals', 0, 50, 46],
+      ['mkt_seed_10', 'item_warp_fuel', 'Célula de Dobra', 'blueprints', 0, 16, 68],
+      ['mkt_seed_11', 'food_travel_ration', 'Ração de Viagem Comum', 'food', 0, 30, 24],
+      ['mkt_seed_12', 'gem_rubi_t1', 'Gema Rubi Bruta (T1)', 'gems', 0, 6, 135],
+      ['mkt_seed_13', 'gem_safira_t1', 'Gema Safira Bruta (T1)', 'gems', 0, 6, 130],
+      ['mkt_seed_14', 'gem_diamante_t1', 'Gema Diamante Bruta (T1)', 'gems', 0, 5, 140],
+    ];
+    for (let i = 0; i < oldListings.length; i++) {
+      const [id, itemId, itemName, category, quality, qty, price] = oldListings[i];
+      const ts = fixedNow - (14 - i) * 60_000;
+      insOldListing.run(id, NPC_MARKET_SELLER_ID, NPC_MARKET_SELLER_NAME, itemId, itemName, category, quality, qty, qty, price, oldExpiresAt, ts, ts);
+    }
+
+    // Legacy player rows for a seeded equipment ID verify additive backfill across all 3 tables.
+    insOldListing.run('mkt_legacy_p1', 'acc_legacy', 'Veterano', 'w1m_t2_sabre_foton', 'Sabre Legado', 'equipment', 1, 1, 1, 700, oldExpiresAt, fixedNow - 10_000, fixedNow - 10_000);
+
+    const insOldSale = db.prepare(`
+      INSERT INTO market_sales_history (
+        id, listing_id, item_id, item_name, category, quality, quantity,
+        unit_price_sob, total_sob, fee_sob, seller_account_id, seller_name,
+        buyer_account_id, buyer_name, sold_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const oldSales = [
+      ['mks_seed_01', 'mkt_seed_01', 'pot_heal', 'Poção de Vida Inicial (T1)', 'potions', 0, 5, 36],
+      ['mks_seed_02', 'mkt_seed_04', 'ore_iron', 'Minério de Ferro', 'minerals', 0, 10, 34],
+      ['mks_seed_03', 'mkt_seed_05', 'ore_crystal', 'Cristal Aether', 'minerals', 1, 4, 98],
+      ['mks_seed_04', 'mkt_seed_12', 'gem_rubi_t1', 'Gema Rubi Bruta (T1)', 'gems', 0, 2, 132],
+    ];
+    for (const [id, listingId, itemId, itemName, category, quality, qty, price] of oldSales) {
+      const total = qty * price;
+      insOldSale.run(id, listingId, itemId, itemName, category, quality, qty, price, total, computeMarketFee(total), NPC_MARKET_SELLER_ID, NPC_MARKET_SELLER_NAME, 'npc_archive_buyer', 'Mercador de Órbita', fixedNow - 60_000);
+    }
+    insOldSale.run('mks_legacy_p1', 'mkt_legacy_p1', 'eq_t2_hv_colosso', 'Couraça Legada', 'equipment', 2, 1, 850, 850, computeMarketFee(850), 'acc_legacy', 'Veterano', 'acc_buyer', 'Explorador', fixedNow - 30_000);
+
+    db.prepare(`
+      INSERT INTO market_mailbox (
+        id, account_id, kind, listing_id, item_id, item_name, category,
+        quality, quantity, sob_amount, note, created_at, claimed_at
+      ) VALUES ('mkm_legacy_p1', 'acc_legacy', 'item_return', 'mkt_legacy_p1', 'anl_t2_anel_foco_ciano', 'Anel Legado', 'equipment', 1, 1, 0, 'Retorno legado', ?, NULL)
+    `).run(fixedNow - 20_000);
+
+    // Run migration + top-up via createGlobalMarketStore.
+    const store = createGlobalMarketStore(db, { now: () => fixedNow + 1000, seedStarter: true });
+
+    // Verify all 4 columns were added cleanly on all 3 tables + browse_slot index.
+    for (const table of ['market_listings', 'market_sales_history', 'market_mailbox']) {
+      const cols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+      for (const col of ['equip_slot', 'rarity_tier', 'required_level', 'meta_json']) {
+        assert.ok(cols.has(col), `migration missing column ${table}.${col}`);
+      }
+    }
+    const indexes = new Set(
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((r) => r.name),
+    );
+    assert.ok(indexes.has('idx_market_listings_browse_slot'));
+
+    // Original 14 + 12 equipment seeds + 1 legacy player row = 27 listings; 4 + 2 + 1 = 7 sales.
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_listings').get().cnt, 27);
+    assert.equal(db.prepare("SELECT COUNT(*) AS cnt FROM market_listings WHERE id LIKE 'mkt_seed_%'").get().cnt, 26);
+    assert.equal(db.prepare("SELECT COUNT(*) AS cnt FROM market_listings WHERE id LIKE 'mkt_seed_%' AND category = 'equipment'").get().cnt, 12);
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_sales_history').get().cnt, 7);
+    assert.equal(db.prepare("SELECT COUNT(*) AS cnt FROM market_sales_history WHERE id LIKE 'mks_seed_%'").get().cnt, 6);
+
+    // Original row data preserved untouched with safe defaults.
+    const orig01 = db.prepare("SELECT * FROM market_listings WHERE id = 'mkt_seed_01'").get();
+    assert.equal(orig01.item_id, 'pot_heal');
+    assert.equal(orig01.quantity, 25);
+    assert.equal(orig01.equip_slot, '');
+    assert.equal(orig01.rarity_tier, 0);
+    assert.equal(orig01.required_level, 0);
+    assert.equal(orig01.meta_json, '{}');
+
+    // Legacy player rows backfilled cleanly across all 3 tables.
+    const legacyListing = db.prepare("SELECT * FROM market_listings WHERE id = 'mkt_legacy_p1'").get();
+    assert.equal(legacyListing.equip_slot, 'Weapon');
+    assert.equal(legacyListing.rarity_tier, 2);
+    assert.equal(legacyListing.required_level, 15);
+    assert.equal(legacyListing.meta_json, '{}');
+
+    const legacySale = db.prepare("SELECT * FROM market_sales_history WHERE id = 'mks_legacy_p1'").get();
+    assert.equal(legacySale.equip_slot, 'Armor');
+    assert.equal(legacySale.rarity_tier, 2);
+    assert.equal(legacySale.required_level, 15);
+    assert.equal(legacySale.meta_json, '{}');
+
+    const legacyMail = db.prepare("SELECT * FROM market_mailbox WHERE id = 'mkm_legacy_p1'").get();
+    assert.equal(legacyMail.equip_slot, 'Ring');
+    assert.equal(legacyMail.rarity_tier, 2);
+    assert.equal(legacyMail.required_level, 15);
+    assert.equal(legacyMail.meta_json, '{}');
+
+    // Mark all equipment starter rows as sold, then re-run store init and seed helper to prove idempotency.
+    db.prepare("UPDATE market_listings SET status = 'sold', remaining_qty = 0 WHERE id LIKE 'mkt_seed_%' AND category = 'equipment'").run();
+    assert.equal(seedStarterMarketListingsIfEmpty(db, fixedNow + 5000), 0);
+    createGlobalMarketStore(db, { now: () => fixedNow + 9000, seedStarter: true });
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_listings').get().cnt, 27);
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM market_sales_history').get().cnt, 7);
+
+    // Public listListings sees the 14 original NPC listings + 1 legacy player weapon.
+    const active = store.listListings({ category: 'all' });
+    assert.equal(active.status, 200);
+    assert.equal(active.body.total, 15);
+    const activeWeapons = store.listListings({ category: 'equipment', slot: 'weapons' });
+    assert.equal(activeWeapons.status, 200);
+    assert.equal(activeWeapons.body.total, 1);
+    assert.equal(activeWeapons.body.listings[0].id, 'mkt_legacy_p1');
+  } finally {
+    db.close();
+  }
+});
+
+test('equipment metadata propagates through createListing, buyListing, cancelListing, expiry, and claimMailboxItem with metaJson sanitization', async () => {
+  let clock = 1_750_000_000_000;
+  const srv = await startTestServer({ now: () => clock, seedStarter: false, limiter: UNLIMITED_LIMITER });
+  try {
+    const seller = await registerPlayer(srv.baseUrl, 'ForjadorMeta', 'meta_s@planetdiscover.test');
+    const buyer = await registerPlayer(srv.baseUrl, 'CompradorMeta', 'meta_b@planetdiscover.test');
+
+    const richMetaObj = { enchant: 5, gems: ['gem_rubi_t1'], note: 'forja-especial' };
+    const richMetaJson = JSON.stringify(richMetaObj);
+
+    // 1) createListing -> buyListing (overflow mailbox) -> claimMailboxItem preserves all metadata fields.
+    const created = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'w1m_t2_sabre_foton',
+      itemName: 'Sabre de Fótons Safira',
+      category: 'equipment',
+      quality: 2,
+      quantity: 2,
+      unitPriceSob: 750,
+      equipSlot: 'weapon', // lowercase should canonicalize to 'Weapon'
+      rarityTier: 2,
+      requiredLevel: 15,
+      metaJson: `  ${richMetaJson}  `,
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.listing.equipSlot, 'Weapon');
+    assert.equal(created.body.listing.rarityTier, 2);
+    assert.equal(created.body.listing.requiredLevel, 15);
+    assert.equal(created.body.listing.metaJson, richMetaJson);
+
+    const listingId = created.body.listing.id;
+
+    // Partial buy to buyer mailbox.
+    clock += 1000;
+    const bought = await reqJson(srv.baseUrl, 'POST', `/api/market/listings/${listingId}/buy`, buyer.token, {
+      quantity: 1,
+      deliverToMailboxOnly: true,
+    });
+    assert.equal(bought.status, 200);
+    assert.equal(bought.body.sale.equipSlot, 'Weapon');
+    assert.equal(bought.body.sale.rarityTier, 2);
+    assert.equal(bought.body.sale.requiredLevel, 15);
+    assert.equal(bought.body.sale.metaJson, richMetaJson);
+    assert.equal(bought.body.listing.equipSlot, 'Weapon');
+    assert.equal(bought.body.listing.metaJson, richMetaJson);
+
+    // Buyer overflow mailbox row carries full metadata and claim returns it faithfully.
+    const buyerMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', buyer.token);
+    assert.equal(buyerMy.body.mailbox.length, 1);
+    const buyerMail = buyerMy.body.mailbox[0];
+    assert.equal(buyerMail.kind, 'purchase_overflow');
+    assert.equal(buyerMail.equipSlot, 'Weapon');
+    assert.equal(buyerMail.rarityTier, 2);
+    assert.equal(buyerMail.requiredLevel, 15);
+    assert.equal(buyerMail.metaJson, richMetaJson);
+
+    const claimedBuyer = await reqJson(srv.baseUrl, 'POST', `/api/market/mailbox/${buyerMail.id}/claim`, buyer.token);
+    assert.equal(claimedBuyer.status, 200);
+    assert.equal(claimedBuyer.body.claim.equipSlot, 'Weapon');
+    assert.equal(claimedBuyer.body.claim.rarityTier, 2);
+    assert.equal(claimedBuyer.body.claim.requiredLevel, 15);
+    assert.equal(claimedBuyer.body.claim.metaJson, richMetaJson);
+
+    // Item stats recentSales also preserves metadata.
+    const stats = await reqJson(srv.baseUrl, 'GET', '/api/market/item-stats/w1m_t2_sabre_foton');
+    assert.equal(stats.status, 200);
+    assert.equal(stats.body.recentSales.length, 1);
+    assert.equal(stats.body.recentSales[0].equipSlot, 'Weapon');
+    assert.equal(stats.body.recentSales[0].rarityTier, 2);
+    assert.equal(stats.body.recentSales[0].requiredLevel, 15);
+    assert.equal(stats.body.recentSales[0].metaJson, richMetaJson);
+
+    // 2) cancelListing propagates metadata to item_return mailbox row and claimMailboxItem returns it.
+    clock += 1000;
+    const cancelled = await reqJson(srv.baseUrl, 'POST', `/api/market/listings/${listingId}/cancel`, seller.token);
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.body.mail.kind, 'item_return');
+    assert.equal(cancelled.body.mail.equipSlot, 'Weapon');
+    assert.equal(cancelled.body.mail.rarityTier, 2);
+    assert.equal(cancelled.body.mail.requiredLevel, 15);
+    assert.equal(cancelled.body.mail.metaJson, richMetaJson);
+
+    const claimedReturn = await reqJson(srv.baseUrl, 'POST', `/api/market/mailbox/${cancelled.body.mail.id}/claim`, seller.token);
+    assert.equal(claimedReturn.status, 200);
+    assert.equal(claimedReturn.body.claim.equipSlot, 'Weapon');
+    assert.equal(claimedReturn.body.claim.rarityTier, 2);
+    assert.equal(claimedReturn.body.claim.requiredLevel, 15);
+    assert.equal(claimedReturn.body.claim.metaJson, richMetaJson);
+
+    // Seller proceeds mailbox row also retained full metadata.
+    const sellerMy = await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token);
+    const proceeds = sellerMy.body.mailbox.find((m) => m.kind === 'proceeds' && m.listingId === listingId);
+    assert.ok(proceeds);
+    assert.equal(proceeds.equipSlot, 'Weapon');
+    assert.equal(proceeds.rarityTier, 2);
+    assert.equal(proceeds.requiredLevel, 15);
+    assert.equal(proceeds.metaJson, richMetaJson);
+
+    // 3) Lazy expiration propagates metadata into item_return mailbox row.
+    const expCreated = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+      itemId: 'esc_t2_escudo_safira',
+      itemName: 'Escudo Hexagonal Safira',
+      category: 'equipment',
+      quality: 1,
+      quantity: 1,
+      unitPriceSob: 600,
+      equipSlot: 'Shield',
+      rarityTier: 2,
+      requiredLevel: 15,
+      metaJson: { enchant: 3 }, // object payload accepted and serialized
+    });
+    assert.equal(expCreated.status, 201);
+    assert.equal(expCreated.body.listing.metaJson, '{"enchant":3}');
+    clock = expCreated.body.listing.expiresAt;
+    const afterExp = await reqJson(srv.baseUrl, 'GET', '/api/market/my', seller.token);
+    const expMail = afterExp.body.mailbox.find((m) => m.listingId === expCreated.body.listing.id && m.kind === 'item_return');
+    assert.ok(expMail);
+    assert.equal(expMail.equipSlot, 'Shield');
+    assert.equal(expMail.rarityTier, 2);
+    assert.equal(expMail.requiredLevel, 15);
+    assert.equal(expMail.metaJson, '{"enchant":3}');
+
+    // 4) Malformed, non-object, and oversized metaJson sanitize safely to '{}' and 'None' equipSlot maps to ''.
+    const oversized = JSON.stringify({ pad: 'x'.repeat(2100) });
+    const badMetaCases = [
+      ['malformed', '{not-json'],
+      ['array', '[1,2,3]'],
+      ['string_primitive', '"hello"'],
+      ['number_primitive', '42'],
+      ['oversized', oversized],
+    ];
+    for (let i = 0; i < badMetaCases.length; i++) {
+      const [label, metaJson] = badMetaCases[i];
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/market/listings', seller.token, {
+        itemId: `eq_sanitize_${i}`,
+        itemName: `Sanitize ${label}`,
+        category: 'equipment',
+        quantity: 1,
+        unitPriceSob: 100,
+        equipSlot: i === 0 ? 'None' : 'Armor',
+        rarityTier: 1,
+        requiredLevel: 10,
+        metaJson,
+      });
+      assert.equal(r.status, 201, `expected 201 for metaJson case=${label}`);
+      assert.equal(r.body.listing.metaJson, '{}', `expected '{}' sanitization for case=${label}`);
+      if (i === 0) {
+        assert.equal(r.body.listing.equipSlot, '');
+      }
+    }
   } finally {
     await srv.close();
   }
