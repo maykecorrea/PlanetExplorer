@@ -1,47 +1,67 @@
 # Conquista Planetária — Guia Completo de Assets 3D/2D & Prompts de Produção
 
-> **Modo Oficial:** **Conquista Planetária** (StarCraft + LoL + Warcraft) → Vitória libera automaticamente o **Modo Base** do planeta!
-> **Arquivos de Catálogo Plug-and-Play:** [`SquadConquestCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadConquestCatalog.cs) · [`SquadMapCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadMapCatalog.cs) · [`SquadVisualKit.cs`](../Game/Assets/Scripts/Presentation/SquadBattle/SquadVisualKit.cs)
+> **Modo Oficial:** **Conquista Planetária** (StarCraft + LoL + Warcraft) -> Vitória libera automaticamente o **Modo Base** do planeta!
+> **Arquivos de Catálogo Plug-and-Play:** [`SquadConquestCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadConquestCatalog.cs) · [`SquadMapCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadMapCatalog.cs) · [`SquadPlanetTheaterCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadPlanetTheaterCatalog.cs) · [`SquadExpandedRosterCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadExpandedRosterCatalog.cs) · [`SquadVisualKit.cs`](../Game/Assets/Scripts/Presentation/SquadBattle/SquadVisualKit.cs) · [`SquadBattleController.cs`](../Game/Assets/Scripts/Presentation/SquadBattle/SquadBattleController.cs) · [`BaseBuildingCatalog.cs`](../Game/Assets/Scripts/Core/Base/BaseBuildingCatalog.cs) · [`ArchonBaseRuntimeController.cs`](../Game/Assets/Scripts/Presentation/ArchonBase/ArchonBaseRuntimeController.cs) · [`SecretPlanetSceneCatalog.cs`](../Game/Assets/Scripts/Core/Cosmos/SecretPlanetSceneCatalog.cs) · [`MotherShipQuantumAndCommsModal.cs`](../Game/Assets/Scripts/Presentation/UI/MotherShipQuantumAndCommsModal.cs)
 
 ---
 
-## Como usar os prompts deste guia (Pipeline 2D → 3D)
+## Resumo Atualizado — Estado Real Waves 0–4
 
-1. **Estruturas da Base Arconde (Seção 2):** gere **1 imagem isométrica 3/4 isolada em fundo neutro escuro** com o prompt abaixo e importe no seu gerador 3D (Meshy, Tripo3D, Rodin, Hunyuan3D ou Blender). Salve o `.fbx` no caminho exato indicado (`Game/Assets/Resources/Models/ArchonBase/<arquivo>.fbx`) — **o jogo já detecta e troca o visual automaticamente sem alterar 1 linha de código!**
+| Frente | Estado Real (Waves 0–4) | Detalhes / Caminhos Verificados |
+|---|---|---|
+| **Wave 0 (Segurança & Servidor)** | Concluído | Paridade `Server/planet_conquest.mjs` (`10` extras não-secretos + `6` planetas secretos; `cosmos_planet_18` promovido para `isSecret: true`, `supportsRts: true`, `requiredMinLevel: 48`). |
+| **Wave 1 (Core RTS, Catálogos & Localização)** | Concluído | `26` teatros planetários, `6` layouts (`FendaDeAurora`, `ArquipelagoAbissal`, `CaldeiraVulcanica`, `LabirintoPrismas`, `CanyonDunas`, `CidadelaEclipse`), catálogo expandido e localização em `7` idiomas (`EN, BR, PT, CH, FR, AL, AR`). |
+| **Wave 2 (Apresentação RTS, HUD & Landmarks)** | Concluído | `Phase11_SharedArenas/{cq_cosmic_dragon_altar, cq_lane_checkpoint_arch, cq_triple_resource_node}.fbx` plugados em `SquadBattleController.SpawnSharedArenaLandmarks`; troca automática de tier `_t3`/`_t5` em `SquadVisualKit.TryResolveBuildingTierModelPath`; leitura PBR `Ground_<Layout>.png` + `_normal.png`. |
+| **Wave 3 (Modais, Hubs, ArchonBase & Secretos)** | Concluído | `Scene_ArchonBase`, `Scene_PlanetaryConquest`, **6 cenas secretas dedicadas** (incluindo `Scene_Secret_TalassaGelada.unity` / `cosmos_planet_18`) e aba **Comunicações (`COMMS`)** em `MotherShipQuantumAndCommsModal.cs`. |
+| **Wave 4 (Assets, Metas, Texturas PBR & Guards)** | Concluído | **153 PNGs base** em `Textures/UI/PlanetaryConquest/` (**todos os 42 `.png.meta` `textureType: 0` convertidos para Sprite `textureType: 8` — 157/157 em `textureType: 8`**) + **4 novas miniaturas dedicadas de defesa ANU** (`157 PNGs` no total), **12 novas texturas PBR seamless de terreno** (`Textures/SquadBattle/Ground_*` + `_normal.png`), limpeza de fallbacks binários PT/EN para 7 idiomas e guards (`NoBrokenUnicodeIconsInUiTests.cs` e `ProceduralScenesVisualGuardTests.cs`). |
+
+---
+
+## Como usar os prompts deste guia (Pipeline 2D -> 3D)
+
+1. **Estruturas da Base Arconde (Seção 2):** gere **1 imagem isométrica 3/4 isolada em fundo neutro escuro** com o prompt abaixo e importe no seu gerador 3D (Meshy, Tripo3D, Rodin, Hunyuan3D ou Blender). Salve o `.fbx` no caminho exato indicado (`Game/Assets/Resources/Models/ArchonBase/<arquivo>.fbx`) — **o jogo já detecta e troca o visual automaticamente sem alterar 1 linha de código!** Para evoluções Nv.3–4 e Nv.5, basta salvar `<nome_base>_t3.fbx` e `<nome_base>_t5.fbx` ao lado do modelo base.
 2. **Generais Arconde & Monstros (Seções 3 e 5):**
    - **Prompt 2D (Retrato/Card):** gera a arte principal 2D de alta definição (1:1).
    - **Prompt Turnaround 3D (Frente / Lateral / Traseira):** gera a folha ortográfica 3-vistas em **A-pose neutra sobre fundo cinza liso** (`front view, side view, back view`), ideal para geração Multi-View 3D (Tripo/Meshy/Rodin) com anatomia e silhueta limpas para rigging automático!
 
 ---
 
-## Seção 1 — Base ANU (Assets 3D Reais já Reutilizados de Terra Nova e Áurea-Nexo)
+## Seção 1 — Base ANU (24 Assets 3D Dedicados em `Models/SquadBattle/` + Fallbacks Reais)
 
-A Base ANU (quadrante Sudoeste) **não precisa de novos 3D**: ela já monta todas as suas estruturas com os modelos reais de `Models/Stage01Props/` (Terra Nova) e `Models/AureaNexo/` (Cidade Principal), além dos **3 coletores reais de Warcraft**.
+A Base ANU (quadrante Sudoeste) hoje conta com **24 FBXs dedicados já presentes no repositório**: **12 estruturas** em `Game/Assets/Resources/Models/SquadBattle/Base/`, **9 props modulares** em `Base/Props/` (`anu_barricade`, `anu_bridge`, `anu_crystal_brazier`, `anu_floor_tile`, `anu_gatehouse`, `anu_guardian_statue`, `anu_wall_corner_tower`, `anu_wall_straight`, `anu_war_banner`) e **3 coletores** em `Units/` (`exp_coletor`, `exp_coletor_drone`, `exp_coletor_golem`), mantendo fallbacks reais de `Models/Stage01Props/` (Terra Nova) e `Models/AureaNexo/` (Cidade Principal).
 
-| Módulo na Conquista Planetária | ID no Código | Modelo 3D Principal (Real no Repo) | Fallback 3D Real | Níveis |
+| Módulo na Conquista Planetária | ID no Código | Modelo 3D Dedicado (`Models/SquadBattle/`) | Fallback 3D Real (`AureaNexo` / `Stage01Props`) | Níveis / Miniatura |
 |---|---|---|---|---|
-| **Cidadela Soberana ANU** | `exp_bastiao` | `Models/AureaNexo/Macro/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire.fbx` | `Models/Stage01Props/base_sovereign_citadel.fbx` | Nv.1→5 |
-| **Quartel das 22 Classes ANU** | `exp_quartel` | `Models/AureaNexo/Buildings/building_conclave_citadel_north.fbx` | `Models/Stage01Props/prop_cyberpunk_platform.fbx` | Nv.1→5 |
-| **Santuário dos Monstros ANU** | `exp_covil_monstros` | `Models/Stage01Props/base_cosmic_bonsai.fbx` | `Models/AureaNexo/Buildings/building_cosmic_apothecary_house1.fbx` | Nv.1→5 |
-| **Hangar Estelar ANU** | `exp_hangar_naves` | `Models/Stage01Props/base_hangar_crown.fbx` | `Models/AureaNexo/Macro/building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof.fbx` | Nv.1→5 |
-| **Torre de Defesa Solar ANU** | `exp_torre` | `Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk.fbx` | `Models/Stage01Props/base_warp_crucible.fbx` | Nv.1→5 |
-| **Refinaria de Singularidade ANU** | `exp_mina_base` | `Models/Stage01Props/base_singularity_mine.fbx` | `Models/Stage01Props/base_singularity_pad.fbx` | Nv.1→5 |
-| **Forja Hidro-Éter ANU** | `exp_forja` | `Models/AureaNexo/Buildings/building_hydro_aether_forge.fbx` | `Models/Stage01Props/base_warp_crucible.fbx` | Pesquisas |
-| **Liceu Astral ANU** | `exp_santuario` | `Models/AureaNexo/Macro/building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome.fbx` | `Models/AureaNexo/Buildings/building_astral_lyceum_rotunda_dome.fbx` | Conjuradores |
-| **Obelisco de Éter ANU** | `exp_silo` | `Models/AureaNexo/Macro/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire.fbx` | `Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk.fbx` | +8 Suprimento |
-| **Coletor Aranha (Warcraft)** | `exp_coletor` | `Models/Props/collector_concept_01_spider_rover.fbx` | — | Nv.1 |
-| **Drone Coletor Orbital** | `exp_coletor_drone` | `Models/Props/collector_concept_02_hover_drone.fbx` | — | Nv.2 (Voador) |
-| **Golem Coletor de Koor** | `exp_coletor_golem` | `Models/Props/collector_concept_03_indigenous_golem.fbx` | — | Nv.3 (+50% carga) |
+| **Cidadela Soberana ANU** | `exp_bastiao` | `Models/SquadBattle/Base/anu_citadel.fbx` | `Models/AureaNexo/Macro/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire.fbx` | Nv.1->5 · `icon_mod_anu_citadel` |
+| **Quartel das 22 Classes ANU** | `exp_quartel` | `Models/SquadBattle/Base/anu_barracks.fbx` | `Models/AureaNexo/Buildings/building_conclave_citadel_north.fbx` | Nv.1->5 · `icon_mod_barracks_classes` |
+| **Santuário dos Monstros ANU** | `exp_covil_monstros` | `Models/SquadBattle/Base/anu_monster_sanctuary.fbx` | `Models/Stage01Props/base_cosmic_bonsai.fbx` | Nv.1->5 · `icon_mod_monster_den` |
+| **Hangar Estelar ANU** | `exp_hangar_naves` | `Models/SquadBattle/Base/anu_ship_hangar.fbx` | `Models/Stage01Props/base_hangar_crown.fbx` | Nv.1->5 · `icon_mod_ship_hangar` |
+| **Torre de Defesa / Torreta ANU** | `exp_torre` / `anu_defense_turret` | `Models/SquadBattle/Base/anu_defense_turret.fbx` (`anu_spire_tower.fbx` também presente) | `Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk.fbx` | Nv.1->5 · `icon_mod_anu_defense_turret` / `icon_mod_anu_spire_tower` |
+| **Refinaria de Singularidade ANU** | `exp_mina_base` | `Models/SquadBattle/Base/anu_mine_refinery.fbx` | `Models/Stage01Props/base_singularity_mine.fbx` | Nv.1->5 · `icon_mod_harvester_mine` |
+| **Forja Hidro-Éter ANU** | `exp_forja` | `Models/SquadBattle/Base/anu_forge.fbx` | `Models/AureaNexo/Buildings/building_hydro_aether_forge.fbx` | Pesquisas · `icon_mod_anu_forge` |
+| **Liceu Astral / Santuário ANU** | `exp_santuario` | `Models/SquadBattle/Base/anu_astral_lyceum.fbx` (`anu_astral_shrine.fbx` também presente) | `Models/AureaNexo/Macro/building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome.fbx` | Conjuradores · `icon_mod_anu_astral_lyceum` / `icon_mod_anu_astral_shrine` |
+| **Obelisco de Éter ANU** | `exp_silo` | `Models/SquadBattle/Base/anu_supply_pylon.fbx` (`anu_relay_beacon.fbx` também presente) | `Models/AureaNexo/Macro/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire.fbx` | +8 Suprimento · `icon_mod_anu_supply_pylon` / `icon_mod_anu_relay_beacon` |
+| **Muralha / Portão / Ponte ANU** | `anu_wall_straight`, `anu_gatehouse`, `anu_bridge` | `Models/SquadBattle/Base/Props/anu_{wall_straight,gatehouse,bridge}.fbx` | — | Wave 4: `icon_mod_anu_{wall_straight,gatehouse,bridge}` |
+| **Coletor Aranha (Warcraft)** | `exp_coletor` | `Models/SquadBattle/Units/exp_coletor.fbx` | `Models/Props/collector_concept_01_spider_rover.fbx` | Nv.1 |
+| **Drone Coletor Orbital** | `exp_coletor_drone` | `Models/SquadBattle/Units/exp_coletor_drone.fbx` | `Models/Props/collector_concept_02_hover_drone.fbx` | Nv.2 (Voador) |
+| **Golem Coletor de Koor** | `exp_coletor_golem` | `Models/SquadBattle/Units/exp_coletor_golem.fbx` | `Models/Props/collector_concept_03_indigenous_golem.fbx` | Nv.3 (+50% carga) |
 
-**Tropas da Base ANU (100% usando modelos 3D & skills reais do jogo):**
+**Wave 4 — 4 novas miniaturas dedicadas de defesa ANU (`BaseBuildingCatalog.cs` -> 14/14 módulos com ícone único):**
+- `anu_defense_turret` -> `Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_defense_turret.png`
+- `anu_wall_straight` -> `Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_wall_straight.png`
+- `anu_gatehouse` -> `Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_gatehouse.png`
+- `anu_bridge` -> `Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_bridge.png`
+
+**Tropas da Base ANU (100% usando modelos 3D & skills reais do jogo; apenas 2 unidades táticas ainda usam fallback — ver Seção 2.C):**
 - **Ramo 1 — Terrenas:** Todas as **22 Classes Arcanas** (`Models/Characters/Classes/Class_00..21`) + **13 Heróis Únicos** (`Kael`, `Aelira`, 10 Lendários `Legendary_01..09`, `Arconte do Éter`).
 - **Ramo 2 — Monstros ANU (9 espécies):** Guaxinim-Sucateiro, Vespa-Drone, Anfíbio-Meca, Flamingo-Prisma, Guardião Micélio Alfa, Planta Carnívora de Vyr, Serpe-Cristal de Vyr, Hidra Mecânica de ANU, Titã Fraturado de ANU.
 - **Ramo 3 — Naves Estelares ANU (9 naves aéreas):** Falcon, Vyper Mk-I, Águia Solar ANU, Astrolábio Aegis, Titan Aegis, Lança-Trilho Hélios, Tempestade de Órion, Ziggurat de Núcleo, Arca Planetária ANU.
 
 ---
 
-## Seção 2 — Base Arconde: Lista Completa de 24 Assets 3D + Prompts de Imagem
+## Seção 2 — Base Arconde: 26 Assets 3D Presentes + Prompts de Produção & Evoluções
 
+> **Status Atual (Waves 0–4):** `Game/Assets/Resources/Models/ArchonBase/` já contém **26 FBXs reais**: **11 estruturas principais** na raiz (`archon_cathedral_citadel`, `archon_legion_crypt`, `archon_monster_abyss_pit`, `archon_starship_dock`, `archon_generals_altar`, `archon_crimson_spire_tower`, `archon_war_obelisk`, `archon_void_pylon`, `archon_dark_extractor`, `archon_citadel_portal`, `archon_dock_beacon`), **14 props** em `Props/` (`archon_barricade`, `archon_bridge`, `archon_crimson_brazier`, `archon_crimson_crystal_node`, `archon_dark_citadel_spire`, `archon_defense_turret`, `archon_floor_tile`, `archon_guardian_statue`, `archon_wall_straight`, `archon_wall_tower`, `archon_war_banner`, `prop_creep_camp_ring`, `prop_ruined_monolith`, `resource_organic_spore_node`) e **1 unidade** em `Units/void_drone.fbx`. Os prompts originais abaixo são preservados para regeração e produção das variantes pendentes (ver **Seção 2.C**).
 > **Linguagem visual unificada do Império Arconde:** Arquitetura **Gótica Cósmica Abissal** feita de obsidiana vulcânica facetada, metal negro escovado, costelas pontiagudas, vitrais corrompidos e veios incandescentes de **plasma carmesim e violeta-abismo** (contraste direto com o ouro-branco-ciano da Base ANU).
 > **Pasta de destino no Unity:** `Game/Assets/Resources/Models/ArchonBase/<arquivo>.fbx`
 
@@ -77,13 +97,46 @@ A Base ANU (quadrante Sudoeste) **não precisa de novos 3D**: ela já monta toda
 | 21 | **Veio de Cristal Corrompido** (Recurso) | `archon_corrupted_crystal_vein.fbx` | `3D game asset render, isometric 3/4 view, large cluster of jagged glowing magenta-crimson void crystals erupting from fractured black volcanic rock, glowing purple veins at the base, RTS harvestable resource node, isolated object, neutral dark studio background, AAA game art, no text` |
 | 22 | **Mina de Metal Escuro** (Recurso) | `archon_dark_metal_deposit.fbx` | `3D game asset render, isometric 3/4 view, exposed heavy dark-titanium and basalt ore vein with glowing orange-crimson slag seams and jagged metallic crystal outcrops, RTS metal resource deposit, isolated object, neutral dark studio background, AAA game art, no text` |
 | 23 | **Placa de Pavimento / Piso Arconde** | `archon_ground_slab_tile.fbx` | `3D game asset render, isometric 3/4 view, square modular gothic Archon base floor slab, chamfered dark obsidian stone tiles framed in black steel with subtle glowing crimson geometric circuit lines at edges, isolated flat floor tile, neutral dark studio background, AAA game art, no text` |
-| 24 | **Drone Coletor Arconde** (Operário dedicado) | `archon_harvester_drone.fbx` | `3D game asset render, isometric 3/4 view, hovering Archon Harvester Drone worker unit, sleek gothic black-obsidian insectoid chassis with three curved crimson laser mining claws underneath and a glowing violet-red thruster ring, compact RTS worker unit, isolated object, neutral dark studio background, AAA game art, no text` |
+| 24 | **Drone Coletor Arconde** (Operário dedicado — **PRESENTE em `Units/void_drone.fbx`**) | `archon_harvester_drone.fbx` *(nome real no repo: `Units/void_drone.fbx`)* | `3D game asset render, isometric 3/4 view, hovering Archon Harvester Drone worker unit, sleek gothic black-obsidian insectoid chassis with three curved crimson laser mining claws underneath and a glowing violet-red thruster ring, compact RTS worker unit, isolated object, neutral dark studio background, AAA game art, no text` |
+
+### C. Auditoria Exata de FBXs Primários Faltantes (24 Modelos) + Variantes de Evolução (`_t3` / `_t5`)
+
+Verificação direta em `Game/Assets/Resources/Models/` contra todos os `ModelPath` registrados em [`ArchonBaseRuntimeController.cs`](../Game/Assets/Scripts/Presentation/ArchonBase/ArchonBaseRuntimeController.cs), [`SquadConquestCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadConquestCatalog.cs) e [`SquadExpandedRosterCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadExpandedRosterCatalog.cs). **Todos os 24 possuem fallback 3D real ou fallback de estação válido no jogo** (zero invisíveis):
+
+| Grupo | Qtd. | Caminho Primário Faltante (`.fbx`) | Fallback 3D Real Ativo | Origem no Código |
+|---|---|---|---|---|
+| **Mesa de Guerra da Base Arconde** | 1 | `Models/ArchonBase/archon_war_table.fbx` | Fallback/estação em `ArchonBaseRuntimeController.cs` (ex.: `int_cartographer_war_table` / mesa procedural) | `ArchonBaseRuntimeController.cs:178` |
+| **Generais Arconde** | 6 | `Models/ArchonBase/Generals/gen_archon_vorath.fbx` | `Models/Monsters/monster_abyssal_paladin.fbx` | `SquadConquestCatalog.cs:1018` |
+| | | `Models/ArchonBase/Generals/gen_archon_nyxara.fbx` | `Models/Characters/Classes/Class_17_TecelaNeon.fbx` | `SquadConquestCatalog.cs:1030` |
+| | | `Models/ArchonBase/Generals/gen_archon_kralox.fbx` | `Models/Monsters/monster_iron_general.fbx` | `SquadConquestCatalog.cs:1042` |
+| | | `Models/ArchonBase/Generals/gen_archon_zephyra.fbx` | `Models/Monsters/monster_rift_reaper.fbx` | `SquadConquestCatalog.cs:1054` |
+| | | `Models/ArchonBase/Generals/gen_archon_morthael.fbx` | `Models/Monsters/monster_shadow_inquisitor.fbx` | `SquadConquestCatalog.cs:1066` |
+| | | `Models/ArchonBase/Generals/gen_archon_malakor_avatar.fbx` | `Models/Monsters/monster_eclipse_hollow_knight.fbx` | `SquadConquestCatalog.cs:1078` |
+| **Tropas & Naves Exclusivas Arconde** | 10 | `Models/ArchonBase/Units/arc_inf_acolyte.fbx` (Flagelador Carmesim) | `Models/KharDun/khardun_scout_weak.fbx` | `SquadExpandedRosterCatalog.cs:206` |
+| | | `Models/ArchonBase/Units/arc_inf_marksman.fbx` (Atirador de Fenda) | `Models/Characters/Classes/Class_16_AtiradorFotons.fbx` | `SquadExpandedRosterCatalog.cs:229` |
+| | | `Models/ArchonBase/Units/arc_inf_stalker.fbx` (Ceifador do Eclipse) | `Models/Characters/Classes/Class_12_Saqueador.fbx` | `SquadExpandedRosterCatalog.cs:252` |
+| | | `Models/ArchonBase/Units/arc_inf_warlock.fbx` (Cantor Entrópico) | `Models/Characters/Classes/Class_17_TecelaNeon.fbx` | `SquadExpandedRosterCatalog.cs:275` |
+| | | `Models/ArchonBase/Units/arc_inf_bombardier.fbx` (Morteiro de Obsidiana) | `Models/Characters/Classes/Class_07_LancadorOrbital.fbx` | `SquadExpandedRosterCatalog.cs:297` |
+| | | `Models/ArchonBase/Units/arc_inf_templar.fbx` (Vanguarda Astral Arconde) | `Models/Characters/Classes/Class_09_Psionico.fbx` | `SquadExpandedRosterCatalog.cs:320` |
+| | | `Models/ArchonBase/Units/archon_aa_orbital_flak.fbx` (Bateria Flak Abissal) | `Models/ArchonBase/Props/archon_defense_turret.fbx` | `SquadExpandedRosterCatalog.cs:1440` |
+| | | `Models/ArchonBase/Units/archon_cosmic_wraith_fighter.fbx` (Espectro Orbital) | `Models/Ships/Enemies/enemy_void_interceptor.fbx` | `SquadExpandedRosterCatalog.cs:1492` |
+| | | `Models/ArchonBase/Units/archon_cosmic_harpoon_corvette.fbx` (Corveta Arpão) | `Models/Ships/Enemies/enemy_archon_cruiser.fbx` | `SquadExpandedRosterCatalog.cs:1543` |
+| | | `Models/ArchonBase/Units/archon_air_siphon_frigate.fbx` (Fragata Sifão) | `Models/Ships/Enemies/enemy_space_heavy.fbx` | `SquadExpandedRosterCatalog.cs:1595` |
+| **Unidades Base Void** *(exceto `void_drone.fbx`, já presente)* | 5 | `Models/ArchonBase/Units/void_saqueador.fbx` | `Models/Characters/Classes/Class_12_Saqueador.fbx` | `SquadConquestCatalog.cs:1356` |
+| | | `Models/ArchonBase/Units/void_espectro.fbx` | `Models/Characters/Classes/Class_18_EspectroFase.fbx` | `SquadConquestCatalog.cs:1356` |
+| | | `Models/ArchonBase/Units/void_tecela.fbx` | `Models/Characters/Classes/Class_17_TecelaNeon.fbx` | `SquadConquestCatalog.cs:1356` |
+| | | `Models/ArchonBase/Units/void_arcanista.fbx` | `Models/Characters/Classes/Class_15_ArcanistaPlasma.fbx` | `SquadConquestCatalog.cs:1356` |
+| | | `Models/ArchonBase/Units/void_holografico.fbx` | `Models/Characters/Classes/Class_20_Holografico.fbx` | `SquadConquestCatalog.cs:1356` |
+| **Unidades Táticas ANU** | 2 | `Models/SquadBattle/Units/anu_det_probe.fbx` (Sonda Detectora ANU) | `Models/Props/collector_concept_02_hover_drone.fbx` | `SquadExpandedRosterCatalog.cs:509` |
+| | | `Models/SquadBattle/Units/anu_inf_stealth.fbx` (Espectro Infiltrador ANU) | `Models/Characters/Classes/Class_18_EspectroFase.fbx` | `SquadExpandedRosterCatalog.cs:573` |
+
+> **Variantes Opcionais de Evolução por Tier (`_t3` / `_t5`):** o runtime já suporta troca automática via [`SquadVisualKit.TryResolveBuildingTierModelPath`](../Game/Assets/Scripts/Presentation/SquadBattle/SquadVisualKit.cs) (`level >= 5` busca `<baseModelPath>_t5.fbx` e depois `_t3.fbx`; `level >= 3` busca `<baseModelPath>_t3.fbx`; sem eles, mantém o modelo base). Hoje há **0 arquivos `_t3.fbx` / `_t5.fbx` de construção** presentes em `Models/SquadBattle/Base/` e `Models/ArchonBase/` (os prompts #10 e #11 da Seção 2.B servem como ponto de partida para `archon_crimson_spire_tower_t3.fbx` e `_t5.fbx`, extensível a qualquer cidadela, quartel, hangar, santuário ou torre).
 
 ---
 
 ## Seção 3 — Os 6 Generais Especiais do Império Arconde (Heróis da Força Contrária)
 
-Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conquista Planetária (planetas Tier 1–2 têm 1 General comandante; planetas Tier 3–5 recebem 2 Generais em rotas diferentes!) e **já têm seus retratos 2D AAA criados** em `Game/Assets/Resources/Textures/UI/PlanetaryConquest/Generals/<id>.png` e 4 habilidades reais ligadas no código.
+Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conquista Planetária (planetas Tier 1–2 têm 1 General comandante; planetas Tier 3–5 recebem 2 Generais em rotas diferentes!) e **já têm seus retratos 2D AAA criados** em `Game/Assets/Resources/Textures/UI/PlanetaryConquest/Generals/<id>.png` (**todos os 6 convertidos de `textureType: 0` para Sprite `textureType: 8` na Wave 4**) e 4 habilidades reais ligadas no código. Enquanto os 6 `.fbx` dedicados não chegam, cada general renderiza seu fallback 3D real listado na **Seção 2.C**.
 
 > **Pasta 3D Plug-and-Play:** `Game/Assets/Resources/Models/ArchonBase/Generals/<id>.fbx`
 
@@ -227,13 +280,13 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
 | 68 | `mob_drone_ordem_crepuscular` | Drone da Ordem Crepuscular | Vael-Mora (Bosque) | **NÃO** | **NÃO** (Usa drone) | **Criar 2D + 3D** (Prompt 5.2 #19) |
 | 69 | `dream_nightmare` | Pesadelo Onírico | Cap.0 / Sonho | **NÃO** | **NÃO** (Procedural) | **Criar 2D + 3D** (Prompt 5.2 #20) |
 | 70 | `arconte_eter` | Arconte do Éter (Classe Secreta) | Classe Única | **NÃO** (Usa skill) | **NÃO** (Usa Núcleo Prim.) | **Criar 2D + 3D** (Prompt 5.2 #21) |
-| 71 | `enemy_space_fighter` | Caça Espacial Hostil | Órbita 3D | **NÃO** | Sim (`Ships/Enemies/`) | **Criar 2D** (Prompt 5.3 #1) |
-| 72 | `enemy_space_heavy` | Bombardeiro Pesado Hostil | Órbita 3D | **NÃO** | Sim (`Ships/Enemies/`) | **Criar 2D** (Prompt 5.3 #2) |
-| 73 | `enemy_space_sniper` | Sniper Orbital Hostil | Órbita 3D | **NÃO** | Sim (`Ships/Enemies/`) | **Criar 2D** (Prompt 5.3 #3) |
-| 74 | `enemy_void_interceptor` | Interceptador do Vazio | Órbita 3D | **NÃO** | Sim (`Ships/Enemies/`) | **Criar 2D** (Prompt 5.3 #4) |
-| 75 | `enemy_archon_cruiser` | Cruzador Arconde | Órbita 3D | **NÃO** | Sim (`Ships/Enemies/`) | **Criar 2D** (Prompt 5.3 #5) |
-| 76 | `enemy_leviathan_dreadnought` | Dreadnought Leviatã | Órbita 3D | **NÃO** | Sim (`Ships/Enemies/`) | **Criar 2D** (Prompt 5.3 #6) |
-| 77 | `void_drone` (RTS) | Drone Coletor Arconde | Base Arconde RTS | **NÃO** | **NÃO** (Usa hover_drone) | **Criar 3D** (Seção 2 #24) |
+| 71 | `enemy_space_fighter` | Caça Espacial Hostil | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #1 p/ regeração) |
+| 72 | `enemy_space_heavy` | Bombardeiro Pesado Hostil | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #2 p/ regeração) |
+| 73 | `enemy_space_sniper` | Sniper Orbital Hostil | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #3 p/ regeração) |
+| 74 | `enemy_void_interceptor` | Interceptador do Vazio | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #4 p/ regeração) |
+| 75 | `enemy_archon_cruiser` | Cruzador Arconde | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #5 p/ regeração) |
+| 76 | `enemy_leviathan_dreadnought` | Dreadnought Leviatã | Órbita 3D | Sim (`UI/Ships/Enemies/`) | Sim (`Ships/Enemies/`) | Pronto (Prompt 5.3 #6 p/ regeração) |
+| 77 | `void_drone` (RTS) | Drone Coletor Arconde | Base Arconde RTS | **NÃO** | Sim (`Models/ArchonBase/Units/void_drone.fbx`) | 3D concluído (opcional: ícone 2D) |
 
 ---
 
@@ -363,7 +416,7 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
 
 ---
 
-### 5.3 — Prompts 2D (Ícones/Cards) para as 6 Naves Inimigas Espaciais (já têm 3D `.fbx`, faltam ícones 2D em `UI/Ships/`)
+### 5.3 — Prompts 2D (Ícones/Cards) das 6 Naves Inimigas Espaciais *(6/6 já presentes em `Textures/UI/Ships/Enemies/` — prompts mantidos p/ regeração)*
 
 1. **`enemy_space_fighter.png`:** `AAA sci-fi game icon card, sleek sharp dark-obsidian and crimson Archon Space Fighter interceptor flying in 3/4 view against deep dark space, glowing red twin ion thrusters, sharp razor wings, crisp metallic highlights, square composition, no text`
 2. **`enemy_space_heavy.png`:** `AAA sci-fi game icon card, bulky armored dark-gunmetal Archon Heavy Assault Bomber spacecraft in 3/4 view, twin crimson torpedo pods, heavy angular obsidian hull plating, red engine glow, deep space backdrop, no text`
@@ -374,10 +427,75 @@ Os 6 Generais são invocados pelo **Altar dos Generais Arconde** durante a Conqu
 
 ---
 
-## Seção 6 — 18 Artes de UI AAA Já Geradas e Integradas no Projeto
+## Seção 6 — Inventário Consolidado de UI 2D, Texturas PBR e Landmarks Plugados (Waves 0–4)
 
-Salvas em `Game/Assets/Resources/Textures/UI/PlanetaryConquest/` e consumidas automaticamente pelos modais `PlanetaryConquestBriefingModalView`, `PlanetaryConquestBaseUpgradeModalView` e `SquadHud`:
+### 6.1 — `Game/Assets/Resources/Textures/UI/PlanetaryConquest/` (153 PNGs base + 4 novas miniaturas de defesa = 157 PNGs)
 
-- **Fundos & Molduras 9-Slice (5):** `bg_conquest_war_room.png`, `bg_conquest_hud_bar.png`, `frame_conquest_modal_anu.png`, `frame_conquest_modal_archon.png`, `frame_conquest_card_slot.png`
-- **Miniaturas dos 7 Módulos (`Modules/`):** `icon_mod_anu_citadel.png`, `icon_mod_archon_citadel.png`, `icon_mod_tower_upgrade.png`, `icon_mod_barracks_classes.png`, `icon_mod_monster_den.png`, `icon_mod_ship_hangar.png`, `icon_mod_harvester_mine.png`
-- **Retratos 2D dos 6 Generais Arconde (`Generals/`):** `gen_archon_vorath.png`, `gen_archon_nyxara.png`, `gen_archon_kralox.png`, `gen_archon_zephyra.png`, `gen_archon_morthael.png`, `gen_archon_malakor_avatar.png`
+Todos os **42 `.png.meta` que estavam como `textureType: 0` (Default)** foram convertidos na **Wave 4** para **Sprite (`textureType: 8`)** — verificação em disco: **157/157 `.png.meta` em `textureType: 8` (`0` em `textureType: 0`)**.
+
+| Subpasta | Qtd. PNGs | Conteúdo Principal |
+|---|---|---|
+| **(raiz)** | `7` | `bg_conquest_war_room.png`, `bg_conquest_hud_bar.png`, `bg_conquest_victory.png`, `bg_conquest_defeat.png`, `frame_conquest_modal_anu.png`, `frame_conquest_modal_archon.png`, `frame_conquest_card_slot.png` |
+| `Generals/` | `6` | Retratos 2D dos 6 Generais Arconde (`gen_archon_{vorath,nyxara,kralox,zephyra,morthael,malakor_avatar}.png`) |
+| `Icons/` | `66` | Ícones de comando, recursos, camadas (`ground`/`air`/`cosmic`), tags de unidade, autocast, manutenção (`upkeep`), status e UI RTS (`icon_pc_*.png`) |
+| `Modules/` | `25` *(21 base + 4 Wave 4)* | Módulos ANU (`icon_mod_anu_*.png`), Arconde (`icon_mod_archon_*.png`), clássicos (`icon_mod_{barracks_classes,harvester_mine,monster_den,ship_hangar,tower_upgrade}.png`) + **4 novas miniaturas dedicadas de defesa ANU da Wave 4** |
+| `Units/` | `53` | Cards/ícones de tropas táticas ANU, exclusivas Arconde, monstros, summons e creeps neutros |
+| **Total** | **157** *(153 base + 4 Wave 4)* | **157/157 `textureType: 8` (Sprite)** — consumidos por `PlanetaryConquestBriefingModalView`, `PlanetaryConquestBaseUpgradeModalView`, `SquadHud`, `BaseBuildingCatalog` e `MotherShipQuantumAndCommsModal` |
+
+**4 novas miniaturas dedicadas de defesa ANU (Wave 4 — `Modules/`):**
+- `icon_mod_anu_defense_turret.png` (`anu_defense_turret`)
+- `icon_mod_anu_wall_straight.png` (`anu_wall_straight`)
+- `icon_mod_anu_gatehouse.png` (`anu_gatehouse`)
+- `icon_mod_anu_bridge.png` (`anu_bridge`)
+
+### 6.2 — 12 Novas Texturas PBR Seamless de Terreno (`Game/Assets/Resources/Textures/SquadBattle/`)
+
+Criadas na **Wave 4** e carregadas automaticamente por [`SquadVisualKit.LoadAuthoredGroundTexture`](../Game/Assets/Scripts/Presentation/SquadBattle/SquadVisualKit.cs) e `SquadVisualKit.LoadAuthoredGroundNormalMap` (`GroundTexturesDir = "Textures/SquadBattle/"`):
+
+| Layout (`SquadTheaterLayoutKind`) | Albedo Seamless | Normal Map Tangent-Space | Tema Visual |
+|---|---|---|---|
+| `FendaDeAurora` | `Ground_FendaDeAurora.png` | `Ground_FendaDeAurora_normal.png` | Pedra esmeralda/musgo com poeira cristalina |
+| `ArquipelagoAbissal` | `Ground_ArquipelagoAbissal.png` | `Ground_ArquipelagoAbissal_normal.png` | Basalto oceânico escuro, ardósia úmida e veios minerais |
+| `CaldeiraVulcanica` | `Ground_CaldeiraVulcanica.png` | `Ground_CaldeiraVulcanica_normal.png` | Basalto obsidiano, cinzas e fissuras de brasa |
+| `LabirintoPrismas` | `Ground_LabirintoPrismas.png` | `Ground_LabirintoPrismas_normal.png` | Lajes violeta/quartzo com poeira prismática |
+| `CanyonDunas` | `Ground_CanyonDunas.png` | `Ground_CanyonDunas_normal.png` | Arenito terracota com ondulações de duna |
+| `CidadelaEclipse` | `Ground_CidadelaEclipse.png` | `Ground_CidadelaEclipse_normal.png` | Monólitos de ardósia antiga com rejunte dourado do vazio |
+
+### 6.3 — 3 Landmarks AAA Plugados (`Models/EnvironmentKit/Phase11_SharedArenas/`)
+
+Espelhados também em `Models/EnvironmentKit/17_Conquista_Planetaria/` e instanciados automaticamente por [`SquadBattleController.SpawnSharedArenaLandmarks`](../Game/Assets/Scripts/Presentation/SquadBattle/SquadBattleController.cs) (com fallback procedural caso ausentes):
+
+- **`cq_cosmic_dragon_altar.fbx`** — Altar do Dragão Cósmico posicionado no acampamento central do chefe (com luz pontual ciano).
+- **`cq_lane_checkpoint_arch.fbx`** — Arcos de checkpoint orientados pela tangente das 3 rotas (`Top`, `Mid` oeste/leste e `Bot`).
+- **`cq_triple_resource_node.fbx`** — Monumentos triplos de recursos (cristal/metal/orgânico) nas expansões disputadas NW/SE do modo Conquista Planetária.
+
+---
+
+## Seção 7 — As 6 Cenas Secretas Dedicadas (Waves 3–4)
+
+Verificadas diretamente em [`SecretPlanetSceneCatalog.cs`](../Game/Assets/Scripts/Core/Cosmos/SecretPlanetSceneCatalog.cs), [`SquadPlanetTheaterCatalog.cs`](../Game/Assets/Scripts/Core/SquadBattle/SquadPlanetTheaterCatalog.cs) e `Game/Assets/Scenes/Scene_Secret_*.unity`:
+
+| Planet ID | Nome | Cena Unity (`.unity`) | Bioma | Hazard RTS | Nv. Mín. | RTS / Colonizável? |
+|---|---|---|---|---|---|---|
+| `planet_secret_aether` | **Santuário do Éter** | `Scene_Secret_SantuarioEter.unity` | `Crystalline` | — | `1` | **Não** (`SupportsPlanetaryConquestRts = false`) |
+| `cosmos_planet_14` | **Orbe de Obsidiana** | `Scene_Secret_OrbeObsidiana.unity` | `Volcanic` | `MagmaPulse` | `45` | Sim (`true`) |
+| `cosmos_planet_18` | **Tálassa Gelada** | `Scene_Secret_TalassaGelada.unity` | `Glacial` *(ver nota abaixo)* | `CryoStorm` | `48` | Sim (`true`) — usa 4 FBXs `Models/EnvironmentKit/Phase8/ice_{aurora_obelisk_beacon,crystal_spire_cluster,frozen_temple_ruin,glacier_arch_cavern}.fbx` |
+| `cosmos_planet_17` | **Nébula Draconis** | `Scene_Secret_NebulaDraconis.unity` | `Volcanic` | `MagmaPulse` | `68` | Sim (`true`) |
+| `cosmos_planet_19` | **Forja de Éter** | `Scene_Secret_ForjaEter.unity` | `Volcanic` | `MagmaPulse` | `72` | Sim (`true`) |
+| `cosmos_planet_25` | **Trono das Estrelas** | `Scene_Secret_TronoEstrelas.unity` | `Crystalline` | `AetherFissure` | `88` | Sim (`true`) |
+
+> **Nota de paridade (`cosmos_planet_18`):** `SecretPlanetSceneCatalog.cs` e `StarGalaxySystem.cs` já usam `PlanetBiome.Glacial`, `RequiredMinLevel = 48` e `SupportsPlanetaryConquestRts = true` (e o servidor `Server/planet_conquest.mjs` já marca `isSecret: true, supportsRts: true, requiredMinLevel: 48`). Em `SquadPlanetTheaterCatalog.cs:817` e `Server/planet_conquest.mjs:321`, o campo de bioma ainda mantém `Oceanic` por paridade de testes legados, embora o hazard já seja `CryoStorm` e a paleta já seja glacial.
+
+---
+
+## Seção 8 — Aba de Comunicações (`COMMS`) em `MotherShipQuantumAndCommsModal.cs`
+
+A aba `4` (`ReactorTab_Comms`) de [`MotherShipQuantumAndCommsModal.cs`](../Game/Assets/Scripts/Presentation/UI/MotherShipQuantumAndCommsModal.cs) centraliza o comando galáctico e a entrada direta na Conquista Planetária, usando **100% ícones PNG reais** (zero emojis Unicode):
+
+- **Ícone da aba e atualização:** `Textures/UI/SpaceCombat/Icons/icon_space_radar_scan` + badge dinâmico (`UpdateCommsTabBadge`) priorizando cercos ativos.
+- **4 seções integradas:**
+  1. **Alertas Táticos** (`CommsAlertsSection` · `icon_space_warp_alert`)
+  2. **Cercos Ativos** (`CommsSiegesSection` · `icon_pc_warning`) — botão direto de defesa por planeta
+  3. **Conquistados & Fronteira** (`CommsPlanetsSection` · `icon_aurea_planet_hub` / `icon_faction_archon`) — status `rec == null || !rec.IsConquered` e lançamento direto do briefing RTS
+  4. **Contratos Galácticos** (`CommsContractsSection` · `icon_aurea_contracts`)
+- **Proteção de ciclo de vida & salvamento:** `OpenConquestBriefingFromComms` valida alvos vivos (`IsCommsTargetAlive` + `hadTheme`), encapsula callbacks em `try/catch`, salva a campanha (`session?.SaveActiveCampaignDirect()`) e restaura com segurança o estado interno da Nave-Mãe (`RestoreIsInsideMotherShip(true)`).

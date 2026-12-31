@@ -101,6 +101,202 @@ namespace PlanetDiscover.Core.SquadBattle
             }
         }
 
+        /// <summary>
+        /// Obtém a tradução de <paramref name="key"/> no idioma ativo, usando <paramref name="all7"/>
+        /// (ordem EN, BR, PT, CH, FR, AL, AR) como fallback completo de 7 idiomas quando a chave não estiver registrada.
+        /// Nunca retorna nulo ou string vazia.
+        /// </summary>
+        public static string T(string key, string[] all7)
+        {
+            return Get(LocalizationCatalog.ActiveLanguage, key, all7);
+        }
+
+        /// <summary>
+        /// Obtém a tradução de <paramref name="key"/> para <paramref name="lang"/>, usando <paramref name="all7"/>
+        /// (ordem EN, BR, PT, CH, FR, AL, AR) como fallback completo de 7 idiomas quando a chave não estiver registrada.
+        /// Nunca retorna nulo ou string vazia.
+        /// </summary>
+        public static string Get(GameLanguage lang, string key, string[] all7)
+        {
+            bool hasAll7 = all7 != null && all7.Length == LangCount;
+            string fallbackEn = hasAll7 ? all7[0] : null;
+            string fallbackPt = hasAll7
+                ? (lang == GameLanguage.PT && !string.IsNullOrEmpty(all7[2]) ? all7[2] : all7[1])
+                : null;
+
+            if (!string.IsNullOrEmpty(key) && Table.TryGetValue(key, out string[] row) && row != null && row.Length == LangCount)
+            {
+                int idx = ToIndex(lang);
+                if (!string.IsNullOrEmpty(row[idx]))
+                    return row[idx];
+
+                if (hasAll7 && !string.IsNullOrEmpty(all7[idx]))
+                    return all7[idx];
+
+                return Get(lang, key, fallbackPt, fallbackEn);
+            }
+
+            if (hasAll7)
+            {
+                string picked = PickForLanguage(lang, all7[0], all7[1], all7[2], all7[3], all7[4], all7[5], all7[6]);
+                if (!string.IsNullOrEmpty(picked) && picked != "?")
+                    return picked;
+            }
+
+            return Get(lang, key, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>
+        /// Seleciona o texto para <see cref="LocalizationCatalog.ActiveLanguage"/> entre os 7 idiomas oficiais
+        /// (EN, BR, PT, CH, FR, AL, AR), sem nunca retornar nulo ou string vazia.
+        /// </summary>
+        public static string PickForLanguage(
+            string en,
+            string br,
+            string pt,
+            string ch,
+            string fr,
+            string al,
+            string ar)
+        {
+            return PickForLanguage(LocalizationCatalog.ActiveLanguage, en, br, pt, ch, fr, al, ar);
+        }
+
+        /// <summary>
+        /// Seleciona o texto exato para <paramref name="lang"/> entre os 7 idiomas oficiais
+        /// (EN, BR, PT, CH, FR, AL, AR), com fallback seguro sem nunca retornar nulo ou string vazia.
+        /// </summary>
+        public static string PickForLanguage(
+            GameLanguage lang,
+            string en,
+            string br,
+            string pt,
+            string ch,
+            string fr,
+            string al,
+            string ar)
+        {
+            string direct;
+            switch (lang)
+            {
+                case GameLanguage.EN: direct = en; break;
+                case GameLanguage.BR: direct = br; break;
+                case GameLanguage.PT: direct = pt; break;
+                case GameLanguage.CH: direct = ch; break;
+                case GameLanguage.FR: direct = fr; break;
+                case GameLanguage.AL: direct = al; break;
+                case GameLanguage.AR: direct = ar; break;
+                default: direct = br; break;
+            }
+
+            if (!string.IsNullOrEmpty(direct))
+                return direct;
+
+            bool preferPt = lang == GameLanguage.BR || lang == GameLanguage.PT;
+            if (preferPt)
+                return PickFirstNonEmpty(br, pt, en, ch, fr, al, ar);
+
+            return PickFirstNonEmpty(en, br, pt, ch, fr, al, ar);
+        }
+
+        /// <summary>Localiza o nome de uma unidade pela chave dinâmica <c>unit.{unitId}</c> no idioma ativo.</summary>
+        public static string LocalizeUnitName(string unitId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(LocalizationCatalog.ActiveLanguage, "unit.", unitId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de uma unidade pela chave dinâmica <c>unit.{unitId}</c> para <paramref name="lang"/>.</summary>
+        public static string LocalizeUnitName(GameLanguage lang, string unitId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(lang, "unit.", unitId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de uma melhoria pela chave dinâmica <c>upg.{upgradeId}</c> no idioma ativo.</summary>
+        public static string LocalizeUpgradeName(string upgradeId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(LocalizationCatalog.ActiveLanguage, "upg.", upgradeId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de uma melhoria pela chave dinâmica <c>upg.{upgradeId}</c> para <paramref name="lang"/>.</summary>
+        public static string LocalizeUpgradeName(GameLanguage lang, string upgradeId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(lang, "upg.", upgradeId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de um general pela chave dinâmica <c>general.{generalId}</c> no idioma ativo.</summary>
+        public static string LocalizeGeneralName(string generalId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(LocalizationCatalog.ActiveLanguage, "general.", generalId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de um general pela chave dinâmica <c>general.{generalId}</c> para <paramref name="lang"/>.</summary>
+        public static string LocalizeGeneralName(GameLanguage lang, string generalId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(lang, "general.", generalId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de uma habilidade pela chave dinâmica <c>skill.{skillId}</c> no idioma ativo.</summary>
+        public static string LocalizeSkillName(string skillId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(LocalizationCatalog.ActiveLanguage, "skill.", skillId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de uma habilidade pela chave dinâmica <c>skill.{skillId}</c> para <paramref name="lang"/>.</summary>
+        public static string LocalizeSkillName(GameLanguage lang, string skillId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(lang, "skill.", skillId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de um módulo da base pela chave dinâmica <c>base_build.module.{moduleId}</c> no idioma ativo.</summary>
+        public static string LocalizeBaseModule(string moduleId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(LocalizationCatalog.ActiveLanguage, "base_build.module.", moduleId, fallbackPt, fallbackEn);
+        }
+
+        /// <summary>Localiza o nome de um módulo da base pela chave dinâmica <c>base_build.module.{moduleId}</c> para <paramref name="lang"/>.</summary>
+        public static string LocalizeBaseModule(GameLanguage lang, string moduleId, string fallbackPt = null, string fallbackEn = null)
+        {
+            return LocalizeByPrefix(lang, "base_build.module.", moduleId, fallbackPt, fallbackEn);
+        }
+
+        private static string LocalizeByPrefix(
+            GameLanguage lang,
+            string prefix,
+            string id,
+            string fallbackPt,
+            string fallbackEn)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+                return Get(lang, null, fallbackPt, fallbackEn);
+
+            string trimmed = id.Trim();
+            string exactKey = trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                ? trimmed
+                : prefix + trimmed;
+
+            if (Table.ContainsKey(exactKey))
+                return Get(lang, exactKey, fallbackPt, fallbackEn);
+
+            string lowerKey = exactKey.ToLowerInvariant();
+            if (!string.Equals(lowerKey, exactKey, StringComparison.Ordinal) && Table.ContainsKey(lowerKey))
+                return Get(lang, lowerKey, fallbackPt, fallbackEn);
+
+            return Get(lang, exactKey, fallbackPt, fallbackEn);
+        }
+
+        private static string PickFirstNonEmpty(params string[] candidates)
+        {
+            if (candidates != null)
+            {
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(candidates[i]))
+                        return candidates[i];
+                }
+            }
+            return "?";
+        }
+
         private static int ToIndex(GameLanguage lang)
         {
             switch (lang)
@@ -236,7 +432,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "hud.level_fmt",
                 "Lv.{0}", "Nv.{0}", "Nv.{0}", "等级 {0}", "Niv.{0}", "St.{0}", "مستوى {0}");
             Add(d, "hud.tier_fmt",
-                "Tier {0}", "Tier {0}", "Nível {0}", "阶位 {0}", "Palier {0}", "Rang {0}", "رتبة {0}");
+                "Tier {0}", "Nível {0}", "Nível {0}", "阶位 {0}", "Palier {0}", "Rang {0}", "رتبة {0}");
             Add(d, "hud.cost",
                 "Cost", "Custo", "Custo", "消耗", "Coût", "Kosten", "التكلفة");
             Add(d, "hud.free_cam",
@@ -520,7 +716,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "err.invalid_target",
                 "Invalid target.", "Alvo inválido.", "Alvo inválido.", "无效目标。", "Cible invalide.", "Ungültiges Ziel.", "هدف غير صالح.");
             Add(d, "err.insufficient_supply",
-                "Insufficient supply. Build more quarters.", "Suprimento insuficiente. Construa mais alojamentos.", "Suprimento insuficiente. Construa mais alojamentos.", "补给不足，请建造更多营房。", "Ravitaillement insuffisant. Construisez des quartiers.", "Zu wenig Versorgung. Bauen Sie mehr Quartiere.", "الإمداد غير كافٍ. ابنِ المزيد من الثكنات.");
+                "Insufficient supply. Build more Supply Pillars.", "Suprimento insuficiente. Construa mais Pilares de Suprimento.", "Suprimento insuficiente. Construa mais Pilares de Suprimento.", "补给不足，请建造更多补给柱。", "Ravitaillement insuffisant. Construisez plus de Piliers de Ravitaillement.", "Zu wenig Versorgung. Bauen Sie mehr Versorgungspfeiler.", "الإمداد غير كافٍ. ابنِ المزيد من أعمدة الإمداد.");
             Add(d, "err.cooldown_active",
                 "Ability on cooldown.", "Habilidade em recarga.", "Habilidade em recarga.", "技能冷却中。", "Compétence en recharge.", "Fähigkeit lädt ab.", "المهارة قيد التهدئة.");
             Add(d, "err.target_unreachable",

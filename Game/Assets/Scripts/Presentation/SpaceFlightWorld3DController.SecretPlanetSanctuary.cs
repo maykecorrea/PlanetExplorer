@@ -503,9 +503,15 @@ namespace PlanetDiscover.Presentation
                 if (!secretUnlocked)
                 {
                     int pieces = _session != null ? _session.CosmicMapMinigamePiecesCollected : 0;
-                    OnToastMessage?.Invoke(TLocal(
+                    GameLanguage lang = GameSettingsManager.CurrentLanguage;
+                    OnToastMessage?.Invoke(PickSanctuary7(lang,
                         $"Santuário do Éter selado! Reúna 5/5 pedaços do Mapa Cósmico em Baús do Tesouro (atual: {pieces}/5).",
-                        $"Aether Sanctuary sealed! Gather 5/5 Cosmic Map pieces from Treasure Chests (current: {pieces}/5)."));
+                        $"Santuário do Éter selado! Reúna 5/5 pedaços do Mapa Cósmico em Baús do Tesouro (atual: {pieces}/5).",
+                        $"Aether Sanctuary sealed! Gather 5/5 Cosmic Map pieces from Treasure Chests (current: {pieces}/5).",
+                        $"Sanctuaire de l'Éther scellé ! Réunissez 5/5 morceaux de la Carte Cosmique dans les Coffres au Trésor (actuel : {pieces}/5).",
+                        $"Ätherheiligtum versiegelt! Sammeln Sie 5/5 Teile der Kosmischen Karte aus Schatztruhen (aktuell: {pieces}/5).",
+                        $"以太圣殿已封印！请从宝箱中收集 5/5 宇宙星图碎片（当前：{pieces}/5）。",
+                        $"ملاذ الأثير مختوم! اجمع 5/5 من قطع الخريطة الكونية من صناديق الكنز (الحالي: {pieces}/5)."));
                     return false;
                 }
             }
@@ -603,12 +609,8 @@ namespace PlanetDiscover.Presentation
         private bool _sanctuaryRewardsGranted;
         private bool _sanctuaryBriefingOpen;
         private bool _sanctuaryConquestLaunched;
-        private const string GuardianTelegraphStatusPt = "O Guardião está carregando um Pulso de Éter! Use [Q] Égide ou [E] Ressonância!";
-        private const string GuardianTelegraphStatusEn = "Guardian charging an Aether Pulse! Use [Q] Aegis or [E] Resonance Burst!";
-        private const string GlacialTelegraphStatusPt = "O Guardião Glacial está carregando uma Tempestade Criogênica! Use [Q] Égide ou [E] Ressonância!";
-        private const string GlacialTelegraphStatusEn = "Glacial Guardian charging a Cryo Storm! Use [Q] Aegis or [E] Resonance Burst!";
-        private string _sanctuaryStatusLinePt = "";
-        private string _sanctuaryStatusLineEn = "";
+        private bool _sanctuaryStatusIsTelegraph;
+        private Func<GameLanguage, string> _sanctuaryStatusResolver;
 
         private string ResolveActiveSanctuaryPlanetId()
         {
@@ -627,8 +629,152 @@ namespace PlanetDiscover.Presentation
             return TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(ResolveActiveSanctuaryPlanetId()) && !IsActiveSanctuaryGlacial();
         }
 
+        private void SetSanctuaryStatus(Func<GameLanguage, string> resolver, bool isTelegraph = false)
+        {
+            _sanctuaryStatusResolver = resolver;
+            _sanctuaryStatusIsTelegraph = isTelegraph;
+        }
+
+        private void ClearSanctuaryStatus()
+        {
+            _sanctuaryStatusResolver = null;
+            _sanctuaryStatusIsTelegraph = false;
+        }
+
+        private string ResolveSanctuaryStatusText(GameLanguage lang)
+        {
+            return _sanctuaryStatusResolver != null ? (_sanctuaryStatusResolver(lang) ?? string.Empty) : string.Empty;
+        }
+
+        private static string ResolveSanctuaryPlanetSlug(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId))
+                return string.Empty;
+            switch (planetId.Trim().ToLowerInvariant())
+            {
+                case "planet_secret_aether": return "aether";
+                case "cosmos_planet_14": return "obsidian";
+                case "cosmos_planet_17": return "draconic";
+                case "cosmos_planet_18": return "glacial";
+                case "cosmos_planet_19": return "forge";
+                case "cosmos_planet_25": return "throne";
+                default: return string.Empty;
+            }
+        }
+
+        private static string ResolveSecretPlanetDisplayName(GameLanguage lang, string planetId, SecretPlanetSceneSpec spec)
+        {
+            if (IsTalassaGeladaPlanetId(planetId))
+            {
+                return PickSanctuary7(lang,
+                    "Tálassa Gelada",
+                    "Tálassa Gelada",
+                    "Frozen Thalassa",
+                    "Thalassa Gelée",
+                    "Gefrorenes Thalassa",
+                    "冰封塔拉萨",
+                    "ثالاسا المتجمدة");
+            }
+            string slug = ResolveSanctuaryPlanetSlug(planetId);
+            string fallbackPt = spec != null && !string.IsNullOrWhiteSpace(spec.DisplayNamePt)
+                ? spec.DisplayNamePt
+                : (spec != null && !string.IsNullOrWhiteSpace(spec.DisplayNameEn) ? spec.DisplayNameEn : planetId);
+            string fallbackEn = spec != null && !string.IsNullOrWhiteSpace(spec.DisplayNameEn)
+                ? spec.DisplayNameEn
+                : fallbackPt;
+            if (!string.IsNullOrEmpty(slug))
+                return ConquestLocalization.Get(lang, $"secret.planet.{slug}.name", fallbackPt, fallbackEn);
+            if (spec != null)
+                return LocalizationCatalog.T(fallbackPt, fallbackEn, lang);
+            return string.IsNullOrWhiteSpace(planetId)
+                ? ConquestLocalization.Get(lang, "secret.planet_generic", "Planeta Secreto", "Secret Planet")
+                : planetId;
+        }
+
+        private static string ResolveSecretPlanetAltarTitle(GameLanguage lang, string planetId, SecretPlanetSceneSpec spec, bool isGlacial)
+        {
+            if (isGlacial)
+            {
+                return PickSanctuary7(lang,
+                    "Obelisco da Aurora",
+                    "Obelisco da Aurora",
+                    "Aurora Obelisk",
+                    "Obélisque de l'Aurore",
+                    "Aurora-Obelisk",
+                    "极光方尖碑",
+                    "مسلة الشفق");
+            }
+            string slug = ResolveSanctuaryPlanetSlug(planetId);
+            string fallbackPt = spec != null && !string.IsNullOrWhiteSpace(spec.AltarTitlePt)
+                ? spec.AltarTitlePt
+                : "Altar Secreto";
+            string fallbackEn = spec != null && !string.IsNullOrWhiteSpace(spec.AltarTitleEn)
+                ? spec.AltarTitleEn
+                : "Secret Altar";
+            if (!string.IsNullOrEmpty(slug))
+                return ConquestLocalization.Get(lang, $"secret.planet.{slug}.altar_title", fallbackPt, fallbackEn);
+            return PickSanctuary7(lang,
+                fallbackPt,
+                fallbackPt,
+                fallbackEn,
+                "Autel secret",
+                "Geheimaltar",
+                "秘密祭坛",
+                "المذبح السري");
+        }
+
+        private static string ResolveAetherArchonClassName(GameLanguage lang)
+        {
+            return PickSanctuary7(lang,
+                SpecialCosmicMageClassSystem.ClassDisplayNamePt,
+                SpecialCosmicMageClassSystem.ClassDisplayNamePt,
+                SpecialCosmicMageClassSystem.ClassDisplayNameEn,
+                "Archonte de l'Éther",
+                "Äther-Archon",
+                "以太执政官",
+                "أركون الأثير");
+        }
+
+        private static string ResolveSanctuarySkillName(GameLanguage lang, string planetId, bool isGlacial)
+        {
+            if (isGlacial)
+            {
+                return PickSanctuary7(lang,
+                    "Tempestade Criogênica",
+                    "Tempestade Criogénica",
+                    "Cryo Storm",
+                    "Tempête cryogénique",
+                    "Kryosturm",
+                    "低温风暴",
+                    "عاصفة تجميد");
+            }
+            string slug = ResolveSanctuaryPlanetSlug(planetId);
+            if (!string.IsNullOrEmpty(slug))
+                return ConquestLocalization.Get(lang, $"secret.skill.{slug}", "Pulso de Éter", "Aether Pulse");
+            return ConquestLocalization.Get(lang, "secret.skill.default", "Pulso de Ressonância", "Resonance Pulse");
+        }
+
+        private static string FormatSanctuaryRelicRewardSuffix(
+            GameLanguage lang,
+            int rewardSob,
+            int rewardDust,
+            int rewardMetals,
+            int rewardMinerals,
+            int rewardOrganic)
+        {
+            return PickSanctuary7(lang,
+                $" Recompensa da Relíquia: +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos.",
+                $" Recompensa da Relíquia: +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos.",
+                $" Relic Reward: +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic.",
+                $" Récompense de la Relique : +{rewardSob:N0} SOB · +{rewardDust} Poussière · +{rewardMetals} Métaux · +{rewardMinerals} Minéraux · +{rewardOrganic} Organique.",
+                $" Reliktbelohnung: +{rewardSob:N0} SOB · +{rewardDust} Staub · +{rewardMetals} Metalle · +{rewardMinerals} Mineralien · +{rewardOrganic} Organisch.",
+                $" 遗物奖励：+{rewardSob:N0} SOB · +{rewardDust} 粉尘 · +{rewardMetals} 金属 · +{rewardMinerals} 矿物 · +{rewardOrganic} 有机质。",
+                $" مكافأة الأثر: +{rewardSob:N0} SOB · +{rewardDust} غبار · +{rewardMetals} معادن · +{rewardMinerals} خامات · +{rewardOrganic} مواد عضوية.");
+        }
+
         private string ResolveActiveGuardianName(GameLanguage lang, SecretPlanetSceneSpec spec)
         {
+            string planetId = ResolveActiveSanctuaryPlanetId();
             if (IsActiveSanctuaryGlacial())
             {
                 string ptName = spec != null && !string.IsNullOrWhiteSpace(spec.GuardianNamePt)
@@ -643,35 +789,33 @@ namespace PlanetDiscover.Presentation
                     "塔拉萨冰川哨兵",
                     "حارس تالاسا الجليدي");
             }
-            if (spec != null && !IsActiveSanctuaryAether()
+            string slug = ResolveSanctuaryPlanetSlug(planetId);
+            if (!IsActiveSanctuaryAether() && spec != null
                 && (!string.IsNullOrWhiteSpace(spec.GuardianNamePt) || !string.IsNullOrWhiteSpace(spec.GuardianNameEn)))
             {
                 string ptName = !string.IsNullOrWhiteSpace(spec.GuardianNamePt) ? spec.GuardianNamePt : spec.GuardianNameEn;
                 string enName = !string.IsNullOrWhiteSpace(spec.GuardianNameEn) ? spec.GuardianNameEn : spec.GuardianNamePt;
+                if (!string.IsNullOrEmpty(slug))
+                    return ConquestLocalization.Get(lang, $"secret.planet.{slug}.guardian", ptName, enName);
                 return LocalizationCatalog.T(ptName, enName, lang);
             }
-            return PickSanctuary7(lang,
+            return ConquestLocalization.Get(lang,
+                "secret.planet.aether.guardian",
                 "Sentinela Guardião do Éter",
-                "Sentinela Guardião do Éter",
-                "Aether Guardian Sentinel",
-                "Sentinelle Gardienne de l'Éther",
-                "Äther-Wächter-Sentinel",
-                "以太守护哨兵",
-                "حارس الأثير");
+                "Aether Guardian Sentinel");
         }
 
-        private void ResolveActiveSanctuaryTelegraphText(out string pt, out string en)
+        private string ResolveActiveSanctuaryTelegraphMessage(GameLanguage lang)
         {
-            if (IsActiveSanctuaryGlacial())
-            {
-                pt = GlacialTelegraphStatusPt;
-                en = GlacialTelegraphStatusEn;
-            }
-            else
-            {
-                pt = GuardianTelegraphStatusPt;
-                en = GuardianTelegraphStatusEn;
-            }
+            string planetId = ResolveActiveSanctuaryPlanetId();
+            bool isGlacial = IsActiveSanctuaryGlacial();
+            string skillName = ResolveSanctuarySkillName(lang, planetId, isGlacial);
+            return ConquestLocalization.FormatLang(
+                lang,
+                "secret.status_alert_fmt",
+                "Guardião carregando {0}! Use [Q] Égide ou [E] Pulso para interromper.",
+                "Guardian charging {0}! Press [Q] Aegis or [E] Burst to interrupt.",
+                skillName);
         }
 
         public void OpenSecretPlanetSanctuary()
@@ -743,32 +887,61 @@ namespace PlanetDiscover.Presentation
 
             if (isGlacial)
             {
-                _sanctuaryStatusLinePt = effectiveDefeated
-                    ? "Tálassa Gelada pacificada. O Obelisco da Aurora está pronto para sintonização [F] ou Conquista RTS."
-                    : "O Sentinela Glacial protege o Obelisco da Aurora! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide.";
-                _sanctuaryStatusLineEn = effectiveDefeated
-                    ? "Talassa Gelada pacified. The Aurora Obelisk is ready for attunement [F] or RTS Conquest."
-                    : "The Glacial Sentinel guards the Aurora Obelisk! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard.";
+                SetSanctuaryStatus(l => effectiveDefeated
+                    ? PickSanctuary7(l,
+                        "Tálassa Gelada pacificada. O Obelisco da Aurora está pronto para sintonização [F] ou Conquista RTS.",
+                        "Tálassa Gelada pacificada. O Obelisco da Aurora está pronto para sintonização [F] ou Conquista RTS.",
+                        "Talassa Gelada pacified. The Aurora Obelisk is ready for attunement [F] or RTS Conquest.",
+                        "Thalassa Gelée pacifiée. L'Obélisque de l'Aurore est prêt pour l'accord [F] ou la Conquête RTS.",
+                        "Gefrorenes Thalassa befriedet. Der Aurora-Obelisk ist bereit zur Einstimmung [F] oder RTS-Eroberung.",
+                        "冰封塔拉萨已平定。极光方尖碑已准备好共鸣 [F] 或进行 RTS 征服。",
+                        "تمت تهدئة ثالاسا المتجمدة. مسلة الشفق جاهزة للمواءمة [F] أو فتح RTS.")
+                    : PickSanctuary7(l,
+                        "O Sentinela Glacial protege o Obelisco da Aurora! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide.",
+                        "O Sentinela Glacial protege o Obelisco da Aurora! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide.",
+                        "The Glacial Sentinel guards the Aurora Obelisk! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard.",
+                        "La Sentinelle Glaciaire garde l'Obélisque de l'Aurore ! Utilisez [ESPACE] Frappe, [E] Onde de résonance et [Q] Égide.",
+                        "Der Eiswächter bewacht den Aurora-Obelisken! Nutzen Sie [LEER] Schlag, [E] Resonanzimpuls und [Q] Ägis.",
+                        "冰川哨兵镇守着极光方尖碑！使用 [空格] 斩击、[E] 共鸣脉冲与 [Q] 圣盾。",
+                        "يحرس الحارس الجليدي مسلة الشفق! استخدم [مسافة] ضربة و[E] نبضة الرنين و[Q] درع."));
             }
             else if (!isAether && spec != null)
             {
-                string gPt = !string.IsNullOrWhiteSpace(spec.GuardianNamePt) ? spec.GuardianNamePt : spec.DisplayNamePt;
-                string gEn = !string.IsNullOrWhiteSpace(spec.GuardianNameEn) ? spec.GuardianNameEn : spec.DisplayNameEn;
-                _sanctuaryStatusLinePt = effectiveDefeated
-                    ? $"{spec.DisplayNamePt} pacificado. O altar está pronto para sintonização [F]."
-                    : $"{gPt} protege o altar! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide.";
-                _sanctuaryStatusLineEn = effectiveDefeated
-                    ? $"{spec.DisplayNameEn} pacified. The altar is ready for attunement [F]."
-                    : $"{gEn} guards the altar! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard.";
+                string capturedId = resolvedId;
+                SecretPlanetSceneSpec capturedSpec = spec;
+                SetSanctuaryStatus(l => effectiveDefeated
+                    ? ConquestLocalization.FormatLang(
+                        l,
+                        "secret.status_pacified_fmt",
+                        "{0} pacificado. Sintonize o altar [F] para coletar a recompensa.",
+                        "{0} pacified. Attune the altar [F] to claim your reward.",
+                        ResolveSecretPlanetDisplayName(l, capturedId, capturedSpec))
+                    : ConquestLocalization.FormatLang(
+                        l,
+                        "secret.status_guarding_fmt",
+                        "{0} protege o santuário. Use [ESP] Golpe, [E] Pulso e [Q] Égide.",
+                        "{0} guards the sanctuary. Use [SPC] Strike, [E] Burst and [Q] Aegis.",
+                        ResolveActiveGuardianName(l, capturedSpec)));
             }
             else
             {
-                _sanctuaryStatusLinePt = effectiveDefeated
-                    ? "Santuário do Éter pacificado. O Altar do Arconte do Éter está pronto para sintonização [F]."
-                    : "O Guardião do Éter protege o Altar! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide para vencê-lo.";
-                _sanctuaryStatusLineEn = effectiveDefeated
-                    ? "Aether Sanctuary pacified. The Aether Archon Altar is ready for attunement [F]."
-                    : "The Aether Guardian protects the Altar! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard to prevail.";
+                SetSanctuaryStatus(l => effectiveDefeated
+                    ? PickSanctuary7(l,
+                        "Santuário do Éter pacificado. O Altar do Arconte do Éter está pronto para sintonização [F].",
+                        "Santuário do Éter pacificado. O Altar do Arconte do Éter está pronto para sintonização [F].",
+                        "Aether Sanctuary pacified. The Aether Archon Altar is ready for attunement [F].",
+                        "Sanctuaire de l'Éther pacifié. L'Autel de l'Archonte de l'Éther est prêt pour l'accord [F].",
+                        "Ätherheiligtum befriedet. Der Altar des Äther-Archons ist bereit zur Einstimmung [F].",
+                        "以太圣殿已平定。以太执政官祭坛已准备好共鸣 [F]。",
+                        "تمت تهدئة ملاذ الأثير. مذبح أركون الأثير جاهز للمواءمة [F].")
+                    : PickSanctuary7(l,
+                        "O Guardião do Éter protege o Altar! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide para vencê-lo.",
+                        "O Guardião do Éter protege o Altar! Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide para o vencer.",
+                        "The Aether Guardian protects the Altar! Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis Guard to prevail.",
+                        "Le Gardien de l'Éther protège l'Autel ! Utilisez [ESPACE] Frappe, [E] Onde de résonance et [Q] Égide pour vaincre.",
+                        "Der Ätherwächter schützt den Altar! Nutzen Sie [LEER] Schlag, [E] Resonanzimpuls und [Q] Ägis, um zu siegen.",
+                        "以太守卫镇守着祭坛！使用 [空格] 斩击、[E] 共鸣脉冲与 [Q] 圣盾来击败它。",
+                        "يحرس حارس الأثير المذبح! استخدم [مسافة] ضربة و[E] نبضة الرنين و[Q] درع للانتصار."));
             }
 
             if (_worldRoot != null)
@@ -791,11 +964,41 @@ namespace PlanetDiscover.Presentation
                 _flightCamera.fieldOfView = 58f;
             }
 
-            OnToastMessage?.Invoke(isGlacial
-                ? TLocal("Bem-vindo a Tálassa Gelada (Mundo Glacial Secreto)!", "Welcome to Talassa Gelada (Secret Glacial World)!")
-                : (!isAether && spec != null
-                    ? TLocal($"Bem-vindo a {spec.DisplayNamePt} (Planeta Secreto)!", $"Welcome to {spec.DisplayNameEn} (Secret Planet)!")
-                    : TLocal("Bem-vindo ao Santuário do Éter (Planeta Secreto)!", "Welcome to Aether Sanctuary (Secret Planet)!")));
+            GameLanguage welcomeLang = GameSettingsManager.CurrentLanguage;
+            if (isGlacial)
+            {
+                OnToastMessage?.Invoke(PickSanctuary7(welcomeLang,
+                    "Bem-vindo a Tálassa Gelada (Mundo Glacial Secreto)!",
+                    "Bem-vindo a Tálassa Gelada (Mundo Glacial Secreto)!",
+                    "Welcome to Talassa Gelada (Secret Glacial World)!",
+                    "Bienvenue sur Thalassa Gelée (Monde Glaciaire Secret) !",
+                    "Willkommen auf Gefrorenes Thalassa (Geheime Eiswelt)!",
+                    "欢迎来到冰封塔拉萨（秘密冰川世界）！",
+                    "مرحبًا بك في ثالاسا المتجمدة (العالم الجليدي السري)!"));
+            }
+            else if (!isAether && spec != null)
+            {
+                string planetName = ResolveSecretPlanetDisplayName(welcomeLang, resolvedId, spec);
+                OnToastMessage?.Invoke(PickSanctuary7(welcomeLang,
+                    $"Bem-vindo a {planetName} (Planeta Secreto)!",
+                    $"Bem-vindo a {planetName} (Planeta Secreto)!",
+                    $"Welcome to {planetName} (Secret Planet)!",
+                    $"Bienvenue sur {planetName} (Planète Secrète) !",
+                    $"Willkommen auf {planetName} (Geheimplanet)!",
+                    $"欢迎来到{planetName}（秘密星球）！",
+                    $"مرحبًا بك في {planetName} (كوكب سري)!"));
+            }
+            else
+            {
+                OnToastMessage?.Invoke(PickSanctuary7(welcomeLang,
+                    "Bem-vindo ao Santuário do Éter (Planeta Secreto)!",
+                    "Bem-vindo ao Santuário do Éter (Planeta Secreto)!",
+                    "Welcome to Aether Sanctuary (Secret Planet)!",
+                    "Bienvenue au Sanctuaire de l'Éther (Planète Secrète) !",
+                    "Willkommen im Ätherheiligtum (Geheimplanet)!",
+                    "欢迎来到以太圣殿（秘密星球）！",
+                    "مرحبًا بك في ملاذ الأثير (كوكب سري)!"));
+            }
         }
 
         public void ExitSecretPlanetSanctuary()
@@ -822,9 +1025,43 @@ namespace PlanetDiscover.Presentation
 
             SnapCameraBehindShip();
             RefreshConquestRings();
-            OnToastMessage?.Invoke(IsActiveSanctuaryGlacial()
-                ? TLocal("Retornou à órbita de Tálassa Gelada no Espaço 3D.", "Returned to Talassa Gelada orbit in 3D Space.")
-                : TLocal("Retornou à órbita do Santuário do Éter no Espaço 3D.", "Returned to Aether Sanctuary orbit in 3D Space."));
+            GameLanguage exitLang = GameSettingsManager.CurrentLanguage;
+            if (IsActiveSanctuaryGlacial())
+            {
+                OnToastMessage?.Invoke(PickSanctuary7(exitLang,
+                    "Retornou à órbita de Tálassa Gelada no Espaço 3D.",
+                    "Regressou à órbita de Tálassa Gelada no Espaço 3D.",
+                    "Returned to Talassa Gelada orbit in 3D Space.",
+                    "Retour en orbite de Thalassa Gelée dans l'Espace 3D.",
+                    "Zurück in der Umlaufbahn von Gefrorenes Thalassa im 3D-Raum.",
+                    "已返回 3D 太空中的冰封塔拉萨轨道。",
+                    "تمت العودة إلى مدار ثالاسا المتجمدة في الفضاء ثلاثي الأبعاد."));
+            }
+            else if (!IsActiveSanctuaryAether())
+            {
+                string exitedId = ResolveActiveSanctuaryPlanetId();
+                SecretPlanetSceneCatalog.TryGetByPlanetId(exitedId, out var exitedSpec);
+                string exitedName = ResolveSecretPlanetDisplayName(exitLang, exitedId, exitedSpec);
+                OnToastMessage?.Invoke(PickSanctuary7(exitLang,
+                    $"Retornou à órbita de {exitedName} no Espaço 3D.",
+                    $"Regressou à órbita de {exitedName} no Espaço 3D.",
+                    $"Returned to {exitedName} orbit in 3D Space.",
+                    $"Retour en orbite de {exitedName} dans l'Espace 3D.",
+                    $"Zurück in der Umlaufbahn von {exitedName} im 3D-Raum.",
+                    $"已返回 3D 太空中的{exitedName}轨道。",
+                    $"تمت العودة إلى مدار {exitedName} في الفضاء ثلاثي الأبعاد."));
+            }
+            else
+            {
+                OnToastMessage?.Invoke(PickSanctuary7(exitLang,
+                    "Retornou à órbita do Santuário do Éter no Espaço 3D.",
+                    "Regressou à órbita do Santuário do Éter no Espaço 3D.",
+                    "Returned to Aether Sanctuary orbit in 3D Space.",
+                    "Retour en orbite du Sanctuaire de l'Éther dans l'Espace 3D.",
+                    "Zurück in der Umlaufbahn des Ätherheiligtums im 3D-Raum.",
+                    "已返回 3D 太空中的以太圣殿轨道。",
+                    "تمت العودة إلى مدار ملاذ الأثير في الفضاء ثلاثي الأبعاد."));
+            }
         }
 
         public bool OpenSecretPlanetConquestBriefing(string planetId = null)
@@ -833,9 +1070,12 @@ namespace PlanetDiscover.Presentation
                 ? ResolveActiveSanctuaryPlanetId()
                 : planetId.Trim();
             SecretPlanetSceneCatalog.TryGetByPlanetId(targetId, out var spec);
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
             if (!SupportsSecretPlanetConquest(targetId, spec))
             {
-                OnToastMessage?.Invoke(TLocal(
+                OnToastMessage?.Invoke(ConquestLocalization.Get(
+                    lang,
+                    "secret.no_rts_theater",
                     "Este santuário secreto não possui teatro de Conquista RTS.",
                     "This secret sanctuary is not a planetary RTS conquest theater."));
                 return false;
@@ -846,9 +1086,7 @@ namespace PlanetDiscover.Presentation
             PlanetNode planetNode = _session?.Galaxy?.GetPlanetOrSecret(targetId);
             if (planetNode == null)
             {
-                string fallbackName = spec != null && !string.IsNullOrWhiteSpace(spec.DisplayNamePt)
-                    ? TLocal(spec.DisplayNamePt, !string.IsNullOrWhiteSpace(spec.DisplayNameEn) ? spec.DisplayNameEn : spec.DisplayNamePt)
-                    : (IsTalassaGeladaPlanetId(targetId) ? "Tálassa Gelada" : targetId);
+                string fallbackName = ResolveSecretPlanetDisplayName(lang, targetId, spec);
                 planetNode = new PlanetNode
                 {
                     PlanetId = targetId,
@@ -888,11 +1126,12 @@ namespace PlanetDiscover.Presentation
             if (_sanctuaryConquestLaunched || SquadBattleLauncher.IsActive)
                 return;
 
+            GameLanguage launchLang = GameSettingsManager.CurrentLanguage;
             string resolvedPid = string.IsNullOrWhiteSpace(planetId) ? ResolveActiveSanctuaryPlanetId() : planetId.Trim();
             int tier = planetNode != null ? Mathf.Max(1, planetNode.DangerLevel) : (spec != null ? Mathf.Max(1, spec.PlanetTier) : 3);
             string displayName = planetNode != null && !string.IsNullOrWhiteSpace(planetNode.Name)
                 ? planetNode.Name
-                : (spec != null ? TLocal(spec.DisplayNamePt, spec.DisplayNameEn) : resolvedPid);
+                : ResolveSecretPlanetDisplayName(launchLang, resolvedPid, spec);
 
             if (Application.isPlaying)
                 _session?.SaveActiveCampaignDirect();
@@ -910,9 +1149,34 @@ namespace PlanetDiscover.Presentation
                     _session?.NotifyStateChanged();
                     RefreshConquestRings();
                     RefreshSecretSanctuaryOverlayUi();
-                    OnToastMessage?.Invoke(victory
-                        ? TLocal($"VITÓRIA! Planeta Secreto Conquistado: {displayName}", $"VICTORY! Secret Planet Conquered: {displayName}")
-                        : TLocal($"Retornou da Conquista Planetária de {displayName}.", $"Returned from planetary conquest of {displayName}."));
+                    GameLanguage doneLang = GameSettingsManager.CurrentLanguage;
+                    if (victory)
+                    {
+                        string banner = ConquestLocalization.Get(
+                            doneLang,
+                            "secret.conquered_banner",
+                            "Planeta Secreto Conquistado",
+                            "Secret Planet Conquered");
+                        OnToastMessage?.Invoke(PickSanctuary7(doneLang,
+                            $"VITÓRIA! {banner}: {displayName}",
+                            $"VITÓRIA! {banner}: {displayName}",
+                            $"VICTORY! {banner}: {displayName}",
+                            $"VICTOIRE ! {banner} : {displayName}",
+                            $"SIEG! {banner}: {displayName}",
+                            $"胜利！{banner}：{displayName}",
+                            $"انتصار! {banner}: {displayName}"));
+                    }
+                    else
+                    {
+                        OnToastMessage?.Invoke(PickSanctuary7(doneLang,
+                            $"Retornou da Conquista Planetária de {displayName}.",
+                            $"Regressou da Conquista Planetária de {displayName}.",
+                            $"Returned from planetary conquest of {displayName}.",
+                            $"Retour de la conquête planétaire de {displayName}.",
+                            $"Aus der Planeteneroberung von {displayName} zurückgekehrt.",
+                            $"已从{displayName}的行星征服战返回。",
+                            $"تمت العودة من فتح كوكب {displayName}."));
+                    }
                 },
                 onRefreshAfterConquest: _ =>
                 {
@@ -1469,8 +1733,12 @@ namespace PlanetDiscover.Presentation
             _sanctuaryGuardBuffTimer = 2.2f;
             int heal = Mathf.Max(18, SecretSanctuaryHeroMaxResonance / 8);
             SecretSanctuaryHeroResonance = Mathf.Min(SecretSanctuaryHeroMaxResonance, SecretSanctuaryHeroResonance + heal);
-            _sanctuaryStatusLinePt = $"Égide de Éter ativada! (-75% dano por 2.2s · +{heal} Ressonância)";
-            _sanctuaryStatusLineEn = $"Aether Aegis raised! (-75% damage for 2.2s · +{heal} Resonance)";
+            SetSanctuaryStatus(l => ConquestLocalization.FormatLang(
+                l,
+                "secret.status_aegis_heal_fmt",
+                "Égide ativa (-75% dano) e +{0} de Ressonância restaurada.",
+                "Aegis active (-75% dmg) and +{0} Resonance restored.",
+                heal));
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.MagicCast, 0.8f);
             RefreshSecretSanctuaryOverlayUi();
             return true;
@@ -1509,17 +1777,34 @@ namespace PlanetDiscover.Presentation
             bool isGlacial = IsActiveSanctuaryGlacial();
             bool isAether = IsActiveSanctuaryAether();
             GameLanguage lang = GameSettingsManager.CurrentLanguage;
-            string guardianName = ResolveActiveGuardianName(lang, spec);
 
             if (!SecretSanctuaryGuardianDefeated)
             {
-                _sanctuaryStatusLinePt = isGlacial
-                    ? $"{guardianName} bloqueia o Obelisco da Aurora! Derrote-o primeiro."
-                    : "O Guardião do Éter bloqueia o Altar! Derrote-o primeiro.";
-                _sanctuaryStatusLineEn = isGlacial
-                    ? $"{guardianName} seals the Aurora Obelisk! Defeat the Sentinel first."
-                    : "The Aether Guardian seals the Altar! Defeat the Guardian first.";
-                OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
+                if (isGlacial)
+                {
+                    SetSanctuaryStatus(l =>
+                    {
+                        string gName = ResolveActiveGuardianName(l, spec);
+                        return PickSanctuary7(l,
+                            $"{gName} bloqueia o Obelisco da Aurora! Derrote-o primeiro.",
+                            $"{gName} bloqueia o Obelisco da Aurora! Derrote-o primeiro.",
+                            $"{gName} seals the Aurora Obelisk! Defeat the Sentinel first.",
+                            $"{gName} bloque l'Obélisque de l'Aurore ! Vainquez d'abord la Sentinelle.",
+                            $"{gName} blockiert den Aurora-Obelisken! Besiegen Sie zuerst den Wächter.",
+                            $"{gName} 封印了极光方尖碑！请先击败哨兵。",
+                            $"{gName} يسد مسلة الشفق! اهزم الحارس أولًا.");
+                    });
+                }
+                else
+                {
+                    SetSanctuaryStatus(l => ConquestLocalization.FormatLang(
+                        l,
+                        "secret.guardian_blocks_altar_fmt",
+                        "{0} bloqueia o altar. Derrote o Guardião primeiro.",
+                        "{0} blocks the altar. Defeat the Guardian first.",
+                        ResolveActiveGuardianName(l, spec)));
+                }
+                OnToastMessage?.Invoke(ResolveSanctuaryStatusText(lang));
                 RefreshSecretSanctuaryOverlayUi();
                 return false;
             }
@@ -1596,54 +1881,107 @@ namespace PlanetDiscover.Presentation
             }
 
             bool newlyGranted = newlyUnlockedClass || newlyClaimedRelic;
-            string relicSuffixPt = newlyClaimedRelic
-                ? $" Recompensa da Relíquia: +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos."
-                : "";
-            string relicSuffixEn = newlyClaimedRelic
-                ? $" Relic Reward: +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic."
-                : "";
+            string capturedPlanetId = planetId;
+            SecretPlanetSceneSpec capturedSpec = spec;
+            int capSob = rewardSob;
+            int capDust = rewardDust;
+            int capMetals = rewardMetals;
+            int capMinerals = rewardMinerals;
+            int capOrganic = rewardOrganic;
 
             if (!string.IsNullOrEmpty(unlocksClassId))
             {
-                _sanctuaryStatusLinePt = newlyGranted
-                    ? $"CLASSE SECRETA DESBLOQUEADA: {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível na aba Profissões.{relicSuffixPt}"
-                    : $"Altar Sintonizado! A classe secreta {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) já está desbloqueada para o seu grupo.";
-                _sanctuaryStatusLineEn = newlyGranted
-                    ? $"SECRET CLASS UNLOCKED: {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Available in the Professions tab.{relicSuffixEn}"
-                    : $"Altar Attuned! The secret class {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) is unlocked for your party.";
+                SetSanctuaryStatus(l =>
+                {
+                    string clsName = ResolveAetherArchonClassName(l);
+                    string relicSuffix = newlyClaimedRelic
+                        ? FormatSanctuaryRelicRewardSuffix(l, capSob, capDust, capMetals, capMinerals, capOrganic)
+                        : string.Empty;
+                    return newlyGranted
+                        ? PickSanctuary7(l,
+                            $"CLASSE SECRETA DESBLOQUEADA: {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível na aba Profissões.{relicSuffix}",
+                            $"CLASSE SECRETA DESBLOQUEADA: {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível no separador Profissões.{relicSuffix}",
+                            $"SECRET CLASS UNLOCKED: {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Available in the Professions tab.{relicSuffix}",
+                            $"CLASSE SECRÈTE DÉBLOQUÉE : {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) ! Disponible dans l'onglet Métiers.{relicSuffix}",
+                            $"GEHEIMKLASSE FREIGESCHALTET: {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Im Reiter Berufe verfügbar.{relicSuffix}",
+                            $"已解锁秘密职业：{clsName}（{SecretPlanetBiomeRegistry.UnlocksSpecialClassId}）！可在职业面板中选择。{relicSuffix}",
+                            $"تم فتح الفئة السرية: {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! متاحة في تبويب المهن.{relicSuffix}")
+                        : PickSanctuary7(l,
+                            $"Altar Sintonizado! A classe secreta {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) já está desbloqueada para o seu grupo.",
+                            $"Altar Sintonizado! A classe secreta {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) já está desbloqueada para o seu grupo.",
+                            $"Altar Attuned! The secret class {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) is unlocked for your party.",
+                            $"Autel accordé ! La classe secrète {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) est déjà débloquée pour votre groupe.",
+                            $"Altar eingestimmt! Die Geheimklasse {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) ist bereits für Ihre Gruppe freigeschaltet.",
+                            $"祭坛已共鸣！秘密职业 {clsName}（{SecretPlanetBiomeRegistry.UnlocksSpecialClassId}）已为你的队伍解锁。",
+                            $"تمت مواءمة المذبح! الفئة السرية {clsName} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) مفتوحة بالفعل لفريقك.");
+                });
             }
             else if (isGlacial)
             {
-                _sanctuaryStatusLinePt = newlyClaimedRelic
-                    ? $"Obelisco da Aurora de Tálassa Gelada sintonizado!{relicSuffixPt}"
-                    : "Obelisco da Aurora sintonizado! Relíquia glacial já reivindicada.";
-                _sanctuaryStatusLineEn = newlyClaimedRelic
-                    ? $"Talassa Gelada Aurora Obelisk attuned!{relicSuffixEn}"
-                    : "Aurora Obelisk attuned! Glacial relic already claimed.";
+                SetSanctuaryStatus(l =>
+                {
+                    string relicSuffix = newlyClaimedRelic
+                        ? FormatSanctuaryRelicRewardSuffix(l, capSob, capDust, capMetals, capMinerals, capOrganic)
+                        : string.Empty;
+                    return newlyClaimedRelic
+                        ? PickSanctuary7(l,
+                            $"Obelisco da Aurora de Tálassa Gelada sintonizado!{relicSuffix}",
+                            $"Obelisco da Aurora de Tálassa Gelada sintonizado!{relicSuffix}",
+                            $"Talassa Gelada Aurora Obelisk attuned!{relicSuffix}",
+                            $"Obélisque de l'Aurore de Thalassa Gelée accordé !{relicSuffix}",
+                            $"Aurora-Obelisk von Gefrorenes Thalassa eingestimmt!{relicSuffix}",
+                            $"冰封塔拉萨的极光方尖碑已共鸣！{relicSuffix}",
+                            $"تمت مواءمة مسلة الشفق في ثالاسا المتجمدة!{relicSuffix}")
+                        : PickSanctuary7(l,
+                            "Obelisco da Aurora sintonizado! Relíquia glacial já reivindicada.",
+                            "Obelisco da Aurora sintonizado! Relíquia glacial já reclamada.",
+                            "Aurora Obelisk attuned! Glacial relic already claimed.",
+                            "Obélisque de l'Aurore accordé ! Relique glaciaire déjà récupérée.",
+                            "Aurora-Obelisk eingestimmt! Eisrelikt bereits beansprucht.",
+                            "极光方尖碑已共鸣！冰川遗物已领取。",
+                            "تمت مواءمة مسلة الشفق! تم استلام الأثر الجليدي مسبقًا.");
+                });
             }
             else
             {
-                string titlePt = spec != null && !string.IsNullOrWhiteSpace(spec.AltarTitlePt) ? spec.AltarTitlePt : "Altar Secreto";
-                string titleEn = spec != null && !string.IsNullOrWhiteSpace(spec.AltarTitleEn) ? spec.AltarTitleEn : "Secret Altar";
-                _sanctuaryStatusLinePt = newlyClaimedRelic
-                    ? $"{titlePt} sintonizado!{relicSuffixPt}"
-                    : $"{titlePt} sintonizado! Relíquia já reivindicada.";
-                _sanctuaryStatusLineEn = newlyClaimedRelic
-                    ? $"{titleEn} attuned!{relicSuffixEn}"
-                    : $"{titleEn} attuned! Relic already claimed.";
+                SetSanctuaryStatus(l =>
+                {
+                    string altarTitle = ResolveSecretPlanetAltarTitle(l, capturedPlanetId, capturedSpec, isGlacial: false);
+                    string relicSuffix = newlyClaimedRelic
+                        ? FormatSanctuaryRelicRewardSuffix(l, capSob, capDust, capMetals, capMinerals, capOrganic)
+                        : string.Empty;
+                    return newlyClaimedRelic
+                        ? PickSanctuary7(l,
+                            $"{altarTitle} sintonizado!{relicSuffix}",
+                            $"{altarTitle} sintonizado!{relicSuffix}",
+                            $"{altarTitle} attuned!{relicSuffix}",
+                            $"{altarTitle} accordé !{relicSuffix}",
+                            $"{altarTitle} eingestimmt!{relicSuffix}",
+                            $"{altarTitle}已共鸣！{relicSuffix}",
+                            $"تمت مواءمة {altarTitle}!{relicSuffix}")
+                        : PickSanctuary7(l,
+                            $"{altarTitle} sintonizado! Relíquia já reivindicada.",
+                            $"{altarTitle} sintonizado! Relíquia já reclamada.",
+                            $"{altarTitle} attuned! Relic already claimed.",
+                            $"{altarTitle} accordé ! Relique déjà récupérée.",
+                            $"{altarTitle} eingestimmt! Relikt bereits beansprucht.",
+                            $"{altarTitle}已共鸣！遗物已领取。",
+                            $"تمت مواءمة {altarTitle}! تم استلام الأثر مسبقًا.");
+                });
             }
 
             string toastMsg;
             if (newlyClaimedRelic && !string.IsNullOrEmpty(unlocksClassId))
             {
+                string clsName = ResolveAetherArchonClassName(lang);
                 toastMsg = PickSanctuary7(lang,
-                    $"Relíquia do Santuário obtida! {SpecialCosmicMageClassSystem.ClassDisplayNamePt} · +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
-                    $"Relíquia do Santuário obtida! {SpecialCosmicMageClassSystem.ClassDisplayNamePt} · +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
-                    $"Sanctuary Relic claimed! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic",
-                    $"Relique du Sanctuaire obtenue ! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Poussière · +{rewardMetals} Métaux · +{rewardMinerals} Minéraux · +{rewardOrganic} Organique",
-                    $"Heiligtum-Relikt erhalten! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} Staub · +{rewardMetals} Metalle · +{rewardMinerals} Mineralien · +{rewardOrganic} Organisch",
-                    $"圣殿遗物已领取！{SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} 粉尘 · +{rewardMetals} 金属 · +{rewardMinerals} 矿物 · +{rewardOrganic} 有机质",
-                    $"تم استلام أثر الملاذ! {SpecialCosmicMageClassSystem.ClassDisplayNameEn} · +{rewardSob:N0} SOB · +{rewardDust} غبار · +{rewardMetals} معادن · +{rewardMinerals} خامات · +{rewardOrganic} مواد عضوية");
+                    $"Relíquia do Santuário obtida! {clsName} · +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
+                    $"Relíquia do Santuário obtida! {clsName} · +{rewardSob:N0} SOB · +{rewardDust} Pó · +{rewardMetals} Metais · +{rewardMinerals} Minerais · +{rewardOrganic} Orgânicos",
+                    $"Sanctuary Relic claimed! {clsName} · +{rewardSob:N0} SOB · +{rewardDust} Dust · +{rewardMetals} Metals · +{rewardMinerals} Minerals · +{rewardOrganic} Organic",
+                    $"Relique du Sanctuaire obtenue ! {clsName} · +{rewardSob:N0} SOB · +{rewardDust} Poussière · +{rewardMetals} Métaux · +{rewardMinerals} Minéraux · +{rewardOrganic} Organique",
+                    $"Heiligtum-Relikt erhalten! {clsName} · +{rewardSob:N0} SOB · +{rewardDust} Staub · +{rewardMetals} Metalle · +{rewardMinerals} Mineralien · +{rewardOrganic} Organisch",
+                    $"圣殿遗物已领取！{clsName} · +{rewardSob:N0} SOB · +{rewardDust} 粉尘 · +{rewardMetals} 金属 · +{rewardMinerals} 矿物 · +{rewardOrganic} 有机质",
+                    $"تم استلام أثر الملاذ! {clsName} · +{rewardSob:N0} SOB · +{rewardDust} غبار · +{rewardMetals} معادن · +{rewardMinerals} خامات · +{rewardOrganic} مواد عضوية");
             }
             else if (newlyClaimedRelic && isGlacial)
             {
@@ -1658,7 +1996,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                toastMsg = TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn);
+                toastMsg = ResolveSanctuaryStatusText(lang);
             }
 
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 1.0f);
@@ -1699,42 +2037,90 @@ namespace PlanetDiscover.Presentation
                 if (_secretSanctuaryGuardianGo != null)
                     _secretSanctuaryGuardianGo.transform.localScale = _sanctuaryGuardianBaseScale * 0.72f;
 
+                string capturedPlanetId = planetId;
+                SecretPlanetSceneSpec capturedSpec = spec;
                 if (isGlacial)
                 {
-                    _sanctuaryStatusLinePt = "Sentinela Glacial derrotado! Pressione [F] para sintonizar o Obelisco da Aurora!";
-                    _sanctuaryStatusLineEn = "Glacial Sentinel defeated! Press [F] to attune the Aurora Obelisk!";
+                    SetSanctuaryStatus(l =>
+                    {
+                        string gName = ResolveActiveGuardianName(l, capturedSpec);
+                        string altarTitle = ResolveSecretPlanetAltarTitle(l, capturedPlanetId, capturedSpec, isGlacial: true);
+                        return ConquestLocalization.FormatLang(
+                            l,
+                            "secret.status_guardian_defeated_fmt",
+                            "{0} derrotado! Aproxime-se de {1} e pressione [F].",
+                            "{0} defeated! Approach {1} and press [F].",
+                            gName,
+                            altarTitle);
+                    });
                 }
                 else if (!isAether && spec != null)
                 {
-                    string gPt = !string.IsNullOrWhiteSpace(spec.GuardianNamePt) ? spec.GuardianNamePt : spec.DisplayNamePt;
-                    string gEn = !string.IsNullOrWhiteSpace(spec.GuardianNameEn) ? spec.GuardianNameEn : spec.DisplayNameEn;
-                    _sanctuaryStatusLinePt = $"{gPt} derrotado! Pressione [F] para sintonizar o altar!";
-                    _sanctuaryStatusLineEn = $"{gEn} defeated! Press [F] to attune the altar!";
+                    SetSanctuaryStatus(l =>
+                    {
+                        string gName = ResolveActiveGuardianName(l, capturedSpec);
+                        string altarTitle = ResolveSecretPlanetAltarTitle(l, capturedPlanetId, capturedSpec, isGlacial: false);
+                        return ConquestLocalization.FormatLang(
+                            l,
+                            "secret.status_guardian_defeated_fmt",
+                            "{0} derrotado! Aproxime-se de {1} e pressione [F].",
+                            "{0} defeated! Approach {1} and press [F].",
+                            gName,
+                            altarTitle);
+                    });
                 }
                 else
                 {
-                    _sanctuaryStatusLinePt = "Guardião do Éter derrotado! Pressione [F] para sintonizar o Altar e desbloquear Arconte do Éter!";
-                    _sanctuaryStatusLineEn = "Aether Guardian defeated! Press [F] to attune the Altar and unlock Aether Archon!";
+                    SetSanctuaryStatus(l =>
+                    {
+                        string clsName = ResolveAetherArchonClassName(l);
+                        return PickSanctuary7(l,
+                            $"Guardião do Éter derrotado! Pressione [F] para sintonizar o Altar e desbloquear {clsName}!",
+                            $"Guardião do Éter derrotado! Prima [F] para sintonizar o Altar e desbloquear {clsName}!",
+                            $"Aether Guardian defeated! Press [F] to attune the Altar and unlock {clsName}!",
+                            $"Gardien de l'Éther vaincu ! Appuyez sur [F] pour accorder l'Autel et débloquer {clsName} !",
+                            $"Ätherwächter besiegt! Drücken Sie [F], um den Altar einzustimmen und {clsName} freizuschalten!",
+                            $"以太守卫已被击败！按 [F] 共鸣祭坛以解锁{clsName}！",
+                            $"تمت هزيمة حارس الأثير! اضغط [F] لمواءمة المذبح وفتح {clsName}!");
+                    });
                 }
-                OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
+                OnToastMessage?.Invoke(ResolveSanctuaryStatusText(GameSettingsManager.CurrentLanguage));
             }
             else if (interruptedTelegraph)
             {
-                _sanctuaryStatusLinePt = $"Ressonância interrompeu o pulso do Guardião! (-{damage} HP)";
-                _sanctuaryStatusLineEn = $"Resonance Burst interrupted the Guardian's surge! (-{damage} HP)";
+                string capturedPlanetId = planetId;
+                int capturedDmg = damage;
+                SetSanctuaryStatus(l => ConquestLocalization.FormatLang(
+                    l,
+                    "secret.status_interrupted_fmt",
+                    "Interrompeu {0}! Contra-ataque de {1} de dano!",
+                    "Interrupted {0}! Counter-hit for {1} damage!",
+                    ResolveSanctuarySkillName(l, capturedPlanetId, isGlacial),
+                    capturedDmg));
             }
             else
             {
-                _sanctuaryStatusLinePt = isResonanceBurst
-                    ? $"Ressonância Cósmica atingiu o Guardião por {damage} de dano!"
-                    : (isGlacial
-                        ? $"Golpe de Éter atingiu o Sentinela Glacial por {damage} de dano!"
-                        : $"Golpe de Éter atingiu o Guardião por {damage} de dano!");
-                _sanctuaryStatusLineEn = isResonanceBurst
-                    ? $"Cosmic Resonance struck the Guardian for {damage} damage!"
-                    : (isGlacial
-                        ? $"Aether Strike hit the Glacial Sentinel for {damage} damage!"
-                        : $"Aether Strike hit the Guardian for {damage} damage!");
+                SecretPlanetSceneSpec capturedSpec = spec;
+                int capturedDmg = damage;
+                SetSanctuaryStatus(l =>
+                {
+                    string gName = ResolveActiveGuardianName(l, capturedSpec);
+                    return isResonanceBurst
+                        ? ConquestLocalization.FormatLang(
+                            l,
+                            "secret.status_burst_hit_fmt",
+                            "Pulso de Ressonância atingiu {0} por {1} de dano.",
+                            "Resonance Burst hit {0} for {1} damage.",
+                            gName,
+                            capturedDmg)
+                        : ConquestLocalization.FormatLang(
+                            l,
+                            "secret.status_strike_hit_fmt",
+                            "Golpe atingiu {0} por {1} de dano.",
+                            "Strike hit {0} for {1} damage.",
+                            gName,
+                            capturedDmg);
+                });
             }
 
             RefreshSecretSanctuaryOverlayUi();
@@ -1805,9 +2191,15 @@ namespace PlanetDiscover.Presentation
                 _secretSanctuaryGuardianGo.transform.localScale = _sanctuaryGuardianBaseScale;
             }
 
-            _sanctuaryStatusLinePt = $"Ressonância esgotada! O Guardião recuperou-se; invulnerabilidade de recuperação ativa por {SanctuaryDefeatRecoveryInvulnSec:0}s.";
-            _sanctuaryStatusLineEn = $"Resonance depleted! Guardian recovered; recovery invulnerability active for {SanctuaryDefeatRecoveryInvulnSec:0}s.";
-            OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
+            SetSanctuaryStatus(l => PickSanctuary7(l,
+                $"Ressonância esgotada! O Guardião recuperou-se; invulnerabilidade de recuperação ativa por {SanctuaryDefeatRecoveryInvulnSec:0}s.",
+                $"Ressonância esgotada! O Guardião recuperou-se; invulnerabilidade de recuperação ativa por {SanctuaryDefeatRecoveryInvulnSec:0}s.",
+                $"Resonance depleted! Guardian recovered; recovery invulnerability active for {SanctuaryDefeatRecoveryInvulnSec:0}s.",
+                $"Résonance épuisée ! Le Gardien s'est régénéré ; invulnérabilité de récupération active pendant {SanctuaryDefeatRecoveryInvulnSec:0}s.",
+                $"Resonanz erschöpft! Der Wächter hat sich erholt; Erholungs-Unverwundbarkeit aktiv für {SanctuaryDefeatRecoveryInvulnSec:0}s.",
+                $"共鸣耗尽！守卫已恢复；恢复无敌保护激活 {SanctuaryDefeatRecoveryInvulnSec:0} 秒。",
+                $"نفد الرنين! استعاد الحارس طاقته؛ حصانة الاستعادة نشطة لمدة {SanctuaryDefeatRecoveryInvulnSec:0} ثوانٍ."));
+            OnToastMessage?.Invoke(ResolveSanctuaryStatusText(GameSettingsManager.CurrentLanguage));
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.TimeLoopRewind, 0.85f);
         }
 
@@ -1849,8 +2241,6 @@ namespace PlanetDiscover.Presentation
                     float hitScale = _sanctuaryGuardianHitFlashTimer > 0f ? 1.09f : 1.0f;
                     _secretSanctuaryGuardianGo.transform.localScale = _sanctuaryGuardianBaseScale * hitScale;
 
-                    ResolveActiveSanctuaryTelegraphText(out string telePt, out string teleEn);
-
                     // Ciclo de telegráfico e ataque do Guardião (respeita invulnerabilidade global + janela de 3s pós-derrota)
                     if (InvulnerabilityGuard.IsInvulnerable || _sanctuaryRecoveryInvulnTimer > 0f)
                     {
@@ -1858,10 +2248,8 @@ namespace PlanetDiscover.Presentation
                         {
                             _sanctuaryGuardianTelegraphTimer = 0f;
                             _sanctuaryGuardianAttackTimer = SanctuaryGuardianAttackIntervalSec;
-                            if (_sanctuaryStatusLinePt == GuardianTelegraphStatusPt || _sanctuaryStatusLinePt == GlacialTelegraphStatusPt)
-                                _sanctuaryStatusLinePt = "";
-                            if (_sanctuaryStatusLineEn == GuardianTelegraphStatusEn || _sanctuaryStatusLineEn == GlacialTelegraphStatusEn)
-                                _sanctuaryStatusLineEn = "";
+                            if (_sanctuaryStatusIsTelegraph)
+                                ClearSanctuaryStatus();
                         }
                     }
                     else if (_sanctuaryGuardianTelegraphTimer > 0f)
@@ -1869,7 +2257,8 @@ namespace PlanetDiscover.Presentation
                         _sanctuaryGuardianTelegraphTimer -= dt;
                         if (_sanctuaryGuardianTelegraphTimer <= 0f)
                         {
-                            float mult = _sanctuaryGuardBuffTimer > 0f ? 0.25f : 1.0f;
+                            bool guardActive = _sanctuaryGuardBuffTimer > 0f;
+                            float mult = guardActive ? 0.25f : 1.0f;
                             int dmg = Mathf.Max(6, Mathf.RoundToInt(_sanctuaryGuardianAtk * 0.72f * mult));
                             SecretSanctuaryHeroResonance = Mathf.Max(0, SecretSanctuaryHeroResonance - dmg);
                             if (SecretSanctuaryHeroResonance <= 0)
@@ -1878,12 +2267,26 @@ namespace PlanetDiscover.Presentation
                                 RefreshSecretSanctuaryOverlayUi();
                                 return;
                             }
-                            _sanctuaryStatusLinePt = _sanctuaryGuardBuffTimer > 0f
-                                ? $"Égide absorveu o Pulso do Guardião! (-{dmg} Ressonância)"
-                                : $"Pulso do Guardião atingiu sua Ressonância! (-{dmg})";
-                            _sanctuaryStatusLineEn = _sanctuaryGuardBuffTimer > 0f
-                                ? $"Aegis absorbed the Guardian's Pulse! (-{dmg} Resonance)"
-                                : $"Guardian Pulse struck your Resonance! (-{dmg})";
+                            int capturedDmg = dmg;
+                            bool capturedGuard = guardActive;
+                            string capturedPlanetId = ResolveActiveSanctuaryPlanetId();
+                            bool capturedGlacial = IsActiveSanctuaryGlacial();
+                            SetSanctuaryStatus(l => capturedGuard
+                                ? PickSanctuary7(l,
+                                    $"Égide absorveu o Pulso do Guardião! (-{capturedDmg} Ressonância)",
+                                    $"Égide absorveu o Pulso do Guardião! (-{capturedDmg} Ressonância)",
+                                    $"Aegis absorbed the Guardian's Pulse! (-{capturedDmg} Resonance)",
+                                    $"L'Égide a absorbé l'Impulsion du Gardien ! (-{capturedDmg} Résonance)",
+                                    $"Ägis hat den Wächterimpuls absorbiert! (-{capturedDmg} Resonanz)",
+                                    $"圣盾吸收了守卫脉冲！（-{capturedDmg} 共鸣）",
+                                    $"امتص الدرع نبضة الحارس! (-{capturedDmg} رنين)")
+                                : ConquestLocalization.FormatLang(
+                                    l,
+                                    "secret.status_hit_fmt",
+                                    "Atingido por {0}! -{1} de Ressonância.",
+                                    "Hit by {0}! -{1} Resonance.",
+                                    ResolveSanctuarySkillName(l, capturedPlanetId, capturedGlacial),
+                                    capturedDmg));
                             _sanctuaryGuardianAttackTimer = SanctuaryGuardianAttackIntervalSec;
                         }
                     }
@@ -1893,8 +2296,7 @@ namespace PlanetDiscover.Presentation
                         if (_sanctuaryGuardianAttackTimer <= 0f)
                         {
                             _sanctuaryGuardianTelegraphTimer = SanctuaryGuardianTelegraphDurationSec;
-                            _sanctuaryStatusLinePt = telePt;
-                            _sanctuaryStatusLineEn = teleEn;
+                            SetSanctuaryStatus(ResolveActiveSanctuaryTelegraphMessage, isTelegraph: true);
                         }
                     }
                 }
@@ -2121,77 +2523,175 @@ namespace PlanetDiscover.Presentation
             if (_sanctuaryGuardianHpFill != null)
                 _sanctuaryGuardianHpFill.style.backgroundColor = isGlacial ? new Color(0.24f, 0.92f, 1.00f, 1f) : CosmicTheme.Magenta;
 
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
             if (isGlacial)
             {
                 _sanctuaryPhaseBadge.text = SecretSanctuaryGuardianDefeated
-                    ? TLocal("FASE 2 · OBELISCO DA AURORA DESPERTO (GLACIAL)", "PHASE 2 · AURORA OBELISK AWAKENED (GLACIAL)")
-                    : TLocal($"FASE 1 · SENTINELA GLACIAL (Nv. {_sanctuaryEnemyLevel})", $"PHASE 1 · GLACIAL SENTINEL (Lv. {_sanctuaryEnemyLevel})");
-                _sanctuaryTitleLabel.text = TLocal("TÁLASSA GELADA — MUNDO GLACIAL SECRETO", "TALASSA GELADA — SECRET GLACIAL WORLD");
+                    ? PickSanctuary7(lang,
+                        "FASE 2 · OBELISCO DA AURORA DESPERTO (GLACIAL)",
+                        "FASE 2 · OBELISCO DA AURORA DESPERTO (GLACIAL)",
+                        "PHASE 2 · AURORA OBELISK AWAKENED (GLACIAL)",
+                        "PHASE 2 · OBÉLISQUE DE L'AURORE ÉVEILLÉ (GLACIAL)",
+                        "PHASE 2 · AURORA-OBELISK ERWECKT (EIS)",
+                        "阶段 2 · 极光方尖碑已觉醒（冰川）",
+                        "المرحلة 2 · استيقاظ مسلة الشفق (جليدي)")
+                    : PickSanctuary7(lang,
+                        $"FASE 1 · SENTINELA GLACIAL (Nv. {_sanctuaryEnemyLevel})",
+                        $"FASE 1 · SENTINELA GLACIAL (Nv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · GLACIAL SENTINEL (Lv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · SENTINELLE GLACIAIRE (Niv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · EISWÄCHTER (St. {_sanctuaryEnemyLevel})",
+                        $"阶段 1 · 冰川哨兵（等级 {_sanctuaryEnemyLevel}）",
+                        $"المرحلة 1 · الحارس الجليدي (مستوى {_sanctuaryEnemyLevel})");
+                _sanctuaryTitleLabel.text = PickSanctuary7(lang,
+                    "TÁLASSA GELADA — MUNDO GLACIAL SECRETO",
+                    "TÁLASSA GELADA — MUNDO GLACIAL SECRETO",
+                    "TALASSA GELADA — SECRET GLACIAL WORLD",
+                    "THALASSA GELÉE — MONDE GLACIAIRE SECRET",
+                    "GEFRORENES THALASSA — GEHEIME EISWELT",
+                    "冰封塔拉萨 — 秘密冰川世界",
+                    "ثالاسا المتجمدة — العالم الجليدي السري");
             }
             else if (!isAether && spec != null)
             {
+                string genericUpper = ConquestLocalization.Get(lang, "secret.planet_generic_upper", "PLANETA SECRETO", "SECRET PLANET");
+                string planetName = ResolveSecretPlanetDisplayName(lang, planetId, spec).ToUpperInvariant();
                 _sanctuaryPhaseBadge.text = SecretSanctuaryGuardianDefeated
-                    ? TLocal("FASE 2 · ALTAR SECRETO DESPERTO", "PHASE 2 · SECRET ALTAR AWAKENED")
-                    : TLocal($"FASE 1 · PROVAÇÃO DO GUARDIÃO (Nv. {_sanctuaryEnemyLevel})", $"PHASE 1 · GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel})");
-                _sanctuaryTitleLabel.text = TLocal($"{spec.DisplayNamePt.ToUpperInvariant()} — PLANETA SECRETO", $"{spec.DisplayNameEn.ToUpperInvariant()} — SECRET PLANET");
+                    ? PickSanctuary7(lang,
+                        "FASE 2 · ALTAR SECRETO DESPERTO",
+                        "FASE 2 · ALTAR SECRETO DESPERTO",
+                        "PHASE 2 · SECRET ALTAR AWAKENED",
+                        "PHASE 2 · AUTEL SECRET ÉVEILLÉ",
+                        "PHASE 2 · GEHEIMALTAR ERWECKT",
+                        "阶段 2 · 秘密祭坛已觉醒",
+                        "المرحلة 2 · استيقاظ المذبح السري")
+                    : PickSanctuary7(lang,
+                        $"FASE 1 · PROVAÇÃO DO GUARDIÃO (Nv. {_sanctuaryEnemyLevel})",
+                        $"FASE 1 · PROVAÇÃO DO GUARDIÃO (Nv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · ÉPREUVE DU GARDIEN (Niv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · WÄCHTERPRÜFUNG (St. {_sanctuaryEnemyLevel})",
+                        $"阶段 1 · 守卫试炼（等级 {_sanctuaryEnemyLevel}）",
+                        $"المرحلة 1 · اختبار الحارس (مستوى {_sanctuaryEnemyLevel})");
+                _sanctuaryTitleLabel.text = $"{planetName} — {genericUpper}";
             }
             else
             {
+                string genericUpper = ConquestLocalization.Get(lang, "secret.planet_generic_upper", "PLANETA SECRETO", "SECRET PLANET");
+                string aetherName = ResolveSecretPlanetDisplayName(lang, planetId, spec).ToUpperInvariant();
                 _sanctuaryPhaseBadge.text = SecretSanctuaryGuardianDefeated
-                    ? TLocal("FASE 2 · ALTAR DO ARCONTE DO ÉTER DESPERTO", "PHASE 2 · AETHER ARCHON ALTAR AWAKENED")
-                    : TLocal($"FASE 1 · PROVAÇÃO DO GUARDIÃO DO ÉTER (Nv. {_sanctuaryEnemyLevel})", $"PHASE 1 · AETHER GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel})");
-                _sanctuaryTitleLabel.text = TLocal("SANTUÁRIO DO ÉTER — PLANETA SECRETO", "AETHER SANCTUARY — SECRET PLANET");
+                    ? PickSanctuary7(lang,
+                        "FASE 2 · ALTAR DO ARCONTE DO ÉTER DESPERTO",
+                        "FASE 2 · ALTAR DO ARCONTE DO ÉTER DESPERTO",
+                        "PHASE 2 · AETHER ARCHON ALTAR AWAKENED",
+                        "PHASE 2 · AUTEL DE L'ARCHONTE DE L'ÉTHER ÉVEILLÉ",
+                        "PHASE 2 · ALTAR DES ÄTHER-ARCHONS ERWECKT",
+                        "阶段 2 · 以太执政官祭坛已觉醒",
+                        "المرحلة 2 · استيقاظ مذبح أركون الأثير")
+                    : PickSanctuary7(lang,
+                        $"FASE 1 · PROVAÇÃO DO GUARDIÃO DO ÉTER (Nv. {_sanctuaryEnemyLevel})",
+                        $"FASE 1 · PROVAÇÃO DO GUARDIÃO DO ÉTER (Nv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · AETHER GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · ÉPREUVE DU GARDIEN DE L'ÉTHER (Niv. {_sanctuaryEnemyLevel})",
+                        $"PHASE 1 · ÄTHERWÄCHTER-PRÜFUNG (St. {_sanctuaryEnemyLevel})",
+                        $"阶段 1 · 以太守卫试炼（等级 {_sanctuaryEnemyLevel}）",
+                        $"المرحلة 1 · اختبار حارس الأثير (مستوى {_sanctuaryEnemyLevel})");
+                _sanctuaryTitleLabel.text = $"{aetherName} — {genericUpper}";
             }
 
             float gPct = SecretSanctuaryGuardianMaxHp > 0 ? Mathf.Clamp01(SecretSanctuaryGuardianHp / (float)SecretSanctuaryGuardianMaxHp) * 100f : 0f;
             float hPct = SecretSanctuaryHeroMaxResonance > 0 ? Mathf.Clamp01(SecretSanctuaryHeroResonance / (float)SecretSanctuaryHeroMaxResonance) * 100f : 0f;
 
-            string gLabelPt = isGlacial ? "SENTINELA GLACIAL" : (!isAether && spec != null && !string.IsNullOrWhiteSpace(spec.GuardianNamePt) ? spec.GuardianNamePt.ToUpperInvariant() : "GUARDIÃO DO ÉTER");
-            string gLabelEn = isGlacial ? "GLACIAL SENTINEL" : (!isAether && spec != null && !string.IsNullOrWhiteSpace(spec.GuardianNameEn) ? spec.GuardianNameEn.ToUpperInvariant() : "AETHER GUARDIAN");
-            _sanctuaryGuardianHpLabel.text = TLocal(
-                $"{gLabelPt}: {SecretSanctuaryGuardianHp}/{SecretSanctuaryGuardianMaxHp}",
-                $"{gLabelEn}: {SecretSanctuaryGuardianHp}/{SecretSanctuaryGuardianMaxHp}");
+            string gLabel = ResolveActiveGuardianName(lang, spec).ToUpperInvariant();
+            _sanctuaryGuardianHpLabel.text = $"{gLabel}: {SecretSanctuaryGuardianHp}/{SecretSanctuaryGuardianMaxHp}";
             _sanctuaryGuardianHpFill.style.width = Length.Percent(gPct);
 
-            _sanctuaryHeroResonanceLabel.text = TLocal(
-                $"RESSONÂNCIA DO HERÓI: {SecretSanctuaryHeroResonance}/{SecretSanctuaryHeroMaxResonance}",
-                $"HERO RESONANCE: {SecretSanctuaryHeroResonance}/{SecretSanctuaryHeroMaxResonance}");
+            _sanctuaryHeroResonanceLabel.text = ConquestLocalization.FormatLang(
+                lang,
+                "secret.resonance_fmt",
+                "Ressonância {0}/{1}",
+                "Resonance {0}/{1}",
+                SecretSanctuaryHeroResonance,
+                SecretSanctuaryHeroMaxResonance).ToUpperInvariant();
             _sanctuaryHeroResonanceFill.style.width = Length.Percent(hPct);
 
-            _sanctuaryLogLabel.text = TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn);
+            _sanctuaryLogLabel.text = ResolveSanctuaryStatusText(lang);
 
             _sanctuaryStrikeBtn.text = _sanctuaryStrikeCd > 0.05f
-                ? TLocal($"[ESPAÇO] GOLPE ({_sanctuaryStrikeCd:0.0}s)", $"[SPACE] STRIKE ({_sanctuaryStrikeCd:0.0}s)")
-                : TLocal("[ESPAÇO] GOLPE DE ÉTER", "[SPACE] AETHER STRIKE");
+                ? $"{ConquestLocalization.Get(lang, "secret.btn_strike_name", "Golpe", "Strike").ToUpperInvariant()} ({_sanctuaryStrikeCd:0.0}s)"
+                : ConquestLocalization.Get(lang, "secret.btn_strike", "[ESP] Golpe", "[SPC] Strike").ToUpperInvariant();
             _sanctuaryStrikeBtn.SetEnabled(!SecretSanctuaryGuardianDefeated && _sanctuaryStrikeCd <= 0.01f);
 
             _sanctuaryBurstBtn.text = _sanctuaryBurstCd > 0.05f
-                ? TLocal($"[E] RESSONÂNCIA ({_sanctuaryBurstCd:0.0}s)", $"[E] BURST ({_sanctuaryBurstCd:0.0}s)")
-                : TLocal("[E] RESSONÂNCIA CÓSMICA", "[E] RESONANCE BURST");
+                ? $"{ConquestLocalization.Get(lang, "secret.btn_burst_name", "Pulso", "Burst").ToUpperInvariant()} ({_sanctuaryBurstCd:0.0}s)"
+                : ConquestLocalization.Get(lang, "secret.btn_burst", "[E] Pulso", "[E] Burst").ToUpperInvariant();
             _sanctuaryBurstBtn.SetEnabled(!SecretSanctuaryGuardianDefeated && _sanctuaryBurstCd <= 0.01f);
 
             _sanctuaryGuardBtn.text = _sanctuaryGuardCd > 0.05f
-                ? TLocal($"[Q] ÉGIDE ({_sanctuaryGuardCd:0.0}s)", $"[Q] AEGIS ({_sanctuaryGuardCd:0.0}s)")
-                : TLocal("[Q] ÉGIDE DE ÉTER", "[Q] AETHER AEGIS");
+                ? $"{ConquestLocalization.Get(lang, "secret.btn_aegis_name", "Égide", "Aegis").ToUpperInvariant()} ({_sanctuaryGuardCd:0.0}s)"
+                : ConquestLocalization.Get(lang, "secret.btn_aegis", "[Q] Égide", "[Q] Aegis").ToUpperInvariant();
             _sanctuaryGuardBtn.SetEnabled(!SecretSanctuaryGuardianDefeated && _sanctuaryGuardCd <= 0.01f);
 
             if (!string.IsNullOrEmpty(unlocksClassId))
             {
+                string clsUpper = ResolveAetherArchonClassName(lang).ToUpperInvariant();
                 _sanctuaryAttuneBtn.text = classUnlocked
-                    ? TLocal("[OK] [F] ARCONTE DO ÉTER DESBLOQUEADO", "[OK] [F] AETHER ARCHON UNLOCKED")
-                    : TLocal("[F] SINTONIZAR ALTAR (ARCONTE DO ÉTER)", "[F] ATTUNE ALTAR (AETHER ARCHON)");
+                    ? PickSanctuary7(lang,
+                        $"[OK] [F] {clsUpper} DESBLOQUEADO",
+                        $"[OK] [F] {clsUpper} DESBLOQUEADO",
+                        $"[OK] [F] {clsUpper} UNLOCKED",
+                        $"[OK] [F] {clsUpper} DÉBLOQUÉ",
+                        $"[OK] [F] {clsUpper} FREIGESCHALTET",
+                        $"[OK] [F] 已解锁 {clsUpper}",
+                        $"[OK] [F] تم فتح {clsUpper}")
+                    : PickSanctuary7(lang,
+                        $"[F] SINTONIZAR ALTAR ({clsUpper})",
+                        $"[F] SINTONIZAR ALTAR ({clsUpper})",
+                        $"[F] ATTUNE ALTAR ({clsUpper})",
+                        $"[F] ACCORDER L'AUTEL ({clsUpper})",
+                        $"[F] ALTAR EINSTIMMEN ({clsUpper})",
+                        $"[F] 共鸣祭坛（{clsUpper}）",
+                        $"[F] مواءمة المذبح ({clsUpper})");
             }
             else if (isGlacial)
             {
                 _sanctuaryAttuneBtn.text = relicClaimed
-                    ? TLocal("[OK] [F] RELÍQUIA GLACIAL OBTIDA", "[OK] [F] GLACIAL RELIC CLAIMED")
-                    : TLocal("[F] SINTONIZAR OBELISCO GLACIAL", "[F] ATTUNE GLACIAL OBELISK");
+                    ? PickSanctuary7(lang,
+                        "[OK] [F] RELÍQUIA GLACIAL OBTIDA",
+                        "[OK] [F] RELÍQUIA GLACIAL OBTIDA",
+                        "[OK] [F] GLACIAL RELIC CLAIMED",
+                        "[OK] [F] RELIQUE GLACIAIRE OBTENUE",
+                        "[OK] [F] EISRELIKT ERHALTEN",
+                        "[OK] [F] 已领取冰川遗物",
+                        "[OK] [F] تم استلام الأثر الجليدي")
+                    : PickSanctuary7(lang,
+                        "[F] SINTONIZAR OBELISCO GLACIAL",
+                        "[F] SINTONIZAR OBELISCO GLACIAL",
+                        "[F] ATTUNE GLACIAL OBELISK",
+                        "[F] ACCORDER L'OBÉLISQUE GLACIAIRE",
+                        "[F] EISOBELISK EINSTIMMEN",
+                        "[F] 共鸣冰川方尖碑",
+                        "[F] مواءمة المسلة الجليدية");
             }
             else
             {
                 _sanctuaryAttuneBtn.text = relicClaimed
-                    ? TLocal("[OK] [F] RELÍQUIA OBTIDA", "[OK] [F] RELIC CLAIMED")
-                    : TLocal("[F] SINTONIZAR ALTAR SECRETO", "[F] ATTUNE SECRET ALTAR");
+                    ? PickSanctuary7(lang,
+                        "[OK] [F] RELÍQUIA OBTIDA",
+                        "[OK] [F] RELÍQUIA OBTIDA",
+                        "[OK] [F] RELIC CLAIMED",
+                        "[OK] [F] RELIQUE OBTENUE",
+                        "[OK] [F] RELIKT ERHALTEN",
+                        "[OK] [F] 已领取遗物",
+                        "[OK] [F] تم استلام الأثر")
+                    : PickSanctuary7(lang,
+                        "[F] SINTONIZAR ALTAR SECRETO",
+                        "[F] SINTONIZAR ALTAR SECRETO",
+                        "[F] ATTUNE SECRET ALTAR",
+                        "[F] ACCORDER L'AUTEL SECRET",
+                        "[F] GEHEIMALTAR EINSTIMMEN",
+                        "[F] 共鸣秘密祭坛",
+                        "[F] مواءمة المذبح السري");
             }
             _sanctuaryAttuneBtn.SetEnabled(SecretSanctuaryGuardianDefeated);
 
@@ -2199,12 +2699,33 @@ namespace PlanetDiscover.Presentation
             {
                 _sanctuaryConquestBtn.style.display = supportsConquest ? DisplayStyle.Flex : DisplayStyle.None;
                 _sanctuaryConquestBtn.text = isConquered
-                    ? TLocal("CONQUISTADO / REVANCHE RTS", "CONQUERED / RTS REMATCH")
-                    : TLocal("CONQUISTA RTS (BRIEFING)", "RTS CONQUEST (BRIEFING)");
+                    ? PickSanctuary7(lang,
+                        "CONQUISTADO / REVANCHE RTS",
+                        "CONQUISTADO / DESFORRA RTS",
+                        "CONQUERED / RTS REMATCH",
+                        "CONQUIS / REVANCHE RTS",
+                        "EROBERT / RTS-RÜCKKAMPF",
+                        "已征服 / RTS 重战",
+                        "تم الفتح / إعادة RTS")
+                    : PickSanctuary7(lang,
+                        "CONQUISTA RTS (BRIEFING)",
+                        "CONQUISTA RTS (BRIEFING)",
+                        "RTS CONQUEST (BRIEFING)",
+                        "CONQUÊTE RTS (BRIEFING)",
+                        "RTS-EROBERUNG (BRIEFING)",
+                        "RTS 征服（简报）",
+                        "فتح RTS (الإيجاز)");
                 _sanctuaryConquestBtn.SetEnabled(supportsConquest && !_sanctuaryConquestLaunched && !SquadBattleLauncher.IsActive);
             }
 
-            _sanctuaryReturnBtn.text = TLocal("[ESC] VOLTAR AO ESPAÇO", "[ESC] RETURN TO SPACE");
+            _sanctuaryReturnBtn.text = PickSanctuary7(lang,
+                "[ESC] VOLTAR AO ESPAÇO",
+                "[ESC] REGRESSAR AO ESPAÇO",
+                "[ESC] RETURN TO SPACE",
+                "[ESC] RETOUR À L'ESPACE",
+                "[ESC] ZURÜCK INS ALL",
+                "[ESC] 返回太空",
+                "[ESC] العودة إلى الفضاء");
         }
 
         private static VisualElement CreateSanctuaryBar(VisualElement parent, Color fillCol)

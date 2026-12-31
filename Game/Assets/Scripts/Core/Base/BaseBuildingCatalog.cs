@@ -220,7 +220,7 @@ namespace PlanetDiscover.Core.Base
                 RolePt = "Defesa automática antiaérea e terrestre da colônia.", RoleEn = "Automated colony ground and air defense.",
                 Width = 1, Depth = 1, Cost = new BaseBuildCost(220, 8, 6, 0), MaxCount = 8,
                 ModelResourcePath = RtsBaseModelFolder + "anu_defense_turret", ModelScale = 1.0f,
-                ThumbnailResourcePath = ShipPartsIconFolder + "ship_part_plasma_laser_turret", RevealRadiusTiles = 8,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_defense_turret", RevealRadiusTiles = 8,
                 // Defesa tática da colônia: vinculada a ArmoryLab (desacoplada do escudo térmico da Nave-Mãe).
                 LinkedUpgradeModule = BaseModuleType.ArmoryLab,
                 ColonyBonus = new BaseColonyBonus(defenseRating: 15, logisticsBonusPct: 0f, livingTroopVitalityPct: 0f, sightRadiusBonusTiles: 0)
@@ -231,7 +231,7 @@ namespace PlanetDiscover.Core.Base
                 RolePt = "Segmento de muralha fortificada para fechar perímetros.", RoleEn = "Fortified wall segment to seal perimeters.",
                 Width = 2, Depth = 1, Cost = new BaseBuildCost(90, 4, 2, 0), MaxCount = 24,
                 ModelResourcePath = RtsBasePropsModelFolder + "anu_wall_straight", ModelScale = 1.0f,
-                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_supply_pylon", RevealRadiusTiles = 4,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_wall_straight", RevealRadiusTiles = 4,
                 LinkedUpgradeModule = null,
                 ColonyBonus = new BaseColonyBonus(defenseRating: 5, logisticsBonusPct: 0f, livingTroopVitalityPct: 0f, sightRadiusBonusTiles: 0)
             },
@@ -241,7 +241,7 @@ namespace PlanetDiscover.Core.Base
                 RolePt = "Entrada blindada para comboios e escolta da base.", RoleEn = "Armored gateway for base convoys and escorts.",
                 Width = 3, Depth = 1, Cost = new BaseBuildCost(260, 10, 6, 0), MaxCount = 4,
                 ModelResourcePath = RtsBasePropsModelFolder + "anu_gatehouse", ModelScale = 1.0f,
-                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_citadel", RevealRadiusTiles = 6,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_gatehouse", RevealRadiusTiles = 6,
                 LinkedUpgradeModule = null,
                 ColonyBonus = new BaseColonyBonus(defenseRating: 18, logisticsBonusPct: 2f, livingTroopVitalityPct: 0f, sightRadiusBonusTiles: 0)
             },
@@ -251,7 +251,7 @@ namespace PlanetDiscover.Core.Base
                 RolePt = "Passarela estrutural entre platôs, águas e defesas.", RoleEn = "Structural walkway spanning plateaus, water and defenses.",
                 Width = 3, Depth = 1, Cost = new BaseBuildCost(140, 6, 4, 0), MaxCount = 8,
                 ModelResourcePath = RtsBasePropsModelFolder + "anu_bridge", ModelScale = 1.0f,
-                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_forge", RevealRadiusTiles = 4,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_bridge", RevealRadiusTiles = 4,
                 CanPlaceOnWater = true,
                 LinkedUpgradeModule = null,
                 ColonyBonus = new BaseColonyBonus(defenseRating: 2, logisticsBonusPct: 2.5f, livingTroopVitalityPct: 0f, sightRadiusBonusTiles: 0)

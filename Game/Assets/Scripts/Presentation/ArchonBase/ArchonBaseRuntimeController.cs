@@ -74,7 +74,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
         }
 
         public WalkGridNavGraph Nav => _nav;
-        public string ZoneTitle => _ctrl != null ? _ctrl.CurrentDistrictBanner : "FORTALEZA ARCONDE";
+        public string ZoneTitle => _ctrl != null ? _ctrl.CurrentDistrictBanner : ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Arconde", "Archon Fortress").ToUpperInvariant();
         public bool IsCave => false;
         public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
         public Transform Partner => null;
@@ -292,9 +292,54 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private static readonly float[] MoveSlideAnglesDeg = { 30f, -30f, 55f, -55f, 75f, -75f };
         private readonly Transform[] _heroIgnoreScratch = new Transform[1];
 
-        private static bool IsEnglishFallback =>
-            LocalizationCatalog.ActiveLanguage != GameLanguage.BR
-            && LocalizationCatalog.ActiveLanguage != GameLanguage.PT;
+        private const string MissingLocSentinel = "__PD_LOC_MISSING__";
+
+        private static string Pick7(GameLanguage lang, string en, string br, string pt, string ch, string fr, string al, string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return en;
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
+
+        private static string L7(string en, string br, string pt, string ch, string fr, string al, string ar)
+            => Pick7(LocalizationCatalog.ActiveLanguage, en, br, pt, ch, fr, al, ar);
+
+        private static string Format7(string en, string br, string pt, string ch, string fr, string al, string ar, params object[] args)
+        {
+            string pattern = L7(en, br, pt, ch, fr, al, ar);
+            if (args == null || args.Length == 0)
+                return pattern;
+            try { return string.Format(pattern, args); }
+            catch (FormatException) { return pattern; }
+        }
+
+        private static string LocOr7(GameLanguage lang, string key, string en, string br, string pt, string ch, string fr, string al, string ar)
+        {
+            string val = ConquestLocalization.Get(lang, key, MissingLocSentinel, MissingLocSentinel);
+            if (!string.IsNullOrEmpty(val) && !string.Equals(val, MissingLocSentinel, StringComparison.Ordinal))
+                return val;
+            return Pick7(lang, en, br, pt, ch, fr, al, ar);
+        }
+
+        private static string LocOr7(string key, string en, string br, string pt, string ch, string fr, string al, string ar)
+            => LocOr7(LocalizationCatalog.ActiveLanguage, key, en, br, pt, ch, fr, al, ar);
+
+        private static string LocFormatOr7(string key, string en, string br, string pt, string ch, string fr, string al, string ar, params object[] args)
+        {
+            string pattern = LocOr7(LocalizationCatalog.ActiveLanguage, key, en, br, pt, ch, fr, al, ar);
+            if (args == null || args.Length == 0)
+                return pattern;
+            try { return string.Format(pattern, args); }
+            catch (FormatException) { return pattern; }
+        }
         private bool IsUiBlockingMovement =>
             SquadBattleLauncher.IsActive
             || _modalOpen
@@ -650,9 +695,9 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     ArchonBaseInteractKind.GeneralPedestal,
                     g.GeneralId,
                     $"{g.DisplayNamePt} - {g.TitlePt}",
-                    $"{g.DisplayNameEn} - {GetGeneralTitle(g, true)}",
+                    $"{g.DisplayNameEn} - {GetGeneralTitle(g, GameLanguage.EN)}",
                     g.LorePt,
-                    GetGeneralLore(g, true),
+                    GetGeneralLore(g, GameLanguage.EN),
                     4.8f);
             }
         }
@@ -1838,7 +1883,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
             if (_nearestStation != null)
             {
-                string lbl = IsEnglishFallback ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
+                string lbl = GetStationDisplayName(_nearestStation);
                 if (_nearestStation.Kind == ArchonBaseInteractKind.GeneralPedestal
                     && _session != null
                     && _session.IsArchonGeneralDefeated(_nearestStation.RefId))
@@ -1925,11 +1970,10 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (gen == null) return null;
             var node = _session?.Galaxy?.GetPlanetOrSecret(gen.TargetPlanetId);
             if (node != null) return node;
-            bool en = IsEnglishFallback;
             return new PlanetNode
             {
                 PlanetId = string.IsNullOrWhiteSpace(gen.TargetPlanetId) ? "planet_anu_core" : gen.TargetPlanetId,
-                Name = GetTargetPlanetName(gen, en),
+                Name = GetTargetPlanetName(gen),
                 DangerLevel = Mathf.Max(1, gen.MinPlanetTier),
                 Rarity = gen.MinPlanetTier >= 4 ? PlanetRarity.Legendary : (gen.MinPlanetTier >= 2 ? PlanetRarity.Rare : PlanetRarity.Common)
             };
@@ -1971,12 +2015,11 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
             CloseWarCouncilModal();
             CloseModal();
-            bool en = IsEnglishFallback;
             string targetPlanetId = string.IsNullOrWhiteSpace(planetIdOverride) ? gen.TargetPlanetId : planetIdOverride;
             bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
                 _session,
                 targetPlanetId,
-                GetTargetPlanetName(gen, en),
+                GetTargetPlanetName(gen),
                 Mathf.Max(1, gen.MinPlanetTier),
                 difficulty,
                 onComplete: victory =>
@@ -2036,11 +2079,77 @@ namespace PlanetDiscover.Presentation.ArchonBase
         }
 
         private static string GetGeneralDisplayName(ArchonBaseGeneralSpec gen)
+            => GetGeneralDisplayName(gen, LocalizationCatalog.ActiveLanguage);
+
+        private static string GetGeneralDisplayName(ArchonBaseGeneralSpec gen, GameLanguage lang)
         {
             if (gen == null) return "";
-            return IsEnglishFallback
-                ? (string.IsNullOrEmpty(gen.DisplayNameEn) ? gen.DisplayNamePt : gen.DisplayNameEn)
-                : (string.IsNullOrEmpty(gen.DisplayNamePt) ? gen.DisplayNameEn : gen.DisplayNamePt);
+            string key = "general." + gen.GeneralId;
+            switch (gen.GeneralId)
+            {
+                case "gen_archon_vorath":
+                    return LocOr7(lang, key,
+                        "Lord Vorath",
+                        "Lorde Vorath",
+                        "Lorde Vorath",
+                        "沃拉思领主",
+                        "Seigneur Vorath",
+                        "Lord Vorath",
+                        "اللورد فوراث");
+                case "gen_archon_nyxara":
+                    return LocOr7(lang, key,
+                        "Archduchess Nyxara",
+                        "Arquiduquesa Nyxara",
+                        "Arquiduquesa Nyxara",
+                        "尼克萨拉大公爵",
+                        "Archiduchesse Nyxara",
+                        "Erzherzogin Nyxara",
+                        "الأرشيدوقة نيكسارا");
+                case "gen_archon_kralox":
+                    return LocOr7(lang, key,
+                        "Marshal Kralox",
+                        "Marechal Kralox",
+                        "Marechal Kralox",
+                        "克拉洛克斯元帅",
+                        "Maréchal Kralox",
+                        "Marschall Kralox",
+                        "المشير كرالوكس");
+                case "gen_archon_zephyra":
+                    return LocOr7(lang, key,
+                        "Inquisitor Zephyra",
+                        "Inquisidora Zephyra",
+                        "Inquisidora Zephyra",
+                        "泽菲拉审判官",
+                        "Inquisitrice Zephyra",
+                        "Inquisitorin Zephyra",
+                        "المحققة زيفيرا");
+                case "gen_archon_morthael":
+                    return LocOr7(lang, key,
+                        "High Priest Morthael",
+                        "Sumo-Sacerdote Morthael",
+                        "Sumo-Sacerdote Morthael",
+                        "莫萨尔大祭司",
+                        "Grand-Prêtre Morthael",
+                        "Hohepriester Morthael",
+                        "الكاهن الأعظم مورثائيل");
+                case "gen_archon_malakor_avatar":
+                    return LocOr7(lang, key,
+                        "Avatar of Malakor",
+                        "Avatar de Malakor",
+                        "Avatar de Malakor",
+                        "马拉科化身",
+                        "Avatar de Malakor",
+                        "Avatar von Malakor",
+                        "تجسّد مالاكور");
+                default:
+                    string fallbackPt = string.IsNullOrEmpty(gen.DisplayNamePt) ? gen.DisplayNameEn : gen.DisplayNamePt;
+                    string fallbackEn = string.IsNullOrEmpty(gen.DisplayNameEn) ? gen.DisplayNamePt : gen.DisplayNameEn;
+                    return LocOr7(lang, key, fallbackEn, fallbackPt, LocalizationCatalog.T(fallbackPt, fallbackEn, GameLanguage.PT),
+                        LocalizationCatalog.T(fallbackPt, fallbackEn, GameLanguage.CH),
+                        LocalizationCatalog.T(fallbackPt, fallbackEn, GameLanguage.FR),
+                        LocalizationCatalog.T(fallbackPt, fallbackEn, GameLanguage.AL),
+                        LocalizationCatalog.T(fallbackPt, fallbackEn, GameLanguage.AR));
+            }
         }
 
         public void ReturnToMotherShip()
@@ -2177,7 +2286,6 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
         private void OpenGeneralsAltarModal()
         {
-            bool en = IsEnglishFallback;
             var prt = CreateDedicatedArchonModalShell(
                 "ArchonGeneralsAltarModal",
                 BgArchonCouncilPath,
@@ -2243,7 +2351,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                         new Color(0.84f, 0.78f, 0.88f), new Vector2(49f, -25f), new Vector2(186f, 66f));
                     sub.horizontalOverflow = HorizontalWrapMode.Wrap;
                     sub.verticalOverflow = VerticalWrapMode.Truncate;
-                    sub.text = $"{GetGeneralRole(gen, en)}\n{GetTargetPlanetName(gen, en)}";
+                    sub.text = $"{GetGeneralRole(gen)}\n{GetTargetPlanetName(gen)}";
                 }
             }
 
@@ -2334,15 +2442,25 @@ namespace PlanetDiscover.Presentation.ArchonBase
             statusTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
             statusTxt.verticalOverflow = VerticalWrapMode.Truncate;
             statusTxt.text = prereqMet
-                ? ConquestLocalization.Format(
+                ? LocFormatOr7(
                     "archon.portal_prereq_met_fmt",
-                    "{0}: {1}  |  Pré-requisito: {2}/{3} Generais derrotados",
                     "{0}: {1}  |  Prerequisite: {2}/{3} Generals defeated",
+                    "{0}: {1}  |  Pré-requisito: {2}/{3} Generais derrotados",
+                    "{0}: {1}  |  Pré-requisito: {2}/{3} Generais derrotados",
+                    "{0}：{1}  |  前置条件：已击败 {2}/{3} 名将军",
+                    "{0} : {1}  |  Prérequis : {2}/{3} généraux vaincus",
+                    "{0}: {1}  |  Voraussetzung: {2}/{3} Generäle besiegt",
+                    "{0}: {1}  |  المتطلب: {2}/{3} من القادة مهزومون",
                     diffLbl, diffVal, defeatedOther, requiredGenerals)
-                : ConquestLocalization.Format(
+                : LocFormatOr7(
                     "archon.portal_prereq_warn_fmt",
-                    "{0}: {1}  |  Pré-requisito: {2}/{3} Generais — DESAFIO MÁXIMO",
                     "{0}: {1}  |  Prerequisite: {2}/{3} Generals — MAX CHALLENGE",
+                    "{0}: {1}  |  Pré-requisito: {2}/{3} Generais — DESAFIO MÁXIMO",
+                    "{0}: {1}  |  Pré-requisito: {2}/{3} Generais — DESAFIO MÁXIMO",
+                    "{0}：{1}  |  前置条件：{2}/{3} 名将军 — 最高挑战",
+                    "{0} : {1}  |  Prérequis : {2}/{3} généraux — DÉFI MAXIMAL",
+                    "{0}: {1}  |  Voraussetzung: {2}/{3} Generäle — HÖCHSTE HERAUSFORDERUNG",
+                    "{0}: {1}  |  المتطلب: {2}/{3} من القادة — تحدٍ أقصى",
                     diffLbl, diffVal, defeatedOther, requiredGenerals);
 
             var info = CreateUiText("Info", prt, _hudFont, 14, TextAnchor.UpperLeft,
@@ -2355,15 +2473,25 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 "WARNING: Entering the Citadel Portal initiates an immediate Tier {0} Planetary Conquest RTS battle against the Avatar of Malakor and his full Imperial Armada.\n\nEnsure your forces master Ground, Air & Cosmic altitude layers, Detectors vs Cloaked units, and Upkeep efficiency.",
                 malakorTier);
             string challengeNote = prereqMet
-                ? ConquestLocalization.Format(
+                ? LocFormatOr7(
                     "archon.portal_briefing_ready_fmt",
-                    "Pré-requisito concluído ({0}/{1}). Ao desafiar, o Briefing Tático será aberto para escolher a dificuldade antes do combate.",
                     "Prerequisite complete ({0}/{1}). Challenging opens the Tactical Briefing so you can pick the difficulty before combat.",
+                    "Pré-requisito concluído ({0}/{1}). Ao desafiar, o Briefing Tático será aberto para escolher a dificuldade antes do combate.",
+                    "Pré-requisito concluído ({0}/{1}). Ao desafiar, o Resumo Tático será aberto para escolher a dificuldade antes do combate.",
+                    "前置条件已完成（{0}/{1}）。发起挑战将打开战术简报，供你在开战前选择难度。",
+                    "Prérequis rempli ({0}/{1}). Lancer le défi ouvre le briefing tactique pour choisir la difficulté avant le combat.",
+                    "Voraussetzung erfüllt ({0}/{1}). Die Herausforderung öffnet die Einsatzbesprechung zur Wahl der Schwierigkeit vor dem Kampf.",
+                    "اكتمل المتطلب ({0}/{1}). سيؤدي التحدي إلى فتح الإيجاز التكتيكي لاختيار الصعوبة قبل المعركة.",
                     defeatedOther, requiredGenerals)
-                : ConquestLocalization.Format(
+                : LocFormatOr7(
                     "archon.portal_max_challenge_fmt",
-                    "AVISO DE DESAFIO MÁXIMO: Apenas {0}/{1} generais anteriores foram derrotados. Malakor opera em força suprema. Ao desafiar, o Briefing Tático será aberto para escolher a dificuldade.",
                     "MAX CHALLENGE WARNING: Only {0}/{1} preceding generals have been defeated. Malakor fights at full supreme power. Challenging opens the Tactical Briefing so you can pick the difficulty.",
+                    "AVISO DE DESAFIO MÁXIMO: Apenas {0}/{1} generais anteriores foram derrotados. Malakor opera em força suprema. Ao desafiar, o Briefing Tático será aberto para escolher a dificuldade.",
+                    "AVISO DE DESAFIO MÁXIMO: Apenas {0}/{1} generais anteriores foram derrotados. Malakor combate em força suprema. Ao desafiar, o Resumo Tático será aberto para escolher a dificuldade.",
+                    "最高挑战警告：仅击败了 {0}/{1} 名先前将军，马拉科将以巅峰战力迎战。发起挑战将打开战术简报供你选择难度。",
+                    "AVERTISSEMENT DÉFI MAXIMAL : Seuls {0}/{1} généraux précédents ont été vaincus. Malakor combat à pleine puissance. Le briefing tactique s'ouvrira pour choisir la difficulté.",
+                    "WARNUNG HÖCHSTE HERAUSFORDERUNG: Erst {0}/{1} vorherige Generäle wurden besiegt. Malakor kämpft mit höchster Macht. Die Einsatzbesprechung öffnet sich zur Schwierigkeitswahl.",
+                    "تحذير التحدي الأقصى: لم يُهزم سوى {0}/{1} من القادة السابقين. يقاتل مالاكور بكامل قوته العليا. سيُفتح الإيجاز التكتيكي لاختيار الصعوبة.",
                     defeatedOther, requiredGenerals);
             info.text = baseWarning + "\n\n" + challengeNote;
 
@@ -2405,7 +2533,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             return null;
         }
 
-        private void AppendColonyExtractionTelemetry(StringBuilder sb, bool en, out int conqueredCount, out int activeSiegesCount)
+        private void AppendColonyExtractionTelemetry(StringBuilder sb, out int conqueredCount, out int activeSiegesCount)
         {
             conqueredCount = 0;
             activeSiegesCount = 0;
@@ -2417,24 +2545,43 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     if (pc.ActiveSieges[i] != null && pc.ActiveSieges[i].Active) activeSiegesCount++;
             }
 
-            sb.AppendLine(ConquestLocalization.T(
+            sb.AppendLine(LocOr7(
                 "archon.extractor_colonies_hdr",
+                "--- TRIBUTE / EXTRACTION RATES (ALL COLONIES) ---",
                 "--- TAXAS DE TRIBUTO / EXTRAÇÃO (TODAS AS COLÔNIAS) ---",
-                "--- TRIBUTE / EXTRACTION RATES (ALL COLONIES) ---"));
+                "--- TAXAS DE TRIBUTO / EXTRAÇÃO (TODAS AS COLÓNIAS) ---",
+                "--- 贡品 / 提取速率（全部殖民地） ---",
+                "--- TAUX DE TRIBUT / EXTRACTION (TOUTES LES COLONIES) ---",
+                "--- TRIBUT- / EXTRAKTIONSRATEN (ALLE KOLONIEN) ---",
+                "--- معدلات الجزية / الاستخراج (جميع المستعمرات) ---"));
+
+            string noColoniesMsg = L7(
+                "- No conquered colonies yet. Conquer planets via the War Council to start passive extraction.",
+                "- Nenhuma colônia conquistada ainda. Conquiste planetas no Conselho de Guerra para iniciar a extração passiva.",
+                "- Nenhuma colónia conquistada ainda. Conquiste planetas no Conselho de Guerra para iniciar a extração passiva.",
+                "- 尚无已征服殖民地。通过战争议会征服星球以开启被动提取。",
+                "- Aucune colonie conquise pour l'instant. Conquérez des planètes via le Conseil de guerre pour lancer l'extraction passive.",
+                "- Noch keine eroberten Kolonien. Erobern Sie Planeten über den Kriegsrat für passive Extraktion.",
+                "- لا توجد مستعمرات مفتوحة بعد. افتح الكواكب عبر مجلس الحرب لبدء الاستخراج السلبي.");
 
             if (pc == null || pc.Records == null || pc.Records.Count == 0)
             {
-                sb.AppendLine(en
-                    ? "- No conquered colonies yet. Conquer planets via the War Council to start passive extraction."
-                    : "- Nenhuma colônia conquistada ainda. Conquiste planetas no Conselho de Guerra para iniciar a extração passiva.");
+                sb.AppendLine(noColoniesMsg);
                 return;
             }
 
             float galacticMult = pc.GetGalacticConquestBonuses().PassiveProductionMultiplier;
             int bonusPct = Mathf.RoundToInt((galacticMult - 1f) * 100f);
-            sb.AppendLine(en
-                ? $"Galactic Production Multiplier: x{galacticMult:0.00} ({(bonusPct >= 0 ? "+" : "")}{bonusPct}%)"
-                : $"Multiplicador Galáctico de Produção: x{galacticMult:0.00} ({(bonusPct >= 0 ? "+" : "")}{bonusPct}%)");
+            string bonusSign = bonusPct >= 0 ? "+" : "";
+            sb.AppendLine(Format7(
+                "Galactic Production Multiplier: x{0:0.00} ({1}{2}%)",
+                "Multiplicador Galáctico de Produção: x{0:0.00} ({1}{2}%)",
+                "Multiplicador Galáctico de Produção: x{0:0.00} ({1}{2}%)",
+                "星系生产倍率：x{0:0.00}（{1}{2}%）",
+                "Multiplicateur galactique de production : x{0:0.00} ({1}{2}%)",
+                "Galaktischer Produktionsmultiplikator: x{0:0.00} ({1}{2}%)",
+                "مضاعف الإنتاج المجري: x{0:0.00} ({1}{2}%)",
+                galacticMult, bonusSign, bonusPct));
 
             long totalSovPerCycle = 0;
             long totalMetPerCycle = 0;
@@ -2476,34 +2623,71 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 {
                     int yieldPct = Mathf.RoundToInt(siegeFactor * 100f);
                     int mitPct = Mathf.RoundToInt(mitigation * 100f);
-                    siegeTag = en
-                        ? (mitPct > 0 ? $" [SIEGE {yieldPct}%, def -{mitPct}%]" : $" [SIEGE {yieldPct}%]")
-                        : (mitPct > 0 ? $" [CERCO {yieldPct}%, def -{mitPct}%]" : $" [CERCO {yieldPct}%]");
+                    siegeTag = mitPct > 0
+                        ? Format7(
+                            " [SIEGE {0}%, def -{1}%]",
+                            " [CERCO {0}%, def -{1}%]",
+                            " [CERCO {0}%, def -{1}%]",
+                            " [围城 {0}%，防御 -{1}%]",
+                            " [SIÈGE {0}%, déf. -{1}%]",
+                            " [BELAG. {0}%, Vert. -{1}%]",
+                            " [حصار {0}%، دفاع -{1}%]",
+                            yieldPct, mitPct)
+                        : Format7(
+                            " [SIEGE {0}%]",
+                            " [CERCO {0}%]",
+                            " [CERCO {0}%]",
+                            " [围城 {0}%]",
+                            " [SIÈGE {0}%]",
+                            " [BELAG. {0}%]",
+                            " [حصار {0}%]",
+                            yieldPct);
                 }
 
-                sb.AppendLine(en
-                    ? $"- {colName} (Lv.{rec.ColonyLevel}){siegeTag}: +{sov} SOB, +{met} Met, +{min} Min, +{org} Org / 60s  |  Pending: +{rec.AccumulatedSovereigns} SOB, +{rec.AccumulatedMetals} Met, +{rec.AccumulatedMinerals} Min, +{rec.AccumulatedOrganic} Org"
-                    : $"- {colName} (Nv.{rec.ColonyLevel}){siegeTag}: +{sov} SOB, +{met} Met, +{min} Min, +{org} Org / 60s  |  Pendente: +{rec.AccumulatedSovereigns} SOB, +{rec.AccumulatedMetals} Met, +{rec.AccumulatedMinerals} Min, +{rec.AccumulatedOrganic} Org");
+                string lvlLabel = ConquestLocalization.Format("hud.level_fmt", "Nv.{0}", "Lv.{0}", rec.ColonyLevel);
+                sb.AppendLine(Format7(
+                    "- {0} ({1}){2}: +{3} SOB, +{4} Met, +{5} Min, +{6} Org / 60s  |  Pending: +{7} SOB, +{8} Met, +{9} Min, +{10} Org",
+                    "- {0} ({1}){2}: +{3} SOB, +{4} Met, +{5} Min, +{6} Org / 60s  |  Pendente: +{7} SOB, +{8} Met, +{9} Min, +{10} Org",
+                    "- {0} ({1}){2}: +{3} SOB, +{4} Met, +{5} Min, +{6} Org / 60s  |  Pendente: +{7} SOB, +{8} Met, +{9} Min, +{10} Org",
+                    "- {0}（{1}）{2}：+{3} 主权币、+{4} 金属、+{5} 矿物、+{6} 有机 / 60s  |  待领：+{7} 主权币、+{8} 金属、+{9} 矿物、+{10} 有机",
+                    "- {0} ({1}){2} : +{3} SOB, +{4} Mét, +{5} Min, +{6} Org / 60s  |  En attente : +{7} SOB, +{8} Mét, +{9} Min, +{10} Org",
+                    "- {0} ({1}){2}: +{3} SOB, +{4} Met, +{5} Min, +{6} Org / 60s  |  Ausstehend: +{7} SOB, +{8} Met, +{9} Min, +{10} Org",
+                    "- {0} ({1}){2}: +{3} SOB، +{4} فلز، +{5} معدن، +{6} عضوي / 60ث  |  معلق: +{7} SOB، +{8} فلز، +{9} معدن، +{10} عضوي",
+                    colName, lvlLabel, siegeTag, sov, met, min, org,
+                    rec.AccumulatedSovereigns, rec.AccumulatedMetals, rec.AccumulatedMinerals, rec.AccumulatedOrganic));
             }
 
             if (conqueredCount == 0)
             {
-                sb.AppendLine(en
-                    ? "- No conquered colonies yet. Conquer planets via the War Council to start passive extraction."
-                    : "- Nenhuma colônia conquistada ainda. Conquiste planetas no Conselho de Guerra para iniciar a extração passiva.");
+                sb.AppendLine(noColoniesMsg);
             }
             else
             {
-                sb.AppendLine(en
-                    ? $"Total Empire Rate ({conqueredCount}):  +{totalSovPerCycle} SOB, +{totalMetPerCycle} Met, +{totalMinPerCycle} Min, +{totalOrgPerCycle} Org / 60s  (+{totalSovPerCycle * 60} SOB, +{totalMetPerCycle * 60} Met, +{totalMinPerCycle * 60} Min, +{totalOrgPerCycle * 60} Org / h)"
-                    : $"Taxa Total do Império ({conqueredCount}):  +{totalSovPerCycle} SOB, +{totalMetPerCycle} Met, +{totalMinPerCycle} Min, +{totalOrgPerCycle} Org / 60s  (+{totalSovPerCycle * 60} SOB, +{totalMetPerCycle * 60} Met, +{totalMinPerCycle * 60} Min, +{totalOrgPerCycle * 60} Org / h)");
+                sb.AppendLine(Format7(
+                    "Total Empire Rate ({0}):  +{1} SOB, +{2} Met, +{3} Min, +{4} Org / 60s  (+{5} SOB, +{6} Met, +{7} Min, +{8} Org / h)",
+                    "Taxa Total do Império ({0}):  +{1} SOB, +{2} Met, +{3} Min, +{4} Org / 60s  (+{5} SOB, +{6} Met, +{7} Min, +{8} Org / h)",
+                    "Taxa Total do Império ({0}):  +{1} SOB, +{2} Met, +{3} Min, +{4} Org / 60s  (+{5} SOB, +{6} Met, +{7} Min, +{8} Org / h)",
+                    "帝国总速率（{0}）：+{1} 主权币、+{2} 金属、+{3} 矿物、+{4} 有机 / 60s（+{5} 主权币、+{6} 金属、+{7} 矿物、+{8} 有机 / 时）",
+                    "Taux total de l'Empire ({0}) :  +{1} SOB, +{2} Mét, +{3} Min, +{4} Org / 60s  (+{5} SOB, +{6} Mét, +{7} Min, +{8} Org / h)",
+                    "Gesamtrate Imperium ({0}):  +{1} SOB, +{2} Met, +{3} Min, +{4} Org / 60s  (+{5} SOB, +{6} Met, +{7} Min, +{8} Org / Std.)",
+                    "إجمالي معدل الإمبراطورية ({0}):  +{1} SOB، +{2} فلز، +{3} معدن، +{4} عضوي / 60ث  (+{5} SOB، +{6} فلز، +{7} معدن، +{8} عضوي / ساعة)",
+                    conqueredCount,
+                    totalSovPerCycle, totalMetPerCycle, totalMinPerCycle, totalOrgPerCycle,
+                    totalSovPerCycle * 60, totalMetPerCycle * 60, totalMinPerCycle * 60, totalOrgPerCycle * 60));
             }
 
             if (pc.TerraNovaConquered)
             {
-                sb.AppendLine(en
-                    ? $"Terra Nova Legacy Passive Rate:  Minerals +{pc.TerraNovaMineralsPerHour:0}/h  |  Organic +{pc.TerraNovaOrganicPerHour:0}/h  (Credited: {pc.TerraNovaTotalPassiveMineralsCredited} Min / {pc.TerraNovaTotalPassiveOrganicCredited} Org)"
-                    : $"Taxa Passiva Legada (Terra Nova):  Minerais +{pc.TerraNovaMineralsPerHour:0}/h  |  Orgânica +{pc.TerraNovaOrganicPerHour:0}/h  (Creditado: {pc.TerraNovaTotalPassiveMineralsCredited} Min / {pc.TerraNovaTotalPassiveOrganicCredited} Org)");
+                sb.AppendLine(Format7(
+                    "Terra Nova Legacy Passive Rate:  Minerals +{0:0}/h  |  Organic +{1:0}/h  (Credited: {2} Min / {3} Org)",
+                    "Taxa Passiva Legada (Terra Nova):  Minerais +{0:0}/h  |  Orgânica +{1:0}/h  (Creditado: {2} Min / {3} Org)",
+                    "Taxa Passiva Legada (Terra Nova):  Minerais +{0:0}/h  |  Orgânica +{1:0}/h  (Creditado: {2} Min / {3} Org)",
+                    "新地球遗留被动速率：矿物 +{0:0}/时  |  有机 +{1:0}/时（已入账：{2} 矿物 / {3} 有机）",
+                    "Taux passif hérité (Terra Nova) :  Minéraux +{0:0}/h  |  Organique +{1:0}/h  (Crédité : {2} Min / {3} Org)",
+                    "Legacy-Passivrate (Terra Nova):  Mineralien +{0:0}/Std.  |  Organisch +{1:0}/Std.  (Gutgeschrieben: {2} Min / {3} Org)",
+                    "المعدل السلبي الإرثي (تيرا نوفا):  معادن +{0:0}/ساعة  |  عضوي +{1:0}/ساعة  (المودع: {2} معدن / {3} عضوي)",
+                    pc.TerraNovaMineralsPerHour, pc.TerraNovaOrganicPerHour,
+                    pc.TerraNovaTotalPassiveMineralsCredited, pc.TerraNovaTotalPassiveOrganicCredited));
             }
         }
 
@@ -2533,7 +2717,6 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private void OpenDarkExtractorManifestModal()
         {
             bool isDev = DevModeController.IsDevModeEnabled;
-            bool en = IsEnglishFallback;
             string title = ConquestLocalization.T("archon.dark_extractor", "EXTRATOR SOMBRIO", "DARK EXTRACTOR").ToUpperInvariant();
             string subtitle;
             if (isDev)
@@ -2587,14 +2770,22 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     }
                 }
                 sb.AppendLine();
-                AppendColonyExtractionTelemetry(sb, en, out int devColonies, out _);
+                AppendColonyExtractionTelemetry(sb, out int devColonies, out _);
 
                 summaryText = ConquestLocalization.Format(
                     "archon.extractor_summary_fmt",
                     "FBXs Drive Carregados: {0}/{1}  |  Generais Drop-In: {2}/6  |  Fallbacks Ativos: {3}",
                     "Drive FBXs Loaded: {0}/{1}  |  Generals Drop-In: {2}/6  |  Fallbacks Active: {3}",
                     _cachedManifestOkCount, AllFiftyDriveFbxPaths.Length, genOk, LoadedFallbackCount)
-                    + $"  |  Scenic: {LoadedScenicPropCount}  |  Colonies: {devColonies}";
+                    + Format7(
+                        "  |  Scenic: {0}  |  Colonies: {1}",
+                        "  |  Cênicos: {0}  |  Colônias: {1}",
+                        "  |  Cénicos: {0}  |  Colónias: {1}",
+                        "  |  布景：{0}  |  殖民地：{1}",
+                        "  |  Décor : {0}  |  Colonies : {1}",
+                        "  |  Szenerie: {0}  |  Kolonien: {1}",
+                        "  |  زخارف: {0}  |  المستعمرات: {1}",
+                        LoadedScenicPropCount, devColonies);
             }
             else
             {
@@ -2614,14 +2805,26 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
                 sb.AppendLine(ConquestLocalization.T("archon.extractor_telemetry_hdr", "--- TELEMETRIA DE EXTRAÇÃO ---", "--- EXTRACTION TELEMETRY ---"));
                 sb.AppendLine();
-                sb.AppendLine(en
-                    ? $"Empire Stock:  SOB {sov}  |  Crystal Dust {dust}  |  Metals {metals}  |  Minerals {minerals}  |  Organic {organic}"
-                    : $"Estoque Imperial:  SOB {sov}  |  Pó de Cristal {dust}  |  Metais {metals}  |  Minerais {minerals}  |  Orgânica {organic}");
-                sb.AppendLine(en
-                    ? $"Pending Colony Tributes ({pending.PlanetsCollected}):  SOB +{pending.Sovereigns}  |  Metals +{pending.Metals}  |  Minerals +{pending.Minerals}  |  Organic +{pending.Organic}"
-                    : $"Tributos Coloniais Pendentes ({pending.PlanetsCollected}):  SOB +{pending.Sovereigns}  |  Metais +{pending.Metals}  |  Minerais +{pending.Minerals}  |  Orgânica +{pending.Organic}");
+                sb.AppendLine(Format7(
+                    "Empire Stock:  SOB {0}  |  Crystal Dust {1}  |  Metals {2}  |  Minerals {3}  |  Organic {4}",
+                    "Estoque Imperial:  SOB {0}  |  Pó de Cristal {1}  |  Metais {2}  |  Minerais {3}  |  Orgânica {4}",
+                    "Reserva Imperial:  SOB {0}  |  Pó de Cristal {1}  |  Metais {2}  |  Minerais {3}  |  Orgânica {4}",
+                    "帝国库存：主权币 {0}  |  水晶尘 {1}  |  金属 {2}  |  矿物 {3}  |  有机 {4}",
+                    "Stock impérial :  SOB {0}  |  Poussière de cristal {1}  |  Métaux {2}  |  Minéraux {3}  |  Organique {4}",
+                    "Imperiumslager:  SOB {0}  |  Kristallstaub {1}  |  Metalle {2}  |  Mineralien {3}  |  Organisch {4}",
+                    "مخزون الإمبراطورية:  SOB {0}  |  غبار البلور {1}  |  فلزات {2}  |  معادن {3}  |  عضوي {4}",
+                    sov, dust, metals, minerals, organic));
+                sb.AppendLine(Format7(
+                    "Pending Colony Tributes ({0}):  SOB +{1}  |  Metals +{2}  |  Minerals +{3}  |  Organic +{4}",
+                    "Tributos Coloniais Pendentes ({0}):  SOB +{1}  |  Metais +{2}  |  Minerais +{3}  |  Orgânica +{4}",
+                    "Tributos Coloniais Pendentes ({0}):  SOB +{1}  |  Metais +{2}  |  Minerais +{3}  |  Orgânica +{4}",
+                    "待领殖民地贡品（{0}）：主权币 +{1}  |  金属 +{2}  |  矿物 +{3}  |  有机 +{4}",
+                    "Tributs coloniaux en attente ({0}) :  SOB +{1}  |  Métaux +{2}  |  Minéraux +{3}  |  Organique +{4}",
+                    "Ausstehende Kolonietribute ({0}):  SOB +{1}  |  Metalle +{2}  |  Mineralien +{3}  |  Organisch +{4}",
+                    "جزية المستعمرات المعلقة ({0}):  SOB +{1}  |  فلزات +{2}  |  معادن +{3}  |  عضوي +{4}",
+                    pending.PlanetsCollected, pending.Sovereigns, pending.Metals, pending.Minerals, pending.Organic));
                 sb.AppendLine();
-                AppendColonyExtractionTelemetry(sb, en, out int conqueredCount, out int activeSiegesCount);
+                AppendColonyExtractionTelemetry(sb, out int conqueredCount, out int activeSiegesCount);
                 sb.AppendLine();
                 sb.AppendLine(ConquestLocalization.T("archon.extractor_generals_hdr", "--- 6 GENERAIS ARCONDES ---", "--- 6 ARCHON GENERALS ---"));
                 string defeatedLbl = ConquestLocalization.T("archon.defeated", "Derrotado", "Defeated").ToUpperInvariant();
@@ -2632,7 +2835,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     {
                         var g = _generals[i];
                         bool def = _session != null && _session.IsArchonGeneralDefeated(g.GeneralId);
-                        sb.AppendLine($"- {GetGeneralDisplayName(g)} ({GetTargetPlanetName(g, en)}, T{g.MinPlanetTier}): {(def ? defeatedLbl : aliveLbl)}");
+                        sb.AppendLine($"- {GetGeneralDisplayName(g)} ({GetTargetPlanetName(g)}, T{g.MinPlanetTier}): {(def ? defeatedLbl : aliveLbl)}");
                     }
                 }
 
@@ -2691,7 +2894,6 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private void OpenGeneralDossierModal(ArchonBaseGeneralSpec gen)
         {
             if (gen == null) return;
-            bool en = IsEnglishFallback;
             var def = SquadConquestCatalog.GetArchonGeneral(gen.GeneralId);
             var bodyDef = def != null && def.HeroDef != null ? def.HeroDef.Body : null;
             bool defeated = _session != null && _session.IsArchonGeneralDefeated(gen.GeneralId);
@@ -2705,7 +2907,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 BgArchonCouncilPath,
                 IconArchonAltarPath,
                 genName,
-                $"{GetGeneralTitle(gen, en)}  |  {GetGeneralRole(gen, en)}  |  {statusLbl}",
+                $"{GetGeneralTitle(gen)}  |  {GetGeneralRole(gen)}  |  {statusLbl}",
                 1040f, 640f);
             _activeDedicatedModal = ActiveDedicatedModalKind.GeneralDossier;
             _activeDossierGeneral = gen;
@@ -2735,7 +2937,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
             // Ficha completa de combate: HP / ATK / Armadura / Camada / Tags / Lore
             var sb = new StringBuilder();
-            string targetPlanet = GetTargetPlanetName(gen, en);
+            string targetPlanet = GetTargetPlanetName(gen);
             sb.AppendLine(ConquestLocalization.Format(
                 "archon.dossier_theater_fmt",
                 "Teatro: {0} (Tier {1}+)  |  Rota: {2}",
@@ -2754,12 +2956,14 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 string armLbl = ConquestLocalization.T("hud.armor", "ARM", "ARM");
                 string rngLbl = ConquestLocalization.T("hud.range", "Alcance", "Range");
                 string spdLbl = ConquestLocalization.T("archon.speed_short", "Vel.", "Speed");
+                string altLbl = L7("Altitude", "Altitude", "Altitude", "高度", "Altitude", "Höhe", "الارتفاع");
+                string tagsLbl = L7("Tags", "Tags", "Etiquetas", "标签", "Balises", "Tags", "الوسوم");
                 sb.AppendLine($"{hpLbl}: {bodyDef.MaxHp:0}   |   {dmgLbl}: {bodyDef.Damage} ({bodyDef.AttackType})   |   {armLbl}: {bodyDef.Armor:0.#} ({bodyDef.ArmorType})");
-                sb.AppendLine($"{rngLbl}: {bodyDef.AttackRange:0.#}m   |   {spdLbl}: {bodyDef.MoveSpeed:0.#}   |   Altitude: {layerLbl}");
-                sb.AppendLine($"Tags: {bodyDef.Tags}");
+                sb.AppendLine($"{rngLbl}: {bodyDef.AttackRange:0.#}m   |   {spdLbl}: {bodyDef.MoveSpeed:0.#}   |   {altLbl}: {layerLbl}");
+                sb.AppendLine($"{tagsLbl}: {bodyDef.Tags}");
             }
             sb.AppendLine();
-            sb.AppendLine(GetGeneralLore(gen, en));
+            sb.AppendLine(GetGeneralLore(gen));
 
             var statsTxt = CreateUiText("DossierStats", prt, _hudFont, 13, TextAnchor.UpperLeft,
                 new Color(0.95f, 0.90f, 0.96f), new Vector2(150f, 82f), new Vector2(600f, 176f));
@@ -2809,11 +3013,19 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     var abName = CreateUiText("Name", abCard.transform, _hudFont, 12, TextAnchor.MiddleLeft,
                         new Color(1.00f, 0.88f, 0.62f), new Vector2(22f, 11f), new Vector2(224f, 22f));
                     abName.fontStyle = FontStyle.Bold;
-                    abName.text = (ab.IsUltimate ? "[ULT] " : "") + GetAbilityName(ab, en);
+                    abName.text = (ab.IsUltimate ? "[ULT] " : "") + GetAbilityName(ab);
 
                     var abMeta = CreateUiText("Meta", abCard.transform, _hudFont, 11, TextAnchor.MiddleLeft,
                         new Color(0.84f, 0.80f, 0.92f), new Vector2(22f, -12f), new Vector2(224f, 18f));
-                    abMeta.text = $"{ab.Kind} | CD {ab.Cooldown:0.#}s | Rng {ab.Range:0.#}m";
+                    abMeta.text = Format7(
+                        "{0} | CD {1:0.#}s | Rng {2:0.#}m",
+                        "{0} | CD {1:0.#}s | Alc. {2:0.#}m",
+                        "{0} | CD {1:0.#}s | Alc. {2:0.#}m",
+                        "{0} | 冷却 {1:0.#}s | 射程 {2:0.#}m",
+                        "{0} | Rech. {1:0.#}s | Port. {2:0.#}m",
+                        "{0} | Abk. {1:0.#}s | Rw. {2:0.#}m",
+                        "{0} | تهدئة {1:0.#}ث | مدى {2:0.#}م",
+                        ab.Kind, ab.Cooldown, ab.Range);
                 }
             }
 
@@ -2858,7 +3070,6 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
         private void RefreshWarCouncilGeneralCards()
         {
-            bool en = IsEnglishFallback;
             string defeatedTag = " [" + ConquestLocalization.T("archon.defeated", "Derrotado", "Defeated").ToUpperInvariant() + "]";
             string challengeText = ConquestLocalization.T("archon.challenge", "Desafiar", "Challenge").ToUpperInvariant() + " RTS";
             string rematchText = ConquestLocalization.T("modal.rematch", "Revanche", "Rematch").ToUpperInvariant() + " RTS";
@@ -2896,7 +3107,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 if (c.RoleTxt != null)
                 {
                     c.RoleTxt.color = defeated ? new Color(0.45f, 1f, 0.68f) : new Color(0.90f, 0.72f, 0.74f);
-                    c.RoleTxt.text = $"{GetGeneralTitle(c.Spec, en)}\nT{c.Spec.MinPlanetTier} | {GetTargetPlanetName(c.Spec, en)}{(defeated ? defeatedTag : "")}";
+                    c.RoleTxt.text = $"{GetGeneralTitle(c.Spec)}\nT{c.Spec.MinPlanetTier} | {GetTargetPlanetName(c.Spec)}{(defeated ? defeatedTag : "")}";
                 }
                 if (c.ChallengeLbl != null)
                     c.ChallengeLbl.text = defeated ? rematchText : challengeText;
@@ -2906,10 +3117,9 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private void RefreshWarCouncilSelectionLabel()
         {
             if (_warCouncilSelectedText == null || _selectedGeneral == null) return;
-            bool en = IsEnglishFallback;
             bool defeated = _session != null && _session.IsArchonGeneralDefeated(_selectedGeneral.GeneralId);
             string tag = defeated ? (" [" + ConquestLocalization.T("archon.defeated", "Derrotado", "Defeated").ToUpperInvariant() + "]") : "";
-            string planet = GetTargetPlanetName(_selectedGeneral, en);
+            string planet = GetTargetPlanetName(_selectedGeneral);
             string diff = GetDifficultyLabel(_selectedDifficulty);
             string diffLbl = ConquestLocalization.T("modal.difficulty", "Dificuldade", "Difficulty");
             string genName = GetGeneralDisplayName(_selectedGeneral);
@@ -2946,7 +3156,6 @@ namespace PlanetDiscover.Presentation.ArchonBase
         {
             if (_zoneBannerText == null || _habitats == null || _heroActor == null) return;
             Vector3 p = _heroActor.position;
-            bool en = IsEnglishFallback;
             string label = ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Imperial Arconde", "Archon Imperial Fortress").ToUpperInvariant();
             for (int i = 0; i < _habitats.Count; i++)
             {
@@ -2956,7 +3165,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 if (nx * nx + nz * nz <= 1.0f)
                 {
                     label = ConquestLocalization.T("archon.title", "Base Arconde", "Archon Base").ToUpperInvariant()
-                        + " - " + h.GetName(en).ToUpperInvariant();
+                        + " - " + GetHabitatName(h).ToUpperInvariant();
                     break;
                 }
             }
@@ -3040,6 +3249,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 new Color(1.00f, 0.72f, 0.68f), new Vector2(14f, 0f), new Vector2(650f, 34f));
             _zoneBannerText.fontStyle = FontStyle.Bold;
             _zoneBannerText.text = ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Imperial Arconde", "Archon Imperial Fortress").ToUpperInvariant();
+            CurrentDistrictBanner = _zoneBannerText.text;
 
             // Botoes rapidos no topo-esquerdo com icones PNG reais
             _btnWarCouncilLbl = CreateHudActionButton("BtnWarCouncil", canvasGo.transform, new Vector2(148f, -28f), new Vector2(246f, 42f),
@@ -3161,7 +3371,6 @@ namespace PlanetDiscover.Presentation.ArchonBase
             // Grade 3x2 com retratos PNG reais + frame_archon_general_card
             if (_generals != null)
             {
-                bool en = IsEnglishFallback;
                 string defeatedTag = " [" + ConquestLocalization.T("archon.defeated", "Derrotado", "Defeated").ToUpperInvariant() + "]";
                 string challengeText = ConquestLocalization.T("archon.challenge", "Desafiar", "Challenge").ToUpperInvariant() + " RTS";
                 string rematchText = ConquestLocalization.T("modal.rematch", "Revanche", "Rematch").ToUpperInvariant() + " RTS";
@@ -3233,7 +3442,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                         defeated ? new Color(0.45f, 1f, 0.68f) : new Color(0.90f, 0.72f, 0.74f), new Vector2(60f, 10f), new Vector2(198f, 60f));
                     roleLbl.horizontalOverflow = HorizontalWrapMode.Wrap;
                     roleLbl.verticalOverflow = VerticalWrapMode.Truncate;
-                    roleLbl.text = $"{GetGeneralTitle(gen, en)}\nT{gen.MinPlanetTier} | {GetTargetPlanetName(gen, en)}{(defeated ? defeatedTag : "")}";
+                    roleLbl.text = $"{GetGeneralTitle(gen)}\nT{gen.MinPlanetTier} | {GetTargetPlanetName(gen)}{(defeated ? defeatedTag : "")}";
 
                     var challengeLbl = CreateIconModalButton("Challenge_" + gen.GeneralId, card.transform, new Vector2(60f, -52f), new Vector2(194f, 38f),
                         new Color(0.68f, 0.14f, 0.22f, 0.96f), IconPcGatePath,
@@ -3399,105 +3608,458 @@ namespace PlanetDiscover.Presentation.ArchonBase
             }
         }
 
-        private static string GetGeneralTitle(ArchonBaseGeneralSpec gen, bool en)
+        private string GetStationDisplayName(ArchonBaseInteractableStation st)
         {
-            if (gen == null) return "";
-            if (!en) return gen.TitlePt;
-            switch (gen.GeneralId)
+            if (st == null) return "";
+            switch (st.Kind)
             {
-                case "gen_archon_vorath": return "The Crimson Executioner";
-                case "gen_archon_nyxara": return "Weaver of the Eclipse";
-                case "gen_archon_kralox": return "Titan of the Furnaces";
-                case "gen_archon_zephyra": return "Phase Reaper";
-                case "gen_archon_morthael": return "Prophet of Entropy";
-                case "gen_archon_malakor_avatar": return "Sovereign of the Shattered Aether";
-                default: return gen.TitlePt;
+                case ArchonBaseInteractKind.WarTable:
+                    return LocOr7(
+                        "archon.station.war_table",
+                        "Imperial War Table",
+                        "Mesa de Guerra Imperial",
+                        "Mesa de Guerra Imperial",
+                        "帝国战争沙盘",
+                        "Table de guerre impériale",
+                        "Imperialer Kriegstisch",
+                        "طاولة الحرب الإمبراطورية");
+                case ArchonBaseInteractKind.GeneralsAltar:
+                    return ConquestLocalization.T("archon.generals_altar", "Altar dos Generais", "Altar of the Generals");
+                case ArchonBaseInteractKind.StarshipDock:
+                    if (!string.IsNullOrEmpty(st.DisplayNamePt) && st.DisplayNamePt.IndexOf("Orbital", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return LocOr7(
+                            "archon.station.orbital_shipyard",
+                            "Archon Orbital Shipyard",
+                            "Doca Orbital Arconde",
+                            "Doca Orbital Arconde",
+                            "执政官轨道船坞",
+                            "Chantier orbital Archonte",
+                            "Archon-Orbitalwerft",
+                            "حوض السفن المداري للأركون");
+                    }
+                    return ConquestLocalization.T("archon.starship_dock", "Doca Estelar Imperial", "Imperial Starship Dock");
+                case ArchonBaseInteractKind.DarkExtractor:
+                    return ConquestLocalization.T("archon.dark_extractor", "Extrator Sombrio", "Dark Extractor");
+                case ArchonBaseInteractKind.CitadelPortal:
+                    return ConquestLocalization.T("archon.citadel_portal", "Portal da Cidadela", "Citadel Portal");
+                case ArchonBaseInteractKind.GeneralPedestal:
+                    if (_generals != null)
+                    {
+                        for (int i = 0; i < _generals.Count; i++)
+                        {
+                            var g = _generals[i];
+                            if (g != null && string.Equals(g.GeneralId, st.RefId, StringComparison.OrdinalIgnoreCase))
+                                return $"{GetGeneralDisplayName(g)} - {GetGeneralTitle(g)}";
+                        }
+                    }
+                    break;
+            }
+            return LocalizationCatalog.T(st.DisplayNamePt, st.DisplayNameEn);
+        }
+
+        private static string GetHabitatName(PlanetaryHabitatDef h)
+        {
+            if (h == null) return "";
+            switch (h.Id)
+            {
+                case "archon_portao_sul":
+                    return LocOr7(
+                        "archon.habitat.portao_sul",
+                        "Crimson Spine Gate",
+                        "Portão da Espinha Carmesim",
+                        "Portão da Espinha Carmesim",
+                        "猩红脊柱之门",
+                        "Porte de l'Épine Pourpre",
+                        "Tor des Karmesindorns",
+                        "بوابة العمود القرمزي");
+                case "archon_patio_guerra":
+                    return LocOr7(
+                        "archon.habitat.patio_guerra",
+                        "War Table Courtyard",
+                        "Pátio da Mesa de Guerra",
+                        "Pátio da Mesa de Guerra",
+                        "战争沙盘庭院",
+                        "Cour de la Table de Guerre",
+                        "Hof des Kriegstisches",
+                        "فناء طاولة الحرب");
+                case "archon_conselho_generais":
+                    return LocOr7(
+                        "archon.habitat.conselho_generais",
+                        "Council of the Six Generals",
+                        "Conselho dos Seis Generais",
+                        "Conselho dos Seis Generais",
+                        "六将军议会",
+                        "Conseil des Six Généraux",
+                        "Rat der Sechs Generäle",
+                        "مجلس القادة الستة");
+                case "archon_acropole_cidadela":
+                    return LocOr7(
+                        "archon.habitat.acropole_cidadela",
+                        "Cathedral Citadel Acropolis",
+                        "Acrópole da Cidadela Catedral",
+                        "Acrópole da Cidadela Catedral",
+                        "大教堂堡垒卫城",
+                        "Acropole de la Citadelle-Cathédrale",
+                        "Akropolis der Kathedralzitadelle",
+                        "أكروبول القلعة الكاتدرائية");
+                case "archon_doca_estelar":
+                    return LocOr7(
+                        "archon.habitat.doca_estelar",
+                        "Imperial Starship Dock",
+                        "Doca Estelar Imperial",
+                        "Doca Estelar Imperial",
+                        "帝国星舰泊位",
+                        "Quai spatial impérial",
+                        "Imperiales Raumschiffdock",
+                        "رصيف السفن الإمبراطوري");
+                default:
+                    return LocalizationCatalog.T(h.NamePt, h.NameEn);
             }
         }
 
-        private static string GetGeneralRole(ArchonBaseGeneralSpec gen, bool en)
+        private static string GetGeneralTitle(ArchonBaseGeneralSpec gen)
+            => GetGeneralTitle(gen, LocalizationCatalog.ActiveLanguage);
+
+        private static string GetGeneralTitle(ArchonBaseGeneralSpec gen, GameLanguage lang)
         {
             if (gen == null) return "";
-            if (!en) return gen.RolePt;
+            string key = $"general.{gen.GeneralId}.title";
             switch (gen.GeneralId)
             {
-                case "gen_archon_vorath": return "Tank / Vanguard Executioner";
-                case "gen_archon_nyxara": return "Mage / Umbral Controller";
-                case "gen_archon_kralox": return "Siege / Tower Destroyer";
-                case "gen_archon_zephyra": return "Assassin / Hero Hunter";
-                case "gen_archon_morthael": return "Support / Necro-Healer";
-                case "gen_archon_malakor_avatar": return "Supreme Archon Commander";
-                default: return gen.RolePt;
+                case "gen_archon_vorath":
+                    return LocOr7(lang, key,
+                        "The Crimson Executioner",
+                        "O Carrasco Carmesim",
+                        "O Carrasco Carmesim",
+                        "猩红处刑者",
+                        "Le Bourreau Écarlate",
+                        "Der Karmesinrote Henker",
+                        "الجلاد القرمزي");
+                case "gen_archon_nyxara":
+                    return LocOr7(lang, key,
+                        "Weaver of the Eclipse",
+                        "Tecelã do Eclipse",
+                        "Tecelã do Eclipse",
+                        "蚀影织者",
+                        "Tisseuse de l'Éclipse",
+                        "Weberin der Finsternis",
+                        "ناسجة الكسوف");
+                case "gen_archon_kralox":
+                    return LocOr7(lang, key,
+                        "Titan of the Furnaces",
+                        "Titã das Fornalhas",
+                        "Titã das Fornalhas",
+                        "熔炉泰坦",
+                        "Titan des Fournaises",
+                        "Titan der Schmelzöfen",
+                        "عملاق الأفران");
+                case "gen_archon_zephyra":
+                    return LocOr7(lang, key,
+                        "Phase Reaper",
+                        "Ceifadora de Fase",
+                        "Ceifadora de Fase",
+                        "相位收割者",
+                        "Faucheuse de Phase",
+                        "Phasenschnitterin",
+                        "حاصدة الطور");
+                case "gen_archon_morthael":
+                    return LocOr7(lang, key,
+                        "Prophet of Entropy",
+                        "Profeta da Entropia",
+                        "Profeta da Entropia",
+                        "熵之先知",
+                        "Prophète de l'Entropie",
+                        "Prophet der Entropie",
+                        "نبي الإنتروبيا");
+                case "gen_archon_malakor_avatar":
+                    return LocOr7(lang, key,
+                        "Sovereign of the Shattered Aether",
+                        "Soberano do Éter Partido",
+                        "Soberano do Éter Partido",
+                        "碎裂以太之主",
+                        "Souverain de l'Éther Brisé",
+                        "Herrscher des Zersplitterten Äthers",
+                        "سيد الأثير المحطم");
+                default:
+                    return LocOr7(lang, key,
+                        LocalizationCatalog.TranslateText(gen.TitlePt, GameLanguage.EN),
+                        gen.TitlePt,
+                        LocalizationCatalog.TranslateText(gen.TitlePt, GameLanguage.PT),
+                        LocalizationCatalog.TranslateText(gen.TitlePt, GameLanguage.CH),
+                        LocalizationCatalog.TranslateText(gen.TitlePt, GameLanguage.FR),
+                        LocalizationCatalog.TranslateText(gen.TitlePt, GameLanguage.AL),
+                        LocalizationCatalog.TranslateText(gen.TitlePt, GameLanguage.AR));
             }
         }
 
-        private static string GetGeneralLore(ArchonBaseGeneralSpec gen, bool en)
+        private static string GetGeneralRole(ArchonBaseGeneralSpec gen)
+            => GetGeneralRole(gen, LocalizationCatalog.ActiveLanguage);
+
+        private static string GetGeneralRole(ArchonBaseGeneralSpec gen, GameLanguage lang)
         {
             if (gen == null) return "";
-            if (!en) return gen.LorePt;
+            string key = $"general.{gen.GeneralId}.role";
             switch (gen.GeneralId)
             {
-                case "gen_archon_vorath": return "First Marshal of the Archon planetary invasions. Commands the frontline with a crimson plasma blade and obsidian armor.";
-                case "gen_archon_nyxara": return "Architect of eclipse anomalies. Traps ANU squads in stasis before detonating violet singularities.";
-                case "gen_archon_kralox": return "Armored colossus forged inside the boilers of Ferrum-IX. Marches against ANU defensive towers, crushing fortifications.";
-                case "gen_archon_zephyra": return "Leader of the Rift Wraiths. Strikes behind support lines to eliminate healers and harvesters in seconds.";
-                case "gen_archon_morthael": return "Dark oracle of the Archon Cathedral. Regenerates entire corrupted monster waves and drains the life force of ANU heroes.";
-                case "gen_archon_malakor_avatar": return "Direct war manifestation of Architect Malakor. Commands every legion across Supreme Tier worlds.";
-                default: return gen.LorePt;
+                case "gen_archon_vorath":
+                    return LocOr7(lang, key,
+                        "Tank / Vanguard Executioner",
+                        "Tanque / Executor de Vanguarda",
+                        "Tanque / Executor de Vanguarda",
+                        "坦克 / 先锋处刑者",
+                        "Tank / Exécuteur d'avant-garde",
+                        "Tank / Vorhut-Henker",
+                        "دبابة / منفّذ الطليعة");
+                case "gen_archon_nyxara":
+                    return LocOr7(lang, key,
+                        "Mage / Umbral Controller",
+                        "Maga / Controladora Umbral",
+                        "Maga / Controladora Umbral",
+                        "法师 / 暗影控场者",
+                        "Mage / Contrôleuse ombrale",
+                        "Magierin / Schattenkontrolleurin",
+                        "ساحرة / متحكمة الظل");
+                case "gen_archon_kralox":
+                    return LocOr7(lang, key,
+                        "Siege / Tower Destroyer",
+                        "Cerco / Demolidor de Torres",
+                        "Cerco / Demolidor de Torres",
+                        "攻城 / 拆塔重装",
+                        "Siège / Destructeur de tours",
+                        "Belagerung / Turmzerstörer",
+                        "حصار / مدمّر الأبراج");
+                case "gen_archon_zephyra":
+                    return LocOr7(lang, key,
+                        "Assassin / Hero Hunter",
+                        "Assassina / Caçadora de Heróis",
+                        "Assassina / Caçadora de Heróis",
+                        "刺客 / 英雄猎手",
+                        "Assassine / Chasseuse de héros",
+                        "Assassinin / Heldenjägerin",
+                        "قاتلة مأجورة / صيادة الأبطال");
+                case "gen_archon_morthael":
+                    return LocOr7(lang, key,
+                        "Support / Necro-Healer",
+                        "Suporte / Necro-Curandeiro",
+                        "Suporte / Necro-Curandeiro",
+                        "辅助 / 死灵治疗者",
+                        "Soutien / Nécro-soigneur",
+                        "Unterstützung / Nekro-Heiler",
+                        "دعم / معالج نيكرو");
+                case "gen_archon_malakor_avatar":
+                    return LocOr7(lang, key,
+                        "Supreme Archon Commander",
+                        "Comandante Supremo Arconde",
+                        "Comandante Supremo Arconde",
+                        "执政官最高统帅",
+                        "Commandant suprême Archonte",
+                        "Oberster Archon-Kommandant",
+                        "القائد الأعلى للأركون");
+                default:
+                    return LocOr7(lang, key,
+                        LocalizationCatalog.TranslateText(gen.RolePt, GameLanguage.EN),
+                        gen.RolePt,
+                        LocalizationCatalog.TranslateText(gen.RolePt, GameLanguage.PT),
+                        LocalizationCatalog.TranslateText(gen.RolePt, GameLanguage.CH),
+                        LocalizationCatalog.TranslateText(gen.RolePt, GameLanguage.FR),
+                        LocalizationCatalog.TranslateText(gen.RolePt, GameLanguage.AL),
+                        LocalizationCatalog.TranslateText(gen.RolePt, GameLanguage.AR));
             }
         }
 
-        private static string GetTargetPlanetName(ArchonBaseGeneralSpec gen, bool en)
+        private static string GetGeneralLore(ArchonBaseGeneralSpec gen)
+            => GetGeneralLore(gen, LocalizationCatalog.ActiveLanguage);
+
+        private static string GetGeneralLore(ArchonBaseGeneralSpec gen, GameLanguage lang)
         {
             if (gen == null) return "";
-            if (!en) return gen.TargetPlanetNamePt;
+            string key = $"general.{gen.GeneralId}.lore";
+            switch (gen.GeneralId)
+            {
+                case "gen_archon_vorath":
+                    return LocOr7(lang, key,
+                        "First Marshal of the Archon planetary invasions. Commands the frontline with a crimson plasma blade and obsidian armor.",
+                        "Primeiro Marechal das invasões planetárias Arconde. Comanda a linha de frente com lâmina de plasma carmesim e armadura de obsidiana.",
+                        "Primeiro Marechal das invasões planetárias Arconde. Comanda a linha da frente com lâmina de plasma carmesim e armadura de obsidiana.",
+                        "执政官行星入侵的第一元帅。持猩红等离子巨刃、着黑曜石重甲统领前线。",
+                        "Premier Maréchal des invasions planétaires Archontes. Mène la ligne de front avec une lame à plasma écarlate et une armure d'obsidienne.",
+                        "Erster Marschall der Archon-Invasionen. Führt die Front mit karmesinroter Plasmaklinge und Obsidianrüstung.",
+                        "المشير الأول لغزوات الأركون الكوكبية. يقود خط المواجهة بنصل بلازما قرمزي ودرع من السبج.");
+                case "gen_archon_nyxara":
+                    return LocOr7(lang, key,
+                        "Architect of eclipse anomalies. Traps ANU squads in stasis before detonating violet singularities.",
+                        "Arquiteta das anomalias de eclipse. Aprisiona esquadrões ANU em estase antes de detonar singularidades violetas.",
+                        "Arquiteta das anomalias de eclipse. Aprisiona esquadrões ANU em estase antes de detonar singularidades violetas.",
+                        "蚀影异常的缔造者。先以静滞困住 ANU 小队，再引爆紫罗兰奇点。",
+                        "Architecte des anomalies d'éclipse. Piège les escouades ANU en stase avant de faire exploser des singularités violettes.",
+                        "Architektin der Finsternis-Anomalien. Sperrt ANU-Trupps in Stase, bevor sie violette Singularitäten zündet.",
+                        "مهندسة شذوذات الكسوف. تحبس فرق ANU في سكون قبل تفجير تفردات بنفسجية.");
+                case "gen_archon_kralox":
+                    return LocOr7(lang, key,
+                        "Armored colossus forged inside the boilers of Ferrum-IX. Marches against ANU defensive towers, crushing fortifications.",
+                        "Colosso blindado forjado nas caldeiras de Ferrum-IX. Marcha sobre torres defensivas ANU esmagando fortificações.",
+                        "Colosso blindado forjado nas caldeiras de Ferrum-IX. Marcha contra as torres defensivas ANU esmagando fortificações.",
+                        "于铁炉九号锅炉中锻造的装甲巨像。踏向 ANU 防御塔，碾碎一切工事。",
+                        "Colosse blindé forgé dans les chaudières de Ferrum-IX. Marche sur les tours défensives ANU en écrasant les fortifications.",
+                        "Gepanzerter Koloss aus den Kesseln von Ferrum-IX. Marschiert gegen ANU-Türme und zermalmt Befestigungen.",
+                        "عملاق مدرّع صُنع في مراجل فيروم-9. يزحف نحو أبراج دفاع ANU محطمًا التحصينات.");
+                case "gen_archon_zephyra":
+                    return LocOr7(lang, key,
+                        "Leader of the Rift Wraiths. Strikes behind support lines to eliminate healers and harvesters in seconds.",
+                        "Líder dos Espectros da Fenda. Salta sobre linhas de apoio e elimina curandeiros e coletores em segundos.",
+                        "Líder dos Espectros da Fenda. Salta sobre as linhas de apoio e elimina curandeiros e coletores em segundos.",
+                        "裂隙幽灵的首领。突袭支援后排，数秒内清除治疗者与采集单位。",
+                        "Cheffe des Spectres de la Faille. Frappe derrière les lignes de soutien pour éliminer soigneurs et récolteurs en quelques secondes.",
+                        "Anführerin der Rissgespenster. Schlägt hinter den Unterstützungslinien zu und schaltet Heiler und Sammler in Sekunden aus.",
+                        "قائدة أطياف الصدع. تضرب خلف خطوط الدعم للقضاء على المعالجين والجامعين في ثوانٍ.");
+                case "gen_archon_morthael":
+                    return LocOr7(lang, key,
+                        "Dark oracle of the Archon Cathedral. Regenerates entire corrupted monster waves and drains the life force of ANU heroes.",
+                        "Oráculo sombrio da Catedral Arconde. Regenera ondas inteiras de monstros corrompidos e drena a força vital dos heróis ANU.",
+                        "Oráculo sombrio da Catedral Arconde. Regenera vagas inteiras de monstros corrompidos e drena a força vital dos heróis ANU.",
+                        "执政官大教堂的暗黑神谕者。再生整波腐化魔潮并汲取 ANU 英雄的生命力。",
+                        "Oracle sombre de la cathédrale Archonte. Régénère des vagues entières de monstres corrompus et draine la vie des héros ANU.",
+                        "Dunkles Orakel der Archon-Kathedrale. Regeneriert ganze Wellen verderbter Monster und entzieht ANU-Helden ihre Lebenskraft.",
+                        "عرّاف الظلام في كاتدرائية الأركون. يجدد موجات كاملة من الوحوش الفاسدة ويمتص قوة حياة أبطال ANU.");
+                case "gen_archon_malakor_avatar":
+                    return LocOr7(lang, key,
+                        "Direct war manifestation of Architect Malakor. Commands every legion across Supreme Tier worlds.",
+                        "Manifestação bélica direta do Arquiteto Malakor. Comanda todas as legiões nos planetas de Tier Supremo.",
+                        "Manifestação bélica direta do Arquiteto Malakor. Comanda todas as legiões nos planetas de Nível Supremo.",
+                        "建筑师马拉科的直接战争化身。统率至高阶位星球上的全部军团。",
+                        "Manifestation guerrière directe de l'Architecte Malakor. Commande chaque légion sur les mondes de palier suprême.",
+                        "Direkte Kriegsmanifestation des Architekten Malakor. Befehligt jede Legion auf Welten des höchsten Ranges.",
+                        "التجسّد الحربي المباشر للمهندس مالاكور. يقود جميع الفيالق عبر عوالم الرتبة العليا.");
+                default:
+                    return LocOr7(lang, key,
+                        LocalizationCatalog.TranslateText(gen.LorePt, GameLanguage.EN),
+                        gen.LorePt,
+                        LocalizationCatalog.TranslateText(gen.LorePt, GameLanguage.PT),
+                        LocalizationCatalog.TranslateText(gen.LorePt, GameLanguage.CH),
+                        LocalizationCatalog.TranslateText(gen.LorePt, GameLanguage.FR),
+                        LocalizationCatalog.TranslateText(gen.LorePt, GameLanguage.AL),
+                        LocalizationCatalog.TranslateText(gen.LorePt, GameLanguage.AR));
+            }
+        }
+
+        private static string GetTargetPlanetName(ArchonBaseGeneralSpec gen)
+            => GetTargetPlanetName(gen, LocalizationCatalog.ActiveLanguage);
+
+        private static string GetTargetPlanetName(ArchonBaseGeneralSpec gen, GameLanguage lang)
+        {
+            if (gen == null) return "";
+            string key = $"planet.{gen.TargetPlanetId}.name";
             switch (gen.TargetPlanetId)
             {
-                case "planet_terra_verde": return "Terra Nova";
-                case "planet_oceania": return "Oceania Prime";
-                case "planet_ferrum": return "Ferrum-IX";
-                case "planet_cristal": return "Aetherion";
-                case "planet_vyr": return "Vyr Jungle";
-                case "planet_anu_core": return "Heart of ANU";
-                default: return gen.TargetPlanetNamePt;
+                case "planet_terra_verde":
+                    return LocOr7(lang, key, "Terra Nova", "Terra Nova", "Terra Nova", "新地球", "Terra Nova", "Terra Nova", "تيرا نوفا");
+                case "planet_oceania":
+                    return LocOr7(lang, key, "Oceania Prime", "Oceania Prime", "Oceania Prime", "海蓝主星", "Oceania Prime", "Oceania Prime", "أوشيانيا برايم");
+                case "planet_ferrum":
+                    return LocOr7(lang, key, "Ferrum-IX", "Ferrum-IX", "Ferrum-IX", "铁炉九号", "Ferrum-IX", "Ferrum-IX", "فيروم-9");
+                case "planet_cristal":
+                    return LocOr7(lang, key, "Aetherion", "Aetherion", "Aetherion", "以太之星", "Aetherion", "Aetherion", "أيثيريون");
+                case "planet_vyr":
+                    return LocOr7(lang, key, "Vyr Jungle", "Selva de Vyr", "Selva de Vyr", "维尔丛林", "Jungle de Vyr", "Vyr-Dschungel", "أدغال فير");
+                case "planet_anu_core":
+                    return LocOr7(lang, key, "Heart of ANU", "Coração de ANU", "Coração de ANU", "ANU 之心", "Cœur d'ANU", "Herz von ANU", "قلب ANU");
+                default:
+                    return LocOr7(lang, key,
+                        LocalizationCatalog.TranslateText(gen.TargetPlanetNamePt, GameLanguage.EN),
+                        gen.TargetPlanetNamePt,
+                        LocalizationCatalog.TranslateText(gen.TargetPlanetNamePt, GameLanguage.PT),
+                        LocalizationCatalog.TranslateText(gen.TargetPlanetNamePt, GameLanguage.CH),
+                        LocalizationCatalog.TranslateText(gen.TargetPlanetNamePt, GameLanguage.FR),
+                        LocalizationCatalog.TranslateText(gen.TargetPlanetNamePt, GameLanguage.AL),
+                        LocalizationCatalog.TranslateText(gen.TargetPlanetNamePt, GameLanguage.AR));
             }
         }
 
-        private static string GetAbilityName(SquadAbilityDef ab, bool en)
+        private static string GetAbilityName(SquadAbilityDef ab)
+            => GetAbilityName(ab, LocalizationCatalog.ActiveLanguage);
+
+        private static string GetAbilityName(SquadAbilityDef ab, GameLanguage lang)
         {
             if (ab == null) return "";
-            if (!en) return ab.NamePt;
+            string key = $"skill.{ab.SkillId}";
             switch (ab.SkillId)
             {
-                case "cav_sang": return "Blood Blade";
-                case "cav_armor_pact": return "Obsidian Pact";
-                case "cav_rupt": return "Void Rupture";
-                case "cav_colap": return "Gravitational Collapse";
-                case "arc_fire": return "Dark Plasma Blast";
+                case "cav_sang":
+                    return LocOr7(lang, key, "Blood Blade", "Lâmina Sanguínea", "Lâmina Sanguínea", "鲜血之刃", "Lame de sang", "Blutklinge", "نصل الدم");
+                case "cav_armor_pact":
+                    return LocOr7(lang, key, "Obsidian Pact", "Pacto de Obsidiana", "Pacto de Obsidiana", "黑曜石契约", "Pacte d'obsidienne", "Obsidianpakt", "عهد السبج");
+                case "cav_rupt":
+                    return LocOr7(lang, key, "Void Rupture", "Ruptura do Vazio", "Ruptura do Vazio", "虚空裂变", "Rupture du Néant", "Leerenbruch", "انفجار الفراغ");
+                case "gen_cav_colap":
+                case "cav_colap":
+                    return LocOr7(lang, key, "Gravitational Collapse", "Colapso Gravitacional", "Colapso Gravitacional", "引力坍缩", "Effondrement gravitationnel", "Gravitationskollaps", "الانهيار الجاذبي");
+                case "gen_arc_fire":
+                case "arc_fire":
+                    return LocOr7(lang, key, "Dark Plasma Blast", "Explosão de Plasma Negro", "Explosão de Plasma Negro", "暗黑等离子爆裂", "Explosion de plasma noir", "Dunkelplasma-Explosion", "انفجار البلازما السوداء");
+                case "gen_mal_ora_stasis_prison":
+                    return LocOr7(lang, key, "Temporal Paradox", "Paradoxo Temporal", "Paradoxo Temporal", "时间悖论", "Paradoxe temporel", "Zeitparadoxon", "المفارقة الزمنية");
+                case "gen_ora_stasis_prison":
                 case "ora_stasis_prison":
-                    return !string.IsNullOrEmpty(ab.NamePt) &&
+                    if (!string.IsNullOrEmpty(ab.NamePt) &&
                         (ab.NamePt.IndexOf("Paradoxo", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         ab.NamePt.IndexOf("Temporal", StringComparison.OrdinalIgnoreCase) >= 0)
-                        ? "Temporal Paradox"
-                        : "Stasis Prison";
-                case "cav_onda": return "Dark Matter Wave";
-                case "mon_inq_eclipse": return "Nullifying Eclipse";
-                case "mon_kargos_hammer": return "Foundry Hammer";
-                case "mon_kargos_steel": return "Archon Steel Plating";
-                case "mon_kargos_quake": return "Furnace Quake";
-                case "mon_drg_breath": return "Thermobaric Cataclysm";
-                case "esp_venom_blade": return "Neurotoxic Blade";
-                case "saq_phantom_heist": return "Rift Step";
-                case "esp_phase_barrage": return "Blade Tempest";
-                case "mon_reaper_collapse": return "Hourglass Collapse";
-                case "psi_drain": return "Entropic Faith Siphon";
-                case "tec_siphon_dance": return "Profane Restoration";
-                case "emi_inspire": return "Legion Chant";
-                case "vaz_colapso_apocalipse": return "Abyssal Sentence";
-                case "cav_abis": return "Shattered Aether Slash";
-                case "vaz_chuva_meteoros": return "Dark Meteor Rain";
-                case "vaz_buraco_negro": return "Singularity: Black Hole";
-                default: return ab.NamePt;
+                         ab.NamePt.IndexOf("Temporal", StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
+                        return LocOr7(lang, "skill.gen_mal_ora_stasis_prison",
+                            "Temporal Paradox", "Paradoxo Temporal", "Paradoxo Temporal", "时间悖论", "Paradoxe temporel", "Zeitparadoxon", "المفارقة الزمنية");
+                    }
+                    return LocOr7(lang, key, "Stasis Prison", "Prisão de Estase", "Prisão de Estase", "静滞牢笼", "Prison de stase", "Stasegefängnis", "سجن السكون");
+                case "cav_onda":
+                    return LocOr7(lang, key, "Dark Matter Wave", "Onda de Matéria Escura", "Onda de Matéria Escura", "暗物质波", "Onde de matière noire", "Dunkle-Materie-Welle", "موجة المادة المظلمة");
+                case "mon_inq_eclipse":
+                    return LocOr7(lang, key, "Nullifying Eclipse", "Eclipse Anulador", "Eclipse Anulador", "湮灭之蚀", "Éclipse annulatrice", "Auslöschende Finsternis", "كسوف الإبطال");
+                case "mon_kargos_hammer":
+                    return LocOr7(lang, key, "Foundry Hammer", "Martelada de Fundição", "Martelada de Fundição", "铸造重锤", "Marteau de fonderie", "Gießereihammer", "مطرقة المسبك");
+                case "mon_kargos_steel":
+                    return LocOr7(lang, key, "Archon Steel Plating", "Blindagem de Aço Arconde", "Blindagem de Aço Arconde", "执政官钢甲", "Blindage d'acier Archonte", "Archon-Stahlpanzerung", "درع فولاذ الأركون");
+                case "mon_kargos_quake":
+                    return LocOr7(lang, key, "Furnace Quake", "Terremoto da Fornalha", "Terremoto da Fornalha", "熔炉震击", "Séisme de la fournaise", "Schmelzofenbeben", "زلزال الفرن");
+                case "gen_mon_drg_breath":
+                case "mon_drg_breath":
+                    return LocOr7(lang, key, "Thermobaric Cataclysm", "Cataclismo Termobárico", "Cataclismo Termobárico", "温压灾变", "Cataclysme thermobarique", "Thermobarisches Desaster", "كارثة حرارية ضغطية");
+                case "gen_esp_venom_blade":
+                case "esp_venom_blade":
+                    return LocOr7(lang, key, "Neurotoxic Blade", "Lâmina Neurotóxica", "Lâmina Neurotóxica", "神经毒素之刃", "Lame neurotoxique", "Neurotoxische Klinge", "نصل السم العصبي");
+                case "gen_saq_phantom_heist":
+                case "saq_phantom_heist":
+                    return LocOr7(lang, key, "Rift Step", "Passo da Fenda", "Passo da Fenda", "裂隙步", "Pas de la faille", "Rissschritt", "خطوة الصدع");
+                case "gen_esp_phase_barrage":
+                case "esp_phase_barrage":
+                    return LocOr7(lang, key, "Blade Tempest", "Tempestade de Lâminas", "Tempestade de Lâminas", "利刃风暴", "Tempête de lames", "Klingensturm", "عاصفة النصال");
+                case "mon_reaper_collapse":
+                    return LocOr7(lang, key, "Hourglass Collapse", "Colapso da Ampulheta", "Colapso da Ampulheta", "沙漏坍塌", "Effondrement du sablier", "Sanduhr-Kollaps", "انهيار الساعة الرملية");
+                case "gen_psi_drain":
+                case "psi_drain":
+                    return LocOr7(lang, key, "Entropic Faith Siphon", "Sifão de Fé Entrópico", "Sifão de Fé Entrópico", "熵能信仰虹吸", "Siphon de foi entropique", "Entropischer Glaubenssog", "شفط الإيمان الإنتروبي");
+                case "gen_tec_siphon_dance":
+                case "tec_siphon_dance":
+                    return LocOr7(lang, key, "Profane Restoration", "Restauração Profana", "Restauração Profana", "渎神复苏", "Restauration profane", "Unheilige Wiederherstellung", "الاستعادة الدنسة");
+                case "gen_emi_inspire":
+                case "emi_inspire":
+                    return LocOr7(lang, key, "Legion Chant", "Cântico da Legião", "Cântico da Legião", "军团圣歌", "Chant de la légion", "Legionsgesang", "نشيد الفيلق");
+                case "vaz_colapso_apocalipse":
+                    return LocOr7(lang, key, "Abyssal Sentence", "Sentença do Abismo", "Sentença do Abismo", "深渊裁决", "Sentence abyssale", "Abgrundurteil", "حكم الهاوية");
+                case "gen_cav_abis":
+                case "cav_abis":
+                    return LocOr7(lang, key, "Shattered Aether Slash", "Corte do Éter Partido", "Corte do Éter Partido", "碎裂以太斩", "Entaille d'éther brisé", "Zersplitterter Ätherschnitt", "ضربة الأثير المحطم");
+                case "vaz_chuva_meteoros":
+                    return LocOr7(lang, key, "Dark Meteor Rain", "Chuva de Meteoros Sombrios", "Chuva de Meteoros Sombrios", "暗影流星雨", "Pluie de météores sombres", "Dunkler Meteorregen", "مطر النيازك المظلمة");
+                case "vaz_buraco_negro":
+                    return LocOr7(lang, key, "Singularity: Black Hole", "Singularidade: Buraco Negro", "Singularidade: Buraco Negro", "奇点：黑洞", "Singularité : Trou noir", "Singularität: Schwarzes Loch", "تفرد: الثقب الأسود");
+                default:
+                    return LocOr7(lang, key,
+                        LocalizationCatalog.TranslateText(ab.NamePt, GameLanguage.EN),
+                        ab.NamePt,
+                        LocalizationCatalog.TranslateText(ab.NamePt, GameLanguage.PT),
+                        LocalizationCatalog.TranslateText(ab.NamePt, GameLanguage.CH),
+                        LocalizationCatalog.TranslateText(ab.NamePt, GameLanguage.FR),
+                        LocalizationCatalog.TranslateText(ab.NamePt, GameLanguage.AL),
+                        LocalizationCatalog.TranslateText(ab.NamePt, GameLanguage.AR));
             }
         }
 

@@ -110,6 +110,35 @@ namespace PlanetDiscover.Presentation
         private const string ElevatorPromptPt = "Teletransporte Quântico (Escolher Convés: 1 · 2 · 3 · 4 (Hangar 360°))";
         private const string ElevatorPromptEn = "Quantum Teleport (Choose Deck: 1 · 2 · 3 · 4 (360° Hangar))";
 
+        private static PlanetDiscover.Core.GameLanguage ActiveUiLanguage =>
+            PlanetDiscover.Core.LocalizationCatalog.ActiveLanguage;
+
+        private static string TLoc(string pt, string en) =>
+            PlanetDiscover.Core.LocalizationCatalog.T(pt, en, ActiveUiLanguage);
+
+        private static string TLocFmt(string pt, string en, params object[] args)
+        {
+            string pattern = TLoc(pt, en);
+            if (args == null || args.Length == 0)
+                return pattern;
+            try
+            {
+                return string.Format(pattern, args);
+            }
+            catch (FormatException)
+            {
+                return pattern;
+            }
+        }
+
+        private static string TConquestOrLoc(string key, string pt, string en)
+        {
+            string val = ConquestLocalization.Get(ActiveUiLanguage, key, string.Empty, string.Empty);
+            if (!string.IsNullOrEmpty(val) && !string.Equals(val, key, StringComparison.Ordinal))
+                return val;
+            return TLoc(pt, en);
+        }
+
         private sealed class InteractableSpot
         {
             public string Id;
@@ -437,7 +466,9 @@ namespace PlanetDiscover.Presentation
             if (wakingFromDream)
             {
                 ApplyDreamReturnPose(dreamReturnPos, dreamReturnYaw);
-                ShowToast("Despertar no Quarto do Capitão — você voltou do Mundo dos Sonhos com HP/MP 100% restaurados.");
+                ShowToast(TLoc(
+                    "Despertar no Quarto do Capitão — você voltou do Mundo dos Sonhos com HP/MP 100% restaurados.",
+                    "Awakening in the Captain's Quarters — you returned from the Dream World with 100% HP/MP restored."));
             }
             else if (_session.ConsumePendingRestoreExactSavedPose())
             {
@@ -447,8 +478,12 @@ namespace PlanetDiscover.Presentation
             {
                 bool onForgeStep = _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
                 ShowToast(onForgeStep
-                    ? "★ MISSÃO ATIVA: Fale com o Anão [F] na Sala de Máquinas (Deck 2) e entre na FORJA para aprender como ela funciona!"
-                    : "★ MISSÃO ATIVA: Fale com o Anão [F] na Sala de Máquinas (Deck 2) e clique no Shopping de Itens!");
+                    ? TLoc(
+                        "★ MISSÃO ATIVA: Fale com o Anão [F] na Sala de Máquinas (Deck 2) e entre na FORJA para aprender como ela funciona!",
+                        "★ ACTIVE MISSION: Talk to the Dwarf [F] in the Engine Room (Deck 2) and enter the FORGE to learn how it works!")
+                    : TLoc(
+                        "★ MISSÃO ATIVA: Fale com o Anão [F] na Sala de Máquinas (Deck 2) e clique no Shopping de Itens!",
+                        "★ ACTIVE MISSION: Talk to the Dwarf [F] in the Engine Room (Deck 2) and open the Item Shop!"));
             }
 
             if (Application.isPlaying)
@@ -711,7 +746,9 @@ namespace PlanetDiscover.Presentation
                     camTgt = Deck1CameraTarget;
                     spawn = Deck1HeroSpawn;
                     fov = NormalizeVerticalFov(Deck1Fov, MotherShipInteriorGridData.Deck1VerticalFov);
-                    deckLabel = "NAVE-MÃE · NÍVEL 1 — PONTE DE COMANDO (MAPA ESTELAR)";
+                    deckLabel = TLoc(
+                        "NAVE-MÃE · NÍVEL 1 — PONTE DE COMANDO (MAPA ESTELAR)",
+                        "MOTHERSHIP · DECK 1 — COMMAND BRIDGE (STAR MAP)");
                     break;
 
                 case MotherShipDeckLevel.Level2_EngineRoom:
@@ -719,7 +756,9 @@ namespace PlanetDiscover.Presentation
                     camTgt = Deck2CameraTarget;
                     spawn = Deck2HeroSpawn;
                     fov = NormalizeVerticalFov(Deck2Fov, MotherShipInteriorGridData.Deck2VerticalFov);
-                    deckLabel = "NAVE-MÃE · NÍVEL 2 — SALA DE MÁQUINAS & OFICINA DO ANÃO";
+                    deckLabel = TLoc(
+                        "NAVE-MÃE · NÍVEL 2 — SALA DE MÁQUINAS & OFICINA DO ANÃO",
+                        "MOTHERSHIP · DECK 2 — ENGINE ROOM & DWARF WORKSHOP");
                     break;
 
                 case MotherShipDeckLevel.Level3_CrewQuarters:
@@ -727,7 +766,9 @@ namespace PlanetDiscover.Presentation
                     camTgt = Deck3CameraTarget;
                     spawn = Deck3HeroSpawn;
                     fov = NormalizeVerticalFov(Deck3Fov, MotherShipInteriorGridData.Deck3VerticalFov);
-                    deckLabel = "NAVE-MÃE · NÍVEL 3 — COZINHA & QUARTOS DA TRIPULAÇÃO";
+                    deckLabel = TLoc(
+                        "NAVE-MÃE · NÍVEL 3 — COZINHA & QUARTOS DA TRIPULAÇÃO",
+                        "MOTHERSHIP · DECK 3 — GALLEY & CREW QUARTERS");
                     break;
             }
 
@@ -786,17 +827,18 @@ namespace PlanetDiscover.Presentation
             UpdateSmartShipCamera(0f, instant: true);
             CheckNearestInteraction(allowInputTrigger: false);
             _questTrackerCard?.Refresh(_session);
+            string teleportPrefix = TLoc("Teletransporte Quântico", "Quantum Teleport");
             if (_session?.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
             {
-                bool en = !PlanetDiscover.Core.LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
-                string deckTutorial = PlayerJourneyProgressState.GetMotherShipDeckTutorialText((int)deck, en);
-                ShowToast(string.IsNullOrEmpty(deckTutorial)
-                    ? $"Teletransporte Quântico: {deckLabel}"
-                    : deckTutorial);
+                string deckTutorialPt = PlayerJourneyProgressState.GetMotherShipDeckTutorialText((int)deck, false);
+                string deckTutorialEn = PlayerJourneyProgressState.GetMotherShipDeckTutorialText((int)deck, true);
+                ShowToast(string.IsNullOrEmpty(deckTutorialPt)
+                    ? $"{teleportPrefix}: {deckLabel}"
+                    : TLoc(deckTutorialPt, deckTutorialEn));
             }
             else
             {
-                ShowToast($"Teletransporte Quântico: {deckLabel}");
+                ShowToast($"{teleportPrefix}: {deckLabel}");
             }
 
             // Elevador quântico: o herói (e o pet) se materializam no novo deck — teletransporte estilo Star Trek.
@@ -1024,7 +1066,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (_session == null) return;
                     EnsureUiHostAndModals();
-                    _saveSlotsPanel.Open(_session, "Nave-Mãe · Save Rápido");
+                    _saveSlotsPanel.Open(_session, TLoc("Nave-Mãe · Save Rápido", "Mothership · Quick Save"));
                 },
                 cycleMinimap: null,
                 tryCloseLegacy: () =>
@@ -1701,6 +1743,7 @@ namespace PlanetDiscover.Presentation
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.65f,
                             Label = "Voo Espacial (Decolar no Modo Nave 3D)",
+                            LabelEn = "Space Flight (Launch in 3D Ship Mode)",
                             OnInteract = OpenStarMapTravelModal
                         });
                         break;
@@ -1714,6 +1757,7 @@ namespace PlanetDiscover.Presentation
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.50f,
                             Label = "Console de Comando — Voo Espacial (Modo Nave 3D)",
+                            LabelEn = "Command Console — Space Flight (3D Ship Mode)",
                             OnInteract = OpenStarMapTravelModal
                         });
                         break;
@@ -1765,6 +1809,7 @@ namespace PlanetDiscover.Presentation
                             PromptWorldPos = pos + Vector3.up * 0.30f,
                             ClickPickRadius = 1.45f,
                             Label = "Checkpoint da Nave (Salvar nos 4 Slots)",
+                            LabelEn = "Ship Checkpoint (Save in 4 Slots)",
                             OnInteract = OpenShipCheckpointModal
                         });
                         break;
@@ -1779,6 +1824,7 @@ namespace PlanetDiscover.Presentation
                             CustomInteractionRadius = 3.85f,
                             ClickPickRadius = 1.85f,
                             Label = "Núcleo Quântico & Motor (Combustível · Motor · Reator · Escudo)",
+                            LabelEn = "Quantum Core & Engine (Fuel · Engine · Reactor · Shield)",
                             OnInteract = ShowReactorCoreStatus
                         });
                         break;
@@ -1808,6 +1854,7 @@ namespace PlanetDiscover.Presentation
                             ClickPickRadius = 2.05f,
                             ExtraClickAnchors = new[] { diningTablePos },
                             Label = "Cozinha (Cozinhar Alimentos & Refeições)",
+                            LabelEn = "Kitchen (Cook Food & Buff Meals)",
                             OnInteract = OpenKitchenCookingModal
                         });
                         break;
@@ -1824,6 +1871,7 @@ namespace PlanetDiscover.Presentation
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.50f,
                             Label = "Quarto do Capitão (Dormir · 100% HP/MP · Mundo dos Sonhos)",
+                            LabelEn = "Captain's Quarters (Sleep · 100% HP/MP · Dream World)",
                             OnInteract = SleepInCaptainCabinAndEnterDreamWorld
                         });
                         break;
@@ -1837,6 +1885,7 @@ namespace PlanetDiscover.Presentation
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.50f,
                             Label = "Cabines da Tripulação (Descansar · 100% HP/MP)",
+                            LabelEn = "Crew Cabins (Rest · 100% HP/MP)",
                             OnInteract = () => RestDirectlyInCrewCabins("Cabines da Tripulação")
                         });
                         break;
@@ -1903,22 +1952,25 @@ namespace PlanetDiscover.Presentation
         {
             CloseElevatorModal();
             if (_session == null) return;
+            string hangarTeleportToast = $"{TLoc("Teletransporte Quântico", "Quantum Teleport")}: {TLoc("HANGAR DAS NAVES", "SHIP HANGAR")}";
             if (_session.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
             {
-                bool en = !PlanetDiscover.Core.LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
-                string deckTutorial = PlayerJourneyProgressState.GetMotherShipDeckTutorialText(MotherShipElevatorModalView.HangarDeckIndex, en);
-                ShowToast(string.IsNullOrEmpty(deckTutorial)
-                    ? "Teletransporte Quântico: HANGAR DAS NAVES"
-                    : deckTutorial);
+                string deckTutorialPt = PlayerJourneyProgressState.GetMotherShipDeckTutorialText(MotherShipElevatorModalView.HangarDeckIndex, false);
+                string deckTutorialEn = PlayerJourneyProgressState.GetMotherShipDeckTutorialText(MotherShipElevatorModalView.HangarDeckIndex, true);
+                ShowToast(string.IsNullOrEmpty(deckTutorialPt)
+                    ? hangarTeleportToast
+                    : TLoc(deckTutorialPt, deckTutorialEn));
             }
             else
             {
-                ShowToast("Teletransporte Quântico: HANGAR DAS NAVES");
+                ShowToast(hangarTeleportToast);
             }
             if (HangarInteriorRuntimeController.EnterHangar360(_session, "Scene_MotherShip_Base"))
                 return;
 
-            ShowToast("Hangar das Naves indisponível agora — levando você à Sala de Máquinas (Deck 2).");
+            ShowToast(TLoc(
+                "Hangar das Naves indisponível agora — levando você à Sala de Máquinas (Deck 2).",
+                "Ship Hangar unavailable right now — taking you to the Engine Room (Deck 2)."));
             if (ActiveDeck != MotherShipDeckLevel.Level2_EngineRoom)
                 SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
         }
@@ -1984,7 +2036,9 @@ namespace PlanetDiscover.Presentation
 
             if (_kitchenModal == null || !_kitchenModal.IsReady)
             {
-                ShowToast("Cozinha da Nave-Mãe indisponível neste modo sem UI.");
+                ShowToast(TLoc(
+                    "Cozinha da Nave-Mãe indisponível neste modo sem UI.",
+                    "Mothership Kitchen unavailable in this headless mode."));
                 return;
             }
 
@@ -2010,7 +2064,9 @@ namespace PlanetDiscover.Presentation
         {
             _questTrackerCard?.Refresh(_session);
             if (_session?.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
-                ShowToast("Etapa 3/5 concluida! Cozinha prepara buffs de viagem; Cabines restauram 100% HP/MP.");
+                ShowToast(TLoc(
+                    "Etapa 3/5 concluida! Cozinha prepara buffs de viagem; Cabines restauram 100% HP/MP.",
+                    "Step 3/5 complete! Kitchen cooks travel buffs; Cabins restore 100% HP/MP."));
         }
 
         private void OpenDwarfWorkshopModal()
@@ -2020,7 +2076,9 @@ namespace PlanetDiscover.Presentation
             bool abandoned = _session.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned;
             if (abandoned)
             {
-                ShowToast("Oficina sem o Anão — Terminal de Forja Automatizado ativado (Loja · Forja +0→+17 · Gemas · Reparo).");
+                ShowToast(TLoc(
+                    "Oficina sem o Anão — Terminal de Forja Automatizado ativado (Loja · Forja +0→+17 · Gemas · Reparo).",
+                    "Workshop without the Dwarf — Automated Forge Terminal activated (Shop · Forge +0→+17 · Gems · Repair)."));
                 EnsureUiHostAndModals();
                 _dwarfModal.BindSession(_session);
                 _dwarfModal.Open(DwarfModalView.ChoiceHub, openedFromShip: true);
@@ -2037,7 +2095,9 @@ namespace PlanetDiscover.Presentation
             var talkRes = _session.TalkToDwarfInShipEngineRoom(out var dialogueLines);
             if (firstDwarfVisit && _session.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
             {
-                ShowToast("Etapa 1/5 concluida! Oficina do Anao: Loja de itens, Forja +0->+17, Gemas e Reparo.");
+                ShowToast(TLoc(
+                    "Etapa 1/5 concluida! Oficina do Anao: Loja de itens, Forja +0->+17, Gemas e Reparo.",
+                    "Step 1/5 complete! Dwarf Workshop: Item Shop, Forge +0->+17, Gems and Repair."));
             }
             else if (dialogueLines != null && dialogueLines.Count > 0)
             {
@@ -2094,15 +2154,20 @@ namespace PlanetDiscover.Presentation
                 if (saveRes.Ok)
                 {
                     ShowToast(savedSlot >= 1
-                        ? $"Jogo salvo automaticamente no Slot {savedSlot}! ([F] p/ 4 Slots)"
-                        : "Jogo salvo automaticamente na Campanha! ([F] p/ 4 Slots)");
+                        ? TLocFmt(
+                            "Jogo salvo automaticamente no Slot {0}! ([F] p/ 4 Slots)",
+                            "Game auto-saved to Slot {0}! ([F] for 4 Slots)",
+                            savedSlot)
+                        : TLoc(
+                            "Jogo salvo automaticamente na Campanha! ([F] p/ 4 Slots)",
+                            "Game auto-saved to Campaign! ([F] for 4 Slots)"));
                 }
                 return;
             }
 
             _saveSlotsPanel.Open(_session, _session.CurrentSaveLocationLabel, onClosed: () =>
             {
-                ShowToast("Checkpoint da Nave-Mãe pronto.");
+                ShowToast(TLoc("Checkpoint da Nave-Mãe pronto.", "Mothership Checkpoint ready."));
             });
         }
 
@@ -2115,12 +2180,14 @@ namespace PlanetDiscover.Presentation
                 if (firstClick)
                 {
                     _questTrackerCard?.Refresh(_session);
-                    ShowToast("Etapa 2/5 concluída! Motor de Dobra / Núcleo Quântico: Combustível, Modos (Econômico/Equilibrado/Sobrecarga) e Upgrades.");
+                    ShowToast(TLoc(
+                        "Etapa 2/5 concluída! Motor de Dobra / Núcleo Quântico: Combustível, Modos (Econômico/Equilibrado/Sobrecarga) e Upgrades.",
+                        "Step 2/5 complete! Warp Drive / Quantum Core: Fuel, Modes (Economical/Balanced/Overdrive) and Upgrades."));
                 }
             }
             if (_session?.Galaxy?.Ship == null)
             {
-                ShowToast("Núcleo Quântico estável em 100% de eficiência.");
+                ShowToast(TLoc("Núcleo Quântico estável em 100% de eficiência.", "Quantum Core stable at 100% efficiency."));
                 return;
             }
             ClearClickMoveTarget();
@@ -2128,10 +2195,10 @@ namespace PlanetDiscover.Presentation
             MotherShipEngineControlSystem.EnsureConfig(ship);
             int warpTier = ship.WarpTier(_session.Upgrades != null ? _session.Upgrades.WarpDockLevel : 1);
             int shieldTier = ship.ShieldTier(_session.Upgrades != null ? _session.Upgrades.PlanetaryShieldLevel : 0);
-            string planetName = _session.ActivePlanet != null ? _session.ActivePlanet.Name : "Órbita Segura";
+            string planetName = _session.ActivePlanet != null ? _session.ActivePlanet.Name : TLoc("Órbita Segura", "Safe Orbit");
             string commanderName = (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && !string.IsNullOrWhiteSpace(_session.PlayerSquad[0].Name))
                 ? _session.PlayerSquad[0].Name
-                : (_session.MainStory != null ? _session.MainStory.GetBearerShortName() : "Comandante");
+                : (_session.MainStory != null ? _session.MainStory.GetBearerShortName() : TLoc("Comandante", "Commander"));
 
             EnsureUiHostAndModals();
             if (_shipInfoModal != null && _uiTheme != null && _uiTheme.Root != null)
@@ -2150,8 +2217,10 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            ShowToast(
-                $"Núcleo Quântico ESTÁVEL · Combustível {ship.Fuel}/{ship.MaxFuel} · Warp Tier {warpTier} · Escudo Tier {shieldTier} · {planetName}");
+            ShowToast(TLocFmt(
+                "Núcleo Quântico ESTÁVEL · Combustível {0}/{1} · Warp Tier {2} · Escudo Tier {3} · {4}",
+                "Quantum Core STABLE · Fuel {0}/{1} · Warp Tier {2} · Shield Tier {3} · {4}",
+                ship.Fuel, ship.MaxFuel, warpTier, shieldTier, planetName));
         }
 
         public void OpenShipCommsModal()
@@ -2166,7 +2235,7 @@ namespace PlanetDiscover.Presentation
             string commanderName = (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0
                 && _session.PlayerSquad[0] != null && !string.IsNullOrWhiteSpace(_session.PlayerSquad[0].Name))
                 ? _session.PlayerSquad[0].Name
-                : (_session.MainStory != null ? _session.MainStory.GetBearerShortName() : "Comandante");
+                : (_session.MainStory != null ? _session.MainStory.GetBearerShortName() : TLoc("Comandante", "Commander"));
 
             EnsureUiHostAndModals();
             if (_shipInfoModal != null && _uiTheme != null && _uiTheme.Root != null)
@@ -2185,7 +2254,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            ShowToast(ConquestLocalization.T(
+            ShowToast(TConquestOrLoc(
                 "mothership.comms_unavailable",
                 "Console de Comunicações indisponível no momento.",
                 "Comms Console is currently unavailable."));
@@ -2223,7 +2292,9 @@ namespace PlanetDiscover.Presentation
             if (_starMapOverlay != null) _starMapOverlay.SetActive(false);
 
             string lore = string.IsNullOrWhiteSpace(reason)
-                ? "GAME OVER — Fome e Sede esgotadas! Retornando ao último Checkpoint..."
+                ? TLoc(
+                    "GAME OVER — Fome e Sede esgotadas! Retornando ao último Checkpoint...",
+                    "GAME OVER — Hunger and Thirst depleted! Returning to the last Checkpoint...")
                 : reason;
 
             void Restore()
@@ -2269,13 +2340,16 @@ namespace PlanetDiscover.Presentation
             if (LastSleepEnteredDreamWorld)
             {
                 string clk = _session.Clock != null ? _session.Clock.FormatCosmicDateAndTimeCompact() : "";
-                ShowToast($"Quarto do Capitão (-12h · {clk}): adormecendo… entrando no Mundo dos Sonhos.");
+                ShowToast(TLocFmt(
+                    "Quarto do Capitão (-12h · {0}): adormecendo… entrando no Mundo dos Sonhos.",
+                    "Captain's Quarters (-12h · {0}): falling asleep… entering the Dream World.",
+                    clk));
                 return;
             }
 
             LastCabinRestCompletedDirect = true;
             PlayFastCabinRestFadeAndFx();
-            ShowToast("HP/MP 100% restaurados");
+            ShowToast(TLoc("HP/MP 100% restaurados", "HP/MP 100% restored"));
         }
 
         public DreamReturnTicket BuildCaptainCabinDreamTicket()
@@ -2440,7 +2514,7 @@ namespace PlanetDiscover.Presentation
             LastCabinRestCompletedDirect = true;
 
             PlayFastCabinRestFadeAndFx();
-            ShowToast("HP/MP 100% restaurados");
+            ShowToast(TLoc("HP/MP 100% restaurados", "HP/MP 100% restored"));
         }
 
         private void PlayFastCabinRestFadeAndFx()
@@ -2579,7 +2653,7 @@ namespace PlanetDiscover.Presentation
             if (jq != null && jq.IsMotherShipExploreQuestActive
                 && !(jq.MotherShipQuestTalkedToDwarf && jq.MotherShipQuestClickedWarpDrive && jq.MotherShipQuestCookedFirstDish && jq.MotherShipHangarStepCompleted))
             {
-                ShowToast(jq.GetMotherShipExploreQuestObjectivePt());
+                ShowToast(TLoc(jq.GetMotherShipExploreQuestObjectivePt(), jq.GetMotherShipExploreQuestObjectiveEn()));
                 return;
             }
             if (_session.Journey != null)
@@ -3017,8 +3091,13 @@ namespace PlanetDiscover.Presentation
                 && !string.Equals(pendingActId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase)
                 ? ResolveCosmicActIncludingExtended(pendingActId)
                 : null;
+            string revealedPlanetId = pendingActDef != null
+                ? PlayerJourneyProgressState.GetRevealedPlanetIdForCosmicAct(pendingActDef.ActId)
+                : string.Empty;
             string revealedNextBody = pendingActDef != null
-                ? PlayerJourneyProgressState.GetBodyDisplayNamePt(PlayerJourneyProgressState.GetRevealedPlanetIdForCosmicAct(pendingActDef.ActId))
+                ? TLoc(
+                    PlayerJourneyProgressState.GetBodyDisplayNamePt(revealedPlanetId),
+                    PlayerJourneyProgressState.GetBodyDisplayNameEn(revealedPlanetId))
                 : string.Empty;
 
             // Badge superior esquerdo indicando Modo Nave 3D (ou próximo Ato Cósmico II-X)
@@ -3032,8 +3111,14 @@ namespace PlanetDiscover.Presentation
             badgeRt.sizeDelta = new Vector2(360f, 28f);
             CosmicOrnateGraphic.Create(badgeGo.transform, "OrnateFrame", CosmicOrnateStyle.Pill);
             string badgeLabel = pendingActDef != null
-                ? $"PRÓXIMO: {pendingActDef.CodeLabel} CÓSMICO · ATOS {completedActsCount}/{allCosmicActs.Count}"
-                : $"MODO NAVE 3D · ATOS CÓSMICOS {completedActsCount}/{allCosmicActs.Count}";
+                ? TLocFmt(
+                    "PRÓXIMO: {0} CÓSMICO · ATOS {1}/{2}",
+                    "NEXT: {0} COSMIC · ACTS {1}/{2}",
+                    pendingActDef.CodeLabel, completedActsCount, allCosmicActs.Count)
+                : TLocFmt(
+                    "MODO NAVE 3D · ATOS CÓSMICOS {0}/{1}",
+                    "3D SHIP MODE · COSMIC ACTS {0}/{1}",
+                    completedActsCount, allCosmicActs.Count);
             var badgeTxt = CreateText(badgeGo.transform, "BadgeLbl", badgeLabel,
                 font, 11, new Color(0.54f, 0.96f, 1.00f), Vector2.zero, new Vector2(346f, 24f));
             badgeTxt.raycastTarget = false;
@@ -3063,7 +3148,9 @@ namespace PlanetDiscover.Presentation
             scrimLineImg.color = new Color(1.00f, 0.83f, 0.42f, 0.78f);
             scrimLineImg.raycastTarget = false;
 
-            string titleLabel = pendingActDef != null ? $"{pendingActDef.CodeLabel}: {pendingActDef.TitlePt}" : "VOO ESPACIAL";
+            string titleLabel = pendingActDef != null
+                ? $"{pendingActDef.CodeLabel}: {TLoc(pendingActDef.TitlePt, pendingActDef.TitleEn)}"
+                : TLoc("VOO ESPACIAL", "SPACE FLIGHT");
             var heroTitle = CreateText(scrimGo.transform, "SpaceFlightTitle", titleLabel,
                 font, pendingActDef != null ? 20 : 25, new Color(1.00f, 0.95f, 0.80f), new Vector2(0f, 17f), new Vector2(608f, 36f));
             heroTitle.raycastTarget = false;
@@ -3072,8 +3159,13 @@ namespace PlanetDiscover.Presentation
             titleShadow.effectDistance = new Vector2(0f, -2f);
 
             string subLabel = pendingActDef != null
-                ? $"Sair da Nave-Mãe inicia {pendingActDef.CodeLabel} Cósmico. Vença para liberar {revealedNextBody} no Atlas Estelar."
-                : "Clique na imagem ou no botão abaixo para pilotar sua nave pelo Espaço 3D — a única maneira de chegar nos planetas.";
+                ? TLocFmt(
+                    "Sair da Nave-Mãe inicia {0} Cósmico. Vença para liberar {1} no Atlas Estelar.",
+                    "Leaving the Mothership starts Cosmic {0}. Win to unlock {1} on the Star Atlas.",
+                    pendingActDef.CodeLabel, revealedNextBody)
+                : TLoc(
+                    "Clique na imagem ou no botão abaixo para pilotar sua nave pelo Espaço 3D — a única maneira de chegar nos planetas.",
+                    "Click the image or the button below to pilot your ship through 3D Space — the only way to reach planets.");
             var heroSub = CreateText(scrimGo.transform, "SpaceFlightSubtitle", subLabel,
                 font, 11, new Color(0.76f, 0.94f, 1.00f), new Vector2(0f, -19f), new Vector2(608f, 34f));
             heroSub.fontStyle = FontStyle.Normal;
@@ -3092,8 +3184,11 @@ namespace PlanetDiscover.Presentation
             launchBtn.onClick.AddListener(LaunchSpaceFlight3DFromMotherShip);
             CosmicOrnateGraphic.DressButton(launchBtn, CosmicOrnateStyle.HeroButton);
             string btnLabel = pendingActDef != null
-                ? $"SAIR DA NAVE -> {pendingActDef.CodeLabel} CÓSMICO"
-                : "DECOLAR — VOO ESPACIAL";
+                ? TLocFmt(
+                    "SAIR DA NAVE -> {0} CÓSMICO",
+                    "LEAVE SHIP -> COSMIC {0}",
+                    pendingActDef.CodeLabel)
+                : TLoc("DECOLAR — VOO ESPACIAL", "LAUNCH — SPACE FLIGHT");
             var btnLbl = CreateText(btnGo.transform, "Lbl", btnLabel,
                 font, 15, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(394f, 36f));
             btnLbl.resizeTextForBestFit = true;
@@ -3120,7 +3215,7 @@ namespace PlanetDiscover.Presentation
                 12,
                 OpenArchonFortressFromMotherShip);
 
-            string commsLabel = ConquestLocalization.T(
+            string commsLabel = TConquestOrLoc(
                 "mothership.comms_btn",
                 "Comunicações",
                 "Comms").ToUpperInvariant();
@@ -4608,7 +4703,7 @@ namespace PlanetDiscover.Presentation
             LowHpBloodOverlay.Ensure().BindSession(_session);
 
             // Modal VOO ESPACIAL (Deck 1 — única porta de entrada para os planetas via Modo Nave 3D)
-            _starMapOverlay = BuildModalFrame(cGo.transform, "StarMapTravelOverlay", "VOO ESPACIAL",
+            _starMapOverlay = BuildModalFrame(cGo.transform, "StarMapTravelOverlay", TLoc("VOO ESPACIAL", "SPACE FLIGHT"),
                 font, new Vector2(920f, 670f), () => _starMapOverlay.SetActive(false), out Transform starPanel);
 
             // Janela ornamentada cósmica vem do BuildModalFrame (CosmicOrnateGraphic Panel).
@@ -4700,7 +4795,7 @@ namespace PlanetDiscover.Presentation
             CreateText(panel.transform, "Title", title, font, 20, new Color(0.98f, 0.85f, 0.36f),
                 new Vector2(-75f, size.y * 0.5f - 34f), new Vector2(size.x - 220f, 38f));
 
-            CreateButton(panel.transform, "BtnClose", "FECHAR [ESC]", new Color(0.45f, 0.16f, 0.16f),
+            CreateButton(panel.transform, "BtnClose", TLoc("FECHAR [ESC]", "CLOSE [ESC]"), new Color(0.45f, 0.16f, 0.16f),
                 new Vector2(size.x * 0.5f - 95f, size.y * 0.5f - 34f), new Vector2(150f, 36f), font, onClose);
 
             panelOut = panel.transform;

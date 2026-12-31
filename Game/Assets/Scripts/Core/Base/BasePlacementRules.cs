@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.Base
@@ -449,51 +450,166 @@ namespace PlanetDiscover.Core.Base
 
         public static string DescribeFailure(BasePlacementFailure f, BaseBuildingDefinition def)
         {
-            return DescribeFailure(f, def, preferPortuguese: true);
+            return DescribeFailure(f, def, LocalizationCatalog.ActiveLanguage);
         }
 
         public static string DescribeFailure(BasePlacementFailure f, BaseBuildingDefinition def, bool preferPortuguese)
         {
-            string name = def != null ? (preferPortuguese ? def.NamePt : def.NameEn) : (preferPortuguese ? "Prédio" : "Building");
-            if (!preferPortuguese)
+            GameLanguage active = LocalizationCatalog.ActiveLanguage;
+            bool activeIsPt = active == GameLanguage.BR || active == GameLanguage.PT;
+            GameLanguage lang = preferPortuguese
+                ? (activeIsPt ? active : GameLanguage.BR)
+                : (!activeIsPt ? active : GameLanguage.EN);
+            return DescribeFailure(f, def, lang);
+        }
+
+        public static string DescribeFailure(BasePlacementFailure f, BaseBuildingDefinition def, GameLanguage lang)
+        {
+            string name = ResolveBuildingName(def, lang);
+            switch (f)
             {
-                switch (f)
+                case BasePlacementFailure.None:
+                    return ConquestLocalization.FormatLang(
+                        lang,
+                        "base_build.fail.none",
+                        "{0}: posição livre. Clique para confirmar.",
+                        "{0}: valid position. Click to confirm.",
+                        name);
+                case BasePlacementFailure.ColonyNotFounded:
+                    return ConquestLocalization.Get(
+                        lang,
+                        "base_build.fail.colony_not_founded",
+                        "Pouse a Nave-Mãe e funde a colônia antes de construir.",
+                        "Land the Mothership and found the colony before building.");
+                case BasePlacementFailure.HeadquartersMissing:
+                    return ConquestLocalization.Get(
+                        lang,
+                        "base_build.fail.hq_missing",
+                        "A base precisa do Quartel General para construir.",
+                        "The base requires a Headquarters before building.");
+                case BasePlacementFailure.LimitReached:
+                    return def != null && def.MaxCount > 1
+                        ? ConquestLocalization.FormatLang(
+                            lang,
+                            "base_build.fail.limit_multi",
+                            "Limite atingido para {0} ({1}/{1}).",
+                            "Limit reached for {0} ({1}/{1}).",
+                            name,
+                            def.MaxCount)
+                        : ConquestLocalization.FormatLang(
+                            lang,
+                            "base_build.fail.limit_single",
+                            "{0} já foi construído nesta base.",
+                            "{0} is already built in this base.",
+                            name);
+                case BasePlacementFailure.OutOfZone:
+                    return ConquestLocalization.Get(
+                        lang,
+                        "base_build.fail.out_of_zone",
+                        "Fora da área construível da base.",
+                        "Outside the buildable colony zone.");
+                case BasePlacementFailure.NotRevealed:
+                    return ConquestLocalization.Get(
+                        lang,
+                        "base_build.fail.not_revealed",
+                        "Terreno não revelado: construa perto do QG ou de outro prédio.",
+                        "Unrevealed ground: build near the HQ or another structure.");
+                case BasePlacementFailure.BlockedGround:
+                    return ConquestLocalization.Get(
+                        lang,
+                        "base_build.fail.blocked_ground",
+                        "Chão impróprio (água, fazenda, plantação ou recurso).",
+                        "Blocked terrain (water, farm, crop, or resource node).");
+                case BasePlacementFailure.Overlap:
+                    return ConquestLocalization.Get(
+                        lang,
+                        "base_build.fail.overlap",
+                        "Sobrepõe outra construção.",
+                        "Overlaps another structure.");
+                case BasePlacementFailure.CannotAfford:
+                    string costText = def != null ? BaseBuildingCatalog.FormatCost(def.Cost) : string.Empty;
+                    return ConquestLocalization.FormatLang(
+                        lang,
+                        "base_build.fail.cannot_afford",
+                        "Recursos insuficientes: {0}.",
+                        "Insufficient resources: {0}.",
+                        costText);
+                case BasePlacementFailure.ProtectedHq:
+                    return ConquestLocalization.Get(
+                        lang,
+                        "base_build.status.hq_protected",
+                        "O Quartel General é o núcleo fixo da colônia e não pode ser movido ou demolido.",
+                        "The Headquarters is the colony core and cannot be moved or demolished.");
+                case BasePlacementFailure.InstanceNotFound:
+                    return FormatInstanceNotFound(lang, name, hasOrigin: false, 0, 0);
+                default:
+                    return ConquestLocalization.Get(
+                        lang,
+                        "base_build.fail.unknown",
+                        "Prédio desconhecido.",
+                        "Unknown structure.");
+            }
+        }
+
+        private static string ResolveBuildingName(BaseBuildingDefinition def, GameLanguage lang)
+        {
+            if (def == null)
+            {
+                return ConquestLocalization.Get(
+                    lang,
+                    "base_build.bldg.unknown.name",
+                    "Estrutura Desconhecida",
+                    "Unknown Structure");
+            }
+            return ConquestLocalization.Get(
+                lang,
+                BaseBuildingCatalog.GetNameLocalizationKey(def.Id),
+                def.NamePt,
+                def.NameEn);
+        }
+
+        private static string FormatInstanceNotFound(GameLanguage lang, string name, bool hasOrigin, int originX, int originZ)
+        {
+            if (hasOrigin)
+            {
+                switch (lang)
                 {
-                    case BasePlacementFailure.None: return $"{name}: valid spot. Click to build.";
-                    case BasePlacementFailure.ColonyNotFounded: return "Land the Mothership and found the colony before building.";
-                    case BasePlacementFailure.HeadquartersMissing: return "The base requires a Headquarters to build.";
-                    case BasePlacementFailure.LimitReached:
-                        return def != null && def.MaxCount > 1
-                            ? $"Limit reached for {name} ({def.MaxCount}/{def.MaxCount})."
-                            : $"{name} is already built in this base.";
-                    case BasePlacementFailure.OutOfZone: return "Outside the buildable base zone.";
-                    case BasePlacementFailure.NotRevealed: return "Unrevealed ground: build near the HQ or another building.";
-                    case BasePlacementFailure.BlockedGround: return "Invalid ground (water, farm, crop, or resource node).";
-                    case BasePlacementFailure.Overlap: return "Overlaps another structure.";
-                    case BasePlacementFailure.CannotAfford: return $"Insufficient resources: {BaseBuildingCatalog.FormatCost(def.Cost)}.";
-                    case BasePlacementFailure.ProtectedHq: return "The Headquarters is fixed at the Mothership landing site.";
-                    case BasePlacementFailure.InstanceNotFound: return $"{name} was not found in this base.";
-                    default: return "Unknown building.";
+                    case GameLanguage.EN: return $"{name} not found at ({originX}, {originZ}).";
+                    case GameLanguage.BR: return $"{name} não encontrado em ({originX}, {originZ}).";
+                    case GameLanguage.PT: return $"{name} não encontrado em ({originX}, {originZ}).";
+                    case GameLanguage.CH: return $"在 ({originX}, {originZ}) 未找到 {name}。";
+                    case GameLanguage.FR: return $"{name} introuvable en ({originX}, {originZ}).";
+                    case GameLanguage.AL: return $"{name} wurde bei ({originX}, {originZ}) nicht gefunden.";
+                    case GameLanguage.AR: return $"لم يتم العثور على {name} عند ({originX}, {originZ}).";
+                    default: return $"{name} não encontrado em ({originX}, {originZ}).";
                 }
             }
 
-            switch (f)
+            switch (lang)
             {
-                case BasePlacementFailure.None: return $"{name}: posição livre. Clique para construir.";
-                case BasePlacementFailure.ColonyNotFounded: return "Pouse a Nave-Mãe e funde a colônia antes de construir.";
-                case BasePlacementFailure.HeadquartersMissing: return "A base precisa do Quartel General para construir.";
-                case BasePlacementFailure.LimitReached:
-                    return def != null && def.MaxCount > 1
-                        ? $"Limite atingido para {name} ({def.MaxCount}/{def.MaxCount})."
-                        : $"{name} já foi construído nesta base.";
-                case BasePlacementFailure.OutOfZone: return "Fora da área construível da base.";
-                case BasePlacementFailure.NotRevealed: return "Terreno não revelado: construa perto do QG ou de outro prédio.";
-                case BasePlacementFailure.BlockedGround: return "Chão impróprio (água, fazenda, plantação ou recurso).";
-                case BasePlacementFailure.Overlap: return "Sobrepõe outra construção.";
-                case BasePlacementFailure.CannotAfford: return $"Recursos insuficientes: {BaseBuildingCatalog.FormatCost(def.Cost)}.";
-                case BasePlacementFailure.ProtectedHq: return "O Quartel General é fixo no ponto de pouso da Nave-Mãe.";
-                case BasePlacementFailure.InstanceNotFound: return $"{name} ainda não foi construído nesta base.";
-                default: return "Prédio desconhecido.";
+                case GameLanguage.EN: return $"{name} has not been built in this base yet.";
+                case GameLanguage.BR: return $"{name} ainda não foi construído nesta base.";
+                case GameLanguage.PT: return $"{name} ainda não foi construído nesta base.";
+                case GameLanguage.CH: return $"{name} 尚未在此基地建造。";
+                case GameLanguage.FR: return $"{name} n'est pas encore construit dans cette base.";
+                case GameLanguage.AL: return $"{name} wurde in dieser Basis noch nicht gebaut.";
+                case GameLanguage.AR: return $"لم يتم بناء {name} في هذه القاعدة بعد.";
+                default: return $"{name} ainda não foi construído nesta base.";
+            }
+        }
+
+        private static string FormatFreeRelocationValid(GameLanguage lang, string name)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return $"{name}: valid spot. Click to relocate for free.";
+                case GameLanguage.BR: return $"{name}: posição livre. Clique para realocar gratuitamente.";
+                case GameLanguage.PT: return $"{name}: posição livre. Clique para realocar gratuitamente.";
+                case GameLanguage.CH: return $"{name}：位置可用，点击免费重新布置。";
+                case GameLanguage.FR: return $"{name} : position libre. Cliquez pour déplacer gratuitement.";
+                case GameLanguage.AL: return $"{name}: Position frei. Klicken zum kostenlosen Umsetzen.";
+                case GameLanguage.AR: return $"{name}: موقع صالح. انقر للنقل مجانا.";
+                default: return $"{name}: posição livre. Clique para realocar gratuitamente.";
             }
         }
 
@@ -553,16 +669,17 @@ namespace PlanetDiscover.Core.Base
 
         private static bool CanDemolishInternal(BaseFootprintGrid grid, string buildingId, bool hasOrigin, int originX, int originZ, out PlacedBaseBuilding found, out string reason)
         {
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
             found = default;
             reason = string.Empty;
             if (grid == null || !BaseBuildingCatalog.TryGet(buildingId, out var def))
             {
-                reason = "Prédio desconhecido.";
+                reason = DescribeFailure(BasePlacementFailure.UnknownBuilding, null, lang);
                 return false;
             }
             if (def.IsHeadquarters)
             {
-                reason = "O Quartel General é o núcleo da colônia e não pode ser demolido.";
+                reason = DescribeFailure(BasePlacementFailure.ProtectedHq, def, lang);
                 return false;
             }
             for (int i = 0; i < grid.Buildings.Count; i++)
@@ -573,9 +690,15 @@ namespace PlanetDiscover.Core.Base
                 found = b;
                 return true;
             }
+            string name = ResolveBuildingName(def, lang);
             reason = hasOrigin
-                ? $"{def.NamePt} não encontrado em ({originX}, {originZ})."
-                : $"{def.NamePt} não está construído nesta base.";
+                ? FormatInstanceNotFound(lang, name, hasOrigin: true, originX, originZ)
+                : ConquestLocalization.FormatLang(
+                    lang,
+                    "base_build.status.not_built_demolish",
+                    "{0} ainda não foi construído para demolir.",
+                    "{0} is not built yet.",
+                    name);
             return false;
         }
 
@@ -689,6 +812,7 @@ namespace PlanetDiscover.Core.Base
             int sourceOriginX,
             int sourceOriginZ)
         {
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
             if (def == null || grid == null)
             {
                 return Evaluate(def, newOriginX, newOriginZ, newRotationQuarterTurns, grid, colonyFounded, canAfford: true);
@@ -702,7 +826,7 @@ namespace PlanetDiscover.Core.Base
                     OriginX = newOriginX,
                     OriginZ = newOriginZ,
                     RotationQuarterTurns = NormalizeRotation(newRotationQuarterTurns),
-                    Message = "O Quartel General é fixo no ponto de pouso da Nave-Mãe."
+                    Message = DescribeFailure(BasePlacementFailure.ProtectedHq, def, lang)
                 };
             }
             bool foundTarget = false;
@@ -718,6 +842,7 @@ namespace PlanetDiscover.Core.Base
             }
             if (!foundTarget)
             {
+                string name = ResolveBuildingName(def, lang);
                 return new BasePlacementEvaluation
                 {
                     IsValid = false,
@@ -725,9 +850,7 @@ namespace PlanetDiscover.Core.Base
                     OriginX = newOriginX,
                     OriginZ = newOriginZ,
                     RotationQuarterTurns = NormalizeRotation(newRotationQuarterTurns),
-                    Message = hasSourceOrigin
-                        ? $"{def.NamePt} não encontrado em ({sourceOriginX}, {sourceOriginZ})."
-                        : $"{def.NamePt} ainda não foi construído nesta base."
+                    Message = FormatInstanceNotFound(lang, name, hasSourceOrigin, sourceOriginX, sourceOriginZ)
                 };
             }
 
@@ -760,7 +883,7 @@ namespace PlanetDiscover.Core.Base
                 }
             }
             if (ev.IsValid)
-                ev.Message = $"{def.NamePt}: posição livre. Clique para realocar gratuitamente.";
+                ev.Message = FormatFreeRelocationValid(lang, ResolveBuildingName(def, lang));
             return ev;
         }
     }

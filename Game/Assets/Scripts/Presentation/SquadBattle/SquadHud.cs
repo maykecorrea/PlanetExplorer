@@ -118,8 +118,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private enum SelectionMode { None, Single, Multi }
 
         private static GameLanguage ActiveLang => LocalizationCatalog.ActiveLanguage;
-        private static string Loc(string key, string fallbackPt = null, string fallbackEn = null) =>
-            ConquestLocalization.T(key, fallbackPt, fallbackEn);
         private static string LocOr7(string key, string en, string br, string pt, string ch, string fr, string al, string ar)
         {
             var lang = ActiveLang;
@@ -140,6 +138,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case GameLanguage.AL: return al;
                 case GameLanguage.AR: return ar;
                 default: return br;
+            }
+        }
+        private static string LocFormat7(string key, string en, string br, string pt, string ch, string fr, string al, string ar, params object[] args)
+        {
+            string pattern = LocOr7(key, en, br, pt, ch, fr, al, ar);
+            if (args == null || args.Length == 0)
+                return pattern;
+            try
+            {
+                return string.Format(pattern, args);
+            }
+            catch (FormatException)
+            {
+                return pattern;
             }
         }
 
@@ -492,7 +504,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             var menuBtn = MakeButton(_topBar, "Menu", new Vector2(1560f, -4f), new Vector2(144f, 38f), () => OnMenuClicked?.Invoke());
             AddCardSlotFrame(menuBtn.transform, 0.55f);
-            _menuTxt = Label((RectTransform)menuBtn.transform, "Txt", "MENU [ESC]", 13, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(144f, 38f), GoldText);
+            _menuTxt = Label((RectTransform)menuBtn.transform, "Txt", MenuButtonLabel(), 13, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(144f, 38f), GoldText);
             _menuTxt.resizeTextForBestFit = true; _menuTxt.resizeTextMinSize = 10; _menuTxt.resizeTextMaxSize = 13;
 
             // Faixa tatica de Conquista Planetaria (contagem dinamica de classes, 6 abas incl. Bestiario)
@@ -515,7 +527,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _orbitalBtn = MakeButton(_tacticalBar, "BtnOrbitalStrike", new Vector2(284f, -4f), new Vector2(172f, 28f), () => OnOrbitalStrikeClicked?.Invoke());
             _orbitalBg = _orbitalBtn.GetComponent<Image>();
             AddHudIcon((RectTransform)_orbitalBtn.transform, "IconOrbital", PcIconsRoot + "icon_pc_orbital", new Vector2(5f, -5f), 18f);
-            _orbitalTxt = Label((RectTransform)_orbitalBtn.transform, "Txt", "[O] " + Loc("cmd.orbital", "ORBITAL", "ORBITAL").ToUpperInvariant(), 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(146f, 28f), new Color(0.45f, 0.96f, 1f));
+            _orbitalTxt = Label((RectTransform)_orbitalBtn.transform, "Txt", "[O] " + OrbitalWord(), 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(146f, 28f), new Color(0.45f, 0.96f, 1f));
             _orbitalTxt.resizeTextForBestFit = true; _orbitalTxt.resizeTextMinSize = 10; _orbitalTxt.resizeTextMaxSize = 11;
 
             _attackMoveBtn = MakeButton(_tacticalBar, "BtnAttackMove", new Vector2(462f, -4f), new Vector2(134f, 28f), () => OnAttackMoveClicked?.Invoke());
@@ -529,7 +541,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var qbOutline = _quickBuildBtn.GetComponent<Outline>();
             if (qbOutline != null) qbOutline.effectColor = new Color(0.42f, 0.95f, 0.60f, 0.72f);
             AddHudIcon((RectTransform)_quickBuildBtn.transform, "IconBuild", PcIconsRoot + "icon_pc_build", new Vector2(5f, -5f), 18f);
-            _quickBuildTxt = Label((RectTransform)_quickBuildBtn.transform, "Txt", "[B] " + Loc("cmd.build", "Construir", "Build").ToUpperInvariant(), 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(112f, 28f), new Color(0.66f, 1f, 0.76f));
+            _quickBuildTxt = Label((RectTransform)_quickBuildBtn.transform, "Txt", "[B] " + QuickBuildWord(), 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(112f, 28f), new Color(0.66f, 1f, 0.76f));
             _quickBuildTxt.resizeTextForBestFit = true; _quickBuildTxt.resizeTextMinSize = 10; _quickBuildTxt.resizeTextMaxSize = 11;
 
             for (int gi = 0; gi < ControlGroupCount; gi++)
@@ -1652,42 +1664,52 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private static string MenuButtonLabel() =>
+            LocOr7("hud.menu", "MENU [ESC]", "MENU [ESC]", "MENU [ESC]", "菜单 [ESC]", "MENU [ESC]", "MENÜ [ESC]", "القائمة [ESC]");
+
+        private static string OrbitalWord() =>
+            LocOr7("cmd.orbital", "Orbital", "Orbital", "Orbital", "轨道", "Orbital", "Orbital", "مداري").ToUpperInvariant();
+
+        private static string QuickBuildWord() =>
+            LocOr7("cmd.build", "Build", "Construir", "Construir", "建造", "Construire", "Bauen", "بناء").ToUpperInvariant();
+
         private static string IdleWorkersText(int n) =>
-            LocOr7("hud.idle_chip", $"Idle: {n} [.]", $"Ociosos: {n} [.]", $"Ociosos: {n} [.]", $"空闲: {n} [.]", $"Inactifs : {n} [.]", $"Untätig: {n} [.]", $"خاملون: {n} [.]");
+            LocFormat7("hud.idle_chip", "Idle: {0} [.]", "Ociosos: {0} [.]", "Ociosos: {0} [.]", "空闲：{0} [.]", "Inactifs : {0} [.]", "Untätig: {0} [.]", "خاملون: {0} [.]", n);
 
         private string ArmyCountText(int n)
         {
             string keyHint = _lastActiveHeroCount >= 4 ? "[Z]" : "[F4/Z]";
-            return LocOr7("hud.army_chip", $"{keyHint} Army: {n}", $"{keyHint} Exército: {n}", $"{keyHint} Exército: {n}", $"{keyHint} 军队: {n}", $"{keyHint} Armée : {n}", $"{keyHint} Armee: {n}", $"{keyHint} الجيش: {n}");
+            return LocFormat7("hud.army_chip", "{0} Army: {1}", "{0} Exército: {1}", "{0} Exército: {1}", "{0} 军队：{1}", "{0} Armée : {1}", "{0} Armee: {1}", "{0} الجيش: {1}", keyHint, n);
         }
 
         private static string UnderAttackChipText(int count) =>
             count > 1
-                ? LocOr7("hud.under_attack_multi", $"UNDER ATTACK ({count}) [Space]", $"SOB ATAQUE ({count}) [Space]", $"SOB ATAQUE ({count}) [Space]", $"遭受攻击 ({count}) [Space]", $"ATTAQUÉ ({count}) [Space]", $"ANGRIFF ({count}) [Space]", $"تحت هجوم ({count}) [Space]")
-                : LocOr7("hud.under_attack_chip", "UNDER ATTACK [Space]", "SOB ATAQUE [Space]", "SOB ATAQUE [Space]", "遭受攻击 [Space]", "ATTAQUÉ [Space]", "ANGRIFF [Space]", "تحت هجوم [Space]");
+                ? LocFormat7("hud.under_attack_multi", "UNDER ATTACK ({0}) [Space]", "SOB ATAQUE ({0}) [Space]", "SOB ATAQUE ({0}) [Space]", "遭受攻击 ({0}) [Space]", "ATTAQUÉ ({0}) [Space]", "ANGRIFF ({0}) [Space]", "تحت الهجوم ({0}) [Space]", count)
+                : LocOr7("hud.under_attack_chip", "UNDER ATTACK [Space]", "SOB ATAQUE [Space]", "SOB ATAQUE [Space]", "遭受攻击 [Space]", "ATTAQUÉ [Space]", "ANGRIFF [Space]", "تحت الهجوم [Space]");
 
         private static string SupplyFullText() =>
             LocOr7("hud.supply_full", "SUPPLY FULL!", "SUPRIMENTO CHEIO!", "SUPRIMENTO CHEIO!", "补给已满！", "RAVIT. PLEIN !", "VERSORGUNG VOLL!", "الإمداد ممتلئ!");
 
         private static string QueueCancelTooltipText(string itemName, int pct) =>
-            LocOr7("hud.queue_cancel_tip",
-                $"<b>{itemName}</b> ({pct}%)\nClick to cancel and refund.",
-                $"<b>{itemName}</b> ({pct}%)\nClique para cancelar e reembolsar.",
-                $"<b>{itemName}</b> ({pct}%)\nClique para cancelar e reembolsar.",
-                $"<b>{itemName}</b> ({pct}%)\n点击取消并返还资源。",
-                $"<b>{itemName}</b> ({pct}%)\nCliquer pour annuler et rembourser.",
-                $"<b>{itemName}</b> ({pct}%)\nKlicken zum Abbrechen & Erstatten.",
-                $"<b>{itemName}</b> ({pct}%)\nانقر للإلغاء واسترداد الموارد.");
+            LocFormat7("hud.queue_cancel_tip",
+                "<b>{0}</b> ({1}%)\nClick to cancel and refund.",
+                "<b>{0}</b> ({1}%)\nClique para cancelar e reembolsar.",
+                "<b>{0}</b> ({1}%)\nClique para cancelar e reembolsar.",
+                "<b>{0}</b> ({1}%)\n点击取消并返还资源。",
+                "<b>{0}</b> ({1} %)\nCliquez pour annuler et rembourser.",
+                "<b>{0}</b> ({1} %)\nKlicken zum Abbrechen & Erstatten.",
+                "<b>{0}</b> ({1}%)\nانقر للإلغاء والاسترداد.",
+                itemName, pct);
 
         private static string ConquestBarLabel(int idx, int totalGroundClasses)
         {
             switch (idx)
             {
-                case 0: return "[U] " + Loc("modal.upgrades", "Melhorias", "Upgrades").ToUpperInvariant();
-                case 1: return LocOr7("hud.bar_classes", $"[T] CLASSES ({totalGroundClasses})", $"[T] CLASSES ({totalGroundClasses})", $"[T] CLASSES ({totalGroundClasses})", $"[T] 职业 ({totalGroundClasses})", $"[T] CLASSES ({totalGroundClasses})", $"[T] KLASSEN ({totalGroundClasses})", $"[T] الفئات ({totalGroundClasses})");
-                case 2: return LocOr7("hud.bar_monships", "[N] MONSTERS/SHIPS", "[N] MONSTROS/NAVES", "[N] MONSTROS/NAVES", "[N] 怪物/星舰", "[N] MONSTRES/VAIS.", "[N] MONSTER/SCHIFFE", "[N] وحوش/سفن");
+                case 0: return "[U] " + LocOr7("modal.upgrades", "Upgrades", "Melhorias", "Melhorias", "升级项", "Améliorations", "Verbesserungen", "الترقيات").ToUpperInvariant();
+                case 1: return LocFormat7("hud.bar_classes", "[T] CLASSES ({0})", "[T] CLASSES ({0})", "[T] CLASSES ({0})", "[T] 职业 ({0})", "[T] CLASSES ({0})", "[T] KLASSEN ({0})", "[T] الفئات ({0})", totalGroundClasses);
+                case 2: return LocOr7("hud.bar_monships", "[N] MONSTERS/SHIPS", "[N] MONSTROS/NAVES", "[N] MONSTROS/NAVES", "[N] 怪物/星舰", "[N] MONSTRES/VAIS.", "[N] MONSTER/SCHIFFE", "[N] الوحوش/السفن");
                 case 3: return LocOr7("hud.bar_techtree", "[K] TECH TREE", "[K] ÁRVORE TECH", "[K] ÁRVORE TECH", "[K] 科技树", "[K] ARBRE TECH", "[K] TECH-BAUM", "[K] شجرة التقنية");
-                case 4: return "[I] " + Loc("archon.title", "Base Arconde", "Archon Base").ToUpperInvariant();
+                case 4: return "[I] " + LocOr7("archon.title", "Archon Base", "Base Arconde", "Base Arconde", "执政官基地", "Base Archonte", "Archon-Basis", "قاعدة الأركون").ToUpperInvariant();
                 default: return LocOr7("hud.bar_bestiary", "[L] BESTIARY", "[L] BESTIÁRIO", "[L] BESTIÁRIO", "[L] 图鉴", "[L] BESTIAIRE", "[L] BESTIARIUM", "[L] سجل الوحوش");
             }
         }
@@ -1698,9 +1720,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             switch (index)
             {
                 case 0: return LocOr7("tactical.alpha", "ALPHA", "ALFA", "ALFA", "阿尔法", "ALPHA", "ALPHA", "ألفا");
-                case 1: return "BETA";
+                case 1: return LocOr7("tactical.beta", "BETA", "BETA", "BETA", "贝塔", "BÊTA", "BETA", "بيتا");
                 case 2: return LocOr7("tactical.gamma", "GAMMA", "GAMA", "GAMA", "伽马", "GAMMA", "GAMMA", "غاما");
-                case 3: return "DELTA";
+                case 3: return LocOr7("tactical.delta", "DELTA", "DELTA", "DELTA", "德尔塔", "DELTA", "DELTA", "دلتا");
                 default: return "#" + (index + 1);
             }
         }
@@ -1710,11 +1732,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static string RelayOwnerArchon() => LocOr7("tactical.archon", "ARCHON", "ARCONDE", "ARCONDE", "执政官", "ARCHONTE", "ARCHON", "أركون");
 
         private static string AttackMoveBtnLabel(bool active) => active
-            ? LocOr7("tactical.atk_on", "[A] ATK: ON", "[A] ATQ: ON", "[A] ATQ: ON", "[A] 攻移: 开", "[A] ATQ : ON", "[A] ANGR: EIN", "[A] هجوم: تشغيل")
+            ? LocOr7("tactical.atk_on", "[A] ATK: ON", "[A] ATQ: ATIVO", "[A] ATQ: ATIVO", "[A] 攻移：开", "[A] ATQ : ACTIF", "[A] ANGR: EIN", "[A] هجوم: تشغيل")
             : LocOr7("tactical.atk_move", "[A] ATK-MOVE", "[A] ATQ-MOVER", "[A] ATQ-MOVER", "[A] 移动攻击", "[A] ATQ-DÉPL.", "[A] ANGR-BEW.", "[A] هجوم وتحرك");
 
-        private static string CmdPrevLabel() => "< " + Loc("hud.prev", "Anterior", "Prev").ToUpperInvariant();
-        private static string CmdNextLabel() => Loc("hud.next", "Próximo", "Next").ToUpperInvariant() + " >";
+        private static string CmdPrevLabel() => "< " + LocOr7("hud.prev", "Prev", "Anterior", "Anterior", "上一个", "Préc.", "Zurück", "السابق").ToUpperInvariant();
+        private static string CmdNextLabel() => LocOr7("hud.next", "Next", "Próximo", "Seguinte", "下一个", "Suiv.", "Weiter", "التالي").ToUpperInvariant() + " >";
         private static string GlobalQueueTitleText() => LocOr7(
             "hud.gq_title",
             "GLOBAL QUEUE (RMB=CANCEL)",
@@ -1966,8 +1988,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void RefreshStaticLocalization()
         {
             _lastLang = ActiveLang;
-            if (_menuTxt != null) _menuTxt.text = "MENU [ESC]";
-            if (_quickBuildTxt != null) _quickBuildTxt.text = "[B] " + Loc("cmd.build", "Construir", "Build").ToUpperInvariant();
+            if (_menuTxt != null) _menuTxt.text = MenuButtonLabel();
+            if (_quickBuildTxt != null) _quickBuildTxt.text = "[B] " + QuickBuildWord();
             if (_cmdPrevTxt != null) _cmdPrevTxt.text = CmdPrevLabel();
             if (_cmdNextTxt != null) _cmdNextTxt.text = CmdNextLabel();
             if (_globalQueueTitleTxt != null) _globalQueueTitleTxt.text = GlobalQueueTitleText();
@@ -2016,8 +2038,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_waveBadge == null) return;
             int sec = Mathf.CeilToInt(Mathf.Max(0f, secondsLeft));
             _waveBadge.text = active
-                ? $"{Loc("hud.wave", "Onda", "Wave")} #{nextWaveNum} ({sec}s | {_lastWaveLane})"
-                : LocOr7("hud.waves_manual", "Waves: Manual", "Ondas: Manual", "Vagas: Manual", "波次: 手动", "Vagues : Manuel", "Wellen: Manuell", "الموجات: يدوي");
+                ? $"{LocOr7("hud.wave", "Wave", "Onda", "Vaga", "波次", "Vague", "Welle", "موجة")} #{nextWaveNum} ({sec}s | {_lastWaveLane})"
+                : LocOr7("hud.waves_manual", "Waves: Manual", "Ondas: Manual", "Vagas: Manual", "波次：手动", "Vagues : Manuel", "Wellen: Manuell", "الموجات: يدوي");
         }
 
         private static string ResolveLocalizedQueueItemName(SquadGlobalQueueItem item)
@@ -2145,7 +2167,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 bool ready = sim.CanCallOrbitalStrike(human);
                 float rem = sim.GetOrbitalStrikeCooldownRemaining(human);
-                string orbWord = Loc("cmd.orbital", "ORBITAL", "ORBITAL").ToUpperInvariant();
+                string orbWord = OrbitalWord();
                 var ool = _orbitalBg.GetComponent<Outline>();
                 if (orbitalStrikeArmed)
                 {
@@ -2159,7 +2181,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     _orbitalBg.color = ObsidianFill;
                     if (ool != null) ool.effectColor = new Color(0.45f, 0.96f, 1f, 0.85f);
                     _orbitalTxt.color = new Color(0.45f, 0.96f, 1f);
-                    _orbitalTxt.text = $"[O] {orbWord}: OK";
+                    string readyWord = LocOr7("tactical.orbital_ready", "READY", "PRONTO", "PRONTO", "就绪", "PRÊT", "BEREIT", "جاهز");
+                    _orbitalTxt.text = $"[O] {orbWord}: {readyWord}";
                 }
                 else
                 {
@@ -2245,19 +2268,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         : new Color(1f, 0.86f, 0.56f);
                     string hName = HazardNameLoc(sim.ActiveHazardKind);
                     string tStr = sim.BiomeHazardTelegraphRemaining.ToString("0.0");
-                    const string hazSent = "\u0001";
-                    string hazPat = ConquestLocalization.Get(ActiveLang, "hazard.banner_fmt", hazSent, hazSent);
-                    _hazardBannerTxt.text = !string.Equals(hazPat, hazSent, StringComparison.Ordinal)
-                        ? ConquestLocalization.Format("hazard.banner_fmt", hazPat, hazPat, hName, tStr)
-                        : LocOr7(
-                            "",
-                            $"[BIOME HAZARD] {hName} in {tStr}s!",
-                            $"[PERIGO DE BIOMA] {hName} em {tStr}s!",
-                            $"[PERIGO DE BIOMA] {hName} em {tStr}s!",
-                            $"[生态危机] {hName} 将在 {tStr}秒后袭来!",
-                            $"[DANGER BIOME] {hName} dans {tStr}s !",
-                            $"[BIOM-GEFAHR] {hName} in {tStr}s!",
-                            $"[خطر حيوي] {hName} خلال {tStr}ث!");
+                    _hazardBannerTxt.text = LocFormat7(
+                        "hazard.banner_fmt",
+                        "[BIOME HAZARD] {0} in {1}s!",
+                        "[PERIGO DE BIOMA] {0} em {1}s!",
+                        "[PERIGO DE BIOMA] {0} em {1}s!",
+                        "[生态危机] {0} 将在 {1}秒后袭来！",
+                        "[DANGER BIOME] {0} dans {1}s !",
+                        "[BIOM-GEFAHR] {0} in {1}s!",
+                        "[خطر حيوي] {0} خلال {1}ث!",
+                        hName, tStr);
                 }
             }
         }
@@ -2317,7 +2337,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadBiomeHazardKind.CryoStorm:
                     return LocOr7("hazard.cryo", "CRYO STORM", "TEMPESTADE CRIOGÊNICA", "TEMPESTADE CRIOGÉNICA", "冰霜风暴", "TEMPÊTE CRYO", "KRYOSTURM", "عاصفة جليدية");
                 default:
-                    return LocOr7("hazard.anomaly", "ANOMALY", "ANOMALIA", "ANOMALIA", "异常事件", "ANOMALIE", "ANOMALIE", "شذوذ");
+                    // Note: catalog key "hazard.anomaly" is a full alert banner sentence, so use short 7-language name inline.
+                    return LocOr7("", "ANOMALY", "ANOMALIA", "ANOMALIA", "异常事件", "ANOMALIE", "ANOMALIE", "شذوذ");
             }
         }
 
@@ -3235,9 +3256,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (_multiSummaryTxt != null)
             {
-                string selWord = Loc("hud.selected", "Selecionados", "Selected");
+                string selWord = LocOr7("hud.selected", "Selected", "Selecionados", "Selecionados", "已选中", "Sélectionnés", "Ausgewählt", "محدد");
                 _multiSummaryTxt.text = overflow > 0
-                    ? LocOr7("hud.multi_overflow", $"{selWord}: {total}  (+{overflow} more)", $"{selWord}: {total}  (+{overflow} extra)", $"{selWord}: {total}  (+{overflow} extra)", $"{selWord}: {total}  (+{overflow})", $"{selWord} : {total}  (+{overflow})", $"{selWord}: {total}  (+{overflow})", $"{selWord}: {total}  (+{overflow})")
+                    ? LocFormat7("hud.multi_overflow", "{0}: {1}  (+{2} more)", "{0}: {1}  (+{2} extra)", "{0}: {1}  (+{2} extra)", "{0}：{1}（另 {2} 个）", "{0} : {1}  (+{2} autres)", "{0}: {1}  (+{2} weitere)", "{0}: {1}  (+{2} إضافية)", selWord, total, overflow)
                     : $"{selWord}: {total}";
             }
             bool showPaging = totalPages > 1;
@@ -3680,9 +3701,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (c.SupportsAutocast)
                     {
                         string autoTxt = c.AutocastEnabled
-                            ? Loc("cmd.autocast_on", "Auto-Conjurar: ON", "Autocast: ON")
-                            : Loc("cmd.autocast_off", "Auto-Conjurar: OFF", "Autocast: OFF");
-                        string toggleHint = LocOr7("cmd.autocast_toggle_hint", "Right-click to toggle", "Clique dir. alterna", "Clique dir. alterna", "右键切换", "Clic droit pour basculer", "Rechtsklick umschalten", "نقر يمين للتبديل");
+                            ? LocOr7("cmd.autocast_on", "Autocast: ON", "Auto-Conjurar: ATIVO", "Auto-Conjurar: ATIVO", "自动施法：开", "Lancement auto : ACTIVÉ", "Auto-Wirken: EIN", "إلقاء تلقائي: تشغيل")
+                            : LocOr7("cmd.autocast_off", "Autocast: OFF", "Auto-Conjurar: DESATIVADO", "Auto-Conjurar: DESATIVADO", "自动施法：关", "Lancement auto : DÉSACTIVÉ", "Auto-Wirken: AUS", "إلقاء تلقائي: إيقاف");
+                        string toggleHint = LocOr7("cmd.autocast_toggle_hint", "Right-click to toggle", "Clique dir. alterna", "Clique dir. alterna", "右键切换", "Clic droit pour basculer", "Rechtsklick zum Umschalten", "نقرة يمين للتبديل");
                         string colorTag = c.AutocastEnabled ? "#8f8" : "#aaa";
                         autoHint = $"\n<color={colorTag}>{autoTxt} ({toggleHint})</color>";
                     }
@@ -3737,10 +3758,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (_lastEconSnap != null)
                 {
                     int pct = Mathf.RoundToInt(Mathf.Clamp01(_lastEconSnap.UpkeepMultiplier) * 100f);
-                    string state = _lastEconSnap.UpkeepEnabled ? "ON" : "OFF";
-                    tip = $"<b>Upkeep ({state})</b>: {pct}% [{_lastEconSnap.UpkeepBandLabel}]\n" +
-                          $"+{_lastEconSnap.MineralsPerMin}/m Min  |  +{_lastEconSnap.MetalsPerMin}/m Met  |  +{_lastEconSnap.OrganicPerMin}/m Org\n" +
-                          $"Miners: {_lastEconSnap.ActiveMiners}  |  Idle: {_lastEconSnap.IdleWorkers}";
+                    string state = _lastEconSnap.UpkeepEnabled
+                        ? LocOr7("", "ON", "ATIVO", "ATIVO", "开", "ACTIF", "EIN", "تشغيل")
+                        : LocOr7("", "OFF", "DESATIVADO", "DESATIVADO", "关", "DÉSACTIVÉ", "AUS", "إيقاف");
+                    tip = LocFormat7(
+                        "hud.upkeep_tip",
+                        "<b>Upkeep ({0})</b>: {1}% [{2}]\n+{3}/m Min  |  +{4}/m Met  |  +{5}/m Org\nMiners: {6}  |  Idle: {7}",
+                        "<b>Upkeep ({0})</b>: {1}% [{2}]\n+{3}/m Min  |  +{4}/m Met  |  +{5}/m Org\nColetores: {6}  |  Ociosos: {7}",
+                        "<b>Manutenção ({0})</b>: {1}% [{2}]\n+{3}/m Min  |  +{4}/m Met  |  +{5}/m Org\nTrabalhadores: {6}  |  Ociosos: {7}",
+                        "<b>维护 ({0})</b>: {1}% [{2}]\n+{3}/m 矿  |  +{4}/m 金  |  +{5}/m 有机\n工人: {6}  |  空闲: {7}",
+                        "<b>Entretien ({0})</b>: {1}% [{2}]\n+{3}/m Min  |  +{4}/m Mét  |  +{5}/m Org\nOuvriers : {6}  |  Inactifs : {7}",
+                        "<b>Unterhalt ({0})</b>: {1}% [{2}]\n+{3}/m Min  |  +{4}/m Met  |  +{5}/m Org\nSammler: {6}  |  Untätig: {7}",
+                        "<b>الصيانة ({0})</b>: {1}% [{2}]\n+{3}/m معادن  |  +{4}/m فلزات  |  +{5}/m عضوي\nالعمال: {6}  |  خاملون: {7}",
+                        state, pct, _lastEconSnap.UpkeepBandLabel,
+                        _lastEconSnap.MineralsPerMin, _lastEconSnap.MetalsPerMin, _lastEconSnap.OrganicPerMin,
+                        _lastEconSnap.ActiveMiners, _lastEconSnap.IdleWorkers);
                 }
             }
 

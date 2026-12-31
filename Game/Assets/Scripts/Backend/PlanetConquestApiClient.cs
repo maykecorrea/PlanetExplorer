@@ -2926,7 +2926,7 @@ namespace PlanetDiscover.Backend
             if (parseError != null)
             {
                 errCode = "invalid_json";
-                errMsg = $"Resposta inválida do servidor (HTTP {status}): {parseError}";
+                errMsg = null;
             }
             else if (!string.IsNullOrWhiteSpace(response.Error))
             {
@@ -2951,9 +2951,8 @@ namespace PlanetDiscover.Backend
         {
             if (string.IsNullOrEmpty(_baseUrl) || _http == null || req == null || string.IsNullOrEmpty(req.Url))
             {
-                const string invalidMsg = "Configuração HTTP inválida para requisição de conquista.";
-                Debug.LogWarning($"[ConquestApi] {SafeEndpoint(req)}: {invalidMsg}");
-                cb?.Invoke(BuildErrorResult<T>(0, "invalid_request", invalidMsg));
+                Debug.LogWarning($"[ConquestApi] {SafeEndpoint(req)}: Configuração HTTP inválida para requisição de conquista.");
+                cb?.Invoke(BuildErrorResult<T>(0, "invalid_request", null));
                 return;
             }
 
@@ -2968,7 +2967,7 @@ namespace PlanetDiscover.Backend
                 {
                     string msg = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
                     Debug.LogWarning($"[ConquestApi] {SafeEndpoint(req)} exceção (blocking): {msg}");
-                    parsed = BuildErrorResult<T>(0, "request_exception", $"Falha ao enviar requisição de conquista: {msg}");
+                    parsed = BuildErrorResult<T>(0, "request_exception", null);
                 }
                 cb?.Invoke(parsed);
                 return;
@@ -2982,7 +2981,7 @@ namespace PlanetDiscover.Backend
             {
                 string msg = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
                 Debug.LogWarning($"[ConquestApi] {SafeEndpoint(req)} exceção (async): {msg}");
-                cb?.Invoke(BuildErrorResult<T>(0, "request_exception", $"Falha ao agendar requisição de conquista: {msg}"));
+                cb?.Invoke(BuildErrorResult<T>(0, "request_exception", null));
             }
         }
 

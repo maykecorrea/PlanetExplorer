@@ -620,6 +620,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             // 2) Garante cobertura e ausência de escapes \uXXXX / \UXXXXXXXX proibidos nas áreas críticas
+            //    ("SecretPlanet" já cobre tanto SecretPlanet* quanto SecretPlanets/ sem duplicar.)
             string[] requiredAreas =
             {
                 "PlanetaryMonster",
@@ -627,7 +628,9 @@ namespace PlanetDiscover.Tests.EditMode
                 "StrategicMiniBoss",
                 "SquadBattle",
                 "SecretPlanet",
-                "ArchonBase"
+                "ArchonBase",
+                "PlanetaryConquest",
+                "BaseBuildMode"
             };
             var areaCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (string area in requiredAreas) areaCounts[area] = 0;
@@ -677,7 +680,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Greater(areaCounts[area], 0, $"Nenhum script de runtime encontrado para área obrigatória '{area}'.");
 
             Assert.IsEmpty(violations,
-                "Encontrados glifos/escapes Unicode proibidos em USS ou áreas de Mini-Boss/Monstros/RTS/Planetas Secretos/ArchonBase:\n"
+                "Encontrados glifos/escapes Unicode proibidos em USS ou áreas de Mini-Boss/Monstros/RTS/Planetas Secretos/ArchonBase/PlanetaryConquest/BaseBuildMode:\n"
                 + string.Join("\n", violations.GetRange(0, Math.Min(30, violations.Count))));
         }
     }

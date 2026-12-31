@@ -207,7 +207,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 string modeLabel = wasSiegeDefense ? "defesa de cerco" : (wasConquest ? "conquista" : "escaramuca");
                 Debug.LogWarning($"[SquadBattle] LaunchArchonBase acionado durante batalha ativa ({modeLabel}) — encerrando sem recompensas e salvando sessao antes de abrir {sceneName}.");
-                EmitToast("Encerrando batalha ativa e salvando progresso antes de abrir a Fortaleza Arconde.", CombatFeedbackStyle.CriticalDamage, 3.0f);
+                EmitToast(
+                    ConquestLocalization.PickForLanguage(
+                        "Ending active battle and saving progress before opening the Archon Fortress.",
+                        "Encerrando batalha ativa e salvando progresso antes de abrir a Fortaleza Arconde.",
+                        "A encerrar batalha ativa e a guardar progresso antes de abrir a Fortaleza Arconde.",
+                        "正在结束当前战斗并保存进度，随后打开执政官要塞。",
+                        "Fin de la bataille en cours et sauvegarde de la progression avant d'ouvrir la Forteresse Archonte.",
+                        "Aktive Schlacht wird beendet und Fortschritt gespeichert, bevor die Archon-Festung geöffnet wird.",
+                        "جارٍ إنهاء المعركة النشطة وحفظ التقدم قبل فتح قلعة الأركون."),
+                    CombatFeedbackStyle.CriticalDamage, 3.0f);
 
                 _suppressFallbackLoadOnExit = true;
                 _suppressOnCompleteOnExit = true;
@@ -230,7 +239,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (sessionToKeep != null)
             {
                 sessionToKeep.CurrentSaveSceneName = sceneName;
-                sessionToKeep.CurrentSaveLocationLabel = "Fortaleza Imperial Arconde";
+                sessionToKeep.CurrentSaveLocationLabel = ConquestLocalization.T(
+                    "conquest.archon_fortress",
+                    "Fortaleza Imperial Arconde",
+                    "Archon Imperial Fortress");
                 KharDunSceneRuntimeController.SharedPhase1Session = sessionToKeep;
                 PersistSessionSafe(sessionToKeep, bootRef, saveCb, "transicao_archon_base");
             }

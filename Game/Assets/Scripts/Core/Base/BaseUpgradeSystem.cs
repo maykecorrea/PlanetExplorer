@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.SquadBattle;
 
 namespace PlanetDiscover.Core.Base
 {
@@ -52,9 +53,21 @@ namespace PlanetDiscover.Core.Base
 
         public string FormatSummary(bool preferPortuguese = false)
         {
-            return preferPortuguese
-                ? $"Núcleo {CoreBuilt}/{CoreMax} · Defesas {DefensesBuilt}/{DefensesMax} · Tipos {UniqueBuilt}/{UniqueMax}"
-                : $"Core {CoreBuilt}/{CoreMax} · Defenses {DefensesBuilt}/{DefensesMax} · Unique {UniqueBuilt}/{UniqueMax}";
+            return FormatSummary(BaseUpgradeManager.ResolveLanguage(preferPortuguese));
+        }
+
+        public string FormatSummary(GameLanguage lang)
+        {
+            string pattern = BaseUpgradeManager.PickText(
+                lang,
+                "Core {0}/{1} · Defenses {2}/{3} · Unique {4}/{5}",
+                "Núcleo {0}/{1} · Defesas {2}/{3} · Tipos {4}/{5}",
+                "Núcleo {0}/{1} · Defesas {2}/{3} · Tipos {4}/{5}",
+                "核心 {0}/{1} · 防御 {2}/{3} · 种类 {4}/{5}",
+                "Noyau {0}/{1} · Défenses {2}/{3} · Types {4}/{5}",
+                "Kern {0}/{1} · Verteidigung {2}/{3} · Arten {4}/{5}",
+                "النواة {0}/{1} · الدفاعات {2}/{3} · الأنواع {4}/{5}");
+            return string.Format(pattern, CoreBuilt, CoreMax, DefensesBuilt, DefensesMax, UniqueBuilt, UniqueMax);
         }
     }
 
@@ -233,28 +246,69 @@ namespace PlanetDiscover.Core.Base
 
         public bool TryUpgrade(BaseModuleType module, InventorySystem inv, ResourceMineSystem resourceMine, out string reason)
         {
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
             if (inv == null)
             {
-                reason = "Inventário indisponível.";
+                reason = PickText(
+                    lang,
+                    "Inventory unavailable.",
+                    "Inventário indisponível.",
+                    "Inventário indisponível.",
+                    "背包不可用。",
+                    "Inventaire indisponible.",
+                    "Inventar nicht verfügbar.",
+                    "المخزون غير متاح.");
                 return false;
             }
             if (!Catalog.TryGetValue(module, out var def))
             {
-                reason = $"Módulo de base inválido ({module}).";
+                reason = string.Format(
+                    PickText(
+                        lang,
+                        "Invalid base module ({0}).",
+                        "Módulo de base inválido ({0}).",
+                        "Módulo de base inválido ({0}).",
+                        "无效的基地模块（{0}）。",
+                        "Module de base invalide ({0}).",
+                        "Ungültiges Basismodul ({0}).",
+                        "وحدة قاعدة غير صالحة ({0})."),
+                    module);
                 return false;
             }
 
+            string modName = GetModuleDisplayName(module, lang);
             int curr = Math.Max(0, GetLevel(module));
             if (curr >= def.MaxLevel)
             {
-                reason = $"{def.Name} já está no nível máximo ({def.MaxLevel}).";
+                reason = string.Format(
+                    PickText(
+                        lang,
+                        "{0} is already at maximum level ({1}).",
+                        "{0} já está no nível máximo ({1}).",
+                        "{0} já está no nível máximo ({1}).",
+                        "{0} 已达最高等级（{1}）。",
+                        "{0} est déjà au niveau maximum ({1}).",
+                        "{0} ist bereits auf maximaler Stufe ({1}).",
+                        "{0} بلغ بالفعل المستوى الأقصى ({1})."),
+                    modName,
+                    def.MaxLevel);
                 return false;
             }
 
             var (goldCost, metalsCost, organicCost, mineralsCost) = GetNextUpgradeCost(module);
             if (inv.Gold < goldCost)
             {
-                reason = $"SOB insuficientes ({goldCost:N0} SOB necessários).";
+                reason = string.Format(
+                    PickText(
+                        lang,
+                        "Insufficient SOB ({0:N0} SOB required).",
+                        "SOB insuficientes ({0:N0} SOB necessários).",
+                        "SOB insuficientes ({0:N0} SOB necessários).",
+                        "主权币不足（需要 {0:N0} 主权币）。",
+                        "SOB insuffisants ({0:N0} SOB requis).",
+                        "Nicht genug SOB ({0:N0} SOB erforderlich).",
+                        "عملة SOB غير كافية (مطلوب {0:N0} SOB)."),
+                    goldCost);
                 return false;
             }
 
@@ -267,8 +321,33 @@ namespace PlanetDiscover.Core.Base
             if (haveMetals < metalsCost || (organicCost > 0 && haveOrganic < organicCost) || haveMinerals < mineralsCost)
             {
                 reason = organicCost > 0
-                    ? $"Recursos insuficientes para {def.Name}: requer {metalsCost} Metais, {organicCost} Mat. Orgânica, {mineralsCost} Minerais."
-                    : $"Recursos insuficientes para {def.Name}: requer {metalsCost} Metais, {mineralsCost} Minerais.";
+                    ? string.Format(
+                        PickText(
+                            lang,
+                            "Insufficient resources for {0}: requires {1} Metals, {2} Organic Matter, {3} Minerals.",
+                            "Recursos insuficientes para {0}: requer {1} Metais, {2} Mat. Orgânica, {3} Minerais.",
+                            "Recursos insuficientes para {0}: requer {1} Metais, {2} Mat. Orgânica, {3} Minerais.",
+                            "{0} 资源不足：需要 {1} 金属、{2} 有机质、{3} 矿物。",
+                            "Ressources insuffisantes pour {0} : requis {1} métaux, {2} matière organique, {3} minéraux.",
+                            "Nicht genug Ressourcen für {0}: benötigt {1} Metalle, {2} organische Materie, {3} Mineralien.",
+                            "الموارد غير كافية لـ {0}: يتطلب {1} فلزات، {2} مادة عضوية، {3} معادن."),
+                        modName,
+                        metalsCost,
+                        organicCost,
+                        mineralsCost)
+                    : string.Format(
+                        PickText(
+                            lang,
+                            "Insufficient resources for {0}: requires {1} Metals, {2} Minerals.",
+                            "Recursos insuficientes para {0}: requer {1} Metais, {2} Minerais.",
+                            "Recursos insuficientes para {0}: requer {1} Metais, {2} Minerais.",
+                            "{0} 资源不足：需要 {1} 金属、{2} 矿物。",
+                            "Ressources insuffisantes pour {0} : requis {1} métaux, {2} minéraux.",
+                            "Nicht genug Ressourcen für {0}: benötigt {1} Metalle, {2} Mineralien.",
+                            "الموارد غير كافية لـ {0}: يتطلب {1} فلزات، {2} معادن."),
+                        modName,
+                        metalsCost,
+                        mineralsCost);
                 return false;
             }
 
@@ -294,7 +373,18 @@ namespace PlanetDiscover.Core.Base
             if (module == BaseModuleType.Silo)
                 inv.MaxSlots = Math.Max(inv.MaxSlots, 48 + (nextLevel - 1) * 12);
 
-            reason = $"{def.Name} evoluído para Nível {nextLevel}!";
+            reason = string.Format(
+                PickText(
+                    lang,
+                    "{0} upgraded to Level {1}!",
+                    "{0} evoluído para Nível {1}!",
+                    "{0} melhorado para Nível {1}!",
+                    "{0} 已升级至 {1} 级！",
+                    "{0} amélioré au niveau {1} !",
+                    "{0} auf Stufe {1} verbessert!",
+                    "تمت ترقية {0} إلى المستوى {1}!"),
+                modName,
+                nextLevel);
             return true;
         }
 
@@ -355,71 +445,66 @@ namespace PlanetDiscover.Core.Base
                 : $"base_build.mod.{module.ToString().ToLowerInvariant()}.summary";
         }
 
-        public static string GetModuleDisplayName(BaseModuleType module, bool preferPortuguese)
+        internal static GameLanguage ResolveLanguage(bool preferPortuguese)
+        {
+            GameLanguage active = LocalizationCatalog.ActiveLanguage;
+            if (preferPortuguese)
+                return active == GameLanguage.PT ? GameLanguage.PT : GameLanguage.BR;
+            return LocalizationCatalog.IsPortuguese(active) ? GameLanguage.EN : active;
+        }
+
+        internal static string PickText(
+            GameLanguage lang,
+            string en,
+            string br,
+            string pt,
+            string ch,
+            string fr,
+            string al,
+            string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return en;
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
+
+        public static string GetModuleDisplayName(BaseModuleType module, GameLanguage lang)
         {
             if (!Catalog.TryGetValue(module, out var def)) return module.ToString();
-            if (preferPortuguese) return def.Name;
-            return !string.IsNullOrEmpty(def.NameEn) ? def.NameEn : def.Name;
+            return ConquestLocalization.Get(lang, GetModuleNameLocKey(module), def.Name, def.NameEn);
+        }
+
+        public static string GetModuleSummary(BaseModuleType module, GameLanguage lang)
+        {
+            if (!Catalog.TryGetValue(module, out var def)) return string.Empty;
+            return ConquestLocalization.Get(lang, GetModuleSummaryLocKey(module), def.Summary, def.SummaryEn);
+        }
+
+        public static string GetModuleDisplayName(BaseModuleType module, bool preferPortuguese)
+        {
+            return GetModuleDisplayName(module, ResolveLanguage(preferPortuguese));
         }
 
         public static string GetModuleSummary(BaseModuleType module, bool preferPortuguese)
         {
-            if (!Catalog.TryGetValue(module, out var def)) return string.Empty;
-            if (preferPortuguese) return def.Summary;
-            return !string.IsNullOrEmpty(def.SummaryEn) ? def.SummaryEn : def.Summary;
+            return GetModuleSummary(module, ResolveLanguage(preferPortuguese));
         }
 
         /// <summary>
-        /// Fonte única de progresso de construção da colônia (usada por <c>BaseBuildModeController</c>
-        /// e <c>PlanetConquestHudOverlay</c> para nunca exibirem totais contraditórios).
+        /// Fonte única de progresso de construção da colônia (delega para <see cref="BaseBuildingCatalog.ComputeColonyBuildProgress(BaseFootprintGrid)"/>
+        /// para que <c>BaseBuildModeController</c> e <c>PlanetConquestHudOverlay</c> nunca exibam totais contraditórios).
         /// </summary>
         public static ColonyBuildProgress ComputeColonyBuildProgress(BaseFootprintGrid footprint)
         {
-            var corePalette = BaseBuildingCatalog.Palette();
-            var defenses = BaseBuildingCatalog.ExpandedDefenses;
-
-            int coreBuilt = 0;
-            int coreMax = 0;
-            int defensesBuilt = 0;
-            int defensesMax = 0;
-            int uniqueBuilt = 0;
-            int uniqueDefensesBuilt = 0;
-
-            for (int i = 0; i < corePalette.Count; i++)
-            {
-                var def = corePalette[i];
-                int cap = Math.Max(1, def.MaxCount);
-                coreMax += cap;
-                if (footprint == null) continue;
-                int count = Math.Min(cap, footprint.CountOf(def.Id));
-                coreBuilt += count;
-                if (count > 0) uniqueBuilt++;
-            }
-
-            for (int i = 0; i < defenses.Count; i++)
-            {
-                var def = defenses[i];
-                int cap = Math.Max(1, def.MaxCount);
-                defensesMax += cap;
-                if (footprint == null) continue;
-                int count = Math.Min(cap, footprint.CountOf(def.Id));
-                defensesBuilt += count;
-                if (count > 0)
-                {
-                    uniqueBuilt++;
-                    uniqueDefensesBuilt++;
-                }
-            }
-
-            return new ColonyBuildProgress(
-                coreBuilt,
-                coreMax,
-                defensesBuilt,
-                defensesMax,
-                uniqueBuilt,
-                corePalette.Count + defenses.Count,
-                uniqueDefensesBuilt,
-                defenses.Count);
+            return BaseBuildingCatalog.ComputeColonyBuildProgress(footprint);
         }
 
         public static string GetPrimaryBuildingIdForModule(BaseModuleType module)
