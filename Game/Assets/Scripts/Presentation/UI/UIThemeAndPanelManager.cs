@@ -31,7 +31,8 @@ namespace PlanetDiscover.Presentation.UI
         TreasureChestLootModal = 20,
         Journal = 21,
         LanguageSelection = 22,
-        MountShowcase = 23
+        MountShowcase = 23,
+        GlobalMarket = 24
     }
 
     /// <summary>

@@ -610,3 +610,70 @@ WHERE NOT EXISTS (
     SELECT 1 FROM player_cosmic_acts p
     WHERE p.account_id = a.account_id AND p.act_id = a.act_id
 );
+
+-- =============================================================================
+-- MERCADO GLOBAL / CASA DE LEILOES (Server/global_market.mjs)
+-- Sem FK estrita em accounts(id) para suportar anuncios iniciais NPC
+-- ('npc_global_exchange') e preservar historico apos exclusao de conta.
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS market_listings (
+    id                          TEXT PRIMARY KEY,
+    seller_account_id           TEXT NOT NULL,
+    seller_name                 TEXT NOT NULL,
+    item_id                     TEXT NOT NULL,
+    item_name                   TEXT NOT NULL,
+    category                    TEXT NOT NULL,
+    quality                     INTEGER NOT NULL DEFAULT 0,
+    quantity                    INTEGER NOT NULL,
+    remaining_qty               INTEGER NOT NULL,
+    unit_price_sob              INTEGER NOT NULL,
+    status                      TEXT NOT NULL,          -- active | sold | cancelled | expired
+    expires_at                  INTEGER NOT NULL,
+    created_at                  INTEGER NOT NULL,
+    updated_at                  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_market_listings_status_cat_price ON market_listings(status, category, unit_price_sob);
+CREATE INDEX IF NOT EXISTS idx_market_listings_seller_status ON market_listings(seller_account_id, status);
+CREATE INDEX IF NOT EXISTS idx_market_listings_item_status ON market_listings(item_id, status);
+
+CREATE TABLE IF NOT EXISTS market_sales_history (
+    id                          TEXT PRIMARY KEY,
+    listing_id                  TEXT NOT NULL,
+    item_id                     TEXT NOT NULL,
+    item_name                   TEXT NOT NULL,
+    category                    TEXT NOT NULL,
+    quality                     INTEGER NOT NULL,
+    quantity                    INTEGER NOT NULL,
+    unit_price_sob              INTEGER NOT NULL,
+    total_sob                   INTEGER NOT NULL,
+    fee_sob                     INTEGER NOT NULL,
+    seller_account_id           TEXT NOT NULL,
+    seller_name                 TEXT NOT NULL,
+    buyer_account_id            TEXT NOT NULL,
+    buyer_name                  TEXT NOT NULL,
+    sold_at                     INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_market_sales_item_sold_at ON market_sales_history(item_id, sold_at);
+CREATE INDEX IF NOT EXISTS idx_market_sales_seller_sold_at ON market_sales_history(seller_account_id, sold_at);
+CREATE INDEX IF NOT EXISTS idx_market_sales_buyer_sold_at ON market_sales_history(buyer_account_id, sold_at);
+
+CREATE TABLE IF NOT EXISTS market_mailbox (
+    id                          TEXT PRIMARY KEY,
+    account_id                  TEXT NOT NULL,
+    kind                        TEXT NOT NULL,          -- proceeds | item_return | purchase_overflow
+    listing_id                  TEXT NOT NULL DEFAULT '',
+    item_id                     TEXT NOT NULL DEFAULT '',
+    item_name                   TEXT NOT NULL DEFAULT '',
+    category                    TEXT NOT NULL DEFAULT 'other',
+    quality                     INTEGER NOT NULL DEFAULT 0,
+    quantity                    INTEGER NOT NULL DEFAULT 0,
+    sob_amount                  INTEGER NOT NULL DEFAULT 0,
+    note                        TEXT NOT NULL DEFAULT '',
+    created_at                  INTEGER NOT NULL,
+    claimed_at                  INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_market_mailbox_account_claimed ON market_mailbox(account_id, claimed_at);
+

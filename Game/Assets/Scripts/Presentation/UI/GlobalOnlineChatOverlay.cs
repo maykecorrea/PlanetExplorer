@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Market;
 using PlanetDiscover.Core.Online;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -73,6 +74,10 @@ namespace PlanetDiscover.Presentation.UI
         private Button _clanModalBtn;
         private VisualElement _clanBtnIcon;
         private Label _clanBtnLabel;
+        private Button _marketModalBtn;
+        private VisualElement _marketBtnIcon;
+        private Label _marketBtnLabel;
+        private Button _tradeBarMarketBtn;
         private Button _resizeBtn;
         private VisualElement _resizeIcon;
         private Button _collapseBtn;
@@ -363,6 +368,35 @@ namespace PlanetDiscover.Presentation.UI
         {
             var modal = ClanManagementModalPanel.EnsureInstance(_service);
             modal.Open(_session, onOpenClanChat: () => SwitchToChannel(OnlineChatChannel.Clan, expandIfCollapsed: true));
+        }
+
+        public void OpenGlobalMarketModal(MarketCategory initialCategory = MarketCategory.All, int initialTab = 0)
+        {
+            var suite = FindFirstObjectByType<ExclusiveUISuiteController>();
+            if (suite != null && suite.GlobalMarket != null)
+            {
+                suite.OpenGlobalMarket(initialCategory, initialTab);
+                UpdateDockVisibility();
+                return;
+            }
+
+            var existing = FindFirstObjectByType<GlobalMarketPanel>();
+            if (existing != null)
+            {
+                existing.SetSession(_session);
+                existing.OpenMarket(initialCategory, initialTab);
+                UpdateDockVisibility();
+                return;
+            }
+
+            var themeManager = FindFirstObjectByType<UIThemeAndPanelManager>();
+            if (themeManager != null)
+            {
+                var panel = gameObject.AddComponent<GlobalMarketPanel>();
+                panel.Initialize(themeManager, _session);
+                panel.OpenMarket(initialCategory, initialTab);
+                UpdateDockVisibility();
+            }
         }
 
         /// <summary>Abre o guia interativo do chat (primeira vez automática, ou pelo botão ? / comando /ajuda).</summary>
@@ -704,7 +738,8 @@ namespace PlanetDiscover.Presentation.UI
                 || PotionActivationAlertModal.IsAnyOpen
                 || DwarfMerchantAndBlacksmithModal.IsAnyOpen
                 || HangarShipSelectModalView.IsAnyOpen
-                || ShipEquipmentModalView.IsAnyOpen;
+                || ShipEquipmentModalView.IsAnyOpen
+                || GlobalMarketPanel.IsAnyOpen;
             _dock.style.display = blockedByOverlay ? DisplayStyle.None : DisplayStyle.Flex;
             if (blockedByOverlay)
             {
@@ -868,6 +903,43 @@ namespace PlanetDiscover.Presentation.UI
             _clanModalBtn.Add(_clanBtnLabel);
             rightHeader.Add(_clanModalBtn);
 
+            _marketModalBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                NotifyUserActivity(includeChrome: true);
+                OpenGlobalMarketModal(MarketCategory.All, 0);
+            }) { name = "GlobalChatMarketButton", text = "", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(_marketModalBtn);
+            _marketModalBtn.AddToClassList("pd-clan-btn");
+            var marketBgIdle = new Color(0.07f, 0.07f, 0.07f, 0.78f);
+            var marketBgHover = new Color(0.16f, 0.13f, 0.07f, 0.90f);
+            var marketBorderIdle = new Color(0.84f, 0.70f, 0.36f, 0.52f);
+            var marketBorderHover = new Color(1.00f, 0.90f, 0.56f, 0.92f);
+            _marketModalBtn.style.backgroundColor = marketBgIdle;
+            _marketModalBtn.style.borderTopColor = _marketModalBtn.style.borderBottomColor =
+                _marketModalBtn.style.borderLeftColor = _marketModalBtn.style.borderRightColor = marketBorderIdle;
+            _marketModalBtn.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                _marketModalBtn.style.backgroundColor = marketBgHover;
+                _marketModalBtn.style.borderTopColor = _marketModalBtn.style.borderBottomColor =
+                    _marketModalBtn.style.borderLeftColor = _marketModalBtn.style.borderRightColor = marketBorderHover;
+            });
+            _marketModalBtn.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                _marketModalBtn.style.backgroundColor = marketBgIdle;
+                _marketModalBtn.style.borderTopColor = _marketModalBtn.style.borderBottomColor =
+                    _marketModalBtn.style.borderLeftColor = _marketModalBtn.style.borderRightColor = marketBorderIdle;
+            });
+            _marketModalBtn.tooltip = IsPt ? "Abrir Mercado Global" : "Open Global Market";
+            _marketBtnIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+            _marketBtnIcon.AddToClassList("pd-clan-btn-icon");
+            ApplyPngIcon(_marketBtnIcon, "Textures/UI/Market/icon_market_stall");
+            _marketBtnLabel = new Label(IsPt ? "MERCADO" : "MARKET") { pickingMode = PickingMode.Ignore };
+            _marketBtnLabel.AddToClassList("pd-clan-btn-label");
+            _marketModalBtn.Add(_marketBtnIcon);
+            _marketModalBtn.Add(_marketBtnLabel);
+            rightHeader.Add(_marketModalBtn);
+
             _resizeBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
@@ -959,6 +1031,19 @@ namespace PlanetDiscover.Presentation.UI
             clearLinkBtn.AddToClassList("pd-chat-trade-clear-btn");
             clearLinkBtn.tooltip = IsPt ? "Limpar item linkado" : "Clear linked item";
             _tradeBar.Add(clearLinkBtn);
+
+            _tradeBarMarketBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                NotifyUserActivity(includeChrome: true);
+                OpenGlobalMarketModal(MarketCategory.All, 0);
+            }) { name = "TradeBarMarketButton", text = IsPt ? "MERCADO" : "MARKET", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(_tradeBarMarketBtn);
+            _tradeBarMarketBtn.AddToClassList("pd-chat-trade-link-btn");
+            _tradeBarMarketBtn.style.marginLeft = 6;
+            _tradeBarMarketBtn.style.marginRight = 0;
+            _tradeBarMarketBtn.tooltip = IsPt ? "Abrir Mercado Global" : "Open Global Market";
+            _tradeBar.Add(_tradeBarMarketBtn);
             _dock.Add(_tradeBar);
 
             // Barra de digitação clean sem rodapé opaco com placeholder dinâmico por canal
@@ -1695,6 +1780,16 @@ namespace PlanetDiscover.Presentation.UI
                         }
                     }
                 }
+            }
+
+            if (_marketBtnLabel != null)
+                _marketBtnLabel.text = IsPt ? "MERCADO" : "MARKET";
+            if (_marketModalBtn != null)
+                _marketModalBtn.tooltip = IsPt ? "Abrir Mercado Global" : "Open Global Market";
+            if (_tradeBarMarketBtn != null)
+            {
+                _tradeBarMarketBtn.text = IsPt ? "MERCADO" : "MARKET";
+                _tradeBarMarketBtn.tooltip = IsPt ? "Abrir Mercado Global" : "Open Global Market";
             }
 
             RefreshChannelStripAndPlaceholder();

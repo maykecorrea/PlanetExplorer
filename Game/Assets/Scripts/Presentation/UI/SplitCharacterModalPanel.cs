@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Localization;
+using PlanetDiscover.Core.Market;
 using PlanetDiscover.Core.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -38,6 +39,7 @@ namespace PlanetDiscover.Presentation.UI
     public sealed partial class SplitCharacterModalPanel : MonoBehaviour
     {
         public static event Action<CombatUnitState> OnUnitEquipmentChanged;
+        public event Action OnOpenGlobalMarketClicked;
 
         private void NotifyUnitEquipmentChanged()
         {
@@ -1053,6 +1055,76 @@ namespace PlanetDiscover.Presentation.UI
             headerStatsRow.Add(_headerSkillSpentChip);
             headerStatsRow.Add(_headerSkillJpChip);
 
+            var marketBtn = new Button(() =>
+            {
+                PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer();
+                if (OnOpenGlobalMarketClicked != null)
+                {
+                    OnOpenGlobalMarketClicked.Invoke();
+                    return;
+                }
+
+                var suite = FindFirstObjectByType<ExclusiveUISuiteController>();
+                if (suite != null && suite.GlobalMarket != null)
+                {
+                    suite.OpenGlobalMarket(MarketCategory.All, 0);
+                    return;
+                }
+
+                var marketPanel = FindFirstObjectByType<GlobalMarketPanel>();
+                if (marketPanel != null)
+                {
+                    marketPanel.SetSession(_session);
+                    marketPanel.OpenMarket(MarketCategory.All, 0);
+                }
+            }) { name = "split_header_market_btn", text = "", focusable = false };
+            marketBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+            marketBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
+            PlanetDiscover.Presentation.Input.UIInputBlocker.AllowFreeCursorModifierClicks(marketBtn);
+            var marketBgIdle = new Color(0.07f, 0.07f, 0.07f, 0.94f);
+            var marketBgHover = new Color(0.14f, 0.12f, 0.07f, 0.96f);
+            var marketBorderIdle = new Color(0.84f, 0.70f, 0.36f, 0.72f);
+            var marketBorderHover = new Color(1.00f, 0.88f, 0.50f, 0.96f);
+            marketBtn.style.flexShrink = 0;
+            marketBtn.style.minHeight = 32f;
+            marketBtn.style.paddingTop = 4f;
+            marketBtn.style.paddingBottom = 4f;
+            marketBtn.style.paddingLeft = 10f;
+            marketBtn.style.paddingRight = 10f;
+            marketBtn.style.marginTop = 2f;
+            marketBtn.style.marginBottom = 2f;
+            marketBtn.style.marginLeft = 4f;
+            marketBtn.style.marginRight = 4f;
+            marketBtn.style.backgroundColor = marketBgIdle;
+            marketBtn.style.borderTopWidth = marketBtn.style.borderBottomWidth =
+                marketBtn.style.borderLeftWidth = marketBtn.style.borderRightWidth = 1f;
+            marketBtn.style.borderTopColor = marketBtn.style.borderBottomColor =
+                marketBtn.style.borderLeftColor = marketBtn.style.borderRightColor = marketBorderIdle;
+            marketBtn.style.borderTopLeftRadius = marketBtn.style.borderTopRightRadius =
+                marketBtn.style.borderBottomLeftRadius = marketBtn.style.borderBottomRightRadius = 5f;
+            CosmicUi.SetButtonIconAndText(marketBtn, "Textures/UI/Market/icon_market_stall", "MERCADO", iconSizePx: 14f, gapPx: 5f);
+            var marketBtnLbl = marketBtn.Q<Label>("pd_btn_png_label");
+            if (marketBtnLbl != null)
+            {
+                marketBtnLbl.style.color = new Color(0.98f, 0.88f, 0.56f, 1f);
+                marketBtnLbl.style.fontSize = 11f;
+                marketBtnLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                marketBtnLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            }
+            marketBtn.tooltip = "Abrir Mercado Global";
+            marketBtn.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                marketBtn.style.backgroundColor = marketBgHover;
+                marketBtn.style.borderTopColor = marketBtn.style.borderBottomColor =
+                    marketBtn.style.borderLeftColor = marketBtn.style.borderRightColor = marketBorderHover;
+            });
+            marketBtn.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                marketBtn.style.backgroundColor = marketBgIdle;
+                marketBtn.style.borderTopColor = marketBtn.style.borderBottomColor =
+                    marketBtn.style.borderLeftColor = marketBtn.style.borderRightColor = marketBorderIdle;
+            });
+
             var closeBtn = new Button(() => Close()) { text = "FECHAR (ESC)" };
             closeBtn.AddToClassList("pd-btn-secondary");
             closeBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
@@ -1072,6 +1144,7 @@ namespace PlanetDiscover.Presentation.UI
 
             header.Add(title);
             header.Add(headerStatsRow);
+            header.Add(marketBtn);
             header.Add(closeBtn);
             panel.Add(header);
 

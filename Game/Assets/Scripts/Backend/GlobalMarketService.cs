@@ -1,0 +1,1866 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Market;
+using UnityEngine;
+
+namespace PlanetDiscover.Backend
+{
+    /// <summary>
+    /// Servico cliente unificado do Mercado Global online entre jogadores.
+    /// - Em sessao online ativa (<see cref="VpsAccountBackend.ActiveBackend"/>), sincroniza com <c>/api/market/*</c>.
+    /// - Em modo local/offline ou falha transitoria (status 0, 5xx ou 404 generico de rota ausente),
+    ///   opera em fallback local persistido por conta (FNV-1a em <c>PlayerPrefs</c>), semeado com os
+    ///   14 anuncios do Consorcio Aurea.
+    /// - Garante seguranca atomica de inventario e Soberanos (SOB), com rollback imediato se o servidor
+    ///   rejeitar uma listagem e encaminhamento para <see cref="InventorySystem.OverflowMailbox"/> quando
+    ///   a mochila estiver cheia.
+    /// </summary>
+    public sealed class GlobalMarketService
+    {
+        public const string ScopedLocalStatePrefsPrefix = "PD_GlobalMarket_AccountState_v1_";
+        private const string LocalListingPrefix = "local_mkt_";
+        private const string LocalSoloSellerId = "local_solo";
+        private const string NpcArchiveBuyerId = "npc_archive_buyer";
+        private const string NpcArchiveBuyerName = "Mercador de Órbita";
+
+        private static GlobalMarketService _instance;
+        public static GlobalMarketService Instance
+        {
+            get
+            {
+                if (_instance == null)
+                    _instance = new GlobalMarketService();
+                return _instance;
+            }
+        }
+
+        [Serializable]
+        private sealed class LocalMarketSnapshot
+        {
+            public string AccountKey = string.Empty;
+            public List<MarketListing> Listings = new List<MarketListing>();
+            public List<MarketMailboxItem> Mailbox = new List<MarketMailboxItem>();
+            public List<MarketSaleRecord> Sales = new List<MarketSaleRecord>();
+            public long NextListingSeq = 1;
+            public long NextSaleSeq = 1;
+            public long NextMailSeq = 1;
+        }
+
+        private readonly Func<string> _customTokenProvider;
+        private readonly Func<string> _customAccountIdProvider;
+
+        private GlobalMarketApiClient _api;
+        private GameSession _session;
+        private bool _blockingForTests;
+        private int _inFlightCount;
+
+        private readonly List<MarketListing> _listings = new List<MarketListing>(64);
+        private readonly List<MarketListing> _myListings = new List<MarketListing>(32);
+        private readonly List<MarketMailboxItem> _mailbox = new List<MarketMailboxItem>(32);
+        private readonly List<MarketSaleRecord> _recentSales = new List<MarketSaleRecord>(40);
+
+        private readonly List<MarketListing> _localListings = new List<MarketListing>(64);
+        private readonly List<MarketMailboxItem> _localMailbox = new List<MarketMailboxItem>(32);
+        private readonly List<MarketSaleRecord> _localSales = new List<MarketSaleRecord>(40);
+        private bool _localSeeded;
+        private long _localNextListingSeq = 1;
+        private long _localNextSaleSeq = 1;
+        private long _localNextMailSeq = 1;
+
+        private string _activeAccountContextKey = string.Empty;
+        private bool _accountContextInitialized;
+        private bool _inContextSwitch;
+
+        public GlobalMarketService()
+            : this(null, null, null, false)
+        {
+        }
+
+        public GlobalMarketService(
+            GlobalMarketApiClient api,
+            Func<string> tokenProvider = null,
+            Func<string> accountIdProvider = null,
+            bool blockingForTests = false)
+        {
+            _customTokenProvider = tokenProvider;
+            _customAccountIdProvider = accountIdProvider;
+            _blockingForTests = blockingForTests;
+            _api = api ?? new GlobalMarketApiClient(null, new UnityWebRequestVpsTransport(), ResolveTokenRaw);
+            _activeAccountContextKey = ResolveAmbientAccountKey();
+            _accountContextInitialized = true;
+        }
+
+        public bool IsOnlineMode { get; private set; }
+        public bool IsBusy => _inFlightCount > 0;
+        public IReadOnlyList<MarketListing> Listings => _listings;
+        public IReadOnlyList<MarketListing> MyListings => _myListings;
+        public IReadOnlyList<MarketMailboxItem> Mailbox => _mailbox;
+        public IReadOnlyList<MarketSaleRecord> RecentSales => _recentSales;
+        public int PendingClaimCount { get; private set; }
+        public MarketFilterQuery ActiveFilter { get; private set; } = new MarketFilterQuery();
+        public string ActiveAccountContextKey => ResolveEffectiveAccountKey();
+        public string ActiveScopedPrefsKey => BuildScopedLocalStatePrefsKey(ResolveEffectiveAccountKey());
+
+        /// <summary>Habilita persistencia real em <c>PlayerPrefs</c> tambem em testes EditMode.</summary>
+        public bool PersistLocalStateInEditModeForTests { get; set; }
+        private bool ShouldUsePlayerPrefs => Application.isPlaying || PersistLocalStateInEditModeForTests;
+
+        public event Action OnMarketUpdated;
+        public event Action<string, bool> OnStatusToast;
+
+        /// <summary>
+        /// Configura sessao ativa, transporte HTTP opcional (mocks de teste) e modo sincrono para EditMode.
+        /// </summary>
+        public void Configure(GameSession session, IVpsHttpTransport transport = null, bool blockingForTests = false)
+        {
+            _session = session;
+            _blockingForTests = blockingForTests;
+
+            if (transport != null)
+                _api = new GlobalMarketApiClient(null, transport, ResolveTokenRaw);
+            else if (_api == null)
+                _api = new GlobalMarketApiClient(null, new UnityWebRequestVpsTransport(), ResolveTokenRaw);
+
+            EnsureAccountContextCurrent();
+
+            if (string.IsNullOrEmpty(ResolveTokenRaw()))
+            {
+                IsOnlineMode = false;
+                EnsureLocalFallbackInitialized();
+                SyncPublicViewsFromLocal();
+            }
+        }
+
+        /// <summary>
+        /// Retorna <c>true</c> apenas quando a resposta indica offline/erro de servidor ou rota 404 generica inexistente.
+        /// Erros reais de dominio (4xx com codigo especifico) sao propagados ao jogador via toast.
+        /// </summary>
+        public static bool ShouldFallbackMarketRoute(int status, string code)
+        {
+            if (status == 0 || status >= 500)
+                return true;
+
+            if (status == 404 &&
+                (string.IsNullOrEmpty(code) || string.Equals(code, "not_found", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        public static string NormalizeAccountContextKey(string rawAccountKey)
+        {
+            if (string.IsNullOrWhiteSpace(rawAccountKey))
+                return string.Empty;
+
+            string trimmed = rawAccountKey.Trim().ToLowerInvariant();
+            if (trimmed == "local_player" || trimmed == "default" || trimmed == "default_acc" || trimmed == "guest")
+                return string.Empty;
+
+            return trimmed;
+        }
+
+        /// <summary>Constroi a chave de <c>PlayerPrefs</c> escopada por conta usando hash FNV-1a 32-bit.</summary>
+        public static string BuildScopedLocalStatePrefsKey(string rawAccountKey)
+        {
+            string norm = NormalizeAccountContextKey(rawAccountKey);
+            if (string.IsNullOrEmpty(norm))
+                return string.Empty;
+
+            var slug = new StringBuilder(Math.Min(32, norm.Length));
+            for (int i = 0; i < norm.Length && slug.Length < 32; i++)
+            {
+                char c = norm[i];
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')
+                    slug.Append(c);
+                else
+                    slug.Append('_');
+            }
+
+            string cleanSlug = slug.ToString().Trim('_');
+            if (string.IsNullOrEmpty(cleanSlug))
+                cleanSlug = "acc";
+
+            uint hash = 2166136261u;
+            for (int i = 0; i < norm.Length; i++)
+            {
+                hash ^= norm[i];
+                hash *= 16777619u;
+            }
+
+            return $"{ScopedLocalStatePrefsPrefix}{cleanSlug}_{hash:x8}";
+        }
+
+        public static void ClearLocalStateForAccount(string accountKey)
+        {
+            string key = BuildScopedLocalStatePrefsKey(accountKey);
+            if (!string.IsNullOrEmpty(key))
+                PlayerPrefs.DeleteKey(key);
+        }
+
+        // =========================================================================
+        // CONSULTAS
+        // =========================================================================
+
+        public void RefreshListings(MarketFilterQuery query = null, Action<bool> done = null)
+        {
+            EnsureAccountContextCurrent();
+
+            if (query != null)
+                ActiveFilter = CloneFilter(query);
+            else if (ActiveFilter == null)
+                ActiveFilter = new MarketFilterQuery();
+
+            MarketFilterQuery effectiveQuery = CloneFilter(ActiveFilter);
+            string token = ResolveTokenRaw();
+
+            // A listagem publica no servidor tambem funciona sem token quando online; se nao ha token,
+            // respeitamos o modo local imediato para nao travar jogadores offline.
+            if (string.IsNullOrEmpty(token))
+            {
+                IsOnlineMode = false;
+                EnsureLocalFallbackInitialized();
+                ExpireStaleLocalListings();
+                SyncPublicViewsFromLocal();
+                OnMarketUpdated?.Invoke();
+                done?.Invoke(true);
+                return;
+            }
+
+            BeginRequest();
+            _api.FetchListings(effectiveQuery, _blockingForTests, res =>
+            {
+                EndRequest();
+
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineMode = true;
+                    _listings.Clear();
+                    if (res.Body.listings != null)
+                    {
+                        for (int i = 0; i < res.Body.listings.Count; i++)
+                        {
+                            if (res.Body.listings[i] != null)
+                                _listings.Add(res.Body.listings[i].ToModel());
+                        }
+                    }
+
+                    OnMarketUpdated?.Invoke();
+                    done?.Invoke(true);
+                    return;
+                }
+
+                if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineMode = false;
+                    EnsureLocalFallbackInitialized();
+                    ExpireStaleLocalListings();
+                    SyncPublicViewsFromLocal();
+                    OnMarketUpdated?.Invoke();
+                    done?.Invoke(true);
+                    return;
+                }
+
+                string err = MapServerError(res.Status, res.Body?.code, null, res.Body?.error);
+                EmitToast(err, true);
+                done?.Invoke(false);
+            }, token);
+        }
+
+        public void RefreshMyMarket(Action<bool> done = null)
+        {
+            EnsureAccountContextCurrent();
+
+            string token = ResolveTokenRaw();
+            if (string.IsNullOrEmpty(token))
+            {
+                IsOnlineMode = false;
+                EnsureLocalFallbackInitialized();
+                ExpireStaleLocalListings();
+                SyncPublicViewsFromLocal();
+                OnMarketUpdated?.Invoke();
+                done?.Invoke(true);
+                return;
+            }
+
+            BeginRequest();
+            _api.FetchMyMarket(_blockingForTests, res =>
+            {
+                EndRequest();
+
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineMode = true;
+                    ApplyMyMarketDto(res.Body);
+                    OnMarketUpdated?.Invoke();
+                    done?.Invoke(true);
+                    return;
+                }
+
+                if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineMode = false;
+                    EnsureLocalFallbackInitialized();
+                    ExpireStaleLocalListings();
+                    SyncPublicViewsFromLocal();
+                    OnMarketUpdated?.Invoke();
+                    done?.Invoke(true);
+                    return;
+                }
+
+                string err = MapServerError(res.Status, res.Body?.code, null, res.Body?.error);
+                EmitToast(err, true);
+                done?.Invoke(false);
+            }, token);
+        }
+
+        public void GetItemPriceStats(string itemId, Action<MarketItemPriceStats> done)
+        {
+            EnsureAccountContextCurrent();
+
+            string trimmed = (itemId ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                done?.Invoke(new MarketItemPriceStats());
+                return;
+            }
+
+            string token = ResolveTokenRaw();
+            if (string.IsNullOrEmpty(token))
+            {
+                EnsureLocalFallbackInitialized();
+                ExpireStaleLocalListings();
+                done?.Invoke(ComputeLocalItemStats(trimmed));
+                return;
+            }
+
+            BeginRequest();
+            _api.FetchItemStats(trimmed, _blockingForTests, res =>
+            {
+                EndRequest();
+
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineMode = true;
+                    done?.Invoke(res.Body.ToModel());
+                    return;
+                }
+
+                if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineMode = false;
+                    EnsureLocalFallbackInitialized();
+                    ExpireStaleLocalListings();
+                    done?.Invoke(ComputeLocalItemStats(trimmed));
+                    return;
+                }
+
+                done?.Invoke(new MarketItemPriceStats { ItemId = trimmed });
+            }, token);
+        }
+
+        // =========================================================================
+        // ACOES TRANSACIONAIS (SEGURANCA ATOMICA)
+        // =========================================================================
+
+        public void ListItem(string itemId, int quantity, ItemQuality quality, int unitPriceSob, Action<bool, string> done = null)
+        {
+            EnsureAccountContextCurrent();
+
+            if (_session?.Inventory == null)
+            {
+                Fail("market.err.generic", done);
+                return;
+            }
+
+            string lookupId = (itemId ?? string.Empty).Trim();
+            ItemDefinition def = ItemCatalog.Get(lookupId) ??
+                                 (!string.IsNullOrEmpty(lookupId) ? ItemCatalog.Get(lookupId.ToLowerInvariant()) : null);
+            if (!GlobalMarketRules.CanListOnMarket(def, out string reasonKey))
+            {
+                Fail(reasonKey, done);
+                return;
+            }
+
+            if (quantity < 1 || quantity > GlobalMarketRules.MaxQuantityPerListing)
+            {
+                Fail("market.err.invalid_quantity", done);
+                return;
+            }
+
+            if (unitPriceSob < 1 || unitPriceSob > GlobalMarketRules.MaxUnitPriceSob)
+            {
+                Fail("market.err.invalid_price", done);
+                return;
+            }
+
+            bool isDualResource = TryGetDualResourceType(def.Id, out PlanetResourceType dualType) &&
+                                  _session.ResourceMine != null;
+            ItemQuality effectiveQuality = isDualResource ? ItemQuality.Normal : quality;
+
+            string token = ResolveTokenRaw();
+            if (string.IsNullOrEmpty(token))
+            {
+                EnsureLocalFallbackInitialized();
+                ExpireStaleLocalListings();
+                if (CountLocalActiveListingsForCurrentAccount() >= GlobalMarketRules.MaxActiveListingsPerAccount)
+                {
+                    Fail("market.err.listing_limit", done);
+                    return;
+                }
+            }
+
+            // Snapshot exato para rollback sem perda nem duplicacao caso o servidor rejeite
+            int mineBefore = 0;
+            int invBefore = 0;
+            if (isDualResource)
+            {
+                mineBefore = _session.ResourceMine.GetResourceAmount(dualType);
+                invBefore = _session.Inventory.GetCount(def.Id);
+                _session.ResourceMine.SyncFromInventory(_session.Inventory);
+                if (_session.ResourceMine.GetResourceAmount(dualType) < quantity)
+                {
+                    Fail("market.err.insufficient_item", done);
+                    return;
+                }
+
+                if (!_session.ResourceMine.ConsumeResource(dualType, quantity, _session.Inventory))
+                {
+                    Fail("market.err.insufficient_item", done);
+                    return;
+                }
+            }
+            else
+            {
+                if (_session.Inventory.GetCount(def.Id, effectiveQuality) < quantity)
+                {
+                    Fail("market.err.insufficient_item", done);
+                    return;
+                }
+
+                if (!_session.Inventory.RemoveItem(def.Id, quantity, effectiveQuality))
+                {
+                    Fail("market.err.insufficient_item", done);
+                    return;
+                }
+            }
+
+            _session.NotifyStateChanged();
+
+            string category = GlobalMarketRules.ToServerCategory(GlobalMarketRules.ClassifyItem(def));
+            string itemName = !string.IsNullOrWhiteSpace(def.Name) ? def.Name : def.Id;
+            string sellerName = ResolveHeroName();
+
+            void RollbackRemovedItem()
+            {
+                if (_session?.Inventory == null)
+                    return;
+
+                if (isDualResource && _session.ResourceMine != null)
+                {
+                    SetResourceAmountDirect(_session.ResourceMine, dualType, mineBefore);
+                    int invAfter = _session.Inventory.GetCount(def.Id);
+                    int invDelta = invBefore - invAfter;
+                    if (invDelta > 0)
+                        AddItemWithOverflowFallback(_session.Inventory, def.Id, invDelta, ItemQuality.Normal, out _);
+                }
+                else
+                {
+                    AddItemWithOverflowFallback(_session.Inventory, def.Id, quantity, effectiveQuality, out _);
+                }
+
+                _session.NotifyStateChanged();
+            }
+
+            if (string.IsNullOrEmpty(token))
+            {
+                if (!TryCreateListingLocalFallback(def.Id, itemName, category, (int)effectiveQuality, quantity, unitPriceSob, sellerName, out string localErr))
+                {
+                    RollbackRemovedItem();
+                    EmitToast(localErr, true);
+                    done?.Invoke(false, localErr);
+                    return;
+                }
+
+                string msg = GlobalMarketLocalization.Format(
+                    "market.msg.listed",
+                    "Anunciado: {0} x{1:N0} por {2:N0} SOB cada.",
+                    "Listed {0} x{1:N0} for {2:N0} SOB each.",
+                    itemName, quantity, unitPriceSob);
+                EmitToast(msg, false);
+                OnMarketUpdated?.Invoke();
+                done?.Invoke(true, string.Empty);
+                return;
+            }
+
+            BeginRequest();
+            _api.CreateListing(
+                def.Id,
+                itemName,
+                category,
+                (int)effectiveQuality,
+                quantity,
+                unitPriceSob,
+                sellerName,
+                _blockingForTests,
+                res =>
+                {
+                    EndRequest();
+
+                    if (res.Ok && res.Body != null && res.Body.ok && res.Body.listing != null)
+                    {
+                        IsOnlineMode = true;
+                        string msg = GlobalMarketLocalization.Format(
+                            "market.msg.listed",
+                            "Anunciado: {0} x{1:N0} por {2:N0} SOB cada.",
+                            "Listed {0} x{1:N0} for {2:N0} SOB each.",
+                            itemName, quantity, unitPriceSob);
+                        EmitToast(msg, false);
+                        RefreshMyMarket();
+                        RefreshListings();
+                        done?.Invoke(true, string.Empty);
+                        return;
+                    }
+
+                    if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                    {
+                        IsOnlineMode = false;
+                        EnsureLocalFallbackInitialized();
+                        ExpireStaleLocalListings();
+                        if (!TryCreateListingLocalFallback(def.Id, itemName, category, (int)effectiveQuality, quantity, unitPriceSob, sellerName, out string localErr))
+                        {
+                            RollbackRemovedItem();
+                            EmitToast(localErr, true);
+                            done?.Invoke(false, localErr);
+                            return;
+                        }
+
+                        string msg = GlobalMarketLocalization.Format(
+                            "market.msg.listed",
+                            "Anunciado: {0} x{1:N0} por {2:N0} SOB cada.",
+                            "Listed {0} x{1:N0} for {2:N0} SOB each.",
+                            itemName, quantity, unitPriceSob);
+                        EmitToast(msg, false);
+                        OnMarketUpdated?.Invoke();
+                        done?.Invoke(true, string.Empty);
+                        return;
+                    }
+
+                    // Rejeicao real do servidor (4xx): devolve o item imediatamente ao jogador!
+                    RollbackRemovedItem();
+                    string err = MapServerError(res.Status, res.Body?.code, res.Body?.reason, res.Body?.error);
+                    EmitToast(err, true);
+                    done?.Invoke(false, err);
+                },
+                token);
+        }
+
+        public void BuyListing(MarketListing listing, int quantity, Action<bool, string> done = null)
+        {
+            EnsureAccountContextCurrent();
+
+            if (_session?.Inventory == null)
+            {
+                Fail("market.err.generic", done);
+                return;
+            }
+
+            if (listing == null || string.IsNullOrWhiteSpace(listing.Id) || !listing.IsActive)
+            {
+                Fail("market.err.listing_not_active", done);
+                return;
+            }
+
+            if (quantity < 1 || quantity > listing.RemainingQty)
+            {
+                Fail("market.err.insufficient_quantity", done);
+                return;
+            }
+
+            if (IsCurrentAccountId(listing.SellerAccountId))
+            {
+                Fail("market.err.cannot_buy_own", done);
+                return;
+            }
+
+            long totalSobLong = GlobalMarketRules.ComputeTotalSob(listing.UnitPriceSob, quantity);
+            if (totalSobLong <= 0L)
+            {
+                Fail("market.err.invalid_price", done);
+                return;
+            }
+
+            if ((long)_session.Inventory.Gold < totalSobLong)
+            {
+                Fail("market.err.insufficient_sob", done);
+                return;
+            }
+
+            string token = ResolveTokenRaw();
+            if (string.IsNullOrEmpty(token) || (IsLocalListingId(listing.Id) && !IsOnlineMode))
+            {
+                BuyListingLocalFallback(listing.Id, quantity, done);
+                return;
+            }
+
+            if (IsLocalListingId(listing.Id) && IsOnlineMode)
+            {
+                RefreshListings();
+                Fail("market.err.listing_not_active", done);
+                return;
+            }
+
+            BeginRequest();
+            _api.BuyListing(
+                listing.Id,
+                quantity,
+                deliverToMailboxOnly: false,
+                ResolveHeroName(),
+                _blockingForTests,
+                res =>
+                {
+                    EndRequest();
+
+                    if (res.Ok && res.Body != null && res.Body.ok)
+                    {
+                        IsOnlineMode = true;
+                        long confirmedTotal = res.Body.totalSob > 0L ? res.Body.totalSob : totalSobLong;
+                        int deduct = (int)Math.Min((long)_session.Inventory.Gold, Math.Min(int.MaxValue, confirmedTotal));
+                        if ((long)_session.Inventory.Gold < confirmedTotal)
+                        {
+                            Debug.LogWarning($"[GlobalMarketService] Saldo local menor que o total confirmado ({_session.Inventory.Gold} < {confirmedTotal} SOB).");
+                        }
+                        _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - deduct);
+
+                        bool deliveredToOverflow = false;
+                        string itemName = !string.IsNullOrEmpty(listing.ItemName) ? listing.ItemName : listing.ItemId;
+                        if (res.Body.sale != null && !string.IsNullOrEmpty(res.Body.sale.itemName))
+                            itemName = res.Body.sale.itemName;
+
+                        if (res.Body.deliveredToMailbox)
+                        {
+                            deliveredToOverflow = true;
+                        }
+                        else
+                        {
+                            DeliverItemToSession(listing.ItemId, quantity, listing.QualityEnum, out deliveredToOverflow);
+                        }
+
+                        _session.NotifyStateChanged();
+
+                        string msg = deliveredToOverflow
+                            ? GlobalMarketLocalization.Format(
+                                "market.msg.bought_overflow",
+                                "Comprou {0} x{1:N0}. Enviado ao correio do mercado.",
+                                "Purchased {0} x{1:N0}. Delivered to market mailbox.",
+                                itemName, quantity)
+                            : GlobalMarketLocalization.Format(
+                                "market.msg.bought",
+                                "Comprou {0} x{1:N0} por {2:N0} SOB.",
+                                "Purchased {0} x{1:N0} for {2:N0} SOB.",
+                                itemName, quantity, confirmedTotal);
+                        EmitToast(msg, false);
+
+                        RefreshListings();
+                        if (res.Body.deliveredToMailbox)
+                            RefreshMyMarket();
+
+                        done?.Invoke(true, string.Empty);
+                        return;
+                    }
+
+                    if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                    {
+                        IsOnlineMode = false;
+                        BuyListingLocalFallback(listing.Id, quantity, done);
+                        return;
+                    }
+
+                    string err = MapServerError(res.Status, res.Body?.code, null, res.Body?.error);
+                    EmitToast(err, true);
+                    done?.Invoke(false, err);
+                },
+                token);
+        }
+
+        public void CancelListing(string listingId, Action<bool, string> done = null)
+        {
+            EnsureAccountContextCurrent();
+
+            string id = (listingId ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(id))
+            {
+                Fail("market.err.listing_not_found", done);
+                return;
+            }
+
+            string token = ResolveTokenRaw();
+            if (string.IsNullOrEmpty(token) || (IsLocalListingId(id) && !IsOnlineMode))
+            {
+                CancelListingLocalFallback(id, done);
+                return;
+            }
+
+            BeginRequest();
+            _api.CancelListing(id, _blockingForTests, res =>
+            {
+                EndRequest();
+
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineMode = true;
+                    EmitToast(GlobalMarketLocalization.T("market.msg.cancelled", "Anúncio cancelado. Item enviado ao correio.", "Listing cancelled. Item sent to mailbox."), false);
+                    RefreshMyMarket();
+                    RefreshListings();
+                    done?.Invoke(true, string.Empty);
+                    return;
+                }
+
+                if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineMode = false;
+                    CancelListingLocalFallback(id, done);
+                    return;
+                }
+
+                string err = MapServerError(res.Status, res.Body?.code, null, res.Body?.error);
+                EmitToast(err, true);
+                done?.Invoke(false, err);
+            }, token);
+        }
+
+        public void ClaimMailboxItem(string mailId, Action<bool, string> done = null)
+        {
+            EnsureAccountContextCurrent();
+
+            if (_session?.Inventory == null)
+            {
+                Fail("market.err.generic", done);
+                return;
+            }
+
+            string id = (mailId ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(id))
+            {
+                Fail("market.err.generic", done);
+                return;
+            }
+
+            string token = ResolveTokenRaw();
+            if (string.IsNullOrEmpty(token))
+            {
+                ClaimMailboxItemLocalFallback(id, done);
+                return;
+            }
+
+            BeginRequest();
+            _api.ClaimMailboxItem(id, _blockingForTests, res =>
+            {
+                EndRequest();
+
+                if (res.Ok && res.Body != null && res.Body.ok && res.Body.claim != null)
+                {
+                    IsOnlineMode = true;
+                    MarketMailboxItem claim = res.Body.claim.ToModel();
+                    ApplySingleClaim(claim, out bool sentToOverflow, out int sobAwarded, out int itemUnits);
+                    _session.NotifyStateChanged();
+
+                    string msg = FormatSingleClaimMessage(claim, sentToOverflow, sobAwarded, itemUnits);
+                    EmitToast(msg, false);
+                    RefreshMyMarket();
+                    done?.Invoke(true, string.Empty);
+                    return;
+                }
+
+                if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineMode = false;
+                    ClaimMailboxItemLocalFallback(id, done);
+                    return;
+                }
+
+                string err = MapServerError(res.Status, res.Body?.code, null, res.Body?.error);
+                EmitToast(err, true);
+                done?.Invoke(false, err);
+            }, token);
+        }
+
+        public void ClaimAllMailbox(Action<bool, string> done = null)
+        {
+            EnsureAccountContextCurrent();
+
+            if (_session?.Inventory == null)
+            {
+                Fail("market.err.generic", done);
+                return;
+            }
+
+            string token = ResolveTokenRaw();
+            if (string.IsNullOrEmpty(token))
+            {
+                ClaimAllMailboxLocalFallback(done);
+                return;
+            }
+
+            BeginRequest();
+            _api.ClaimAllMailbox(_blockingForTests, res =>
+            {
+                EndRequest();
+
+                if (res.Ok && res.Body != null && res.Body.ok)
+                {
+                    IsOnlineMode = true;
+                    var dtoClaims = res.Body.claims;
+                    if (dtoClaims == null || dtoClaims.Count == 0)
+                    {
+                        EmitToast(GlobalMarketLocalization.T("market.msg.nothing_to_claim", "Nada para resgatar no correio.", "Nothing to claim in mailbox."), false);
+                        RefreshMyMarket();
+                        done?.Invoke(true, string.Empty);
+                        return;
+                    }
+
+                    bool anyOverflow = false;
+                    int claimedCount = 0;
+                    for (int i = 0; i < dtoClaims.Count; i++)
+                    {
+                        if (dtoClaims[i] == null) continue;
+                        ApplySingleClaim(dtoClaims[i].ToModel(), out bool overflow, out _, out _);
+                        if (overflow) anyOverflow = true;
+                        claimedCount++;
+                    }
+
+                    _session.NotifyStateChanged();
+
+                    string msg = anyOverflow
+                        ? GlobalMarketLocalization.T("market.err.bag_full_mailbox", "Mochila cheia. Item mantido no correio do mercado.", "Bag is full. Item kept in market mailbox.")
+                        : GlobalMarketLocalization.Format(
+                            "market.msg.claimed_all",
+                            "Resgatados {0:N0} itens do correio.",
+                            "Claimed {0:N0} mailbox entries.",
+                            claimedCount);
+                    EmitToast(msg, false);
+                    RefreshMyMarket();
+                    done?.Invoke(true, string.Empty);
+                    return;
+                }
+
+                if (ShouldFallbackMarketRoute(res.Status, res.Body?.code))
+                {
+                    IsOnlineMode = false;
+                    ClaimAllMailboxLocalFallback(done);
+                    return;
+                }
+
+                string err = MapServerError(res.Status, res.Body?.code, null, res.Body?.error);
+                EmitToast(err, true);
+                done?.Invoke(false, err);
+            }, token);
+        }
+
+        // =========================================================================
+        // FALLBACK LOCAL / OFFLINE (ESCOPADO POR CONTA VIA FNV-1a)
+        // =========================================================================
+
+        private void EnsureLocalFallbackInitialized()
+        {
+            if (!_inContextSwitch)
+                EnsureAccountContextCurrent();
+
+            if (_localSeeded)
+                return;
+
+            _localSeeded = true;
+            string effectiveAccount = ResolveEffectiveAccountKey();
+            string scopedKey = BuildScopedLocalStatePrefsKey(effectiveAccount);
+            string raw = (ShouldUsePlayerPrefs && !string.IsNullOrEmpty(scopedKey))
+                ? PlayerPrefs.GetString(scopedKey, string.Empty)
+                : string.Empty;
+
+            if (!string.IsNullOrEmpty(raw))
+            {
+                try
+                {
+                    var snap = JsonUtility.FromJson<LocalMarketSnapshot>(raw);
+                    bool accountMatches = snap != null && (
+                        string.IsNullOrEmpty(snap.AccountKey) ||
+                        string.Equals(NormalizeAccountContextKey(snap.AccountKey), effectiveAccount, StringComparison.Ordinal));
+
+                    if (accountMatches && snap.Listings != null && snap.Listings.Count > 0)
+                    {
+                        _localListings.Clear();
+                        _localListings.AddRange(snap.Listings);
+                        _localMailbox.Clear();
+                        if (snap.Mailbox != null) _localMailbox.AddRange(snap.Mailbox);
+                        _localSales.Clear();
+                        if (snap.Sales != null) _localSales.AddRange(snap.Sales);
+                        _localNextListingSeq = Math.Max(1L, snap.NextListingSeq);
+                        _localNextSaleSeq = Math.Max(1L, snap.NextSaleSeq);
+                        _localNextMailSeq = Math.Max(1L, snap.NextMailSeq);
+                        return;
+                    }
+                }
+                catch
+                {
+                    // Estado corrompido: recria semente limpa abaixo.
+                }
+            }
+
+            SeedLocalStarterState();
+            SaveLocalFallback();
+        }
+
+        private void SeedLocalStarterState()
+        {
+            long nowMs = NowUnixMs();
+            _localListings.Clear();
+            _localListings.AddRange(GlobalMarketRules.CreateDefaultStarterListings(nowMs));
+            _localMailbox.Clear();
+            _localSales.Clear();
+
+            AddStarterSale("mks_seed_01", "mkt_seed_01", "pot_heal", "Poção de Vida Inicial (T1)", "potions", 0, 5, 36, nowMs - 12L * 60L * 60L * 1000L);
+            AddStarterSale("mks_seed_02", "mkt_seed_04", "ore_iron", "Minério de Ferro", "minerals", 0, 10, 34, nowMs - 8L * 60L * 60L * 1000L);
+            AddStarterSale("mks_seed_03", "mkt_seed_05", "ore_crystal", "Cristal Aether", "minerals", 1, 4, 98, nowMs - 5L * 60L * 60L * 1000L);
+            AddStarterSale("mks_seed_04", "mkt_seed_12", "gem_rubi_t1", "Gema Rubi Bruta (T1)", "gems", 0, 2, 132, nowMs - 2L * 60L * 60L * 1000L);
+
+            _localNextListingSeq = 1;
+            _localNextSaleSeq = 1;
+            _localNextMailSeq = 1;
+        }
+
+        private void AddStarterSale(string id, string listingId, string itemId, string itemName, string category, int quality, int qty, int unitPrice, long soldAtMs)
+        {
+            long total = GlobalMarketRules.ComputeTotalSob(unitPrice, qty);
+            _localSales.Add(new MarketSaleRecord
+            {
+                Id = id,
+                ListingId = listingId,
+                ItemId = itemId,
+                ItemName = itemName,
+                Category = category,
+                Quality = quality,
+                Quantity = qty,
+                UnitPriceSob = unitPrice,
+                TotalSob = total,
+                FeeSob = GlobalMarketRules.ComputeFeeSob(total),
+                SellerAccountId = GlobalMarketRules.NpcSellerId,
+                SellerName = GlobalMarketRules.NpcSellerName,
+                BuyerAccountId = NpcArchiveBuyerId,
+                BuyerName = NpcArchiveBuyerName,
+                SoldAtMs = soldAtMs
+            });
+        }
+
+        private void SaveLocalFallback()
+        {
+            if (!ShouldUsePlayerPrefs)
+                return;
+
+            string effectiveAccount = ResolveEffectiveAccountKey();
+            string scopedKey = BuildScopedLocalStatePrefsKey(effectiveAccount);
+            if (string.IsNullOrEmpty(scopedKey))
+                return;
+
+            try
+            {
+                var snap = new LocalMarketSnapshot
+                {
+                    AccountKey = effectiveAccount,
+                    Listings = new List<MarketListing>(_localListings),
+                    Mailbox = new List<MarketMailboxItem>(_localMailbox),
+                    Sales = new List<MarketSaleRecord>(_localSales),
+                    NextListingSeq = _localNextListingSeq,
+                    NextSaleSeq = _localNextSaleSeq,
+                    NextMailSeq = _localNextMailSeq
+                };
+                PlayerPrefs.SetString(scopedKey, JsonUtility.ToJson(snap));
+                PlayerPrefs.Save();
+            }
+            catch
+            {
+                // Ignora falhas de persistencia em ambientes restritos.
+            }
+        }
+
+        private void ExpireStaleLocalListings()
+        {
+            long nowMs = NowUnixMs();
+            bool changed = false;
+
+            for (int i = 0; i < _localListings.Count; i++)
+            {
+                var l = _localListings[i];
+                if (l == null || !string.Equals(l.Status, "active", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (l.ExpiresAtMs <= 0L || l.ExpiresAtMs > nowMs)
+                    continue;
+
+                l.Status = "expired";
+                l.UpdatedAtMs = nowMs;
+                changed = true;
+
+                if (l.RemainingQty > 0 && !l.IsNpcListing)
+                {
+                    _localMailbox.Add(new MarketMailboxItem
+                    {
+                        Id = NextLocalId("local_mkm_"),
+                        AccountId = l.SellerAccountId,
+                        Kind = "item_return",
+                        ListingId = l.Id,
+                        ItemId = l.ItemId,
+                        ItemName = l.ItemName,
+                        Category = l.Category,
+                        Quality = l.Quality,
+                        Quantity = l.RemainingQty,
+                        SobAmount = 0,
+                        Note = "Anúncio expirado — item devolvido.",
+                        CreatedAtMs = nowMs,
+                        ClaimedAtMs = 0L
+                    });
+                }
+            }
+
+            if (changed)
+                SaveLocalFallback();
+        }
+
+        private bool TryCreateListingLocalFallback(
+            string itemId,
+            string itemName,
+            string category,
+            int quality,
+            int quantity,
+            int unitPriceSob,
+            string sellerName,
+            out string errorMessage)
+        {
+            if (CountLocalActiveListingsForCurrentAccount() >= GlobalMarketRules.MaxActiveListingsPerAccount)
+            {
+                errorMessage = GlobalMarketLocalization.T("market.err.listing_limit", "Limite de anúncios ativos atingido (máx. 30).", "Active listing limit reached (max 30).");
+                return false;
+            }
+
+            long nowMs = NowUnixMs();
+            string sellerId = ResolveLocalActorAccountId();
+            _localListings.Add(new MarketListing
+            {
+                Id = NextLocalListingId(),
+                SellerAccountId = sellerId,
+                SellerName = sellerName,
+                ItemId = itemId,
+                ItemName = itemName,
+                Category = category,
+                Quality = quality,
+                Quantity = quantity,
+                RemainingQty = quantity,
+                UnitPriceSob = unitPriceSob,
+                Status = "active",
+                ExpiresAtMs = nowMs + GlobalMarketRules.DefaultExpiryMs,
+                CreatedAtMs = nowMs,
+                UpdatedAtMs = nowMs
+            });
+
+            SaveLocalFallback();
+            SyncPublicViewsFromLocal();
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        private void BuyListingLocalFallback(string listingId, int quantity, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            ExpireStaleLocalListings();
+
+            MarketListing target = FindLocalListing(listingId);
+            if (target == null)
+            {
+                Fail("market.err.listing_not_found", done);
+                return;
+            }
+
+            if (!target.IsActive)
+            {
+                Fail("market.err.listing_not_active", done);
+                return;
+            }
+
+            if (IsCurrentAccountId(target.SellerAccountId))
+            {
+                Fail("market.err.cannot_buy_own", done);
+                return;
+            }
+
+            if (quantity < 1 || quantity > target.RemainingQty)
+            {
+                Fail("market.err.insufficient_quantity", done);
+                return;
+            }
+
+            long totalSob = GlobalMarketRules.ComputeTotalSob(target.UnitPriceSob, quantity);
+            if ((long)_session.Inventory.Gold < totalSob)
+            {
+                Fail("market.err.insufficient_sob", done);
+                return;
+            }
+
+            long nowMs = NowUnixMs();
+            int feeSob = GlobalMarketRules.ComputeFeeSob(totalSob);
+            int netSob = GlobalMarketRules.ComputeNetProceedsSob(totalSob);
+
+            target.RemainingQty -= quantity;
+            if (target.RemainingQty <= 0)
+            {
+                target.RemainingQty = 0;
+                target.Status = "sold";
+            }
+            target.UpdatedAtMs = nowMs;
+
+            _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - (int)Math.Min(int.MaxValue, totalSob));
+
+            string buyerId = ResolveLocalActorAccountId();
+            _localSales.Add(new MarketSaleRecord
+            {
+                Id = NextLocalSaleId(),
+                ListingId = target.Id,
+                ItemId = target.ItemId,
+                ItemName = target.ItemName,
+                Category = target.Category,
+                Quality = target.Quality,
+                Quantity = quantity,
+                UnitPriceSob = target.UnitPriceSob,
+                TotalSob = totalSob,
+                FeeSob = feeSob,
+                SellerAccountId = target.SellerAccountId,
+                SellerName = target.SellerName,
+                BuyerAccountId = buyerId,
+                BuyerName = ResolveHeroName(),
+                SoldAtMs = nowMs
+            });
+
+            if (!target.IsNpcListing)
+            {
+                _localMailbox.Add(new MarketMailboxItem
+                {
+                    Id = NextLocalMailId(),
+                    AccountId = target.SellerAccountId,
+                    Kind = "proceeds",
+                    ListingId = target.Id,
+                    ItemId = target.ItemId,
+                    ItemName = target.ItemName,
+                    Category = target.Category,
+                    Quality = target.Quality,
+                    Quantity = quantity,
+                    SobAmount = netSob,
+                    Note = feeSob > 0
+                        ? $"Venda concluída (taxa de 5%: {feeSob} SOB descontados)."
+                        : "Venda concluída (isento de taxa).",
+                    CreatedAtMs = nowMs,
+                    ClaimedAtMs = 0L
+                });
+            }
+
+            DeliverItemToSession(target.ItemId, quantity, target.QualityEnum, out bool sentToOverflow);
+            _session.NotifyStateChanged();
+
+            SaveLocalFallback();
+            SyncPublicViewsFromLocal();
+
+            string itemName = !string.IsNullOrEmpty(target.ItemName) ? target.ItemName : target.ItemId;
+            string msg = sentToOverflow
+                ? GlobalMarketLocalization.Format(
+                    "market.msg.bought_overflow",
+                    "Comprou {0} x{1:N0}. Enviado ao correio do mercado.",
+                    "Purchased {0} x{1:N0}. Delivered to market mailbox.",
+                    itemName, quantity)
+                : GlobalMarketLocalization.Format(
+                    "market.msg.bought",
+                    "Comprou {0} x{1:N0} por {2:N0} SOB.",
+                    "Purchased {0} x{1:N0} for {2:N0} SOB.",
+                    itemName, quantity, totalSob);
+            EmitToast(msg, false);
+            OnMarketUpdated?.Invoke();
+            done?.Invoke(true, string.Empty);
+        }
+
+        private void CancelListingLocalFallback(string listingId, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+            ExpireStaleLocalListings();
+
+            MarketListing target = FindLocalListing(listingId);
+            if (target == null)
+            {
+                Fail("market.err.listing_not_found", done);
+                return;
+            }
+
+            if (!IsCurrentAccountId(target.SellerAccountId))
+            {
+                Fail("market.err.not_owner", done);
+                return;
+            }
+
+            if (!string.Equals(target.Status, "active", StringComparison.OrdinalIgnoreCase))
+            {
+                Fail("market.err.listing_not_active", done);
+                return;
+            }
+
+            long nowMs = NowUnixMs();
+            target.Status = "cancelled";
+            target.UpdatedAtMs = nowMs;
+
+            if (target.RemainingQty > 0)
+            {
+                _localMailbox.Add(new MarketMailboxItem
+                {
+                    Id = NextLocalMailId(),
+                    AccountId = target.SellerAccountId,
+                    Kind = "item_return",
+                    ListingId = target.Id,
+                    ItemId = target.ItemId,
+                    ItemName = target.ItemName,
+                    Category = target.Category,
+                    Quality = target.Quality,
+                    Quantity = target.RemainingQty,
+                    SobAmount = 0,
+                    Note = "Anúncio cancelado — item devolvido.",
+                    CreatedAtMs = nowMs,
+                    ClaimedAtMs = 0L
+                });
+            }
+
+            SaveLocalFallback();
+            SyncPublicViewsFromLocal();
+            EmitToast(GlobalMarketLocalization.T("market.msg.cancelled", "Anúncio cancelado. Item enviado ao correio.", "Listing cancelled. Item sent to mailbox."), false);
+            OnMarketUpdated?.Invoke();
+            done?.Invoke(true, string.Empty);
+        }
+
+        private void ClaimMailboxItemLocalFallback(string mailId, Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+
+            MarketMailboxItem target = null;
+            for (int i = 0; i < _localMailbox.Count; i++)
+            {
+                if (_localMailbox[i] != null && string.Equals(_localMailbox[i].Id, mailId, StringComparison.Ordinal))
+                {
+                    target = _localMailbox[i];
+                    break;
+                }
+            }
+
+            if (target == null)
+            {
+                Fail("market.err.generic", done);
+                return;
+            }
+
+            if (!IsCurrentAccountId(target.AccountId))
+            {
+                Fail("market.err.not_owner", done);
+                return;
+            }
+
+            if (target.IsClaimed)
+            {
+                Fail("market.err.already_claimed", done);
+                return;
+            }
+
+            target.ClaimedAtMs = NowUnixMs();
+            ApplySingleClaim(target, out bool sentToOverflow, out int sobAwarded, out int itemUnits);
+            _session.NotifyStateChanged();
+
+            SaveLocalFallback();
+            SyncPublicViewsFromLocal();
+            EmitToast(FormatSingleClaimMessage(target, sentToOverflow, sobAwarded, itemUnits), false);
+            OnMarketUpdated?.Invoke();
+            done?.Invoke(true, string.Empty);
+        }
+
+        private void ClaimAllMailboxLocalFallback(Action<bool, string> done)
+        {
+            EnsureLocalFallbackInitialized();
+
+            long nowMs = NowUnixMs();
+            int claimedCount = 0;
+            bool anyOverflow = false;
+
+            for (int i = 0; i < _localMailbox.Count; i++)
+            {
+                var mail = _localMailbox[i];
+                if (mail == null || mail.IsClaimed || !IsCurrentAccountId(mail.AccountId))
+                    continue;
+
+                mail.ClaimedAtMs = nowMs;
+                ApplySingleClaim(mail, out bool overflow, out _, out _);
+                if (overflow) anyOverflow = true;
+                claimedCount++;
+            }
+
+            if (claimedCount == 0)
+            {
+                EmitToast(GlobalMarketLocalization.T("market.msg.nothing_to_claim", "Nada para resgatar no correio.", "Nothing to claim in mailbox."), false);
+                done?.Invoke(true, string.Empty);
+                return;
+            }
+
+            _session.NotifyStateChanged();
+            SaveLocalFallback();
+            SyncPublicViewsFromLocal();
+
+            string msg = anyOverflow
+                ? GlobalMarketLocalization.T("market.err.bag_full_mailbox", "Mochila cheia. Item mantido no correio do mercado.", "Bag is full. Item kept in market mailbox.")
+                : GlobalMarketLocalization.Format(
+                    "market.msg.claimed_all",
+                    "Resgatados {0:N0} itens do correio.",
+                    "Claimed {0:N0} mailbox entries.",
+                    claimedCount);
+            EmitToast(msg, false);
+            OnMarketUpdated?.Invoke();
+            done?.Invoke(true, string.Empty);
+        }
+
+        private MarketItemPriceStats ComputeLocalItemStats(string itemId)
+        {
+            var stats = new MarketItemPriceStats { ItemId = itemId.ToLowerInvariant() };
+            long sumPrice = 0L;
+            int minPrice = int.MaxValue;
+            int maxPrice = 0;
+            var matchedSales = new List<MarketSaleRecord>();
+
+            for (int i = 0; i < _localSales.Count; i++)
+            {
+                var s = _localSales[i];
+                if (s == null || !string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                matchedSales.Add(s);
+                sumPrice += s.UnitPriceSob;
+                if (s.UnitPriceSob < minPrice) minPrice = s.UnitPriceSob;
+                if (s.UnitPriceSob > maxPrice) maxPrice = s.UnitPriceSob;
+            }
+
+            if (matchedSales.Count > 0)
+            {
+                matchedSales.Sort((a, b) => b.SoldAtMs.CompareTo(a.SoldAtMs));
+                stats.RecentSalesCount = matchedSales.Count;
+                stats.AvgPrice = (int)Math.Round((double)sumPrice / matchedSales.Count);
+                stats.MinPrice = minPrice;
+                stats.MaxPrice = maxPrice;
+                int copyCount = Math.Min(25, matchedSales.Count);
+                for (int i = 0; i < copyCount; i++)
+                    stats.RecentSales.Add(matchedSales[i]);
+            }
+
+            int lowestActive = int.MaxValue;
+            for (int i = 0; i < _localListings.Count; i++)
+            {
+                var l = _localListings[i];
+                if (l == null || !l.IsActive || !string.Equals(l.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (l.UnitPriceSob < lowestActive)
+                    lowestActive = l.UnitPriceSob;
+            }
+
+            if (lowestActive != int.MaxValue)
+                stats.ActiveLowest = lowestActive;
+
+            return stats;
+        }
+
+        private void SyncPublicViewsFromLocal()
+        {
+            _listings.Clear();
+            var filtered = GlobalMarketRules.FilterAndSort(_localListings, ActiveFilter ?? new MarketFilterQuery());
+            _listings.AddRange(filtered);
+
+            _myListings.Clear();
+            for (int i = 0; i < _localListings.Count; i++)
+            {
+                var l = _localListings[i];
+                if (l != null && IsCurrentAccountId(l.SellerAccountId))
+                    _myListings.Add(l);
+            }
+            _myListings.Sort((a, b) =>
+            {
+                int aRank = string.Equals(a.Status, "active", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+                int bRank = string.Equals(b.Status, "active", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+                int cmp = aRank.CompareTo(bRank);
+                return cmp != 0 ? cmp : b.UpdatedAtMs.CompareTo(a.UpdatedAtMs);
+            });
+
+            _mailbox.Clear();
+            int pending = 0;
+            for (int i = 0; i < _localMailbox.Count; i++)
+            {
+                var m = _localMailbox[i];
+                if (m == null || !IsCurrentAccountId(m.AccountId))
+                    continue;
+                _mailbox.Add(m);
+                if (!m.IsClaimed)
+                    pending++;
+            }
+            _mailbox.Sort((a, b) =>
+            {
+                int aRank = a.IsClaimed ? 1 : 0;
+                int bRank = b.IsClaimed ? 1 : 0;
+                int cmp = aRank.CompareTo(bRank);
+                return cmp != 0 ? cmp : b.CreatedAtMs.CompareTo(a.CreatedAtMs);
+            });
+            PendingClaimCount = pending;
+
+            _recentSales.Clear();
+            for (int i = 0; i < _localSales.Count; i++)
+            {
+                var s = _localSales[i];
+                if (s != null && (IsCurrentAccountId(s.SellerAccountId) || IsCurrentAccountId(s.BuyerAccountId)))
+                    _recentSales.Add(s);
+            }
+            _recentSales.Sort((a, b) => b.SoldAtMs.CompareTo(a.SoldAtMs));
+        }
+
+        private void ApplyMyMarketDto(MarketMyResponseDto body)
+        {
+            _myListings.Clear();
+            if (body.listings != null)
+            {
+                for (int i = 0; i < body.listings.Count; i++)
+                {
+                    if (body.listings[i] != null)
+                        _myListings.Add(body.listings[i].ToModel());
+                }
+            }
+
+            _mailbox.Clear();
+            int countedPending = 0;
+            if (body.mailbox != null)
+            {
+                for (int i = 0; i < body.mailbox.Count; i++)
+                {
+                    if (body.mailbox[i] == null) continue;
+                    var model = body.mailbox[i].ToModel();
+                    _mailbox.Add(model);
+                    if (!model.IsClaimed) countedPending++;
+                }
+            }
+
+            _recentSales.Clear();
+            if (body.recentSales != null)
+            {
+                for (int i = 0; i < body.recentSales.Count; i++)
+                {
+                    if (body.recentSales[i] != null)
+                        _recentSales.Add(body.recentSales[i].ToModel());
+                }
+            }
+
+            PendingClaimCount = body.pendingClaimCount > 0 ? body.pendingClaimCount : countedPending;
+        }
+
+        // =========================================================================
+        // HELPERS DE INVENTARIO, MOEDA E CONTEXTO DE CONTA
+        // =========================================================================
+
+        private void ApplySingleClaim(MarketMailboxItem claim, out bool sentToOverflow, out int sobAwarded, out int itemUnits)
+        {
+            sentToOverflow = false;
+            sobAwarded = 0;
+            itemUnits = 0;
+
+            if (claim == null || _session?.Inventory == null)
+                return;
+
+            if (claim.KindEnum == MarketMailboxKind.Proceeds || claim.SobAmount > 0)
+            {
+                long nextGold = (long)_session.Inventory.Gold + Math.Max(0, claim.SobAmount);
+                _session.Inventory.Gold = nextGold > int.MaxValue ? int.MaxValue : (int)nextGold;
+                sobAwarded = Math.Max(0, claim.SobAmount);
+            }
+
+            if ((claim.KindEnum == MarketMailboxKind.ItemReturn || claim.KindEnum == MarketMailboxKind.PurchaseOverflow) &&
+                !string.IsNullOrEmpty(claim.ItemId) && claim.Quantity > 0)
+            {
+                DeliverItemToSession(claim.ItemId, claim.Quantity, claim.QualityEnum, out sentToOverflow);
+                itemUnits = claim.Quantity;
+            }
+        }
+
+        private string FormatSingleClaimMessage(MarketMailboxItem claim, bool sentToOverflow, int sobAwarded, int itemUnits)
+        {
+            if (sentToOverflow)
+            {
+                return GlobalMarketLocalization.T(
+                    "market.err.bag_full_mailbox",
+                    "Mochila cheia. Item mantido no correio do mercado.",
+                    "Bag is full. Item kept in market mailbox.");
+            }
+
+            if (sobAwarded > 0 && itemUnits <= 0)
+            {
+                return GlobalMarketLocalization.Format(
+                    "market.msg.claimed_sob",
+                    "Resgatado: +{0:N0} SOB.",
+                    "Claimed +{0:N0} SOB.",
+                    sobAwarded);
+            }
+
+            string name = claim != null && !string.IsNullOrEmpty(claim.ItemName)
+                ? claim.ItemName
+                : (claim != null ? claim.ItemId : string.Empty);
+
+            return GlobalMarketLocalization.Format(
+                "market.msg.claimed_item",
+                "Resgatado: {0} x{1:N0}.",
+                "Claimed {0} x{1:N0}.",
+                name, itemUnits);
+        }
+
+        private bool DeliverItemToSession(string itemId, int quantity, ItemQuality quality, out bool sentToOverflow)
+        {
+            sentToOverflow = false;
+            if (_session?.Inventory == null || string.IsNullOrWhiteSpace(itemId) || quantity <= 0)
+                return false;
+
+            if (TryGetDualResourceType(itemId, out PlanetResourceType resType) && _session.ResourceMine != null)
+            {
+                int prevOverflow = _session.Inventory.OverflowMailbox != null ? _session.Inventory.OverflowMailbox.Count : 0;
+                _session.ResourceMine.AddResource(resType, quantity, _session.Inventory);
+                int newOverflow = _session.Inventory.OverflowMailbox != null ? _session.Inventory.OverflowMailbox.Count : 0;
+                sentToOverflow = newOverflow > prevOverflow;
+                return true;
+            }
+
+            AddItemWithOverflowFallback(_session.Inventory, itemId, quantity, quality, out sentToOverflow);
+            return true;
+        }
+
+        private static void AddItemWithOverflowFallback(
+            InventorySystem inv,
+            string itemId,
+            int quantity,
+            ItemQuality quality,
+            out bool sentToOverflow)
+        {
+            sentToOverflow = false;
+            if (inv == null || string.IsNullOrWhiteSpace(itemId) || quantity <= 0)
+                return;
+
+            if (inv.TryAddItemWithReason(itemId, quantity, out _, quality))
+                return;
+
+            if (inv.OverflowMailbox == null)
+                inv.OverflowMailbox = new List<ItemStack>();
+
+            inv.OverflowMailbox.Add(new ItemStack
+            {
+                ItemId = itemId,
+                Quality = quality,
+                Quantity = quantity
+            });
+            sentToOverflow = true;
+        }
+
+        private static bool TryGetDualResourceType(string itemId, out PlanetResourceType type)
+        {
+            if (GlobalMarketRules.IsDualStorageResourceId(itemId))
+            {
+                if (string.Equals(itemId, "res_metals", StringComparison.OrdinalIgnoreCase))
+                {
+                    type = PlanetResourceType.Metals;
+                    return true;
+                }
+                if (string.Equals(itemId, "res_organic", StringComparison.OrdinalIgnoreCase))
+                {
+                    type = PlanetResourceType.OrganicMatter;
+                    return true;
+                }
+                if (string.Equals(itemId, "res_minerals", StringComparison.OrdinalIgnoreCase))
+                {
+                    type = PlanetResourceType.Minerals;
+                    return true;
+                }
+            }
+
+            type = PlanetResourceType.Metals;
+            return false;
+        }
+
+        private static void SetResourceAmountDirect(ResourceMineSystem mine, PlanetResourceType type, int amount)
+        {
+            if (mine == null) return;
+            int clamped = Math.Max(0, amount);
+            switch (type)
+            {
+                case PlanetResourceType.Metals: mine.Metals = clamped; break;
+                case PlanetResourceType.OrganicMatter: mine.OrganicMatter = clamped; break;
+                case PlanetResourceType.Minerals: mine.Minerals = clamped; break;
+            }
+        }
+
+        private MarketListing FindLocalListing(string listingId)
+        {
+            for (int i = 0; i < _localListings.Count; i++)
+            {
+                if (_localListings[i] != null && string.Equals(_localListings[i].Id, listingId, StringComparison.Ordinal))
+                    return _localListings[i];
+            }
+            return null;
+        }
+
+        private int CountLocalActiveListingsForCurrentAccount()
+        {
+            int count = 0;
+            for (int i = 0; i < _localListings.Count; i++)
+            {
+                var l = _localListings[i];
+                if (l != null && l.IsActive && IsCurrentAccountId(l.SellerAccountId))
+                    count++;
+            }
+            return count;
+        }
+
+        private bool IsCurrentAccountId(string candidateAccountId)
+        {
+            if (string.IsNullOrWhiteSpace(candidateAccountId))
+                return false;
+
+            string actor = ResolveLocalActorAccountId();
+            if (string.Equals(candidateAccountId.Trim(), actor, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (VpsAccountBackend.ActiveBackend != null &&
+                !string.IsNullOrWhiteSpace(VpsAccountBackend.ActiveBackend.ActiveRemoteAccountId) &&
+                string.Equals(candidateAccountId.Trim(), VpsAccountBackend.ActiveBackend.ActiveRemoteAccountId.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private string ResolveLocalActorAccountId()
+        {
+            string key = ResolveEffectiveAccountKey();
+            return string.IsNullOrEmpty(key) ? LocalSoloSellerId : key;
+        }
+
+        private string ResolveTokenRaw()
+        {
+            if (_customTokenProvider != null)
+                return _customTokenProvider();
+
+            return VpsAccountBackend.ActiveBackend != null
+                ? VpsAccountBackend.ActiveBackend.ActivePlayToken
+                : null;
+        }
+
+        private string ResolveAmbientAccountKey()
+        {
+            if (_customAccountIdProvider != null)
+            {
+                string custom = NormalizeAccountContextKey(_customAccountIdProvider());
+                if (!string.IsNullOrEmpty(custom))
+                    return custom;
+            }
+
+            string global = NormalizeAccountContextKey(OnlineSocialService.ResolveGlobalActiveAccountIdentity());
+            if (!string.IsNullOrEmpty(global))
+                return global;
+
+            if (_session != null && !string.IsNullOrWhiteSpace(_session.ActiveAccountId))
+            {
+                string fromSession = NormalizeAccountContextKey(_session.ActiveAccountId);
+                if (!string.IsNullOrEmpty(fromSession))
+                    return fromSession;
+            }
+
+            return string.Empty;
+        }
+
+        private string ResolveEffectiveAccountKey()
+        {
+            string ambient = ResolveAmbientAccountKey();
+            return !string.IsNullOrEmpty(ambient) ? ambient : (_activeAccountContextKey ?? string.Empty);
+        }
+
+        private void EnsureAccountContextCurrent()
+        {
+            string ambient = ResolveAmbientAccountKey();
+            if (!_accountContextInitialized)
+            {
+                _accountContextInitialized = true;
+                _activeAccountContextKey = ambient;
+                return;
+            }
+
+            if (!string.Equals(ambient, _activeAccountContextKey, StringComparison.Ordinal))
+                ResetForAccountContext(ambient);
+        }
+
+        private void ResetForAccountContext(string normalizedAccountKey)
+        {
+            if (_inContextSwitch)
+                return;
+
+            _inContextSwitch = true;
+            try
+            {
+                _activeAccountContextKey = normalizedAccountKey ?? string.Empty;
+                _localSeeded = false;
+                IsOnlineMode = false;
+                PendingClaimCount = 0;
+
+                _listings.Clear();
+                _myListings.Clear();
+                _mailbox.Clear();
+                _recentSales.Clear();
+                _localListings.Clear();
+                _localMailbox.Clear();
+                _localSales.Clear();
+                _localNextListingSeq = 1;
+                _localNextSaleSeq = 1;
+                _localNextMailSeq = 1;
+
+                if (string.IsNullOrEmpty(ResolveTokenRaw()))
+                {
+                    EnsureLocalFallbackInitialized();
+                    SyncPublicViewsFromLocal();
+                }
+            }
+            finally
+            {
+                _inContextSwitch = false;
+            }
+
+            OnMarketUpdated?.Invoke();
+        }
+
+        private string ResolveHeroName()
+        {
+            if (_session?.Journey != null && !string.IsNullOrWhiteSpace(_session.Journey.HeroName))
+                return _session.Journey.HeroName.Trim();
+
+            if (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 &&
+                !string.IsNullOrWhiteSpace(_session.PlayerSquad[0]?.Name))
+            {
+                return _session.PlayerSquad[0].Name.Trim();
+            }
+
+            return "Explorador";
+        }
+
+        private static bool IsLocalListingId(string id) =>
+            !string.IsNullOrEmpty(id) && id.StartsWith(LocalListingPrefix, StringComparison.OrdinalIgnoreCase);
+
+        private string NextLocalListingId() => NextLocalId(LocalListingPrefix, ref _localNextListingSeq);
+        private string NextLocalSaleId() => NextLocalId("local_mks_", ref _localNextSaleSeq);
+        private string NextLocalMailId() => NextLocalId("local_mkm_", ref _localNextMailSeq);
+
+        private string NextLocalId(string prefix)
+        {
+            return NextLocalId(prefix, ref _localNextMailSeq);
+        }
+
+        private static string NextLocalId(string prefix, ref long seq)
+        {
+            long id = seq++;
+            return $"{prefix}{id}_{NowUnixMs()}";
+        }
+
+        private static long NowUnixMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        private static MarketFilterQuery CloneFilter(MarketFilterQuery source)
+        {
+            if (source == null)
+                return new MarketFilterQuery();
+
+            return new MarketFilterQuery
+            {
+                Category = source.Category,
+                Search = source.Search ?? string.Empty,
+                Sort = source.Sort,
+                Limit = source.Limit > 0 ? source.Limit : 100,
+                Offset = Math.Max(0, source.Offset),
+                IncludeInactive = source.IncludeInactive
+            };
+        }
+
+        private void BeginRequest()
+        {
+            _inFlightCount++;
+        }
+
+        private void EndRequest()
+        {
+            if (_inFlightCount > 0)
+                _inFlightCount--;
+        }
+
+        private void Fail(string localizationKey, Action<bool, string> done)
+        {
+            string msg = GlobalMarketLocalization.T(localizationKey);
+            EmitToast(msg, true);
+            done?.Invoke(false, msg);
+        }
+
+        private void EmitToast(string message, bool isError)
+        {
+            if (!string.IsNullOrEmpty(message))
+                OnStatusToast?.Invoke(message, isError);
+        }
+
+        private static string MapServerError(int status, string code, string reason, string serverMessage)
+        {
+            if (status == 401)
+                return GlobalMarketLocalization.T("market.err.auth_required");
+            if (status == 429)
+                return GlobalMarketLocalization.T("market.err.rate_limited");
+
+            if (!string.IsNullOrEmpty(code))
+            {
+                switch (code.Trim().ToLowerInvariant())
+                {
+                    case "invalid_item_id":
+                        return GlobalMarketLocalization.T("market.err.invalid_item");
+                    case "item_protected":
+                        return string.Equals(reason, "backpack_bound", StringComparison.OrdinalIgnoreCase)
+                            ? GlobalMarketLocalization.T("market.err.backpack_bound")
+                            : GlobalMarketLocalization.T("market.err.historical_or_pet");
+                    case "invalid_quantity":
+                        return GlobalMarketLocalization.T("market.err.invalid_quantity");
+                    case "invalid_price":
+                        return GlobalMarketLocalization.T("market.err.invalid_price");
+                    case "listing_limit_reached":
+                        return GlobalMarketLocalization.T("market.err.listing_limit");
+                    case "listing_not_found":
+                        return GlobalMarketLocalization.T("market.err.listing_not_found");
+                    case "listing_not_active":
+                        return GlobalMarketLocalization.T("market.err.listing_not_active");
+                    case "cannot_buy_own_listing":
+                        return GlobalMarketLocalization.T("market.err.cannot_buy_own");
+                    case "insufficient_quantity":
+                        return GlobalMarketLocalization.T("market.err.insufficient_quantity");
+                    case "not_owner":
+                        return GlobalMarketLocalization.T("market.err.not_owner");
+                    case "already_claimed":
+                        return GlobalMarketLocalization.T("market.err.already_claimed");
+                    case "invalid_session":
+                        return GlobalMarketLocalization.T("market.err.auth_required");
+                    case "rate_limited":
+                        return GlobalMarketLocalization.T("market.err.rate_limited");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(serverMessage))
+                return serverMessage.Trim();
+
+            return GlobalMarketLocalization.T("market.err.generic");
+        }
+    }
+}

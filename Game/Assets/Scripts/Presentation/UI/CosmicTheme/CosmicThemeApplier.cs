@@ -32,7 +32,8 @@ namespace PlanetDiscover.Presentation.UI
             ExclusivePanelId.PrologueIntro,       // fix/login-signup
             ExclusivePanelId.Settings,            // feat/cursor-mana-aura + feat/skill1-mana-hints
             ExclusivePanelId.LanguageSelection,   // construído nativamente com CosmicUi/CosmicSkin (preserva destaque ativo)
-            ExclusivePanelId.MountShowcase        // estilizado via MountShowcaseModal.uss dedicado (Obsidian puro)
+            ExclusivePanelId.MountShowcase,       // estilizado via MountShowcaseModal.uss dedicado (Obsidian puro)
+            ExclusivePanelId.GlobalMarket         // estilizado via GlobalMarketModal.uss dedicado (Obsidian puro)
         };
 
         public static bool Enabled = true;

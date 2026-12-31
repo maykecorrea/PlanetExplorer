@@ -5,6 +5,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Market;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -3930,6 +3931,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _serviceModalContent.Add(card);
             }
 
+            var openGlobalMarketBtn = CreateOrnateActionButton(
+                LocalizationCatalog.T("ABRIR MERCADO GLOBAL", "OPEN GLOBAL MARKET", lang),
+                ResolveIconWithFallback("Textures/UI/Market/icon_market_stall", IconAureaExchange),
+                AureaModalButtonStyle.HeroButton, GoldBright, OpenGlobalMarketFromExchange, 36f);
+            openGlobalMarketBtn.name = "aurea_open_global_market_btn";
+            _serviceModalFooter.Add(openGlobalMarketBtn);
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetExchangeOpenEmporiumButton(lang), IconAureaExchange,
                 AureaModalButtonStyle.Button, TextLight, OpenGrandEmporiumShopModal, 36f));
@@ -3945,6 +3952,33 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 AureaModalButtonStyle.HeroButton, GoldBright, LaunchToCosmicSpaceFlight, 36f));
 
             ShowPreparedServiceModal();
+        }
+
+        private void OpenGlobalMarketFromExchange()
+        {
+            CloseServiceModal();
+            var suite = FindFirstObjectByType<ExclusiveUISuiteController>();
+            if (suite != null && suite.GlobalMarket != null)
+            {
+                suite.OpenGlobalMarket(MarketCategory.All, 0);
+                return;
+            }
+
+            var existing = FindFirstObjectByType<GlobalMarketPanel>();
+            if (existing != null)
+            {
+                existing.SetSession(_session);
+                existing.OpenMarket(MarketCategory.All, 0);
+                return;
+            }
+
+            var theme = EnsureUiTheme();
+            if (theme != null)
+            {
+                var panel = gameObject.AddComponent<GlobalMarketPanel>();
+                panel.Initialize(theme, _session);
+                panel.OpenMarket(MarketCategory.All, 0);
+            }
         }
 
         private static string GetInventoryRejectToast(InventoryRejectReason reason, GameLanguage lang, bool chargedAny = false)
