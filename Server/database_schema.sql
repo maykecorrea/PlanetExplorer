@@ -681,7 +681,7 @@ CREATE INDEX IF NOT EXISTS idx_market_sales_buyer_sold_at ON market_sales_histor
 CREATE TABLE IF NOT EXISTS market_mailbox (
     id                          TEXT PRIMARY KEY,
     account_id                  TEXT NOT NULL,
-    kind                        TEXT NOT NULL,          -- proceeds | item_return | purchase_overflow
+    kind                        TEXT NOT NULL,          -- proceeds | item_return | purchase_overflow | bid_refund | order_refund
     listing_id                  TEXT NOT NULL DEFAULT '',
     item_id                     TEXT NOT NULL DEFAULT '',
     item_name                   TEXT NOT NULL DEFAULT '',
@@ -723,3 +723,93 @@ CREATE TABLE IF NOT EXISTS market_merchant_counted_events (
     created_at                  INTEGER NOT NULL,
     PRIMARY KEY (account_id, event_kind, event_id)
 );
+
+CREATE TABLE IF NOT EXISTS market_auctions (
+    id                          TEXT PRIMARY KEY,
+    seller_account_id           TEXT NOT NULL,
+    seller_name                 TEXT NOT NULL,
+    item_id                     TEXT NOT NULL,
+    item_name                   TEXT NOT NULL,
+    category                    TEXT NOT NULL,
+    quantity                    INTEGER NOT NULL,
+    starting_bid_sob            INTEGER NOT NULL,
+    min_increment_sob           INTEGER NOT NULL DEFAULT 1,
+    buyout_price_sob            INTEGER NOT NULL DEFAULT 0,
+    current_bid_sob             INTEGER NOT NULL DEFAULT 0,
+    current_bidder_account_id   TEXT NOT NULL DEFAULT '',
+    current_bidder_name         TEXT NOT NULL DEFAULT '',
+    bid_count                   INTEGER NOT NULL DEFAULT 0,
+    equip_slot                  TEXT NOT NULL DEFAULT '',
+    rarity_tier                 INTEGER NOT NULL DEFAULT 0,
+    required_level              INTEGER NOT NULL DEFAULT 0,
+    meta_json                   TEXT NOT NULL DEFAULT '{}',
+    status                      TEXT NOT NULL CHECK (status IN ('active', 'settled', 'cancelled', 'expired')),
+    ends_at                     INTEGER NOT NULL,
+    created_at                  INTEGER NOT NULL,
+    updated_at                  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_market_auctions_status_cat_ends ON market_auctions(status, category, ends_at);
+CREATE INDEX IF NOT EXISTS idx_market_auctions_seller_status ON market_auctions(seller_account_id, status);
+CREATE INDEX IF NOT EXISTS idx_market_auctions_item_status ON market_auctions(item_id, status);
+CREATE INDEX IF NOT EXISTS idx_market_auctions_status_ends ON market_auctions(status, ends_at);
+
+CREATE TABLE IF NOT EXISTS market_auction_bids (
+    id                          TEXT PRIMARY KEY,
+    auction_id                  TEXT NOT NULL REFERENCES market_auctions(id) ON DELETE CASCADE,
+    bidder_account_id           TEXT NOT NULL,
+    bidder_name                 TEXT NOT NULL,
+    amount_sob                  INTEGER NOT NULL,
+    created_at                  INTEGER NOT NULL,
+    refunded_at                 INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_market_auction_bids_auction_created ON market_auction_bids(auction_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_market_auction_bids_bidder_created ON market_auction_bids(bidder_account_id, created_at);
+
+CREATE TABLE IF NOT EXISTS market_buy_orders (
+    id                          TEXT PRIMARY KEY,
+    buyer_account_id            TEXT NOT NULL,
+    buyer_name                  TEXT NOT NULL,
+    item_id                     TEXT NOT NULL,
+    item_name                   TEXT NOT NULL,
+    category                    TEXT NOT NULL,
+    quantity                    INTEGER NOT NULL,
+    remaining_qty               INTEGER NOT NULL,
+    unit_offer_sob              INTEGER NOT NULL,
+    equip_slot                  TEXT NOT NULL DEFAULT '',
+    rarity_tier                 INTEGER NOT NULL DEFAULT 0,
+    required_level              INTEGER NOT NULL DEFAULT 0,
+    status                      TEXT NOT NULL CHECK (status IN ('active', 'fulfilled', 'cancelled', 'expired')),
+    expires_at                  INTEGER NOT NULL,
+    created_at                  INTEGER NOT NULL,
+    updated_at                  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_market_buy_orders_status_cat_price ON market_buy_orders(status, category, unit_offer_sob);
+CREATE INDEX IF NOT EXISTS idx_market_buy_orders_buyer_status ON market_buy_orders(buyer_account_id, status);
+CREATE INDEX IF NOT EXISTS idx_market_buy_orders_item_status ON market_buy_orders(item_id, status);
+CREATE INDEX IF NOT EXISTS idx_market_buy_orders_status_expires ON market_buy_orders(status, expires_at);
+
+CREATE TABLE IF NOT EXISTS market_wishlist (
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    item_id                     TEXT NOT NULL,
+    item_name                   TEXT NOT NULL,
+    target_max_price_sob        INTEGER NOT NULL DEFAULT 0,
+    created_at                  INTEGER NOT NULL,
+    PRIMARY KEY (account_id, item_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_market_wishlist_item ON market_wishlist(item_id);
+
+CREATE TABLE IF NOT EXISTS market_notifications (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    kind                        TEXT NOT NULL,
+    payload_json                TEXT NOT NULL,
+    read_at                     INTEGER,
+    created_at                  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_market_notifications_account_id ON market_notifications(account_id, id);
+CREATE INDEX IF NOT EXISTS idx_market_notifications_account_read ON market_notifications(account_id, read_at);

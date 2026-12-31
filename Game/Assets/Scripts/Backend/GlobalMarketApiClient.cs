@@ -405,7 +405,7 @@ namespace PlanetDiscover.Backend
     /// Cliente HTTP assincrono e testavel para as rotas <c>/api/market/*</c> da VPS do Planet Discover.
     /// Compartilha <see cref="IVpsHttpTransport"/> e <see cref="BackendEndpointConfig"/> com a autenticacao de conta.
     /// </summary>
-    public sealed class GlobalMarketApiClient
+    public sealed partial class GlobalMarketApiClient
     {
         public const int DefaultTimeoutSeconds = 10;
 

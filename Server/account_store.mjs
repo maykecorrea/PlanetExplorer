@@ -511,6 +511,8 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
       const marketTables = [
         'market_merchant_counted_events',
         'market_merchant_progress',
+        'market_wishlist',
+        'market_notifications',
       ];
       const tablesToPurge = [...campaignTables, ...conquestAuxTables, ...marketTables];
       const tx = db.transaction(() => {
@@ -911,7 +913,7 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Last-Event-ID',
 };
 
 class HttpError extends Error {

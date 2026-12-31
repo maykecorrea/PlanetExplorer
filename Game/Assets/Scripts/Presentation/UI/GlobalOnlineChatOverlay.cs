@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
@@ -143,6 +144,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _linkedTradeItemId = "";
         private string _linkedTradeItemName = "";
         private int _linkedTradeCycleIndex = -1;
+        private int _chatHintVersion;
         private string _loadedClanEmblemPath = "";
 
         public OnlineChatChannel ActiveChannel => _service != null ? _service.ActiveChannel : OnlineChatChannel.Chat;
@@ -397,6 +399,83 @@ namespace PlanetDiscover.Presentation.UI
                 panel.OpenMarket(initialCategory, initialTab);
                 UpdateDockVisibility();
             }
+        }
+
+        public void OpenGlobalMarketForItemLink(string itemId, string itemName)
+        {
+            string safeItemId = itemId ?? string.Empty;
+            string safeItemName = itemName ?? string.Empty;
+            GlobalMarketPanel targetPanel = null;
+
+            var suite = FindFirstObjectByType<ExclusiveUISuiteController>();
+            if (suite != null && suite.GlobalMarket != null)
+            {
+                targetPanel = suite.GlobalMarket;
+                if (_session != null)
+                    targetPanel.SetSession(_session);
+            }
+            else
+            {
+                var existing = FindFirstObjectByType<GlobalMarketPanel>();
+                if (existing != null)
+                {
+                    targetPanel = existing;
+                    targetPanel.SetSession(_session);
+                }
+                else
+                {
+                    var themeManager = FindFirstObjectByType<UIThemeAndPanelManager>();
+                    if (themeManager != null)
+                    {
+                        targetPanel = gameObject.AddComponent<GlobalMarketPanel>();
+                        targetPanel.Initialize(themeManager, _session);
+                    }
+                }
+            }
+
+            if (targetPanel == null) return;
+
+            if (!TryInvokeOpenGlobalMarketForItem(targetPanel, safeItemId, safeItemName))
+            {
+                if (suite != null && suite.GlobalMarket == targetPanel && _session == null)
+                    suite.OpenGlobalMarket(MarketCategory.All, 0);
+                else
+                    targetPanel.OpenMarket(MarketCategory.All, 0);
+            }
+
+            ShowChatMarketHint(GlobalMarketLocalization.Get(
+                GameSettingsManager.CurrentLanguage,
+                "market.chat.opened_item",
+                "Item aberto no Mercado Global.",
+                "Opened item in Global Market."));
+            UpdateDockVisibility();
+        }
+
+        private static bool TryInvokeOpenGlobalMarketForItem(GlobalMarketPanel panel, string itemId, string itemName)
+        {
+            if (panel == null) return false;
+            var method = typeof(GlobalMarketPanel).GetMethod(
+                "OpenGlobalMarketForItem",
+                BindingFlags.Instance | BindingFlags.Public,
+                null,
+                new[] { typeof(string), typeof(string), typeof(MarketCategory) },
+                null);
+            if (method == null) return false;
+
+            method.Invoke(panel, new object[] { itemId ?? string.Empty, itemName ?? string.Empty, MarketCategory.All });
+            return true;
+        }
+
+        private void ShowChatMarketHint(string message)
+        {
+            if (_channelHintLabel == null || string.IsNullOrEmpty(message)) return;
+            int version = ++_chatHintVersion;
+            _channelHintLabel.text = message;
+            _channelHintLabel.schedule.Execute(() =>
+            {
+                if (_channelHintLabel != null && _chatHintVersion == version)
+                    RefreshChannelStripAndPlaceholder();
+            }).ExecuteLater(3500);
         }
 
         /// <summary>Abre o guia interativo do chat (primeira vez automática, ou pelo botão ? / comando /ajuda).</summary>
@@ -1901,11 +1980,29 @@ namespace PlanetDiscover.Presentation.UI
                     bodyLbl.AddToClassList("pd-chat-msg-line--system");
                 row.Add(bodyLbl);
 
-                if (!string.IsNullOrEmpty(m.TradeItemName))
+                if (!string.IsNullOrEmpty(m.TradeItemId) || !string.IsNullOrEmpty(m.TradeItemName))
                 {
+                    string linkItemId = m.TradeItemId ?? string.Empty;
+                    string linkItemName = m.TradeItemName ?? string.Empty;
+                    string displayName = !string.IsNullOrEmpty(linkItemName) ? linkItemName : linkItemId;
                     string unit = IsPt ? "SOB" : "SOB";
                     string pricePart = m.TradePrice > 0 ? $"  •  {m.TradePrice:N0} {unit}" : "";
-                    var chip = new Label($"ITEM: {m.TradeItemName}{pricePart}");
+                    var chip = new Button(() =>
+                    {
+                        UIInputBlocker.SwallowPointer();
+                        NotifyUserActivity(includeChrome: true);
+                        OpenGlobalMarketForItemLink(linkItemId, linkItemName);
+                    })
+                    {
+                        text = $"ITEM: {displayName}{pricePart}",
+                        focusable = false,
+                        tooltip = GlobalMarketLocalization.Get(
+                            GameSettingsManager.CurrentLanguage,
+                            "market.chat.open_tooltip",
+                            "Clique para abrir no Mercado Global",
+                            "Click to open in Global Market")
+                    };
+                    UIInputBlocker.AllowFreeCursorModifierClicks(chip);
                     chip.AddToClassList("pd-chat-trade-chip");
                     row.Add(chip);
                 }
