@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/FrontierPlanets/FrontierPlanetSurfaceRuntimeController.cs
+agent=pollux
+task=corrigir-erros-dos-builds-windows-no-ci
+branch=agent/pollux/corrigir-erros-dos-builds-windows-no-ci
+since=2026-12-31T15:43:35Z
+expires=1798760615
