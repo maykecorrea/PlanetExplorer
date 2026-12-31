@@ -100,7 +100,14 @@ namespace PlanetDiscover.Core.Base
             Fleet.Add(new StarshipInstance
             {
                 ShipId = "ship_transport_1",
-                Name = "Transporte Valquíria I",
+                Name = Pick7(
+                    "Valkyrie Transport I",
+                    "Transporte Valquíria I",
+                    "Transporte Valquíria I",
+                    "瓦尔基里运输舰 I",
+                    "Transport Valkyrie I",
+                    "Walküren-Transporter I",
+                    "ناقلة فالكيري I"),
                 Class = StarshipClass.TroopTransport,
                 CurrentPlanetId = MainBasePlanetId
             });
@@ -108,10 +115,148 @@ namespace PlanetDiscover.Core.Base
             Fleet.Add(new StarshipInstance
             {
                 ShipId = "ship_freighter_1",
-                Name = "Cargueiro Atlas I",
+                Name = Pick7(
+                    "Atlas Freighter I",
+                    "Cargueiro Atlas I",
+                    "Cargueiro Atlas I",
+                    "阿特拉斯货舰 I",
+                    "Cargo Atlas I",
+                    "Atlas-Frachter I",
+                    "سفينة شحن أطلس I"),
                 Class = StarshipClass.ResourceFreighter,
                 CurrentPlanetId = MainBasePlanetId
             });
+        }
+
+        private static string Pick7(string en, string br, string pt, string ch, string fr, string al, string ar)
+        {
+            switch (LocalizationCatalog.ActiveLanguage)
+            {
+                case GameLanguage.EN: return en;
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
+
+        private static string MainBaseLabel() => Pick7(
+            "Main Base",
+            "Base Principal",
+            "Base Principal",
+            "主基地",
+            "Base principale",
+            "Hauptbasis",
+            "القاعدة الرئيسية");
+
+        private static string InvalidTargetPlanetMessage() => Pick7(
+            "Invalid destination planet.",
+            "Planeta de destino inválido.",
+            "Planeta de destino inválido.",
+            "目标行星无效。",
+            "Planète de destination invalide.",
+            "Ungültiger Zielplanet.",
+            "كوكب الوجهة غير صالح.");
+
+        private static string GalacticDataUnavailableMessage() => Pick7(
+            "Galactic data unavailable.",
+            "Dados galácticos indisponíveis.",
+            "Dados galácticos indisponíveis.",
+            "星系数据不可用。",
+            "Données galactiques indisponibles.",
+            "Galaktische Daten nicht verfügbar.",
+            "بيانات المجرة غير متوفرة.");
+
+        private static string ResourcesOrInventoryUnavailableMessage() => Pick7(
+            "Resources or inventory unavailable.",
+            "Recursos ou inventário indisponíveis.",
+            "Recursos ou inventário indisponíveis.",
+            "资源或背包不可用。",
+            "Ressources ou inventaire indisponibles.",
+            "Ressourcen oder Inventar nicht verfügbar.",
+            "الموارد أو الحقيبة غير متوفرة.");
+
+        private static string FormatTroopOrigin(TroopOriginKind kind)
+        {
+            switch (kind)
+            {
+                case TroopOriginKind.BiologicalClone:
+                    return Pick7(
+                        "Biological Clone",
+                        "Clone Biológico",
+                        "Clone Biológico",
+                        "生物克隆体",
+                        "Clone biologique",
+                        "Bio-Klon",
+                        "استنساخ بيولوجي");
+                case TroopOriginKind.MechUnit:
+                    return Pick7(
+                        "Combat Mech",
+                        "Mecha de Combate",
+                        "Mecha de Combate",
+                        "战斗机甲",
+                        "Mécha de combat",
+                        "Kampf-Mech",
+                        "آلي قتالي");
+                case TroopOriginKind.SporeMutant:
+                default:
+                    return Pick7(
+                        "Bio-Mutant",
+                        "Bio-Mutante",
+                        "Bio-Mutante",
+                        "生化变异体",
+                        "Bio-mutant",
+                        "Bio-Mutant",
+                        "متحول حيوي");
+            }
+        }
+
+        private static string FormatSporeMutation(SporeMutationTrait trait)
+        {
+            switch (trait)
+            {
+                case SporeMutationTrait.ArmoredShell:
+                    return Pick7(
+                        "Armored Shell",
+                        "Carapaça Blindada",
+                        "Carapaça Blindada",
+                        "装甲外壳",
+                        "Carapace blindée",
+                        "Gepanzerter Panzer",
+                        "درع مصفح");
+                case SporeMutationTrait.WingedJump:
+                    return Pick7(
+                        "Winged Jump",
+                        "Salto Alado",
+                        "Salto Alado",
+                        "飞翼跃迁",
+                        "Saut ailé",
+                        "Flügelsprung",
+                        "قفزة مجنحة");
+                case SporeMutationTrait.ThermalSkin:
+                    return Pick7(
+                        "Thermal Skin",
+                        "Pele Térmica",
+                        "Pele Térmica",
+                        "热能皮肤",
+                        "Peau thermique",
+                        "Thermohaut",
+                        "جلد حراري");
+                case SporeMutationTrait.ToxicGlands:
+                    return Pick7(
+                        "Toxic Glands",
+                        "Glândulas Tóxicas",
+                        "Glândulas Tóxicas",
+                        "毒性腺体",
+                        "Glandes toxiques",
+                        "Giftdrüsen",
+                        "غدد سامة");
+                default:
+                    return Pick7("None", "Nenhuma", "Nenhuma", "无", "Aucune", "Keine", "بلا");
+            }
         }
 
         /// <summary>Sincroniza níveis de estrutura do Quartel e Embaixada com o BaseUpgradeManager (mínimo 1).</summary>
@@ -190,14 +335,35 @@ namespace PlanetDiscover.Core.Base
             {
                 case TroopOriginKind.BiologicalClone:
                     // Tropas Biológicas / Clones Táticos (Gastam Matéria Orgânica + Minerais + Metais)
-                    return (4, 12, 6, 45f, "Soldado Clone Tático (Nascem iguais -> Espada/Arco/Magia)");
+                    return (4, 12, 6, 45f, Pick7(
+                        "Tactical Clone Soldier (Born equal -> Sword/Bow/Magic)",
+                        "Soldado Clone Tático (Nascem iguais -> Espada/Arco/Magia)",
+                        "Soldado Clone Tático (Nascem iguais -> Espada/Arco/Magia)",
+                        "战术克隆士兵（初始一致 -> 剑/弓/魔法）",
+                        "Soldat clone tactique (Base commune -> Épée/Arc/Magie)",
+                        "Taktischer Klonsoldat (Gleich geboren -> Schwert/Bogen/Magie)",
+                        "جندي استنساخ تكتيكي (متساوون عند الولادة -> سيف/قوس/سحر)"));
                 case TroopOriginKind.MechUnit:
                     // Tropas Mecânicas / Mechas de Combate (Gastam Metais + Minerais)
-                    return (18, 0, 10, 60f, "Mecha de Combate Pesado (Blindagem + Artilharia)");
+                    return (18, 0, 10, 60f, Pick7(
+                        "Heavy Combat Mech (Armor + Artillery)",
+                        "Mecha de Combate Pesado (Blindagem + Artilharia)",
+                        "Mecha de Combate Pesado (Blindagem + Artilharia)",
+                        "重型战斗机甲（装甲 + 火炮）",
+                        "Mécha de combat lourd (Blindage + Artillerie)",
+                        "Schwerer Kampf-Mech (Panzerung + Artillerie)",
+                        "آلي قتالي ثقيل (تدريع + مدفعية)"));
                 case TroopOriginKind.SporeMutant:
                 default:
                     // Criaturas Bio-Mutantes estilo Spore (Gastam muita Matéria Orgânica + Minerais)
-                    return (0, 20, 6, 50f, "Criatura Bio-Mutante (Mutações Spore)");
+                    return (0, 20, 6, 50f, Pick7(
+                        "Bio-Mutant Creature (Spore Mutations)",
+                        "Criatura Bio-Mutante (Mutações Spore)",
+                        "Criatura Bio-Mutante (Mutações Spore)",
+                        "生化变异生物（孢子变异）",
+                        "Créature bio-mutante (Mutations Spore)",
+                        "Bio-Mutanten-Kreatur (Sporen-Mutationen)",
+                        "مخلوق متحول حيوياً (طفرات الأبواغ)"));
             }
         }
 
@@ -221,12 +387,19 @@ namespace PlanetDiscover.Core.Base
         {
             if (!CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "Conquiste este planeta (ou retorne à Base Principal) para produzir tropas e construir estruturas!";
+                reason = Pick7(
+                    "Conquer this planet (or return to the Main Base) to train troops and build structures!",
+                    "Conquiste este planeta (ou retorne à Base Principal) para produzir tropas e construir estruturas!",
+                    "Conquiste este planeta (ou regresse à Base Principal) para produzir tropas e construir estruturas!",
+                    "请先征服此行星（或返回主基地）以生产部队并建造设施！",
+                    "Conquérez cette planète (ou retournez à la Base principale) pour produire des troupes et construire des structures !",
+                    "Erobere diesen Planeten (oder kehre zur Hauptbasis zurück), um Truppen auszubilden und Gebäude zu errichten!",
+                    "استولِ على هذا الكوكب (أو عد إلى القاعدة الرئيسية) لإنتاج القوات وبناء المنشآت!");
                 return false;
             }
             if (resources == null || inv == null)
             {
-                reason = "Recursos ou inventário indisponíveis.";
+                reason = ResourcesOrInventoryUnavailableMessage();
                 return false;
             }
             if (TroopQueue == null) TroopQueue = new List<TroopProductionOrder>();
@@ -234,7 +407,14 @@ namespace PlanetDiscover.Core.Base
             var (metals, organic, minerals, seconds, label) = GetTroopCost(kind);
             if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)
             {
-                reason = $"Recursos insuficientes para {label}: requer {metals} Metais, {organic} Mat. Orgânica, {minerals} Minerais.";
+                reason = Pick7(
+                    $"Insufficient resources for {label}: requires {metals} Metals, {organic} Organic, {minerals} Minerals.",
+                    $"Recursos insuficientes para {label}: requer {metals} Metais, {organic} Mat. Orgânica, {minerals} Minerais.",
+                    $"Recursos insuficientes para {label}: requer {metals} Metais, {organic} Mat. Orgânica, {minerals} Minerais.",
+                    $"{label} 资源不足：需要 {metals} 金属、{organic} 有机物、{minerals} 矿物。",
+                    $"Ressources insuffisantes pour {label} : requis {metals} Métaux, {organic} Mat. organique, {minerals} Minéraux.",
+                    $"Unzureichende Ressourcen für {label}: benötigt {metals} Metalle, {organic} Organisch, {minerals} Mineralien.",
+                    $"موارد غير كافية لـ {label}: يتطلب {metals} فلزات، {organic} مواد عضوية، {minerals} معادن.");
                 return false;
             }
 
@@ -253,19 +433,30 @@ namespace PlanetDiscover.Core.Base
             int num = NextTroopSequence++;
 
             string originPlanet = NormalizePlanetId(currentPlanetId);
+            string mutLabel = mut != SporeMutationTrait.None ? FormatSporeMutation(mut) : string.Empty;
             var order = new TroopProductionOrder
             {
                 OrderId = $"troop_ord_{Guid.NewGuid().ToString("N").Substring(0, 6)}",
                 Kind = kind,
-                UnitName = kind == TroopOriginKind.BiologicalClone ? $"Recruta #{num}" :
-                           kind == TroopOriginKind.MechUnit ? $"Mecha Titan-{num}" : $"Bio-Mutante #{num} [{mut}]",
+                UnitName = kind == TroopOriginKind.BiologicalClone
+                    ? Pick7($"Recruit #{num}", $"Recruta #{num}", $"Recruta #{num}", $"新兵 #{num}", $"Recrue #{num}", $"Rekrut #{num}", $"مجند #{num}")
+                    : kind == TroopOriginKind.MechUnit
+                        ? Pick7($"Titan Mech-{num}", $"Mecha Titan-{num}", $"Mecha Titan-{num}", $"泰坦机甲-{num}", $"Mécha Titan-{num}", $"Titan-Mech-{num}", $"آلي تيتان-{num}")
+                        : Pick7($"Bio-Mutant #{num} [{mutLabel}]", $"Bio-Mutante #{num} [{mutLabel}]", $"Bio-Mutante #{num} [{mutLabel}]", $"生化变异体 #{num} [{mutLabel}]", $"Bio-mutant #{num} [{mutLabel}]", $"Bio-Mutant #{num} [{mutLabel}]", $"متحول حيوي #{num} [{mutLabel}]"),
                 TotalSeconds = seconds * speedFactor,
                 RemainingSeconds = seconds * speedFactor,
                 Mutation = mut,
                 OriginPlanetId = originPlanet
             };
             TroopQueue.Add(order);
-            reason = $"Quartel: {order.UnitName} entrou na fila de produção ({order.RemainingSeconds:0}s em tempo real)!";
+            reason = Pick7(
+                $"Barracks: {order.UnitName} entered the production queue ({order.RemainingSeconds:0}s real time)!",
+                $"Quartel: {order.UnitName} entrou na fila de produção ({order.RemainingSeconds:0}s em tempo real)!",
+                $"Quartel: {order.UnitName} entrou na fila de produção ({order.RemainingSeconds:0}s em tempo real)!",
+                $"兵营：{order.UnitName} 已加入生产队列（实时 {order.RemainingSeconds:0}秒）！",
+                $"Caserne : {order.UnitName} ajouté à la file de production ({order.RemainingSeconds:0}s en temps réel) !",
+                $"Kaserne: {order.UnitName} wurde in die Produktionswarteschlange eingereiht ({order.RemainingSeconds:0}s Echtzeit)!",
+                $"الثكنة: دخل {order.UnitName} قائمة الإنتاج ({order.RemainingSeconds:0}ث بالوقت الفعلي)!");
             return true;
         }
 
@@ -307,7 +498,14 @@ namespace PlanetDiscover.Core.Base
 
                 if (playerSquad.Count >= effectiveCap)
                 {
-                    logs.Add($"QUARTEL: {current.UnitName} concluído, aguardando vaga no esquadrão ({playerSquad.Count}/{effectiveCap}).");
+                    logs.Add(Pick7(
+                        $"BARRACKS: {current.UnitName} completed, waiting for a squad slot ({playerSquad.Count}/{effectiveCap}).",
+                        $"QUARTEL: {current.UnitName} concluído, aguardando vaga no esquadrão ({playerSquad.Count}/{effectiveCap}).",
+                        $"QUARTEL: {current.UnitName} concluído, a aguardar vaga no esquadrão ({playerSquad.Count}/{effectiveCap}).",
+                        $"兵营：{current.UnitName} 已完成，等待小队空位（{playerSquad.Count}/{effectiveCap}）。",
+                        $"CASERNE : {current.UnitName} terminé, en attente d'une place dans l'escouade ({playerSquad.Count}/{effectiveCap}).",
+                        $"KASERNE: {current.UnitName} abgeschlossen, wartet auf freien Truppplatz ({playerSquad.Count}/{effectiveCap}).",
+                        $"الثكنة: اكتمل {current.UnitName} وبانتظار مكان في الفرقة ({playerSquad.Count}/{effectiveCap})."));
                     break;
                 }
 
@@ -317,7 +515,14 @@ namespace PlanetDiscover.Core.Base
                 if (unit == null)
                 {
                     TroopQueue.Insert(0, current);
-                    logs.Add($"QUARTEL: {current.UnitName} aguardando vaga no esquadrão ({playerSquad.Count}/{effectiveCap}).");
+                    logs.Add(Pick7(
+                        $"BARRACKS: {current.UnitName} waiting for a squad slot ({playerSquad.Count}/{effectiveCap}).",
+                        $"QUARTEL: {current.UnitName} aguardando vaga no esquadrão ({playerSquad.Count}/{effectiveCap}).",
+                        $"QUARTEL: {current.UnitName} a aguardar vaga no esquadrão ({playerSquad.Count}/{effectiveCap}).",
+                        $"兵营：{current.UnitName} 等待小队空位（{playerSquad.Count}/{effectiveCap}）。",
+                        $"CASERNE : {current.UnitName} en attente d'une place dans l'escouade ({playerSquad.Count}/{effectiveCap}).",
+                        $"KASERNE: {current.UnitName} wartet auf freien Truppplatz ({playerSquad.Count}/{effectiveCap}).",
+                        $"الثكنة: {current.UnitName} بانتظار مكان في الفرقة ({playerSquad.Count}/{effectiveCap})."));
                     break;
                 }
 
@@ -329,9 +534,17 @@ namespace PlanetDiscover.Core.Base
 
                 spawned.Add(unit);
                 string destLabel = string.Equals(originPlanet, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)
-                    ? "Base Principal"
+                    ? MainBaseLabel()
                     : originPlanet;
-                logs.Add($"QUARTEL: {unit.DisplayNameWithStars} ({unit.OriginKind}) concluído e pronto em {destLabel}!");
+                string originLabel = FormatTroopOrigin(unit.OriginKind);
+                logs.Add(Pick7(
+                    $"BARRACKS: {unit.DisplayNameWithStars} ({originLabel}) completed and ready at {destLabel}!",
+                    $"QUARTEL: {unit.DisplayNameWithStars} ({originLabel}) concluído e pronto em {destLabel}!",
+                    $"QUARTEL: {unit.DisplayNameWithStars} ({originLabel}) concluído e pronto em {destLabel}!",
+                    $"兵营：{unit.DisplayNameWithStars}（{originLabel}）已于 {destLabel} 就绪！",
+                    $"CASERNE : {unit.DisplayNameWithStars} ({originLabel}) terminé et prêt à {destLabel} !",
+                    $"KASERNE: {unit.DisplayNameWithStars} ({originLabel}) fertiggestellt und bereit in {destLabel}!",
+                    $"الثكنة: اكتمل {unit.DisplayNameWithStars} ({originLabel}) وجاهز في {destLabel}!"));
             }
 
             return spawned;
@@ -406,11 +619,25 @@ namespace PlanetDiscover.Core.Base
         public string ConsumeDailyTroopFood(IList<CombatUnitState> squad, InventorySystem inv, ResourceMineSystem resources)
         {
             if (squad == null || squad.Count == 0)
-                return "Suprimentos das Tropas: nenhuma tropa ativa para alimentar (0 consumidos).";
+                return Pick7(
+                    "Troop Supplies: no active troops to feed (0 consumed).",
+                    "Suprimentos das Tropas: nenhuma tropa ativa para alimentar (0 consumidos).",
+                    "Suprimentos das Tropas: nenhuma tropa ativa para alimentar (0 consumidos).",
+                    "部队补给：当前无在编部队需要进食（消耗 0）。",
+                    "Ravitaillement des troupes : aucune troupe active à nourrir (0 consommé).",
+                    "Truppenversorgung: keine aktiven Truppen zu versorgen (0 verbraucht).",
+                    "إمدادات القوات: لا توجد قوات نشطة لإطعامها (0 مستهلك).");
 
             int needed = ComputeDailyFoodConsumption(squad);
             if (needed <= 0)
-                return "Suprimentos das Tropas: nenhuma tropa viva para alimentar (0 consumidos).";
+                return Pick7(
+                    "Troop Supplies: no living troops to feed (0 consumed).",
+                    "Suprimentos das Tropas: nenhuma tropa viva para alimentar (0 consumidos).",
+                    "Suprimentos das Tropas: nenhuma tropa viva para alimentar (0 consumidos).",
+                    "部队补给：当前无存活部队需要进食（消耗 0）。",
+                    "Ravitaillement des troupes : aucune troupe vivante à nourrir (0 consommé).",
+                    "Truppenversorgung: keine lebenden Truppen zu versorgen (0 verbraucht).",
+                    "إمدادات القوات: لا توجد قوات حية لإطعامها (0 مستهلك).");
 
             int remaining = needed;
 
@@ -457,10 +684,24 @@ namespace PlanetDiscover.Core.Base
                         penalized++;
                     }
                 }
-                return $"ALERTA DE SUPRIMENTOS: Faltou comida para {remaining} tropa(s) (Consumo diário: {needed})! {penalized} tropa(s) sem ração perderam 20% de vigor.";
+                return Pick7(
+                    $"SUPPLY ALERT: Short on food for {remaining} troop(s) (Daily consumption: {needed})! {penalized} unfed troop(s) lost 20% vigor.",
+                    $"ALERTA DE SUPRIMENTOS: Faltou comida para {remaining} tropa(s) (Consumo diário: {needed})! {penalized} tropa(s) sem ração perderam 20% de vigor.",
+                    $"ALERTA DE SUPRIMENTOS: Faltou comida para {remaining} tropa(s) (Consumo diário: {needed})! {penalized} tropa(s) sem ração perderam 20% de vigor.",
+                    $"补给警报：{remaining} 支部队食物不足（每日消耗：{needed}）！{penalized} 支未进食部队损失了 20% 体力。",
+                    $"ALERTE DE RAVITAILLEMENT : nourriture insuffisante pour {remaining} troupe(s) (Consommation quotidienne : {needed}) ! {penalized} troupe(s) sans ration ont perdu 20 % de vigueur.",
+                    $"VERSORGUNGSALARM: Zu wenig Nahrung für {remaining} Truppe(n) (Täglicher Verbrauch: {needed})! {penalized} unversorgte Truppe(n) verloren 20 % Ausdauer.",
+                    $"تنبيه إمدادات: نقص الغذاء لـ {remaining} من القوات (الاستهلاك اليومي: {needed})! فقدت {penalized} قوة غير مطعمة 20% من حيويتها.");
             }
 
-            return $"Suprimentos das Tropas: {needed} unidades de alimento consumidas pelo exército.";
+            return Pick7(
+                $"Troop Supplies: {needed} food units consumed by the army.",
+                $"Suprimentos das Tropas: {needed} unidades de alimento consumidas pelo exército.",
+                $"Suprimentos das Tropas: {needed} unidades de alimento consumidas pelo exército.",
+                $"部队补给：军队消耗了 {needed} 单位食物。",
+                $"Ravitaillement des troupes : {needed} unités de nourriture consommées par l'armée.",
+                $"Truppenversorgung: {needed} Nahrungseinheiten von der Armee verbraucht.",
+                $"إمدادات القوات: استهلك الجيش {needed} وحدة غذاء.");
         }
 
         // --- DOCA ESPACIAL: 3 TIPOS DE NAVES (Nave Mãe, Transporte de Guerreiros, Nave de Recursos) [HARDCORE + TEMPO SUPERIOR ÀS TROPAS] ---
@@ -469,12 +710,33 @@ namespace PlanetDiscover.Core.Base
             switch (shipClass)
             {
                 case StarshipClass.Mothership:
-                    return (35, 0, 25, 900, 180f, "Nave Mãe (Estabelece Posto de Extração em Planeta)");
+                    return (35, 0, 25, 900, 180f, Pick7(
+                        "Mothership (Establishes Extraction Outpost on a Planet)",
+                        "Nave Mãe (Estabelece Posto de Extração em Planeta)",
+                        "Nave-Mãe (Estabelece Posto de Extração em Planeta)",
+                        "母舰（在行星建立开采前哨）",
+                        "Vaisseau-mère (Établit un avant-poste d'extraction sur une planète)",
+                        "Mutterschiff (Errichtet Förderaußenposten auf einem Planeten)",
+                        "السفينة الأم (تؤسس مركز استخراج على كوكب)"));
                 case StarshipClass.TroopTransport:
-                    return (20, 0, 12, 450, 120f, "Nave de Transporte de Guerreiros (Deploy de Tropas)");
+                    return (20, 0, 12, 450, 120f, Pick7(
+                        "Troop Transport (Deploys Warriors)",
+                        "Nave de Transporte de Guerreiros (Deploy de Tropas)",
+                        "Nave de Transporte de Guerreiros (Mobilização de Tropas)",
+                        "运兵舰（部署作战部队）",
+                        "Transport de troupes (Déploiement de guerriers)",
+                        "Truppentransporter (Entsendet Krieger)",
+                        "ناقلة الجنود (نشر القوات)"));
                 case StarshipClass.ResourceFreighter:
                 default:
-                    return (15, 0, 10, 350, 90f, "Nave de Recursos (Coleta e Traz Recursos para a Base Principal)");
+                    return (15, 0, 10, 350, 90f, Pick7(
+                        "Resource Freighter (Collects and Hauls Resources to Main Base)",
+                        "Nave de Recursos (Coleta e Traz Recursos para a Base Principal)",
+                        "Nave de Recursos (Recolhe e Traz Recursos para a Base Principal)",
+                        "资源货舰（收集并将资源运回主基地）",
+                        "Cargo de ressources (Collecte et ramène les ressources à la Base principale)",
+                        "Ressourcenfrachter (Sammelt und liefert Ressourcen zur Hauptbasis)",
+                        "سفينة شحن الموارد (تجمع وتنقل الموارد إلى القاعدة الرئيسية)"));
             }
         }
 
@@ -498,12 +760,19 @@ namespace PlanetDiscover.Core.Base
         {
             if (!CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "Naves só podem ser construídas na Doca Espacial da Base Principal ou de uma colônia conquistada!";
+                reason = Pick7(
+                    "Ships can only be built at the Space Dock of the Main Base or a conquered colony!",
+                    "Naves só podem ser construídas na Doca Espacial da Base Principal ou de uma colônia conquistada!",
+                    "Naves só podem ser construídas na Doca Espacial da Base Principal ou de uma colónia conquistada!",
+                    "星舰只能在主基地或已征服殖民地的星舰船坞建造！",
+                    "Les vaisseaux ne peuvent être construits qu'au Quai spatial de la Base principale ou d'une colonie conquise !",
+                    "Schiffe können nur im Raumdock der Hauptbasis oder einer eroberten Kolonie gebaut werden!",
+                    "لا يمكن بناء السفن إلا في رصيف الفضاء بالقاعدة الرئيسية أو مستعمرة محتلة!");
                 return false;
             }
             if (resources == null || inv == null)
             {
-                reason = "Recursos ou inventário indisponíveis.";
+                reason = ResourcesOrInventoryUnavailableMessage();
                 return false;
             }
             if (ShipQueue == null) ShipQueue = new List<ShipProductionOrder>();
@@ -512,12 +781,26 @@ namespace PlanetDiscover.Core.Base
             var (metals, organic, minerals, gold, buildSeconds, label) = GetShipBuildCost(shipClass);
             if (inv.Gold < gold)
             {
-                reason = $"SOB insuficientes ({gold:N0} SOB necessários para {label}).";
+                reason = Pick7(
+                    $"Insufficient SOB ({gold:N0} SOB required for {label}).",
+                    $"SOB insuficientes ({gold:N0} SOB necessários para {label}).",
+                    $"SOB insuficientes ({gold:N0} SOB necessários para {label}).",
+                    $"主权币不足（{label} 需要 {gold:N0} 主权币）。",
+                    $"SOB insuffisants ({gold:N0} SOB requis pour {label}).",
+                    $"Unzureichende SOB ({gold:N0} SOB benötigt für {label}).",
+                    $"عملة SOB غير كافية (يلزم {gold:N0} عملة SOB لـ {label}).");
                 return false;
             }
             if (resources.Metals < metals || (organic > 0 && resources.OrganicMatter < organic) || resources.Minerals < minerals)
             {
-                reason = $"Faltam recursos na Doca Espacial: {metals} Metais, {minerals} Minerais.";
+                reason = Pick7(
+                    $"Missing resources at the Space Dock: {metals} Metals, {minerals} Minerals.",
+                    $"Faltam recursos na Doca Espacial: {metals} Metais, {minerals} Minerais.",
+                    $"Faltam recursos na Doca Espacial: {metals} Metais, {minerals} Minerais.",
+                    $"星舰船坞资源不足：需要 {metals} 金属、{minerals} 矿物。",
+                    $"Ressources manquantes au Quai spatial : {metals} Métaux, {minerals} Minéraux.",
+                    $"Fehlende Ressourcen im Raumdock: {metals} Metalle, {minerals} Mineralien.",
+                    $"نقص في موارد رصيف الفضاء: {metals} فلزات، {minerals} معادن.");
                 return false;
             }
 
@@ -538,14 +821,24 @@ namespace PlanetDiscover.Core.Base
             {
                 OrderId = $"ship_ord_{Guid.NewGuid().ToString("N").Substring(0, 6)}",
                 Class = shipClass,
-                ShipName = shipClass == StarshipClass.Mothership ? $"Nave Mãe Colônia-{idx}" :
-                           shipClass == StarshipClass.TroopTransport ? $"Transporte Tático-{idx}" : $"Cargueiro Estelar-{idx}",
+                ShipName = shipClass == StarshipClass.Mothership
+                    ? Pick7($"Colony Mothership-{idx}", $"Nave Mãe Colônia-{idx}", $"Nave-Mãe Colónia-{idx}", $"殖民母舰-{idx}", $"Vaisseau-mère Colonie-{idx}", $"Kolonie-Mutterschiff-{idx}", $"السفينة الأم المستعمرة-{idx}")
+                    : shipClass == StarshipClass.TroopTransport
+                        ? Pick7($"Tactical Transport-{idx}", $"Transporte Tático-{idx}", $"Transporte Tático-{idx}", $"战术运输舰-{idx}", $"Transport tactique-{idx}", $"Taktischer Transporter-{idx}", $"ناقلة تكتيكية-{idx}")
+                        : Pick7($"Star Freighter-{idx}", $"Cargueiro Estelar-{idx}", $"Cargueiro Estelar-{idx}", $"星际货舰-{idx}", $"Cargo stellaire-{idx}", $"Sternenfrachter-{idx}", $"سفينة شحن نجمية-{idx}"),
                 TotalSeconds = buildSeconds * speedFactor,
                 RemainingSeconds = buildSeconds * speedFactor,
                 OriginPlanetId = originPlanet
             };
             ShipQueue.Add(order);
-            reason = $"Doca Espacial: {order.ShipName} entrou em construção ({order.RemainingSeconds:0}s em tempo real)!";
+            reason = Pick7(
+                $"Space Dock: {order.ShipName} entered construction ({order.RemainingSeconds:0}s real time)!",
+                $"Doca Espacial: {order.ShipName} entrou em construção ({order.RemainingSeconds:0}s em tempo real)!",
+                $"Doca Espacial: {order.ShipName} entrou em construção ({order.RemainingSeconds:0}s em tempo real)!",
+                $"星舰船坞：{order.ShipName} 已开始建造（实时 {order.RemainingSeconds:0}秒）！",
+                $"Quai spatial : {order.ShipName} est en construction ({order.RemainingSeconds:0}s en temps réel) !",
+                $"Raumdock: {order.ShipName} wird gebaut ({order.RemainingSeconds:0}s Echtzeit)!",
+                $"رصيف الفضاء: بدأ بناء {order.ShipName} ({order.RemainingSeconds:0}ث بالوقت الفعلي)!");
             return true;
         }
 
@@ -594,9 +887,16 @@ namespace PlanetDiscover.Core.Base
                 AdjustProtectingShips(originPlanet, +1);
                 built.Add(ship);
                 string destLabel = string.Equals(originPlanet, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)
-                    ? "Base Principal"
+                    ? MainBaseLabel()
                     : originPlanet;
-                logs.Add($"DOCA ESPACIAL: {ship.Name} finalizada e pronta para decolagem em {destLabel}!");
+                logs.Add(Pick7(
+                    $"SPACE DOCK: {ship.Name} completed and ready for launch at {destLabel}!",
+                    $"DOCA ESPACIAL: {ship.Name} finalizada e pronta para decolagem em {destLabel}!",
+                    $"DOCA ESPACIAL: {ship.Name} finalizada e pronta para descolagem em {destLabel}!",
+                    $"星舰船坞：{ship.Name} 已建造完成，可于 {destLabel} 起飞！",
+                    $"QUAI SPATIAL : {ship.Name} terminé et prêt au décollage à {destLabel} !",
+                    $"RAUMDOCK: {ship.Name} fertiggestellt und startbereit in {destLabel}!",
+                    $"رصيف الفضاء: اكتملت {ship.Name} وجاهزة للإقلاع في {destLabel}!"));
             }
 
             return built;
@@ -609,12 +909,12 @@ namespace PlanetDiscover.Core.Base
         {
             if (string.IsNullOrWhiteSpace(targetPlanetId))
             {
-                reason = "Planeta de destino inválido.";
+                reason = InvalidTargetPlanetMessage();
                 return false;
             }
             if (galaxy == null || galaxy.Ship == null)
             {
-                reason = "Dados galácticos indisponíveis.";
+                reason = GalacticDataUnavailableMessage();
                 return false;
             }
 
@@ -622,20 +922,34 @@ namespace PlanetDiscover.Core.Base
             var to = galaxy.GetPlanetOrSecret(cleanTargetId);
             if (to == null)
             {
-                reason = "Planeta de destino inválido.";
+                reason = InvalidTargetPlanetMessage();
                 return false;
             }
 
             var garrison = GetOrCreateGarrison(cleanTargetId);
             if (garrison.OutpostEstablished)
             {
-                reason = "Este planeta já possui um Posto de Extração estabelecido por uma Nave Mãe.";
+                reason = Pick7(
+                    "This planet already has an Extraction Outpost established by a Mothership.",
+                    "Este planeta já possui um Posto de Extração estabelecido por uma Nave Mãe.",
+                    "Este planeta já possui um Posto de Extração estabelecido por uma Nave-Mãe.",
+                    "该行星已由母舰建立了开采前哨。",
+                    "Cette planète possède déjà un avant-poste d'extraction établi par un vaisseau-mère.",
+                    "Dieser Planet hat bereits einen von einem Mutterschiff errichteten Förderaußenposten.",
+                    "يمتلك هذا الكوكب بالفعل مركز استخراج أسسته السفينة الأم.");
                 return false;
             }
 
             if (Fleet == null || !Fleet.Exists(s => s != null && s.Class == StarshipClass.Mothership))
             {
-                reason = "Construa uma Nave Mãe na Doca Espacial da Base Principal primeiro!";
+                reason = Pick7(
+                    "Build a Mothership at the Main Base Space Dock first!",
+                    "Construa uma Nave Mãe na Doca Espacial da Base Principal primeiro!",
+                    "Construa uma Nave-Mãe na Doca Espacial da Base Principal primeiro!",
+                    "请先在主基地星舰船坞建造一艘母舰！",
+                    "Construisez d'abord un vaisseau-mère au Quai spatial de la Base principale !",
+                    "Baue zuerst ein Mutterschiff im Raumdock der Hauptbasis!",
+                    "ابنِ سفينة أم في رصيف الفضاء بالقاعدة الرئيسية أولاً!");
                 return false;
             }
 
@@ -644,7 +958,14 @@ namespace PlanetDiscover.Core.Base
                 ?? Fleet.Find(s => s != null && s.Class == StarshipClass.Mothership && s.TravelSecondsRemaining <= 0f);
             if (mothership == null)
             {
-                reason = "Nenhuma Nave Mãe disponível no momento (todas estão em viagem).";
+                reason = Pick7(
+                    "No Mothership available right now (all are in transit).",
+                    "Nenhuma Nave Mãe disponível no momento (todas estão em viagem).",
+                    "Nenhuma Nave-Mãe disponível de momento (todas estão em viagem).",
+                    "当前无可用母舰（均在航行中）。",
+                    "Aucun vaisseau-mère disponible actuellement (tous sont en transit).",
+                    "Derzeit ist kein Mutterschiff verfügbar (alle sind unterwegs).",
+                    "لا توجد سفينة أم متاحة حالياً (جميعها في رحلة).");
                 return false;
             }
 
@@ -654,7 +975,14 @@ namespace PlanetDiscover.Core.Base
             int fuelCost = galaxy.ComputeFuelCost(from, to, effectiveWarpDockLevel);
             if (galaxy.Ship.Fuel < fuelCost)
             {
-                reason = $"Combustível insuficiente para a Nave Mãe ({fuelCost} necessários).";
+                reason = Pick7(
+                    $"Insufficient fuel for the Mothership ({fuelCost} required).",
+                    $"Combustível insuficiente para a Nave Mãe ({fuelCost} necessários).",
+                    $"Combustível insuficiente para a Nave-Mãe ({fuelCost} necessários).",
+                    $"母舰燃料不足（需要 {fuelCost}）。",
+                    $"Carburant insuffisant pour le vaisseau-mère ({fuelCost} requis).",
+                    $"Unzureichender Treibstoff für das Mutterschiff ({fuelCost} benötigt).",
+                    $"وقود غير كافٍ للسفينة الأم (يلزم {fuelCost}).");
                 return false;
             }
 
@@ -666,7 +994,14 @@ namespace PlanetDiscover.Core.Base
             }
             mothership.CurrentPlanetId = cleanTargetId;
             garrison.OutpostEstablished = true;
-            reason = $"Nave Mãe estabeleceu Posto de Extração em {to.Name} (-{fuelCost} combustível)!";
+            reason = Pick7(
+                $"Mothership established an Extraction Outpost on {to.Name} (-{fuelCost} fuel)!",
+                $"Nave Mãe estabeleceu Posto de Extração em {to.Name} (-{fuelCost} combustível)!",
+                $"Nave-Mãe estabeleceu Posto de Extração em {to.Name} (-{fuelCost} combustível)!",
+                $"母舰已在 {to.Name} 建立开采前哨（-{fuelCost} 燃料）！",
+                $"Le vaisseau-mère a établi un avant-poste d'extraction sur {to.Name} (-{fuelCost} carburant) !",
+                $"Mutterschiff hat einen Förderaußenposten auf {to.Name} errichtet (-{fuelCost} Treibstoff)!",
+                $"أسست السفينة الأم مركز استخراج على {to.Name} (-{fuelCost} وقود)!");
             return true;
         }
 
@@ -682,27 +1017,48 @@ namespace PlanetDiscover.Core.Base
         {
             if (unit == null || !unit.IsAlive || unit.IsPermanentlyDead)
             {
-                reason = "Guerreiro indisponível.";
+                reason = Pick7(
+                    "Warrior unavailable.",
+                    "Guerreiro indisponível.",
+                    "Guerreiro indisponível.",
+                    "战士不可用。",
+                    "Guerrier indisponible.",
+                    "Krieger nicht verfügbar.",
+                    "المحارب غير متاح.");
                 return false;
             }
             if (unit.IsCurrentlyStudying)
             {
-                reason = $"{unit.DisplayNameWithStars} está estudando na Academia ({unit.StudyHoursRemaining:0.#}h restantes) e não pode ser destacado agora.";
+                reason = Pick7(
+                    $"{unit.DisplayNameWithStars} is studying at the Academy ({unit.StudyHoursRemaining:0.#}h remaining) and cannot be deployed now.",
+                    $"{unit.DisplayNameWithStars} está estudando na Academia ({unit.StudyHoursRemaining:0.#}h restantes) e não pode ser destacado agora.",
+                    $"{unit.DisplayNameWithStars} está a estudar na Academia ({unit.StudyHoursRemaining:0.#}h restantes) e não pode ser destacado agora.",
+                    $"{unit.DisplayNameWithStars} 正在学院学习（剩余 {unit.StudyHoursRemaining:0.#}小时），目前无法部署。",
+                    $"{unit.DisplayNameWithStars} étudie à l'Académie ({unit.StudyHoursRemaining:0.#}h restantes) et ne peut pas être déployé maintenant.",
+                    $"{unit.DisplayNameWithStars} studiert an der Akademie ({unit.StudyHoursRemaining:0.#} Std. verbleibend) und kann derzeit nicht entsandt werden.",
+                    $"{unit.DisplayNameWithStars} يدرس في الأكاديمية (تبقى {unit.StudyHoursRemaining:0.#} ساعة) ولا يمكن نشره الآن.");
                 return false;
             }
             if (unit.IsDowned)
             {
-                reason = $"{unit.DisplayNameWithStars} está incapacitado e não pode ser destacado agora.";
+                reason = Pick7(
+                    $"{unit.DisplayNameWithStars} is incapacitated and cannot be deployed now.",
+                    $"{unit.DisplayNameWithStars} está incapacitado e não pode ser destacado agora.",
+                    $"{unit.DisplayNameWithStars} está incapacitado e não pode ser destacado agora.",
+                    $"{unit.DisplayNameWithStars} 已失去行动能力，目前无法部署。",
+                    $"{unit.DisplayNameWithStars} est hors de combat et ne peut pas être déployé maintenant.",
+                    $"{unit.DisplayNameWithStars} ist kampfunfähig und kann derzeit nicht entsandt werden.",
+                    $"{unit.DisplayNameWithStars} عاجز عن القتال ولا يمكن نشره الآن.");
                 return false;
             }
             if (string.IsNullOrWhiteSpace(targetPlanetId))
             {
-                reason = "Planeta de destino inválido.";
+                reason = InvalidTargetPlanetMessage();
                 return false;
             }
             if (galaxy == null || galaxy.Ship == null)
             {
-                reason = "Dados galácticos indisponíveis.";
+                reason = GalacticDataUnavailableMessage();
                 return false;
             }
 
@@ -710,19 +1066,33 @@ namespace PlanetDiscover.Core.Base
             var to = galaxy.GetPlanetOrSecret(cleanTargetId);
             if (to == null)
             {
-                reason = "Planeta de destino inválido.";
+                reason = InvalidTargetPlanetMessage();
                 return false;
             }
 
             if (Fleet == null || !Fleet.Exists(s => s != null && s.Class == StarshipClass.TroopTransport))
             {
-                reason = "Requer uma Nave de Transporte de Guerreiros na frota!";
+                reason = Pick7(
+                    "Requires a Troop Transport in the fleet!",
+                    "Requer uma Nave de Transporte de Guerreiros na frota!",
+                    "Requer uma Nave de Transporte de Guerreiros na frota!",
+                    "舰队中需要一艘运兵舰！",
+                    "Requiert un Transport de troupes dans la flotte !",
+                    "Benötigt einen Truppentransporter in der Flotte!",
+                    "يتطلب وجود ناقلة جنود في الأسطول!");
                 return false;
             }
 
             if (string.Equals(unit.AssignedPlanetId, cleanTargetId, StringComparison.OrdinalIgnoreCase))
             {
-                reason = $"{unit.DisplayNameWithStars} já está destacado neste planeta.";
+                reason = Pick7(
+                    $"{unit.DisplayNameWithStars} is already deployed on this planet.",
+                    $"{unit.DisplayNameWithStars} já está destacado neste planeta.",
+                    $"{unit.DisplayNameWithStars} já está destacado neste planeta.",
+                    $"{unit.DisplayNameWithStars} 已部署在此行星。",
+                    $"{unit.DisplayNameWithStars} est déjà déployé sur cette planète.",
+                    $"{unit.DisplayNameWithStars} ist bereits auf diesem Planeten stationiert.",
+                    $"{unit.DisplayNameWithStars} منشور بالفعل على هذا الكوكب.");
                 return false;
             }
 
@@ -734,7 +1104,14 @@ namespace PlanetDiscover.Core.Base
                 ?? Fleet.Find(s => s != null && s.Class == StarshipClass.TroopTransport && s.TravelSecondsRemaining <= 0f);
             if (transport == null)
             {
-                reason = "Todas as Naves de Transporte de Guerreiros estão em viagem no momento.";
+                reason = Pick7(
+                    "All Troop Transports are currently in transit.",
+                    "Todas as Naves de Transporte de Guerreiros estão em viagem no momento.",
+                    "Todas as Naves de Transporte de Guerreiros estão em viagem de momento.",
+                    "所有运兵舰当前均在航行中。",
+                    "Tous les Transports de troupes sont actuellement en transit.",
+                    "Alle Truppentransporter sind derzeit unterwegs.",
+                    "جميع ناقلات الجنود في رحلة حالياً.");
                 return false;
             }
 
@@ -743,7 +1120,14 @@ namespace PlanetDiscover.Core.Base
             int fuelCost = Math.Max(1, galaxy.ComputeFuelCost(from, to, effectiveWarpDockLevel) / 2);
             if (galaxy.Ship.Fuel < fuelCost)
             {
-                reason = $"Combustível insuficiente para o Transporte de Guerreiros ({fuelCost} necessários).";
+                reason = Pick7(
+                    $"Insufficient fuel for the Troop Transport ({fuelCost} required).",
+                    $"Combustível insuficiente para o Transporte de Guerreiros ({fuelCost} necessários).",
+                    $"Combustível insuficiente para o Transporte de Guerreiros ({fuelCost} necessários).",
+                    $"运兵舰燃料不足（需要 {fuelCost}）。",
+                    $"Carburant insuffisant pour le Transport de troupes ({fuelCost} requis).",
+                    $"Unzureichender Treibstoff für den Truppentransporter ({fuelCost} benötigt).",
+                    $"وقود غير كافٍ لناقلة الجنود (يلزم {fuelCost}).");
                 return false;
             }
 
@@ -763,7 +1147,14 @@ namespace PlanetDiscover.Core.Base
                 AdjustProtectingShips(cleanTargetId, +1);
             }
             transport.CurrentPlanetId = cleanTargetId;
-            reason = $"{transport.Name} fez o deploy de {unit.DisplayNameWithStars} em {to.Name} (-{fuelCost} combustível)!";
+            reason = Pick7(
+                $"{transport.Name} deployed {unit.DisplayNameWithStars} to {to.Name} (-{fuelCost} fuel)!",
+                $"{transport.Name} fez o deploy de {unit.DisplayNameWithStars} em {to.Name} (-{fuelCost} combustível)!",
+                $"{transport.Name} destacou {unit.DisplayNameWithStars} em {to.Name} (-{fuelCost} combustível)!",
+                $"{transport.Name} 已将 {unit.DisplayNameWithStars} 部署至 {to.Name}（-{fuelCost} 燃料）！",
+                $"{transport.Name} a déployé {unit.DisplayNameWithStars} sur {to.Name} (-{fuelCost} carburant) !",
+                $"{transport.Name} hat {unit.DisplayNameWithStars} auf {to.Name} abgesetzt (-{fuelCost} Treibstoff)!",
+                $"قامت {transport.Name} بنشر {unit.DisplayNameWithStars} في {to.Name} (-{fuelCost} وقود)!");
             return true;
         }
 
@@ -781,31 +1172,52 @@ namespace PlanetDiscover.Core.Base
         {
             if (string.IsNullOrWhiteSpace(targetPlanetId))
             {
-                reason = "Planeta de destino inválido.";
+                reason = InvalidTargetPlanetMessage();
                 return false;
             }
 
             string cleanTargetId = targetPlanetId.Trim();
             if (string.Equals(cleanTargetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase))
             {
-                reason = "Os recursos de Terra Nova já estão na Base Principal.";
+                reason = Pick7(
+                    "Terra Nova's resources are already at the Main Base.",
+                    "Os recursos de Terra Nova já estão na Base Principal.",
+                    "Os recursos de Terra Nova já estão na Base Principal.",
+                    "新地球的资源已位于主基地。",
+                    "Les ressources de Terra Nova sont déjà à la Base principale.",
+                    "Die Ressourcen von Terra Nova befinden sich bereits in der Hauptbasis.",
+                    "موارد تيرا نوفا موجودة بالفعل في القاعدة الرئيسية.");
                 return false;
             }
             if (galaxy == null || galaxy.Ship == null)
             {
-                reason = "Dados galácticos indisponíveis.";
+                reason = GalacticDataUnavailableMessage();
                 return false;
             }
             if (resourceMine == null)
             {
-                reason = "Sistema de mineração indisponível.";
+                reason = Pick7(
+                    "Mining system unavailable.",
+                    "Sistema de mineração indisponível.",
+                    "Sistema de mineração indisponível.",
+                    "采矿系统不可用。",
+                    "Système minier indisponible.",
+                    "Bergbausystem nicht verfügbar.",
+                    "نظام التعدين غير متاح.");
                 return false;
             }
 
             var planet = galaxy.GetPlanetOrSecret(cleanTargetId);
             if (planet == null)
             {
-                reason = "Planeta inválido para coleta.";
+                reason = Pick7(
+                    "Invalid planet for collection.",
+                    "Planeta inválido para coleta.",
+                    "Planeta inválido para recolha.",
+                    "无法在此行星进行收集。",
+                    "Planète invalide pour la collecte.",
+                    "Ungültiger Planet zum Sammeln.",
+                    "كوكب غير صالح للجمع.");
                 return false;
             }
 
@@ -821,13 +1233,27 @@ namespace PlanetDiscover.Core.Base
                 (workers != null && workers.Count > 0));
             if (!garrison.OutpostEstablished && !hasValidMine)
             {
-                reason = $"Estabeleça um Posto de Extração (Nave Mãe) ou uma Mina ativa em {planet.Name} antes de enviar a Nave de Recursos!";
+                reason = Pick7(
+                    $"Establish an Extraction Outpost (Mothership) or an active Mine on {planet.Name} before sending the Resource Freighter!",
+                    $"Estabeleça um Posto de Extração (Nave Mãe) ou uma Mina ativa em {planet.Name} antes de enviar a Nave de Recursos!",
+                    $"Estabeleça um Posto de Extração (Nave-Mãe) ou uma Mina ativa em {planet.Name} antes de enviar a Nave de Recursos!",
+                    $"派遣资源货舰前，请先在 {planet.Name} 建立开采前哨（母舰）或启用矿场！",
+                    $"Établissez un avant-poste d'extraction (vaisseau-mère) ou une mine active sur {planet.Name} avant d'envoyer le Cargo de ressources !",
+                    $"Errichte einen Förderaußenposten (Mutterschiff) oder eine aktive Mine auf {planet.Name}, bevor du den Ressourcenfrachter entsendest!",
+                    $"أسس مركز استخراج (السفينة الأم) أو منجماً نشطاً على {planet.Name} قبل إرسال سفينة شحن الموارد!");
                 return false;
             }
 
             if (Fleet == null || !Fleet.Exists(s => s != null && s.Class == StarshipClass.ResourceFreighter))
             {
-                reason = "Requer uma Nave de Recursos na frota!";
+                reason = Pick7(
+                    "Requires a Resource Freighter in the fleet!",
+                    "Requer uma Nave de Recursos na frota!",
+                    "Requer uma Nave de Recursos na frota!",
+                    "舰队中需要一艘资源货舰！",
+                    "Requiert un Cargo de ressources dans la flotte !",
+                    "Benötigt einen Ressourcenfrachter in der Flotte!",
+                    "يتطلب وجود سفينة شحن موارد في الأسطول!");
                 return false;
             }
 
@@ -840,7 +1266,14 @@ namespace PlanetDiscover.Core.Base
                 && s.CargoMetals <= 0 && s.CargoOrganic <= 0 && s.CargoMinerals <= 0);
             if (freighter == null)
             {
-                reason = "Todas as Naves de Recursos já estão em viagem de coleta! Aguarde o retorno.";
+                reason = Pick7(
+                    "All Resource Freighters are already on collection runs! Wait for them to return.",
+                    "Todas as Naves de Recursos já estão em viagem de coleta! Aguarde o retorno.",
+                    "Todas as Naves de Recursos já estão em viagem de recolha! Aguarde o regresso.",
+                    "所有资源货舰均在执行收集航行！请等待返航。",
+                    "Tous les Cargos de ressources sont déjà en mission de collecte ! Attendez leur retour.",
+                    "Alle Ressourcenfrachter sind bereits auf Sammelfahrt! Warte auf ihre Rückkehr.",
+                    "جميع سفن شحن الموارد في رحلة جمع بالفعل! انتظر عودتها.");
                 return false;
             }
 
@@ -850,7 +1283,14 @@ namespace PlanetDiscover.Core.Base
             int fuelCost = Math.Max(1, galaxy.ComputeFuelCost(from, planet, effectiveWarpDockLevel) / 2);
             if (galaxy.Ship.Fuel < fuelCost)
             {
-                reason = $"Combustível insuficiente para a Nave de Recursos ({fuelCost} necessários).";
+                reason = Pick7(
+                    $"Insufficient fuel for the Resource Freighter ({fuelCost} required).",
+                    $"Combustível insuficiente para a Nave de Recursos ({fuelCost} necessários).",
+                    $"Combustível insuficiente para a Nave de Recursos ({fuelCost} necessários).",
+                    $"资源货舰燃料不足（需要 {fuelCost}）。",
+                    $"Carburant insuffisant pour le Cargo de ressources ({fuelCost} requis).",
+                    $"Unzureichender Treibstoff für den Ressourcenfrachter ({fuelCost} benötigt).",
+                    $"وقود غير كافٍ لسفينة شحن الموارد (يلزم {fuelCost}).");
                 return false;
             }
 
@@ -894,8 +1334,22 @@ namespace PlanetDiscover.Core.Base
 
             int cargoTotal = cargoMetals + cargoOrganic + cargoMinerals;
             reason = cargoTotal > 0
-                ? $"{freighter.Name} partiu para {planet.Name} com +{cargoTotal} carga ({cargoMetals} Metais, {cargoOrganic} Mat. Orgânica, {cargoMinerals} Minerais) prevista para entrega em {travelSeconds:0}s (-{fuelCost} combustível)."
-                : $"{freighter.Name} partiu em viagem de coleta para {planet.Name} (retorno em {travelSeconds:0}s, sem carga acumulada no posto ainda, -{fuelCost} combustível).";
+                ? Pick7(
+                    $"{freighter.Name} departed for {planet.Name} with +{cargoTotal} cargo ({cargoMetals} Metals, {cargoOrganic} Organic, {cargoMinerals} Minerals), ETA {travelSeconds:0}s (-{fuelCost} fuel).",
+                    $"{freighter.Name} partiu para {planet.Name} com +{cargoTotal} carga ({cargoMetals} Metais, {cargoOrganic} Mat. Orgânica, {cargoMinerals} Minerais) prevista para entrega em {travelSeconds:0}s (-{fuelCost} combustível).",
+                    $"{freighter.Name} partiu para {planet.Name} com +{cargoTotal} carga ({cargoMetals} Metais, {cargoOrganic} Mat. Orgânica, {cargoMinerals} Minerais) prevista para entrega em {travelSeconds:0}s (-{fuelCost} combustível).",
+                    $"{freighter.Name} 已启航前往 {planet.Name}，装载 +{cargoTotal} 货物（{cargoMetals} 金属、{cargoOrganic} 有机物、{cargoMinerals} 矿物），预计 {travelSeconds:0}秒 后送达（-{fuelCost} 燃料）。",
+                    $"{freighter.Name} est parti vers {planet.Name} avec +{cargoTotal} cargaison ({cargoMetals} Métaux, {cargoOrganic} Mat. organique, {cargoMinerals} Minéraux), livraison prévue dans {travelSeconds:0}s (-{fuelCost} carburant).",
+                    $"{freighter.Name} ist nach {planet.Name} mit +{cargoTotal} Fracht ({cargoMetals} Metalle, {cargoOrganic} Organisch, {cargoMinerals} Mineralien) aufgebrochen, Ankunft in {travelSeconds:0}s (-{fuelCost} Treibstoff).",
+                    $"غادرت {freighter.Name} نحو {planet.Name} بحمولة +{cargoTotal} ({cargoMetals} فلزات، {cargoOrganic} مواد عضوية، {cargoMinerals} معادن)، الوصول المتوقع خلال {travelSeconds:0}ث (-{fuelCost} وقود).")
+                : Pick7(
+                    $"{freighter.Name} departed on a collection run to {planet.Name} (return in {travelSeconds:0}s, no cargo stored at the outpost yet, -{fuelCost} fuel).",
+                    $"{freighter.Name} partiu em viagem de coleta para {planet.Name} (retorno em {travelSeconds:0}s, sem carga acumulada no posto ainda, -{fuelCost} combustível).",
+                    $"{freighter.Name} partiu em viagem de recolha para {planet.Name} (regresso em {travelSeconds:0}s, sem carga acumulada no posto ainda, -{fuelCost} combustível).",
+                    $"{freighter.Name} 已出发前往 {planet.Name} 收集资源（{travelSeconds:0}秒 后返航，前哨暂无积存货物，-{fuelCost} 燃料）。",
+                    $"{freighter.Name} est parti collecter sur {planet.Name} (retour dans {travelSeconds:0}s, aucune cargaison stockée à l'avant-poste, -{fuelCost} carburant).",
+                    $"{freighter.Name} ist zu einer Sammelfahrt nach {planet.Name} aufgebrochen (Rückkehr in {travelSeconds:0}s, noch keine Fracht am Außenposten, -{fuelCost} Treibstoff).",
+                    $"غادرت {freighter.Name} في رحلة جمع إلى {planet.Name} (العودة خلال {travelSeconds:0}ث، لا توجد حمولة متراكمة في المركز بعد، -{fuelCost} وقود).");
             return true;
         }
 
@@ -955,11 +1409,25 @@ namespace PlanetDiscover.Core.Base
                     if (organic > 0) resourceMine.AddResource(PlanetResourceType.OrganicMatter, organic, inv);
                     if (minerals > 0) resourceMine.AddResource(PlanetResourceType.Minerals, minerals, inv);
                     totalDelivered += cargoTotal;
-                    logs.Add($"DOCA ESPACIAL: {ship.Name} retornou de {originTarget} e entregou +{metals} Metais, +{organic} Mat. Orgânica, +{minerals} Minerais na Base Principal!");
+                    logs.Add(Pick7(
+                        $"SPACE DOCK: {ship.Name} returned from {originTarget} and delivered +{metals} Metals, +{organic} Organic, +{minerals} Minerals to the Main Base!",
+                        $"DOCA ESPACIAL: {ship.Name} retornou de {originTarget} e entregou +{metals} Metais, +{organic} Mat. Orgânica, +{minerals} Minerais na Base Principal!",
+                        $"DOCA ESPACIAL: {ship.Name} regressou de {originTarget} e entregou +{metals} Metais, +{organic} Mat. Orgânica, +{minerals} Minerais na Base Principal!",
+                        $"星舰船坞：{ship.Name} 已从 {originTarget} 返航，向主基地运送 +{metals} 金属、+{organic} 有机物、+{minerals} 矿物！",
+                        $"QUAI SPATIAL : {ship.Name} est revenu de {originTarget} et a livré +{metals} Métaux, +{organic} Mat. organique, +{minerals} Minéraux à la Base principale !",
+                        $"RAUMDOCK: {ship.Name} ist von {originTarget} zurückgekehrt und hat +{metals} Metalle, +{organic} Organisch, +{minerals} Mineralien an die Hauptbasis geliefert!",
+                        $"رصيف الفضاء: عادت {ship.Name} من {originTarget} وسلّمت +{metals} فلزات، +{organic} مواد عضوية، +{minerals} معادن في القاعدة الرئيسية!"));
                 }
                 else
                 {
-                    logs.Add($"DOCA ESPACIAL: {ship.Name} retornou de {originTarget} à Base Principal sem carga acumulada para coletar.");
+                    logs.Add(Pick7(
+                        $"SPACE DOCK: {ship.Name} returned from {originTarget} to the Main Base with no stored cargo to collect.",
+                        $"DOCA ESPACIAL: {ship.Name} retornou de {originTarget} à Base Principal sem carga acumulada para coletar.",
+                        $"DOCA ESPACIAL: {ship.Name} regressou de {originTarget} à Base Principal sem carga acumulada para recolher.",
+                        $"星舰船坞：{ship.Name} 已从 {originTarget} 返回主基地，无积存货物可收集。",
+                        $"QUAI SPATIAL : {ship.Name} est revenu de {originTarget} à la Base principale sans cargaison stockée à collecter.",
+                        $"RAUMDOCK: {ship.Name} ist von {originTarget} ohne gesammelte Fracht zur Hauptbasis zurückgekehrt.",
+                        $"رصيف الفضاء: عادت {ship.Name} من {originTarget} إلى القاعدة الرئيسية دون حمولة متراكمة للجمع."));
                 }
             }
 
@@ -1133,8 +1601,22 @@ namespace PlanetDiscover.Core.Base
                 if (defendersPower >= requiredPower)
                 {
                     reports.Add(fortificationPower > 0
-                        ? $"Defesa de {planet.Name}: Tropas, naves e fortificações (+{fortificationPower}) repeliram os monstros locais com sucesso!"
-                        : $"Defesa de {planet.Name}: Tropas e naves repeliram os monstros locais com sucesso!");
+                        ? Pick7(
+                            $"Defense of {planet.Name}: Troops, ships, and fortifications (+{fortificationPower}) successfully repelled local monsters!",
+                            $"Defesa de {planet.Name}: Tropas, naves e fortificações (+{fortificationPower}) repeliram os monstros locais com sucesso!",
+                            $"Defesa de {planet.Name}: Tropas, naves e fortificações (+{fortificationPower}) repeliram os monstros locais com sucesso!",
+                            $"{planet.Name} 防御战：部队、星舰与防御工事（+{fortificationPower}）成功击退了当地怪物！",
+                            $"Défense de {planet.Name} : Troupes, vaisseaux et fortifications (+{fortificationPower}) ont repoussé les monstres locaux avec succès !",
+                            $"Verteidigung von {planet.Name}: Truppen, Schiffe und Befestigungen (+{fortificationPower}) haben die lokalen Monster erfolgreich abgewehrt!",
+                            $"دفاع {planet.Name}: نجحت القوات والسفن والتحصينات (+{fortificationPower}) في صد الوحوش المحلية!")
+                        : Pick7(
+                            $"Defense of {planet.Name}: Troops and ships successfully repelled local monsters!",
+                            $"Defesa de {planet.Name}: Tropas e naves repeliram os monstros locais com sucesso!",
+                            $"Defesa de {planet.Name}: Tropas e naves repeliram os monstros locais com sucesso!",
+                            $"{planet.Name} 防御战：部队与星舰成功击退了当地怪物！",
+                            $"Défense de {planet.Name} : Troupes et vaisseaux ont repoussé les monstres locaux avec succès !",
+                            $"Verteidigung von {planet.Name}: Truppen und Schiffe haben die lokalen Monster erfolgreich abgewehrt!",
+                            $"دفاع {planet.Name}: نجحت القوات والسفن في صد الوحوش المحلية!"));
                 }
                 else
                 {
@@ -1157,21 +1639,49 @@ namespace PlanetDiscover.Core.Base
                         {
                             if (workerCount == 1)
                             {
-                                reports.Add($"ALERTA CRÍTICO EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram o ÚLTIMO minerador ({lostWorker.Name}) — extração paralisada e recursos saqueados! Envie tropas e um novo minerador.");
+                                reports.Add(Pick7(
+                                    $"CRITICAL ALERT ON {planet.Name}: Not enough troops to defend! Monsters destroyed the LAST miner ({lostWorker.Name}) — extraction halted and resources looted! Send troops and a new miner.",
+                                    $"ALERTA CRÍTICO EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram o ÚLTIMO minerador ({lostWorker.Name}) — extração paralisada e recursos saqueados! Envie tropas e um novo minerador.",
+                                    $"ALERTA CRÍTICO EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram o ÚLTIMO mineiro ({lostWorker.Name}) — extração paralisada e recursos saqueados! Envie tropas e um novo mineiro.",
+                                    $"{planet.Name} 危急警报：防守兵力不足！怪物摧毁了最后一名矿工（{lostWorker.Name}）— 开采中断且资源被劫掠！请派遣部队与新矿工。",
+                                    $"ALERTE CRITIQUE SUR {planet.Name} : Troupes insuffisantes pour défendre ! Les monstres ont détruit le DERNIER mineur ({lostWorker.Name}) — extraction interrompue et ressources pillées ! Envoyez des troupes et un nouveau mineur.",
+                                    $"KRITISCHER ALARM AUF {planet.Name}: Nicht genug Truppen zur Verteidigung! Monster haben den LETZTEN Minenarbeiter ({lostWorker.Name}) vernichtet — Förderung gestoppt und Ressourcen geplündert! Sende Truppen und einen neuen Minenarbeiter.",
+                                    $"إنذار حرج في {planet.Name}: لا توجد قوات كافية للدفاع! دمرت الوحوش آخر عامل منجم ({lostWorker.Name}) — توقف الاستخراج ونُهبت الموارد! أرسل قوات وعامل منجم جديداً."));
                             }
                             else
                             {
-                                reports.Add($"ATAQUE EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram {lostWorker.Name} (restam {workerCount - 1}) e saquearam recursos!");
+                                reports.Add(Pick7(
+                                    $"ATTACK ON {planet.Name}: Not enough troops to defend! Monsters destroyed {lostWorker.Name} ({workerCount - 1} remaining) and looted resources!",
+                                    $"ATAQUE EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram {lostWorker.Name} (restam {workerCount - 1}) e saquearam recursos!",
+                                    $"ATAQUE EM {planet.Name}: Sem tropas suficientes para defender! Monstros destruíram {lostWorker.Name} (restam {workerCount - 1}) e saquearam recursos!",
+                                    $"{planet.Name} 遭遇袭击：防守兵力不足！怪物摧毁了 {lostWorker.Name}（剩余 {workerCount - 1} 名）并劫掠了资源！",
+                                    $"ATTAQUE SUR {planet.Name} : Troupes insuffisantes pour défendre ! Les monstres ont détruit {lostWorker.Name} ({workerCount - 1} restant(s)) et pillé des ressources !",
+                                    $"ANGRIFF AUF {planet.Name}: Nicht genug Truppen zur Verteidigung! Monster haben {lostWorker.Name} vernichtet ({workerCount - 1} übrig) und Ressourcen geplündert!",
+                                    $"هجوم على {planet.Name}: لا توجد قوات كافية للدفاع! دمرت الوحوش {lostWorker.Name} (المتبقي {workerCount - 1}) ونهبت الموارد!"));
                             }
                         }
                         else
                         {
-                            reports.Add($"ALERTA EM {planet.Name}: Sem tropas suficientes para defender! Recursos foram saqueados por monstros.");
+                            reports.Add(Pick7(
+                                $"ALERT ON {planet.Name}: Not enough troops to defend! Resources were looted by monsters.",
+                                $"ALERTA EM {planet.Name}: Sem tropas suficientes para defender! Recursos foram saqueados por monstros.",
+                                $"ALERTA EM {planet.Name}: Sem tropas suficientes para defender! Recursos foram saqueados por monstros.",
+                                $"{planet.Name} 警报：防守兵力不足！资源遭到怪物劫掠。",
+                                $"ALERTE SUR {planet.Name} : Troupes insuffisantes pour défendre ! Des ressources ont été pillées par des monstres.",
+                                $"ALARM AUF {planet.Name}: Nicht genug Truppen zur Verteidigung! Ressourcen wurden von Monstern geplündert.",
+                                $"إنذار في {planet.Name}: لا توجد قوات كافية للدفاع! نهبت الوحوش الموارد."));
                         }
                     }
                     else
                     {
-                        reports.Add($"ATAQUE EM {planet.Name}: Posto sem guerreiros de guarda sofreu saque de monstros!");
+                        reports.Add(Pick7(
+                            $"ATTACK ON {planet.Name}: Outpost without guard warriors was raided by monsters!",
+                            $"ATAQUE EM {planet.Name}: Posto sem guerreiros de guarda sofreu saque de monstros!",
+                            $"ATAQUE EM {planet.Name}: Posto sem guerreiros de guarda sofreu saque de monstros!",
+                            $"{planet.Name} 遭遇袭击：无人驻守的前哨遭到怪物劫掠！",
+                            $"ATTAQUE SUR {planet.Name} : L'avant-poste sans guerriers de garde a été pillé par des monstres !",
+                            $"ANGRIFF AUF {planet.Name}: Außenposten ohne Wachkrieger wurde von Monstern geplündert!",
+                            $"هجوم على {planet.Name}: تعرض المركز غير المحروس لنهب الوحوش!"));
                     }
                 }
             }

@@ -545,10 +545,42 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _audio?.PlayUiClick();
             if (saved && _hud != null)
             {
-                bool isPt = LocalizationCatalog.ActiveLanguage == GameLanguage.BR || LocalizationCatalog.ActiveLanguage == GameLanguage.PT;
-                _hud.SetCenterHint(isPt
-                    ? $"Câmera [{slot + 1}] salva (F{6 + slot})."
-                    : $"Camera [{slot + 1}] saved (F{6 + slot}).");
+                _hud.SetCenterHint(Format7(
+                    "ctrl.cam_bookmark_saved",
+                    "Camera [{0}] saved (F{1}).",
+                    "Câmera [{0}] salva (F{1}).",
+                    "Câmara [{0}] guardada (F{1}).",
+                    "视角 [{0}] 已保存 (F{1})。",
+                    "Caméra [{0}] enregistrée (F{1}).",
+                    "Kamera [{0}] gespeichert (F{1}).",
+                    "تم حفظ الكاميرا [{0}] (F{1}).",
+                    slot + 1, 6 + slot));
+            }
+        }
+
+        private static string T7(string key, string en, string br, string pt, string ch, string fr, string al, string ar)
+        {
+            string fallback = SelectLang(en, br, pt, ch, fr, al, ar);
+            return ConquestLocalization.T(key, fallback, fallback);
+        }
+
+        private static string Format7(string key, string en, string br, string pt, string ch, string fr, string al, string ar, params object[] args)
+        {
+            string fallback = SelectLang(en, br, pt, ch, fr, al, ar);
+            return ConquestLocalization.Format(key, fallback, fallback, args);
+        }
+
+        private static string SelectLang(string en, string br, string pt, string ch, string fr, string al, string ar)
+        {
+            switch (LocalizationCatalog.ActiveLanguage)
+            {
+                case GameLanguage.EN: return en;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.AR: return ar;
+                default: return br;
             }
         }
 
@@ -2612,7 +2644,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadBiomeHazardKind.AetherFissure:
                     return ConquestLocalization.T("hazard.aether_fissure", "[PERIGO DE BIOMA] Fissura de Éter iminente! Afaste suas unidades.", "[BIOME HAZARD] Aether Fissure incoming! Move units clear.");
                 case SquadBiomeHazardKind.CryoStorm:
-                    return ConquestLocalization.T("hazard.cryo_storm", "[PERIGO DE BIOMA] Tempestade Criogênica iminente! Afaste suas unidades.", "[BIOME HAZARD] Cryo Storm incoming! Move units clear.");
+                    return T7(
+                        "hazard.cryo_storm",
+                        "[BIOME HAZARD] Cryo Storm incoming! Move units clear.",
+                        "[PERIGO DE BIOMA] Tempestade Criogênica iminente! Afaste suas unidades.",
+                        "[PERIGO DE BIOMA] Tempestade Criogénica iminente! Afaste as suas unidades.",
+                        "[生态危险] 低温风暴即将来袭！请撤离单位。",
+                        "[DANGER DE BIOME] Tempête cryogénique imminente ! Éloignez vos unités.",
+                        "[BIOM-GEFAHR] Kryosturm steht bevor! Einheiten in Sicherheit bringen.",
+                        "[خطر بيئي] عاصفة جليدية قادمة! أبعد وحداتك فورًا.");
                 default:
                     return ConquestLocalization.T("hazard.anomaly", "[PERIGO DE BIOMA] Anomalia iminente! Afaste suas unidades.", "[BIOME HAZARD] Anomaly incoming! Move units clear.");
             }
@@ -4153,9 +4193,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 ? report.PlanetNamePt
                 : (string.IsNullOrEmpty(Sim.TargetPlanetName) ? "Fenda de Aurora" : Sim.TargetPlanetName);
 
-            bool isPt = LocalizationCatalog.ActiveLanguage == GameLanguage.BR || LocalizationCatalog.ActiveLanguage == GameLanguage.PT;
             string headline = isDraw
-                ? (isPt ? "EMPATE! Ambas as cidadelas caíram simultaneamente." : "DRAW! Both citadels fell simultaneously.")
+                ? T7(
+                    "end.draw_headline",
+                    "DRAW! Both citadels fell simultaneously.",
+                    "EMPATE! Ambas as cidadelas caíram simultaneamente.",
+                    "EMPATE! Ambas as cidadelas caíram simultaneamente.",
+                    "平局！双方堡垒同时陷落。",
+                    "ÉGALITÉ ! Les deux citadelles sont tombées simultanément.",
+                    "UNENTSCHIEDEN! Beide Zitadellen sind gleichzeitig gefallen.",
+                    "تعادل! سقطت القلعتان في آنٍ واحد.")
                 : _isSiegeDefense
                 ? (victory
                     ? ConquestLocalization.Format("end.siege_won", "CERCO ARCONDE EXPULSO EM {0}! Tributos restaurados para 100%.", "ARCHON SIEGE REPELLED ON {0}! Tributes restored to 100%.", pName.ToUpperInvariant())
@@ -4174,16 +4221,40 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             string passiveNote = (Sim.IsTerraNovaMode && victory && !_isSiegeDefense && !isDraw)
                 ? "\n<color=#52f295>" + ConquestLocalization.T("conquest.passive_income", "Renda Passiva", "Passive Income") + ":</color> "
-                  + (isPt ? "Tributos coloniais ativos (consulte o painel da Colônia)." : "Colony tributes active (check Colony panel).")
+                  + T7(
+                      "end.colony_tributes_active",
+                      "Colony tributes active (check Colony panel).",
+                      "Tributos coloniais ativos (consulte o painel da Colônia).",
+                      "Tributos coloniais ativos (consulte o painel da Colónia).",
+                      "殖民地贡品已激活（请查看殖民地面板）。",
+                      "Tributs coloniaux actifs (consultez le panneau de la colonie).",
+                      "Kolonietribute aktiv (siehe Kolonie-Panel).",
+                      "جزية المستعمرة نشطة (تحقق من لوحة المستعمرة).")
                 : "";
 
             int peakSup = Mathf.Max(_peakSupplyUsed, p.SupplyUsed);
-            string econRow = isPt
-                ? $"Economia: +{p.MineralsGathered} {ConquestLocalization.T("res.minerals", "Minerais", "Minerals")}   +{p.MetalsGathered} {ConquestLocalization.T("res.metals", "Metais", "Metals")}   +{p.OrganicGathered} {ConquestLocalization.T("res.organic", "Orgânico", "Organic")}"
-                : $"Economy: +{p.MineralsGathered} {ConquestLocalization.T("res.minerals", "Minerais", "Minerals")}   +{p.MetalsGathered} {ConquestLocalization.T("res.metals", "Metais", "Metals")}   +{p.OrganicGathered} {ConquestLocalization.T("res.organic", "Orgânico", "Organic")}";
-            string macroRow = isPt
-                ? $"Estruturas construídas: {_structuresBuilt}   Supr. máx.: {peakSup}   Ondas: {p.WaveConfig.WavesDispatched}"
-                : $"Structures built: {_structuresBuilt}   Peak supply: {peakSup}   Waves: {p.WaveConfig.WavesDispatched}";
+            string econRow = Format7(
+                "end.econ_row",
+                "Economy: +{0} {1}   +{2} {3}   +{4} {5}",
+                "Economia: +{0} {1}   +{2} {3}   +{4} {5}",
+                "Economia: +{0} {1}   +{2} {3}   +{4} {5}",
+                "经济：+{0} {1}   +{2} {3}   +{4} {5}",
+                "Économie : +{0} {1}   +{2} {3}   +{4} {5}",
+                "Wirtschaft: +{0} {1}   +{2} {3}   +{4} {5}",
+                "الاقتصاد: +{0} {1}   +{2} {3}   +{4} {5}",
+                p.MineralsGathered, ConquestLocalization.T("res.minerals", "Minerais", "Minerals"),
+                p.MetalsGathered, ConquestLocalization.T("res.metals", "Metais", "Metals"),
+                p.OrganicGathered, ConquestLocalization.T("res.organic", "Orgânico", "Organic"));
+            string macroRow = Format7(
+                "end.macro_row",
+                "Structures built: {0}   Peak supply: {1}   Waves: {2}",
+                "Estruturas construídas: {0}   Supr. máx.: {1}   Ondas: {2}",
+                "Estruturas construídas: {0}   Supr. máx.: {1}   Vagas: {2}",
+                "已建建筑：{0}   峰值补给：{1}   波次：{2}",
+                "Structures bâties : {0}   Ravit. max. : {1}   Vagues : {2}",
+                "Gebäude errichtet: {0}   Max. Versorgung: {1}   Wellen: {2}",
+                "المباني المشيّدة: {0}   أقصى إمداد: {1}   الموجات: {2}",
+                _structuresBuilt, peakSup, p.WaveConfig.WavesDispatched);
 
             string body = headline +
                 $"\n\n{ConquestLocalization.T("modal.duration", "Duração", "Duration")}: {s / 60} min {s % 60:00} s" +
@@ -4196,7 +4267,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 passiveNote;
 
             string modalTitle = isDraw
-                ? (isPt ? "EMPATE" : "DRAW")
+                ? T7("end.draw_title", "DRAW", "EMPATE", "EMPATE", "平局", "ÉGALITÉ", "UNENTSCHIEDEN", "تعادل")
                 : _isSiegeDefense
                 ? (victory ? ConquestLocalization.T("end.colony_defended", "COLÔNIA DEFENDIDA", "COLONY DEFENDED") : ConquestLocalization.T("modal.under_siege", "SOB CERCO", "UNDER SIEGE").ToUpperInvariant())
                 : (victory ? ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY") : ConquestLocalization.T("modal.defeat", "DERROTA", "DEFEAT"));
@@ -4404,14 +4475,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var pOut = panel.AddComponent<UnityEngine.UI.Outline>();
                 pOut.effectColor = new Color(0.36f, 0.78f, 0.96f, 0.45f);
 
-                bool isPt = LocalizationCatalog.ActiveLanguage == GameLanguage.BR || LocalizationCatalog.ActiveLanguage == GameLanguage.PT;
-                _musicSlider = CreateSettingsSliderRow(panel.transform, 1f, isPt ? "Música" : "Music", 48f, val =>
+                _musicSlider = CreateSettingsSliderRow(panel.transform, 1f, LocalizationCatalog.Get("music", LocalizationCatalog.ActiveLanguage), 48f, val =>
                 {
                     GameSettingsManager.SetMusicVolume(val);
                     _audio?.SetMusicVolume(val);
                     _hud?.SetMusicVolumeDisplay(val);
                 });
-                _ambientSlider = CreateSettingsSliderRow(panel.transform, 1f, isPt ? "Ambiente" : "Ambient", 0f, val =>
+                _ambientSlider = CreateSettingsSliderRow(panel.transform, 1f, T7("settings.ambient", "Ambient", "Ambiente", "Ambiente", "环境音", "Ambiance", "Umgebung", "المحيط"), 0f, val =>
                 {
                     GameSettingsManager.SetAmbientVolume(val);
                     _audio?.SetAmbientVolume(val);
@@ -4555,8 +4625,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
             if (Sim.TerraNovaTutorial != null)
             {
-                bool isPt = LocalizationCatalog.ActiveLanguage == GameLanguage.BR || LocalizationCatalog.ActiveLanguage == GameLanguage.PT;
-                buttons.Add((isPt ? "Rever Tutorial" : "Replay Tutorial", ReplayTutorial));
+                buttons.Add((ConquestLocalization.T("tn.hud.replay_tut", "Rever Tutorial", "Replay Tutorial"), ReplayTutorial));
             }
             buttons.Add((ConquestLocalization.T("modal.surrender", "Render-se", "Surrender"), OpenConfirmSurrenderModal));
             _hud.ShowModal(
