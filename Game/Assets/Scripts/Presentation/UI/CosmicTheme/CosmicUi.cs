@@ -416,6 +416,12 @@ namespace PlanetDiscover.Presentation.UI
                 lbl.style.marginTop = lbl.style.marginBottom = lbl.style.marginLeft = lbl.style.marginRight = 0;
                 lbl.style.paddingTop = lbl.style.paddingBottom = lbl.style.paddingLeft = lbl.style.paddingRight = 0;
                 lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                // Não fixa whiteSpace inline: permite que USS/chamadores escolham wrap (.pc-btn, .tn-btn, AureaNexo)
+                // ou linha única com reticências em botões compactos de altura fixa.
+                lbl.style.flexShrink = 1f;
+                lbl.style.minWidth = 0f;
+                lbl.style.overflow = Overflow.Hidden;
+                lbl.style.textOverflow = TextOverflow.Ellipsis;
                 btn.Add(lbl);
             }
             if (btn.ClassListContains("pd-settings-styled"))

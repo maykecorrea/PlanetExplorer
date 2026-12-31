@@ -53,8 +53,15 @@ namespace PlanetDiscover.Presentation
         private CursorHoverKind _appliedHover = (CursorHoverKind)(-1);
         private CursorVisualMode _appliedVisualMode = (CursorVisualMode)(-1);
         private float _clickScale = 1f;
+        private bool _hasContextualOverride;
+        private Texture2D _overrideTex;
+        private Vector2 _overrideHotspot;
+        private Color _overrideTint = Color.white;
+        private bool _overrideDirty;
 
         public CursorVisualMode ActiveVisualMode => _appliedVisualMode;
+        public bool IsHidingOsCursor => _hidingOsCursor;
+        public bool HasContextualCursorOverride => _hasContextualOverride && _overrideTex != null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -89,6 +96,60 @@ namespace PlanetDiscover.Presentation
                 Build();
             }
             SubscribeSettings(true);
+        }
+
+        /// <summary>
+        /// Self-heal: reabilita o GameObject raiz e o componente Canvas do overlay de cursor
+        /// caso alguma suspensao de cena ou controlador externo o tenha desabilitado.
+        /// </summary>
+        public static void EnsureCursorCanvasEnabled()
+        {
+            if (Instance == null) return;
+            if (!Instance.gameObject.activeSelf)
+                Instance.gameObject.SetActive(true);
+            Instance.EnsureBuilt();
+            if (Instance._canvas != null && !Instance._canvas.enabled)
+                Instance._canvas.enabled = true;
+        }
+
+        /// <summary>
+        /// Sobrepoe temporariamente a textura/hotspot/cor da aura do cursor (ex.: cursores contextuais RTS)
+        /// dentro do mesmo overlay por software, sem disputar Cursor.visible.
+        /// </summary>
+        public static void SetContextualCursorOverride(Texture2D tex, Vector2 hotspot, Color tint)
+        {
+            if (tex == null)
+            {
+                ClearContextualCursorOverride();
+                return;
+            }
+            Ensure();
+            if (Instance == null) return;
+            Instance.ApplyContextualOverrideInternal(tex, hotspot, tint);
+        }
+
+        /// <summary>Remove a sobreposicao contextual e restaura o cursor padrao no proximo quadro/imediatamente.</summary>
+        public static void ClearContextualCursorOverride()
+        {
+            if (Instance == null) return;
+            Instance.ClearContextualOverrideInternal();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!Application.isPlaying) return;
+            if (!hasFocus)
+            {
+                RestoreOsCursorIfNeeded();
+                _hasLast = false;
+            }
+            else
+            {
+                EnsureBuilt();
+                if (_canvas != null && !_canvas.enabled)
+                    _canvas.enabled = true;
+            }
+            GameCursorTheme.OnApplicationFocus(hasFocus);
         }
 
         /// <summary>Remove o singleton (testes / captura). Não aloca depois de morto.</summary>
@@ -174,6 +235,7 @@ namespace PlanetDiscover.Presentation
             _canvas.sortingOrder = GameCursorTheme.OverlaySortingOrder;
             _canvas.pixelPerfect = true;
             _canvas.overrideSorting = true;
+            _canvas.enabled = true;
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
             scaler.scaleFactor = 1f;
@@ -210,11 +272,15 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
+                _mat = null;
+                RestoreOsCursorIfNeeded();
                 Debug.LogError("[CelestialManaCursor] Shader UI/CelestialManaCursor ausente — a aura não pode cair no RawImage estático.");
             }
             LayoutCursor();
             ApplyAuraFlag(true);
             ApplyHover(true);
+            if (_hasContextualOverride && _overrideTex != null)
+                ApplyContextualOverrideVisuals(true);
             _canvas.gameObject.SetActive(false);
         }
 
@@ -292,6 +358,95 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void ApplyContextualOverrideInternal(Texture2D tex, Vector2 hotspot, Color tint)
+        {
+            if (_hasContextualOverride
+                && ReferenceEquals(_overrideTex, tex)
+                && _overrideHotspot == hotspot
+                && _overrideTint == tint)
+                return;
+
+            _hasContextualOverride = true;
+            _overrideTex = tex;
+            _overrideHotspot = hotspot;
+            _overrideTint = tint;
+            _overrideDirty = true;
+            _appliedVisualMode = (CursorVisualMode)(-1);
+            _appliedHover = (CursorHoverKind)(-1);
+
+            if (_cursorRt != null && _cursorImg != null)
+                ApplyContextualOverrideVisuals(true);
+        }
+
+        private void ClearContextualOverrideInternal()
+        {
+            if (!_hasContextualOverride && _overrideTex == null) return;
+            _hasContextualOverride = false;
+            _overrideTex = null;
+            _overrideHotspot = Vector2.zero;
+            _overrideTint = Color.white;
+            _overrideDirty = false;
+            _appliedVisualMode = (CursorVisualMode)(-1);
+            _appliedHover = (CursorHoverKind)(-1);
+
+            if (_cursorRt != null && _cursorImg != null)
+            {
+                bool leftHeld = Application.isPlaying
+                    && UnityEngine.InputSystem.Mouse.current != null
+                    && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
+                CursorVisualMode mode = ResolveCurrentMode(_lastPos, leftHeld);
+                ApplyVisualMode(mode, true);
+                ApplyHover(true);
+            }
+        }
+
+        private void ApplyContextualOverrideVisuals(bool force)
+        {
+            if (!_hasContextualOverride || _overrideTex == null) return;
+            if (!force && !_overrideDirty && _cursorImg != null && ReferenceEquals(_cursorImg.texture, _overrideTex))
+                return;
+            _overrideDirty = false;
+
+            float display = GameCursorTheme.SwordDisplaySize;
+            float pad = GameCursorTheme.AuraPadding;
+            float size = GameCursorTheme.OverlaySize(display, pad);
+            float w = Mathf.Max(1f, _overrideTex.width);
+            float h = Mathf.Max(1f, _overrideTex.height);
+            Vector2 tipUv = new Vector2(
+                Mathf.Clamp01(_overrideHotspot.x / w),
+                Mathf.Clamp01(_overrideHotspot.y / h));
+
+            if (_cursorImg != null)
+            {
+                _cursorImg.texture = _overrideTex;
+                _cursorImg.color = Color.white;
+            }
+
+            if (_cursorRt != null)
+            {
+                _cursorRt.sizeDelta = new Vector2(size, size);
+                _cursorRt.pivot = GameCursorTheme.OverlayPivot(display, pad, tipUv);
+                _cursorRt.anchorMin = _cursorRt.anchorMax = Vector2.zero;
+            }
+
+            _appliedPad = GameCursorTheme.OverlayPadUv(display, pad);
+            if (_mat != null)
+            {
+                _mat.SetFloat("_Pad", _appliedPad);
+                _mat.SetFloat("_Px", 1f / Mathf.Max(1f, display));
+                _mat.SetFloat("_SizePx", size);
+                _mat.SetColor("_Color", Color.white);
+                bool isNeutralWhite = _overrideTint.r >= 0.99f && _overrideTint.g >= 0.99f && _overrideTint.b >= 0.99f;
+                Color core = isNeutralWhite ? GameCursorTheme.CoreMana : new Color(_overrideTint.r, _overrideTint.g, _overrideTint.b, 1f);
+                Color accent = isNeutralWhite
+                    ? GameCursorTheme.AccentMana
+                    : Color.Lerp(core, new Color(core.r * 0.65f, core.g * 0.65f, core.b * 0.85f, 1f), 0.35f);
+                _mat.SetColor("_CoreColor", core);
+                _mat.SetColor("_AccentColor", accent);
+                _mat.SetFloat("_HoverKind", 0f);
+            }
+        }
+
         private CursorVisualMode ResolveCurrentMode(Vector2 screenPos, bool leftHeld)
         {
             if (PreviewVisualMode.HasValue)
@@ -356,10 +511,20 @@ namespace PlanetDiscover.Presentation
                 var mouse = UnityEngine.InputSystem.Mouse.current;
                 if (mouse == null)
                 {
+                    RestoreOsCursorIfNeeded();
                     SetShown(false);
+                    _hasLast = false;
                     return;
                 }
                 pos = mouse.position.ReadValue();
+            }
+
+            if (!HasAuraMaterial)
+            {
+                RestoreOsCursorIfNeeded();
+                SetShown(false);
+                _hasLast = false;
+                return;
             }
 
             bool want = ShouldShowOverlay(PreviewForceVisible, Cursor.visible, _hidingOsCursor, Cursor.lockState,
@@ -372,13 +537,36 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            bool leftHeld = Application.isPlaying && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
+            CursorVisualMode mode = ResolveCurrentMode(pos, leftHeld);
+            if (_hasContextualOverride && _overrideTex != null)
+            {
+                ApplyContextualOverrideVisuals(false);
+            }
+            else
+            {
+                if (_hasContextualOverride && _overrideTex == null)
+                {
+                    _hasContextualOverride = false;
+                    _overrideDirty = false;
+                    _appliedVisualMode = (CursorVisualMode)(-1);
+                    _appliedHover = (CursorHoverKind)(-1);
+                }
+                ApplyVisualMode(mode, false);
+                ApplyHover(false);
+            }
+
+            if (_cursorImg == null || _cursorImg.texture == null)
+            {
+                RestoreOsCursorIfNeeded();
+                SetShown(false);
+                _hasLast = false;
+                return;
+            }
+
             SetShown(true);
             HideOsCursorInPlay();
             ApplyAuraFlag(false);
-            bool leftHeld = Application.isPlaying && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
-            CursorVisualMode mode = ResolveCurrentMode(pos, leftHeld);
-            ApplyVisualMode(mode, false);
-            ApplyHover(false);
 
             // Micro-press tátil ao clicar (sensação nítida estilo RPG AAA)
             float targetClickScale = leftHeld ? 0.90f : 1.0f;
@@ -489,11 +677,14 @@ namespace PlanetDiscover.Presentation
 
         private void SetShown(bool shown)
         {
-            if (_canvas != null && _canvas.gameObject.activeSelf != shown)
+            if (_canvas == null) return;
+            if (shown && !_canvas.enabled)
+                _canvas.enabled = true;
+            if (_canvas.gameObject.activeSelf != shown)
                 _canvas.gameObject.SetActive(shown);
         }
 
-        public bool IsShown => _canvas != null && _canvas.gameObject.activeSelf;
+        public bool IsShown => _canvas != null && _canvas.enabled && _canvas.gameObject.activeSelf;
 
         /// <summary>True só quando o material do shader de mana está de fato no RawImage.</summary>
         public bool HasAuraMaterial =>
@@ -588,6 +779,11 @@ namespace PlanetDiscover.Presentation
         private void HideOsCursorInPlay()
         {
             if (!Application.isPlaying) return;
+            if (!HasAuraMaterial || _cursorImg == null || _cursorImg.texture == null)
+            {
+                RestoreOsCursorIfNeeded();
+                return;
+            }
             if (!Cursor.visible && Cursor.lockState == CursorLockMode.None)
             {
                 _hidingOsCursor = true;
