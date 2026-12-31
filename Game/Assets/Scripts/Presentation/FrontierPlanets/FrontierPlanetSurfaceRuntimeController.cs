@@ -3097,7 +3097,7 @@ namespace PlanetDiscover.Presentation.FrontierPlanets
             if (string.IsNullOrEmpty(resourcePath)) return null;
             Texture2D tex = Resources.Load<Texture2D>(resourcePath);
             if (tex == null) return null;
-            int id = tex.GetInstanceID();
+            int id = Unity67IdCompat.LegacyInstanceId(tex);
             if (_runtimeSprites.TryGetValue(id, out Sprite cached) && cached != null)
                 return cached;
             var sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
